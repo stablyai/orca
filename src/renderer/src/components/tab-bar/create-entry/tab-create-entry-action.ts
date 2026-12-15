@@ -1,3 +1,4 @@
+import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { joinPath } from '@/lib/path'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
@@ -19,6 +20,10 @@ import {
   type TabEntryActionClassification,
   type TabEntryOptionsContext
 } from './tab-create-entry-classifier'
+import {
+  ensureListedDomainParserLoaded,
+  getHostClassificationReadiness
+} from './tab-create-entry-url-classification'
 import { openAbsoluteTabEntryFile } from './tab-create-entry-absolute-file'
 import {
   getTabEntryCannotOpenDirectoryMessage,
@@ -157,15 +162,32 @@ export async function openTabEntryWithOperations({
   worktreeId
 }: OpenTabEntryWithOperationsArgs): Promise<void> {
   const entryContext: TabEntryOptionsContext = { allowAbsolutePaths, localPlatform, searchEngine }
+  const domainReadiness = getHostClassificationReadiness(query.trim())
+  const checksAmbiguousHost =
+    !selectedClassification ||
+    selectedClassification.kind === 'new-file' ||
+    selectedClassification.kind === 'search'
+  if (checksAmbiguousHost && domainReadiness === 'loading') {
+    if (fileList.loading) {
+      // Never bypass settled workspace file ranking to open an external host while the file index is still loading.
+      return
+    }
+    await ensureListedDomainParserLoaded()
+  }
+  const reclassifyForUnreadyHost =
+    checksAmbiguousHost && (domainReadiness === 'loading' || domainReadiness === 'failed')
   const classification =
-    selectedClassification ?? classifyTabEntryQuery(query, fileList, entryContext)
+    !reclassifyForUnreadyHost && selectedClassification
+      ? selectedClassification
+      : classifyTabEntryQuery(query, fileList, entryContext)
   if (classification.kind === 'empty' || classification.kind === 'blocked') {
     throw new Error(classification.message)
   }
 
-  if (classification.kind === 'html-file-url') {
+  if (classification.kind === 'file-url') {
     operations.openHtmlFilePreview({
       filePath: classification.filePath,
+      ...(classification.hash ? { hash: classification.hash } : {}),
       worktreeId,
       targetGroupId: groupId
     })
@@ -246,8 +268,8 @@ export async function openTabBarEntry(args: TabCreateEntryArgs): Promise<void> {
     worktreeId: args.worktreeId,
     groupId: args.groupId,
     getFileContext: () => {
-      const worktree = selectFileListWorktree(state, args.worktreeId)
-      if (!worktree) {
+      const worktreePath = workspaceFileRoot(selectFileListWorktree(state, args.worktreeId))
+      if (!worktreePath) {
         throw new Error(getTabEntryNoActiveWorktreeMessage())
       }
       const provenance = captureEditorFileOperationProvenance(
@@ -257,8 +279,8 @@ export async function openTabBarEntry(args: TabCreateEntryArgs): Promise<void> {
         false
       )
       return {
-        worktreePath: worktree.path,
-        runtimeContext: getTabEntryFileOperationContext(state, args.worktreeId, worktree.path),
+        worktreePath,
+        runtimeContext: getTabEntryFileOperationContext(state, args.worktreeId, worktreePath),
         assertCurrent: () => {
           assertEditorFileOperationCurrent(useAppStore.getState(), args.worktreeId, provenance)
         }

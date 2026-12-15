@@ -15,7 +15,7 @@ import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identi
 import { resolveNativeChatTabDirectory } from '../../pane/routing/native-chat-tab-directory'
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { useMemo } from 'react'
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { firstRegisteredStructuredChatTab } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
 import {
   selectDetectedWorktreesByRepo,

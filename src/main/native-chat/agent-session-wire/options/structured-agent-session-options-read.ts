@@ -7,6 +7,7 @@ import {
   independentAgentModelCatalog,
   fillsLiveModelsFromCatalog
 } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { savedEffectiveEffort } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
 import {
   readStructuredAgentSessionOptionsAtRest,
   type StructuredAgentSessionOptionsReader
@@ -162,15 +163,25 @@ export async function readStructuredAgentSessionOptions(
           (row) => row.isDefault
         )?.id
       : undefined
-  const saved = record?.options ?? {}
-  const model = saved.model ?? (options.current.model || selected.current.model || displayDefault)
+  const stored = record?.options ?? {}
+  const { effort: storedEffort, ...choices } =
+    agents.definition(agent)?.restingOptions.listedSelection?.(stored, options.models) ?? stored
+  const model = choices.model ?? (options.current.model || selected.current.model || displayDefault)
+  // A saved effort the saved model's listing lacks is no input; that model's own default runs.
+  const effort = savedEffectiveEffort({ model, effort: storedEffort }, agent, restingOptions)
+  const saved: Readonly<Record<string, string>> = effort ? { ...choices, effort } : choices
   const projected = live?.projectCurrent?.({ ...saved, ...(model ? { model } : {}) })
   const reportedEffort = projected?.confirmed?.includes('effort') ? projected.effort : undefined
   const current = {
     ...selected.current,
     ...options.current,
     ...(model !== undefined ? { model } : {}),
-    effort: saved.effort ?? options.current.effort,
+    // Another running model's reported effort counts only if the selected model's listing offers it.
+    effort:
+      effort ??
+      (model === options.current.model
+        ? options.current.effort
+        : savedEffectiveEffort({ model, effort: options.current.effort }, agent, restingOptions)),
     // A running model's Fast says nothing about another selected model, which keeps its own default.
     fastMode:
       selected.current.fastMode ??
@@ -245,7 +256,9 @@ export async function readStructuredAgentSessionOptions(
     ...options,
     ...recovery,
     forkSupport:
-      capabilities?.fork === 'checkpoint'
+      capabilities?.fork === 'checkpoint' ||
+      capabilities?.fork === 'portable' ||
+      capabilities?.portableFork
         ? 'supported'
         : capabilities?.fork === 'tip'
           ? (live?.forkSupport ?? readAcpForkSupport(agent))
@@ -284,13 +297,18 @@ export async function readStructuredAgentSessionOptions(
     ...(capabilities?.compact && capabilities.compactInstructions
       ? { compactInstructions: true }
       : {}),
-    // Live children may narrow declared capabilities, never expand them.
+    // Live children may narrow declared capabilities, never expand them — except adapters whose
+    // steering command is confirmed only by the running agent's command list.
     acceptsImages: capabilities?.imagePrompts === true && options.acceptsImages !== false,
-    ...structuredAgentSessionThreadGoalReport(
-      capabilities?.threadGoal === true,
-      goalSource.goal,
-      contextFloor
-    ),
+    steering: agents.definition(agent)?.liveSteerCommand
+      ? (live?.steering ?? 'queue')
+      : capabilities?.steering === 'inject' && options.steering === 'queue'
+        ? 'queue'
+        : capabilities?.steering,
+    ...structuredAgentSessionThreadGoalReport(capabilities?.threadGoal === true, goalSource, {
+      ...contextFloor,
+      afterFence: record?.providerContextBoundary?.afterFence
+    }),
     ...(contextUsage ? { contextUsage: { current: contextUsage, ...contextFloor } } : {})
   }
 }

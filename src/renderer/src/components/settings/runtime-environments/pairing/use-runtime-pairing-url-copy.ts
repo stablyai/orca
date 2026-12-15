@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
+import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
 
 type CopyTarget = 'web' | 'pairing'
 
@@ -59,12 +60,11 @@ export function useRuntimePairingUrlCopy(mountedRef: { current: boolean }): {
     } catch (error) {
       if (mountedRef.current) {
         toast.error(
-          error instanceof Error
-            ? error.message
-            : t(
-                'auto.components.settings.RuntimePairingUrlGenerator.d6c081adf4',
-                'Failed to copy URL.'
-              )
+          t(
+            'auto.components.settings.RuntimePairingUrlGenerator.d6c081adf4',
+            'Failed to copy URL.'
+          ),
+          { description: describeClipboardWriteFailure(error) }
         )
       }
     }

@@ -1,4 +1,5 @@
 import type { PtyOwnerBackend } from '../lifecycle/pty-owner-backend'
+import type { PtyForegroundGroupReader } from './pty-startup-ingress-contract'
 import {
   isBetterEchoMatch,
   locateEcho,
@@ -37,7 +38,9 @@ export class PtyStartupReplyDelivery {
   constructor(
     private readonly ownerBackend: PtyOwnerBackend,
     private readonly writeProvider: (data: string) => void,
-    private readonly startupWindowEndsAt: number
+    private readonly startupWindowEndsAt: number,
+    private readonly fencedWriteProvider?: (expectedFgPgid: number, data: string) => void,
+    private readonly readForegroundGroup?: PtyForegroundGroupReader
   ) {}
 
   get hasExpectedEcho(): boolean {
@@ -62,7 +65,13 @@ export class PtyStartupReplyDelivery {
       this.expectedEchoes.push(expected)
     }
     try {
-      this.writeProvider(reply)
+      const fgPgid =
+        source === 'owner' && this.fencedWriteProvider ? this.readForegroundGroup?.() : undefined
+      if (typeof fgPgid === 'number' && fgPgid > 0 && this.fencedWriteProvider) {
+        this.fencedWriteProvider(fgPgid, reply)
+      } else {
+        this.writeProvider(reply)
+      }
       if (this.expectedEchoes.length > MAX_TRACKED_ECHOES) {
         this.expectedEchoes.shift()
       }

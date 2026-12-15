@@ -1,0 +1,164 @@
+{
+  "capability": "layout.remoteClient.v1",
+  "workspaceKey": "repo-1::/Users/dev/orca",
+  "frames": [
+    {
+      "type": "snapshot",
+      "subscriptionId": "layout-conn-2-1",
+      "epoch": "epoch-v1-1",
+      "seq": 10,
+      "workspaces": [
+        {
+          "key": "repo-1::/Users/dev/orca",
+          "layout": {
+            "worktreeId": "repo-1::/Users/dev/orca",
+            "groups": [
+              {
+                "id": "group-1",
+                "tabIds": ["tab-term-1", "tab-term-2", "tab-editor-1", "tab-browser-1"]
+              }
+            ],
+            "tabs": [
+              {
+                "id": "tab-term-1",
+                "kind": "terminal",
+                "entityId": "tab-term-1",
+                "executionHostId": "local",
+                "createdAt": 1700000010000,
+                "customTitle": "api",
+                "color": null,
+                "terminal": {
+                  "root": {
+                    "type": "split",
+                    "direction": "vertical",
+                    "ratio": 0.5,
+                    "first": {
+                      "type": "leaf",
+                      "leafId": "00000000-0000-4000-8000-0000000000b1"
+                    },
+                    "second": {
+                      "type": "leaf",
+                      "leafId": "00000000-0000-4000-8000-0000000000b2"
+                    }
+                  },
+                  "panes": [
+                    {
+                      "leafId": "00000000-0000-4000-8000-0000000000b1",
+                      "ptyId": "pty-v1-1",
+                      "ptyGeneration": 1,
+                      "terminalHandle": "term_handle_v1_1",
+                      "title": "logs"
+                    },
+                    {
+                      "leafId": "00000000-0000-4000-8000-0000000000b2",
+                      "ptyId": "pty-v1-2",
+                      "ptyGeneration": 1,
+                      "terminalHandle": "term_handle_v1_2"
+                    }
+                  ],
+                  "defaultTitle": "Terminal 1"
+                }
+              },
+              {
+                "id": "tab-term-2",
+                "kind": "terminal",
+                "entityId": "tab-term-2",
+                "executionHostId": "local",
+                "createdAt": 1700000011000,
+                "customTitle": null,
+                "color": null,
+                "terminal": {
+                  "root": {
+                    "type": "leaf",
+                    "leafId": "00000000-0000-4000-8000-0000000000b3"
+                  },
+                  "panes": [
+                    {
+                      "leafId": "00000000-0000-4000-8000-0000000000b3",
+                      "status": "sleeping"
+                    }
+                  ],
+                  "defaultTitle": "Terminal 2"
+                }
+              },
+              {
+                "id": "tab-editor-1",
+                "kind": "editor",
+                "entityId": "/Users/dev/orca/README.md",
+                "executionHostId": "local",
+                "createdAt": 1700000012000,
+                "customTitle": null,
+                "color": null
+              },
+              {
+                "id": "tab-browser-1",
+                "kind": "browser",
+                "entityId": "browser-1",
+                "executionHostId": "local",
+                "createdAt": 1700000013000,
+                "customTitle": null,
+                "color": null
+              }
+            ],
+            "editorFiles": [
+              {
+                "filePath": "/Users/dev/orca/README.md",
+                "relativePath": "README.md",
+                "language": "markdown"
+              }
+            ],
+            "browserTabs": [
+              {
+                "id": "browser-1",
+                "createdAt": 1700000013000,
+                "pageIds": ["page-1"],
+                "clientHost": {
+                  "browserHostClientId": "desktop-client-1",
+                  "pairedDeviceId": "device-1",
+                  "desktopOnly": true,
+                  "savedAt": 1700000013000
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "records",
+      "epoch": "epoch-v1-1",
+      "seq": 11,
+      "workspaces": [
+        {
+          "key": "repo-1::/Users/dev/orca",
+          "change": "records",
+          "bindings": {
+            "set": [
+              {
+                "leafId": "00000000-0000-4000-8000-0000000000b3",
+                "ptyId": "pty-v1-3",
+                "ptyGeneration": 2,
+                "terminalHandle": "term_handle_v1_3",
+                "resumeOutcome": "restored"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "records",
+      "epoch": "epoch-v1-1",
+      "seq": 12,
+      "workspaces": [
+        {
+          "key": "repo-1::/Users/dev/orca",
+          "change": "removed"
+        }
+      ]
+    },
+    {
+      "type": "end"
+    }
+  ]
+}

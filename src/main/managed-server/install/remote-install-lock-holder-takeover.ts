@@ -2,10 +2,8 @@ import type { RemoteInstallTransport } from './remote-install-transport'
 import { execHostCommand } from '../../ssh/remote-exec/remote-host-exec'
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
 import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
-import {
-  tryStealInstallLockCommand,
-  type InstallLockOwnerFile
-} from './remote-install-lock-commands'
+import type { InstallLockOwnerFile } from './remote-install-lock-commands'
+import { stealInstallLock } from './remote-install-lock-steal'
 import {
   installLockHolderExitedProbeCommand,
   installLockOwnedByCommand,
@@ -76,12 +74,11 @@ export async function tryTakeOverExitedHolder(
     return null
   }
   const steal = await answered(
-    execHostCommand(
-      conn,
-      host,
-      tryStealInstallLockCommand(host, lockDir, staleAfterSeconds, owner, undefined, seen),
-      { signal }
-    ),
+    stealInstallLock(conn, host, lockDir, staleAfterSeconds, {
+      owner,
+      exitedHolder: seen,
+      signal
+    }),
     'BUSY',
     () => (state.stealUnanswered = true)
   )

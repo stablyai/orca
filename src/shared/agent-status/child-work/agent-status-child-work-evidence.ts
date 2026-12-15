@@ -64,6 +64,7 @@ export type AgentChildWorkEndedEvidence = {
   observedAt: number
   handle: AgentChildWorkEvidenceHandle
   outcome: AgentChildWorkOutcome
+  effort?: string
   lastMessage?: string
   totalTokens?: number
 }
