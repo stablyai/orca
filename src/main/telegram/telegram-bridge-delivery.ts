@@ -74,6 +74,7 @@ export function buildPromptKeyboard(
 
 export async function postTelegramPrompt(
   client: TelegramBotApiClient,
+  stateStore: TelegramStateStore,
   target: TelegramConversationTarget,
   externalId: string,
   prompt: ConnectorPrompt
@@ -104,6 +105,7 @@ export async function postTelegramPrompt(
   if (masked) {
     return null
   }
+  await stateStore.addMessageToThread(target.telegramBotId, externalId, msg.message_id)
   return {
     token,
     externalId,

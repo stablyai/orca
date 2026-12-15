@@ -270,18 +270,8 @@ export class TelegramBridge {
     if (
       client &&
       (await this.prompts.handle(event, {
-        post: async (prompt) => {
-          const posted = await postTelegramPrompt(client, target, externalId, prompt)
-          if (posted) {
-            const { messageId } = posted
-            await this.deps.stateStore.addMessageToThread(
-              target.telegramBotId,
-              externalId,
-              messageId
-            )
-          }
-          return posted
-        },
+        post: (prompt) =>
+          postTelegramPrompt(client, this.deps.stateStore, target, externalId, prompt),
         retire: (cards, why) => retireTelegramPrompts(client, cards, why)
       }))
     ) {
