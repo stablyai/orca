@@ -27933,6 +27933,7 @@
     "directory": {
       "selected": "Current accounts",
       "keep": "Running sessions stay on the previous account.",
+      "choose": "After a switch, Orca asks which running sessions to restart on the new account.",
       "restart": "Eligible sessions restart on the new account, interrupting any work in progress.",
       "restartAgy": "Busy sessions stop their work and restart. Sessions without a saved chat start a new one.",
       "multiple": "{{value0}} active",
@@ -28150,8 +28151,6 @@
       "signInLinkCopyFailed": "Could not copy the link.",
       "switchSessions": {
         "title": "Switched to {{account}}",
-        "dontAskAgain": "Don't ask again (restart automatically)",
-        "dontAskAgainHint": "You can turn this off in Settings → AI Provider Accounts.",
         "keep": "Keep as is",
         "restartOne": "Restart session",
         "listLabel": "Claude sessions to restart",
@@ -28165,6 +28164,7 @@
           "running": "running"
         },
         "settingAsk": "Restart idle sessions",
+        "settingChoose": "Ask",
         "settingRestart": "Always restart",
         "settingKeep": "Never restart",
         "restartingOne": "Restarting 1 Claude session on {{account}}",

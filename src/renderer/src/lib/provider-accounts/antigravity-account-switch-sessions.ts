@@ -1,11 +1,14 @@
 // agy keeps one login per host, so a switch leaves agy already running in this window's terminals on
-// the previous account: the setting asks, restarts them, or keeps them as they are.
+// the previous account: the setting asks, restarts idle ones, restarts all, or keeps them as they are.
 
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
 import { resolveAgentAccountRestartResumeStartup } from '../agent-session/accounts/agent-account-restart-startup'
-import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
+import {
+  runningSessionsPolicy,
+  type ClaudeAccountSwitchRunningSessions
+} from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import type {
   AntigravityAccountSelectResult,
   AntigravityAccountSelectionChange,
@@ -24,10 +27,9 @@ import {
   dismissHostAskToast
 } from './account-switch-toasts'
 import {
+  answerAccountSwitchPrompt,
   applySmartSwitchSessions,
   createAccountSwitchPromptStore,
-  currentPtyIds,
-  pickedSwitchSessions,
   type AccountSwitchPrompt,
   type AccountSwitchPromptAnswer,
   type AccountSwitchPromptSessions,
@@ -43,7 +45,9 @@ export const subscribeAntigravityAccountSwitchPrompt = promptStore.subscribe
 export function readAntigravityRunningSessionsPolicy(
   madeElsewhere?: true
 ): ClaudeAccountSwitchRunningSessions {
-  const policy = useAppStore.getState().settings?.antigravityAccountSwitchRunningSessions ?? 'ask'
+  const policy = runningSessionsPolicy(
+    useAppStore.getState().settings?.antigravityAccountSwitchRunningSessions
+  )
   // Why: no one at the CLI or another client sees a dialog here.
   return policy === 'ask' && madeElsewhere ? 'restart' : policy
 }
@@ -52,24 +56,22 @@ function queueAntigravityRestarts(ptyIds: string[]): void {
   useAppStore.getState().queuePaneAccountRestarts(ptyIds, 'antigravity')
 }
 
-/** Answers the open dialog. "Don't ask again" only turns restarts on, as Claude's does. */
 export const answerAntigravityAccountSwitchPrompt: AccountSwitchPromptAnswer = (
   answer,
-  options = {}
+  options
 ) => {
   const request = promptStore.get()
   if (!request) {
     return
   }
   promptStore.set(null)
-  if (answer === 'restart') {
-    queueAntigravityRestarts(currentPtyIds(pickedSwitchSessions(request.sessions, options.ptyIds)))
-  }
-  if (options.dontAskAgain) {
-    void useAppStore
-      .getState()
-      .updateSettings({ antigravityAccountSwitchRunningSessions: 'restart' })
-  }
+  answerAccountSwitchPrompt({
+    request,
+    answer,
+    options,
+    copy: antigravityAccountSwitchCopy(),
+    queueRestarts: queueAntigravityRestarts
+  })
 }
 
 export function antigravityAccountLabel(
@@ -181,6 +183,13 @@ export function handleRunningAntigravityTerminalsAfterSwitch(
       openReview,
       sessions.onAccount.filter((session) => session.reason).length
     )
+    return 'handled'
+  }
+  if (
+    !madeElsewhere &&
+    useAppStore.getState().settings?.antigravityAccountSwitchRunningSessions === 'choose'
+  ) {
+    promptStore.set({ id: generation, sessions, previousAccountLabel, nextAccountLabel })
     return 'handled'
   }
   applySmartSwitchSessions({

@@ -27868,9 +27868,8 @@
           "running": "실행 중"
         },
         "settingAsk": "유휴 세션 다시 시작",
-        "dontAskAgain": "다시 묻지 않음(자동으로 다시 시작)",
+        "settingChoose": "묻기",
         "title": "{{account}}(으)로 전환됨",
-        "dontAskAgainHint": "설정 → AI 공급자 계정에서 이 기능을 끌 수 있습니다.",
         "session": "Claude 세션",
         "restartOne": "세션 다시 시작",
         "keep": "그대로 유지",
@@ -28025,6 +28024,7 @@
       "done": "완료",
       "include": "자동 전환에 포함",
       "keep": "실행 중인 세션은 이전 계정에 유지됩니다.",
+      "choose": "전환 후 새 계정에서 다시 시작할 실행 중인 세션을 Orca가 묻습니다.",
       "loadError": "계정을 불러오지 못했습니다",
       "loading": "계정 불러오는 중…",
       "more": "더 많은 제공자",

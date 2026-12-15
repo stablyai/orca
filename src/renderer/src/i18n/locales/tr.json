@@ -28072,8 +28072,6 @@
       "signInLinkCopyFailed": "Bağlantı kopyalanamadı.",
       "switchSessions": {
         "title": "{{account}} hesabına geçildi",
-        "dontAskAgain": "Bir daha sorma (otomatik yeniden başlat)",
-        "dontAskAgainHint": "Bunu Ayarlar → Yapay Zeka Sağlayıcı Hesapları bölümünden kapatabilirsiniz.",
         "keep": "Olduğu gibi bırak",
         "restartOne": "Oturumu yeniden başlat",
         "listLabel": "Yeniden başlatılacak Claude oturumları",
@@ -28087,6 +28085,7 @@
           "running": "çalışıyor"
         },
         "settingAsk": "Boştaki oturumları yeniden başlat",
+        "settingChoose": "Sor",
         "settingRestart": "Her zaman yeniden başlat",
         "settingKeep": "Asla yeniden başlatma",
         "restartingOne": "{{account}} hesabında 1 Claude oturumu yeniden başlatılıyor",
@@ -28247,6 +28246,7 @@
       "done": "Bitti",
       "include": "Otomatik geçişe dahil et",
       "keep": "Çalışan oturumlar önceki hesapta kalır.",
+      "choose": "Geçişten sonra Orca, hangi çalışan oturumların yeni hesapta yeniden başlatılacağını sorar.",
       "loadError": "Hesaplar yüklenemedi",
       "loading": "Hesaplar yükleniyor…",
       "more": "Diğer sağlayıcılar",

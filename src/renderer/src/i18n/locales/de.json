@@ -28069,8 +28069,6 @@
       "signInLinkCopyFailed": "Der Link konnte nicht kopiert werden.",
       "switchSessions": {
         "title": "Zu {{account}} gewechselt",
-        "dontAskAgain": "Nicht erneut fragen (automatisch neu starten)",
-        "dontAskAgainHint": "Dies lässt sich unter Einstellungen → Konten für KI-Anbieter deaktivieren.",
         "keep": "Beibehalten",
         "restartOne": "Sitzung neu starten",
         "listLabel": "Neu zu startende Claude-Sitzungen",
@@ -28084,6 +28082,7 @@
           "running": "laufend"
         },
         "settingAsk": "Inaktive Sitzungen neu starten",
+        "settingChoose": "Nachfragen",
         "settingRestart": "Immer neu starten",
         "settingKeep": "Nie neu starten",
         "restartingOne": "1 Claude-Sitzung wird mit {{account}} neu gestartet",
@@ -28244,6 +28243,7 @@
       "done": "Fertig",
       "include": "In automatischen Wechsel einbeziehen",
       "keep": "Laufende Sitzungen bleiben beim vorherigen Konto.",
+      "choose": "Nach einem Wechsel fragt Orca, welche laufenden Sitzungen mit dem neuen Konto neu gestartet werden sollen.",
       "loadError": "Konten konnten nicht geladen werden",
       "loading": "Konten werden geladen…",
       "more": "Weitere Anbieter",

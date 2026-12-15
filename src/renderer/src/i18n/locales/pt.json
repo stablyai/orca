@@ -28598,8 +28598,6 @@
       "signInLinkCopyFailed": "Não foi possível copiar o link.",
       "switchSessions": {
         "title": "Conta alterada para {{account}}",
-        "dontAskAgain": "Não perguntar novamente (reiniciar automaticamente)",
-        "dontAskAgainHint": "Você pode desativar isso em Configurações → Contas de provedores de IA.",
         "keep": "Manter como está",
         "restartOne": "Reiniciar sessão",
         "listLabel": "Sessões do Claude para reiniciar",
@@ -28613,6 +28611,7 @@
           "running": "em execução"
         },
         "settingAsk": "Reiniciar sessões inativas",
+        "settingChoose": "Perguntar",
         "settingRestart": "Sempre reiniciar",
         "settingKeep": "Nunca reiniciar",
         "restartingOne": "Reiniciando 1 sessão do Claude em {{account}}",
@@ -28776,6 +28775,7 @@
       "done": "Concluído",
       "include": "Incluir na troca automática",
       "keep": "As sessões em execução permanecem na conta anterior.",
+      "choose": "Após uma troca, o Orca pergunta quais sessões em execução reiniciar na nova conta.",
       "loadError": "Não foi possível carregar as contas",
       "loading": "Carregando contas…",
       "more": "Mais provedores",

@@ -45,7 +45,6 @@ export type AccountSwitchPromptAnswer = (
   options?: {
     /** The sessions the user ticked; every listed session when absent. */
     ptyIds?: readonly string[]
-    dontAskAgain?: boolean
   }
 ) => void
 
@@ -85,6 +84,35 @@ export function pickedSwitchSessions(
   // Why filtered: only sessions this question listed may restart.
   const listed = [...sessions.onAccount, ...sessions.elsewhere]
   return chosen ? listed.filter((session) => chosen.includes(session.ptyId)) : listed
+}
+
+/** Answers an open dialog: restarts the ticked sessions and says so. */
+export function answerAccountSwitchPrompt(args: {
+  request: AccountSwitchPrompt
+  answer: 'restart' | 'keep'
+  options: Parameters<AccountSwitchPromptAnswer>[1]
+  copy: AccountSwitchCopy
+  queueRestarts: (ptyIds: string[]) => void
+}): void {
+  const { request, options = {} } = args
+  if (args.answer === 'restart') {
+    const picked = pickedSwitchSessions(request.sessions, options.ptyIds)
+    // Why live: a pane closed while the dialog was open restarts nothing.
+    const live = picked.filter((session) => currentPtyIds([session]).length > 0)
+    const ptyIds = currentPtyIds(live)
+    if (ptyIds.length > 0) {
+      args.queueRestarts(ptyIds)
+      const { onAccount, elsewhere, cantMove } = request.sessions
+      announceAccountRestart(
+        args.copy,
+        ptyIds.length,
+        request.nextAccountLabel,
+        onAccount.length + elsewhere.length + cantMove.length - picked.length,
+        undefined,
+        onAccount.filter((session) => session.reason && live.includes(session)).length
+      )
+    }
+  }
 }
 
 type SwitchHostAttention = {

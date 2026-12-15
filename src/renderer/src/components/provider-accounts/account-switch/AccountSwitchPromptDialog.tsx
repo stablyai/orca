@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogContent,
@@ -29,7 +28,6 @@ export default function AccountSwitchPromptDialog({
   onAnswer: AccountSwitchPromptAnswer
 }): React.JSX.Element {
   const t = useTranslate()
-  const [dontAskAgain, setDontAskAgain] = useState(false)
   const { onAccount, elsewhere, cantMove } = prompt.sessions
   // Only sessions on the outgoing account start ticked.
   const [ticked, setTicked] = useState<ReadonlySet<string>>(
@@ -64,7 +62,7 @@ export default function AccountSwitchPromptDialog({
       onOpenChange={(open) => {
         // Closing keeps sessions as-is without undoing the account switch.
         if (!open) {
-          onAnswer('keep', { dontAskAgain })
+          onAnswer('keep')
         }
       }}
     >
@@ -90,37 +88,8 @@ export default function AccountSwitchPromptDialog({
             onToggle={toggle}
           />
         )}
-        {/* Why hidden on review: restarting automatically is already the setting. */}
-        {!prompt.review && (
-          <label className="flex min-w-0 items-start gap-2.5">
-            <Checkbox
-              checked={dontAskAgain}
-              onCheckedChange={(checked) => setDontAskAgain(checked === true)}
-              className="mt-0.5"
-            />
-            <span className="min-w-0 space-y-0.5">
-              <span className="block text-sm">
-                {t(
-                  'accounts.claude.switchSessions.dontAskAgain',
-                  "Don't ask again (restart automatically)"
-                )}
-              </span>
-              <span className="block text-xs text-muted-foreground">
-                {t(
-                  'accounts.claude.switchSessions.dontAskAgainHint',
-                  'You can turn this off in Settings → AI Provider Accounts.'
-                )}
-              </span>
-            </span>
-          </label>
-        )}
         <DialogFooter className="sm:justify-between">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => onAnswer('keep', { dontAskAgain })}
-          >
+          <Button type="button" variant="outline" size="sm" onClick={() => onAnswer('keep')}>
             {t('accounts.claude.switchSessions.keep', 'Keep as is')}
           </Button>
           <Button
@@ -128,7 +97,7 @@ export default function AccountSwitchPromptDialog({
             size="sm"
             autoFocus
             disabled={chosen.length === 0}
-            onClick={() => onAnswer('restart', { ptyIds: chosen, dontAskAgain })}
+            onClick={() => onAnswer('restart', { ptyIds: chosen })}
           >
             <RefreshCw className="size-3.5" aria-hidden="true" />
             {chosen.length <= 1

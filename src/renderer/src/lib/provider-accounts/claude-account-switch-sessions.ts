@@ -1,6 +1,10 @@
 import { useAppStore } from '@/store/index'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
-import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
+import {
+  runningSessionsPolicy,
+  type ClaudeAccountSwitchRunningSessions,
+  type ClaudeAccountSwitchSetting
+} from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   ClaudeAccountSelectResult,
@@ -18,10 +22,9 @@ import {
 } from './claude-account-switch-toasts'
 import { getClaudeAccountLabel } from './claude-account-label'
 import {
+  answerAccountSwitchPrompt,
   applySmartSwitchSessions,
   createAccountSwitchPromptStore,
-  currentPtyIds,
-  pickedSwitchSessions,
   type AccountSwitchPrompt,
   type AccountSwitchPromptAnswer
 } from './account-switch-prompt'
@@ -74,22 +77,19 @@ function queueClaudeRestarts(ptyIds: string[]): void {
   useAppStore.getState().queuePaneAccountRestarts(ptyIds, 'claude')
 }
 
-/** Answers the open dialog. "Don't ask again" only turns restarts on, as native chat's resume prompt does. */
-export const answerClaudeAccountSwitchPrompt: AccountSwitchPromptAnswer = (
-  answer,
-  options = {}
-) => {
+export const answerClaudeAccountSwitchPrompt: AccountSwitchPromptAnswer = (answer, options) => {
   const request = promptStore.get()
   if (!request) {
     return
   }
   setPrompt(null)
-  if (answer === 'restart') {
-    queueClaudeRestarts(currentPtyIds(pickedSwitchSessions(request.sessions, options.ptyIds)))
-  }
-  if (options.dontAskAgain) {
-    void useAppStore.getState().updateSettings({ claudeAccountSwitchRunningSessions: 'restart' })
-  }
+  answerAccountSwitchPrompt({
+    request,
+    answer,
+    options,
+    copy: claudeAccountSwitchCopy(),
+    queueRestarts: queueClaudeRestarts
+  })
 }
 
 export type ClaudeAccountSnapshot = {
@@ -273,6 +273,11 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
     announceRestart(restarting, nextAccountLabel, listed + (hostMove?.notMoved ?? 0), review)
     return 'handled'
   }
+  if (!args.madeElsewhere && readClaudeAccountSwitchSetting() === 'choose') {
+    setPrompt({ id: generation, sessions, ...labels })
+    announceHostMove(hostMove, before, after, restartUnheld, toastId)
+    return 'handled'
+  }
   applySmartSwitchSessions({
     copy: claudeAccountSwitchCopy(),
     sessions: sessions.onAccount,
@@ -293,7 +298,11 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
 export function readClaudeRunningSessionsPolicy(
   madeElsewhere?: true
 ): ClaudeAccountSwitchRunningSessions {
-  const policy = useAppStore.getState().settings?.claudeAccountSwitchRunningSessions ?? 'ask'
+  const policy = runningSessionsPolicy(readClaudeAccountSwitchSetting())
   // Why: no one at the phone sees a dialog here.
   return policy === 'ask' && madeElsewhere ? 'restart' : policy
+}
+
+function readClaudeAccountSwitchSetting(): ClaudeAccountSwitchSetting | undefined {
+  return useAppStore.getState().settings?.claudeAccountSwitchRunningSessions
 }

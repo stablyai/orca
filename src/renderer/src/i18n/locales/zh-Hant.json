@@ -28072,8 +28072,6 @@
       "signInLinkCopyFailed": "無法複製連結。",
       "switchSessions": {
         "title": "已切換至 {{account}}",
-        "dontAskAgain": "不再詢問（自動重新啟動）",
-        "dontAskAgainHint": "可在「設定 → AI 供應商帳戶」中關閉此功能。",
         "keep": "維持現狀",
         "restartOne": "重新啟動工作階段",
         "listLabel": "要重新啟動的 Claude 工作階段",
@@ -28087,6 +28085,7 @@
           "running": "執行中"
         },
         "settingAsk": "重新啟動閒置工作階段",
+        "settingChoose": "詢問",
         "settingRestart": "一律重新啟動",
         "settingKeep": "永不重新啟動",
         "restartingOne": "正在使用 {{account}} 帳戶重新啟動 1 個 Claude 工作階段",
@@ -28247,6 +28246,7 @@
       "done": "完成",
       "include": "納入自動切換",
       "keep": "執行中的工作階段會留在原本的帳戶上。",
+      "choose": "切換後，Orca 會詢問要在新帳戶上重新啟動哪些執行中的工作階段。",
       "loadError": "無法載入帳戶",
       "loading": "正在載入帳戶…",
       "more": "更多提供者",
