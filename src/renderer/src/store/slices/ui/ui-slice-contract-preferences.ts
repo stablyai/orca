@@ -19,7 +19,10 @@ import type {
   VisibleWorkspaceHostIds
 } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import type { UsageDetailsView } from '../../../../../shared/agent-usage/display/usage-details-view'
+import type {
+  UsageDetailsView,
+  UsageDetailsViewByAgent
+} from '../../../../../shared/agent-usage/display/usage-details-view'
 import type { AutomationHostFilter } from '../../../../../shared/automations/ownership/automation-host-filter'
 import type { WorkspaceStatusDefinition } from '../../../../../shared/worktree/types'
 import type { WorkspacePortScanResult } from '../../../../../shared/workspace/ports/workspace-ports'
@@ -166,7 +169,8 @@ export type UISlicePreferences = {
   statusBarUsageMode: StatusBarUsageMode
   setStatusBarUsageMode: (mode: StatusBarUsageMode) => void
   usageDetailsView: UsageDetailsView
-  setUsageDetailsView: (view: UsageDetailsView) => void
+  usageDetailsViewByAgent: UsageDetailsViewByAgent
+  setUsageDetailsViewForAgent: (provider: string, view: UsageDetailsView) => void
   usageMachine: UsageMachine
   setUsageMachine: (machine: UsageMachine) => void
   statusBarUsageFormat: StatusBarUsageFormat

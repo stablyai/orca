@@ -21,7 +21,10 @@ import { clampMarkdownTocPanelWidth } from '../../../../../shared/editor/markdow
 import { clampNativeChatFontSize } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { clampCombinedDiffFileTreeWidth } from '../../../../../shared/source-control/diff/combined-diff-file-tree-width'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { normalizeUsageDetailsView } from '../../../../../shared/agent-usage/display/usage-details-view'
+import {
+  normalizeUsageDetailsView,
+  normalizeUsageDetailsViewByAgent
+} from '../../../../../shared/agent-usage/display/usage-details-view'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { normalizeUsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import { normalizeBrowserPageZoomLevel } from '../../../../../shared/browser/site-settings/browser-page-zoom'
@@ -163,6 +166,7 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           usagePercentageDisplay: normalizeUsagePercentageDisplay(ui.usagePercentageDisplay),
           statusBarUsageMode: normalizeStatusBarUsageMode(ui.statusBarUsageMode),
           usageDetailsView: normalizeUsageDetailsView(ui.usageDetailsView),
+          usageDetailsViewByAgent: normalizeUsageDetailsViewByAgent(ui.usageDetailsViewByAgent),
           usageMachine: normalizeUsageMachine(ui.usageMachine),
           statusBarUsageFormat: normalizeStatusBarUsageFormat(ui.statusBarUsageFormat),
           // Why: default true so existing users see the pet on first enabling the flag; only an explicit Hide persists false.

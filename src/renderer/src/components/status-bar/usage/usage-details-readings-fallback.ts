@@ -1,22 +1,20 @@
 import type { Translate } from '@/i18n/use-translate'
-import type {
-  ProviderRateLimits,
-  RateLimitBucket,
-  RateLimitWindow
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { hostSystemDefaultUsageId } from '../../../../../shared/agent-accounts/host-system-default-usage'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
-import {
-  normalizeUsageReadingAccountKey,
-  parseUsageReadingSeriesKey,
-  sanitizeUsageReadingKeySegment,
-  type UsageReadingsSnapshot
-} from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
+import type { UsageReadingsSnapshot } from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
 import { isClaudeAccountNotChecked } from '../accounts/AccountUsageGauge'
 import { claudeRowUsageId } from '../accounts/status-bar-runtime-targets'
 import { isOwnerNotSetUpPlaceholder } from './owner-usage-rate-limits'
+import {
+  hasReadableWindows,
+  hydrateLimitsFromReadings,
+  liveBucketsById,
+  withFallbackReason,
+  withLiveBucketNames
+} from './usage-details-history-fill'
 import type { OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
 import { formatPlanLabel } from './usage-roster-formatting'
 import {
@@ -26,90 +24,6 @@ import {
   sortUsageDetailsSections,
   type UsageDetailsAgentSection
 } from './usage-details-model'
-
-/**
- * Rebuild the last known ProviderRateLimits for an account from the persisted readings store
- * so Usage details renders immediately without flashing "Not checked" on cold open.
- */
-export function hydrateLimitsFromReadings(
-  provider: ProviderRateLimits['provider'],
-  accountId: string | null | undefined,
-  hostId: string,
-  readings: UsageReadingsSnapshot | null,
-  nowMs: number
-): ProviderRateLimits | null {
-  if (!readings) {
-    return null
-  }
-  const targetHost = sanitizeUsageReadingKeySegment(hostId)
-  const targetProvider = sanitizeUsageReadingKeySegment(provider)
-  const targetAccount = sanitizeUsageReadingKeySegment(
-    normalizeUsageReadingAccountKey(accountId === 'system' ? null : accountId)
-  )
-
-  let session: RateLimitWindow | null = null
-  let weekly: RateLimitWindow | null = null
-  let fableWeekly: RateLimitWindow | null = null
-  let monthly: RateLimitWindow | null = null
-  const buckets: RateLimitBucket[] = []
-  let latestSec = 0
-
-  for (const [key, entry] of Object.entries(readings.series)) {
-    const parsed = parseUsageReadingSeriesKey(key)
-    if (
-      !parsed ||
-      parsed.hostId !== targetHost ||
-      parsed.provider !== targetProvider ||
-      parsed.accountKey !== targetAccount
-    ) {
-      continue
-    }
-    const last = entry.points.at(-1)
-    if (!last) {
-      continue
-    }
-    const [tSec, usedPercent, resetsAtSec] = last
-    // A window that has already reset no longer describes the account's usage.
-    if (resetsAtSec !== null && resetsAtSec * 1000 <= nowMs) {
-      continue
-    }
-    if (tSec > latestSec) {
-      latestSec = tSec
-    }
-    const win: RateLimitWindow = {
-      usedPercent,
-      windowMinutes: entry.windowMinutes,
-      resetsAt: resetsAtSec !== null ? resetsAtSec * 1000 : null,
-      resetDescription: null
-    }
-    if (parsed.windowKey === 'session') {
-      session = win
-    } else if (parsed.windowKey === 'weekly') {
-      weekly = win
-    } else if (parsed.windowKey === 'fableWeekly') {
-      fableWeekly = win
-    } else if (parsed.windowKey === 'monthly') {
-      monthly = win
-    } else {
-      buckets.push({ ...win, name: parsed.windowKey })
-    }
-  }
-
-  if (latestSec === 0) {
-    return null
-  }
-  return {
-    provider,
-    status: 'ok',
-    session,
-    weekly,
-    ...(fableWeekly ? { fableWeekly } : {}),
-    ...(monthly ? { monthly } : {}),
-    ...(buckets.length > 0 ? { buckets } : {}),
-    updatedAt: latestSec * 1000,
-    error: null
-  }
-}
 
 type CodexGroupTarget = {
   id: string | null
@@ -125,19 +39,6 @@ type InactiveAccountState = {
   accountId: string
   rateLimits: ProviderRateLimits | null
   isFetching: boolean
-}
-
-function hasReadableWindows(limits: ProviderRateLimits | null): boolean {
-  if (!limits) {
-    return false
-  }
-  return Boolean(
-    limits.session ||
-    limits.weekly ||
-    limits.fableWeekly ||
-    limits.monthly ||
-    (limits.buckets && limits.buckets.length > 0)
-  )
 }
 
 export function buildUsageDetailsSubmenuData(params: {
@@ -160,13 +61,20 @@ export function buildUsageDetailsSubmenuData(params: {
   t: Translate
 }): {
   sections: UsageDetailsAgentSection[]
-  oldestUpdatedAt: number | null
+  /** Newest live read with numbers; history-filled rows keep their own "Read … ago" instead. */
+  lastUpdatedAt: number | null
   isUpdating: boolean
 } {
   const { providers, ownerUsage, codexInfo, claudeInfo, display, hostId, readings, now, t } = params
   const savedAgLabel = t('accounts.antigravity.saved', 'Saved Google account')
   const built: UsageDetailsAgentSection[] = []
   let anyUpdating = false
+  let newestLiveAt = 0
+  const noteLive = (live: ProviderRateLimits | null): void => {
+    if (live && (hasReadableWindows(live) || live.prepaidBalance?.entries.length)) {
+      newestLiveAt = Math.max(newestLiveAt, live.updatedAt)
+    }
+  }
   const fallback = (
     p: ProviderRateLimits['provider'],
     acctId: string | null | undefined,
@@ -187,6 +95,7 @@ export function buildUsageDetailsSubmenuData(params: {
         const signedOut = target.active
           ? provider.status === 'error' && isCodexUsageSignInRequired(provider)
           : Boolean(liveLimits?.status === 'error' && isCodexUsageSignInRequired(liveLimits))
+        noteLive(liveLimits)
         const limits = hasReadableWindows(liveLimits)
           ? liveLimits
           : (fallback('codex', uid ?? 'system', signedOut) ?? liveLimits)
@@ -196,7 +105,7 @@ export function buildUsageDetailsSubmenuData(params: {
         if (rawFetching) {
           anyUpdating = true
         }
-        return buildAccountRowFromLimits({
+        const row = buildAccountRowFromLimits({
           id: target.id ?? 'system',
           label: target.name,
           sub: formatPlanLabel(limits?.planType, 'codex') ?? target.detail ?? null,
@@ -207,6 +116,7 @@ export function buildUsageDetailsSubmenuData(params: {
           now,
           t
         })
+        return withFallbackReason(row, liveLimits, limits, rawFetching, t)
       })
       built.push(buildUsageDetailsSection(provider, rows, display, now))
       continue
@@ -222,6 +132,7 @@ export function buildUsageDetailsSubmenuData(params: {
         const signedOut = Boolean(target.needsSignIn && !target.usableAccountId)
         const liveLimits =
           target.active && !target.needsSignIn ? provider : (inactive?.rateLimits ?? null)
+        noteLive(liveLimits)
         const limits = hasReadableWindows(liveLimits)
           ? liveLimits
           : (fallback('claude', claudeUsageId, signedOut) ?? liveLimits)
@@ -245,9 +156,10 @@ export function buildUsageDetailsSubmenuData(params: {
           now,
           t
         })
+        const reasoned = withFallbackReason(row, liveLimits, limits, rawFetching, t)
         return claudeUsageId && claudeUsageId !== row.id
-          ? { ...row, readingsAccountId: claudeUsageId }
-          : row
+          ? { ...reasoned, readingsAccountId: claudeUsageId }
+          : reasoned
       })
       built.push(buildUsageDetailsSection(provider, rows, display, now))
       continue
@@ -256,19 +168,24 @@ export function buildUsageDetailsSubmenuData(params: {
       const stream = ownerUsage.rateLimits.antigravityAccounts ?? []
       if (stream.length > 0) {
         const liveId = provider.usageMetadata?.account?.id ?? null
+        const liveBuckets = liveBucketsById([provider, ...stream.map((a) => a.rateLimits)])
         const rows = stream.map((account) => {
           const showsLive = account.active && (liveId === null || liveId === account.accountId)
           const liveLimits = showsLive ? provider : account.rateLimits
+          noteLive(liveLimits)
           const limits = hasReadableWindows(liveLimits)
             ? liveLimits
-            : (fallback('antigravity', account.accountId, false) ?? liveLimits)
+            : (withLiveBucketNames(
+                fallback('antigravity', account.accountId, false),
+                liveBuckets
+              ) ?? liveLimits)
           const rawFetching = showsLive && provider.status === 'fetching'
           if (rawFetching) {
             anyUpdating = true
           }
           const isFetching = rawFetching && !hasReadableWindows(limits)
           const label = getOptionalEmailAccountPrimaryLabel(account, savedAgLabel)
-          return buildAccountRowFromLimits({
+          const row = buildAccountRowFromLimits({
             id: account.accountId,
             label,
             sub: account.email && label !== account.email ? account.email : null,
@@ -279,6 +196,7 @@ export function buildUsageDetailsSubmenuData(params: {
             now,
             t
           })
+          return withFallbackReason(row, liveLimits, limits, rawFetching, t)
         })
         built.push(buildUsageDetailsSection(provider, rows, display, now))
         continue
@@ -287,6 +205,7 @@ export function buildUsageDetailsSubmenuData(params: {
     if (provider.status === 'fetching') {
       anyUpdating = true
     }
+    noteLive(provider)
     built.push(
       buildUsageDetailsSection(
         provider,
@@ -296,11 +215,9 @@ export function buildUsageDetailsSubmenuData(params: {
       )
     )
   }
-  const sorted = sortUsageDetailsSections(built)
-  const times = sorted.map((s) => s.oldestUpdatedAt).filter((v): v is number => v !== null)
   return {
-    sections: sorted,
-    oldestUpdatedAt: times.length > 0 ? Math.min(...times) : null,
+    sections: sortUsageDetailsSections(built),
+    lastUpdatedAt: newestLiveAt > 0 ? newestLiveAt : null,
     isUpdating: anyUpdating
   }
 }

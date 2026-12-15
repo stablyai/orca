@@ -1,13 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { ChartColumn, ChartLine, ChartPie, ChevronDown } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -33,10 +24,6 @@ import {
   usageAccountColorIndex
 } from './usage-trend-series'
 
-export function isUsageViewPickerTarget(target: EventTarget | null): boolean {
-  return target instanceof Element && Boolean(target.closest('[data-usage-view-picker]'))
-}
-
 export function formatRefillDuration(ms: number): string {
   const mins = Math.max(1, Math.round(ms / 60_000))
   const days = Math.floor(mins / 1440)
@@ -57,8 +44,9 @@ export function useUsageDetailsChartState(
   pausedEnabled = true
 ) {
   const [readings, setReadings] = useState<UsageReadingsSnapshot | null>(null)
-  const view = useAppStore((s) => s.usageDetailsView)
-  const setView = appStoreActions.setUsageDetailsView
+  const legacyGlobalView = useAppStore((s) => s.usageDetailsView)
+  const viewByAgent = useAppStore((s) => s.usageDetailsViewByAgent)
+  const setViewForAgent = appStoreActions.setUsageDetailsViewForAgent
   const pausedAccounts = useUsageDetailsPausedAccounts(
     readingsHostId === LOCAL_USAGE_READINGS_HOST_ID ? null : readingsHostId,
     open && pausedEnabled
@@ -82,70 +70,7 @@ export function useUsageDetailsChartState(
     }
   }, [open, readingsHostId])
 
-  return { readings, view, setView, pausedAccounts }
-}
-
-function ViewIcon({ view }: { view: UsageDetailsView }): React.JSX.Element {
-  if (view === 'trend') {
-    return <ChartLine className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-  }
-  if (view === 'pace') {
-    return <ChartColumn className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-  }
-  return <ChartPie className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-}
-
-export function UsageDetailsViewPicker({
-  view,
-  onViewChange
-}: {
-  view: UsageDetailsView
-  onViewChange: (view: UsageDetailsView) => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  const labels: Record<UsageDetailsView, string> = {
-    ring: t('auto.components.status.bar.UsageDetails.viewRing', 'Ring'),
-    trend: t('auto.components.status.bar.UsageDetails.viewTrend', 'Trend'),
-    pace: t('auto.components.status.bar.UsageDetails.viewPace', 'Pace')
-  }
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          data-usage-view-trigger
-          aria-label={t('auto.components.status.bar.UsageDetails.viewPickerAria', 'Chart view')}
-          className="w-[96px] justify-between"
-        >
-          <span className="flex min-w-0 items-center gap-1.5">
-            <ViewIcon view={view} />
-            <span className="truncate">{labels[view]}</span>
-          </span>
-          <ChevronDown className="size-3 shrink-0 text-muted-foreground" aria-hidden />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" data-usage-view-picker className="min-w-[132px]">
-        <DropdownMenuRadioGroup
-          value={view}
-          onValueChange={(next) => {
-            if (next === 'ring' || next === 'trend' || next === 'pace') {
-              onViewChange(next)
-            }
-          }}
-        >
-          {(['ring', 'trend', 'pace'] as const).map((option) => (
-            <DropdownMenuRadioItem key={option} value={option}>
-              <ViewIcon view={option} />
-              <span>{labels[option]}</span>
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
+  return { readings, legacyGlobalView, viewByAgent, setViewForAgent, pausedAccounts }
 }
 
 export function UsageDetailsWindowCell({
@@ -157,7 +82,9 @@ export function UsageDetailsWindowCell({
   readingsHostId,
   now,
   highlightedAccountId,
-  onHoverAccount
+  onHoverAccount,
+  singleChart = true,
+  hideWindowLabel = false
 }: {
   section: UsageDetailsAgentSection
   wp: UsageDetailsWindowPool
@@ -168,6 +95,8 @@ export function UsageDetailsWindowCell({
   now: number
   highlightedAccountId: string | null
   onHoverAccount?: (accountId: string | null) => void
+  singleChart?: boolean
+  hideWindowLabel?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const [ringHoveredId, setRingHoveredId] = useState<string | null>(null)
@@ -197,7 +126,7 @@ export function UsageDetailsWindowCell({
               { percent: pacePct }
             )
 
-  const isSingleWindow = section.pools.length === 1
+  const isSingleWindow = singleChart
   const trendAccounts = useMemo(
     () =>
       section.accounts.map((a) => {
@@ -287,22 +216,30 @@ export function UsageDetailsWindowCell({
         isSingleWindow ? 'w-full' : 'min-w-[196px] flex-1 basis-[196px]'
       )}
     >
-      <span className="whitespace-nowrap font-medium text-foreground">
-        {/* Why: every trend spans the same last 7 days, so a lone trend is titled by its range. */}
-        {view === 'trend' && isSingleWindow
-          ? t('auto.components.status.bar.UsageDetails.lastSevenDays', 'Last 7 days')
-          : wp.label}
-        {partial && wp.pool ? (
-          <span className="font-normal text-muted-foreground">
-            {' · '}
-            {t(
-              'auto.components.status.bar.UsageDetails.partialAccounts',
-              '{{count}} of {{total}}',
-              { count: wp.pool.count, total: wp.totalAccounts }
-            )}
-          </span>
-        ) : null}
-      </span>
+      {!hideWindowLabel ? (
+        <span className="whitespace-nowrap font-medium text-foreground">
+          {view === 'trend' && isSingleWindow
+            ? t('auto.components.status.bar.UsageDetails.lastSevenDays', 'Last 7 days')
+            : wp.label}
+          {partial && wp.pool ? (
+            <span className="font-normal text-muted-foreground">
+              {' · '}
+              {t(
+                'auto.components.status.bar.UsageDetails.partialAccounts',
+                '{{count}} of {{total}}',
+                { count: wp.pool.count, total: wp.totalAccounts }
+              )}
+            </span>
+          ) : null}
+        </span>
+      ) : partial && wp.pool ? (
+        <span className="whitespace-nowrap text-[11px] font-normal text-muted-foreground">
+          {t('auto.components.status.bar.UsageDetails.partialAccounts', '{{count}} of {{total}}', {
+            count: wp.pool.count,
+            total: wp.totalAccounts
+          })}
+        </span>
+      ) : null}
       <div
         data-usage-chart-slot={wp.key}
         className="flex h-[120px] w-full items-center justify-center"

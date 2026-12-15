@@ -219,9 +219,9 @@ export const usageDetailsNormal = defineFixture({
           sections={buildSeededSections('remaining', 'normal')}
           display="remaining"
           view="ring"
-          onViewChange={noop}
+          onAgentViewChange={noop}
           now={NOW}
-          oldestUpdatedAt={NOW - 2 * MIN}
+          lastUpdatedAt={NOW - 2 * MIN}
           canSignIn={() => true}
           onSignIn={noop}
           onManageAccounts={noop}
@@ -240,7 +240,7 @@ export const usageDetailsAtLimitReset = defineFixture({
           sections={buildSeededSections('remaining', 'atlimit')}
           display="remaining"
           now={NOW}
-          oldestUpdatedAt={NOW - 2 * MIN}
+          lastUpdatedAt={NOW - 2 * MIN}
           canSignIn={() => true}
           onSignIn={noop}
           onManageAccounts={noop}
@@ -275,7 +275,7 @@ export const usageDetailsUsedMode = defineFixture({
           sections={buildSeededSections('used', 'stale-missing')}
           display="used"
           now={NOW}
-          oldestUpdatedAt={NOW - 190 * MIN}
+          lastUpdatedAt={NOW - 190 * MIN}
           canSignIn={() => true}
           onSignIn={noop}
           onManageAccounts={noop}
@@ -379,10 +379,10 @@ function chartFixture(view: 'trend' | 'pace', readings: UsageReadingsSnapshot, w
           sections={buildSeededSections('remaining', 'normal')}
           display="remaining"
           view={view}
-          onViewChange={noop}
+          onAgentViewChange={noop}
           readings={readings}
           now={NOW}
-          oldestUpdatedAt={NOW - 2 * MIN}
+          lastUpdatedAt={NOW - 2 * MIN}
           canSignIn={() => true}
           onSignIn={noop}
           onManageAccounts={noop}

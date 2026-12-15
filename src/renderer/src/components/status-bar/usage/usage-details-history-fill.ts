@@ -1,0 +1,157 @@
+import type { Translate } from '@/i18n/use-translate'
+import type {
+  ProviderRateLimits,
+  RateLimitBucket,
+  RateLimitWindow
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  normalizeUsageReadingAccountKey,
+  parseUsageReadingSeriesKey,
+  sanitizeUsageReadingKeySegment,
+  type UsageReadingsSnapshot
+} from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
+import type { UsageDetailsAccountRow } from './usage-details-model'
+import { getUsageRosterRowState } from './usage-roster-row-state'
+
+/** When history stands in for a finished failed read, keep the live reason (e.g. "Updates when Claude runs"). */
+export function withFallbackReason(
+  row: UsageDetailsAccountRow,
+  liveLimits: ProviderRateLimits | null,
+  limits: ProviderRateLimits | null,
+  fetching: boolean,
+  t: Translate
+): UsageDetailsAccountRow {
+  // Why: a refetch keeps the previous failed result, which no longer explains the row.
+  if (fetching || !liveLimits || limits === liveLimits) {
+    return row
+  }
+  if (liveLimits.status !== 'error' && liveLimits.status !== 'unavailable') {
+    return row
+  }
+  const reason = getUsageRosterRowState(liveLimits, false, t).statusLabel
+  return reason ? { ...row, staleReason: reason } : row
+}
+
+export function hasReadableWindows(limits: ProviderRateLimits | null): boolean {
+  if (!limits) {
+    return false
+  }
+  return Boolean(
+    limits.session ||
+    limits.weekly ||
+    limits.fableWeekly ||
+    limits.monthly ||
+    (limits.buckets && limits.buckets.length > 0)
+  )
+}
+
+export function liveBucketsById(
+  sources: readonly (ProviderRateLimits | null | undefined)[]
+): Map<string, RateLimitBucket> {
+  const byId = new Map<string, RateLimitBucket>()
+  for (const bucket of sources.flatMap((source) => source?.buckets ?? [])) {
+    if (bucket.id && !byId.has(bucket.id)) {
+      byId.set(bucket.id, bucket)
+    }
+  }
+  return byId
+}
+
+/** History stores buckets by id only; borrow a live sibling's name and group so pools line up. */
+export function withLiveBucketNames(
+  limits: ProviderRateLimits | null,
+  liveBuckets: ReadonlyMap<string, RateLimitBucket>
+): ProviderRateLimits | null {
+  if (!limits?.buckets) {
+    return limits
+  }
+  const buckets = limits.buckets.map((bucket) => {
+    const live = bucket.id ? liveBuckets.get(bucket.id) : undefined
+    return live ? { ...bucket, name: live.name, group: live.group } : bucket
+  })
+  return { ...limits, buckets }
+}
+
+/**
+ * Rebuild the last known ProviderRateLimits for an account from the persisted readings store
+ * so Usage details renders immediately without flashing "Not checked" on cold open.
+ */
+export function hydrateLimitsFromReadings(
+  provider: ProviderRateLimits['provider'],
+  accountId: string | null | undefined,
+  hostId: string,
+  readings: UsageReadingsSnapshot | null,
+  nowMs: number
+): ProviderRateLimits | null {
+  if (!readings) {
+    return null
+  }
+  const targetHost = sanitizeUsageReadingKeySegment(hostId)
+  const targetProvider = sanitizeUsageReadingKeySegment(provider)
+  const targetAccount = sanitizeUsageReadingKeySegment(
+    normalizeUsageReadingAccountKey(accountId === 'system' ? null : accountId)
+  )
+
+  let session: RateLimitWindow | null = null
+  let weekly: RateLimitWindow | null = null
+  let fableWeekly: RateLimitWindow | null = null
+  let monthly: RateLimitWindow | null = null
+  const buckets: RateLimitBucket[] = []
+  let latestSec = 0
+
+  for (const [key, entry] of Object.entries(readings.series)) {
+    const parsed = parseUsageReadingSeriesKey(key)
+    if (
+      !parsed ||
+      parsed.hostId !== targetHost ||
+      parsed.provider !== targetProvider ||
+      parsed.accountKey !== targetAccount
+    ) {
+      continue
+    }
+    const last = entry.points.at(-1)
+    if (!last) {
+      continue
+    }
+    const [tSec, usedPercent, resetsAtSec] = last
+    // A window that has already reset no longer describes the account's usage.
+    if (resetsAtSec !== null && resetsAtSec * 1000 <= nowMs) {
+      continue
+    }
+    if (tSec > latestSec) {
+      latestSec = tSec
+    }
+    const win: RateLimitWindow = {
+      usedPercent,
+      windowMinutes: entry.windowMinutes,
+      resetsAt: resetsAtSec !== null ? resetsAtSec * 1000 : null,
+      resetDescription: null
+    }
+    if (parsed.windowKey === 'session') {
+      session = win
+    } else if (parsed.windowKey === 'weekly') {
+      weekly = win
+    } else if (parsed.windowKey === 'fableWeekly') {
+      fableWeekly = win
+    } else if (parsed.windowKey === 'monthly') {
+      monthly = win
+    } else {
+      buckets.push({ ...win, id: parsed.windowKey, name: parsed.windowKey })
+    }
+  }
+
+  if (latestSec === 0) {
+    return null
+  }
+  return {
+    provider,
+    status: 'ok',
+    session,
+    weekly,
+    ...(fableWeekly ? { fableWeekly } : {}),
+    ...(monthly ? { monthly } : {}),
+    ...(buckets.length > 0 ? { buckets } : {}),
+    updatedAt: latestSec * 1000,
+    error: null
+  }
+}
