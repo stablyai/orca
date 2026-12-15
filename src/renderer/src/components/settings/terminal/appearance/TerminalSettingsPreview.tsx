@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Terminal } from '@xterm/xterm'
-import { TerminalLigaturesAddon } from '@/lib/pane-manager/terminal-rendering/terminal-ligatures-addon'
+import { Unicode11Addon } from '@xterm/addon-unicode11'
+import type { TerminalLigaturesAddon } from '@/lib/pane-manager/terminal-rendering/terminal-ligatures-addon'
+import {
+  getTerminalLigaturesAddonConstructor,
+  primeTerminalLigaturesAddon
+} from '@/lib/pane-manager/terminal-rendering/terminal-ligatures-addon-loader'
+import { activateOrcaTerminalUnicodeProvider } from '../../../../../../shared/terminal/appearance/terminal-unicode-provider'
 import { Moon, Sun } from 'lucide-react'
 import '@xterm/xterm/css/xterm.css'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -142,6 +148,9 @@ export function TerminalSettingsPreview({
     // Use DOM rendering to spare scarce WebGL contexts; disableStdin reaches xterm’s internal textarea when wrapper attributes cannot.
     const terminal = new Terminal({
       ...buildDefaultTerminalOptions(),
+      logLevel: 'off',
+      scrollback: 0,
+      scrollbar: { showScrollbar: false },
       disableStdin: true,
       // Mirror inactive style because the unfocused preview would otherwise show xterm’s hollow outline.
       cursorInactiveStyle: settings.terminalCursorStyle,
@@ -153,16 +162,25 @@ export function TerminalSettingsPreview({
       fontWeightBold: weights.fontWeightBold,
       lineHeight: terminalLineHeight,
       theme: composedTheme ?? undefined,
+      minimumContrastRatio: resolveAppearanceMinimumContrastRatio(
+        appearance,
+        composedTheme?.background,
+        settings.terminalMinimumContrastRatio
+      ),
       allowTransparency,
       cols: PREVIEW_COLS,
       rows: PREVIEW_ROWS
     })
     terminalRef.current = terminal
+    const unicode11Addon = new Unicode11Addon()
 
     try {
       terminal.open(container)
+      terminal.loadAddon(unicode11Addon)
+      activateOrcaTerminalUnicodeProvider(terminal)
       terminal.write(PREVIEW_BUFFER)
     } catch (err) {
+      unicode11Addon.dispose()
       terminalRef.current = null
       terminal.dispose()
       throw err
@@ -171,6 +189,7 @@ export function TerminalSettingsPreview({
     return () => {
       ligaturesAddonRef.current?.dispose()
       ligaturesAddonRef.current = null
+      unicode11Addon.dispose()
       terminal.dispose()
       terminalRef.current = null
     }
@@ -223,6 +242,10 @@ export function TerminalSettingsPreview({
     if (!terminal || !composedTheme) {
       return
     }
+    if (skipInitialThemeRewriteRef.current) {
+      skipInitialThemeRewriteRef.current = false
+      return
+    }
     terminal.options.theme = composedTheme
     // Share live-pane contrast gating so preview behavior cannot drift (#7934).
     terminal.options.minimumContrastRatio = resolveAppearanceMinimumContrastRatio(
@@ -232,10 +255,6 @@ export function TerminalSettingsPreview({
     )
     // xterm needs allowTransparency for alpha backgrounds, matching live panes.
     terminal.options.allowTransparency = allowTransparency
-    if (skipInitialThemeRewriteRef.current) {
-      skipInitialThemeRewriteRef.current = false
-      return
-    }
     // Reset the mid-line sample; clear then write would duplicate its trailing fragment.
     terminal.reset()
     terminal.write(PREVIEW_BUFFER)
@@ -248,8 +267,26 @@ export function TerminalSettingsPreview({
     }
     const enabled = resolveTerminalLigaturesEnabled(settings.terminalLigatures, effectiveFontFamily)
     const current = ligaturesAddonRef.current
-    if (enabled && !current) {
-      const addon = new TerminalLigaturesAddon()
+    if (!enabled) {
+      if (current) {
+        current.dispose()
+        ligaturesAddonRef.current = null
+      }
+      return
+    }
+    if (current) {
+      return
+    }
+    let cancelled = false
+    const attach = (): void => {
+      if (cancelled || terminalRef.current !== terminal || ligaturesAddonRef.current) {
+        return
+      }
+      const Addon = getTerminalLigaturesAddonConstructor()
+      if (!Addon) {
+        return
+      }
+      const addon = new Addon()
       try {
         terminal.loadAddon(addon)
         ligaturesAddonRef.current = addon
@@ -260,9 +297,14 @@ export function TerminalSettingsPreview({
         console.warn('[settings preview] ligatures addon failed to attach', err)
         ligaturesAddonRef.current = null
       }
-    } else if (!enabled && current) {
-      current.dispose()
-      ligaturesAddonRef.current = null
+    }
+    if (getTerminalLigaturesAddonConstructor()) {
+      attach()
+    } else {
+      void primeTerminalLigaturesAddon().then(attach)
+    }
+    return () => {
+      cancelled = true
     }
   }, [settings.terminalLigatures, effectiveFontFamily])
 

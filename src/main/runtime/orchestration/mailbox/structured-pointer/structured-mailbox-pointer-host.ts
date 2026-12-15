@@ -26,6 +26,7 @@ import {
   sendAgentTurn,
   type StructuredSessionTurnOutcome
 } from '../../turn-delivery/send-agent-turn'
+import { startRefusalIsFinal } from '../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { subscribeForRedrive } from './structured-session-journal-redrive'
 import { observeMailSend, waitingMailCard } from './structured-mail-card-reads'
 import type { JournalPublication } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-conversations'
@@ -138,6 +139,10 @@ export function createStructuredMailboxPointerHost(
   return {
     narrowBatch: owner?.narrowBatch,
     mailHeld: owner?.mailHeld,
+    agentReady(sessionId) {
+      const host = getStructuredAgentSessionHost()
+      return !!host && host.agentRunning(sessionId) && !host.reads.agentStarting(sessionId)
+    },
     async observeMail(attempt) {
       const host = getStructuredAgentSessionHost()
       try {
@@ -307,7 +312,9 @@ export function createStructuredMailboxPointerHost(
         case 'refused':
           return outcome.refusal.code === AGENT_SESSION_NOT_ATTACHED.code
             ? { kind: 'unattached' }
-            : { kind: 'refused' }
+            : startRefusalIsFinal(outcome.refusal)
+              ? { kind: 'refused', final: true }
+              : { kind: 'refused' }
         case 'queued':
           return { kind: 'queued' }
         case 'sent':

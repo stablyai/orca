@@ -1,3 +1,7 @@
+import {
+  installBackendWindowsGitEnvironment,
+  registerBackendCatalogIpcHandlers
+} from './backend-catalog-ipc-registration'
 import type { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import {
   BACKEND_PUBLIC_USAGE_METHOD,
@@ -51,6 +55,7 @@ import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
 import type { BackendServiceCleanup } from './service-composition'
 import { configureBackendWslHostsGate, createBackendWslStartup } from './backend-wsl-startup'
 import { setDesktopCoreWslStartup } from '../orcad/profile-state/orcad-profile-state-startup'
+import { prepareBackendFirstRunEducation } from '../startup/profile-startup/onboarding-settlement'
 
 export type DesktopBackendRuntimeHost = {
   invokeControl(method: string, params: unknown, signal: AbortSignal): Promise<unknown>
@@ -122,20 +127,21 @@ export async function startDesktopBackendRuntimeHost(args: {
       ...(config.agentHookEndpointNamespace
         ? { agentHookEndpointNamespace: config.agentHookEndpointNamespace }
         : {}),
-      installDesktopAgentStatusPublisher: (runtime, agentHookServer, registerPublisherCleanup) => {
-        installBackendAgentStatusPublisher({
-          runtime,
-          agentHookServer,
-          hostSend,
-          registerCleanup: registerPublisherCleanup
-        })
-      },
+      installDesktopAgentStatusPublisher: (runtime, agentHookServer, registerCleanup) =>
+        installBackendAgentStatusPublisher({ runtime, agentHookServer, hostSend, registerCleanup }),
       prepareCliLauncher: async () => {},
       prepareSecrets: async () => {
         await prepareDesktopBackendSecrets(
           (method, params, signal) => control.call(method, params, signal),
           abortSignal
         )
+      },
+      prepareFirstRunEducation: async (store) => {
+        // First desktop callback after store load, before worktree recovery can launch Git.
+        if (process.platform === 'win32') {
+          registerCleanup(await installBackendWindowsGitEnvironment(store, config.isPackaged))
+        }
+        await prepareBackendFirstRunEducation(store, config)
       },
       runQuitHandlers,
       onProgress: progress,
@@ -171,14 +177,17 @@ export async function startDesktopBackendRuntimeHost(args: {
   terminalIpcHost.attachRuntime(runtime)
   const hasLiveDesktopRenderer = (): boolean => coreIpcHost.syntheticSenderCount() > 0
   let onCoreIpcSenderCleanup: ((senderId: number) => void) | undefined
-  registerBackendCoreIpcHandlers({
+  const ipcOptions = {
     registrar: coreIpcHost.registrar,
-    userDataPath: config.paths.userData,
     runtime,
     store,
     services: activatedServices,
     hasLiveDesktopRenderer,
-    hostSend,
+    hostSend
+  }
+  registerBackendCoreIpcHandlers({
+    ...ipcOptions,
+    userDataPath: config.paths.userData,
     hostTrash: async (path) => {
       await control.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, { op: 'trash', path }, abortSignal)
     },
@@ -186,14 +195,10 @@ export async function startDesktopBackendRuntimeHost(args: {
       onCoreIpcSenderCleanup = cb
     }
   })
+  registerCleanup(registerBackendCatalogIpcHandlers(ipcOptions))
   registerBackendIntegrationIpcHandlers({
-    registrar: coreIpcHost.registrar,
-    runtime,
-    store,
-    services: activatedServices,
-    hasLiveDesktopRenderer,
-    hasLiveSender: (senderId) => coreIpcHost.hasLiveSender(senderId),
-    hostSend
+    ...ipcOptions,
+    hasLiveSender: (senderId) => coreIpcHost.hasLiveSender(senderId)
   })
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
 

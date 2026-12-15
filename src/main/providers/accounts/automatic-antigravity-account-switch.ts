@@ -41,18 +41,8 @@ import {
   SWITCH_LOCAL_OP_TIMEOUT_MS
 } from './automatic-switch-onward'
 import { prepareAgyOnwardCut } from './automatic-switch-onward-cuts'
-import {
-  agyCutAccount as sourceOf,
-  agyCutId as cutIdOf,
-  buildAgySwitchOutcome,
-  createAgyCandidatePicker,
-  queuedAgyCooldowns,
-  readAgySwitchCuts,
-  restoreAgySwitchOnFailure,
-  saveLateAgyCooldowns,
-  settleAgyTimedOutSelect,
-  withQueuedAgyCuts
-} from './automatic-antigravity-quota-cuts'
+import * as quotaCuts from './automatic-antigravity-quota-cuts'
+const { agyCutAccount: sourceOf, agyCutId: cutIdOf } = quotaCuts
 import { openAgyAttempt } from './automatic-antigravity-switch-deferral'
 import type {
   AutomaticAccountSwitchResult,
@@ -75,17 +65,17 @@ export async function switchAntigravityAfterLimit(
     service?: Awaited<ReturnType<typeof getAntigravityAccountService>>
   }
 ): Promise<AutomaticAccountSwitchResult | undefined> {
-  const { cuts } = readAgySwitchCuts(input, deps.settings(), deps.now())
+  const { cuts } = quotaCuts.readAgySwitchCuts(input, deps.settings(), deps.now())
   if (!cuts.length) {
     return undefined
   }
   const service = deps.service ?? (await getAntigravityAccountService({ runtime: 'host' }))
   const request = { cuts, isCurrent: input.isCurrent }
-  return withQueuedAgyCuts(service, request, async (waiting) => {
+  return quotaCuts.withQueuedAgyCuts(service, request, async (waiting) => {
     // A preceding selection may have rolled back its tentative cooldowns while this cut waited.
     let settings = deps.settings()
     const now = deps.now()
-    const { cuts: eligibleCuts, handled } = readAgySwitchCuts(input, settings, now)
+    const { cuts: eligibleCuts, handled } = quotaCuts.readAgySwitchCuts(input, settings, now)
     const sameSettings = (latest = deps.settings()) =>
       !antigravitySignInHoldsNativeLogin() &&
       sameAutomaticSwitchSettings('antigravity', settings, latest) &&
@@ -125,7 +115,7 @@ export async function switchAntigravityAfterLimit(
       return run.settle()
     }
     const homePath = resolveAntigravityHostHome(env, process.platform)
-    const pickCandidate = createAgyCandidatePicker(
+    const pickCandidate = quotaCuts.createAgyCandidatePicker(
       snapshot.backups,
       settings.accountCooldowns?.antigravity,
       hostTarget,
@@ -154,9 +144,11 @@ export async function switchAntigravityAfterLimit(
       if (onwardState.skip) {
         continue
       }
-      const resolution = snapshot.backups.length
-        ? pickCandidate(group)
-        : { reason: snapshot.noBackupReason }
+      const resolution = onwardState.exhausted
+        ? { reason: 'no-other-account' as const }
+        : snapshot.backups.length
+          ? pickCandidate(group)
+          : { reason: snapshot.noBackupReason }
       if (!resolution || !stillValid()) {
         return run.settle()
       }
@@ -236,7 +228,7 @@ export async function switchAntigravityAfterLimit(
                   resetAt,
                   handledIds,
                   at,
-                  queuedAgyCooldowns(waiting, source, home, beforeState, at, groupResets)
+                  quotaCuts.queuedAgyCooldowns(waiting, source, home, beforeState, at, groupResets)
                 )
                 deps.saveState(recorded)
                 settings = deps.settings()
@@ -258,7 +250,7 @@ export async function switchAntigravityAfterLimit(
           settled = true
           committed = selected?.activeAccountId === candidate.accountId
           return committed
-            ? buildAgySwitchOutcome(
+            ? quotaCuts.buildAgySwitchOutcome(
                 trigger,
                 candidate.label,
                 handledIds,
@@ -269,7 +261,7 @@ export async function switchAntigravityAfterLimit(
             : undefined
         } catch (error) {
           if (error === SWITCH_BOUNDED_TIMEOUT) {
-            settleAgyTimedOutSelect(
+            quotaCuts.settleAgyTimedOutSelect(
               selectP,
               candidate.accountId,
               () => ({ beforeState, recorded, releaseWrite }),
@@ -288,15 +280,21 @@ export async function switchAntigravityAfterLimit(
           if (settled) {
             releaseWrite?.()
           }
-          const ok = settled && !committed && (!releaseWrite || definiteUnpublished)
-          await restoreAgySwitchOnFailure(deps, beforeState, recorded, ok)
+          await quotaCuts.restoreAgySwitchOnFailure(
+            deps,
+            beforeState,
+            recorded,
+            settled && !committed && (!releaseWrite || definiteUnpublished)
+          )
         }
       })
       if (outcome) {
         // Selection already committed, so its normal pane move must still run on a save failure.
-        await saveLateAgyCooldowns(waiting, source, home, deps).catch((err: unknown) =>
-          console.warn('[runtime] could not persist concurrent Antigravity quota resets', err)
-        )
+        await quotaCuts
+          .saveLateAgyCooldowns(waiting, source, home, deps)
+          .catch((err: unknown) =>
+            console.warn('[runtime] could not persist concurrent Antigravity quota resets', err)
+          )
       }
       return run.end(outcome, entry, reasons)
     }

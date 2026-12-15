@@ -133,10 +133,9 @@ export type SubmissionRejectionKind = Exclude<
   (typeof STATUS_ROW_ONLY_FAILURE_KINDS)[number]
 >
 
-export function isSubmissionRejectionKind(value: unknown): value is SubmissionRejectionKind {
+export function isSubmissionRejectionKind(key: unknown): key is SubmissionRejectionKind {
   return (
-    isAgentSessionFailureKind(value) &&
-    !STATUS_ROW_ONLY_FAILURE_KINDS.some((statusOnly) => statusOnly === value)
+    isAgentSessionFailureKind(key) && !STATUS_ROW_ONLY_FAILURE_KINDS.some((kind) => kind === key)
   )
 }
 
@@ -174,6 +173,9 @@ export type AgentSessionProviderRetry = {
   maxRetries?: number
 }
 
+export const ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND =
+  'antigravity-prediction-permission-denied'
+
 export type AgentSessionFailureFact = {
   kind: AgentSessionFailureKind
   account?: AgentSessionAccountKind
@@ -192,6 +194,8 @@ export type AgentSessionFailureFact = {
   argumentProblem?: AgentSessionArgumentProblem
   /** Host-only proof the provider never received the message: Stop owes stopped history and a refused carrier owes history again. Absence means unknown; clients read kind. */
   neverReachedAgent?: true
+  /** The agent's adapter gave a final answer to its start: the same start fails again until something changes. */
+  startFinal?: true
   /** On `backgroundTaskNotStopped`: one named task, or every task the Stop reached. */
   backgroundStop?: AgentSessionBackgroundStop
   /** On `startFailed`: the provider request that got no answer before Orca's deadline. */
@@ -203,6 +207,8 @@ export type AgentSessionFailureFact = {
   agentUpdate?: string
   /** On `agentSwitchFailed`: the target agent and why the switch could not run. */
   agentSwitch?: AgentSessionAgentSwitchFailure
+  /** On `providerRejected`: classified before truncation as Google's exact 403 prediction denial. */
+  predictionPermissionDenied?: true
 }
 
 export type AgentSessionBackgroundStop = 'task' | 'all'
@@ -245,6 +251,7 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
     ...(extra.usageLimit ? { usageLimit: extra.usageLimit } : {}),
     ...(extra.argumentProblem ? { argumentProblem: extra.argumentProblem } : {}),
     ...(extra.neverReachedAgent ? { neverReachedAgent: true as const } : {}),
+    ...(extra.startFinal ? { startFinal: true as const } : {}),
     ...(extra.backgroundStop ? { backgroundStop: extra.backgroundStop } : {}),
     ...(extra.requestTimeout ? { requestTimeout: extra.requestTimeout } : {}),
     ...(kind === 'startFailed' && extra.failedMcpServer
@@ -253,7 +260,10 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
     ...(kind === 'modelUnavailable' && readAgentUpdate(extra.agentUpdate)
       ? { agentUpdate: extra.agentUpdate }
       : {}),
-    ...(extra.agentSwitch ? { agentSwitch: extra.agentSwitch } : {})
+    ...(extra.agentSwitch ? { agentSwitch: extra.agentSwitch } : {}),
+    ...(kind === 'providerRejected' && extra.predictionPermissionDenied === true
+      ? { predictionPermissionDenied: true as const }
+      : {})
   }
 }
 
@@ -321,13 +331,17 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
     ...(usageLimit ? { usageLimit } : {}),
     ...(argumentProblem ? { argumentProblem } : {}),
     ...(value.neverReachedAgent === true ? { neverReachedAgent: true as const } : {}),
+    ...(value.startFinal === true ? { startFinal: true as const } : {}),
     ...(value.backgroundStop === 'task' || value.backgroundStop === 'all'
       ? { backgroundStop: value.backgroundStop }
       : {}),
     ...(requestTimeout ? { requestTimeout } : {}),
     failedMcpServer: readFailedMcpServer(value.failedMcpServer),
     ...(readAgentUpdate(value.agentUpdate) ? { agentUpdate: value.agentUpdate } : {}),
-    ...(agentSwitch ? { agentSwitch } : {})
+    ...(agentSwitch ? { agentSwitch } : {}),
+    ...(value.kind === 'providerRejected' && value.predictionPermissionDenied === true
+      ? { predictionPermissionDenied: true as const }
+      : {})
   })
 }
 
