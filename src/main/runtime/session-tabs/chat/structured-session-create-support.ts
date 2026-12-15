@@ -196,8 +196,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
             model: input.requestedModel ?? options?.model,
             loadRecord: host ? undefined : input.loadRecord,
             settings: () => this.requireStore().getSettings(),
-            inheritedEnv: () =>
-              resolveHostStructuredAgentLaunchEnvironment(provider, settings, true),
+            inheritedEnv: () => resolveHostStructuredAgentLaunchEnvironment(provider, settings),
             existing: () => host?.deps.store.getRecord(input.envelope.sessionId),
             usage: () => this.accounts.usageRateLimits()?.cachedAccountUsage(provider, true)
           })

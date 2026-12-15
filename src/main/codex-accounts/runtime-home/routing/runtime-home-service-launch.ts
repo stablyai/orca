@@ -135,8 +135,21 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       ) {
         throw new Error('The Codex account assigned to this chat is unavailable.')
       }
-      await this.prepareAccountHistory(pin.path, { forLaunch: true })
-      return this.prepareManagedHomeResources(pin.path, options.deferConfigSync)
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const shared = isCodexHistorySharedAcrossAccounts(this.store.getSettings())
+        await this.prepareAccountHistory(pin.path, { forLaunch: true })
+        const latest = this.store.getSettings()
+        if (shared !== isCodexHistorySharedAcrossAccounts(latest)) {
+          continue
+        }
+        const saved = latest.codexManagedAccounts.find((item) => item.id === pin.accountId)
+        if (!saved || this.getTrustedSelfContainedManagedHomePath(saved) !== pin.path) {
+          throw new Error('The Codex account assigned to this chat is unavailable.')
+        }
+        this.importCodexHistoryInBackground()
+        return this.prepareManagedHomeResources(pin.path, options.deferConfigSync)
+      }
+      throw new Error('Codex history sharing changed during launch. Try again.')
     }
     if (target?.runtime !== 'wsl') {
       // Codex must start on linked history, so the launched home's pass finishes first; the

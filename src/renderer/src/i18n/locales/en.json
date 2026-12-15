@@ -28295,7 +28295,7 @@
     "remoteScopeAccountsAddHere": "Showing accounts managed by {{value0}}. New accounts sign in there; you finish in this device’s browser.",
     "roundRobin": {
       "title": "Round Robin for new chats",
-      "description": "New local chats take turns using the accounts you include below, in saved order. Each chat keeps its account. Paused, signed-out and limited accounts are skipped.",
+      "description": "New local chats take turns using the accounts you include below, in saved order. Paused, signed-out and limited accounts are skipped. If automatic switching is on, a chat can move to another eligible account when it hits a limit.",
       "empty": "If no included account is available, new chats cannot start. Turn off Round Robin to use the selected account."
     }
   },

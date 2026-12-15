@@ -26,13 +26,13 @@ type Pin = LegacyAgentSessionAccountHome & { roundRobinAccountId: string }
 
 export function roundRobinPin(record: AgentSessionRecord): Pin | undefined {
   const home = record.accountHome
-  if ('roundRobinAccountId' in home && home.roundRobinAccountId) {
+  if (home && 'roundRobinAccountId' in home && home.roundRobinAccountId) {
     return { ...home, roundRobinAccountId: home.roundRobinAccountId }
   }
   return undefined
 }
 
-function explicitLogin({ provider, launchEnv }: Start) {
+export function explicitLogin({ provider, launchEnv }: Pick<Start, 'provider' | 'launchEnv'>) {
   const keys =
     provider === 'codex'
       ? ['CODEX_HOME', 'CODEX_API_KEY', 'OPENAI_API_KEY']
@@ -77,7 +77,7 @@ export class RoundRobinLane {
     if (stored) {
       return stored.provider === provider ? roundRobinPin(stored) : undefined
     }
-    if (input.inheritedEnv && explicitLogin({ ...input, launchEnv: await input.inheritedEnv() })) {
+    if (input.inheritedEnv && explicitLogin({ provider, launchEnv: await input.inheritedEnv() })) {
       return
     }
     const ids = Array.isArray(policy.ids) ? policy.ids : []

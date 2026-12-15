@@ -183,14 +183,19 @@ export function codexStructuredLaunchPart(
     const accountHome = selectedHome
       ? requireLegacyAgentSessionAccountHome(selectedHome)
       : recordHome
+    // A recovered pin already names the destination. The last launch still owns the rollout.
+    const sourceHome =
+      recordHome.roundRobinAccountId && record.launchedAccount
+        ? requireLegacyAgentSessionAccountHome(record.launchedAccount.accountHome)
+        : recordHome
     if (
       resumeThreadId &&
       selectedHome &&
-      !agentSessionAccountHomesEqual(selectedHome, record.accountHome)
+      !agentSessionAccountHomesEqual(selectedHome, sourceHome)
     ) {
       await moveCodexThreadIntoAccountHome({
         threadId: resumeThreadId,
-        fromHome: recordHome.path,
+        fromHome: sourceHome.path,
         toHome: accountHome.path
       })
     }

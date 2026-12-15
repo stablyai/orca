@@ -90,7 +90,28 @@ export function ProviderSettings({
               detail: getClaudeAccountOrganizationLabel(account, t)
             }))
           : []
-      ).filter(({ account }) => getProviderAccountRuntime(account).runtime === 'host')
+      )
+        .filter(({ account }) => getProviderAccountRuntime(account).runtime === 'host')
+        .map(({ account, detail }) => {
+          const primary = getManagedAccountPrimaryLabel(account)
+          const secondary = joinAccountDetails([
+            account.email !== primary ? account.email : null,
+            detail
+          ])
+          return {
+            id: account.id,
+            label: (
+              <span className="min-w-0 [overflow-wrap:anywhere]">
+                {primary}
+                {secondary && (
+                  <span className="block text-settings-detail text-muted-foreground">
+                    {secondary}
+                  </span>
+                )}
+              </span>
+            )
+          }
+        })
   const label = t('accounts.directory.settings', '{{provider}} settings', {
     provider: getAgentLabel(provider)
   })
@@ -186,32 +207,15 @@ export function ProviderSettings({
               <h3 className="text-sm font-medium">
                 {t('accounts.directory.include', 'Include in automatic switching')}
               </h3>
-              {rows.map(({ account, detail }) => {
-                const primary = getManagedAccountPrimaryLabel(account)
-                const secondary = joinAccountDetails([
-                  account.email !== primary ? account.email : null,
-                  detail
-                ])
-                return (
-                  <label
-                    className="flex items-center justify-between gap-3 text-sm"
-                    key={account.id}
-                  >
-                    <span className="min-w-0 [overflow-wrap:anywhere]">
-                      {primary}
-                      {secondary && (
-                        <span className="block text-settings-detail text-muted-foreground">
-                          {secondary}
-                        </span>
-                      )}
-                    </span>
-                    <Switch
-                      checked={!pausedAccounts.isPaused(provider, account.id)}
-                      onCheckedChange={() => pausedAccounts.toggle(provider, account.id)}
-                    />
-                  </label>
-                )
-              })}
+              {rows.map(({ id: accountId, label }) => (
+                <label key={accountId} className="flex items-center justify-between gap-3 text-sm">
+                  {label}
+                  <Switch
+                    checked={!pausedAccounts.isPaused(provider, accountId)}
+                    onCheckedChange={() => pausedAccounts.toggle(provider, accountId)}
+                  />
+                </label>
+              ))}
             </div>
           )}
         </div>
@@ -232,62 +236,51 @@ function RoundRobinSettings({
 }: {
   provider: 'codex' | 'claude'
   model: AccountsPaneSectionModel
-  rows: {
-    account: (
-      | AccountsPaneSectionModel['visibleClaudeAccounts']
-      | AccountsPaneSectionModel['visibleCodexAccounts']
-    )[number]
-    detail: string | null | undefined
-  }[]
+  rows: { id: string; label: React.ReactNode }[]
 }) {
   const t = useTranslate()
   const policies = model.settings.roundRobinAccounts
   const policy = policies?.[provider]
   const ids = Array.isArray(policy?.ids) ? policy.ids : []
   const enabled = policy?.enabled === true
-  const save = (next: boolean, participants: string[]) =>
-    model.updateSettings({
-      roundRobinAccounts: { ...policies, [provider]: { enabled: next, ids: participants } }
-    })
+  const [saving, setSaving] = useState(false)
+  const save = async (next: boolean, participants: string[]) => {
+    setSaving(true)
+    try {
+      await model.updateSettings({
+        roundRobinAccounts: { ...policies, [provider]: { enabled: next, ids: participants } }
+      })
+    } catch (error) {
+      console.error('Failed to save Round Robin settings', error)
+    }
+    setSaving(false)
+  }
   return (
     <div className="space-y-3 py-3">
       <label className="flex items-center justify-between gap-3 text-sm font-medium">
         {t('accounts.roundRobin.title', 'Round Robin for new chats')}
-        <Switch checked={enabled} onCheckedChange={(value) => save(value, ids)} />
+        <Switch disabled={saving} checked={enabled} onCheckedChange={(value) => save(value, ids)} />
       </label>
       <p className="text-settings-detail text-muted-foreground">
         {t(
           'accounts.roundRobin.description',
-          'New local chats take turns using the accounts you include below, in saved order. Each chat keeps its account. Paused, signed-out and limited accounts are skipped.'
+          'New local chats take turns using the accounts you include below, in saved order. Paused, signed-out and limited accounts are skipped. If automatic switching is on, a chat can move to another eligible account when it hits a limit.'
         )}
       </p>
       {enabled && (
         <>
-          {rows.map(({ account, detail }) => {
-            const primary = getManagedAccountPrimaryLabel(account)
-            const secondary = joinAccountDetails([
-              account.email !== primary ? account.email : null,
-              detail
-            ])
-            return (
-              <label key={account.id} className="flex items-center justify-between gap-3 text-sm">
-                <span className="min-w-0 [overflow-wrap:anywhere]">
-                  {primary}
-                  {secondary && (
-                    <span className="block text-settings-detail text-muted-foreground">
-                      {secondary}
-                    </span>
-                  )}
-                </span>
-                <Switch
-                  checked={ids.includes(account.id)}
-                  onCheckedChange={(value) =>
-                    save(true, value ? [...ids, account.id] : ids.filter((id) => id !== account.id))
-                  }
-                />
-              </label>
-            )
-          })}
+          {rows.map(({ id: accountId, label }) => (
+            <label key={accountId} className="flex items-center justify-between gap-3 text-sm">
+              {label}
+              <Switch
+                disabled={saving}
+                checked={ids.includes(accountId)}
+                onCheckedChange={(value) =>
+                  save(true, value ? [...ids, accountId] : ids.filter((id) => id !== accountId))
+                }
+              />
+            </label>
+          ))}
           <p className="text-settings-detail text-muted-foreground">
             {t(
               'accounts.roundRobin.empty',

@@ -23,6 +23,7 @@ import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
   canonicalPath,
+  hasClaudeNonSubscriptionSettingsEnv,
   readRecoveryHistory,
   type RecoveryHistorySubject
 } from './account-recovery-history'
@@ -104,7 +105,12 @@ export async function resolveNextHostAccount(
     assertCurrent?: () => void
   } & (
     | {
-        activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
+        activeAccount: {
+          id: string | null
+          home: string
+          coveredBySystemDefault?: boolean
+          pinned?: boolean
+        }
         roundRobin?: never
       }
     | {
@@ -184,11 +190,11 @@ export async function resolveNextHostAccount(
       continue
     }
     const candidateKey = hostCooldownAccountKey(provider, account.id, login.covered)
-    if (!activeAccount) {
-      if (login.covered) {
-        continue
-      }
-    } else {
+    if (login.covered && (!activeAccount || activeAccount.pinned)) {
+      skip(account, 'notSignedIn')
+      continue
+    }
+    if (activeAccount) {
       if (candidateKey === sourceKey) {
         continue
       }
@@ -219,6 +225,14 @@ export async function resolveNextHostAccount(
       skip(account, 'notSignedIn')
       continue
     }
+    if (
+      activeAccount?.pinned &&
+      provider === 'claude' &&
+      (await hasClaudeNonSubscriptionSettingsEnv(login.home))
+    ) {
+      skip(account, 'couldNotCheck')
+      continue
+    }
     if (rotation) {
       return { candidate: { id: account.id, label: account.email }, home: login.home }
     }
@@ -235,6 +249,7 @@ export async function resolveNextHostAccount(
       continue
     }
     return {
+      ...(activeAccount?.pinned ? { home: login.home } : {}),
       candidate: {
         id: account.id,
         label: getManagedAccountDisplayName(names, provider, account.id) ?? account.email

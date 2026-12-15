@@ -139,6 +139,11 @@ export function createHostAutomaticSwitchAdapters(
             import('../../../providers/accounts/automatic-account-switch'),
             import('../lifecycle/structured-session-recovery-options')
           ])
+          const record = input.cuts[0]?.record
+          const inherited =
+            record?.accountHome && 'roundRobinAccountId' in record.accountHome
+              ? await resolveHostStructuredAgentLaunchEnvironment(provider, deps.settings())
+              : process.env
           return await switchAccountAfterLimit(
             { ...input, provider },
             {
@@ -151,7 +156,7 @@ export function createHostAutomaticSwitchAdapters(
               markSignedOut: (id, signedOutAt) => selection.markAccountSignedOut(id, signedOutAt),
               now: Date.now,
               launchEnv: () => ({
-                ...process.env,
+                ...inherited,
                 ...deps.structuredAgentLaunchEnv(provider, deps.settings())
               }),
               launchHome: deps.launchHome,
