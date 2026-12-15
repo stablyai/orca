@@ -295,6 +295,9 @@ export function PullRequestPrimaryActionRow(props: {
   const showMethodItems = !actions.stackUsesMergeQueue
   const hasMenuItems = showMethodItems || Boolean(autoAction)
   const MergeIcon = actions.merging ? LoaderCircle : GitMerge
+  const onPrimaryMerge = () =>
+    useAutoMerge ? void actions.handleAutoMerge() : void actions.handleMerge(selectedMergeMethod)
+  const spin = actions.merging && 'animate-spin motion-reduce:animate-none'
 
   return (
     <div className="mt-3 space-y-1.5">
@@ -305,7 +308,10 @@ export function PullRequestPrimaryActionRow(props: {
             <ActionTooltip
               disabled={mergeDisabled}
               text={mergePresentation.tooltip}
-              className="inline-flex min-w-0 max-w-full"
+              className={cn(
+                'inline-flex min-w-0 max-w-full',
+                hasMenuItems && '[&>button]:rounded-r-none'
+              )}
             >
               <Button
                 type="button"
@@ -313,23 +319,22 @@ export function PullRequestPrimaryActionRow(props: {
                 size="toolbar"
                 disabled={mergeDisabled}
                 className="min-w-0"
-                onClick={() =>
-                  useAutoMerge
-                    ? void actions.handleAutoMerge()
-                    : void actions.handleMerge(selectedMergeMethod)
-                }
+                onClick={onPrimaryMerge}
               >
-                <MergeIcon
-                  className={cn(
-                    'size-3.5',
-                    actions.merging && 'animate-spin motion-reduce:animate-none'
-                  )}
-                />
+                <MergeIcon className={cn('size-3.5', spin)} />
                 <span className="truncate">{mergeLabel}</span>
               </Button>
             </ActionTooltip>
             {hasMenuItems && useGreenMerge && (
-              <span aria-hidden className="w-px shrink-0 self-stretch bg-white/25" />
+              <span
+                aria-hidden
+                className={cn(
+                  'w-px shrink-0 self-stretch bg-workspace-status-review',
+                  mergeDisabled && 'opacity-50'
+                )}
+              >
+                <span className="block size-full bg-white/25" />
+              </span>
             )}
             {hasMenuItems && (
               <DropdownMenu>
@@ -348,7 +353,7 @@ export function PullRequestPrimaryActionRow(props: {
                 <DropdownMenuContent align="end" className="w-52">
                   {showMethodItems && (
                     <>
-                      <DropdownMenuLabel variant="title">
+                      <DropdownMenuLabel>
                         {t('pullRequestSidebar.mergeMethod', 'Merge method')}
                       </DropdownMenuLabel>
                       {mergeMethods.methods.map((method) => (

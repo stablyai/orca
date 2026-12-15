@@ -46,14 +46,7 @@ const STATE_INFO = {
   draft: [GitPullRequestDraft, 'text-muted-foreground'],
   open: [GitPullRequest, 'text-status-success']
 } as const
-
 const SPIN = 'animate-spin motion-reduce:animate-none'
-
-function getReviewRepoSlug(r: ChecksPanelReview): string | null {
-  const p =
-    r.githubRepository ?? r.gitlabProject?.path ?? (r.url ? parseGitHubItemRepository(r.url) : null)
-  return typeof p === 'string' ? p : p ? `${p.owner}/${p.repo}` : null
-}
 
 export function PullRequestSidebarHeader({
   titleInputRef,
@@ -71,16 +64,20 @@ export function PullRequestSidebarHeader({
   const { review, model, onCloseReview } = props
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const [repoId, prNum] = [model.repo?.id, model.pr?.number]
   const cachedPair = useAppStoreKeyWhen(
-    Boolean(model.repo && model.pr),
+    Boolean(repoId && prNum),
     'workItemsCache',
     (cache) => {
-      const m = Object.values(cache)
-        .flatMap((e) => e.data ?? [])
-        .find(
-          (i) => i.type === 'pr' && i.repoId === model.repo?.id && i.number === model.pr?.number
+      for (const e of Object.values(cache)) {
+        const m = e.data?.find(
+          (i) => i.type === 'pr' && i.repoId === repoId && i.number === prNum && i.author
         )
-      return m?.author ? `${m.author}\0${m.authorAvatarUrl ?? ''}` : null
+        if (m?.author) {
+          return `${m.author}\0${m.authorAvatarUrl ?? ''}`
+        }
+      }
+      return null
     },
     null
   )
@@ -89,7 +86,12 @@ export function PullRequestSidebarHeader({
   const [numberLabel, hostLabel, shortLabel] = isGitLab
     ? [`!${review.number}`, 'GitLab', 'MR']
     : [`#${review.number}`, 'GitHub', 'PR']
-  const repoSlug = getReviewRepoSlug(review)
+  const slugRef =
+    review.githubRepository ??
+    review.gitlabProject?.path ??
+    (review.url ? parseGitHubItemRepository(review.url) : null)
+  const repoSlug =
+    typeof slugRef === 'string' ? slugRef : slugRef ? `${slugRef.owner}/${slugRef.repo}` : null
   const [BaseIcon, tone] = STATE_INFO[review.state]
   const StateIcon = review.state === 'open' && isGitLab ? GitMerge : BaseIcon
   const moreLabel = isGitLab
@@ -104,12 +106,13 @@ export function PullRequestSidebarHeader({
     model.settings,
     Boolean(model.activeWorktreeId)
   )
-  const openTitle =
+  const hint =
     modDest === 'system-browser'
-      ? `${openLabel}. ${getTerminalUrlSystemBrowserHint()}`
+      ? getTerminalUrlSystemBrowserHint()
       : modDest === 'orca'
-        ? `${openLabel}. ${getTerminalUrlOrcaBrowserHint()}`
-        : openLabel
+        ? getTerminalUrlOrcaBrowserHint()
+        : null
+  const openTitle = hint ? `${openLabel}. ${hint}` : openLabel
   const relTime = review.updatedAt ? formatRelativeTime(review.updatedAt, intlLocale) : null
   const ageText = !relTime
     ? null
@@ -131,6 +134,8 @@ export function PullRequestSidebarHeader({
   const linkLabel = isGitLab
     ? t('auto.components.right.sidebar.ChecksPanel.gitlabLinkAnother', 'Link another MR')
     : t('auto.components.right.sidebar.ChecksPanel.07871c0589', 'Link another PR')
+  const copyOk = t('pullRequestSidebar.linkCopied', 'Link copied')
+  const copyErr = t('pullRequestSidebar.copyLinkFailed', 'Could not copy link')
 
   return (
     <div className="flex flex-col px-4 pt-[13px] pb-[14px]">
@@ -187,9 +192,8 @@ export function PullRequestSidebarHeader({
                 <DropdownMenuItem
                   onSelect={() =>
                     void window.api.ui.writeClipboardText(review.url!).then(
-                      () => toast.success(t('pullRequestSidebar.linkCopied', 'Link copied')),
-                      () =>
-                        toast.error(t('pullRequestSidebar.copyLinkFailed', 'Could not copy link'))
+                      () => toast.success(copyOk),
+                      () => toast.error(copyErr)
                     )
                   }
                 >
@@ -281,16 +285,14 @@ export function PullRequestSidebarHeader({
       {(author || ageText) && (
         <div className="mt-[7px] flex items-center gap-1.5 text-xs text-muted-foreground">
           {author && (
-            <>
-              <GitHubUserAvatar
-                login={author}
-                avatarUrl={authorAvatarUrl || null}
-                title={author}
-                className="size-[18px] text-[9px]"
-              />
-              <span className="truncate font-medium text-foreground/85">{author}</span>
-            </>
+            <GitHubUserAvatar
+              login={author}
+              avatarUrl={authorAvatarUrl || null}
+              title={author}
+              className="size-[18px] text-[9px]"
+            />
           )}
+          {author && <span className="truncate font-medium text-foreground/85">{author}</span>}
           {author && ageText && <span className="text-muted-foreground/60">·</span>}
           {ageText && <span className="shrink-0">{ageText}</span>}
         </div>
