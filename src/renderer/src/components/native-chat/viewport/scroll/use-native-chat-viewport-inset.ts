@@ -27,9 +27,16 @@ export function nativeChatReadableViewportHeight(scroller: HTMLElement): number 
   return (nativeChatReadableViewport(scroller) ?? scroller).clientHeight
 }
 
-/** Readable transcript rectangle, excluding the region covered by the dock. */
+/** Readable transcript rectangle, excluding the dock and the worker chip band the transcript is clipped under. */
 export function nativeChatReadableViewportRect(scroller: Element): DOMRect {
-  return (nativeChatReadableViewport(scroller) ?? scroller).getBoundingClientRect()
+  const rect = (nativeChatReadableViewport(scroller) ?? scroller).getBoundingClientRect()
+  const chipRoom =
+    Number.parseFloat(
+      getComputedStyle(scroller).getPropertyValue('--native-chat-worker-chip-room')
+    ) || 0
+  return chipRoom > 0
+    ? new DOMRect(rect.x, rect.y, rect.width, Math.max(0, rect.height - chipRoom))
+    : rect
 }
 
 /** TanStack Virtualizer rect observer that reports the readable wrapper's height while keeping the scroller's inner width. */
