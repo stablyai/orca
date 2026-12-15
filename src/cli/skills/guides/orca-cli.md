@@ -171,7 +171,7 @@ Ports: `ORCA ports --json` lists the listening ports Orca tied to the current wo
 
 Workspace cleanup: `ORCA workspace cleanup preview --json` shows what the user's cleanup rules would remove now and why each other workspace stays (`rows[].evaluation`). `ORCA workspace cleanup run --json` runs the rules now, on the same path as the scheduled runner (every workspace is re-checked right before removal, nothing is forced), and prints the finished run's rows. `ORCA workspace cleanup report --json` lists recent runs; `nextRunAt` is null when no rule is on. Rules live in Orca settings; these commands never change them. Run `run` only when the user asks for cleanup.
 
-`worktree sleep` stops a workspace's terminals and agents on its host and records the agents so they resume when the workspace is opened again. It needs no open Orca window. Run it only when the user asks.
+`worktree sleep` stops a workspace's terminals and agents on its host and records the agents so they resume when the workspace is opened again. A terminal agent whose provider session Orca never captured, or that cannot resume, is stopped without a record and does not come back on its own. It needs no open Orca window. It stops every terminal in that workspace, so never run it from a terminal or agent of the workspace it targets: locally the CLI refuses, but against another environment it cannot tell and would stop you before you see the result. Run it only when the user asks.
 
 Use `repo set --external-worktree-visibility show` to show a repo's non-Orca worktrees.
 `hide` hides them; `inherit` clears the repo override and follows the global default.
