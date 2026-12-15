@@ -1,3 +1,6 @@
+import { readJournalDomainCodexHistory } from './journal-domain-codex-history'
+import { readJournalDomainPiHistory } from './journal-domain-pi-history'
+import { readClaudeHistoryHead } from '../../claude/transcripts/claude-transcript-journal-rows'
 import { planJournalDomainRewindCut } from './journal-domain-rewind-cut'
 import { readJournalDomainMailObservation } from './journal-domain-mail-observation'
 import { readJournalDomainOutline } from './journal-domain-outline'
@@ -142,6 +145,15 @@ function read(
     case 'fork-marker-group':
     case 'projected-stop-notes':
       return readJournalDomainPublication(scope, operation)
+    case 'codex-history':
+      return { kind: operation.kind, history: readJournalDomainCodexHistory(scope, operation) }
+    case 'pi-history':
+      return {
+        kind: operation.kind,
+        history: readJournalDomainPiHistory(scope, new Set(operation.lineage))
+      }
+    case 'claude-history-head':
+      return { kind: operation.kind, head: readClaudeHistoryHead(scope, operation.sessionId) }
     case 'acp-history':
       return { kind: 'acp-history', history: readJournalDomainAcpHistory(scope, operation) }
     case 'acp-history-rows':

@@ -5248,7 +5248,6 @@
                 "c377a4f06a": "検索",
                 "c392c749a6": "REST API",
                 "bb227706a6": "REST",
-                "budget_scope_prefix": "予算スコープ",
                 "remainingOfLimitResetsIn": "残り {{remaining}} / {{limit}} · {{reset}} 後にリセット"
               }
             }
@@ -13358,8 +13357,6 @@
               "cards": {
                 "c90f2ef419": "再確認",
                 "dd3529015d": "{{value0}} の接続を解除",
-                "8b2408a8e5": "このランタイムで Jira に接続しています。接続済みサイトの一覧が古い場合は、再確認してください。",
-                "8c20e76308": "接続済みの Jira サイトごとに、アクティブなランタイムがトークンを 1 つ保存します。",
                 "c24e56c532": "テスト",
                 "3e7c10d286": "テスト中…",
                 "a2c0015fb8": "確認済み",
@@ -13367,16 +13364,11 @@
                 "60996beda6": "Jira サイトを追加",
                 "7ca5ffffdb": "Jira Cloud の Issue を閲覧・作成し、そこから作業を開始します。",
                 "a1093a06c7": "セットアップ操作を表示する前に、Jira へのアクセスを確認しています。",
-                "cef18762a2": "Linear の設定で発行した個人用 API キーでアクセスを追加します。フルアクセスキーでは、キーの所有者が参照できるすべてのチームが見えます。",
-                "6224fe9d34": "接続された各 Linear ワークスペースには、アクティブなランタイムが保存したキーが 1 つあります。フルアクセスキーはキー所有者がアクセスできるすべてのチームを対象にできます。制限付きキーはいつでも置き換えられます。",
                 "1a12e33fe5": "Linear アクセスを追加",
                 "622c224082": "ワークスペースへのアクセスを追加",
                 "eae4a9f16b": "Linear アクセスを追加して、Issue を閲覧およびリンクします。",
                 "fe9231215b": "セットアップ操作を表示する前に Linear アクセスを確認中。",
                 "disconnect_all": "切断",
-                "account_scope_prefix": "アカウントスコープ",
-                "2d60ec7921": "APIトークンを使用して Jira Cloudサイトに接続するか、パーソナルアクセストークンまたはユーザー名とパスワードを使用してセルフホスト Jira に接続します。認証情報は選択されたリモートランタイムに送信され、ランタイムがサポートする暗号化で保存されます。",
-                "977e360b71": "APIトークンを使用して Jira Cloudサイトに接続するか、パーソナルアクセストークンまたはユーザー名とパスワードを使用してセルフホスト Jira に接続します。認証情報はローカルに保存され、ローカルランタイムストレージがサポートする場合は暗号化されます。",
                 "statusConnected": "接続済み",
                 "statusNotConnected": "接続されていません",
                 "linearTokenName": "Linear API トークン",
@@ -13733,10 +13725,8 @@
                   "installed": "インストール済み",
                   "notInstalled": "未インストール",
                   "recheck": "再確認",
-                  "description": "Agent が Linear の課題を読み書きできるようにします。接続、スキル、表示設定を含むガイドは、設定 → タスクソースにあります。",
                   "copyFailed": "コマンドのコピーに失敗しました。",
                   "copyCommand": "コマンドをコピー",
-                  "installedDescription": "Agent スキルがインストールされました。更新するには以下を実行してください：",
                   "copiedCommand": "コマンドをコピーしました。"
                 }
               },
@@ -17910,7 +17900,6 @@
                 "14e144f7a7": "GitLab API の予算",
                 "0a891e8935": "REST API",
                 "953f7c6062": "この GitLab ホストはレート制限ヘッダーを返しませんでした。",
-                "budget_scope_prefix": "予算スコープ",
                 "resetUnknown": "不明",
                 "remainingOfLimit": "{{limit}} 中 {{remaining}} 残り、{{reset}} 後にリセット"
               }
@@ -21219,13 +21208,7 @@
         "dismiss": "了解"
       },
       "LinuxPackageInstallRecoveryCard": {
-        "e3de29c86a": "パッケージを表示",
-        "55c86654b7": "コピーインストールコマンド",
-        "53e1559f99": "手動インストールが必要です",
-        "a7ac6ec78b": "Orca はシステムパッケージをダウンロードしました。ターミナルからアップデートを完了する前に Orca を終了してください。",
-        "82c6dbea00": "コマンドをコピーし、Orca を終了し、Orca がインストールされているコンピュータのシステムターミナルで実行します。終了後に Orca を再度開きます。",
         "53c4b8e148": "使用可能な認証 Agent が特権インストール要求に応答しませんでした。",
-        "c732bcbf8f": "パッケージを確認中…",
         "aa57fa4f80": "コマンドがコピーされました。 Orca を終了し、システムターミナルで実行して {{value0}} をインストールし、Orca を再度開きます。",
         "b7e7c5bc95": "Orca は、このコマンドを構築するときに、ダウンロードされたファイルをリリースメタデータと照合してチェックします。システムパッケージ自体は署名チェックされないため、それ以降、Orca はファイルを保証できません。"
       },
@@ -21874,7 +21857,6 @@
       "agentStep": {
         "worksInChat": "チャット UI で使用可能",
         "terminalAgents": "ターミナル Agent として利用可能",
-        "chatAvailable": "チャット対応",
         "agentsOpenIn": "Agent を開く場所",
         "terminalUi": "ターミナル UI",
         "noAgentsForChat": "<em>PATH 上に Agent が見つかりません。</em>チャット UI は {{agents}} で使えます。いずれかをインストールするか、このまま続行して後で Agent を追加してください。",
@@ -25635,7 +25617,6 @@
           "stopAgentInWorkspaceTitle": "「{{name}}」の Agent を停止しますか?",
           "stopRunningCommandTitle": "実行中のコマンドを停止しますか?",
           "agentWorkStops": "現在の作業は停止し、再開されません。",
-          "sleepWorkspaceInstead": "ワークスペースをスリープ",
           "stopAgentSentence": "Agent を停止",
           "stopAndClose": "停止して閉じる"
         }
@@ -25674,13 +25655,11 @@
     "integrations": {
       "linear": {
         "disconnectFailed": "Linear の連携を解除できませんでした。",
-        "updateHostToChange": "ここから Linear アクセスを変更するには、{{host}} の Orca を更新してください。",
-        "hostUnreachable": "{{host}} から Linear アクセスを読み取れませんでした。代わりにこのコンピューターの設定は表示されません。"
+        "updateHostToChange": "ここから Linear アクセスを変更するには、{{host}} の Orca を更新してください。"
       },
       "jira": {
         "disconnectFailed": "Jira の連携を解除できませんでした。",
-        "updateHostToChange": "ここから Jira アクセスを変更するには、{{host}} の Orca を更新してください。",
-        "hostUnreachable": "{{host}} から Jira アクセスを読み取れませんでした。代わりにこのコンピューターの設定は表示されません。"
+        "updateHostToChange": "ここから Jira アクセスを変更するには、{{host}} の Orca を更新してください。"
       },
       "statusUnavailable": "利用不可",
       "bitbucket": {
@@ -34219,7 +34198,7 @@
     },
     "discord": {
       "errors": {
-        "capacityReached": "Discord ベータは現在定員に達しています。枠が空き次第お知らせします。",
+        "capacityReached": "現在、Orca をこれ以上 Discord サーバーに追加できません。しばらくしてからもう一度お試しください。",
         "off": "Discord はまだ利用できません。",
         "notAllowed": "この Orca アカウントではまだ Discord を利用できません。",
         "notLinked": "先に Discord アカウントを連携してから、もう一度お試しください。",
@@ -34520,7 +34499,10 @@
         "invalidCredentials": "認証情報が {{service}} に拒否されました。App ID、App Secret、およびリージョンを確認してください。",
         "denied": "{{service}} でサインインがキャンセルされました。再度スキャンするか、手動で設定してください。",
         "qrDenied": "{{service}} でサインインがキャンセルされました。",
-        "qrGeneric": "{{service}} に接続できませんでした。"
+        "qrGeneric": "{{service}} に接続できませんでした。",
+        "appAlreadyLinkedHost": "この {{service}} アプリはすでに {{host}} で接続されています。そちらで接続を解除するか、別のアプリを使用してください。",
+        "appAlreadyLinkedLocal": "この {{service}} アプリはすでにこのコンピューターで接続されています。先に接続を解除するか、別のアプリを使用してください。",
+        "appAlreadyLinked": "この {{service}} アプリはすでに別のコンピューターで接続されています。そちらで接続を解除するか、別のアプリを使用してください。"
       },
       "whoCanAsk": {
         "searchIn": "{{org}} のユーザーを検索",
@@ -34685,8 +34667,8 @@
       "action": "{{agent}} に切り替える"
     },
     "followUpsChangeNotice": {
-      "title": "ボットが追加メッセージにすばやく対応できるようになりました",
-      "howItWorks": "仕組みを見る"
+      "title": "新機能：ボットがメッセージを早めに読みます",
+      "details": "詳細"
     },
     "followUpsChangeDialog": {
       "title": "作業中のボットへのメッセージ",

@@ -5248,7 +5248,6 @@
                 "c377a4f06a": "搜索",
                 "c392c749a6": "REST API",
                 "bb227706a6": "REST",
-                "budget_scope_prefix": "预算范围",
                 "remainingOfLimitResetsIn": "剩余 {{remaining}} / {{limit}} · {{reset}} 后重置"
               }
             }
@@ -13358,8 +13357,6 @@
               "cards": {
                 "c90f2ef419": "重新检查",
                 "dd3529015d": "断开 {{value0}}",
-                "8b2408a8e5": "此运行时已连接 Jira，如果已连接的站点列表看起来过期，请重新检查",
-                "8c20e76308": "每个已连接的 Jira 站点都由活动运行时存储一个 Token",
                 "c24e56c532": "测试",
                 "3e7c10d286": "测试中...",
                 "a2c0015fb8": "已验证",
@@ -13367,16 +13364,11 @@
                 "60996beda6": "添加 Jira 站点",
                 "7ca5ffffdb": "从 Jira Cloud 议题浏览、创建并开始工作",
                 "a1093a06c7": "在显示设置操作前正在检查 Jira 访问权限",
-                "cef18762a2": "用 Linear 设置里的个人 API 密钥添加访问权限，完全访问密钥可看到密钥所有者能访问的所有团队",
-                "6224fe9d34": "每个已连接的 Linear 工作区都有一个由活动运行时存储的密钥，全权限密钥可覆盖密钥所有者可访问的所有团队，受限密钥可随时更换",
                 "1a12e33fe5": "添加 Linear 访问",
                 "622c224082": "添加工作区访问权限",
                 "eae4a9f16b": "添加 Linear 访问以浏览和链接议题",
                 "fe9231215b": "在显示设置操作前正在检查 Linear 访问权限",
                 "disconnect_all": "断开连接",
-                "account_scope_prefix": "账户范围",
-                "2d60ec7921": "使用 API 令牌连接 Jira Cloud 站点，或使用个人访问令牌（或用户名和密码）连接自托管 Jira。凭据会发送到所选的远程运行时，并以其支持的加密方式存储",
-                "977e360b71": "使用 API 令牌连接 Jira Cloud 站点，或使用个人访问令牌（或用户名和密码）连接自托管 Jira。凭据存储在本地，本地运行时存储支持时会加密",
                 "statusConnected": "已连接",
                 "statusNotConnected": "未连接",
                 "linearTokenName": "你的 Linear API 令牌",
@@ -13733,10 +13725,8 @@
                   "installed": "已安装",
                   "notInstalled": "未安装",
                   "recheck": "重新检查",
-                  "description": "让智能体读取和编辑 Linear 任务，完整引导设置(连接 + 技能 + 可见性)位于设置 → 任务来源",
                   "copyFailed": "复制命令失败",
                   "copyCommand": "复制命令",
-                  "installedDescription": "智能体技能已安装，要更新，请运行：",
                   "copiedCommand": "命令已复制"
                 }
               },
@@ -17910,7 +17900,6 @@
                 "14e144f7a7": "GitLab API预算",
                 "0a891e8935": "REST API",
                 "953f7c6062": "此 GitLab 主机未返回速率限制标头",
-                "budget_scope_prefix": "预算范围",
                 "resetUnknown": "未知",
                 "remainingOfLimit": "剩余 {{remaining}}/{{limit}}，{{reset}} 后重置"
               }
@@ -21219,13 +21208,7 @@
         "dismiss": "知道了"
       },
       "LinuxPackageInstallRecoveryCard": {
-        "e3de29c86a": "显示软件包",
-        "55c86654b7": "复制安装命令",
-        "53e1559f99": "自动安装失败",
-        "a7ac6ec78b": "Orca 已下载更新，但无法自动安装系统包",
-        "82c6dbea00": "复制命令，在安装 Orca 的电脑上的系统终端中运行，完成后退出并重新打开 Orca 以运行新版本",
         "53c4b8e148": "没有可用的身份验证代理响应特权安装请求",
-        "c732bcbf8f": "正在检查软件包...",
         "aa57fa4f80": "命令已复制，在系统终端中运行以安装 {{value0}}，然后退出并重新打开 Orca",
         "b7e7c5bc95": "Orca 在构建此命令时会对照发布元数据检查下载的文件，系统包本身不做签名校验，此后 Orca 无法为该文件背书"
       },
@@ -24449,7 +24432,6 @@
       "agentStep": {
         "worksInChat": "支持聊天界面",
         "terminalAgents": "可作为终端智能体使用",
-        "chatAvailable": "支持聊天",
         "agentsOpenIn": "智能体打开方式",
         "terminalUi": "终端界面",
         "noAgentsForChat": "<em>未在 PATH 中找到智能体</em>，聊天界面支持 {{agents}}，可安装其中一个，或先继续，稍后再添加智能体",
@@ -25612,7 +25594,6 @@
           "stopAgentInWorkspaceTitle": "要停止“{{name}}”中的智能体吗？",
           "stopRunningCommandTitle": "要停止正在运行的命令吗？",
           "agentWorkStops": "当前的工作会停止，且不会继续",
-          "sleepWorkspaceInstead": "休眠工作区",
           "stopAgentSentence": "停止智能体",
           "stopAndClose": "停止并关闭"
         }
@@ -25674,13 +25655,11 @@
     "integrations": {
       "linear": {
         "disconnectFailed": "无法断开与 Linear 的连接。",
-        "updateHostToChange": "请先更新 {{host}} 上的 Orca，才能在此更改其 Linear 访问权限。",
-        "hostUnreachable": "无法从 {{host}} 读取 Linear 访问权限。此处不会改用本机信息替代。"
+        "updateHostToChange": "请先更新 {{host}} 上的 Orca，才能在此更改其 Linear 访问权限。"
       },
       "jira": {
         "disconnectFailed": "无法断开与 Jira 的连接。",
-        "updateHostToChange": "请先更新 {{host}} 上的 Orca，才能在此更改其 Jira 访问权限。",
-        "hostUnreachable": "无法从 {{host}} 读取 Jira 访问权限。此处不会改用本机信息替代。"
+        "updateHostToChange": "请先更新 {{host}} 上的 Orca，才能在此更改其 Jira 访问权限。"
       },
       "statusUnavailable": "不可用",
       "bitbucket": {
@@ -34093,7 +34072,7 @@
     },
     "discord": {
       "errors": {
-        "capacityReached": "Discord 测试版目前名额已满。有新名额时我们会通知你。",
+        "capacityReached": "目前无法将 Orca 添加到更多 Discord 服务器。请稍后重试。",
         "off": "Discord 暂不可用。",
         "notAllowed": "此 Orca 账户尚未开通 Discord 功能。",
         "notLinked": "请先关联你的 Discord 账户，然后重试。",
@@ -34383,7 +34362,10 @@
         "invalidCredentials": "{{service}} 未接受这些凭据。请检查 App ID、App Secret 和地区。",
         "denied": "已在 {{service}} 中取消登录。请重新扫码或手动设置。",
         "qrDenied": "已在 {{service}} 中取消登录。",
-        "qrGeneric": "无法连接到 {{service}}。"
+        "qrGeneric": "无法连接到 {{service}}。",
+        "appAlreadyLinkedHost": "此 {{service}} 应用已在 {{host}} 上连接。请先在那里断开连接，或使用单独的应用。",
+        "appAlreadyLinkedLocal": "此 {{service}} 应用已在此电脑上连接。请先断开连接，或使用单独的应用。",
+        "appAlreadyLinked": "此 {{service}} 应用已在另一台电脑上连接。请先在那里断开连接，或使用单独的应用。"
       },
       "whoCanAsk": {
         "searchIn": "搜索 {{org}} 中的用户",
@@ -34548,8 +34530,8 @@
       "action": "切换到 {{agent}}"
     },
     "followUpsChangeNotice": {
-      "title": "机器人现在能更快处理后续消息",
-      "howItWorks": "了解详情"
+      "title": "新变化：机器人会更早读取消息",
+      "details": "详情"
     },
     "followUpsChangeDialog": {
       "title": "给正在工作的机器人发消息",

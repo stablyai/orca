@@ -4510,6 +4510,7 @@
       "draftNotAdded": "The new chat already has input, so the message wasn't added."
     },
     "hostOutage": {
+      "offline": "{{hostName}} is offline",
       "offlineAsOf": "{{host}} is offline · as of {{time}}",
       "reconnecting": "{{hostName}} is reconnecting…",
       "stopped": "{{hostName}} is stopped. Start it on your computer.",
@@ -9938,6 +9939,7 @@
     "piDialogTooLarge": "Pi requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it."
   },
   "workspaceRepos": {
+    "defaults": "Project defaults",
     "load": "Could not load repos. Creating uses project defaults.",
     "retry": "Retry",
     "title": "Repos",

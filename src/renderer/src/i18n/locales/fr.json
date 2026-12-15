@@ -5962,7 +5962,6 @@
                 "c377a4f06a": "Recherche",
                 "c392c749a6": "API REST",
                 "bb227706a6": "REST",
-                "budget_scope_prefix": "Périmètre du quota",
                 "remainingOfLimitResetsIn": "Quota restant : {{remaining}} sur {{limit}} · réinitialisation dans {{reset}}"
               }
             }
@@ -14183,8 +14182,6 @@
               "cards": {
                 "c90f2ef419": "Revérifier",
                 "dd3529015d": "Déconnecter {{value0}}",
-                "8b2408a8e5": "Jira est connecté pour ce runtime. Relancez la vérification si la liste des sites connectés semble obsolète.",
-                "8c20e76308": "Chaque site Jira connecté dispose d'un jeton stocké par le runtime actif.",
                 "c24e56c532": "Tester",
                 "3e7c10d286": "Test en cours...",
                 "a2c0015fb8": "Vérifié",
@@ -14192,16 +14189,11 @@
                 "60996beda6": "Ajouter un site Jira",
                 "7ca5ffffdb": "Parcourez, créez et démarrez du travail depuis les tickets Jira Cloud.",
                 "a1093a06c7": "Vérification de l'accès Jira avant d'afficher les actions de configuration.",
-                "cef18762a2": "Ajoutez l'accès avec une clé d'API personnelle depuis vos paramètres Linear. Les clés à accès complet peuvent voir toutes les équipes accessibles au propriétaire de la clé.",
-                "6224fe9d34": "Chaque espace de travail Linear connecté possède une clé stockée par le runtime actif. Les clés à accès complet peuvent couvrir toutes les équipes auxquelles le propriétaire de la clé a accès ; les clés restreintes peuvent être remplacées à tout moment.",
                 "1a12e33fe5": "Ajouter l'accès Linear",
                 "622c224082": "Ajouter un accès à l'espace de travail",
                 "eae4a9f16b": "Ajoutez un accès Linear pour parcourir et lier des issues.",
                 "fe9231215b": "Vérification de l'accès Linear avant d'afficher les actions de configuration.",
                 "disconnect_all": "Déconnecter",
-                "account_scope_prefix": "Portée des comptes",
-                "2d60ec7921": "Connectez un site Jira Cloud avec un jeton d'API, ou un Jira auto-hébergé avec un jeton d'accès personnel ou un nom d'utilisateur et mot de passe. Les identifiants sont envoyés au runtime distant sélectionné et y sont stockés avec le chiffrement pris en charge par le runtime.",
-                "977e360b71": "Connectez un site Jira Cloud avec un jeton d'API, ou un Jira auto-hébergé avec un jeton d'accès personnel ou un nom d'utilisateur et mot de passe. Les identifiants sont stockés localement et chiffrés lorsque le stockage du runtime local le prend en charge.",
                 "statusConnected": "Connecté",
                 "statusNotConnected": "Non connecté",
                 "linearTokenName": "Votre jeton API Linear",
@@ -14551,10 +14543,8 @@
                   "installed": "Installés",
                   "notInstalled": "Non installé",
                   "recheck": "Revérifier",
-                  "description": "Permet aux agents de lire et modifier les tâches Linear. La configuration guidée complète (connexion + skill + visibilité) se trouve dans Paramètres → Sources de tâches.",
                   "copyFailed": "Échec de la copie de la commande.",
                   "copyCommand": "Copier la commande",
-                  "installedDescription": "Skill d'agent installée. Pour la mettre à jour, exécutez :",
                   "copiedCommand": "Commande copiée."
                 }
               },
@@ -18814,7 +18804,6 @@
                 "14e144f7a7": "Budget API GitLab",
                 "0a891e8935": "API REST",
                 "953f7c6062": "Cet hôte GitLab n'a pas renvoyé d'en-têtes de limite de débit.",
-                "budget_scope_prefix": "Périmètre du quota",
                 "resetUnknown": "inconnu",
                 "remainingOfLimit": "{{remaining}} sur {{limit}} restants, réinitialisation dans {{reset}}"
               }
@@ -21994,13 +21983,7 @@
         "dismiss": "Compris"
       },
       "LinuxPackageInstallRecoveryCard": {
-        "e3de29c86a": "Afficher le paquet",
-        "55c86654b7": "Copier la commande d'installation",
-        "53e1559f99": "Échec de l'installation automatique",
-        "a7ac6ec78b": "Orca a téléchargé la mise à jour mais n'a pas pu installer le paquet système automatiquement.",
-        "82c6dbea00": "Copiez la commande et exécutez-la dans un terminal système sur l'ordinateur où Orca est installé. Une fois terminée, quittez puis rouvrez Orca pour utiliser la nouvelle version.",
         "53c4b8e148": "Aucun agent d'authentification exploitable n'a répondu à la demande d'installation privilégiée.",
-        "c732bcbf8f": "Vérification du paquet...",
         "aa57fa4f80": "Commande copiée. Exécutez-la dans un terminal système pour installer {{value0}}, puis quittez et rouvrez Orca.",
         "b7e7c5bc95": "Orca vérifie le fichier téléchargé par rapport aux métadonnées de version au moment où il construit cette commande. Le paquet système lui-même n'est pas vérifié par signature, et Orca ne peut pas garantir le fichier au-delà de ce point."
       },
@@ -25497,7 +25480,6 @@
       "agentStep": {
         "worksInChat": "Fonctionne dans l'interface de chat",
         "terminalAgents": "Disponibles comme agents de terminal",
-        "chatAvailable": "Chat disponible",
         "agentsOpenIn": "Mode d'ouverture des agents",
         "terminalUi": "Interface du terminal",
         "noAgentsForChat": "<em>Aucun agent trouvé dans votre PATH.</em> L'interface de chat fonctionne avec {{agents}}. Installez-en un, ou continuez et ajoutez un agent plus tard.",
@@ -26701,7 +26683,6 @@
           "stopAgentInWorkspaceTitle": "Arrêter l'agent dans « {{name}} » ?",
           "stopRunningCommandTitle": "Arrêter la commande en cours ?",
           "agentWorkStops": "Son travail en cours s'arrête et ne reprendra pas.",
-          "sleepWorkspaceInstead": "Sleep Workspace",
           "stopAgentSentence": "Arrêter l'agent",
           "stopAndClose": "Arrêter et fermer"
         }
@@ -26745,13 +26726,11 @@
     "integrations": {
       "linear": {
         "disconnectFailed": "Impossible de déconnecter Linear.",
-        "updateHostToChange": "Mettez Orca à jour sur {{host}} pour modifier son accès Linear depuis ici.",
-        "hostUnreachable": "Impossible de lire l’accès Linear depuis {{host}}. Aucune donnée de cet ordinateur n’est affichée à sa place."
+        "updateHostToChange": "Mettez Orca à jour sur {{host}} pour modifier son accès Linear depuis ici."
       },
       "jira": {
         "disconnectFailed": "Impossible de déconnecter Jira.",
-        "updateHostToChange": "Mettez Orca à jour sur {{host}} pour modifier son accès Jira depuis ici.",
-        "hostUnreachable": "Impossible de lire l’accès Jira depuis {{host}}. Aucune donnée de cet ordinateur n’est affichée à sa place."
+        "updateHostToChange": "Mettez Orca à jour sur {{host}} pour modifier son accès Jira depuis ici."
       },
       "statusUnavailable": "Indisponible",
       "bitbucket": {
@@ -34762,7 +34741,7 @@
     },
     "discord": {
       "errors": {
-        "capacityReached": "La bêta Discord est actuellement complète. Nous vous préviendrons dès que de nouvelles places ouvriront.",
+        "capacityReached": "Orca ne peut pas être ajouté à d’autres serveurs Discord pour le moment. Réessayez plus tard.",
         "off": "Discord n’est pas encore disponible.",
         "notAllowed": "Discord n’est pas encore activé pour ce compte Orca.",
         "notLinked": "Associez d’abord votre compte Discord, puis réessayez.",
@@ -35063,7 +35042,10 @@
         "invalidCredentials": "Ces identifiants n’ont pas été acceptés par {{service}}. Vérifiez l’App ID, l’App Secret et la région.",
         "denied": "La connexion a été annulée dans {{service}}. Scannez à nouveau ou configurez manuellement.",
         "qrDenied": "La connexion a été annulée dans {{service}}.",
-        "qrGeneric": "Impossible de se connecter à {{service}}."
+        "qrGeneric": "Impossible de se connecter à {{service}}.",
+        "appAlreadyLinkedHost": "Cette application {{service}} est déjà connectée sur {{host}}. Déconnectez-la là-bas ou utilisez une autre application.",
+        "appAlreadyLinkedLocal": "Cette application {{service}} est déjà connectée sur cet ordinateur. Déconnectez-la d’abord ou utilisez une autre application.",
+        "appAlreadyLinked": "Cette application {{service}} est déjà connectée sur un autre ordinateur. Déconnectez-la là-bas ou utilisez une autre application."
       },
       "whoCanAsk": {
         "searchIn": "Rechercher des personnes dans {{org}}",
@@ -35234,8 +35216,8 @@
       "action": "Passer à {{agent}}"
     },
     "followUpsChangeNotice": {
-      "title": "Les bots traitent désormais les messages de suivi plus vite",
-      "howItWorks": "Comment ça marche"
+      "title": "Nouveau : les bots lisent plus tôt",
+      "details": "Détails"
     },
     "followUpsChangeDialog": {
       "title": "Messages à un bot occupé",

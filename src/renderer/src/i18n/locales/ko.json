@@ -5248,7 +5248,6 @@
                 "c377a4f06a": "검색",
                 "c392c749a6": "REST API",
                 "bb227706a6": "REST",
-                "budget_scope_prefix": "예산 범위",
                 "remainingOfLimitResetsIn": "{{limit}}개 중 {{remaining}}개 남음 · 재설정까지 {{reset}}"
               }
             }
@@ -13358,8 +13357,6 @@
               "cards": {
                 "c90f2ef419": "다시 확인",
                 "dd3529015d": "{{value0}} 연결 해제",
-                "8b2408a8e5": "이 런타임에 Jira가 연결되어 있습니다. 연결된 사이트 목록이 오래된 것 같으면 다시 확인하세요.",
-                "8c20e76308": "연결된 각 Jira 사이트에는 활성 런타임이 저장한 토큰이 하나씩 있습니다.",
                 "c24e56c532": "테스트",
                 "3e7c10d286": "테스트 중...",
                 "a2c0015fb8": "확인됨",
@@ -13367,16 +13364,11 @@
                 "60996beda6": "Jira 사이트 추가",
                 "7ca5ffffdb": "Jira Cloud 이슈를 탐색하고 생성하며, 이슈에서 작업을 시작합니다.",
                 "a1093a06c7": "설정 작업을 표시하기 전에 Jira 액세스를 확인하는 중입니다.",
-                "cef18762a2": "Linear 설정의 개인 API 키로 액세스를 추가합니다. 전체 액세스 키는 키 소유자가 접근할 수 있는 모든 팀을 볼 수 있습니다.",
-                "6224fe9d34": "연결된 각 Linear 워크스페이스에는 활성 런타임에 저장되는 키가 하나씩 있습니다. 전체 액세스 키는 키 소유자가 접근할 수 있는 모든 팀에 적용될 수 있으며, 제한된 키는 언제든 교체할 수 있습니다.",
                 "1a12e33fe5": "Linear 액세스 추가",
                 "622c224082": "워크스페이스 액세스 추가",
                 "eae4a9f16b": "이슈를 탐색하고 연결하려면 Linear 액세스를 추가하세요.",
                 "fe9231215b": "설정 작업을 표시하기 전에 Linear 액세스를 확인하는 중입니다.",
                 "disconnect_all": "연결 해제",
-                "account_scope_prefix": "계정 범위",
-                "2d60ec7921": "API 토큰으로 Jira Cloud 사이트를 연결하거나, 개인 액세스 토큰 또는 사용자 이름과 비밀번호로 자체 호스팅 Jira를 연결하세요. 자격 증명은 선택한 원격 런타임으로 전송되어 런타임이 지원하는 암호화로 저장됩니다.",
-                "977e360b71": "API 토큰으로 Jira Cloud 사이트를 연결하거나, 개인 액세스 토큰 또는 사용자 이름과 비밀번호로 자체 호스팅 Jira를 연결하세요. 자격 증명은 로컬에 저장되며 로컬 런타임 저장소가 지원하는 경우 암호화됩니다.",
                 "statusConnected": "연결됨",
                 "statusNotConnected": "연결되지 않음",
                 "linearTokenName": "Linear API 토큰",
@@ -13733,10 +13725,8 @@
                   "installed": "설치됨",
                   "notInstalled": "설치되지 않음",
                   "recheck": "다시 확인",
-                  "description": "에이전트가 Linear 작업을 읽고 편집할 수 있도록 합니다. 전체 가이드 설정(연결 + 스킬 + 표시)은 설정 → 작업 소스에 있습니다.",
                   "copyFailed": "명령 복사 실패.",
                   "copyCommand": "명령 복사",
-                  "installedDescription": "에이전트 스킬이 설치되었습니다. 업데이트하려면 다음을 실행하세요:",
                   "copiedCommand": "명령이 복사되었습니다."
                 }
               },
@@ -17910,7 +17900,6 @@
                 "14e144f7a7": "GitLab API 예산",
                 "0a891e8935": "REST API",
                 "953f7c6062": "이 GitLab 호스트는 속도 제한 헤더를 반환하지 않았습니다.",
-                "budget_scope_prefix": "예산 범위",
                 "resetUnknown": "알 수 없음",
                 "remainingOfLimit": "{{limit}}개 중 {{remaining}}개 남음, {{reset}} 후 초기화"
               }
@@ -21219,13 +21208,7 @@
         "dismiss": "확인"
       },
       "LinuxPackageInstallRecoveryCard": {
-        "e3de29c86a": "패키지 표시",
-        "55c86654b7": "설치 명령 복사",
-        "53e1559f99": "수동 설치 필요",
-        "a7ac6ec78b": "Orca가 시스템 패키지를 다운로드했습니다. 터미널에서 업데이트를 완료하기 전에 Orca를 종료하세요.",
-        "82c6dbea00": "명령을 복사하고 Orca를 종료한 다음 Orca가 설치된 컴퓨터의 시스템 터미널에서 실행하세요. 명령이 끝나면 Orca를 다시 여세요.",
         "53c4b8e148": "사용 가능한 인증 에이전트가 권한 있는 설치 요청에 응답하지 않았습니다.",
-        "c732bcbf8f": "패키지를 확인하는 중...",
         "aa57fa4f80": "명령이 복사되었습니다. Orca를 종료하고 시스템 터미널에서 실행하여 {{value0}}을 설치한 다음 Orca를 다시 엽니다.",
         "b7e7c5bc95": "Orca는 이 명령을 빌드하는 순간 릴리스 메타데이터와 비교하여 다운로드한 파일을 확인합니다. 시스템 패키지 자체는 서명 확인을 거치지 않으며 Orca는 해당 시점 이후의 파일을 보증할 수 없습니다."
       },
@@ -21874,7 +21857,6 @@
       "agentStep": {
         "worksInChat": "채팅 UI에서 작동",
         "terminalAgents": "터미널 에이전트로 사용 가능",
-        "chatAvailable": "채팅 사용 가능",
         "agentsOpenIn": "에이전트 열기 위치",
         "terminalUi": "터미널 UI",
         "noAgentsForChat": "<em>PATH에서 에이전트를 찾을 수 없습니다.</em> 채팅 UI는 {{agents}}와(과) 함께 작동합니다. 하나를 설치하거나, 계속 진행한 뒤 나중에 에이전트를 추가하세요.",
@@ -25635,7 +25617,6 @@
           "stopAgentInWorkspaceTitle": "“{{name}}”의 에이전트를 중지할까요?",
           "stopRunningCommandTitle": "실행 중인 명령을 중지할까요?",
           "agentWorkStops": "현재 작업이 중지되며 다시 시작되지 않습니다.",
-          "sleepWorkspaceInstead": "워크스페이스 절전",
           "stopAgentSentence": "에이전트 중지",
           "stopAndClose": "중지하고 닫기"
         }
@@ -25674,13 +25655,11 @@
     "integrations": {
       "linear": {
         "disconnectFailed": "Linear 연결을 해제하지 못했습니다.",
-        "updateHostToChange": "여기에서 Linear 액세스를 변경하려면 {{host}}의 Orca를 업데이트하세요.",
-        "hostUnreachable": "{{host}}에서 Linear 액세스를 읽을 수 없습니다. 이 컴퓨터의 정보로 대신 표시하지 않습니다."
+        "updateHostToChange": "여기에서 Linear 액세스를 변경하려면 {{host}}의 Orca를 업데이트하세요."
       },
       "jira": {
         "disconnectFailed": "Jira 연결을 해제하지 못했습니다.",
-        "updateHostToChange": "여기에서 Jira 액세스를 변경하려면 {{host}}의 Orca를 업데이트하세요.",
-        "hostUnreachable": "{{host}}에서 Jira 액세스를 읽을 수 없습니다. 이 컴퓨터의 정보로 대신 표시하지 않습니다."
+        "updateHostToChange": "여기에서 Jira 액세스를 변경하려면 {{host}}의 Orca를 업데이트하세요."
       },
       "statusUnavailable": "사용할 수 없음",
       "bitbucket": {
@@ -34161,7 +34140,7 @@
     },
     "discord": {
       "errors": {
-        "capacityReached": "현재 Discord 베타 정원이 가득 찼습니다. 자리가 생기면 알려드리겠습니다.",
+        "capacityReached": "지금은 더 이상 Discord 서버에 Orca를 추가할 수 없습니다. 나중에 다시 시도하세요.",
         "off": "아직 Discord를 사용할 수 없습니다.",
         "notAllowed": "이 Orca 계정에서는 아직 Discord를 사용할 수 없습니다.",
         "notLinked": "먼저 Discord 계정을 연결한 후 다시 시도하세요.",
@@ -34462,7 +34441,10 @@
         "invalidCredentials": "{{service}}에서 해당 자격 증명을 수락하지 않았습니다. App ID, App Secret 및 리전을 확인하세요.",
         "denied": "{{service}}에서 로그인이 취소되었습니다. 다시 스캔하거나 수동으로 설정하세요.",
         "qrDenied": "{{service}}에서 로그인이 취소되었습니다.",
-        "qrGeneric": "{{service}}에 연결하지 못했습니다."
+        "qrGeneric": "{{service}}에 연결하지 못했습니다.",
+        "appAlreadyLinkedHost": "이 {{service}} 앱은 이미 {{host}}에 연결되어 있습니다. 그곳에서 연결을 해제하거나 별도의 앱을 사용하세요.",
+        "appAlreadyLinkedLocal": "이 {{service}} 앱은 이미 이 컴퓨터에 연결되어 있습니다. 먼저 연결을 해제하거나 별도의 앱을 사용하세요.",
+        "appAlreadyLinked": "이 {{service}} 앱은 이미 다른 컴퓨터에 연결되어 있습니다. 그곳에서 연결을 해제하거나 별도의 앱을 사용하세요."
       },
       "whoCanAsk": {
         "searchIn": "{{org}}에서 사람 검색",
@@ -34627,8 +34609,8 @@
       "action": "{{agent}}(으)로 전환"
     },
     "followUpsChangeNotice": {
-      "title": "이제 봇이 후속 메시지를 더 빠르게 처리합니다",
-      "howItWorks": "작동 방식"
+      "title": "새 기능: 봇이 메시지를 더 빨리 읽습니다",
+      "details": "자세히"
     },
     "followUpsChangeDialog": {
       "title": "작업 중인 봇에게 보내는 메시지",

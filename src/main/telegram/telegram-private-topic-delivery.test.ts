@@ -46,7 +46,8 @@ describe('Telegram delivery privacy by chat', () => {
     '$name: masks Orca prompts and adds a footer only outside private chats',
     async ({ target, isPrivate }) => {
       const client = new RecordingClient()
-      await postTelegramPrompt(client, target, 'ext', {
+      const stateStore = new MemoryStateStore('/nonexistent/telegram-state.json')
+      await postTelegramPrompt(client, stateStore, target, 'ext', {
         kind: 'approval',
         promptId: 'p1',
         tool: 'bash',
@@ -56,7 +57,7 @@ describe('Telegram delivery privacy by chat', () => {
       })
       await deliverTelegramAnswer({
         client,
-        stateStore: new MemoryStateStore('/nonexistent/telegram-state.json'),
+        stateStore,
         externalId: 'ext',
         target,
         markdown: 'Done.',
