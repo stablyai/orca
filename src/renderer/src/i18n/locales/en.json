@@ -27403,10 +27403,12 @@
       "updateHost": "Update Orca on {{host}} to switch branches from here."
     },
     "multiRepo": {
+      "ahead": "{{count}} ahead",
       "ahead_one": "{{count}} ahead",
       "ahead_other": "{{count}} ahead",
       "baseUnknown": "Creation base unknown",
       "committed": "Committed",
+      "committedCount": "{{count}} committed",
       "committedCount_one": "{{count}} committed",
       "committedCount_other": "{{count}} committed",
       "comparisonUnavailable": "Base comparison unavailable. Check the base branch and refresh.",

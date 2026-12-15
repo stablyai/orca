@@ -305,7 +305,7 @@ export function SourceControlRecoveryNotice({
       </div>
       {hasDetails ? (
         <Dialog key={worktreeKey} open={dialogOpen} onOpenChange={setDialogOpen}>
-          <DialogContent className="flex max-h-[85vh] flex-col overflow-y-auto sm:max-w-2xl">
+          <DialogContent scrollable className="flex max-h-[85vh] flex-col sm:max-w-2xl">
             <DialogHeader>
               <DialogTitle>{detailsTitle}</DialogTitle>
               <div className="max-h-24 overflow-auto scrollbar-sleek">
