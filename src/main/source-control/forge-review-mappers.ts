@@ -42,9 +42,9 @@ export function mapBitbucketReview(pr: BitbucketPullRequestInfo): HostedReviewIn
     title: pr.title,
     state: pr.state,
     url: pr.url,
+    ...(pr.bitbucketBuilds ? { bitbucketBuilds: pr.bitbucketBuilds } : {}),
     status: pr.status,
     ...(pr.checksSummary ? { checksSummary: pr.checksSummary } : {}),
-    ...(pr.bitbucketBuilds ? { bitbucketBuilds: pr.bitbucketBuilds } : {}),
     updatedAt: pr.updatedAt,
     mergeable: pr.mergeable,
     ...(pr.headSha ? { headSha: pr.headSha } : {})

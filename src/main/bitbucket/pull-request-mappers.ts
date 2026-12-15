@@ -1,14 +1,14 @@
-import {
-  bitbucketBuildWebUrl,
-  type BitbucketBuild,
-  type BitbucketBuilds
-} from '../../shared/bitbucket/build-status'
 import { summarizeProviderChecks } from '../../shared/source-control/checks/provider-check-summary'
 import type {
   CheckStatus,
   PRMergeableState,
   ProviderCheckSummary
 } from '../../shared/github/pull-requests/pull-request-types'
+import {
+  bitbucketBuildWebUrl,
+  type BitbucketBuild,
+  type BitbucketBuilds
+} from '../../shared/bitbucket/build-status'
 
 export type RawBitbucketPullRequest = {
   id?: number
