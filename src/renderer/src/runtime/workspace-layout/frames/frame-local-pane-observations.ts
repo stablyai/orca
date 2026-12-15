@@ -1,3 +1,4 @@
+import type { AppState } from '@/store/types'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
 import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { PublishedTerminal } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
@@ -15,7 +16,7 @@ type Owner = {
   count: number
   allHaveBindings: boolean
 }
-type Staged = PublishedPaneBinding & { superseded?: { ptyId: string; generation: number }[] }
+type Staged = PublishedPaneBinding & { superseded?: Map<string, number> }
 type Leaf = { owner: Owner; last?: { ptyId: string; generation: number } }
 export type LocalWorkspace = {
   tabs: Map<string, Owner>
@@ -82,8 +83,8 @@ export function noteLocalRecord(
         prev.ptyGeneration !== undefined &&
         prev.ptyGeneration < binding.ptyGeneration
       ) {
-        superseded ??= []
-        superseded.push({ ptyId: prev.ptyId, generation: prev.ptyGeneration })
+        superseded ??= new Map()
+        superseded.set(prev.ptyId, prev.ptyGeneration)
       }
       ws.dirty.set(binding.leafId, superseded ? { ...binding, superseded } : binding)
     }
@@ -103,7 +104,8 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
   function observe(
     cache: WorkspaceLayoutCache,
     keys: readonly string[],
-    holds: Pick<LayoutFrameBuildHolds, 'keepsTerminalLayout' | 'held'>
+    holds: Pick<LayoutFrameBuildHolds, 'keepsTerminalLayout' | 'held'>,
+    state: Pick<AppState, 'ptyIdsByTabId' | 'tabsByWorktree'>
   ): LocalRetirements | undefined {
     let retired: Map<string, Map<string, Candidates>> | undefined
     function update(key: string, ws: LocalWorkspace, leaf: Leaf, pane: Staged): void {
@@ -123,6 +125,21 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
         holds.held.isTabHeld(key, id) ||
         holds.held.isTabHeld(key, entityId)
       ) {
+        const history = pane.superseded
+        if (history) {
+          const attached = state.ptyIdsByTabId[entityId]
+          const rows = state.tabsByWorktree[key]
+          const hint = rows?.[rowIndex]
+          const row = hint?.id === entityId ? hint : rows?.find((tab) => tab.id === entityId)
+          for (const old of history.keys()) {
+            if (old === last?.ptyId || (old !== row?.ptyId && !attached?.includes(old))) {
+              history.delete(old)
+            }
+          }
+          if (!history.size) {
+            pane.superseded = undefined
+          }
+        }
         ws.deferred.set(pane.leafId, pane)
         return
       }
@@ -141,9 +158,9 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
         nominate(last.ptyId)
       }
       if (pane.superseded) {
-        for (const old of pane.superseded) {
-          if (old.generation < ptyGeneration) {
-            nominate(old.ptyId)
+        for (const [old, generation] of pane.superseded) {
+          if (generation < ptyGeneration) {
+            nominate(old)
           }
         }
       }
@@ -190,9 +207,18 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
         for (const pane of terminal.panes) {
           owner.allHaveBindings &&= pane.ptyGeneration !== undefined || !!pane.ptyId
           const old = prev?.leaves.get(pane.leafId)
-          const leaf = { owner, last: old?.owner.entityId === entityId ? old.last : undefined }
+          const survives = old?.owner.entityId === entityId
+          const leaf = { owner, last: survives ? old.last : undefined }
           ws.leaves.set(pane.leafId, leaf)
-          update(key, ws, leaf, pane)
+          const staged = survives
+            ? (prev?.dirty.get(pane.leafId) ?? prev?.deferred.get(pane.leafId))
+            : undefined
+          const history =
+            staged?.superseded &&
+            staged.ptyGeneration !== undefined &&
+            pane.ptyGeneration !== undefined &&
+            staged.ptyGeneration <= pane.ptyGeneration
+          update(key, ws, leaf, history ? { ...pane, superseded: staged.superseded } : pane)
         }
       }
       observed.set(key, ws)
@@ -201,6 +227,7 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
   }
 
   return {
+    clearDrawn: () => observed.clear(),
     observe,
     released,
     pruneUndrawn(keys: Iterable<string>, drawn: (key: string) => boolean) {

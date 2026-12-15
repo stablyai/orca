@@ -17,6 +17,7 @@ import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import { installLayoutFrameApplyCheck } from '../testing/workspace-layout-frame-apply-check.test-fixture'
 
 import { subscribeRuntimeLayout } from './runtime-layout-client'
+import type { LayoutFrameSource } from './layout-frame-stream'
 import { openWorkspaceLayoutFrameSync } from './workspace-layout-frame-sync'
 vi.mock('./runtime-layout-client', () => ({
   subscribeRuntimeLayout: vi.fn(() => ({ close() {} }))
@@ -65,20 +66,30 @@ export function setupLocal(
   initialPanes: PublishedPane[],
   root: TerminalPaneLayoutNode = SINGLE_ROOT
 ) {
+  const check = installLayoutFrameApplyCheck()
+  onTestFinished(() => check.uninstall())
+  const frame = setupFrames(WT)
+  const status = vi.mocked(subscribeRuntimeLayout).mock.lastCall![3]
+  const init = () =>
+    frame.emit({
+      type: 'snapshot',
+      epoch: 'epoch-1',
+      seq: 1,
+      workspaces: [{ key: WT, layout: makeLayout(WT, initialPanes, { root }) }]
+    })
+  return { ...frame, status, check, init }
+}
+
+export function setupFrames(key: string, source?: LayoutFrameSource) {
   const store = createTestStore()
   store.setState({
-    tabsByWorktree: { [WT]: [] },
-    unifiedTabsByWorktree: { [WT]: [] },
-    groupsByWorktree: { [WT]: [] }
+    tabsByWorktree: { [key]: [] },
+    unifiedTabsByWorktree: { [key]: [] },
+    groupsByWorktree: { [key]: [] }
   })
-  const check = installLayoutFrameApplyCheck()
-  const sync = openWorkspaceLayoutFrameSync(store)
-  onTestFinished(() => {
-    sync.close()
-    check.uninstall()
-  })
+  const sync = openWorkspaceLayoutFrameSync(store, source)
+  onTestFinished(() => sync.close())
   sync.start()
-  const status = vi.mocked(subscribeRuntimeLayout).mock.lastCall![3]
   const emit = async (frame: WorkspaceLayoutChangeFrame) => {
     sync.receive(frame)
     await flushMicrotasks()
@@ -88,16 +99,9 @@ export function setupLocal(
       type: 'records',
       epoch,
       seq,
-      workspaces: [{ change: 'records', key: WT, ...changes }]
+      workspaces: [{ change: 'records', key, ...changes }]
     })
   const bind = (seq: number, set: PublishedPaneBinding[], epoch = 'epoch-1') =>
     records(seq, { bindings: { set } }, epoch)
-  const init = () =>
-    emit({
-      type: 'snapshot',
-      epoch: 'epoch-1',
-      seq: 1,
-      workspaces: [{ key: WT, layout: makeLayout(WT, initialPanes, { root }) }]
-    })
-  return { store, status, check, sync, emit, records, bind, init }
+  return { store, sync, emit, records, bind }
 }

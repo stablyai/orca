@@ -112,10 +112,10 @@ export function openWorkspaceLayoutFrameSync(
   const show = (patch: LayoutFrameBuildPatch, keys: readonly string[], before: AppState): void => {
     selectionsTaken.push(showFramePatch(store, patch, keys, before))
   }
-  const resetDrawn = (): void => {
+  const resetDrawn = (clear = localRetirements?.reset): void => {
     shown.clear()
     removed.clear()
-    localRetirements?.reset()
+    clear?.()
     syncUnshownKeys(cacheStore.current, shown, unshown)
   }
 
@@ -152,7 +152,7 @@ export function openWorkspaceLayoutFrameSync(
     const titleLayer = shownLiveTitleStore(store)
     const titles = frameTitleChanges(titleLayer)
     const retiredLocalPtyIds = streamOpen
-      ? localRetirements?.observe(cache, changed, holds)
+      ? localRetirements?.observe(cache, changed, holds, state)
       : undefined
     const patch = layoutFrameFlushPatch(
       base,
@@ -294,11 +294,11 @@ export function openWorkspaceLayoutFrameSync(
       // Before its snapshot, the snapshot starts it; a stream that ends first leaves restore's.
       live = snapshotReceived
       // A re-run restore rebuilt the slices, so every workspace is shown again.
-      resetDrawn()
+      resetDrawn(localRetirements?.clearDrawn)
       flush()
     },
     receive,
-    release: resetDrawn,
+    release: () => resetDrawn(),
     redraw: (keys) => {
       markWorkspacesUnshown(cacheStore.current, shown, unshown, keys)
       if (streamOpen) {
