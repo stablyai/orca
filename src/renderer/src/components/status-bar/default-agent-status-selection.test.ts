@@ -16,7 +16,6 @@ describe('resolveDefaultAgentSelection', () => {
     expect(
       resolveDefaultAgentSelection({
         defaultAgent: 'blank',
-        detectedIds: new Set(['claude']),
         disabledAgents: []
       })
     ).toEqual({ kind: 'blank', agentId: null })
@@ -26,27 +25,24 @@ describe('resolveDefaultAgentSelection', () => {
     expect(
       resolveDefaultAgentSelection({
         defaultAgent: null,
-        detectedIds: new Set(['claude']),
         disabledAgents: []
       })
     ).toEqual({ kind: 'auto', agentId: null })
   })
 
-  it('falls back to Auto when the chosen agent is missing from PATH', () => {
+  it('keeps an enabled saved default selected when the agent is missing from PATH', () => {
     expect(
       resolveDefaultAgentSelection({
         defaultAgent: 'codex',
-        detectedIds: new Set(['claude']),
         disabledAgents: []
       })
-    ).toEqual({ kind: 'auto', agentId: null })
+    ).toEqual({ kind: 'agent', agentId: 'codex' })
   })
 
   it('falls back to Auto when the chosen agent is disabled', () => {
     expect(
       resolveDefaultAgentSelection({
         defaultAgent: 'codex',
-        detectedIds: new Set(['codex', 'claude']),
         disabledAgents: ['codex']
       })
     ).toEqual({ kind: 'auto', agentId: null })
@@ -56,7 +52,6 @@ describe('resolveDefaultAgentSelection', () => {
     expect(
       resolveDefaultAgentSelection({
         defaultAgent: 'codex',
-        detectedIds: new Set(['codex', 'claude']),
         disabledAgents: []
       })
     ).toEqual({ kind: 'agent', agentId: 'codex' })
@@ -67,7 +62,6 @@ describe('resolveDefaultAgentSelection', () => {
     expect(
       resolveDefaultAgentSelection({
         defaultAgent: 'codex',
-        detectedIds: null,
         disabledAgents: []
       })
     ).toEqual({ kind: 'agent', agentId: 'codex' })
@@ -80,7 +74,8 @@ describe('listSelectableDefaultAgents', () => {
       listSelectableDefaultAgents({
         catalog,
         detectedIds: null,
-        disabledAgents: []
+        disabledAgents: [],
+        selectedAgent: null
       })
     ).toEqual([])
   })
@@ -90,9 +85,21 @@ describe('listSelectableDefaultAgents', () => {
       listSelectableDefaultAgents({
         catalog,
         detectedIds: new Set(['gemini', 'claude']),
-        disabledAgents: ['gemini']
+        disabledAgents: ['gemini'],
+        selectedAgent: null
       })
     ).toEqual([{ id: 'claude', label: 'Claude' }])
+  })
+
+  it('keeps an undetected saved default visible while detection is pending', () => {
+    expect(
+      listSelectableDefaultAgents({
+        catalog,
+        detectedIds: null,
+        disabledAgents: [],
+        selectedAgent: 'codex'
+      })
+    ).toEqual([{ id: 'codex', label: 'Codex' }])
   })
 })
 

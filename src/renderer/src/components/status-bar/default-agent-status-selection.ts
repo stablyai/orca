@@ -1,5 +1,5 @@
-import type { TuiAgent } from '../../../../shared/tui-agent'
-import { isTuiAgentEnabled } from '../../../../shared/tui-agent-selection'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 
 export type DefaultAgentChoice = TuiAgent | 'blank' | null
 
@@ -18,18 +18,13 @@ export type DefaultAgentCatalogEntry = {
 /** Resolve which default-agent radio is active — mirrors Settings > Agents. */
 export function resolveDefaultAgentSelection(args: {
   defaultAgent: DefaultAgentChoice | undefined
-  detectedIds: ReadonlySet<string> | null
   disabledAgents: Iterable<unknown> | null | undefined
 }): DefaultAgentSelection {
-  const { defaultAgent, detectedIds, disabledAgents } = args
+  const { defaultAgent, disabledAgents } = args
   if (defaultAgent === 'blank') {
     return { kind: 'blank', agentId: null }
   }
-  if (
-    defaultAgent == null ||
-    (detectedIds !== null && !detectedIds.has(defaultAgent)) ||
-    !isTuiAgentEnabled(defaultAgent, disabledAgents)
-  ) {
+  if (defaultAgent == null || !isTuiAgentEnabled(defaultAgent, disabledAgents)) {
     return { kind: 'auto', agentId: null }
   }
   return { kind: 'agent', agentId: defaultAgent }
@@ -40,13 +35,13 @@ export function listSelectableDefaultAgents(args: {
   catalog: readonly DefaultAgentCatalogEntry[]
   detectedIds: ReadonlySet<string> | null
   disabledAgents: Iterable<unknown> | null | undefined
+  selectedAgent: TuiAgent | null
 }): DefaultAgentCatalogEntry[] {
-  const { catalog, detectedIds, disabledAgents } = args
-  if (detectedIds === null) {
-    return []
-  }
+  const { catalog, detectedIds, disabledAgents, selectedAgent } = args
   return catalog.filter(
-    (entry) => detectedIds.has(entry.id) && isTuiAgentEnabled(entry.id, disabledAgents)
+    (entry) =>
+      (entry.id === selectedAgent || detectedIds?.has(entry.id) === true) &&
+      isTuiAgentEnabled(entry.id, disabledAgents)
   )
 }
 

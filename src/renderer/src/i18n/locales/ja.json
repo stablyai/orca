@@ -6783,13 +6783,13 @@
             "runningSkills_one": "{{count}} 個のスキルを更新中…"
           },
           "DefaultAgentStatusSegment": {
-            "auto": "Auto",
-            "blank": "Blank",
-            "ariaLabel": "Default agent: {{value0}}",
-            "tooltip": "Default agent — {{value0}}",
-            "title": "Default Agent",
-            "blankTerminal": "No agent (blank terminal)",
-            "settings": "Agent settings…"
+            "auto": "自動",
+            "blank": "エージェントなし",
+            "ariaLabel": "既定の Agent: {{value0}}",
+            "tooltip": "既定の Agent — {{value0}}",
+            "title": "既定の Agent",
+            "blankTerminal": "Agent なし（空のターミナル）",
+            "settings": "Agent 設定…"
           },
           "RuntimeHostStatusRow": {
             "previous_connection_closed": "以前の接続が閉じられました",
