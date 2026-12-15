@@ -1,5 +1,6 @@
 import { URI } from 'monaco-editor/esm/vs/base/common/uri.js'
 import { expect, it, vi } from 'vitest'
+import { detachedEditorBufferId } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
 import { personWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
 import { disposeParkedEditorModels } from './parked-editor-model-disposal'
@@ -51,4 +52,8 @@ it('shares URI resolution across parks but rechecks live alias drafts', () => {
   disposeParkedEditorModels('two')
   expect(disposed).toEqual(['vscode-remote:/one'])
   expect(reads).toBe(1)
+
+  state.editorBufferIdOf = { alias: detachedEditorBufferId('alias') }
+  disposeParkedEditorModels('two')
+  expect(disposed).toEqual(['vscode-remote:/one', 'vscode-remote:/two'])
 })

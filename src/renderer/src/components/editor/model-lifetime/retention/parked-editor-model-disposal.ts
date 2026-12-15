@@ -29,17 +29,18 @@ type ModelOwners = {
   epoch: object
   bufferIds: AppState['editorBufferIdOf']
   Uri: EditorModelUriFactory
-  byUri: Map<string | null, OpenFile[]>
+  byUri: Map<string, OpenFile[]>
 }
 
 const modelOwners = new WeakMap<OpenFile[], ModelOwners>()
 
 function hasProtectedOwner(
   state: AppState,
-  fileId: string,
+  target: OpenFile,
   targetUri: string,
   Uri: EditorModelUriFactory
 ): boolean {
+  const fileId = target.id
   // The initial flush check already covers all views of the target buffer.
   const checkedBuffers = new Set([editorBufferIdOfView(state, fileId)])
   const protectedView = (file: OpenFile): boolean => {
@@ -76,11 +77,22 @@ function hasProtectedOwner(
   const bufferIds = state.editorBufferIdOf
   let owners = modelOwners.get(state.openFiles)
   if (!owners || owners.epoch !== epoch || owners.bufferIds !== bufferIds || owners.Uri !== Uri) {
-    const byUri = Map.groupBy(state.openFiles, (file) =>
-      file.mode === 'edit'
-        ? toEditorModelUriWith(Uri, file.filePath, getEditorModelOwnerKey(file, state))
-        : null
-    )
+    const byUri = new Map<string, OpenFile[]>()
+    for (const file of state.openFiles) {
+      if (file.mode !== 'edit') {
+        continue
+      }
+      const uri =
+        file === target
+          ? targetUri
+          : toEditorModelUriWith(Uri, file.filePath, getEditorModelOwnerKey(file, state))
+      const views = byUri.get(uri)
+      if (views) {
+        views.push(file)
+      } else {
+        byUri.set(uri, [file])
+      }
+    }
     owners = { epoch, bufferIds, Uri, byUri }
     modelOwners.set(state.openFiles, owners)
   }
@@ -123,7 +135,7 @@ export function disposeParkedEditorModels(fileId: string): void {
       !model.isAttachedToEditor() &&
       !model.canUndo() &&
       !model.canRedo() &&
-      !hasProtectedOwner(state, fileId, targetUri, registry.Uri)
+      !hasProtectedOwner(state, file, targetUri, registry.Uri)
     ) {
       model.dispose()
     }
