@@ -1,22 +1,25 @@
+function listNumber(element: Element, attribute: 'start' | 'value'): number | undefined {
+  const raw = element.getAttribute(attribute)?.trim()
+  if (!raw) {
+    return undefined
+  }
+  const number = Number(raw)
+  return Number.isInteger(number) ? number : undefined
+}
+
 /** Markdown list prefix for a selected `<li>`, including nesting indent. */
 export function listItemMarker(li: Element): string {
   const indent = '  '.repeat(listNestingDepth(li))
   const parent = li.parentElement
   if (parent?.tagName === 'OL') {
-    const start = Number(parent.getAttribute('start') || '1')
-    let index = Number.isFinite(start) && start > 0 ? start : 1
+    let index = listNumber(parent, 'start') ?? 1
     for (let sib = parent.firstElementChild; sib && sib !== li; sib = sib.nextElementSibling) {
       if (sib.tagName !== 'LI') {
         continue
       }
-      const value = Number(sib.getAttribute('value') || '')
-      index = Number.isFinite(value) && value > 0 ? value + 1 : index + 1
+      index = (listNumber(sib, 'value') ?? index) + 1
     }
-    const own = Number(li.getAttribute('value') || '')
-    if (Number.isFinite(own) && own > 0) {
-      index = own
-    }
-    return `${indent}${index}. `
+    return `${indent}${listNumber(li, 'value') ?? index}. `
   }
   return `${indent}- `
 }

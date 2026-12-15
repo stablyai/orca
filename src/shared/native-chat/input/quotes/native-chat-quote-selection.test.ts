@@ -238,6 +238,25 @@ describe('nativeChatSelectionText and copyNativeChatSelection', () => {
     )
   })
 
+  it('serializes only selected list markers alongside their first visible text', () => {
+    const root = document.createElement('div')
+    root.innerHTML =
+      '<ol start="0"><li><p>First</p></li><li value="0"><p>Reset</p></li><li><p>Next</p></li></ol>'
+    document.body.append(root)
+    const [first, reset, next] = Array.from(root.querySelectorAll('p'), firstText)
+    function quote(start: Text, offset: number, end: Text, endOffset: number): string {
+      const range = document.createRange()
+      range.setStart(start, offset)
+      range.setEnd(end, endOffset)
+      return nativeChatSelectionText(setDocumentSelection(range, 'ignored'), root)
+    }
+
+    expect(quote(first, 0, first, first.length)).toBe('0. First')
+    expect(quote(first, 1, first, first.length)).toBe('irst')
+    expect(quote(first, 0, reset, 0)).toBe('0. First')
+    expect(quote(first, 0, next, next.length)).toBe('0. First\n\n0. Reset\n\n1. Next')
+  })
+
   it('preserves bullet, nested, and numbered list markers when quoting a selection', () => {
     const root = document.createElement('div')
     root.innerHTML = `

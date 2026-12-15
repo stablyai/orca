@@ -65,7 +65,10 @@ function serializeSelectionRange(
   if (requireFormula && !formulas.length) {
     return null
   }
-  return serializeRangeWithFormulas(range, container, formulas, caches)
+  // The walker visits children, so start above a single selected item when possible.
+  const list = container.closest('li')?.parentElement
+  const scope = list && root.contains(list) ? list : container
+  return serializeRangeWithFormulas(range, scope, formulas, caches)
 }
 
 /** Puts the selection on the clipboard as {@link markdownMathSelectionText} when it holds a formula. */
@@ -180,6 +183,7 @@ const HIDDEN_SELECTOR =
 
 /** Separators are held as pending state so adjacent block edges share one break, like native copy. */
 type SelectionText = {
+  pendingMarker?: string
   parts: string[]
   lastChar: string
   lineBreaks: number
@@ -266,9 +270,11 @@ function appendSelectionText(
   }
   const lineBreaks = LINE_BLOCK_TAGS.has(node.tagName) ? 1 : 0
   out.lineBreaks = Math.max(out.lineBreaks, lineBreaks)
-  // CSS list markers never appear in text nodes; emit markdown markers when the selection includes the item start.
-  if (node.tagName === 'LI' && selectionIncludesListItemStart(node, range, contained)) {
-    appendText(out, listItemMarker(node))
+  // Delay the marker until selected content survives visibility and boundary checks.
+  if (node.tagName === 'LI') {
+    out.pendingMarker = selectionIncludesListItemStart(node, range, contained)
+      ? listItemMarker(node)
+      : undefined
   }
   if (isClosedDetails(node)) {
     const summary = firstDirectSummary(node, out.caches)
@@ -281,6 +287,9 @@ function appendSelectionText(
     }
   } else {
     appendSelectedChildren(node, range, out)
+  }
+  if (node.tagName === 'LI') {
+    out.pendingMarker = undefined
   }
   out.lineBreaks = Math.max(out.lineBreaks, node.tagName === 'P' ? 2 : lineBreaks)
 }
@@ -297,6 +306,10 @@ function appendText(out: SelectionText, value: string): void {
     } else if (out.space && out.lastChar !== '\t' && out.lastChar !== '\n') {
       out.parts.push(' ')
     }
+  }
+  if (out.pendingMarker) {
+    out.parts.push(out.pendingMarker)
+    out.pendingMarker = undefined
   }
   out.parts.push(value)
   out.lastChar = value.slice(-1)
