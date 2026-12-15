@@ -3,6 +3,7 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { withoutResetWindows } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import {
   createPoolGroupLabelIndex,
   isGroupedUsagePool,
@@ -247,16 +248,18 @@ export function ProviderPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const signInRequired = p?.status === 'error' && isCodexUsageSignInRequired(p)
-  const windowSections = p && !signInRequired ? getWindowSections(p, t) : []
-  const blocked = p ? getBlockedUsageWindows(p) : null
-  const now = useResetCountdownClock(windowSections.map((section) => section.window?.resetsAt))
+  const rawWindowSections = p && !signInRequired ? getWindowSections(p, t) : []
+  const now = useResetCountdownClock(rawWindowSections.map((section) => section.window?.resetsAt))
+  const current = p ? withoutResetWindows(p, now) : null
+  const windowSections = current && !signInRequired ? getWindowSections(current, t) : []
+  const blocked = current ? getBlockedUsageWindows(current) : null
   const textClass = inverted ? 'text-background' : 'text-foreground'
   const mutedClass = inverted ? 'text-background/60' : 'text-muted-foreground'
   const faintClass = inverted ? 'text-background/50' : 'text-muted-foreground/80'
   const dividerClass = inverted ? 'border-background/15' : 'border-border/70'
   const emptyBarClass = inverted ? 'bg-background/20' : embedded ? 'bg-foreground/10' : 'bg-muted'
 
-  if (!p) {
+  if (!current) {
     return (
       <span className={`text-xs ${mutedClass}`}>
         {t('auto.components.status.bar.tooltip.6d6df77f41', 'No data available')}
@@ -264,33 +267,33 @@ export function ProviderPanel({
     )
   }
 
-  const name = getProviderDisplayName(p.provider)
+  const name = getProviderDisplayName(current.provider)
 
-  if (p.status === 'unavailable') {
+  if (current.status === 'unavailable') {
     return (
       <div className={`text-xs ${className ?? 'w-full'}`}>
         {embedded ? null : (
           <div className={`flex items-center gap-1.5 font-medium ${textClass}`}>
-            <ProviderIcon provider={p.provider} />
+            <ProviderIcon provider={current.provider} />
             {name}
           </div>
         )}
         <div className={mutedClass}>
-          {antigravityChatBillingSource(p.usageMetadata?.chatBilledMethod, t)?.detail ||
-            formatRateLimitUserFacingError(p.error, t) ||
+          {antigravityChatBillingSource(current.usageMetadata?.chatBilledMethod, t)?.detail ||
+            formatRateLimitUserFacingError(current.error, t) ||
             t('auto.components.status.bar.tooltip.1292d4f2ee', 'Unavailable')}
         </div>
       </div>
     )
   }
 
-  if (p.status === 'error' && (signInRequired || !hasUsageData(p))) {
+  if (current.status === 'error' && (signInRequired || !hasUsageData(current))) {
     return (
       <div className={`text-xs ${className ?? 'w-full'}`}>
         {embedded ? null : (
           <div className="flex items-center justify-between gap-2">
             <div className={`flex items-center gap-1.5 font-medium ${textClass}`}>
-              <ProviderIcon provider={p.provider} />
+              <ProviderIcon provider={current.provider} />
               {name}
             </div>
             {refreshButton}
@@ -298,9 +301,9 @@ export function ProviderPanel({
         )}
         <div className={embedded ? undefined : 'mt-2'}>
           <ProviderUsageErrorMessage
-            label={getProviderUsageStatusLabel(p, t)}
-            message={usageSignInHint ?? getProviderUsageErrorMessage(p, t)}
-            detail={signInRequired ? (p.error ?? undefined) : undefined}
+            label={getProviderUsageStatusLabel(current, t)}
+            message={usageSignInHint ?? getProviderUsageErrorMessage(current, t)}
+            detail={signInRequired ? (current.error ?? undefined) : undefined}
             inverted={inverted}
           />
         </div>
@@ -308,25 +311,25 @@ export function ProviderPanel({
     )
   }
 
-  const updatedAt = p.updatedAt
+  const updatedAt = current.updatedAt
   // Why: both labels read Date.now(); recomputeOn ties React Compiler's cache to the clock tick.
   const updatedAgo = updatedAt
     ? t('auto.components.status.bar.tooltip.updatedAgo', 'Updated {{time}}', {
         time: recomputeOn([now], () => formatTimeAgo(updatedAt, t))
       })
     : t('auto.components.status.bar.tooltip.notYetUpdated', 'Not yet updated')
-  const rawResetCount = showResetCredits ? (p.rateLimitResetCredits?.availableCount ?? 0) : 0
+  const rawResetCount = showResetCredits ? (current.rateLimitResetCredits?.availableCount ?? 0) : 0
   const resetCreditCount = rawResetCount > 0 ? rawResetCount : null
   const resetCreditUnsupported: ResetCreditUnsupportedRuntime | undefined =
-    p.provider === 'antigravity'
+    current.provider === 'antigravity'
       ? 'antigravity'
-      : p.usageMetadata?.readingAccount?.runtime === 'wsl'
+      : current.usageMetadata?.readingAccount?.runtime === 'wsl'
         ? 'wsl'
         : undefined
   const resetCreditExpiry =
     resetCreditCount !== null
       ? recomputeOn([now], () =>
-          formatResetCreditExpiry(p.rateLimitResetCredits?.nextExpiresAt, resetCreditCount, t)
+          formatResetCreditExpiry(current.rateLimitResetCredits?.nextExpiresAt, resetCreditCount, t)
         )
       : null
 
@@ -336,7 +339,7 @@ export function ProviderPanel({
         <div>
           <div className="flex items-center justify-between gap-2">
             <div className={`flex items-center gap-1.5 text-[13px] font-medium ${textClass}`}>
-              <ProviderIcon provider={p.provider} />
+              <ProviderIcon provider={current.provider} />
               {name}
             </div>
             {headerAction}
@@ -377,16 +380,16 @@ export function ProviderPanel({
           now={now}
           blockedReason={
             s.window && blocked?.has(s.window)
-              ? formatBlockedUsageReason(p, blocked.get(s.window), now, t)
+              ? formatBlockedUsageReason(current, blocked.get(s.window), now, t)
               : undefined
           }
         />
       ))}
 
-      {p.extraUsage ? (
+      {current.extraUsage ? (
         <ProviderExtraUsageSection
-          balance={p.extraUsage}
-          provider={p.provider}
+          balance={current.extraUsage}
+          provider={current.provider}
           textClass={textClass}
           mutedClass={mutedClass}
           faintClass={faintClass}
@@ -395,29 +398,29 @@ export function ProviderPanel({
         />
       ) : null}
 
-      {p.prepaidBalance ? (
+      {current.prepaidBalance ? (
         <PrepaidBalanceDetails
-          balance={p.prepaidBalance}
+          balance={current.prepaidBalance}
           textClass={textClass}
           mutedClass={mutedClass}
           faintClass={faintClass}
         />
       ) : null}
 
-      {p.error ? (
+      {current.error ? (
         <ProviderUsageErrorMessage
           label={
-            p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token'
-              ? getProviderUsageStatusLabel(p, t)
+            current.provider === 'deepseek' && current.usageMetadata?.failureKind === 'stale-token'
+              ? getProviderUsageStatusLabel(current, t)
               : undefined
           }
           message={
-            formatKimiSessionExpired(p, t) ??
-            (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token'
-              ? getProviderUsageErrorMessage(p, t)
-              : p.error)
+            formatKimiSessionExpired(current, t) ??
+            (current.provider === 'deepseek' && current.usageMetadata?.failureKind === 'stale-token'
+              ? getProviderUsageErrorMessage(current, t)
+              : current.error)
           }
-          stale={hasUsageData(p)}
+          stale={hasUsageData(current)}
           inverted={inverted}
         />
       ) : null}

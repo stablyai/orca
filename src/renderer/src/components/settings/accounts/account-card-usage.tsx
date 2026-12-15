@@ -10,6 +10,7 @@ import {
   getUsageWindowSections
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { withoutResetWindows } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -36,7 +37,10 @@ import { ProviderPanel } from '../../status-bar/usage/provider-usage-panel'
 import { UsageUnitLabel } from '../../status-bar/usage/usage-unit-label'
 import { validResetAt } from '../../status-bar/usage/usage-reset-caption'
 import { formatBlockedUsageReason } from '../../status-bar/usage/usage-blocked-reason'
-import { useResetCountdownClock } from '../../status-bar/usage/useResetCountdownClock'
+import {
+  useResetCountdownClock,
+  useResetExpiryClock
+} from '../../status-bar/usage/useResetCountdownClock'
 import { AccountRowActionButton } from './provider-account-list'
 
 const MAX_TIMEOUT_MS = 2_147_483_647
@@ -144,12 +148,25 @@ export function AccountUsageSummary({
 }): React.JSX.Element {
   const t = useTranslate()
   const display = useUsageDisplay()
-  const headline = limits && getUsageHeadlineSection(limits, t)
-  if (!headline || !limits || !Number.isFinite(headline.window.usedPercent)) {
-    if (limits && usedSections(limits, t).length > 0) {
+  const now = useResetExpiryClock(
+    limits ? getUsageWindowSections(limits).map((section) => section.window?.resetsAt) : []
+  )
+
+  const current = limits ? withoutResetWindows(limits, now) : null
+  const currentHeadline = current && getUsageHeadlineSection(current, t)
+  const displayLimits = currentHeadline ? current : limits
+  const headline = currentHeadline ?? (limits && getUsageHeadlineSection(limits, t))
+  if (
+    !headline ||
+    !limits ||
+    !current ||
+    !displayLimits ||
+    !Number.isFinite(headline.window.usedPercent)
+  ) {
+    if (current && usedSections(current, t).length > 0) {
       return <AccountUsageNotChecked />
     }
-    if (limits && isClaudeAccountNotChecked(limits)) {
+    if (current && isClaudeAccountNotChecked(current)) {
       return (
         <AccountUsageUnavailable
           reason={t(
@@ -159,8 +176,8 @@ export function AccountUsageSummary({
         />
       )
     }
-    const balance = limits && limits.status !== 'error' && formatBalanceOnlyLabel(limits, t)
-    const state = limits && getUsageRosterRowState(limits, false, t)
+    const balance = current && current.status !== 'error' && formatBalanceOnlyLabel(current, t)
+    const state = current && getUsageRosterRowState(current, false, t)
     return (
       <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
         {balance ||
@@ -170,17 +187,17 @@ export function AccountUsageSummary({
     )
   }
   // Antigravity shows its Gemini pool and its Claude/GPT pool, as Claude and Codex show two windows.
-  const scoped = limits.provider === 'antigravity' ? getTopScopedSection(limits, t) : null
+  const scoped = current.provider === 'antigravity' ? getTopScopedSection(current, t) : null
   const windows =
-    limits.weekly && limits.session && !scoped
+    displayLimits.weekly && displayLimits.session && !scoped
       ? [
-          { window: limits.weekly, label: '' },
-          { window: limits.session, label: '' }
+          { window: displayLimits.weekly, label: '' },
+          { window: displayLimits.session, label: '' }
         ]
       : scoped
         ? [headline, scoped]
         : [headline]
-  const blocked = getBlockedUsageWindows(limits)
+  const blocked = getBlockedUsageWindows(current)
   return (
     <span
       className={cn(
@@ -191,9 +208,13 @@ export function AccountUsageSummary({
       {windows.map((section) => (
         <AccountLimit
           key={
-            section === scoped ? 'scoped' : section.window === limits.weekly ? 'weekly' : 'primary'
+            section === scoped
+              ? 'scoped'
+              : section.window === displayLimits.weekly
+                ? 'weekly'
+                : 'primary'
           }
-          limits={limits}
+          limits={displayLimits}
           section={section}
           display={display}
           blocker={blocked.get(section.window)}

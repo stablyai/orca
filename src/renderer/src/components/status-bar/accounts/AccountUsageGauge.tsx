@@ -1,6 +1,7 @@
 import React from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { withoutResetWindows } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -96,29 +97,36 @@ export function AccountUsageGauge({
   const notCheckedDescription = useNotCheckedDescription()
   const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   const usageMode = normalizeStatusBarUsageMode(useAppStoreKey('statusBarUsageMode'))
+  const now = useResetCountdownClock([
+    limits.session?.resetsAt,
+    limits.weekly?.resetsAt,
+    limits.fableWeekly?.resetsAt,
+    limits.monthly?.resetsAt,
+    ...(limits.buckets?.map((bucket) => bucket.resetsAt) ?? [])
+  ])
+  const current = withoutResetWindows(limits, now)
   // Keep Fable-only accounts on the unchecked fallback; Detailed rows expand only when primary windows exist.
   const hasPrimaryInlineWindows = Boolean(
-    !limits.buckets?.length && (limits.session || limits.weekly || limits.monthly)
+    !current.buckets?.length && (current.session || current.weekly || current.monthly)
   )
   const showInlineBars = detailed && usageMode === 'verbose' && hasPrimaryInlineWindows
-  const headline = showInlineBars ? null : getTightestUsageSection(limits, t)
-  const resetAt = headline ? getTightestUsageResetAt(limits, headline, t) : null
-  const now = useResetCountdownClock([resetAt])
+  const headline = showInlineBars ? null : getTightestUsageSection(current, t)
+  const resetAt = headline ? getTightestUsageResetAt(current, headline, t) : null
   if (showInlineBars) {
     return <InlineUsageBars limits={limits} isFetching={isFetching} />
   }
   if (!headline) {
-    if (usedSections(limits, t).length > 0) {
+    if (usedSections(current, t).length > 0) {
       // Why: Fable alone says nothing about ordinary requests, so the account reads as unchecked.
       return <AccountUsageNotChecked />
     }
-    if (isClaudeAccountNotChecked(limits)) {
+    if (isClaudeAccountNotChecked(current)) {
       return <AccountUsageUnavailable reason={notCheckedDescription} />
     }
-    if (limits.status !== 'error') {
-      return null
+    if (current.status !== 'error') {
+      return isFetching ? <AccountUsageReading /> : null
     }
-    const state = getUsageRosterRowState(limits, false, t)
+    const state = getUsageRosterRowState(current, false, t)
     return (
       <span className="flex justify-end text-3xs text-muted-foreground">
         {state.kind === 'sign-in'
@@ -127,18 +135,18 @@ export function AccountUsageGauge({
       </span>
     )
   }
-  const poolLabel = formatSummaryPoolGroupLabel(limits, headline.window)
+  const poolLabel = formatSummaryPoolGroupLabel(current, headline.window)
   const usageLabel = formatUsagePercentageLabel(headline.window.usedPercent, display, t)
   const resetCaption = formatResetsInCaption(resetAt, now, intlLocale, t)
   // Show Antigravity's other pool whenever either pool is near/at exhaustion so multi-account rows stay scannable.
   const secondary =
-    limits.provider === 'antigravity'
+    current.provider === 'antigravity'
       ? getUsageHealthTone(headline.window.usedPercent) === 'urgent'
-        ? getTopScopedSection(limits, t)
-        : getUrgentScopedSection(limits, t)
+        ? getTopScopedSection(current, t)
+        : getUrgentScopedSection(current, t)
       : null
   const secondaryPoolLabel = secondary
-    ? formatSummaryPoolGroupLabel(limits, secondary.window)
+    ? formatSummaryPoolGroupLabel(current, secondary.window)
     : null
   const primaryAria = poolLabel ? `${poolLabel} ${usageLabel}` : usageLabel
   const ariaLabel = [
@@ -178,7 +186,7 @@ export function AccountUsageGauge({
       {secondary && secondaryPoolLabel ? (
         <span
           data-usage-secondary-pool
-          title={formatScopedUsageTitle(limits, secondary, display, t)}
+          title={formatScopedUsageTitle(current, secondary, display, t)}
           className="max-w-full truncate text-3xs tabular-nums text-muted-foreground"
         >
           {`${secondaryPoolLabel} ${formatBareUsagePercentage(secondary.window.usedPercent, display, t)}`}

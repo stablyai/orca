@@ -141,7 +141,7 @@ it('keeps a regular window countdown out of the compact title', () => {
         weekly: {
           usedPercent: 96,
           windowMinutes: 10_080,
-          resetsAt: Date.UTC(2026, 0, 4, 19),
+          resetsAt: Date.now() + 3_600_000,
           resetDescription: null
         }
       }}

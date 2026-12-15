@@ -1,4 +1,5 @@
 import { formatWindowLabel } from '../../../../src/shared/agent-usage/rate-limits/rate-limit-window-label'
+import { withoutResetWindows } from '../../../../src/shared/agent-usage/rate-limits/without-reset-windows'
 import {
   getUsageWindowSections,
   hasUsageData,
@@ -77,11 +78,13 @@ function getWindowLabel(
 export function resolveUsageWindowRows(
   limits: ProviderRateLimits | null,
   t: Translate,
-  options: { showEmptyWindows?: boolean } = {}
+  options: { showEmptyWindows?: boolean; now?: number } = {}
 ): UsageWindowRow[] {
-  const showEmptyWindows = options.showEmptyWindows === true && (!limits || !hasUsageData(limits))
-  const poolLabels = createPoolGroupLabelIndex(limits?.buckets ?? [])
-  const sections = (limits ? getUsageWindowSections(limits) : EMPTY_SECTIONS).filter(
+  const current =
+    limits && options.now !== undefined ? withoutResetWindows(limits, options.now) : limits
+  const showEmptyWindows = options.showEmptyWindows === true && (!current || !hasUsageData(current))
+  const poolLabels = createPoolGroupLabelIndex(current?.buckets ?? [])
+  const sections = (current ? getUsageWindowSections(current) : EMPTY_SECTIONS).filter(
     (section) => showEmptyWindows || section.window !== null
   )
   // Pool names can repeat when a provider leaves a window unnamed, so count each name's occurrences.

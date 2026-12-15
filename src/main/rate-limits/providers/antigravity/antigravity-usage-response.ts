@@ -4,7 +4,11 @@ import type {
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { stripPoolDirectionSuffix } from '../../../../shared/agent-usage/display/grouped-usage-pool'
-import { selectAntigravitySummaryBuckets } from '../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
+import {
+  isAntigravityPrimaryBucket,
+  isAntigravityPrimaryGroupName,
+  selectAntigravitySummaryBuckets
+} from '../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
 import { deriveMostConstrainedWindow } from '../../rate-limit-bucket-summary'
 
 /** Parse command.data from agy print envelopes (verified 1.2.11); response text rounds fractions and loses ids/disabled flags. */
@@ -123,8 +127,24 @@ function parseBucket(
   }
 }
 
-function parseGroups(groups: unknown[]): AntigravityUsageBucket[] {
+type ParsedGroups = {
+  buckets: AntigravityUsageBucket[]
+  primaryIncomplete: boolean
+}
+
+function isPrimaryRawGroup(groupName: string, enabled: readonly RawBucket[]): boolean {
+  return (
+    isAntigravityPrimaryGroupName(groupName) ||
+    enabled.some((bucket) => {
+      const id = readString(bucket.id)
+      return id !== null && isAntigravityPrimaryBucket({ id, group: groupName })
+    })
+  )
+}
+
+function parseGroups(groups: unknown[]): ParsedGroups {
   const parsed: AntigravityUsageBucket[] = []
+  let primaryIncomplete = false
   for (const group of groups) {
     if (!isRecord(group)) {
       continue
@@ -137,14 +157,26 @@ function parseGroups(groups: unknown[]): AntigravityUsageBucket[] {
     const enabled = buckets.filter(
       (bucket): bucket is RawBucket => isRecord(bucket) && bucket.disabled !== true
     )
+    // Parse each group atomically so missing remaining_fraction never promotes a surviving bucket or pool.
+    const groupBuckets: AntigravityUsageBucket[] = []
+    let groupIncomplete = false
     for (const bucket of enabled) {
       const result = parseBucket(bucket, groupName, enabled.length)
-      if (result) {
-        parsed.push(result)
+      if (!result) {
+        groupIncomplete = true
+        break
       }
+      groupBuckets.push(result)
     }
+    if (groupIncomplete) {
+      if (isPrimaryRawGroup(groupName, enabled)) {
+        primaryIncomplete = true
+      }
+      continue
+    }
+    parsed.push(...groupBuckets)
   }
-  return parsed
+  return { buckets: parsed, primaryIncomplete }
 }
 
 /** Null means no valid usage reply, distinct from a successful empty quota payload. */
@@ -167,8 +199,8 @@ export function parseAntigravityUsageEnvelope(value: unknown): AntigravityUsageR
   if (!isRecord(data) || !Array.isArray(data.groups)) {
     return null
   }
-  const buckets = parseGroups(data.groups)
-  if (data.groups.length > 0 && buckets.length === 0) {
+  const { buckets, primaryIncomplete } = parseGroups(data.groups)
+  if (primaryIncomplete || (data.groups.length > 0 && buckets.length === 0)) {
     return null
   }
   const summaryBuckets = selectAntigravitySummaryBuckets(buckets)
