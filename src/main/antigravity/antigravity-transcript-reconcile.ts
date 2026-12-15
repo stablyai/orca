@@ -1,7 +1,6 @@
 // Reconciles an at-rest Antigravity chat journal against agy's transcript on disk when the
 // conversation was rewound or continued externally (e.g. via `agy -r`), preserving untouched turns.
 
-import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { activeProviderContext } from '../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { createAtRestHistorySink } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
@@ -29,9 +28,8 @@ import {
 } from './antigravity-transcript-turn-matching'
 import { readAntigravityTranscriptTurns } from './antigravity-transcript-turns'
 
-const RECONCILE_CONCURRENCY = new PrioritySemaphore(4)
+// The host's at-rest scheduler holds the read permit and keeps one flight per chat.
 const TOTAL_DEADLINE_MS = 10_000
-const inFlightReconciles = new Map<string, Promise<void>>()
 
 async function isSourceStillCurrent(
   record: StructuredAgentSessionGoneRun['record'],
@@ -70,19 +68,7 @@ export async function reconcileAntigravityTranscriptHistory(
   ) {
     return
   }
-
-  const existing = inFlightReconciles.get(record.sessionId)
-  if (existing) {
-    await existing
-    return
-  }
-  const work = runReconcile(input, head.handle.nativeId).finally(() => {
-    if (inFlightReconciles.get(record.sessionId) === work) {
-      inFlightReconciles.delete(record.sessionId)
-    }
-  })
-  inFlightReconciles.set(record.sessionId, work)
-  await work
+  await runReconcile(input, head.handle.nativeId)
 }
 
 async function runReconcile(
@@ -96,16 +82,6 @@ async function runReconcile(
     () => controller.abort(new Error('reconcile-deadline')),
     TOTAL_DEADLINE_MS
   )
-  const release = await RECONCILE_CONCURRENCY.acquire(0, controller.signal).catch(() => null)
-  if (!release) {
-    clearTimeout(timer)
-    input.logger.warn('reconciling Antigravity transcript timed out waiting for a read slot', {
-      scope: 'antigravity-transcript-reconcile',
-      sessionId: record.sessionId
-    })
-    return
-  }
-
   try {
     input.assertCurrent?.()
     const now = Date.now()
@@ -308,6 +284,5 @@ async function runReconcile(
     }
   } finally {
     clearTimeout(timer)
-    release()
   }
 }

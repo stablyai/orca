@@ -40,6 +40,10 @@ export function getReconcileCacheEntry(sessionId: string): ReconcileCacheEntry |
   return reconciledStamps.get(sessionId)
 }
 
+export function forgetReconcileCacheEntry(sessionId: string): void {
+  reconciledStamps.delete(sessionId)
+}
+
 export async function matchesCleanReconcileCache(
   sessionId: string,
   cached: ReconcileCacheEntry,
