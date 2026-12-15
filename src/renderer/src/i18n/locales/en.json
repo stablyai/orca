@@ -26309,7 +26309,7 @@
         "styleNone": "None"
       },
       "integrations": {
-        "hostBadgeShowing": "Showing review providers from {{value0}}.",
+        "hostBadgeShowing": "Showing integrations from {{value0}}.",
         "hostBadgeLocalUnchanged": "Sign-ins on this computer are unchanged."
       }
     },

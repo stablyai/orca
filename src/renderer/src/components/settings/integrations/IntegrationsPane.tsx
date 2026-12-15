@@ -50,6 +50,40 @@ function ProviderRow({
   )
 }
 
+/** Names the picked server beside the Integrations page heading. */
+export function IntegrationsHostBadge({
+  hostScope
+}: {
+  hostScope: SettingsHostScope
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const hostName = useScopeServerName(hostScope.target)
+  if (hostScope.target.kind !== 'environment') {
+    return null
+  }
+  return (
+    <SettingsHostBadge
+      hostName={hostName}
+      lines={[
+        t(
+          'components.settings.integrations.hostBadgeShowing',
+          'Showing integrations from {{value0}}.',
+          { value0: settingsHostSentenceName(hostName, t) }
+        ),
+        // A web client has no sign-ins of its own to keep.
+        ...(isWebClientLocation()
+          ? []
+          : [
+              t(
+                'components.settings.integrations.hostBadgeLocalUnchanged',
+                'Sign-ins on this computer are unchanged.'
+              )
+            ])
+      ]}
+    />
+  )
+}
+
 export function IntegrationsPane({
   hostScope
 }: {
@@ -65,36 +99,12 @@ export function IntegrationsPane({
     usesStorePreflight ? undefined : reviewHostScope
   )
   const reviewCardProps = { hostScope: reviewHostScope, pickedPreflight }
-  const reviewHostName = useScopeServerName(hostScope.target)
-  const reviewTitle = t('auto.components.settings.IntegrationsPane.298c65ecac', 'Review providers')
 
   return (
     <IntegrationCardPresentationProvider value="setup-guide">
       <div className="space-y-10">
         <SettingsGroup
-          title={
-            reviewHostScope?.target.kind === 'environment' ? (
-              <span className="flex items-center gap-2">
-                {reviewTitle}
-                <SettingsHostBadge
-                  hostName={reviewHostName}
-                  lines={[
-                    t(
-                      'components.settings.integrations.hostBadgeShowing',
-                      'Showing review providers from {{value0}}.',
-                      { value0: settingsHostSentenceName(reviewHostName, t) }
-                    ),
-                    t(
-                      'components.settings.integrations.hostBadgeLocalUnchanged',
-                      'Sign-ins on this computer are unchanged.'
-                    )
-                  ]}
-                />
-              </span>
-            ) : (
-              reviewTitle
-            )
-          }
+          title={t('auto.components.settings.IntegrationsPane.298c65ecac', 'Review providers')}
           description={t(
             'auto.components.settings.IntegrationsPane.1683acbac4',
             'Connect the source hosts Orca can use for pull requests, merge requests, checks, and review status.'
