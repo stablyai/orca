@@ -65,8 +65,8 @@ export function useTaskSourceProviderReadiness(
     reviewReadyForConnection &&
     preflightStatus?.glab?.installed === true &&
     preflightStatus.glab.authenticated === true
-  const giteaStatus = useAppStore((s) => s.giteaStatus)
-  const giteaStatusLoaded = useAppStore((s) => s.giteaStatusLoaded)
+  const giteaStatus = useAppStoreKey('giteaStatus')
+  const giteaStatusLoaded = useAppStoreKey('giteaStatusLoaded')
   const giteaChecking = !giteaStatusLoaded
   const giteaConnected = !giteaChecking && giteaStatus?.connected === true
   const jiraChecking = jiraStatusContextKey !== providerRuntimeContextKey || !jiraStatusChecked

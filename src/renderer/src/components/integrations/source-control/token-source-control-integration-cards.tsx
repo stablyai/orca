@@ -17,8 +17,8 @@ import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { tokenProviderStatusLabel } from './token-source-control-status'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { GiteaConnectDialog } from './gitea-connect-dialog'
 import { GiteaConnectedServers } from './gitea-connected-servers'
 import { GiteaServerUrlForm } from './GiteaServerUrlForm'
@@ -183,7 +183,10 @@ export function GiteaIntegrationCard({
   const { statuses, unavailable, unreachableNote, canRecheck, host, refresh } =
     usePreflightCardStatuses('gitea', pickedPreflight)
   const refreshGiteaStatus = appStoreActions.refreshGiteaStatus
-  const hasSavedServers = useAppStore((s) => (s.giteaStatus?.servers?.length ?? 0) > 0)
+  const hasSavedServers = useAppStoreKey(
+    'giteaStatus',
+    (giteaStatus) => (giteaStatus?.servers?.length ?? 0) > 0
+  )
   const [connectOpen, setConnectOpen] = useState(false)
   const status = unavailable ? 'unavailable' : statuses.giteaStatus
   const configured = status === 'configured'
