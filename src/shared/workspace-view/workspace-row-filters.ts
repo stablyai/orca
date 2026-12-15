@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../execution-host/execution-host'
 import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
 import {
   WORKSPACE_KINDS,
@@ -129,7 +129,12 @@ function buildWorkspaceRowPredicate<Row>(
         }
       }
     }
-    if (repoIds && !repoIds.has(read.repoId(row))) {
+    // Project filters list local repo ids; paired remote hosts use a separate id namespace.
+    if (
+      repoIds &&
+      read.hostId(row) === LOCAL_EXECUTION_HOST_ID &&
+      !repoIds.has(read.repoId(row))
+    ) {
       return false
     }
     // Explicit hides still win; the exemption covers only the sleeping sweep.
