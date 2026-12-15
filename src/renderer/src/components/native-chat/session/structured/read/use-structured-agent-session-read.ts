@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'r
 import { notifyStructuredAttentionView } from '@/attention/agent-subject-read-actions'
 import { structuredAttentionReadObservation } from '../../attention/structured-attention-read-observation'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { getStructuredAgentSessionReadOwner } from './structured-agent-session-read-owner'
+import { getSpeculativeStructuredAgentSessionReadOwner } from './structured-agent-session-read-owner'
 import { nativeChatShowsPromptSuggestions } from '../../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { StructuredAgentSessionReadSnapshot } from './structured-agent-session-read-owner-contract'
 
@@ -14,11 +14,11 @@ function useReadOwnerSnapshot(
   sessionId: string,
   target: RuntimeClientTarget
 ): {
-  owner: ReturnType<typeof getStructuredAgentSessionReadOwner>
+  owner: ReturnType<typeof getSpeculativeStructuredAgentSessionReadOwner>
   snapshot: StructuredAgentSessionReadSnapshot
 } {
   const owner = useMemo(
-    () => getStructuredAgentSessionReadOwner(sessionId, target),
+    () => getSpeculativeStructuredAgentSessionReadOwner(sessionId, target),
     [sessionId, target]
   )
   useNativeChatPaneLifetimeEffect(useCallback(() => owner.retain(), [owner]))

@@ -27,16 +27,20 @@ import {
   type BotHostReadState
 } from '../use-bot-host-read'
 import { useBotHostReadState } from '../use-bot-host-read-state'
+import {
+  acquireActiveScopedBotItemsRead,
+  compactBotItemsForKeep,
+  KEPT_COMPACT_ITEM_LISTS,
+  KEPT_ITEM_LISTS
+} from './bot-items-kept-cache'
 
+export { KEPT_ITEM_LISTS }
 export type BotItemsRead = BotItemsListRead
 
 /** Work changes come in bursts, so reads start at most this often. */
 const ITEMS_MIN_READ_GAP_MS = 500
 
 const ITEMS_KINDS: readonly BotChangeKind[] = ['items', 'workers']
-
-/** Bots whose last Items list stays after their tabs close. */
-export const KEPT_ITEM_LISTS = 8
 
 /** Rows need no description, done means or close note: the opened item reads its own. */
 const SUMMARY = { summary: true }
@@ -77,7 +81,9 @@ const itemsRead: BotHostRead<BotItemsRead> = createBotHostRead<BotItemsRead>(
         live,
         waiting,
         pageUnmoved: !itemsRead.landed(botRefKey(bot))
-      })
+      }),
+    compactForKeep: compactBotItemsForKeep,
+    compactKeepLimit: KEPT_COMPACT_ITEM_LISTS
   }
 )
 
@@ -144,23 +150,8 @@ export function useStableBotItemChats(chatIds: readonly string[] | null): readon
   return useMemo(() => (key === null ? null : key === '' ? [] : key.split('\n')), [key])
 }
 
-// Each scope's last list, so reopening a scoped tab (a shared bot's own items, say) shows it at once
-// while it re-reads, as the bot's whole list does.
-const keptScopedReads = new Map<string, BotItemsRead>()
-
 function scopedReadKey(bot: BotRef, chats: readonly string[] | null, whose: BotItemsWhose): string {
   return JSON.stringify([botRefKey(bot), chats, whose])
-}
-
-function keepScopedRead(key: string, value: BotItemsRead): void {
-  keptScopedReads.delete(key)
-  keptScopedReads.set(key, value)
-  for (const oldest of keptScopedReads.keys()) {
-    if (keptScopedReads.size <= KEPT_ITEM_LISTS) {
-      break
-    }
-    keptScopedReads.delete(oldest)
-  }
 }
 
 const EMPTY_SEEN_EVENT_ID = 'e0'
@@ -199,10 +190,11 @@ export function useBotChatItems(
     const call = listCall({ hostId, id }, chats, whose)
     const key = scopedReadKey({ hostId, id }, chats, whose)
     let live = true
-    let last: BotItemsRead | null =
-      kept.current?.chats === chats && kept.current.whose === whose
-        ? kept.current.value
-        : (keptScopedReads.get(key) ?? null)
+    const scopeLease = acquireActiveScopedBotItemsRead(
+      key,
+      kept.current?.chats === chats && kept.current.whose === whose ? kept.current.value : null
+    )
+    let last: BotItemsRead | null = scopeLease.initial
     if (last) {
       setRead({ chats, whose, value: last })
     }
@@ -211,6 +203,7 @@ export function useBotChatItems(
     let reading = false
     let waiting: BotReadAsk = null
     let more: ((value: BotItemsRead | null) => void)[] = []
+    const inFlightMore = new Set<(value: BotItemsRead | null) => void>()
     const start = (): void => {
       if (reading || (!waiting && more.length === 0)) {
         return
@@ -221,12 +214,15 @@ export function useBotChatItems(
       const tell = more
       waiting = null
       more = []
+      for (const waiter of tell) {
+        inFlightMore.add(waiter)
+      }
       let landed: BotItemsRead | null = null
       const land = (value: BotItemsRead): void => {
         if (live && value !== last) {
           last = value
           kept.current = { chats, whose, value }
-          keepScopedRead(key, value)
+          scopeLease.update(value)
           setRead({ chats, whose, value })
         }
       }
@@ -257,7 +253,11 @@ export function useBotChatItems(
           }
         })
         .finally(() => {
-          tell.forEach((told) => told(landed))
+          for (const told of tell) {
+            if (inFlightMore.delete(told)) {
+              told(landed)
+            }
+          }
           reading = false
           if (live) {
             start()
@@ -281,7 +281,11 @@ export function useBotChatItems(
     return () => {
       live = false
       stop()
+      const inflight = [...inFlightMore]
+      inFlightMore.clear()
+      inflight.forEach((told) => told(null))
       more.splice(0).forEach((told) => told(null))
+      scopeLease.release(last)
     }
   }, [hostId, id, chats, whose, attempt])
   const retry = useCallback(() => setAttempt((value) => value + 1), [])

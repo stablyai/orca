@@ -25,6 +25,14 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 /** Work changes come in bursts, so reads start at most this often. */
 const CHAT_TREE_MIN_READ_GAP_MS = 1000
 const KEPT_CHAT_TREES = 20
+const KEPT_COMPACT_CHAT_TREES = 64
+
+function compactChatTreeForKeep(read: BotChatTreeRead): BotChatTreeRead {
+  return {
+    workspaceChats: read.workspaceChats,
+    chats: read.chats.map((chat) => (chat.finished.length > 0 ? { ...chat, finished: [] } : chat))
+  }
+}
 
 // One read per bot for the panel and the sidebar alike; kept, so unfolding a bot again shows its chats at once.
 const chatTreeRead = createBotHostRead<BotChatTreeRead>(
@@ -33,7 +41,11 @@ const chatTreeRead = createBotHostRead<BotChatTreeRead>(
   'Failed to read bot chats:',
   BOT_WORK_KINDS,
   CHAT_TREE_MIN_READ_GAP_MS,
-  KEPT_CHAT_TREES
+  KEPT_CHAT_TREES,
+  {
+    compactForKeep: compactChatTreeForKeep,
+    compactKeepLimit: KEPT_COMPACT_CHAT_TREES
+  }
 )
 
 export type BotChatTree = {

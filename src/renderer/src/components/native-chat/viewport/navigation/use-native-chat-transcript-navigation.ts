@@ -125,6 +125,16 @@ export function useNativeChatNavigation({
         ) {
           return 'stop'
         }
+        // Loaded history already reached or passed this row's sequence anchor without finding it: confirmed gone.
+        if (
+          index < 0 &&
+          target.sequence !== undefined &&
+          journalItems !== undefined &&
+          journalItems.length > 0 &&
+          journalItems[0]!.sequence <= target.sequence
+        ) {
+          return 'stop'
+        }
         if (index < 0) {
           holdHistory()
           return 'page'
@@ -185,6 +195,15 @@ export function useNativeChatNavigation({
     },
     [beginNavigation, issue, nextRequestId, readerLeavesEnd]
   )
+  const sequenceOfSlot = (slot: NativeChatTranscriptSlot | undefined): number | undefined => {
+    if (!slot || slot.kind !== 'message') {
+      return undefined
+    }
+    return (
+      slot.message.journalPosition?.sequence ??
+      journalItems?.find((item) => item.itemId === slot.message.id)?.sequence
+    )
+  }
   const restoring = useNativeChatReadingPosition({
     positionKey: transcriptKey,
     isVisible,
@@ -193,9 +212,11 @@ export function useNativeChatNavigation({
     readerAtEnd,
     messageIdAt: (index) => nativeChatSlotKeyAt(slots, index),
     waitingMessageIdAt: (index) => nativeChatSlotKeyAt(waitingSlots, index),
-    jumpTo: ({ messageId, offset }, settled, budget) =>
-      startHistoryJump({ kind: 'item', id: messageId, offset, budget }, (result) => {
-        if (result === 'missing' || result === 'failed') {
+    sequenceAt: (index) => sequenceOfSlot(slots[index]),
+    waitingSequenceAt: (index) => sequenceOfSlot(waitingSlots[index]),
+    jumpTo: ({ messageId, offset, sequence }, settled, budget) =>
+      startHistoryJump({ kind: 'item', id: messageId, offset, sequence, budget }, (result) => {
+        if (result === 'missing' || result === 'failed' || result === 'budget-exhausted') {
           releaseHistory()
           if (subagentId === null) {
             scrollToBottom()

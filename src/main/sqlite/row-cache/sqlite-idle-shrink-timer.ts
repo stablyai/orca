@@ -58,15 +58,20 @@ export class SqliteIdleShrinkTimer {
       if (!getDb) {
         return
       }
+      const db = getDb()
+      if (!db) {
+        this.getDb = null
+        return
+      }
       const firedAt = Date.now()
-      const remaining = this.quietWindowMs - (firedAt - this.lastActivityAt)
+      const lastActivity = Math.max(this.lastActivityAt, db.lastActivityAt ?? 0)
+      const remaining = this.quietWindowMs - (firedAt - lastActivity)
       if (remaining > 0) {
         this.arm(Math.min(remaining, this.quietWindowMs), firedAt)
         return
       }
       this.getDb = null
-      const db = getDb()
-      if (!db || db.isTransaction) {
+      if (db.isTransaction) {
         return
       }
       try {

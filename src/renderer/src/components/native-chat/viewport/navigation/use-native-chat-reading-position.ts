@@ -13,12 +13,13 @@ import {
 // A newer read generation can supersede the first page while the chat's read owner reactivates.
 const MAX_RESTORE_ATTEMPTS = 5
 /**
- * Older pages (200 rows each) a return reads to reach its bookmark; one deeper opens at the end, so a switch never
- * replays a long chat's history.
+ * Older pages (200 rows each) an unanchored return reads to reach its bookmark; anchored returns
+ * (with a saved sequence) can page deeper so trimmed parked chats still reach deep bookmarks.
  */
 export const NATIVE_CHAT_RESTORE_MAX_PAGES = 3
+export const NATIVE_CHAT_ANCHORED_RESTORE_MAX_PAGES = 50
 
-export type NativeChatReadingPosition = { messageId: string; offset: number }
+export type NativeChatReadingPosition = { messageId: string; offset: number; sequence?: number }
 
 function positionMemoryKey(positionKey: string): string {
   return `reading-position:${positionKey}`
@@ -35,7 +36,9 @@ export function hasNativeChatReadingPosition(tab: NativeChatViewTab, key: string
 function readingPositionOf(
   container: HTMLElement,
   messageIdAt: (index: number) => string | null,
-  waitingMessageIdAt: (index: number) => string | null
+  waitingMessageIdAt: (index: number) => string | null,
+  sequenceAt?: (index: number) => number | undefined,
+  waitingSequenceAt?: (index: number) => number | undefined
 ): NativeChatReadingPosition | null {
   const top = container.getBoundingClientRect().top
   let anchor: HTMLElement | null = null
@@ -55,13 +58,22 @@ function readingPositionOf(
     return null
   }
   const { index, nativeChatWaitingIndex } = anchor.dataset
-  const messageId =
-    index === undefined
-      ? waitingMessageIdAt(Number.parseInt(nativeChatWaitingIndex ?? '', 10))
-      : messageIdAt(Number.parseInt(index, 10))
+  const parsedIndex = Number.parseInt(
+    index === undefined ? (nativeChatWaitingIndex ?? '') : index,
+    10
+  )
+  const messageId = index === undefined ? waitingMessageIdAt(parsedIndex) : messageIdAt(parsedIndex)
+  const sequence =
+    index === undefined ? waitingSequenceAt?.(parsedIndex) : sequenceAt?.(parsedIndex)
   // Measured from where the row draws, as a landing aligns it: a continuing row draws above its own top.
   const drawnTop = anchorTop - nativeChatRowDrawnAbove(anchor, anchorTop)
-  return messageId ? { messageId, offset: Math.max(0, top - drawnTop) } : null
+  return messageId
+    ? {
+        messageId,
+        offset: Math.max(0, top - drawnTop),
+        ...(sequence !== undefined ? { sequence } : {})
+      }
+    : null
 }
 
 /** Remembers the reading position when a reader away from the end leaves; a later fresh mount jumps back to it. */
@@ -73,6 +85,8 @@ export function useNativeChatReadingPosition({
   readerAtEnd,
   messageIdAt,
   waitingMessageIdAt,
+  sequenceAt,
+  waitingSequenceAt,
   jumpTo,
   onGiveUp
 }: {
@@ -86,6 +100,10 @@ export function useNativeChatReadingPosition({
   messageIdAt: (index: number) => string | null
   /** The message a waiting row shows. */
   waitingMessageIdAt: (index: number) => string | null
+  /** Optional journal sequence anchor for the row at `index`. */
+  sequenceAt?: (index: number) => number | undefined
+  /** Optional journal sequence anchor for a waiting row at `index`. */
+  waitingSequenceAt?: (index: number) => number | undefined
   jumpTo: (
     position: NativeChatReadingPosition,
     settled: (result: HistoryJumpResult) => void,
@@ -104,7 +122,15 @@ export function useNativeChatReadingPosition({
   const restoringRef = useRef<NativeChatReadingPosition | null>(null)
   // A restore that never read history: its bookmark waits for a later remount unless the reader moves on.
   const gaveUpRef = useRef(false)
-  const latest = useRef({ readerAtEnd, jumpTo, messageIdAt, waitingMessageIdAt, onGiveUp })
+  const latest = useRef({
+    readerAtEnd,
+    jumpTo,
+    messageIdAt,
+    waitingMessageIdAt,
+    sequenceAt,
+    waitingSequenceAt,
+    onGiveUp
+  })
   // Cached detached position from scroll events, used if a slot swap replaces DOM rows before cleanup runs.
   const cachedDetachedRef = useRef<{
     tabId: string
@@ -113,7 +139,15 @@ export function useNativeChatReadingPosition({
   } | null>(null)
   const lastTabIdRef = useRef<string | undefined>(tab?.tabId)
   useLayoutEffect(() => {
-    latest.current = { readerAtEnd, jumpTo, messageIdAt, waitingMessageIdAt, onGiveUp }
+    latest.current = {
+      readerAtEnd,
+      jumpTo,
+      messageIdAt,
+      waitingMessageIdAt,
+      sequenceAt,
+      waitingSequenceAt,
+      onGiveUp
+    }
   })
   // Swapping a persistent slot to another chat tab starts a fresh restore; switching transcripts within the same tab keeps freshMountRef.
   useLayoutEffect(() => {
@@ -141,7 +175,9 @@ export function useNativeChatReadingPosition({
         ? readingPositionOf(
             container,
             latest.current.messageIdAt,
-            latest.current.waitingMessageIdAt
+            latest.current.waitingMessageIdAt,
+            latest.current.sequenceAt,
+            latest.current.waitingSequenceAt
           )
         : null
       cachedDetachedRef.current = { tabId: tab.tabId, key, position }
@@ -176,7 +212,9 @@ export function useNativeChatReadingPosition({
             ? readingPositionOf(
                 container,
                 latest.current.messageIdAt,
-                latest.current.waitingMessageIdAt
+                latest.current.waitingMessageIdAt,
+                latest.current.sequenceAt,
+                latest.current.waitingSequenceAt
               )
             : null
       if (next === null && (freshMountRef.current || gaveUpRef.current)) {
@@ -204,7 +242,12 @@ export function useNativeChatReadingPosition({
       }
     } else {
       restoringRef.current = position
-      const budget = { pages: NATIVE_CHAT_RESTORE_MAX_PAGES }
+      const budget = {
+        pages:
+          position.sequence !== undefined
+            ? NATIVE_CHAT_ANCHORED_RESTORE_MAX_PAGES
+            : NATIVE_CHAT_RESTORE_MAX_PAGES
+      }
       const attempt = (tries: number): void => {
         latest.current.jumpTo(
           position,
@@ -217,9 +260,9 @@ export function useNativeChatReadingPosition({
               return
             }
             restoringRef.current = null
-            if (result === 'failed' || result === 'superseded') {
-              // History didn't load; the bookmark stays for the next reveal.
-              if (result === 'superseded') {
+            if (result === 'failed' || result === 'superseded' || result === 'budget-exhausted') {
+              // History didn't load or budget stopped before proving absence; keep the bookmark.
+              if (result === 'superseded' || result === 'budget-exhausted') {
                 // Kept for a later remount; this view is past restoring, so a reveal won't pull the reader back.
                 freshMountRef.current = false
                 gaveUpRef.current = true
@@ -227,7 +270,7 @@ export function useNativeChatReadingPosition({
               }
               return
             }
-            // Landed, gone, or the reader moved on: the bookmark has done its job.
+            // Landed, confirmed gone, or the reader moved on: the bookmark has done its job.
             freshMountRef.current = false
             if (readNativeChatViewMemory(tab, key) === position) {
               writeNativeChatViewMemory(tab, key, undefined)

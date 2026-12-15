@@ -107,11 +107,15 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const allGroups = useBotGroups(scope === 'all')
   const facePictures = useBotGroupFacePictures()
   useEffect(() => facePictures.retain(members), [facePictures, members])
-  const [openOwner, setOpenOwner] = useState<{ uid: string; botId: string } | null>(null)
+  const [openOwner, setOpenOwner] = useState<{
+    uid: string
+    hostId?: string
+    botId: string
+  } | null>(null)
   const walk = useBotItemWalk(merged.list, walkKey)
-  const openItem = (uid: string, ownerBotId?: string): void => {
+  const openItem = (uid: string, ownerBotId?: string, ownerHostId?: string): void => {
     setReturnTo(null)
-    setOpenOwner(ownerBotId ? { uid, botId: ownerBotId } : null)
+    setOpenOwner(ownerBotId ? { uid, botId: ownerBotId, hostId: ownerHostId } : null)
     walk.open(uid)
   }
   useBotItemOpenRequest(group, openItem)
@@ -132,12 +136,30 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     ...(filteredBots.length > 0 ? [filteredBots.map((bot) => bot.name).join(', ')] : []),
     ...(filter.needsYou ? [t('bots.items.filter.needsYou', 'Needs you only')] : [])
   ].join(' · ')
+  const listedOpenBot = walk.uid ? merged.botOfUid(walk.uid) : null
   const openBot = walk.uid
-    ? (merged.botOfUid(walk.uid) ??
+    ? (listedOpenBot ??
       (openOwner?.uid === walk.uid
-        ? (members.find((bot) => bot.id === openOwner.botId) ?? null)
+        ? (members.find(
+            (bot) =>
+              bot.id === openOwner.botId &&
+              (openOwner.hostId === undefined || bot.hostId === openOwner.hostId)
+          ) ?? null)
         : null))
     : null
+  // Keep the open item's selected uid, host and bot across list refreshes and Next until Back, deletion or member removal.
+  if (walk.uid === null) {
+    if (openOwner !== null) {
+      setOpenOwner(null)
+    }
+  } else if (
+    listedOpenBot &&
+    (openOwner?.uid !== walk.uid ||
+      openOwner.botId !== listedOpenBot.id ||
+      openOwner.hostId !== listedOpenBot.hostId)
+  ) {
+    setOpenOwner({ uid: walk.uid, hostId: listedOpenBot.hostId, botId: listedOpenBot.id })
+  }
   // The open item's member stays read if its computer drops, so the item stays up offline.
   // Held from before a remount, its read may no longer hold the item (its kept list was let go, or
   // the item sits on a Closed page not read again): offline it can't, so it's let go, the item
@@ -189,7 +211,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
           // Only its own computer says whose an item is.
           if (botId !== null && memberOn(host.hostId, botId)) {
             live = false
-            setOpenOwner({ uid: openUid, botId })
+            setOpenOwner({ uid: openUid, hostId: host.hostId, botId })
           } else if (waiting === 0) {
             closeItem()
           }
@@ -366,7 +388,10 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
               staleDays={null}
               now={clock}
               focusUid={returnTo}
-              onOpen={(item) => openItem(item.uid)}
+              onOpen={(item) => {
+                const owner = merged.botOf(item)
+                openItem(item.uid, owner?.id ?? item.owner.botId, owner?.hostId)
+              }}
               asks={{
                 needs: merged.needs,
                 stoppedForSignIn: merged.stoppedForSignIn,

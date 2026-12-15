@@ -34,9 +34,9 @@ it('a returning chat reads at most its restore budget of older pages across ever
     }
     return result
   }
-  expect(await tryOnce()).toBe('missing')
+  expect(await tryOnce()).toBe('budget-exhausted')
   // A retry of the same return, as after a reconnect, has nothing left to read.
-  expect(await tryOnce()).toBe('missing')
+  expect(await tryOnce()).toBe('budget-exhausted')
   expect(pagesRead).toBe(3)
 })
 
@@ -66,6 +66,6 @@ it("a superseded page doesn't spend a return's restore budget", async () => {
       })
     }
   }
-  expect(results).toEqual(['superseded', 'missing'])
+  expect(results).toEqual(['superseded', 'budget-exhausted'])
   expect(loads - 1).toBe(NATIVE_CHAT_RESTORE_MAX_PAGES)
 })

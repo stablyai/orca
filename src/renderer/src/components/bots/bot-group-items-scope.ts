@@ -169,54 +169,109 @@ export function useGroupPagedClosedItems<T extends GroupClosedMemberRead>(
   const pagedOwners = useRef(new Map<string, Bot>())
   const memberKeys = useMemo(() => new Set(members.map(botRefKey)), [members])
   const memberKeysRef = useRef(memberKeys)
+  const mountedRef = useRef(true)
+  const activeLoadsRef = useRef(new Set<() => void>())
   const loadMoreClosed = useMemo(() => {
     if (!shownReads.some((read) => read.list.loadMoreClosed)) {
       return null
     }
-    return async (): Promise<BotItemsClosedPage> => {
-      const settled = await Promise.allSettled(
-        shownReads.map(async (read) => {
+    return (): Promise<BotItemsClosedPage> =>
+      new Promise<BotItemsClosedPage>((resolve, reject) => {
+        type PageEntry = {
+          closed: BotItem[]
+          more: boolean
+          endAt: number | null
+          bot: Bot
+          fetched: readonly BotItem[] | null
+        }
+        const total = shownReads.length
+        const keys = shownReads.map((read) => botRefKey(read.bot))
+        const results = Array.from<PageEntry | undefined>({ length: total })
+        const resolved = Array.from({ length: total }, () => false)
+        let settled = false
+
+        const cleanup = (): void => {
+          activeLoadsRef.current.delete(reconcile)
+        }
+        const fail = (reason: unknown): void => {
+          if (settled) {
+            return
+          }
+          settled = true
+          cleanup()
+          reject(reason)
+        }
+        const tryFinish = (): void => {
+          if (settled) {
+            return
+          }
+          const activePages: PageEntry[] = []
+          for (let i = 0; i < total; i += 1) {
+            if (!memberKeysRef.current.has(keys[i]!)) {
+              continue
+            }
+            if (!resolved[i]) {
+              return
+            }
+            activePages.push(results[i]!)
+          }
+          settled = true
+          cleanup()
+          // Publish ownership only once all required still-current reads succeed.
+          for (const page of activePages) {
+            page.fetched?.forEach((item) => pagedOwners.current.set(item.uid, page.bot))
+          }
+          resolve({
+            items: botItemsClosedInTimeOrder(activePages),
+            more: activePages.some((member) => member.more)
+          })
+        }
+        const reconcile = (): void => {
+          if (!mountedRef.current) {
+            fail(new Error('group_closed_page_cancelled'))
+            return
+          }
+          tryFinish()
+        }
+        activeLoadsRef.current.add(reconcile)
+
+        for (let i = 0; i < total; i += 1) {
+          const read = shownReads[i]!
+          const memberKey = keys[i]!
           const closed = memberClosed(read)
           if (!read.list.loadMoreClosed) {
-            return { ...closed, bot: read.bot, fetched: null }
+            results[i] = { ...closed, bot: read.bot, fetched: null }
+            resolved[i] = true
+            continue
           }
-          const page = await read.list.loadMoreClosed()
-          return {
-            closed: [...closed.closed, ...page.items],
-            more: page.more,
-            endAt: null,
-            bot: read.bot,
-            fetched: page.items
-          }
-        })
-      )
-      // Fail if any still-present member failed (without committing partial ownership); ignore departed members.
-      const activePages: {
-        closed: BotItem[]
-        more: boolean
-        endAt: number | null
-        bot: Bot
-        fetched: readonly BotItem[] | null
-      }[] = []
-      for (let i = 0; i < settled.length; i += 1) {
-        const read = shownReads[i]!
-        const outcome = settled[i]!
-        if (!memberKeysRef.current.has(botRefKey(read.bot))) {
-          continue
+          const loadMember = read.list.loadMoreClosed
+          void Promise.resolve()
+            .then(() => loadMember())
+            .then(
+              (page) => {
+                results[i] = {
+                  closed: [...closed.closed, ...page.items],
+                  more: page.more,
+                  endAt: null,
+                  bot: read.bot,
+                  fetched: page.items
+                }
+                resolved[i] = true
+                tryFinish()
+              },
+              (reason: unknown) => {
+                // Reject promptly when a still-current member fails; ignore departed members.
+                if (memberKeysRef.current.has(memberKey)) {
+                  fail(reason)
+                } else {
+                  resolved[i] = true
+                  tryFinish()
+                }
+              }
+            )
         }
-        if (outcome.status === 'rejected') {
-          throw outcome.reason
-        }
-        activePages.push(outcome.value)
-      }
-      for (const page of activePages) {
-        page.fetched?.forEach((item) => pagedOwners.current.set(item.uid, page.bot))
-      }
-      return {
-        items: botItemsClosedInTimeOrder(activePages),
-        more: activePages.some((member) => member.more)
-      }
-    }
+        tryFinish()
+      })
   }, [shownReads, memberClosed])
   useEffect(() => {
     memberKeysRef.current = memberKeys
@@ -225,12 +280,22 @@ export function useGroupPagedClosedItems<T extends GroupClosedMemberRead>(
         pagedOwners.current.delete(uid)
       }
     }
+    for (const reconcile of Array.from(activeLoadsRef.current)) {
+      reconcile()
+    }
   }, [botByUid, memberKeys])
   useEffect(() => {
+    mountedRef.current = true
     const owners = pagedOwners.current
+    const activeLoads = activeLoadsRef.current
     return () => {
+      mountedRef.current = false
       memberKeysRef.current = new Set()
       owners.clear()
+      for (const reconcile of Array.from(activeLoads)) {
+        reconcile()
+      }
+      activeLoads.clear()
     }
   }, [])
   return {

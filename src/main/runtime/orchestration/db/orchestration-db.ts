@@ -42,7 +42,7 @@ import { WorkerDockSourcePresence } from './worker-dock-source-presence'
 class OrchestrationDbCore {
   readonly crewChanges = new CrewChanges()
   db!: Database.Database
-  // Keep the 32 MiB page cache warm across active read-heavy periods; shrink after 60s of write idleness.
+  // Keep the 32 MiB page cache warm across active reads and writes; shrink after 60s of idleness.
   private readonly idleShrink = new SqliteIdleShrinkTimer(60_000)
   private readonly getShrinkableDb = (): Database.Database | null => (this.closed ? null : this.db)
   workerDockSources!: WorkerDockSourcePresence

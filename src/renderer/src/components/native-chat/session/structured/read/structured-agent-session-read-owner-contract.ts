@@ -46,6 +46,8 @@ export type StructuredAgentSessionReadOwner = {
   isParked?: () => boolean
   /** Unparks a released owner and trims it back to the initial window. */
   trimReleasedHistory?: () => void
+  /** Compact tail snapshot retained when this owner leaves the active kept set. */
+  createWarmSnapshot?: () => StructuredAgentSessionReadSnapshot | null
   subscribe: (listener: () => void) => () => void
   subscribeCommandsChanged: (listener: () => void) => () => void
   /** This reader's exact-command credit; openings are created only from it. */
