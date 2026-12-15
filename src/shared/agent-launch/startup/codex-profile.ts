@@ -66,29 +66,56 @@ export function isCodexExecutable(token: string | undefined): boolean {
   return basename !== undefined && /^codex(?:\.(?:exe|cmd|bat|ps1))?$/.test(basename)
 }
 
+export type CodexCommand = {
+  args: string[]
+  /** A leading `CODEX_HOME=` assignment: its literal value, or null when the shell would change it. */
+  codexHome?: string | null
+}
+
 /** The arguments of each Codex command in a tokenized line. Another program's words, such as
  *  `nix-shell -p codex`, are not Codex's, so they never name a profile. */
 export function codexCommandArgs(line: {
   tokens: readonly string[]
   spans: readonly CommandTokenSpan[]
-}): string[][] {
-  const commands: string[][] = []
-  let start = 0
-  for (let end = 0; end <= line.tokens.length; end += 1) {
-    // An unquoted `;`, `&` or `|` ends a command; so does PowerShell's call operator `&`.
-    const separator = line.spans[end]?.divergesFromShell && /[;&|]/.test(line.tokens[end])
-    if (end < line.tokens.length && !separator) {
-      continue
-    }
-    let head = start
-    while (head < end && /^[A-Za-z_]\w*=/.test(line.tokens[head])) {
+}): CodexCommand[] {
+  const commands: CodexCommand[] = []
+  let words: { text: string; literal: boolean }[] = []
+  const endCommand = (): void => {
+    let head = 0
+    let codexHome: string | null | undefined
+    while (head < words.length && /^[A-Za-z_]\w*=/.test(words[head].text)) {
+      const { text, literal } = words[head]
+      if (text.startsWith('CODEX_HOME=')) {
+        const value = text.slice('CODEX_HOME='.length)
+        codexHome = literal && !value.startsWith('~') ? value : null
+      }
       head += 1
     }
-    if (head < end && isCodexExecutable(line.tokens[head])) {
-      commands.push(line.tokens.slice(head + 1, end))
+    if (head < words.length && isCodexExecutable(words[head].text)) {
+      commands.push({
+        args: words.slice(head + 1).map((word) => word.text),
+        ...(codexHome === undefined ? {} : { codexHome })
+      })
     }
-    start = end + 1
+    words = []
   }
+  line.tokens.forEach((token, index) => {
+    const span = line.spans[index]
+    // An unquoted `;`, `&` or `|` ends a command, also when it is joined to a word (`work;`);
+    // so does PowerShell's call operator `&`.
+    // shortcut: splits at every `;&|` of a token that has an unquoted one, also a quoted one
+    // before it; a profile name has no such character, so that refuses the name instead of dropping it.
+    const parts = span?.divergesFromShell ? token.split(/[;&|]+/) : [token]
+    parts.forEach((part, partIndex) => {
+      if (partIndex > 0) {
+        endCommand()
+      }
+      if (part) {
+        words.push({ text: part, literal: parts.length === 1 && span?.shellExpands !== true })
+      }
+    })
+  })
+  endCommand()
   return commands
 }
 
@@ -112,8 +139,8 @@ export function withCodexProfile(
   }
   const head = tokenizeStartupCommand(command, args.shell)
   const headTokens = head.ok ? head.tokens.slice(1) : []
-  // Each source ends its own options at `--`, so scan them apart.
-  const named = [...codexProfilesInArgs(headTokens), ...codexProfilesInArgs(agentArgs)]
+  // The agent args follow the head in one argv, so a `--` in the head also ends their options.
+  const named = codexProfilesInArgs([...headTokens, ...agentArgs])
   if (named.some((name) => name !== profile)) {
     return {
       ok: false,
@@ -130,8 +157,9 @@ export function withCodexProfile(
     ok: false,
     error: 'A Codex profile needs a plain Codex command. Remove the command override in Settings.'
   } as const
-  // A wrapper or compound line could hand the flag to another program, even one already named.
-  if (!head.ok || !isCodexExecutable(head.tokens[0]) || /[;&|<>`$()\n]/.test(command)) {
+  // A wrapper or compound line could hand the flag to another program, even one already named,
+  // and a shell comment would drop the appended flag.
+  if (!head.ok || !isCodexExecutable(head.tokens[0]) || /[;&|<>`$()\n]|(?:^|\s)#/.test(command)) {
     return plainCommandRequired
   }
   if (named.length > 0) {
