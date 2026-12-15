@@ -146,6 +146,8 @@ describe('buildUsageWindowTrend', () => {
 
   it("plots the last 7 days for every window, with each account's own readings and resets", () => {
     const resetMs = NOW_MS - 3 * DAY_MS
+    const toPoints = (points: [number, number, number][]): [number, number, number][] =>
+      points.map(([t, used, r]) => [Math.floor(t / 1000), used, Math.floor(r / 1000)])
     const build = (windowMinutes: number, readingWindowKey: string) =>
       buildUsageWindowTrend({
         hostId: 'local',
@@ -174,29 +176,20 @@ describe('buildUsageWindowTrend', () => {
         ],
         readings: {
           version: 1,
-          series: Object.fromEntries(
-            [
-              [
-                'old',
-                [
-                  [NOW_MS - 9 * DAY_MS, 10, resetMs],
-                  [NOW_MS - 4 * DAY_MS, 70, resetMs],
-                  [NOW_MS - 2 * DAY_MS, 10, NOW_MS + 4 * DAY_MS]
-                ]
-              ],
-              ['new', [[NOW_MS - DAY_MS, 2, NOW_MS + DAY_MS]]]
-            ].map(([id, points]) => [
-              buildUsageReadingSeriesKey('local', 'codex', id as string, readingWindowKey),
-              {
-                windowMinutes,
-                points: (points as [number, number, number][]).map(([t, used, r]) => [
-                  Math.floor(t / 1000),
-                  used,
-                  Math.floor(r / 1000)
-                ])
-              }
-            ])
-          )
+          series: {
+            [buildUsageReadingSeriesKey('local', 'codex', 'old', readingWindowKey)]: {
+              windowMinutes,
+              points: toPoints([
+                [NOW_MS - 9 * DAY_MS, 10, resetMs],
+                [NOW_MS - 4 * DAY_MS, 70, resetMs],
+                [NOW_MS - 2 * DAY_MS, 10, NOW_MS + 4 * DAY_MS]
+              ])
+            },
+            [buildUsageReadingSeriesKey('local', 'codex', 'new', readingWindowKey)]: {
+              windowMinutes,
+              points: toPoints([[NOW_MS - DAY_MS, 2, NOW_MS + DAY_MS]])
+            }
+          }
         }
       })
 
