@@ -54,6 +54,7 @@ export type CodexHistoryJournalView = {
   hadHelpers?: boolean
   /** Subagents whose saved card reads settled. */
   settledHelpers?: ReadonlySet<string>
+  endedOutside?: boolean
 }
 
 /** `helper`: the view of one helper's thread, from the rows it produced. `helperCards`: also
@@ -81,10 +82,14 @@ export async function readCodexHistoryJournalView(
     const openScopes = new Set<string>()
     const refreshTurns = new Set<string>()
     const turnOfRow = new Map<string, string>()
-    let latest: string | null = null
-    let latestPosition: AgentJournalPosition | null = null
+    let latest: string | null = null,
+      latestPosition: AgentJournalPosition | null = null,
+      outsidePos: AgentJournalPosition | null = null,
+      nativePos: AgentJournalPosition | null = null,
+      hasLegacy = false
     const positions = new Map<string, AgentJournalPosition>()
-    let hasLegacy = false
+    const newer = (a: AgentJournalPosition | null, b: AgentJournalPosition) =>
+      a === null || compareAgentJournalPositions(b, a) > 0 ? b : a
     const note = (turnId: string, position: AgentJournalPosition): void => {
       known.add(turnId)
       if (latestPosition === null || compareAgentJournalPositions(position, latestPosition) > 0) {
@@ -140,6 +145,13 @@ export async function readCodexHistoryJournalView(
           if (helper ? attribution.agentId !== threadId : !isRootAgentJournalItem(attribution)) {
             return
           }
+          if (
+            !helper &&
+            body.kind === 'status' &&
+            body.presentation?.startsWith('continued-outside')
+          ) {
+            outsidePos = newer(outsidePos, agentJournalItemPosition(item))
+          }
           const needsRefresh =
             (body.kind === 'tool-call' && body.state === 'running') ||
             (body.kind === 'status' &&
@@ -162,6 +174,7 @@ export async function readCodexHistoryJournalView(
           }
           if (identity?.provider === 'orca' && body.kind === 'message' && body.role === 'user') {
             nativePromptKeys.add(itemId)
+            nativePos = newer(nativePos, agentJournalItemPosition(item))
           }
           const turnId = codexTurnIdOfRow(itemId, body, threadId)
           if (turnId) {
@@ -218,23 +231,20 @@ export async function readCodexHistoryJournalView(
       if (identity?.provider === 'codex' && identity.threadId === threadId) {
         const prompt = positions.get(promptKey)
         if (prompt) {
+          nativePos = newer(nativePos, prompt)
           note(identity.turnId, prompt)
         }
       }
     }
     const origin = usableJournalHistoryOrigin(rawOrigin)
-    const importedAt =
-      origin?.kind === 'legacy_import' &&
-      origin.providerHandle.kind === 'codex' &&
-      origin.providerHandle.threadId === threadId
-        ? origin.importedAt
-        : null
+    const sameOrigin =
+      origin?.providerHandle.kind === 'codex' && origin.providerHandle.threadId === threadId
+    const importedAt = sameOrigin && origin.kind === 'legacy_import' ? origin.importedAt : null
     const copy =
-      origin?.kind === 'native_copy' &&
+      sameOrigin &&
+      origin.kind === 'native_copy' &&
       origin.unit === 'codex-turn' &&
-      origin.agent === 'codex' &&
-      origin.providerHandle.kind === 'codex' &&
-      origin.providerHandle.threadId === threadId
+      origin.agent === 'codex'
         ? origin
         : null
     return {
@@ -255,7 +265,10 @@ export async function readCodexHistoryJournalView(
       latestPosition,
       hasRows,
       importedAt,
-      unresolvedOrigin: (hasLegacy || rawOrigin !== null) && importedAt === null && !copy
+      unresolvedOrigin: (hasLegacy || rawOrigin !== null) && importedAt === null && !copy,
+      endedOutside:
+        outsidePos !== null &&
+        (nativePos === null || compareAgentJournalPositions(outsidePos, nativePos) > 0)
     }
   })
 }
@@ -297,6 +310,7 @@ export function sameCodexHistoryJournalView(
     a.unresolvedOrigin === b.unresolvedOrigin &&
     a.importedAt === b.importedAt &&
     a.hasRows === b.hasRows &&
+    a.endedOutside === b.endedOutside &&
     a.latest === b.latest &&
     JSON.stringify(a.latestPosition) === JSON.stringify(b.latestPosition) &&
     JSON.stringify([...(a.terminal ?? [])]) === JSON.stringify([...(b.terminal ?? [])]) &&
@@ -304,13 +318,7 @@ export function sameCodexHistoryJournalView(
     JSON.stringify([...(a.openTools ?? [])]) === JSON.stringify([...(b.openTools ?? [])]) &&
     a.known.size === b.known.size &&
     [...a.known].every((id) => b.known.has(id)) &&
-    sameNativePromptKeys(a.nativePromptKeys, b.nativePromptKeys)
+    a.nativePromptKeys.size === b.nativePromptKeys.size &&
+    [...a.nativePromptKeys].every((key) => b.nativePromptKeys.has(key))
   )
-}
-
-function sameNativePromptKeys(
-  a: CodexHistoryJournalView['nativePromptKeys'],
-  b: CodexHistoryJournalView['nativePromptKeys']
-): boolean {
-  return a.size === b.size && [...a].every((key) => b.has(key))
 }

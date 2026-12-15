@@ -4,10 +4,17 @@ import { extractString } from '../../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { sessionIdFromFileName } from '../../../ai-vault/parsing/session-scanner-accumulator'
 import { codexHistorySources, codexPhysicalRolloutId } from './codex-rollout-history-source'
-import { readCodexRolloutBytes } from './codex-rollout-history-stream'
+import {
+  CODEX_ROLLOUT_MAX_BYTES_ERROR,
+  readCodexRolloutBytes
+} from './codex-rollout-history-stream'
 import { splitTranscriptStreamLines } from '../../transcript-streaming/transcript-stream-lines'
 import { isCodexVisibleHistoryRecord } from '../../transcript-decoding/transcript-line-decoders-codex'
 import { transcriptFallbackId } from '../../transcript-streaming/transcript-fallback-id'
+
+export const CODEX_LOCAL_HISTORY_MAX_RECORDS_ERROR = 'codex-local-history-max-records'
+export const CODEX_LOCAL_HISTORY_MALFORMED_ERROR = 'codex-local-history-malformed'
+export const CODEX_LOCAL_HISTORY_UNTERMINATED_ERROR = 'codex-local-history-unterminated'
 
 type HistoryPosition = {
   thread_id: string
@@ -38,15 +45,27 @@ export type CodexHistoryRecord = {
 export async function readCodexLocalHistory(input: {
   filePath: string
   roots?: readonly string[]
+  signal?: AbortSignal
+  assertCurrent?: () => void
+  maxBytes?: number
+  maxRecords?: number
+  strictLines?: boolean
   visitRecord?: (record: CodexHistoryRecord) => void
   visit: (line: string, fallbackId: string, selected: boolean, recordId?: string) => void
 }): Promise<number> {
-  const sources = await codexHistorySources(input.filePath, input.roots)
+  const { signal, assertCurrent, maxBytes, maxRecords, strictLines } = input
+  const check = () => {
+    signal?.throwIfAborted()
+    assertCurrent?.()
+  }
+  check()
+  const sources = await codexHistorySources(input.filePath, input.roots, signal, assertCurrent)
   const seen = new Set<string>()
   const segments: HistorySegment[] = []
   let path = sources.path
   let end: HistoryPosition | undefined
   for (;;) {
+    check()
     const rolloutId = codexPhysicalRolloutId(path) ?? sessionIdFromFileName(path)
     if (seen.has(path) || seen.has(rolloutId)) {
       throw new Error('The conversation history lineage is invalid.')
@@ -57,13 +76,20 @@ export async function readCodexLocalHistory(input: {
       throw new Error('The conversation history source identity is invalid.')
     }
     let header: string | null = null
-    for await (const raw of lines(path, end)) {
+    for await (const raw of lines(path, end, signal, maxBytes)) {
+      check()
+      if (strictLines && !raw.terminated && raw.line.length > 0) {
+        throw new Error(CODEX_LOCAL_HISTORY_UNTERMINATED_ERROR)
+      }
       if (raw.line.trim()) {
         header = raw.line
         break
       }
     }
     const record = header ? parseJsonObject(header) : null
+    if (strictLines && header !== null && record === null) {
+      throw new Error(CODEX_LOCAL_HISTORY_MALFORMED_ERROR)
+    }
     const metadata = record?.type === 'session_meta' ? asRecord(record.payload) : null
     const paginated = metadata?.history_mode === 'paginated'
     const base = metadata?.history_base == null ? undefined : historyPosition(metadata.history_base)
@@ -85,16 +111,30 @@ export async function readCodexLocalHistory(input: {
     end = base
   }
   let bytes = 0
+  let records = 0
   for (const segment of segments.toReversed()) {
+    check()
     let offset = 0
     let ordinal = segment.start
     let first = true
     const strictOrdinals = segment.end !== undefined
-    for await (const raw of lines(segment.path, segment.end)) {
+    const remainingBytes = maxBytes !== undefined ? Math.max(0, maxBytes - bytes) : undefined
+    for await (const raw of lines(segment.path, segment.end, signal, remainingBytes)) {
+      check()
       offset += raw.byteLength
       bytes += raw.byteLength
+      if (maxBytes !== undefined && bytes > maxBytes) {
+        throw new Error(CODEX_ROLLOUT_MAX_BYTES_ERROR)
+      }
+      if (strictLines && !raw.terminated && raw.line.length > 0) {
+        throw new Error(CODEX_LOCAL_HISTORY_UNTERMINATED_ERROR)
+      }
       if (!raw.line.trim()) {
         continue
+      }
+      records += 1
+      if (maxRecords !== undefined && records > maxRecords) {
+        throw new Error(CODEX_LOCAL_HISTORY_MAX_RECORDS_ERROR)
       }
       if (first) {
         first = false
@@ -103,6 +143,9 @@ export async function readCodexLocalHistory(input: {
         }
       }
       const record = parseJsonObject(raw.line)
+      if (strictLines && record === null) {
+        throw new Error(CODEX_LOCAL_HISTORY_MALFORMED_ERROR)
+      }
       if (
         strictOrdinals &&
         (record?.ordinal !== ordinal ||
@@ -125,15 +168,11 @@ export async function readCodexLocalHistory(input: {
       })
       ordinal += 1
       if (isCodexVisibleHistoryRecord(record, segment.paginated)) {
-        const payload = asRecord(record?.payload)
-        const item = asRecord(payload?.item)
-        const id =
-          extractString(item?.id) ?? extractString(payload?.id) ?? extractString(record?.id)
         input.visit(
           raw.line,
           transcriptFallbackId(segment.path, offset - raw.byteLength),
           segment.end === undefined,
-          segment.paginated ? `${segment.rolloutId}:${id ?? `#${ordinal - 1}`}` : undefined
+          segment.paginated ? recordId : undefined
         )
       }
     }
@@ -153,10 +192,13 @@ const COMPACTED_RECORD_HEAD =
   /^\{"timestamp":"[^"\\]*",(?:"ordinal":\d+,)?"type":"compacted","payload":\{/
 
 /** Codex does not bound compaction checkpoints and Orca shows none of their content. */
-function lines(path: string, end?: HistoryPosition) {
+function lines(path: string, end?: HistoryPosition, signal?: AbortSignal, maxBytes?: number) {
   return splitTranscriptStreamLines(
-    readCodexRolloutBytes(path, end?.end_byte_offset),
-    16 * 1024 * 1024,
+    readCodexRolloutBytes(path, end?.end_byte_offset, {
+      ...(signal ? { signal } : {}),
+      ...(maxBytes === undefined ? {} : { maxBytes })
+    }),
+    maxBytes === undefined ? 16 * 1024 * 1024 : Math.min(16 * 1024 * 1024, maxBytes),
     (head) => COMPACTED_RECORD_HEAD.exec(head)?.[0].concat('}}')
   )
 }

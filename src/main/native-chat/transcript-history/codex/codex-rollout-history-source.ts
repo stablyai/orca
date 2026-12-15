@@ -9,17 +9,28 @@ export function codexPhysicalRolloutId(path: string): string | null {
   return (match?.[2] ?? match?.[1])?.toLowerCase() ?? null
 }
 
-export async function codexHistorySources(filePath: string, roots?: readonly string[]) {
+export async function codexHistorySources(
+  filePath: string,
+  roots?: readonly string[],
+  signal?: AbortSignal,
+  assertCurrent?: () => void
+) {
   let stores: string[] | undefined
   let selected = filePath
   for (const root of roots ?? []) {
+    signal?.throwIfAborted()
+    assertCurrent?.()
     const name = basename(root)
     const candidates =
       name === 'sessions' || name === 'archived_sessions'
         ? [join(dirname(root), 'sessions'), join(dirname(root), 'archived_sessions')]
         : [root]
     for (const store of candidates) {
+      signal?.throwIfAborted()
+      assertCurrent?.()
       const admitted = await admitTranscriptPath(store, filePath)
+      signal?.throwIfAborted()
+      assertCurrent?.()
       if (admitted) {
         stores = candidates
         selected = admitted.path
@@ -38,6 +49,8 @@ export async function codexHistorySources(filePath: string, roots?: readonly str
   return { path: selected, resolve }
 
   async function resolve(id: string): Promise<string> {
+    signal?.throwIfAborted()
+    assertCurrent?.()
     if (!stores) {
       throw new Error('The conversation history account is unavailable.')
     }
@@ -48,8 +61,9 @@ export async function codexHistorySources(filePath: string, roots?: readonly str
         stores[indexedStores],
         'codex',
         [],
-        { extensions: new Set(['.jsonl', '.zst']), strictErrors: true },
+        { extensions: new Set(['.jsonl', '.zst']), strictErrors: true, signal },
         (path) => {
+          assertCurrent?.()
           const physicalId = codexPhysicalRolloutId(path)
           if (!physicalId) {
             return
@@ -71,7 +85,11 @@ export async function codexHistorySources(filePath: string, roots?: readonly str
     const found = paths.get(key)
     if (found) {
       for (const store of stores) {
+        signal?.throwIfAborted()
+        assertCurrent?.()
         const admitted = await admitTranscriptPath(store, found)
+        signal?.throwIfAborted()
+        assertCurrent?.()
         if (admitted) {
           return admitted.path
         }
