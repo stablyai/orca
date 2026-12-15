@@ -19054,7 +19054,8 @@
             "installSkills": "Install skills",
             "settingUp": "Setting up capabilities...",
             "disableRow": "Disable {{title}}",
-            "enableRow": "Enable {{title}}"
+            "enableRow": "Enable {{title}}",
+            "grantMacosAccess": "Grant macOS access"
           },
           "AiCommitPrSettingsCard": {
             "8d4152701a": "e.g. ollama run llama3.1 {{value0}}",

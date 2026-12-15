@@ -13,7 +13,10 @@ import { exportActiveMarkdownToPdf } from './markdown/export/export-active-markd
 import type { EditorToggleValue } from './view-mode/EditorViewToggle'
 import { EditorPanelShell } from './panel/EditorPanelShell'
 import { DiffNavigationProvider } from './diff/review/diff-navigation-context'
-import { EditorCommandOwnerContext } from './commands/editor-command-owner-context'
+import {
+  EditorAutoFocusOwnerContext,
+  EditorCommandOwnerContext
+} from './commands/editor-command-owner-context'
 import { canUseChangesModeForFile } from './view-mode/editor-panel-file-mode'
 import { fileHasGitBaseline } from './view-mode/changes-mode-git-baseline'
 import { getEditorPanelRenderModel } from './panel/editor-panel-render-model'
@@ -342,66 +345,68 @@ function EditorPanelInner({
 
   return (
     <EditorCommandOwnerContext value={isCmdSaveOwner}>
-      {/* Split panes need independent bridges between diff editors and header controls. */}
-      <DiffNavigationProvider>
-        <EditorPanelShell
-          panelRef={setPanelRef}
-          activeFile={viewedFile}
-          activeViewStateId={activeViewStateId}
-          isVisible={isVisible}
-          model={model}
-          copiedPathVisible={copiedPathToast?.fileId === activeFile.id}
-          showMarkdownTableOfContents={isMarkdownTableOfContentsVisible}
-          canShowMarkdownFrontmatterToggle={canShowMarkdownFrontmatterToggle}
-          markdownFrontmatterVisible={isMarkdownFrontmatterVisible}
-          sideBySide={sideBySide}
-          openFiles={openFiles}
-          fileContents={fileContents}
-          diffContents={diffContents}
-          editorDrafts={editorDrafts}
-          pendingEditorReveal={pendingEditorReveal}
-          renameDialogFile={renameDialogFile}
-          renameError={renameError}
-          disableRenameBrowse={disableRenameBrowse}
-          onCopyPath={() => void handleCopyPath()}
-          onOpenDiffTargetFile={handleOpenDiffTargetFile}
-          onOpenPreview={handleOpenPreview}
-          onOpenMarkdownPreview={handleOpenMarkdownPreview}
-          onToggleSideBySide={() =>
-            void updateSettings({ diffDefaultView: sideBySide ? 'inline' : 'side-by-side' })
-          }
-          onEditorToggleChange={handleEditorToggleChange}
-          onToggleMarkdownTableOfContents={() =>
-            setMarkdownTableOfContentsVisible(
-              activeMarkdownDocumentStateFileId,
-              !isMarkdownTableOfContentsVisible
-            )
-          }
-          onToggleMarkdownFrontmatter={() =>
-            setMarkdownFrontmatterVisible(
-              activeMarkdownDocumentStateFileId,
-              !isMarkdownFrontmatterVisible
-            )
-          }
-          onExportMarkdownToPdf={() =>
-            void exportActiveMarkdownToPdf({ fileId: activeFile.id, root: panelRef.current })
-          }
-          createArtifactRequest={createActiveArtifactRequest}
-          onContentChange={handleContentChange}
-          onContentChangeForFile={handleContentChangeForFile}
-          onDirtyStateHint={handleDirtyStateHint}
-          onSave={handleSave}
-          onSaveForFile={handleSaveForFile}
-          onReloadContent={reloadContent}
-          onReloadFromDisk={reloadFromDisk}
-          onCloseMarkdownTableOfContents={() =>
-            setMarkdownTableOfContentsVisible(activeMarkdownDocumentStateFileId, false)
-          }
-          onCloseRenameDialog={closeRenameDialog}
-          onRenameConfirm={handleRenameConfirm}
-          markdownAnnotationsEnabled={markdownAnnotationsEnabled && markdownReviewNotesEnabled}
-        />
-      </DiffNavigationProvider>
+      <EditorAutoFocusOwnerContext value={isCmdSaveOwner}>
+        {/* Split panes need independent bridges between diff editors and header controls. */}
+        <DiffNavigationProvider>
+          <EditorPanelShell
+            panelRef={setPanelRef}
+            activeFile={viewedFile}
+            activeViewStateId={activeViewStateId}
+            isVisible={isVisible}
+            model={model}
+            copiedPathVisible={copiedPathToast?.fileId === activeFile.id}
+            showMarkdownTableOfContents={isMarkdownTableOfContentsVisible}
+            canShowMarkdownFrontmatterToggle={canShowMarkdownFrontmatterToggle}
+            markdownFrontmatterVisible={isMarkdownFrontmatterVisible}
+            sideBySide={sideBySide}
+            openFiles={openFiles}
+            fileContents={fileContents}
+            diffContents={diffContents}
+            editorDrafts={editorDrafts}
+            pendingEditorReveal={pendingEditorReveal}
+            renameDialogFile={renameDialogFile}
+            renameError={renameError}
+            disableRenameBrowse={disableRenameBrowse}
+            onCopyPath={() => void handleCopyPath()}
+            onOpenDiffTargetFile={handleOpenDiffTargetFile}
+            onOpenPreview={handleOpenPreview}
+            onOpenMarkdownPreview={handleOpenMarkdownPreview}
+            onToggleSideBySide={() =>
+              void updateSettings({ diffDefaultView: sideBySide ? 'inline' : 'side-by-side' })
+            }
+            onEditorToggleChange={handleEditorToggleChange}
+            onToggleMarkdownTableOfContents={() =>
+              setMarkdownTableOfContentsVisible(
+                activeMarkdownDocumentStateFileId,
+                !isMarkdownTableOfContentsVisible
+              )
+            }
+            onToggleMarkdownFrontmatter={() =>
+              setMarkdownFrontmatterVisible(
+                activeMarkdownDocumentStateFileId,
+                !isMarkdownFrontmatterVisible
+              )
+            }
+            onExportMarkdownToPdf={() =>
+              void exportActiveMarkdownToPdf({ fileId: activeFile.id, root: panelRef.current })
+            }
+            createArtifactRequest={createActiveArtifactRequest}
+            onContentChange={handleContentChange}
+            onContentChangeForFile={handleContentChangeForFile}
+            onDirtyStateHint={handleDirtyStateHint}
+            onSave={handleSave}
+            onSaveForFile={handleSaveForFile}
+            onReloadContent={reloadContent}
+            onReloadFromDisk={reloadFromDisk}
+            onCloseMarkdownTableOfContents={() =>
+              setMarkdownTableOfContentsVisible(activeMarkdownDocumentStateFileId, false)
+            }
+            onCloseRenameDialog={closeRenameDialog}
+            onRenameConfirm={handleRenameConfirm}
+            markdownAnnotationsEnabled={markdownAnnotationsEnabled && markdownReviewNotesEnabled}
+          />
+        </DiffNavigationProvider>
+      </EditorAutoFocusOwnerContext>
     </EditorCommandOwnerContext>
   )
 }
