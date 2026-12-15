@@ -1,3 +1,4 @@
+import { visitedQuotaAccount } from '../../../providers/accounts/automatic-switch-quota'
 import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import {
   agentSessionAccountHomePath,
@@ -30,6 +31,7 @@ export type UsageLimitAccountSelection = {
   cut: string
   to: AgentSessionAccountHome
   /** Only an approved follow has a start time. */
+  scheduledReset?: number
   at?: number
 } & Partial<UsageLimitSavedAccountMove> &
   /** The account moved to, when it is out of quota too; its label is '' when it has none. */
@@ -54,6 +56,7 @@ export async function resolveAttributedMove(args: {
   savedAccounts: UsageLimitSavedAccountResets
   savedGroup: string | undefined
   hasOpenWork: (fence: number | undefined) => Promise<boolean>
+  resolveHome: (path: string) => Promise<string | null>
   readings: Map<string, Promise<UsageLimitAccountScope | undefined>>
   witness: string | undefined
   now: number
@@ -82,6 +85,21 @@ export async function resolveAttributedMove(args: {
       usableMove = { cut: hit.cut, label: null }
     } else {
       usableMove = { cut: hit.cut, label: usable.label }
+    }
+  }
+  const target = auto?.automaticSwitchAdapters?.get(record.provider)?.historyTarget?.()
+  const destination = agentSessionAccountHomePath(movedTo)
+  if (usableMove && destination && limited.quota && target !== undefined) {
+    const previous = await visitedQuotaAccount(limited.quota, target, destination, args.resolveHome)
+    if (previous) {
+      usableMove = null
+      savedMove = {
+        account: target ?? '',
+        scheduledReset: Math.max(
+          (limited.turnEndedAt ?? 0) + 1,
+          previous.reset ?? limited.resetsAt ?? now
+        )
+      }
     }
   }
   let scope: UsageLimitAccountScope | undefined
@@ -217,12 +235,16 @@ export function recordAccountSelection(
     moves.delete(id)
     return
   }
+  if (!authorized && saved?.scheduledReset !== undefined) {
+    saved = null
+  }
   const prior = moves.get(id)
   if (
     prior?.cut === cut &&
     sameAccountHome(prior.to, to) &&
-    (prior.at !== undefined) === authorized &&
+    (prior.at !== undefined || prior.scheduledReset !== undefined) === authorized &&
     prior.account === saved?.account &&
+    prior.scheduledReset === saved?.scheduledReset &&
     prior.limitedUntil === saved?.limitedUntil
   ) {
     return
@@ -231,7 +253,9 @@ export function recordAccountSelection(
     cut,
     to,
     ...saved,
-    ...(authorized ? { at: saved?.limitedUntil ?? now } : {}),
+    ...(authorized && saved?.scheduledReset === undefined
+      ? { at: saved?.limitedUntil ?? now }
+      : {}),
     ...(saved?.limitedUntil !== undefined ? (label(saved.account) ?? { label: '' }) : {})
   })
 }
@@ -244,8 +268,16 @@ export function accountSwitchReset<T extends NativeChatUsageLimitCut>(
 ): T & SwitchReset {
   const key = switchFreeIdentity(cut)
   const candidate = moved.get(id)
-  const at = candidate?.cut === key ? candidate.at : relaunched.at(id, key)
-  return withMovedCutReset(at === undefined ? undefined : { cut: key, at }, cut)
+  const at =
+    candidate?.cut === key ? (candidate.at ?? candidate.scheduledReset) : relaunched.at(id, key)
+  const reset = withMovedCutReset(at === undefined ? undefined : { cut: key, at }, cut)
+  return candidate?.cut === key &&
+    candidate.at !== undefined &&
+    candidate.limitedUntil === undefined &&
+    'quota' in cut &&
+    cut.quota
+    ? { ...reset, advancing: true }
+    : reset
 }
 
 export function accountSwitchRoom(
@@ -269,6 +301,9 @@ export function effectiveAccountReset(
   selected: UsageLimitAccountSelection | undefined,
   reset: number
 ): number {
+  if (selected?.scheduledReset !== undefined) {
+    return Math.min(reset, selected.scheduledReset)
+  }
   return selected?.at !== undefined
     ? (selected.limitedUntil ?? Math.min(reset, selected.at))
     : Math.max(reset, selected?.limitedUntil ?? reset)

@@ -2,7 +2,9 @@ import { claudeCodexUsableStartAccount } from '../../runtime/agent-session/insta
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import * as history from './account-recovery-history'
+import * as switches from './automatic-account-switch'
 import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
@@ -537,3 +539,118 @@ it.each(skipCases)(
     })
   }
 )
+
+it.each([false, true])(
+  'shares home resolution for 100 distinct active resets (vary recovered reset %s)',
+  async (vary) => {
+    await withClaudeAccounts(['c', 'a', 'b'], ['c', 'a', 'b'], async ({ settings, homeOf }) => {
+      settings.automaticAccountSwitching = true
+      settings.activeClaudeManagedAccountIdsByRuntime = { host: 'c', wsl: {} }
+      const home = { variable: 'CLAUDE_CONFIG_DIR' as const, path: homeOf('c') }
+      settings.accountCooldowns = { claude: { b: NOW + HOUR } }
+      const cuts = Array.from({ length: 100 }, (_, i) => {
+        const id = `chat-${i}`
+        const entry: switches.AutomaticAccountSwitchCut = {
+          id,
+          home,
+          record: agentSessionRecordFixture({
+            sessionId: id,
+            provider: 'claude',
+            accountHome: home
+          }),
+          cut: { turnItemId: id, turnEndedAt: NOW - 1000, chain: 2, fence: 1 }
+        }
+        entry.sourceProof = { kind: 'managed', accountId: 'c' }
+        entry.cut.resetsAt = NOW + HOUR + i
+        entry.cut.quota = {
+          retries: 0,
+          visited: [
+            { id: 'a', home: homeOf('a'), reset: NOW - 100 - (vary ? i : 0) },
+            { id: 'b', home: homeOf('b'), reset: NOW + HOUR },
+            { id: 'c', home: homeOf('c'), reset: entry.cut.resetsAt }
+          ]
+        }
+        return entry
+      })
+      const paths = vi.spyOn(history, 'canonicalPath')
+      try {
+        const result = await switches.switchAccountAfterLimit(
+          {
+            provider: 'claude',
+            cuts,
+            isCurrent: () => true,
+            commitAtCut: (_, run) => run()
+          },
+          {
+            lane: switches.MANAGED_ACCOUNT_LANES.claude,
+            settings: () => settings,
+            saveState: (patch) => {
+              Object.assign(settings, patch)
+            },
+            rateLimits: null,
+            launchEnv: () => ({}),
+            launchHome: async () => cuts[0]!.home,
+            transcript: async () => undefined,
+            deferChatHistory: true,
+            canPrepare: () => true,
+            now: () => NOW,
+            select: () => undefined
+          }
+        )
+        expect(paths.mock.calls).toHaveLength(3)
+        const resets = result && 'reasons' in result ? result.recovered : undefined
+        expect(cuts.map((cut) => resets?.get(cut))).toEqual(
+          Array.from({ length: 100 }, (_, i) => NOW - 100 - (vary ? i : 0))
+        )
+      } finally {
+        paths.mockRestore()
+      }
+    })
+  }
+)
+
+it('excludes recovered and aliased launches after reorder and distinguishes a wait from exhaustion', async () => {
+  await withClaudeAccounts(
+    ['a', 'b', 'c', 'paused', 'out'],
+    ['c', 'a', 'paused', 'out', 'b'],
+    async ({ homeOf, settings }) => {
+      const input = {
+        provider: 'claude' as const,
+        settings: {
+          ...settings,
+          pausedAccounts: { claude: ['paused'] },
+          claudeManagedAccounts: settings.claudeManagedAccounts.map((a) =>
+            a.id === 'out' ? { ...a, signedOutAt: NOW } : a
+          )
+        },
+        observations: undefined,
+        cooldowns: undefined,
+        launchEnv: {},
+        activeAccount: { id: 'b', home: homeOf('b') },
+        affectedChats: [],
+        skipHistoryCheck: true,
+        now: NOW,
+        quota: {
+          visited: [
+            { id: 'renamed', home: homeOf('a'), reset: NOW - 100 },
+            { id: 'b', home: homeOf('b') }
+          ],
+          retries: 1
+        }
+      }
+      expect(await resolveNextHostAccount(input)).toMatchObject({ candidate: { id: 'c' } })
+      const spent = {
+        ...input,
+        activeAccount: { id: 'c', home: homeOf('c') },
+        cooldowns: { b: NOW + HOUR },
+        quota: { visited: [...input.quota.visited, { id: 'c', home: homeOf('c') }], retries: 1 }
+      }
+      expect(await resolveNextHostAccount(spent)).toMatchObject({
+        recoveredIds: new Set(['renamed'])
+      })
+      expect(
+        await resolveNextHostAccount({ ...spent, cooldowns: { ...spent.cooldowns, a: NOW + HOUR } })
+      ).toMatchObject({ reason: 'not-signed-in' })
+    }
+  )
+})

@@ -9,7 +9,6 @@ import { agentJournalSubmissionReturnedToCard } from '../../../shared/agent-sess
 import { readWholeAgentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
-  usageLimitContinueTag,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
   type HostUsageLimitCut
 } from '../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
@@ -21,11 +20,11 @@ import {
 } from './journal-sql-usage-limit-lookup'
 import {
   latestRequestBoundary,
-  readUsageLimitChain,
   usageLimitCutForBoundary,
   type LatestRequestBoundary
 } from './journal-sql-status-cuts'
 
+import { automaticOpener, readUsageLimitChain } from './journal-sql-quota-chain'
 function turnSignedOut(state: JournalSqlStatusContext, turnItemId: string, floor: number): boolean {
   const row = state.scope.db
     .prepare(
@@ -87,14 +86,10 @@ function signedOutOpener(
     at = item.recoveredAt ?? turn.completedAt ?? input.submittedAt
     fence = state.itemFence(item.itemId) ?? input.fence
   }
-  const tag =
-    input.origin === 'host'
-      ? /^\d{13}-([0-9a-f]{16})[0-9a-f]{16}$/.exec(input.clientMessageId)?.[1]
-      : undefined
-  return tag && at !== undefined
+  const opener = automaticOpener(state, input)
+  return opener && opener.ordinal >= 0 && at !== undefined
     ? {
-        tag,
-        input,
+        opener,
         openerKeys: new Set([openerId, agentJournalSubmissionKey(input.clientMessageId)]),
         at,
         fence
@@ -125,6 +120,7 @@ export function readJournalSqlSignedOutContinue(
     return item && (!floor || item.sequence > floor) ? item.body : null
   })
   let beforePosition = headItem.position
+  const openers = [head.opener]
   let openerKeys = head.openerKeys
   for (let hops = 0; hops < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT; hops++) {
     const scan = scanJournalRequestBoundary(
@@ -151,22 +147,17 @@ export function readJournalSqlSignedOutContinue(
       ? readJournalSqlTurnUsageLimitBetween(state, prev.item.itemId, prev.position, beforePosition)
       : null
     if (prevTurn && limit) {
-      const reset =
-        limit.resetsAt ??
-        (head.input.usageLimitContinuation?.resetFromSwitch === true &&
-        head.input.usageLimitContinuation.turnItemId === prev.item.itemId
-          ? head.input.usageLimitContinuation.resetsAt
-          : undefined)
-      if (
-        reset === undefined ||
-        usageLimitContinueTag({ turnItemId: prev.item.itemId, resetsAt: reset }) !== head.tag
-      ) {
+      if (!openers.every((opener) => opener.matches(prev.item.itemId, limit.resetsAt))) {
+        return null
+      }
+      const lineage = readUsageLimitChain(state, prev.item.itemId, prev.position)
+      if (lineage.bounded) {
         return null
       }
       const fence = state.itemFence(prev.item.itemId)
       return {
         turnItemId: prev.item.itemId,
-        chain: readUsageLimitChain(state, prev.item.itemId, prev.position).chain,
+        chain: lineage.chain,
         ...(fence === undefined ? {} : { fence }),
         ...(limit.resetsAt !== undefined ? { resetsAt: limit.resetsAt } : {}),
         turnEndedAt: prevTurn.completedAt ?? prev.item.recoveredAt,
@@ -174,19 +165,10 @@ export function readJournalSqlSignedOutContinue(
       }
     }
     const prior = signedOutOpener(state, prev, floor)
-    const sameSwitchCut =
-      prior !== null &&
-      head.input.usageLimitContinuation?.resetFromSwitch === true &&
-      prior.input.usageLimitContinuation?.resetFromSwitch === true &&
-      head.input.usageLimitContinuation.turnItemId ===
-        prior.input.usageLimitContinuation.turnItemId &&
-      usageLimitContinueTag({
-        turnItemId: prior.input.usageLimitContinuation.turnItemId,
-        resetsAt: prior.input.usageLimitContinuation.resetsAt
-      }) === prior.tag
-    if (!prior || (prior.tag !== head.tag && !sameSwitchCut)) {
+    if (!prior || prior.opener.ordinal >= openers.at(-1)!.ordinal) {
       return null
     }
+    openers.push(prior.opener)
     beforePosition = prev.position
     openerKeys = prior.openerKeys
   }

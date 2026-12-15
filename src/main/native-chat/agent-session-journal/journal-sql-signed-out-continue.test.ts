@@ -97,7 +97,8 @@ function submit(
   origin: 'host' | 'client',
   fence: number,
   state: 'accepted' | 'rejected',
-  at: number
+  at: number,
+  automaticLimitParent?: string
 ): void {
   const body = {
     kind: 'message' as const,
@@ -121,7 +122,7 @@ function submit(
           source: { kind: 'user' }
         }
       },
-      facts,
+      { ...facts, automaticLimitParent },
       at
     )
     applyJournalDomainDispatch(
@@ -198,7 +199,7 @@ it('sees through signed-out host continues (failed turn, multi-hop, and refused 
   expect(readCuts().signedOutContinue).toBeNull()
 
   const continue1 = usageLimitContinueMessageId(NOW, tag, '0000000000000001')
-  submit(continue1, 'host', 2, 'accepted', NOW)
+  submit(continue1, 'host', 2, 'accepted', NOW, turnItemId)
   appendFailedTurn('turn-2', continue1, 2, NOW + 500, agentSessionFailureFact('notSignedIn'))
   expect(readCuts()).toEqual({
     usageLimitCut: null,
@@ -212,8 +213,12 @@ it('sees through signed-out host continues (failed turn, multi-hop, and refused 
     }
   })
 
-  const continue2 = usageLimitContinueMessageId(NOW + 2_000, tag, '0000000000000002')
-  submit(continue2, 'host', 3, 'rejected', NOW + 2_000)
+  const continue2 = usageLimitContinueMessageId(
+    NOW + 2_000,
+    usageLimitContinueTag({ turnItemId, resetsAt: NOW }),
+    '0000000000000002'
+  )
+  submit(continue2, 'host', 3, 'rejected', NOW + 2_000, turnItemId)
   expect(readCuts()).toEqual({
     usageLimitCut: null,
     signedOutContinue: {
@@ -260,3 +265,53 @@ it('does not repeat request-boundary SQLite queries for healthy completed chats'
   const baseRows = countRows(readJournalSqlUsageLimitCut)
   expect(countRows(readJournalSqlSweepCut)).toBe(baseRows)
 })
+
+it.each(['worker', 'collision', 'client', 'marked', 'legacy', 'legacy miss', 'wrong', 'malformed'])(
+  'classifies %s after a limit on cold read',
+  (mode) => {
+    const worker = '1797347370352-d21370c7e406499e976e042f25f66779'
+    const resetsAt = NOW + HOUR
+    const limit = agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt } })
+    const first = mode === 'worker' ? 'initial' : worker
+    submit(first, 'host', 1, 'accepted', NOW)
+    const parent = appendFailedTurn('first', first, 1, NOW + 500, limit)
+    expect(readCuts().usageLimitCut).toMatchObject({ chain: 0 })
+    const tag = usageLimitContinueTag({
+      turnItemId: parent,
+      resetsAt: mode === 'marked' || mode === 'legacy miss' ? NOW : resetsAt
+    })
+    const next =
+      mode === 'worker' ? worker : usageLimitContinueMessageId(NOW + 1000, tag, '0123456789abcdef')
+    submit(
+      next,
+      mode === 'client' ? 'client' : 'host',
+      2,
+      'accepted',
+      NOW + 1000,
+      mode === 'marked'
+        ? parent
+        : mode === 'wrong'
+          ? 'wrong'
+          : mode === 'malformed'
+            ? ''
+            : undefined
+    )
+    if (mode.startsWith('legacy')) {
+      db.prepare(
+        "UPDATE journal_submission_attempts SET facts_json=json_remove(facts_json,'$.admission.automaticLimitParent') WHERE message_id=?"
+      ).run(next)
+    }
+    const last = appendFailedTurn('last', next, 2, NOW + 1500, limit)
+    db.close()
+    db = new Database(join(dir, 'journal.db'))
+    const cut = readCuts().usageLimitCut
+    if (mode === 'wrong' || mode === 'malformed') {
+      expect(cut).toBeNull()
+    } else {
+      expect(cut).toMatchObject({
+        turnItemId: last,
+        chain: mode === 'legacy' || mode === 'marked' ? 1 : 0
+      })
+    }
+  }
+)

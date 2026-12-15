@@ -1,3 +1,4 @@
+import { quotaSwitchEligible } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import type {
   ClaudeManagedAccount,
@@ -92,7 +93,7 @@ export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwi
   for (const entry of cuts) {
     if (
       entry.onward ||
-      entry.cut.chain !== 0 ||
+      !quotaSwitchEligible(entry.cut, provider, accounts.length) ||
       entry.cut.turnEndedAt <= after ||
       entry.cut.turnEndedAt > now ||
       !isCurrent(entry)
@@ -154,7 +155,7 @@ export function recordAgySourceCooldowns<T extends AutomaticAccountSwitchSetting
     if (
       trigger.onward ||
       !isProvenChargeCut(trigger) ||
-      trigger.cut.chain !== 0 ||
+      !quotaSwitchEligible(trigger.cut, 'antigravity') ||
       trigger.cut.turnEndedAt <= after ||
       trigger.cut.turnEndedAt > now ||
       !accountIds.has(source) ||

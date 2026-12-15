@@ -4,7 +4,11 @@ import {
   usageLimitCutLaunch
 } from './structured-agent-session-usage-limit-relaunch'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
-import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
+import {
+  usageLimitContinueIdentity,
+  quotaSwitchEligible,
+  type HostUsageLimitCut
+} from './structured-agent-session-usage-limit-chain'
 import {
   cancelsCut,
   isUsageLimitChatOpen
@@ -33,7 +37,6 @@ export function eligibleAccountSwitchCut(
   const { turnEndedAt } = cut
   const record = store.getRecord(id)
   if (
-    cut.chain !== 0 ||
     turnEndedAt === undefined ||
     cut.fence === undefined ||
     !record ||
@@ -43,6 +46,9 @@ export function eligibleAccountSwitchCut(
     return null
   }
   const adapter = auto.automaticSwitchAdapters.get(record.provider)
+  if (!quotaSwitchEligible(cut, record.provider, adapter?.accountCount?.())) {
+    return null
+  }
   const floor = afterByProvider ? afterByProvider.get(record.provider) : adapter?.after()
   if (floor === undefined || !Number.isFinite(floor) || turnEndedAt <= floor) {
     return null
@@ -175,6 +181,8 @@ export function switchDecision(
   const follows = (c: AutomaticAccountSwitchCut) =>
     target !== undefined &&
     adapter.canFollow &&
+    !c.cut.quota?.visited.some((v) => v.id === target) &&
+    (c.cut.quota?.visited.length ?? 1) < (adapter.accountCount?.() ?? Infinity) &&
     (c.sourceProof?.kind === 'managed'
       ? c.sourceProof.accountId !== target
       : c.sourceProof?.kind === 'system' && target !== null) &&
@@ -185,7 +193,7 @@ export function switchDecision(
     .map((c, i) =>
       c.onward
         ? `${candidateKeys[i]}:onward:${c.onward.accountId}`
-        : `${candidateKeys[i]}:${JSON.stringify(c.sourceProof)}:${initialFollow.has(c)}`
+        : `${candidateKeys[i]}:${JSON.stringify([c.sourceProof, c.cut.quota])}:${initialFollow.has(c)}`
     )
     .join(',')}`
   return { target, follows, initialFollow, stamp }
@@ -225,4 +233,22 @@ export function createMutationWaiters(warn: (error: unknown) => void, active: ()
   }
 
   return { defer, clear: () => waiting.clear() }
+}
+
+export const sameQuotaLineage = (a: HostUsageLimitCut, b: HostUsageLimitCut) =>
+  a.chain === b.chain &&
+  isDeepStrictEqual(a.quota, b.quota) &&
+  isDeepStrictEqual(a.launchAccount, b.launchAccount)
+export function matchesSwitchCut(
+  read: HostUsageLimitCut,
+  trigger: AutomaticAccountSwitchCut,
+  adapter: AutomaticSwitchAdapter
+) {
+  return (
+    (trigger.onward ? read.signedOut?.at === trigger.onward.signedOutAt : !read.signedOut) &&
+    quotaSwitchEligible(read, adapter.provider, adapter.accountCount?.()) &&
+    sameQuotaLineage(read, trigger.cut) &&
+    read.turnEndedAt === trigger.cut.turnEndedAt &&
+    usageLimitContinueIdentity(read) === usageLimitContinueIdentity(trigger.cut)
+  )
 }

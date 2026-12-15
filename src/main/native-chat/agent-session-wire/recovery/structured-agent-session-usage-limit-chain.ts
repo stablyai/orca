@@ -21,7 +21,7 @@ export const usageLimitContinueIdentity = (
 ): string => JSON.stringify([cut.turnItemId, cut.resetsAt])
 
 /** Set on a cut whose reset is the time its chat moved accounts (see `withSwitchReset`). */
-export type SwitchReset = { resetFromSwitch?: true }
+export type SwitchReset = { resetFromSwitch?: true; advancing?: true }
 
 /** The identity of the cut as its journal reads, before a switch stood in for its reset. */
 export const switchFreeIdentity = (
@@ -42,12 +42,33 @@ export function usageLimitContinueMessageId(at: number, tag: string, random: str
  *  ran its turn, which names the account it hit. */
 export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   chain: number
+  quota?: QuotaLineage
   fence?: number
   /** Immutable host-only launch account pinned to this root turn at first execution. */
   launchAccount?: AgentSessionLaunchedAccount
   /** Set when a host-tagged continue for this cut failed with notSignedIn on a switched-to account. */
   signedOut?: { at: number; fence?: number }
 }
+
+export type QuotaAccount = { id: string | null; home: string; reset?: number }
+export type QuotaLineage = { visited: QuotaAccount[]; retries: number }
+
+export function quotaSwitchEligible(cut: HostUsageLimitCut, provider?: string, count?: number) {
+  if (cut.chain === 0) {
+    return true
+  }
+  return (
+    (provider === 'codex' || provider === 'claude') &&
+    !cut.signedOut &&
+    !!cut.quota &&
+    cut.quota.visited.length <= (count ?? Infinity) &&
+    cut.quota.retries <= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT &&
+    cut.chain === cut.quota.visited.length - 1 + cut.quota.retries
+  )
+}
+
+export const ordinaryRetriesLeft = (cut: HostUsageLimitCut & SwitchReset) =>
+  cut.advancing === true || (cut.quota?.retries ?? cut.chain) < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
 
 /** Reads a chat's saved conversation without opening it, as main does for unopened chats. */
 export async function readSavedUsageLimitCut(

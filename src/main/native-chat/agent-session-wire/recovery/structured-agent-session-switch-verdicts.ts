@@ -161,7 +161,7 @@ export function createAccountSwitchVerdicts(
     }
     if (
       !eligibleAccountSwitchCut(deps, id, cut, active(), hooks.cancelling) ||
-      !usageLimitCutContinuable(deps, id, cut)
+      !usageLimitCutContinuable(deps, id, cut, true)
     ) {
       return false
     }

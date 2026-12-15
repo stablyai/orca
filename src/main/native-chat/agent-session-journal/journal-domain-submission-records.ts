@@ -24,6 +24,7 @@ import type { JournalReopenFloor } from './queued-messages/queued-message-pause-
 export type JournalDomainSubmissionTarget = { sessionId: string; epoch: string }
 
 export type JournalDomainSubmissionFacts = {
+  automaticLimitParent?: string | null
   identity: AgentSessionJournalIdentity
   reopenFloor?: JournalReopenFloor | null
   owed?: QueuedMessageOwed
@@ -38,6 +39,7 @@ export type JournalDomainSubmissionAdmission = {
   scope: AgentJournalTurnScope | null
   familyId: string | null
   batchMessageIds?: readonly string[]
+  automaticLimitParent?: string | null
   origin: 'client' | 'host' | null
   sourceKind: string | null
   options: AgentSessionExecutionOptions | null

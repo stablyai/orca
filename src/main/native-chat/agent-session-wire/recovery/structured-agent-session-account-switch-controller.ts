@@ -2,7 +2,6 @@ import type { StructuredAgentSessionMutationContext } from '../operations/struct
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import {
   readSavedUsageLimitSweepCut,
-  usageLimitContinueIdentity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
 import { isUsageLimitChatOpen } from './structured-agent-session-usage-limit-disposition'
@@ -21,6 +20,7 @@ import {
 import { trackChatAccountSwitchAttempt } from '../../../telemetry/automatic-account-switch-telemetry'
 import {
   createMutationWaiters,
+  matchesSwitchCut,
   createSwitchCutGuard,
   switchDecision,
   takeDeferredSwitchCuts
@@ -52,7 +52,8 @@ export function createAccountSwitchController(
     isMovedBySwitch: (id: string, cut: HostUsageLimitCut) => boolean,
     scopedSessionIds?: ReadonlySet<string>,
     onDeferredWake?: (ids: ReadonlySet<string>) => void,
-    usable?: (id: string, cut: HostUsageLimitCut) => boolean
+    usable?: (id: string, cut: HostUsageLimitCut) => boolean,
+    onSchedule?: (entry: AutomaticAccountSwitchCut, at?: number) => void
   ) => {
     const active = verdicts.active
     const fallback = () =>
@@ -168,15 +169,7 @@ export function createAccountSwitchController(
                 if (!read || read.fence !== trigger.cut.fence || !isCurrent(trigger)) {
                   return undefined
                 }
-                const sameSignedOut = trigger.onward
-                  ? read.signedOut?.at === trigger.onward.signedOutAt
-                  : !read.signedOut
-                const currentCut =
-                  sameSignedOut &&
-                  read.chain === 0 &&
-                  read.turnEndedAt === trigger.cut.turnEndedAt &&
-                  usageLimitContinueIdentity(read) === usageLimitContinueIdentity(trigger.cut)
-                return currentCut ? await run() : undefined
+                return matchesSwitchCut(read, trigger, adapter) ? await run() : undefined
               } finally {
                 guard?.end()
                 acquireCommit = undefined
@@ -219,6 +212,12 @@ export function createAccountSwitchController(
             }
             const pending = new Set([...retry, ...follow])
             const stays = remaining.filter((c) => !pending.has(c))
+            const recovered = result && 'reasons' in result ? result.recovered : undefined
+            for (const entry of stays) {
+              if (entry.cut.quota && canNote(entry)) {
+                onSchedule?.(entry, recovered?.get(entry))
+              }
+            }
             const wroteReasons =
               result && 'reasons' in result && active()
                 ? await notes.writeResult(result, adapter.label, canNote)

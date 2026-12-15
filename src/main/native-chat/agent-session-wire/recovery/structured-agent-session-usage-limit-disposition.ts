@@ -5,7 +5,8 @@ import type {
 } from './structured-agent-session-usage-limit-chain'
 import {
   switchFreeIdentity,
-  USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
+  quotaSwitchEligible,
+  ordinaryRetriesLeft
 } from './structured-agent-session-usage-limit-chain'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
@@ -71,11 +72,22 @@ export function isUsageLimitCutStillBlocked(
 export function usageLimitCutContinuable(
   host: Pick<UsageLimitContinueDeps['host'], 'store' | 'usageLimitAutoContinue'>,
   id: string,
-  cut: HostUsageLimitCut
+  cut: HostUsageLimitCut,
+  deciding = false
 ): boolean {
   const record = host.store.getRecord(id)
   return (
-    cut.chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT &&
+    (!cut.quota ||
+      quotaSwitchEligible(
+        cut,
+        record?.provider,
+        record
+          ? host.usageLimitAutoContinue?.automaticSwitchAdapters
+              ?.get(record.provider)
+              ?.accountCount?.()
+          : undefined
+      )) &&
+    (ordinaryRetriesLeft(cut) || (deciding && !!cut.quota)) &&
     host.usageLimitAutoContinue?.isEnabled() === true &&
     record !== null &&
     !cutPredatesProviderSwitch(record, cut) &&
@@ -114,7 +126,7 @@ export function usageLimitCutDisposition(facts: {
     !cut ||
     cut.turnItemId !== facts.turnItemId ||
     !facts.continuable ||
-    cut.chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT ||
+    !ordinaryRetriesLeft(cut) ||
     cancelsCut(facts.cancel, cut) ||
     (attempt?.count ?? 0) >= 5
   ) {
@@ -134,7 +146,7 @@ function isUsageLimitAttemptExhausted(
   attempt: UsageLimitContinueAttempt | undefined
 ): boolean {
   return (
-    cut.chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT ||
+    !ordinaryRetriesLeft(cut) ||
     (attempt?.identity === switchFreeIdentity(cut) &&
       (attempt.count >= 5 || attempt.unconfirmed === true))
   )
@@ -163,7 +175,10 @@ export function resolvePublishedUsageLimitState(args: {
     return undefined
   }
   const published = publishedUsageLimitContinue(cut, hold, state)
-  const canSwitch = cut.chain === 0 && published?.state === 'scheduled' && !published.limitedAccount
+  const canSwitch =
+    quotaSwitchEligible(cut, args.record?.provider) &&
+    published?.state === 'scheduled' &&
+    !published.limitedAccount
   const earlier =
     canSwitch &&
     !hold.unknownReset &&

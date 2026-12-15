@@ -221,6 +221,8 @@ export function applyJournalDomainSubmission(
         fence: input.fence,
         scope: null,
         origin: input.origin ?? null,
+        automaticLimitParent:
+          input.origin === 'host' ? (facts.automaticLimitParent ?? null) : undefined,
         sourceKind: input.source?.kind ?? null,
         options: input.options ?? null,
         ...(batch && batch.length > 1

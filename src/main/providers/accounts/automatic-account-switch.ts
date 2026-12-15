@@ -1,8 +1,4 @@
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import {
-  isLegacyAgentSessionAccountHome,
-  type AgentSessionAccountHome
-} from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { isLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { getManagedAccountDisplayName } from '../../../shared/agent-accounts/managed-account-display-names'
 import {
   automaticAccountSwitchAfter,
@@ -12,7 +8,6 @@ import {
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import {
   usageLimitContinueIdentity,
   type HostUsageLimitCut
@@ -20,13 +15,14 @@ import {
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import {
   hasClaudeNonSubscriptionSettingsEnv,
-  collectRecoveryHistorySubjects,
-  type RecoveryTranscriptReader
+  collectRecoveryHistorySubjects
 } from './account-recovery-history'
+import { chooseQuotaGroup, recoveredQuotaResets } from './automatic-switch-quota'
 import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
 import { claudeRecoveryLogin } from './next-account-sign-in'
 import { hostCooldownAccountKey, resolveNextHostAccountLogged } from './next-account-resolution'
 import {
+  type ManagedSwitchDeps as Deps,
   MANAGED_ACCOUNT_LANES,
   provenManagedSwitchCooldown,
   type AutomaticAccountSwitchRequest,
@@ -57,24 +53,6 @@ import {
 export { sameAutomaticSwitchSettings, type AccountSwitchSettings, type ManagedAccountLane }
 export { MANAGED_ACCOUNT_LANES, type AutomaticAccountSwitchCut }
 export type { AutomaticAccountSwitchRequest, AccountSwitchStatePatch }
-type Deps = {
-  lane: ManagedAccountLane
-  settings: () => AccountSwitchSettings
-  saveState: (patch: AccountSwitchStatePatch) => void
-  rateLimits: Pick<RateLimitService, 'cachedAccountUsage'> | null
-  markSignedOut?: (accountId: string, signedOutAt: number) => Promise<void> | void
-  launchEnv: () => NodeJS.ProcessEnv
-  launchHome: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome | null>
-  hostLaunchHome?: () => Promise<AgentSessionAccountHome | null>
-  deferChatHistory?: boolean
-  transcript: RecoveryTranscriptReader
-  canPrepare: () => boolean
-  select: (
-    id: string,
-    beforeCommit: (stillIdle: () => boolean) => void
-  ) => Promise<{ activeAccountId: string | null } | undefined> | undefined
-  now: () => number
-}
 const superseded = new Error('Automatic account switch superseded')
 
 export const automaticSwitchCutIdentity = (
@@ -83,8 +61,18 @@ export const automaticSwitchCutIdentity = (
 ): string => `${id}:${usageLimitContinueIdentity(cut)}`
 
 export async function switchAccountAfterLimit(
-  { provider, cuts, isCurrent, commitAtCut }: AutomaticAccountSwitchRequest,
+  input: AutomaticAccountSwitchRequest,
   deps: Deps
+): Promise<AutomaticAccountSwitchResult | undefined> {
+  return chooseQuotaGroup(input.cuts, (cuts, sources) =>
+    planSwitch({ ...input, cuts }, deps, sources)
+  )
+}
+
+async function planSwitch(
+  { provider, cuts, isCurrent, commitAtCut }: AutomaticAccountSwitchRequest,
+  deps: Deps,
+  sources: readonly AutomaticAccountSwitchCut[]
 ): Promise<AutomaticAccountSwitchResult | undefined> {
   let settings = deps.settings()
   const now = deps.now()
@@ -106,10 +94,18 @@ export async function switchAccountAfterLimit(
       ? (p: string) => timed(hasClaudeNonSubscriptionSettingsEnv(p)).then((r) => !r.ok || r.value)
       : undefined
   // Record verified source cooldowns independently of current selection, backups, or switch outcome.
-  settings = await recordManagedSourceCooldowns(provider, cuts, after, now, accounts, isCurrent, {
-    ...deps,
-    skipHome
-  })
+  settings = await recordManagedSourceCooldowns(
+    provider,
+    sources,
+    after,
+    now,
+    accounts,
+    isCurrent,
+    {
+      ...deps,
+      skipHome
+    }
+  )
   after = automaticAccountSwitchAfter(settings, provider)
   if (after >= now || !deps.canPrepare()) {
     return
@@ -225,6 +221,7 @@ export async function switchAccountAfterLimit(
         launchEnv,
         activeAccount: { id, home: launch.path, coveredBySystemDefault: covered },
         affectedChats,
+        quota: trigger.cut.quota,
         skipHistoryCheck: defer,
         now,
         assertCurrent
@@ -237,6 +234,9 @@ export async function switchAccountAfterLimit(
       onward && id !== null ? automaticSwitchOutMarker(cutIdOf(entry), id) : cutIdOf(entry)
     )
     if ('reason' in next) {
+      if (next.recoveredIds) {
+        return { reasons: [], recovered: recoveredQuotaResets(affected, next.recoveredIds, now) }
+      }
       return reasonResult(next.reason)
     }
     const { sourceKey, resetAt } = provenManagedSwitchCooldown(

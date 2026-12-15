@@ -1,3 +1,4 @@
+import { quotaSwitchEligible } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import { getOptionalEmailAccountInlineLabel } from '../../../shared/agent-accounts/managed-account-display-names'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
@@ -105,7 +106,7 @@ export function filterManagedSwitchCuts(
 ): { onward: boolean; pending: AutomaticAccountSwitchCut[] } {
   const eligible = cuts.filter((c) => {
     if (
-      c.cut.chain !== 0 ||
+      !quotaSwitchEligible(c.cut, c.record?.provider, accountCount) ||
       c.cut.turnEndedAt <= after ||
       c.cut.turnEndedAt > now ||
       !isCurrent(c)

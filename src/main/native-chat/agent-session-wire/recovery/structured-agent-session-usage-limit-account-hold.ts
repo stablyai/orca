@@ -1,3 +1,4 @@
+import { quotaHomeResolver } from '../../../providers/accounts/automatic-switch-quota'
 import { signedOutCutFence } from '../../../providers/accounts/automatic-switch-onward'
 import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
@@ -16,7 +17,12 @@ import {
   usageLimitAttributionBindingHolds,
   type UsageLimitAttributionBinding
 } from './structured-agent-session-usage-limit-relaunch'
-import { isAccountHoldSchedulable } from './structured-agent-session-usage-limit-account-schedule'
+import {
+  isAccountHoldSchedulable,
+  RecoveredQuotaResets,
+  selectionAuthorized,
+  withMovedCutReset
+} from './structured-agent-session-usage-limit-account-schedule'
 import {
   UsageLimitSavedAccountResets,
   type UsageLimitSavedAccountMove
@@ -46,6 +52,8 @@ type AttributionHost = Pick<
 > & { store: Pick<AgentSessionRecordStore, 'getRecord'> }
 
 export class UsageLimitAccountHolds {
+  readonly recovered = new RecoveredQuotaResets()
+  private resolveHome = quotaHomeResolver()
   private readonly holds = new Map<string, UsageLimitAccountHold>()
   private readonly scopes = new Map<string, UsageLimitAccountScope | undefined>()
   private readonly bindings = new Map<string, UsageLimitAttributionBinding>()
@@ -65,6 +73,7 @@ export class UsageLimitAccountHolds {
 
   beginPass(now = Date.now()): void {
     ;[this.launchHomes, this.readings] = [new Map(), new Map()]
+    this.resolveHome = quotaHomeResolver()
     this.savedAccounts.pruneExpired(now)
     this.relaunched.beginPass(now)
   }
@@ -96,24 +105,7 @@ export class UsageLimitAccountHolds {
     let savedMove: UsageLimitSavedAccountMove | null = null
     let usableMove: { cut: string; label: string | null } | null = null
     let relaunchedOn: AgentSessionAccountHome | null = null
-    const normalizedHitAccountId =
-      record && hit.accountId !== undefined
-        ? (auto?.normalizeHitAccountId?.(record.provider, hit.accountId) ?? hit.accountId)
-        : hit.accountId
-    const savedGroup = this.savedAccounts.groupFor(id, record)
-    if (
-      record &&
-      !limited.signedOut &&
-      (cutLaunch.route === 'managed' || cutLaunch.route === 'system')
-    ) {
-      this.savedAccounts.note(
-        record.provider,
-        normalizedHitAccountId,
-        limited.resetsAt,
-        savedGroup,
-        now
-      )
-    }
+    const saved = this.savedAccounts.noteLaunch(id, record, auto, limited, hit, now)
     try {
       // WSL readings never reach this host, so a WSL launch keeps the cut's own reset.
       if (record && record.location.wslDistro === null) {
@@ -129,11 +121,11 @@ export class UsageLimitAccountHolds {
           host,
           limited,
           hit,
-          normalizedHitAccountId,
+          ...saved,
           home: (await launch) ?? record.accountHome,
           savedAccounts: this.savedAccounts,
-          savedGroup,
           hasOpenWork: (fence) => this.cutAgentHasOpenWork(id, fence),
+          resolveHome: this.resolveHome(target),
           readings: this.readings,
           witness: binding.witness,
           now
@@ -153,11 +145,8 @@ export class UsageLimitAccountHolds {
       this.providers.set(id, record.provider)
     }
     void (usableMove ? this.usableMoves.set(id, usableMove) : this.usableMoves.delete(id))
-    const floor = record ? auto?.automaticSwitchAdapters?.get(record.provider)?.after() : undefined
-    const follow =
-      this.isMoved?.(id, limited) &&
-      auto?.isEnabled?.() !== false &&
-      (floor === undefined || (Number.isFinite(floor) && (limited.turnEndedAt ?? 0) > floor))
+    const moved = this.isMoved?.(id, limited)
+    const allowed = selectionAuthorized(auto, record, limited, savedMove, moved)
     recordAccountSelection(
       this.selections,
       id,
@@ -165,7 +154,7 @@ export class UsageLimitAccountHolds {
       movedTo,
       savedMove,
       now,
-      this.manualWakes.has(id) || follow === true,
+      this.manualWakes.has(id) || allowed,
       (account) => (record ? auto?.accountLabel?.(record.provider, account) : undefined)
     )
     this.relaunched.note(id, hit.cut, relaunchedOn, hit.launchFence, now, limited.turnEndedAt)
@@ -180,7 +169,8 @@ export class UsageLimitAccountHolds {
 
   hasAuthorizedSelection(id: string, cut: HostUsageLimitCut): boolean {
     const selection = this.selections.get(id)
-    return selection?.at !== undefined && selection.cut === switchFreeIdentity(cut)
+    const at = selection?.at ?? selection?.scheduledReset
+    return at !== undefined && this.movedForCut(id, cut)
   }
 
   moveBlocked = async (id: string, cut: HostUsageLimitCut): Promise<boolean> => {
@@ -204,6 +194,7 @@ export class UsageLimitAccountHolds {
     const selection = this.selections.get(id)
     if (this.manualWakes.delete(id) && selection) {
       delete selection.at
+      delete selection.scheduledReset
     }
   }
 
@@ -231,7 +222,7 @@ export class UsageLimitAccountHolds {
     this.manualWakes,
     this.selections
   ]
-  private readonly maps = [this.holds, this.providers, ...this.attribution]
+  private readonly maps = [this.holds, this.providers, this.recovered.entries, ...this.attribution]
 
   retain(shown: ReadonlySet<string>): void {
     this.maps.forEach((c) => [...c.keys()].forEach((id) => !shown.has(id) && c.delete(id)))
@@ -245,7 +236,10 @@ export class UsageLimitAccountHolds {
   }
 
   withSwitchReset = <T extends NativeChatUsageLimitCut>(id: string, cut: T): T & SwitchReset =>
-    accountSwitchReset(id, cut, this.selections, this.relaunched)
+    withMovedCutReset(
+      this.recovered.get(id, cut),
+      accountSwitchReset(id, cut, this.selections, this.relaunched)
+    )
 
   askForRelaunchRoom = (
     id: string,
@@ -259,9 +253,12 @@ export class UsageLimitAccountHolds {
   ): UsageLimitAccountVerdict {
     const moved = this.selections.get(id)
     const movedCut = moved?.cut === switchFreeIdentity(limited)
+    const recovery = this.recovered.get(id, limited)
     const cut = movedCut
       ? { ...limited, resetsAt: effectiveAccountReset(moved, limited.resetsAt) }
-      : limited
+      : recovery
+        ? { ...limited, resetsAt: Math.min(limited.resetsAt, recovery.at) }
+        : limited
     let [scope, hold] = [this.scopes.get(id), this.holds.get(id)]
     const relaunchedCut = this.relaunched.at(id, switchFreeIdentity(limited)) !== undefined
     const awaitingRoom = limited.resetFromSwitch === true && relaunchedCut
@@ -309,6 +306,7 @@ export class UsageLimitAccountHolds {
     const cutId = switchFreeIdentity(cut)
     const usable = this.usableMoves.get(id)
     const move = this.selections.get(id)
+    const payerReset = cut.resetFromSwitch ? Infinity : cut.resetsAt
     const movedFree =
       move?.cut === cutId && move.at !== undefined && move.limitedUntil === undefined
     return usable?.cut === cutId && usable.label === null
@@ -319,6 +317,7 @@ export class UsageLimitAccountHolds {
           scope: this.scopes.get(id),
           now,
           notBefore,
+          payerReset: move?.cut !== cutId && this.recovered.get(id, cut) ? payerReset : undefined,
           movedFree
         })
   }
