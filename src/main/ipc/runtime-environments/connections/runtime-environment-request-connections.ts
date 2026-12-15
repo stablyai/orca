@@ -277,7 +277,7 @@ function getSharedControlConnection(
     const connection: RemoteRuntimeSharedControlConnection =
       new RemoteRuntimeSharedControlConnection(pairedConnection, {
         environmentId,
-        ...sharedControlEnvironmentPolicy(environmentId),
+        ...sharedControlEnvironmentPolicy(environmentId, pairingKey),
         // Ws pongs can come from a relay hop or a runtime whose request path is stuck (#39785).
         appHeartbeat: {},
         // Ready for one link; a direct host uses it once its status lists binary channels.

@@ -11,6 +11,8 @@ export const CONNECTOR_PATHS = {
   replies: '/v1/connector/replies',
   // POST one shared verb a bot takes in a source (action-messages.ts), or asks what it can take.
   actions: '/v1/connector/actions',
+  // POST host-only sync of a bot item's Slack question card cycle (item-ask-messages.ts).
+  itemAsks: '/v1/connector/item-asks',
   // DELETE `${slackGrants}/<team id>` forgets one.
   slackGrants: '/v1/connector/slack/grants',
   // `${bots}/<bot id>/shares/<share id>`: PUT `…/offer` answers a teammate's accept; PUT and DELETE
