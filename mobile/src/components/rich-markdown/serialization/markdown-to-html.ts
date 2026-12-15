@@ -93,8 +93,8 @@ export function markdownToHtml(
   insideListItem = false
 ): string {
   let lines = markdown.replace(/\r\n?/g, '\n').split('\n')
-  // A final newline ends the last line, not a blank one: the note's own, or the blank line after a list item.
-  if (lines.length > 1 && lines.at(-1) === '') {
+  // The note's final newline ends its last line; a list item's trailing blank line is content, as in CommonMark.
+  if (!insideListItem && lines.length > 1 && lines.at(-1) === '') {
     lines.pop()
   }
   let html: string[] = []

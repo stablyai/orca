@@ -58,7 +58,8 @@ const CORPUS: readonly string[] = [
   '```\n\n```',
   '# Note\n\n```sh\nnpm i\n',
   '- a\n  ```\n  x\n\nafter\n',
-  '> ```\n> x\n>\n\nafter\n'
+  '> ```\n> x\n>\n\nafter\n',
+  '- a\n  ```\n  x\n  \n- b'
 ]
 
 it.each(CORPUS.map((markdown) => [JSON.stringify(markdown), markdown]))(
