@@ -6,7 +6,12 @@ const check = process.argv.includes('--check')
 const update = process.env.UPDATE_OBJECT_STORE_SCHEMA === '1'
 
 if (check || update) {
-  const body = renderObjectStoreSchemaModule(await relayObjectStoreSchema())
+  // ORCA_FAKE_OBJECT_STORE_DRIFT is a test-only fault injection for the --check exit path.
+  const statements =
+    process.env.ORCA_FAKE_OBJECT_STORE_DRIFT === '1'
+      ? [...(await relayObjectStoreSchema()), '-- drift injected by test --']
+      : await relayObjectStoreSchema()
+  const body = renderObjectStoreSchemaModule(statements)
   const current = readFileSync(FILE, 'utf8')
   if (current !== body) {
     if (check) {
