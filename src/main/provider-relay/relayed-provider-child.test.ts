@@ -36,6 +36,38 @@ describe('relayed provider child', () => {
     child.noteOwnerExited()
   })
 
+  it('applies a reconnect cut to a waiting replay without skipping a buffered record', async () => {
+    let first = true
+    const relay = fakeProviderRelayChannel({
+      attach: async () => {
+        if (first) {
+          first = false
+          relay.sink().line('relayData', 6, 'buffered')
+          return { ...EMPTY_RELAY_ATTACH, replayThroughSeq: 10 }
+        }
+        return { ...EMPTY_RELAY_ATTACH, replayThroughSeq: 10, truncatedThrough: 10 }
+      }
+    })
+    const child = new RelayedProviderChild({
+      channel: relay.channel,
+      relayId: 'r',
+      pid: 42,
+      policy
+    })
+    child.stdout.relayRecords.claim()
+    const snapshot = await child.start(5)
+    const controller = new AbortController()
+    let settled = false
+    const taken = child.replayTaken(snapshot, controller.signal).then((ok) => (settled = ok))
+    relay.sink().disconnected(false)
+    await turns()
+    expect(settled).toBe(false)
+    child.stdout.relayRecords.taken()
+    controller.abort()
+    expect(await taken).toBe(true)
+    child.noteOwnerExited()
+  })
+
   it('an agent that exits during the attach still hands on its last output before its exit', async () => {
     const relay = fakeProviderRelayChannel({
       // The daemon sends the held request, the spool after the cursor, then the exit, then replies.

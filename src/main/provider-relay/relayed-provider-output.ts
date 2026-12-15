@@ -125,6 +125,8 @@ export class RelayedProviderOutput {
     this.continuation = continuation
   }
 
+  replayCut = (from: number, through?: number) => this.consumption.replayCut(from, through)
+
   replayTaken = (seq: number, signal: AbortSignal) =>
     this.stopped
       ? Promise.resolve(false)

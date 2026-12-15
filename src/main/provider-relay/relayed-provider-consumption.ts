@@ -71,6 +71,15 @@ export class RelayedProviderConsumption {
   private consumed = 0
   private readonly caughtUp = new Set<() => void>()
 
+  private cut?: { from: number; through: number }
+
+  replayCut(from: number, through = 0): void {
+    if (through > from && (!this.cut || through > this.cut.through)) {
+      this.cut = { from, through }
+      this.replayProgress?.()
+    }
+  }
+
   replayProgress?: (live?: boolean) => void
 
   /** An open item can retain daemon lines long after this reader has taken the replay. */
@@ -79,7 +88,10 @@ export class RelayedProviderConsumption {
     return new Promise((resolve) => {
       const cancel = () => check(false)
       const check = (live = true) => {
-        if (live && this.upTo(released()) < through) {
+        // A daemon cut skips only the missing suffix. Already pushed records still need their reader.
+        const target =
+          this.cut && this.cut.through >= through ? Math.min(through, this.cut.from) : through
+        if (live && this.upTo(released()) < target) {
           return
         }
         signal.removeEventListener('abort', cancel)

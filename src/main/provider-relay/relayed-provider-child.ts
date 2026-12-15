@@ -181,6 +181,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
       await this.output.awaitPreamble(result, PREAMBLE_WAIT_MS, kept)
       assertValid()
       this.output.deliveredPending.forgetSettled(fromSeq, result.pending)
+      this.output.replayCut(fromSeq, result.truncatedThrough)
       this.attachResult = result
       const { continuation } = this.options
       if (continuation) {
@@ -247,11 +248,8 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     }
   }
 
-  replayTaken(attach: ProviderRelayAttachResult, signal: AbortSignal) {
-    // The daemon can have cut the entire remaining spool since its last listing.
-    const seq = attach.replayThroughSeq
-    return this.output.replayTaken(seq <= (attach.truncatedThrough ?? 0) ? 0 : seq, signal)
-  }
+  replayTaken = (attach: ProviderRelayAttachResult, signal: AbortSignal) =>
+    this.output.replayTaken(attach.replayThroughSeq, signal)
 
   /** The attach's replay is in the journal and acked, so ending the agent loses none of it (false
    *  before any attach). */
@@ -315,6 +313,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
         return current() && quitting?.() ? await this.handOff(true, policy) : undefined
       }
       this.output.deliveredPending.forgetSettled(attached.fromSeq, attached.result.pending)
+      this.output.replayCut(attached.fromSeq, attached.result.truncatedThrough)
       this.output.scheduleAck()
       this.state = 'attached'
     } catch {
