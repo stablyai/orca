@@ -8,13 +8,18 @@ import type {
   AcpConversationBackendReplacementReason
 } from '../acp/launch/acp-launch-contract'
 import { isAntigravityPlaceholderModel } from '../acp/acp-dialects/antigravity-executor-error'
-import {
-  ANTIGRAVITY_MODEL_VARIANT_FAMILIES,
-  antigravityFamilyEfforts
-} from '../acp/acp-dialects/antigravity-model-families'
+import { ANTIGRAVITY_MODEL_VARIANT_FAMILIES } from '../acp/acp-dialects/antigravity-model-families'
 import { acpCurrentModelAndEffort } from '../acp/options/acp-model-menu'
-import { acpConcreteModelId } from '../acp/options/acp-option-write-resolution'
-import { acpListedModels, acpSelectByCategory } from '../acp/options/acp-select-choices'
+import {
+  acpConcreteModelId,
+  groupedSelectorVariants
+} from '../acp/options/acp-option-write-resolution'
+import {
+  acpEffortOption,
+  acpListedModels,
+  acpSelectByCategory,
+  acpSelectChoices
+} from '../acp/options/acp-select-choices'
 import { parseAntigravityLevelModelId } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { savedChatAuthOverridesAgyHost } from './antigravity-chat-route'
 
@@ -100,36 +105,88 @@ const AGY_MODEL_DIALECT = {
   modelVariantFamilies: ANTIGRAVITY_MODEL_VARIANT_FAMILIES
 }
 
-function resumeModelInventory(response: Parameters<AcpConversationBackend['record']>[1]): {
-  ids: Set<string>
-  current: string | undefined
-} {
+type ResumeModelInventory = { ids: Set<string>; current: string | undefined }
+type CachedInventory = { configOptions: unknown; models: unknown; inventory: ResumeModelInventory }
+const resumeInventoryCache = new WeakMap<object, CachedInventory>()
+
+function buildResumeModelInventory(
+  response: Parameters<AcpConversationBackend['record']>[1]
+): ResumeModelInventory {
   const configOptions = response.configOptions ?? []
   const models = response.models ?? null
   const option = acpSelectByCategory(configOptions, 'model')
-  const listed = acpListedModels(option, models)
-  const ids = new Set(listed.map(({ id }) => id))
-  if (option && models && models.availableModels.length > 0) {
-    const familyEfforts = antigravityFamilyEfforts(models.availableModels, option)
-    for (const { id } of listed) {
-      for (const effort of familyEfforts.get(id)?.efforts ?? []) {
-        const concrete = acpConcreteModelId(
-          id,
-          effort.value,
-          models,
-          AGY_MODEL_DIALECT,
-          configOptions
-        )
-        if (concrete) {
-          ids.add(concrete)
+  if (!option) {
+    return {
+      ids: new Set(acpListedModels(null, models).map(({ id }) => id)),
+      current: models?.currentModelId
+    }
+  }
+  const choices = acpSelectChoices(option)
+  const configIds = new Set(choices.map(({ value }) => value))
+  const ids = new Set(configIds)
+  const available = models?.availableModels ?? []
+  if (configIds.size > 0 && available.length > 0) {
+    const availableIds = new Set(available.map(({ modelId }) => modelId))
+    for (const { modelId } of available) {
+      const parsed = parseAntigravityLevelModelId(modelId)
+      if (
+        parsed &&
+        configIds.has(parsed.family) &&
+        (parsed.separator === ':' || !availableIds.has(parsed.family))
+      ) {
+        ids.add(modelId)
+      }
+    }
+    const effortOption = acpEffortOption(configOptions)
+    if (effortOption) {
+      const effortValues = new Set([
+        ...acpSelectChoices(effortOption).map(({ value }) => value),
+        ...(effortOption.currentValue ? [effortOption.currentValue] : [])
+      ])
+      for (const id of configIds) {
+        const allowHyphen = !availableIds.has(id)
+        for (const effort of effortValues) {
+          const variant = availableIds.has(`${id}:${effort}`)
+            ? `${id}:${effort}`
+            : allowHyphen && availableIds.has(`${id}-${effort}`)
+              ? `${id}-${effort}`
+              : undefined
+          if (variant) {
+            ids.add(variant)
+          }
+        }
+      }
+    }
+    const selectors = new Set([...configIds].filter((id) => !availableIds.has(id)))
+    if (selectors.size > 0) {
+      for (const variants of groupedSelectorVariants(selectors, choices, available).values()) {
+        for (const variant of variants.values()) {
+          ids.add(variant.modelId)
         }
       }
     }
   }
-  return {
-    ids,
-    current: option ? option.currentValue : models?.currentModelId
+  return { ids, current: option.currentValue }
+}
+
+function resumeModelInventory(
+  response: Parameters<AcpConversationBackend['record']>[1]
+): ResumeModelInventory {
+  const cached = resumeInventoryCache.get(response)
+  if (
+    cached &&
+    cached.configOptions === response.configOptions &&
+    cached.models === response.models
+  ) {
+    return cached.inventory
   }
+  const inventory = buildResumeModelInventory(response)
+  resumeInventoryCache.set(response, {
+    configOptions: response.configOptions,
+    models: response.models,
+    inventory
+  })
+  return inventory
 }
 
 function startupCursorModel(

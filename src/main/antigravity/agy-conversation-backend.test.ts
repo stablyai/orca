@@ -511,3 +511,129 @@ it('treats configOptions as authoritative over diverging legacy models while pre
     )
   ).toBeUndefined()
 })
+
+it('preserves grouped gateway selectors with non-standard sibling levels, single colon variants, and custom live effort levels', () => {
+  const groupedWithExtraHigh = {
+    models: {
+      currentModelId: 'copilot/vega:low',
+      availableModels: [
+        { modelId: 'copilot/vega:low', name: 'Vega · Copilot (Low)' },
+        { modelId: 'copilot/vega:high', name: 'Vega · Copilot (High)' },
+        { modelId: 'copilot/vega:extra-high', name: 'Vega · Copilot (Extra High)' }
+      ]
+    },
+    configOptions: [
+      {
+        id: 'model',
+        category: 'model' as const,
+        name: 'Model',
+        type: 'select' as const,
+        currentValue: 'vega-·-copilot',
+        options: [{ value: 'vega-·-copilot', name: 'Vega · Copilot' }]
+      },
+      {
+        id: 'thought_level',
+        category: 'thought_level' as const,
+        name: 'Thought Level',
+        type: 'select' as const,
+        currentValue: 'low',
+        options: [
+          { value: 'low', name: 'Low' },
+          { value: 'high', name: 'High' },
+          { value: 'extra-high', name: 'Extra High' }
+        ]
+      }
+    ]
+  }
+  const vegaRecorded = AGY_CONVERSATION_BACKEND.record({}, groupedWithExtraHigh)
+  expect(readAgyConversationBackend(vegaRecorded)?.model).toBe('copilot/vega:low')
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(vegaRecorded, groupedWithExtraHigh)).toBe(
+    false
+  )
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(vegaRecorded, groupedWithExtraHigh)).toBe(
+    'copilot/vega:low'
+  )
+  const vegaExtraHighCursor =
+    '{"v":1,"auth":"agy-login","model":"copilot/vega:extra-high","mcp":[]}'
+  expect(
+    AGY_CONVERSATION_BACKEND.movedAfterResume?.(vegaExtraHighCursor, groupedWithExtraHigh)
+  ).toBe(false)
+  expect(
+    AGY_CONVERSATION_BACKEND.offeredResumeModel?.(vegaExtraHighCursor, groupedWithExtraHigh)
+  ).toBe('copilot/vega:extra-high')
+
+  const singleColonVariant = {
+    models: {
+      currentModelId: 'copilot/custom:high',
+      availableModels: [
+        { modelId: 'copilot/custom', name: 'Custom' },
+        { modelId: 'copilot/custom:high', name: 'Custom (High)' }
+      ]
+    },
+    configOptions: [
+      {
+        id: 'model',
+        category: 'model' as const,
+        name: 'Model',
+        type: 'select' as const,
+        currentValue: 'copilot/custom',
+        options: [{ value: 'copilot/custom', name: 'Custom' }]
+      },
+      {
+        id: 'thought_level',
+        category: 'thought_level' as const,
+        name: 'Thought Level',
+        type: 'select' as const,
+        currentValue: 'high',
+        options: [{ value: 'high', name: 'High' }]
+      }
+    ]
+  }
+  const singleColonRecorded = AGY_CONVERSATION_BACKEND.record({}, singleColonVariant)
+  expect(readAgyConversationBackend(singleColonRecorded)?.model).toBe('copilot/custom:high')
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(singleColonRecorded, singleColonVariant)).toBe(
+    false
+  )
+  expect(
+    AGY_CONVERSATION_BACKEND.offeredResumeModel?.(singleColonRecorded, singleColonVariant)
+  ).toBe('copilot/custom:high')
+
+  const customLiveEffort = {
+    models: {
+      currentModelId: 'gemini-4-neon-turbo',
+      availableModels: [
+        { modelId: 'gemini-4-neon-turbo', name: 'Gemini 4 Neon (Turbo)' },
+        { modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }
+      ]
+    },
+    configOptions: [
+      {
+        id: 'model',
+        category: 'model' as const,
+        name: 'Model',
+        type: 'select' as const,
+        currentValue: 'gemini-4-neon',
+        options: [{ value: 'gemini-4-neon', name: 'Gemini 4 Neon' }]
+      },
+      {
+        id: 'thought_level',
+        category: 'thought_level' as const,
+        name: 'Thought Level',
+        type: 'select' as const,
+        currentValue: 'turbo',
+        options: [
+          { value: 'turbo', name: 'Turbo' },
+          { value: 'high', name: 'High' }
+        ]
+      }
+    ]
+  }
+  const customEffortRecorded = AGY_CONVERSATION_BACKEND.record({}, customLiveEffort)
+  expect(readAgyConversationBackend(customEffortRecorded)?.model).toBe('gemini-4-neon-turbo')
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(customEffortRecorded, customLiveEffort)).toBe(
+    false
+  )
+  expect(
+    AGY_CONVERSATION_BACKEND.offeredResumeModel?.(customEffortRecorded, customLiveEffort)
+  ).toBe('gemini-4-neon-turbo')
+})
