@@ -1,4 +1,7 @@
-import { listSessionDispatchesForPresentation } from './dispatch-presentation'
+import {
+  listLineageSessionDispatches,
+  listSessionDispatchesForPresentation
+} from './dispatch-presentation'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { DispatchContextRow } from '../orchestration-records'
 import {
@@ -208,6 +211,7 @@ export type DispatchLookupMethods = {
   isDispatchMessageSender: typeof isDispatchMessageSender
   findActiveDispatchForAssignee: typeof findActiveDispatchForAssignee
   listSessionDispatchesForPresentation: typeof listSessionDispatchesForPresentation
+  listLineageSessionDispatches: typeof listLineageSessionDispatches
   getLatestDispatchForTerminal: typeof getLatestDispatchForTerminal
   hasOpenHelperDispatch: typeof hasOpenHelperDispatch
 }
@@ -223,6 +227,7 @@ export function attachDispatchLookup(ctor: { prototype: object }): void {
     findActiveDispatchForAssignee,
     getLatestDispatchForTerminal,
     hasOpenHelperDispatch,
-    listSessionDispatchesForPresentation
+    listSessionDispatchesForPresentation,
+    listLineageSessionDispatches
   })
 }

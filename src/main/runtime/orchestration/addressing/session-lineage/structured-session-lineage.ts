@@ -22,6 +22,8 @@ export type AgentSessionRecordReader = {
   isSessionInBackground?: (sessionId: string) => boolean
   /** Chats with an open tab, from the tab table or, before one is recorded, the saved workspace tabs. */
   listVisibleSessionIds?: () => string[]
+  /** Open chats with no tab, such as worker chats kept running past their tab. */
+  listBackgroundSessionIds?: () => string[]
   /** Moves when a commit changes which chats exist, where, their /clear successor or open tabs. */
   senderIdentityRevision?: () => number
   /** The sessions a committed /clear continued into this one, from the store's in-memory index. */
@@ -65,6 +67,7 @@ export function conversationRecordReader(store: {
   isSessionInBackground?: AgentSessionRecordReader['isSessionInBackground']
   senderIdentityRevision?: () => number
   listVisibleSessionIds?: () => string[]
+  listBackgroundSessionIds?: () => string[]
   listClearedFrom?: (sessionId: string) => readonly string[]
   latestClearedFrom?: (sessionId: string) => string | null
   isSessionTabRetired?: AgentSessionRecordReader['isSessionTabRetired']
@@ -88,6 +91,9 @@ export function conversationRecordReader(store: {
     getVisibleSessionTabIndex: store.getVisibleSessionTabIndex,
     isSessionInBackground: store.isSessionInBackground,
     ...(store.listVisibleSessionIds ? { listVisibleSessionIds: store.listVisibleSessionIds } : {}),
+    ...(store.listBackgroundSessionIds
+      ? { listBackgroundSessionIds: store.listBackgroundSessionIds }
+      : {}),
     ...(store.senderIdentityRevision
       ? { senderIdentityRevision: store.senderIdentityRevision }
       : {}),

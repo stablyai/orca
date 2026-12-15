@@ -44,6 +44,39 @@ export function readPresentationDispatchCandidates(
   })
 }
 
+/** Latest dispatch per chat session, regardless of age; used only to keep an open worker nested. */
+export function listLineageSessionDispatches(
+  this: OrchestrationDb,
+  sessions: readonly string[]
+): { dispatch: DispatchContextRow; order: number }[] {
+  if (sessions.length === 0) {
+    return []
+  }
+  const rows = this.db
+    .prepare(
+      `SELECT rowid AS presentation_order, ${DISPATCH_CONTEXT_COLUMN_LIST}
+      FROM dispatch_contexts
+      WHERE assignee_orca_session_id IN (SELECT value FROM json_each(?))`
+    )
+    .all(JSON.stringify(sessions))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: complete schema-owned dispatch projection plus SQLite rowid.
+  const selected = new Map<string, PresentationDispatchCandidate>()
+  for (const row of rows as PresentationDispatchCandidate[]) {
+    const address = presentationAddressKey(
+      row.assignee_handle ? 'assignee_handle' : 'assignee_orca_session_id',
+      row.assignee_handle || row.assignee_orca_session_id
+    )
+    const previous = selected.get(address)
+    if (!previous || row.presentation_order > previous.presentation_order) {
+      selected.set(address, row)
+    }
+  }
+  return [...selected.values()].map((row) => {
+    const { presentation_order, ...dispatch } = row
+    return { dispatch, order: presentation_order }
+  })
+}
+
 /** Active first, otherwise latest per address; an older eligible completion never resurfaces. */
 export function listSessionDispatchesForPresentation(
   this: OrchestrationDb,

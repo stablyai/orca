@@ -15,8 +15,8 @@ import {
   readProjectionDebt
 } from './orchestration-projection-debt'
 import { PresentationDispatchIndex } from './presentation-dispatch-index'
+import { readDetachedFact, type ProjectionFact } from './orchestration-projection-detached-fact'
 import { withPresentationCompletionSource } from '../db/dispatch-context/presentation-completion-source'
-type Fact = { value: unknown; dependencies: readonly string[]; owners: Set<string> }
 const sources = new WeakMap<OrchestrationDb, OrchestrationProjectionFacts>()
 const views = new WeakMap<OrchestrationDb, OrchestrationProjectionFacts>()
 
@@ -24,7 +24,7 @@ const views = new WeakMap<OrchestrationDb, OrchestrationProjectionFacts>()
 export class OrchestrationProjectionFacts {
   readonly view: OrchestrationDb
   private readonly candidates: PresentationDispatchIndex
-  private readonly facts = new Map<string, Fact>()
+  private readonly facts = new Map<string, ProjectionFact>()
   private readonly dependencies = new Map<string, Set<string>>()
   private readonly owned = new Map<string, Set<string>>()
   private owner: string | undefined
@@ -214,7 +214,7 @@ export class OrchestrationProjectionFacts {
   ): T {
     let fact = this.facts.get(key)
     if (!this.owner || !this.candidates.has(this.owner)) {
-      return read()
+      return readDetachedFact(this.facts, key, read)
     }
     if (!fact) {
       const value = read()
