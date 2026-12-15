@@ -130,6 +130,18 @@ export const BotChatOpen = lazyZodSchema(() =>
   })
 )
 
+/** Names one of a bot's chats, as the UI's Rename does; the host trims and bounds `title`. */
+export const BotChatRename = lazyZodSchema(() =>
+  z.object({
+    botId: OptionalString,
+    /** The bot by id or name, resolved by the host from its roster alone. */
+    bot: OptionalString,
+    callerSessionId: OptionalString,
+    chatId: requiredString('Missing chat id'),
+    title: z.string().min(1, 'Missing --title').max(4096)
+  })
+)
+
 /** Every bot with what it is for; run from a bot's chat, that bot is marked as itself. */
 /** `allComputers`: the paired servers' bots too, after this host's own; `withoutChats`: no Chats
  *  line, so no bot's chats are read. */
