@@ -1,7 +1,6 @@
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import {
   cancelsCut,
-  isUsageLimitAttemptExhausted,
   resolvePublishedUsageLimitState,
   type UsageLimitCutDisposition
 } from './structured-agent-session-usage-limit-disposition'
@@ -140,6 +139,24 @@ export async function publishScheduledUsageLimits(
   }
 }
 
+export function sendSwitchedUsageLimitContinue(args: {
+  deps: UsageLimitSweepDeps
+  holds: UsageLimitAccountHolds
+  cold: UsageLimitColdCuts
+  attempts: Map<string, Attempt>
+  eligible: (id: string, cut: HostUsageLimitCut) => cut is Cut
+  id: string
+  cut: Cut & { resetFromSwitch?: true }
+}): Promise<void> {
+  const { deps, id, cut } = args
+  const switchCut = cut.resetFromSwitch ? { turnItemId: cut.turnItemId } : cut
+  return sendUsageLimitContinue({
+    ...args,
+    onAccepted: () => deps.accountSwitch?.confirmContinued(id, switchCut),
+    onTerminalFailure: (r) => deps.accountSwitch?.failSwitched(id, switchCut, r)
+  })
+}
+
 export type { UsageLimitCutDisposition }
 
 export async function runUsageLimitContinueSweep(args: {
@@ -239,7 +256,7 @@ export async function runUsageLimitContinueSweep(args: {
         }
       }
     }
-    const canTry = cut && continuable(id, cut) && !isUsageLimitAttemptExhausted(cut, attempt)
+    const canTry = cut && continuable(id, cut) && !attempt?.unconfirmed && (attempt?.count ?? 0) < 5
     if (canTry) {
       holds.askForRelaunchRoom(id, cut, deps.now())
     }
@@ -276,32 +293,8 @@ export async function runUsageLimitContinueSweep(args: {
     due,
     deps,
     restarts,
-    send: async (id, cut: Cut & { resetFromSwitch?: true }) => {
-      const switchCut = cut.resetFromSwitch ? { turnItemId: cut.turnItemId } : cut
-      const fence = holds.attributionBinding(id)?.runtimeFence
-      const previous = attempts.get(id)
-      await sendUsageLimitContinue({
-        deps,
-        holds,
-        cold,
-        attempts,
-        eligible,
-        id,
-        cut,
-        onAccepted: () => deps.accountSwitch?.confirmContinued(id, switchCut),
-        onTerminalFailure: (r) => deps.accountSwitch?.failSwitched(id, switchCut, r)
-      })
-      const attempt = attempts.get(id)
-      if (
-        attempt &&
-        attempt !== previous &&
-        !attempt.unconfirmed &&
-        fence !== deps.host.store.getRecord(id)?.lease?.runtimeFence
-      ) {
-        attempt.superseded = true
-        await deps.accountSwitch?.failSwitched(id, switchCut, 'superseded')
-      }
-    }
+    send: (id, cut) =>
+      sendSwitchedUsageLimitContinue({ deps, holds, cold, attempts, eligible, id, cut })
   })
   return movedAny ? 'moved' : stale ? 'stale' : undefined
 }

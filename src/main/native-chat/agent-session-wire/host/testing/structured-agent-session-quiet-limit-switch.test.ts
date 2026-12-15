@@ -518,9 +518,13 @@ it('releases a switched verdict to stays when new work or a provider switch supe
   }
 })
 
-it.each([true, false])(
-  'waits for acceptance when another chat selected the account (reset %s)',
-  async (reset) => {
+it.each([
+  [true, false],
+  [false, false],
+  [true, true]
+])(
+  'waits for acceptance when another chat selected the account (reset %s, idle eviction %s)',
+  async (reset, evict) => {
     const ctx = await setupQuietSwitchRig('codex')
     const gate = Promise.withResolvers<void>()
     const entered = Promise.withResolvers<void>()
@@ -553,12 +557,27 @@ it.each([true, false])(
       await host.collaboratorsForTests().clientDelivery.drainStatusWrites()
       expect(verdicts).toEqual([])
       expect(ctx.completions).toEqual([])
+      if (evict) {
+        const previous = ctx.fence()
+        await host.serialize(SESSION, () =>
+          host
+            .collaboratorsForTests()
+            .lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
+        )
+        expect(ctx.fence()).toBeGreaterThan(previous)
+      }
       gate.resolve()
+      if (evict) {
+        await eventually(async () => {
+          await host.usageLimitContinue.tick()
+          expect(sends).toBe(2)
+        })
+      }
       await Promise.all([first, second])
       expect(verdicts).toEqual(['moved', 'moved'])
       await ctx.settleContinuations()
       await host.usageLimitContinue.tick()
-      expect(sends).toBe(1)
+      expect(sends).toBe(evict ? 2 : 1)
       expect(await host.usageLimitContinue.awaitLimitSwitch(SESSION, turn)).toBe('moved')
     } finally {
       gate.resolve()
