@@ -26,11 +26,9 @@ import {
   LOOK_AROUND_FOCUS_MAX_LENGTH,
   lookAroundCustomOf,
   lookAroundSupported,
-  type BotLookAround,
   type LookAroundEvery,
   type UpNextState
 } from '../../../../../shared/bots/bot-look-around'
-import { LOOK_AROUND_CUSTOM_DEFAULTS } from '../../../../../shared/bots/bot-look-around-custom'
 import {
   lookAroundChoiceLabel,
   type LookAroundClock
@@ -50,6 +48,8 @@ import { useSaveOnClose } from './use-save-on-close'
 
 const clock: LookAroundClock = (time) =>
   formatTidyUpTime(time, (date, options) => uiDateTimeFormat(options).format(date))
+
+type LookAroundUpdate = NonNullable<BotUpdateParams['updates']['lookAround']>
 
 function isChoice(value: string): value is LookAroundEvery | 'custom' {
   return value === 'custom' || LOOK_AROUND_EVERY_CHOICES.some((choice) => choice === value)
@@ -101,11 +101,11 @@ export function BotLookAroundSection({
   }
   const supportsCustom = useBotHostHas(bot.hostId, BOTS_LOOK_AROUND_CUSTOM_RUNTIME_CAPABILITY)
   // Only the changed field, so quick edits and the bot's own chat edits never undo each other.
-  const change = (next: Partial<BotLookAround>): void => {
+  const change = (next: LookAroundUpdate): void => {
     void update({ lookAround: next })
   }
   // The hours are read in the zone of the computer they were set from; an older host has no field for it.
-  const changeSchedule = (next: Partial<BotLookAround>): void =>
+  const changeSchedule = (next: LookAroundUpdate): void =>
     change(supportsCustom ? { ...next, timeZone: deviceTimeZone() } : next)
   const typedFocus = focus.trim()
   useSaveOnClose(typedFocus !== setting.focus ? () => change({ focus: typedFocus }) : null)
@@ -159,12 +159,9 @@ export function BotLookAroundSection({
                   if (!isChoice(value)) {
                     return
                   }
-                  // The host turns custom hours off when a preset is picked.
-                  changeSchedule(
-                    value === 'custom'
-                      ? { custom: { ...LOOK_AROUND_CUSTOM_DEFAULTS, ...setting.custom, on: true } }
-                      : { every: value }
-                  )
+                  // The host turns custom hours off when a preset is picked, and fills them in from
+                  // what it has saved, else the defaults, when Custom is.
+                  changeSchedule(value === 'custom' ? { custom: { on: true } } : { every: value })
                 }}
               >
                 <SelectTrigger
@@ -187,7 +184,7 @@ export function BotLookAroundSection({
           {custom ? (
             <BotLookAroundCustomRows
               custom={custom}
-              onChange={(next) => changeSchedule({ custom: { ...custom, ...next } })}
+              onChange={(next) => changeSchedule({ custom: next })}
             />
           ) : null}
           <SettingsSwitchRow

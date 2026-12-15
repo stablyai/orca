@@ -59,6 +59,17 @@ export const LookAroundTimeZoneSchema = lazyZodSchema(() =>
     .refine(isKnownTimeZone, 'Unknown time zone; use an IANA name like Asia/Shanghai.')
 )
 
+/** Only the parts an edit names; the host lays them over what is saved and checks the result
+ *  (see `lookAroundCustomMerged`). */
+export const LookAroundCustomPatchSchema = lazyZodSchema(() =>
+  z.object({
+    on: z.boolean().optional(),
+    intervalMinutes: z.number().int().optional(),
+    from: z.string().regex(TIDY_UP_TIME_PATTERN).optional(),
+    to: z.string().regex(TIDY_UP_TIME_PATTERN).optional()
+  })
+)
+
 export const LookAroundCustomSchema = lazyZodSchema(() =>
   z
     .object({

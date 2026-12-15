@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotLookAround } from '../../../../../shared/bots/bot-look-around'
+import { deviceTimeZone, type BotLookAround } from '../../../../../shared/bots/bot-look-around'
 import { BotLookAroundSection } from './BotLookAroundSection'
 
 const now = Date.now()
@@ -30,7 +30,7 @@ function bot(lookAround?: BotLookAround): Bot {
 }
 
 // The host answers with the zone it reads the hours in: the setting's, else its own (New York here).
-function look(setting?: BotLookAround) {
+function look(setting?: BotLookAround, hostTimeZone = 'America/New_York') {
   const scout = bot(setting)
   return defineFixture({
     width: 420,
@@ -50,7 +50,7 @@ function look(setting?: BotLookAround) {
                   seenAt: 0,
                   lastLookedAt: now - 3_600_000,
                   tookMs: 180_000,
-                  timeZone: setting?.timeZone ?? 'America/New_York'
+                  timeZone: setting?.timeZone ?? hostTimeZone
                 },
                 items: []
               }
@@ -78,6 +78,18 @@ export const custom = look({
   timeZone: 'Asia/Shanghai',
   custom: { on: true, intervalMinutes: 30, from: '09:00', to: '18:00' }
 })
+
+// Custom hours with no zone saved, on a host whose clock is this computer's: Use my zone still saves it.
+export const unsavedZone = look(
+  {
+    on: true,
+    every: 'every-2h',
+    weekdaysOnly: true,
+    focus: '',
+    custom: { on: true, intervalMinutes: 30, from: '09:00', to: '18:00' }
+  },
+  deviceTimeZone()
+)
 
 // How often open: the shortcuts, then Custom.
 export const choices = {

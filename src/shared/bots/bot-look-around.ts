@@ -142,6 +142,28 @@ export function lookAroundCustomOf(
   return setting.custom?.on && !lookAroundCustomProblem(setting.custom) ? setting.custom : null
 }
 
+/** The custom hours an edit leaves: what it names laid over what is saved (or the defaults), or why
+ *  they can't run. Settings, the CLI and bots.update all check an edit here. */
+export function lookAroundCustomMerged(
+  before: Pick<BotLookAround, 'custom'>,
+  named: Partial<LookAroundCustom> | undefined
+): { custom: LookAroundCustom } | { problem: string } {
+  const custom = { ...LOOK_AROUND_CUSTOM_DEFAULTS, ...before.custom, ...named }
+  const problem = lookAroundCustomProblem(custom)
+  return problem ? { problem } : { custom }
+}
+
+/** `lookAroundCustomMerged` for a Settings edit of the custom hours: one that names a part while
+ *  the hours are off is stale (another client chose a preset) and is refused, not turned on. */
+export function lookAroundCustomForUpdate(
+  before: Pick<BotLookAround, 'custom'>,
+  named: Partial<LookAroundCustom>
+): { custom: LookAroundCustom } | { problem: string } {
+  return named.on === undefined && before.custom?.on !== true
+    ? { problem: 'Custom hours are not on; choose Custom first.' }
+    : lookAroundCustomMerged(before, named)
+}
+
 /** What `orca bot look-around set` leaves running: `custom` is its choice for `--every` (a preset
  *  turns custom off), or absent `--every` keeps what runs. Returns the full custom hours with
  *  what the edit names laid over what is saved (or the defaults), or why they can't run. */
@@ -154,9 +176,18 @@ export function lookAroundCustomAfter(
   if (!runsCustom) {
     return named ? { problem: '--interval, --from and --to need --every custom.' } : {}
   }
-  const custom = { ...LOOK_AROUND_CUSTOM_DEFAULTS, ...before.custom, ...named, on: true }
-  const problem = lookAroundCustomProblem(custom)
-  return problem ? { problem } : { custom }
+  return lookAroundCustomMerged(before, { ...named, on: true })
+}
+
+/** `lookAroundCustomAfter` for an edit that may not touch the schedule: a focus, zone or on/off edit
+ *  leaves the saved hours as they are. */
+export function lookAroundCustomForEdit(
+  before: Pick<BotLookAround, 'custom'>,
+  edit: { every?: LookAroundEvery | 'custom'; custom?: Partial<Omit<LookAroundCustom, 'on'>> }
+): { custom?: LookAroundCustom } | { problem: string } {
+  return edit.every === undefined && edit.custom === undefined
+    ? {}
+    : lookAroundCustomAfter(before, edit.every, edit.custom)
 }
 
 /** Minutes after midnight each look starts at on a day the setting runs, earliest first. */

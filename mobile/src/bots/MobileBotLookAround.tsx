@@ -8,7 +8,11 @@ import {
   type BotUpNext,
   type LookAroundEvery
 } from '../../../src/shared/bots/bot-look-around'
-import { lookAroundEveryLabel } from '../../../src/shared/bots/bot-look-around-every-label'
+import {
+  lookAroundEveryInZone,
+  lookAroundEveryLabel,
+  lookAroundIntlClock
+} from '../../../src/shared/bots/bot-look-around-every-label'
 import { ListRow } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { TextField } from '../components/composer-input/TextField'
@@ -59,7 +63,7 @@ export function MobileLookAroundSection(props: {
             <DrillRow
               key="every"
               label={t('bots.lookAround.every', 'How often')}
-              value={lookAroundEveryLabel(setting, t)}
+              value={lookAroundEveryInZone(setting, t, lookAroundIntlClock(intlLocale))}
               detail
               disabled={props.disabled}
               onPress={() => props.onOpen('every')}
@@ -151,6 +155,7 @@ export function MobileLookAroundPage(props: {
     props.onBack()
     return true
   })
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const setting = botLookAround(props.bot)
   // Compared with the value as the page opened, so an untouched field never undoes a newer edit.
   const [initialFocus] = useState(setting.focus)
@@ -175,7 +180,10 @@ export function MobileLookAroundPage(props: {
       label: lookAroundEveryLabel({ every: id }, t)
     }))
   if (lookAroundCustomOf(setting)) {
-    everyChoices.push({ id: 'custom', label: lookAroundEveryLabel(setting, t) })
+    everyChoices.push({
+      id: 'custom',
+      label: lookAroundEveryInZone(setting, t, lookAroundIntlClock(intlLocale))
+    })
   }
   return (
     <>

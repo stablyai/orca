@@ -1,16 +1,26 @@
 // A look-around schedule as people read it; the desktop and the phone both say it here.
 import { formatTidyUpTime } from './bot-tidy-up'
-import { lookAroundCustomOf, type BotLookAround, type LookAroundEvery } from './bot-look-around'
+import {
+  deviceTimeZone,
+  lookAroundCustomOf,
+  type BotLookAround,
+  type LookAroundEvery
+} from './bot-look-around'
 
 type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string
 
 /** "9:00 AM" for an "HH:MM" on the setting's own clock, in the viewer's language. */
 export type LookAroundClock = (time: string) => string
 
-const defaultClock: LookAroundClock = (time) =>
-  formatTidyUpTime(time, (date, options) =>
-    new Intl.DateTimeFormat(undefined, options).format(date)
-  )
+/** The clock in a locale; `undefined` is the device's own. */
+export function lookAroundIntlClock(intlLocale: string | undefined): LookAroundClock {
+  return (time) =>
+    formatTidyUpTime(time, (date, options) =>
+      new Intl.DateTimeFormat(intlLocale, options).format(date)
+    )
+}
+
+const defaultClock = lookAroundIntlClock(undefined)
 
 /** "Every 4 hours, 8 AM to 8 PM", or the custom hours: "Every 30 minutes, 9:00 AM to 6:00 PM". */
 export function lookAroundEveryLabel(
@@ -56,4 +66,20 @@ export function lookAroundChoiceLabel(
   return choice === 'custom'
     ? t('bots.lookAroundEvery.custom', 'Custom…')
     : lookAroundEveryLabel({ every: choice }, t, clock)
+}
+
+/** The schedule, with the setting's zone after it when that is not this device's, since its hours
+ *  would read as local ones. */
+export function lookAroundEveryInZone(
+  setting: Pick<BotLookAround, 'every' | 'custom' | 'timeZone'>,
+  t: Translate,
+  clock?: LookAroundClock
+): string {
+  const schedule = lookAroundEveryLabel(setting, t, clock)
+  return setting.timeZone && setting.timeZone !== deviceTimeZone()
+    ? t('bots.lookAroundEvery.inZone', '{{schedule}} ({{zone}})', {
+        schedule,
+        zone: setting.timeZone
+      })
+    : schedule
 }

@@ -10,7 +10,7 @@ import {
 } from '../../../../shared/rpc-contract/bots-look-around-params'
 import {
   botLookAround,
-  lookAroundCustomAfter,
+  lookAroundCustomForEdit,
   lookAroundSupported,
   type BotLookAround
 } from '../../../../shared/bots/bot-look-around'
@@ -66,7 +66,7 @@ export function lookAroundChangeText(before: BotLookAround, after: BotLookAround
   return parts.length > 0 ? `Look around updated: ${parts.join('; ')}` : 'Look around unchanged'
 }
 
-async function setLookAround(params: BotLookAroundSetParams, context: RpcContext) {
+export async function setLookAround(params: BotLookAroundSetParams, context: RpcContext) {
   const { runtime } = context
   runtime.bots.assertEnabled()
   const caller = callerOf(params.callerSessionId, context)
@@ -90,7 +90,7 @@ async function setLookAround(params: BotLookAroundSetParams, context: RpcContext
   let before = botLookAround(bot)
   const saved = await runtime.bots.update(bot.id, (current) => {
     before = botLookAround(current)
-    const edited = lookAroundCustomAfter(before, every, custom)
+    const edited = lookAroundCustomForEdit(before, { every, custom })
     if ('problem' in edited) {
       throw new InvalidArgumentError(edited.problem)
     }

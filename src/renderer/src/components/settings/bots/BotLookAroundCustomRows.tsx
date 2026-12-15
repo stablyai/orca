@@ -174,7 +174,7 @@ export function BotLookAroundZoneRow({
       control={
         <div className="flex flex-wrap items-center justify-end gap-2 text-sm">
           <span className="text-muted-foreground">{zone}</span>
-          {canSet && zone !== device ? (
+          {canSet && setting.timeZone !== device ? (
             <Button variant="outline" size="sm" onClick={onUseDevice}>
               {t('settings.bots.lookAround.useMyTimeZone', 'Use {{zone}}', { zone: device })}
             </Button>

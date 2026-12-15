@@ -27,7 +27,10 @@ import { BotStoredOutfitSchema } from '../bots/bot-avatar-outfit'
 import { HANDED_WORKSPACES_MAX, HandedWorkspaceSchema } from '../bots/bot-made-for-workspaces'
 import { BotProposalSchema, BotProposalSeedSchema } from '../bots/bot-proposal'
 import { BotLookAroundSchema } from '../bots/bot-look-around'
-import { LookAroundCustomSchema, LookAroundTimeZoneSchema } from '../bots/bot-look-around-custom'
+import {
+  LookAroundCustomPatchSchema,
+  LookAroundTimeZoneSchema
+} from '../bots/bot-look-around-custom'
 import { BotLaunchSchema } from '../bots/bot-launch'
 import { BOT_OFFER_ALREADY_ANSWERED, BotOfferAnswerUpdateSchema } from '../bots/bot-offer-answers'
 import { OptionalBoolean, requiredString } from './rpc-param-primitives'
@@ -191,7 +194,7 @@ export const BotUpdate = lazyZodSchema(() =>
         lookAround: BotLookAroundSchema.omit({ since: true })
           .partial()
           .extend({
-            custom: LookAroundCustomSchema.optional(),
+            custom: LookAroundCustomPatchSchema.optional(),
             timeZone: LookAroundTimeZoneSchema.optional()
           })
           .optional(),

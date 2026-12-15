@@ -4,6 +4,8 @@ import {
   LOOK_AROUND_EVERY,
   LOOK_AROUND_EVERY_LABELS,
   lookAroundCustomAfter,
+  lookAroundCustomForEdit,
+  lookAroundCustomForUpdate,
   lookAroundIntervalMs,
   lookAroundSlotMinutes,
   patchLookAround
@@ -114,5 +116,36 @@ describe('a custom schedule read by a client that only knows presets', () => {
   it('keeps the zone it was set in through a preset change', () => {
     const zoned = patchLookAround(custom, { timeZone: 'Asia/Shanghai' }, 2)
     expect(patchLookAround(zoned, { every: 'mornings' }, 3).timeZone).toBe('Asia/Shanghai')
+  })
+})
+
+describe('an edit that may not touch the schedule', () => {
+  it('leaves the saved hours alone for a focus-only edit, and fills defaults for --every custom', () => {
+    expect(lookAroundCustomForEdit({ custom: hours }, {})).toEqual({})
+    expect(lookAroundCustomForEdit({}, {})).toEqual({})
+    expect(lookAroundCustomForEdit({}, { every: 'custom' })).toEqual({
+      custom: { on: true, intervalMinutes: 60, from: '09:00', to: '18:00' }
+    })
+  })
+})
+
+describe('a Settings edit of the custom hours', () => {
+  it('lays the named part over the hours saved now and checks the result', () => {
+    const before = { custom: { on: true, intervalMinutes: 60, from: '09:00', to: '17:00' } }
+    expect(lookAroundCustomForUpdate(before, { from: '10:00' })).toEqual({
+      custom: { on: true, intervalMinutes: 60, from: '10:00', to: '17:00' }
+    })
+    expect(lookAroundCustomForUpdate(before, { from: '17:30' })).toHaveProperty('problem')
+    expect(lookAroundCustomForUpdate(before, { intervalMinutes: 5 })).toHaveProperty('problem')
+  })
+
+  it('refuses a part named while the hours are off, but lets Custom be turned on', () => {
+    const off = { custom: { ...hours, on: false } }
+    expect(lookAroundCustomForUpdate(off, { to: '11:00' })).toHaveProperty('problem')
+    expect(lookAroundCustomForUpdate({}, { from: '10:00' })).toHaveProperty('problem')
+    expect(lookAroundCustomForUpdate(off, { on: true })).toEqual({ custom: hours })
+    expect(lookAroundCustomForUpdate({}, { on: true })).toEqual({
+      custom: { on: true, intervalMinutes: 60, from: '09:00', to: '18:00' }
+    })
   })
 })
