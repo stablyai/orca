@@ -24,6 +24,8 @@ export type InboxFeedItem = {
 
 export type InboxFeed = {
   loaded: boolean
+  /** Reading the inbox failed, so what waits is unknown. */
+  failed: boolean
   /** What waits, newest first. */
   items: readonly InboxFeedItem[]
 }
@@ -45,7 +47,11 @@ export function useInboxFeed(): InboxFeed {
         noWorkspace)
       : noWorkspace
   }))
-  return { loaded: inbox.loaded, items: items.sort((a, b) => b.sortAt - a.sortAt) }
+  return {
+    loaded: inbox.loaded,
+    failed: inbox.failed,
+    items: items.sort((a, b) => b.sortAt - a.sortAt)
+  }
 }
 
 /** What the Inbox's tab counts as waiting: the host's published count of open entries. */

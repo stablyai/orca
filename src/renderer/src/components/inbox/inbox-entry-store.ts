@@ -8,12 +8,14 @@ import { createOwnerInboxRead } from './owner-inbox-read'
 
 /** What waits in every workspace's inbox. */
 export type InboxEntries = {
-  /** False until the first read answers or fails. */
+  /** False until the first read answers. */
   loaded: boolean
+  /** The first reads failed, so nothing is known about what waits. */
+  failed: boolean
   entries: readonly OwnerInboxEntry[]
 }
 
-const EMPTY: InboxEntries = { loaded: false, entries: [] }
+const EMPTY: InboxEntries = { loaded: false, failed: false, entries: [] }
 
 const listeners = new Set<() => void>()
 let inbox: InboxEntries = EMPTY
@@ -26,7 +28,9 @@ const read = createOwnerInboxRead<OwnerInboxList>({
 
 function publish(): void {
   inbox =
-    listeners.size > 0 ? { loaded: read.finished(), entries: read.value()?.feed ?? [] } : EMPTY
+    listeners.size > 0
+      ? { loaded: read.loaded(), failed: read.failed(), entries: read.value()?.feed ?? [] }
+      : EMPTY
   listeners.forEach((listener) => listener())
 }
 
@@ -52,6 +56,9 @@ export function settleInboxEntry(entry: OwnerInboxEntry): void {
   read.amend((held) => ({ ...held, feed: held.feed.filter((kept) => kept.id !== entry.id) }))
   publish()
 }
+
+/** Reads the inbox again after a failed read. */
+export const retryInboxEntries = (): void => read.retry()
 
 /** The inbox, read while any reader holds it. */
 export function useInboxEntries(): InboxEntries {

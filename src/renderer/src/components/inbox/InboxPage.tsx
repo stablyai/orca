@@ -12,7 +12,7 @@ export function InboxPage<T extends { key: string }>({
   at: (item: T) => number
   render: (item: T) => React.JSX.Element
   /** Why the page shows no card. */
-  empty: string
+  empty: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   return (
