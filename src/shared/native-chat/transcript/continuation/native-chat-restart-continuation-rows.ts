@@ -38,7 +38,8 @@ function isRootUserMessage(item: AgentJournalRenderItem): boolean {
   return item.body.kind === 'message' && item.body.role === 'user' && isRootAgentJournalItem(item)
 }
 
-function isInstruction(item: AgentJournalRenderItem): boolean {
+/** Orca's resume instruction, sent as a root user message; never shown as the user's own. */
+export function isNativeChatRestartInstruction(item: AgentJournalRenderItem): boolean {
   const { body } = item
   if (body.kind !== 'message' || body.blocks.length !== 1 || !isRootUserMessage(item)) {
     return false
@@ -134,7 +135,7 @@ function placeEpisodes(items: readonly AgentJournalRenderItem[]): Placement | nu
   let open: Episode | null = null
   let instructed = false
   items.forEach((item, index) => {
-    const instruction = isInstruction(item)
+    const instruction = isNativeChatRestartInstruction(item)
     if (!instruction && isRootUserMessage(item)) {
       open = null
       instructed = false

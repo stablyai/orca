@@ -19,6 +19,7 @@ import { dispatchWasWithdrawn } from '../../requests/structured-agent-session-di
 import { projectStructuredAgentSessionMessages } from '../structured-agent-session-message-projection'
 import { projectNativeChatTranscriptMessages } from '../../../native-chat/transcript/native-chat-transcript-projection'
 import { nativeChatTurnMembership } from '../../../native-chat/transcript/turns/native-chat-turn-membership'
+import { isNativeChatRestartInstruction } from '../../../native-chat/transcript/continuation/native-chat-restart-continuation-rows'
 
 /** Cap previews on the host because the rail hides prose beyond two lines. */
 export const AGENT_SESSION_OUTLINE_PREVIEW_MAX_CHARS = 200
@@ -163,7 +164,12 @@ export function projectAgentSessionConversationOutline(
 ): AgentSessionConversationOutlineEntry[] {
   const sequences = new Map<string, number>()
   for (const item of items) {
-    if (item.body.kind === 'message' && item.body.role === 'user') {
+    // Orca's resume instruction shows as a restart row, not a message, so it gets no tick.
+    if (
+      item.body.kind === 'message' &&
+      item.body.role === 'user' &&
+      !isNativeChatRestartInstruction(item)
+    ) {
       sequences.set(item.itemId, item.sequence)
     }
   }

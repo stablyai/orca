@@ -4,6 +4,7 @@ import { agentSessionFailureWords } from '../../../agent-session/failures/agent-
 import { structuredAgentSessionStartFailureRowIdentity } from '../../../agent-session/failures/structured-agent-session-start-failure-row-key'
 import { agentJournalItemKey } from '../../../agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalRenderItem } from '../../../agent-session/journal/agent-session-journal-types'
+import { projectAgentSessionConversationOutline } from '../../../agent-session/view/messages/agent-session-conversation-outline'
 import { withNativeChatCutTurnNotices } from '../turns/native-chat-cut-turn-notice'
 import { withNativeChatRestartContinuationRows } from './native-chat-restart-continuation-rows'
 
@@ -69,4 +70,9 @@ it('shows one row per restart, with the latest outcome, and leaves user messages
   // This journal states no turn scopes, so the row adds none that would regroup every other row.
   expect(retried!.turnScope).toBeUndefined()
   expect(withNativeChatRestartContinuationRows([asked, reply])).toEqual([asked, reply])
+  // The message rail's outline, served for history not loaded yet, ticks only the user's own messages.
+  expect(projectAgentSessionConversationOutline(items, []).map((entry) => entry.itemId)).toEqual([
+    'u1',
+    'u2'
+  ])
 })
