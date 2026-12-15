@@ -6,9 +6,11 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { ClaudeIcon, OpenAIIcon } from '@/components/status-bar/accounts/provider-icons'
 import { cn } from '@/lib/class-names'
-import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { getClaudeOnboardingSignInErrorDescription } from '@/lib/provider-accounts/provider-account-action-errors'
+import {
+  getClaudeOnboardingSignInErrorDescription,
+  getCodexOnboardingSignInErrorDescription
+} from '@/lib/provider-accounts/provider-account-action-errors'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
@@ -222,7 +224,7 @@ export function UsageAccountsCard(props: {
             'Codex sign-in failed.'
           ),
           {
-            description: readIpcErrorMessage(error)
+            description: getCodexOnboardingSignInErrorDescription(error)
           }
         )
       }

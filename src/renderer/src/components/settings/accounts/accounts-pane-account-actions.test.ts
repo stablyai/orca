@@ -1,7 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
-import { createCodexAccountActionRunner } from './accounts-pane-account-actions'
+import {
+  CODEX_LOGIN_CANCELLED_MESSAGE,
+  CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE
+} from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
+import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../../../../shared/agent-accounts/claude/claude-sign-in-link'
+import {
+  createClaudeAccountActionRunner,
+  createCodexAccountActionRunner
+} from './accounts-pane-account-actions'
 
 const mocks = vi.hoisted(() => ({ toastError: vi.fn(), markRestart: vi.fn() }))
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
@@ -69,5 +76,35 @@ describe('Codex account failure toasts', () => {
       Promise.reject(new Error(CODEX_LOGIN_CANCELLED_MESSAGE))
     )
     expect(mocks.toastError).not.toHaveBeenCalled()
+  })
+
+  it('shows the closed-early message for Codex and Claude without saving and returns to idle for retry', async () => {
+    const codex = pane(null)
+    await codex.run('adding', () => Promise.reject(new Error(CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE)))
+    expect(mocks.toastError).toHaveBeenCalledWith('Codex account update failed.', {
+      description: CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE
+    })
+    expect(codex.setCodexAccounts).not.toHaveBeenCalled()
+    expect(codex.setCodexAction.mock.calls).toEqual([['adding'], ['idle']])
+
+    const setClaudeAccounts = vi.fn()
+    const setClaudeAction = vi.fn()
+    const runClaude = createClaudeAccountActionRunner({
+      accountOwner: { kind: 'local' },
+      accountRuntime: { runtime: 'host', label: 'This device' },
+      isRemoteAccountScope: false,
+      claudeAccounts: { accounts: [], activeAccountId: null },
+      setClaudeAccounts,
+      setClaudeAction,
+      fetchSettings: vi.fn(),
+      recordFeatureInteraction: vi.fn(),
+      isCurrentAccountOwner: () => true
+    })
+    await runClaude('adding', () => Promise.reject(new Error(CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE)))
+    expect(mocks.toastError).toHaveBeenCalledWith('Claude account update failed.', {
+      description: CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE
+    })
+    expect(setClaudeAccounts).not.toHaveBeenCalled()
+    expect(setClaudeAction.mock.calls).toEqual([['adding'], ['idle']])
   })
 })

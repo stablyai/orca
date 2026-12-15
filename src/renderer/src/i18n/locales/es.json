@@ -15833,8 +15833,10 @@
           "searchLanguages": "Buscar idiomas…"
         },
         "accountsPaneActionErrors": {
+          "codexSignInClosedEarly": "El inicio de sesión de Codex se cerró antes de terminar.",
           "codexSignInTimedOut": "El inicio de sesión de Codex tardó demasiado en terminar. Vuelve a intentarlo.",
           "codexSignInUnavailable": "El inicio de sesión de Codex no está disponible temporalmente. Vuelve a intentarlo en un minuto.",
+          "claudeSignInClosedEarly": "El inicio de sesión de Claude se cerró antes de terminar.",
           "claudeSignInFailed": "Falló el inicio de sesión de Claude. Vuelve a intentarlo.",
           "claudeCliNotFound": "No se encontró la CLI de Claude Code. Instala Claude Code y asegúrate de que `{{command}}` esté en tu {{pathVariable}} (reinicia Orca si acabas de instalarlo) e inténtalo de nuevo."
         },

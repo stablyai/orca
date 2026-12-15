@@ -10,7 +10,11 @@ import { getSpawnArgsForWindows } from '../../../shared/shell/launch/windows-bat
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { parseCodexLoginAuthUrl } from './codex-login-auth-url'
 import { DEVICE_AUTH_TIMEOUT_MS, parseCodexDeviceAuthPrompt } from './codex-device-auth-prompt'
-import { loginAuthChanged, readLoginAuthSnapshot } from './codex-login-auth-snapshot'
+import {
+  loginAuthChanged,
+  readLoginAuthSnapshot,
+  resolveCodexLoginCloseError
+} from './codex-login-auth-snapshot'
 import {
   buildWslCodexAvailabilityScript,
   buildWslCodexLoginArgs,
@@ -240,22 +244,25 @@ async function runCodexLoginProcess(
     }
 
     const onClose = async (closeEventCode: number | null): Promise<void> => {
-      const code = (await spawnConfig.interactiveLogin?.readExitCode()) ?? closeEventCode
+      const relayExitCode = spawnConfig.interactiveLogin
+        ? await spawnConfig.interactiveLogin.readExitCode()
+        : undefined
+      const code = relayExitCode ?? closeEventCode
       settle(() => {
-        // A forced post-auth exit remains successful unless credentials are definitively absent.
-        // An unreadable snapshot cannot revoke success and trigger destructive rollback.
-        if (code === 0 || (postAuthKillStarted && readLoginAuthSnapshot(authJsonPath) !== null)) {
+        const failure = resolveCodexLoginCloseError({
+          authJsonPath,
+          initialSnapshot: initialAuthSnapshot,
+          hasBaseline: hasAuthBaseline,
+          postAuthKillStarted,
+          code,
+          exitCodeUnknown: spawnConfig.interactiveLogin !== null && relayExitCode === null,
+          output
+        })
+        if (failure) {
+          rejectPromise(failure)
+        } else {
           resolvePromise()
-          return
         }
-        const trimmedOutput = output.trim()
-        rejectPromise(
-          new Error(
-            trimmedOutput
-              ? `Codex login failed: ${trimmedOutput}`
-              : `Codex login exited with code ${code ?? 'unknown'}.`
-          )
-        )
       })
     }
 

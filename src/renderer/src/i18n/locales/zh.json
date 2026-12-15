@@ -15549,8 +15549,10 @@
           "samePublisher": "更多列为 {{value0}} 的插件"
         },
         "accountsPaneActionErrors": {
+          "codexSignInClosedEarly": "Codex 登录在完成前已关闭。",
           "codexSignInTimedOut": "Codex 登录等待超时，请重试",
           "codexSignInUnavailable": "Codex 登录暂时不可用，请一分钟后重试",
+          "claudeSignInClosedEarly": "Claude 登录在完成前已关闭。",
           "claudeSignInFailed": "Claude 登录失败，请重试",
           "claudeCliNotFound": "找不到 Claude Code CLI。请安装 Claude Code，并确保 `{{command}}` 位于 {{pathVariable}} 中（如果刚刚安装，请重启 Orca），然后重试。"
         },
