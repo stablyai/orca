@@ -15,7 +15,6 @@ import type { AgentJournalCursor } from '../../../shared/agent-session/journal/a
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { createClaudeTranscriptImportPlan } from './claude-transcript-import-plan'
-import { claudeRootTurnsUpToTwo, newestClaudeRow } from './claude-transcript-journal-rows'
 import { readClaudeTranscriptTail, type ClaudeTranscriptTail } from './claude-transcript-tail'
 import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
 import type { ClaudeTranscriptTurnEnd } from './claude-transcript-turn-end'
@@ -52,6 +51,7 @@ type ClaudeHistoryView = {
   hasRunningTurn?: boolean
   /** Root turns the chat holds, bounded to 2 when only first-turn eligibility is needed. */
   turns: number
+  newest?: string
 }
 
 // Rows after the saved turn-end leaf come from an external resume or interrupted local turn; skip items already held.
@@ -128,11 +128,11 @@ export async function catchUpClaudeTranscript(input: {
               ? nativeCopyIds(copy)
               : undefined
           // Only first-turn catch-up without a saved leaf needs to know whether 1 or >1 root turn exists.
-          const turns =
+          const head =
             input.leafUuid === '' && !covered && input.fromFirstPrompt
-              ? await claudeRootTurnsUpToTwo(history.reads, signal)
-              : 0
-          return { hasRows, hasRunningTurn, origin, covered, turns }
+              ? await history.reads.claudeHistoryHead(input.providerSessionId, signal)
+              : { turns: 0 }
+          return { hasRows, hasRunningTurn, origin, covered, ...head }
         },
         signal
       ),
@@ -205,9 +205,7 @@ export async function catchUpClaudeTranscript(input: {
     }
     settle = settleHere
     // A first turn imported before reads on from its newest row, so a later open repeats nothing.
-    const leaf = afterFirstPrompt
-      ? ((await newestClaudeRow(history.reads, input.providerSessionId, signal)) ?? '')
-      : input.leafUuid
+    const leaf = afterFirstPrompt ? (planned.newest ?? '') : input.leafUuid
     check()
     let leafAbsent = leaf === '' && (!!planned.covered || afterFirstPrompt)
     let invalidSuffix = false

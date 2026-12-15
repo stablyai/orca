@@ -2,11 +2,14 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
   RuntimeRpcEnvelopeSchema,
-  type RuntimeRpcFailure,
-  type RuntimeRpcResponse
+  type RuntimeRpcFailure
 } from '../remote-runtime/rpc/runtime-rpc-envelope'
 import type { BackendChannelLimits } from './backend-port-rpc-limits'
 import { BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS } from './backend-integration-ipc-channels'
+import {
+  BACKEND_TERMINAL_INVOKE_CHANNELS,
+  BACKEND_TERMINAL_NOTIFY_CHANNELS
+} from './backend-terminal-ipc-channels'
 
 /** Single error code returned when a forwarded desktop runtime call or stream loses its backend. */
 export const BACKEND_RUNTIME_UNAVAILABLE_CODE = 'backend_unavailable'
@@ -22,45 +25,12 @@ export const BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD = 'runtime-ipc.notify'
 export const BACKEND_RUNTIME_CORE_IPC_HOST_METHOD = 'runtime-ipc.host'
 export const BACKEND_RUNTIME_JIRA_IMAGE_METHOD = 'runtime-ipc.jiraImage'
 
-/** Row 5 invoke channels: terminal process identity, attach/spawn, inspection and restoration. */
-export const BACKEND_TERMINAL_INVOKE_CHANNELS = [
-  'pty:spawn',
-  'pty:attachPane',
-  'pty:getAuthoritativeBufferSnapshotCapabilities',
-  'pty:getGoneSessionIds',
-  'pty:hasPty',
-  'pty:hasChildProcesses',
-  'pty:getForegroundProcess',
-  'pty:inspectProcess',
-  'pty:confirmForegroundProcess',
-  'pty:getCwd',
-  'pty:getSize',
-  'pty:declarePendingPaneSerializer',
-  'pty:settlePaneSerializer',
-  'pty:clearPendingPaneSerializer',
-  'pty:reportRendererSerializerReady',
-  'pty:readNewerDaemonHeldScreen',
-  'pty:reopenNewerDaemonTerminals',
-  'pty:listSessions',
-  'pty:getMainBufferSnapshot',
-  'pty:sideEffectSnapshot',
-  'pty:getRendererDeliveryDebugSnapshot',
-  'pty:resetRendererDeliveryDebug',
-  'pty:getTerminalAttention',
-  'runtime:getTerminalFitOverrides',
-  'runtime:getTerminalDrivers',
-  'runtime:restoreTerminalFit'
-] as const
-
-export type BackendTerminalInvokeChannel = (typeof BACKEND_TERMINAL_INVOKE_CHANNELS)[number]
-
-/** Row 5 fire-and-forget channels: running-work cancellation and terminal color attributes. */
-export const BACKEND_TERMINAL_NOTIFY_CHANNELS = [
-  'pty:cancelRunningWorkCheck',
-  'pty:terminalViewAttributes'
-] as const
-
-export type BackendTerminalNotifyChannel = (typeof BACKEND_TERMINAL_NOTIFY_CHANNELS)[number]
+export {
+  BACKEND_TERMINAL_INVOKE_CHANNELS,
+  BACKEND_TERMINAL_NOTIFY_CHANNELS,
+  type BackendTerminalInvokeChannel,
+  type BackendTerminalNotifyChannel
+} from './backend-terminal-ipc-channels'
 
 export const BACKEND_CATALOG_IPC_INVOKE_CHANNELS = (
   [
@@ -219,11 +189,6 @@ export const BackendRuntimeStreamEventParamsSchema = lazyZodSchema(() =>
     })
     .strip()
 )
-export type BackendRuntimeStreamEventParams = {
-  connectionId: string
-  subscriptionId: string
-  response: RuntimeRpcResponse<unknown>
-}
 
 export const BackendRuntimeCleanupConnectionParamsSchema = lazyZodSchema(() =>
   z
