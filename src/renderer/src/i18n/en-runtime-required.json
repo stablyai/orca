@@ -1185,6 +1185,10 @@
             "updatedCount_one": "{{count}} server updated",
             "updatedCount_other": "{{count}} servers updated"
           },
+          "ResourceUsageStatusSegment": {
+            "1ea066b73f": "Update {{value0}} to see its resources.",
+            "8a0472ab54": "Couldn't reach {{value0}}; its resources are unknown."
+          },
           "SkillUpdateStatusSegment": {
             "runningSkills_one": "Updating {{count}} skill…",
             "runningSkills_other": "Updating {{count}} skills…"

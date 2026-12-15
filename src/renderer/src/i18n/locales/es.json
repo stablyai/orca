@@ -6336,7 +6336,9 @@
             "0f9e50eb07": "Otro",
             "d406915b78": "Renderer",
             "81cd37af99": "Principal",
-            "e9a5d3c2b1f0": "¿Terminar {{value0}}?"
+            "e9a5d3c2b1f0": "¿Terminar {{value0}}?",
+            "8a0472ab54": "No se pudo contactar con {{value0}}; se desconocen sus recursos.",
+            "1ea066b73f": "Actualiza {{value0}} para ver sus recursos."
           },
           "SshStatusSegment": {
             "3ad70e0365": "Administrar hosts remotos…",

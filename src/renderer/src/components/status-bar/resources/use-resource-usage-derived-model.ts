@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import type { AppState } from '../../../store/types'
 import type { MemorySnapshot } from '../../../../../shared/diagnostics/process-stats-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -188,9 +188,9 @@ export function useResourceUsageDerivedModel({
   const ownerSplit = useMemo(
     () =>
       open && resourceSnapshot
-        ? splitSnapshotByOwner(resourceSnapshot, sessions, readAgentPaneKeys())
+        ? splitSnapshotByOwner(resourceSnapshot, sessions, readAgentPaneKeys(serverHostId !== null))
         : null,
-    [open, resourceSnapshot, sessions]
+    [open, resourceSnapshot, sessions, serverHostId]
   )
 
   // Once per shown sample or host placement change; title and binding churn never rewalk it.
@@ -238,12 +238,24 @@ export function useResourceUsageDerivedModel({
     serverHostId
   ])
 
-  // Share daemon inventory for open and closed counts; a shown server counts the sessions in its sample.
-  const triggerSessionCount = serverHostId
-    ? resourceSnapshot
+  // Share daemon inventory for open and closed counts; a shown server counts the sessions in its
+  // sample, and keeps its last count while Resources is closed, since it is polled only while open.
+  const liveServerCount =
+    serverHostId && resourceSnapshot
       ? resourceSnapshot.worktrees.reduce((sum, wt) => sum + wt.sessions.length, 0) +
         (resourceSnapshot.unattributedTerminalCount ?? 0)
       : null
+  const [lastServerCount, setLastServerCount] = useState({ hostId: '', count: 0 })
+  if (
+    serverHostId &&
+    liveServerCount !== null &&
+    (lastServerCount.hostId !== serverHostId || lastServerCount.count !== liveServerCount)
+  ) {
+    // Why: guarded render-time state update; React retries it before commit.
+    setLastServerCount({ hostId: serverHostId, count: liveServerCount })
+  }
+  const triggerSessionCount = serverHostId
+    ? (liveServerCount ?? (lastServerCount.hostId === serverHostId ? lastServerCount.count : null))
     : sessionCount
 
   const memoryMetricCopy = getResourceMemoryMetricCopy(

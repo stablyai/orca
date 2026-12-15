@@ -159,7 +159,7 @@ function UsageMachinePickerContent({
 
   const activateFocused = (): void => {
     // A filter matching nothing leaves no row under the cursor, so Enter does nothing.
-    if (clampedIndex < 0 || focusedIndex !== clampedIndex) {
+    if (clampedIndex < 0 || (normalizedQuery !== '' && filtered.length === 0)) {
       return
     }
     if (clampedIndex === 0) {

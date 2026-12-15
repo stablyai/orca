@@ -37,10 +37,12 @@ export function useRuntimeHostResources(
     }
     let cancelled = false
     let inFlight = false
+    let manualQueued = false
     let misses = 0
     const poll = (manual = false): void => {
-      // Why: a slow server must not stack requests.
+      // Why: a slow server must not stack requests; a Refresh asked meanwhile runs once it answers.
       if (inFlight) {
+        manualQueued ||= manual
         return
       }
       inFlight = true
@@ -64,6 +66,10 @@ export function useRuntimeHostResources(
               ? prev
               : { key: sessionKey, result }
         )
+        if (manualQueued) {
+          manualQueued = false
+          poll(true)
+        }
       })
     }
     pollRef.current = poll

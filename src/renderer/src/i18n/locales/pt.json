@@ -6120,7 +6120,9 @@
             "0f9e50eb07": "Outro",
             "d406915b78": "Renderer",
             "81cd37af99": "Principal",
-            "e9a5d3c2b1f0": "Encerrar {{value0}}?"
+            "e9a5d3c2b1f0": "Encerrar {{value0}}?",
+            "8a0472ab54": "Não foi possível acessar {{value0}}; seus recursos são desconhecidos.",
+            "1ea066b73f": "Atualize {{value0}} para ver seus recursos."
           },
           "SshStatusSegment": {
             "3ad70e0365": "Gerenciar Hosts Remotos…",

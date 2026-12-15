@@ -184,8 +184,11 @@ export const ResourceUsageStatusSegment = React.memo(
                         controller.resourcesObservedAt === null
                           ? null
                           : new Date(controller.resourcesObservedAt).toLocaleTimeString(intlLocale),
+                      // With a server shown, PTYs and Cleanup list nothing to refresh.
                       onRefresh: serverEnvironmentId
-                        ? controller.refreshResources
+                        ? controller.selectedTab === 'resources'
+                          ? controller.refreshResources
+                          : undefined
                         : controller.selectedTab === 'ptys'
                           ? () => void controller.localPtyInventory.refreshSessions()
                           : controller.selectedTab === 'cleanup'
