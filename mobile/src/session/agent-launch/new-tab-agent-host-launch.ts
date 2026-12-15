@@ -72,10 +72,17 @@ export async function launchNewTabAgentThroughHost(args: {
 }): Promise<boolean> {
   const { options, pendingSelectionRef, showToast } = args
   const prompt = options?.agentPrompt ?? options?.initialPrompt
+  const reservation = reserveMobileAgentLaunch(args.agent, args.hostCapabilities, randomV4Uuid)
+  // A tab picked during model verification or prompt delivery must win over this launch.
+  pendingSelectionRef.current = {
+    ...launchedSelection(args.lock, reservation, null),
+    terminalView: options?.terminalView
+  }
   const model = options?.sessionOptions?.model
   if (model) {
     const models = await readMobileQuickCommandModels(args.client, args.agent, args.worktreeId)
     if (!listedModelDescribing(models, undefined, model)) {
+      pendingSelectionRef.current = withoutUnansweredLaunch(pendingSelectionRef.current, args.lock)
       args.reportCreateFailure(
         translate(
           'session.quickCommandLaunch.modelUnavailable',
@@ -86,15 +93,9 @@ export async function launchNewTabAgentThroughHost(args: {
       return true
     }
   }
-  const reservation = reserveMobileAgentLaunch(args.agent, args.hostCapabilities, randomV4Uuid)
   const afterTabId = args.hostCapabilities?.includes(AGENT_LAUNCH_PLACEMENT_RUNTIME_CAPABILITY)
     ? hostTabIdOf(args.getSessionTabs(), args.activeSessionTabId)
     : undefined
-  // Arm selection before requesting: tabs publish before prompt delivery settles, and later user picks must win.
-  pendingSelectionRef.current = {
-    ...launchedSelection(args.lock, reservation, null),
-    terminalView: options?.terminalView
-  }
   const launched = await launchAgentInExistingWorkspace({
     client: args.client,
     hostCapabilities: args.hostCapabilities,
