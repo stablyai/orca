@@ -128,6 +128,9 @@ export function codexRolloutItem(value: unknown): CodexThreadItem | null {
           ? (EXTENSIONS.get(String(raw.kind)) ?? 'extension')
           : tag[0]!.toLowerCase() + tag.slice(1))
   const item: CodexThreadItem = { ...raw, type, id }
+  if (type === 'userMessage' && raw.client_id !== undefined) {
+    item.clientId ??= raw.client_id
+  }
   if (raw.status === 'in_progress') {
     item.status = 'inProgress'
   }
@@ -168,21 +171,16 @@ export function codexRolloutItem(value: unknown): CodexThreadItem | null {
         }
       })
     item.status = item.status ?? 'inProgress'
-  } else if (type === 'userMessage') {
-    if (raw.client_id !== undefined && item.clientId === undefined) {
-      item.clientId = raw.client_id
-    }
-    if (Array.isArray(raw.content)) {
-      item.content = raw.content.map((value) => {
-        const part = readRecord(value)
-        if (part.type === 'image' || part.type === 'Image' || part.type === 'input_image') {
-          return { ...part, type: 'image', url: part.image_url ?? part.url }
-        }
-        return part.type === 'local_image' || part.type === 'LocalImage'
-          ? { ...part, type: 'localImage' }
-          : value
-      })
-    }
+  } else if (type === 'userMessage' && Array.isArray(raw.content)) {
+    item.content = raw.content.map((value) => {
+      const part = readRecord(value)
+      if (['image', 'Image', 'input_image'].includes(String(part.type))) {
+        return { ...part, type: 'image', url: part.image_url ?? part.url }
+      }
+      return ['local_image', 'LocalImage'].includes(String(part.type))
+        ? { ...part, type: 'localImage' }
+        : value
+    })
   } else if (type === 'agentMessage' && Array.isArray(raw.content) && raw.text === undefined) {
     item.text = raw.content.map((part) => readString(readRecord(part), 'text') ?? '').join('')
   } else if (type === 'reasoning') {

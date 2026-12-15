@@ -13,24 +13,22 @@ export async function codexHistorySources(
   filePath: string,
   roots?: readonly string[],
   signal?: AbortSignal,
-  assertCurrent?: () => void
+  check: () => void = () => signal?.throwIfAborted(),
+  bounded = false
 ) {
   let stores: string[] | undefined
   let selected = filePath
   for (const root of roots ?? []) {
-    signal?.throwIfAborted()
-    assertCurrent?.()
+    check()
     const name = basename(root)
     const candidates =
       name === 'sessions' || name === 'archived_sessions'
         ? [join(dirname(root), 'sessions'), join(dirname(root), 'archived_sessions')]
         : [root]
     for (const store of candidates) {
-      signal?.throwIfAborted()
-      assertCurrent?.()
+      check()
       const admitted = await admitTranscriptPath(store, filePath)
-      signal?.throwIfAborted()
-      assertCurrent?.()
+      check()
       if (admitted) {
         stores = candidates
         selected = admitted.path
@@ -49,8 +47,7 @@ export async function codexHistorySources(
   return { path: selected, resolve }
 
   async function resolve(id: string): Promise<string> {
-    signal?.throwIfAborted()
-    assertCurrent?.()
+    check()
     if (!stores) {
       throw new Error('The conversation history account is unavailable.')
     }
@@ -63,7 +60,10 @@ export async function codexHistorySources(
         [],
         { extensions: new Set(['.jsonl', '.zst']), strictErrors: true, signal },
         (path) => {
-          assertCurrent?.()
+          check()
+          if (bounded && indexed.size >= 4096) {
+            throw new Error('The conversation history index is too large.')
+          }
           const physicalId = codexPhysicalRolloutId(path)
           if (!physicalId) {
             return
@@ -85,11 +85,9 @@ export async function codexHistorySources(
     const found = paths.get(key)
     if (found) {
       for (const store of stores) {
-        signal?.throwIfAborted()
-        assertCurrent?.()
+        check()
         const admitted = await admitTranscriptPath(store, found)
-        signal?.throwIfAborted()
-        assertCurrent?.()
+        check()
         if (admitted) {
           return admitted.path
         }

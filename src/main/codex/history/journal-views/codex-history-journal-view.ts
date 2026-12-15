@@ -145,11 +145,7 @@ export async function readCodexHistoryJournalView(
           if (helper ? attribution.agentId !== threadId : !isRootAgentJournalItem(attribution)) {
             return
           }
-          if (
-            !helper &&
-            body.kind === 'status' &&
-            body.presentation?.startsWith('continued-outside')
-          ) {
+          if (body.kind === 'status' && body.presentation?.startsWith('continued-outside')) {
             outsidePos = newer(outsidePos, agentJournalItemPosition(item))
           }
           const needsRefresh =
@@ -237,14 +233,18 @@ export async function readCodexHistoryJournalView(
       }
     }
     const origin = usableJournalHistoryOrigin(rawOrigin)
-    const sameOrigin =
-      origin?.providerHandle.kind === 'codex' && origin.providerHandle.threadId === threadId
-    const importedAt = sameOrigin && origin.kind === 'legacy_import' ? origin.importedAt : null
+    const importedAt =
+      origin?.kind === 'legacy_import' &&
+      origin.providerHandle.kind === 'codex' &&
+      origin.providerHandle.threadId === threadId
+        ? origin.importedAt
+        : null
     const copy =
-      sameOrigin &&
-      origin.kind === 'native_copy' &&
+      origin?.kind === 'native_copy' &&
       origin.unit === 'codex-turn' &&
-      origin.agent === 'codex'
+      origin.agent === 'codex' &&
+      origin.providerHandle.kind === 'codex' &&
+      origin.providerHandle.threadId === threadId
         ? origin
         : null
     return {

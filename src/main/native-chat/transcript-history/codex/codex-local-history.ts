@@ -1,3 +1,4 @@
+import { parseCodexRolloutThreadId } from '../../../codex/history/rollouts/codex-rollout-thread-id'
 import { createHash } from 'node:crypto'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../../shared/text/trimmed-string'
@@ -25,6 +26,7 @@ type HistoryPosition = {
 type HistorySegment = {
   path: string
   rolloutId: string
+  buffered?: { line: string; byteLength: number; terminated: boolean }[]
   headerDigest: string | null
   paginated: boolean
   start: number
@@ -59,9 +61,11 @@ export async function readCodexLocalHistory(input: {
     assertCurrent?.()
   }
   check()
-  const sources = await codexHistorySources(input.filePath, input.roots, signal, assertCurrent)
+  const sources = await codexHistorySources(input.filePath, input.roots, signal, check, strictLines)
   const seen = new Set<string>()
   const segments: HistorySegment[] = []
+  let remaining = maxBytes
+  let records = 0
   let path = sources.path
   let end: HistoryPosition | undefined
   for (;;) {
@@ -76,29 +80,44 @@ export async function readCodexLocalHistory(input: {
       throw new Error('The conversation history source identity is invalid.')
     }
     let header: string | null = null
-    for await (const raw of lines(path, end, signal, maxBytes)) {
+    // Strict reads retain one bounded snapshot, so discovering parents never rereads a prefix.
+    const buffered: HistorySegment['buffered'] =
+      strictLines && remaining !== undefined ? [] : undefined
+    for await (const raw of lines(path, end, signal, remaining)) {
       check()
-      if (strictLines && !raw.terminated && raw.line.length > 0) {
-        throw new Error(CODEX_LOCAL_HISTORY_UNTERMINATED_ERROR)
-      }
       if (raw.line.trim()) {
-        header = raw.line
-        break
+        header ??= raw.line
+        if (!buffered) {
+          break
+        }
+      }
+      if (buffered && remaining !== undefined) {
+        if (++records > (maxRecords ?? Infinity)) {
+          throw new Error(CODEX_LOCAL_HISTORY_MAX_RECORDS_ERROR)
+        }
+        remaining -= raw.byteLength
+        buffered.push(raw)
       }
     }
     const record = header ? parseJsonObject(header) : null
-    if (strictLines && header !== null && record === null) {
-      throw new Error(CODEX_LOCAL_HISTORY_MALFORMED_ERROR)
-    }
     const metadata = record?.type === 'session_meta' ? asRecord(record.payload) : null
     const paginated = metadata?.history_mode === 'paginated'
     const base = metadata?.history_base == null ? undefined : historyPosition(metadata.history_base)
+    if (
+      strictLines &&
+      (!paginated ||
+        !metadata?.id ||
+        extractString(metadata.id)?.toLowerCase() !== parseCodexRolloutThreadId(path)?.threadId)
+    ) {
+      throw new Error(CODEX_LOCAL_HISTORY_MALFORMED_ERROR)
+    }
     if ((end || base) && !paginated) {
       throw new Error('The conversation history source is not paginated.')
     }
     segments.push({
       path,
       rolloutId,
+      buffered,
       headerDigest: header === null ? null : digestHeader(header),
       paginated,
       start: base?.end_ordinal_exclusive ?? 0,
@@ -107,19 +126,27 @@ export async function readCodexLocalHistory(input: {
     if (!base) {
       break
     }
+    if (
+      remaining !== undefined &&
+      (segments.length >= 32 ||
+        base.end_byte_offset > remaining ||
+        records + base.end_ordinal_exclusive > (maxRecords ?? Infinity))
+    ) {
+      throw new Error(CODEX_ROLLOUT_MAX_BYTES_ERROR)
+    }
     path = await sources.resolve(base.thread_id)
     end = base
   }
   let bytes = 0
-  let records = 0
   for (const segment of segments.toReversed()) {
     check()
     let offset = 0
     let ordinal = segment.start
     let first = true
-    const strictOrdinals = segment.end !== undefined
+    const strictOrdinals = segment.end !== undefined || (strictLines && segment.paginated)
     const remainingBytes = maxBytes !== undefined ? Math.max(0, maxBytes - bytes) : undefined
-    for await (const raw of lines(segment.path, segment.end, signal, remainingBytes)) {
+    for await (const raw of segment.buffered ??
+      lines(segment.path, segment.end, signal, remainingBytes)) {
       check()
       offset += raw.byteLength
       bytes += raw.byteLength
@@ -132,8 +159,7 @@ export async function readCodexLocalHistory(input: {
       if (!raw.line.trim()) {
         continue
       }
-      records += 1
-      if (maxRecords !== undefined && records > maxRecords) {
+      if (!segment.buffered && maxRecords !== undefined && ++records > maxRecords) {
         throw new Error(CODEX_LOCAL_HISTORY_MAX_RECORDS_ERROR)
       }
       if (first) {
@@ -195,8 +221,8 @@ const COMPACTED_RECORD_HEAD =
 function lines(path: string, end?: HistoryPosition, signal?: AbortSignal, maxBytes?: number) {
   return splitTranscriptStreamLines(
     readCodexRolloutBytes(path, end?.end_byte_offset, {
-      ...(signal ? { signal } : {}),
-      ...(maxBytes === undefined ? {} : { maxBytes })
+      signal,
+      maxBytes
     }),
     maxBytes === undefined ? 16 * 1024 * 1024 : Math.min(16 * 1024 * 1024, maxBytes),
     (head) => COMPACTED_RECORD_HEAD.exec(head)?.[0].concat('}}')

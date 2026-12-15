@@ -1,4 +1,4 @@
-import { open, type FileHandle } from 'node:fs/promises'
+import { open } from 'node:fs/promises'
 import { finished } from 'node:stream/promises'
 import { createZstdDecompress } from 'node:zlib'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
@@ -15,30 +15,16 @@ export async function* readCodexRolloutBytes(
   const maxBytes = options?.maxBytes
   signal?.throwIfAborted()
   const opening = open(path, 'r')
-  let handle: FileHandle
-  try {
-    handle = signal ? await waitForPromiseWithSignal(opening, signal) : await opening
-  } catch (error) {
-    void opening.then(
-      (opened) => opened.close().catch(() => {}),
-      () => {}
-    )
+  const handle = await waitForPromiseWithSignal(opening, signal).catch((error: unknown) => {
+    void opening.then((h) => h.close()).catch(() => {})
     throw error
-  }
+  })
   const decoder = path.endsWith('.zst') ? createZstdDecompress() : undefined
-  const file = handle.createReadStream({ autoClose: true })
-  const onAbort = () => {
-    const reason =
-      signal?.reason instanceof Error
-        ? signal.reason
-        : new Error(String(signal?.reason ?? 'aborted'))
-    decoder?.destroy(reason)
-    file.destroy(reason)
-  }
-  signal?.addEventListener('abort', onAbort, { once: true })
-  if (signal?.aborted) {
-    onAbort()
-  }
+  const file = handle.createReadStream({
+    autoClose: true,
+    signal,
+    end: !decoder && end ? end - 1 : undefined
+  })
   try {
     if (decoder) {
       file.on('error', (error) => decoder.destroy(error))
@@ -46,7 +32,12 @@ export async function* readCodexRolloutBytes(
     }
     let remaining = end ?? Infinity
     let emitted = 0
-    for await (const chunk of decoder ?? file) {
+    const chunks = (decoder ?? file)[Symbol.asyncIterator]()
+    for (;;) {
+      const { done, value: chunk } = await waitForPromiseWithSignal(chunks.next(), signal)
+      if (done) {
+        break
+      }
       signal?.throwIfAborted()
       const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
       const prefix = buffer.subarray(0, Math.min(buffer.length, remaining))
@@ -64,13 +55,14 @@ export async function* readCodexRolloutBytes(
     }
     signal?.throwIfAborted()
   } finally {
-    signal?.removeEventListener('abort', onAbort)
     decoder?.destroy()
     file.destroy()
-    await Promise.allSettled([
-      finished(file, { cleanup: true }),
-      ...(decoder ? [finished(decoder, { cleanup: true })] : []),
-      handle.close()
-    ])
+    await waitForPromiseWithSignal(
+      Promise.allSettled([
+        finished(file, { cleanup: true }),
+        ...(decoder ? [finished(decoder, { cleanup: true })] : [])
+      ]),
+      signal
+    )
   }
 }

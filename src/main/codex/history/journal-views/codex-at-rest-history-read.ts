@@ -14,6 +14,7 @@ import { CODEX_ROLLOUT_MAX_BYTES_ERROR } from '../../../native-chat/transcript-h
 import { readRecord, readString } from '../../app-server/codex-item-field-readers'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
 import { codexRolloutItem } from '../rollouts/codex-rollout-item-projection'
+import { projectCodexHistoryItem } from './codex-history-projection'
 import type { CodexHistoryJournalView } from './codex-history-journal-view'
 
 const DETERMINISTIC_ERRORS = new Set([
@@ -59,8 +60,7 @@ type ReadInput = {
 export async function readCodexAtRestRolloutTurns(input: ReadInput) {
   const expectedId = input.threadId.toLowerCase()
   const turns = new Map<string, CodexAtRestRolloutTurn>()
-  const order: string[] = []
-  const seenSegments = new Set<string>()
+  let segment: string | undefined, owner: string | undefined
   let selectedMetaSeen = false,
     activeTurnId: string | null = null
   const decline = (reason: string): never => {
@@ -70,32 +70,41 @@ export async function readCodexAtRestRolloutTurns(input: ReadInput) {
     let t = turns.get(id)
     if (!t) {
       turns.set(id, (t = { id, status: 'inProgress', items: new Map(), runningItemIds: new Set() }))
-      order.push(id)
     }
     return t
   }
 
+  const put = (turn: CodexAtRestRolloutTurn, item: CodexThreadItem) => {
+    if (isRunningItem(item.status)) {
+      turn.runningItemIds.add(item.id)
+    } else {
+      turn.runningItemIds.delete(item.id)
+    }
+    turn.items.set(item.id, item)
+  }
   const visitRecord = (d: local.CodexHistoryRecord): void => {
     if (!d.paginated) {
       decline('not-paginated')
     }
     const record = d.record ?? decline('malformed-record')
-    if (!seenSegments.has(d.segmentId)) {
-      seenSegments.add(d.segmentId)
-      if (!d.selected) {
-        return
-      }
-      const meta =
-        record.type === 'session_meta' ? readRecord(record.payload) : decline('missing-meta')
-      const id =
-        readString(meta, 'id') ?? readString(meta, 'session_id') ?? readString(meta, 'thread_id')
-      if (!id || id.toLowerCase() !== expectedId || meta.attached_thread === true) {
+    const payload = readRecord(record.payload)
+    const thread = readString(payload, 'thread_id')?.toLowerCase()
+    if (segment !== d.segmentId) {
+      segment = d.segmentId
+      owner = readString(payload, 'id')?.toLowerCase()
+      if (
+        !owner ||
+        (payload.thread_id != null && thread !== owner) ||
+        (d.selected && (owner !== expectedId || payload.attached_thread === true))
+      ) {
         decline('foreign-thread')
       }
-      selectedMetaSeen = true
+      selectedMetaSeen = d.selected
       return
     }
-    const payload = readRecord(record.payload)
+    if (record.type === 'session_meta' || (payload.thread_id != null && thread !== owner)) {
+      decline('foreign-thread')
+    }
     if (record.type === 'event_msg') {
       const type = readString(payload, 'type')
       const time = typeof record.timestamp === 'string' ? Date.parse(record.timestamp) : Number.NaN
@@ -121,14 +130,7 @@ export async function readCodexAtRestRolloutTurns(input: ReadInput) {
         turn.durationMs = finiteNum(payload.duration_ms) ?? turn.durationMs
         activeTurnId = activeTurnId === turnId ? null : activeTurnId
       } else if (type === 'item_started' || type === 'item_completed') {
-        const pThread = readString(payload, 'thread_id')
-        if (d.selected && pThread && pThread.toLowerCase() !== expectedId) {
-          decline('foreign-item-thread')
-        }
-        const turnId = readString(payload, 'turn_id')
-        if (!turnId) {
-          return d.selected ? decline('unscoped-item') : undefined
-        }
+        const turnId = readString(payload, 'turn_id') ?? decline('unscoped-item')
         const item = codexRolloutItem(payload.item)
         if (!item?.id) {
           return
@@ -142,32 +144,21 @@ export async function readCodexAtRestRolloutTurns(input: ReadInput) {
         }
         item.startedAtMs ??= finiteNum(payload.started_at_ms)
         item.completedAtMs ??= finiteNum(payload.completed_at_ms)
-        if (isRunningItem(item.status)) {
-          turn.runningItemIds.add(item.id)
-        } else {
-          turn.runningItemIds.delete(item.id)
-        }
-        turn.items.set(item.id, item)
+        put(turn, item)
       }
       return
     }
     if (record.type === 'response_item' && payload.type === 'image_generation_call') {
-      const id = readString(payload, 'id')
+      const id = readString(payload, 'id') ?? decline('unidentified-image')
       const pass = readRecord(payload.internal_chat_message_metadata_passthrough)
       const turnId = readString(pass, 'turn_id') ?? activeTurnId
-      const turn = turnId ? turns.get(turnId) : undefined
-      const existing = id && turn ? turn.items.get(id) : undefined
-      const item =
-        id && turn && (!existing || isRunningItem(existing.status))
-          ? codexRolloutItem({ ...payload, type: 'ImageGeneration' })
-          : null
-      if (item && turn) {
-        if (isRunningItem(item.status)) {
-          turn.runningItemIds.add(item.id)
-        } else {
-          turn.runningItemIds.delete(item.id)
+      const turn = (turnId && turns.get(turnId)) || decline('unscoped-image')
+      const existing = turn.items.get(id)
+      if (!existing || isRunningItem(existing.status)) {
+        const item = codexRolloutItem({ ...payload, type: 'ImageGeneration' })
+        if (item) {
+          put(turn, item)
         }
-        turn.items.set(item.id, item)
       }
     }
   }
@@ -192,7 +183,7 @@ export async function readCodexAtRestRolloutTurns(input: ReadInput) {
     input.onDecline()
     return null
   }
-  return order.map((id) => turns.get(id)!)
+  return [...turns.values()]
 }
 
 const hasMissingAnswer = (t: CodexAtRestRolloutTurn, view: CodexHistoryJournalView) =>
@@ -208,41 +199,45 @@ export function selectCodexAtRestSuffixTurns(
   if ((last && !isComplete(last)) || turns.some((t) => hasMissingAnswer(t, view))) {
     return null
   }
+  let start = -1
   if (view.latest !== null) {
-    const idx = view.terminal?.has(view.latest) ? turns.findIndex((t) => t.id === view.latest) : -1
-    const suffix = idx >= 0 ? turns.slice(idx + 1) : null
-    return suffix?.every((t) => !view.known.has(t.id) && isComplete(t)) ? suffix : null
-  }
-  if (view.covered?.size) {
-    const byId = new Map(turns.map((t, i) => [t.id, i]))
-    let maxIdx = -1
+    if (!view.terminal?.has(view.latest)) {
+      return null
+    }
+    start = turns.findIndex((t) => t.id === view.latest)
+  } else if (view.covered?.size) {
+    const indices = new Map(turns.map((t, i) => [t.id, i]))
     for (const id of view.covered) {
-      const i = byId.get(id)
+      const i = indices.get(id)
       if (i === undefined) {
         return null
       }
-      maxIdx = Math.max(maxIdx, i)
+      start = Math.max(start, i + 1)
     }
-    const suffix = turns.slice(maxIdx + 1)
-    return suffix.every(isComplete) ? suffix : null
+  } else if (view.importedAt !== null && turns.every((t) => t.startedAt !== undefined)) {
+    if (turns.some((t) => t.startedAt! * 1000 <= view.importedAt!)) {
+      turns = turns.filter((t) => t.startedAt! * 1000 > view.importedAt!)
+      start = 0
+    }
   }
-  if (view.importedAt !== null && turns.every((t) => t.startedAt !== undefined)) {
-    const overlap = turns.some((t) => t.startedAt! * 1000 <= view.importedAt!)
-    const suffix = turns.filter((t) => t.startedAt! * 1000 > view.importedAt!)
-    return overlap && suffix.every(isComplete) ? suffix : null
+  if (start < 0) {
+    return null
   }
-  return null
+  const suffix = turns.slice(start)
+  return suffix.every(
+    (t) =>
+      isComplete(t) &&
+      (!view.known.has(t.id) || t.id === view.latest) &&
+      [...t.items.values()].some(
+        (i) =>
+          i.type === 'userMessage' &&
+          (i.role == null || i.role === 'user') &&
+          projectCodexHistoryItem(i)
+      )
+  )
+    ? suffix
+    : null
 }
-
-export const toCodexAtRestTurnRecord = (threadId: string, t: CodexAtRestRolloutTurn) => ({
-  id: t.id,
-  threadId,
-  status: t.status,
-  ...(t.startedAt !== undefined && { startedAt: t.startedAt }),
-  ...(t.completedAt !== undefined && { completedAt: t.completedAt }),
-  ...(t.durationMs !== undefined && { durationMs: t.durationMs }),
-  items: [...t.items.values()]
-})
 
 const isHostLocalPath = (p: string) =>
   isAbsolute(p) &&

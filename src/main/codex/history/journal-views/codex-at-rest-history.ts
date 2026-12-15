@@ -1,7 +1,5 @@
-// Reconciles an idle Codex structured chat journal with completed external terminal turns on disk
-// without spawning codex app-server, using the shared bounded file-proof cache.
-
-import { join } from 'node:path'
+import { isLegacySharedCodexHome } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+import { join, dirname } from 'node:path'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { isLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -14,41 +12,27 @@ import type { StructuredAgentSessionGoneRun } from '../../../native-chat/agent-s
 import * as source from '../../../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-source'
 import { selectCodexHistoryTurn } from '../../structured/threads/codex-structured-thread-history-pages'
 import * as twin from '../rollouts/codex-rollout-compressed-twin'
-import { findCodexStoreRollout } from '../rollouts/codex-store-rollout'
+import { findSingleHomeRollout } from '../rollouts/codex-store-rollout'
 import { createCodexHistoryImportPlan } from './codex-history-import-plan'
 import { readCodexHistoryJournalView } from './codex-history-journal-view'
 import * as rolloutRead from './codex-at-rest-history-read'
 
-export const CODEX_AT_REST_TIMEOUT_MS = 10_000
-export const CODEX_AT_REST_MAX_BYTES = 8 * 1024 * 1024
-export const CODEX_AT_REST_MAX_RECORDS = 2_000
 const OVER_CAPS = new Set(['history-workspace-too-large', 'too-large'])
-
-export type CodexAtRestHistoryReconciler = {
-  reconcile: (input: StructuredAgentSessionGoneRun) => Promise<void>
-  forget: (sessionId: string) => void
-  clear: () => void
-  readonly cacheSize: number
-}
 
 type RunCtx = { signal: AbortSignal; assertCurrent?: () => void }
 type Options = {
-  cache?: source.AtRestHistorySourceCache
   now?: () => number
-  timeoutMs?: number
   maxBytes?: number
   maxRecords?: number
 }
 const isSafeId = (id: string) => id.length > 0 && id !== '.' && id !== '..' && !/[/\\\0]/.test(id)
 const boundaryOf = (c: { epoch: string; sequence: number }) => `${c.epoch}:${c.sequence}`
 
-export function createCodexAtRestHistoryReconciler(
-  options: Options = {}
-): CodexAtRestHistoryReconciler {
-  const cache = options.cache ?? source.createAtRestHistorySourceCache({ now: options.now })
-  const timeoutMs = options.timeoutMs ?? CODEX_AT_REST_TIMEOUT_MS
-  const maxBytes = options.maxBytes ?? CODEX_AT_REST_MAX_BYTES
-  const maxRecords = options.maxRecords ?? CODEX_AT_REST_MAX_RECORDS
+export function createCodexAtRestHistoryReconciler(options: Options = {}) {
+  const { now = Date.now, maxBytes = 8 * 1024 * 1024, maxRecords = 2000 } = options
+  const timeoutMs = 10_000
+  const cache = source.createAtRestHistorySourceCache({ now })
+  const nextTwinCheck = new WeakMap<source.AtRestHistoryFileProof, number>()
 
   const resolveProof = async (
     sessionsDir: string,
@@ -56,14 +40,8 @@ export function createCodexAtRestHistoryReconciler(
     token: source.AtRestHistorySourceToken,
     ctx: RunCtx
   ) => {
-    const found = await waitForPromiseWithSignal(
-      findCodexStoreRollout(sessionsDir, threadId, {
-        strictErrors: true,
-        singleHome: true,
-        ...ctx
-      }),
-      ctx.signal
-    ).catch((err: unknown) => {
+    const lookup = findSingleHomeRollout(sessionsDir, threadId, { strictErrors: true, ...ctx })
+    const found = await waitForPromiseWithSignal(lookup, ctx.signal).catch((err: unknown) => {
       ctx.signal.throwIfAborted()
       ctx.assertCurrent?.()
       if (err instanceof Error && err.message.startsWith('session-')) {
@@ -83,12 +61,22 @@ export function createCodexAtRestHistoryReconciler(
   }
 
   const promoteTwin = async (dir: string, cached: source.AtRestHistoryFileProof, ctx: RunCtx) => {
-    if (!cached.transcriptPath.toLowerCase().endsWith(twin.COMPRESSED_ROLLOUT_SUFFIX)) {
+    const compressed = cached.transcriptPath.endsWith(twin.COMPRESSED_ROLLOUT_SUFFIX)
+    if (
+      !compressed &&
+      (now() < (nextTwinCheck.get(cached) ?? 0) || isLegacySharedCodexHome(dirname(dir)))
+    ) {
       return null
     }
     const twinPath = twin.rolloutTwinPath(cached.transcriptPath)
     const st = await cache.statAdmittedFile(twinPath, ctx.signal, ctx.assertCurrent)
-    if (st.kind !== 'found' || (cached.size > 0 && st.proof.mtimeMs < cached.mtimeMs)) {
+    nextTwinCheck.set(cached, now() + source.AT_REST_HISTORY_NEGATIVE_COOLDOWN_MS)
+    if (
+      st.kind !== 'found' ||
+      (compressed
+        ? cached.size > 0 && st.proof.mtimeMs < cached.mtimeMs
+        : !st.proof.size || st.proof.mtimeMs <= cached.mtimeMs)
+    ) {
       return null
     }
     const admitted = await rolloutRead.admitCodexRolloutPath(dir, twinPath, ctx)
@@ -103,7 +91,7 @@ export function createCodexAtRestHistoryReconciler(
   }
 
   return {
-    async reconcile(input) {
+    async reconcile(input: StructuredAgentSessionGoneRun) {
       const { record, journal, logger, assertCurrent } = input
       const head = activeProviderContext(record).head?.handle
       const acct = record.launchedAccount?.accountHome
@@ -147,15 +135,13 @@ export function createCodexAtRestHistoryReconciler(
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(new Error('at-rest-deadline')), timeoutMs)
       timer.unref?.()
-      const onAbort = () => controller.abort(input.signal?.reason)
-      input.signal?.addEventListener('abort', onAbort, { once: true })
-      if (input.signal?.aborted) {
-        onAbort()
-      }
-      const ctx = { signal: controller.signal, assertCurrent }
+      const signal = input.signal
+        ? AbortSignal.any([input.signal, controller.signal])
+        : controller.signal
+      const ctx = { signal, assertCurrent }
       const token = cache.begin(record.sessionId, identityKey)
       try {
-        controller.signal.throwIfAborted()
+        signal.throwIfAborted()
         assertCurrent?.()
         const probed = await cache.probe({
           sessionId: record.sessionId,
@@ -180,6 +166,7 @@ export function createCodexAtRestHistoryReconciler(
         if (!proof) {
           return
         }
+        nextTwinCheck.set(proof, now() + source.AT_REST_HISTORY_NEGATIVE_COOLDOWN_MS)
         const prevClean = probed.kind === 'unchanged' ? undefined : probed.previousCleanProof
         const isTwinSwitch =
           prevClean !== undefined &&
@@ -200,7 +187,7 @@ export function createCodexAtRestHistoryReconciler(
             sourceChanged ||= !ok
             return ok
           }),
-          signal: controller.signal,
+          signal,
           assertCurrent,
           timeoutMs: Math.max(1, deadline - Date.now()),
           logger,
@@ -241,6 +228,7 @@ export function createCodexAtRestHistoryReconciler(
               threadId,
               epoch: history.cursor().epoch,
               reads: history.reads,
+              appendOnlyTurn: view.latest ?? undefined,
               nativePromptKeys: view.nativePromptKeys,
               outsideNotice:
                 view.hasRows && !view.endedOutside
@@ -249,18 +237,12 @@ export function createCodexAtRestHistoryReconciler(
               check
             })
             try {
-              let groupId: unknown
               for (const item of suffix) {
-                const turn = rolloutRead.toCodexAtRestTurnRecord(threadId, item)
-                check()
-                if (!selectCodexHistoryTurn(turn, view)) {
-                  continue
-                }
-                if (groupId !== turn.id) {
+                const turn = { ...item, threadId, items: [...item.items.values()] }
+                if (selectCodexHistoryTurn(turn, view)) {
+                  await staging.restore(turn)
                   staging.completeTurn()
                 }
-                groupId = turn.id
-                await staging.restore(turn)
                 await yieldTurn()
               }
               const plan = staging.finish()
@@ -276,16 +258,15 @@ export function createCodexAtRestHistoryReconciler(
         if (outcome === 'committed' || outcome === 'checked') {
           const boundary = boundaryOf(journal.cursor())
           cache.commitClean(token, { proof, boundary, offset: proof.size, ...ctx })
-        } else if (declined && !sourceChanged && !controller.signal.aborted) {
+        } else if (declined && !sourceChanged && !signal.aborted) {
           cache.recordDeclined(token, { proof, boundary: boundaryOf(cursor), ...ctx })
         }
       } finally {
         token.finish()
         clearTimeout(timer)
-        input.signal?.removeEventListener('abort', onAbort)
       }
     },
-    forget: (sessionId) => cache.forget(sessionId),
+    forget: (sessionId: string) => cache.forget(sessionId),
     clear: () => cache.clear(),
     get cacheSize() {
       return cache.size

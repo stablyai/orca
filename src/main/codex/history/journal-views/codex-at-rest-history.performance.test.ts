@@ -3,7 +3,7 @@
 // close/abort mid-stat or mid-open ends immediately with 0 stale cache entries; cold .zst avoids cross-home sync fs (#37263, #39805, #43833).
 
 import type * as FsPromises from 'node:fs/promises'
-import { mkdir, unlink } from 'node:fs/promises'
+import { mkdir, unlink, utimes } from 'node:fs/promises'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { configureHostReadableTranscriptPathSources } from '../../../native-chat/transcript-discovery/host-readable-transcript-path'
 import { readCodexRolloutBytes } from '../../../native-chat/transcript-history/codex/codex-rollout-history-stream'
@@ -62,7 +62,7 @@ it('reopens unchanged Codex chat with 1 async stat and 0 readdir, opens, reads o
 
 it('holds ENOENT negative-lookup cooldown for 30 s before re-resolving on demand', async () => {
   let clock = f.NOW
-  const chat = await f.setup({ sid: 'codex-perf-enoent', write: false })
+  const chat = await f.setup({ write: false })
   const rec = createCodexAtRestHistoryReconciler({ now: () => clock })
   await f.sync(chat, rec)
   expect(rec.cacheSize).toBe(1)
@@ -80,7 +80,7 @@ it('holds ENOENT negative-lookup cooldown for 30 s before re-resolving on demand
 })
 
 it('aborts mid-open and mid-stat on close without writing a stale cache entry', async () => {
-  const chat = await f.setup({ sid: 'codex-perf-abort', rows: f.EXT })
+  const chat = await f.setup({ rows: f.EXT })
   const rec = createCodexAtRestHistoryReconciler()
   const initCur = chat.journal.cursor()
   const abort = async (hang: 'open' | 'stat', reject: boolean) => {
@@ -118,7 +118,7 @@ it('caches deterministic declines and keeps cold .zst lookup single-home without
     ...f.BASE,
     ...f.turn('turn-1', 10, 'In progress', 'Partial', { complete: false })
   ]
-  const chat = await f.setup({ sid: 'codex-perf-declined', rows: incRows })
+  const chat = await f.setup({ rows: incRows })
   const rec = createCodexAtRestHistoryReconciler({ now: () => clock })
   await f.sync(chat, rec)
   reset()
@@ -126,6 +126,7 @@ it('caches deterministic declines and keeps cold .zst lookup single-home without
   expect(fsCalls).toEqual(ONE_STAT)
   await f.writeRows(chat.file, f.EXT)
   await f.sync(chat, rec)
+  expect(fsCalls.open).toBe(1)
   expect(await f.texts(chat.journal)).toContain('Ext reply')
   await unlink(chat.file)
   await f.sync(chat, rec)
@@ -137,7 +138,7 @@ it('caches deterministic declines and keeps cold .zst lookup single-home without
   expect(fsCalls).toEqual(ONE_STAT)
 
   const bigRows = [...f.BASE, ...f.turn('turn-1', 10, 'Big', 'A'.repeat(2048))]
-  const zstCap = await f.setup({ sid: 'codex-perf-zst-cap', zst: true, rows: bigRows })
+  const zstCap = await f.setup({ zst: true, rows: bigRows })
   const extraHomes = vi.fn(() => [])
   configureHostReadableTranscriptPathSources({ getAdditionalCodexHomePaths: extraHomes })
   try {
@@ -151,4 +152,21 @@ it('caches deterministic declines and keeps cold .zst lookup single-home without
   } finally {
     configureHostReadableTranscriptPathSources({})
   }
+})
+
+it('rediscovers newer compressed history after the plain cooldown', async () => {
+  let now = 0
+  const rec = createCodexAtRestHistoryReconciler({ now: () => now })
+  const chat = await f.setup()
+  await f.sync(chat, rec)
+  const twin = `${chat.file}.zst`
+  await f.writeRows(twin, f.EXT, { zst: true })
+  await utimes(twin, Date.now() / 1000 + 10, Date.now() / 1000 + 10)
+  now = 29999
+  reset()
+  await f.sync(chat, rec)
+  expect(fsCalls).toEqual(ONE_STAT)
+  now++
+  await f.sync(chat, rec)
+  expect(await f.texts(chat.journal)).toContain('Ext reply')
 })

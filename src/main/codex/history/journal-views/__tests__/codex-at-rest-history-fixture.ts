@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 import { composeWorktreeId } from '../../../../../shared/worktree/id'
 import type { AgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -47,19 +47,10 @@ type TurnOpts = { tid?: string; complete?: boolean; extra?: Row[]; cid?: string 
 export function turn(id: string, s: number, p: string, r: string, o: TurnOpts = {}): Row[] {
   const tid = o.tid ?? THREAD
   const started_at = SEC + s
-  const u = {
-    type: 'UserMessage',
-    id: `u-${id}`,
-    client_id: o.cid,
-    content: [{ type: 'text', text: p }]
-  }
+  const content = [{ type: 'text', text: p }]
+  const u = { type: 'UserMessage', id: `u-${id}`, client_id: o.cid, content }
   const a = { type: 'AgentMessage', id: `a-${id}`, content: [{ type: 'Text', text: r }] }
-  const end = ev(s + 6, {
-    type: 'task_complete',
-    turn_id: id,
-    started_at,
-    completed_at: started_at + 6
-  })
+  const end = ev(s + 6, { type: 'task_complete', turn_id: id, completed_at: started_at + 6 })
   return [
     ev(s, { type: 'task_started', turn_id: id, started_at }),
     ev(s, { turn_id: id, cwd: '/repo' }, 'turn_context'),
@@ -134,15 +125,10 @@ export async function appendOrcaTurn(
     role,
     blocks: [{ type: 'text' as const, text }]
   })
+  const userItemId = `orca:${cid}`
   await j.appendItem(
     tk,
-    {
-      kind: 'turn',
-      turnId: tid,
-      state: 'completed',
-      outcome: 'success',
-      userItemId: `orca:${cid}`
-    },
+    { kind: 'turn', turnId: tid, state: 'completed', outcome: 'success', userItemId },
     ROOT_OPT
   )
   await j.appendItem({ provider: 'orca', clientMessageId: cid }, msg('user', u), scOpt)
@@ -156,7 +142,6 @@ export async function appendOrcaTurn(
 }
 
 type SetupOpts = {
-  sid?: string
   rows?: Row[]
   write?: boolean
   zst?: boolean
@@ -167,7 +152,7 @@ type SetupOpts = {
 export async function setup(o: SetupOpts = {}) {
   const root = await mkdtemp(join(tmpdir(), 'orca-codex-at-rest-'))
   roots.push(root)
-  const sid = o.sid ?? 'codex-at-rest-chat'
+  const sid = basename(root)
   const home = join(root, 'codex-home')
   const dayDir = join(home, 'sessions', '2026', '12', '15')
   const ext = o.zst ? '.jsonl.zst' : '.jsonl'

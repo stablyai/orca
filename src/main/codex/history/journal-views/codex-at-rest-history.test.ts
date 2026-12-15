@@ -1,4 +1,4 @@
-import { mkdir, rename, unlink, utimes, writeFile } from 'node:fs/promises'
+import { rename, unlink, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
@@ -45,38 +45,26 @@ it('imports external paginated turns with mirror records and deduplicates agains
 })
 
 it('imports standalone generated images (item_completed and running->completed response_item) and deduplicates on resume', async () => {
+  const image = { type: 'image_generation_call', id: 'ig_2', status: 'in_progress' }
+  const file = {
+    type: 'ImageGeneration',
+    id: 'ig_1',
+    status: 'completed',
+    result: PNG,
+    saved_path: '/tmp/cat.png'
+  }
+  const extra = [
+    f.itemEv(12, 'turn-img', file),
+    f.ev(12, {
+      type: 'item_started',
+      turn_id: 'turn-img',
+      item: { ...image, type: 'ImageGeneration' }
+    }),
+    f.ev(13, image, 'response_item'),
+    f.ev(14, { ...image, status: 'completed', result: PNG }, 'response_item')
+  ]
   const chat = await f.setup({
-    sid: 'codex-images',
-    rows: [
-      ...f.BASE,
-      ...f.turn('turn-img', 10, 'Draw cat', '', {
-        extra: [
-          f.itemEv(12, 'turn-img', {
-            type: 'ImageGeneration',
-            id: 'ig_1',
-            status: 'completed',
-            result: PNG,
-            saved_path: '/tmp/cat.png'
-          }),
-          f.ev(12, {
-            type: 'item_started',
-            thread_id: f.THREAD,
-            turn_id: 'turn-img',
-            item: { type: 'ImageGeneration', id: 'ig_2', status: 'in_progress' }
-          }),
-          f.ev(
-            13,
-            { type: 'image_generation_call', id: 'ig_2', status: 'in_progress' },
-            'response_item'
-          ),
-          f.ev(
-            14,
-            { type: 'image_generation_call', id: 'ig_2', status: 'completed', result: PNG },
-            'response_item'
-          )
-        ]
-      })
-    ]
+    rows: [...f.BASE, ...f.turn('turn-img', 10, 'Draw cat', '', { extra })]
   })
   await f.sync(chat)
   const imgs = (await f.tail(chat.journal)).flatMap((m) =>
@@ -97,13 +85,12 @@ it('imports standalone generated images (item_completed and running->completed r
 })
 
 it('emits only one outside divider across consecutive external turns and a fresh one after an Orca turn', async () => {
-  const r1 = [...f.BASE, ...f.turn('turn-1', 10, 'Ext 1', 'Ext reply 1')]
-  const chat = await f.setup({ rows: r1 })
+  const chat = await f.setup({ rows: f.EXT })
   const rec = createCodexAtRestHistoryReconciler()
   await f.sync(chat, rec)
   expect(await f.statuses(chat.journal)).toBe(1)
 
-  const r2 = [...r1, ...f.turn('turn-2', 20, 'Ext 2', 'Ext reply 2')]
+  const r2 = [...f.EXT, ...f.turn('turn-2', 20, 'Ext 2', 'Ext reply 2')]
   await f.writeRows(chat.file, r2)
   await f.sync(chat, rec)
   expect(await f.texts(chat.journal)).toContain('Ext reply 2')
@@ -121,13 +108,12 @@ it('emits only one outside divider across consecutive external turns and a fresh
 })
 
 it('supports compressed .jsonl.zst twin transitions and paginated history_base while excluding parent tail and forks', async () => {
-  const zr1 = [...f.BASE, ...f.turn('turn-1', 10, 'Zst', 'Zst reply')]
-  const zst = await f.setup({ sid: 'codex-zst', zst: true, rows: zr1 })
+  const zst = await f.setup({ zst: true, rows: f.EXT })
   const rec = createCodexAtRestHistoryReconciler()
   await f.sync(zst, rec)
-  expect(await f.texts(zst.journal)).toContain('Zst reply')
+  expect(await f.texts(zst.journal)).toContain('Ext reply')
   const plain = rolloutTwinPath(zst.file)
-  const zr2 = [...zr1, ...f.turn('turn-2', 20, 'Plain', 'Plain twin reply')]
+  const zr2 = [...f.EXT, ...f.turn('turn-2', 20, 'Plain', 'Plain twin reply')]
   await f.writeRows(plain, zr2)
   await f.sync(zst, rec)
   expect(await f.texts(zst.journal)).toContain('Plain twin reply')
@@ -139,18 +125,14 @@ it('supports compressed .jsonl.zst twin transitions and paginated history_base w
   await f.sync(zst, rec)
   expect(await f.texts(zst.journal)).toContain('After recompress')
 
-  const child = await f.setup({ sid: 'codex-history-base', write: false })
-  await mkdir(child.dayDir, { recursive: true })
-  const pathOf = (id: string) => join(child.dayDir, `rollout-2026-12-15T00-00-00-${id}.jsonl`)
+  const child = await f.setup()
+  const pathOf = (id: string) => child.file.replace(f.THREAD, id)
   const pRows = [
     f.meta(f.PARENT),
     ...f.turn('turn-0', 0, 'Initial prompt', 'Initial reply', { tid: f.PARENT })
   ]
   const pPrefix = f.toJsonl(pRows)
-  await writeFile(
-    pathOf(f.PARENT),
-    pPrefix + f.toJsonl(f.turn('turn-p', 15, 'P', 'Parent leak'), pRows.length)
-  )
+  const tail = f.toJsonl(f.turn('turn-p', 15, 'P', 'Parent leak'), pRows.length)
   const base = {
     thread_id: f.PARENT,
     end_ordinal_exclusive: pRows.length,
@@ -169,6 +151,16 @@ it('supports compressed .jsonl.zst twin transitions and paginated history_base w
     f.meta(forkId, { forked_from_id: f.THREAD }),
     ...f.turn('turn-f', 25, 'F', 'Fork leak', { tid: forkId })
   ])
+  await writeFile(pathOf(f.PARENT), pPrefix.replace(f.PARENT, f.THREAD))
+  await f.sync(child)
+  expect(await f.texts(child.journal)).toEqual(INIT)
+  await writeFile(
+    pathOf(f.PARENT),
+    pPrefix.replace(`"thread_id":"${f.PARENT}"`, `"thread_id":"${f.THREAD}"`)
+  )
+  await f.sync(child)
+  expect(await f.texts(child.journal)).toEqual(INIT)
+  await writeFile(pathOf(f.PARENT), pPrefix + tail)
   await f.sync(child)
   const out = await f.texts(child.journal)
   expect(out).toContain('Child reply')
@@ -180,19 +172,12 @@ it('declines incomplete turns, partial JSONL, rollbacks, foreign metadata, and s
   const chat = await f.setup()
   const rec = createCodexAtRestHistoryReconciler()
   for (const p of [
-    [...f.BASE, ...f.turn('turn-1', 10, 'Run', 'Half', { complete: false })],
+    f.toJsonl(f.EXT.slice(0, -1)),
     `${f.toJsonl(f.BASE)}{"type":"event_msg"`,
-    [
-      ...f.BASE,
-      ...f.turn('turn-1', 10, 'Rb', 'Rb reply'),
-      f.ev(18, { type: 'thread_rolled_back', num_turns: 1 })
-    ],
-    [
-      f.meta('01a1b0ff-0000-7000-8000-000000000000'),
-      ...f.turn('turn-1', 10, 'Foreign', 'Foreign leak')
-    ]
+    f.toJsonl([...f.EXT, f.ev(18, { type: 'thread_rolled_back', num_turns: 1 })]),
+    f.toJsonl(f.EXT).replace(f.THREAD, f.PARENT)
   ]) {
-    await (typeof p === 'string' ? writeFile(chat.file, p) : f.writeRows(chat.file, p))
+    await writeFile(chat.file, p)
     await f.sync(chat, rec)
     expect(await f.texts(chat.journal)).toEqual(INIT)
   }
@@ -218,7 +203,7 @@ it('declines truncated, inode-replaced, rewound, and missing-answer states; guar
   await f.sync(chat, rec)
   expect(await f.texts(chat.journal)).toEqual(INIT)
 
-  const running = await f.setup({ sid: 'codex-running', running: true, rows: f.EXT })
+  const running = await f.setup({ running: true, rows: f.EXT })
   await f.sync(running, rec)
   const runTurn = (await running.journal.reads.runningTurn())?.item.body
   expect(readAgentJournalTurn(runTurn)?.state).toBe('running')
@@ -232,19 +217,60 @@ it('declines truncated, inode-replaced, rewound, and missing-answer states; guar
     phase: 'completed' as const,
     providerFork: fork
   }
-  const pendingFork = await f.setup({ sid: 'codex-pending-rewind', rewind: rw, rows: f.EXT })
+  const pendingFork = await f.setup({ rewind: rw, rows: f.EXT })
   await f.sync(pendingFork, rec)
   expect(await f.texts(pendingFork.journal)).toEqual(INIT)
 
-  const missingAns = await f.setup({ sid: 'codex-missing-ans', noAns: true, rows: f.EXT })
+  const missingAns = await f.setup({ noAns: true, rows: f.EXT })
   await f.sync(missingAns, rec)
   expect(await f.texts(missingAns.journal)).toEqual(['Initial prompt'])
 
-  const retry = await f.setup({ sid: 'codex-retry', rows: f.EXT })
+  const retry = await f.setup({ rows: f.EXT })
   const spy = vi.spyOn(retry.journal, 'appendSteps').mockRejectedValueOnce(new Error('busy'))
   await f.sync(retry, rec)
   expect(await f.texts(retry.journal)).toEqual(INIT)
   spy.mockRestore()
   await f.sync(retry, rec)
   expect(await f.texts(retry.journal)).toContain('Ext reply')
+})
+
+it.each([
+  f.toJsonl(f.EXT).replace(/^.*u-turn-1.*\n/m, ''),
+  f.toJsonl(f.EXT.toSpliced(-3, 1)),
+  f.toJsonl(f.EXT).replace('"text":"Ext prompt"', '"text":""'),
+  f.toJsonl(f.EXT).replace('"id":', '"session_id":'),
+  f.toJsonl(f.EXT.toSpliced(f.BASE.length, 0, f.meta(f.PARENT))),
+  f.toJsonl([
+    ...f.EXT,
+    f.ev(18, { type: 'image_generation_call', id: 'ig', result: PNG }, 'response_item')
+  ])
+])('declines ambiguous history %#', async (data) => {
+  const chat = await f.setup()
+  await writeFile(chat.file, data)
+  await f.sync(chat)
+  expect(await f.texts(chat.journal)).toEqual(INIT)
+})
+
+it('adds a late scoped image once across resume', async () => {
+  const chat = await f.setup({ rows: f.EXT })
+  const rec = createCodexAtRestHistoryReconciler()
+  await f.sync(chat, rec)
+  const image = { type: 'image_generation_call', id: 'ig', status: 'completed', result: PNG }
+  await f.writeRows(chat.file, [
+    ...f.EXT,
+    f.ev(
+      18,
+      { ...image, internal_chat_message_metadata_passthrough: { turn_id: 'turn-1' } },
+      'response_item'
+    )
+  ])
+  await f.sync(chat, rec)
+  expect(JSON.stringify(await f.tail(chat.journal))).toContain('image-ref')
+  const cur = chat.journal.cursor()
+  const items = [
+    ...f.msgItems('turn-1', 'Ext prompt', 'Ext reply'),
+    { ...image, type: 'imageGeneration' }
+  ]
+  expect(await resume(chat, [f.resumeTurn('turn-1', 10, items)])).toBe(true)
+  expect(chat.journal.cursor()).toEqual(cur)
 })
