@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises'
+import { stat, mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -39,7 +39,7 @@ it('rechecks idle chat ownership before reclaiming below budget and preserves un
       canRemoveCheckout: async () => true,
       canRemoveSession: () => true,
       listHeld: () => new Set([key]),
-      now: Date.now() + 2 * 60 * 60_000
+      now: (await stat(join(repo, 'file'))).ctimeMs + 2 * 60 * 60_000
     }
     expect((await reclaimChatTemporaryBudget(directory, options)).checkoutsRemoved).toBe(0)
     const aged = { ...options, now: Date.UTC(2100, 0, 1) }

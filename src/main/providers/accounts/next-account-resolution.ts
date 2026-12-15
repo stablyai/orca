@@ -13,6 +13,7 @@ import type {
   ClaudeManagedAccount,
   CodexManagedAccount
 } from '../../../shared/agent-accounts/managed-account-types'
+import { rateLimitShowsRoom } from '../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
@@ -27,10 +28,7 @@ import {
   type RecoveryHistorySubject
 } from './account-recovery-history'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
-import {
-  STALE_THRESHOLD_MS,
-  type SwitchAccountCheckResult
-} from '../../rate-limits/service/service-types'
+import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import { claudeRecoveryLogin, hasCodexSubscription } from './next-account-sign-in'
 import { logNoAccountOnce, type SkippedAccountCandidate } from './next-account-skip-log'
 import {
@@ -84,24 +82,39 @@ const recoveryModelWindow = (chats: readonly RecoveryHistorySubject[]) =>
     ? 'fableWeekly'
     : undefined
 
-export type RejectedAccountCandidate = {
-  id: string
-  signedOutAt: number
+/** Usage only falls at a reset, so an older reading still vetoes while any spent window's known
+ *  reset is ahead, even beside a spent window with no reset, unless the account signed in again. */
+function spentUntilKnownReset(
+  latest: ReturnType<typeof latestAccountReading>,
+  account: { lastAuthenticatedAt: number },
+  modelWindow: 'fableWeekly' | undefined,
+  now: number
+): boolean {
+  if (!latest || latest.status !== 'ok' || latest.updatedAt < account.lastAuthenticatedAt) {
+    return false
+  }
+  return [latest.session, latest.weekly, latest.monthly, modelWindow && latest[modelWindow]].some(
+    (window) =>
+      window != null &&
+      window.usedPercent >= 100 &&
+      typeof window.resetsAt === 'number' &&
+      Number.isFinite(window.resetsAt) &&
+      window.resetsAt > now
+  )
 }
 
 export type NextHostAccountResolution =
-  | { candidate: AccountCandidate; rejected?: RejectedAccountCandidate[] }
+  | { candidate: AccountCandidate }
   | {
       reason: AutomaticAccountSwitchSkipReason
-      rejected?: RejectedAccountCandidate[]
-      couldNotCheck?: true
       /** Why each later account was passed over, for the log. */
       skipped?: SkippedAccountCandidate[]
     }
 
 /** First later saved signed-in account in order that can open history and is not cooling down.
- *  A fresh existing observation may veto when it shows spent; unknown is eligible. A signed-out
- *  one vetoes until the account signs in again. */
+ *  Accounts whose fresh reading shows room go first; unknown ones only when none has room. A spent
+ *  window vetoes while fresh, or at any age until its known reset. A signed-out one vetoes until
+ *  the account signs in again. */
 export async function resolveNextHostAccount(input: {
   provider: OrderedAccountProvider
   settings: AccountCandidateSettings
@@ -112,11 +125,6 @@ export async function resolveNextHostAccount(input: {
   affectedChats: readonly RecoveryHistorySubject[]
   now: number
   assertCurrent?: () => void
-  verifyAccount?: (
-    accountId: string,
-    lastAuthenticatedAt: number
-  ) => Promise<SwitchAccountCheckResult>
-  liveAccountHomes?: readonly string[]
 }): Promise<NextHostAccountResolution> {
   const { provider, settings, observations, cooldowns, launchEnv, activeAccount, now } = input
   const roster: readonly (ClaudeManagedAccount | CodexManagedAccount)[] =
@@ -143,46 +151,51 @@ export async function resolveNextHostAccount(input: {
     historyBlocked: false,
     coolingDown: false,
     notSignedIn: false,
-    couldNotCheck: false,
     paused: false
   }
-  const rejected: RejectedAccountCandidate[] = []
   const skipped: SkippedAccountCandidate[] = []
   const skip = (account: { id: string }, reason: SkippedAccountCandidate['reason']) => {
     skipped.push({ id: account.id, reason })
     flags[reason] = true
   }
-  const normalizedLiveHomes = input.liveAccountHomes?.length
-    ? new Set(input.liveAccountHomes.map(normalizeRuntimePathForComparison))
-    : undefined
-  const canonicalLiveHomes = new Set<string>()
-  let canonicalizedLiveCount = 0
-  const isLiveHome = async (candidateHome: string): Promise<boolean> => {
-    const raw = input.liveAccountHomes
-    if (!raw?.length || !normalizedLiveHomes) {
-      return false
+
+  type Login = { home: string; covered: boolean; checkLogin?: () => Promise<boolean> }
+  // Unknown usage waits until every account known to have room has been tried.
+  const unknown: {
+    account: (typeof candidates)[number]
+    login: Login
+    latest: ReturnType<typeof latestAccountReading>
+  }[] = []
+  const admit = async (
+    account: (typeof candidates)[number],
+    login: Login,
+    latest: ReturnType<typeof latestAccountReading>
+  ): Promise<NextHostAccountResolution | undefined> => {
+    // A confirmed sign-out holds until the account signs in again; a renewable access token does not.
+    const signedOutAt = latest ? usageSignedOutAt(latest) : undefined
+    const authRejected = signedOutAt !== undefined && account.lastAuthenticatedAt <= signedOutAt
+    if (authRejected || (await login.checkLogin?.()) !== true) {
+      skip(account, 'notSignedIn')
+      return undefined
     }
-    if (normalizedLiveHomes.has(normalizeRuntimePathForComparison(candidateHome))) {
-      return true
+    history ??= await readRecoveryHistory(provider, input.affectedChats, input.assertCurrent)
+    if (history === 'blocked') {
+      return { reason: 'history-cannot-move' }
     }
-    const candidateCanon = await resolveHome(candidateHome)
-    if (!candidateCanon) {
-      return false
+    const canOpen =
+      history === 'reachable' ||
+      (typeof history === 'object' &&
+        history.projects === (await resolveHome(join(login.home, 'projects'))))
+    if (!canOpen) {
+      skip(account, 'historyBlocked')
+      return undefined
     }
-    if (canonicalLiveHomes.has(candidateCanon)) {
-      return true
-    }
-    while (canonicalizedLiveCount < raw.length) {
-      input.assertCurrent?.()
-      const liveCanon = await resolveHome(raw[canonicalizedLiveCount++])
-      if (liveCanon) {
-        canonicalLiveHomes.add(liveCanon)
-        if (liveCanon === candidateCanon) {
-          return true
-        }
+    return {
+      candidate: {
+        id: account.id,
+        label: getManagedAccountDisplayName(names, provider, account.id) ?? account.email
       }
     }
-    return false
   }
 
   for (const account of candidates) {
@@ -229,71 +242,35 @@ export async function resolveNextHostAccount(input: {
       continue
     }
     const latest = latestAccountReading(observations, login.covered ? null : account.id)
-    const reading = latest && now - latest.updatedAt <= STALE_THRESHOLD_MS ? latest : null
-    if (subscriptionSpentUntil(reading, modelWindow, now) !== undefined) {
+    const fresh = latest && now - latest.updatedAt <= STALE_THRESHOLD_MS ? latest : null
+    if (
+      fresh
+        ? subscriptionSpentUntil(fresh, modelWindow, now) !== undefined
+        : spentUntilKnownReset(latest, account, modelWindow, now)
+    ) {
       skip(account, 'coolingDown')
       continue
     }
-    // A sign-out holds until the account signs in again, however old; a `stale-token` 401 may be a
-    // lapsed access token the CLI renews on its next run, so it vetoes only while fresh.
-    const signedOutAt = latest ? usageSignedOutAt(latest) : undefined
-    const authRejected =
-      (signedOutAt !== undefined && account.lastAuthenticatedAt <= signedOutAt) ||
-      (reading?.usageMetadata?.failureKind === 'stale-token' &&
-        account.lastAuthenticatedAt <= reading.updatedAt)
-    if (authRejected || (await login.checkLogin?.()) !== true) {
-      skip(account, 'notSignedIn')
+    // A model chat's own window with room counts too; a spent one was vetoed above.
+    const modelRoom = modelWindow !== undefined && (fresh?.[modelWindow]?.usedPercent ?? 100) < 100
+    if (!fresh || fresh.status !== 'ok' || !(rateLimitShowsRoom(fresh) || modelRoom)) {
+      unknown.push({ account, login, latest })
       continue
     }
-    history ??= await readRecoveryHistory(provider, input.affectedChats, input.assertCurrent)
-    if (history === 'blocked') {
-      return { reason: 'history-cannot-move' }
+    const picked = await admit(account, login, latest)
+    if (picked) {
+      return picked
     }
-    const canOpen =
-      history === 'reachable' ||
-      (typeof history === 'object' &&
-        history.projects === (await resolveHome(join(login.home, 'projects'))))
-    if (!canOpen) {
-      skip(account, 'historyBlocked')
-      continue
-    }
-    if (
-      input.verifyAccount &&
-      reading?.status !== 'ok' &&
-      !login.covered &&
-      !(await isLiveHome(login.home))
-    ) {
-      const check = await input.verifyAccount(account.id, account.lastAuthenticatedAt)
-      input.assertCurrent?.()
-      if (check.kind === 'rejected') {
-        rejected.push({ id: account.id, signedOutAt: check.signedOutAt })
-        skip(account, 'notSignedIn')
-        continue
-      }
-      if (check.kind === 'unchecked') {
-        skip(account, 'couldNotCheck')
-        continue
-      }
-      if (
-        check.kind === 'ok' &&
-        subscriptionSpentUntil(check.reading, modelWindow, now) !== undefined
-      ) {
-        skip(account, 'coolingDown')
-        continue
-      }
-    }
-    return {
-      candidate: {
-        id: account.id,
-        label: getManagedAccountDisplayName(names, provider, account.id) ?? account.email
-      },
-      ...(rejected.length ? { rejected } : {})
+  }
+  for (const { account, login, latest } of unknown) {
+    input.assertCurrent?.()
+    const picked = await admit(account, login, latest)
+    if (picked) {
+      return picked
     }
   }
   return {
     reason: pickAutomaticSwitchSkipReason(flags),
-    ...(rejected.length ? { rejected } : {}),
-    ...(flags.couldNotCheck ? { couldNotCheck: true as const } : {}),
     ...(skipped.length ? { skipped } : {})
   }
 }

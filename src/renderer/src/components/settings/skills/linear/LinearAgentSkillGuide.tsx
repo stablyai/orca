@@ -146,7 +146,7 @@ export function LinearAgentSkillGuide({
           <div className="mt-0.5">
             <SetupStatusIcon done={readiness.connected} checking={readiness.checking} />
           </div>
-          <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="min-w-0 grow basis-40 space-y-0.5">
             <p className="text-sm font-medium text-foreground">
               {t(
                 'auto.components.settings.LinearAgentSkillGuide.setupConnectTitle',
@@ -164,7 +164,7 @@ export function LinearAgentSkillGuide({
             type="button"
             size="sm"
             variant={readiness.connected ? 'outline' : 'default'}
-            className="shrink-0"
+            className="ml-auto shrink-0"
             onClick={onManageLinearAccess}
           >
             {readiness.connected
@@ -199,7 +199,7 @@ export function LinearAgentSkillGuide({
           <div className="mt-0.5">
             <SetupStatusIcon done={readiness.visible} checking={false} />
           </div>
-          <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="min-w-0 grow basis-40 space-y-0.5">
             <p className="text-sm font-medium text-foreground">
               {t(
                 'auto.components.settings.LinearAgentSkillGuide.setupVisibleTitle',
@@ -217,7 +217,7 @@ export function LinearAgentSkillGuide({
             type="button"
             size="sm"
             variant={readiness.visible ? 'outline' : 'default'}
-            className="shrink-0"
+            className="ml-auto shrink-0"
             onClick={onOpenTaskSources}
           >
             {t('auto.components.settings.LinearAgentSkillGuide.c5cd02806b', 'Task sources')}

@@ -10,8 +10,8 @@ export function BrowserUseComputerUseNotice({
   const t = useTranslate()
   return (
     <div className="rounded-xl border border-border/60 bg-card/50 p-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-        <div className="min-w-0 flex-1 space-y-1">
+      <div className="flex flex-wrap items-start gap-3">
+        <div className="min-w-0 grow basis-56 space-y-1">
           <p className="text-sm font-medium">
             {t(
               'auto.components.settings.BrowserUseComputerUseNotice.333984cf90',

@@ -67,13 +67,11 @@ export async function restoreTemporaryPark(
       await lstat(originalPath)
       return false
     } catch (error) {
-      if (
-        !(
-          error instanceof Error &&
-          'code' in error &&
-          (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-        )
-      ) {
+      if (!(
+        error instanceof Error &&
+        'code' in error &&
+        (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+      )) {
         return false
       }
     }

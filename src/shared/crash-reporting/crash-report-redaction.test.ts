@@ -83,3 +83,39 @@ it('caps a breadcrumb name and origin without splitting an emoji', () => {
   expect(breadcrumb.name).toBe('a'.repeat(79))
   expect(breadcrumb.origin).toBe('b'.repeat(79))
 })
+
+it.each([
+  ['an unquoted uppercase scheme', 'at f (FILE:///Users/alice/secret.log)'],
+  ['an unquoted mixed-case scheme', 'at f (File:///home/alice/secret.log)'],
+  ['a double-quoted uppercase scheme', 'opened "FILE:///Users/alice/My Docs/a.log" ok'],
+  ['a single-quoted file URL', "opened 'file:///Users/alice/My Docs/a.log' ok"],
+  ['a backtick-quoted file URL', 'opened `file:///Users/alice/My Docs/a.log` ok'],
+  ['a two-slash file URL', 'at f (file://Users/alice/secret.log)'],
+  ['a two-slash Windows file URL', 'at f (file://C:/Users/alice/secret.log)'],
+  ['a backslash-separated file URL', 'at f (file://\\Users\\alice\\secret.log)'],
+  ['a localhost authority', 'at f (file://localhost/Users/alice/secret.log)'],
+  ['a host/share authority', 'at f (file://nas.corp.local/finance/alice/pay.xlsx)']
+])('redacts file:// URLs: %s', (_case, value) => {
+  expect(sanitizeCrashReportString(value, 4_000)).not.toContain('alice')
+})
+
+it.each([
+  [
+    'darwin',
+    'at _i (file:///Users/alice/Orca.app/out/renderer/assets/Terminal-CHo8p2a1.js:1:7269)'
+  ],
+  ['linux', 'at _i (file:///home/alice/.local/share/orca/assets/client-CXJwj0PF.js:8:27510)'],
+  ['win32 URL', 'at _i (file:///C:/Users/alice/AppData/orca/assets/Terminal-CHo8p2a1.js:1:7269)'],
+  ['win32 backslash', 'at _i (C:\\Users\\alice\\AppData\\orca\\Terminal-CHo8p2a1.js:1:7269)']
+])('redacts a %s stack frame whole', (_platform, frame) => {
+  expect(sanitizeCrashReportString(frame, 4_000)).toBe('at _i ([redacted-path])')
+})
+
+it('leaves bare file:// in prose alone and does not cross newlines in quoted file URLs', () => {
+  const prose = 'use the file:// scheme for local paths'
+  expect(sanitizeCrashReportString(prose, 4_000)).toBe(prose)
+
+  const multiline = sanitizeCrashReportString('"file:///Users/alice/a.log\nkeep this line"', 4_000)
+  expect(multiline).toContain('keep this line')
+  expect(multiline).not.toContain('alice')
+})

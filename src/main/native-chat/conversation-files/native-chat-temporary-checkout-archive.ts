@@ -1,6 +1,6 @@
 import { lstat, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { lock } from 'proper-lockfile'
+import { lock } from '../../../shared/filesystem/file-lock'
 import { ownedByOrca, OWNER_MARKER } from './native-chat-temporary-folder'
 import {
   durableTemporaryArchiveFile,

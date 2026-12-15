@@ -2,7 +2,7 @@ import { lstat, readdir, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { randomUUID } from 'node:crypto'
-import { lock } from 'proper-lockfile'
+import { lock } from '../../../shared/filesystem/file-lock'
 import { inspectAgentStorage } from './agent-storage-overview'
 import { CHAT_FOLDER_NAME } from './native-chat-temporary-folder'
 import {

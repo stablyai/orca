@@ -21,7 +21,7 @@ import { hasGitHubLinkPeek } from '@/components/native-chat/links/previews/Nativ
 import { NativeChatLinkPeekContext } from '@/components/native-chat/links/previews/native-chat-link-peek-context'
 import { useSectionOnScreen } from '@/components/right-sidebar/source-control/panel/section-viewport-presence'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import {
   getTaskPageGitHubPRIconTone,
@@ -40,7 +40,8 @@ import {
   type BotItemGitHubRow,
   type BotItemLinkRow
 } from '../../../../../shared/bots/bot-item-link-rows'
-import type { BotItemFileContext } from './bot-item-file-open'
+import type { RoutableBotHome } from '@/lib/workspace/ownership/route-bot-open'
+import { createBotItemOwnerRoute, type BotItemFileContext } from './bot-item-file-open'
 import { useBotItemLinkOpened, useOpenBotItemFile, useOpenWeb } from './bot-item-link-opened'
 import { useBotItemLivePr } from './use-bot-item-live-pr'
 import { itemAutomationLabel, useItemAutomation } from './ItemAutomationChip'
@@ -135,8 +136,8 @@ function linearTitles(cache: AppState['linearIssueCache']): ReadonlyMap<string, 
 
 /** A Linear issue's title, when Orca's Linear cache has read it; never a fetch of its own. */
 export function useLinearTitle(identifier: string | null): string | null {
-  return useAppStore((state) =>
-    identifier ? (linearTitles(state.linearIssueCache).get(identifier) ?? null) : null
+  return useAppStoreKey('linearIssueCache', (linearIssueCache) =>
+    identifier ? (linearTitles(linearIssueCache).get(identifier) ?? null) : null
   )
 }
 
@@ -407,7 +408,19 @@ export function BotItemLinkRowList({
   )
 }
 
-/** Files open only inside the bot's own folder; editor opens place beside sourceTabId when given. */
-export function useBotItemFileContext(bot: Bot, sourceTabId = '') {
-  return useBotGroupFileContexts(noFolders, bot, sourceTabId).get(bot.id)
+export function useBotItemFileContext(bot: RoutableBotHome, sourceTabId = '') {
+  const context = useBotGroupFileContexts(noFolders, bot, sourceTabId).get(bot.id)
+  const { id, hostId, folderWorkspaceId } = bot
+  return useMemo(() => {
+    if (!context) {
+      return undefined
+    }
+    const ownerBot = { id, hostId, folderWorkspaceId }
+    const openInOwnerWindow = createBotItemOwnerRoute(ownerBot, false)
+    return {
+      ...context,
+      ownerBot,
+      fileLinkContext: { ...context.fileLinkContext, openInOwnerWindow }
+    }
+  }, [context, id, hostId, folderWorkspaceId])
 }

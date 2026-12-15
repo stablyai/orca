@@ -204,8 +204,9 @@ export function useMobileNativeChatModelDiscovery(args: {
   hostId: string
   worktreeId: string
   enabled: boolean
+  eager: boolean
 }): { models: CatalogModel[] | null; demand: () => void } {
-  const { client, agent, hostId, worktreeId, enabled } = args
+  const { client, agent, hostId, worktreeId, enabled, eager } = args
   const discoveryAgent = agent ? optionCatalogAgent(agent) : null
   const scope = JSON.stringify([hostId, worktreeId, discoveryAgent])
   const subscribe = useCallback(
@@ -231,7 +232,9 @@ export function useMobileNativeChatModelDiscovery(args: {
     )
   }, [client, discoveryAgent, enabled, scope, worktreeId])
   useEffect(() => {
-    demand()
-  }, [demand])
+    if (eager) {
+      demand()
+    }
+  }, [demand, eager])
   return { models: cachedModels, demand }
 }

@@ -26,6 +26,17 @@ const APP_SCOUT = 'cli_a1b2c3d4e5f60001'
 const APP_PIP = 'cli_a1b2c3d4e5f60002'
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
 
+const dmMessage = (messageId: string, chatId: string, text: string, openId = 'ou_owner_ada') => ({
+  sender: { sender_id: { open_id: openId }, sender_type: 'user' },
+  message: {
+    message_id: messageId,
+    chat_id: chatId,
+    chat_type: 'p2p',
+    message_type: 'text',
+    content: JSON.stringify({ text })
+  }
+})
+
 const groupMention = (messageId: string, chatId: string, thread = {}) => ({
   sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
   message: {
@@ -298,26 +309,16 @@ describe('LarkHostService + LarkBridge', () => {
     const { server, stateStore, fake } = await createHarness()
     expect(answersThroughOutbox('lark')).toBe(true)
 
-    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
-      sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
-      message: {
-        message_id: 'om_dm_scout',
-        chat_id: 'oc_dm_ada',
-        chat_type: 'p2p',
-        message_type: 'text',
-        content: JSON.stringify({ text: 'status report' })
-      }
-    })
-    await server.pushEvent(APP_PIP, 'im.message.receive_v1', {
-      sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
-      message: {
-        message_id: 'om_dm_pip',
-        chat_id: 'oc_dm_ada_pip',
-        chat_type: 'p2p',
-        message_type: 'text',
-        content: JSON.stringify({ text: 'triage bugs' })
-      }
-    })
+    await server.pushEvent(
+      APP_SCOUT,
+      'im.message.receive_v1',
+      dmMessage('om_dm_scout', 'oc_dm_ada', 'status report')
+    )
+    await server.pushEvent(
+      APP_PIP,
+      'im.message.receive_v1',
+      dmMessage('om_dm_pip', 'oc_dm_ada_pip', 'triage bugs')
+    )
 
     await vi.waitFor(() => expect(fake.starts).toHaveLength(2))
     expect(fake.starts).toEqual(
@@ -338,16 +339,11 @@ describe('LarkHostService + LarkBridge', () => {
     )
 
     // App-A member Sam messaging App-B must be rejected even though Sam is in Pip's members with workspaceId: APP_SCOUT.
-    await server.pushEvent(APP_PIP, 'im.message.receive_v1', {
-      sender: { sender_id: { open_id: 'ou_member_sam' }, sender_type: 'user' },
-      message: {
-        message_id: 'om_sam_wrong_app',
-        chat_id: 'oc_dm_sam_pip',
-        chat_type: 'p2p',
-        message_type: 'text',
-        content: JSON.stringify({ text: 'hello pip' })
-      }
-    })
+    await server.pushEvent(
+      APP_PIP,
+      'im.message.receive_v1',
+      dmMessage('om_sam_wrong_app', 'oc_dm_sam_pip', 'hello pip', 'ou_member_sam')
+    )
     await vi.waitFor(() =>
       expect(
         server.ops.some((op) => op.kind === 'reply' && op.targetId === 'om_sam_wrong_app')
@@ -371,16 +367,11 @@ describe('LarkHostService + LarkBridge', () => {
         true
       )
     )
-    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
-      sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
-      message: {
-        message_id: 'om_sentinel_dm',
-        chat_id: 'oc_dm_sentinel',
-        chat_type: 'p2p',
-        message_type: 'text',
-        content: JSON.stringify({ text: 'sentinel' })
-      }
-    })
+    await server.pushEvent(
+      APP_SCOUT,
+      'im.message.receive_v1',
+      dmMessage('om_sentinel_dm', 'oc_dm_sentinel', 'sentinel')
+    )
     await vi.waitFor(() => expect(fake.starts.some((s) => s.prompt === 'sentinel')).toBe(true))
     expect(fake.starts.some((s) => s.prompt === 'lunch at noon?')).toBe(false)
   })
@@ -505,16 +496,11 @@ describe('LarkHostService + LarkBridge', () => {
       lastAssistantMessage: 'should not leak from cleared turn',
       at: 1_700_000_010_000
     })
-    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
-      sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
-      message: {
-        message_id: 'om_flush_after_cleanup',
-        chat_id: 'oc_dm_flush',
-        chat_type: 'p2p',
-        message_type: 'text',
-        content: JSON.stringify({ text: 'flush cleanup' })
-      }
-    })
+    await server.pushEvent(
+      APP_SCOUT,
+      'im.message.receive_v1',
+      dmMessage('om_flush_after_cleanup', 'oc_dm_flush', 'flush cleanup')
+    )
     await vi.waitFor(() => expect(fake.starts.some((s) => s.prompt === 'flush cleanup')).toBe(true))
     expect(server.ops.some((op) => op.content?.includes('should not leak from cleared turn'))).toBe(
       false
@@ -674,6 +660,11 @@ describe('LarkHostService + LarkBridge', () => {
       expect.objectContaining({ appId: APP_SCOUT, chatId: 'oc_no_threads' })
     )
 
+    const statusOp = server.ops.find(
+      (op) => op.kind === 'reply' && op.targetId === 'om_plain_root'
+    )!
+    expect(statusOp.replyInThread).toBe(false)
+
     const externalId = fake.starts[0]!.externalId
     replyOutbox.rows.push({
       account: larkReplyAccount(APP_SCOUT),
@@ -693,12 +684,33 @@ describe('LarkHostService + LarkBridge', () => {
     })
     service.repliesFilled()
     await vi.waitFor(() =>
-      expect(server.ops.some((op) => op.content?.includes('Plain reply answer delivered.'))).toBe(
+      expect(
+        server.ops.some(
+          (op) =>
+            op.kind === 'patch' &&
+            op.messageId === statusOp.messageId &&
+            op.content?.includes('Plain reply answer delivered.')
+        )
+      ).toBe(true)
+    )
+    expect(server.ops.filter((op) => op.kind === 'delete')).toEqual([])
+
+    // A later send in the same chat skips reply_in_thread without logging a second fallback warning.
+    warnSpy.mockClear()
+    await server.pushEvent(
+      APP_SCOUT,
+      'im.message.receive_v1',
+      groupMention('om_plain_next', 'oc_no_threads')
+    )
+    await vi.waitFor(() =>
+      expect(server.ops.some((op) => op.kind === 'reply' && op.targetId === 'om_plain_next')).toBe(
         true
       )
     )
-    const answerOp = server.ops.find((op) => op.content?.includes('Plain reply answer delivered.'))
-    expect(answerOp?.replyInThread).toBe(false)
+    expect(
+      server.ops.find((op) => op.kind === 'reply' && op.targetId === 'om_plain_next')?.replyInThread
+    ).toBe(false)
+    expect(warnSpy).not.toHaveBeenCalled()
   })
 
   it('keeps threads on for the chat when a reply fails because its root message was recalled', async () => {
@@ -775,16 +787,11 @@ describe('LarkHostService + LarkBridge', () => {
 
     // 1) Refused start immediately recalls its status card and drops the slot.
     fake.setNextStartOutcome({ outcome: 'refused', reason: 'agent_not_reachable' })
-    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
-      sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
-      message: {
-        message_id: 'om_refused',
-        chat_id: 'oc_dm_slots',
-        chat_type: 'p2p',
-        message_type: 'text',
-        content: JSON.stringify({ text: 'hello while offline' })
-      }
-    })
+    await server.pushEvent(
+      APP_SCOUT,
+      'im.message.receive_v1',
+      dmMessage('om_refused', 'oc_dm_slots', 'hello while offline')
+    )
     await vi.waitFor(() => expect(fake.starts).toHaveLength(1))
     const refusedCard = server.ops.find(
       (op) =>
@@ -797,29 +804,19 @@ describe('LarkHostService + LarkBridge', () => {
     )
 
     // 2) First accepted DM + second DM joining the running turn (inTurn: true) share one turn-ended.
-    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
-      sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
-      message: {
-        message_id: 'om_dm_1',
-        chat_id: 'oc_dm_slots',
-        chat_type: 'p2p',
-        message_type: 'text',
-        content: JSON.stringify({ text: 'first turn' })
-      }
-    })
+    await server.pushEvent(
+      APP_SCOUT,
+      'im.message.receive_v1',
+      dmMessage('om_dm_1', 'oc_dm_slots', 'first turn')
+    )
     await vi.waitFor(() => expect(fake.starts).toHaveLength(2))
 
     fake.setNextSendOutcome({ outcome: 'accepted', inTurn: true })
-    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
-      sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
-      message: {
-        message_id: 'om_dm_2',
-        chat_id: 'oc_dm_slots',
-        chat_type: 'p2p',
-        message_type: 'text',
-        content: JSON.stringify({ text: 'joined running turn' })
-      }
-    })
+    await server.pushEvent(
+      APP_SCOUT,
+      'im.message.receive_v1',
+      dmMessage('om_dm_2', 'oc_dm_slots', 'joined running turn')
+    )
     await vi.waitFor(() => expect(fake.sends).toHaveLength(1))
 
     const secondCard = server.ops.findLast(
@@ -842,32 +839,23 @@ describe('LarkHostService + LarkBridge', () => {
       ).toBe(true)
     )
 
-    // No stale slot remains: a prompt emitted after that single turn-ended must not post.
+    // No stale slot remains: a turn-ended emitted after that single turn-ended must not post.
     fake.emit({
-      kind: 'prompt',
+      kind: 'turn-ended',
       conversation: { source: 'lark', externalId },
       worktreeId: 'folder:scout',
       paneKey: 'pane:1',
-      prompt: {
-        promptId: 'prompt_stale',
-        kind: 'approval',
-        tool: 'Bash',
-        summary: 'stale-slot-leak',
-        options: [{ id: 'allow', label: 'Allow' }],
-        raisedBy: 'conversation'
-      }
+      turnId: 2,
+      stopReason: 'success',
+      lastAssistantMessage: 'stale-slot-leak',
+      at: 1_700_000_011_000
     })
     // Drain the event loop with a sentinel message on another chat.
-    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
-      sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
-      message: {
-        message_id: 'om_sentinel',
-        chat_id: 'oc_dm_other',
-        chat_type: 'p2p',
-        message_type: 'text',
-        content: JSON.stringify({ text: 'sentinel' })
-      }
-    })
+    await server.pushEvent(
+      APP_SCOUT,
+      'im.message.receive_v1',
+      dmMessage('om_sentinel', 'oc_dm_other', 'sentinel')
+    )
     await vi.waitFor(() => expect(fake.starts).toHaveLength(3))
     expect(server.ops.some((op) => op.content?.includes('stale-slot-leak'))).toBe(false)
   })

@@ -164,6 +164,9 @@ export async function refreshShellPathAndDetectAgents(
 
   const hydration = await hydrateShellPath({ force })
   const added = hydration.ok ? mergePathSegments(hydration.segments) : []
+  if (force === true && process.platform === 'win32') {
+    await refreshAgentCommandSearchPath(true, context)
+  }
   const agents = await detectInstalledAgents(context, options)
   return {
     agents,

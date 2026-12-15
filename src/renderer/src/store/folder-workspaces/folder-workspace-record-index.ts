@@ -60,7 +60,7 @@ export function findFolderWorkspaceRecord(
 
 const groupIndexes = new WeakMap<CatalogGroups, FolderHostGroupIndex>()
 
-function folderGroupIndex(catalog: CatalogGroups): FolderHostGroupIndex {
+export function folderGroupIndex(catalog: CatalogGroups): FolderHostGroupIndex {
   let index = groupIndexes.get(catalog)
   if (!index) {
     index = buildFolderHostGroupIndex(catalog)

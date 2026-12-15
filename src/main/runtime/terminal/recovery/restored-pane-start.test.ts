@@ -145,3 +145,27 @@ describe('PaneStarter.startWith', () => {
     await expect(starter.ensureStarted(pane)).resolves.toBeNull()
   })
 })
+
+describe('PaneStarter stale sleeping status on a live pane', () => {
+  it('clears sleeping status instead of leaving startPane in a noop loop when the bound terminal is live', async () => {
+    const statuses = new PaneStartStatuses(() => {})
+    statuses.set(paneKey, { status: 'sleeping' })
+    const starts: string[] = []
+    const starter = new PaneStarter({
+      boundPtyId: () => 'pty-live',
+      isLive: (id) => id === 'pty-live',
+      starting: () => statuses.set(paneKey, { status: 'starting' }),
+      clearStatus: () => statuses.clear(paneKey),
+      start: async () => {
+        starts.push('spawn')
+        return { id: 'pty-new' }
+      }
+    })
+
+    await expect(starter.ensureStarted(pane, { byLayoutCommand: true })).resolves.toEqual({
+      id: 'pty-live'
+    })
+    expect(starts).toEqual([])
+    expect(statuses.peek(paneKey)).toBeNull()
+  })
+})

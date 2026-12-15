@@ -221,6 +221,40 @@ describe('a window call to a relayed WSL host its machine lists idle', () => {
     expect(wakes).toHaveBeenCalledTimes(2)
   })
 
+  it('wakes it for a person’s status read, and for a second within 15 minutes, as a drop’s probe', async () => {
+    for (const drop of [1, 2]) {
+      noteWslHostIdleStop(HOST)
+      await list(true)
+      state.sent.length = 0
+      expect((await call('status.get', { wake: true })).ok, `drop ${drop}`).toBe(true)
+      // A call first, which the machine wakes for any time; the status read then finds it running.
+      expect(state.sent).toEqual([
+        { method: 'ui.get', idlePassive: false },
+        { method: 'status.get', idlePassive: false }
+      ])
+    }
+    expect(wakes).toHaveBeenCalledTimes(2)
+  })
+
+  it('never sends a call first, or wakes it, for a status read nobody asked for, or a poll', async () => {
+    noteWslHostIdleStop(HOST)
+    await list(true)
+    state.sent.length = 0
+    await call('status.get')
+    await call('status.get', { background: true })
+    // A poll's own tag wins over a wake it carries too.
+    await call('status.get', { background: true, wake: true })
+    expect(state.sent.map(({ method }) => method)).not.toContain('ui.get')
+    expect(wakes).not.toHaveBeenCalled()
+  })
+
+  it('sends no call first for a person’s status read of a host not listed idle', async () => {
+    await list(false)
+    state.sent.length = 0
+    expect((await call('status.get', { wake: true })).ok).toBe(true)
+    expect(state.sent.map(({ method }) => method)).toEqual(['status.get'])
+  })
+
   it('never starts a distro that is itself stopped on a Connect', async () => {
     state.distroStopped = true
     const answer = await connectRelayedWslHost('/tmp', target)

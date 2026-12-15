@@ -48,6 +48,10 @@ describe('markdownPlainText', () => {
       'Open /tmp/a.json, https://a.co/., Run *.ts'
     ],
     [
+      'The plan costs \\$20 per seat, up from \\$15. Cache: C:\\repo\\$cache',
+      'The plan costs $20 per seat, up from $15. Cache: C:\\repo\\$cache'
+    ],
+    [
       '2 * 3 * 4, 2*3*4, x**2 + y**2 in ~10ms #eng; \\*lit\\* \\`t\\` `code`',
       '2 * 3 * 4, 2*3*4, x**2 + y**2 in ~10ms #eng; *lit* `t` code'
     ],

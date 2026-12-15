@@ -349,9 +349,9 @@ function ComputerUseSetup(): React.JSX.Element {
               <div
                 key={permission.id}
                 data-settings-row=""
-                className="flex items-center justify-between gap-4 py-3"
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
               >
-                <div className="flex min-w-0 items-start gap-3">
+                <div className="flex min-w-0 grow basis-48 items-start gap-3">
                   <div className="mt-0.5 text-muted-foreground">{permission.icon}</div>
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -371,7 +371,7 @@ function ComputerUseSetup(): React.JSX.Element {
                     </p>
                   </div>
                 </div>
-                <div className="flex w-28 shrink-0 justify-end">
+                <div className="ml-auto flex shrink-0 justify-end">
                   <Button
                     variant="outline"
                     size="sm"
