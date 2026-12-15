@@ -1,7 +1,6 @@
 import type { ParsedFileLinkLocation } from '../../../../src/shared/file-links/file-link-location'
 import type { RuntimeNativeChatFileContext } from '../../../../src/shared/native-chat/file-access/native-chat-file-context'
 import type { RuntimeTerminalPathResolution } from '../../../../src/shared/terminal/runtime-terminal-file-path'
-import { filesystemPathToFileUri } from '../../../../src/shared/file-links/file-uri-path'
 import { translate as t } from '../../i18n/mobile-i18n'
 import { createMobileFilePreviewHref } from '../preview/mobile-file-preview-route'
 import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
@@ -45,7 +44,6 @@ export type OpenMobileFileTapOptions<T extends FileTapSessionTab> = {
   // Every reading of the tapped text; like desktop, the longest that exists opens.
   candidates: readonly ParsedFileLinkLocation[]
   pushPreviewRoute: (href: ReturnType<typeof createMobileFilePreviewHref>) => void
-  openBrowser: (url: string) => void
   triggerOpenFeedback: () => void
   fetchSessionTabs: () => Promise<void>
   getSessionTabs: () => readonly T[]
@@ -290,7 +288,8 @@ async function openResolvedMobileFileTap<T extends FileTapSessionTab>(
     resolved.openTarget?.kind === 'worktree-file' &&
     resolved.openTarget.provider === 'local'
   ) {
-    options.openBrowser(filesystemPathToFileUri(resolved.openTarget.absolutePath))
+    // Paired clients cannot open host file: URLs in a browser tab.
+    pushWorktreePreview()
     return
   }
   const openResponse = await fileTapOpenRun.request(

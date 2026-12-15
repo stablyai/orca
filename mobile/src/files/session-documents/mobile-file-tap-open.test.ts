@@ -35,7 +35,6 @@ function makeChatTapHarness(
     candidates: [{ pathText: overrides.pathText ?? '/workspaces/wt-1', line: null, column: null }],
     openWorkspace,
     pushPreviewRoute,
-    openBrowser: vi.fn(),
     triggerOpenFeedback,
     fetchSessionTabs: vi.fn(async () => {}),
     getSessionTabs: () => [],
