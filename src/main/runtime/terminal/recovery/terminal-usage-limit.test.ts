@@ -244,7 +244,7 @@ describe('TerminalUsageLimit', () => {
           getHandle: h.currentPtyId,
           getProcessIncarnation: (handle) => `incarnation:${handle}`,
           readHookRow: () => (h.currentPtyId() === PTY_ID ? row : replacementRow),
-          awaitLimitSwitch: (key, startedAt) => h.trigger.awaitLimitSwitch(key, startedAt),
+          lookupLimitVerdict: (key) => h.trigger.lookupLimitVerdict(key, true),
           classifyLimit: (status, now) => h.trigger.classifyLimit(status, now),
           readScreen: vi.fn().mockRejectedValue(new Error('No original stop screen')),
           setTimer: unrefTimer,
@@ -284,12 +284,11 @@ describe('TerminalUsageLimit', () => {
           }
           heldRefusal.resolve(false)
         }
-        expect(await outcome).toEqual(
-          titleTurn ? { outcome: 'superseded' } : { outcome: 'moved', continued: accepts }
-        )
+        expect(await outcome).toEqual({ outcome: 'moved', continued: accepts })
         await vi.advanceTimersByTimeAsync(0)
         expect(continuations).toEqual(accepts ? ['pty-1-next'] : [])
-        const reportExpected = !accepts && !heldRefusal
+        // A replacement's startup title alone cannot supersede a stopped turn; a real hook turn does.
+        const reportExpected = !accepts && (!heldRefusal || titleTurn)
         const failures = reports().map(({ payload }) => JSON.parse(payload ?? '{}').failureKind)
         expect(failures).toEqual(reportExpected ? ['usageLimitReached'] : [])
         if (reportExpected) {

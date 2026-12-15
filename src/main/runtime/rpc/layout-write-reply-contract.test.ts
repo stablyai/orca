@@ -395,6 +395,7 @@ const NOT_LAYOUT_WRITES = new Set([
   'terminal.inspectProcess',
   'terminal.isRunningAgent',
   'terminal.agentStatus',
+  'terminal.limitSwitchStatus',
   'terminal.agentId',
   'terminal.getDisplayMode',
   'terminal.getAutoRestoreFit',

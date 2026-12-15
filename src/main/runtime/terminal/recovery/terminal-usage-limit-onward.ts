@@ -2,6 +2,8 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { automaticAccountSwitchReasonText } from '../../../providers/accounts/automatic-switch-reason'
+import { awaitWithinDeadline, noteMoveOutcome } from './terminal-limit-verdict'
+import type { TerminalOutcomeEntry } from './terminal-outcome-tracking'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import { runTrackedTerminalAccountSwitch } from '../../../telemetry/automatic-account-switch-telemetry'
 import type {
@@ -191,8 +193,24 @@ export async function moveLimitedTerminalPane(args: {
   allowSameAccount?: boolean
   deadline: number
   isCurrent?: () => boolean
-}): Promise<{ outcome: TerminalLimitSwitchOutcome; targetSpent: boolean; sameAccount: boolean }> {
-  const { adapter, pane, account, limit, mover, deps, allowSameAccount, deadline, isCurrent } = args
+  entry?: TerminalOutcomeEntry
+}): Promise<{
+  outcome: TerminalLimitSwitchOutcome
+  targetSpent: boolean
+  sameAccount: boolean
+}> {
+  const {
+    adapter,
+    pane,
+    account,
+    limit,
+    mover,
+    deps,
+    allowSameAccount,
+    deadline,
+    isCurrent,
+    entry
+  } = args
   if (isCurrent && !isCurrent()) {
     return { outcome: { outcome: 'unmoved' }, targetSpent: false, sameAccount: false }
   }
@@ -203,22 +221,27 @@ export async function moveLimitedTerminalPane(args: {
   const targetSpent = isTerminalAccountSpent(adapter, target, cooldowns, now, limit.group)
   const sameAccount = target === account
   if (targetSpent || (sameAccount && !allowSameAccount)) {
+    noteMoveOutcome(entry, 'waiting', adapter.label)
     return { outcome: { outcome: 'unmoved' }, targetSpent, sameAccount }
   }
-  const moveResult = await mover.movePane(adapter.provider, terminal, pane, {
-    target,
-    allowSameAccount,
+  const moveOpts = { target, allowSameAccount, deadline, now: deps.now, isCurrent }
+  const attempt = await awaitWithinDeadline(
+    mover.movePane(adapter.provider, terminal, pane, moveOpts),
     deadline,
-    now: deps.now,
-    isCurrent
-  })
-  if (!moveResult.moved) {
+    deps.now
+  )
+  if (!attempt.ok || !attempt.value.moved) {
+    const failed = attempt.ok && !attempt.value.moved ? attempt.value : null
+    noteMoveOutcome(entry, failed?.reason ?? 'timeout', failed?.ptyId)
     return { outcome: { outcome: 'unmoved' }, targetSpent: false, sameAccount }
   }
+  const { ptyId, followupAccepted } = attempt.value
+  noteMoveOutcome(entry, 'moved', ptyId)
   const remaining = Math.min(TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS, Math.max(1, deadline - deps.now()))
-  const accepted = moveResult.followupAccepted
-    ? await withTimeoutResult(moveResult.followupAccepted, remaining)
-    : null
+  const accepted = followupAccepted ? await withTimeoutResult(followupAccepted, remaining) : null
+  if (accepted && !accepted.ok) {
+    noteMoveOutcome(entry, 'timeout')
+  }
   return {
     outcome: { outcome: 'moved', continued: accepted?.ok === true && accepted.value },
     targetSpent: false,

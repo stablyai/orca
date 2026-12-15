@@ -15,6 +15,7 @@ import {
   TerminalAgentId,
   TerminalHandle,
   TerminalInspectProcess,
+  TerminalLimitSwitchStatus,
   TerminalListParams,
   TerminalRead,
   TerminalReadKittyFile,
@@ -187,6 +188,28 @@ export const TERMINAL_QUERY_METHODS = [
     handler: async (params, { runtime }) => ({
       agentStatus: await runtime.getTerminalAgentStatus(params.terminal)
     })
+  }),
+  defineMethod({
+    name: 'terminal.limitSwitchStatus',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: TerminalLimitSwitchStatus,
+    handler: async (params, { runtime, signal }) => {
+      const handle = runtime.lookupTerminalLimitVerdict(params)
+      if (!handle) {
+        return { status: 'unmatched' as const }
+      }
+      const v = await handle.awaitVerdict(signal)
+      if (signal?.aborted || v.disposition === 'suppressed') {
+        return { status: 'suppressed' as const }
+      }
+      return {
+        status: 'deliver' as const,
+        failure: v.failure,
+        reasonText: v.reasonText,
+        mobileDeliveredByHost: !runtime.hasAuthoritativeDesktopWindow() || undefined
+      }
+    }
   }),
   defineLayoutWriteMethod({
     name: 'terminal.rename',

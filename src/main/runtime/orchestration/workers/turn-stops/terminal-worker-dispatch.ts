@@ -8,14 +8,16 @@ export function resolveTerminalWorkerDispatch(
     getHandle: (paneKey: string) => string | null
     getProcessIncarnation: (handle: string) => string | null
   },
-  paneKey: string
+  paneKey: string,
+  exitedFallbackHandle?: string | null
 ): {
   db: OrchestrationDb
   handle: string
   target: WorkerTurnStopDispatch
 } | null {
   const db = deps.getDb()
-  const handle = db ? deps.getHandle(paneKey) : null
+  const liveHandle = db ? deps.getHandle(paneKey) : null
+  const handle = liveHandle ?? exitedFallbackHandle ?? null
   if (!db || !handle) {
     return null
   }
@@ -29,11 +31,12 @@ export function resolveTerminalWorkerDispatch(
   // A paired server holds its remote workers as attachments; their Dispatch lives at the Run home.
   const attachment = db.findActiveRemoteAttachmentForPane(paneKey)
   return attachment &&
-    db.isRemoteAttachmentProcessCurrent({
-      dispatchId: attachment.dispatch_id,
-      paneKey,
-      processIncarnation: deps.getProcessIncarnation(handle)
-    })
+    (!liveHandle ||
+      db.isRemoteAttachmentProcessCurrent({
+        dispatchId: attachment.dispatch_id,
+        paneKey,
+        processIncarnation: deps.getProcessIncarnation(handle)
+      }))
     ? { db, handle, target: { kind: 'remote', attachment } }
     : null
 }

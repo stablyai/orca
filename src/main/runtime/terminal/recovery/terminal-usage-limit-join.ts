@@ -1,4 +1,3 @@
-import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
   AutomaticAccountSwitchCut,
@@ -13,6 +12,8 @@ import {
   isTerminalPaneAccountsWarm,
   warmTerminalPaneAccounts
 } from '../identity/terminal-pane-account-registry'
+import type { TerminalOutcomeEntry } from './terminal-outcome-tracking'
+import * as verdict from './terminal-limit-verdict'
 import { trackTerminalSwitchContinued } from '../../../telemetry/automatic-account-switch-telemetry'
 import {
   isTerminalAccountSpent,
@@ -42,19 +43,8 @@ export type TerminalLimitHandleArgs = {
   onward?: ActiveTerminalOnward
   isRestored?: boolean
   isWake?: boolean
-}
-
-export function awaitWithinDeadline<T>(
-  promise: Promise<T>,
-  deadline: number,
-  now: () => number
-): Promise<{ ok: true; value: T } | { ok: false }> {
-  const ms = deadline - now()
-  return ms <= 0
-    ? Promise.resolve({ ok: false as const })
-    : withTimeoutResult(promise, ms).then((r) =>
-        r.ok ? { ok: true as const, value: r.value } : { ok: false as const }
-      )
+  entry?: TerminalOutcomeEntry
+  deadline?: number
 }
 
 export async function resolveWarmTerminalPane(
@@ -63,26 +53,28 @@ export async function resolveWarmTerminalPane(
   isRestored: boolean,
   deadline: number,
   now: () => number,
-  onUnhydrated?: () => void
+  onUnhydrated?: () => void,
+  entry?: TerminalOutcomeEntry
 ): Promise<AutomaticSwitchTerminalPane | null> {
   const warm =
     terminal.warm?.() ??
     (isRestored && !isTerminalPaneAccountsWarm() ? warmTerminalPaneAccounts() : null)
-  if (warm && !(await awaitWithinDeadline(warm, deadline, now)).ok) {
+  if (warm && !(await verdict.awaitWithinDeadline(warm, deadline, now)).ok) {
     return null
   }
-  let pane: AutomaticSwitchTerminalPane | null
-  if (terminal.paneForKey) {
-    pane = terminal.paneForKey(paneKey)
-  } else {
-    const listed = await awaitWithinDeadline(terminal.panes(), deadline, now)
-    if (!listed.ok) {
-      return null
-    }
-    pane = listed.value.find((c) => c.paneKey === paneKey) ?? null
-  }
+  const pane = terminal.paneForKey
+    ? terminal.paneForKey(paneKey)
+    : await verdict.awaitWithinDeadline(terminal.panes(), deadline, now).then((r) => {
+        if (!r.ok) {
+          return null
+        }
+        return r.value.find((c) => c.paneKey === paneKey) ?? null
+      })
   if (!pane) {
     onUnhydrated?.()
+  } else if (entry) {
+    entry.originalPtyId ??= pane.pty.ptyId
+    entry.incarnationId ??= pane.pty.incarnationId
   }
   return pane
 }
@@ -102,6 +94,7 @@ export async function joinOrRunTerminalSwitch(args: {
   deps: Pick<TerminalUsageLimitDeps, 'hostLaunchHome' | 'readCooldowns' | 'now'>
   isCurrent: () => boolean
   deadline: number
+  entry?: TerminalOutcomeEntry
   setOriginalCut: (cut: AutomaticAccountSwitchCut['cut']) => void
 }): Promise<{
   aborted: boolean
@@ -129,7 +122,7 @@ export async function joinOrRunTerminalSwitch(args: {
   ) {
     const inFlight = inFlightMap.get(adapter.provider)
     if (inFlight) {
-      const joined = await awaitWithinDeadline(inFlight.promise, deadline, deps.now)
+      const joined = await verdict.awaitWithinDeadline(inFlight.promise, deadline, deps.now)
       if (!joined.ok) {
         return { aborted: true, result: undefined, committedSwitch: false }
       }
@@ -167,7 +160,7 @@ export async function joinOrRunTerminalSwitch(args: {
       }
     }
     void promise.then(cleanup, cleanup)
-    const settled = await awaitWithinDeadline(promise, deadline, deps.now)
+    const settled = await verdict.awaitWithinDeadline(promise, deadline, deps.now)
     if (!settled.ok) {
       return { aborted: true, result: undefined, committedSwitch: false }
     }
@@ -195,6 +188,7 @@ export async function finishTerminalLimitMove(args: {
   pendingOnwardByPane: Map<string, PendingTerminalOnward>
   deps: TerminalUsageLimitDeps
   deadline: number
+  entry?: TerminalOutcomeEntry
   retainWaiting: () => void
   clearWaiting: (paneKey: string) => void
   notifyAvailabilityChanged: (
@@ -206,6 +200,7 @@ export async function finishTerminalLimitMove(args: {
   const reasonOutcome = terminalSwitchReasonOutcome(args.switched.result, adapter.label)
   if (reasonOutcome) {
     args.retainWaiting()
+    verdict.applyReasonMeta(args, reasonOutcome)
     return reasonOutcome
   }
   if (!args.isCurrent()) {
@@ -233,7 +228,8 @@ export async function finishTerminalLimitMove(args: {
     deps: args.deps,
     allowSameAccount,
     deadline: args.deadline,
-    isCurrent: args.isCurrent
+    isCurrent: args.isCurrent,
+    entry: args.entry
   })
   if (moved.outcome.outcome === 'moved') {
     args.clearWaiting(paneKey)

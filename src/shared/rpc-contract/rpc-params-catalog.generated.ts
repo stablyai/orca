@@ -1166,6 +1166,7 @@ import {
   AgentTeamsTmuxCompat,
   TerminalCloseAll,
   TerminalCreateParams,
+  TerminalLimitSwitchStatus,
   TerminalSetViewerColors,
   TerminalStopExact
 } from './terminal/terminal-unary-params'
@@ -2519,6 +2520,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminal.inferCodexQuestionSkip': TerminalInferCodexQuestionSkip,
   'terminal.inspectProcess': TerminalInspectProcess,
   'terminal.isRunningAgent': TerminalHandle,
+  'terminal.limitSwitchStatus': TerminalLimitSwitchStatus,
   'terminal.list': TerminalListParams,
   'terminal.multiplex': TerminalMultiplex,
   'terminal.openInputSession': TerminalOpenInputSession,

@@ -129,6 +129,12 @@ export type NotificationDispatchRequest = {
   agentTurnOutcome?: AgentTurnOutcome
   /** Why a failed turn failed, typed: its body says so instead of the last message. */
   agentFailure?: AgentSessionFailureFact
+  /** Safe reason why an automatic account switch could not continue this failed turn. */
+  agentFailureReason?: string
+  /** Original terminal hook stop stamps and execution PTY for host verdict lookup. */
+  agentStateStartedAt?: number
+  agentTurnEndedAt?: number
+  agentPtyId?: string
   /** Click-routing lane; absence means terminal, preserving pre-structured-chat senders. */
   surface?: 'terminal' | 'agent-session'
   /** Producer-owned once-only news identity bypasses workspace burst dedupe so distinct events survive. */
@@ -155,6 +161,7 @@ export type NotificationDispatchResult = {
     | 'invalid-request'
     | 'already-read'
     | 'quiet-bot-reply'
+    | 'suppressed-switch'
 }
 
 export type NotificationDismissResult = {

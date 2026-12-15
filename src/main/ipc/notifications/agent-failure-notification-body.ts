@@ -62,7 +62,7 @@ export function buildAgentFailureNotificationText(
         ? translate('components.native-chat.notices.orcaStopUnnamedServer', 'the remote server')
         : translate('components.native-chat.receipt.thisComputer', 'this computer')
       : undefined
-  return agentSessionFailureSentence(
+  const sentence = agentSessionFailureSentence(
     fact,
     'row',
     {
@@ -72,4 +72,6 @@ export function buildAgentFailureNotificationText(
     },
     useEnglishCopy ? sayAgentSessionFailureEnglish : agentFailureSay(translate, fillPlaceholders)
   )
+  const reason = args.agentFailureReason?.trim()
+  return reason ? `${sentence} ${reason}` : sentence
 }

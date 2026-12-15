@@ -36,15 +36,15 @@ import {
 } from '../../db/worker-presence/worker-presence-store'
 import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
 import { terminalRequestError, type TerminalAdapterLimitMatch } from './terminal-request-error'
-import type { TerminalLimitSwitchOutcome } from '../../../terminal/recovery/terminal-usage-limit'
+import type {
+  TerminalLimitVerdictHandle,
+  TerminalLimitVerdictKey
+} from '../../../terminal/recovery/terminal-limit-verdict'
 export { resolveTerminalWorkerDispatch }
 
 export type TerminalWorkerTurnStopsDeps = WorkerTurnStopReportDeps & {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
-  awaitLimitSwitch?: (
-    paneKey: string,
-    stateStartedAt: number
-  ) => Promise<TerminalLimitSwitchOutcome> | null
+  lookupLimitVerdict?: (key: TerminalLimitVerdictKey) => TerminalLimitVerdictHandle | null
   classifyLimit?: (row: AgentStatusIpcPayload, now: number) => TerminalAdapterLimitMatch | null
   setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
   getHandle: (paneKey: string) => string | null
@@ -59,7 +59,9 @@ export type TerminalWorkerTurnStopsDeps = WorkerTurnStopReportDeps & {
 /** Report a terminal worker whose turn ended (or stopped at a prompt) while its Dispatch is open. */
 type PreparedStop = TerminalAgentTurnNewsItem & {
   dispatchId: string | null
+  handle: string | null
   incarnation: string | null
+  limitVerdict?: TerminalLimitVerdictHandle
   mailTaken?: number
   latestCoordinatorSequence?: number
   turnStartedAfterSequence?: number
@@ -72,7 +74,7 @@ export class TerminalWorkerTurnStops {
 
   constructor(private readonly deps: TerminalWorkerTurnStopsDeps) {
     this.backgroundWaits = new WorkerBackgroundWaits(deps)
-    this.news = new TerminalAgentTurnNews({
+    this.news = new TerminalAgentTurnNews<PreparedStop>({
       readHookRow: deps.readHookRow,
       // The Dispatch the stop belongs to is the one active when the stop was seen.
       prepare: (news) => {
@@ -83,7 +85,9 @@ export class TerminalWorkerTurnStops {
         return {
           ...news,
           dispatchId,
+          handle: resolved?.handle ?? null,
           incarnation: this.incarnationOf(resolved?.handle),
+          limitVerdict: this.verdictOf(news.worktreeId, news.paneKey, news.row),
           ...(resolved && dispatchId ? readCoordinatorMailSnapshot(resolved.db, dispatchId) : {}),
           ...(turnStartedAfterSequence !== undefined ? { turnStartedAfterSequence } : {})
         }
@@ -136,31 +140,30 @@ export class TerminalWorkerTurnStops {
         worktreeId: row.worktreeId ?? '',
         row,
         dispatchId,
+        handle: resolved.handle,
         incarnation: this.incarnationOf(resolved.handle),
+        limitVerdict: skipLimitSwitch
+          ? undefined
+          : this.verdictOf(row.worktreeId ?? '', paneKey, row),
         ...readCoordinatorMailSnapshot(resolved.db, dispatchId)
       },
-      row,
-      skipLimitSwitch
+      row
     )
   }
 
   /** `latest` is the stop's row at delivery, holding a reply read from the transcript since. */
-  private async report(stop: PreparedStop, latest: AgentStatusIpcPayload, fromRest = false) {
+  private async report(stop: PreparedStop, latest: AgentStatusIpcPayload) {
     const { incarnation } = stop
     if (!incarnation) {
       return
     }
-    const pendingSwitch = fromRest
-      ? null
-      : this.deps.awaitLimitSwitch?.(stop.paneKey, stop.row.stateStartedAt)
-    const switchOutcome = pendingSwitch ? await pendingSwitch : null
-    if (
-      switchOutcome?.outcome === 'superseded' ||
-      (switchOutcome?.outcome === 'moved' && switchOutcome.continued)
-    ) {
+    const verdict = stop.limitVerdict ? await stop.limitVerdict.awaitVerdict() : null
+    if (verdict?.disposition === 'suppressed') {
       return
     }
-    const moved = switchOutcome?.outcome === 'moved'
+    const moved =
+      verdict?.ptyReplaced === true ||
+      (verdict !== null && this.deps.getHandle(stop.paneKey) === null)
     const stopped = this.stillStopped(stop, moved)
     if (!stopped) {
       return
@@ -177,17 +180,19 @@ export class TerminalWorkerTurnStops {
       reason === 'errored'
         ? terminalRequestError(stop.row, {
             adapterLimit: this.deps.classifyLimit?.(stop.row, at),
-            reasonText: switchOutcome?.outcome === 'unmoved' ? switchOutcome.reasonText : undefined
+            reasonText: verdict?.reasonText
           })
         : null
     // A clean finish has the agent's own last words; an error or prompt is on the screen.
     const lastOutput = requestError
       ? undefined
       : (reason === 'finished' && (latest.lastAssistantMessage || stop.row.lastAssistantMessage)) ||
-        (await this.readStopScreen(
-          stopped.handle,
-          reason === 'needs-input' ? stop.row.agentType : undefined
-        ))
+        (this.deps.getHandle(stop.paneKey)
+          ? await this.readStopScreen(
+              stopped.handle,
+              reason === 'needs-input' ? stop.row.agentType : undefined
+            )
+          : undefined)
     const before = this.stillStopped(stop, moved)
     // One report per approval; the screen shows Claude's own reason for asking.
     const approval =
@@ -259,18 +264,29 @@ export class TerminalWorkerTurnStops {
       : current !== null &&
         current.state !== 'working' &&
         current.stateStartedAt === stop.row.stateStartedAt
-    const resolved = stopped ? this.resolve(stop.paneKey) : null
+    const resolved = stopped ? this.resolve(stop.paneKey, moved ? stop.handle : null) : null
     return resolved && workerTurnStopDispatchId(resolved.target) === stop.dispatchId
       ? resolved
       : null
+  }
+
+  private verdictOf(worktreeId: string, paneKey: string, row: AgentStatusIpcPayload) {
+    return (
+      this.deps.lookupLimitVerdict?.({
+        worktreeId,
+        paneKey,
+        stateStartedAt: row.stateStartedAt,
+        turnEndedAt: row.mainAgent?.stateStartedAt ?? row.turnEndedAt
+      }) ?? undefined
+    )
   }
 
   private incarnationOf(handle?: string): string | null {
     return handle ? (this.deps.getProcessIncarnation(handle) ?? handle) : null
   }
 
-  private resolve(paneKey: string) {
-    return resolveTerminalWorkerDispatch(this.deps, paneKey)
+  private resolve(paneKey: string, exitedFallbackHandle?: string | null) {
+    return resolveTerminalWorkerDispatch(this.deps, paneKey, exitedFallbackHandle)
   }
 }
 
