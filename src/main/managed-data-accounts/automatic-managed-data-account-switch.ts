@@ -164,7 +164,10 @@ export function createManagedDataSwitchAdapter(
           return !verdict
         })
       const start = state.accounts.indexOf(active)
-      const rotation = [...state.accounts.slice(start + 1), ...state.accounts.slice(0, start)]
+      const candidates =
+        provider === 'opencode'
+          ? state.accounts.filter((account) => account.id !== active.id)
+          : [...state.accounts.slice(start + 1), ...state.accounts.slice(0, start)]
       // The first limited chat that another profile can take picks the next profile.
       let trigger: AutomaticAccountSwitchCut | undefined
       let next: ManagedDataAccountSummary | undefined
@@ -176,7 +179,7 @@ export function createManagedDataSwitchAdapter(
           continue
         }
         next = firstUsable(
-          rotation.filter((account) => !integration || account.integrations.includes(integration))
+          candidates.filter((account) => !integration || account.integrations.includes(integration))
         )
         if (next) {
           trigger = cut
@@ -269,7 +272,11 @@ export function createManagedDataSwitchAdapter(
       const cooldowns = settings.accountCooldowns?.[provider] ?? {}
       const paused = readPausedAccountIds(settings, provider)
       const now = deps.now()
-      const next = [...state.accounts.slice(index + 1), ...state.accounts.slice(0, index)].find(
+      const hopCandidates =
+        provider === 'opencode'
+          ? state.accounts.filter((account) => account.id !== from.to)
+          : [...state.accounts.slice(index + 1), ...state.accounts.slice(0, index)]
+      const next = hopCandidates.find(
         (account) =>
           !paused.has(account.id) &&
           account.signedOutAt === undefined &&

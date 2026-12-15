@@ -20,7 +20,13 @@ export async function refreshDesktopUsage(
   displayedAccounts: readonly RuntimeTargetUsageProvider[]
 ): Promise<RateLimitState> {
   const state = await withCodexUsageRetry(() => rateLimits.refresh(displayedAccounts))
-  // Displayed provider rows can have closed submenus. Claude and Codex read saved accounts on open.
+  // User-initiated Refresh also reads inactive saved accounts (existing 60s debounce and stagger).
+  if (displayedAccounts.includes('claude')) {
+    void rateLimits.fetchInactiveClaudeAccountsOnOpen().catch(() => {})
+  }
+  if (displayedAccounts.includes('codex')) {
+    void rateLimits.fetchInactiveCodexAccountsOnOpen().catch(() => {})
+  }
   if (
     state.inactiveAntigravityReads?.length ||
     state.antigravityAccounts?.some((account) => !account.active)

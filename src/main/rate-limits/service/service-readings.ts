@@ -1,3 +1,4 @@
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits
@@ -11,8 +12,28 @@ import type { UsageReadingsStore } from '../readings/usage-readings-store'
 import type { InternalRateLimitState } from './service-types'
 import { RateLimitServiceState } from './service-state'
 
+export type UsageReadingEvent =
+  | { kind: 'reading'; limits: ProviderRateLimits; explicitAccountKey?: string | null }
+  | { kind: 'resetCredit'; provider: 'claude' | 'codex'; accountKey: string }
+
 export abstract class RateLimitServiceReadings extends RateLimitServiceState {
   protected readingsStore: UsageReadingsStore | null = null
+  private readonly usageEventListeners = new Set<(event: UsageReadingEvent) => void>()
+
+  onUsageEvent(listener: (event: UsageReadingEvent) => void): () => void {
+    this.usageEventListeners.add(listener)
+    return () => {
+      this.usageEventListeners.delete(listener)
+    }
+  }
+
+  protected emitClaudeResetCredit(accountId: string | null): void {
+    this.notifyUsageEvent({
+      kind: 'resetCredit',
+      provider: 'claude',
+      accountKey: accountId ?? HOST_SYSTEM_DEFAULT_USAGE_IDS.claude
+    })
+  }
 
   setReadingsStore(store: UsageReadingsStore | null): void {
     this.readingsStore = store
@@ -44,6 +65,15 @@ export abstract class RateLimitServiceReadings extends RateLimitServiceState {
       return
     }
     this.readingsStore?.recordAntigravityAccounts(LOCAL_USAGE_READINGS_HOST_ID, accounts)
+    for (const a of this.usageEventListeners.size ? accounts : []) {
+      if (a.rateLimits?.status === 'ok') {
+        this.notifyUsageEvent({
+          kind: 'reading',
+          limits: a.rateLimits,
+          explicitAccountKey: a.accountId
+        })
+      }
+    }
   }
 
   protected recordUsageReading(
@@ -55,12 +85,25 @@ export abstract class RateLimitServiceReadings extends RateLimitServiceState {
       limits,
       explicitAccountKey
     )
+    if (limits?.status === 'ok' && this.usageEventListeners.size) {
+      this.notifyUsageEvent({ kind: 'reading', limits, explicitAccountKey })
+    }
+  }
+
+  private notifyUsageEvent(event: UsageReadingEvent): void {
+    for (const listener of Array.from(this.usageEventListeners)) {
+      try {
+        listener(event)
+      } catch (error) {
+        console.warn('[rate-limits] usage event listener failed', error)
+      }
+    }
   }
 
   protected override updateState(next: InternalRateLimitState): void {
     const previous = this.state
     super.updateState(next)
-    if (!this.readingsStore) {
+    if (!this.readingsStore && !this.usageEventListeners.size) {
       return
     }
     const before = new Map(Object.entries(previous))

@@ -29,6 +29,8 @@ import {
   resetScopeKey,
   type CodexResetCreditAttempt
 } from './codex-reset-credit-ledger'
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
+import { clearProviderCooldownKeys } from '../../providers/accounts/automatic-account-cooldown-recovery'
 import {
   CodexResetCreditScopeRejection,
   validateCodexResetCreditScope,
@@ -158,11 +160,15 @@ export class CodexResetCreditCoordinator {
       if (homeResolution.kind === 'skip') {
         throw new ManagedCodexHomeTemporarilyUnavailableError()
       }
-      return this.dependencies.rateLimits.consumeCodexRateLimitResetCredit({
+      const result = await this.dependencies.rateLimits.consumeCodexRateLimitResetCredit({
         idempotencyKey: randomUUID(),
         target,
         codexHomePath: homeResolution.codexHomePath
       })
+      if (result.outcome === 'reset' && target.runtime === 'host') {
+        this.clearHostCooldown(HOST_SYSTEM_DEFAULT_USAGE_IDS.codex)
+      }
+      return result
     })
   }
 
@@ -210,6 +216,9 @@ export class CodexResetCreditCoordinator {
             target: expectedScope.target,
             codexHomePath: validation.managedHomePath
           })
+        if (outcome === 'reset' && expectedScope.target.runtime === 'host') {
+          this.clearHostCooldown(expectedScope.accountId)
+        }
         // Capture selection and usage before releasing the queue to the next account mutation.
         const result: CodexResetCreditConsumedResult = {
           outcome,
@@ -234,6 +243,15 @@ export class CodexResetCreditCoordinator {
       }
     )
     return promise
+  }
+
+  private clearHostCooldown(accountKey: string): void {
+    const patch = clearProviderCooldownKeys(this.dependencies.store.getSettings(), 'codex', [
+      accountKey
+    ])
+    if (patch) {
+      this.dependencies.store.updateSettings(patch)
+    }
   }
 
   private async validateScope(

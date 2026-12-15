@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import {
-  accountsAfterInOrder,
+  accountsFromTopInOrder,
   subscriptionSpentUntil
 } from '../../../shared/agent-accounts/next-account-in-order'
 import {
@@ -89,7 +89,7 @@ export type NextHostAccountResolution =
       skipped?: SkippedAccountCandidate[]
     }
 
-/** First later saved signed-in account in order that can open history and is not cooling down.
+/** First saved signed-in account from the top of order that can open history and is not cooling down.
  *  A fresh existing observation may veto when it shows spent; unknown is eligible. A signed-out
  *  one vetoes until the account signs in again. */
 export async function resolveNextHostAccount(input: {
@@ -108,7 +108,7 @@ export async function resolveNextHostAccount(input: {
   const roster: readonly (ClaudeManagedAccount | CodexManagedAccount)[] =
     (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
   const ordered = normalizeProviderAccountOrder(roster, settings.providerAccountOrder?.[provider])
-  const candidates = accountsAfterInOrder(ordered, activeAccount.id)
+  const candidates = accountsFromTopInOrder(ordered, activeAccount.id)
   if (!candidates.length) {
     return { reason: 'no-other-account' }
   }

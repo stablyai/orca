@@ -69,12 +69,17 @@ export class HostAccountMutationQueue {
   readonly idle = (): boolean => !this.queue.has(KEY)
 
   /** A person's change (pick, add, sign in again, remove). When it leaves the host on another
-   *  account, quota stops up to then no longer switch it: only a later stop may override it. */
-  person<T>(change: () => Promise<T>): Promise<T> {
+   *  account, quota stops up to then no longer switch it: only a later stop may override it.
+   *  When `clearSelectedCooldown` is set (an explicit manual pick), also clear any cooldown mark
+   *  on the picked account even if it was already selected. */
+  person<T>(change: () => Promise<T>, options?: { clearSelectedCooldown?: boolean }): Promise<T> {
     return runKeyedSerializedOperation(this.queue, KEY, async () => {
       const before = hostSelectionId(this.provider, this.store.getSettings())
+      let succeeded = false
       try {
-        return await change()
+        const result = await change()
+        succeeded = true
+        return result
       } finally {
         const settings = this.store.getSettings()
         const picked = hostSelectionId(this.provider, settings)
@@ -83,6 +88,11 @@ export class HostAccountMutationQueue {
             ...dismissAutomaticAccountSwitchCuts(settings, [this.provider]),
             ...this.pickedAccountMarkCleared(settings, picked)
           })
+        } else if (succeeded && options?.clearSelectedCooldown) {
+          const cleared = this.pickedAccountMarkCleared(settings, picked)
+          if (cleared) {
+            this.store.updateSettings(cleared)
+          }
         }
       }
     })

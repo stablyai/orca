@@ -57,8 +57,11 @@ export class CodexAccountService {
   private readonly mutations: HostAccountMutationQueue
   readonly accountMutationIdle = () => this.mutations.idle()
 
-  private serializeMutation<T>(operation: () => Promise<T>): Promise<T> {
-    return this.mutations.person(operation)
+  private serializeMutation<T>(
+    operation: () => Promise<T>,
+    options?: { clearSelectedCooldown?: boolean }
+  ): Promise<T> {
+    return this.mutations.person(operation, options)
   }
   private readonly renameListeners = new Set<() => void>()
   private cancelPendingCodexLogin: (() => boolean) | null = null
@@ -243,7 +246,9 @@ export class CodexAccountService {
 
   async selectAccount(accountId: string | null): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.serializeMutation(() => this.selection.select(accountId))
+    return this.serializeMutation(() => this.selection.select(accountId), {
+      clearSelectedCooldown: true
+    })
   }
 
   async selectAccountForTarget(
@@ -251,7 +256,9 @@ export class CodexAccountService {
     target?: CodexAccountSelectionTarget
   ): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.serializeMutation(() => this.selection.select(accountId, target))
+    return this.serializeMutation(() => this.selection.select(accountId, target), {
+      clearSelectedCooldown: !target || target.runtime === 'host'
+    })
   }
 
   selectHostAccountIfIdle(accountId: string, beforeCommit: (stillIdle: () => boolean) => void) {

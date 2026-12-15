@@ -1,3 +1,5 @@
+import type { UsageReadingEvent } from '../../../rate-limits/service/service-readings'
+import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-services'
@@ -130,5 +132,38 @@ export function subscribeRuntimeAccountChanges(
     unsubscribeUsage()
     unsubscribeLiveUsage?.()
     unsubscribeRenames.forEach((unsubscribe) => unsubscribe())
+  }
+}
+
+type EventSub = { listener: (event: UsageReadingEvent) => void; unsub: () => void }
+const relaysByOwner = new WeakMap<object, { rl: RateLimitService | null; subs: Set<EventSub> }>()
+const relayFor = (owner: object) => {
+  let relay = relaysByOwner.get(owner)
+  if (!relay) {
+    relay = { rl: null, subs: new Set() }
+    relaysByOwner.set(owner, relay)
+  }
+  return relay
+}
+
+export function attachOwnerRateLimits(owner: object, rateLimits: RateLimitService): void {
+  const relay = relayFor(owner)
+  relay.rl = rateLimits
+  for (const sub of relay.subs) {
+    sub.unsub()
+    sub.unsub = rateLimits.onUsageEvent(sub.listener)
+  }
+}
+
+export function subscribeOwnerUsageEvents(
+  owner: object,
+  listener: (event: UsageReadingEvent) => void
+): () => void {
+  const relay = relayFor(owner)
+  const sub: EventSub = { listener, unsub: relay.rl ? relay.rl.onUsageEvent(listener) : () => {} }
+  relay.subs.add(sub)
+  return () => {
+    sub.unsub()
+    relay.subs.delete(sub)
   }
 }

@@ -38,7 +38,7 @@ import {
 } from '../../../../shared/agent-launch/startup/host-account-launch-env'
 import type { HostClaudeProfileRefresh } from './host-claude-profile-refresh'
 import { HostAccountLaunchEnvState } from './host-account-launch-env-state'
-import { subscribeRuntimeAccountChanges } from './runtime-account-change-subscription'
+import * as accountSubscriptions from './runtime-account-change-subscription'
 import type { AccountUsageUpdate } from '../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import {
   readRuntimeAccountsSnapshot,
@@ -72,6 +72,7 @@ export class RuntimeAccountController {
 
   setServices(services: RuntimeAccountServices): void {
     this.services = services
+    accountSubscriptions.attachOwnerRateLimits(this, services.rateLimits)
   }
 
   setCommitMessageAgentEnvironment(resolvers: CommitMessageAgentEnvironmentResolvers): void {
@@ -323,7 +324,7 @@ export class RuntimeAccountController {
       revision: number
     ) => void
   ): () => void {
-    return subscribeRuntimeAccountChanges(
+    return accountSubscriptions.subscribeRuntimeAccountChanges(
       this.requireServices(),
       {
         stream: () => this.getStreamSnapshot(),

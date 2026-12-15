@@ -198,6 +198,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       onAutomaticClaudeAccountSelected: () => {
         this.claudeSelectionEpoch += 1
       },
+      registerDisposer: (dispose) => this.terminalUsageLimit.registerDisposer(dispose),
       terminalRuntime: {
         ptysById: this.ptysById,
         ptyController: () => this.ptyController,

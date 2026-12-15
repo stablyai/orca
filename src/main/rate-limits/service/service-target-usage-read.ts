@@ -62,7 +62,6 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
         !isStopped() &&
         this.claudeFetchTarget.runtime === 'host' &&
         options.accountId === readSelected()
-      const host = { runtime: 'host' as const, wslDistro: null }
       return await executeClaudeResetGrant({
         grantId: options.grantId,
         requestId: options.requestId,
@@ -70,7 +69,8 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
         isStale: () => !isChargedAccountActive() || this.claudeFetchGeneration !== generation,
         isStopped,
         isChargedAccountActive,
-        resolveAuthPreparation: () => this.claudeAuthPreparationResolver?.(host),
+        resolveAuthPreparation: () =>
+          this.claudeAuthPreparationResolver?.({ runtime: 'host', wslDistro: null }),
         getCurrentReading: () => this.usageReading('claude'),
         getNetworkProxySettings: () => this.networkProxySettingsResolver?.(),
         refreshClaude: () =>
@@ -80,10 +80,9 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
         invalidateChargedAccountCache: () => {
           this.inactiveClaudeAccountsGeneration += 1
           const key = options.accountId ?? hostSystemDefaultUsageId('claude', { runtime: 'host' })
-          if (key) {
-            this.inactiveClaudeCache.delete(key)
-          }
+          void (key && this.inactiveClaudeCache.delete(key))
         },
+        onReset: () => this.emitClaudeResetCredit(options.accountId),
         getState: () => this.getState()
       })
     } finally {

@@ -33,6 +33,8 @@ import {
 import { createManagedDataSwitchAdapter } from '../../../managed-data-accounts/automatic-managed-data-account-switch'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import { onProfileSignIn } from '../../../managed-data-accounts/profile-sign-in-marks'
+import { subscribeOwnerUsageEvents } from '../environment/runtime-account-change-subscription'
+import { AutomaticAccountRecoveryCoordinator } from '../../../providers/accounts/automatic-account-recovery'
 import type { ManagedDataAccountProvider } from '../../../../shared/agent-accounts/managed-account-types'
 import {
   createCodexAutomaticTerminalAdapter,
@@ -59,6 +61,9 @@ export type HostAutomaticSwitchAdapterDeps = {
   requireStore: () => {
     getSettings: () => AccountSwitchSettings
     updateSettings?: (patch: AccountSwitchStatePatch) => void
+    onSettingsChanged?: (
+      listener: (updates: Readonly<Record<string, unknown>>) => void
+    ) => () => void
     flushPendingOrThrowAsync?: (opts: {
       drainToStableGeneration: boolean
       trackedOnly: boolean
@@ -68,6 +73,7 @@ export type HostAutomaticSwitchAdapterDeps = {
     change: AntigravityHostSwitch
   ) => Promise<Pick<AntigravityAccountSelectResult, 'runningTerminals' | 'runningSessions'>>
   onAutomaticClaudeAccountSelected: () => void
+  registerDisposer?: (dispose: () => void) => void
   terminalRuntime: AutomaticTerminalRuntime & CodexAutomaticTerminalRuntime
 }
 
@@ -253,6 +259,31 @@ export function createHostAutomaticSwitchAdapters(
       void adapter.hopAfterSignOut(id).catch(() => {})
     }
   })
+  if (deps.registerDisposer) {
+    const store = deps.requireStore()
+    const recovery = new AutomaticAccountRecoveryCoordinator({
+      settings: deps.settings,
+      saveState: (patch) => store.updateSettings?.(patch),
+      onSettingsChanged: store.onSettingsChanged,
+      subscribeUsageEvents: (l) => subscribeOwnerUsageEvents(deps.terminalRuntime.accounts, l),
+      rateLimits: deps.usageRateLimits,
+      hostAccountSelection: deps.hostAccountSelection,
+      launchEnv: (p, v) => ({ ...process.env, ...deps.structuredAgentLaunchEnv(p, v) }),
+      hostLaunchHome: deps.hostLaunchHome,
+      onAutomaticClaudeAccountSelected: deps.onAutomaticClaudeAccountSelected,
+      agy: {
+        ready: () => (deps.isAgyHostReady ? deps.isAgyHostReady() : deps.isAgyHost()),
+        runtime: {
+          requireStore: deps.requireStore,
+          getUsageRateLimits: deps.usageRateLimits,
+          onAntigravityAccountSwitched: deps.onAntigravityAccountSwitched
+        },
+        launchEnv: (v) => resolveHostStructuredAgentLaunchEnvironment('antigravity', v, true)
+      },
+      managedDataService: getManagedDataAccountService
+    })
+    deps.registerDisposer(() => recovery.dispose())
+  }
   return new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
     ...[
       managedAdapter('claude', 'Claude'),
