@@ -355,3 +355,139 @@ it('ignores stale picked preflight recheck callbacks after switching hosts', asy
   expect(call.mock.calls.length).toBe(remoteCallsBefore)
   expect(latest?.statuses.bitbucketAccount).toBe(`account-${environmentId}`)
 })
+
+it('reads and writes the picked server instead of the local default host across review cards', async () => {
+  seedStore(false)
+  const localBitbucketStatus = vi.fn(async () => ({
+    configured: true,
+    source: 'stored' as const,
+    account: 'local-account',
+    authMode: 'token' as const,
+    email: null,
+    baseUrl: null
+  }))
+  const localBitbucketConnect = vi.fn(async () => ({ ok: true as const, account: 'local-account' }))
+  const localBitbucketDisconnect = vi.fn(async () => {})
+  const localUpdateSettings = vi.fn(async () => {})
+  window.api = {
+    ...originalApi,
+    bitbucket: {
+      status: localBitbucketStatus,
+      connect: localBitbucketConnect,
+      disconnect: localBitbucketDisconnect
+    }
+  }
+  useAppStore.setState({ updateSettingsOrThrow: localUpdateSettings })
+  replaceRuntimeEnvironmentRevisions([{ id: environmentId, createdAt: 1, pairingRevision: 11 }])
+
+  call.mockImplementation(async (_, method, params) => {
+    if (method === 'preflight.check') {
+      return {
+        git: { installed: true },
+        gh: { installed: true, authenticated: true },
+        glab: { installed: true, authenticated: true },
+        bitbucket: { configured: true, authenticated: true, account: 'picked-bb-account' },
+        azureDevOps: { configured: true, authenticated: true, account: 'picked-ado-account' },
+        gitea: { configured: false, authenticated: false }
+      }
+    }
+    if (method === 'settings.get') {
+      return {
+        settings: {
+          hostSettingWrites: ['bitbucket', 'giteaApiBaseUrl'],
+          giteaApiBaseUrl: 'https://git.initial.example'
+        }
+      }
+    }
+    if (method === 'settings.update') {
+      const updates = params as { giteaApiBaseUrl?: string | null }
+      return {
+        settings: {
+          hostSettingWrites: ['bitbucket', 'giteaApiBaseUrl'],
+          giteaApiBaseUrl: updates.giteaApiBaseUrl ?? null
+        }
+      }
+    }
+    if (method === 'bitbucket.status') {
+      return {
+        configured: true,
+        source: 'stored',
+        account: 'picked-bb-account',
+        authMode: 'token',
+        email: null,
+        baseUrl: null
+      }
+    }
+    if (method === 'bitbucket.connect') {
+      return { ok: true, account: 'picked-bb-account' }
+    }
+    if (method === 'bitbucket.disconnect') {
+      return { ok: true }
+    }
+    throw new Error(method)
+  })
+
+  render(
+    <TooltipProvider>
+      <IntegrationsPane hostScope={scope} />
+    </TooltipProvider>
+  )
+
+  await screen.findByText('picked-bb-account · Pull requests and build statuses')
+  await screen.findByText('picked-ado-account · Pull requests and build statuses')
+  expect(screen.queryByText(/store-account/)).toBeNull()
+  expect(call).toHaveBeenCalledWith(
+    scope.target,
+    'preflight.check',
+    { force: false },
+    { signal: expect.any(AbortSignal), timeoutMs: 15_000 }
+  )
+  expect(call).toHaveBeenCalledWith(
+    scope.target,
+    'bitbucket.status',
+    undefined,
+    expect.objectContaining({ timeoutMs: 15_000 })
+  )
+
+  const bitbucket = document.getElementById('integrations-bitbucket')!
+  fireEvent.click(within(bitbucket).getByRole('button', { name: /Bitbucket/ }))
+  fireEvent.click(await within(bitbucket).findByRole('button', { name: 'Edit credentials' }))
+  fireEvent.change(await screen.findByPlaceholderText(/token/i), {
+    target: { value: 'picked-token' }
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Connect' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(call).toHaveBeenCalledWith(
+    scope.target,
+    'bitbucket.connect',
+    expect.objectContaining({ accessToken: 'picked-token' }),
+    { timeoutMs: 30_000, expectedEnvironmentPairingRevision: 11 }
+  )
+  await act(async () => {
+    fireEvent.click(within(bitbucket).getByRole('button', { name: 'Disconnect Bitbucket' }))
+  })
+  expect(call).toHaveBeenCalledWith(scope.target, 'bitbucket.disconnect', undefined, {
+    timeoutMs: 15_000,
+    expectedEnvironmentPairingRevision: 11
+  })
+
+  const gitea = document.getElementById('integrations-gitea')!
+  fireEvent.click(within(gitea).getByRole('button', { name: /Gitea/ }))
+  const giteaInput = (await within(gitea).findByLabelText('Gitea server URL')) as HTMLInputElement
+  await waitFor(() => expect(giteaInput.value).toBe('https://git.initial.example'))
+  fireEvent.change(giteaInput, { target: { value: 'https://git.picked.example' } })
+  fireEvent.click(within(gitea).getByRole('button', { name: 'Save' }))
+  await waitFor(() =>
+    expect(call).toHaveBeenCalledWith(
+      scope.target,
+      'settings.update',
+      { giteaApiBaseUrl: 'https://git.picked.example' },
+      expect.objectContaining({ expectedEnvironmentPairingRevision: 11 })
+    )
+  )
+
+  expect(localBitbucketStatus).not.toHaveBeenCalled()
+  expect(localBitbucketConnect).not.toHaveBeenCalled()
+  expect(localBitbucketDisconnect).not.toHaveBeenCalled()
+  expect(localUpdateSettings).not.toHaveBeenCalled()
+})
