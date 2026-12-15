@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getOrcaCloudTeamCapabilities } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import {
   AUTOMATIC_UPDATE_MODES,
@@ -26,11 +26,12 @@ export function AutomaticUpdatesSetting({
   forceVisible = false
 }: { appVersion?: string | null; forceVisible?: boolean } = {}): React.JSX.Element {
   const t = useTranslate()
-  const mode = useAppStore((state) => resolveAutomaticUpdateMode(state.settings))
-  const teamPolicy = useAppStore(
-    (state) => getOrcaCloudTeamCapabilities(state.orcaProfileAuthStatus)?.teamPolicy
+  const mode = useAppStoreKey('settings', (settings) => resolveAutomaticUpdateMode(settings))
+  const teamPolicy = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => getOrcaCloudTeamCapabilities(orcaProfileAuthStatus)?.teamPolicy
   )
-  const settingsLoaded = useAppStore((state) => state.settings !== null)
+  const settingsLoaded = useAppStoreKey('settings', (settings) => settings !== null)
   const updateSettings = appStoreActions.updateSettingsOrThrow
   const labelId = useId()
   const descriptionId = useId()

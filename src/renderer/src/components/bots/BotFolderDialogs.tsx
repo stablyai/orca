@@ -2,6 +2,7 @@ import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { recordCollapsedGroupChanges } from '@/store/slices/ui/collapsed-group-toggle'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
@@ -37,7 +38,7 @@ export function BotFolderDialogs({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const bots = useBots()
-  const view = useAppStore((s) => s.botSidebarFolders)
+  const view = useAppStoreKey('botSidebarFolders')
   const setView = appStoreActions.setBotSidebarFolders
   const foldersById = indexBotSidebarFolders(view.folders)
   const rootName = t('bots.folders.root', 'Top level')

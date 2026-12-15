@@ -9,7 +9,7 @@ import {
   ContextMenuSubTrigger
 } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getBotSidebarFolderPlacement,
   indexBotSidebarFolders,
@@ -32,7 +32,7 @@ export function BotMoveToFolderSubMenu({
   disabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const { folders, placements } = useAppStore((s) => s.botSidebarFolders)
+  const { folders, placements } = useAppStoreKey('botSidebarFolders')
   const foldersById = indexBotSidebarFolders(folders)
   const current =
     currentEntryKey === undefined

@@ -6,6 +6,7 @@ import { useBotHomeWorkspaces } from '@/lib/bot-catalog'
 import { useKnownNoBot } from '@/lib/bot-known-no-bot'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../shared/bot-types'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
@@ -76,7 +77,7 @@ export function SidebarBotsSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const hasRequests = useSharedBotRequests(!windowScoped).length > 0 && !windowScoped
-  const savedCollapsed = useAppStore((s) => s.collapsedGroups.has(BOTS_GROUP_KEY))
+  const savedCollapsed = useAppStoreKey('collapsedGroups', (s) => s.has(BOTS_GROUP_KEY))
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const activeWorkspaceId = useAppStore((s) =>
     s.activeView === 'tasks' ||
@@ -154,7 +155,7 @@ export function SidebarBotsSection({
     getListScope,
     searchOpen
   })
-  const manualOrder = useAppStore((s) => s.botSidebarView.sortBy === 'manual')
+  const manualOrder = useAppStoreKey('botSidebarView', (s) => s.sortBy === 'manual')
   const { entryDrag, folderDrag, entryDragProps, folderDragProps, leaveGroup, folderRootTarget } =
     useBotSidebarDragging({
       rows,
@@ -206,7 +207,7 @@ export function SidebarBotsSection({
   }, [pendingRenameKey, collapsed])
   const toggleBots = (): void => {
     if (!search.endForFold()) {
-      toggleCollapsedGroup(BOTS_GROUP_KEY)
+      appStoreActions.toggleCollapsedGroup(BOTS_GROUP_KEY)
     }
   }
   const collapseLabel = collapsed

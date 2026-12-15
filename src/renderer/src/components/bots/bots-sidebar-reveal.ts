@@ -198,6 +198,7 @@ export function useBotsSidebarReveal(
     [attempt, finish]
   )
 
+  // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- Cleanup removes the listener and stop() releases every request timer and frame.
   useEffect(() => {
     const onRequest = (event: Event): void => {
       const detail =
@@ -247,6 +248,7 @@ export function useBotsSidebarReveal(
     window.addEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
     return () => {
       window.removeEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
+      stop(live.current)
     }
   }, [attempt, finish, stop, windowScoped])
 

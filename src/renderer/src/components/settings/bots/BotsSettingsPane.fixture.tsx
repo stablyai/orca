@@ -3,13 +3,14 @@ import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { BotsSettingsPane } from './BotsSettingsPane'
 
 function Pane(): React.JSX.Element | null {
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   if (!settings) {
     return null
   }
