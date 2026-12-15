@@ -290,7 +290,7 @@ export function PullRequestPrimaryActionRow(props: {
   const onPrimaryMerge = () =>
     useAutoMerge ? void actions.handleAutoMerge() : void actions.handleMerge(selectedMergeMethod)
   const spin = actions.merging && 'animate-spin motion-reduce:animate-none'
-  const dividerClass = cn(
+  const divCls = cn(
     'w-px shrink-0 self-stretch bg-workspace-status-review',
     mergeDisabled && 'opacity-50'
   )
@@ -298,7 +298,7 @@ export function PullRequestPrimaryActionRow(props: {
   return (
     <div className="mt-3 space-y-1.5">
       <TooltipProvider>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
           {aiButton}
           <ButtonGroup className="min-w-0 max-w-full">
             <ActionTooltip
@@ -322,7 +322,7 @@ export function PullRequestPrimaryActionRow(props: {
               </Button>
             </ActionTooltip>
             {hasMenuItems && useGreenMerge && (
-              <span aria-hidden className={dividerClass}>
+              <span aria-hidden className={divCls}>
                 <span className="block size-full bg-white/25" />
               </span>
             )}

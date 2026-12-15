@@ -23,6 +23,10 @@ import {
   openAppHttpLink,
   openAppHttpLinkFromAnchor
 } from '@/lib/browser/navigation/app-http-link-open'
+import {
+  AiBlockerActionButton,
+  type PullRequestPrimaryAiAction
+} from '../../hosted-review/provider-actions/HostedReviewStateActions'
 import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
 
 export function ChecksList(
@@ -30,6 +34,7 @@ export function ChecksList(
     loadingSkeleton?: boolean
     /** False until a read settles: an unread list must not claim no checks are configured. */
     checksRead?: boolean
+    fixChecksAction?: PullRequestPrimaryAiAction | null
   }
 ): React.JSX.Element {
   const t = useTranslate()
@@ -64,9 +69,15 @@ export function ChecksList(
     requestCheckDetails
   } = useChecksListState(props)
   const emptyLoading = checks.length === 0 && !checksError && (loadingSkeleton ?? checksLoading)
+  const fixBar = props.fixChecksAction && (
+    <div className="border-t border-border/50 px-3 py-1.5">
+      <AiBlockerActionButton action={props.fixChecksAction} inline />
+    </div>
+  )
   return (
     <>
       {pipelineCheck && <PipelineCheckRow check={pipelineCheck} />}
+      {pipelineCheck && checks.length === 0 && !checksError && fixBar}
       {checks.length > 0 && (
         <button
           type="button"
@@ -229,6 +240,7 @@ export function ChecksList(
               )
             })}
           </div>
+          {fixBar}
           {shouldConstrainCheckList && (
             <div
               role="separator"
