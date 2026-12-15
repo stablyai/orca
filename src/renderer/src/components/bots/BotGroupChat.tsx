@@ -291,7 +291,7 @@ export function BotGroupChat({
                 tabId={tabId}
                 isVisible={isVisible}
               >
-                <div className="pb-[var(--native-chat-viewport-bottom-inset,0px)]">
+                <div className="px-3 pb-[var(--native-chat-viewport-bottom-inset,0px)] sm:px-4">
                   <NativeChatTranscriptColumn
                     ref={follow.contentRef}
                     className={BOT_GROUP_TRANSCRIPT_COLUMN_CLASS}

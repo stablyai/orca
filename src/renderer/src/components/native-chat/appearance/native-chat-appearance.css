@@ -137,6 +137,10 @@
    through to the scroller while actual cards, prompts, notices and controls stay interactive. */
 [data-native-chat-dock] {
   --chat-pane: transparent;
+}
+
+/* The task list sits in the dock's band too (between the transcript and the dock). */
+:is([data-native-chat-dock], [data-native-chat-docked-task-list]) {
   /* Page-colored backing clear of both scrollbar tracks, so the transcript scrolling behind never shows between or around docked rows. */
   background: linear-gradient(var(--chat-canvas), var(--chat-canvas)) center /
     calc(100% - var(--native-chat-scrollbar-track-reserve, 0px) * 2) 100% no-repeat;
