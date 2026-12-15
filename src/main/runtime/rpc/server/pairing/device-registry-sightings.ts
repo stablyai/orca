@@ -58,6 +58,8 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
     } catch (error) {
       // Keep the sighting in memory so any later save writes it, and retry until one lands.
       this.devices = this.devices.map((d) => (d.deviceId === deviceId ? sight(d) : d))
+      // An in-flight foreground save must re-plan over the sighted row, not publish its stale offer.
+      this.writeGeneration++
       this.dirtyGeneration++
       this.retryEpoch++
       this.deferredRetryPending = true

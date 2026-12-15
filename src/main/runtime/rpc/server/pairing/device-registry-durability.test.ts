@@ -235,6 +235,26 @@ describe('pairing durability and async sighting flush invariants', () => {
     expect(new DeviceRegistry(dir).getDevice(phone.deviceId)?.lastSeenAt).toBe(laterTime)
   })
 
+  it('re-plans an in-flight async rotation over a first sighting that lands mid-write', async () => {
+    const registry = new DeviceRegistry(dir)
+    const offer = await registry.getOrCreatePendingDeviceAsync('Phone', 'mobile')
+    const fileGate = gateAsyncSync((p) => p.endsWith('.tmp'))
+    const rotating = registry.rotatePendingDeviceAsync('Phone 2', 'mobile')
+    await fileGate.started
+    registry.updateLastSeen(offer.deviceId, 'private')
+    fileGate.release()
+    const rotated = await rotating
+    fsMocks.openAsync = null
+
+    for (const view of [registry, new DeviceRegistry(dir)]) {
+      const paired = view.getDevice(offer.deviceId)
+      expect(paired?.lastSeenAt).toBeGreaterThan(0)
+      expect(paired?.lastSourceClass).toBe('private')
+      expect(paired?.offerExpiresAt).toBeUndefined()
+      expect(view.getDevice(rotated.deviceId)).not.toBeNull()
+    }
+  })
+
   it('spaces repeat lastSeenAt-only writes >=60s by publication time across intervals and during staging', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     let now = 1_700_000_000_000

@@ -9,10 +9,13 @@ import { validGrants } from './device-registry-row-validation'
 import { DeviceRegistrySightings } from './device-registry-sightings'
 import { carryForwardInFlightSightings } from './device-registry-reconcile'
 import {
+  pendingPairingOffers,
   reusablePairingOffer,
   withoutExpiredUnboundOffers,
   withoutStaleUnreusableUnboundOffers
 } from './pairing-offer-expiry'
+
+const MAX_REPLAN_ATTEMPTS = 5
 
 /** Async foreground mutators that offload disk staging and fsync off the serving thread. */
 export class DeviceRegistryAsync extends DeviceRegistrySightings {
@@ -27,21 +30,43 @@ export class DeviceRegistryAsync extends DeviceRegistrySightings {
     return result
   }
 
+  /** `plan` maps current memory to the list to save; re-run whenever another save or an adopted
+   *  edit replaces memory mid-write, so a stale plan never overwrites that newer state. */
   protected async saveAsync(
-    devices: readonly DeviceEntry[],
-    before: readonly DeviceEntry[] = this.devices
+    plan: (current: DeviceEntry[]) => DeviceEntry[]
   ): Promise<DeviceEntry[]> {
-    this.assertReadable()
+    for (let attempt = 1; ; attempt++) {
+      this.assertReadable()
+      const planGeneration = this.writeGeneration
+      const published = await this.saveAsyncAttempt(
+        this.devices,
+        plan(this.devices),
+        planGeneration
+      )
+      if (published) {
+        return published
+      }
+      if (attempt >= MAX_REPLAN_ATTEMPTS) {
+        throw new Error('Device registry kept changing during an async save.')
+      }
+    }
+  }
+
+  private async saveAsyncAttempt(
+    before: readonly DeviceEntry[],
+    devices: readonly DeviceEntry[],
+    planGeneration: number
+  ): Promise<DeviceEntry[] | null> {
     const savedDirtyGeneration = this.dirtyGeneration
     const savedRetryEpoch = this.retryEpoch
-    let published: DeviceEntry[] = []
+    let published: DeviceEntry[] | null = null
     await this.writer.writeAsync(before, devices, {
       recordRemovals: true,
       backupCorrupt: this.corruptFilePending,
       onCorruptBackedUp: () => {
         this.corruptFilePending = false
       },
-      isValid: () => true,
+      isValid: () => this.writeGeneration === planGeneration,
       onPublished: (written) => {
         this.writeGeneration++
         const nextMemory =
@@ -78,11 +103,10 @@ export class DeviceRegistryAsync extends DeviceRegistrySightings {
     deviceId: string,
     update: (device: DeviceEntry) => DeviceEntry
   ): Promise<boolean> {
-    const index = this.devices.findIndex((candidate) => candidate.deviceId === deviceId)
-    if (index === -1) {
+    if (!this.devices.some((candidate) => candidate.deviceId === deviceId)) {
       return false
     }
-    await this.saveAsync(this.devices.map((d, i) => (i === index ? update(d) : d)))
+    await this.saveAsync((current) => current.map((d) => (d.deviceId === deviceId ? update(d) : d)))
     return this.devices.some((candidate) => candidate.deviceId === deviceId)
   }
 
@@ -102,7 +126,7 @@ export class DeviceRegistryAsync extends DeviceRegistrySightings {
   }
 
   private async persistNewOfferAsync(
-    existingDevices: DeviceEntry[],
+    retain: (current: DeviceEntry[]) => DeviceEntry[],
     name: string,
     scope: DeviceScope,
     pairingReach: RuntimePairingReach,
@@ -110,7 +134,7 @@ export class DeviceRegistryAsync extends DeviceRegistrySightings {
     options: PendingOfferOptions
   ): Promise<TokenDeviceEntry> {
     const entry = mintTokenDevice(name, scope, pairingReach, grants, options)
-    await this.saveAsync([...existingDevices, entry])
+    await this.saveAsync((current) => [...retain(current), entry])
     this.sessionTokens.set(entry.deviceId, entry.token)
     return { ...(this.getDevice(entry.deviceId) ?? entry), token: entry.token }
   }
@@ -124,9 +148,10 @@ export class DeviceRegistryAsync extends DeviceRegistrySightings {
   ): Promise<TokenDeviceEntry> {
     return this.runSerializedForegroundSave(async () => {
       this.adoptExternalEdits({ fresh: true })
-      const live = withoutExpiredUnboundOffers(this.devices, this.seenDeviceIds)
-      if (live !== this.devices) {
-        await this.saveAsync(live).catch((e) =>
+      const prune = (current: DeviceEntry[]): DeviceEntry[] =>
+        withoutExpiredUnboundOffers(current, this.seenDeviceIds)
+      if (prune(this.devices) !== this.devices) {
+        await this.saveAsync(prune).catch((e) =>
           console.error('[runtime] Failed to prune expired pairing offers:', e)
         )
       }
@@ -148,19 +173,27 @@ export class DeviceRegistryAsync extends DeviceRegistrySightings {
           : existing
         return (
           offered ??
-          this.persistNewOfferAsync(this.devices, name, scope, pairingReach, grants, options)
+          this.persistNewOfferAsync(
+            (current) => current,
+            name,
+            scope,
+            pairingReach,
+            grants,
+            options
+          )
         )
       }
-      const retained = withoutStaleUnreusableUnboundOffers(
-        this.devices,
-        scope,
-        this.seenDeviceIds,
-        validGrants(grants, scope) ?? [],
-        options.offerTtlMs,
-        options.createdByDeviceId,
-        (device) => this.sessionTokens.has(device.deviceId) || device.token !== undefined
-      )
-      return this.persistNewOfferAsync(retained, name, scope, pairingReach, grants, options)
+      const retain = (current: DeviceEntry[]): DeviceEntry[] =>
+        withoutStaleUnreusableUnboundOffers(
+          current,
+          scope,
+          this.seenDeviceIds,
+          validGrants(grants, scope) ?? [],
+          options.offerTtlMs,
+          options.createdByDeviceId,
+          (device) => this.sessionTokens.has(device.deviceId) || device.token !== undefined
+        )
+      return this.persistNewOfferAsync(retain, name, scope, pairingReach, grants, options)
     })
   }
 
@@ -172,18 +205,21 @@ export class DeviceRegistryAsync extends DeviceRegistrySightings {
     options: PendingOfferOptions = {}
   ): Promise<TokenDeviceEntry> {
     return this.runSerializedForegroundSave(() => {
-      const pending = new Set<DeviceEntry>(
-        this.listPendingDevices(scope, options.createdByDeviceId)
-      )
-      this.dropSessionTokens([...pending].map((d) => d.deviceId))
-      return this.persistNewOfferAsync(
-        this.devices.filter((d) => !pending.has(d)),
-        name,
-        scope,
-        pairingReach,
-        grants,
-        options
-      )
+      // Re-listed per attempt: an offer that pairs mid-write is no longer pending and survives.
+      const retain = (current: DeviceEntry[]): DeviceEntry[] => {
+        const pending = new Set<string>(
+          pendingPairingOffers(current, scope, this.seenDeviceIds)
+            .filter(
+              (d) =>
+                options.createdByDeviceId === undefined ||
+                d.createdByDeviceId === options.createdByDeviceId
+            )
+            .map((d) => d.deviceId)
+        )
+        this.dropSessionTokens(pending)
+        return current.filter((d) => !pending.has(d.deviceId))
+      }
+      return this.persistNewOfferAsync(retain, name, scope, pairingReach, grants, options)
     })
   }
 
@@ -194,11 +230,10 @@ export class DeviceRegistryAsync extends DeviceRegistrySightings {
   removeDevicesAsync(deviceIds: ReadonlySet<string>): Promise<boolean> {
     return this.runSerializedForegroundSave(async () => {
       this.dropSessionTokens(deviceIds)
-      const next = this.devices.filter((device) => !deviceIds.has(device.deviceId))
-      if (next.length === this.devices.length) {
+      if (!this.devices.some((device) => deviceIds.has(device.deviceId))) {
         return false
       }
-      await this.saveAsync(next)
+      await this.saveAsync((current) => current.filter((device) => !deviceIds.has(device.deviceId)))
       return true
     })
   }
