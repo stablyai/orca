@@ -4,10 +4,10 @@ import {
   shouldSuppressCursorNativeTitle
 } from '../../../../../../shared/agent-status/title/agent-title-core'
 import {
-  createAgentStatusTracker,
   detectAgentStatusFromTitle,
   normalizeTerminalTitle
 } from '../../../../../../shared/agent-status/title/agent-title-status'
+import { createAgentStatusTracker } from '../../../../../../shared/agent-status/title/agent-title-status-tracker'
 import { clearWorkingIndicators } from '../../../../../../shared/agent-status/title/agent-title-working-indicators'
 import { STALE_WORKING_TITLE_TIMEOUT_MS } from '../../../../../../shared/terminal/output/terminal-output-side-effects'
 import type { IpcPtyTransportOptions } from '../pty-transport-types'
@@ -26,7 +26,8 @@ export type PtyOutputTitleObserver = {
   processObservedTitles: (
     titles: string[],
     titleScanEffect: PendingPtySideEffect['titleScanEffect'],
-    suppressAgentTracker: boolean
+    suppressAgentTracker: boolean,
+    namedCodexStatus?: PendingPtySideEffect['namedCodexStatus']
   ) => void
   applyProgramActivity: (activity: AgentStatus | null) => void
   seedProgramActivity: (activity: AgentStatus | null) => void
@@ -43,6 +44,7 @@ export function createPtyOutputTitleObserver({
 }: PtyOutputTitleObserverOptions): PtyOutputTitleObserver {
   let lastEmittedTitle: string | null =
     initialAgentTitle !== undefined ? normalizeTerminalTitle(initialAgentTitle) : null
+  let namedCodexTitle: { raw: string; status: 'idle' | 'working' } | null = null
   let staleTitleTimer: ReturnType<typeof setTimeout> | null = null
   const initialTrackerTitle =
     initialAgentTitle !== undefined && !isCursorNativeAgentTitle(initialAgentTitle)
@@ -72,11 +74,23 @@ export function createPtyOutputTitleObserver({
     return count
   }
 
-  function applyObservedTerminalTitle(title: string, suppressAgentTracker = false): void {
+  function applyObservedTerminalTitle(
+    title: string,
+    suppressAgentTracker: boolean,
+    namedCodexStatus?: PendingPtySideEffect['namedCodexStatus']
+  ): void {
+    if (namedCodexStatus && !suppressAgentTracker) {
+      namedCodexTitle = { raw: title, status: namedCodexStatus }
+    } else if (namedCodexTitle?.raw !== title) {
+      namedCodexTitle = null
+    }
     lastEmittedTitle = normalizeTerminalTitle(title)
     onTitleChange?.(lastEmittedTitle, title)
     if (!suppressAgentTracker) {
-      agentTracker?.handleTitle(title)
+      agentTracker?.handleTitle(
+        title,
+        namedCodexTitle ? { hookStatus: namedCodexTitle.status } : undefined
+      )
     }
   }
 
@@ -90,7 +104,8 @@ export function createPtyOutputTitleObserver({
   function processObservedTitles(
     titles: string[],
     titleScanEffect: PendingPtySideEffect['titleScanEffect'],
-    suppressAgentTracker: boolean
+    suppressAgentTracker: boolean,
+    namedCodexStatus?: PendingPtySideEffect['namedCodexStatus']
   ): void {
     if (!onTitleChange) {
       return
@@ -104,7 +119,7 @@ export function createPtyOutputTitleObserver({
           }
           continue
         }
-        applyObservedTerminalTitle(title, suppressAgentTracker)
+        applyObservedTerminalTitle(title, suppressAgentTracker, namedCodexStatus)
       }
     } else if (titleScanEffect === 'ignored-cursor-native') {
       clearStaleTitleTimer()
@@ -121,7 +136,7 @@ export function createPtyOutputTitleObserver({
           lastEmittedTitle = cleared
           // Same provenance as main's timer: a paused agent is not a completed task.
           onTitleChange(cleared, cleared, { staleWorkingTitleClear: true })
-          agentTracker?.handleTitle(cleared, true)
+          agentTracker?.handleTitle(cleared, { staleWorkingTitleClear: true })
         }
       }, STALE_WORKING_TITLE_TIMEOUT_MS)
     }
@@ -131,10 +146,17 @@ export function createPtyOutputTitleObserver({
     getLastEmittedTitle: () => lastEmittedTitle,
     countWorkingTitles,
     processObservedTitles,
-    applyProgramActivity: (activity) => agentTracker?.handleProgramActivity(activity),
-    seedProgramActivity: (activity) => agentTracker?.seedProgramActivity(activity),
+    applyProgramActivity: (activity) => {
+      namedCodexTitle = null
+      agentTracker?.handleProgramActivity(activity)
+    },
+    seedProgramActivity: (activity) => {
+      namedCodexTitle = null
+      agentTracker?.seedProgramActivity(activity)
+    },
     clearStaleTitleTimer,
     reset: () => {
+      namedCodexTitle = null
       clearStaleTitleTimer()
       agentTracker?.reset()
     }

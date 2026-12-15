@@ -11,6 +11,7 @@ import {
   readInFlightCommandCodeTurn,
   resolveParkedPaneOwnerAgent
 } from './parked-terminal-command-status'
+import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
 import { subscribeToPtyData } from '../../pty-transport/delivery/pty-data-sidecar-subscriptions'
 import { createPtyOutputProcessor } from '../../pty-transport/output/pty-output-processor'
 import { isRendererHiddenPtyDeliveryGateEnabled } from '../../pty-transport/delivery/terminal-hidden-delivery-gate'
@@ -184,11 +185,11 @@ function startActiveParkedByteWatcherCycle(
     ? acquireHiddenRendererPtyDeliveryClaim(ptyId)
     : null
 
-  const processLiveData = (data: string): void => {
+  const processLiveData = (data: string, meta?: PtyDataMeta): void => {
     if (!cycleActive || !processor) {
       return
     }
-    processor.processData(data, {})
+    processor.processData(data, {}, undefined, meta)
     commandFinishedScanner?.scan(data)
     commandCodeOutputStatusDetector?.observe(data)
     if (observeTerminalGitHubPRLink) {

@@ -13,6 +13,7 @@ export type PtyStreamEventsApi = {
       background?: boolean
       droppedOutput?: boolean
       midEscape?: true | 'unknown'
+      namedCodexStatus?: 'idle' | 'working'
     }) => void
   ) => () => void
   onReplay: (callback: (data: { id: string; data: string }) => void) => () => void
