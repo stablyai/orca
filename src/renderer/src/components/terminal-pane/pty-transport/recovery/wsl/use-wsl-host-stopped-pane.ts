@@ -1,4 +1,4 @@
-import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import {
   paneShowsWslHostStoppedCard,
   selectStoppedWslDistro
@@ -18,8 +18,11 @@ export function useWslHostStartCardReplacesPaneError(
   activePaneEnvironmentId: string | null | undefined
 ): boolean {
   const ownerEnvironmentId = useWorkspaceRuntimeEnvironmentId(worktreeId)
-  const stoppedWslDistro = useAppStoreFields(ownerEnvironmentId ? statusKeys : [], (state) =>
-    selectStoppedWslDistro(state, ownerEnvironmentId)
+  const stoppedWslDistro = useAppStoreFieldsWhen(
+    Boolean(ownerEnvironmentId),
+    statusKeys,
+    (state) => selectStoppedWslDistro(state, ownerEnvironmentId),
+    null
   )
   // Why behind the stop: every surface subscribes, and most workspaces are not on a stopped host.
   const wslHostUnavailable =

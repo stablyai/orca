@@ -18,6 +18,7 @@ import { isWebClientLocation } from './app-shell/platform/web-client-location'
 import { AppBackgroundServices } from './app-shell/AppBackgroundServices'
 import { AppRootSurfaces } from './app-shell/AppRootSurfaces'
 import { AppWorkspaceShell } from './app-shell/AppWorkspaceShell'
+import { CollapsedSidebarHeaderWidthContext } from './app-shell/chrome/CollapsedSidebarHeaderSpacer'
 import { WindowControls } from './app-shell/chrome/WindowControls'
 import { TitleBarOverlaySync } from './app-shell/chrome/TitleBarOverlaySync'
 import {
@@ -53,7 +54,7 @@ import { AddToChatPointMenuHost } from './components/native-chat/selection-quote
 import { installActiveWorktreeRemovalSuccessor } from './lib/workspace/activation/active-worktree-removal-successor'
 import { isManagedAuthBlocked } from '../../shared/orca-profiles/orca-managed-auth-gate'
 import { ManagedSignInGate } from './components/orca-profiles/ManagedSignInGate'
-import { useAppStore } from './store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 // Local browser pages and the Space window have no event source on paired web clients.
 const desktop = !isWebClientLocation()
@@ -77,13 +78,15 @@ function PersistedUIWriter(): null {
 
 function App(): React.JSX.Element {
   const layout = useAppChromeLayout()
-  const tilingWindowMode = useAppStore(
-    (s) => supportsLinuxTilingWindowMode && s.settings?.linuxTilingWindowMode === true
+  const tilingWindowMode = useAppStoreKey(
+    'settings',
+    (settings) => supportsLinuxTilingWindowMode && settings?.linuxTilingWindowMode === true
   )
-  const managedAuthBlocked = useAppStore(
-    (s) =>
-      isManagedAuthBlocked(s.orcaProfileAuthStatus) ||
-      (window.api.orcaProfiles?.initialManagedDevice === true && s.orcaProfileAuthStatus === null)
+  const managedAuthBlocked = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) =>
+      isManagedAuthBlocked(orcaProfileAuthStatus) ||
+      (window.api.orcaProfiles?.initialManagedDevice === true && orcaProfileAuthStatus === null)
   )
   const nativeControls = useWindowControlsOverlay()
   // A native overlay was fixed at window creation; tiling's close-only chrome applies to frameless windows only.
@@ -98,10 +101,9 @@ function App(): React.JSX.Element {
   const windowControlsHeight = compactWorkspaceChrome
     ? 'var(--workspace-tab-row-height)'
     : WINDOW_CONTROLS_HEIGHT
-  const layoutStyle: React.CSSProperties & Record<`--${string}`, string> = {
-    '--collapsed-sidebar-header-width': `${layout.collapsedSidebarHeaderWidth}px`,
-    ...(compactWorkspaceChrome && { '--app-header-height': windowControlsHeight })
-  }
+  const layoutStyle: React.CSSProperties & Record<`--${string}`, string> = compactWorkspaceChrome
+    ? { '--app-header-height': windowControlsHeight }
+    : {}
   const floatingWorkspace = useFloatingWorkspacePanel()
   const onboardingGate = useOnboardingAndFeatureTips()
 
@@ -162,7 +164,11 @@ function App(): React.JSX.Element {
                   <UnreadDockBadgeSync floatingTerminalOpen={floatingWorkspace.open} />
                 )}
                 {desktop && <SpaceWindowStatePublisher />}
-                <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
+                <CollapsedSidebarHeaderWidthContext.Provider
+                  value={layout.collapsedSidebarHeaderWidth}
+                >
+                  <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
+                </CollapsedSidebarHeaderWidthContext.Provider>
                 {nativeControls.active && (
                   <TitleBarOverlaySync layout={layout} nativeControls={nativeControls} />
                 )}

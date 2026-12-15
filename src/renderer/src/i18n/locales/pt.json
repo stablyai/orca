@@ -366,7 +366,9 @@
         "fastForward": "Fast-forward bloqueado — mova, remova ou adicione os arquivos não rastreados primeiro.",
         "pull": "Pull bloqueado — mova, remova ou adicione os arquivos não rastreados primeiro."
       },
-      "authenticationFailed": "Falha na autenticação. Verifique suas credenciais de acesso ao remoto."
+      "authenticationFailed": "Falha na autenticação. Verifique suas credenciais de acesso ao remoto.",
+      "divergedTwinsPull": "{{upstream}} tem outra versão do seu commit. Faça Pull para mesclar as duas ou Force Push para manter a sua.",
+      "divergedTwinsForcePush": "Faça Force Push para atualizar {{upstream}} após o rebase."
     },
     "submodule": {
       "worktreeOnlyLabel": "Adicionar ao stage dentro do submódulo",
@@ -13992,7 +13994,8 @@
                   "statusForcePushFirst": "Faça force push antes",
                   "statusSyncFirst": "Sincronize antes",
                   "statusUnsupported": "Não suportado",
-                  "statusStashFirst": "Faça stash antes"
+                  "statusStashFirst": "Faça stash antes",
+                  "statusPullFirst": "Faça Pull primeiro"
                 }
               },
               "primary": {
