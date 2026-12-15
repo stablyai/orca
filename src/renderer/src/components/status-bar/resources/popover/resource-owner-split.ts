@@ -78,8 +78,7 @@ export function sharedAgentProcessUsage(
   return memory > 0 ? { cpu: Math.max(0, cpu), memory } : null
 }
 
-/** Panes with a real agent; a finished program's kept result row is not one. A server's own pane
- *  keys are looked up under the key this window mirrors its agent status to. */
+/** Panes with a real agent, not a kept program row; server keys are read as this window mirrors them. */
 export function readAgentPaneKeys(serverKeys = false): { has(paneKey: string): boolean } {
   const statuses = useAppStore.getState().agentStatusByPaneKey
   const isAgent = (paneKey: string): boolean => {

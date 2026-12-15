@@ -69,7 +69,6 @@ export function renderResourceUsagePopoverBody(
     appCollapsed: boolean
     setAppCollapsed: Dispatch<SetStateAction<boolean>>
     daemonUnreachable: boolean
-    /** The shown server can't be sampled; this takes the list's place. */
     hostRecovery?: React.ReactNode
   },
   t: Translate = translate

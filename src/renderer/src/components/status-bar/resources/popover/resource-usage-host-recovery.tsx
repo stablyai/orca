@@ -12,6 +12,19 @@ export const UNKNOWN_MEMORY_STYLE: React.CSSProperties = {
     'repeating-linear-gradient(135deg, color-mix(in srgb, var(--status-warning) 45%, transparent) 0 3px, transparent 3px 6px)'
 }
 
+export const HOST_MARK = '\u0001'
+/** Keeps a translated line's host on one line, so build-box never breaks at its hyphen. */
+export function noWrapHost(text: string, host: string): React.ReactNode[] {
+  const [before, after] = text.split(HOST_MARK)
+  return [
+    before,
+    <span key="host" className="whitespace-nowrap">
+      {host}
+    </span>,
+    after
+  ]
+}
+
 /** The shown server can't be sampled: why, with its one next step, in the list's place. */
 export function HostRecoveryBlock({
   problem,
@@ -23,9 +36,7 @@ export function HostRecoveryBlock({
   problem: 'unreachable' | 'update-required'
   environmentId: string
   hostLabel: string
-  /** Closes the popover before Settings opens over it. */
   onLeave: () => void
-  /** Asks the server again at once instead of waiting for the next poll. */
   onReconnected: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -44,22 +55,30 @@ export function HostRecoveryBlock({
       </div>
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-semibold">
-          {unreachable
-            ? t('bots.page.serverDownTitle', 'Can’t reach {{host}}', { host })
-            : t('resourceManager.serverNeedsUpdateTitle', '{{host}} needs an update', { host })}
+          {noWrapHost(
+            unreachable
+              ? t('bots.page.serverDownTitle', 'Can’t reach {{host}}', { host: HOST_MARK })
+              : t('resourceManager.serverNeedsUpdateTitle', '{{host}} needs an update', {
+                  host: HOST_MARK
+                }),
+            host
+          )}
         </div>
         <div className="mt-0.5 text-xs leading-5 text-muted-foreground">
-          {unreachable
-            ? t(
-                'bots.page.serverDownBody',
-                'Check that Orca is running on {{host}}, then reconnect.',
-                { host }
-              )
-            : t(
-                'resourceManager.serverNeedsUpdateBody',
-                'Update Orca on {{host}} to see its resources.',
-                { host }
-              )}
+          {noWrapHost(
+            unreachable
+              ? t(
+                  'bots.page.serverDownBody',
+                  'Check that Orca is running on {{host}}, then reconnect.',
+                  { host: HOST_MARK }
+                )
+              : t(
+                  'resourceManager.serverNeedsUpdateBody',
+                  'Update Orca on {{host}} to see its resources.',
+                  { host: HOST_MARK }
+                ),
+            host
+          )}
         </div>
       </div>
       <Button

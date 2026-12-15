@@ -62,9 +62,7 @@ export function useResourceUsageDerivedModel({
 }: {
   open: boolean
   orphansActive?: boolean
-  /** The shown machine's sample: this computer's, or the shown server's. */
   resourceSnapshot: MemorySnapshot | null
-  /** The shown paired server; null shows this computer. */
   serverHostId: RuntimeHostResourceSample['hostId'] | null
   sessions: readonly DaemonSession[]
   resourceSessionBindings: ResourceSessionBindingInputs
@@ -150,7 +148,6 @@ export function useResourceUsageDerivedModel({
               repoConnectionIdById,
               repoRuntimeHostIdById,
               runtimeHostResources,
-              // Embedded browser tabs run in this window, never on a shown server.
               ...(serverHostId ? {} : { browserTabsByWorktree }),
               worktreeById,
               ambiguousWorktreeIds
@@ -238,8 +235,7 @@ export function useResourceUsageDerivedModel({
     serverHostId
   ])
 
-  // Share daemon inventory for open and closed counts; a shown server counts the sessions in its
-  // sample, and keeps its last count while Resources is closed, since it is polled only while open.
+  // A shown server counts its sample's sessions, and keeps the last count while closed (unpolled).
   const liveServerCount =
     serverHostId && resourceSnapshot
       ? resourceSnapshot.worktrees.reduce((sum, wt) => sum + wt.sessions.length, 0) +
@@ -251,7 +247,6 @@ export function useResourceUsageDerivedModel({
     liveServerCount !== null &&
     (lastServerCount.hostId !== serverHostId || lastServerCount.count !== liveServerCount)
   ) {
-    // Why: guarded render-time state update; React retries it before commit.
     setLastServerCount({ hostId: serverHostId, count: liveServerCount })
   }
   const triggerSessionCount = serverHostId
@@ -278,7 +273,6 @@ export function useResourceUsageDerivedModel({
       ? formatMemoryCompact(totalPrivateMemory)
       : null
 
-  // This computer's daemon and session list say nothing about a shown server.
   const sessionsErrorState = getResourceSessionsErrorState({
     sessionsError,
     memorySnapshotError,
@@ -305,7 +299,6 @@ export function useResourceUsageDerivedModel({
     unifiedRepos,
     teammateRows,
     ownerSplit,
-    // A server that predates sending agents leaves its Agents value unknown, not zero.
     agentsUnknown:
       serverHostId !== null && resourceSnapshot !== null && !resourceSnapshot.agentProcesses,
     sharedAgentUsage,

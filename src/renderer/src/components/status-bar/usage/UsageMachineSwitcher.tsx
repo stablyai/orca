@@ -88,7 +88,6 @@ export function UsageMachineSwitcher({
           focusedIndex={focusedIndex}
           onQueryChange={(next) => {
             setQuery(next)
-            // A typed filter focuses the first matching machine, not Follow active workspace.
             setFocusedIndex(next.trim() ? 1 : 0)
           }}
           onFocusIndex={setFocusedIndex}
@@ -128,7 +127,6 @@ function UsageMachinePickerContent({
         : options,
     [options, normalizedQuery]
   )
-  // Follow active workspace is item 0; machines follow it.
   const totalItems = filtered.length + 1
   const clampedIndex = totalItems > 0 ? Math.min(focusedIndex, totalItems - 1) : -1
   const activeDescendantId = clampedIndex >= 0 ? `${listboxId}-opt-${clampedIndex}` : undefined

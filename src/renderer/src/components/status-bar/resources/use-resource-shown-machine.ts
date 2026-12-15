@@ -15,7 +15,6 @@ import {
 
 const POLL_MS = 2_000
 
-/** The machine the Resource Manager shows (the Usage popover's choice) and, for a server, its sample. */
 export function useResourceShownMachine(open: boolean, resourceViewActive: boolean) {
   const usageMachine = useUsageMachine(open)
   const shownHost = parseExecutionHostId(usageMachine.shownHostId)
@@ -42,7 +41,6 @@ export function useResourceShownMachine(open: boolean, resourceViewActive: boole
     serverHostId: serverEnvironmentId ? toRuntimeExecutionHostId(serverEnvironmentId) : null,
     serverSnapshot: server.result?.status === 'sampled' ? server.result.snapshot : null,
     serverProblem,
-    // Why "—" fills the summary, for screen readers.
     serverUnknownReason:
       serverProblem === 'unreachable'
         ? t(

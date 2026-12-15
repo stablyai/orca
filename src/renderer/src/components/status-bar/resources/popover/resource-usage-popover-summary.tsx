@@ -27,7 +27,6 @@ export function renderResourceUsagePopoverHeaderActions(
     serverShown = false
   }: {
     daemonActions: DaemonActionsApi
-    /** A paired server is shown; the daemon actions still act on this computer. */
     serverShown?: boolean
     onRefresh?: () => void
     /** The terminal list failed to refresh while memory numbers stayed live; Refresh retries it. */
@@ -263,7 +262,6 @@ export function renderResourceUsageSummary(
     commitToneClass: string | null
     /** The server predates sending agents, so its Agents value is unknown, not zero. */
     agentsUnknown?: boolean
-    /** Why every value reads "—", for screen readers. */
     unknownReason?: string
   },
   t: Translate = translate

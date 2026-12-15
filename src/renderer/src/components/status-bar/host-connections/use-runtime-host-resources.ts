@@ -20,7 +20,6 @@ function callDiagnosticsMemory(environmentId: string, manual: boolean): Promise<
 
 type State = { key: string | null; result: RuntimeHostResourceResult | null }
 
-/** Polls the shown paired server's own sample while the Resource Manager shows it. */
 export function useRuntimeHostResources(
   open: boolean,
   environmentId: string | null,
