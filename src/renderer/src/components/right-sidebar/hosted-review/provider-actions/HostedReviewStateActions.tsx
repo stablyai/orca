@@ -70,31 +70,26 @@ export function AiBlockerActionButton({ action }: { action: PullRequestPrimaryAi
   )
 }
 
-export function ActionTooltip({
-  disabled,
-  text,
-  className,
-  children
-}: {
+export function ActionTooltip(props: {
   disabled: boolean
   text?: string
   className?: string
   children: React.ReactNode
 }) {
-  const tip = disabled && text
+  const tip = props.disabled && props.text
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <span
           tabIndex={tip ? 0 : undefined}
-          className={cn('inline-flex', className, disabled && 'cursor-not-allowed')}
+          className={cn('inline-flex', props.className, props.disabled && 'cursor-not-allowed')}
         >
-          {children}
+          {props.children}
         </span>
       </TooltipTrigger>
       {tip && (
         <TooltipContent side="bottom" sideOffset={4}>
-          {text}
+          {props.text}
         </TooltipContent>
       )}
     </Tooltip>
