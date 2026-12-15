@@ -1,4 +1,8 @@
-import type { ProviderRelayExit } from '../protocol/daemon-provider-relay-protocol'
+import type {
+  ProviderRelayExit,
+  ProviderRelayFailure
+} from '../protocol/daemon-provider-relay-protocol'
+import type { ProviderProcessExit } from '../../provider-process/managed-provider-process'
 
 /** What stopped a relay's agent: the idle stop, or the detached cap with its work open or finished. */
 export type ProviderRelayStop = 'idle' | 'cap' | 'cap-finished' | null
@@ -10,6 +14,21 @@ export function providerRelayStopFlags(
   return {
     ...(stop === 'idle' || stop === 'cap-finished' ? { idleStopped: true as const } : {}),
     ...(stop === 'cap' || stop === 'cap-finished' ? { capStopped: true as const } : {})
+  }
+}
+
+/** The exit a relay reports: the agent's own status, why the daemon ended it, and what stopped it. */
+export function providerRelayExit(
+  exit: ProviderProcessExit,
+  failure: ProviderRelayFailure | null,
+  stop: ProviderRelayStop
+): ProviderRelayExit {
+  return {
+    code: exit.code,
+    signal: exit.signal,
+    ...(exit.ownerLost ? { ownerLost: true as const } : {}),
+    ...(failure ? { error: failure } : {}),
+    ...providerRelayStopFlags(stop)
   }
 }
 

@@ -84,6 +84,42 @@ describe('redactor — complete credential spans', () => {
   })
 })
 
+describe('redactor — JSON web tokens', () => {
+  // The token shape the scan must keep matching exactly.
+  const JWT_SHAPE = /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g
+
+  it('matches the same spans as the token shape', () => {
+    // No ':', '=' or labels in this alphabet, so only the token rule can change the text.
+    const alphabet = ['eyJ', 'e', 'y', 'J', '.', 'a', '0', '_', '-', ' ', 'é']
+    let seed = 7
+    const next = () => {
+      seed = (seed * 48271) % 2147483647
+      return seed
+    }
+    let redacted = 0
+    for (let sample = 0; sample < 5000; sample++) {
+      let text = ''
+      const length = next() % 120
+      for (let index = 0; index < length; index++) {
+        text +=
+          next() % 2 === 0 ? 'abcdefghij'.slice(0, next() % 11) : alphabet[next() % alphabet.length]
+      }
+      const expected = text.replace(JWT_SHAPE, '[redacted:jwt]')
+      expect(redactString(text)).toBe(expected)
+      redacted += expected === text ? 0 : 1
+    }
+    expect(redacted).toBeGreaterThan(100)
+    const fakeToken = `eyJ${'FAKEheader'.repeat(2)}.${'FAKEpayload'.repeat(2)}.${'FAKEsig'.repeat(2)}`
+    expect(redactString(`aeyJx ${fakeToken}.tail`)).toBe('aeyJx [redacted:jwt].tail')
+  })
+
+  it('scans a long run of token prefixes without rescanning it', () => {
+    const text = 'eyJ'.repeat(100_000)
+
+    expect(redactString(text)).toBe(text)
+  })
+})
+
 describe('redactor — attribute-key blocklist', () => {
   it('drops compound structured secret-bearing keys with plain values', () => {
     const out = redactValue({
