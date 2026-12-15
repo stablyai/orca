@@ -12,12 +12,17 @@ import {
   isApprovedRemoteChatImageUrl
 } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
 import { NativeChatRemoteImageGate } from './NativeChatRemoteImageGate'
-import { ImageLabelChip, useTranscriptImageSrc, type ImageRef } from './transcript-image-source'
+import {
+  ImageLabelChip,
+  LOCAL_STAGED_IMAGE_CONTEXT,
+  useTranscriptImageSrc,
+  type ImageRef
+} from './transcript-image-source'
 import {
   NativeChatUploadFailedAlert,
   NativeChatUploadProgressRing
 } from '../../files/NativeChatUploadProgressRing'
-import { isNativeChatStagedUploadPath } from '../../drafts/native-chat-draft-attachment-staging'
+import { useIsNativeChatStagedFileInScope } from '../../drafts/native-chat-draft-attachment-staging'
 import {
   uploadProgressPercent,
   useNativeChatStagedUploadState
@@ -29,6 +34,7 @@ import { scopedUploadState } from '../../attachments/uploads/native-chat-upload-
 export function NativeChatImageTile({
   block,
   runtimeContext,
+  stagedScope,
   onOpen,
   onRemoteImageLoaded,
   remoteLoaded = false,
@@ -37,6 +43,7 @@ export function NativeChatImageTile({
 }: {
   block: ImageRef
   runtimeContext: RuntimeFileOperationArgs | null | undefined
+  stagedScope?: string | null
   onOpen: () => void
   onRemoteImageLoaded?: (url: string) => void
   remoteLoaded?: boolean
@@ -65,6 +72,7 @@ export function NativeChatImageTile({
           <NativeChatImageTileContent
             block={block}
             runtimeContext={runtimeContext}
+            stagedScope={stagedScope}
             onOpen={onOpen}
             className={className}
             imageClassName={imageClassName}
@@ -77,6 +85,7 @@ export function NativeChatImageTile({
     <NativeChatImageTileContent
       block={block}
       runtimeContext={runtimeContext}
+      stagedScope={stagedScope}
       onOpen={onOpen}
       className={className}
       imageClassName={imageClassName}
@@ -87,12 +96,14 @@ export function NativeChatImageTile({
 function NativeChatImageTileContent({
   block,
   runtimeContext,
+  stagedScope,
   onOpen,
   className = 'size-20',
   imageClassName = 'size-full object-cover'
 }: {
   block: ImageRef
   runtimeContext: RuntimeFileOperationArgs | null | undefined
+  stagedScope?: string | null
   onOpen: () => void
   className?: string
   imageClassName?: string
@@ -109,14 +120,21 @@ function NativeChatImageTileContent({
   if (!active && thumbnailErrorSrc !== null) {
     setThumbnailErrorSrc(null)
   }
+  const inStagedScope = useIsNativeChatStagedFileInScope(stagedScope, block.path ?? '')
+  const stagedNow = Boolean(block.path && !block.url?.trim()) && inStagedScope
+  const [wasStagedPath, setWasStagedPath] = useState<string | null>(null)
+  if (stagedNow && block.path && wasStagedPath !== block.path) {
+    setWasStagedPath(block.path)
+  }
   const envId =
     runtimeContext?.target.kind === 'environment' ? runtimeContext.target.environmentId : null
   const uploadState = scopedUploadState(useNativeChatStagedUploadState(block.path), { envId })
   const uploadProgress = uploadProgressPercent(uploadState)
   const uploadFailed = uploadState?.status === 'failed'
-  const effectiveContext =
-    block.path && (uploadState !== undefined || isNativeChatStagedUploadPath(block.path))
-      ? ({ target: { kind: 'local' }, worktreeId: null, worktreePath: null } as const)
+  const effectiveContext = stagedNow
+    ? LOCAL_STAGED_IMAGE_CONTEXT
+    : block.path && wasStagedPath === block.path
+      ? null
       : runtimeContext
   const { source, displaySrc, external } = useTranscriptImageSrc(block, effectiveContext, active)
   const label = nativeChatImageLabel(block)
@@ -128,7 +146,7 @@ function NativeChatImageTileContent({
     return element ? observeTranscriptVisibility(element, setNear) : undefined
   }, [paneVisible])
 
-  const previewable = Boolean(source) && (external || runtimeContext !== null)
+  const previewable = Boolean(source) && (external || effectiveContext !== null)
   const showPreview =
     previewable && active && Boolean(displaySrc) && displaySrc !== thumbnailErrorSrc
 

@@ -26,6 +26,8 @@ export type AgentMessageSender = Readonly<{
   /** Mail finishing a connector conversation's ask (a report from a worker its turn started, or another
    *  bot's answer to a request it sent); it answers there. */
   toConversation?: true
+  /** Connector delivery id of the request whose worker produced this report, when unanimous. */
+  answerDeliveryId?: string
   /** `name` is the bot whose home the sender's chat is in; it outranks the chat's own live name. */
   bot?: true
   /** The paired computer the mail came from, by the name it gave; absent for this Orca's own senders. */
@@ -159,6 +161,7 @@ const senderSchema = lazyZodSchema(() =>
     agent: salvagedOptional('agent', z.string().min(1).max(AGENT_TYPE_MAX_LENGTH)),
     relation: salvagedOptional('relation', z.enum(['worker', 'coordinator', 'none'])),
     toConversation: salvagedOptional('toConversation', z.literal(true)),
+    answerDeliveryId: salvagedOptional('answerDeliveryId', z.string().min(1)),
     bot: salvagedOptional('bot', z.literal(true)),
     host: salvagedOptional('host', z.string().transform(agentMessageSenderName).pipe(z.string())),
     botAvatar: salvagedOptional('botAvatar', z.string().min(1).max(200)),

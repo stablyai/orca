@@ -220,6 +220,7 @@ export function registerFilesystemReadHandlers(
               size: Number(entry.size),
               isDirectory: entry.isDirectory(),
               mtime: Number(entry.mtimeNs) / 1e6,
+              ctime: Number(entry.ctimeNs) / 1e6,
               ...(entry.isFile() && entry.ino !== 0n
                 ? { fileIdentity: `${entry.dev}:${entry.ino}` }
                 : {})
@@ -230,6 +231,7 @@ export function registerFilesystemReadHandlers(
             size: stats.size,
             isDirectory: stats.isDirectory(),
             mtime: stats.mtimeMs,
+            ctime: stats.ctimeMs,
             mode: stats.mode & 0o777
           }
         },

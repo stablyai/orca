@@ -181,7 +181,11 @@ export class TelegramHttpTransport {
     const effectiveSignal = combinedSignal(signal, this.defaultTimeoutMs)
     let response: Response
     try {
-      response = await this.fetchFn(url, { method: 'GET', signal: effectiveSignal })
+      response = await this.fetchFn(url, {
+        method: 'GET',
+        redirect: 'error',
+        signal: effectiveSignal
+      })
     } catch (error) {
       if (signal?.aborted) {
         throw error

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import { appendReturnedDraftText } from '../../../../../../src/shared/native-chat/input/drafts/returned-draft-text'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import type { MobileNativeChatInputLockReason } from '../../MobileNativeChatView'
@@ -58,8 +59,10 @@ export function useMobileNativeChatOfflineQueue(args: {
   /** Not yet: a structured chat hasn't loaded its session (no fence to send with), or a terminal agent waits on a prompt, shown or folded away, that queued text would answer. */
   held: boolean
   send: Send
+  /** Snapshots the active staged target when queueing a message while offline. */
+  readTargetSelection?: () => StructuredAgentSessionTargetSelection | undefined
 }): MobileNativeChatOfflineQueue {
-  const { scope, inputLockReason, held, send } = args
+  const { scope, inputLockReason, held, send, readTargetSelection } = args
   const lockReason = useSettledMobileNativeChatInputLock(inputLockReason)
   const offline = inputLockReason === 'disconnected'
   // Wait out the settle too, so a connection that blinks back doesn't send into a stale chat.
@@ -93,6 +96,7 @@ export function useMobileNativeChatOfflineQueue(args: {
         sent = await sendRef.current(queued.text, {
           ...(queued.alternate ? { alternate: true } : {}),
           ...(queued.goal ? { goal: true } : {}),
+          ...(queued.targetSelection ? { targetSelection: queued.targetSelection } : {}),
           queued,
           onHandBack: putBack
         })
@@ -127,7 +131,18 @@ export function useMobileNativeChatOfflineQueue(args: {
       }
       // A send that carries its own inputs leaves the composer alone; else the composer's chips go with it.
       const own = intent?.queued
-      const { images, files } = own ?? readMobileNativeChatDraftInputs(scope)
+      const draftInputs = own ? undefined : readMobileNativeChatDraftInputs(scope)
+      const { images, files } = own ?? draftInputs!
+      const draftTarget = draftInputs?.targetSelection
+      const targetSelection = own
+        ? own.targetSelection
+        : (intent?.targetSelection ??
+          readTargetSelection?.() ??
+          (draftTarget && {
+            agent: draftTarget.agent,
+            ...(draftTarget.options && { options: draftTarget.options }),
+            ...(draftTarget.permissionMode && { permissionMode: draftTarget.permissionMode })
+          }))
       queueMobileNativeChatOfflineSend(scope, {
         text,
         ...(intent?.alternate ? { alternate: true } : {}),
@@ -135,7 +150,8 @@ export function useMobileNativeChatOfflineQueue(args: {
         images: [...images],
         files: [...files],
         skills: own ? [...own.skills] : readMobileNativeChatPickedSkills(scope),
-        skillOrigin: own ? own.skillOrigin : readMobileNativeChatSkillOrigin(scope)
+        skillOrigin: own ? own.skillOrigin : readMobileNativeChatSkillOrigin(scope),
+        ...(targetSelection ? { targetSelection } : {})
       })
       if (!own) {
         updateMobileNativeChatDraftInputs(scope, (current) => ({
@@ -149,7 +165,7 @@ export function useMobileNativeChatOfflineQueue(args: {
       recordTerminalInputHistory(text, 'chat')
       return true
     },
-    [offline, scope, send]
+    [offline, readTargetSelection, scope, send]
   )
 
   const sendNow = useCallback(

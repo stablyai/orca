@@ -13,6 +13,7 @@ const stateMock = vi.fn()
 const completePairingMock = vi.fn()
 const startQrMock = vi.fn()
 const pollQrMock = vi.fn()
+const checkApprovalMock = vi.fn()
 
 vi.mock('@/lib/bot-lark-calls', () => ({
   botLarkCalls: () => ({
@@ -21,6 +22,7 @@ vi.mock('@/lib/bot-lark-calls', () => ({
     completePairing: completePairingMock,
     startQr: startQrMock,
     pollQr: pollQrMock,
+    checkApproval: checkApprovalMock,
     cancelQr: vi.fn().mockResolvedValue({ ok: true, value: undefined })
   })
 }))
@@ -96,6 +98,7 @@ describe('BotLarkSetupDialog manual-finish polling', () => {
     completePairingMock.mockReset()
     startQrMock.mockReset()
     pollQrMock.mockReset()
+    checkApprovalMock.mockReset()
   })
 
   afterEach(() => {
@@ -370,5 +373,190 @@ describe('BotLarkSetupDialog manual-finish polling', () => {
     expect(screen.getByText(/Signed in as Maya Lin in Northstar Labs/)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Not you?' })).toBeTruthy()
     expect(screen.getByText('@LarkScout check staging logs')).toBeTruthy()
+  })
+
+  it('keeps enablement warning on pending-enable and transitions to quiet pending-admin and connected on checkApproval', async () => {
+    const feishuApp = {
+      ...APP,
+      region: 'feishu' as const,
+      tenantName: 'Northstar Labs',
+      ownerName: 'Maya Lin',
+      groupMsgStatus: 'pending_admin' as const,
+      appEnabled: false
+    }
+    checkApprovalMock.mockResolvedValue({
+      ok: true,
+      value: { status: 'pending_enable', groupMsgStatus: 'pending_admin', appEnabled: false }
+    })
+
+    render(
+      <TooltipProvider>
+        <ConfirmationDialogProvider>
+          <BotLarkSetupDialog
+            bot={BOT}
+            open
+            onOpenChange={vi.fn()}
+            initialStep={{ kind: 'pending-enable', region: 'feishu', app: feishuApp, error: null }}
+          />
+        </ConfirmationDialogProvider>
+      </TooltipProvider>
+    )
+
+    expect(screen.getByRole('heading', { name: 'Waiting for admin approval' })).toBeTruthy()
+    expect(screen.getByText(/once the app is enabled/i)).toBeTruthy()
+    expect(screen.queryByText(/work now/i)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull()
+    expect(screen.getAllByRole('button', { name: 'Close' }).length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByRole('button', { name: 'Copy admin approval link' })).toBeTruthy()
+
+    // Admin enables the app without approving group-read -> moves to quiet mention-only step.
+    checkApprovalMock.mockResolvedValue({
+      ok: true,
+      value: { status: 'pending_admin', groupMsgStatus: 'pending_admin', appEnabled: true }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Scout is in Feishu' })).toBeTruthy()
+    )
+    expect(screen.getByText(/work now/i)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
+
+    // Admin approves group-read -> moves to connected Try-it step.
+    checkApprovalMock.mockResolvedValue({
+      ok: true,
+      value: { status: 'connected', groupMsgStatus: 'active', appEnabled: true }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
+    await waitFor(() => expect(screen.getByText('Try it in Feishu')).toBeTruthy())
+  })
+
+  it('discards a superseded automatic approval reply after a newer Check again already connected', async () => {
+    let resolveStale!: (v: unknown) => void
+    const staleReply = new Promise((resolve) => {
+      resolveStale = resolve
+    })
+    checkApprovalMock.mockReturnValueOnce(staleReply).mockResolvedValueOnce({
+      ok: true,
+      value: { status: 'connected', groupMsgStatus: 'active', appEnabled: true }
+    })
+
+    render(
+      <TooltipProvider>
+        <ConfirmationDialogProvider>
+          <BotLarkSetupDialog
+            bot={BOT}
+            open
+            onOpenChange={vi.fn()}
+            initialStep={{
+              kind: 'pending-enable',
+              region: 'feishu',
+              app: {
+                ...APP,
+                region: 'feishu',
+                groupMsgStatus: 'pending_admin',
+                appEnabled: false
+              },
+              error: null
+            }}
+          />
+        </ConfirmationDialogProvider>
+      </TooltipProvider>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
+    await waitFor(() => expect(screen.getByText('Try it in Feishu')).toBeTruthy())
+
+    // Late reply from the superseded automatic check must not replace the connected screen.
+    await act(async () => {
+      resolveStale({
+        ok: true,
+        value: { status: 'pending_admin', groupMsgStatus: 'pending_admin', appEnabled: true }
+      })
+      await Promise.resolve()
+    })
+    expect(screen.getByText('Try it in Feishu')).toBeTruthy()
+    expect(screen.queryByText(/work now/i)).toBeNull()
+  })
+
+  it('keeps the 10 s cadence when pending_admin repeats without appEnabled', async () => {
+    checkApprovalMock.mockResolvedValue({
+      ok: true,
+      value: { status: 'pending_admin', groupMsgStatus: 'pending_admin' }
+    })
+
+    render(
+      <TooltipProvider>
+        <ConfirmationDialogProvider>
+          <BotLarkSetupDialog
+            bot={BOT}
+            open
+            onOpenChange={vi.fn()}
+            initialStep={{
+              kind: 'pending-admin',
+              region: 'feishu',
+              app: { ...APP, region: 'feishu', groupMsgStatus: 'pending_admin' },
+              error: null
+            }}
+          />
+        </ConfirmationDialogProvider>
+      </TooltipProvider>
+    )
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000)
+    })
+    expect(checkApprovalMock).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_500)
+    })
+    expect(checkApprovalMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('skips interval ticks while a slow approval check is in flight so its reply still lands', async () => {
+    let resolveSlow!: (v: unknown) => void
+    checkApprovalMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSlow = resolve
+        })
+    )
+
+    render(
+      <TooltipProvider>
+        <ConfirmationDialogProvider>
+          <BotLarkSetupDialog
+            bot={BOT}
+            open
+            onOpenChange={vi.fn()}
+            initialStep={{
+              kind: 'pending-enable',
+              region: 'feishu',
+              app: {
+                ...APP,
+                region: 'feishu',
+                groupMsgStatus: 'pending_admin',
+                appEnabled: false
+              },
+              error: null
+            }}
+          />
+        </ConfirmationDialogProvider>
+      </TooltipProvider>
+    )
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(25_000)
+    })
+    expect(checkApprovalMock).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      resolveSlow({
+        ok: true,
+        value: { status: 'connected', groupMsgStatus: 'active', appEnabled: true }
+      })
+      await Promise.resolve()
+    })
+    await waitFor(() => expect(screen.getByText('Try it in Feishu')).toBeTruthy())
   })
 })
