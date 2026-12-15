@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   SkillInstallDestination,
   SkillInstallPreview,
@@ -47,10 +48,10 @@ export function SkillInstallDialog({
   initialLink?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const runtimeStatus = useRuntimeStatusByEnvironmentId()
   const worktreesByRepo = useAppStore((state) => selectWorktreesByRepo(state))
-  const repos = useAppStore((state) => state.repos)
+  const repos = useAppStoreKey('repos')
   const folderWorkspaces = useAppStore((state) => selectFolderWorkspaces(state))
   const [link, setLink] = useState(initialLink)
   const [preview, setPreview] = useState<ResolvedSkillShare | null>(null)
