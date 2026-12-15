@@ -49,24 +49,38 @@ export function getTerminalPrewarmWorktrees(): ReadonlyMap<
 
 // Worktrees whose lease actually took (a tab plan admitted their visible terminal); only these skip parking.
 let heldWorktreeIds: ReadonlySet<string> = new Set()
+const heldListeners = new Set<() => void>()
 
 export function setHeldTerminalPrewarmWorktrees(worktreeIds: Iterable<string>): void {
   const previous = heldWorktreeIds
   heldWorktreeIds = new Set(worktreeIds)
+  let changed = false
   for (const id of previous) {
     if (!heldWorktreeIds.has(id)) {
+      changed = true
       invalidateTerminalParkingInputs(id)
     }
   }
   for (const id of heldWorktreeIds) {
     if (!previous.has(id)) {
+      changed = true
       invalidateTerminalParkingInputs(id)
+    }
+  }
+  if (changed) {
+    for (const listener of Array.from(heldListeners)) {
+      listener()
     }
   }
 }
 
 export function getHeldTerminalPrewarmWorktrees(): ReadonlySet<string> {
   return heldWorktreeIds
+}
+
+export function subscribeHeldTerminalPrewarmWorktrees(listener: () => void): () => void {
+  heldListeners.add(listener)
+  return () => heldListeners.delete(listener)
 }
 
 export function subscribeTerminalPrewarmWorktrees(listener: () => void): () => void {

@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest'
 import { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { getTerminalFreezeBreadcrumbs } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
 import { shouldWritePtyOutputForeground } from '../../pty-connection/output/foreground-output-visibility'
+import { getWindowParkVisible } from '@/lib/window-activity/window-park-visibility'
 import {
   clearDocumentVisibilityProvenStale,
   isDocumentVisibilityProvenStale,
@@ -153,6 +154,133 @@ it('shares verified native wake visibility with stale-visibility subscribers, PT
   } finally {
     unsubPty()
     clearDocumentVisibilityProvenStale()
+    if (origVisibility) {
+      Object.defineProperty(document, 'visibilityState', origVisibility)
+    } else {
+      Reflect.deleteProperty(document, 'visibilityState')
+    }
+    window.api = origApi
+    manager.destroy()
+  }
+})
+
+it('remembers user-proven staleness across native hide/unfocused show and focus-before-show without atlas reset, and deduplicates visible resume & hides before settle', async () => {
+  const manager = new PaneManager(document.createElement('div'), { linkOpenHint: () => '' })
+  const origVisibility = Object.getOwnPropertyDescriptor(document, 'visibilityState')
+  const origApi = window.api
+  const systemResumedListeners = new Set<() => void>()
+  const shownListeners = new Set<(shown: boolean) => void>()
+  const pendingQueries: ((shown: boolean) => void)[] = []
+  let visibilityState: DocumentVisibilityState = 'hidden'
+  const reassertPty = vi.fn()
+  const ptyBindings = new Map([
+    [1, { dispose: vi.fn(), reassertPtySizeAfterWindowWake: reassertPty }]
+  ])
+
+  Object.defineProperty(document, 'visibilityState', {
+    configurable: true,
+    get: () => visibilityState
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only wake and native shown IPC hooks are read by wake recovery.
+  window.api = {
+    ui: {
+      isWindowShown: () =>
+        new Promise<boolean>((resolve) => {
+          pendingQueries.push(resolve)
+        }),
+      onWindowShownChanged: (cb: (shown: boolean) => void) => {
+        shownListeners.add(cb)
+        return () => shownListeners.delete(cb)
+      },
+      onSystemResumed: (cb: () => void) => {
+        systemResumedListeners.add(cb)
+        return () => systemResumedListeners.delete(cb)
+      }
+    }
+  } as unknown as typeof window.api
+
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+  const { unmount } = renderHook(() =>
+    useTerminalWindowWakeRecovery({
+      isVisible: true,
+      managerRef: { current: manager },
+      isVisibleRef: { current: true },
+      panePtyBindingsRef: { current: ptyBindings }
+    })
+  )
+  try {
+    // Finding #4: keydown proves staleness while Chromium stays hidden; native hide gates it; unfocused native show reinstates WITHOUT atlas reset.
+    const clearAtlasesSpy = vi.spyOn(manager, 'clearWebglTextureAtlases')
+    document.dispatchEvent(new Event('keydown'))
+    expect(isDocumentVisibilityProvenStale()).toBe(true)
+    expect(shouldWritePtyOutputForeground(true)).toBe(true)
+    expect(getWindowParkVisible()).toBe(true)
+    vi.advanceTimersToNextFrame()
+    expect(reassertPty).toHaveBeenCalledTimes(1)
+
+    shownListeners.forEach((cb) => cb(false))
+    expect(isDocumentVisibilityProvenStale()).toBe(false)
+    expect(shouldWritePtyOutputForeground(true)).toBe(false)
+    expect(getWindowParkVisible()).toBe(false)
+
+    reassertPty.mockClear()
+    clearAtlasesSpy.mockClear()
+    shownListeners.forEach((cb) => cb(true))
+    vi.advanceTimersToNextFrame()
+    expect(isDocumentVisibilityProvenStale()).toBe(true)
+    expect(shouldWritePtyOutputForeground(true)).toBe(true)
+    expect(getWindowParkVisible()).toBe(true)
+    expect(reassertPty).toHaveBeenCalledTimes(1)
+    expect(clearAtlasesSpy).not.toHaveBeenCalled()
+    expect(getTerminalFreezeBreadcrumbs().at(-1)).toMatchObject({
+      kind: 'wake-recovery:visibilitychange',
+      detail: { clearGlyphAtlases: false }
+    })
+
+    // Genuine visibilitychange clears user-proven staleness; focus arriving BEFORE show IPC stays gated until show IPC confirms true.
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(isDocumentVisibilityProvenStale()).toBe(false)
+    shownListeners.forEach((cb) => cb(false))
+    reassertPty.mockClear()
+    window.dispatchEvent(new Event('focus'))
+    expect(isDocumentVisibilityProvenStale()).toBe(false)
+    expect(shouldWritePtyOutputForeground(true)).toBe(false)
+    expect(reassertPty).not.toHaveBeenCalled()
+    shownListeners.forEach((cb) => cb(true))
+    expect(isDocumentVisibilityProvenStale()).toBe(true)
+    expect(shouldWritePtyOutputForeground(true)).toBe(true)
+    vi.advanceTimersToNextFrame()
+    expect(reassertPty).toHaveBeenCalledTimes(1)
+    expect(clearAtlasesSpy).not.toHaveBeenCalled()
+
+    // Finding #7: visible system resume + delayed isWindowShown(true) after settle produces ONE recovery & ONE PTY reassertion.
+    visibilityState = 'visible'
+    document.dispatchEvent(new Event('visibilitychange'))
+    vi.advanceTimersToNextFrame()
+    reassertPty.mockClear()
+    clearAtlasesSpy.mockClear()
+    systemResumedListeners.forEach((cb) => cb())
+    vi.advanceTimersToNextFrame()
+    pendingQueries.splice(0).forEach((resolve) => resolve(true))
+    await Promise.resolve()
+    await Promise.resolve()
+    vi.advanceTimersToNextFrame()
+    expect(clearAtlasesSpy).toHaveBeenCalledTimes(2)
+    expect(reassertPty).toHaveBeenCalledTimes(1)
+
+    // Finding #7: hiding natively BEFORE settle cancels the settled pass & PTY reassertion.
+    reassertPty.mockClear()
+    clearAtlasesSpy.mockClear()
+    systemResumedListeners.forEach((cb) => cb())
+    expect(clearAtlasesSpy).toHaveBeenCalledTimes(1)
+    shownListeners.forEach((cb) => cb(false))
+    vi.advanceTimersToNextFrame()
+    expect(clearAtlasesSpy).toHaveBeenCalledTimes(1)
+    expect(reassertPty).not.toHaveBeenCalled()
+  } finally {
+    unmount()
+    clearDocumentVisibilityProvenStale()
+    vi.useRealTimers()
     if (origVisibility) {
       Object.defineProperty(document, 'visibilityState', origVisibility)
     } else {

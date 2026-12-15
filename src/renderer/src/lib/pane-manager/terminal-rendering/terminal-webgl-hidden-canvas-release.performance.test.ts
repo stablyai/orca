@@ -249,7 +249,7 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     expect(restore).toHaveBeenCalledWith({ width: 1600, height: 900 })
     expect(canvas.width).toBe(1600)
 
-    // Active DEC-2026 frame defers collapse and enforces the 2000ms upper bound even if the frame never closes.
+    // Active DEC-2026 frame defers collapse without forcing a 0x0 release while open, and collapses once settled.
     terminal.modes.synchronizedOutputMode = true
     mod.setWebglChatCoverOccluded(terminal, true)
     await vi.advanceTimersByTimeAsync(5_000)
@@ -261,8 +261,9 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     terminal.modes.synchronizedOutputMode = true
     await vi.advanceTimersByTimeAsync(500)
     expect(canvas.width).toBe(1600)
-    await vi.advanceTimersByTimeAsync(1_750)
+    await vi.advanceTimersByTimeAsync(2_000)
     expect(canvas.width).toBe(1600)
+    terminal.modes.synchronizedOutputMode = false
     await vi.advanceTimersByTimeAsync(250)
     expect(canvas.width).toBe(0)
     mod.stopReleasingWebglCanvasBacking(canvas)
@@ -697,6 +698,74 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     for (const tab of activeTabs.slice(1)) {
       control.resumeLightTabPaneRendering([tab.pane], tab.owner)
     }
+
+    // Finding #14: Synchronized speculative neighbor yields BEFORE blocking or evicting a real active tab.
+    const realSyncTabs = Array.from({ length: 5 }, () => ({
+      owner: {},
+      pane: createFakePane({ syncOutput: true })
+    }))
+    for (const tab of realSyncTabs) {
+      expect(control.suspendPaneManagerRendering(tab.owner, () => [tab.pane], true, 'tab')).toBe(
+        false
+      )
+    }
+    const specSyncNeighbor = { owner: {}, pane: createFakePane({ syncOutput: true }) }
+    expect(
+      control.suspendPaneManagerRendering(
+        specSyncNeighbor.owner,
+        () => [specSyncNeighbor.pane],
+        true,
+        { mode: 'full', retain: 'spare-only' }
+      )
+    ).toBe(false)
+    const incomingRealOrdinary = { owner: {}, pane: createFakePane() }
+    expect(
+      control.suspendPaneManagerRendering(
+        incomingRealOrdinary.owner,
+        () => [incomingRealOrdinary.pane],
+        true,
+        'tab'
+      )
+    ).toBe(false)
+    expect(specSyncNeighbor.pane.webglAddon).toBeNull()
+    expect(incomingRealOrdinary.pane.webglAddon).not.toBeNull()
+    expect(realSyncTabs.every((tab) => tab.pane.webglAddon !== null)).toBe(true)
+
+    // Finding #15: Reduced full-hide cap (6->4) trims existing entries even when incoming admission fails (pruning speculative first).
+    control.resumeLightTabPaneRendering([incomingRealOrdinary.pane], incomingRealOrdinary.owner)
+    const specForTrim = { owner: {}, pane: createFakePane({ syncOutput: true }) }
+    expect(
+      control.suspendPaneManagerRendering(specForTrim.owner, () => [specForTrim.pane], true, {
+        mode: 'full',
+        retain: 'spare-only'
+      })
+    ).toBe(false)
+    const rejectedOnFullHide = { owner: {}, pane: createFakePane() }
+    expect(
+      control.suspendPaneManagerRendering(
+        rejectedOnFullHide.owner,
+        () => [rejectedOnFullHide.pane],
+        true,
+        'full'
+      )
+    ).toBe(true)
+    expect(rejectedOnFullHide.pane.webglAddon).toBeNull()
+    expect(specForTrim.pane.webglAddon).toBeNull()
+    expect(realSyncTabs.filter((tab) => tab.pane.webglAddon !== null)).toHaveLength(4)
+    for (const tab of realSyncTabs) {
+      control.resumeLightTabPaneRendering([tab.pane], tab.owner)
+    }
+
+    // Finding #16: Held prewarm membership changes notify subscribers so speculative neighbors suspend on release.
+    const prewarmMod =
+      await import('../../../components/terminal/worktree-prewarm/terminal-worktree-prewarm')
+    const heldChanges = vi.fn()
+    const unsubHeld = prewarmMod.subscribeHeldTerminalPrewarmWorktrees(heldChanges)
+    prewarmMod.setHeldTerminalPrewarmWorktrees(['wt-neighbor'])
+    prewarmMod.setHeldTerminalPrewarmWorktrees(['wt-neighbor'])
+    prewarmMod.setHeldTerminalPrewarmWorktrees([])
+    expect(heldChanges).toHaveBeenCalledTimes(2)
+    unsubHeld()
   })
 
   it('enforces platform LRU cap, preserves order on worktree hide, protects DEC-2026 & destination reveal, and keeps floating tabs fast', async () => {
@@ -768,7 +837,7 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     Object.defineProperty(countedPane.terminal, '_core', {
       get: () => {
         writeBufferReads += 1
-        return { _writeBuffer: { _writeBuffer: ['plain text'], _bufferOffset: 0 } }
+        return { _writeBuffer: { _writeBuffer: [], _bufferOffset: 0 } }
       },
       configurable: true
     })

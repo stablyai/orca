@@ -3,16 +3,18 @@ import { Terminal } from '@xterm/xterm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ManagedPaneInternal } from '../pane-manager-types'
 import { createQueueEntry } from '../terminal-output/pane-terminal-foreground-queue-state'
-import { enqueueChunk, takeQueuedChunk } from '../terminal-output/pane-terminal-output-queue-chunks'
+import { enqueueChunk } from '../terminal-output/pane-terminal-output-queue-chunks'
 import {
   discardTerminalOutput,
   queuedByTerminal
 } from '../terminal-output/pane-terminal-output-queue-registry'
 import { restoreReleasedPaneWebglCanvas } from './terminal-canvas-dpr-repair'
 import {
-  captureCoherentViewportSnapshot,
-  clearCoherentViewportSnapshot
-} from './terminal-webgl-coherent-viewport-snapshot'
+  HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS,
+  releaseWebglCanvasBackingWhileHidden,
+  setWebglPaneSuspended,
+  stopReleasingWebglCanvasBacking
+} from './terminal-webgl-hidden-canvas-release'
 import { isPaneHoldingSynchronizedFrame } from './terminal-webgl-sync-frame-scan'
 
 const disposables: (() => void)[] = []
@@ -26,7 +28,6 @@ function createRealPane(openInDom = false): { terminal: Terminal; pane: ManagedP
     terminal.open(container)
   }
   disposables.push(() => {
-    clearCoherentViewportSnapshot(terminal)
     discardTerminalOutput(terminal)
     terminal.dispose()
     container?.remove()
@@ -44,15 +45,6 @@ function writeAndWait(terminal: Terminal, data: string | Uint8Array): Promise<vo
   return new Promise((resolve) => {
     terminal.write(data, resolve)
   })
-}
-
-async function flushDeferredSlices(condition: () => boolean, maxTicks = 60): Promise<void> {
-  await vi.waitFor(
-    () => {
-      expect(condition()).toBe(false)
-    },
-    { timeout: maxTicks * 50, interval: 5 }
-  )
 }
 
 function registerAsyncPauseOsc(
@@ -73,7 +65,23 @@ function registerAsyncPauseOsc(
   return { paused, release: () => resolveHandler(true) }
 }
 
-describe('DEC-2026 synchronized-frame detection and post-collapse restore against real xterm', () => {
+type XtermCoreProbe = {
+  _core: {
+    _renderService: {
+      _isPaused?: boolean
+      _renderer: {
+        value: {
+          _canvas?: HTMLCanvasElement
+          _devicePixelRatio?: number
+          dimensions?: { device?: { canvas?: { width?: number; height?: number } } }
+          renderRows: (start: number, end: number) => void
+        }
+      }
+    }
+  }
+}
+
+describe('O(1) DEC-2026 protection, deferred collapse, and post-collapse restore against real xterm', () => {
   beforeEach(() => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: happy-dom has no canvas; xterm only measures text on open().
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
@@ -89,183 +97,93 @@ describe('DEC-2026 synchronized-frame detection and post-collapse restore agains
     vi.useRealTimers()
   })
 
-  it('detects split, queued, reused-buffer, UTF-8 carry, subparam, BOM, and 32-param-capped DEC-2026 sequences via real xterm parser', async () => {
-    // 1. Partial DEC-2026 prefix parsed by real xterm + tail queued in Orca's output queue.
-    const { terminal: splitTerm, pane: splitPane } = createRealPane()
-    await writeAndWait(splitTerm, '\x1b[?20')
-    expect(isPaneHoldingSynchronizedFrame(splitPane)).toBe(false)
-    const entry = createQueueEntry(splitTerm, { foreground: false })
-    queuedByTerminal.set(splitTerm, entry)
-    enqueueChunk(entry, '26h\x1b[2J')
-    expect(isPaneHoldingSynchronizedFrame(splitPane)).toBe(true)
+  it('reports O(1) sync protection for active DEC-2026, queued output, and paused xterm write buffers', async () => {
+    const { terminal, pane } = createRealPane()
+    expect(isPaneHoldingSynchronizedFrame(pane)).toBe(false)
 
-    // 2. Partial prefix followed by non-2026 mode (2004h) is not flagged.
-    const { terminal: nonSyncTerm, pane: nonSyncPane } = createRealPane()
-    await writeAndWait(nonSyncTerm, '\x1b[?20')
-    const nonSyncEntry = createQueueEntry(nonSyncTerm, { foreground: false })
-    queuedByTerminal.set(nonSyncTerm, nonSyncEntry)
-    enqueueChunk(nonSyncEntry, '04h')
-    expect(isPaneHoldingSynchronizedFrame(nonSyncPane)).toBe(false)
+    // Active DEC-2026 latched in xterm modes.
+    await writeAndWait(terminal, '\x1b[?2026h\x1b[2J')
+    expect(isPaneHoldingSynchronizedFrame(pane)).toBe(true)
+    await writeAndWait(terminal, 'settled\x1b[?2026l')
+    expect(isPaneHoldingSynchronizedFrame(pane)).toBe(false)
 
-    // 3. Finding #5: xterm reuses emptied _writeBuffer array at offset 0 after a plain write drains.
-    const { terminal: reuseTerm, pane: reusePane } = createRealPane()
-    reuseTerm.write('plain')
-    expect(isPaneHoldingSynchronizedFrame(reusePane)).toBe(false)
-    await writeAndWait(reuseTerm, '')
-    reuseTerm.write('\x1b[?2026h\x1b[2J')
-    expect(isPaneHoldingSynchronizedFrame(reusePane)).toBe(true)
+    // Pending output in Orca's output queue.
+    const entry = createQueueEntry(terminal, { foreground: false })
+    queuedByTerminal.set(terminal, entry)
+    enqueueChunk(entry, '\x1b[?2026h')
+    expect(isPaneHoldingSynchronizedFrame(pane)).toBe(true)
+    discardTerminalOutput(terminal)
+    expect(isPaneHoldingSynchronizedFrame(pane)).toBe(false)
 
-    // 4. Finding #5: cached 0xC2 followed by appended 0x9B ?2026h preserves UTF-8 decoder carry.
-    const { terminal: utf8CarryTerm, pane: utf8CarryPane } = createRealPane()
-    utf8CarryTerm.write(new Uint8Array([0xc2]))
-    expect(isPaneHoldingSynchronizedFrame(utf8CarryPane)).toBe(false)
-    utf8CarryTerm.write(new Uint8Array([0x9b, 0x3f, 0x32, 0x30, 0x32, 0x36, 0x68]))
-    expect(isPaneHoldingSynchronizedFrame(utf8CarryPane)).toBe(true)
-
-    // 5. Subparam split (\x1b[?2026: parsed by real xterm, followed by 1;25h queued).
-    const { terminal: subparamTerm, pane: subparamPane } = createRealPane()
-    await writeAndWait(subparamTerm, '\x1b[?2026:')
-    subparamTerm.write('1;25h')
-    expect(isPaneHoldingSynchronizedFrame(subparamPane)).toBe(true)
-
-    // 6. BOM inside param and 32-param limit match real xterm behavior.
-    const { terminal: bomTerm, pane: bomPane } = createRealPane()
-    bomTerm.write('\x1b[?20\uFEFF26h')
-    expect(isPaneHoldingSynchronizedFrame(bomPane)).toBe(true)
-
-    const { terminal: capTerm, pane: capPane } = createRealPane()
-    capTerm.write(`\x1b[?${'25;'.repeat(32)}2026h`)
-    expect(isPaneHoldingSynchronizedFrame(capPane)).toBe(false)
-    await writeAndWait(capTerm, '')
-    expect(capTerm.modes.synchronizedOutputMode).toBe(false)
+    // Pending unparsed output in xterm's internal _writeBuffer during async OSC pause.
+    const osc = registerAsyncPauseOsc(terminal, 999)
+    const done = writeAndWait(terminal, '\x1b]999;wait\x07\x1b[?2026h')
+    await osc.paused
+    expect(isPaneHoldingSynchronizedFrame(pane)).toBe(true)
+    osc.release()
+    await done
+    expect(terminal.modes.synchronizedOutputMode).toBe(true)
+    expect(isPaneHoldingSynchronizedFrame(pane)).toBe(true)
+    await writeAndWait(terminal, '\x1b[?2026l')
+    expect(isPaneHoldingSynchronizedFrame(pane)).toBe(false)
   })
 
-  it('detects DEC-2026 during async OSC pause and resolves marker-free large-write controls to false', async () => {
-    const { terminal: oscEscTerm, pane: oscEscPane } = createRealPane()
-    const oscEsc = registerAsyncPauseOsc(oscEscTerm, 999)
-    const writeDone = writeAndWait(oscEscTerm, '\x1b]999;wait\x1b[?2026h')
-    await oscEsc.paused
-    expect(isPaneHoldingSynchronizedFrame(oscEscPane)).toBe(true)
-    oscEsc.release()
-    await writeDone
-    expect(oscEscTerm.modes.synchronizedOutputMode).toBe(true)
-
-    // Finding #11: Large write (>131,072 chars) paused on async OSC with opener -> true, AND marker-free control -> false.
-    const { terminal: largeTerm, pane: largePane } = createRealPane()
-    const largeOsc = registerAsyncPauseOsc(largeTerm, 998)
-    const largeWithOpener = `${'\x1b]998;pause\x07'.padEnd(131_072, 'a')}\x1b[?2026h\x1b[2J`
-    const largeDone = writeAndWait(largeTerm, largeWithOpener)
-    await largeOsc.paused
-    expect(isPaneHoldingSynchronizedFrame(largePane)).toBe(true)
-    largeOsc.release()
-    await largeDone
-    expect(largeTerm.modes.synchronizedOutputMode).toBe(true)
-
-    const { terminal: controlTerm, pane: controlPane } = createRealPane()
-    const controlOsc = registerAsyncPauseOsc(controlTerm, 997)
-    const largeMarkerFree = `${'\x1b]997;pause\x07'.padEnd(131_072, 'a')}plain tail without sync`
-    const controlDone = writeAndWait(controlTerm, largeMarkerFree)
-    await controlOsc.paused
-    expect(isPaneHoldingSynchronizedFrame(controlPane)).toBe(false)
-    controlOsc.release()
-    await controlDone
-    expect(controlTerm.modes.synchronizedOutputMode).toBe(false)
-  })
-
-  it('propagates split residual boundaries, verifies dense CSI boundaries across slices, and cancels deferred timers on discard', async () => {
-    // Finding #7: Open + close + 25k chars + ESC[?20 followed by 26h keeps protection after one 16 KiB drain.
-    const { terminal: splitDrainTerm, pane: splitDrainPane } = createRealPane()
-    const splitDrainEntry = createQueueEntry(splitDrainTerm, { foreground: false })
-    queuedByTerminal.set(splitDrainTerm, splitDrainEntry)
-    enqueueChunk(splitDrainEntry, `\x1b[?2026h\x1b[?2026l${'a'.repeat(25_000)}\x1b[?20`)
-    enqueueChunk(splitDrainEntry, '26h')
-    takeQueuedChunk(splitDrainEntry, 16_384)
-    expect(isPaneHoldingSynchronizedFrame(splitDrainPane)).toBe(true)
-
-    // Finding #8: 600 cursor-shows ending in ESC[?20 followed by 5,000 NULs + 26h still resolves to open.
-    const { terminal: nulTerm, pane: nulPane } = createRealPane()
-    const nulEntry = createQueueEntry(nulTerm, { foreground: false })
-    queuedByTerminal.set(nulTerm, nulEntry)
-    enqueueChunk(nulEntry, `${'\x1b[?25h'.repeat(600)}\x1b[?20`)
-    enqueueChunk(nulEntry, `${'\0'.repeat(5_000)}26h`)
-    expect(isPaneHoldingSynchronizedFrame(nulPane)).toBe(true)
-    await flushDeferredSlices(() => (nulEntry.queuedSyncUncertainChunks ?? 0) > 0)
-    expect(nulEntry.queuedSyncOpenChunks).toBe(1)
-    expect(isPaneHoldingSynchronizedFrame(nulPane)).toBe(true)
-
-    // Finding #8: Verified tail published BEFORE clearing uncertainty so a later 26h chunk inherits ESC[?20.
-    const { terminal: tailTerm, pane: tailPane } = createRealPane()
-    const tailEntry = createQueueEntry(tailTerm, { foreground: false })
-    queuedByTerminal.set(tailTerm, tailEntry)
-    enqueueChunk(tailEntry, `${'\x1b[?25h'.repeat(600)}\x1b[?20`)
-    expect(isPaneHoldingSynchronizedFrame(tailPane)).toBe(true)
-    await flushDeferredSlices(() => (tailEntry.queuedSyncUncertainChunks ?? 0) > 0)
-    enqueueChunk(tailEntry, '26h')
-    expect(isPaneHoldingSynchronizedFrame(tailPane)).toBe(true)
-
-    // Finding #9: Discarding a queue cancels pending deferred verification timers immediately.
-    vi.useFakeTimers()
-    const { terminal: discardTerm, pane: discardPane } = createRealPane()
-    const discardEntry = createQueueEntry(discardTerm, { foreground: false })
-    queuedByTerminal.set(discardTerm, discardEntry)
-    enqueueChunk(discardEntry, '\x1b[?25h\x1b[31m'.repeat(24_000))
-    expect(isPaneHoldingSynchronizedFrame(discardPane)).toBe(true)
-    expect(vi.getTimerCount()).toBeGreaterThan(0)
-    const initialUncertain = discardEntry.queuedSyncUncertainChunks
-    discardTerminalOutput(discardTerm)
-    expect(vi.getTimerCount()).toBe(0)
-    await vi.advanceTimersByTimeAsync(100)
-    expect(discardEntry.queuedSyncUncertainChunks).toBe(initialUncertain)
-    vi.useRealTimers()
-
-    // Finding #10: Metered backward ignores & cross-item UTF-8 budget protect conservatively without blocking.
-    const { terminal: utf8FloodTerm, pane: utf8FloodPane } = createRealPane()
-    const bigBytes = new Uint8Array(40_000).fill(0x61)
-    utf8FloodTerm.write(bigBytes)
-    utf8FloodTerm.write(bigBytes)
-    expect(isPaneHoldingSynchronizedFrame(utf8FloodPane)).toBe(true)
-    await flushDeferredSlices(() => isPaneHoldingSynchronizedFrame(utf8FloodPane))
-    expect(isPaneHoldingSynchronizedFrame(utf8FloodPane)).toBe(false)
-  })
-
-  it('preserves coherent viewport snapshot across 0x0 release and presents synchronously on DEC-2026 close or timeout even when rAF is withheld', async () => {
+  it('never force-collapses a hidden observer-paused xterm while DEC-2026 is open and collapses immediately once settled', async () => {
     const { terminal, pane } = createRealPane(true)
-    await writeAndWait(terminal, 'previous coherent content')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests simulate an observer-paused hidden xterm render service.
+    const { _core: core } = terminal as unknown as XtermCoreProbe
+    core._renderService._isPaused = true
 
-    // Capture bounded coherent viewport snapshot as collapseBacking() does before zeroing canvas.
-    captureCoherentViewportSnapshot(terminal)
+    await writeAndWait(terminal, 'previous coherent content')
+    await writeAndWait(terminal, '\x1b[?2026h\x1b[2J')
+    expect(terminal.modes.synchronizedOutputMode).toBe(true)
+
+    vi.useFakeTimers()
+    const canvas = document.createElement('canvas')
+    canvas.width = 800
+    canvas.height = 600
+    document.body.appendChild(canvas)
+    disposables.push(() => {
+      stopReleasingWebglCanvasBacking(canvas)
+      canvas.remove()
+    })
+
+    releaseWebglCanvasBackingWhileHidden(
+      canvas,
+      () => true,
+      vi.fn(),
+      { isSynchronizedFrameActive: () => isPaneHoldingSynchronizedFrame(pane) },
+      terminal
+    )
+    setWebglPaneSuspended(terminal, true)
+
+    // Even well past 30s + 2s, an observer-paused DEC-2026 frame must keep its real WebGL canvas intact.
+    await vi.advanceTimersByTimeAsync(HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS + 10_000)
+    expect(canvas.width).toBe(800)
+    expect(canvas.height).toBe(600)
+
+    // Closing DEC-2026 triggers onWriteParsed and collapses the hidden canvas immediately.
+    const closeDone = writeAndWait(terminal, 'final frame\x1b[?2026l')
+    await vi.advanceTimersByTimeAsync(20)
+    await closeDone
+    expect(canvas.width).toBe(0)
+    expect(canvas.height).toBe(0)
+  })
+
+  it('never paints an erased Frame B when Frame A closes into Frame B before timeout, and presents synchronously on close or watchdog with rAF withheld', async () => {
+    const { terminal, pane } = createRealPane(true)
+    await writeAndWait(terminal, 'initial content')
 
     // Withhold requestAnimationFrame completely to verify synchronous completion independent of rAF.
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1)
 
-    const renderRowsCalls: {
-      start: number
-      end: number
-      syncActive: boolean
-      firstLine: string
-    }[] = []
-    const screen = document.createElement('div')
+    const renderRowsCalls: { syncActive: boolean; firstLine: string }[] = []
     const canvas = document.createElement('canvas')
     canvas.width = 0
     canvas.height = 0
-    screen.appendChild(canvas)
-    document.body.appendChild(screen)
-    disposables.push(() => screen.remove())
+    document.body.appendChild(canvas)
+    disposables.push(() => canvas.remove())
 
-    type XtermCoreProbe = {
-      _core: {
-        _renderService: {
-          _renderer: {
-            value: {
-              _canvas?: HTMLCanvasElement
-              _devicePixelRatio?: number
-              dimensions?: { device?: { canvas?: { width?: number; height?: number } } }
-              renderRows: (start: number, end: number) => void
-            }
-          }
-        }
-      }
-    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests wrap the real xterm renderer to observe renderRows calls during DEC-2026 restore.
     const { _core: core } = terminal as unknown as XtermCoreProbe
     const origRenderer = core._renderService._renderer.value
@@ -274,48 +192,60 @@ describe('DEC-2026 synchronized-frame detection and post-collapse restore agains
     origRenderer._devicePixelRatio = window.devicePixelRatio
     origRenderer.renderRows = (start: number, end: number) => {
       renderRowsCalls.push({
-        start,
-        end,
         syncActive: terminal.modes.synchronizedOutputMode,
         firstLine: terminal.buffer.active.getLine(0)?.translateToString(true) ?? ''
       })
       origRenderRows(start, end)
     }
 
-    // Open a NEW DEC-2026 frame and erase the screen AFTER collapse.
-    await writeAndWait(terminal, '\x1b[?2026h\x1b[2J\x1b[H')
+    vi.useFakeTimers()
+
+    // Open Frame A and erase screen after collapse.
+    const openA = writeAndWait(terminal, '\x1b[?2026h\x1b[2J\x1b[H')
+    await vi.advanceTimersByTimeAsync(20)
+    await openA
     expect(terminal.modes.synchronizedOutputMode).toBe(true)
     renderRowsCalls.length = 0
 
-    // Restoring displays the cached coherent viewport overlay WITHOUT calling renderRows on the erased buffer.
     restoreReleasedPaneWebglCanvas(pane, { width: 800, height: 600 })
     expect(canvas.width).toBe(800)
     expect(canvas.height).toBe(600)
     expect(renderRowsCalls).toEqual([])
-    const overlay = screen.querySelector('[data-orca-coherent-viewport-snapshot="true"]')
-    expect(overlay?.textContent).toContain('previous coherent content')
 
-    // Closing DEC-2026 removes the overlay and synchronously paints the complete frame even with rAF withheld.
-    await writeAndWait(terminal, 'coherent replacement frame\x1b[?2026l')
-    expect(screen.querySelector('[data-orca-coherent-viewport-snapshot="true"]')).toBeNull()
+    // 450ms later, close Frame A and immediately open+erase Frame B in one write.
+    await vi.advanceTimersByTimeAsync(450)
+    const transitionAB = writeAndWait(terminal, 'frame A\x1b[?2026l\x1b[?2026h\x1b[2J\x1b[H')
+    await vi.advanceTimersByTimeAsync(20)
+    await transitionAB
+    expect(terminal.modes.synchronizedOutputMode).toBe(true)
+
+    // Passing Frame A's 1050ms check must NOT force-paint erased Frame B while sync is still true.
+    await vi.advanceTimersByTimeAsync(700)
+    expect(renderRowsCalls.some((call) => call.syncActive)).toBe(false)
+    expect(renderRowsCalls).toEqual([])
+
+    // Closing Frame B presents completed Frame B synchronously even with rAF withheld.
+    const closeB = writeAndWait(terminal, 'coherent frame B\x1b[?2026l')
+    await vi.advanceTimersByTimeAsync(20)
+    await closeB
     expect(renderRowsCalls.length).toBeGreaterThan(0)
     expect(renderRowsCalls.every((call) => call.syncActive === false)).toBe(true)
-    expect(renderRowsCalls.at(-1)?.firstLine).toBe('coherent replacement frame')
+    expect(renderRowsCalls.at(-1)?.firstLine).toBe('coherent frame B')
 
-    // Watchdog fallback: if a post-collapse DEC-2026 frame never closes while rAF is withheld, the timeout paints synchronously.
-    vi.useFakeTimers()
-    captureCoherentViewportSnapshot(terminal)
-    terminal.write('\x1b[?2026h\x1b[2J\x1b[Hfallback frame')
-    await vi.advanceTimersByTimeAsync(10)
+    // Watchdog fallback: if a post-collapse frame never closes while rAF is withheld, xterm's 1000ms
+    // watchdog clears synchronizedOutput and the non-forcing check presents synchronously.
+    const openC = writeAndWait(terminal, '\x1b[?2026h\x1b[2J\x1b[Hwatchdog frame C')
+    await vi.advanceTimersByTimeAsync(20)
+    await openC
     renderRowsCalls.length = 0
     canvas.width = 0
     canvas.height = 0
     restoreReleasedPaneWebglCanvas(pane, { width: 800, height: 600 })
     expect(renderRowsCalls).toEqual([])
-    expect(screen.querySelector('[data-orca-coherent-viewport-snapshot="true"]')).not.toBeNull()
     await vi.advanceTimersByTimeAsync(1_100)
-    expect(screen.querySelector('[data-orca-coherent-viewport-snapshot="true"]')).toBeNull()
+    expect(terminal.modes.synchronizedOutputMode).toBe(false)
     expect(renderRowsCalls.length).toBeGreaterThan(0)
-    expect(renderRowsCalls.at(-1)?.firstLine).toBe('fallback frame')
+    expect(renderRowsCalls.every((call) => call.syncActive === false)).toBe(true)
+    expect(renderRowsCalls.at(-1)?.firstLine).toBe('watchdog frame C')
   })
 })

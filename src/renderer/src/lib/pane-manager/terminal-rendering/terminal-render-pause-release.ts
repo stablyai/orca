@@ -68,6 +68,96 @@ export function forceRepaintThroughRenderPause(terminal: unknown): boolean {
 
 type RenderObservableTerminal = {
   onRender?: (listener: () => void) => { dispose: () => void }
+  onWriteParsed?: (listener: () => void) => { dispose: () => void }
+}
+
+const SYNC_RESTORE_WATCHDOG_CHECK_MS = 1_050
+const MAX_SYNC_RESTORE_WATCHDOG_CHECKS = 6
+const pendingRestoredSyncCloses = new WeakMap<object, () => void>()
+
+export function cancelPendingRestoredCanvasSyncClose(terminal: unknown): void {
+  if (typeof terminal !== 'object' || terminal === null) {
+    return
+  }
+  const cleanup = pendingRestoredSyncCloses.get(terminal)
+  if (!cleanup) {
+    return
+  }
+  pendingRestoredSyncCloses.delete(terminal)
+  cleanup()
+}
+
+/**
+ * Hands a restored hidden canvas to xterm's DEC-2026 handler without mid-frame painting, then
+ * presents synchronously as soon as sync closes (via onWriteParsed) or xterm's own watchdog clears
+ * synchronizedOutput while rAF is withheld — never force-painting an unfinished subsequent frame.
+ */
+export function holdRestoredCanvasUntilSyncCloses(
+  terminal: unknown,
+  view: Window & typeof globalThis,
+  presentNow: () => void
+): void {
+  cancelPendingRestoredCanvasSyncClose(terminal)
+  presentNow()
+  if (typeof terminal !== 'object' || terminal === null || !isSynchronizedOutputHeld(terminal)) {
+    return
+  }
+  const observable: RenderObservableTerminal = terminal
+  let disposed = false
+  let timer: number | null = null
+  let checksRemaining = MAX_SYNC_RESTORE_WATCHDOG_CHECKS
+  const disposables: { dispose: () => void }[] = []
+
+  const cleanup = (): void => {
+    if (disposed) {
+      return
+    }
+    disposed = true
+    if (timer !== null) {
+      view.clearTimeout(timer)
+      timer = null
+    }
+    for (const d of disposables) {
+      try {
+        d.dispose()
+      } catch {}
+    }
+    disposables.length = 0
+    if (pendingRestoredSyncCloses.get(terminal) === cleanup) {
+      pendingRestoredSyncCloses.delete(terminal)
+    }
+  }
+
+  const finishIfSettled = (): boolean => {
+    if (disposed || isSynchronizedOutputHeld(terminal)) {
+      return false
+    }
+    cleanup()
+    presentNow()
+    return true
+  }
+
+  const armCheck = (): void => {
+    timer = view.setTimeout(() => {
+      timer = null
+      if (finishIfSettled() || disposed) {
+        return
+      }
+      checksRemaining -= 1
+      if (checksRemaining > 0) {
+        armCheck()
+      }
+    }, SYNC_RESTORE_WATCHDOG_CHECK_MS)
+  }
+
+  if (typeof observable.onWriteParsed === 'function') {
+    disposables.push(observable.onWriteParsed(() => void finishIfSettled()))
+  }
+  if (typeof observable.onRender === 'function') {
+    disposables.push(observable.onRender(() => cleanup()))
+  }
+  pendingRestoredSyncCloses.set(terminal, cleanup)
+  armCheck()
 }
 
 // Terminals whose WebGL canvas was emptied while paused, mapped to the render listener that clears the mark.

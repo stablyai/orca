@@ -27,7 +27,10 @@ import {
   canLightResumePaneRendering,
   preparePanesForVisibleLayout
 } from '@/lib/pane-manager/terminal-rendering/pane-rendering-control'
-import { getHeldTerminalPrewarmWorktrees } from '../../../terminal/worktree-prewarm/terminal-worktree-prewarm'
+import {
+  getHeldTerminalPrewarmWorktrees,
+  subscribeHeldTerminalPrewarmWorktrees
+} from '../../../terminal/worktree-prewarm/terminal-worktree-prewarm'
 
 type UseTerminalPaneGlobalEffectsArgs = {
   tabId: string
@@ -78,6 +81,11 @@ export function useTerminalPaneGlobalEffects({
   const renderingSuspendedByVisibilityRef = useRef(false)
   const hiddenReasonRef = useRef<TerminalHiddenReason | null>(null)
   const warmedWhileHiddenRef = useRef(false)
+  const speculativeRetentionUnsubRef = useRef<(() => void) | null>(null)
+  const clearSpeculativeRetentionWatch = (): void => {
+    speculativeRetentionUnsubRef.current?.()
+    speculativeRetentionUnsubRef.current = null
+  }
   const rendererVisible = isVisible && isWorktreeActive
   // Watch leaf → PTY rebinds even without activity/visibility changes so main grants the live PTY its interactive reserve.
   const activeLeafPtyId = useAppStoreKey('terminalLayoutsByTabId', (terminalLayoutsByTabId) => {
@@ -121,6 +129,9 @@ export function useTerminalPaneGlobalEffects({
     }
     const manager = managerRef.current
     if (rendererVisible && terminalManager && manager === terminalManager) {
+      // Clear speculative neighbor lease watch before passive effects release the prewarm lease on activation.
+      clearSpeculativeRetentionWatch()
+      isVisibleRef.current = true
       preparePanesForVisibleLayout((visit) => manager.forEachInternalPane(visit), manager)
     }
     if (container) {
@@ -132,6 +143,7 @@ export function useTerminalPaneGlobalEffects({
   }, [
     containerRef,
     isSyncFitEnabled,
+    isVisibleRef,
     isWorktreeActive,
     managerRef,
     rendererVisible,
@@ -145,6 +157,7 @@ export function useTerminalPaneGlobalEffects({
       return
     }
     if (previousManagerRef.current !== manager) {
+      clearSpeculativeRetentionWatch()
       previousManagerRef.current = manager
       wasVisibleRef.current = true
       wasWorktreeActiveRef.current = isWorktreeActive
@@ -160,6 +173,7 @@ export function useTerminalPaneGlobalEffects({
     isActiveRef.current = isActive
     isVisibleRef.current = rendererVisible
     if (rendererVisible) {
+      clearSpeculativeRetentionWatch()
       const shouldUseLightTabResume =
         isWorktreeActive &&
         hasCompletedVisibleResumeRef.current &&
@@ -187,6 +201,7 @@ export function useTerminalPaneGlobalEffects({
       return
     }
     if (warmRendererWhileHidden && isWorktreeActive === false) {
+      clearSpeculativeRetentionWatch()
       if (wasVisible) {
         captureViewportPositions(false)
       }
@@ -201,6 +216,7 @@ export function useTerminalPaneGlobalEffects({
     if (warmedWhileHiddenRef.current) {
       // Distinguish measurement completion on a still-leased keyboard neighbor (keep in spare capacity without evicting active tabs)
       // from actual lease expiry (dispose immediately without shrinking the active workspace's warm-tab budget).
+      clearSpeculativeRetentionWatch()
       warmedWhileHiddenRef.current = false
       const isStillLeasedNeighbor = Boolean(
         worktreeId && getHeldTerminalPrewarmWorktrees().has(worktreeId)
@@ -209,6 +225,22 @@ export function useTerminalPaneGlobalEffects({
         mode: 'full',
         retain: isStillLeasedNeighbor ? 'spare-only' : false
       })
+      if (isStillLeasedNeighbor && !disposed && worktreeId) {
+        const watchedWorktreeId = worktreeId
+        const watchedManager = manager
+        speculativeRetentionUnsubRef.current = subscribeHeldTerminalPrewarmWorktrees(() => {
+          if (getHeldTerminalPrewarmWorktrees().has(watchedWorktreeId)) {
+            return
+          }
+          clearSpeculativeRetentionWatch()
+          if (!isVisibleRef.current && managerRef.current === watchedManager) {
+            renderingSuspendedByVisibilityRef.current = watchedManager.suspendRendering({
+              mode: 'full',
+              retain: false
+            })
+          }
+        })
+      }
       renderingSuspendedByVisibilityRef.current = disposed
       hiddenReasonRef.current = 'surface'
       wasVisibleRef.current = false
@@ -223,7 +255,8 @@ export function useTerminalPaneGlobalEffects({
       hasCompletedVisibleResume: hasCompletedVisibleResumeRef.current,
       captureViewportPositions
     })
-    renderingSuspendedByVisibilityRef.current = hiddenState.renderingSuspended
+    renderingSuspendedByVisibilityRef.current =
+      renderingSuspendedByVisibilityRef.current || hiddenState.renderingSuspended
     hiddenReasonRef.current = hiddenState.hiddenReason
 
     wasVisibleRef.current = false
@@ -249,6 +282,8 @@ export function useTerminalPaneGlobalEffects({
     withSuppressedScrollTracking,
     worktreeId
   ])
+
+  useEffect(() => clearSpeculativeRetentionWatch, [])
 
   useEffect(() => {
     if (terminalManager && managerRef.current === terminalManager && panePtyBindingsRef) {

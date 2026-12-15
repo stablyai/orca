@@ -101,3 +101,96 @@ export function stripOrdinaryPanesFromEntry(
 export function stripAnyPanesFromEntry(entry: RetainedHiddenEntry, needed: number): number {
   return stripMatchingPanesFromEntry(entry, needed, () => true)
 }
+
+export function trimIncomingEntryToLimit(
+  entry: RetainedHiddenEntry,
+  ownCount: number,
+  limit: number,
+  isSync: SyncFramePredicate
+): number {
+  if (ownCount <= limit) {
+    return ownCount
+  }
+  const excess = ownCount - limit
+  const remaining = excess - stripOrdinaryPanesFromEntry(entry, excess, isSync)
+  if (remaining > 0) {
+    stripAnyPanesFromEntry(entry, remaining)
+  }
+  return liveContextCount(entry)
+}
+
+export function reclaimRetentionTier(
+  retainedEntries: RetainedHiddenEntry[],
+  targetTotal: number,
+  currentTotal: number,
+  isSync: SyncFramePredicate,
+  options: {
+    speculativeOnly: boolean
+    skipOwner?: HiddenWebglRetentionOwner
+    incomingEntry?: RetainedHiddenEntry
+  }
+): { total: number; evictedSelf: boolean } {
+  const matchesTier = (candidate: RetainedHiddenEntry): boolean =>
+    Boolean(candidate.speculative) === options.speculativeOnly
+  let total = currentTotal
+  let evictedSelf = false
+
+  // 1. Evict oldest purely ordinary owners in this tier first.
+  while (total > targetTotal) {
+    const idx = retainedEntries.findIndex(
+      (candidate) =>
+        matchesTier(candidate) &&
+        candidate.owner !== options.skipOwner &&
+        !hasAnyProtectedSyncPane(candidate, isSync)
+    )
+    if (idx === -1) {
+      break
+    }
+    const [evicted] = retainedEntries.splice(idx, 1)
+    total -= liveContextCount(evicted)
+    if (evicted === options.incomingEntry) {
+      evictedSelf = true
+    } else {
+      disposeEntryContexts(evicted)
+    }
+  }
+
+  // 2. Strip ordinary panes from mixed owners in LRU order (incoming last when genuinely new) before sacrificing sync frames in this tier.
+  for (let i = 0; i < retainedEntries.length && total > targetTotal; i++) {
+    const candidate = retainedEntries[i]
+    if (matchesTier(candidate) && candidate.owner !== options.skipOwner) {
+      total -= stripOrdinaryPanesFromEntry(candidate, total - targetTotal, isSync)
+    }
+  }
+  if (
+    !evictedSelf &&
+    options.incomingEntry &&
+    options.skipOwner === options.incomingEntry.owner &&
+    matchesTier(options.incomingEntry) &&
+    total > targetTotal
+  ) {
+    total -= stripOrdinaryPanesFromEntry(options.incomingEntry, total - targetTotal, isSync)
+  }
+
+  // 3. Only if synchronized frames within this tier still exceed the budget, strip oldest individual contexts in true LRU order.
+  for (let i = 0; i < retainedEntries.length && total > targetTotal;) {
+    const candidate = retainedEntries[i]
+    if (!matchesTier(candidate) || candidate.owner === options.skipOwner) {
+      i += 1
+      continue
+    }
+    total -= stripAnyPanesFromEntry(candidate, total - targetTotal)
+    if (liveContextCount(candidate) === 0) {
+      retainedEntries.splice(i, 1)
+      if (candidate === options.incomingEntry) {
+        evictedSelf = true
+      } else if (candidate.detachDomOnEvict) {
+        disposeEntryContexts(candidate)
+      }
+    } else {
+      i += 1
+    }
+  }
+
+  return { total, evictedSelf }
+}

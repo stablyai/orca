@@ -13,17 +13,49 @@ export type CanvasReleaseRecord = CanvasGeometryTarget & {
   timer: number | null
   timerDeadline: number | null
   unsubscribeReleasable: (() => void) | null
+  unsubscribeSyncSettle: (() => void) | null
   occluded: boolean
   suspended: boolean
   occludedDeadline: number | null
   suspendedDeadline: number | null
-  syncDeferStartedAt: number | null
+  syncWatchdogChecked: boolean
   released: boolean
   tracked: boolean
   canRelease: () => boolean
   onBeforeRestore?: () => void
   isVisibleForRestore: () => boolean
   restoreFromStaggeredQueue: () => void
+}
+
+export function subscribeTerminalSyncSettle(
+  terminalKey: object | undefined,
+  onActivity: () => void
+): (() => void) | null {
+  if (!terminalKey) {
+    return null
+  }
+  const observable: {
+    onWriteParsed?: (listener: () => void) => { dispose: () => void }
+    onRender?: (listener: () => void) => { dispose: () => void }
+  } = terminalKey
+  const disposables: { dispose: () => void }[] = []
+  if (typeof observable.onWriteParsed === 'function') {
+    disposables.push(observable.onWriteParsed(onActivity))
+  }
+  if (typeof observable.onRender === 'function') {
+    disposables.push(observable.onRender(onActivity))
+  }
+  if (disposables.length === 0) {
+    return null
+  }
+  return () => {
+    for (const disposable of disposables) {
+      try {
+        disposable.dispose()
+      } catch {}
+    }
+    disposables.length = 0
+  }
 }
 
 export function toggleWeakFlag(set: WeakSet<object>, key: object, active: boolean): void {

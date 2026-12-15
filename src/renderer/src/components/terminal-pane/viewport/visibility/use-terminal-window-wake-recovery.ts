@@ -10,7 +10,6 @@ import { watchDevicePixelRatio } from '@/lib/device-pixel-ratio-watch'
 import {
   isDocumentVisibilityProvenStale,
   isWindowNativelyHidden,
-  queryNativeWindowShown,
   registerStaleDocumentVisibilityRecovery
 } from './stale-document-visibility'
 
@@ -48,11 +47,17 @@ export function useTerminalWindowWakeRecovery({
     }
     let effectDisposed = false
     let pendingWake: { frameId: number; reportCancelled: () => void } | null = null
+    let lastHandledResumeGeneration = 0
     let dprRecoveryFrameId: number | null = null
     let dprRecoveryFramesRemaining = 0
     let settledClearGlyphAtlases = false
     let observedDevicePixelRatio = window.devicePixelRatio
     let fittedDevicePixelRatio = observedDevicePixelRatio
+    const isEffectivelyWindowVisible = (): boolean =>
+      !isWindowNativelyHidden() &&
+      (typeof document === 'undefined' ||
+        document.visibilityState !== 'hidden' ||
+        isDocumentVisibilityProvenStale())
     const cancelScheduledWakeRecovery = (): void => {
       const wake = pendingWake
       if (!wake) {
@@ -121,8 +126,8 @@ export function useTerminalWindowWakeRecovery({
             const clearGlyphAtlasesOnSettle = settledClearGlyphAtlases
             settledClearGlyphAtlases = false
             const settledManager = managerRef.current
-            if (!settledManager || !isVisibleRef.current) {
-              reportWake(null, clearGlyphAtlases)
+            if (!settledManager || !isVisibleRef.current || !isEffectivelyWindowVisible()) {
+              reportWake(null, clearGlyphAtlasesOnSettle)
               return
             }
             measureWakeRecovery(
@@ -147,45 +152,45 @@ export function useTerminalWindowWakeRecovery({
       )
     }
     // Frequent refocus atlas clears race xterm page merging; retry WebGL/refit with pane-scoped repaint instead.
-    const onFocus = (): void => recoverVisibleWake(false, 'focus')
+    const onFocus = (): void => {
+      if (isEffectivelyWindowVisible()) {
+        recoverVisibleWake(false, 'focus')
+      }
+    }
     const onVisibilityChange = (): void => {
-      if (
-        !isWindowNativelyHidden() &&
-        typeof document !== 'undefined' &&
-        document.visibilityState === 'visible'
-      ) {
+      if (!isEffectivelyWindowVisible()) {
+        cancelScheduledWakeRecovery()
+        return
+      }
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         recoverVisibleWake(false, 'visibilitychange')
       }
     }
-    // Why: Linux has no window-occlusion tracking, so visibilitychange never
-    // fires around system suspend; the main process broadcasts OS resume.
-    // On macOS, Chromium can also remain stale 'hidden' after wake on an unfocused display; share one native query generation.
-    const onSystemResumed = (): void => {
-      if (isWindowNativelyHidden()) {
-        return
-      }
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-        recoverVisibleWake(true, 'system-resumed')
-        return
-      }
-      if (typeof window.api?.ui?.isWindowShown === 'function') {
-        queryNativeWindowShown(true)
-        return
-      }
-      if (isDocumentVisibilityProvenStale()) {
-        recoverVisibleWake(true, 'system-resumed')
-      }
-    }
+    // Single shared wake/native-shown/stale-visibility stream deduplicates OS resume (visible or stale hidden) by generation.
     const unregisterStaleVisibilityRecovery = registerStaleDocumentVisibilityRecovery((event) => {
-      if (effectDisposed || !isVisibleRef.current || isWindowNativelyHidden()) {
+      if (effectDisposed) {
         return
       }
-      if (event?.visible === false) {
+      if (event?.visible === false || isWindowNativelyHidden()) {
+        cancelScheduledWakeRecovery()
+        return
+      }
+      if (!isVisibleRef.current) {
         return
       }
       if (event?.reason === 'native-window-wake') {
+        const resumeGen = event.resumeGeneration
+        if (resumeGen !== undefined && resumeGen <= lastHandledResumeGeneration) {
+          if (event.transitionedVisible) {
+            recoverVisibleWake(false, 'visibilitychange')
+          }
+          return
+        }
+        if (resumeGen !== undefined) {
+          lastHandledResumeGeneration = resumeGen
+        }
         recoverVisibleWake(true, 'system-resumed')
-      } else if (isDocumentVisibilityProvenStale() || event?.reason === 'native-window-shown') {
+      } else if (event?.reason === 'user-input' || event?.reason === 'native-window-shown') {
         recoverVisibleWake(false, 'visibilitychange')
       }
     })
@@ -251,11 +256,6 @@ export function useTerminalWindowWakeRecovery({
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
       document.addEventListener('visibilitychange', onVisibilityChange)
     }
-    // Focus-preserving wake emits no focus/visibility event; main’s resume IPC requests full atlas recovery.
-    const unsubscribeSystemResumed =
-      typeof window.api?.ui?.onSystemResumed === 'function'
-        ? window.api.ui.onSystemResumed(onSystemResumed)
-        : null
     return () => {
       effectDisposed = true
       cancelScheduledWakeRecovery()
@@ -267,7 +267,6 @@ export function useTerminalWindowWakeRecovery({
         document.removeEventListener('visibilitychange', onVisibilityChange)
       }
       unregisterStaleVisibilityRecovery()
-      unsubscribeSystemResumed?.()
     }
   }, [isVisible, isVisibleRef, managerRef, panePtyBindingsRef])
 }

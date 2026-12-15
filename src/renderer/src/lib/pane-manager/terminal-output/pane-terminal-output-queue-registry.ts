@@ -1,4 +1,3 @@
-import type { SyncScanState } from '../terminal-rendering/terminal-webgl-sync-escape-scanner'
 import {
   discardForegroundRenderSettle,
   type ForegroundTerminalOutputTarget
@@ -44,16 +43,10 @@ export type WriteTerminalOutputOptions = {
   holdForeground?: boolean
 }
 
-export type QueueChunkSyncStatus = 'open' | 'none' | 'uncertain'
-
 type QueueChunk = {
   data: string
   // Tracks the backing data still reachable through this queue slot.
   retainedChars: number
-  // Incremental DEC-2026 open status computed on enqueue so retention eviction stays O(1).
-  syncOpen?: QueueChunkSyncStatus
-  // Entering parser state saved only on uncertain chunks so deferred verification resumes accurately.
-  syncEnterState?: SyncScanState
   foreground: boolean
   forceForegroundRefresh: boolean
   followupForegroundRefresh: boolean
@@ -81,9 +74,6 @@ export type QueueEntry = {
   chunks: QueueChunk[]
   chunkIndex: number
   queuedChars: number
-  queuedSyncOpenChunks?: number
-  queuedSyncUncertainChunks?: number
-  syncTailState?: SyncScanState
   onBacklogReplaced?: TerminalBacklogReplaced
   backgroundBacklogDropped: boolean
   highPriority: boolean
@@ -144,18 +134,9 @@ const useMessageChannelDrain = typeof MessageChannel !== 'undefined' && !isVites
 let drainChannel: MessageChannel | null = null
 // Why indirect: the drain loop lives downstream of this module, so it registers itself here rather than being imported back into the queue state it operates on.
 let runDrain: (() => void) | null = null
-let cancelSyncVerifyHook: ((entry: QueueEntry) => void) | null = null
 
 export function setTerminalOutputDrainRunner(runner: () => void): void {
   runDrain = runner
-}
-
-export function setTerminalOutputSyncCancelHook(cancel: (entry: QueueEntry) => void): void {
-  cancelSyncVerifyHook = cancel
-}
-
-export function cancelQueuedSyncVerification(entry: QueueEntry): void {
-  cancelSyncVerifyHook?.(entry)
 }
 
 function runDrainTick(): void {
@@ -254,7 +235,6 @@ export function discardTerminalOutput(
   exposeTerminalOutputSchedulerDebugApi()
   const entry = queuedByTerminal.get(terminal)
   if (entry) {
-    cancelQueuedSyncVerification(entry)
     // Why: discarded chunks still consumed their deliveries — credit them or main's in-flight window leaks (fireQueuedAckCredits).
     fireQueuedAckCredits(entry)
   }

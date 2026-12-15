@@ -1,10 +1,9 @@
 import type { ManagedPaneInternal } from '../pane-manager-types'
 import {
-  disposeEntryContexts,
-  hasAnyProtectedSyncPane,
   liveContextCount,
-  stripAnyPanesFromEntry,
+  reclaimRetentionTier,
   stripOrdinaryPanesFromEntry,
+  trimIncomingEntryToLimit,
   type HiddenWebglRetentionOwner,
   type RetainedHiddenEntry
 } from './terminal-webgl-hidden-retention-ops'
@@ -45,26 +44,6 @@ export function maxRetainedHiddenWebglContexts(mode: 'full' | 'tab'): number {
 // LRU: oldest suspend first.
 const retainedEntries: RetainedHiddenEntry[] = []
 
-function findOldestNonSyncEntryIndex(
-  skipOwner: HiddenWebglRetentionOwner | undefined,
-  isSync: SyncFramePredicate
-): number {
-  let oldestRegular = -1
-  for (let i = 0; i < retainedEntries.length; i++) {
-    const entry = retainedEntries[i]
-    if (entry.owner === skipOwner || hasAnyProtectedSyncPane(entry, isSync)) {
-      continue
-    }
-    if (entry.speculative) {
-      return i
-    }
-    if (oldestRegular === -1) {
-      oldestRegular = i
-    }
-  }
-  return oldestRegular
-}
-
 function removeEntry(owner: HiddenWebglRetentionOwner): void {
   const index = retainedEntries.findIndex((entry) => entry.owner === owner)
   if (index !== -1) {
@@ -84,7 +63,7 @@ function upsertEntry(
   existingIndex: number,
   preservePosition: boolean
 ): void {
-  if (preservePosition) {
+  if (preservePosition && existingIndex !== -1) {
     retainedEntries[existingIndex] = entry
     return
   }
@@ -92,6 +71,23 @@ function upsertEntry(
     retainedEntries.splice(existingIndex, 1)
   }
   retainedEntries.push(entry)
+}
+
+function enforceExistingCap(
+  otherTotal: number,
+  maxContexts: number,
+  isSync: SyncFramePredicate
+): void {
+  const cap = Math.max(0, maxContexts)
+  if (otherTotal <= cap) {
+    return
+  }
+  const afterSpeculative = reclaimRetentionTier(retainedEntries, cap, otherTotal, isSync, {
+    speculativeOnly: true
+  }).total
+  if (afterSpeculative > cap) {
+    reclaimRetentionTier(retainedEntries, cap, afterSpeculative, isSync, { speculativeOnly: false })
+  }
 }
 
 function capIncomingOrdinaryForExistingSync(
@@ -107,7 +103,7 @@ function capIncomingOrdinaryForExistingSync(
   let protectedSyncCount = 0
   let needsExactSyncCount = false
   for (const other of retainedEntries) {
-    if (other.owner === owner) {
+    if (other.owner === owner || other.speculative) {
       continue
     }
     for (const pane of other.livePanes()) {
@@ -194,25 +190,17 @@ export function tryRetainHiddenPanesWebgl(
   }
 
   let ownCount = liveContextCount(entry)
-  if (ownCount === 0 || maxContexts <= 0) {
-    return rejectOwner(existingIndex)
-  }
-
   let isSync = options.isSync
-  // Spare-only prewarm neighbors fit into remaining slots without ever evicting active workspace tabs.
+
+  // Spare-only prewarm neighbors fit into remaining slots without ever evicting active workspace tabs or shrinking caps.
   if (options.spareOnly === true) {
     const spare = maxContexts - otherTotal
-    if (spare <= 0) {
+    if (ownCount === 0 || spare <= 0) {
       return rejectOwner(existingIndex)
     }
     if (ownCount > spare) {
       isSync ??= createSyncFramePredicate()
-      const remaining =
-        ownCount - spare - stripOrdinaryPanesFromEntry(entry, ownCount - spare, isSync)
-      if (remaining > 0) {
-        stripAnyPanesFromEntry(entry, remaining)
-      }
-      ownCount = liveContextCount(entry)
+      ownCount = trimIncomingEntryToLimit(entry, ownCount, spare, isSync)
       if (ownCount === 0) {
         return rejectOwner(existingIndex)
       }
@@ -220,27 +208,49 @@ export function tryRetainHiddenPanesWebgl(
     upsertEntry(entry, existingIndex, preservePosition)
     return true
   }
+
+  // Real hides enforce reduced caps (e.g. 6->4 on full worktree hide) even when the hiding owner cannot be admitted.
+  if (ownCount === 0 || maxContexts <= 0) {
+    rejectOwner(existingIndex)
+    if (otherTotal > Math.max(0, maxContexts)) {
+      isSync ??= createSyncFramePredicate()
+      enforceExistingCap(otherTotal, maxContexts, isSync)
+    }
+    return false
+  }
+
   // Oversized split layouts retain individual panes up to budget (favoring DEC-2026 and focused pane) and dispose only overflow.
   if (ownCount > maxContexts) {
     isSync ??= createSyncFramePredicate()
-    const remaining =
-      ownCount - maxContexts - stripOrdinaryPanesFromEntry(entry, ownCount - maxContexts, isSync)
-    if (remaining > 0) {
-      stripAnyPanesFromEntry(entry, remaining)
-    }
-    ownCount = liveContextCount(entry)
+    ownCount = trimIncomingEntryToLimit(entry, ownCount, maxContexts, isSync)
     if (ownCount === 0) {
-      return rejectOwner(existingIndex)
+      rejectOwner(existingIndex)
+      enforceExistingCap(otherTotal, maxContexts, isSync)
+      return false
     }
   }
 
-  // Fast path: skip DEC-2026 backlog scans whenever everything fits the cap.
+  // Fast path: skip DEC-2026 checks whenever everything already fits the cap.
   if (otherTotal + ownCount <= maxContexts) {
     upsertEntry(entry, existingIndex, preservePosition)
     return true
   }
 
   isSync ??= createSyncFramePredicate()
+  // Reclaim speculative prewarm capacity first (applying sync priority within the speculative tier) before counting protected real owners.
+  otherTotal = reclaimRetentionTier(
+    retainedEntries,
+    Math.max(0, maxContexts - ownCount),
+    otherTotal,
+    isSync,
+    { speculativeOnly: true, skipOwner: owner }
+  ).total
+  existingIndex = retainedEntries.findIndex((candidate) => candidate.owner === owner)
+  if (otherTotal + ownCount <= maxContexts) {
+    upsertEntry(entry, existingIndex, preservePosition)
+    return true
+  }
+
   if (!preservePosition) {
     ownCount = capIncomingOrdinaryForExistingSync(
       entry,
@@ -251,56 +261,20 @@ export function tryRetainHiddenPanesWebgl(
       isSync
     )
     if (ownCount === 0) {
-      return rejectOwner(existingIndex)
+      rejectOwner(existingIndex)
+      enforceExistingCap(otherTotal, maxContexts, isSync)
+      return false
     }
   }
 
   upsertEntry(entry, existingIndex, preservePosition)
-  let total = otherTotal + ownCount
-  let evictedSelf = false
-  // 1. Evict oldest purely ordinary owners first.
-  while (total > maxContexts) {
-    const idx = findOldestNonSyncEntryIndex(protectedIncomingOwner, isSync)
-    if (idx === -1) {
-      break
-    }
-    const [evicted] = retainedEntries.splice(idx, 1)
-    total -= liveContextCount(evicted)
-    if (evicted === entry) {
-      evictedSelf = true
-    } else {
-      disposeEntryContexts(evicted)
-    }
-  }
-  // 2. Strip ordinary panes from mixed owners in LRU order (incoming last only when genuinely new) before sacrificing any DEC-2026 frame.
-  for (let i = 0; i < retainedEntries.length && total > maxContexts; i++) {
-    const candidate = retainedEntries[i]
-    if (candidate.owner !== protectedIncomingOwner) {
-      total -= stripOrdinaryPanesFromEntry(candidate, total - maxContexts, isSync)
-    }
-  }
-  if (!evictedSelf && protectedIncomingOwner !== undefined && total > maxContexts) {
-    total -= stripOrdinaryPanesFromEntry(entry, total - maxContexts, isSync)
-  }
-  // 3. Only if synchronized frames themselves exceed the cap, strip just enough oldest individual contexts in true LRU order.
-  for (let i = 0; i < retainedEntries.length && total > maxContexts;) {
-    const candidate = retainedEntries[i]
-    if (candidate.owner === protectedIncomingOwner) {
-      i += 1
-      continue
-    }
-    total -= stripAnyPanesFromEntry(candidate, total - maxContexts)
-    if (liveContextCount(candidate) === 0) {
-      retainedEntries.splice(i, 1)
-      if (candidate === entry) {
-        evictedSelf = true
-      } else if (candidate.detachDomOnEvict) {
-        disposeEntryContexts(candidate)
-      }
-    } else {
-      i += 1
-    }
-  }
+  const { evictedSelf } = reclaimRetentionTier(
+    retainedEntries,
+    maxContexts,
+    otherTotal + ownCount,
+    isSync,
+    { speculativeOnly: false, skipOwner: protectedIncomingOwner, incomingEntry: entry }
+  )
   if (evictedSelf || liveContextCount(entry) === 0) {
     removeEntry(owner)
     return false

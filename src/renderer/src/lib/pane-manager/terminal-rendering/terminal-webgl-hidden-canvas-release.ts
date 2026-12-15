@@ -10,14 +10,11 @@ import {
 import { cancelStaggeredRestore, enqueueStaggeredRestore } from './terminal-webgl-staggered-restore'
 import {
   observeWebglCanvasGeometry,
+  subscribeTerminalSyncSettle,
   toggleWeakFlag,
   type CanvasReleaseRecord
 } from './terminal-webgl-canvas-observers'
-import {
-  cancelPendingSyncRestore,
-  captureCoherentViewportSnapshot,
-  clearCoherentViewportSnapshot
-} from './terminal-webgl-coherent-viewport-snapshot'
+import { cancelPendingRestoredCanvasSyncClose } from './terminal-render-pause-release'
 export {
   createHiddenWebglReleaseHooks,
   releaseHiddenWebglResources,
@@ -29,7 +26,7 @@ export {
 export const HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS = 30_000
 export const CHAT_COVER_WEBGL_CANVAS_RELEASE_DELAY_MS = 5_000
 const SYNC_FRAME_COLLAPSE_RETRY_MS = 250
-const MAX_SYNC_FRAME_COLLAPSE_DEFER_MS = 2_000
+const SYNC_FRAME_WATCHDOG_CHECK_MS = 1_100
 
 const releasesByCanvas = new WeakMap<HTMLCanvasElement, CanvasReleaseRecord>()
 const canvasByTerminal = new WeakMap<object, HTMLCanvasElement>()
@@ -60,12 +57,11 @@ export function releaseWebglCanvasBackingWhileHidden(
   terminalKey?: object,
   subscribeReleasable?: (onReleasable: () => void) => (() => void) | null
 ): void {
-  const onRelease = typeof hooks === 'function' ? hooks : hooks?.onRelease
-  const onBeforeRestore = typeof hooks === 'function' ? undefined : hooks?.onBeforeRestore
-  const isSynchronizedFrameActive =
-    typeof hooks === 'function' ? undefined : hooks?.isSynchronizedFrameActive
-  const isSurfaceVisible =
-    (typeof hooks === 'function' ? undefined : hooks?.isVisible) ?? (() => true)
+  const hookObj = typeof hooks === 'function' ? undefined : hooks
+  const onRelease = typeof hooks === 'function' ? hooks : hookObj?.onRelease
+  const onBeforeRestore = hookObj?.onBeforeRestore
+  const isSynchronizedFrameActive = hookObj?.isSynchronizedFrameActive
+  const isSurfaceVisible = hookObj?.isVisible ?? (() => true)
   const view = canvas.ownerDocument.defaultView
   if (!view?.ResizeObserver || !view.MutationObserver || releasesByCanvas.has(canvas)) {
     return
@@ -74,12 +70,19 @@ export function releaseWebglCanvasBackingWhileHidden(
     canvasByTerminal.set(terminalKey, canvas)
   }
   const now = Date.now()
-  const initiallyOccluded = terminalKey ? occludedTerminals.has(terminalKey) : false
-  const initiallySuspended = terminalKey ? suspendedTerminals.has(terminalKey) : false
+  const initiallyOccluded = Boolean(terminalKey && occludedTerminals.has(terminalKey))
+  const initiallySuspended = Boolean(terminalKey && suspendedTerminals.has(terminalKey))
   const clearReleasableSubscription = (): void => {
     release.unsubscribeReleasable?.()
     release.unsubscribeReleasable = null
   }
+  const clearSyncSettleSubscription = (): void => {
+    release.unsubscribeSyncSettle?.()
+    release.unsubscribeSyncSettle = null
+    release.syncWatchdogChecked = false
+  }
+  const isSyncActive = (): boolean =>
+    isSynchronizedFrameActive?.() ?? isTerminalSynchronizedOutputActive(release.terminalKey)
   const cancelTimer = (): void => {
     clearReleasableSubscription()
     if (release.timer !== null) {
@@ -88,6 +91,7 @@ export function releaseWebglCanvasBackingWhileHidden(
     release.timer = release.timerDeadline = null
   }
   const restoreNow = (): void => {
+    clearSyncSettleSubscription()
     cancelStaggeredRestore(release)
     release.released = false
     invokeBestEffort(onBeforeRestore)
@@ -121,25 +125,28 @@ export function releaseWebglCanvasBackingWhileHidden(
       return
     }
     cancelStaggeredRestore(release)
-    const syncActive = isSynchronizedFrameActive
-      ? isSynchronizedFrameActive()
-      : isTerminalSynchronizedOutputActive(release.terminalKey)
-    if (!release.released && syncActive) {
-      release.syncDeferStartedAt ??= nowMs
-      if (nowMs - release.syncDeferStartedAt < MAX_SYNC_FRAME_COLLAPSE_DEFER_MS) {
+    if (!release.released && isSyncActive()) {
+      // Never collapse while DEC-2026 sync or buffered output is active; preserve real WebGL pixels until settled.
+      release.unsubscribeSyncSettle ??= subscribeTerminalSyncSettle(release.terminalKey, () => {
+        if (!isSyncActive()) {
+          clearSyncSettleSubscription()
+          syncHiddenState()
+        }
+      })
+      if (!release.unsubscribeSyncSettle) {
         armTimer(nowMs + SYNC_FRAME_COLLAPSE_RETRY_MS)
-        return
+      } else if (!release.syncWatchdogChecked) {
+        release.syncWatchdogChecked = true
+        armTimer(nowMs + SYNC_FRAME_WATCHDOG_CHECK_MS)
       }
+      return
     }
-    release.syncDeferStartedAt = null
-    cancelPendingSyncRestore(release.terminalKey)
+    clearSyncSettleSubscription()
+    cancelPendingRestoredCanvasSyncClose(release.terminalKey)
     if (canvas.width > 0 && canvas.height > 0 && release.lastDevicePixelSize === null) {
       release.lastDevicePixelSize = { width: canvas.width, height: canvas.height }
     }
     const wasAlreadyReleased = release.released
-    if (!wasAlreadyReleased && !syncActive) {
-      captureCoherentViewportSnapshot(release.terminalKey)
-    }
     release.released = true
     canvas.width = canvas.height = 0
     // Shrink atlases and suppress draws once per release cycle; subsequent hidden regrowth only recollapses the backing.
@@ -161,7 +168,7 @@ export function releaseWebglCanvasBackingWhileHidden(
           return
         }
         if (currentDeadline > Date.now()) {
-          release.syncDeferStartedAt = null
+          clearSyncSettleSubscription()
           armTimer(currentDeadline)
         } else {
           collapseBacking()
@@ -173,7 +180,7 @@ export function releaseWebglCanvasBackingWhileHidden(
   const syncHiddenState = (): void => {
     const deadline = getEarliestHiddenDeadline(release)
     if (deadline === null) {
-      release.syncDeferStartedAt = null
+      clearSyncSettleSubscription()
       cancelTimer()
       if (!release.released) {
         cancelStaggeredRestore(release)
@@ -204,7 +211,7 @@ export function releaseWebglCanvasBackingWhileHidden(
       collapseBacking()
       return
     }
-    release.syncDeferStartedAt = null
+    clearSyncSettleSubscription()
     armTimer(deadline)
   }
   const release: CanvasReleaseRecord = {
@@ -214,13 +221,14 @@ export function releaseWebglCanvasBackingWhileHidden(
     timer: null,
     timerDeadline: null,
     unsubscribeReleasable: null,
+    unsubscribeSyncSettle: null,
     hasBox: false,
     occluded: initiallyOccluded,
     suspended: initiallySuspended,
     boxHiddenDeadline: now + HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS,
     occludedDeadline: initiallyOccluded ? now + CHAT_COVER_WEBGL_CANVAS_RELEASE_DELAY_MS : null,
     suspendedDeadline: initiallySuspended ? now + HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS : null,
-    syncDeferStartedAt: null,
+    syncWatchdogChecked: false,
     released: false,
     tracked: true,
     lastDevicePixelSize: null,
@@ -256,7 +264,6 @@ export function setWebglCanvasOccluded(canvas: HTMLCanvasElement, occluded: bool
   release.syncHiddenState()
 }
 
-/** Marks a terminal's WebGL canvas occluded by an opaque Native Chat cover so its GPU backing/atlas release without destroying the context. */
 export function setWebglChatCoverOccluded(terminal: object, occluded: boolean): void {
   toggleWeakFlag(occludedTerminals, terminal, occluded)
   const canvas = canvasByTerminal.get(terminal)
@@ -265,7 +272,6 @@ export function setWebglChatCoverOccluded(terminal: object, occluded: boolean): 
   }
 }
 
-/** Marks a terminal pane suspended so hidden surfaces with non-zero CSS boxes still release GPU backing after the idle delay. */
 export function setWebglPaneSuspended(terminal: object, suspended: boolean): void {
   toggleWeakFlag(suspendedTerminals, terminal, suspended)
   const canvas = canvasByTerminal.get(terminal)
@@ -291,7 +297,9 @@ export function stopReleasingWebglCanvasBacking(canvas: HTMLCanvasElement): void
   }
   release.tracked = false
   cancelStaggeredRestore(release)
-  clearCoherentViewportSnapshot(release.terminalKey)
+  cancelPendingRestoredCanvasSyncClose(release.terminalKey)
+  release.unsubscribeSyncSettle?.()
+  release.unsubscribeSyncSettle = null
   release.cancelTimer()
   release.disconnectObservers?.()
   if (release.released) {
