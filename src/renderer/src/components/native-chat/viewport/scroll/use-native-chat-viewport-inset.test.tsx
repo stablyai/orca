@@ -166,6 +166,20 @@ describe('useNativeChatViewportInset', () => {
     })
     expect(setPropertySpy.mock.calls.length).toBe(callsAfterFirst)
 
+    // A transcript the dock fit collapsed to zero height drops the extension instead of keeping a stale one.
+    setBox(pane, { top: 0, bottom: 240, width: 800 })
+    setBox(viewport, { top: 40, bottom: 40, width: 800 })
+    act(() => {
+      observer.trigger([pane, viewport])
+    })
+    expect(viewport.style.getPropertyValue(NATIVE_CHAT_VIEWPORT_BOTTOM_INSET_VAR)).toBe('0px')
+    setBox(pane, { top: 0, bottom: 700, width: 800 })
+    setBox(viewport, { top: 0, bottom: 560, width: 800 })
+    act(() => {
+      observer.trigger([pane, viewport])
+    })
+    expect(viewport.style.getPropertyValue(NATIVE_CHAT_VIEWPORT_BOTTOM_INSET_VAR)).toBe('140px')
+
     // Hidden 0x0 box must be skipped without clobbering 140px.
     setBox(pane, { top: 0, bottom: 0, width: 0 })
     setBox(viewport, { top: 0, bottom: 0, width: 0 })

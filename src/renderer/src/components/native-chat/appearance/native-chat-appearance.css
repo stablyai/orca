@@ -139,11 +139,21 @@
   --chat-pane: transparent;
 }
 
-/* The task list sits in the dock's band too (between the transcript and the dock). */
-:is([data-native-chat-dock], [data-native-chat-docked-task-list]) {
-  /* Page-colored backing clear of both scrollbar tracks, so the transcript scrolling behind never shows between or around docked rows. */
-  background: linear-gradient(var(--chat-canvas), var(--chat-canvas)) center /
-    calc(100% - var(--native-chat-scrollbar-track-reserve, 0px) * 2) 100% no-repeat;
+/* The transcript extended behind the dock shows only above the dock and the worker chip; the
+   scrollbar lane stays whole. Masking (not backing) keeps translucent window materials seamless. */
+[data-native-chat-viewport] > [data-native-chat-scroll] {
+  mask-image: linear-gradient(#000, #000), linear-gradient(#000, #000);
+  mask-size:
+    100%
+      calc(
+        100% - var(--native-chat-viewport-bottom-inset, 0px) -
+          var(--native-chat-worker-chip-room, 0px)
+      ),
+    var(--native-chat-scrollbar-track-reserve, 0px) 100%;
+  mask-position:
+    left top,
+    right top;
+  mask-repeat: no-repeat;
 }
 
 [data-native-chat-dock]
@@ -246,8 +256,6 @@
 
 [data-native-chat-dock-fit~='dock'] [data-native-chat-dock] {
   animation-timeline: scroll(self);
-  /* Its margins already clear the scrollbar tracks. */
-  background-size: 100% 100%;
 }
 
 /* A long question scrolls in its own box; it fades only while more of it lies below. */

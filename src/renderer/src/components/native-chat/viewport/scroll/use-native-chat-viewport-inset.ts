@@ -139,7 +139,7 @@ export function useNativeChatViewportInset({
       // Batch all DOM layout reads before any style writes to avoid forced synchronous layout.
       const paneRect = pane.getBoundingClientRect()
       const wrapperRect = wrapper.getBoundingClientRect()
-      if (paneRect.height <= 0 || wrapperRect.height <= 0) {
+      if (paneRect.height <= 0) {
         return
       }
       const paneOffsetHeight = pane.offsetHeight
@@ -156,7 +156,11 @@ export function useNativeChatViewportInset({
 
       const scale = paneOffsetHeight > 0 ? paneRect.height / paneOffsetHeight : 1
       const divisor = scale > 0.01 ? scale : 1
-      const inset = Math.max(0, Math.round((paneRect.bottom - wrapperRect.bottom) / divisor))
+      // A transcript the dock fit collapsed has nothing to extend.
+      const inset =
+        wrapperRect.height <= 0
+          ? 0
+          : Math.max(0, Math.round((paneRect.bottom - wrapperRect.bottom) / divisor))
       if (inset !== lastInset) {
         lastInset = inset
         const insetValue = `${inset}px`
