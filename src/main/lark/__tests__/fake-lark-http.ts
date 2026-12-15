@@ -238,6 +238,12 @@ export function handleFakeLarkHttp(
     sendJson(res, 200, { code: 0, data: { reaction_id: `rx_${state.reactions.length}` } })
     return
   }
+  const deleteReactionMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/reactions\/([^/]+)$/.exec(
+    path
+  )
+  if (deleteReactionMatch && req.method === 'DELETE') {
+    return sendJson(res, 200, { code: 0, data: { reaction_id: deleteReactionMatch[2] } })
+  }
   const resourceMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/resources\/([^/]+)$/.exec(path)
   if (resourceMatch && req.method === 'GET') {
     const messageId = decodeURIComponent(resourceMatch[1]!)
@@ -276,38 +282,23 @@ export function handleFakeLarkHttp(
     const fileKey = `file_v2_${state.uploads.length + 1}`
     const nameMatch = /filename="([^"]+)"/.exec(body)
     state.uploads.push({ fileName: nameMatch?.[1] ?? 'file', fileKey })
-    sendJson(res, 200, { code: 0, data: { file_key: fileKey } })
-    return
+    return sendJson(res, 200, { code: 0, data: { file_key: fileKey } })
   }
   if (path === '/open-apis/im/v1/chats' && req.method === 'GET') {
-    sendJson(res, 200, {
-      code: 0,
-      data: {
-        items: (app.chats ?? []).map((c) => ({ chat_id: c.chatId, name: c.name })),
-        has_more: false
-      }
-    })
-    return
+    const items = (app.chats ?? []).map((c) => ({ chat_id: c.chatId, name: c.name }))
+    return sendJson(res, 200, { code: 0, data: { items, has_more: false } })
   }
   const membersMatch = /^\/open-apis\/im\/v1\/chats\/([^/]+)\/members$/.exec(path)
   if (membersMatch && req.method === 'GET') {
     const chat = (app.chats ?? []).find((c) => c.chatId === membersMatch[1])
-    sendJson(res, 200, {
-      code: 0,
-      data: {
-        items: (chat?.members ?? []).map((m) => ({ member_id: m.openId, name: m.name })),
-        has_more: false
-      }
-    })
-    return
+    const items = (chat?.members ?? []).map((m) => ({ member_id: m.openId, name: m.name }))
+    return sendJson(res, 200, { code: 0, data: { items, has_more: false } })
   }
   if (path === '/open-apis/im/v1/messages' && req.method === 'GET') {
     if (app.groupMsgMissing) {
-      sendJson(res, 403, { code: 99991672, msg: 'missing im:message.group_msg' })
-      return
+      return sendJson(res, 403, { code: 99991672, msg: 'missing im:message.group_msg' })
     }
-    sendJson(res, 200, { code: 0, data: { items: [], has_more: false } })
-    return
+    return sendJson(res, 200, { code: 0, data: { items: [], has_more: false } })
   }
   sendJson(res, 404, { code: 404, msg: `unhandled ${req.method} ${path}` })
 }

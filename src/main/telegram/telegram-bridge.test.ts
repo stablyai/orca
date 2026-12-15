@@ -50,7 +50,6 @@ function makeBot(): Bot {
     slack: null,
     linear: null,
     github: null,
-    telegramMirror: true,
     createdAt: 1_700_000_000_000,
     updatedAt: 1_700_000_000_000
   })

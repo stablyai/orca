@@ -2,6 +2,15 @@
 export const TELEGRAM_SEEN_MESSAGE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 export const MAX_SEEN_MESSAGES_PER_BOT = 5_000
 export const MAX_SENT_ANSWERS_PER_BOT = 500
+export const MAX_PENDING_STATUS_MESSAGES_PER_BOT = 500
+
+export type TelegramPendingStatusMessage = {
+  externalId: string
+  chatId: number
+  messageId: number
+  deliveryIds: string[]
+  createdAt: number
+}
 
 export type TelegramSentAnswerProgress = {
   chunksSent: number
@@ -34,6 +43,7 @@ export type TelegramBotRuntimeState = {
   seenMessages: Record<string, number>
   knownGroupChatIds: number[]
   sentAnswers: Record<string, TelegramSentAnswerProgress>
+  pendingStatusMessages?: TelegramPendingStatusMessage[]
 }
 
 export type PersistedTelegramState = {
@@ -89,7 +99,11 @@ export function parsePersistedTelegramState(raw: string): ParsedTelegramStateRes
       knownGroupChatIds: Array.isArray(entry.knownGroupChatIds)
         ? entry.knownGroupChatIds.filter((v): v is number => typeof v === 'number')
         : [],
-      sentAnswers: parseSentAnswers(entry.sentAnswers)
+      sentAnswers: parseSentAnswers(entry.sentAnswers),
+      ...(() => {
+        const pending = parsePendingStatusMessages(entry.pendingStatusMessages)
+        return pending.length > 0 ? { pendingStatusMessages: pending } : {}
+      })()
     }
   }
   return { ok: true, state: { version: 1, bots } }
@@ -202,6 +216,77 @@ function parseSeenMessages(raw: unknown): Record<string, number> {
     }
   }
   return out
+}
+
+export function upsertPendingStatusMessage(
+  bot: TelegramBotRuntimeState,
+  entry: TelegramPendingStatusMessage
+): void {
+  const list = (bot.pendingStatusMessages ?? []).filter((e) => e.messageId !== entry.messageId)
+  list.push({ ...entry, deliveryIds: [...new Set(entry.deliveryIds)] })
+  if (list.length > MAX_PENDING_STATUS_MESSAGES_PER_BOT) {
+    list.sort((a, b) => b.createdAt - a.createdAt).length = MAX_PENDING_STATUS_MESSAGES_PER_BOT
+  }
+  bot.pendingStatusMessages = list
+}
+
+export function removePendingStatusMessage(
+  bot: TelegramBotRuntimeState | undefined,
+  messageId: number
+): boolean {
+  const next = bot?.pendingStatusMessages?.filter((e) => e.messageId !== messageId)
+  if (!bot || !next || next.length === bot.pendingStatusMessages?.length) {
+    return false
+  }
+  if (next.length) {
+    bot.pendingStatusMessages = next
+  } else {
+    delete bot.pendingStatusMessages
+  }
+  return true
+}
+
+export function migratePendingStatusMessages(
+  bot: TelegramBotRuntimeState,
+  oldChatId: number,
+  newChatId: number
+): void {
+  if (!bot.pendingStatusMessages?.length) {
+    return
+  }
+  bot.pendingStatusMessages = bot.pendingStatusMessages.map((e) =>
+    e.chatId === oldChatId
+      ? {
+          ...e,
+          chatId: newChatId,
+          externalId: e.externalId.replace(`:${oldChatId}:`, `:${newChatId}:`)
+        }
+      : e
+  )
+}
+
+function parsePendingStatusMessages(raw: unknown): TelegramPendingStatusMessage[] {
+  if (!Array.isArray(raw)) {
+    return []
+  }
+  return raw.flatMap((v) =>
+    isObjectRecord(v) &&
+    typeof v.externalId === 'string' &&
+    typeof v.chatId === 'number' &&
+    typeof v.messageId === 'number' &&
+    Array.isArray(v.deliveryIds) &&
+    typeof v.createdAt === 'number'
+      ? [
+          {
+            externalId: v.externalId,
+            chatId: v.chatId,
+            messageId: v.messageId,
+            deliveryIds: v.deliveryIds.filter((id): id is string => typeof id === 'string'),
+            createdAt: v.createdAt
+          }
+        ]
+      : []
+  )
 }
 
 function parseSentAnswers(raw: unknown): Record<string, TelegramSentAnswerProgress> {

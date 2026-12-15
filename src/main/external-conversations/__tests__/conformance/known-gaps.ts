@@ -3,25 +3,12 @@
 import type { KnownGap } from './contract'
 
 export const KNOWN_GAPS: readonly KnownGap[] = [
-  // Feishu/Lark (10 known gaps)
+  // Feishu/Lark (8 known gaps)
   {
     adapter: 'lark',
     scenario: 'admission.bot-relay-cap',
     issue: '#67844 / #67845 (item 1235, step 11)',
     summary: 'Feishu drops bot senders and lacks the group bot-read scope and 6-turn relay cap.'
-  },
-  {
-    adapter: 'lark',
-    scenario: 'turn-ui.ack-on-and-off',
-    issue: 'item 1235 (step 6, matrix row 25)',
-    summary:
-      'Feishu adds the OnIt acknowledgement reaction on intake but never removes it on turn end.'
-  },
-  {
-    adapter: 'lark',
-    scenario: 'turn-ui.stop-scoped-to-turn',
-    issue: 'item 1235 (step 6, matrix row 14)',
-    summary: 'Feishu Stop button cancels the conversation without scoping to the active turn id.'
   },
   {
     adapter: 'lark',
@@ -67,32 +54,12 @@ export const KNOWN_GAPS: readonly KnownGap[] = [
     summary: 'Feishu does not detect or report health conflict when another client takes events.'
   },
 
-  // Telegram (11 known gaps)
+  // Telegram (7 known gaps)
   {
     adapter: 'telegram',
     scenario: 'admission.teammate-context',
     issue: 'item 1235 (step 3, matrix row 5)',
     summary: 'Telegram buffers teammate context only in forum topics, not in group reply chains.'
-  },
-  {
-    adapter: 'telegram',
-    scenario: 'turn-ui.ack-on-and-off',
-    issue: 'item 1235 (step 6, matrix row 25)',
-    summary:
-      'Telegram adds the eyes acknowledgement reaction on intake but never clears it on turn end.'
-  },
-  {
-    adapter: 'telegram',
-    scenario: 'turn-ui.stop-scoped-to-turn',
-    issue: 'item 1235 (step 6, matrix row 14)',
-    summary: 'Telegram Stop button cancels without scoping to the active turn id.'
-  },
-  {
-    adapter: 'telegram',
-    scenario: 'turn-ui.status-survives-restart-no-orphan',
-    issue: 'item 1235 (step 6, matrix row 31)',
-    summary:
-      'Telegram stores live status message ids only in memory, leaving orphaned status messages after restart.'
   },
   {
     adapter: 'telegram',
@@ -129,13 +96,6 @@ export const KNOWN_GAPS: readonly KnownGap[] = [
     scenario: 'commands.slash-new',
     issue: '#68036 (item 1235, step 8)',
     summary: 'Telegram forwards /new to the agent instead of starting a fresh conversation.'
-  },
-  {
-    adapter: 'telegram',
-    scenario: 'files.text-not-blocked-by-slow-download',
-    issue: 'item 1235 (step 6, matrix row 22)',
-    summary:
-      'Telegram poller handles updates sequentially per bot, holding plain text behind a slow file download.'
   },
 
   // iMessage (12 known gaps)
