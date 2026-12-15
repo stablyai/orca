@@ -36,7 +36,7 @@ export type Host = {
   idleExitShortened: boolean
 }
 
-const HOST_IDLE_EXIT_MS = 30_000
+const HOST_IDLE_EXIT_MS = 10_000
 const HOST_HIGH_MEMORY_IDLE_BYTES = 128 * 2 ** 20
 const HOST_HIGH_MEMORY_IDLE_EXIT_MS = 2_000
 
@@ -109,7 +109,7 @@ export function spawnUtilityWorkerHostProcess(
   }
   return utilityProcess.fork(entryPath, [], {
     serviceName,
-    // Thin IPC relay host (worker_threads inside already cap young-gen at 4 MB); Electron utilityProcess requires --js-flags.
+    // Omit process-wide --max-old-space-size so per-worker resourceLimits (256/512 MB) stay effective in V8.
     execArgv: ['--js-flags=--max-semi-space-size=4'],
     ...withInheritedWorkerCompileCacheEnv(),
     stdio: ['ignore', 'ignore', 'pipe']

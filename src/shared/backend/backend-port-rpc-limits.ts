@@ -55,6 +55,18 @@ export function readRpcControlField(message: unknown, field: string): string | n
   return typeof value === 'string' ? value : null
 }
 
+export type RpcControlMessage = { kind: 'ping' | 'pong' | 'ack' | 'cancel'; value: string }
+
+export function readRpcControlMessage(message: unknown): RpcControlMessage | null {
+  for (const kind of ['ping', 'pong', 'ack', 'cancel'] as const) {
+    const value = readRpcControlField(message, kind)
+    if (value !== null) {
+      return { kind, value }
+    }
+  }
+  return null
+}
+
 /** Per-channel concurrency pools so one saturated channel can never starve another. */
 export class BackendRpcChannelBudget {
   private readonly defaultLimit: number

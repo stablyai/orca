@@ -4,7 +4,7 @@
  * caller has taken the reply. A reader waits while the replies main has not consumed would exceed
  * the budget, so a busy main faces at most the budget plus one reply, whatever the reads return.
  */
-export const JOURNAL_READER_REPLY_CREDIT_BYTES = 64 * 2 ** 20
+export const JOURNAL_READER_REPLY_CREDIT_BYTES = 16 * 2 ** 20
 /**
  * Main releasing recently while room never comes is a leak or a starved large reply: post after
  * this. Main releasing nothing lately is a stall: keep holding.

@@ -23,7 +23,7 @@ import { createUsageScanWorkerTransport } from './usage-scan-worker-cache-cleanu
 // Cold corpora can exceed any total deadline; time only gaps between progress reports. A huge rollout is one gap, so keep the window generous.
 export const USAGE_SCAN_NO_PROGRESS_TIMEOUT_MS = 10 * 60_000
 // Keep the worker through provider-refresh bursts, then release the idle thread.
-export const IDLE_TEARDOWN_MS = 60_000
+export const IDLE_TEARDOWN_MS = 15_000
 export const MAX_CONSECUTIVE_DEATHS = 3
 
 /** Thrown when no worker could be started at all, as distinct from a fault. */

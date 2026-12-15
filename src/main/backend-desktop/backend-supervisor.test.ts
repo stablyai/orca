@@ -209,9 +209,9 @@ describe('BackendSupervisor crash detection without idle heartbeat', () => {
     })
     await expect(callPromise).resolves.toEqual({ ok: true })
 
-    // While idle (before the 2-minute idle-stop), zero heartbeat messages are posted to the child.
+    // While idle (before the 30-second idle-stop), zero heartbeat messages are posted to the child.
     const postedBeforeIdle = child.postMessage.mock.calls.length
-    await vi.advanceTimersByTimeAsync(60_000)
+    await vi.advanceTimersByTimeAsync(20_000)
     expect(child.postMessage.mock.calls.length).toBe(postedBeforeIdle)
     expect(child.kill).not.toHaveBeenCalled()
 

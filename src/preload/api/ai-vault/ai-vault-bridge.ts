@@ -1,8 +1,10 @@
-import { createSessionSearchClient } from '../../../shared/ai-vault/search/ai-vault-search-client'
 import type {
   AiVaultSearchRequest,
+  AiVaultSearchResponse,
   AiVaultSearchStatus
 } from '../../../shared/ai-vault/search/ai-vault-search-types'
+import { redactForTransport } from '../../../shared/ai-vault/search/ai-vault-search-transport'
+import { unavailableSessionSearchStatus } from '../../../shared/ai-vault/search/ai-vault-search-unavailable-status'
 import type {
   ExecutionHostId,
   ExecutionHostScope
@@ -13,10 +15,11 @@ import type {
   AiVaultDeleteSessionArgs,
   AiVaultDeleteSessionResult
 } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
-import type {
-  AiVaultFirstUserPromptArgs,
-  AiVaultListArgs,
-  AiVaultSubagentListArgs
+import {
+  AI_VAULT_AGENTS,
+  type AiVaultFirstUserPromptArgs,
+  type AiVaultListArgs,
+  type AiVaultSubagentListArgs
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultSessionTitlesArgs } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
 import type { AiVaultPrepareSessionResumeRequest } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
@@ -30,24 +33,69 @@ import {
   type AiVaultScanProgressUpdate
 } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
 
-function searchClient(
+function isUnknownSessionSearchMethod(error: unknown): boolean {
+  if (!error || typeof error !== 'object' || !('code' in error)) {
+    return false
+  }
+  return error.code === -32601 || error.code === 'method_not_found'
+}
+
+// Main validates AiVaultSearchRequestSchema and negotiates/redacts every remote leg on this same-build IPC boundary.
+async function searchSessionsViaIpc(
+  request: AiVaultSearchRequest,
   executionHostScope?: ExecutionHostScope
-): ReturnType<typeof createSessionSearchClient> {
-  // Main negotiates and redacts every remote leg before answering this same-build IPC boundary.
-  return createSessionSearchClient(
-    (method, params) =>
-      method === 'aiVault.searchSessions'
-        ? ipcRenderer.invoke('aiVault:searchSessions', params, executionHostScope)
-        : ipcRenderer.invoke('aiVault:searchStatus', executionHostScope),
-    'ipc'
-  )
+): Promise<AiVaultSearchResponse> {
+  let result: AiVaultSearchResponse
+  try {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Same-build main IPC validates the request and returns a typed AiVaultSearchResponse.
+    result = (await ipcRenderer.invoke(
+      'aiVault:searchSessions',
+      {
+        ...request,
+        supportedAgents: [...AI_VAULT_AGENTS],
+        supportsQoderHistory: true,
+        supportsJcodeHistory: true
+      },
+      executionHostScope
+    )) as AiVaultSearchResponse
+  } catch (error) {
+    if (isUnknownSessionSearchMethod(error)) {
+      return { kind: 'unavailable', reason: 'no-service' }
+    }
+    throw error
+  }
+  if (result.kind !== 'results') {
+    return result
+  }
+  const { debug, ...fields } = result
+  return {
+    ...fields,
+    hits: result.hits.map((hit) => redactForTransport(hit, 'ipc')),
+    ...(request.debug && debug ? { debug } : {})
+  }
+}
+
+async function searchStatusViaIpc(
+  executionHostScope?: ExecutionHostId
+): Promise<AiVaultSearchStatus> {
+  try {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Same-build main IPC returns a typed AiVaultSearchStatus.
+    return (await ipcRenderer.invoke(
+      'aiVault:searchStatus',
+      executionHostScope
+    )) as AiVaultSearchStatus
+  } catch (error) {
+    if (isUnknownSessionSearchMethod(error)) {
+      return unavailableSessionSearchStatus()
+    }
+    throw error
+  }
 }
 
 export const aiVaultApi = {
   searchSessions: (request: AiVaultSearchRequest, executionHostScope?: ExecutionHostScope) =>
-    searchClient(executionHostScope).searchSessions(request),
-  searchStatus: (executionHostScope?: ExecutionHostId) =>
-    searchClient(executionHostScope).searchStatus(),
+    searchSessionsViaIpc(request, executionHostScope),
+  searchStatus: (executionHostScope?: ExecutionHostId) => searchStatusViaIpc(executionHostScope),
   setSearchEnabled: (
     executionHostId: ExecutionHostId,
     enabled: boolean

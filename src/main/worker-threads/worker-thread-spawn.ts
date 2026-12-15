@@ -19,6 +19,8 @@ export const WORKER_MAX_YOUNG_GENERATION_MB = 8
  * it and aborts the app. Capped, it ends alone with ERR_WORKER_OUT_OF_MEMORY while main has headroom.
  * Measured workers stay under ~100 MB. A launch-time --max-old-space-size V8 flag overrides it. */
 export const MAIN_WORKER_HEAP_LIMIT_MB = 512
+/** Utility hosts run lightweight workers inside a tighter cap so bursts can't bloat RSS. */
+export const UTILITY_WORKER_HEAP_LIMIT_MB = 256
 
 /** Owners of unflushed durable writes: losing one mid-session would drop writes silently. */
 const UNCAPPED_MAIN_ROLES: ReadonlySet<WorkerThreadRole> = new Set([
@@ -28,11 +30,29 @@ const UNCAPPED_MAIN_ROLES: ReadonlySet<WorkerThreadRole> = new Set([
   'orca-profile-state-writer'
 ])
 
-/** Only Electron's main process shares its cage with the app; utility and child processes own theirs. */
+/** Utility workers that legitimately process large transcripts, journal replies (up to 64 MiB), or usage caches. */
+const HEAVY_UTILITY_WORKER_ROLES: ReadonlySet<WorkerThreadRole> = new Set([
+  'orca-claude-rewind-transcript',
+  'orca-journal-sql-reader',
+  'orca-usage-scan'
+])
+
+/** Cap workers in Electron main and utility processes; leave durable writers and plain CLI/daemon uncapped. */
 function defaultHeapLimit(role: WorkerThreadRole): { maxOldGenerationSizeMb?: number } {
-  return process.type === 'browser' && !UNCAPPED_MAIN_ROLES.has(role)
-    ? { maxOldGenerationSizeMb: MAIN_WORKER_HEAP_LIMIT_MB }
-    : {}
+  if (UNCAPPED_MAIN_ROLES.has(role)) {
+    return {}
+  }
+  if (process.type === 'browser') {
+    return { maxOldGenerationSizeMb: MAIN_WORKER_HEAP_LIMIT_MB }
+  }
+  if (process.type === 'utility') {
+    return {
+      maxOldGenerationSizeMb: HEAVY_UTILITY_WORKER_ROLES.has(role)
+        ? MAIN_WORKER_HEAP_LIMIT_MB
+        : UTILITY_WORKER_HEAP_LIMIT_MB
+    }
+  }
+  return {}
 }
 
 export type WorkerThreadObserver = {
