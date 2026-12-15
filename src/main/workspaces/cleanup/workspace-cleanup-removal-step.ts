@@ -248,9 +248,12 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
         signal,
         verifyDiscard: createWorkspaceCleanupDiscardGuard({
           heldNow: () =>
-            store.getWorktreeMetaForHost(ref.worktreeId, LOCAL_EXECUTION_HOST_ID)?.isPinned ===
-              true ||
-            dirtyEditorWorktreeIds(store, runtime).has(worktreeIdentityKey(ref.worktreeId)),
+            !store.getWorktreeMetaForHost ||
+            store.getWorktreeMetaForHost(workspace.ref.worktreeId, LOCAL_EXECUTION_HOST_ID)
+              ?.isPinned === true ||
+            dirtyEditorWorktreeIds(store, runtime).has(
+              worktreeIdentityKey(workspace.ref.worktreeId)
+            ),
           workspace: entry.workspace,
           now: args.now,
           signal,
