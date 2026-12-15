@@ -20,7 +20,7 @@ function hasLargeBinding(parameters: SqliteBindings): boolean {
 }
 
 export class NodeSqliteStatement implements SqliteStatement {
-  private readonly integers = new SqliteIntegerReader()
+  private readonly integers: SqliteIntegerReader
 
   private statement: SqliteStatement | undefined
 
@@ -28,8 +28,10 @@ export class NodeSqliteStatement implements SqliteStatement {
     private readonly prepare: () => SqliteStatement,
     /** Database and SQL named in main-thread stall reports. */
     private readonly database = '',
-    private readonly sql = ''
+    private readonly sql = '',
+    readBigInts = false
   ) {
+    this.integers = new SqliteIntegerReader(readBigInts)
     this.statement = this.prepareStatement()
   }
 

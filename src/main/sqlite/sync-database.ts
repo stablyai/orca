@@ -81,6 +81,7 @@ export function isSqliteAvailable(): boolean {
 class SyncDatabase {
   private readonly db: DatabaseSync
   private readonly readOnly: boolean
+  private readonly readBigInts: boolean
   private readonly statementCache = new Map<string, SqliteStatement>()
   private lastPreparedSql: string | undefined
   private lastPreparedStmt: SqliteStatement | undefined
@@ -91,6 +92,7 @@ class SyncDatabase {
     this.label = basename(String(path))
     const readOnly = options.readonly === true || options.foreignReadOnly === true
     this.readOnly = readOnly
+    this.readBigInts = options.readBigInts === true
     if (options.fileMustExist && path !== ':memory:' && !existsSync(path)) {
       throw new Error(`SQLite database does not exist: ${String(path)}`)
     }
@@ -205,7 +207,12 @@ class SyncDatabase {
       this.lastPreparedStmt = cached
       return cached
     }
-    const statement = new NodeSqliteStatement(() => this.db.prepare(sql), this.label, sql)
+    const statement = new NodeSqliteStatement(
+      () => this.db.prepare(sql),
+      this.label,
+      sql,
+      this.readBigInts
+    )
     if (isStatementCacheable(sql)) {
       if (this.statementCache.size >= STATEMENT_CACHE_LIMIT) {
         const oldest = this.statementCache.keys().next().value

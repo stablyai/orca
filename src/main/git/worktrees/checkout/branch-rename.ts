@@ -42,11 +42,13 @@ function sharedPrefix(a: string, b: string): string {
 
 async function listLocalBranchNames(exec: GitExec, pattern: string): Promise<Set<string>> {
   try {
-    const { stdout } = await exec(['for-each-ref', '--format=%(refname:short)', pattern])
+    const { stdout } = await exec(['for-each-ref', '--format=%(refname)', pattern])
     return new Set(
       stdout
         .split(/\r?\n/)
         .map((line) => line.trim())
+        .filter((line) => line.startsWith('refs/heads/'))
+        .map((line) => line.slice('refs/heads/'.length))
         .filter(Boolean)
     )
   } catch {

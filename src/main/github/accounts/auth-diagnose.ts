@@ -1,5 +1,6 @@
 // Environment tokens override keyring credentials and cannot be refreshed through gh auth refresh.
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
+import { ghTokenEnvVarForHost } from '../../../shared/github/accounts/account-binding'
 import type {
   GhAuthDiagnostic,
   GhAuthAccount,
@@ -123,7 +124,7 @@ export async function diagnoseGhAuth(
   const hostAccounts = accounts.filter((a) => a.host.toLowerCase() === diagnosedHost)
   const active = hostAccounts.find((a) => a.active) ?? hostAccounts[0] ?? null
   const envTokenInProcess: GhAuthEnvToken | null =
-    diagnosedHost !== 'github.com'
+    ghTokenEnvVarForHost(diagnosedHost) === 'GH_ENTERPRISE_TOKEN'
       ? process.env.GH_ENTERPRISE_TOKEN
         ? 'GH_ENTERPRISE_TOKEN'
         : process.env.GITHUB_ENTERPRISE_TOKEN

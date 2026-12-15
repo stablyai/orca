@@ -1,5 +1,5 @@
 import type * as ParcelWatcher from '@parcel/watcher'
-import { withDefaultParcelWatcherBackend } from './parcel-watcher-module-loader'
+import { withDefaultParcelWatcherBackend } from './parcel-watcher-backend'
 import {
   createWatcherProcessEventDeliveryQueue,
   isParcelWatcherRescanRequiredError

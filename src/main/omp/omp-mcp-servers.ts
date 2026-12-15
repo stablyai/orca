@@ -45,8 +45,8 @@ async function readOmpSettings(agentDir: string): Promise<Record<string, unknown
     try {
       return record(
         parseYaml(await readFile(join(agentDir, name), 'utf8'), {
-          maxAliasCount: 0,
-          logLevel: 'silent'
+          maxAliasCount: 50,
+          logLevel: 'error'
         })
       )
     } catch (error) {

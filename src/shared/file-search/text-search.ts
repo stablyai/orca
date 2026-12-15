@@ -50,19 +50,13 @@ export type SearchOptionsLike = Pick<
 >
 
 /** Use target . with cwd at the search root so anchored globs match root-relative paths. */
-export function buildRgArgs(
-  query: string,
-  target: string,
-  opts: SearchOptionsLike,
-  maxResults?: number
-): string[] {
+export function buildRgArgs(query: string, target: string, opts: SearchOptionsLike): string[] {
   const args: string[] = [
     '--no-config',
     '--json',
     '--hidden',
     '--max-filesize',
     `${Math.floor(SEARCH_MAX_FILE_SIZE / 1024 / 1024)}M`,
-    ...(maxResults !== undefined && maxResults > 0 ? ['--max-count', String(maxResults)] : []),
     ...(!opts.caseSensitive ? ['--ignore-case'] : []),
     ...(opts.wholeWord ? ['--word-regexp'] : []),
     ...ripgrepPatternModeArgs(query, opts.useRegex),

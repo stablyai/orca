@@ -87,6 +87,79 @@ async function listSquashCandidateCommits(
   })
 }
 
+async function candidateBatchMatchesPatchId(
+  runGit: GitBranchCleanupExec,
+  commits: readonly string[],
+  branchPatchId: string,
+  branchRef: string,
+  capabilities: GitCapabilityCache
+): Promise<boolean> {
+  if (commits.length === 0) {
+    return false
+  }
+  const candidatePatches = await readOptionalGitRawStdout(
+    runGit,
+    [
+      'log',
+      '--no-walk=unsorted',
+      '--no-show-signature',
+      '--no-ext-diff',
+      '--no-textconv',
+      '--no-color',
+      '--cc',
+      '-p',
+      '--format=commit %H',
+      '--stdin'
+    ],
+    { stdin: `${commits.join('\n')}\n` }
+  )
+  if (candidatePatches === null) {
+    if (commits.length <= 1) {
+      return false
+    }
+    // Split on capture overflow so large combined patches still respect the per-commit buffer budget.
+    const mid = Math.ceil(commits.length / 2)
+    return (
+      (await candidateBatchMatchesPatchId(
+        runGit,
+        commits.slice(0, mid),
+        branchPatchId,
+        branchRef,
+        capabilities
+      )) ||
+      (await candidateBatchMatchesPatchId(
+        runGit,
+        commits.slice(mid),
+        branchPatchId,
+        branchRef,
+        capabilities
+      ))
+    )
+  }
+  if (!candidatePatches) {
+    return false
+  }
+  const patchIdsOutput = await readOptionalGitStdout(runGit, ['patch-id', '--stable'], {
+    stdin: candidatePatches
+  })
+  if (!patchIdsOutput) {
+    return false
+  }
+  for (const line of patchIdsOutput.split(/\r?\n/)) {
+    const [commitPatchId, commitOid] = line.trim().split(/\s+/)
+    // Why: a matching patch-id identifies a possible squash commit, but the
+    // tree merge proves the branch contributes no additional changes there.
+    if (
+      commitPatchId === branchPatchId &&
+      commitOid &&
+      (await branchMergesWithoutTreeChanges(runGit, commitOid, branchRef, capabilities))
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
 async function branchNetPatchMatchesTargetSquashCommit(
   runGit: GitBranchCleanupExec,
   targetOid: string,
@@ -122,44 +195,7 @@ async function branchNetPatchMatchesTargetSquashCommit(
     return false
   }
 
-  const candidatePatches = await readOptionalGitRawStdout(
-    runGit,
-    [
-      'log',
-      '--no-walk=unsorted',
-      '--no-show-signature',
-      '--no-ext-diff',
-      '--no-textconv',
-      '--no-color',
-      '--cc',
-      '-p',
-      '--format=commit %H',
-      '--stdin'
-    ],
-    { stdin: `${commits.join('\n')}\n` }
-  )
-  if (!candidatePatches) {
-    return false
-  }
-  const patchIdsOutput = await readOptionalGitStdout(runGit, ['patch-id', '--stable'], {
-    stdin: candidatePatches
-  })
-  if (!patchIdsOutput) {
-    return false
-  }
-  for (const line of patchIdsOutput.split(/\r?\n/)) {
-    const [commitPatchId, commitOid] = line.trim().split(/\s+/)
-    // Why: a matching patch-id identifies a possible squash commit, but the
-    // tree merge proves the branch contributes no additional changes there.
-    if (
-      commitPatchId === branchPatchId &&
-      commitOid &&
-      (await branchMergesWithoutTreeChanges(runGit, commitOid, branchRef, capabilities))
-    ) {
-      return true
-    }
-  }
-  return false
+  return candidateBatchMatchesPatchId(runGit, commits, branchPatchId, branchRef, capabilities)
 }
 
 /** Whether `branchOid` adds no changes to `targetOid`; reads only objects, so the answer is fixed by the two OIDs. */

@@ -68,7 +68,7 @@ export function parseAgentMcpConfigText(
   const body = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
   if (format === 'toml') {
     try {
-      return record(parseToml(body, { unsafeKeyBehaviour: 'drop' }))
+      return record(parseToml(body))
     } catch {
       return null
     }

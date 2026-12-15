@@ -3,10 +3,8 @@ import { realpathSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import type * as ParcelWatcher from '@parcel/watcher'
 import { withMacosProtectedWatchExclusions } from './root-paths/macos-protected-watch-exclusions'
-import {
-  loadParcelWatcher,
-  withDefaultParcelWatcherBackend
-} from './native-subscriptions/parcel-watcher-module-loader'
+import { withDefaultParcelWatcherBackend } from './native-subscriptions/parcel-watcher-backend'
+import { loadParcelWatcher } from './native-subscriptions/parcel-watcher-module-loader'
 import { startShallowWatcher } from './native-subscriptions/parcel-watcher-shallow-subscription'
 import { globIgnoreToRegExp, isGlobIgnoreEntry } from './native-subscriptions/shallow-ignore-glob'
 import { detectShallowWatchDelivery } from './native-subscriptions/shallow-watch-delivery-probe'

@@ -3,10 +3,8 @@
 import { type FSWatcher, mkdtempSync, rmSync, watch, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import {
-  loadParcelWatcher,
-  withDefaultParcelWatcherBackend
-} from '../native-subscriptions/parcel-watcher-module-loader'
+import { withDefaultParcelWatcherBackend } from '../native-subscriptions/parcel-watcher-backend'
+import { loadParcelWatcher } from '../native-subscriptions/parcel-watcher-module-loader'
 import {
   hasShallowWatchDelivered,
   noteShallowWatchDelivered

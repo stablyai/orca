@@ -167,7 +167,7 @@ export class BotWorkStore {
   bind(input: BotWorkBind, now = Date.now()): BotWorkRow | null {
     const { botId, address } = input
     const id = randomUUID()
-    const row = this.db
+    const [row] = this.db
       .prepare(
         `INSERT INTO bot_work (id, bot_id, source, external_id, generation, task_id, dispatch_id, host,
            asked_in_app, current, created_at)
@@ -176,7 +176,7 @@ export class BotWorkStore {
          ON CONFLICT DO NOTHING
          RETURNING ${BOT_WORK_COLUMNS}`
       )
-      .get(
+      .all(
         id,
         botId,
         address.source,

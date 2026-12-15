@@ -57,7 +57,7 @@ export function openCodeAgentFileMayPickModel(text: string): boolean {
     return false
   }
   try {
-    const frontmatter = record(parseYaml(match[1] ?? '', { maxAliasCount: 0, logLevel: 'silent' }))
+    const frontmatter = record(parseYaml(match[1] ?? '', { maxAliasCount: 50, logLevel: 'error' }))
     return frontmatter !== null && setsAny(frontmatter, OPENCODE_AGENT_MODEL_KEYS)
   } catch {
     return true
@@ -90,8 +90,8 @@ export function ompSettingsMayPickModel(text: string, format: 'json' | 'yaml' | 
       format === 'json'
         ? JSON.parse(text)
         : format === 'yaml'
-          ? parseYaml(text, { maxAliasCount: 0, logLevel: 'silent' })
-          : parseToml(text, { unsafeKeyBehaviour: 'drop' })
+          ? parseYaml(text, { maxAliasCount: 50, logLevel: 'error' })
+          : parseToml(text)
     settings = parsed === null && format === 'yaml' ? {} : record(parsed)
   } catch {
     return true

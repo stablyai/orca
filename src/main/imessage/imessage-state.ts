@@ -33,7 +33,7 @@ export function openIMessageState(userData: string): SyncDatabase {
   try {
     db.exec(`PRAGMA auto_vacuum = INCREMENTAL;
     PRAGMA journal_mode = WAL;
-    PRAGMA synchronous = NORMAL;
+    PRAGMA synchronous = FULL;
     PRAGMA journal_size_limit = 8388608;
     PRAGMA temp_store = MEMORY;
     PRAGMA foreign_keys = ON;
