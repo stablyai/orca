@@ -49,7 +49,7 @@ type TerminalLivePendingInputFlush = {
   ) => Promise<boolean>
   readonly clearPendingLiveInputCommit: () => void
   readonly endLiveInputSessionThenSend: TerminalLiveInputSender
-  readonly flushPendingLiveInputText: (expectedHandle: string | null) => Promise<boolean>
+  readonly flushPendingLiveInputText: (handle: string) => Promise<boolean>
   readonly heldLiveInputTextRef: RefObject<string>
   readonly liveInputComposingRef: RefObject<boolean | undefined>
   readonly pendingLiveInputHandleRef: RefObject<string | null>
@@ -68,6 +68,7 @@ export function useTerminalLivePendingInputFlush<TTabType extends string>({
   sendLiveTerminalInputRef,
   setLiveInputCapture
 }: TerminalLivePendingInputFlushOptions<TTabType>): TerminalLivePendingInputFlush {
+  const fieldRevision = useRef(0)
   const heldCommitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingLiveInputFlushRef = useRef(createTerminalLivePendingFlushState())
   const heldLiveInputTextRef = useRef('')
@@ -84,6 +85,7 @@ export function useTerminalLivePendingInputFlush<TTabType extends string>({
   }, [])
 
   const resetMirrorState = useCallback(() => {
+    fieldRevision.current++
     clearHeldCommitTimer()
     cancelTerminalLivePendingFlush(pendingLiveInputFlushRef.current)
     heldLiveInputTextRef.current = ''
@@ -153,6 +155,7 @@ export function useTerminalLivePendingInputFlush<TTabType extends string>({
         return false
       }
 
+      fieldRevision.current++
       const typedStep = computeTerminalLiveMirrorStep(sentLiveInputTextRef.current, fieldText, {
         commitHeld,
         composing
@@ -232,21 +235,20 @@ export function useTerminalLivePendingInputFlush<TTabType extends string>({
   )
 
   const flushPendingLiveInputText = useCallback(
-    async (expectedHandle: string | null): Promise<boolean> => {
-      const handle = pendingLiveInputHandleRef.current
-      if (!handle) {
-        return waitForPendingLiveInputFlush()
+    async (handle: string): Promise<boolean> => {
+      if (pendingLiveInputHandleRef.current !== handle) {
+        return false
       }
-      if (expectedHandle !== null && handle !== expectedHandle) {
-        clearPendingLiveInputCommit()
-        return waitForPendingLiveInputFlush()
-      }
-
       const heldText = heldLiveInputTextRef.current
-      const result =
+      const flush =
         heldText.length > 0
-          ? await runMirrorStep(handle, sentLiveInputTextRef.current + heldText, true)
-          : await waitForPendingLiveInputFlush()
+          ? runMirrorStep(handle, sentLiveInputTextRef.current + heldText, true)
+          : waitForPendingLiveInputFlush()
+      const revision = fieldRevision.current
+      const result = await flush
+      if (revision !== fieldRevision.current) {
+        return false
+      }
 
       // Flush ends the field session while retaining PTY echo, so local mirror state restarts empty.
       clearPendingLiveInputCommit()
@@ -258,6 +260,7 @@ export function useTerminalLivePendingInputFlush<TTabType extends string>({
   // Queue at key time; waiting for the drain would let text typed meanwhile go first.
   const queueLiveInputControl = useCallback<TerminalLiveInputSender>(
     (handle, bytes, origin) => {
+      fieldRevision.current++
       // Own the queued bytes so a terminal switch retires them even with an empty field.
       pendingLiveInputHandleRef.current = handle
       return queueTerminalLiveControlSend(

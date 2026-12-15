@@ -1,22 +1,24 @@
 import {
   TERMINAL_ORDERED_INPUT_MAX_BYTES,
   TERMINAL_ORDERED_INPUT_MAX_WAITERS,
-  TERMINAL_ORDERED_INPUT_WINDOW,
   terminalOrderedInputControls,
   terminalOrderedInputByteLength
 } from '../../../../src/shared/terminal/input/terminal-ordered-input'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
-import {
-  terminalInputSend,
-  terminalInputSessionOpen
-} from '../host-operations/mobile-terminal-operations'
+import { terminalInputSend } from '../host-operations/mobile-terminal-operations'
 
 import {
   acquireTerminalInputOwner,
+  openTerminalInputSession,
+  inputBatchKind,
+  canStartInputBatch,
   canMergeTerminalInputBatch,
   dropStaleQueuedTerminalScroll,
+  cancelledInput,
+  nativeInputAccepted,
+  retiredBatch,
   refused,
   epoch,
   type TerminalInputEnqueueOptions,
@@ -35,9 +37,7 @@ export class MobileTerminalInputSender {
 
   private acquireOwner(client: RpcClient, terminal: string, capable: boolean): Owner | null {
     if (this.client !== client) {
-      for (const owner of this.owners.values()) {
-        this.fail(owner)
-      }
+      this.cancelAll()
       this.owners.clear()
       this.client = client
     }
@@ -71,12 +71,7 @@ export class MobileTerminalInputSender {
       this.fail(target)
       return this.refuse(params.terminal, enqueue)
     }
-    const kind =
-      enqueue.gestureDeadline !== undefined
-        ? 'gesture'
-        : enqueue.control || params.enter || params.interrupt
-          ? 'control'
-          : 'text'
+    const kind = inputBatchKind(params, enqueue)
     let resolve!: (reply: RpcResponse) => void
     const delivery = new Promise<RpcResponse>((done) => {
       resolve = done
@@ -89,6 +84,7 @@ export class MobileTerminalInputSender {
       bytes,
       waiters: 1,
       options: { ...enqueue, signal },
+      resolveOnFinish: Boolean(enqueue.nativeWrite),
       cleanup: () => signal?.removeEventListener('abort', abort),
       text: params.text
     }
@@ -106,6 +102,8 @@ export class MobileTerminalInputSender {
         options,
         kind,
         deadline: enqueue.gestureDeadline,
+        cancelIfStale: enqueue.cancelIfStale,
+        nativeWrite: enqueue.nativeWrite,
         callers: [caller]
       })
     }
@@ -223,24 +221,18 @@ export class MobileTerminalInputSender {
       if (owner.strict && !owner.token && owner.pending.length && !owner.opening) {
         void this.open(owner)
       }
-      while (
-        this.current(owner) &&
-        owner.pending.length &&
-        this.active < TERMINAL_ORDERED_INPUT_WINDOW &&
-        owner.active.size < (owner.strict ? TERMINAL_ORDERED_INPUT_WINDOW : 1) &&
-        (!owner.strict || owner.token)
-      ) {
+      while (this.current(owner) && canStartInputBatch(owner, this.active)) {
         const batch = owner.pending.shift()!
         this.finish(dropStaleQueuedTerminalScroll(batch, Date.now()), refused(owner.handle))
         if (!batch.callers.length || (batch.deadline ?? Infinity) < Date.now()) {
           this.finish(batch, refused(owner.handle))
           continue
         }
-        if (
-          batch.callers.some(
-            ({ options }) => options.signal?.aborted || options.isCurrent?.() === false
-          )
-        ) {
+        if (batch.cancelIfStale?.()) {
+          this.finish(batch, cancelledInput)
+          continue
+        }
+        if (retiredBatch(batch)) {
           this.finish(batch, refused(owner.handle))
           this.fail(owner)
           break
@@ -255,16 +247,7 @@ export class MobileTerminalInputSender {
   private async open(owner: Owner): Promise<void> {
     owner.opening = true
     try {
-      const client = owner.pending[0].params.client
-      if (client?.type !== 'mobile') {
-        throw new Error('terminal_input_missing_identity')
-      }
-      const reply = await terminalInputSessionOpen.request(
-        owner.client,
-        { terminal: owner.handle, client: { id: client.id, type: 'mobile' } },
-        { failWhenDisconnected: true }
-      )
-      const token = terminalInputSessionOpen.interpret(reply)
+      const token = await openTerminalInputSession(owner)
       if (this.current(owner) && token) {
         owner.token = token
       } else {
@@ -280,7 +263,17 @@ export class MobileTerminalInputSender {
 
   private async deliver(owner: Owner, batch: Batch): Promise<void> {
     let reply = refused(owner.handle)
+    // No later sequence can be issued until a guarded batch has used or released its slot.
+    if (batch.cancelIfStale || batch.nativeWrite) {
+      owner.guarded = true
+    }
     try {
+      if (batch.nativeWrite) {
+        reply = (await batch.nativeWrite(() => this.current(owner)))
+          ? nativeInputAccepted
+          : cancelledInput
+        return
+      }
       const params = owner.strict
         ? { ...batch.params, inputSequence: { sessionId: owner.token!, seq: ++owner.seq } }
         : batch.params
@@ -289,12 +282,11 @@ export class MobileTerminalInputSender {
         signal: undefined,
         failWhenDisconnected: true,
         beforeSend: () => {
-          if (
-            !this.current(owner) ||
-            batch.callers.some(
-              ({ options }) => options.signal?.aborted || options.isCurrent?.() === false
-            )
-          ) {
+          if (batch.cancelIfStale?.()) {
+            reply = cancelledInput
+            throw new Error('terminal_input_cancelled')
+          }
+          if (!this.current(owner) || retiredBatch(batch)) {
             throw new Error('terminal_input_retired')
           }
           batch.options?.beforeSend?.()
@@ -304,8 +296,17 @@ export class MobileTerminalInputSender {
         this.fail(owner)
       }
     } catch {
-      this.fail(owner)
+      if (reply === cancelledInput) {
+        if (owner.strict) {
+          owner.seq--
+        }
+      } else {
+        this.fail(owner)
+      }
     } finally {
+      if (batch.cancelIfStale || batch.nativeWrite) {
+        owner.guarded = false
+      }
       owner.active.delete(batch)
       this.active -= 1
       this.finish(batch, owner.failed ? refused(owner.handle) : reply)
