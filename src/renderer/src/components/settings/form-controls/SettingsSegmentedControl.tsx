@@ -62,9 +62,10 @@ export function SettingsSegmentedControl<T extends string | number>({
   ariaDescribedBy,
   size = 'md',
   equalWidth = false,
-  wrap = false,
+  wrap: wrapOverride,
   overlayTooltip = false
 }: SettingsSegmentedControlProps<T>): React.JSX.Element {
+  const wrap = wrapOverride ?? (size !== 'icon' && !equalWidth)
   const buttonRefs = useRef<(HTMLButtonElement | null)[]>([])
   const activeIndex = options.findIndex((opt) => opt.value === value && !opt.disabled)
   const firstEnabledIndex = options.findIndex((opt) => !opt.disabled)
@@ -90,7 +91,7 @@ export function SettingsSegmentedControl<T extends string | number>({
         'inline-flex items-center rounded-md border border-border bg-background/50 p-0.5',
         size === 'icon' && 'gap-0.5',
         equalWidth && 'w-full',
-        wrap && 'flex-wrap'
+        wrap && 'max-w-full flex-wrap'
       )}
     >
       {options.map((opt, index) => {
@@ -137,7 +138,8 @@ export function SettingsSegmentedControl<T extends string | number>({
                 : size === 'sm'
                   ? 'px-2.5 py-0.5 text-xs'
                   : 'px-3 py-1 text-sm',
-              equalWidth && 'flex-1',
+              equalWidth && 'min-w-0 flex-1 wrap-anywhere',
+              wrap && size !== 'icon' && 'grow [overflow-wrap:anywhere]',
               active && opt.disabled && 'cursor-not-allowed',
               active
                 ? 'bg-accent font-medium text-accent-foreground'

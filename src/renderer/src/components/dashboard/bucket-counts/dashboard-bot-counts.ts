@@ -1,6 +1,7 @@
 import type { AppState } from '@/store/types'
 import { structuredAgentSessionOwnerInputs } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { forEachChangedKey } from '@/components/sidebar/workspace-card/slots/worktree-card-slot-layout-invalidation'
+import { agentRowFields } from '@/components/sidebar/workspace-card/activity/worktree-agent-host-ownership'
 import {
   DASHBOARD_BUCKET_ORDER,
   type DashboardBucket
@@ -16,10 +17,18 @@ import {
   type DashboardCounts
 } from '@/store/slices/agent-status/projection/agent-status-projection-types'
 
+export const dashboardBotCountFields = [
+  ...agentRowFields,
+  'workspaceLineageByChildKey',
+  'acknowledgedAgentsByPaneKey'
+] as const
+
+type DashboardBotCountsState = Pick<AppState, (typeof dashboardBotCountFields)[number]>
+
 /** The sidebar tracks the default view even when the board is unmounted. */
 export function createDashboardBotCountsReader(
   lineage: DashboardBotLineage
-): (state: AppState) => DashboardCounts {
+): (state: DashboardBotCountsState) => DashboardCounts {
   let inputs: readonly unknown[] = []
   let cursor = 0
   let acknowledged: AppState['acknowledgedAgentsByPaneKey'] | undefined

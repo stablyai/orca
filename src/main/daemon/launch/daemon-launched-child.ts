@@ -5,8 +5,10 @@ import { DAEMON_EXIT_ENDPOINT_OCCUPIED } from '../endpoint/publication/daemon-en
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import {
   spawnDaemonChildProcess,
+  usesBunAotForDaemonChild,
   type DaemonChildSpawnOptions
 } from './daemon-launched-child-spawn'
+import { startBunAotHelperHealthProbe } from '../../runtime/bun-aot-runtime-health'
 import { parseDaemonReadyIdentity } from '../endpoint/identity/daemon-ready-identity'
 import { unlinkOwnedDaemonPidFile } from './daemon-spawner'
 import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
@@ -69,10 +71,26 @@ export async function launchDaemonChild(
       )
     }
   }
-  return launchDaemonChildInEitherScope(
-    { ...options, appImage: undefined, extractedGeneration: undefined },
-    scopeSupported
-  )
+  let directOptions = { ...options, appImage: undefined, extractedGeneration: undefined }
+  for (;;) {
+    try {
+      return await launchDaemonChildInEitherScope(directOptions, scopeSupported)
+    } catch (error) {
+      if (
+        directOptions.disableDesktopBunAot ||
+        !usesBunAotForDaemonChild(directOptions) ||
+        error instanceof DaemonEndpointUnavailableError ||
+        error instanceof DaemonStartupCleanupError
+      ) {
+        throw error
+      }
+      console.warn(
+        '[daemon] Bun AOT daemon launch failed; falling back to standard runtime:',
+        error instanceof Error ? error.message : String(error)
+      )
+      directOptions = { ...directOptions, disableDesktopBunAot: true, launchNonce: randomUUID() }
+    }
+  }
 }
 
 /** Scope setup can fail after its capability probe; retry unscoped unless another daemon owns the endpoint. */
@@ -103,6 +121,7 @@ async function launchDaemonChildAttempt(
   useDurableScope: boolean
 ): Promise<LaunchedDaemonChild> {
   const { pidPath, launchNonce } = options
+  const healthProbe = startBunAotHelperHealthProbe('daemon', usesBunAotForDaemonChild(options))
   const child = spawnDaemonChildProcess(options, useDurableScope)
 
   // Bound startup stderr while retaining the crash tail.
@@ -204,6 +223,7 @@ async function launchDaemonChildAttempt(
         child.disconnect()
         child.unref()
         watchLaunchedDaemonExit(child, readyIdentity.pid)
+        healthProbe.markReady(readyIdentity.pid)
         resolve()
       }
     }

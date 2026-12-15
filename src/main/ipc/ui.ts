@@ -1,11 +1,31 @@
-import { BrowserWindow, ipcMain, webContents, type WebContents } from 'electron'
+import { ipcMain, type WebContents } from 'electron'
+import { resolveNativeChatAppearanceSettings } from '../../shared/native-chat/settings/native-chat-appearance-settings'
+import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
+import {
+  hasSharedPersistedUIChange,
+  overlayWindowChromeUIState,
+  partitionSecondaryUIUpdates,
+  snapshotWindowChromeUIState,
+  type WindowChromeUIState
+} from '../../shared/ui-chrome/window-chrome-ui-state'
+import {
+  fullAppWindows,
+  senderIs,
+  windowOfSender,
+  type AppWindowKind
+} from '../window/app-window-registry'
+import { resolveSenderWindow, sendToMainWindow } from '../window/app-window-routing'
+import { browserSiteDisplayController } from '../browser/site-settings/display/browser-site-display-controller'
+import { appWindowList } from '../window/window-list/app-window-list-coordinator'
+import type { WindowListUIStore } from '../window/window-list/window-list-metadata'
+import { scheduleRebuildAppMenu } from '../menu/app-menu-rebuild-scheduler'
 import type { Store } from '../persistence/loading-store/store'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
 import { isFeatureInteractionId } from '../../shared/feature-education/interactions/feature-interactions'
 import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import {
-  isTrustedMainRendererSender,
-  type MainRendererSender
+  isFullTrustRendererSender,
+  type FullTrustRendererSender
 } from './renderer-requests/main-renderer-sender-trust'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
 import { consumePendingNativePaste } from '../window/editing/app-menu-paste-request'
@@ -19,65 +39,108 @@ const UI_JIRA_FILTER_IPC_CHANNELS = [
   'ui:mutateJiraSavedFilters'
 ] as const
 
-let trustedUIRendererWebContentsId: number | null = null
+export type SecondaryWindowUIStore = Pick<WindowListUIStore, 'get' | 'seed' | 'update'>
 
-export function setTrustedUIRendererWebContentsId(webContentsId: number | null): void {
-  trustedUIRendererWebContentsId = webContentsId
-}
-
-export function clearTrustedUIRendererWebContentsId(webContentsId: number): void {
-  if (trustedUIRendererWebContentsId === webContentsId) {
-    trustedUIRendererWebContentsId = null
+function resolveSecondaryBaseChrome(
+  store: Store,
+  sharedUI: PersistedUIState,
+  kind: AppWindowKind
+): WindowChromeUIState {
+  const base: WindowChromeUIState = {
+    ...snapshotWindowChromeUIState(sharedUI),
+    nativeChatFontSize: resolveNativeChatAppearanceSettings(
+      store.getSettings().nativeChatAppearance
+    ).fontSize
   }
-}
-
-export function sendToTrustedUIRenderer(
-  channel: string,
-  payload: unknown,
-  excludedWebContentsId?: number
-): void {
-  const renderer = getTrustedUIRendererWebContents(excludedWebContentsId)
-  renderer?.send(channel, payload)
-}
-
-export function getTrustedUIRendererWebContents(
-  excludedWebContentsId?: number
-): WebContents | null {
-  // Target only trusted app UI; retained browser/utility windows cannot consume these events.
-  const rendererId = trustedUIRendererWebContentsId
-  if (rendererId == null || rendererId === excludedWebContentsId) {
-    return null
+  if (kind === 'tab') {
+    return {
+      ...base,
+      sidebarOpen: false,
+      rightSidebarOpen: false
+    }
   }
-  const renderer = webContents.fromId(rendererId)
-  if (!renderer || renderer.isDestroyed()) {
-    return null
-  }
-  return renderer
-}
-
-export function getTrustedUIRendererWindow(): BrowserWindow | null {
-  const renderer = getTrustedUIRendererWebContents()
-  return renderer ? BrowserWindow.fromWebContents(renderer) : null
+  return base
 }
 
 /** Registers shared UI state and native actions scoped to the requesting trusted renderer. */
 export function registerUIHandlers(
   store: Store,
-  options: { isDashboardPopoutRenderer?: (sender: WebContents) => boolean } = {}
+  options?: { windowUIStore?: SecondaryWindowUIStore }
 ): void {
-  store.onUIChanged((ui) => sendToTrustedUIRenderer('ui:stateChanged', ui))
+  const windowUIStore = options?.windowUIStore ?? appWindowList.ui
+  let lastBroadcastUI: PersistedUIState = store.getUI()
+
+  store.onUIChanged((ui) => {
+    const previousUI = lastBroadcastUI
+    lastBroadcastUI = ui
+    sendToMainWindow('ui:stateChanged', ui)
+    // Secondary windows own their chrome state; skip broadcasts that only touched main's chrome fields.
+    if (!hasSharedPersistedUIChange(previousUI, ui)) {
+      return
+    }
+    for (const entry of fullAppWindows()) {
+      if (entry.windowKey === MAIN_WINDOW_KEY || entry.window.isDestroyed()) {
+        continue
+      }
+      const windowUI =
+        windowUIStore.get(entry.windowKey) ??
+        windowUIStore.seed(
+          entry.windowKey,
+          resolveSecondaryBaseChrome(store, previousUI, entry.kind)
+        )
+      try {
+        entry.window.webContents.send('ui:stateChanged', overlayWindowChromeUIState(ui, windowUI))
+      } catch {
+        // Ignore send to a closing secondary window.
+      }
+    }
+  })
 
   registerLazyIpcHandleGroup(UI_JIRA_FILTER_IPC_CHANNELS, async (ipc) => {
     const { registerUiJiraFilterHandlers } = await import('./ui-jira-filters-ipc')
     registerUiJiraFilterHandlers(store, ipc)
   })
-  ipcMain.handle('ui:get', () => {
-    return store.getUI()
+  ipcMain.handle('ui:get', (event) => {
+    const sharedUI = store.getUI()
+    const senderWindow = windowOfSender(event.sender)
+    if (senderWindow && senderWindow.windowKey !== MAIN_WINDOW_KEY) {
+      const windowUI = windowUIStore.seed(
+        senderWindow.windowKey,
+        resolveSecondaryBaseChrome(store, sharedUI, senderWindow.kind)
+      )
+      return overlayWindowChromeUIState(sharedUI, windowUI)
+    }
+    return sharedUI
   })
 
-  ipcMain.handle('ui:set', (_event, args: Partial<PersistedUIState>) => {
+  ipcMain.handle('ui:set', (event, args: Partial<PersistedUIState>) => {
     // A window a WSL move rewrote under is stale until main reloads it.
     if (!isWslMoveWindowWriteHeld()) {
+      const senderWindow = windowOfSender(event.sender)
+      if (senderWindow && senderWindow.windowKey !== MAIN_WINDOW_KEY) {
+        const { perWindow, shared } = partitionSecondaryUIUpdates(args)
+        // Update this window's own chrome before shared updates so any resulting broadcast preserves it.
+        if (Object.keys(perWindow).length > 0) {
+          if (!windowUIStore.get(senderWindow.windowKey)) {
+            windowUIStore.seed(
+              senderWindow.windowKey,
+              resolveSecondaryBaseChrome(store, store.getUI(), senderWindow.kind)
+            )
+          }
+          windowUIStore.update(senderWindow.windowKey, perWindow)
+          if ('statusBarVisible' in perWindow) {
+            scheduleRebuildAppMenu()
+          }
+          if ('uiZoomLevel' in perWindow) {
+            // Undo Electron copying the secondary window's UI zoom onto its embedded browser webviews.
+            browserSiteDisplayController.reapplyZoom(senderWindow.webContentsId)
+          }
+        }
+        if (Object.keys(shared).length > 0) {
+          store.updateUI(shared)
+        }
+        return
+      }
       store.updateUI(args)
     }
   })
@@ -100,8 +163,8 @@ export function registerUIHandlers(
 
   // A popout's native paste can reach images and files, so it may only answer a paste main requested.
   const canRunNativePaste = (sender: WebContents): boolean =>
-    isTrustedUIRenderer(sender) ||
-    (options.isDashboardPopoutRenderer?.(sender) === true && consumePendingNativePaste(sender))
+    isFullTrustUIRenderer(sender) ||
+    (senderIs(sender, 'dashboard') && consumePendingNativePaste(sender))
 
   ipcMain.removeAllListeners('ui:performNativePaste')
   ipcMain.on('ui:performNativePaste', (event, payload?: { mode?: unknown }) => {
@@ -109,7 +172,7 @@ export function registerUIHandlers(
       return
     }
     // Unclaimed app-menu paste falls back only to the requesting window.
-    const webContents = BrowserWindow.fromWebContents(event.sender)?.webContents
+    const webContents = resolveSenderWindow(event.sender)?.webContents
     if (payload?.mode === 'paste-and-match-style') {
       webContents?.pasteAndMatchStyle()
       return
@@ -123,12 +186,11 @@ export function registerUIHandlers(
       if (
         (action !== 'copy' && action !== 'select-all') ||
         event.sender.isDestroyed() ||
-        (!isTrustedUIRenderer(event.sender) &&
-          options.isDashboardPopoutRenderer?.(event.sender) !== true)
+        (!isFullTrustUIRenderer(event.sender) && !senderIs(event.sender, 'dashboard'))
       ) {
         return false
       }
-      const window = BrowserWindow.fromWebContents(event.sender)
+      const window = resolveSenderWindow(event.sender)
       if (!window || window.isDestroyed() || window.webContents.isDestroyed()) {
         return false
       }
@@ -144,16 +206,17 @@ export function registerUIHandlers(
   })
 }
 
-export function isTrustedUIRenderer(sender: MainRendererSender): boolean {
-  return isTrustedMainRendererSender(sender, trustedUIRendererWebContentsId)
+/** True for any full-trust app window renderer (main, workspace, project, tab). */
+export function isFullTrustUIRenderer(sender: FullTrustRendererSender): boolean {
+  return isFullTrustRendererSender(sender)
 }
 
-export function isTrustedUIRendererMainFrame(event: {
-  sender: MainRendererSender & { mainFrame: unknown }
+export function isFullTrustUIRendererMainFrame(event: {
+  sender: FullTrustRendererSender & { mainFrame: unknown }
   senderFrame: unknown
 }): boolean {
   return (
-    isTrustedUIRenderer(event.sender) &&
+    isFullTrustUIRenderer(event.sender) &&
     event.senderFrame != null &&
     event.senderFrame === event.sender.mainFrame
   )

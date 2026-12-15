@@ -63,6 +63,9 @@ export function startPRWatchRuntime(
       }
       return
     }
+    if (startedIn !== generation || isHostShuttingDown()) {
+      return
+    }
     const { store, journalDatabase } = await openAgentSessionRecordStoreOnce(
       withPRWatchRecovery({
         stateDirectory: deps.stateDirectory,

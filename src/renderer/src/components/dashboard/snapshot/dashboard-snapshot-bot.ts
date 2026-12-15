@@ -88,7 +88,8 @@ export function resolveDashboardRowBot(
 
 /** null skips a duplicate workspace. Only a proven Bot owner can hide a row. */
 export function resolveDashboardRowOwner(
-  state: DashboardSnapshotState,
+  state: Parameters<typeof getAgentPaneExecutionHost>[0] &
+    Pick<DashboardSnapshotState, 'agentStatusByPaneKey' | 'workspaceLineageByChildKey'>,
   botLineage: DashboardBotLineage | undefined,
   workspace: ActiveDashboardWorkspace,
   row: DashboardAgentRow,

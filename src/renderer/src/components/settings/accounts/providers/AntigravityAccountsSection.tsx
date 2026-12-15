@@ -17,10 +17,6 @@ import {
   readAntigravityRunningSessionsPolicy
 } from '@/lib/provider-accounts/antigravity-account-switch-sessions'
 import { AccountProvider, ProviderDirectory, useAccountFilter } from '../account-provider'
-import type {
-  AntigravityAccountUsage,
-  ProviderRateLimits
-} from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   AntigravityAccountSummary,
@@ -46,12 +42,7 @@ import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-accou
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import type { AccountsPanePaused } from '../accounts-pane-types'
 import { runAntigravityAccountRename } from './antigravity-account-rename-runner'
-import {
-  agyAccountSearchText,
-  agyAccountView,
-  agyCurrentLabel,
-  usesUnifiedLogin
-} from './antigravity-account-view'
+import { agyAccountSearchText, agyAccountView, agyCurrentLabel } from './antigravity-account-view'
 import {
   AntigravityAgyAccountRows,
   type AntigravityAccountAction,
@@ -68,6 +59,8 @@ export function AntigravityAccountsSection({
   label,
   limits,
   accountUsage,
+  inactiveReads,
+  renameHostLabel,
   ownerPlatform
 }: {
   owner: RuntimeClientTarget
@@ -76,8 +69,10 @@ export function AntigravityAccountsSection({
   pausedAccounts?: AccountsPanePaused
   target: AntigravityAccountTarget
   label: string
-  limits?: ProviderRateLimits | null
-  accountUsage?: readonly AntigravityAccountUsage[]
+  limits?: Parameters<typeof agyAccountView>[1]
+  accountUsage?: Parameters<typeof agyAccountView>[2]
+  inactiveReads?: Parameters<typeof agyAccountView>[3]
+  renameHostLabel: string | null
   ownerPlatform?: string | null
 }): React.JSX.Element {
   const t = useTranslate()
@@ -155,7 +150,7 @@ export function AntigravityAccountsSection({
     void runAntigravityAccountRename({
       owner,
       target,
-      hostLabel: label,
+      hostLabel: renameHostLabel,
       accountId: account.id,
       displayName,
       mounted,
@@ -275,13 +270,12 @@ export function AntigravityAccountsSection({
           "Uses agy's own saved accounts. Switching applies to new agy sessions."
         )
 
-  const view = agyAccountView(state, limits, accountUsage)
+  const view = agyAccountView(state, limits, accountUsage, inactiveReads)
   const login = state?.currentAccount
   const unsaved = login && !login.unread && !state?.activeAccountId
   const fallback = t('accounts.antigravity.saved', 'Saved Google account')
   const showSetup = !query || match('agy')
   const showCurrent = showSetup || Boolean(unsaved && match(login.email, login.subject))
-  const unified = usesUnifiedLogin(state)
   const expired = !view.launchesUse && view.currentExpiredAt !== undefined
   const launch = view.launchAccount
   const current = agyCurrentLabel(state, view, Boolean(listError), t)
@@ -327,9 +321,7 @@ export function AntigravityAccountsSection({
         </AddAccountDropdown>
       }
       current={current}
-      configured={Boolean(
-        count || login || unified || listError || state?.agyAdcAuth || signIn.signingIn
-      )}
+      configured={Boolean(count || login || listError || state?.agyAdcAuth || signIn.signingIn)}
       limits={launch && !expired && !state?.agyAdcAuth ? view.readings.get(launch.id) : undefined}
       matches={showCurrent}
       matchedCount={

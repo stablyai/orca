@@ -22,6 +22,7 @@ vi.mock('./agent-cli-model-requirements', () => ({
 }))
 
 import { runAgentCliUpdate } from './agent-cli-update-service'
+import { runAgentCliUpdater } from './agent-cli-updater-process'
 
 function alive(pid: number): boolean {
   try {
@@ -138,6 +139,29 @@ describe('runAgentCliUpdate', () => {
       )
       expect(result).toEqual({ ok: true })
       expect(seconds).toBeGreaterThan(4 * 60)
+    },
+    30_000
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'stops an updater without an idle stop at the hard limit it was given',
+    async () => {
+      dir = mkdtempSync(join(tmpdir(), 'agent-cli-update-timeout-'))
+      const result = await runAgentCliUpdater({
+        program: '/bin/sh',
+        args: ['-c', `sleep 100000 & echo "$$ $!" > '${join(dir, 'pids')}'; wait`],
+        cwd: dir,
+        env: { PATH: process.env.PATH ?? '' },
+        valid: () => true,
+        onStart: () => {},
+        idleStop: false,
+        timeoutMs: 500
+      })
+      const [updater, child] = readFileSync(join(dir, 'pids'), 'utf8').trim().split(' ').map(Number)
+      expect(result.timedOut).toBe(true)
+      expect(result.stoppedBecause).toContain('without finishing')
+      expect(alive(updater)).toBe(false)
+      expect(alive(child)).toBe(false)
     },
     30_000
   )

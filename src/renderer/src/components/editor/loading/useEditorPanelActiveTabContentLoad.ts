@@ -6,6 +6,7 @@ import {
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { joinGitFilePath } from '@/lib/path'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type {
   DiffContent,
   FileContent,
@@ -88,7 +89,7 @@ export function useEditorPanelActiveTabContentLoad({
       ? ''
       : conflictOverviewViewsKey(state, overviewWorktreeId, overviewPaths)
   )
-  const encodingKey = useAppStore(({ settings }) =>
+  const encodingKey = useAppStoreFields(['settings'], ({ settings }) =>
     gitDiffEncodingKey(
       getGitDiffEncodingOptions(settings?.diffFileEncoding, settings?.diffGuessFileEncoding)
     )

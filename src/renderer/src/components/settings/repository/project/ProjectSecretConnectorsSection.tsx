@@ -147,7 +147,7 @@ export function ProjectSecretConnectorsSection({
               <span className="flex w-6 shrink-0 items-center justify-center">
                 <AwsBrandIcon className="h-4 w-6 text-foreground/85" />
               </span>
-              <span className="truncate">
+              <span className="wrap-anywhere">
                 {t('settings.project.connectors.awsTitle', 'AWS Secrets Manager')}
               </span>
             </span>
@@ -203,7 +203,7 @@ export function ProjectSecretConnectorsSection({
               <span className="flex w-6 shrink-0 items-center justify-center">
                 <OnePasswordBrandIcon className="size-4.5 text-foreground/85" />
               </span>
-              <span className="truncate">
+              <span className="wrap-anywhere">
                 {t('settings.project.connectors.opTitle', '1Password')}
               </span>
             </span>

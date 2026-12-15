@@ -14,6 +14,10 @@ import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-wind
 import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { hostWindowEvent } from '@/lib/host-window-event'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  beginSleptRemoteMirroredPtyDropBatch,
+  flushSleptRemoteMirroredPtyDropBatch
+} from '../../web-session-tabs-sync/snapshots/slept-remote-pty-drop-batch'
 
 const automaticAccountSwitchChanged = hostWindowEvent('orca:automatic-account-switch-changed')
 export const onAutomaticAccountSwitchChanged = automaticAccountSwitchChanged.on
@@ -33,31 +37,52 @@ export async function subscribeRuntimeClientEvents(
     hostsBrowserPages: false
   }
 ): Promise<RuntimeClientEventSubscription> {
-  const handle = await subscribeRuntimeEnvironment(
-    {
-      selector: environmentId,
-      method: 'runtime.clientEvents.subscribe',
-      // Older servers ignore params; newer ones ask only sockets advertising host requests.
-      ...(options.hostsBrowserPages ? { params: { browserHostRequests: true } } : {}),
-      timeoutMs: 15_000,
-      expectedEnvironmentPairingRevision: getRuntimeEnvironmentRevision(environmentId)
-    },
-    {
-      onResponse: (response) => {
-        handleRuntimeClientEventResponse(
-          environmentId,
-          response,
-          onEvent,
-          onError,
-          onReplayedAfterReconnect,
-          options.onReady
-        )
+  const sleepDropBatchToken = beginSleptRemoteMirroredPtyDropBatch(environmentId)
+  const flushSleepDrops = (): void =>
+    flushSleptRemoteMirroredPtyDropBatch(environmentId, sleepDropBatchToken)
+  let handle: Awaited<ReturnType<typeof subscribeRuntimeEnvironment>>
+  try {
+    handle = await subscribeRuntimeEnvironment(
+      {
+        selector: environmentId,
+        method: 'runtime.clientEvents.subscribe',
+        // Older servers ignore params; newer ones ask only sockets advertising host requests.
+        ...(options.hostsBrowserPages ? { params: { browserHostRequests: true } } : {}),
+        timeoutMs: 15_000,
+        expectedEnvironmentPairingRevision: getRuntimeEnvironmentRevision(environmentId)
       },
-      onError,
-      onClose: options.onClose
+      {
+        onResponse: (response) => {
+          handleRuntimeClientEventResponse(
+            environmentId,
+            response,
+            onEvent,
+            onError,
+            flushSleepDrops,
+            onReplayedAfterReconnect,
+            options.onReady
+          )
+        },
+        onError: (error) => {
+          flushSleepDrops()
+          onError(error)
+        },
+        onClose: () => {
+          flushSleepDrops()
+          options.onClose?.()
+        }
+      }
+    )
+  } catch (error) {
+    flushSleepDrops()
+    throw error
+  }
+  return {
+    unsubscribe: () => {
+      flushSleepDrops()
+      handle.unsubscribe()
     }
-  )
-  return { unsubscribe: handle.unsubscribe }
+  }
 }
 
 function handleRuntimeClientEventResponse(
@@ -65,10 +90,12 @@ function handleRuntimeClientEventResponse(
   response: RuntimeRpcResponse<unknown>,
   onEvent: (event: RuntimeClientEvent) => void,
   onError: (error: unknown) => void,
+  flushSleepDrops: () => void,
   onReplayedAfterReconnect?: () => void,
   onReady?: () => void
 ): void {
   if (response.ok === false) {
+    flushSleepDrops()
     onError(response.error)
     return
   }
@@ -77,6 +104,7 @@ function handleRuntimeClientEventResponse(
   }
   const message = response.result as RuntimeClientEventStreamMessage
   if (message.type === 'ready') {
+    flushSleepDrops()
     onReady?.()
     const hostId = toRuntimeExecutionHostId(environmentId)
     automaticAccountSwitchChanged.emit(hostId)
@@ -92,6 +120,7 @@ function handleRuntimeClientEventResponse(
     return
   }
   if (message.type === 'end') {
+    flushSleepDrops()
     return
   }
   if (message.type === 'browserHostRequested') {

@@ -1,6 +1,6 @@
 import { Settings } from 'lucide-react'
 import { useTransition } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -22,8 +22,11 @@ import { appStoreActions } from '@/store/actions'
 
 function HiddenBotSettings({ bots }: { bots: DashboardCardBot[] }): React.JSX.Element {
   const t = useTranslate()
-  const settingsLoaded = useAppStore((s) => s.settings !== null)
-  const hidden = useAppStore((s) => s.settings?.experimentalAgentDashboardHiddenBotKeys)
+  const settingsLoaded = useAppStoreKey('settings', (settings) => settings !== null)
+  const hidden = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalAgentDashboardHiddenBotKeys
+  )
   const [saving, startTransition] = useTransition()
   const label = dashboardBotLabeler(bots)
   return (
@@ -76,8 +79,14 @@ export function AgentDashboardSettingsMenu({
   onOpenChange
 }: AgentDashboardSettingsMenuProps): React.JSX.Element {
   const t = useTranslate()
-  const mode = useAppStore((s) => s.settings?.experimentalAgentDashboardMode ?? 'in-window')
-  const showIdle = useAppStore((s) => s.settings?.experimentalAgentDashboardShowIdle === true)
+  const mode = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalAgentDashboardMode ?? 'in-window'
+  )
+  const showIdle = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalAgentDashboardShowIdle === true
+  )
   const updateSettings = appStoreActions.updateSettings
 
   const handleModeChange = (next: AgentDashboardMode): void => {

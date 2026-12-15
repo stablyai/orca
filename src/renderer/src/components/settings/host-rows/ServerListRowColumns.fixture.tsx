@@ -43,7 +43,9 @@ function chippedRows(width: number): ReturnType<typeof defineFixture> {
       }
     },
     setup: () => {
-      Object.assign(window.api.runtimeEnvironments, { wslHosts: {} })
+      Object.assign(window.api.runtimeEnvironments, {
+        wslHosts: { getConnectOnLaunch: async () => ({}) }
+      })
     },
     render: () => (
       <div className="space-y-4">

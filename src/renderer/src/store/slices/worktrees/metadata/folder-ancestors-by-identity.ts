@@ -1,7 +1,7 @@
-import type { AppState } from '../../../types'
 import type { RuntimeStatuses } from '../../runtime-status/views/runtime-status-owner'
 import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
 import { selectSidebarLineageParentIdentities } from './cross-store-lineage-parents'
+import type { CrossStoreLineageInputs } from './cross-store-lineage-records'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 
@@ -16,7 +16,7 @@ let lastFolderAncestors: {
 
 /** Folder workspaces the sidebar nests each workspace identity beneath, nearest first, memoized. */
 export function selectFolderAncestorsByIdentity(
-  state: AppState,
+  state: CrossStoreLineageInputs,
   statuses: RuntimeStatuses
 ): ReadonlyMap<string, readonly FolderWorkspace[]> {
   const parents = selectSidebarLineageParentIdentities(state, statuses)

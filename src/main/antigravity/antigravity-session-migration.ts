@@ -113,14 +113,18 @@ export async function stageAntigravitySessionMigration(
   assertCurrent?.()
   const destDb = join(slotDir, 'conversations', `${convId}.db`)
   const marker = `${destDb}.migrating`
-  const [hasDest, hasMarker] = await Promise.all([
+  const [hasDest, hasMarker, srcConvDir, srcBrainDir] = await Promise.all([
     statSafe(fs.lstat(destDb)),
-    statSafe(fs.lstat(marker))
+    statSafe(fs.lstat(marker)),
+    statSafe(fs.lstat(join(srcDir, 'conversations'))),
+    statSafe(fs.lstat(join(srcDir, 'brain')))
   ])
   if (
     !isSafeAntigravityConversationId(convId) ||
     resolve(srcDir) === resolve(slotDir) ||
-    (hasDest && !hasMarker)
+    (hasDest && !hasMarker) ||
+    (srcConvDir && (srcConvDir.isSymbolicLink() || !srcConvDir.isDirectory())) ||
+    (srcBrainDir && (srcBrainDir.isSymbolicLink() || !srcBrainDir.isDirectory()))
   ) {
     return undefined
   }
