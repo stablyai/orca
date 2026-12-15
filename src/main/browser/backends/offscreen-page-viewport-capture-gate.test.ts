@@ -1,5 +1,7 @@
+import { EventEmitter } from 'node:events'
 import type { WebContents } from 'electron'
 import { describe, expect, it, vi } from 'vitest'
+import { rendererPublicationThrottle } from '../../window/visibility/renderer-publication-throttle'
 import {
   captureOffscreenPage,
   changeOffscreenPageViewport
@@ -147,6 +149,39 @@ describe('offscreen page viewport and capture gate', () => {
         'Page.createIsolatedWorld',
         'Runtime.evaluate'
       ])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('releases the publication throttle lease when a viewport change stalls or the page is destroyed', async () => {
+    vi.useFakeTimers()
+    try {
+      const emitter = new EventEmitter()
+      let destroyed = false
+      const throttledPage = Object.assign(emitter, {
+        isOffscreen: () => true,
+        isDestroyed: () => destroyed,
+        setBackgroundThrottling: vi.fn(),
+        debugger: { isAttached: () => false }
+      })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal offscreen WebContents test double for lease release.
+      const webContents = throttledPage as unknown as WebContents
+
+      void changeOffscreenPageViewport(webContents, () => new Promise<void>(() => {}))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(rendererPublicationThrottle.isLeased(webContents)).toBe(true)
+
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(rendererPublicationThrottle.isLeased(webContents)).toBe(false)
+
+      void changeOffscreenPageViewport(webContents, () => new Promise<void>(() => {}))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(rendererPublicationThrottle.isLeased(webContents)).toBe(true)
+
+      destroyed = true
+      emitter.emit('destroyed')
+      expect(rendererPublicationThrottle.isLeased(webContents)).toBe(false)
     } finally {
       vi.useRealTimers()
     }

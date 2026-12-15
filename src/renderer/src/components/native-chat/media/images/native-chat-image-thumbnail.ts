@@ -1,18 +1,22 @@
 import { useEffect, useState } from 'react'
 import {
-  compactThumbnailCacheKey,
+  computeCompactThumbnailCacheKey,
   computeThumbnailDrawPlan,
   drawAndEncodeThumbnailPlan,
+  formatThumbnailGeometryKey,
   isConfirmedStaticRasterBlob,
   resolveNativeChatTileGeometry,
   type ThumbnailGeometry
 } from './native-chat-image-thumbnail-codec'
+import {
+  acquireThumbnailDecodeSlot,
+  releaseThumbnailDecodeSlot
+} from './native-chat-image-thumbnail-queue'
 
 export { resolveNativeChatTileGeometry }
 
 const MAX_THUMBNAIL_CACHE_ENTRIES = 128
 const MAX_THUMBNAIL_CACHE_BYTES = 16 * 1024 * 1024
-const MAX_CONCURRENT_DECODES = 2
 
 type ThumbnailCacheEntry = {
   key: string
@@ -23,43 +27,17 @@ type ThumbnailCacheEntry = {
 }
 
 type InFlightJob = {
+  key: string
+  source: string
   waiters: number
   revokedUnclaimed: boolean
+  abortController: AbortController
   promise: Promise<{ url: string | null; byteSize: number }>
 }
 
 const thumbnailCache = new Map<string, ThumbnailCacheEntry>()
 const inFlightJobs = new Map<string, InFlightJob>()
-const decodeQueue: (() => void)[] = []
-let activeDecodes = 0
 let cachedBytes = 0
-
-function acquireDecodeSlot(shouldRun: () => boolean): Promise<boolean> {
-  if (!shouldRun()) {
-    return Promise.resolve(false)
-  }
-  if (activeDecodes < MAX_CONCURRENT_DECODES) {
-    activeDecodes += 1
-    return Promise.resolve(true)
-  }
-  return new Promise<boolean>((resolve) => {
-    decodeQueue.push(() => {
-      if (!shouldRun()) {
-        resolve(false)
-        return
-      }
-      activeDecodes += 1
-      resolve(true)
-    })
-  })
-}
-
-function releaseDecodeSlot(): void {
-  activeDecodes = Math.max(0, activeDecodes - 1)
-  while (activeDecodes < MAX_CONCURRENT_DECODES && decodeQueue.length > 0) {
-    decodeQueue.shift()?.()
-  }
-}
 
 function canGenerateThumbnail(src: string | undefined): src is string {
   return Boolean(
@@ -75,31 +53,30 @@ function canGenerateThumbnail(src: string | undefined): src is string {
 async function generateThumbnail(
   src: string,
   geometry: ThumbnailGeometry,
-  hasWaiters: () => boolean
+  signal: AbortSignal
 ): Promise<{ url: string | null; byteSize: number }> {
-  const admitted = await acquireDecodeSlot(hasWaiters)
-  if (!admitted) {
+  if (!(await acquireThumbnailDecodeSlot(signal))) {
     return { url: null, byteSize: 0 }
   }
   let bitmap: ImageBitmap | null = null
   try {
-    const response = await fetch(src)
-    if (!response.ok || !hasWaiters()) {
+    const response = await fetch(src, { signal })
+    if (!response.ok || signal.aborted) {
       return { url: null, byteSize: 0 }
     }
     const blob = await response.blob()
-    if (!hasWaiters() || !(await isConfirmedStaticRasterBlob(blob)) || !hasWaiters()) {
+    if (signal.aborted || !(await isConfirmedStaticRasterBlob(blob)) || signal.aborted) {
       return { url: null, byteSize: 0 }
     }
     bitmap = await createImageBitmap(blob)
     const plan = computeThumbnailDrawPlan(bitmap.width, bitmap.height, geometry)
-    if (!plan || !hasWaiters()) {
+    if (!plan || signal.aborted) {
       return { url: null, byteSize: 0 }
     }
     const activeBitmap = bitmap
     bitmap = null
     const thumbBlob = await drawAndEncodeThumbnailPlan(activeBitmap, plan)
-    if (!thumbBlob || thumbBlob.size === 0 || !hasWaiters()) {
+    if (!thumbBlob || thumbBlob.size === 0 || signal.aborted) {
       return { url: null, byteSize: 0 }
     }
     return { url: URL.createObjectURL(thumbBlob), byteSize: thumbBlob.size }
@@ -107,13 +84,8 @@ async function generateThumbnail(
     return { url: null, byteSize: 0 }
   } finally {
     bitmap?.close()
-    releaseDecodeSlot()
+    releaseThumbnailDecodeSlot()
   }
-}
-
-function touchCacheEntry(entry: ThumbnailCacheEntry): void {
-  thumbnailCache.delete(entry.key)
-  thumbnailCache.set(entry.key, entry)
 }
 
 function deleteCacheEntry(entry: ThumbnailCacheEntry): void {
@@ -127,12 +99,6 @@ function deleteCacheEntry(entry: ThumbnailCacheEntry): void {
 }
 
 function evictUnusedThumbnails(): void {
-  if (
-    thumbnailCache.size <= MAX_THUMBNAIL_CACHE_ENTRIES &&
-    cachedBytes <= MAX_THUMBNAIL_CACHE_BYTES
-  ) {
-    return
-  }
   for (const entry of thumbnailCache.values()) {
     if (
       thumbnailCache.size <= MAX_THUMBNAIL_CACHE_ENTRIES &&
@@ -148,7 +114,8 @@ function evictUnusedThumbnails(): void {
 
 function retainEntry(entry: ThumbnailCacheEntry): () => void {
   entry.refs += 1
-  touchCacheEntry(entry)
+  thumbnailCache.delete(entry.key)
+  thumbnailCache.set(entry.key, entry)
   let released = false
   return () => {
     if (released) {
@@ -166,77 +133,115 @@ function retainEntry(entry: ThumbnailCacheEntry): () => void {
   }
 }
 
-function acquireThumbnail(
+function startOrJoinJob(key: string, src: string, geometry: ThumbnailGeometry): InFlightJob {
+  const existing = inFlightJobs.get(key)
+  if (existing && existing.source === src) {
+    existing.waiters += 1
+    return existing
+  }
+  const abortController = new AbortController()
+  // Register the first waiter BEFORE launching generateThumbnail so admission sees active demand.
+  const created: InFlightJob = {
+    key,
+    source: src,
+    waiters: 1,
+    revokedUnclaimed: false,
+    abortController,
+    promise: Promise.resolve({ url: null, byteSize: 0 })
+  }
+  created.promise = generateThumbnail(src, geometry, abortController.signal).finally(() => {
+    if (inFlightJobs.get(key) === created) {
+      inFlightJobs.delete(key)
+    }
+  })
+  inFlightJobs.set(key, created)
+  return created
+}
+
+function handleWaiterSettlement(
+  key: string,
   src: string,
-  geometry: ThumbnailGeometry,
-  key: string
+  activeJob: InFlightJob,
+  result: { url: string | null; byteSize: number },
+  stillWanted: boolean
+): { url: string | null; release: () => void } {
+  if (!stillWanted) {
+    if (
+      result.url &&
+      !thumbnailCache.has(key) &&
+      activeJob.waiters === 0 &&
+      !activeJob.revokedUnclaimed
+    ) {
+      activeJob.revokedUnclaimed = true
+      URL.revokeObjectURL(result.url)
+    }
+    return { url: null, release: () => {} }
+  }
+  const cached = thumbnailCache.get(key)
+  if (cached) {
+    if (result.url && result.url !== cached.url) {
+      URL.revokeObjectURL(result.url)
+    }
+    return { url: cached.url, release: retainEntry(cached) }
+  }
+  const entry: ThumbnailCacheEntry = {
+    key,
+    url: result.url,
+    byteSize: result.byteSize,
+    ephemeralNegative: /^data:/i.test(src),
+    refs: 0
+  }
+  thumbnailCache.set(key, entry)
+  cachedBytes += entry.byteSize
+  const release = retainEntry(entry)
+  evictUnusedThumbnails()
+  return { url: entry.url, release }
+}
+
+export function acquireNativeChatImageThumbnail(
+  src: string,
+  geometry: ThumbnailGeometry
 ): {
   promise: Promise<{ url: string | null; release: () => void }>
   cancelWait: () => void
 } {
-  const existing = thumbnailCache.get(key)
-  if (existing) {
-    const release = retainEntry(existing)
-    return {
-      promise: Promise.resolve({ url: existing.url, release }),
-      cancelWait: () => {}
-    }
+  let cancelledBeforeKey = false
+  let cancelJobWait = (): void => {
+    cancelledBeforeKey = true
   }
-  let job = inFlightJobs.get(key)
-  if (!job) {
-    const created: InFlightJob = {
-      waiters: 0,
-      revokedUnclaimed: false,
-      promise: Promise.resolve({ url: null, byteSize: 0 })
-    }
-    created.promise = generateThumbnail(src, geometry, () => created.waiters > 0).finally(() => {
-      if (inFlightJobs.get(key) === created) {
-        inFlightJobs.delete(key)
-      }
-    })
-    inFlightJobs.set(key, created)
-    job = created
-  }
-  job.waiters += 1
-  let waited = true
-  const cancelWait = (): void => {
-    if (!waited) {
-      return
-    }
-    waited = false
-    job.waiters = Math.max(0, job.waiters - 1)
-  }
-  const promise = job.promise.then((result) => {
-    const stillWanted = waited
-    cancelWait()
-    if (!stillWanted) {
-      if (result.url && !thumbnailCache.has(key) && job.waiters === 0 && !job.revokedUnclaimed) {
-        job.revokedUnclaimed = true
-        URL.revokeObjectURL(result.url)
-      }
+  const promise = computeCompactThumbnailCacheKey(src, geometry).then((key) => {
+    if (cancelledBeforeKey || !key) {
       return { url: null, release: () => {} }
     }
-    const cached = thumbnailCache.get(key)
-    if (cached) {
-      if (result.url && result.url !== cached.url) {
-        URL.revokeObjectURL(result.url)
+    const existing = thumbnailCache.get(key)
+    if (existing) {
+      return { url: existing.url, release: retainEntry(existing) }
+    }
+    const activeJob = startOrJoinJob(key, src, geometry)
+    let waited = true
+    cancelJobWait = (): void => {
+      if (!waited) {
+        return
       }
-      return { url: cached.url, release: retainEntry(cached) }
+      waited = false
+      activeJob.waiters = Math.max(0, activeJob.waiters - 1)
+      if (activeJob.waiters === 0) {
+        if (inFlightJobs.get(activeJob.key) === activeJob) {
+          inFlightJobs.delete(activeJob.key)
+        }
+        activeJob.abortController.abort()
+      }
     }
-    const entry: ThumbnailCacheEntry = {
-      key,
-      url: result.url,
-      byteSize: result.byteSize,
-      ephemeralNegative: /^data:/i.test(src),
-      refs: 0
-    }
-    thumbnailCache.set(key, entry)
-    cachedBytes += entry.byteSize
-    const release = retainEntry(entry)
-    evictUnusedThumbnails()
-    return { url: entry.url, release }
+    return activeJob.promise.then((result) => {
+      const stillWanted = waited
+      if (waited) {
+        waited = false
+        activeJob.waiters = Math.max(0, activeJob.waiters - 1)
+      }
+      return handleWaiterSettlement(key, src, activeJob, result, stillWanted)
+    })
   })
-  return { promise, cancelWait }
+  return { promise, cancelWait: () => cancelJobWait() }
 }
 
 /** Downscale local/data tile images off-thread to Retina-sized WebP blobs so Skia never caches 4K tiles. */
@@ -246,41 +251,48 @@ export function useNativeChatImageThumbnail(
   geometry: ThumbnailGeometry
 ): { src: string | undefined; isThumbnail: boolean } {
   const eligible = active && canGenerateThumbnail(src)
-  const cacheKey = eligible ? compactThumbnailCacheKey(src, geometry) : null
-  const [retained, setRetained] = useState<{ key: string; url: string | null } | null>(null)
+  const geometryKey = formatThumbnailGeometryKey(geometry)
+  const [retained, setRetained] = useState<{
+    src: string
+    geometryKey: string
+    url: string | null
+  } | null>(null)
   const { targetWidth, targetHeight, crop } = geometry
 
-  // Never keep a released handle's blob URL in state across inactive periods or key changes.
-  if (retained !== null && (!eligible || retained.key !== cacheKey)) {
+  // Never keep a released handle's blob URL in state across inactive periods or source/geometry changes.
+  if (
+    retained !== null &&
+    (!eligible || retained.src !== src || retained.geometryKey !== geometryKey)
+  ) {
     setRetained(null)
   }
 
   useEffect(() => {
-    if (!eligible || !cacheKey) {
+    if (!eligible) {
       return
     }
     let cancelled = false
     let release: (() => void) | null = null
-    const request = acquireThumbnail(src, { targetWidth, targetHeight, crop }, cacheKey)
+    const request = acquireNativeChatImageThumbnail(src, { targetWidth, targetHeight, crop })
     void request.promise.then((handle) => {
       if (cancelled) {
         handle.release()
         return
       }
       release = handle.release
-      setRetained({ key: cacheKey, url: handle.url })
+      setRetained({ src, geometryKey, url: handle.url })
     })
     return () => {
       cancelled = true
       request.cancelWait()
       release?.()
     }
-  }, [cacheKey, crop, eligible, src, targetHeight, targetWidth])
+  }, [crop, eligible, geometryKey, src, targetHeight, targetWidth])
 
-  if (!eligible || !cacheKey) {
+  if (!eligible) {
     return { src, isThumbnail: false }
   }
-  if (retained?.key === cacheKey) {
+  if (retained?.src === src && retained.geometryKey === geometryKey) {
     return { src: retained.url ?? src, isThumbnail: retained.url !== null }
   }
   return { src: undefined, isThumbnail: false }

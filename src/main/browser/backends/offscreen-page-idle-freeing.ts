@@ -3,6 +3,7 @@ import { isDebuggerHeldOnlyForViewport } from '../cdp/debugger/electron-debugger
 import type { AgentBrowserBridge } from '../agent-browser/agent-browser-bridge'
 import type { BrowserManager } from '../guest-lifecycle/manager/browser-manager'
 import { getBrowserJavaScriptDialog } from '../guest-lifecycle/prompts/browser-javascript-dialogs'
+import { browserGuestShowsFormPost } from '../guest-lifecycle/browser-guest-freeing'
 import { readBrowserGuestDiscardAdmission } from '../guest-lifecycle/manager/registration/browser-guest-discard-protection'
 import {
   attemptBrowserGuestUnload,
@@ -191,7 +192,8 @@ export function probeOffscreenPageIdleFree(input: {
     !mustKeepOffscreenPage(browserPageId, win.webContents, {
       browserManager: input.browserManager,
       bridge: input.bridge
-    })
+    }) &&
+    !browserGuestShowsFormPost(win.webContents)
   if (!canClose()) {
     input.idleClock.restart(browserPageId, win.webContents, onIdle)
     return

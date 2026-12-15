@@ -15,6 +15,8 @@ export type ThumbnailDrawPlan = {
   dh: number
 }
 
+const THUMBNAIL_WEBP_QUALITY = 0.92
+
 function readAscii(bytes: Uint8Array, start: number, length: number): string {
   let out = ''
   for (let i = 0; i < length; i += 1) {
@@ -23,21 +25,40 @@ function readAscii(bytes: Uint8Array, start: number, length: number): string {
   return out
 }
 
-function fnv1a32(input: string, seed: number): string {
-  let hash = seed >>> 0
-  for (let i = 0; i < input.length; i += 1) {
-    hash ^= input.charCodeAt(i)
-    hash = Math.imul(hash, 0x01000193) >>> 0
-  }
-  return hash.toString(36)
+export function formatThumbnailGeometryKey(geometry: ThumbnailGeometry): string {
+  return `${geometry.targetWidth}x${geometry.targetHeight}:${geometry.crop}`
 }
 
-/** Avoids pinning megabyte inline data URLs inside cache Map keys. */
-export function compactThumbnailCacheKey(src: string, geometry: ThumbnailGeometry): string {
-  const srcKey = /^data:/i.test(src)
-    ? `data:${src.length}:${fnv1a32(src, 0x811c9dc5)}:${fnv1a32(src, 0x9e3779b9)}`
-    : src
-  return `${srcKey}\0${geometry.targetWidth}x${geometry.targetHeight}:${geometry.crop}`
+/** Async SHA-256 key for inline data URLs so megabyte strings are neither pinned nor hashed on render. */
+export async function computeCompactThumbnailCacheKey(
+  src: string,
+  geometry: ThumbnailGeometry
+): Promise<string | null> {
+  const geomKey = formatThumbnailGeometryKey(geometry)
+  if (!/^data:/i.test(src)) {
+    return `${src}\0${geomKey}`
+  }
+  if (typeof crypto === 'undefined' || !crypto.subtle?.digest) {
+    return null
+  }
+  try {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(src))
+    let hex = ''
+    for (const byte of new Uint8Array(digest)) {
+      hex += byte.toString(16).padStart(2, '0')
+    }
+    return `data:${src.length}:${hex}\0${geomKey}`
+  } catch {
+    return null
+  }
+}
+
+export function isConfirmedStaticJpeg(bytes: Uint8Array): boolean {
+  return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+}
+
+export function isConfirmedStaticBmp(bytes: Uint8Array): boolean {
+  return bytes.length >= 2 && bytes[0] === 0x42 && bytes[1] === 0x4d
 }
 
 /** Positively proves static WebP (VP8/VP8L or VP8X without animation bit); fails closed otherwise. */
@@ -92,16 +113,17 @@ export function isConfirmedStaticPng(bytes: Uint8Array): boolean {
 
 export async function isConfirmedStaticRasterBlob(blob: Blob): Promise<boolean> {
   const mime = blob.type.split(';', 1)[0]?.trim().toLowerCase() ?? ''
-  if (mime === 'image/jpeg' || mime === 'image/jpg' || mime === 'image/bmp') {
-    return true
+  if (mime === 'image/jpeg' || mime === 'image/jpg') {
+    return isConfirmedStaticJpeg(new Uint8Array(await blob.slice(0, 4).arrayBuffer()))
+  }
+  if (mime === 'image/bmp') {
+    return isConfirmedStaticBmp(new Uint8Array(await blob.slice(0, 4).arrayBuffer()))
   }
   if (mime === 'image/webp') {
-    const header = new Uint8Array(await blob.slice(0, 32).arrayBuffer())
-    return isConfirmedStaticWebp(header)
+    return isConfirmedStaticWebp(new Uint8Array(await blob.slice(0, 32).arrayBuffer()))
   }
   if (mime === 'image/png') {
-    const slice = new Uint8Array(await blob.slice(0, 65_536).arrayBuffer())
-    return isConfirmedStaticPng(slice)
+    return isConfirmedStaticPng(new Uint8Array(await blob.slice(0, 65_536).arrayBuffer()))
   }
   // Skip GIF, SVG, APNG, AVIF, and unknown MIME types so animations and vectors are preserved.
   return false
@@ -136,9 +158,13 @@ export function resolveNativeChatTileGeometry(
         : isSmallSquare
           ? 80
           : 240
+    // Quantize one scale along the longer edge so non-square cover tiles preserve exact aspect ratio.
+    const maxCss = Math.max(cssWidth, cssHeight)
+    const targetMax = quantizeDimension(Math.ceil(maxCss * dpr), 64, 192, 1024)
+    const scale = targetMax / maxCss
     return {
-      targetWidth: quantizeDimension(Math.ceil(cssWidth * dpr), 64, 192, 1024),
-      targetHeight: quantizeDimension(Math.ceil(cssHeight * dpr), 64, 192, 1024),
+      targetWidth: Math.max(1, Math.round(cssWidth * scale)),
+      targetHeight: Math.max(1, Math.round(cssHeight * scale)),
       crop: /\bobject-left-top\b/.test(imageClassName) ? 'cover-top-left' : 'cover-center'
     }
   }
@@ -205,8 +231,6 @@ export function computeThumbnailDrawPlan(
     dh: geometry.targetHeight
   }
 }
-
-const THUMBNAIL_WEBP_QUALITY = 0.92
 
 /** Draws the crop plan onto a scaled canvas and releases the source ImageBitmap before async encoding. */
 export async function drawAndEncodeThumbnailPlan(

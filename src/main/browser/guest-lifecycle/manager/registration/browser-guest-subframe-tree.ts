@@ -5,7 +5,7 @@ export type SubframeProtection = {
   dirty: boolean | null
   edited: boolean
   post: boolean
-  postChecked: boolean
+  pendingSameDocPostCount: number | 'unknown' | null
   navigating: boolean
   pictureInPicture: boolean | null
   pdf: boolean | null
@@ -94,7 +94,7 @@ export function readSubframesDiscardProtection(
     if (state?.dirty) {
       return { protection: 'protected', reason: 'edits' }
     }
-    if (state?.post) {
+    if (state?.post || state?.pendingSameDocPostCount !== null) {
       return { protection: 'protected', reason: 'post' }
     }
     if (state?.pictureInPicture) {
@@ -129,11 +129,11 @@ export function createSubframeState(
     dirty: null,
     edited: existing?.edited ?? false,
     post: existing?.post ?? false,
-    postChecked: existing?.postChecked ?? false,
+    pendingSameDocPostCount: existing?.pendingSameDocPostCount ?? null,
     navigating: false,
     pictureInPicture: null,
     pdf: null,
-    retryAttempts: 0,
+    retryAttempts: existing?.retryAttempts ?? 0,
     ...overrides
   }
 }
@@ -162,4 +162,113 @@ export function applySubframeReportPayload(state: SubframeProtection, payload: o
       ? payload.contentType === 'application/pdf'
       : null
   return true
+}
+
+export function createSubframeFrameIndex(
+  guest: Electron.WebContents,
+  getSubframes: () => WeakMap<Electron.WebFrameMain, SubframeProtection>
+) {
+  const framesById = new Map<string, Electron.WebFrameMain>()
+  const tracked = new Set<Electron.WebFrameMain>()
+  const unanswered = new Set<Electron.WebFrameMain>()
+  const index = (frame: Electron.WebFrameMain): void => {
+    tracked.add(frame)
+    if (typeof frame.processId === 'number' && typeof frame.routingId === 'number') {
+      framesById.set(frameKey(frame.processId, frame.routingId), frame)
+    }
+  }
+  return {
+    tracked,
+    unanswered,
+    index,
+    forgetHint: (frame: Electron.WebFrameMain | null | undefined): void => {
+      if (!frame || frame === guest.mainFrame) {
+        return
+      }
+      unanswered.delete(frame)
+      if (typeof frame.processId === 'number' && typeof frame.routingId === 'number') {
+        framesById.delete(frameKey(frame.processId, frame.routingId))
+      }
+    },
+    reconcile: (liveChildren: readonly Electron.WebFrameMain[] | null): void => {
+      if (!liveChildren) {
+        return
+      }
+      const live = new Set(liveChildren)
+      for (const frame of tracked) {
+        if (!live.has(frame)) {
+          tracked.delete(frame)
+          unanswered.delete(frame)
+        }
+      }
+      for (const [key, frame] of framesById) {
+        if (!live.has(frame)) {
+          framesById.delete(key)
+        }
+      }
+    },
+    resolve: (processId: number, routingId: number): Electron.WebFrameMain | null => {
+      const key = frameKey(processId, routingId)
+      const indexed = framesById.get(key)
+      if (indexed && belongsToGuest(guest, indexed, getSubframes())) {
+        return indexed
+      }
+      framesById.delete(key)
+      const found =
+        readChildFrames(guest)?.find(
+          (frame) => frame.processId === processId && frame.routingId === routingId
+        ) ?? null
+      if (found) {
+        index(found)
+      }
+      return found
+    },
+    clear: (): void => {
+      framesById.clear()
+      tracked.clear()
+      unanswered.clear()
+    }
+  }
+}
+
+export function clearSubframeChallenges(
+  tracked: ReadonlySet<Electron.WebFrameMain>,
+  subframes: WeakMap<Electron.WebFrameMain, SubframeProtection>
+): void {
+  for (const frame of tracked) {
+    const state = subframes.get(frame)
+    if (state) {
+      state.generation = state.dirty = state.pictureInPicture = state.pdf = null
+    }
+  }
+}
+
+export function shouldChallengeSubframe(
+  state: SubframeProtection | undefined,
+  mode: 'missing' | 'rechallenge' | 'reset',
+  maxAttempts: number
+): boolean {
+  return (
+    mode === 'reset' ||
+    !state ||
+    state.navigating ||
+    (mode === 'rechallenge' && state.dirty === null && state.retryAttempts < maxAttempts)
+  )
+}
+
+export function pruneUnansweredAndFindMinAttempts(
+  unanswered: Set<Electron.WebFrameMain>,
+  subframes: WeakMap<Electron.WebFrameMain, SubframeProtection>,
+  maxAttempts: number
+): number {
+  let minAttempts = maxAttempts
+  for (const frame of unanswered) {
+    const state = subframes.get(frame)
+    if (!state || state.navigating || state.dirty !== null) {
+      unanswered.delete(frame)
+    } else if (state.retryAttempts < minAttempts) {
+      minAttempts = state.retryAttempts
+    }
+  }
+  return minAttempts
 }

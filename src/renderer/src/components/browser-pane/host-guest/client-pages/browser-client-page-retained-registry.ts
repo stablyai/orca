@@ -3,24 +3,29 @@ import {
   releaseBrowserClientRetainedRendererPage,
   retireBrowserClientRetainedRendererPage
 } from './browser-client-page-retained-release'
+import { observeBrowserClientPageBootstrap } from './browser-client-page-bootstrap-readiness'
 import {
   BrowserClientPageRendererIdentity,
   type BrowserClientPageRendererIdentity as RendererPageIdentity,
   type BrowserClientPageRetiredGuest
 } from '../../../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import {
+  createBrowserClientPageRetainedHost,
   createBrowserClientPageRetainedRoot,
+  createBrowserClientPageWebview,
   hasBrowserClientPageAttachedGuest,
   readBrowserClientPageAttachedGuestId
 } from './browser-client-page-retained-elements'
-import { createBrowserClientRetainedPage } from './browser-client-page-retained-factory'
 import { browserClientPageRetainedKey } from './browser-client-page-retained-key'
+import { takeFreedBrowserClientPageRevision } from './browser-client-page-freed-pages'
 import { retireBrowserGuestMetadata } from '../metadata/browser-guest-metadata-cache'
 import {
   resolveBrowserClientPageRetainedLimits,
   type BrowserClientPageRetainedLimits
 } from './browser-client-page-retained-limits'
 import {
+  retainBrowserClientPagePaint,
+  createBrowserClientPageLoadCommitHandler,
   forgetBrowserClientPageGuestActivity,
   trackBrowserClientPageGuestActivity
 } from './browser-client-page-paint-retention'
@@ -28,6 +33,7 @@ import { rekeyBrowserClientRetainedPage } from './browser-client-page-retained-r
 import type { BrowserClientRetainedRendererPage as RetainedPage } from './browser-client-page-retained-state'
 import {
   attachBrowserClientRetainedPage,
+  enrolRetainedHostDragPassthrough,
   findBrowserClientRetainedPageForAttachment,
   findNewestAttachedBrowserClientRetainedPage,
   type BrowserClientPageVisibleAttachment
@@ -68,9 +74,23 @@ export class BrowserClientPageRetainedRegistry {
       return Promise.reject(new Error('browser_client_page_renderer_registry_disposed'))
     }
     const key = browserClientPageRetainedKey(identity)
-    const existingResult = this.resolveExistingMount(key)
-    if (existingResult) {
-      return existingResult
+    const existing = this.pages.get(key)
+    if (existing) {
+      if (existing.status === 'attaching') {
+        return existing.mount
+      }
+      if (existing.status === 'attached' && existing.webContentsId !== null) {
+        if (readBrowserClientPageAttachedGuestId(existing.webview) !== existing.webContentsId) {
+          this.fenceRendererLoss(existing)
+          return Promise.reject(new Error('browser_client_page_renderer_process_gone'))
+        }
+        return Promise.resolve({ webContentsId: existing.webContentsId })
+      }
+      // Main remounts a key only after its old guest is gone, as when Memory Saver remakes a page.
+      if (hasBrowserClientPageAttachedGuest(existing.webview)) {
+        return Promise.reject(new Error('browser_client_page_renderer_page_retiring'))
+      }
+      this.releasePage(existing)
     }
     if (this.pages.size >= this.limits.maxPages) {
       return Promise.reject(new Error('browser_client_page_renderer_capacity'))
@@ -102,9 +122,8 @@ export class BrowserClientPageRetainedRegistry {
     if (!parsed.success) {
       throw new Error('browser_client_page_renderer_identity_invalid')
     }
-    const key = browserClientPageRetainedKey(parsed.data)
     return retireBrowserClientRetainedRendererPage(
-      this.pages.get(key),
+      this.pages.get(browserClientPageRetainedKey(parsed.data)),
       (page) => this.disconnectPage(page),
       (page) => this.releasePage(page)
     )
@@ -136,26 +155,65 @@ export class BrowserClientPageRetainedRegistry {
   }
 
   private createPage(identity: RendererPageIdentity, key: string): RetainedPage {
-    const page = createBrowserClientRetainedPage({
-      document: this.options.document,
+    const host = createBrowserClientPageRetainedHost(this.options.document, identity.browserPageId)
+    const webview = createBrowserClientPageWebview({
       createWebview: this.options.createWebview,
-      identity,
-      key,
-      attachTimeoutMs: this.limits.attachTimeoutMs,
-      onAttached: (target) => this.observeAttachment(target),
-      onReady: (target) => this.finishAttachment(target),
-      onTimeout: (target) =>
-        this.failAttachment(target, 'browser_client_page_renderer_attach_timeout'),
-      onDestroyed: (target) => this.handleDestroyed(target),
-      onRendererGone: (target) => this.fenceRendererLoss(target)
+      document: this.options.document,
+      identity
     })
+
+    let resolveMount!: RetainedPage['resolveMount']
+    let rejectMount!: RetainedPage['rejectMount']
+    const mount = new Promise<{ webContentsId: number }>((resolve, reject) => {
+      resolveMount = resolve
+      rejectMount = reject
+    })
+    const page = {} as RetainedPage
+    const onAttached = (): void => this.observeAttachment(page)
+    const releasePreparation = observeBrowserClientPageBootstrap(
+      webview,
+      () => page.status === 'attaching',
+      () => this.finishAttachment(page)
+    )
+    const onDestroyed = (): void => this.handleDestroyed(page)
+    const onRendererGone = (): void => this.fenceRendererLoss(page)
+    Object.assign(page, {
+      key,
+      identity,
+      host,
+      webview,
+      status: 'attaching',
+      webContentsId: null,
+      metadataRevision: takeFreedBrowserClientPageRevision(key),
+      attachmentObserved: false,
+      visibleAttachment: null,
+      mount,
+      resolveMount,
+      rejectMount,
+      attachTimer: setTimeout(
+        () => this.failAttachment(page, 'browser_client_page_renderer_attach_timeout'),
+        this.limits.attachTimeoutMs
+      ),
+      onAttached,
+      releasePreparation,
+      onDestroyed,
+      onRendererGone
+    })
+    page.onLoadCommit = createBrowserClientPageLoadCommitHandler(page)
+    page.releaseDragPassthroughSurface = enrolRetainedHostDragPassthrough(page)
+    page.releasePaintRetention = retainBrowserClientPagePaint(page)
+    webview.addEventListener('did-attach', onAttached)
+    webview.addEventListener('destroyed', onDestroyed)
+    webview.addEventListener('render-process-gone', onRendererGone)
+    webview.addEventListener('load-commit', page.onLoadCommit)
     this.pages.set(key, page)
     this.partitionCounts.set(
       identity.partition,
       (this.partitionCounts.get(identity.partition) ?? 0) + 1
     )
+    host.appendChild(webview)
     this.root ??= createBrowserClientPageRetainedRoot(this.options.document)
-    this.root.appendChild(page.host)
+    this.root.appendChild(host)
     return page
   }
 
@@ -248,28 +306,5 @@ export class BrowserClientPageRetainedRegistry {
 
   private disconnectPage(page: RetainedPage): void {
     disconnectBrowserClientRetainedRendererPage(page, this.pages.values())
-  }
-
-  private resolveExistingMount(key: string): Promise<{ webContentsId: number }> | null {
-    const existing = this.pages.get(key)
-    if (!existing) {
-      return null
-    }
-    if (existing.status === 'attaching') {
-      return existing.mount
-    }
-    if (existing.status === 'attached' && existing.webContentsId !== null) {
-      if (readBrowserClientPageAttachedGuestId(existing.webview) !== existing.webContentsId) {
-        this.fenceRendererLoss(existing)
-        return Promise.reject(new Error('browser_client_page_renderer_process_gone'))
-      }
-      return Promise.resolve({ webContentsId: existing.webContentsId })
-    }
-    // Main remounts a key only after its old guest is gone, as when Memory Saver remakes a page.
-    if (hasBrowserClientPageAttachedGuest(existing.webview)) {
-      return Promise.reject(new Error('browser_client_page_renderer_page_retiring'))
-    }
-    this.releasePage(existing)
-    return null
   }
 }

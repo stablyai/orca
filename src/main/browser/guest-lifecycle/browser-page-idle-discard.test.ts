@@ -176,28 +176,4 @@ describe('urgent discard under memory pressure', () => {
     scheduler.refuse('page', 1, urgentToken)
     expect(scheduler.admit('page', 1, sent[1]!.policyToken)).toBe(true)
   })
-
-  it('trims oldest hidden pages (>=10m) above the soft live-page budget while respecting Memory Saver opt-out', () => {
-    for (let i = 0; i < 33; i += 1) {
-      report(`soft-${i}`, i + 1, false)
-      vi.advanceTimersByTime(1_000)
-    }
-    vi.advanceTimersByTime(10 * MIN)
-
-    // Opt-out disables soft-cap trimming completely.
-    scheduler.configure({ enabled: false, idleMs: 4 * HOUR })
-    tick()
-    expect(sent).toHaveLength(0)
-
-    scheduler.configure({ enabled: true, idleMs: 4 * HOUR })
-    tick()
-    expect(sentIds()).toEqual(['soft-0'])
-    expect(scheduler.admit('soft-0', 1, sent[0]!.policyToken)).toBe(true)
-
-    // Once count drops back within the 32-page per-renderer soft budget, trimming stops at healthy memory.
-    scheduler.retired('soft-0', 1)
-    scheduler.destroyed('soft-0', 1)
-    tick()
-    expect(sentIds()).toEqual(['soft-0'])
-  })
 })

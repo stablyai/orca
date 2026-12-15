@@ -10,11 +10,7 @@ import {
 import { getSystemAwakeClock } from '../../power/awake-clock'
 import { onHostMemorySample } from '../../memory/host-memory-sample-tick'
 import { readSystemMemoryLevel, type SystemMemoryLevel } from '../../memory/system-memory-pressure'
-import {
-  createBrowserPageSoftBudget,
-  createBrowserPageUrgentDiscard,
-  URGENT_HIDDEN_MS
-} from './browser-page-urgent-discard'
+import { createBrowserPageUrgentDiscard, URGENT_HIDDEN_MS } from './browser-page-urgent-discard'
 import {
   isWaitingHiddenEpisode,
   nextIdleDiscardEpisode,
@@ -38,7 +34,6 @@ export function createBrowserPageIdleDiscard(sources: {
   // Keyed by hiddenAt: one shared idle offset keeps the order, so changing the hours re-keys nothing.
   const deadlines = new BrowserGuestPriorityIndex<IdleDiscardEpisode>()
   const pending = new Map<number, { episode: IdleDiscardEpisode | undefined; retired: boolean }>()
-  const softBudget = createBrowserPageSoftBudget()
   let policy = readBrowserMemorySaverPolicy(null)
   let timer: ReturnType<typeof setTimeout> | undefined
   let scheduledDeadline: number | undefined
@@ -114,7 +109,6 @@ export function createBrowserPageIdleDiscard(sources: {
   const urgent = createBrowserPageUrgentDiscard<IdleDiscardEpisode>({
     now: sources.now,
     memoryLevel: sources.memoryLevel,
-    isOverSoftBudget: (episode) => softBudget.isOver(episode.rendererId),
     ready: () => policy.enabled && sources.awake() && pending.size === 0,
     dispatch: (pageId, episode) => {
       deadlines.delete(pageId)
@@ -134,13 +128,13 @@ export function createBrowserPageIdleDiscard(sources: {
     token: BrowserGuestIdleDiscardToken
   ): IdleDiscardEpisode | undefined => {
     const episode = pages.get(pageId)
-    const request = pending.get(guestId)
-    return episode?.guestId === guestId &&
+    return episode &&
+      episode.guestId === guestId &&
       episode.rendererId === token.rendererId &&
       episode.generation === token.generation &&
       episode.attempt === token.attempt &&
-      request?.episode === episode &&
-      !request.retired
+      pending.get(guestId)?.episode === episode &&
+      !pending.get(guestId)?.retired
       ? episode
       : undefined
   }
@@ -157,8 +151,15 @@ export function createBrowserPageIdleDiscard(sources: {
         previous &&
         previous.rendererId === rendererId &&
         previous.guestId === report.webContentsId &&
-        (report.generation < previous.generation ||
-          (previous.generation === report.generation && previous.visible === report.visible))
+        report.generation < previous.generation
+      ) {
+        return false
+      }
+      if (
+        previous?.rendererId === rendererId &&
+        previous.guestId === report.webContentsId &&
+        previous.generation === report.generation &&
+        previous.visible === report.visible
       ) {
         return false
       }
@@ -166,7 +167,6 @@ export function createBrowserPageIdleDiscard(sources: {
         removeRequest(previous)
       }
       const episode = nextIdleDiscardEpisode(previous, report, rendererId, sources.now, send)
-      softBudget.sync(previous, episode)
       pages.set(report.browserPageId, episode)
       index(report.browserPageId, episode)
       schedule()
@@ -175,7 +175,8 @@ export function createBrowserPageIdleDiscard(sources: {
     admit(pageId: string, guestId: number, token: BrowserGuestIdleDiscardToken): boolean {
       const episode = matches(pageId, guestId, token)
       if (
-        !episode?.visibilityKnown ||
+        !episode ||
+        !episode.visibilityKnown ||
         episode.visible !== false ||
         episode.revisits > 15 ||
         episode.hiddenAt === null
@@ -187,7 +188,7 @@ export function createBrowserPageIdleDiscard(sources: {
         now >= episode.hiddenAt + policy.idleMs ||
         (episode.urgent &&
           now >= episode.hiddenAt + URGENT_HIDDEN_MS &&
-          (sources.memoryLevel() === 'critical' || softBudget.isOver(episode.rendererId)))
+          sources.memoryLevel() === 'critical')
       if (!policy.enabled || !sources.awake() || !due) {
         removeRequest(episode)
         episode.consumed = false
@@ -204,17 +205,18 @@ export function createBrowserPageIdleDiscard(sources: {
     },
     refuse(pageId: string, guestId: number, token: BrowserGuestIdleDiscardToken): void {
       const episode = matches(pageId, guestId, token)
-      if (!episode) {
-        return
+      if (episode) {
+        removeRequest(episode)
+        // An urgent refusal's protection may lift, and a hold released in flight already has.
+        if (episode.urgent || episode.rearmOnRefusal) {
+          episode.urgentRefused = episode.urgent && !episode.rearmOnRefusal
+          episode.rearmOnRefusal = false
+          episode.consumed = false
+          episode.urgent = false
+          index(pageId, episode)
+        }
+        schedule()
       }
-      removeRequest(episode)
-      // An urgent refusal's protection may lift, and a hold released in flight already has.
-      if (episode.urgent || episode.rearmOnRefusal) {
-        episode.urgentRefused = episode.urgent && !episode.rearmOnRefusal
-        episode.rearmOnRefusal = episode.consumed = episode.urgent = false
-        index(pageId, episode)
-      }
-      schedule()
     },
     /** A protection that refused this episode's free has lifted; the page waits for its deadline again. */
     rearm(pageId: string): void {
@@ -251,7 +253,6 @@ export function createBrowserPageIdleDiscard(sources: {
       pending.delete(guestId)
       const episode = pages.get(pageId)
       if (episode?.guestId === guestId) {
-        softBudget.sync(episode, undefined)
         episode.visibilityKnown = false
         unindex(pageId)
       }
@@ -261,7 +262,6 @@ export function createBrowserPageIdleDiscard(sources: {
       const episode = pages.get(pageId)
       if (episode) {
         removeRequest(episode)
-        softBudget.sync(episode, undefined)
       }
       pages.delete(pageId)
       unindex(pageId)
@@ -292,7 +292,6 @@ export function createBrowserPageIdleDiscard(sources: {
       pages.clear()
       deadlines.clear()
       pending.clear()
-      softBudget.clear()
     }
   }
 }

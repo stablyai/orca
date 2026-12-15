@@ -147,8 +147,8 @@ export function installBrowserGuestDiscardProtection(
   })
   const invalidate = (): void => {
     owner.generation = owner.dirty = owner.pictureInPicture = owner.pdf = null
-    owner.subframes = new WeakMap()
-    subframes.reset()
+    // Preserve per-document subframe edit/POST latches across transient unresponsiveness or cancelled navigations.
+    subframes.invalidateChallenges()
     publish(true)
   }
   const snapshot = (): void => {
@@ -169,10 +169,16 @@ export function installBrowserGuestDiscardProtection(
       channel !== BROWSER_GUEST_PROTECTION_REPORT ||
       guest.isDestroyed() ||
       event.sender !== guest ||
-      !event.senderFrame ||
       !payload ||
       typeof payload !== 'object'
     ) {
+      return
+    }
+    if ('unloaded' in payload && payload.unloaded === true) {
+      subframes.handleUnloadHint(event.senderFrame)
+      return
+    }
+    if (!event.senderFrame) {
       return
     }
     if (event.senderFrame !== guest.mainFrame) {
@@ -194,9 +200,7 @@ export function installBrowserGuestDiscardProtection(
     ) {
       return
     }
-    if (payload.dirty) {
-      owner.currentEdited = true
-    }
+    owner.currentEdited ||= payload.dirty
     owner.dirty = owner.currentEdited || payload.dirty
     // An observer that omits a field cannot prove its document safe.
     owner.pictureInPicture =
@@ -240,17 +244,18 @@ export function installBrowserGuestDiscardProtection(
     owner.navigating = false
     owner.unavailable = false
     snapshot()
-    subframes.snapshotSubframes(false)
+    subframes.snapshotSubframes('missing')
   }
   const loadStopped = (): void => {
     const needsSnapshot = owner.navigating || owner.generation === null
     owner.navigating = false
     if (needsSnapshot) {
       snapshot()
+      subframes.snapshotSubframes('rechallenge')
     } else {
       publish()
+      subframes.snapshotSubframes('missing')
     }
-    subframes.snapshotSubframes(false)
   }
   const unresponsive = (): void => {
     owner.unavailable = true
@@ -259,7 +264,7 @@ export function installBrowserGuestDiscardProtection(
   const responsive = (): void => {
     owner.unavailable = false
     snapshot()
-    subframes.snapshotSubframes(true)
+    subframes.snapshotSubframes('reset')
   }
   const inPageNavigation = (_event: Electron.Event, _url: string, isMainFrame: boolean): void => {
     if (isMainFrame) {

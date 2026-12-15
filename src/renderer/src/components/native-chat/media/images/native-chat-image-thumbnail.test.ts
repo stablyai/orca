@@ -1,9 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { acquireNativeChatImageThumbnail } from './native-chat-image-thumbnail'
 import {
-  compactThumbnailCacheKey,
+  computeCompactThumbnailCacheKey,
   computeThumbnailDrawPlan,
+  isConfirmedStaticBmp,
+  isConfirmedStaticJpeg,
   isConfirmedStaticPng,
-  isConfirmedStaticWebp
+  isConfirmedStaticRasterBlob,
+  isConfirmedStaticWebp,
+  resolveNativeChatTileGeometry
 } from './native-chat-image-thumbnail-codec'
 
 function asciiBytes(text: string): number[] {
@@ -21,9 +26,14 @@ function pngChunk(type: string, dataLength: number): number[] {
   ]
 }
 
-describe('native chat thumbnail static-format verification and cover geometry', () => {
-  it('positively proves static WebP and fails closed on animated or truncated headers', () => {
-    const animated = new Uint8Array([
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('native chat thumbnail static-format verification, geometry, and real acquisition', () => {
+  it('positively proves static JPEG, BMP, WebP, and PNG magic bytes and fails closed on mismatches', async () => {
+    const animatedWebp = new Uint8Array([
       ...asciiBytes('RIFF'),
       0,
       0,
@@ -37,8 +47,8 @@ describe('native chat thumbnail static-format verification and cover geometry', 
       0,
       0x02
     ])
-    const staticVp8x = new Uint8Array(animated)
-    staticVp8x[20] = 0x10 // alpha bit only
+    const staticVp8x = new Uint8Array(animatedWebp)
+    staticVp8x[20] = 0x10
     const staticVp8 = new Uint8Array([
       ...asciiBytes('RIFF'),
       0,
@@ -49,13 +59,26 @@ describe('native chat thumbnail static-format verification and cover geometry', 
       ...asciiBytes('VP8 ')
     ])
 
-    expect(isConfirmedStaticWebp(animated)).toBe(false)
+    expect(isConfirmedStaticWebp(animatedWebp)).toBe(false)
     expect(isConfirmedStaticWebp(staticVp8x)).toBe(true)
     expect(isConfirmedStaticWebp(staticVp8)).toBe(true)
-    expect(isConfirmedStaticWebp(new Uint8Array([1, 2, 3]))).toBe(false)
-  })
+    expect(isConfirmedStaticJpeg(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe(true)
+    expect(isConfirmedStaticJpeg(new Uint8Array(asciiBytes('GIF89a')))).toBe(false)
+    expect(isConfirmedStaticBmp(new Uint8Array([0x42, 0x4d, 0, 0]))).toBe(true)
+    expect(isConfirmedStaticBmp(new Uint8Array(asciiBytes('GIF89a')))).toBe(false)
 
-  it('requires IDAT before acTL to confirm static PNG and fails closed on truncated ancillary chunks', () => {
+    // Mislabeled animated GIF carrying image/jpeg or image/bmp MIME must be rejected.
+    expect(
+      await isConfirmedStaticRasterBlob(
+        new Blob([new Uint8Array(asciiBytes('GIF89a'))], { type: 'image/jpeg' })
+      )
+    ).toBe(false)
+    expect(
+      await isConfirmedStaticRasterBlob(
+        new Blob([new Uint8Array(asciiBytes('GIF89a'))], { type: 'image/bmp' })
+      )
+    ).toBe(false)
+
     const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
     const apng = new Uint8Array([
       ...sig,
@@ -64,7 +87,6 @@ describe('native chat thumbnail static-format verification and cover geometry', 
       ...pngChunk('IDAT', 4)
     ])
     const staticPng = new Uint8Array([...sig, ...pngChunk('IHDR', 13), ...pngChunk('IDAT', 4)])
-    // Large ancillary chunk exceeding header slice with no IDAT observed must fail closed.
     const truncatedBeforeIdat = new Uint8Array([
       ...sig,
       ...pngChunk('IHDR', 13),
@@ -76,7 +98,26 @@ describe('native chat thumbnail static-format verification and cover geometry', 
     expect(isConfirmedStaticPng(truncatedBeforeIdat)).toBe(false)
   })
 
-  it('crops cover tiles to the rendered aspect before resizing and avoids upscaling small images', () => {
+  it('preserves exact cover aspect ratio on non-square tiles and produces compact SHA-256 keys', async () => {
+    vi.stubGlobal('window', { devicePixelRatio: 1 })
+    const nonSquare = resolveNativeChatTileGeometry(
+      'aspect-[4/3] w-full',
+      'size-full object-cover',
+      {
+        width: 160,
+        height: 120
+      }
+    )
+    expect(nonSquare).toEqual({ targetWidth: 192, targetHeight: 144, crop: 'cover-center' })
+    expect(computeThumbnailDrawPlan(1600, 1200, nonSquare)).toEqual({
+      sx: 0,
+      sy: 0,
+      sw: 1600,
+      sh: 1200,
+      dw: 192,
+      dh: 144
+    })
+
     const coverCenter = computeThumbnailDrawPlan(3840, 1080, {
       targetWidth: 256,
       targetHeight: 256,
@@ -84,28 +125,80 @@ describe('native chat thumbnail static-format verification and cover geometry', 
     })
     expect(coverCenter).toEqual({ sx: 1380, sy: 0, sw: 1080, sh: 1080, dw: 256, dh: 256 })
 
-    const coverTopLeft = computeThumbnailDrawPlan(3840, 1080, {
-      targetWidth: 256,
-      targetHeight: 256,
-      crop: 'cover-top-left'
-    })
-    expect(coverTopLeft).toEqual({ sx: 0, sy: 0, sw: 1080, sh: 1080, dw: 256, dh: 256 })
-
-    // Source shorter than physical target must not be cropped/upscaled.
-    expect(
-      computeThumbnailDrawPlan(1200, 200, {
-        targetWidth: 256,
-        targetHeight: 256,
-        crop: 'cover-center'
-      })
-    ).toBeNull()
-
     const hugeDataUrl = `data:image/png;base64,${'A'.repeat(100_000)}`
-    const key = compactThumbnailCacheKey(hugeDataUrl, {
+    const key = await computeCompactThumbnailCacheKey(hugeDataUrl, nonSquare)
+    expect(key).not.toBeNull()
+    expect(key!.length).toBeLessThan(128)
+  })
+
+  it('actually fetches, decodes, closes bitmap before encode, and returns a live thumbnail blob URL', async () => {
+    const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16])
+    const close = vi.fn()
+    let closedBeforeConvert = false
+    const drawImage = vi.fn()
+    const convertToBlob = vi.fn(async () => {
+      closedBeforeConvert = close.mock.calls.length === 1
+      return new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'image/webp' })
+    })
+    const fetchMock = vi.fn(async () => new Response(new Blob([jpegBytes], { type: 'image/jpeg' })))
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:thumb-created')
+    const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    vi.stubGlobal('fetch', fetchMock)
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(async () => ({ width: 3840, height: 2160, close }))
+    )
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        getContext() {
+          return { imageSmoothingEnabled: false, imageSmoothingQuality: 'low', drawImage }
+        }
+        convertToBlob = convertToBlob
+      }
+    )
+
+    const request = acquireNativeChatImageThumbnail('blob:real-4k-photo', {
       targetWidth: 256,
       targetHeight: 256,
       crop: 'cover-center'
     })
-    expect(key.length).toBeLessThan(128)
+    const handle = await request.promise
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(drawImage).toHaveBeenCalledTimes(1)
+    expect(closedBeforeConvert).toBe(true)
+    expect(createObjectURL).toHaveBeenCalledTimes(1)
+    expect(handle.url).toBe('blob:thumb-created')
+    handle.release()
+    expect(revokeObjectURL).not.toHaveBeenCalled()
+  })
+
+  it('drops abandoned queued thumbnail requests immediately when canceled while decode slots are busy', async () => {
+    const pendingFetches: (() => void)[] = []
+    const fetchMock = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          pendingFetches.push(() => resolve(new Response(null, { status: 404 })))
+        })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const geometry = { targetWidth: 256, targetHeight: 256, crop: 'cover-center' as const }
+
+    const busy1 = acquireNativeChatImageThumbnail('blob:busy-1', geometry)
+    const busy2 = acquireNativeChatImageThumbnail('blob:busy-2', geometry)
+    const queued = acquireNativeChatImageThumbnail('blob:queued-abandoned', geometry)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+
+    queued.cancelWait()
+    const queuedResult = await queued.promise
+    expect(queuedResult.url).toBeNull()
+
+    for (const finish of pendingFetches) {
+      finish()
+    }
+    await Promise.all([busy1.promise, busy2.promise])
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 })

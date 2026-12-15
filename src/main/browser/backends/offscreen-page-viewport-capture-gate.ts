@@ -77,6 +77,8 @@ export async function changeOffscreenPageViewport<T>(
   while (gate.viewportChange) {
     await gate.viewportChange
   }
+  let expired = false
+  let releaseLease = (): void => {}
   const run = (async () => {
     const pendingCaptures = [...gate.captures]
     await settleWithin(Promise.allSettled(pendingCaptures), CAPTURE_SETTLE_LIMIT_MS)
@@ -85,10 +87,20 @@ export async function changeOffscreenPageViewport<T>(
       gate.captures.delete(capture)
     }
     // Hold a publication lease so 1 fps unwatched offscreen pages ramp to 60 fps during the two-frame fence.
-    const releaseLease =
-      typeof page.setBackgroundThrottling === 'function'
-        ? rendererPublicationThrottle.acquire(page)
-        : null
+    if (!expired && !page.isDestroyed() && typeof page.setBackgroundThrottling === 'function') {
+      const release = rendererPublicationThrottle.acquire(page)
+      let released = false
+      const releaseOnce = (): void => {
+        if (released) {
+          return
+        }
+        released = true
+        page.off?.('destroyed', releaseOnce)
+        release()
+      }
+      releaseLease = releaseOnce
+      page.once?.('destroyed', releaseOnce)
+    }
     try {
       const result = await change()
       if (!page.isDestroyed() && page.debugger.isAttached()) {
@@ -96,13 +108,15 @@ export async function changeOffscreenPageViewport<T>(
       }
       return result
     } finally {
-      releaseLease?.()
+      releaseLease()
     }
   })()
-  // A change whose reply stalls must not hold this page's captures and later changes forever.
+  // A change whose reply stalls must not hold this page's captures, lease, or later changes forever.
   const held = settleWithin(run, VIEWPORT_CHANGE_HOLD_LIMIT_MS)
   gate.viewportChange = held
   void held.then(() => {
+    expired = true
+    releaseLease()
     if (gate.viewportChange === held) {
       gate.viewportChange = null
     }

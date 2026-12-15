@@ -1,19 +1,23 @@
 import { randomUUID } from 'node:crypto'
 import { BROWSER_GUEST_PROTECTION_CHALLENGE } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
-import { readBrowserGuestCurrentFormData } from './browser-page-state-form-data'
+import { readBrowserGuestCurrentFormDataCount } from './browser-page-state-form-data'
 import {
   applySubframeReportPayload,
   belongsToGuest,
+  clearSubframeChallenges,
+  createSubframeFrameIndex,
   createSubframeState,
-  frameKey,
+  pruneUnansweredAndFindMinAttempts,
   readChildFrames,
   readSubframesDiscardProtection,
+  shouldChallengeSubframe,
   type SubframeProtection
 } from './browser-guest-subframe-tree'
 
 export { readSubframesDiscardProtection, type SubframeProtection }
 
 const CHALLENGE_RETRY_DELAYS_MS = [250, 1_000, 3_000] as const
+const PUBLISH_COALESCE_MS = 16
 const DETACH_RECHECK_DELAY_MS = 50
 
 export function createSubframeProtectionController(args: {
@@ -24,74 +28,40 @@ export function createSubframeProtectionController(args: {
   publish: () => void
 }) {
   const { guest, isGuestBlocked, getSubframes, markFallbackPost, publish } = args
-  const framesById = new Map<string, Electron.WebFrameMain>()
-  const unanswered = new Set<Electron.WebFrameMain>()
-  let publishQueued = false
+  const frames = createSubframeFrameIndex(guest, getSubframes)
   let disposed = false
+  let publishTimer: ReturnType<typeof setTimeout> | null = null
   let retryTimer: ReturnType<typeof setTimeout> | null = null
   let detachTimer: ReturnType<typeof setTimeout> | null = null
 
+  const clearTimers = (): void => {
+    clearTimeout(publishTimer ?? undefined)
+    clearTimeout(retryTimer ?? undefined)
+    clearTimeout(detachTimer ?? undefined)
+    publishTimer = retryTimer = detachTimer = null
+  }
   const schedulePublish = (): void => {
-    if (publishQueued || disposed) {
+    if (publishTimer !== null || disposed) {
       return
     }
-    publishQueued = true
-    queueMicrotask(() => {
-      publishQueued = false
+    publishTimer = setTimeout(() => {
+      publishTimer = null
       if (!disposed && !guest.isDestroyed()) {
         publish()
       }
-    })
-  }
-  const indexFrame = (frame: Electron.WebFrameMain): void => {
-    if (typeof frame.processId === 'number' && typeof frame.routingId === 'number') {
-      framesById.set(frameKey(frame.processId, frame.routingId), frame)
-    }
-  }
-  const resolveChildFrame = (
-    processId: number,
-    routingId: number
-  ): Electron.WebFrameMain | null => {
-    const key = frameKey(processId, routingId)
-    const indexed = framesById.get(key)
-    if (indexed && belongsToGuest(guest, indexed, getSubframes())) {
-      return indexed
-    }
-    framesById.delete(key)
-    const found =
-      readChildFrames(guest)?.find(
-        (frame) => frame.processId === processId && frame.routingId === routingId
-      ) ?? null
-    if (found) {
-      framesById.set(key, found)
-    }
-    return found
-  }
-  const clearTimers = (): void => {
-    if (retryTimer !== null) {
-      clearTimeout(retryTimer)
-      retryTimer = null
-    }
-    if (detachTimer !== null) {
-      clearTimeout(detachTimer)
-      detachTimer = null
-    }
+    }, PUBLISH_COALESCE_MS)
+    publishTimer.unref?.()
   }
   const scheduleRetry = (): void => {
-    if (disposed || retryTimer !== null || unanswered.size === 0) {
+    if (disposed || retryTimer !== null || frames.unanswered.size === 0) {
       return
     }
-    let minAttempts: number = CHALLENGE_RETRY_DELAYS_MS.length
-    const subframes = getSubframes()
-    for (const frame of unanswered) {
-      const state = subframes.get(frame)
-      if (!state || state.navigating || state.dirty !== null) {
-        unanswered.delete(frame)
-      } else if (state.retryAttempts < minAttempts) {
-        minAttempts = state.retryAttempts
-      }
-    }
-    if (minAttempts >= CHALLENGE_RETRY_DELAYS_MS.length || unanswered.size === 0) {
+    const minAttempts = pruneUnansweredAndFindMinAttempts(
+      frames.unanswered,
+      getSubframes(),
+      CHALLENGE_RETRY_DELAYS_MS.length
+    )
+    if (minAttempts >= CHALLENGE_RETRY_DELAYS_MS.length || frames.unanswered.size === 0) {
       return
     }
     retryTimer = setTimeout(() => {
@@ -100,7 +70,7 @@ export function createSubframeProtectionController(args: {
         return
       }
       const subframesNow = getSubframes()
-      for (const frame of Array.from(unanswered)) {
+      for (const frame of Array.from(frames.unanswered)) {
         const state = belongsToGuest(guest, frame, subframesNow) ? subframesNow.get(frame) : null
         if (
           !state ||
@@ -108,7 +78,7 @@ export function createSubframeProtectionController(args: {
           state.dirty !== null ||
           state.retryAttempts >= CHALLENGE_RETRY_DELAYS_MS.length
         ) {
-          unanswered.delete(frame)
+          frames.unanswered.delete(frame)
           continue
         }
         snapshotSubframe(frame, { deferPublish: true, retryAttempt: state.retryAttempts + 1 })
@@ -125,21 +95,21 @@ export function createSubframeProtectionController(args: {
     if (guest.isDestroyed() || guest.isCrashed() || isGuestBlocked()) {
       return
     }
-    indexFrame(frame)
+    frames.index(frame)
     const subframes = getSubframes()
-    const state = createSubframeState(subframes.get(frame), {
+    const existing = subframes.get(frame)
+    const state = createSubframeState(existing, {
       generation: randomUUID(),
-      retryAttempts: options?.retryAttempt ?? 0
+      retryAttempts: options?.retryAttempt ?? existing?.retryAttempts ?? 0
     })
     subframes.set(frame, state)
-    unanswered.add(frame)
+    frames.unanswered.add(frame)
     if (!options?.deferPublish) {
       schedulePublish()
     }
     try {
       frame.send(BROWSER_GUEST_PROTECTION_CHALLENGE, state.generation)
     } catch {
-      // Clear failed generation so subsequent readiness or retry can re-challenge.
       state.generation = null
     }
     scheduleRetry()
@@ -156,10 +126,10 @@ export function createSubframeProtectionController(args: {
     if (isMainFrame) {
       return
     }
-    const frame = resolveChildFrame(frameProcessId, frameRoutingId)
+    const frame = frames.resolve(frameProcessId, frameRoutingId)
     if (frame) {
       getSubframes().delete(frame)
-      snapshotSubframe(frame)
+      snapshotSubframe(frame, { retryAttempt: 0 })
     } else {
       schedulePublish()
     }
@@ -173,9 +143,10 @@ export function createSubframeProtectionController(args: {
     if (isMainFrame) {
       return
     }
-    const frame = resolveChildFrame(frameProcessId, frameRoutingId)
+    const frame = frames.resolve(frameProcessId, frameRoutingId)
     const state = frame ? getSubframes().get(frame) : undefined
-    if (frame && (!state || state.navigating || state.generation === null)) {
+    // Preserve retry budget across generic load-stop events; only unchallenged or navigating frames snapshot here.
+    if (frame && (!state || state.navigating)) {
       snapshotSubframe(frame)
     }
   }
@@ -184,32 +155,67 @@ export function createSubframeProtectionController(args: {
     details?: { frame?: Electron.WebFrameMain | null }
   ): void => {
     if (details?.frame && details.frame !== guest.mainFrame) {
-      snapshotSubframe(details.frame)
+      snapshotSubframe(details.frame, { retryAttempt: 0 })
     } else {
       schedulePublish()
     }
   }
+  const handleInPageNavigation = (
+    _event: Electron.Event,
+    _url: string,
+    isMainFrame: boolean,
+    frameProcessId: number,
+    frameRoutingId: number
+  ): void => {
+    if (isMainFrame) {
+      return
+    }
+    const frame = frames.resolve(frameProcessId, frameRoutingId)
+    const state = frame ? getSubframes().get(frame) : undefined
+    if (!state || state.pendingSameDocPostCount === null) {
+      return
+    }
+    const beforeCount = state.pendingSameDocPostCount
+    state.pendingSameDocPostCount = null
+    const afterCount = readBrowserGuestCurrentFormDataCount(guest)
+    // Latch POST on this frame only if its same-document update dropped a POST body (or pageState is unknown).
+    if (beforeCount === 'unknown' || afterCount === 'unknown' || afterCount < beforeCount) {
+      state.post = true
+    }
+    schedulePublish()
+  }
   guest.on('frame-created', handleFrameCreated)
   guest.on('did-frame-navigate', handleCommitted)
   guest.on('did-frame-finish-load', handleFinishedLoad)
+  guest.on('did-navigate-in-page', handleInPageNavigation)
   return {
     reset: (): void => {
-      framesById.clear()
-      unanswered.clear()
+      frames.clear()
       clearTimers()
     },
-    snapshotSubframes: (forceAll: boolean): void => {
+    invalidateChallenges: (): void => {
+      frames.unanswered.clear()
+      clearTimeout(retryTimer ?? undefined)
+      retryTimer = null
+      // Preserve per-document edited/POST latches across transient unresponsiveness until real commit/detachment.
+      clearSubframeChallenges(frames.tracked, getSubframes())
+    },
+    snapshotSubframes: (mode: 'missing' | 'rechallenge' | 'reset'): void => {
       const children = readChildFrames(guest)
+      frames.reconcile(children)
       if (!children) {
         return
       }
       const subframes = getSubframes()
       let challenged = false
       for (const child of children) {
-        indexFrame(child)
+        frames.index(child)
         const state = subframes.get(child)
-        if (forceAll || !state || state.navigating || state.generation === null) {
-          snapshotSubframe(child, { deferPublish: true })
+        if (shouldChallengeSubframe(state, mode, CHALLENGE_RETRY_DELAYS_MS.length)) {
+          snapshotSubframe(child, {
+            deferPublish: true,
+            retryAttempt: mode === 'reset' ? 0 : state?.retryAttempts
+          })
           challenged = true
         }
       }
@@ -223,37 +229,49 @@ export function createSubframeProtectionController(args: {
     ): void => {
       if (!isSameDocument) {
         if (frame) {
-          indexFrame(frame)
-          unanswered.delete(frame)
+          frames.index(frame)
+          frames.unanswered.delete(frame)
           const subframes = getSubframes()
           subframes.set(frame, createSubframeState(subframes.get(frame), { navigating: true }))
         }
         schedulePublish()
         return
       }
-      // Child history.replaceState/pushState can drop a subframe POST body from pageState while keeping the result on screen.
       if (!frame) {
-        if (readBrowserGuestCurrentFormData(guest) !== 'none') {
+        if (readBrowserGuestCurrentFormDataCount(guest) !== 0) {
           markFallbackPost()
         }
         schedulePublish()
         return
       }
-      indexFrame(frame)
+      frames.index(frame)
       const subframes = getSubframes()
       const existing = subframes.get(frame)
-      if (existing?.postChecked || existing?.edited) {
+      if (existing?.post || existing?.pendingSameDocPostCount != null || existing?.edited) {
         return
       }
-      const isPost = readBrowserGuestCurrentFormData(guest) !== 'none'
-      subframes.set(
-        frame,
-        existing
-          ? Object.assign(existing, { postChecked: true, post: existing.post || isPost })
-          : createSubframeState(undefined, { post: isPost, postChecked: true })
-      )
-      if (isPost) {
+      const count = readBrowserGuestCurrentFormDataCount(guest)
+      if (count !== 0) {
+        subframes.set(
+          frame,
+          existing
+            ? Object.assign(existing, { pendingSameDocPostCount: count })
+            : createSubframeState(undefined, { pendingSameDocPostCount: count })
+        )
         schedulePublish()
+      }
+    },
+    handleUnloadHint: (senderFrame: Electron.WebFrameMain | null | undefined): void => {
+      frames.forgetHint(senderFrame)
+      if (!disposed && detachTimer === null) {
+        detachTimer = setTimeout(() => {
+          detachTimer = null
+          if (!disposed && !guest.isDestroyed()) {
+            frames.reconcile(readChildFrames(guest))
+            publish()
+          }
+        }, DETACH_RECHECK_DELAY_MS)
+        detachTimer.unref?.()
       }
     },
     handleReport: (senderFrame: Electron.WebFrameMain, payload: object): void => {
@@ -261,43 +279,24 @@ export function createSubframeProtectionController(args: {
       if (!belongsToGuest(guest, senderFrame, subframes)) {
         return
       }
-      if ('unloaded' in payload && payload.unloaded === true) {
-        unanswered.delete(senderFrame)
-        if (
-          typeof senderFrame.processId === 'number' &&
-          typeof senderFrame.routingId === 'number'
-        ) {
-          framesById.delete(frameKey(senderFrame.processId, senderFrame.routingId))
-        }
-        if (!disposed && detachTimer === null) {
-          detachTimer = setTimeout(() => {
-            detachTimer = null
-            if (!disposed && !guest.isDestroyed()) {
-              publish()
-            }
-          }, DETACH_RECHECK_DELAY_MS)
-          detachTimer.unref?.()
-        }
-        return
-      }
       if ('ready' in payload && payload.ready === true) {
-        snapshotSubframe(senderFrame)
+        snapshotSubframe(senderFrame, { retryAttempt: 0 })
         return
       }
       const state = subframes.get(senderFrame)
       if (!isGuestBlocked() && state && applySubframeReportPayload(state, payload)) {
-        unanswered.delete(senderFrame)
+        frames.unanswered.delete(senderFrame)
         schedulePublish()
       }
     },
     dispose: (): void => {
       disposed = true
       clearTimers()
-      framesById.clear()
-      unanswered.clear()
+      frames.clear()
       guest.off('frame-created', handleFrameCreated)
       guest.off('did-frame-navigate', handleCommitted)
       guest.off('did-frame-finish-load', handleFinishedLoad)
+      guest.off('did-navigate-in-page', handleInPageNavigation)
     }
   }
 }

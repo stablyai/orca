@@ -23,12 +23,7 @@ import {
   stepPdfScalePreference,
   type PdfScalePreference
 } from './pdf-scale-preference'
-import {
-  readPdfScalePreference,
-  readPdfViewScaleCache,
-  writePdfScalePreference,
-  writePdfViewScaleCache
-} from './pdf-scale-preference-storage'
+import { readPdfScalePreference, writePdfScalePreference } from './pdf-scale-preference-storage'
 import { EditorCommandOwnerContext } from '../commands/editor-command-owner-context'
 import { listenForViewerZoomRequests } from '../viewer-viewport/viewer-zoom-request'
 import { runSyncWithFinally } from '@/lib/run-with-finally'
@@ -104,18 +99,15 @@ function PdfDocumentViewer({
   const filename = useMemo(() => filePath.split(/[/\\]/).pop() || filePath, [filePath])
   const cleanedContent = useMemo(() => content.replace(/\s/g, ''), [content])
 
-  // All zoom entry points must record preferences so content reloads and parked split panes restore their zoom.
+  // All zoom entry points must record preferences so content reloads restore the chosen scale.
   const recordScalePreference = useCallback(
     (preference: PdfScalePreference) => {
       scalePreferenceRef.current = preference
-      if (scrollCacheKey) {
-        writePdfViewScaleCache(scrollCacheKey, preference)
-      }
       if (preferenceKey) {
         writePdfScalePreference(preferenceKey, preference)
       }
     },
-    [preferenceKey, scrollCacheKey]
+    [preferenceKey]
   )
 
   useEffect(() => {
@@ -126,10 +118,9 @@ function PdfDocumentViewer({
     }
 
     setPdfError(null)
-    scalePreferenceRef.current =
-      (scrollCacheKey ? readPdfViewScaleCache(scrollCacheKey) : null) ??
-      (preferenceKey ? readPdfScalePreference(preferenceKey) : null) ??
-      'page-width'
+    scalePreferenceRef.current = preferenceKey
+      ? (readPdfScalePreference(preferenceKey) ?? 'page-width')
+      : 'page-width'
     const loader = createPdfDocumentLoader({
       onError: setPdfError,
       display: (doc) => {

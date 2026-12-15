@@ -1,43 +1,51 @@
-import type { PDFViewer as PdfJsViewer } from 'pdfjs-dist/web/pdf_viewer.mjs'
+import type { EventBus, PDFViewer as PdfJsViewer } from 'pdfjs-dist/web/pdf_viewer.mjs'
 
 const PAGE_WIDTH_REFIT_SETTLE_MS = 150
-// Base page backing-store cap (64 MiB RGBA); always expand to at least physical viewport pixels so 100%-visible pages stay full DPI.
-const PDF_BASE_MAX_CANVAS_PIXELS = 16_777_216
-// Drop non-visible cached pages quickly while keeping the active page live and interactive for short tab switches.
+// Drop non-visible cached pages quickly while keeping the visible pages live and interactive for short tab switches.
 const HIDDEN_OFFSCREEN_CANVAS_RELEASE_MS = 2_000
-// Drop the remaining active page canvas after a longer hidden idle (e.g. dirty PDFs that cannot be parked).
+// Drop the remaining visible page canvases after a longer hidden idle (e.g. dirty PDFs that cannot be parked).
 const HIDDEN_ACTIVE_CANVAS_RELEASE_MS = 20_000
 
-export function resolvePdfMaxCanvasPixels(container: HTMLElement): number {
-  const dpr =
-    typeof window !== 'undefined' && Number.isFinite(window.devicePixelRatio)
-      ? Math.max(window.devicePixelRatio, 1)
-      : 1
-  const width = Math.max(
-    container.clientWidth,
-    typeof window !== 'undefined' ? window.innerWidth : 0
-  )
-  const height = Math.max(
-    container.clientHeight,
-    typeof window !== 'undefined' ? window.innerHeight : 0
-  )
-  const viewportPhysicalPixels = Math.ceil(width * dpr) * Math.ceil(height * dpr)
-  return Math.max(PDF_BASE_MAX_CANVAS_PIXELS, viewportPhysicalPixels)
+function readVisiblePageIndices(viewer: InstanceType<typeof PdfJsViewer>): Set<number> | null {
+  const result = new Set<number>()
+  const visible =
+    '_getVisiblePages' in viewer && typeof viewer._getVisiblePages === 'function'
+      ? viewer._getVisiblePages()
+      : null
+  if (visible && 'views' in visible && Array.isArray(visible.views)) {
+    for (const entry of visible.views) {
+      if (
+        entry &&
+        typeof entry === 'object' &&
+        'id' in entry &&
+        typeof entry.id === 'number' &&
+        Number.isInteger(entry.id) &&
+        entry.id >= 1
+      ) {
+        result.add(entry.id - 1)
+      }
+    }
+  }
+  if (result.size === 0 && viewer.currentPageNumber >= 1) {
+    result.add(viewer.currentPageNumber - 1)
+  }
+  return result.size > 0 ? result : null
 }
 
 /** Watches container visibility to refit page-width on resize and release GPU canvases in two stages while hidden. */
 export function attachPdfViewerViewportLifecycle(args: {
   container: HTMLDivElement
   viewer: InstanceType<typeof PdfJsViewer>
+  eventBus: InstanceType<typeof EventBus>
   signal: AbortSignal
   isCancelled: () => boolean
 }): {
   rememberVisibleScroll: () => void
   dispose: () => void
 } {
-  const { container, viewer, signal, isCancelled } = args
+  const { container, viewer, eventBus, signal, isCancelled } = args
   let lastVisibleScroll: { top: number; left: number } | null = null
-  let lastVisiblePageIndex = 0
+  let lastVisiblePageIndices = new Set<number>([0])
   let refitTimer: ReturnType<typeof setTimeout> | null = null
   let offscreenReleaseTimer: ReturnType<typeof setTimeout> | null = null
   let activeReleaseTimer: ReturnType<typeof setTimeout> | null = null
@@ -46,8 +54,9 @@ export function attachPdfViewerViewportLifecycle(args: {
   const rememberVisibleScroll = (): void => {
     if (container.clientWidth > 0 && container.clientHeight > 0) {
       lastVisibleScroll = { top: container.scrollTop, left: container.scrollLeft }
-      if (viewer.currentPageNumber >= 1) {
-        lastVisiblePageIndex = viewer.currentPageNumber - 1
+      const visiblePages = readVisiblePageIndices(viewer)
+      if (visiblePages) {
+        lastVisiblePageIndices = visiblePages
       }
     }
   }
@@ -64,30 +73,60 @@ export function attachPdfViewerViewportLifecycle(args: {
     }
   }
 
-  const releasePageCanvases = (keepPageIndex: number | null): void => {
+  const resetPageCanvas = (pageIndex: number): void => {
+    const pageView = viewer.getPageView(pageIndex)
+    if (!pageView || (pageView.renderingState === 0 && !pageView.canvas)) {
+      return
+    }
+    // Drop canvas GPU backing stores while keeping annotation/form inputs and text layer intact.
+    pageView.reset({
+      keepAnnotationLayer: true,
+      keepAnnotationEditorLayer: true,
+      keepXfaLayer: true,
+      keepTextLayer: true,
+      keepCanvasWrapper: false
+    })
+    pageView.pdfPage?.cleanup()
+  }
+
+  const releasePageCanvases = (keepPages: ReadonlySet<number> | null): void => {
     if (isCancelled() || container.clientWidth > 0 || container.clientHeight > 0) {
       return
     }
     for (let pageIndex = 0; pageIndex < viewer.pagesCount; pageIndex += 1) {
-      if (keepPageIndex !== null && pageIndex === keepPageIndex) {
+      if (keepPages?.has(pageIndex)) {
         continue
       }
-      const pageView = viewer.getPageView(pageIndex)
-      if (!pageView || (pageView.renderingState === 0 && !pageView.canvas)) {
-        continue
-      }
-      // Drop canvas GPU backing stores while keeping annotation/form inputs and text layer intact.
-      pageView.reset({
-        keepAnnotationLayer: true,
-        keepAnnotationEditorLayer: true,
-        keepXfaLayer: true,
-        keepTextLayer: true,
-        keepCanvasWrapper: false
-      })
-      pageView.pdfPage?.cleanup()
+      resetPageCanvas(pageIndex)
     }
-    hiddenStage = keepPageIndex === null ? 'all-released' : 'offscreen-released'
+    hiddenStage = keepPages === null ? 'all-released' : 'offscreen-released'
   }
+
+  // Gate late async getPage -> renderView draws that complete while the viewer is already hidden.
+  const handlePageRendered = (evt: { pageNumber?: number }): void => {
+    if (isCancelled()) {
+      return
+    }
+    if (container.clientWidth > 0 && container.clientHeight > 0) {
+      rememberVisibleScroll()
+      return
+    }
+    if (
+      typeof evt.pageNumber !== 'number' ||
+      !Number.isInteger(evt.pageNumber) ||
+      evt.pageNumber < 1
+    ) {
+      return
+    }
+    const pageIndex = evt.pageNumber - 1
+    if (
+      hiddenStage === 'all-released' ||
+      (hiddenStage === 'offscreen-released' && !lastVisiblePageIndices.has(pageIndex))
+    ) {
+      resetPageCanvas(pageIndex)
+    }
+  }
+  eventBus.on('pagerendered', handlePageRendered)
 
   const refitPageWidth = (): void => {
     refitTimer = null
@@ -110,7 +149,7 @@ export function attachPdfViewerViewportLifecycle(args: {
       if (hiddenStage === 'visible' && offscreenReleaseTimer === null) {
         offscreenReleaseTimer = setTimeout(() => {
           offscreenReleaseTimer = null
-          releasePageCanvases(lastVisiblePageIndex)
+          releasePageCanvases(lastVisiblePageIndices)
         }, HIDDEN_OFFSCREEN_CANVAS_RELEASE_MS)
       }
       if (hiddenStage !== 'all-released' && activeReleaseTimer === null) {
@@ -148,6 +187,7 @@ export function attachPdfViewerViewportLifecycle(args: {
   return {
     rememberVisibleScroll,
     dispose: () => {
+      eventBus.off('pagerendered', handlePageRendered)
       fitWidthObserver.disconnect()
       clearReleaseTimers()
       if (refitTimer !== null) {

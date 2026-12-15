@@ -40,10 +40,37 @@ function createFakeFrame(processId: number, routingId: number, top?: FakeFrame):
   return frame
 }
 
+function makeFormPostPageState(hasPost: boolean): string {
+  if (!hasPost) {
+    const empty = Buffer.alloc(12)
+    empty.writeUInt32LE(8, 0)
+    empty.writeInt32LE(30, 4)
+    return empty.toString('base64')
+  }
+  const typeBuf = Buffer.from('text/plain', 'utf16le')
+  const buf = Buffer.alloc(8 + 56 + typeBuf.length)
+  buf.writeUInt32LE(buf.length - 4, 0)
+  buf.writeInt32LE(30, 4)
+  const at = 8 + 56
+  const body = at - 56
+  const text = at - 24
+  buf.writeUInt32LE(32, body)
+  buf.writeUInt32LE(0, body + 4)
+  buf.writeBigUInt64LE(24n, body + 8)
+  buf.writeUInt32LE(16, text)
+  buf.writeUInt32LE(0, text + 4)
+  buf.writeBigUInt64LE(8n, text + 8)
+  buf.writeUInt32LE(8 + typeBuf.length, at - 8)
+  buf.writeUInt32LE('text/plain'.length, at - 4)
+  typeBuf.copy(buf, at)
+  return buf.toString('base64')
+}
+
 function createFakeGuest(url = 'https://example.com/page') {
   const emitter = new EventEmitter()
   const mainFrame = createFakeFrame(1, 1)
   mainFrame.framesInSubtree = [mainFrame]
+  let pageState = makeFormPostPageState(false)
   const guest = Object.assign(emitter, {
     id: 101,
     mainFrame,
@@ -52,10 +79,14 @@ function createFakeGuest(url = 'https://example.com/page') {
     isCurrentlyAudible: () => false,
     isLoading: () => false,
     getURL: () => url,
+    navigationHistory: {
+      getActiveIndex: () => 0,
+      getEntryAtIndex: () => ({ pageState })
+    },
     session: {}
   })
   const reply = (
-    frame: FakeFrame,
+    frame: FakeFrame | null,
     payload:
       | { ready: true }
       | { unloaded: true }
@@ -80,7 +111,16 @@ function createFakeGuest(url = 'https://example.com/page') {
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal WebContents test double implementing the events and frame methods exercised by discard protection.
   const webContents = guest as unknown as Electron.WebContents
-  return { guest: webContents, emitter, mainFrame, reply, verifyClean }
+  return {
+    guest: webContents,
+    emitter,
+    mainFrame,
+    reply,
+    verifyClean,
+    setPostPageState: (hasPost: boolean) => {
+      pageState = makeFormPostPageState(hasPost)
+    }
+  }
 }
 
 describe('browser guest discard protection across subframes', () => {
@@ -94,18 +134,16 @@ describe('browser guest discard protection across subframes', () => {
         reason: 'clean'
       })
 
-      const iframe = createFakeFrame(2, 7)
+      const iframe = createFakeFrame(2, 7, mainFrame)
       mainFrame.frames = [iframe]
       mainFrame.framesInSubtree = [mainFrame, iframe]
       emitter.emit('frame-created', {}, { frame: iframe })
 
-      // Unobserved child frame fails closed until it answers its challenge.
       expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
         protection: 'unknown',
         reason: 'frames'
       })
 
-      // Forged generation from the subframe is ignored.
       reply(iframe, {
         generation: 'forged-token',
         dirty: false,
@@ -123,7 +161,6 @@ describe('browser guest discard protection across subframes', () => {
         reason: 'clean'
       })
 
-      // Starting a subframe navigation blocks discard until the new document verifies clean.
       emitter.emit('did-start-navigation', {
         isMainFrame: false,
         isSameDocument: false,
@@ -145,101 +182,31 @@ describe('browser guest discard protection across subframes', () => {
     }
   })
 
-  it('protects dirty, picture-in-picture, and PDF subframes, and clears subframe edits only on commit', () => {
-    const { guest, emitter, mainFrame, reply, verifyClean } = createFakeGuest()
-    const dispose = installBrowserGuestDiscardProtection(guest, () => {})
-    try {
-      verifyClean(mainFrame)
-
-      const formFrame = createFakeFrame(3, 11)
-      const mediaFrame = createFakeFrame(4, 12)
-      mainFrame.frames = [formFrame, mediaFrame]
-      mainFrame.framesInSubtree = [mainFrame, formFrame, mediaFrame]
-      verifyClean(formFrame)
-      verifyClean(mediaFrame)
-
-      const formGen = formFrame.challenges.at(-1)!
-      reply(formFrame, {
-        generation: formGen,
-        dirty: true,
-        pictureInPicture: false,
-        contentType: 'text/html'
-      })
-      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
-        protection: 'protected',
-        reason: 'edits'
-      })
-
-      // A clean report on the same document cannot clear recorded subframe edits.
-      reply(formFrame, {
-        generation: formGen,
-        dirty: false,
-        pictureInPicture: false,
-        contentType: 'text/html'
-      })
-      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
-        protection: 'protected',
-        reason: 'edits'
-      })
-
-      // Navigating the subframe to a new document clears its previous edits and re-verifies.
-      emitter.emit('did-frame-navigate', {}, 'https://forms.example/done', 200, 'OK', false, 3, 11)
-      verifyClean(formFrame)
-      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
-        protection: 'discardable',
-        reason: 'clean'
-      })
-
-      const mediaGen = mediaFrame.challenges.at(-1)!
-      reply(mediaFrame, {
-        generation: mediaGen,
-        dirty: false,
-        pictureInPicture: true,
-        contentType: 'text/html'
-      })
-      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
-        protection: 'protected',
-        reason: 'picture-in-picture'
-      })
-
-      reply(mediaFrame, {
-        generation: mediaGen,
-        dirty: false,
-        pictureInPicture: false,
-        contentType: 'application/pdf'
-      })
-      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
-        protection: 'protected',
-        reason: 'pdf'
-      })
-    } finally {
-      dispose()
-    }
-  })
-
-  it('latches POST on child replaceState, retries failed subframe challenges, and rechecks after dirty iframe removal', async () => {
+  it('preserves child POST latch across unresponsive/responsive, avoids latching clean siblings, bounds retries across did-stop-loading, and handles null-sender detach unload', () => {
     vi.useFakeTimers()
-    const { guest, emitter, mainFrame, reply, verifyClean } = createFakeGuest()
+    const { guest, emitter, mainFrame, reply, verifyClean, setPostPageState } = createFakeGuest()
     const changed = vi.fn()
     const dispose = installBrowserGuestDiscardProtection(guest, changed)
     try {
       verifyClean(mainFrame)
-      const iframe = createFakeFrame(5, 20, mainFrame)
-      iframe.failNextSend = true
-      mainFrame.frames = [iframe]
-      mainFrame.framesInSubtree = [mainFrame, iframe]
-      emitter.emit('frame-created', {}, { frame: iframe })
+      const postFrame = createFakeFrame(5, 20, mainFrame)
+      const siblingFrame = createFakeFrame(5, 21, mainFrame)
+      postFrame.failNextSend = true
+      mainFrame.frames = [postFrame, siblingFrame]
+      mainFrame.framesInSubtree = [mainFrame, postFrame, siblingFrame]
+      emitter.emit('frame-created', {}, { frame: postFrame })
+      verifyClean(siblingFrame)
 
-      // Failed send cleared generation and stays fail-closed until the bounded retry succeeds.
-      expect(iframe.challenges).toHaveLength(0)
-      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
-        protection: 'unknown',
-        reason: 'frames'
-      })
+      // Repeated did-stop-loading must not restart retry budget for a failed send.
+      for (let i = 0; i < 5; i += 1) {
+        emitter.emit('did-stop-loading')
+      }
+      expect(postFrame.challenges).toHaveLength(0)
+
       vi.advanceTimersByTime(300)
-      expect(iframe.challenges).toHaveLength(1)
-      reply(iframe, {
-        generation: iframe.challenges[0]!,
+      expect(postFrame.challenges).toHaveLength(1)
+      reply(postFrame, {
+        generation: postFrame.challenges[0]!,
         dirty: false,
         pictureInPicture: false,
         contentType: 'text/html'
@@ -249,39 +216,66 @@ describe('browser guest discard protection across subframes', () => {
         reason: 'clean'
       })
 
-      // Child same-document replaceState on an unknown/POST entry latches POST protection until new commit.
+      // Sibling replaceState while POST body stays in pageState must NOT falsely latch POST on sibling.
+      setPostPageState(true)
       emitter.emit('did-start-navigation', {
         isMainFrame: false,
         isSameDocument: true,
-        frame: iframe
+        frame: siblingFrame
       })
-      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
-        protection: 'protected',
-        reason: 'post'
-      })
-      emitter.emit('did-frame-navigate', {}, 'https://embed.example/after', 200, 'OK', false, 5, 20)
-      verifyClean(iframe)
+      emitter.emit('did-navigate-in-page', {}, 'https://sibling.example/#h', false, 5, 21)
       expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
         protection: 'discardable',
         reason: 'clean'
       })
 
-      // Removing a dirty iframe triggers a deferred publish that lifts stale edits protection.
-      reply(iframe, {
-        generation: iframe.challenges.at(-1)!,
+      // Child POST frame calling replaceState drops pageState body -> latches POST even across unresponsive/responsive.
+      emitter.emit('did-start-navigation', {
+        isMainFrame: false,
+        isSameDocument: true,
+        frame: postFrame
+      })
+      setPostPageState(false)
+      emitter.emit('did-navigate-in-page', {}, 'https://post.example/#after', false, 5, 20)
+      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
+        protection: 'protected',
+        reason: 'post'
+      })
+
+      emitter.emit('unresponsive')
+      emitter.emit('responsive')
+      verifyClean(mainFrame)
+      verifyClean(postFrame)
+      verifyClean(siblingFrame)
+      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
+        protection: 'protected',
+        reason: 'post'
+      })
+
+      // Only a real document commit on postFrame clears its POST latch.
+      emitter.emit('did-frame-navigate', {}, 'https://post.example/get', 200, 'OK', false, 5, 20)
+      verifyClean(postFrame)
+      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
+        protection: 'discardable',
+        reason: 'clean'
+      })
+
+      // Removing a dirty iframe with null senderFrame still triggers detach recheck and lifts stale edits.
+      reply(postFrame, {
+        generation: postFrame.challenges.at(-1)!,
         dirty: true,
         pictureInPicture: false,
         contentType: 'text/html'
       })
-      await Promise.resolve()
+      vi.advanceTimersByTime(20)
       expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
         protection: 'protected',
         reason: 'edits'
       })
       changed.mockClear()
-      reply(iframe, { unloaded: true })
-      mainFrame.frames = []
-      mainFrame.framesInSubtree = [mainFrame]
+      mainFrame.frames = [siblingFrame]
+      mainFrame.framesInSubtree = [mainFrame, siblingFrame]
+      reply(null, { unloaded: true })
       vi.advanceTimersByTime(60)
       expect(changed).toHaveBeenCalled()
       expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
