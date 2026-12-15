@@ -116,7 +116,7 @@ export function filterManagedSwitchCuts(
       c.sourceProof?.kind === 'managed'
         ? c.sourceProof.accountId === id
         : c.sourceProof?.kind === 'system'
-          ? c.launchedAccountId === undefined
+          ? c.launchedAccountId === undefined && (!c.record || id === null)
           : c.launchedAccountId === undefined || c.launchedAccountId === id
     return c.onward
       ? id !== null &&

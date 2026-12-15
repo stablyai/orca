@@ -1,3 +1,4 @@
+import { recoveryModelWindow } from './recovery-model-window'
 import { join } from 'node:path'
 import {
   accountsFromTopInOrder,
@@ -73,15 +74,6 @@ function latestAccountReading(
   )
 }
 
-const recoveryModelWindow = (chats: readonly RecoveryHistorySubject[]) =>
-  chats.some((entry) =>
-    /^(?:claude-)?fable(?:-|$)/i.test(
-      entry.record?.options?.model ?? ('model' in entry ? (entry.model ?? '') : '')
-    )
-  )
-    ? 'fableWeekly'
-    : undefined
-
 /** Usage only falls at a reset, so an older reading still vetoes while any spent window's known
  *  reset is ahead, even beside a spent window with no reset, unless the account signed in again. */
 function spentUntilKnownReset(
@@ -155,7 +147,13 @@ export async function resolveNextHostAccount(input: {
   const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
   const readClaudeLogin = router && claudeRecoveryLogin(router, launchEnv)
   const resolveHome = memoizeStringResult(canonicalPath, 2 * roster.length)
-  const modelWindow = recoveryModelWindow(input.affectedChats)
+  const modelWindow = input.affectedChats.some((entry) =>
+    recoveryModelWindow(
+      entry.record?.options?.model ?? ('model' in entry ? entry.model : undefined)
+    )
+  )
+    ? 'fableWeekly'
+    : undefined
   const names = settings.managedAccountDisplayNames
   const flags = {
     historyBlocked: false,

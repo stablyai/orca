@@ -6,7 +6,6 @@ import {
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   automaticAccountSwitchAfter,
   type AutomaticAccountSwitchProvider
@@ -129,6 +128,8 @@ export function createHostAutomaticSwitchAdapters(
     return {
       provider,
       label,
+      pendingMutation: () =>
+        inFlightSwitch ?? deps.hostAccountSelection(provider)?.whenAccountMutationIdle(),
       historyTarget: () => hostSelectionId(provider, deps.settings()),
       canFollow: async (cut, current, timeoutMs) => {
         const target = hostSelectionId(provider, deps.settings())
@@ -152,17 +153,16 @@ export function createHostAutomaticSwitchAdapters(
       ...(terminal ? { terminal } : {}),
       switch: async (input) => {
         if (inFlightSwitch) {
-          await withTimeoutResult(inFlightSwitch, 15_000)
-          return
+          return { reasons: [], deferred: input.cuts, settled: inFlightSwitch }
         }
         const selection = deps.hostAccountSelection(provider)
-        if (!selection?.accountMutationIdle()) {
+        if (selection && !selection.accountMutationIdle()) {
+          return { reasons: [], deferred: input.cuts, settled: selection.whenAccountMutationIdle() }
+        }
+        if (!selection) {
           return
         }
-        let releaseFlight!: () => void
-        const flight = new Promise<void>((resolve) => {
-          releaseFlight = resolve
-        })
+        const { promise: flight, resolve: releaseFlight } = Promise.withResolvers<void>()
         inFlightSwitch = flight
         try {
           const store = deps.requireStore()

@@ -60,6 +60,7 @@ export function createHistoryCheck(
       entry.record?.lease?.runtimeFence,
       entry.record?.launchedAccount?.fence,
       entry.record?.providerHandleChain,
+      adapter.after(),
       entry.record?.accountHome,
       entry.record?.launchDirectory,
       adapter.historyTarget ? adapter.historyTarget() : auto?.accountWitness?.(adapter.provider)
@@ -131,6 +132,9 @@ export function createHistoryCheck(
       .finally(() => {
         if (state.state === 'pending' && checks.get(id) === state) {
           checks.delete(id)
+          if (current() && keyFor(entry, adapter) !== key) {
+            wake?.(new Set([id]))
+          }
         }
       })
     return false
@@ -145,6 +149,7 @@ export function createHistoryCheck(
       return (
         !!live &&
         live.lease?.runtimeFence === record.lease?.runtimeFence &&
+        JSON.stringify(live.providerHandleChain) === JSON.stringify(record.providerHandleChain) &&
         live.launchedAccount?.fence === record.launchedAccount?.fence &&
         isUsageLimitChatOpen(store, id) &&
         !verdicts.cancelling(id, cut) &&

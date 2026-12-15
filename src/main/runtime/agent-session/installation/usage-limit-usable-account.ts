@@ -1,3 +1,4 @@
+import { recoveryModelWindow } from '../../../providers/accounts/recovery-model-window'
 import type { RuntimeAccountController } from '../environment/runtime-account-controller'
 import { switchDestinationBlock } from '../../../../shared/agent-accounts/switch-destination'
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
@@ -36,7 +37,8 @@ export function accountCoolingDownOrSpent(
   observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined,
   now: number,
   freshness?: { staleAt: number },
-  lastAuthenticatedAt?: number
+  lastAuthenticatedAt?: number,
+  model?: string
 ): number | null | undefined {
   const cd = cooldowns?.[cooldownKey]
   let until: number | undefined =
@@ -52,7 +54,7 @@ export function accountCoolingDownOrSpent(
     if (fresh && freshness) {
       freshness.staleAt = Math.min(freshness.staleAt, reading.updatedAt + STALE_THRESHOLD_MS)
     }
-    const spent = subscriptionSpentUntil(reading, undefined, now)
+    const spent = subscriptionSpentUntil(reading, recoveryModelWindow(model), now)
     if (spent === null) {
       return until ?? null
     }
@@ -105,7 +107,7 @@ export function claudeCodexLaunchedAccountLabel(
 /** Label of the Claude/Codex account a host chat would start on now when settings and cached usage
  *  show it usable; null when known signed out, cooling down, spent, or unsupported. */
 export function claudeCodexUsableStartAccount(
-  record: Pick<AgentSessionRecord, 'provider' | 'location'>,
+  record: Pick<AgentSessionRecord, 'provider' | 'location' | 'options'>,
   settings: UsableAccountSettings,
   rateLimits: Partial<Pick<RateLimitService, 'cachedAccountUsage'>> | null | undefined,
   now = Date.now()
@@ -133,7 +135,10 @@ export function claudeCodexUsableStartAccount(
       cooldownKey,
       settings.accountCooldowns?.[provider],
       observations,
-      now
+      now,
+      undefined,
+      account?.lastAuthenticatedAt,
+      record.options?.model
     ) !== undefined
   ) {
     return null

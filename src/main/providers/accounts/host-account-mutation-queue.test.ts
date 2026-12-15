@@ -91,7 +91,7 @@ it('a person moving the Claude host account (pick, remove) dismisses earlier quo
 
   clock.mockReturnValue(4_000)
   await service.selectAccount('a')
-  expect(floor()).toBe(1_000)
+  expect(floor()).toBe(4_000)
   await service.selectAccount(null)
   expect(floor()).toBe(4_000)
 

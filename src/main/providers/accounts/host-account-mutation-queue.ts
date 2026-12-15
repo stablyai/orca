@@ -120,21 +120,14 @@ export class HostAccountMutationQueue {
         const picked = hostSelectionId(this.provider, settings)
         const afterIds = new Set(managedAccountIds(this.provider, settings))
         const removed = beforeIds.some((id) => !afterIds.has(id))
-        if (picked !== before || removed) {
+        const repicked = succeeded && picked === options?.clearSelectedCooldownForAccountId
+        if (picked !== before || removed || repicked) {
           writeHostSwitchState(this.store, {
             ...dismissAutomaticAccountSwitchCuts(settings, [this.provider]),
-            ...(picked !== before ? this.pickedAccountMarkCleared(settings, picked) : null)
+            ...(picked !== before || repicked
+              ? this.pickedAccountMarkCleared(settings, picked)
+              : null)
           })
-        } else if (
-          succeeded &&
-          options &&
-          'clearSelectedCooldownForAccountId' in options &&
-          picked === options.clearSelectedCooldownForAccountId
-        ) {
-          const cleared = this.pickedAccountMarkCleared(settings, picked)
-          if (cleared) {
-            writeHostSwitchState(this.store, cleared)
-          }
         }
       }
     })
