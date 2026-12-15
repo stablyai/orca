@@ -129,9 +129,11 @@ export async function startCodexSharedServer(
     server.keep.serverStartTimeMs = (await readProcessStartTimeMs(connection.pid)) ?? undefined
   }
   try {
+    // The native chat pool negotiates once; individual leases never send initialize to Codex.
     server.initializeResult = await initializeCodexAppServerConnection(
       connection,
-      INITIALIZE_TIMEOUT_MS
+      INITIALIZE_TIMEOUT_MS,
+      { mcpApps: true }
     )
     initialized = true
   } catch (error) {

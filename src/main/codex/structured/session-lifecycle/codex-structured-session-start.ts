@@ -97,7 +97,11 @@ export async function openCodexStructuredSession(
   const wait = <T>(p: Promise<T>): Promise<T> => waitForPromiseWithSignal(p, openInput.signal)
   const freshness = attempt.freshness
   current()
-  const init = await wait(initializeCodexAppServerConnection(connection, null))
+  const init = await wait(
+    initializeCodexAppServerConnection(connection, null, {
+      mcpApps: translator !== null && !launch.readOnly
+    })
+  )
   current()
   // A read-only thread opens only with every MCP server its config has turned off.
   const opening = await wait(withCodexReadOnlyMcpOff(connection, launch, deps.requestTimeoutMs))
