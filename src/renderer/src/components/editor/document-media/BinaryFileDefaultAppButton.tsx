@@ -7,6 +7,8 @@ import { basename } from '@/lib/path'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
 import type { RuntimeFileReadArgs } from '@/runtime/files/runtime-file-client-types'
 import {
   isClientLocalRuntimeFile,
@@ -38,8 +40,10 @@ export function BinaryFileDefaultAppButton({
   const [openFailed, setOpenFailed] = useState(false)
   const alwaysExternalId = useId()
   const fileType = fileTypeOfPath(source.filePath)
-  const externalAppFileTypes = useAppStore((state) => state.settings?.externalAppFileTypes)
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const externalAppFileTypes = useAppStoreKey(
+    'settings',
+    (settings) => settings?.externalAppFileTypes
+  )
   const alwaysExternal = prefersExternalAppForFile(source.filePath, externalAppFileTypes)
   // Why: a paired web client has no OS app to hand the file to.
   if (isPairedWebClientWindow()) {
@@ -85,7 +89,7 @@ export function BinaryFileDefaultAppButton({
             checked={alwaysExternal}
             onCheckedChange={(next) => {
               const current = useAppStore.getState().settings?.externalAppFileTypes ?? []
-              void updateSettings({
+              void appStoreActions.updateSettings({
                 externalAppFileTypes:
                   next === true
                     ? [...current.filter((entry) => entry !== fileType), fileType]

@@ -15,6 +15,8 @@ const storeState = vi.hoisted(() => {
     unifiedTabsByWorktree: {},
     groupsByWorktree: {},
     openFileForLink: vi.fn(() => ({ fileId: 'f', viewStateId: 'v', groupId: 'g' })),
+    // Why: main's editor-target resolution asks for the SSH platform of the clicked worktree's host.
+    sshConnectionStates: new Map(),
     setPendingEditorReveal: vi.fn(),
     setMarkdownViewMode: vi.fn(),
     updateSettings: vi.fn()
@@ -84,6 +86,7 @@ describe('untrusted file links keep the external-app trust boundary', () => {
       expect.objectContaining({ filePath: '/repo/scene.blend' }),
       expect.anything(),
       null,
+      expect.any(Function),
       expect.any(Function)
     )
   })
