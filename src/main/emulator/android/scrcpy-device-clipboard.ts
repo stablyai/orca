@@ -95,17 +95,20 @@ export class ScrcpyDeviceClipboard {
         continue
       }
       // Remembered before the write settles: the server's second report of one copy comes within ms.
-      this.remember(text, now)
+      const marker = this.remember(text, now)
       void written.then((ok) => {
         if (!ok) {
-          this.recent = this.recent.filter((entry) => entry.text !== text)
+          // Only this copy's marker: Orca may have written the same text to the device since.
+          this.recent = this.recent.filter((entry) => entry !== marker)
         }
       })
     }
   }
 
-  private remember(text: string, now: number): void {
+  private remember(text: string, now: number): { text: string; until: number } {
+    const marker = { text, until: now + SCRCPY_CLIPBOARD_ECHO_WINDOW_MS }
     this.recent = this.recent.filter((entry) => entry.until > now && entry.text !== text)
-    this.recent.push({ text, until: now + SCRCPY_CLIPBOARD_ECHO_WINDOW_MS })
+    this.recent.push(marker)
+    return marker
   }
 }

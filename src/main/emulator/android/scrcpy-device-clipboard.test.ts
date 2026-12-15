@@ -60,6 +60,16 @@ describe('ScrcpyDeviceClipboard', () => {
     expect(delivered(clipboard, copy, 500)).toEqual(['id-42'])
   })
 
+  it("keeps Orca's later write of the same text an echo when the earlier host write fails", async () => {
+    const clipboard = new ScrcpyDeviceClipboard()
+    const copy = clipboardMessage('id-42')
+    const failed = Promise.resolve(false)
+    delivered(clipboard, copy, 0, failed)
+    clipboard.noteControlMessage(encodeSetClipboard('id-42', true), 100)
+    await failed
+    expect(delivered(clipboard, copy, 160)).toEqual([])
+  })
+
   it('stops reading after a message it cannot frame', () => {
     const clipboard = new ScrcpyDeviceClipboard()
     expect(delivered(clipboard, Buffer.from([9, 0, 0, 0, 1, 65]), 0)).toEqual([])
