@@ -4,7 +4,7 @@ import {
   resolveAiVaultSessionLaunchTargetOrNotify
 } from './ai-vault-session-launch-feedback'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback } from 'react'
 import { toast } from 'sonner'
 import {
   buildAiVaultResumeCopyCommandForWorktree,
@@ -27,7 +27,7 @@ import {
 import { translate } from '@/i18n/i18n'
 import { describeAiVaultCliForkFailure } from './ai-vault-session-cli-fork'
 import { loadDatabaseAiVaultSessionContinuation } from './ai-vault-session-continuation'
-import { aiVaultHandoffDestinations, type AiVaultHandoff } from './ai-vault-handoff-destinations'
+import { useAiVaultHandoffStore, replaceAiVaultHandoff } from './ai-vault-handoff-store'
 import { prepareAiVaultSessionContinuation } from '../../../../../../shared/ai-vault/resume/ai-vault-session-continuation'
 import { isAiVaultDatabaseSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-handoff'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
@@ -59,19 +59,6 @@ export function useAiVaultSessionLaunchActions({
   targetState: AiVaultSessionResumeTargetState
   agentCmdOverrides?: Partial<Record<AiVaultAgent, string | null>>
 }) {
-  // An open dialog whose request is null is still saving the conversation on its host.
-  const [continuation, setContinuation] = useState<AiVaultHandoff | null>(null)
-  const continuationDestinations = useMemo(
-    () =>
-      continuation &&
-      aiVaultHandoffDestinations(targetState, continuation, (destination) =>
-        setContinuation({ ...continuation, destination })
-      ),
-    [continuation, targetState]
-  )
-  // Only the latest Hand Off may fill or close the dialog.
-  const continuationAttempt = useRef<object | null>(null)
-
   const buildResumeCommand = useCallback(
     (session: AiVaultSession, worktreeId?: string | null): string =>
       buildAiVaultResumeCopyCommandForWorktree({
@@ -260,34 +247,24 @@ export function useAiVaultSessionLaunchActions({
         return
       }
       const target = { session, targetWorktreeId: targetId.worktreeId, targetWorkspacePath }
-      const attempt = {}
-      continuationAttempt.current = attempt
-      if (!isAiVaultDatabaseSession(session)) {
-        setContinuation({ session, request: prepareAiVaultSessionContinuation(target) })
+      const attempt = {
+        session: { filePath: session.filePath, executionHostId: session.executionHostId },
+        request: isAiVaultDatabaseSession(session)
+          ? null
+          : prepareAiVaultSessionContinuation(target)
+      }
+      useAiVaultHandoffStore.setState({ handoff: attempt })
+      if (attempt.request) {
         return
       }
-      setContinuation({ session, request: null })
       void loadDatabaseAiVaultSessionContinuation(target).then((request) => {
-        if (continuationAttempt.current !== attempt) {
-          return
+        if (replaceAiVaultHandoff(attempt, request ? { ...attempt, request } : null) && !request) {
+          notifyAiVaultSessionNoContinuationContext()
         }
-        if (request) {
-          setContinuation({ session, request })
-          return
-        }
-        setContinuation(null)
-        notifyAiVaultSessionNoContinuationContext()
       })
     },
     [activeWorktree?.id, activeWorktreeId, targetState]
   )
-
-  const handleContinuationDialogOpenChange = useCallback((open: boolean): void => {
-    if (!open) {
-      continuationAttempt.current = null
-      setContinuation(null)
-    }
-  }, [])
 
   return {
     buildResumeStartup,
@@ -295,10 +272,6 @@ export function useAiVaultSessionLaunchActions({
     handleResume,
     handleResumeInNewCli,
     handleResumeInNewChat,
-    handleContinueInNewSession,
-    continuationOpen: continuation !== null,
-    continuationRequest: continuation?.request ?? null,
-    continuationDestinations: continuationDestinations ?? undefined,
-    handleContinuationDialogOpenChange
+    handleContinueInNewSession
   }
 }

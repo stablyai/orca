@@ -34,7 +34,7 @@ export type AiVaultSessionResumeTargetState = Pick<
 > &
   Partial<Pick<AppState, 'activeRepoId' | 'activeWorktreeId' | 'projects' | 'settings'>>
 
-export function selectAiVaultResumeTargetState(state: AppState) {
+export function selectAiVaultResumeTargetState(state: AiVaultSessionResumeTargetState) {
   return {
     projects: state.projects,
     settings: state.settings,

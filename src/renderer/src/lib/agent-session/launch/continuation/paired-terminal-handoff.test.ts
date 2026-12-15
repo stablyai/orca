@@ -32,6 +32,8 @@ afterEach(() => {
 it.each([
   ['lost during preparation', false, 0],
   ['lost during negotiation', false, 0],
+  ['cancelled before dispatch', false, 0],
+  ['cancelled after dispatch', true, 1],
   ['still available', true, 1]
 ] as const)(
   'settles a paired handoff only after terminal creation when the destination is %s',
@@ -56,6 +58,7 @@ it.each([
     }
     state.setRuntimeEnvironmentStatus('host', entry)
     let available = true
+    const controller = new AbortController()
     capabilities.mockImplementation(async () => {
       if (destination === 'lost during preparation') {
         available = false
@@ -66,15 +69,33 @@ it.each([
       if (destination === 'lost during negotiation') {
         available = false
       }
+      if (destination === 'cancelled before dispatch') {
+        controller.abort()
+      }
       return true
     })
-    let terminals = 0
-    const call = async ({ method }: { method: string }) => {
+    const terminals = new Set<string>()
+    let recovered = false
+    const call = async ({
+      method,
+      params
+    }: {
+      method: string
+      params: { clientOperationId: string }
+    }) => {
       if (method === 'status.get') {
         return { ok: true, result: entry.status }
       }
-      if (method === 'terminal.createAgentSession' || method === 'session.tabs.createTerminal') {
-        terminals++
+      if (method === 'terminal.createAgentSession') {
+        const id = params.clientOperationId
+        recovered = Boolean(id) && terminals.has(id)
+        terminals.add(id)
+        if (destination === 'cancelled after dispatch' && !controller.signal.aborted) {
+          controller.abort()
+          throw new Error('Lost create response')
+        }
+      } else if (method === 'session.tabs.createTerminal') {
+        terminals.add('legacy')
       }
       return { ok: true, result: { terminal: {} } }
     }
@@ -85,10 +106,13 @@ it.each([
       worktreeId,
       launchChoice: { agent: 'codex', route: 'terminal-tui', executionHostId: 'runtime:host' },
       launchSource: 'sidebar',
+      signal: controller.signal,
       validateDestination: () => available
     })
-    expect(available).toBe(expectedStarted)
+    expect(available).toBe(!destination.startsWith('lost'))
+    expect(controller.signal.aborted).toBe(destination.startsWith('cancelled'))
     expect(started).toBe(expectedStarted)
-    expect(terminals).toBe(expectedTerminals)
+    expect(terminals.size).toBe(expectedTerminals)
+    expect(recovered).toBe(destination === 'cancelled after dispatch')
   }
 )

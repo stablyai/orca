@@ -91,11 +91,16 @@ export async function createWebRuntimeSessionTerminalResult(
           ? args.launchConfig?.agentArgs
           : undefined
     if (agent) {
-      // Capability, trust and legacy command negotiation can all yield before dispatch.
-      const callAgentCreate: typeof callEnvironment = (request) => {
-        if (args.isCancelled?.()) {
+      let dispatchedId: string | undefined
+      const callAgentCreate = (
+        operationId: string | undefined,
+        request: Parameters<typeof callEnvironment>[0]
+      ) => {
+        // A lost reply may hide an accepted create. Only its same-ID replay survives cancellation.
+        if ((!operationId || operationId !== dispatchedId) && args.isCancelled?.()) {
           throw new DOMException('Agent launch cancelled', 'AbortError')
         }
+        dispatchedId = operationId
         return callEnvironment(request)
       }
       // Paired panes retain the default keyboard advertisement, including on Windows clients.
@@ -148,7 +153,7 @@ export async function createWebRuntimeSessionTerminalResult(
               await createAgentSessionCreateOperation().run(async (clientOperationId) =>
                 readCreatedAgentTerminalIdentity(
                   unwrapRuntimeRpcResult(
-                    await callAgentCreate({
+                    await callAgentCreate(clientOperationId, {
                       method: 'terminal.createAgentSession',
                       params: withAgentSessionCreateOperationId(
                         {
@@ -184,7 +189,7 @@ export async function createWebRuntimeSessionTerminalResult(
           : {}),
         legacy: async () => {
           const legacyAgentLaunch = await args.legacyAgentLaunch?.()
-          const response = await callAgentCreate({
+          const response = await callAgentCreate(undefined, {
             method: 'session.tabs.createTerminal',
             params: buildLegacyAgentCreateTerminalParams(
               args,
