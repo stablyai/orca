@@ -72,9 +72,8 @@ function read(provider: string, cachedId = 'old') {
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the account read dependencies are reached.
-  return readSessionAccountUsage(
-    context as unknown as Parameters<typeof readSessionAccountUsage>[0]
-  )
+  const request = context as unknown as Parameters<typeof readSessionAccountUsage>[0]
+  return readSessionAccountUsage(request)
 }
 
 it('preserves the live Codex account on a shared home', async () => {

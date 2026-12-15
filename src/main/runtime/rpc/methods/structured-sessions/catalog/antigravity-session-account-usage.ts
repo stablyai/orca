@@ -8,7 +8,7 @@ import type { ProviderRateLimits } from '../../../../../../shared/agent-usage/ra
 import { AGY_HOST_SELECTION } from '../../../../../antigravity/agy-account-selection'
 import { agySignsInWithPersonalGoogle } from '../../../../../antigravity/antigravity-host-acp'
 import { getAntigravityAccountService } from '../../../../../antigravity/native-account-host'
-import { isWslHostOrcadProcess } from '../../../../../wsl/filesystem/wsl-guest-windows-drive-path'
+import { isWslHostOrcadProcessAsync } from '../../../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { SessionAccountUsageReader } from './structured-agent-session-account-usage'
 
 function unavailable(account: AgentSessionUsageAccount, error: string | null = null) {
@@ -53,7 +53,7 @@ export const readAntigravityAccountUsage: SessionAccountUsageReader = async ({ r
   if (method === 'gemini-api-key' || method === 'agent-platform') {
     return unavailable({ kind: 'billing', method })
   }
-  const guest = isWslHostOrcadProcess()
+  const guest = await isWslHostOrcadProcessAsync()
   const vault = await getAntigravityAccountService({ runtime: 'host' })
     .then((service) => service.listAccounts())
     .catch(() => null)
