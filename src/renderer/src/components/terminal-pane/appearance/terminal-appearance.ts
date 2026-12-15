@@ -35,6 +35,7 @@ import { publishTerminalViewAttributes } from './terminal-view-attributes-publis
 import { publishTerminalPaneSurface } from './terminal-pane-surface'
 import { normalizeTerminalLineHeight } from '../../../../../shared/terminal/appearance/terminal-line-height-settings'
 import { maybePushMode2031Flip } from '../emulation/terminal-mode-2031-replies'
+import { resolveTerminalColorSchemeMode } from '../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../shared/terminal/images/terminal-inline-images-settings'
 import { windowBackdropActive } from '@/app-shell/appearance/window-backdrop'
 import { getTerminalFontSizeOverride } from './terminal-font-size-overrides'
@@ -183,7 +184,14 @@ export function applyTerminalAppearance(
     )
     const transport = paneTransports.get(pane.id)
     if (transport) {
-      maybePushMode2031Flip(pane.id, appearance.mode, transport, paneMode2031, paneLastThemeMode)
+      // Use terminal palette polarity, not app theme — Match dark mode toggles the dark slot while app stays light (#66860).
+      maybePushMode2031Flip(
+        pane.id,
+        resolveTerminalColorSchemeMode(configuredSettings, systemPrefersDark),
+        transport,
+        paneMode2031,
+        paneLastThemeMode
+      )
     }
     // Why: PTY is already at phone dimensions under a mobile-fit override — don't resize it back to desktop.
     const appearancePtyId = transport?.getPtyId()

@@ -10,11 +10,13 @@ export function mode2031SequenceFor(mode: TerminalColorSchemeMode): string {
 }
 
 export function resolveTerminalColorSchemeMode(
-  settings: Pick<GlobalSettings, 'theme'> | null | undefined,
+  settings: Pick<GlobalSettings, 'theme' | 'terminalUseSeparateLightTheme'> | null | undefined,
   systemPrefersDark: boolean
 ): TerminalColorSchemeMode {
   const theme = settings?.theme ?? 'system'
-  return theme === 'system' ? (systemPrefersDark ? 'dark' : 'light') : theme
+  const appMode = theme === 'system' ? (systemPrefersDark ? 'dark' : 'light') : theme
+  // Match terminal palette polarity: light app + Match dark mode off paints the dark slot (#66860).
+  return appMode === 'light' && settings?.terminalUseSeparateLightTheme !== false ? 'light' : 'dark'
 }
 
 export type Mode2031ScanResult = {
