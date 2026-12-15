@@ -230,7 +230,7 @@ export function notifyAutomationRunStillWaiting(
   automationName: string,
   turnItemId: string
 ): AutomationRunNoticeSendResult {
-  const headline = `${automationName} is still waiting on its workers; no result yet.`
+  const headline = `${automationName} is still waiting on its workers.`
   return sendNotice(deps, recipientSessionId, {
     id: automationRunStillWaitingNoticeId(run.id, turnItemId),
     subject: headline,

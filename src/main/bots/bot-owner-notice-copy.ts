@@ -7,7 +7,7 @@ export const BOT_OWNER_NOTICE_COPY = {
   couldNotFinish: "{{bot}} couldn't finish",
   turnEnded: '"{{automation}}" ended before it finished.',
   notDelivered: '"{{automation}}" couldn\'t deliver its result.',
-  stillWaiting: '"{{automation}}" is still waiting on its workers; no result yet.',
+  stillWaiting: '{{automation}} is still waiting on its workers.',
   folderMissing: '"{{automation}}" couldn\'t start because the bot\'s folder is missing.',
   sessionRefused: '"{{automation}}" couldn\'t start.',
   askedYou: '{{bot}} asked you',
