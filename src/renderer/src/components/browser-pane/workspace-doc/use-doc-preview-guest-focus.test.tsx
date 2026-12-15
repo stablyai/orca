@@ -292,4 +292,44 @@ describe('useDocPreviewGuestFocus drag and tab-strip guards', () => {
       searchInput.remove()
     }
   })
+
+  it('skips offering guest focus after passthrough ends while the window is blurred', () => {
+    let releasePassthrough: () => void = () => {}
+    const hasFocusSpy = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    try {
+      renderHook(() =>
+        useDocPreviewGuestFocus({
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook only focuses the element and compares it with document.activeElement.
+          webviewRef: { current: guest as unknown as Electron.WebviewTag },
+          holdsGuestFocus: true,
+          ready: true,
+          previewId: 'preview-blurred-passthrough',
+          remintCount: 0
+        })
+      )
+      vi.advanceTimersToNextFrame()
+      expect(document.activeElement).toBe(guest)
+
+      guest.blur()
+      focusGuest.mockClear()
+
+      act(() => {
+        releasePassthrough = acquireWebviewsDragPassthrough()
+      })
+      hasFocusSpy.mockReturnValue(false)
+      act(() => {
+        releasePassthrough()
+      })
+      vi.advanceTimersToNextFrame()
+      expect(focusGuest).not.toHaveBeenCalled()
+
+      hasFocusSpy.mockReturnValue(true)
+      window.dispatchEvent(new Event('focus'))
+      vi.advanceTimersToNextFrame()
+      expect(document.activeElement).toBe(guest)
+    } finally {
+      hasFocusSpy.mockRestore()
+      releasePassthrough()
+    }
+  })
 })

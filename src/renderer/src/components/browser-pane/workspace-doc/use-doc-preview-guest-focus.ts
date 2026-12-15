@@ -78,11 +78,11 @@ export function useDocPreviewGuestFocus({
       unsubscribeGestureRelease = onTabStripPointerGestureRelease(() => {
         unsubscribeGestureRelease?.()
         unsubscribeGestureRelease = null
-        if (!isWebviewDragPassthroughActive()) {
+        if (!isWebviewDragPassthroughActive() && document.hasFocus()) {
           offerFocus(alreadyOffered)
         }
       })
-    } else {
+    } else if (document.hasFocus()) {
       offerFocus(alreadyOffered)
     }
     // A press in the embedder owns focus until release: guest focus blurs the window, which ends divider drags.
