@@ -2296,6 +2296,15 @@
         "role": {
           "generalPurpose": "Allgemeiner Zweck"
         }
+      },
+      "botContext": {
+        "soul": "Aktualisierte Seele angewendet",
+        "memory": "Gedächtnis außerhalb dieses Chats bearbeitet"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} Änderung",
+        "changes_other": "{{count}} Änderungen",
+        "tidiedMemory": "Gedächtnis aufgeräumt"
       }
     },
     "hostOfflineBanner": {
@@ -4235,6 +4244,7 @@
       "chat": "Chat",
       "cli": "CLI",
       "cliOnly": "Nur CLI",
+      "chatOnly": "Nur Chat",
       "saveChangesTo": "Änderungen an {{name}} speichern?",
       "saveChangesToNotes": "Änderungen an {{count}} Notizen speichern?",
       "editsOnPhone": "Deine Änderungen sind nur auf diesem Smartphone vorhanden.",
@@ -7351,7 +7361,8 @@
       "stopValue": "{{value0}} stoppen",
       "peerNeedsNewerOrca": "Um seine Bots einer Gruppe hinzuzufügen, ist eine neuere Version nötig.",
       "stoppedBeforeReply": "Vor der Antwort gestoppt",
-      "noReply": "Ohne Antwort beendet"
+      "noReply": "Ohne Antwort beendet",
+      "continuedInNextMessage": "Mit deiner nächsten Nachricht fortgesetzt"
     },
     "templates": {
       "title": "Bot-Vorlagen",
