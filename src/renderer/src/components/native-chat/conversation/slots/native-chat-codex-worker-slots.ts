@@ -22,6 +22,13 @@ export type NativeChatCodexWorkerStart = {
 
 export type NativeChatCodexWorkerSlotFields = { codexWorkerStarts?: NativeChatCodexWorkerStart[] }
 
+export function nativeChatCodexReportText(
+  report: NonNullable<NativeChatCodexWorkerStart['report']>,
+  findActive: boolean
+): string {
+  return findActive ? `${report.subject}\n\n${report.text}` : report.text
+}
+
 type Placement = { index: number; turnKey: string | undefined }
 
 function foldWorkerReport(

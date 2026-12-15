@@ -24040,8 +24040,7 @@
         "notHeld": "无法重新发送"
       },
       "needsYou": {
-        "tag": "需要你",
-        "open": "打开"
+        "tag": "需要你"
       },
       "botFold": {
         "count": "{{count}} 条更新",

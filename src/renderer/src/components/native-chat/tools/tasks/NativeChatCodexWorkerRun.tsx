@@ -5,7 +5,10 @@ import { NativeChatToolRunWindowContext } from '../runs/native-chat-tool-run-win
 import type { NativeChatSubagentEntry } from '../../../../../../shared/native-chat/native-chat-types'
 import { openOrchestrationDispatch } from '@/lib/agent-session/open/open-agent-message-sender'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { NativeChatCodexWorkerStart } from '../../conversation/slots/native-chat-codex-worker-slots'
+import {
+  nativeChatCodexReportText,
+  type NativeChatCodexWorkerStart
+} from '../../conversation/slots/native-chat-codex-worker-slots'
 import {
   NativeChatSubagentDetails,
   NativeChatSubagentRun
@@ -86,7 +89,7 @@ function WorkerDetailText({
   entry: NativeChatSubagentEntry
 }): React.JSX.Element {
   const { findActive } = useContext(NativeChatToolRunWindowContext)
-  const result = report && (findActive ? `${report.subject}\n\n${report.text}` : report.text)
+  const result = report && nativeChatCodexReportText(report, findActive)
   return (
     <NativeChatSubagentDetails
       agent={{ ...entry, lastMessage: result ?? reply ?? entry.lastMessage }}

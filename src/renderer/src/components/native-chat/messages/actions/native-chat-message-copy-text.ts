@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { nativeChatCodexReportText } from '../../conversation/slots/native-chat-codex-worker-slots'
 import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { nativeChatMessageCopyText } from '../../../../../../shared/native-chat/transcript/messages/native-chat-message-copy-text'
@@ -17,7 +18,8 @@ import { agentSessionFailureDetailText } from '../../../../../../shared/agent-se
 /** The copy text of the transcript row drawing `messageId`, or null when no row draws it. */
 export function nativeChatSlotCopyText(
   slots: readonly NativeChatTranscriptSlot[],
-  messageId: string
+  messageId: string,
+  findActive = false
 ): string | null {
   for (const slot of slots) {
     if (slot.kind !== 'message' || !slot.drawsMessage) {
@@ -34,7 +36,7 @@ export function nativeChatSlotCopyText(
       report?.messageIds.includes(messageId)
     )?.report
     if (foldedReport) {
-      return foldedReport.text
+      return nativeChatCodexReportText(foldedReport, findActive)
     }
   }
   return null

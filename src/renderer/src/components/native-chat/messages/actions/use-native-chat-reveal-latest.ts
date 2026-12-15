@@ -1,7 +1,15 @@
-import { useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef } from 'react'
+import {
+  useCallback,
+  useContext,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef
+} from 'react'
 import { useAppStore } from '@/store'
 import { hasAskAnswer } from '../../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
 import { nativeChatScrollsToLatestOnSend } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-tool-run-window-context'
 import { nativeChatSlotCopyText } from './native-chat-message-copy-text'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import type { NativeChatInteractiveSend } from '../../session/terminal/send/use-native-chat-interactive-send'
@@ -131,6 +139,7 @@ export function useNativeChatMessageListHandle(
     slots: readonly NativeChatTranscriptSlot[]
   }
 ): void {
+  const { findActive } = useContext(NativeChatToolRunWindowContext)
   const { beginNavigation, revealItem, returnToLive } = navigation
   const revealLatest = useCallback(
     (readerWasAtEnd = readerAtEnd()) => {
@@ -151,8 +160,8 @@ export function useNativeChatMessageListHandle(
       readerAtEnd,
       revealFindMatch,
       revealFindRow: revealItem,
-      messageCopyText: (messageId) => nativeChatSlotCopyText(slots, messageId)
+      messageCopyText: (messageId) => nativeChatSlotCopyText(slots, messageId, findActive)
     }),
-    [readerAtEnd, revealLatest, revealFindMatch, revealItem, slots]
+    [readerAtEnd, revealLatest, revealFindMatch, revealItem, slots, findActive]
   )
 }

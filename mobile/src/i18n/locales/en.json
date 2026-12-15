@@ -2086,6 +2086,15 @@
         "role": {
           "generalPurpose": "General purpose"
         }
+      },
+      "botContext": {
+        "soul": "Updated soul applied",
+        "memory": "Memory edited outside this chat"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} change",
+        "changes_other": "{{count}} changes",
+        "tidiedMemory": "Tidied memory"
       }
     },
     "hostOfflineBanner": {

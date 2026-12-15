@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { runtimeEnvironment } from '@/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
+import { createNativeChatImageRuntimeContextSelector } from '../../media/images/native-chat-image-runtime-context'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
+  createNativeChatFileLinkContextSelector,
   resolveNativeChatFileLinkContextForOwner,
   type NativeChatFileLinkState
 } from './native-chat-file-link-context'
@@ -112,4 +116,39 @@ describe('resolveNativeChatFileLinkContextForOwner', () => {
     })
     expect(context?.pathBase).toBeUndefined()
   })
+})
+
+it('routes a tabless worker to its paired host when the active workspace has the same id', () => {
+  const workspaceId = 'folder:twin'
+  const pairedHost = 'runtime:paired'
+  const state = {
+    ...useAppStore.getInitialState(),
+    activeWorktreeId: workspaceId,
+    activeWorkspaceExecutionHostId: 'local' as const,
+    folderWorkspaces: [
+      makeFolderWorkspace({ id: 'twin', folderPath: '/local/twin', executionHostId: 'local' }),
+      makeFolderWorkspace({ id: 'twin', folderPath: '/remote/twin', executionHostId: pairedHost })
+    ],
+    runtimeEnvironments: [runtimeEnvironment('paired', 'paired-runtime', 7)],
+    runtimeEnvironmentCatalogHydrated: true
+  }
+  expect(createNativeChatFileLinkContextSelector('', workspaceId, pairedHost)(state)).toMatchObject(
+    {
+      worktreePath: '/remote/twin',
+      runtimeEnvironmentId: 'paired'
+    }
+  )
+  expect(
+    createNativeChatImageRuntimeContextSelector('', workspaceId, pairedHost)(state)
+  ).toMatchObject({
+    worktreePath: '/remote/twin',
+    target: { kind: 'environment', environmentId: 'paired' },
+    expectedEnvironmentPairingRevision: 7
+  })
+  expect(
+    createNativeChatFileLinkContextSelector('', workspaceId, 'runtime:missing')(state)
+  ).toBeNull()
+  expect(
+    createNativeChatImageRuntimeContextSelector('', workspaceId, 'runtime:missing')(state)
+  ).toBeNull()
 })

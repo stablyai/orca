@@ -1,6 +1,9 @@
 import { useAppStore } from '@/store/index'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
-import { resolveWorktreeOperationRouteResult } from '@/lib/workspace/ownership/worktree-operation-route'
+import {
+  resolveWorktreeOperationRouteResult,
+  resolveWorktreeOperationRouteResultForHost
+} from '@/lib/workspace/ownership/worktree-operation-route'
 import type { WorktreeOperationRouteResolution } from '@/lib/workspace/ownership/worktree-operation-route'
 import {
   createNativeChatTabOwnerSelector,
@@ -9,7 +12,8 @@ import {
 import { captureDirectSshMutationExpectation } from '@/runtime/hosts/ssh/ssh-mutation-expectation'
 import {
   parseExecutionHostId,
-  toRuntimeExecutionHostId
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { resolveNativeChatTabDirectory } from '../../pane/routing/native-chat-tab-directory'
@@ -128,14 +132,17 @@ function resolveNativeChatImageRouteContext(
   state: Omit<RouteState, 'sshConnectionStates' | 'sshStateByEnvironment'> &
     Pick<OwnerState, 'unifiedTabsByWorktree'>,
   tabId: string,
-  owner: string | null
+  owner: string | null,
+  requestedHostId?: ExecutionHostId
 ): NativeChatImageRuntimeContext {
-  if (!owner || !resolveNativeChatTabDirectory(state, tabId, owner)) {
+  if (!owner || !resolveNativeChatTabDirectory(state, tabId, owner, requestedHostId)) {
     return null
   }
   const routeResolution = isFloatingWorkspaceId(owner)
     ? FLOATING_WORKSPACE_ROUTE
-    : resolveWorktreeOperationRouteResult(state, owner)
+    : requestedHostId
+      ? resolveWorktreeOperationRouteResultForHost(state, owner, requestedHostId)
+      : resolveWorktreeOperationRouteResult(state, owner)
   if (routeResolution.kind !== 'resolved') {
     return null
   }
@@ -224,7 +231,8 @@ export function createNativeChatImageOwnerSelector(tabId: string, workspace?: st
 /** Keep equal resolved contexts stable without re-deriving routes for unrelated owner inputs. */
 export function createNativeChatImageRuntimeContextSelector(
   tabId: string,
-  workspace?: string | null
+  workspace?: string | null,
+  executionHostId?: ExecutionHostId
 ) {
   const selectOwner = createNativeChatImageOwnerSelector(tabId, workspace)
   let previousInputs: ReturnType<typeof selectOwner> | undefined
@@ -245,7 +253,8 @@ export function createNativeChatImageRuntimeContextSelector(
           structuredSessionLaunchDirectoryByTabId: ownerState.pin ? { [tabId]: ownerState.pin } : {}
         },
         tabId,
-        ownerState.owner
+        ownerState.owner,
+        executionHostId
       )
     }
     const resolved = withSshExpectation(state, baseRoute)

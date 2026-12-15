@@ -2360,6 +2360,16 @@
         "role": {
           "generalPurpose": "Propósito general"
         }
+      },
+      "botContext": {
+        "soul": "Se aplicó el alma actualizada",
+        "memory": "Memoria editada fuera de este chat"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} cambio",
+        "changes_other": "{{count}} cambios",
+        "tidiedMemory": "Memoria ordenada",
+        "changes_many": "{{count}} cambios"
       }
     },
     "hostOfflineBanner": {

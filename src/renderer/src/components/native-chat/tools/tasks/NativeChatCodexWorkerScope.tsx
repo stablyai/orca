@@ -1,7 +1,10 @@
 import { useMemo, useRef, type ReactNode } from 'react'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
-import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import {
+  getRuntimeTargetHostId,
+  runtimeTargetEnvironmentId
+} from '@/runtime/rpc/targets/runtime-client-target'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { NativeChatTranscriptScope } from '../../native-chat-transcript-scope'
@@ -29,13 +32,14 @@ export function NativeChatCodexWorkerScope({
   children: ReactNode
 }) {
   const root = useRef<HTMLDivElement>(null)
+  const executionHostId = target ? getRuntimeTargetHostId(target) : undefined
   const selectFiles = useMemo(
-    () => createNativeChatFileLinkContextSelector('', worktreeId),
-    [worktreeId]
+    () => createNativeChatFileLinkContextSelector('', worktreeId, executionHostId),
+    [worktreeId, executionHostId]
   )
   const selectImages = useMemo(
-    () => createNativeChatImageRuntimeContextSelector('', worktreeId),
-    [worktreeId]
+    () => createNativeChatImageRuntimeContextSelector('', worktreeId, executionHostId),
+    [worktreeId, executionHostId]
   )
   const { files, images } = useAppStoreFields(
     [
