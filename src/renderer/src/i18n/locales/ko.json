@@ -13443,12 +13443,8 @@
         },
         "providerAccountScope": {
           "remoteServer": "원격 서버: {{value0}}",
-          "remoteServerRateLimit": "{{value0}} API 예산은 이 원격 서버의 CLI에서 가져옵니다. 다른 호스트의 예산을 보려면 설정 상단의 호스트 메뉴에서 선택하세요.",
-          "localRateLimit": "{{value0}} API 예산은 이 데스크톱 클라이언트의 CLI에서 가져옵니다. 서버의 예산을 보려면 설정 상단의 호스트 메뉴에서 선택하세요.",
           "remoteServerCredentialsDefaultHost": "이 공급자의 자격 증명과 계정 확인은 이 원격 서버에서 관리합니다. 다른 호스트를 사용하려면 설정 > 원격 Orca 서버에서 기본 호스트를 변경하세요.",
-          "localCredentialsDefaultHost": "이 공급자의 자격 증명과 계정 확인은 이 데스크톱 클라이언트에서 관리합니다. 서버를 사용하려면 설정 > 원격 Orca 서버에서 기본 호스트를 변경하세요.",
-          "remoteServerIntegration": "이 계정은 이 원격 서버에 저장되어 있으며 여기에서의 변경 사항은 해당 서버에 적용됩니다. 설정 상단의 호스트 메뉴에서 다른 호스트를 선택하세요.",
-          "localIntegration": "이 계정은 이 데스크톱 클라이언트에 저장되어 있습니다. 다른 서버의 계정을 보려면 설정 상단의 호스트 메뉴에서 서버를 선택하세요."
+          "localCredentialsDefaultHost": "이 공급자의 자격 증명과 계정 확인은 이 데스크톱 클라이언트에서 관리합니다. 서버를 사용하려면 설정 > 원격 Orca 서버에서 기본 호스트를 변경하세요."
         },
         "settingOwnership": {
           "clientDefault": "클라이언트 기본값",
