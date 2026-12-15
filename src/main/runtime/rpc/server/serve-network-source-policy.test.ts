@@ -19,4 +19,13 @@ describe('resolveServeNetworkSourcePolicy', () => {
       expect(policy, pairingAddress).toEqual({ kind: 'local-only' })
     }
   })
+
+  it('allows public sources when the pairing address is a MagicDNS name, as for any hostname', () => {
+    const policy = resolveServeNetworkSourcePolicy({
+      options: { allowPublic: false, pairingAddress: 'node.example.ts.net' },
+      record: { guardSince: 0 },
+      devices: []
+    })
+    expect(policy).toEqual({ kind: 'public-allowed', reason: 'pairing-address' })
+  })
 })

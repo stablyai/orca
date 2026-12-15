@@ -1,4 +1,5 @@
 // Which source addresses `orca serve` accepts, decided once at startup.
+import { isIP } from 'node:net'
 import { classifyRemotePairingHostname } from '../../../../shared/remote-runtime/pairing/remote-pairing-address'
 import { resolveAdvertisedPairingHostname } from './pairing/network/pairing-endpoint'
 import { isPairingWildcardHostname } from '../../../../shared/network/pairing-url'
@@ -62,7 +63,8 @@ function advertisesNonLocalAddress(pairingAddress: string | null): boolean {
     return false
   }
   const kind = classifyRemotePairingHostname(hostname)
-  return kind === 'public' || kind === 'custom'
+  // A MagicDNS name is labeled tailscale for the row's display, but a hostname resolves elsewhere, so it is not local.
+  return kind === 'public' || kind === 'custom' || (kind === 'tailscale' && isIP(hostname) === 0)
 }
 
 export function describeServeNetworkSourcePolicy(
