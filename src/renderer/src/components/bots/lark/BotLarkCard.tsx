@@ -204,8 +204,10 @@ export function BotLarkCard(p: {
   }
 
   const appName = larkAppDisplayName(app.botName, bot.name, face.live?.botName)
-  const mentionOnly = (face.live?.groupMode ?? LARK_LEGACY_GROUP_MODE) === 'mention_only'
   const isPendingAdmin = face.kind === 'pending-admin'
+  // An unapproved group read behaves like mention-only: an unmentioned follow-up never reaches the bot.
+  const mentionOnly =
+    (face.live?.groupMode ?? LARK_LEGACY_GROUP_MODE) === 'mention_only' || isPendingAdmin
   const howToAsk = mentionOnly
     ? t(
         'bots.lark.connection.howToAskMentionOnly',

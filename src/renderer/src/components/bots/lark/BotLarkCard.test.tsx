@@ -262,10 +262,13 @@ describe('BotLarkCard status states and credential update', () => {
     expect(screen.queryByRole('button', { name: 'Copy admin approval link' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy()
 
+    // Group read awaiting admin approval: unmentioned follow-ups cannot reach the bot, so the
+    // how-to-ask must not promise that replying inside the thread continues it.
     liveApp = { ...liveApp, groupMsgStatus: 'pending_admin', appEnabled: true }
     await refreshBotLark(BOT.hostId)
     await waitFor(() => expect(screen.queryByText('App not enabled')).toBeNull())
     expect(screen.queryByText(/publish it in the developer console/i)).toBeNull()
-    expect(screen.getByText(/Reply inside the thread to continue/i)).toBeTruthy()
+    expect(screen.getByText(/continue a thread with another/i)).toBeTruthy()
+    expect(screen.queryByText(/Reply inside the thread to continue/i)).toBeNull()
   })
 })
