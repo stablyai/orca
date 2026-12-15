@@ -146,10 +146,12 @@ export function markdownToHtml(
       if (index < lines.length) {
         index += 1
       }
+      // A final newline draws no line, so code ending in a blank line gets one more; saving drops it.
+      const text = code.join('\n')
       pushBlock(
         blockStart,
         index,
-        `<pre data-language="${escapeLiteralHtml(fence.language)}"><code>${escapeLiteralHtml(code.join('\n'))}</code></pre>`
+        `<pre data-language="${escapeLiteralHtml(fence.language)}"><code>${escapeLiteralHtml(text.endsWith('\n') ? `${text}\n` : text)}</code></pre>`
       )
       continue
     }
