@@ -71,7 +71,8 @@ export function HostUpdatesSection(props: {
   const colors = useMobileColors()
   const clipboard = useClipboardWriter()
   // The host route already read status; reusing its gates keeps the last version across a drop.
-  const { desktopAppVersion, hostCapabilities, hostUpdateSupport } = useHostProtocolGates()
+  const { desktopAppVersion, hostCapabilities, hostPlatform, hostUpdateSupport } =
+    useHostProtocolGates()
   const cliUpdates = hostCapabilities.includes(AGENT_CLI_UPDATE_MOBILE_RUNTIME_CAPABILITY)
   const { hostId, client, online } = props
   const state = useHostAgentCliUpdates(hostId)
@@ -235,7 +236,7 @@ export function HostUpdatesSection(props: {
     return null
   }
   const updateSteps =
-    hostManualUpdateSteps(hostUpdateSupport, hostCapabilities, t) ??
+    hostManualUpdateSteps(hostUpdateSupport, hostCapabilities, t, hostPlatform) ??
     // Arrived to update with nothing the phone can install: a desktop too old to take it from a
     // phone, or one whose updater hasn't found the version yet, updates from its own window.
     (props.openUpdate &&

@@ -167,12 +167,13 @@ export class AgentSessionSubscribers {
   publish(
     sessionId: string,
     journal: AgentSessionJournal,
-    activity?: AgentSessionTurnActivity | null
+    activity?: AgentSessionTurnActivity | null,
+    renewActivity = true
   ): void {
     rememberLatestPerSession(this.activityBySession, sessionId, activity)
     this.deliverFrames(sessionId, journal, activity)
     if (activity === undefined) {
-      this.hooks.onJournalPublished?.(sessionId, journal)
+      this.hooks.onJournalPublished?.(sessionId, journal, renewActivity)
     }
   }
 

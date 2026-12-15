@@ -22,7 +22,11 @@ export {
   type OwnershipAgentLaunchRoute,
   type OwnershipSessionForkLaunchPayload,
   type OwnershipWorkItemDirectLaunchPayload,
-  type OwnershipWorktreeCreationLaunchPayload
+  type OwnershipWorktreeCreationComposerDraft,
+  type OwnershipWorktreeCreationComposerDraftImage,
+  type OwnershipWorktreeCreationLaunchPayload,
+  type OwnershipWorktreeCreationPreparePayload,
+  type OwnershipWorktreeCreationQueuedChatMessage
 } from './window-ownership-agent-launch'
 
 export type ClaimCause = 'user' | 'agent'
@@ -61,7 +65,10 @@ export type TabsMoveRequest = {
   readonly target: { readonly windowKey: string }
 }
 
+export type WindowDropPoint = { readonly x: number; readonly y: number }
+
 export type ClaimOptions = {
+  readonly dropPoint?: WindowDropPoint
   readonly cause: ClaimCause
   readonly select?: boolean
   readonly bounds?: WindowBoundsRect | null
@@ -70,6 +77,8 @@ export type ClaimOptions = {
 export type ClaimRefusalCode =
   | 'group_unsupported'
   | 'item_not_found'
+  /** The item's paired server predates remote window moves; only updating that server helps. */
+  | 'host_outdated'
   | 'workspace_archived'
   | 'folder_project_unsupported'
   | 'invalid_target'

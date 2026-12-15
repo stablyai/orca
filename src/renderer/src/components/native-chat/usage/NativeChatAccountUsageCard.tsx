@@ -11,6 +11,7 @@ import { Card } from '@/components/ui/card'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { AgentSessionAccountUsage } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
 import type { CodexRateLimitResetOutcome } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -61,7 +62,7 @@ export function NativeChatAccountUsageCard({
   onRetry: (notice?: string | null) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const display = normalizeUsagePercentageDisplay(useAppStore((s) => s.usagePercentageDisplay))
+  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   const message =
     result === null
       ? null
@@ -169,7 +170,10 @@ function ChatUsageReset({
     idempotencyKey: string
     expectedScope: NonNullable<UsageResult['reset']>['expectedScope']
   } | null>('usage-reset-credit-attempt', null)
-  const skipConfirm = useAppStore((s) => s.settings?.skipCodexRateLimitResetConfirm === true)
+  const skipConfirm = useAppStoreKey(
+    'settings',
+    (settings) => settings?.skipCodexRateLimitResetConfirm === true
+  )
   const credits = result.rateLimits.rateLimitResetCredits
   const count = result.reset?.available ?? credits?.availableCount
   if (!busy && (!count || count <= 0)) {

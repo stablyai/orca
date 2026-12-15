@@ -57,6 +57,7 @@ export function TerminalRenderingSection({
         )}
       >
         <SettingsRow
+          className="[&>div:first-child]:basis-48"
           label={t('auto.components.settings.TerminalPane.37389522c6', 'GPU acceleration')}
           description={
             settings.terminalGpuAcceleration === 'off'
@@ -76,6 +77,7 @@ export function TerminalRenderingSection({
           }
           control={
             <SettingsSegmentedControl
+              wrap
               ariaLabel={t('auto.components.settings.TerminalPane.37389522c6', 'GPU acceleration')}
               value={settings.terminalGpuAcceleration ?? 'auto'}
               onChange={(option) => updateSettings({ terminalGpuAcceleration: option })}

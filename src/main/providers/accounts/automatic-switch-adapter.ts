@@ -43,6 +43,8 @@ export type AutomaticAccountSwitchSkip = {
   /** Present when an onward hop stopped on this signed-out account. */
   onwardFrom?: string
   hop?: number
+  /** For `stays-on-profile`: the profile this chat keeps and the one new chats use. */
+  profiles?: { from: string; to: string }
 }
 
 export type AutomaticAccountSwitchResult =
@@ -82,6 +84,7 @@ export type AutomaticSwitchTerminalAdapter = {
   limit?(row: AgentStatusIpcPayload, now: number): AutomaticSwitchTerminalLimit | null
   paneAccount(pane: AutomaticSwitchTerminalPane): string | null | undefined
   hostAccount(): string | null
+  noteOffHostLimit?(accountId: string | null, resetAt: number, now: number): void
   isAccountSpent?(
     accountId: string | null,
     cooldowns: Readonly<Record<string, number>> | undefined,
@@ -112,7 +115,7 @@ export type AutomaticSwitchAdapter = {
   /** Returns the currently selected host account id when `cutId` is eligible for an onward hop. */
   onwardAccount?: (
     cutId: string,
-    record: AgentSessionRecord,
+    record: AgentSessionRecord | undefined,
     failedAccountId: string | undefined
   ) => string | undefined
   /** True while a signed-out continue's failing account is still selected and not re-authenticated. */
@@ -123,6 +126,12 @@ export type AutomaticSwitchAdapter = {
     cutId: string
   ) => boolean
   terminal?: AutomaticSwitchTerminalAdapter
+  /** Advances a blocked Codex host selection once for a real resume launch. */
+  advanceBlockedSelectionForResume?(input: {
+    transcriptPath: string
+    activeHome: string
+    sourceHome: string
+  }): Promise<boolean>
   switch(
     request: HostAutomaticAccountSwitchRequest
   ): Promise<AutomaticAccountSwitchResult | undefined>

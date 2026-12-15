@@ -152,7 +152,7 @@ export function registerWorktreeCreateHandlers(
             addWorktreeCreatePhaseAttributes(span, result.timing)
           }
 
-          telemetry.succeeded(result.timing)
+          telemetry.succeeded(result.timing, result.worktree)
 
           if (isFolderRepo(repo)) {
             notifyWorktreesChanged(mainWindow, repo.id)

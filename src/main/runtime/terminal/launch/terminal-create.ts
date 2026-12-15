@@ -7,6 +7,7 @@ import {
   terminalLaunchPublicFacts
 } from './terminal-launch-result'
 import { revealCreatedTerminal } from './terminal-create-reveal'
+import { inCallerTabGroup } from './caller-pane-placement'
 import type { PaneSpawnOperation } from '../../../ipc/pty/pane/pane-spawn-operation'
 import { OrcaRuntimeWithTerminalCreateDeduplication } from './terminal-create-deduplication'
 import { type PaneStartArgsOf, spawnInAdmittedPane } from './runtime-pane-admission'
@@ -63,7 +64,8 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
       const agentOpts = await this.resolveAgentTerminalCreateOptions(workspace, opts)
       // The workspace it is filed under: a teammate's own for theirs, else the one it runs in.
       const list = tabListOfPty({ worktreeId: workspace.id, holder: agentOpts.holder })
-      const launchOpts = heldTerminalCreate({ id: list }, agentOpts)
+      const saved = this.getWorkspaceSessionForWorktree(list)
+      const launchOpts = inCallerTabGroup(saved, list, heldTerminalCreate({ id: list }, agentOpts))
       const launchTitleAt = { sequence: this.nextTitleObservationSequence(), epochMs: Date.now() }
       let cwd = this.resolveWorkspaceTerminalStartupCwd(workspace, launchOpts.cwd) ?? workspace.path
       // The window's latest published active group is where its reveal places the tab.
@@ -71,7 +73,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
         launchOpts.targetGroupId ??
         this.editorOpenGroupFor(list) ??
         this.mobileSessionTabsByWorktree.get(list)?.activeGroupId ??
-        this.getWorkspaceSessionForWorktree(list)?.activeGroupIdByWorktree?.[list]
+        saved?.activeGroupIdByWorktree?.[list]
       const initialSize = this.firstPaneSize({
         workspaceId: list,
         tabId: opts.tabId,
@@ -139,6 +141,9 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
             launchAgent: launchOpts.launchAgent,
             ...(launchOpts.trustWorktreeId ? { trustWorktreeId: launchOpts.trustWorktreeId } : {}),
             launchConfig: effectiveLaunchConfig,
+            ...(launchOpts.appliedSessionOptions
+              ? { appliedSessionOptions: launchOpts.appliedSessionOptions }
+              : {}),
             ...(launchToken ? { launchToken } : {}),
             commandDelivery: 'provider',
             startupCommandDelivery: launchOpts.startupCommandDelivery,

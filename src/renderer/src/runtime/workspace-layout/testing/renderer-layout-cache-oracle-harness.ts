@@ -265,7 +265,8 @@ export function verifyRendererFrameApply(observation: LayoutFrameApplyObservatio
         builtState,
         cache,
         keys,
-        (key, tabId) => isTabPaneTreeHeld(tabId) || held.isTabHeld(key, tabId)
+        (key, tabId) => isTabPaneTreeHeld(tabId) || held.isTabHeld(key, tabId),
+        before.terminalLayoutsByTabId
       )
     : {}
   const built = shownFullBuild(

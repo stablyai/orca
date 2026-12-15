@@ -1,3 +1,5 @@
+// @protected-copy scope=file
+// Why: the language-pack Try it toast and its switch-back action.
 import { toast } from 'sonner'
 import type { PluginManifest } from '../../../../../shared/plugins/manifest/plugin-manifest'
 import { isUsablePluginLanguagePack } from '../../../../../shared/plugins/languages/plugin-language-pack-coverage'

@@ -8,9 +8,11 @@ vi.mock('@/app-shell/startup/lazy-with-retry', () => ({ lazyWithRetry: () => () 
 vi.mock('@/i18n/use-translate', () => ({
   useTranslate: () => (_key: string, fallback: string) => fallback
 }))
-vi.mock('@/store/index', () => ({
-  useAppStore: (select: (state: unknown) => unknown) =>
-    select({ activeModal: null, pendingWorktreeCreations: {} })
+vi.mock('@/store/index', async () => ({
+  useAppStore: (await import('zustand')).create(() => ({
+    activeModal: null,
+    pendingWorktreeCreations: {}
+  }))
 }))
 vi.mock('@/store/plugins/capture/plugin-view-capture', () => ({
   usePluginViewCaptureStore: (select: (state: unknown) => unknown) => select({ capturing: false })
@@ -85,4 +87,24 @@ it('renders the floating workspace trigger outside the isolated content column',
   expect(container.querySelector('[data-workspace-shell-content]')).not.toBeNull()
   // main.css isolates the content column; the fixed trigger inside it would paint under the right sidebar.
   expect(trigger.closest('[data-workspace-shell-content]')).toBeNull()
+})
+
+it('hides the closed floating workspace trigger while Settings is open', () => {
+  const { queryByTestId } = render(
+    <AppWorkspaceShell
+      layout={{ ...layout, activeView: 'settings' }}
+      floatingWorkspace={{ ...floatingWorkspace, open: false }}
+    />
+  )
+  expect(queryByTestId('floating-trigger')).toBeNull()
+})
+
+it('keeps the floating workspace trigger visible in Settings when the floating panel is open', () => {
+  const { getByTestId } = render(
+    <AppWorkspaceShell
+      layout={{ ...layout, activeView: 'settings' }}
+      floatingWorkspace={{ ...floatingWorkspace, open: true }}
+    />
+  )
+  expect(getByTestId('floating-trigger')).toBeTruthy()
 })

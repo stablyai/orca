@@ -1,4 +1,4 @@
-/** Ends a cutover on one proven slot. Collection is never run here: the generation that serves next owns it. */
+/** Ends a cutover on one proven slot. */
 import { join } from 'node:path'
 import type { OrcadPendingActivationIntent } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import type { OrcadActivationLockControl } from '../../../../main/managed-server/activation/orcad-activation-lock'
@@ -64,21 +64,6 @@ export async function resolveCutoverIncumbent(options: {
     previousBase: { orcadVersion: base.orcadVersion, buildHash },
     effectiveRecordBefore: { ...recordBefore, active: null, activeAppVersion: undefined }
   }
-}
-
-/** Retiring slots and runtimes is queued for the serving generation, which re-reads every pin when it runs. */
-export type OrcadSettlementMaintenance = {
-  transactionId: string
-  settled: 'activated' | 'rolled-back'
-  candidateVersion: string
-}
-
-export function orcadSettlementMaintenance(
-  transaction: Pick<OrcadActivateTransaction, 'transactionId' | 'candidateVersion'>,
-  settled: OrcadSettlementMaintenance['settled']
-): OrcadSettlementMaintenance {
-  const { transactionId, candidateVersion } = transaction
-  return { transactionId, settled, candidateVersion }
 }
 
 /** Journal first, then the record: a crash between the two is finished by recovery, never undone. */

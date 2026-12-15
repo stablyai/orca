@@ -24,10 +24,10 @@ import { waitForGuestFirstPaint } from '../../cdp/debugger/guest-first-paint'
 import { noteInjectedRightPress } from '../../guest-lifecycle/input/browser-guest-context-menu-target'
 import { activeRpcBrowserPagePicker } from '../session-routing/person-pick-hold'
 import {
-  clearInertPointerClipboardCredit,
-  runWithViewerClipboardCapture,
+  prepareViewerPointerClipboard,
+  runPreparedViewerClipboardCapture,
   type StreamedBrowserClipboardCaptureOption
-} from '../../guest-lifecycle/input/browser-streamed-clipboard-capture'
+} from '../../guest-lifecycle/input/browser-streamed-clipboard-rpc'
 
 type CdpPointerEventParams = {
   type: 'mouseMoved' | 'mousePressed' | 'mouseReleased' | 'mouseWheel'
@@ -70,9 +70,10 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     try {
       releaseDebugger = acquireElectronDebugger(wc).release
       const { params, preMoveParams, press, captureClipboard, result } = build(state)
-      await this.waitForPagePaint(wc, target.webContentsId)
+      const clip = params.button === 'left' ? captureClipboard : undefined
       const isPerson = this.browserManager.isPersonCommandRunning(wc.id)
-      clearInertPointerClipboardCredit(wc.id, params.type, isPerson)
+      prepareViewerPointerClipboard(wc, params.type, isPerson, clip)
+      await this.waitForPagePaint(wc, target.webContentsId)
       if (preMoveParams) {
         await this.browserManager.showAgentPointer(wc, preMoveParams)
         assertExpectedPageUrlForStep()
@@ -89,14 +90,10 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
       ) {
         noteInjectedRightPress(wc, params.type)
       }
-      return await runWithViewerClipboardCapture(
-        wc,
-        params.button === 'left' ? captureClipboard : undefined,
-        async () => {
-          await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', params)
-          return result
-        }
-      )
+      return await runPreparedViewerClipboardCapture(wc, clip, async () => {
+        await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', params)
+        return result
+      })
     } catch (error) {
       Object.assign(state, preDispatch)
       // Browser error codes let the pane recognize and reclaim a dead page.

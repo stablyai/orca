@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import type SyncDatabase from '../sqlite/sync-database'
 import { connect, recoverPending, type Reader } from './chat-db-reader'
 import {
   isAccessPause,
@@ -34,7 +35,7 @@ export function lockLogin(profile: string, home?: string): DatabaseSync {
   }
 }
 
-export function workerCommands(state: DatabaseSync, path: string, send: Send, now = Date.now) {
+export function workerCommands(state: SyncDatabase, path: string, send: Send, now = Date.now) {
   let reader: Reader | undefined
   return async (command: Command): Promise<Result> => {
     requireIMessageHost()
@@ -45,7 +46,8 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
           throw new Error('IMESSAGE_CONNECTION_CHANGED')
         }
         try {
-          retryRead(() => connect(state, path, current.target, now(), current.connection))
+          const target = { ...current.target, destinations: command.destinations }
+          retryRead(() => connect(state, path, target, now(), current.connection))
         } catch (error) {
           if (error instanceof Error && error.message === 'IMESSAGE_BUSY') {
             throw error
@@ -104,6 +106,9 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
     const current = reader
     if (!current || current.connection.generation !== command.generation) {
       throw new Error('IMESSAGE_CONNECTION_CHANGED')
+    }
+    if (command.kind === 'scan' || command.kind === 'reply') {
+      current.target = { ...current.target, destinations: command.destinations }
     }
     switch (command.kind) {
       case 'positions': {

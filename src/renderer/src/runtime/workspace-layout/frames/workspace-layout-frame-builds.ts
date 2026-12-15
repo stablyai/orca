@@ -1,5 +1,6 @@
 // Full builds read window view/facts through save/Loader; workspace builds use store records. Both run restore builders only for named workspaces, merging records via workspace-layout-frame-store-patch.
 
+import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'
 import { withoutOtherDesktopsOwnTabs } from './other-desktop-browser-tabs'
 import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
 import type { AppState } from '@/store/types'
@@ -164,7 +165,7 @@ export function layoutFrameFlushPatch(
   let patchHasKeys = hasPatchKeys(patch)
   const fastPatchedKeys: string[] = []
   if (rebound.length > 0) {
-    const current = patchHasKeys ? { ...state, ...patch } : state
+    const current = patchHasKeys ? createDraftOverlay(state, patch) : state
     let layouts = current.terminalLayoutsByTabId
     for (const key of rebound) {
       const layout = cache[key]
@@ -181,7 +182,7 @@ export function layoutFrameFlushPatch(
     if (hasPatchKeys(reboundPatch)) {
       const retiredPatch = droppedTerminalTabRecordsPatch(
         current,
-        { ...current, ...reboundPatch },
+        createDraftOverlay(current, reboundPatch),
         fastPatchedKeys
       )
       const combined = { ...retiredPatch, ...reboundPatch }
@@ -190,7 +191,7 @@ export function layoutFrameFlushPatch(
     }
   }
   if (workspaceBuilt.length > 0) {
-    const current = patchHasKeys ? { ...state, ...patch } : state
+    const current = patchHasKeys ? createDraftOverlay(state, patch) : state
     const builtPatch = workspaceLayoutFrameBuildPatch(current, cache, workspaceBuilt, holds)
     if (hasPatchKeys(builtPatch)) {
       patch = patchHasKeys ? { ...patch, ...builtPatch } : builtPatch
@@ -200,10 +201,16 @@ export function layoutFrameFlushPatch(
   if (holds.bindsRows) {
     const keys = [...fullBuilt, ...workspaceBuilt, ...fastPatchedKeys]
     if (keys.length > 0) {
-      const current = patchHasKeys ? { ...state, ...patch } : state
+      const current = patchHasKeys ? createDraftOverlay(state, patch) : state
       const isHeld = (key: string, tabId: string): boolean =>
         holds.keepsTerminalLayout(tabId) || holds.held.isTabHeld(key, tabId)
-      const boundPatch = frameRowLiveBindingsPatch(current, cache, keys, isHeld)
+      const boundPatch = frameRowLiveBindingsPatch(
+        current,
+        cache,
+        keys,
+        isHeld,
+        state.terminalLayoutsByTabId
+      )
       if (hasPatchKeys(boundPatch)) {
         patch = patchHasKeys ? { ...patch, ...boundPatch } : boundPatch
       }

@@ -68,7 +68,9 @@ function session(split: boolean, pinned: boolean): WorkspaceSessionState {
   }
 }
 
-export async function setupMainOwnedWorkspace(opts: { split?: boolean; pinned?: boolean } = {}) {
+export async function setupMainOwnedWorkspace(
+  opts: { split?: boolean; pinned?: boolean; mobileAutoRestoreFitMs?: number } = {}
+) {
   let current = session(opts.split === true, opts.pinned === true)
   const written = new Set<(hostId: string | null) => void>()
   const write = (next: WorkspaceSessionState): void => {
@@ -130,7 +132,7 @@ export async function setupMainOwnedWorkspace(opts: { split?: boolean; pinned?: 
           }
           return { value: refused, persist: false }
         }),
-      getSettings: () => ({}),
+      getSettings: () => ({ mobileAutoRestoreFitMs: opts.mobileAutoRestoreFitMs ?? null }),
       persistPtyBinding: () => true,
       flushOrThrow: () => undefined
     })
@@ -170,6 +172,17 @@ export async function setupMainOwnedWorkspace(opts: { split?: boolean; pinned?: 
     frames: () => frames,
     handleOf,
     ptyRecord: (ptyId: string) => internals.ptysById.get(ptyId),
-    session: () => current
+    session: () => current,
+    /** Binds a pane in the layout as the real spawn does, before its terminal registers. */
+    bindPane: (tabId: string, leafId: string, ptyId: string) => {
+      const layout = current.terminalLayoutsByTabId[tabId]!
+      write({
+        ...current,
+        terminalLayoutsByTabId: {
+          ...current.terminalLayoutsByTabId,
+          [tabId]: { ...layout, ptyIdsByLeafId: { [leafId]: ptyId } }
+        }
+      })
+    }
   }
 }

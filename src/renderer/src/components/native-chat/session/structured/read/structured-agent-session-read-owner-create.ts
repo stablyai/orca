@@ -31,6 +31,7 @@ export function createReadOwner(
   const commandListeners = new Set<() => void>()
   const historyReaders = new Set<symbol>()
   let disposed = false
+  let parked = false
   // Only a chat a transcript showed is worth keeping for a fast reopen; prompt and tool-step readers aren't.
   let shownAsTranscript = false
   const emit = (): void => {
@@ -41,7 +42,7 @@ export function createReadOwner(
   const store = createStructuredAgentSessionReadSnapshotStore({
     emit,
     observeActivity: (state) => activity.observe(state),
-    canTrim: () => !disposed && historyReaders.size === 0
+    canTrim: () => !disposed && !parked && historyReaders.size === 0
   })
   const {
     getSnapshot,
@@ -120,6 +121,7 @@ export function createReadOwner(
     if (disposed) {
       return
     }
+    parked = false
     const current = getWorkingSnapshot()
     if (current.initialHistoryAutoLoad) {
       setSnapshot({ ...current, initialHistoryAutoLoad: false })
@@ -138,14 +140,17 @@ export function createReadOwner(
   })
   // Tool-step and prompt readers share the read but draw no reply text, so they take no live text.
   const replyTextListeners = new Set<() => void>()
+  const replyTextRefreshListeners = new Set<() => void>()
+  const watchSet = (set: Set<() => void>) => (fn: () => void) => {
+    set.add(fn)
+    return () => set.delete(fn)
+  }
   const replyTextShown = (): boolean =>
     [...activations.values()].some((effects) => effects.showsReplyText === true)
   const replyText = withDocumentSavesOnly(sessionId, {
     shown: replyTextShown,
-    subscribe: (changed: () => void) => {
-      replyTextListeners.add(changed)
-      return () => replyTextListeners.delete(changed)
-    }
+    subscribe: watchSet(replyTextListeners),
+    subscribeRefresh: watchSet(replyTextRefreshListeners)
   })
   const noteReaders = (before: boolean): void => {
     if (replyTextShown() !== before) {
@@ -226,6 +231,9 @@ export function createReadOwner(
         transport.start(effects)
       }
       noteReaders(before)
+      if (activations.size > 1 && before && effects.showsReplyText === true && !disposed) {
+        replyTextRefreshListeners.forEach((refresh) => refresh())
+      }
       return () => {
         const wasShown = replyTextShown()
         activations.delete(token)
@@ -256,16 +264,23 @@ export function createReadOwner(
       activations.clear()
       listeners.clear()
       commandListeners.clear()
+      replyTextListeners.clear()
+      replyTextRefreshListeners.clear()
       transport.stop()
       releaseStaging(false)
     },
     getSnapshot,
     trimHistory,
     retainHistory: () => {
+      parked = false
       const reader = Symbol('history-reader')
       historyReaders.add(reader)
-      return () => {
+      return (keepLoaded?: boolean) => {
         if (!historyReaders.delete(reader)) {
+          return
+        }
+        if (keepLoaded) {
+          parked = true
           return
         }
         if (isUnused()) {

@@ -1,6 +1,7 @@
 // Re-export shared server <-> desktop editor ID helpers for renderer callers.
 
 export {
+  createDesktopEditorEntityIdResolver,
   desktopEditorEntityId,
   desktopEditorFile,
   desktopEditorViewFile,

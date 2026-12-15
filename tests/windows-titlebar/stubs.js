@@ -46,7 +46,9 @@ export function startNativeChatDraftLoad() {}
 export function installActiveWorktreeRemovalSuccessor() {}
 export const useFloatingWorkspacePanel = () => ({})
 export const useOnboardingAndFeatureTips = () => ({})
-export const useAppStore = (select) => select({})
+const state = { activePendingCreationId: null, pendingWorktreeCreations: {} }
+export const useAppStore = (select) => select(state)
+export const useAppStoreKey = (key, select = (value) => value) => select(state[key])
 export const appStoreActions = {}
 export const useTranslate = () => (_, fallback) => fallback
 export const useAppChromeLayout = () => ({

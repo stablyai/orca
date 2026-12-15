@@ -116,7 +116,11 @@ export function relayedGrantOf(
   const key = relayedPhoneKey(phone)
   const grant = grants.grants.get(key)
   if (!grant || grants.refused.has(key)) {
-    throw unavailable('The server does not accept this phone.')
+    throw unavailable(
+      runtimeClient
+        ? 'The server does not accept this computer.'
+        : 'The server does not accept this phone.'
+    )
   }
   return { grant, refused: grants.refused }
 }
