@@ -29,6 +29,15 @@ export function usageLimitResetsAt(value: unknown, now: number): number | undefi
     : undefined
 }
 
+/** The model family a per-model limit counts against, from the chat's model (`claude-fable-5-2` is
+ *  `Fable`); undefined when the model names no family with its own limit. */
+export function usageLimitModelFamily(model: string | undefined): string | undefined {
+  const family = /(?:^|[-\s])(fable|opus|sonnet|haiku)(?=$|[-\s\d[])/i.exec(
+    model?.trim() ?? ''
+  )?.[1]
+  return family ? family[0].toUpperCase() + family.slice(1).toLowerCase() : undefined
+}
+
 /** A limit as a reader meets it; undefined when it names nothing this build knows. */
 export function readAgentSessionUsageLimit(value: unknown): AgentSessionUsageLimit | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {

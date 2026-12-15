@@ -5,7 +5,10 @@ import type { ConnectionState } from './connection-state'
 import { HostClientOpenRegistry } from './host-client-open-registry'
 import { HostOpenRetryScheduler } from './host-open-retry-scheduler'
 
-vi.mock('expo-crypto', () => ({ getRandomBytes: (length: number) => new Uint8Array(length) }))
+vi.mock('expo-crypto', () => ({
+  getRandomBytes: (length: number) => new Uint8Array(length),
+  getRandomValues: <T extends Uint8Array>(array: T): T => array.fill(0)
+}))
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} }
 }))

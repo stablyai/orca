@@ -168,14 +168,7 @@ export function createTabsGroupActions(
             activeGroupIdByWorktree: nextActiveGroupIdByWorktree
           }
         }
-        const activeSurfacePatch = buildActiveSurfacePatch(
-          {
-            ...state,
-            activeGroupIdByWorktree: nextActiveGroupIdByWorktree
-          },
-          worktreeId,
-          groupId
-        )
+        const activeSurfacePatch = buildActiveSurfacePatch(state, worktreeId, groupId)
         if (
           groupAlreadyFocused &&
           activeSurfacePatchMatchesState(state, worktreeId, activeSurfacePatch)
