@@ -133,6 +133,8 @@ it('renders a theme-aware SVG icon for Grok instead of an opaque favicon img', (
 })
 
 it('keeps a regular window countdown out of the compact title', () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(Date.UTC(2026, 0, 4, 18))
   const { container } = render(
     <ProviderSegment
       p={{
@@ -141,7 +143,7 @@ it('keeps a regular window countdown out of the compact title', () => {
         weekly: {
           usedPercent: 96,
           windowMinutes: 10_080,
-          resetsAt: Date.now() + 3_600_000,
+          resetsAt: Date.UTC(2026, 0, 4, 19),
           resetDescription: null
         }
       }}
@@ -150,6 +152,7 @@ it('keeps a regular window countdown out of the compact title', () => {
     />
   )
   expect(chipTitle(container)).toBe('Claude 96% used')
+  vi.useRealTimers()
 })
 
 const ZEN_BALANCE: ExtraUsageBalance = {
