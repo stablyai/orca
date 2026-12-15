@@ -7,6 +7,7 @@ type ChecksPanelBranchActionButtonsProps = {
   reviewShowSyncBranch: boolean
   reviewShowPullBranch: boolean
   reviewShowForcePushBranch: boolean
+  forcePushOutline?: boolean
   isPublishingBranch: boolean
   isSyncingBranch: boolean
   isPullingBranch: boolean
@@ -23,6 +24,7 @@ export function ChecksPanelBranchActionButtons({
   reviewShowSyncBranch,
   reviewShowPullBranch,
   reviewShowForcePushBranch,
+  forcePushOutline,
   isPublishingBranch,
   isSyncingBranch,
   isPullingBranch,
@@ -72,7 +74,7 @@ export function ChecksPanelBranchActionButtons({
       {reviewShowForcePushBranch && (
         <Button
           size="xs"
-          variant={reviewShowPullBranch ? 'outline' : undefined}
+          variant={reviewShowPullBranch || forcePushOutline ? 'outline' : undefined}
           disabled={isForcePushingBranch || isPullingBranch || isRemoteOperationActive}
           onClick={() => void onForcePush()}
         >

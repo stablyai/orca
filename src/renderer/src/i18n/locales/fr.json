@@ -17710,7 +17710,8 @@
                   "rebaseFromNamedBase": "Rebaser depuis {{baseRef}}",
                   "rebaseDirtyHint": "Tentez un rebase ; git peut exiger de committer ou de stasher les modifications locales d'abord",
                   "statusStashFirst": "Remisez d'abord",
-                  "statusPullFirst": "Pull d’abord"
+                  "statusPullFirst": "Pull d’abord",
+                  "statusFfOnly": "Fast-forward uniquement"
                 }
               },
               "primary": {
@@ -17754,7 +17755,8 @@
                   "f0c6e2a581": "Cette branche n'est pas encore prête pour une {{value0}}.",
                   "8f9a0b1c2d": "Rien à commiter. La branche est à jour.",
                   "h3i4j5k607": "Vérification de la possibilité de créer une {{value0}} pour cette branche…",
-                  "nothingToCommit": "Rien à commiter"
+                  "nothingToCommit": "Rien à commiter",
+                  "pullFfOnly": "Votre git pull est configuré en fast-forward uniquement."
                 }
               },
               "branch": {
@@ -27520,7 +27522,8 @@
     "diverged": {
       "title": "La branche a divergé",
       "body": "{{upstream}} contient une autre version de votre commit. Faites Pull pour fusionner les deux, ou Force Push pour garder la vôtre.",
-      "afterRebase": "Faites Force Push pour mettre à jour {{upstream}} après le rebase."
+      "afterRebase": "Faites Force Push pour mettre à jour {{upstream}} après le rebase.",
+      "ffOnly": "{{upstream}} contient une autre version de votre commit. Fusionnez-la dans un terminal, ou faites un Force Push pour garder la vôtre."
     },
     "pull": {
       "pending": "Pull en cours…"
@@ -27856,6 +27859,7 @@
       "authenticationFailed": "Échec de l'authentification. Vérifiez vos identifiants d'accès au dépôt distant.",
       "pullFastForwardOnly": "Votre git pull est configuré en fast-forward uniquement. Exécutez git pull --no-rebase --no-ff dans un terminal pour fusionner.",
       "divergedTwinsPull": "{{upstream}} contient une autre version de votre commit. Faites un Pull pour fusionner les deux, ou un Force Push pour garder la vôtre.",
+      "divergedTwinsFfOnly": "{{upstream}} contient une autre version de votre commit. Fusionnez-la dans un terminal, ou faites un Force Push pour garder la vôtre.",
       "divergedTwinsForcePush": "Faites un Force Push pour mettre à jour {{upstream}} après le rebase."
     },
     "submodule": {

@@ -44,6 +44,7 @@ export type SourceControlPrimaryActionTitleIntent =
   | 'force_push_replaces'
   | 'sync_counts'
   | 'pull_count'
+  | 'pull_ff_only'
   | 'push_count'
   | 'create_review'
   | 'nothing_to_commit_up_to_date'
@@ -79,6 +80,7 @@ export type SourceControlCommitAreaPrimaryActionDecision = Omit<
     | 'checking_review_creation'
     | 'nothing_to_commit'
     | 'force_push_replaces'
+    | 'pull_ff_only'
   >
 }
 
@@ -107,4 +109,4 @@ export type SourceControlPrimaryActionDecisionInputs = {
   divergedTwinsNextStep?: DivergedTwinsNextStep
 }
 
-export type DivergedTwinsNextStep = 'pull' | 'force_push'
+export type DivergedTwinsNextStep = 'pull' | 'force_push' | 'ff_only'

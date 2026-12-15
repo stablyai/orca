@@ -133,6 +133,41 @@ describe('resolveDropdownItems owner-approved differences from main', () => {
     expect(menuRows(dirty)).toEqual(expect.arrayContaining(['commit_sync Pull first', 'pull ↓1']))
   })
 
+  it('disables Sync on clean tree and Pull, Sync, Commit & Sync on dirty tree with Fast-forward only hint on ff-only twins', () => {
+    const ffOnlyClean = {
+      ...CHANGED_STATES.twins,
+      divergedTwinsNextStep: 'ff_only' as const
+    }
+    expect(menuRows(ffOnlyClean)).toEqual([
+      'push ↑1',
+      'sync Fast-forward only',
+      'fast_forward May fail',
+      '---',
+      'force_push Replaces ↓1',
+      'fetch'
+    ])
+    const ffOnlyDirty = {
+      ...ffOnlyClean,
+      hasUnstagedChanges: true,
+      primaryActionKind: 'stage' as const
+    }
+    expect(menuRows(ffOnlyDirty)).toEqual(
+      expect.arrayContaining([
+        'commit_sync Fast-forward only',
+        'pull Fast-forward only',
+        'sync Fast-forward only',
+        'force_push Replaces ↓1',
+        'fetch'
+      ])
+    )
+    const dirtyItems = resolveDropdownItems(ffOnlyDirty).filter(
+      (entry) => entry.kind !== 'separator'
+    )
+    for (const kind of ['pull', 'sync', 'commit_sync'] as const) {
+      expect(dirtyItems.find((entry) => entry.kind === kind)?.disabled).toBe(true)
+    }
+  })
+
   it('keeps Pull but not Force Push in the menu once Force Push is primary after Orca rebased', () => {
     expect(menuRows(CHANGED_STATES.twinsAfterOrcaRebase)).toEqual(['pull ↓1', '---', 'fetch'])
   })

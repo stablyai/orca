@@ -176,34 +176,25 @@ function primaryDropdownKind(
   primaryKind: DropdownActionInputs['primaryActionKind'],
   primaryRequiresForceWithLease: boolean
 ): DropdownActionKind | null {
-  switch (primaryKind) {
-    case 'push':
-      return primaryRequiresForceWithLease ? 'force_push' : 'push'
-    case 'create_pr_intent':
-      return 'push_create_pr'
-    case 'commit':
-    case 'pull':
-    case 'sync':
-    case 'publish':
-    case 'create_pr':
-      return primaryKind
-    // Stage All has no menu row; no primary means nothing to hide.
-    case 'stage':
-    case undefined:
-      return null
-  }
+  return !primaryKind || primaryKind === 'stage'
+    ? null
+    : primaryKind === 'push'
+      ? primaryRequiresForceWithLease
+        ? 'force_push'
+        : 'push'
+      : primaryKind === 'create_pr_intent'
+        ? 'push_create_pr'
+        : primaryKind
 }
 
 // Force Push and Fetch are deliberate escape hatches, so an idle state does not hide them.
 const ALWAYS_LISTED_WHEN_ENABLED = new Set<DropdownActionKind>(['force_push', 'fetch'])
-
-// After an Orca rebase: pulling merges the old copies back and a plain push is rejected.
+// After an Orca rebase: pulling, syncing, and Commit & Sync bring old copies back; plain push is rejected.
 const HIDDEN_AFTER_ORCA_REBASE = new Set<DropdownActionKind>([
   'pull',
   'sync',
   'fast_forward',
   'push',
-  // Commit & Sync pulls after committing, so it would bring the old copies back too.
   'commit_sync'
 ])
 
@@ -222,21 +213,36 @@ export function resolveDropdownItems(
     inputs.primaryActionKind,
     inputs.primaryRequiresForceWithLease === true
   )
-  // Whitespace twins: Sync would stop, so it (and Commit & Sync with changes) stays visible but disabled.
-  const pullFirst = inputs.divergedTwinsNextStep === 'pull' && !globalBusy
-  const pullFirstRow = (item: DropdownItem): DropdownItem => ({
+  const twinsStep =
+    !globalBusy &&
+    (inputs.divergedTwinsNextStep === 'pull' || inputs.divergedTwinsNextStep === 'ff_only')
+      ? inputs.divergedTwinsNextStep
+      : null
+  const disabledTwinsRow = (item: DropdownItem): DropdownItem => ({
     ...item,
     disabled: true,
-    status: t(
-      'auto.components.right.sidebar.source.control.dropdown.items.statusPullFirst',
-      'Pull first'
-    ),
-    title: localizedDivergedTwinsNextStep('pull', ctx.upstreamStatus?.upstreamName),
+    status:
+      twinsStep === 'ff_only'
+        ? t(
+            'auto.components.right.sidebar.source.control.dropdown.items.statusFfOnly',
+            'Fast-forward only'
+          )
+        : t(
+            'auto.components.right.sidebar.source.control.dropdown.items.statusPullFirst',
+            'Pull first'
+          ),
+    title: localizedDivergedTwinsNextStep(twinsStep ?? 'pull', ctx.upstreamStatus?.upstreamName),
     statusTone: undefined,
     idle: undefined
   })
-  const pullFirstRows = new Set<DropdownActionKind>(
-    pullFirst ? ['sync', ...(ctx.hasDirtyLocalChanges ? (['commit_sync'] as const) : [])] : []
+  const disabledTwinsRows = new Set<DropdownActionKind>(
+    twinsStep
+      ? [
+          'sync',
+          ...(ctx.hasDirtyLocalChanges ? (['commit_sync'] as const) : []),
+          ...(twinsStep === 'ff_only' && hiddenPrimaryKind !== 'pull' ? (['pull'] as const) : [])
+        ]
+      : []
   )
   const lockedFetch: DropdownItem = isPullRequestOperationActive
     ? {
@@ -291,25 +297,15 @@ export function resolveDropdownItems(
   const withoutReasonHint = (item: DropdownItem): DropdownItem =>
     item.statusTone ? item : { ...item, status: undefined, idle: undefined }
 
-  const primaryRows = [
-    commit,
-    commitPush,
-    commitSync,
-    rebase,
-    push,
-    pull,
-    sync,
-    fastForward,
-    publish,
-    createPR,
-    pushCreatePR
-  ].flatMap((item) =>
-    !isPullRequestOperationActive && pullFirstRows.has(item.kind)
-      ? [pullFirstRow(item)]
-      : isRunnable(item)
-        ? [withoutReasonHint(item)]
-        : []
-  )
+  const primaryRows = [commit, commitPush, commitSync, rebase, push, pull, sync]
+    .concat(fastForward, publish, createPR, pushCreatePR)
+    .flatMap((item) =>
+      !isPullRequestOperationActive && disabledTwinsRows.has(item.kind)
+        ? [disabledTwinsRow(item)]
+        : isRunnable(item)
+          ? [withoutReasonHint(item)]
+          : []
+    )
   const trailingRows: DropdownItem[] = [
     ...[forcePush].filter(isRunnable).map(withoutReasonHint),
     lockedFetch

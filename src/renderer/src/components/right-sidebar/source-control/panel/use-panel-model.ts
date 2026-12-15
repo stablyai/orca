@@ -43,7 +43,10 @@ export function resolveDivergedTwinsNextStep(args: {
       ?.action === 'force_push' &&
     // Status can observe a reset before the upstream probe catches up.
     (!args.statusHead || args.statusHead === args.orcaRebase?.headOid)
-  return forcePushResolves ? 'force_push' : 'pull'
+  if (forcePushResolves) {
+    return 'force_push'
+  }
+  return args.remoteStatus?.pullFastForwardOnly === true ? 'ff_only' : 'pull'
 }
 
 export function useSourceControlPanelModel() {
@@ -120,8 +123,9 @@ export function useSourceControlPanelModel() {
     pushTarget: activeWorktree?.pushTarget,
     statusHead: activeGitStatusHead
   })
-  // Twins without a proven Orca rewrite (e.g. the tip moved since) fall back to Pull.
-  const suppressPullAfterRebase = orcaRebaseApplies && divergedTwinsNextStep !== 'pull'
+  // Twins without a proven Orca rewrite (e.g. the tip moved since) fall back to Pull or ff-only guidance.
+  const suppressPullAfterRebase =
+    orcaRebaseApplies && divergedTwinsNextStep !== 'pull' && divergedTwinsNextStep !== 'ff_only'
   const {
     handleAbortMerge,
     handleAbortRebase,

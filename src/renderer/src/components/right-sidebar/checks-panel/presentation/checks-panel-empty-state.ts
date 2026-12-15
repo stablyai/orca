@@ -296,7 +296,9 @@ export function checksPanelDivergedTwins(
     action:
       pushesToUpstream && orcaRebaseMarkerMatchesCollisionHead(orcaRebase, branch, remoteStatus)
         ? 'force_push'
-        : 'pull',
+        : remoteStatus.pullFastForwardOnly === true
+          ? 'ff_only'
+          : 'pull',
     upstream: remoteStatus.upstreamName
   }
 }

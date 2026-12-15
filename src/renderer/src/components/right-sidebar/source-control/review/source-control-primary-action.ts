@@ -245,6 +245,11 @@ function resolvePrimaryActionTitle(
       return localizedSyncCounts(decision.ahead ?? 0, decision.behind ?? 0)
     case 'pull_count':
       return localizedPullCount(decision.count ?? 0)
+    case 'pull_ff_only':
+      return t(
+        'auto.components.right.sidebar.source.control.primary.action.pullFfOnly',
+        'Your git pull is set to fast-forward only.'
+      )
     case 'push_count':
       return localizedPushCount(decision.count ?? 0)
     case 'create_review':
@@ -283,6 +288,13 @@ export function localizedDivergedTwinsNextStep(
       'auto.components.right.sidebar.source.control.dropdown.items.remoteBranchFallback',
       'the remote branch'
     )
+  if (step === 'ff_only') {
+    return translate(
+      'sourceControl.remoteError.divergedTwinsFfOnly',
+      '{{upstream}} has another version of your commit. Merge it in a terminal, or Force Push to keep yours.',
+      { upstream }
+    )
+  }
   return step === 'pull'
     ? translate(
         'sourceControl.remoteError.divergedTwinsPull',

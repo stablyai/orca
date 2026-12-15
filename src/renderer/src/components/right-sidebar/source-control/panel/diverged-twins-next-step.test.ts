@@ -38,4 +38,36 @@ describe('resolveDivergedTwinsNextStep', () => {
       })
     ).toBe('pull')
   })
+
+  it('returns ff_only when pullFastForwardOnly is true unless Orca rebase resolves on upstream', () => {
+    const ffOnlyTwins = { ...twins, pullFastForwardOnly: true }
+    expect(
+      resolveDivergedTwinsNextStep({
+        ...base,
+        remoteStatus: ffOnlyTwins,
+        orcaRebase: null
+      })
+    ).toBe('ff_only')
+    // Proven Orca rebase landing on upstream still promotes Force Push even with pull.ff=only.
+    expect(
+      resolveDivergedTwinsNextStep({
+        ...base,
+        remoteStatus: ffOnlyTwins
+      })
+    ).toBe('force_push')
+    // When Orca rebase marker no longer matches HEAD or push goes elsewhere, fall back to ff_only.
+    expect(
+      resolveDivergedTwinsNextStep({
+        ...base,
+        remoteStatus: ffOnlyTwins,
+        statusHead: 'moved'
+      })
+    ).toBe('ff_only')
+    expect(
+      resolveDivergedTwinsNextStep({
+        ...base,
+        remoteStatus: { ...ffOnlyTwins, pushesToUpstream: undefined }
+      })
+    ).toBe('ff_only')
+  })
 })

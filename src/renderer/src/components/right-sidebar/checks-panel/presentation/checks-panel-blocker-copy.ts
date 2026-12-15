@@ -217,14 +217,25 @@ export function branchBlockerState(
               'Force Push to update {{upstream}} after rebasing.',
               { upstream }
             )
-          : t(
-              'checksPanel.diverged.body',
-              '{{upstream}} has another version of your commit. Pull to merge both, or Force Push to keep yours.',
-              { upstream }
-            ),
+          : action === 'ff_only'
+            ? t(
+                'checksPanel.diverged.ffOnly',
+                '{{upstream}} has another version of your commit. Merge it in a terminal, or Force Push to keep yours.',
+                { upstream }
+              )
+            : t(
+                'checksPanel.diverged.body',
+                '{{upstream}} has another version of your commit. Pull to merge both, or Force Push to keep yours.',
+                { upstream }
+              ),
       detail,
       composerMode: 'hidden',
-      workflowAction: action === 'force_push' ? 'force_push_branch' : 'pull_branch',
+      workflowAction:
+        action === 'force_push'
+          ? 'force_push_branch'
+          : action === 'ff_only'
+            ? 'force_push_branch_outline'
+            : 'pull_branch',
       recovery: lookupRecovery,
       openReviewUrl,
       ...schedule

@@ -89,17 +89,32 @@ describe('desktop commit-area primary action', () => {
     ).toMatchObject({ kind: 'push', labelIntent: 'force_push' })
   })
 
-  it('offers Pull on whitespace twins, Force Push only after a proven Orca rebase', () => {
+  it('offers Pull on whitespace twins, disabled Pull on ff-only twins, and Force Push only after a proven Orca rebase', () => {
     const twins = { hasUpstream: true, upstreamName: 'origin/topic', ahead: 1, behind: 1 }
-    const decide = (step?: 'pull' | 'force_push') =>
+    const decide = (
+      step?: 'pull' | 'force_push' | 'ff_only',
+      extra: Partial<Parameters<typeof inputs>[0]> = {}
+    ) =>
       resolveSourceControlDesktopCommitAreaPrimaryActionDecision(
         inputs({
           upstreamStatus: twins,
           divergedTwinsNextStep: step,
-          suppressPullAfterRebase: true
+          suppressPullAfterRebase: true,
+          ...extra
         })
       )
     expect(decide('pull')).toMatchObject({ kind: 'pull', disabled: false })
+    expect(decide('ff_only')).toMatchObject({
+      kind: 'pull',
+      labelIntent: 'pull',
+      titleIntent: 'pull_ff_only',
+      disabled: true,
+      count: 1
+    })
+    // Dirty tree still prioritizes Stage/Commit over ff-only Pull.
+    expect(
+      decide('ff_only', { hasUnstagedChanges: true, hasStageableChanges: true })
+    ).toMatchObject({ kind: 'stage', disabled: false })
     expect(decide('force_push')).toMatchObject({
       kind: 'push',
       labelIntent: 'force_push',

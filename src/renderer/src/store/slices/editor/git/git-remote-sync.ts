@@ -44,7 +44,10 @@ export function createGitRemoteSync(
           get().setUpstreamStatus(worktreeId, upstreamStatusBeforePull)
           throw new SyncRequiresReviewError(
             divergedTwins
-              ? localizedDivergedTwinsNextStep('pull', upstreamStatusBeforePull.upstreamName)
+              ? localizedDivergedTwinsNextStep(
+                  upstreamStatusBeforePull.pullFastForwardOnly === true ? 'ff_only' : 'pull',
+                  upstreamStatusBeforePull.upstreamName
+                )
               : undefined
           )
         }
