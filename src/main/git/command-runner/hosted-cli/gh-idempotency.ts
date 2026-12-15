@@ -21,16 +21,10 @@ const NON_IDEMPOTENT_GH_VERBS = new Set([
   'develop'
 ])
 
-function stripLeadingGraphQlComments(query: string): string {
-  let remaining = query.trimStart()
-  while (remaining.startsWith('#')) {
-    const newline = remaining.indexOf('\n')
-    if (newline === -1) {
-      return ''
-    }
-    remaining = remaining.slice(newline + 1).trimStart()
-  }
-  return remaining
+const GRAPHQL_MUTATION_KEYWORD = /(?:^|[\s}])mutation(?:\s|\(|{|$)/
+
+function stripGraphQlComments(query: string): string {
+  return query.replace(/#[^\r\n]*/g, '')
 }
 
 function extractAttachedApiFieldValue(arg: string): { value: string; typed: boolean } | null {
@@ -52,6 +46,7 @@ function extractAttachedApiFieldValue(arg: string): { value: string; typed: bool
 export function argsLookIdempotent(args: string[]): boolean {
   let explicitMethodSeen = false
   let hasApiBodyField = false
+  let hasInputBody = false
   let hasGraphQlQuery = false
   const apiEndpoint = args[0] === 'api' ? findGhApiEndpoint(args) : null
   const isGraphQlApi = apiEndpoint?.replace(/^\//, '') === 'graphql'
@@ -66,8 +61,8 @@ export function argsLookIdempotent(args: string[]): boolean {
       return false
     }
     hasGraphQlQuery = true
-    const operation = stripLeadingGraphQlComments(rawQuery).toLowerCase()
-    return !operation.startsWith('mutation')
+    const operation = stripGraphQlComments(rawQuery).toLowerCase()
+    return !GRAPHQL_MUTATION_KEYWORD.test(operation)
   }
 
   for (let i = 0; i < args.length; i++) {
@@ -89,8 +84,16 @@ export function argsLookIdempotent(args: string[]): boolean {
       }
       continue
     }
+    if (a.startsWith('-X') && a.length > 2) {
+      explicitMethodSeen = true
+      const value = a.startsWith('-X=') ? a.slice(3) : a.slice(2)
+      if (NON_IDEMPOTENT_METHODS.has(value.toUpperCase())) {
+        return false
+      }
+      continue
+    }
     if (a === '--input' || a.startsWith('--input=')) {
-      hasApiBodyField = true
+      hasInputBody = true
       if (a === '--input') {
         i++
       }
@@ -121,12 +124,11 @@ export function argsLookIdempotent(args: string[]): boolean {
       return false
     }
   }
-  // Body fields imply POST unless a method is explicit; GraphQL queries remain safe to retry.
+  // Body fields imply POST unless a method is explicit; GraphQL queries remain safe to retry unless --input is used.
   if (
     args[0] === 'api' &&
-    hasApiBodyField &&
     !explicitMethodSeen &&
-    !(isGraphQlApi && hasGraphQlQuery)
+    (hasInputBody || (hasApiBodyField && !(isGraphQlApi && hasGraphQlQuery)))
   ) {
     return false
   }

@@ -24,6 +24,10 @@ export class NodeSqliteStatement implements SqliteStatement {
 
   private statement: SqliteStatement | undefined
 
+  private activeIterators = 0
+
+  private pendingClose: SqliteStatement[] | undefined
+
   constructor(
     private readonly prepare: () => SqliteStatement,
     /** Database and SQL named in main-thread stall reports. */
@@ -100,11 +104,15 @@ export class NodeSqliteStatement implements SqliteStatement {
   *iterate(...parameters: SqliteBindings): IterableIterator<SqliteRow> {
     let rows: IterableIterator<SqliteRow> | undefined
     let ephemeral: SqliteStatement | undefined
+    let borrowed: SqliteStatement | undefined
     let finished = false
     try {
       const statement = hasLargeBinding(parameters)
         ? (ephemeral = this.prepareStatement())
-        : this.activeStatement()
+        : (borrowed = this.activeStatement())
+      if (borrowed) {
+        this.activeIterators += 1
+      }
       rows = statement.iterate(...parameters)
       parameters.length = 0
       while (true) {
@@ -123,13 +131,26 @@ export class NodeSqliteStatement implements SqliteStatement {
         yield this.integers.row(step.value)
       }
     } finally {
-      // A consumer that stops early must still reset the statement, or its read snapshot stays pinned.
-      if (!finished) {
-        rows?.return?.()
+      try {
+        // A consumer that stops early must still reset the statement, or its read snapshot stays pinned.
+        if (!finished) {
+          rows?.return?.()
+        }
+      } finally {
+        rows = undefined
+        ephemeral?.close?.()
+        if (borrowed) {
+          this.activeIterators -= 1
+          if (this.activeIterators === 0 && this.pendingClose) {
+            const retired = this.pendingClose
+            this.pendingClose = undefined
+            for (const stmt of retired) {
+              stmt.close?.()
+            }
+          }
+        }
+        parameters.length = 0
       }
-      rows = undefined
-      ephemeral?.close?.()
-      parameters.length = 0
     }
   }
 
@@ -137,9 +158,28 @@ export class NodeSqliteStatement implements SqliteStatement {
     this.integers.readBigInts = enabled
   }
 
-  close(): void {
+  close(force = false): void {
     const cached = this.statement
     this.statement = undefined
-    cached?.close?.()
+    if (force) {
+      cached?.close?.()
+      if (this.pendingClose) {
+        const retired = this.pendingClose
+        this.pendingClose = undefined
+        for (const stmt of retired) {
+          stmt.close?.()
+        }
+      }
+      return
+    }
+    if (!cached) {
+      return
+    }
+    // Defer finalization while an iterator is suspended mid-scan so Node does not throw ERR_INVALID_STATE.
+    if (this.activeIterators > 0) {
+      ;(this.pendingClose ??= []).push(cached)
+      return
+    }
+    cached.close?.()
   }
 }

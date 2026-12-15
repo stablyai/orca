@@ -163,10 +163,10 @@ class SyncDatabase {
     }
   }
 
-  private clearStatementCache(): void {
+  private clearStatementCache(force = false): void {
     for (const statement of this.statementCache.values()) {
       try {
-        statement.close?.()
+        statement.close?.(force)
       } catch {
         // Ignore already-finalized statements.
       }
@@ -279,7 +279,7 @@ class SyncDatabase {
   }
 
   close(): void {
-    this.clearStatementCache()
+    this.clearStatementCache(true)
     if ('bun' in process.versions && !this.readOnly) {
       try {
         // No busy wait: readers degrade TRUNCATE to a partial checkpoint instead of stalling close.

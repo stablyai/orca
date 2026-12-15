@@ -172,6 +172,9 @@ export async function createTranscribeCppRecognizer(
       }
       if (stream.span.samples + chunk.length > spanLimit) {
         await commit(streamId, stream, undecoded)
+        if (canceled.has(streamId)) {
+          return
+        }
       }
       undecoded -= chunk.length
       stream.span.audio.push(chunk)
@@ -199,6 +202,9 @@ export async function createTranscribeCppRecognizer(
     }
     if (stream.resampledSamples - stream.reportedSamples >= COMMIT_AFTER_SECONDS * modelRate) {
       await commit(streamId, stream, 0)
+      if (canceled.has(streamId)) {
+        return
+      }
     }
     const dropped = position(stream, 0) - stream.reportedSamples
     if (stream.span.samples === 0 && dropped >= SILENCE_COVERAGE_REPORT_SECONDS * modelRate) {
@@ -282,6 +288,9 @@ export async function createTranscribeCppRecognizer(
       // Only beside a live dictation, whose native stream each decode ends, so this one decodes only to commit.
       const phraseText = !model.capabilities.supportsStreaming
       await decode(streamId, stream, phrases, phraseText)
+      if (canceled.has(streamId)) {
+        return
+      }
       const textless = !phraseText && stream.span.samples > 0
       notePendingSpeech(streamId, stream, !!stream.segmenter.phraseOpen || textless)
     },
