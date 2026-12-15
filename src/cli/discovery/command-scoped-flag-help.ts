@@ -32,6 +32,12 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'bot item cancel': { force: BOT_ITEM_FORCE_HELP },
   'bot item link': { ref: '--ref <ref>            A worker, PR, URL or file to link' },
   'bot item list': { cursor: '--cursor <c>           Cursor printed with the previous page' },
+  'bot set': {
+    bot: '--bot <name>           The bot to change',
+    agent: '--agent <id>           The agent the bot runs on',
+    model: "--model <id>           The bot's default model",
+    effort: "--effort <level>       The bot's default reasoning effort"
+  },
   'agent list': {
     state: '--state <state>        Only agents in this state: working, blocked, waiting or done'
   },

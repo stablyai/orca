@@ -55,11 +55,12 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'set'],
-    summary: 'Set the model or reasoning effort an existing bot uses',
-    usage: 'orca bot set --bot <name> [--model <id>] [--effort <level>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort'],
+    summary: 'Set the agent, model or reasoning effort an existing bot uses',
+    usage: 'orca bot set --bot <name> [--agent <id>] [--model <id>] [--effort <level>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'agent', 'model', 'effort'],
     notes: [
-      'Pass --model, --effort or both. A choice you leave out keeps its current value.',
+      'Pass --agent, --model, --effort or a mix. A choice you leave out keeps its current value.',
+      '--agent switches the bot to another agent (claude, codex…; a wrong id lists them all), as Bot Settings does. The new agent starts on its own default model and effort unless --model or --effort come with it; those are checked against the new agent.',
       'On hosts that sync bot settings to open chats, chats using the bot’s defaults pick up the change on their next turn.'
     ]
   },
