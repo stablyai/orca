@@ -596,7 +596,8 @@
       "permissionOwnNextMessage": "As configurações de {{agent}} se aplicam a partir da sua próxima mensagem. Interrompa esta resposta para aplicá-las agora.",
       "codexModelRerouted": "O Codex trocou de modelo: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Verificar conta do Google",
-      "googleVerificationHelp": "Ajuda com a verificação do Google"
+      "googleVerificationHelp": "Ajuda com a verificação do Google",
+      "harnessSwitched": "Mudou de {{from}} para {{to}}"
     },
     "ciResultLine": {
       "failingLead": "CI falhando em",
@@ -771,7 +772,9 @@
       "onAttach": "Aplica-se quando o chat se conectar",
       "heldPickRefused": "{{picked}} não está disponível neste chat. {{kept}} foi mantido.",
       "searchModels": "Buscar modelos",
-      "noModelsMatch": "Nenhum modelo corresponde a “{{query}}”"
+      "noModelsMatch": "Nenhum modelo corresponde a “{{query}}”",
+      "agent": "Agente",
+      "agentLabel": "Agente, {{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "Padrão",
@@ -1629,6 +1632,17 @@
       "runCommandTitle": "Executar um comando?",
       "approveActionTitle": "Aprovar esta ação?",
       "allowToolCallTitle": "Permitir esta chamada de ferramenta?"
+    },
+    "harnessSwitch": {
+      "pendingNextTurn": "Muda para {{agent}} na sua próxima mensagem",
+      "queuedMessageSwitchesTo": "A mensagem na fila muda para {{agent}}",
+      "currentAgent": "Atual",
+      "pillLabelWithModel": "Muda para {{agent}} na sua próxima mensagem, {{model}}",
+      "hostOutdated": "Trocar de agente requer uma versão mais recente em {{host}}",
+      "hostUnsupported": "{{host}} ainda não pode trocar de agente",
+      "serverUnsupported": "Este servidor ainda não pode trocar de agente",
+      "hostUnreachable": "Não é possível alcançar {{host}}",
+      "loadFailed": "Não foi possível carregar os agentes"
     }
   },
   "common": {

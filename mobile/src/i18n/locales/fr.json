@@ -596,7 +596,8 @@
       "permissionOwnNextMessage": "Les paramètres de {{agent}} s’appliqueront à partir de votre prochain message. Arrêtez cette réponse pour les appliquer maintenant.",
       "codexModelRerouted": "Codex a changé de modèle : {{from}} → {{to}}.",
       "verifyGoogleAccount": "Vérifier le compte Google",
-      "googleVerificationHelp": "Aide à la vérification Google"
+      "googleVerificationHelp": "Aide à la vérification Google",
+      "harnessSwitched": "Passé de {{from}} à {{to}}"
     },
     "ciResultLine": {
       "failingLead": "CI en échec sur",
@@ -771,7 +772,9 @@
       "permissionsLabel": "Autorisations, {{value}}",
       "settingsLocked": "Les paramètres du modèle seront déverrouillés à la fin de ce tour.",
       "workingAnnouncement": "L'agent travaille. Les paramètres du modèle seront déverrouillés à la fin de ce tour.",
-      "title": "Options du chat"
+      "title": "Options du chat",
+      "agent": "Agent",
+      "agentLabel": "Agent, {{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "Par défaut",
@@ -1629,6 +1632,17 @@
       "runCommandTitle": "Exécuter une commande ?",
       "approveActionTitle": "Approuver cette action ?",
       "allowToolCallTitle": "Autoriser cet appel d’outil ?"
+    },
+    "harnessSwitch": {
+      "pendingNextTurn": "Passage à {{agent}} pour votre prochain message",
+      "queuedMessageSwitchesTo": "Le message en file d’attente fait passer le chat à {{agent}}",
+      "currentAgent": "Actuel",
+      "pillLabelWithModel": "Passe à {{agent}} pour votre prochain message, {{model}}",
+      "hostOutdated": "Le changement d’agent nécessite une version plus récente sur {{host}}",
+      "hostUnsupported": "Le changement d’agent n’est pas encore possible sur {{host}}",
+      "serverUnsupported": "Le changement d’agent n’est pas encore possible sur ce serveur",
+      "hostUnreachable": "Impossible de joindre {{host}}",
+      "loadFailed": "Impossible de charger les agents"
     }
   },
   "common": {

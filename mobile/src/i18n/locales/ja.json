@@ -588,7 +588,8 @@
       "permissionOwnNextMessage": "{{agent}} の設定は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
       "codexModelRerouted": "Codex がモデルを切り替えました：{{from}} → {{to}}。",
       "verifyGoogleAccount": "Google アカウントを確認",
-      "googleVerificationHelp": "Google 確認のヘルプ"
+      "googleVerificationHelp": "Google 確認のヘルプ",
+      "harnessSwitched": "{{from}} から {{to}} に切り替えました"
     },
     "ciResultLine": {
       "failingLead": "CI 失敗:",
@@ -761,7 +762,9 @@
       "permissionsLabel": "権限、{{value}}",
       "settingsLocked": "このターンが完了すると、モデル設定を変更できます。",
       "workingAnnouncement": "Agent が作業中です。このターンが完了すると、モデル設定を変更できます。",
-      "title": "チャットオプション"
+      "title": "チャットオプション",
+      "agent": "Agent",
+      "agentLabel": "Agent、{{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "既定",
@@ -1579,6 +1582,17 @@
       "runCommandTitle": "コマンドを実行しますか？",
       "approveActionTitle": "この操作を承認しますか？",
       "allowToolCallTitle": "このツール呼び出しを許可しますか？"
+    },
+    "harnessSwitch": {
+      "pendingNextTurn": "次のメッセージから {{agent}} に切り替わります",
+      "queuedMessageSwitchesTo": "キュー内のメッセージで {{agent}} に切り替わります",
+      "currentAgent": "現在",
+      "pillLabelWithModel": "次のメッセージで {{agent}} に切り替わります、{{model}}",
+      "hostOutdated": "切り替えるには {{host}} を新しいバージョンに更新する必要があります",
+      "hostUnsupported": "{{host}} ではまだ Agent を切り替えられません",
+      "serverUnsupported": "このサーバーではまだ Agent を切り替えられません",
+      "hostUnreachable": "{{host}} に接続できません",
+      "loadFailed": "Agent を読み込めませんでした"
     }
   },
   "common": {
