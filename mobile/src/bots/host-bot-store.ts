@@ -22,14 +22,26 @@ type HostBotsEntry = {
 
 const entries = new Map<string, HostBotsEntry>()
 const listeners = new Set<() => void>()
+const botsListeners = new Set<() => void>()
 
 function notify(): void {
   listeners.forEach((listener) => listener())
 }
 
+function notifyBots(): void {
+  notify()
+  botsListeners.forEach((listener) => listener())
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
+}
+
+/** Subscribes only to bot catalog edits, skipping status and othersWork ticks. */
+export function subscribeHostBots(listener: () => void): () => void {
+  botsListeners.add(listener)
+  return () => botsListeners.delete(listener)
 }
 
 export function publishHostBots(
@@ -47,7 +59,7 @@ export function publishHostBots(
     statusByBotId: entries.get(key)?.statusByBotId ?? new Map(),
     ...(entries.get(key)?.othersWork ? { othersWork: entries.get(key)?.othersWork } : {})
   })
-  notify()
+  notifyBots()
 }
 
 /** Takes a host's reply to an edit, so every screen shows it before the next read. */
@@ -60,7 +72,7 @@ export function publishHostBot(key: string, bot: PhoneBot): void {
     ...entry,
     bots: entry.bots.map((current) => (current.id === bot.id ? bot : current))
   })
-  notify()
+  notifyBots()
 }
 
 export function publishHostBotStatuses(

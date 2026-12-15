@@ -19,6 +19,7 @@ import { mobileNativeChatScopeKey } from './conversation/mobile-native-chat-scop
 import { useMobileNativeChatCiResultLines } from './preferences/use-mobile-native-chat-ci-result-lines'
 
 type ControllerArgs = Parameters<typeof useMobileNativeChatActiveResolution>[0] & {
+  botChat?: boolean
   itemLink?: Parameters<typeof useMobileNativeChatSessionLane>[0]['itemLink']
   client: RpcClient | null
   /** The route's paired host; differs from `client` only when a server executes the workspace. */

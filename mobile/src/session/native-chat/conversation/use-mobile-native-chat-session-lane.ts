@@ -18,6 +18,7 @@ import type { MobileNativeChatSendErrorReporter } from '../composer/delivery/use
 
 // Run both hooks in fixed order and starve the inactive lane’s identity so flips preserve cached transcripts.
 export function useMobileNativeChatSessionLane({
+  botChat,
   client,
   pairedHostClient,
   hostId,
@@ -34,6 +35,7 @@ export function useMobileNativeChatSessionLane({
   onActionResolved,
   itemLink
 }: {
+  botChat?: boolean
   itemLink?: MobileSessionItemLink
   client: RpcClient | null
   pairedHostClient: RpcClient | null
@@ -108,6 +110,7 @@ export function useMobileNativeChatSessionLane({
     transcriptPath: structured ? null : (resolution?.transcriptPath ?? null)
   })
   const structuredSession = useMobileStructuredAgentSession({
+    botChat,
     itemLink,
     client,
     hostId,

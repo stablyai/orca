@@ -3632,7 +3632,9 @@
       },
       "noDiscordBots": "Ainda não há bots no Discord",
       "noTelegramBots": "Ainda não há bots no Telegram",
-      "noLarkBots": "Ainda não há bots no Feishu / Lark"
+      "noLarkBots": "Ainda não há bots no Feishu / Lark",
+      "queueFollowUps": "Enfileirar mensagens enquanto o bot trabalha",
+      "queueFollowUpsDescription": "Se esta opção estiver ativada, a mensagem aguarda até o bot terminar. Caso contrário, o bot a lê na próxima etapa. As mensagens do Slack não são afetadas."
     },
     "automaticUpdates": {
       "title": "Comportamento de atualização",
@@ -33149,7 +33151,8 @@
         "noMembers": "Nenhum bot neste grupo"
       },
       "claimWindowFailed": "Não foi possível adicionar este grupo a esta janela.",
-      "attachmentsHostUnreachable": "Não é possível alcançar {{host}}. Verifique se ele está online e conectado e tente novamente."
+      "attachmentsHostUnreachable": "Não é possível alcançar {{host}}. Verifique se ele está online e conectado e tente novamente.",
+      "continuedInNextMessage": "Continuou com a sua próxima mensagem"
     },
     "host": {
       "botWorkspaceUnavailable": "O espaço de trabalho deste agente não está disponível aqui agora, então a página não pode ser aberta nele.",
@@ -35079,6 +35082,23 @@
       "ownerPlaceholder": "+1 415 555 0123 ou maya@example.com",
       "invalidOwner": "Digite um e-mail ou um número de telefone com + e o código do país.",
       "sameOwner": "Use um endereço diferente das contas neste Mac."
+    },
+    "followUpsChangeNotice": {
+      "title": "Os bots agora processam mensagens de acompanhamento mais rápido",
+      "howItWorks": "Como funciona"
+    },
+    "followUpsChangeDialog": {
+      "title": "Mensagens para um bot ocupado",
+      "description": "O que acontece quando você envia uma mensagem enquanto o bot trabalha?",
+      "steerTitle": "Ler na próxima etapa",
+      "steerTag": "Novo padrão",
+      "steerDescription": "As correções chegam mais cedo. O bot pode mudar de rumo durante a tarefa.",
+      "queueTitle": "Esperar até terminar",
+      "queueTag": "Anterior",
+      "queueDescription": "O trabalho atual continua sem interrupções e sua mensagem aguarda na fila.",
+      "footnote": "As mensagens do Slack não são afetadas. Você pode alterar isso a qualquer momento em Configurações › Bots.",
+      "usePrevious": "Usar opção anterior",
+      "keepNew": "Manter novo padrão"
     }
   },
   "speechModelUpdate": {

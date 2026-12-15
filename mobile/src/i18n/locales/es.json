@@ -7513,7 +7513,8 @@
       "stopValue": "Detener {{value0}}",
       "peerNeedsNewerOrca": "Para añadir sus bots a un grupo se necesita una versión más reciente.",
       "stoppedBeforeReply": "Detenido antes de responder",
-      "noReply": "Terminó sin responder"
+      "noReply": "Terminó sin responder",
+      "continuedInNextMessage": "Continuó con tu siguiente mensaje"
     },
     "templates": {
       "title": "Plantillas de bots",

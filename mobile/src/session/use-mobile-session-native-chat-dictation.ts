@@ -1,4 +1,6 @@
-import { useCallback, useEffect } from 'react'
+import { readListedHostBots, subscribeHostBots } from '../bots/host-bot-store'
+import { botHomeWorktreeId, hostBotsKey } from '../bots/host-bots-read'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import type { MobileSessionItemLink } from './mobile-session-item-target'
 import { noteExplicitTerminalOpen } from '../terminal/session/streaming/mobile-terminal-stream-subscribe'
 import { botItemsPageKey, useBotItemsPageInFront } from '../bots/bot-items-page-host'
@@ -64,7 +66,17 @@ export function useMobileSessionNativeChatDictation(
     activeHandle,
     connected: connState === 'connected'
   })
+  const executionHost = useWorkspaceExecutionHost()
+  const botHost = scope.isFolderWorkspaceRoute ? hostBotsKey(hostId, executionHost) : null
+  const botChat = useSyncExternalStore(
+    subscribeHostBots,
+    () =>
+      botHost !== null &&
+      readListedHostBots(botHost).some((bot) => botHomeWorktreeId(bot) === worktreeId),
+    () => false
+  )
   const nativeChatController = useMobileNativeChatController({
+    botChat,
     itemLink,
     client,
     pairedHostClient,
@@ -97,7 +109,6 @@ export function useMobileSessionNativeChatDictation(
     surfaceKey: JSON.stringify([routeKey, activeHandle, showNativeChat])
   })
 
-  const executionHost = useWorkspaceExecutionHost()
   const paneKey = sessionTabPaneKey(activeSessionTab)
   // Its agent's Items page shows over it; an item's comment there dictates with this screen's mic.
   const itemsInFront = useBotItemsPageInFront(
