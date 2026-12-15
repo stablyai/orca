@@ -19,6 +19,12 @@ export const TS_COMMON_DEFINITIONS = `
   (variable_declarator name: (array_pattern (rest_pattern (identifier) @name)))
   (variable_declarator name: (array_pattern (assignment_pattern left: (identifier) @name)))
   (ambient_declaration (function_signature name: (identifier) @name))
+  (ambient_declaration (statement_block (function_signature name: (identifier) @name)))
+  (ambient_declaration (statement_block (export_statement declaration: (function_signature name: (identifier) @name))))
+  (internal_module body: (statement_block (function_signature name: (identifier) @name)))
+  (internal_module body: (statement_block (export_statement declaration: (function_signature name: (identifier) @name))))
+  (module body: (statement_block (function_signature name: (identifier) @name)))
+  (module body: (statement_block (export_statement declaration: (function_signature name: (identifier) @name))))
   (import_statement) @import
 `
 
