@@ -9381,7 +9381,6 @@
           "9fec52de4b": "Cookie のコピー方法",
           "remoteServerFallback": "リモートサーバー",
           "loadAccountsFailed": "プロバイダーアカウントを読み込めませんでした。",
-          "accountScopePrefix": "アカウントスコープ",
           "accountScopeRemoteServerUnnamed": "リモートサーバー",
           "remoteEmptyClaudeAccounts": "{{value0}} に管理対象の Claude アカウントはありません。システム既定の Claude ログインを使用します。アカウントの追加はそのサーバー上で行ってください。",
           "remoteEmptyCodexAccounts": "{{value0}} に管理対象の Codex アカウントはありません。システム既定の Codex ログインを使用します。アカウントの追加はそのサーバー上で行ってください。",
@@ -9429,7 +9428,6 @@
               "9447604f08": "OpenCode Go API キー"
             }
           },
-          "remoteScopeLocalAccountsKeptHostPicker": "このデスクトップで管理されているアカウントは変更されていません。表示するには、設定の上部にあるホストメニューでこのコンピュータを選択してください。",
           "apiKeyUpdateFailed": "MiniMax API キーを更新できませんでした。",
           "91a1b78e67": "アカウントの場所",
           "699680a328": "アカウントの削除",
@@ -27014,7 +27012,15 @@
     },
     "commentsUnavailable": "コメントを読み込めませんでした。",
     "linkedReviewUnavailable": "リンクされた PR を読み込めませんでした。",
-    "loadingReviewDetails": "レビューの詳細を読み込み中…"
+    "loadingReviewDetails": "レビューの詳細を読み込み中…",
+    "diverged": {
+      "title": "ブランチが分岐しています",
+      "body": "{{upstream}} にはこのコミットの別バージョンがあります。プルして両方をマージするか、強制プッシュして自分のものを残してください。",
+      "afterRebase": "リベース後に {{upstream}} を更新するには強制プッシュしてください。"
+    },
+    "pull": {
+      "pending": "プル中…"
+    }
   },
   "sourceControl": {
     "multiRepo": {

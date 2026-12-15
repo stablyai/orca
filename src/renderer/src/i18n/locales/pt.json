@@ -481,7 +481,15 @@
     },
     "commentsUnavailable": "Não foi possível carregar os comentários.",
     "linkedReviewUnavailable": "Não foi possível carregar o pull request vinculado.",
-    "loadingReviewDetails": "Carregando detalhes da revisão…"
+    "loadingReviewDetails": "Carregando detalhes da revisão…",
+    "diverged": {
+      "title": "O branch divergiu",
+      "body": "{{upstream}} tem outra versão do seu commit. Faça Pull para mesclar as duas ou Force Push para manter a sua.",
+      "afterRebase": "Faça Force Push para atualizar {{upstream}} após o rebase."
+    },
+    "pull": {
+      "pending": "Fazendo pull…"
+    }
   },
   "editor": {
     "richMarkdown": {
@@ -7325,7 +7333,6 @@
           "9fec52de4b": "Como copiar o cookie",
           "remoteServerFallback": "o servidor remoto",
           "loadAccountsFailed": "Não foi possível carregar as contas de provedor.",
-          "accountScopePrefix": "Escopo da conta",
           "accountScopeRemoteServerUnnamed": "Servidor remoto",
           "remoteEmptyClaudeAccounts": "Nenhuma conta gerenciada do Claude em {{value0}}. Ele usa o login padrão do sistema para o Claude; adicione contas nesse servidor.",
           "remoteEmptyCodexAccounts": "Nenhuma conta gerenciada do Codex em {{value0}}. Ele usa o login padrão do sistema para o Codex; adicione contas nesse servidor.",
@@ -7373,7 +7380,6 @@
               "9447604f08": "Chave de API do OpenCode Go"
             }
           },
-          "remoteScopeLocalAccountsKeptHostPicker": "As contas gerenciadas neste computador não são alteradas. Escolha este computador no menu Host no topo das Configurações para vê-las.",
           "apiKeyUpdateFailed": "Falha ao atualizar a chave de API do MiniMax.",
           "91a1b78e67": "Local da Conta",
           "699680a328": "Remover Conta",
