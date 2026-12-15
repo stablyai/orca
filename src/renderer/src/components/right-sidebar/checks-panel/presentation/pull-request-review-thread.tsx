@@ -52,7 +52,7 @@ const FIELD =
   'rounded-md border border-input bg-background text-xs text-foreground outline-none focus:ring-1 focus:ring-ring'
 const LOC =
   'min-w-0 truncate rounded px-1 font-mono text-[11px] text-muted-foreground hover:bg-accent/50 hover:text-foreground'
-const RAIL = 'ml-[8.5px] flex min-w-0 flex-col gap-1.5 border-l-[1.5px] border-border pl-4'
+const RAIL = 'ml-[8.5px] flex min-w-0 flex-col gap-1.5 border-l-[1.5px] border-panel-border pl-4'
 const MD_CLS = getPRCommentPresentationClasses().commentBodyMarkdown
 
 export type ActivityEventIcon = 'ok' | 'bad' | 'run' | 'merged' | 'pr'
