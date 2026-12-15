@@ -40,9 +40,9 @@ export function createParenCloseLookup(text: string): ParenCloseLookup {
   // No backslash escapes: the reader never unescapes an href, and the writer never escapes one.
   const balancedClose = (openParen: number): { at: number; title: boolean } | null => {
     let depth = 0
-    // linkTarget splits a title only off an unspaced address, so one can't start after a second word.
+    // linkTarget splits a title only off one unspaced word, so none starts before it or after a second word.
     let spaced = false
-    let secondWord = false
+    let secondWord = isSpaceCode(text.charCodeAt(openParen + 1))
     for (let i = openParen + 1; i < text.length; i++) {
       const code = text.charCodeAt(i)
       if (code === 40 /* ( */) {

@@ -86,12 +86,47 @@ function codeAndTables(html: string, editor: boolean) {
   }
 }
 
+// Rows whose links this reader keeps raw on purpose: no `<…>` addresses, escapes, `'…'`/`(…)` titles or nested brackets.
+const RAW_LINK_ROWS = new Set([
+  '[link](<>)',
+  '[link](/my uri)',
+  '[a](<b)c>)',
+  '[link](\\(foo\\))',
+  '[link](foo\\(and\\(bar\\))',
+  '[link](<foo(and(bar)>)',
+  '[link](foo\\)\\:)',
+  '[link](/url "title")\n[link](/url \'title\')\n[link](/url (title))',
+  '[link](/url "title \\"&quot;")',
+  '[link](/url "title "and" title")',
+  '[link [foo [bar]]](/uri)',
+  '![foo](<url>)',
+  '[a](x "unclosed) and [b](y)',
+  '([t](C:\\dir\\)) and (see [t](http://x/a(b) here)'
+])
+
+// Each link or image as kind, address and title, the reference's address decoded back from its URL escaping.
+function links(html: string, editor: boolean) {
+  const root = document.createElement('div')
+  root.innerHTML = html
+  return Array.from(root.querySelectorAll('a[href], img'), (element) => {
+    const address =
+      element.getAttribute('href') ??
+      element.getAttribute('src') ??
+      element.getAttribute('data-workspace-path') ??
+      ''
+    return `${element.tagName}:${editor ? address : decodeURI(address)}:${element.getAttribute('title') ?? ''}`
+  })
+}
+
 it.each(CORPUS.map((markdown) => [JSON.stringify(markdown), markdown]))(
   'reads %s as CommonMark does, and saving it reads back the same note',
   (_name, markdown) => {
     const { scope, html } = load(markdown)
 
     expect(codeAndTables(html, true)).toEqual(codeAndTables(reference.render(markdown), false))
+    if (!RAW_LINK_ROWS.has(markdown)) {
+      expect(links(html, true)).toEqual(links(reference.render(markdown), false))
+    }
     expect(load(currentMarkdown(scope)).html).toBe(html)
   }
 )
