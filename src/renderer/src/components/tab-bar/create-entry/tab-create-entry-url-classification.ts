@@ -1,6 +1,7 @@
+import { useSyncExternalStore } from 'react'
+import type { parse as ParseDomain } from 'tldts'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { parse as parseDomain } from 'tldts'
 import { classifySchemeLessLocalDevAddress } from '../../../../../shared/browser/navigation/browser-url'
 import {
   IPV4_PATTERN,
@@ -65,9 +66,80 @@ function parseHttpUrl(query: string, t?: Translate): ExplicitUrlClassification {
   }
 }
 
+export type ListedDomainParserStatus = 'idle' | 'loading' | 'loaded' | 'failed'
+
+const PARSER_RETRY_COOLDOWN_MS = 5_000
+
+let parseDomainFn: typeof ParseDomain | null = null
+let parseDomainLoadPromise: Promise<boolean> | null = null
+let parserStatus: ListedDomainParserStatus = 'idle'
+let parserFailedAt = 0
+const parserReadyListeners = new Set<() => void>()
+
+function notifyParserListeners(): void {
+  for (const listener of parserReadyListeners) {
+    listener()
+  }
+}
+
+function subscribeListedDomainParser(listener: () => void): () => void {
+  parserReadyListeners.add(listener)
+  return () => parserReadyListeners.delete(listener)
+}
+
+function getListedDomainParserStatus(): ListedDomainParserStatus {
+  return parserStatus
+}
+
+/** Synchronous check for whether the ICANN public-suffix parser has loaded. */
+export function isListedDomainParserLoaded(): boolean {
+  return parseDomainFn !== null
+}
+
+/** Triggers a re-render once the lazily loaded ICANN public-suffix parser resolves or fails. */
+export function useListedDomainParserReady(): ListedDomainParserStatus {
+  return useSyncExternalStore(
+    subscribeListedDomainParser,
+    getListedDomainParserStatus,
+    getListedDomainParserStatus
+  )
+}
+
+/** Load `tldts` only when a dotted host candidate actually needs ICANN suffix classification. */
+export function ensureListedDomainParserLoaded(): Promise<boolean> {
+  if (parseDomainFn) {
+    return Promise.resolve(true)
+  }
+  if (!parseDomainLoadPromise) {
+    if (parserStatus === 'failed' && Date.now() - parserFailedAt < PARSER_RETRY_COOLDOWN_MS) {
+      return Promise.resolve(false)
+    }
+    parserStatus = 'loading'
+    parseDomainLoadPromise = import('tldts')
+      .then((mod) => {
+        parseDomainFn = mod.parse
+        parserStatus = 'loaded'
+        notifyParserListeners()
+        return true
+      })
+      .catch(() => {
+        parseDomainLoadPromise = null
+        parserFailedAt = Date.now()
+        parserStatus = 'failed'
+        notifyParserListeners()
+        return false
+      })
+  }
+  return parseDomainLoadPromise
+}
+
 // Hosting-provider suffixes such as `github.io` are themselves registrable ICANN domains.
 function isListedDomain(host: string): boolean {
-  const parsed = parseDomain(host.toLowerCase(), {
+  if (!parseDomainFn) {
+    void ensureListedDomainParserLoaded()
+    return false
+  }
+  const parsed = parseDomainFn(host.toLowerCase(), {
     allowPrivateDomains: false,
     extractHostname: false,
     detectIp: false,
@@ -114,6 +186,69 @@ function hasSourceExtensionBeforeColon(query: string): boolean {
   return HOST_FILE_EXTENSIONS.has(extension)
 }
 
+function isAmbiguousHostDomainCandidate(query: string, requireListedDomain = false): boolean {
+  if (parseDomainFn || /[\\\s]/.test(query)) {
+    return false
+  }
+  const authorityEnd = query.search(/[/?#]/)
+  const authority = authorityEnd === -1 ? query : query.slice(0, authorityEnd)
+  const colonIndex = authority.indexOf(':')
+  const host = colonIndex === -1 ? authority : authority.slice(0, colonIndex)
+  const extension = host.split('.').pop()?.toLowerCase() ?? ''
+  if (
+    HOST_FILE_EXTENSIONS.has(extension) ||
+    host.toLowerCase() === 'localhost' ||
+    IPV4_PATTERN.test(host) ||
+    !DOMAIN_PATTERN.test(host)
+  ) {
+    return false
+  }
+  return authorityEnd !== -1 || requireListedDomain
+}
+
+function needsListedDomainLookup(query: string, requireListedDomain = false): boolean {
+  if (!isAmbiguousHostDomainCandidate(query, requireListedDomain)) {
+    return false
+  }
+  void ensureListedDomainParserLoaded()
+  return true
+}
+
+/**
+ * Classifies whether a dotted host candidate is blocked on the lazy ICANN suffix parser:
+ * `'loading'` while importing, `'failed'` when import failed (blocks ambiguous `new-file` writes while allowing local files),
+ * or `'ready'` when classification can proceed normally.
+ */
+export function getHostClassificationReadiness(
+  query: string,
+  options: HostUrlClassificationOptions = {}
+): 'ready' | 'loading' | 'failed' {
+  if (
+    HTTP_SCHEME_PATTERN.test(query) ||
+    FILE_SCHEME_PATTERN.test(query) ||
+    SCHEME_WITH_SLASHES_PATTERN.test(query) ||
+    classifySchemeLessLocalDevAddress(query)
+  ) {
+    return 'ready'
+  }
+  if (!isAmbiguousHostDomainCandidate(query, options.requireListedDomain)) {
+    return 'ready'
+  }
+  if (parserStatus === 'failed' && Date.now() - parserFailedAt < PARSER_RETRY_COOLDOWN_MS) {
+    return 'failed'
+  }
+  void ensureListedDomainParserLoaded()
+  return 'loading'
+}
+
+/** True when `query` needs the lazy ICANN suffix parser before host vs. file classification can settle. */
+export function isHostClassificationPending(
+  query: string,
+  options: HostUrlClassificationOptions = {}
+): boolean {
+  return getHostClassificationReadiness(query, options) === 'loading'
+}
+
 export function classifyExplicitUrl(
   query: string,
   t?: Translate
@@ -129,6 +264,9 @@ export function classifyExplicitUrl(
     return invalidUrl(t)
   }
   if (classifySchemeLessLocalDevAddress(query)) {
+    return null
+  }
+  if (needsListedDomainLookup(query)) {
     return null
   }
   if (splitHostCandidate(query)) {
