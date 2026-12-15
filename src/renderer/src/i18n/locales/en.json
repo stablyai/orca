@@ -656,7 +656,7 @@
         "reload": "Reload"
       },
       "sshPage": {
-        "stored": "Stored in the browser for {{host}}.",
+        "stored": "Saved for {{host}}.",
         "googleCookiesSkipped": "Google cookies were not imported. Open a page that browses through {{host}}, then sign into Google."
       },
       "agentPrompt": {
@@ -4226,8 +4226,8 @@
               "cookiesSkipped": "{{value0}} cookies skipped.",
               "partitionSkippedCounts": "Cookies with unreadable site partitions: {{value0}}. Related cookies also skipped: {{value1}}. Check these sites in this profile before signing in again.",
               "partitionSkipped": "{{value0}} cookies were not imported because their site-partition could not be read. Sign in to those sites again in Orca.",
-              "locationClientHosted": "Read from this device and stored here for the {{value0}} workspace.",
-              "locationRemoteHost": "Read from browsers on {{value0}} and stored there.",
+              "locationClientHosted": "Saved on this device for {{value0}}.",
+              "locationRemoteHost": "Read and saved on {{value0}}.",
               "googleCookiesSkippedLocal": "Google cookies were not imported. Open a browser in Orca with this profile, then sign into Google.",
               "googleCookiesSkippedClientHosted": "Google cookies were not imported. Open a browser tab in the {{value0}} workspace with this profile — it opens on this device — then sign into Google.",
               "googleCookiesSkippedRemoteWorkspace": "Google cookies were not imported. Open a browser tab in the {{value0}} workspace with this profile, then sign into Google."
