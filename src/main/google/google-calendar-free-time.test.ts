@@ -67,3 +67,27 @@ it('reads named attendees the way calendar create does, once each, without this 
     expect.objectContaining({ items: [{ id: 'primary' }, { id: 'sam@example.test' }] })
   ])
 })
+
+it('bounds skipped --hours at the clock jump instead of shifting the window', async () => {
+  // Friday in Jerusalem jumps from 01:59 to 03:00.
+  const suggest = (hours: string) =>
+    suggestCalendarTime(
+      {
+        ...api,
+        find: async (_service, _url, read) => read({ id: 'primary', timeZone: 'Asia/Jerusalem' })
+      },
+      {
+        with: [],
+        duration: '30m',
+        hours,
+        from: '2027-03-26',
+        to: '2027-03-26',
+        now: Date.parse('2027-03-25T12:00:00Z')
+      }
+    )
+
+  expect((await suggest('02:15-02:45')).slots).toEqual([])
+  expect((await suggest('02:30-03:30')).slots).toEqual([
+    { start: '2027-03-26T00:00:00.000Z', end: '2027-03-26T00:30:00.000Z' }
+  ])
+})
