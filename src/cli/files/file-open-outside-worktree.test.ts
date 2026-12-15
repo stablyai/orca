@@ -26,7 +26,7 @@ const HOST_ENV = [
   'ORCA_ORCHESTRATION_COMPATIBILITY_ATTACHMENT'
 ] as const
 
-type ListedWorktree = { id: string; path: string; hostId?: string }
+type ListedWorktree = { id: string; path: string; hostId?: string; taskFolderRoot?: string }
 
 const savedEnv = new Map<string, string | undefined>()
 
@@ -177,6 +177,28 @@ describe('file open absolute paths outside the selected worktree', () => {
     expect(call.mock.calls.find((entry) => entry[0] === 'worktree.list')?.[1]).toEqual({
       limit: 10000
     })
+  })
+
+  it('opens a task-folder member path via taskFolderRoot when the anchor path misses', async () => {
+    const call = await run(
+      'file open',
+      ['file', 'open', '/tasks/t/lib/x.ts', '--json'],
+      [
+        { id: 'task', path: '/tasks/t/app', taskFolderRoot: '/tasks/t' },
+        { id: 'repoA::/repos/current', path: '/repos/current' }
+      ]
+    )
+    expect(call.mock.calls.filter((entry) => entry[0] === 'files.open')).toEqual([
+      [
+        'files.open',
+        {
+          worktree: 'id:task',
+          relativePath: 'lib/x.ts',
+          navigation: 'caller',
+          allowTaskFolderMembers: true
+        }
+      ]
+    ])
   })
 
   it('opens an absolute path when no workspace contains the cwd', async () => {

@@ -24,6 +24,7 @@ type ListedWorktree = {
   id: string
   path: string
   hostId?: string
+  taskFolderRoot?: string
 }
 
 type ContainingWorktree = ListedWorktree & {
@@ -111,33 +112,36 @@ function pickContainingWorktree(
   const callerHostId = getCallerExecutionHostId()
   const realFile = callerHostId === LOCAL_EXECUTION_HOST_ID ? realPathForComparison(path) : null
   const matches: ContainingWorktree[] = []
+  const local = callerHostId === LOCAL_EXECUTION_HOST_ID
   for (const candidate of worktrees) {
     if (!candidate.id || !candidate.path || !isListedOnCallerHost(candidate.hostId, callerHostId)) {
       continue
     }
-    const root = normalizeFileOpenPath(
-      candidate.path,
-      candidate.path,
-      callerHostId === LOCAL_EXECUTION_HOST_ID
-    )
-    const direct = relativePathInsideRoot(root, toWorktreeRootPathFlavor(root, cwd, path))
-    if (direct === null && !realFile) {
-      continue
+    // taskFolderRoot is the multi-member envelope; path is the anchor checkout only.
+    const storedRoots = [candidate.path]
+    if (candidate.taskFolderRoot && candidate.taskFolderRoot !== candidate.path) {
+      storedRoots.push(candidate.taskFolderRoot)
     }
-    const realRoot =
-      callerHostId === LOCAL_EXECUTION_HOST_ID ? resolveRealPathSync(candidate.path) : null
-    const relativePath =
-      direct ?? (realRoot && realFile && relativePathInsideRoot(realRoot, realFile))
-    if (!relativePath) {
-      continue
+    for (const storedRoot of storedRoots) {
+      const root = normalizeFileOpenPath(storedRoot, storedRoot, local)
+      const direct = relativePathInsideRoot(root, toWorktreeRootPathFlavor(root, cwd, path))
+      if (direct === null && !realFile) {
+        continue
+      }
+      const realRoot = local ? resolveRealPathSync(storedRoot) : null
+      const relativePath =
+        direct ?? (realRoot && realFile && relativePathInsideRoot(realRoot, realFile))
+      if (!relativePath) {
+        continue
+      }
+      matches.push({
+        ...candidate,
+        relativePath,
+        // The length of an indirect alias does not make it a more specific worktree.
+        rank: direct === null ? '' : normalizeRuntimePathForComparison(root),
+        realRank: normalizeRuntimePathForComparison(realRoot ?? root)
+      })
     }
-    matches.push({
-      ...candidate,
-      relativePath,
-      // The length of an indirect alias does not make it a more specific worktree.
-      rank: direct === null ? '' : normalizeRuntimePathForComparison(root),
-      realRank: normalizeRuntimePathForComparison(realRoot ?? root)
-    })
   }
   const bestRealLength = Math.max(-1, ...matches.map((match) => match.realRank.length))
   const specific = matches.filter((match) => match.realRank.length === bestRealLength)
