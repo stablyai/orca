@@ -21,18 +21,15 @@ import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/n
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { isAgentSessionSetupFailureKind } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
 import { agentSessionFailureDetailText } from '../../../../../../src/shared/agent-session/failures/agent-session-failure-quoted-detail'
-import {
-  MobileNativeChatForkedFromContext,
-  MobileNativeChatNoticeContext
-} from './mobile-native-chat-notice-context'
+import { MobileNativeChatNoticeContext } from './mobile-native-chat-notice-context'
 import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
 import { MobileNativeChatAutomationResultRow } from '../MobileNativeChatAutomationResultRow'
 import {
   MobileNativeChatAutomaticSwitchDivider,
   MobileNativeChatCompactionDivider,
-  MobileNativeChatDivider,
-  mobileNativeChatDividerStylesSheet
+  MobileNativeChatDivider
 } from '../MobileNativeChatDivider'
+import { MobileNativeChatForkedFromDivider } from './MobileNativeChatForkedFromDivider'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import type { MobilePalette } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -80,14 +77,12 @@ export function MobileNativeChatNoticeRow({
   const colors = useMobileColors()
   const styles = useThemedStyles(mobileNativeChatNoticeStylesSheet)
   const toolStyles = useThemedStyles(toolStylesSheet)
-  const mobileNativeChatDividerStyles = useThemedStyles(mobileNativeChatDividerStylesSheet)
   const sheetPrimaryButtonStyles = useThemedStyles(sheetPrimaryButtonStylesSheet)
   const t = useMobileTranslation()
   const [expanded, setExpanded] = useState(false)
   const detailId = useId()
   const copy = nativeChatNoticeCopy(t)
   const names = useContext(MobileNativeChatNoticeContext)
-  const openForkSource = useContext(MobileNativeChatForkedFromContext)
   const notice = nativeChatNoticeBlock(blocks)
   const quiet = { fontScale, onLongPress, disclosureKey: cardId && `notice:${cardId}` }
   if (notice?.presentation === NATIVE_CHAT_GOAL_CHECK_SUMMARY) {
@@ -208,30 +203,13 @@ export function MobileNativeChatNoticeRow({
       )
     case 'automatic-switch':
       return <MobileNativeChatAutomaticSwitchDivider look={look} fontScale={fontScale} />
-    case 'forked-from': {
-      const { sourceName, sourceSessionId } = look
+    case 'forked-from':
       return (
-        // No label on the row: it would replace the text and hide the source link from screen readers.
-        <View style={mobileNativeChatDividerStyles.divider}>
-          <View style={mobileNativeChatDividerStyles.rule} />
-          <Text style={mobileNativeChatDividerStyles.dividerLabel}>
-            {copy.forkedFrom}{' '}
-            {openForkSource ? (
-              <Text
-                accessibilityRole="link"
-                style={styles.dividerLink}
-                onPress={() => openForkSource(sourceSessionId)}
-              >
-                {sourceName}
-              </Text>
-            ) : (
-              sourceName
-            )}
-          </Text>
-          <View style={mobileNativeChatDividerStyles.rule} />
-        </View>
+        <MobileNativeChatForkedFromDivider
+          sourceName={look.sourceName}
+          sourceSessionId={look.sourceSessionId}
+        />
       )
-    }
     case 'command-output':
       return (
         <Text
@@ -246,10 +224,8 @@ export function MobileNativeChatNoticeRow({
         <MobileNativeChatHostStatusRow
           presentation={look.presentation}
           tone={notice.tone}
-          fontScale={fontScale}
           names={names}
-          disclosureKey={quiet.disclosureKey}
-          onLongPress={onLongPress}
+          {...quiet}
         />
       )
     case 'account-switch':
