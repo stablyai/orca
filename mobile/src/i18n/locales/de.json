@@ -7206,7 +7206,8 @@
       "action": "Neuer Home-Chat",
       "hint": "beginnt neu",
       "title": "Neuen Home-Chat starten?",
-      "description": "{{name}} behält Seele und Gedächtnis, aber nicht diese Unterhaltung."
+      "description": "{{name}} behält Seele und Gedächtnis, aber nicht diese Unterhaltung.",
+      "sheetLabel": "Home-Chat"
     },
     "sideChatsWith": "Neben-Chats mit {{name}}",
     "newAgentChat": "Neuer {{agent}}-Chat",
@@ -8415,7 +8416,13 @@
     },
     "agentSwitch": {
       "title": "{{name}} zu {{agent}} wechseln?",
-      "action": "Zu {{agent}} wechseln"
+      "action": "Zu {{agent}} wechseln",
+      "changesHeading": "Änderungen",
+      "homeChatContinuesOn": "Home-Chat läuft mit {{agent}} weiter",
+      "newChatsUse": "Neue Chats und Automatisierungen nutzen {{agent}}",
+      "staysSameHeading": "Bleibt gleich",
+      "keptItems": "Home-Chat-Verlauf, Speicher, Skills und Tools",
+      "otherChatsKeep": "Andere Chats behalten ihren Agenten"
     },
     "tools": {
       "add": "Werkzeug hinzufügen",

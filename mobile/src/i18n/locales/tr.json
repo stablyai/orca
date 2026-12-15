@@ -7717,7 +7717,8 @@
       "action": "Yeni Ana sohbet",
       "hint": "sıfırdan başlar",
       "title": "Yeni bir Ana sohbet başlatılsın mı?",
-      "description": "{{name}} ruhunu ve belleğini korur ama bu konuşmayı korumaz."
+      "description": "{{name}} ruhunu ve belleğini korur ama bu konuşmayı korumaz.",
+      "sheetLabel": "Ana sohbet"
     },
     "sideChatsWith": "{{name}} ile yan sohbetler",
     "newAgentChat": "Yeni {{agent}} sohbeti",
@@ -8825,7 +8826,13 @@
     },
     "agentSwitch": {
       "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
-      "action": "{{agent}} ajanına geç"
+      "action": "{{agent}} ajanına geç",
+      "changesHeading": "Değişiklikler",
+      "homeChatContinuesOn": "Ana sohbet {{agent}} ile devam eder",
+      "newChatsUse": "Yeni sohbetler ve otomasyonlar {{agent}} kullanır",
+      "staysSameHeading": "Aynı kalır",
+      "keptItems": "Ana sohbet geçmişi, bellek, beceriler ve araçlar",
+      "otherChatsKeep": "Diğer sohbetler kendi ajanını korur"
     },
     "tools": {
       "add": "Araç ekle",
