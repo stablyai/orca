@@ -94,7 +94,7 @@ export function WorkspaceAdditionalRepos({
       })}
       <Popover>
         <PopoverTrigger asChild>
-          <Button type="button" size="xs" variant="ghost" className="text-muted-foreground">
+          <Button type="button" size="xs" variant="ghost-muted">
             <Plus className="size-3.5" />
             {t('newWorkspace.additionalRepos.add', 'Add repository')}
           </Button>
@@ -108,7 +108,7 @@ export function WorkspaceAdditionalRepos({
             <CommandInput
               placeholder={t('newWorkspace.additionalRepos.search', 'Search repositories…')}
             />
-            <CommandList className="max-h-56 p-1">
+            <CommandList className="m-1 max-h-56">
               <CommandEmpty>
                 {t('newWorkspace.additionalRepos.empty', 'No matching repositories')}
               </CommandEmpty>

@@ -49,7 +49,7 @@ export function resolveWorkspaceMembers(
   repo: Repo,
   project: { members?: readonly ProjectMember[] } | undefined,
   { selectedGitMemberIds, additionalRepoIds }: TaskMemberSelection,
-  getRepos?: () => readonly Repo[]
+  repos: readonly Repo[] | undefined
 ): readonly ProjectMember[] | undefined {
   const members = selectTaskMembers(repo, project?.members, selectedGitMemberIds)
   if (additionalRepoIds === undefined) {
@@ -63,7 +63,7 @@ export function resolveWorkspaceMembers(
   ) {
     throw new Error('Choose additional repositories from the current project host.')
   }
-  const available = additionalWorkspaceRepos(repo, project.members, getRepos?.() ?? [])
+  const available = additionalWorkspaceRepos(repo, project.members, repos ?? [])
   const memberIds = new Set(project.members?.map((member) => member.id))
   memberIds.add(repo.id)
   const extras = additionalRepoIds.map((repoId) => {

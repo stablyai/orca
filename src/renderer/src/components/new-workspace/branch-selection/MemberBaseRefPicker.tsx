@@ -44,12 +44,13 @@ export function MemberBaseRefPicker({
       return
     }
     const target = ipcOrRuntimeTargetForHostId(hostId)
-    if (!target) {
-      return
-    }
     let stale = false
     const timer = window.setTimeout(
       () => {
+        if (!target) {
+          setResult({ query: search, data: null })
+          return
+        }
         void callRuntimeRpc<Results>(
           target,
           'project.memberBaseRefs',
@@ -116,19 +117,19 @@ export function MemberBaseRefPicker({
           disabled={disabled}
           aria-label={label}
           title={value || effectiveDefault}
-          className={cn(
-            'w-1/2 max-w-56 justify-start gap-1.5 font-normal',
-            !value && 'text-muted-foreground'
-          )}
+          className="w-1/2 max-w-56 justify-start"
         >
           <GitBranch className="size-3.5 shrink-0" />
-          <span className="flex-1 truncate text-left">{selectedLabel}</span>
+          <span className={cn('flex-1 truncate text-left', !value && 'text-muted-foreground')}>
+            {selectedLabel}
+          </span>
           <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
         </Button>
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="w-72 p-0"
+        tone="panel"
+        className="w-72"
         onKeyDown={(event) => {
           if (event.key === 'Enter') {
             event.stopPropagation()

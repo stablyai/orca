@@ -1,7 +1,4 @@
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  getRepoExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import { isRepoOnCatalogHost } from '../../../../shared/execution-host/execution-host'
 import { isSafeGitRefName } from '../../../../shared/git/status/git-status-upstream-ref'
 import { getDefaultBaseRefAsync } from '../../../git/refs/resolution/repo-default-base-ref'
 import { branchRefLabel } from '../../../../shared/git/refs/branch-ref-label'
@@ -79,10 +76,7 @@ export async function searchMemberBaseRefs(
 ): Promise<{ refs: string[]; valid: boolean; defaultRef: string | null }> {
   const repo = store
     .getRepos()
-    .find(
-      (entry) =>
-        entry.id === args.repoId && getRepoExecutionHostId(entry) === LOCAL_EXECUTION_HOST_ID
-    )
+    .find((entry) => entry.id === args.repoId && isRepoOnCatalogHost(entry))
   const plan = repo && resolveProjectPrimaryMembersForWorktree(store, repo)
   const member =
     plan &&

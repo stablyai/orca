@@ -25,7 +25,14 @@ export function additionalWorkspaceRepos(
       paths.add(normalizeRuntimePathForComparison(member.sourcePath))
     }
   }
+  const seen = new Set<string>()
   for (const repo of repos) {
+    if (isRepoOnCatalogHost(repo) && isGitRepoKind(repo)) {
+      if (seen.has(repo.id)) {
+        repoIds.add(repo.id)
+      }
+      seen.add(repo.id)
+    }
     if (repoIds.has(repo.id) && isRepoOnCatalogHost(repo)) {
       paths.add(normalizeRuntimePathForComparison(repo.path))
     }

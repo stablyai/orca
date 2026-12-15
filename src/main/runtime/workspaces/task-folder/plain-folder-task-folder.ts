@@ -72,13 +72,13 @@ export async function materializePlainFolderTaskFolder(args: {
   linkedRootEntries: string[]
 }> {
   const { plan, taskRootPath, branchName, baseBranch, memberBaseBranches } = args
-  await preflightMemberOverrides(plan, memberBaseBranches)
   const taskFolderId = crypto.randomUUID()
   const rollbacks: TaskFolderRollbackItem[] = []
   const usedRelativePaths = new Set<string>()
   await fs.mkdir(taskRootPath, { recursive: true })
 
   try {
+    await preflightMemberOverrides(plan, memberBaseBranches)
     const { members, extraRoots, warnings } = await materializeTaskCompanions({
       companions: plan.companions,
       relativePath: (companion) =>

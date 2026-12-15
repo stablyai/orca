@@ -2,7 +2,11 @@ import { resolveWorkspaceMembers, type TaskMemberSelection } from './select-task
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  isRepoOnCatalogHost,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Store } from '../../../persistence/loading-store/store'
@@ -56,7 +60,8 @@ export function resolveProjectPrimaryMembersForWorktree(
     .getProjectHostSetups?.()
     .find((entry) => entry.repoId === repo.id && (!entry.hostId || entry.hostId === anchorHostId))
   const project = setup && store.getProjects?.().find((entry) => entry.id === setup.projectId)
-  const members = resolveWorkspaceMembers(repo, project, selection, store.getRepos?.bind(store))
+  const repos = store.getRepos?.()
+  const members = resolveWorkspaceMembers(repo, project, selection, repos)
   const folderAnchor = isFolderRepo(repo)
   if (
     !project ||
@@ -75,25 +80,39 @@ export function resolveProjectPrimaryMembersForWorktree(
   const resolved: Omit<ResolvedWorktreeMember, 'segment'>[] = []
   let anchorIndex = -1
 
+  const onHost = (candidate: Repo) =>
+    anchorHostId === LOCAL_EXECUTION_HOST_ID
+      ? isRepoOnCatalogHost(candidate)
+      : getRepoExecutionHostId(candidate) === anchorHostId
+  if (!onHost(repo)) {
+    throw new Error('Cannot verify the project host.')
+  }
+  const byId = new Map<string, Repo>()
+  for (const candidate of repos ?? []) {
+    if (onHost(candidate)) {
+      const existing = byId.get(candidate.id)
+      if (!existing || (isFolderRepo(existing) && !isFolderRepo(candidate))) {
+        byId.set(candidate.id, candidate)
+      }
+    }
+  }
   const normalizedRepoPath = normalizeRuntimePathForComparison(repo.path)
   for (const member of members) {
     const linkedRepo = member.repoId
-      ? (store
-          .getRepos?.()
-          .find(
-            (candidate) =>
-              candidate.id === member.repoId && getRepoExecutionHostId(candidate) === anchorHostId
-          ) ?? store.getRepo(member.repoId))
+      ? (byId.get(member.repoId) ?? (repos ? undefined : store.getRepo(member.repoId)))
       : undefined
     if (member.repoId && !linkedRepo) {
       throw new Error(
         `Project member "${member.displayName}" (${member.repoId}) is not registered on this host`
       )
     }
-    if (linkedRepo && getRepoExecutionHostId(linkedRepo) !== anchorHostId) {
+    if (linkedRepo && !onHost(linkedRepo)) {
       throw new Error(
         `Project member "${member.displayName}" belongs to a different host than "${repo.displayName}"`
       )
+    }
+    if (linkedRepo && member.kind === 'git' && isFolderRepo(linkedRepo)) {
+      throw new Error(`Project member "${member.displayName}" is no longer a Git repository.`)
     }
     if (!linkedRepo && member.sourcePath && member.sourceHostId !== anchorHostId) {
       throw new Error(
