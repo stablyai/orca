@@ -48,18 +48,19 @@ type FakeDaemonChild = EventEmitter & {
 }
 
 function createSilentDaemonChild(): FakeDaemonChild {
-  const child = Object.assign(new EventEmitter(), {
+  const fields: Omit<FakeDaemonChild, keyof EventEmitter> = {
     pid: FAKE_DAEMON_PID,
     stderr: Object.assign(new EventEmitter(), { destroy: vi.fn() }),
     connected: true,
-    exitCode: null as number | null,
-    signalCode: null as NodeJS.Signals | null,
+    exitCode: null,
+    signalCode: null,
     killed: false,
     disconnect: vi.fn(() => {
       child.connected = false
     }),
     unref: vi.fn()
-  })
+  }
+  const child: FakeDaemonChild = Object.assign(new EventEmitter(), fields)
   return child
 }
 
@@ -164,7 +165,7 @@ describe('desktop terminal daemon startup timeout', () => {
       expect(run.signalsSent).toEqual([])
 
       await vi.advanceTimersByTimeAsync(1)
-      await run.services.localPtyProviderReady
+      await run.services.localPtyReady
 
       expect(run.signalsSent).toEqual(['SIGTERM'])
       expect(run.errorLogs).toEqual([expect.stringContaining('Reason: Daemon startup timed out')])
