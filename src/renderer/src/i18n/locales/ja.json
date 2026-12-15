@@ -26236,9 +26236,12 @@
       "importing": "インポート中…",
       "submit": "インポート",
       "result": {
-        "passwordsCount": "パスワードを {{count}} 件追加",
-        "cookiesCount": "Cookie を {{count}} 件インポート",
-        "historyCount": "ページを {{count}} 件インポート",
+        "passwordsCount_one": "パスワードを {{count}} 件追加",
+        "passwordsCount_other": "パスワードを {{count}} 件追加",
+        "cookiesCount_one": "Cookie を {{count}} 件インポート",
+        "cookiesCount_other": "Cookie を {{count}} 件インポート",
+        "historyCount_one": "ページを {{count}} 件インポート",
+        "historyCount_other": "ページを {{count}} 件インポート",
         "extensionsCount": "{{count}} 件インストール済み",
         "extensionsAlready": "{{count}} 件はすでにインストール済み"
       },
