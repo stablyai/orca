@@ -9,7 +9,7 @@ import { useNativeChatRowTypography } from './viewport/virtualization/use-native
 import { codexWorkerTranscriptMode } from './conversation/slots/native-chat-codex-worker-slots'
 import { useNativeChatShownRows } from './conversation/slots/use-native-chat-shown-rows'
 import { useCallback, useMemo, useRef } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatShowsTurnDiffSummary } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { describeNativeChatActiveTurnLabel } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import { useNativeChatTranscriptProjection } from './conversation/projection/use-native-chat-transcript-projection'
@@ -135,7 +135,7 @@ export function NativeChatMessageList({
   const shown = useNativeChatShownRows(turnRows)
   const { messages: rows, turnKeys, structureMessages } = shown
   const latestTurnKey = turnKeys.findLast((key) => key !== undefined)
-  const showTurnDiffs = useAppStore((state) => nativeChatShowsTurnDiffSummary(state.settings))
+  const showTurnDiffs = useAppStoreKey('settings', nativeChatShowsTurnDiffSummary)
   const turns = scope.conversationTurns
   const turnDiffs = useNativeChatTurnDiffs(showTurnDiffs && !turnBot ? turns : null, rowsInOrder)
   const openedPullRequests = useNativeChatTurnOpenedPullRequests(turns, rowsInOrder)

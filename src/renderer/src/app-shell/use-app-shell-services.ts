@@ -1,4 +1,4 @@
-import { useAppStore } from '../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useClosedEditorTabCleanup } from '../components/editor/model-lifetime/retention/useClosedEditorTabCleanup'
 import { useIpcEvents } from '../hooks/useIpcEvents'
 import { useReadOnScreenAttention } from '../attention/useReadOnScreenAttention'
@@ -32,10 +32,10 @@ import { useUnsavedEditorHostReport } from '../runtime/workspace-cleanup/unsaved
 
 /** Keep subscriptions above surfaces that unmount or never appear on Landing. */
 export function useAppShellServices(): void {
-  const workspaceSessionReady = useAppStore((s) => s.workspaceSessionReady)
-  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
-  const primarySelectionMiddleClickPaste = useAppStore((s) =>
-    resolvePrimarySelectionMiddleClickPaste(s.settings?.primarySelectionMiddleClickPaste)
+  const workspaceSessionReady = useAppStoreKey('workspaceSessionReady')
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
+  const primarySelectionMiddleClickPaste = useAppStoreKey('settings', (settings) =>
+    resolvePrimarySelectionMiddleClickPaste(settings?.primarySelectionMiddleClickPaste)
   )
 
   useClosedEditorTabCleanup()

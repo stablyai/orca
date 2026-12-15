@@ -1,3 +1,4 @@
+import { createReadOwnerReaders } from './structured-agent-session-read-owner-readers'
 import { createReadOwnerTransport } from './structured-agent-session-read-owner-transport'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { markDocumentHeldDrawn, withDocumentSavesOnly } from './document-viewer-visibility'
@@ -138,10 +139,7 @@ export function createReadOwner(
     commandCredit,
     invalidateOlderPages
   })
-  const preferredReader = (): StructuredAgentSessionReadEffects | undefined =>
-    [...activations.values()].find((effects) => effects.showsPromptSuggestions !== false) ??
-    activations.values().next().value
-  const restartRead = (effects?: StructuredAgentSessionReadEffects): void => {
+  const readers = createReadOwnerReaders(activations, (effects) => {
     transport.stop()
     releaseStaging(false)
     if (effects) {
@@ -150,23 +148,20 @@ export function createReadOwner(
       }
       transport.start(effects)
     }
-  }
-  const reconcileReader = (before: StructuredAgentSessionReadEffects | undefined): void => {
-    const after = preferredReader()
-    if (!before || !after || before.showsPromptSuggestions !== after.showsPromptSuggestions) {
-      restartRead(after)
-    }
-  }
+  })
   // Tool-step and prompt readers share the read but draw no reply text, so they take no live text.
   const replyTextListeners = new Set<() => void>()
+  const replyTextRefreshListeners = new Set<() => void>()
+  const watchSet = (set: Set<() => void>) => (fn: () => void) => {
+    set.add(fn)
+    return () => set.delete(fn)
+  }
   const replyTextShown = (): boolean =>
     [...activations.values()].some((effects) => effects.showsReplyText === true)
   const replyText = withDocumentSavesOnly(sessionId, {
     shown: replyTextShown,
-    subscribe: (changed: () => void) => {
-      replyTextListeners.add(changed)
-      return () => replyTextListeners.delete(changed)
-    }
+    subscribe: watchSet(replyTextListeners),
+    subscribeRefresh: watchSet(replyTextRefreshListeners)
   })
   const noteReaders = (before: boolean): void => {
     if (replyTextShown() !== before) {
@@ -239,28 +234,25 @@ export function createReadOwner(
       const token = Symbol(sessionId)
       shownAsTranscript ||= effects.showsReplyText === true
       const before = replyTextShown()
-      const reader = preferredReader()
+      const reader = readers.preferred()
       activations.set(token, effects)
-      reconcileReader(reader)
+      readers.reconcile(reader)
       noteReaders(before)
+      if (activations.size > 1 && before && effects.showsReplyText === true && !disposed) {
+        replyTextRefreshListeners.forEach((refresh) => refresh())
+      }
       return () => {
         const wasShown = replyTextShown()
-        const previousReader = preferredReader()
+        const previousReader = readers.preferred()
         activations.delete(token)
-        reconcileReader(previousReader)
+        readers.reconcile(previousReader)
         noteReaders(wasShown)
         if (activations.size === 0) {
           deleteIfUnused()
         }
       }
     },
-    resync: () => {
-      const effects = preferredReader()
-      if (!effects) {
-        return
-      }
-      restartRead(effects)
-    },
+    resync: readers.resync,
     dispose: () => {
       disposed = true
       historyReaders.clear()
@@ -268,6 +260,8 @@ export function createReadOwner(
       activations.clear()
       listeners.clear()
       commandListeners.clear()
+      replyTextListeners.clear()
+      replyTextRefreshListeners.clear()
       transport.stop()
       releaseStaging(false)
     },

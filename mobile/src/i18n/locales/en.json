@@ -9934,5 +9934,26 @@
     "claudeUnrenderableContent": "Claude sent content Orca cannot display yet",
     "commandNotStarted": "The command has not started yet.",
     "piDialogTooLarge": "Pi requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it."
+  },
+  "workspaceRepos": {
+    "load": "Could not load repos. Creating uses project defaults.",
+    "retry": "Retry",
+    "title": "Repos",
+    "baseLabel": "Base",
+    "base": "Base branch for {{repo}}",
+    "default": "Default branch"
+  },
+  "taskReview": {
+    "repos": "Repos",
+    "conflict": "Conflict",
+    "new": "Untracked",
+    "both": "Staged + unstaged",
+    "staged": "Staged",
+    "modified": "Unstaged",
+    "noDiff": "No text preview available",
+    "retry": "Retry",
+    "summary": "Repos {{repos}} · Changes {{files}}",
+    "unavailable": "No checkouts available",
+    "clean": "Clean"
   }
 }

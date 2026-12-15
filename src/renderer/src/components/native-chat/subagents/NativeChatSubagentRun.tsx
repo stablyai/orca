@@ -75,6 +75,7 @@ function SubagentDetailContent({
       {result ? (
         <NativeChatMarkdown
           data-native-chat-find-entry={resultEntryId}
+          data-native-chat-message-id={resultEntryId}
           content={result}
           variant="document"
           renderCodeBlock={NativeChatCodeBlock}

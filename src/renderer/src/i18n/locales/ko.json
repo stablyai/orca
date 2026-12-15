@@ -3176,8 +3176,8 @@
               "cookiesSkipped": "쿠키 {{value0}}개를 건너뛰었습니다.",
               "partitionSkippedCounts": "사이트 파티션을 읽을 수 없는 쿠키: {{value0}}. 함께 건너뛴 관련 쿠키: {{value1}}. 다시 로그인하기 전에 이 프로필에서 해당 사이트를 확인하세요.",
               "partitionSkipped": "{{value0}} 쿠키는 사이트 파티션을 읽을 수 없기 때문에 가져오지 못했습니다. Orca에서 해당 사이트에 다시 로그인합니다.",
-              "locationClientHosted": "이 기기에서 읽고 {{value0}} 워크스페이스를 위해 여기에 저장됩니다.",
-              "locationRemoteHost": "{{value0}}의 브라우저에서 읽고 거기에 저장됩니다.",
+              "locationClientHosted": "{{value0}}용으로 이 기기에 저장했습니다.",
+              "locationRemoteHost": "{{value0}}에서 읽고 저장했습니다.",
               "googleCookiesSkippedLocal": "Google 쿠키를 가져오지 못했습니다. 이 프로필을 사용하여 Orca에서 브라우저를 열고 Google에 로그인하세요.",
               "googleCookiesSkippedClientHosted": "Google 쿠키를 가져오지 못했습니다. 이 프로필을 사용하여 {{value0}} 워크스페이스에서 브라우저 탭을 열고(이 기기에서 열림) Google에 로그인하세요.",
               "googleCookiesSkippedRemoteWorkspace": "Google 쿠키를 가져오지 못했습니다. 이 프로필을 사용하여 {{value0}} 워크스페이스에서 브라우저 탭을 열고 Google에 로그인하세요.",
@@ -4296,7 +4296,6 @@
         "setupFailedShort": "실패",
         "setupExitCode": "종료 코드 {{code}}",
         "localOnly": "로컬 전용",
-        "needsGitRepo": "Git 저장소 필요",
         "editingPreset": "사전 설정 편집 중",
         "unsavedChanges": "저장되지 않은 변경 사항",
         "unsavedPresetCreateHint": "저장되지 않은 사전 설정 변경 사항이 있습니다. 만들려면 고급에서 저장하거나 취소하세요."
@@ -8179,9 +8178,6 @@
           "ca4d3c522e": "Linear 이슈",
           "jiraIssue": "Jira 이슈",
           "91dfc653e8": "GitHub 티켓",
-          "bdd23b4e07": "GitHub 이슈",
-          "44713a5d04": "Linear 이슈",
-          "jiraIssues": "Jira 이슈",
           "host": "호스트",
           "cc17bd443b": "상세",
           "0f9b959b31": "PR",
@@ -8196,8 +8192,6 @@
           "projectRuntimeHost": "프로젝트 서버",
           "8d62c68b35": "메모",
           "2d74665a56": "포트",
-          "65a9820bd1": "에이전트 상태",
-          "219ebf1961": "브랜치 이름",
           "automation": "자동화",
           "folderPathIdentity": "브랜치 / 폴더 경로",
           "cli": "Orca CLI",
@@ -13335,17 +13329,13 @@
                   "d5b3be8ecd": "다시 확인",
                   "8cbc39f862": "자세히 알아보기",
                   "707180d09c": "glab auth login",
-                  "4be0616873": "GitLab CLI가 설치되어 있지만 인증되지 않았습니다. 터미널에서 다음 명령을 실행하세요.",
                   "54a640af7a": "GitLab CLI 설치",
-                  "b56fd5676a": "MR, 이슈 및 파이프라인을 활성화하려면 GitLab CLI를 설치하세요.",
                   "faddeb763d": "이 런타임에서는 아직 GitLab CLI 상태를 사용할 수 없습니다.",
                   "a47f71e357": "CLI.",
                   "2a6b359e75": "glab",
                   "1f2b347bd3": "MR, 이슈, 할 일, 파이프라인을 지원하는",
                   "8d90249d22": "gh auth login",
-                  "2e44dda68a": "GitHub CLI가 설치되어 있지만 인증되지 않았습니다. 터미널에서 다음 명령을 실행하세요.",
                   "7755c28af5": "GitHub CLI 설치",
-                  "23cb5a0dee": "PR, 이슈 및 체크를 활성화하려면 GitHub CLI를 설치하세요.",
                   "6f30fc4216": "이 런타임에서는 아직 GitHub CLI 상태를 사용할 수 없습니다.",
                   "6b2cfb52b4": "gh",
                   "b4d900e7f1": "PR, 이슈, 체크를 지원하는",
@@ -14521,15 +14511,11 @@
               "authModeToken": "액세스 토큰",
               "authModeBasic": "이메일 및 API 토큰",
               "disconnect": "Bitbucket 연결 끊기",
-              "envManaged": "환경 변수를 통해 구성됩니다. Orca에서 이 자격 증명을 관리하려면 ORCA_BITBUCKET_* 변수를 설정 해제하세요.",
               "storedAuthFailed": "저장된 Bitbucket 자격 증명을 인증할 수 없습니다. 이를 편집하거나 토큰에 여전히 PR 액세스 권한이 있는지 확인하세요.",
-              "storedCredential": "이 컴퓨터의 Orca에 저장되었습니다. ORCA_BITBUCKET_* 환경 변수는 설정 시 우선순위를 갖습니다.",
-              "notConfigured": "Atlassian API 토큰 또는 액세스 토큰을 사용하여 Bitbucket Cloud 계정을 연결하세요. ORCA_BITBUCKET_* 환경 변수도 작동하며 우선 적용됩니다.",
               "disconnectFailed": "저장된 Bitbucket 사용자 인증 정보를 삭제할 수 없습니다.",
               "statusLoadFailed": "저장된 Bitbucket 자격 증명을 확인할 수 없습니다.",
               "replaceCredentials": "자격 증명 관리",
               "credentialName": "Bitbucket 자격 증명",
-              "storedCredentialRemote": "선택한 서버의 Orca에 저장되었습니다. 그 서버에 ORCA_BITBUCKET_* 환경 변수가 설정되어 있으면 우선 적용됩니다.",
               "account_scope_prefix": "계정 범위",
               "scopeFollowsWorkspace": "열려 있는 워크스페이스를 실행하는 호스트에서 확인합니다. 여기에 저장한 자격 증명은 그 호스트에 저장됩니다."
             }
@@ -14933,7 +14919,8 @@
           "submit": "다시 페어링",
           "success": "{{name}}와(과) 다시 페어링했습니다",
           "failed": "다시 페어링하지 못했습니다",
-          "descriptionShareComputer": "{{name}}이(가) 더 이상 이 컴퓨터를 허용하지 않습니다. {{name}}에서 설정 → 원격 Orca 서버 → 이 컴퓨터 공유를 열고 다른 Orca용 링크를 만든 다음 여기에 붙여 넣으세요."
+          "descriptionShareComputer": "{{name}}이(가) 더 이상 이 컴퓨터를 허용하지 않습니다. {{name}}에서 설정 → 원격 Orca 서버 → 이 컴퓨터 공유를 열고 다른 Orca용 링크를 만든 다음 여기에 붙여 넣으세요.",
+          "accessLinkHelp": "화면이 없는 서버에서는 해당 서버에서 `orca pair`를 실행해 링크를 받으세요."
         },
         "usageCredentialHost": {
           "outdated": "이 키를 {{host}}에 저장하려면 해당 호스트의 Orca를 업데이트하세요.",
@@ -16818,7 +16805,8 @@
                   "continueRebase": "리베이스 계속",
                   "titleContinueRebase": "일시 중지된 리베이스 계속",
                   "rebaseFromNamedBase": "{{baseRef}}에서 리베이스",
-                  "rebaseDirtyHint": "리베이스를 시도합니다. git에서 먼저 로컬 변경 사항을 커밋하거나 stash해야 할 수 있습니다"
+                  "rebaseDirtyHint": "리베이스를 시도합니다. git에서 먼저 로컬 변경 사항을 커밋하거나 stash해야 할 수 있습니다",
+                  "statusPullFirst": "먼저 풀"
                 }
               },
               "primary": {
@@ -21608,7 +21596,9 @@
         "groupStopped_other": "중지됨 · {{count}}",
         "groupNeedsYou_one": "확인 필요 · {{count}}",
         "groupResuming_one": "재개 중 · {{count}}",
-        "groupStopped_one": "중지됨 · {{count}}"
+        "groupStopped_one": "중지됨 · {{count}}",
+        "didntResumeOn_one": "{{machine}}에서 에이전트 {{count}}개가 재개되지 않았습니다.",
+        "didntResumeOn_other": "{{machine}}에서 에이전트 {{count}}개가 재개되지 않았습니다."
       },
       "RunTargetCombobox": {
         "noWslDistros": "WSL 배포판을 찾을 수 없음",
@@ -21656,6 +21646,12 @@
         "statusErrorTitle": "조직 액세스를 확인할 수 없음",
         "statusErrorDescription": "Orca가 조직 로그인 상태를 확인하지 못했습니다. 계속하려면 다시 시도하세요.",
         "retryStatusCheck": "다시 시도"
+      },
+      "runtimeAccess": {
+        "rejectedHost": {
+          "message": "{{name}}에서 이 컴퓨터를 더 이상 허용하지 않습니다. 계속하려면 다시 페어링하세요.",
+          "repaired": "{{name}}와(과) 다시 페어링했습니다."
+        }
       }
     },
     "i18n": {
@@ -23419,7 +23415,10 @@
         "hostUpdate": "이 호스트에서는 아직 텍스트 첨부 파일을 열 수 없습니다. 해당 호스트의 Orca를 업데이트한 후 다시 시도하세요.",
         "hostUnavailable": "첨부 파일 호스트를 사용할 수 없습니다. 다시 연결한 후 시도하세요.",
         "connectionChanged": "연결이 변경되었습니다. 이 첨부 파일을 닫고 다시 여세요.",
-        "readFailed": "호스트에서 이 첨부 파일을 읽을 수 없습니다. 다시 연결하고 시도하세요. 파일이 삭제되었거나 변경되었을 수 있습니다."
+        "readFailed": "호스트에서 이 첨부 파일을 읽을 수 없습니다. 다시 연결하고 시도하세요. 파일이 삭제되었거나 변경되었을 수 있습니다.",
+        "stagedExpired": "이 파일은 여기에서 더 이상 사용할 수 없습니다. 다시 첨부하세요.",
+        "stagedChanged": "파일을 불러오는 동안 내용이 변경되었습니다. 다시 열어 주세요.",
+        "stagedReadFailed": "Orca가 이 파일을 읽을 수 없습니다. 이동되었거나 변경되었을 수 있습니다. 다시 첨부하세요."
       },
       "composerWorkspace": {
         "copyFailed": "복사하지 못했습니다",
@@ -25225,7 +25224,8 @@
         "loadFailed": "이 호스트의 설정을 불러오지 못했습니다.",
         "updateHostToChange": "이 설정을 변경하려면 {{host}}의 Orca를 업데이트하세요.",
         "updateFailed": "{{host}}의 설정을 업데이트하지 못했습니다.",
-        "thisComputer": "이 컴퓨터"
+        "thisComputer": "이 컴퓨터",
+        "aRemoteServer": "원격 서버"
       },
       "git": {
         "branchPrefixHostGitUsername": "{{host}}의 Git 사용자 이름"
@@ -25295,6 +25295,14 @@
         "styleUnderline": "밑줄",
         "styleDim": "흐리게",
         "styleNone": "없음"
+      },
+      "accounts": {
+        "hostBadgeShowing": "{{value0}}의 계정을 표시하는 중입니다.",
+        "hostBadgeLocalUnchanged": "이 컴퓨터의 계정은 변경되지 않습니다."
+      },
+      "integrations": {
+        "hostBadgeShowing": "{{value0}}의 연동을 표시하는 중입니다.",
+        "hostBadgeLocalUnchanged": "이 컴퓨터의 로그인 상태는 변경되지 않습니다."
       }
     },
     "agentChildRow": {
@@ -25679,7 +25687,12 @@
         "updateHostToChange": "여기에서 Jira 액세스를 변경하려면 {{host}}의 Orca를 업데이트하세요.",
         "hostUnreachable": "{{host}}에서 Jira 액세스를 읽을 수 없습니다. 이 컴퓨터의 정보로 대신 표시하지 않습니다."
       },
-      "statusUnavailable": "사용할 수 없음"
+      "statusUnavailable": "사용할 수 없음",
+      "bitbucket": {
+        "updateHostToChange": "여기에서 Bitbucket 자격 증명을 변경하려면 {{host}}의 Orca를 업데이트하세요.",
+        "envSource": "환경 변수"
+      },
+      "hostUnreachable": "{{host}}에 연결할 수 없습니다."
     },
     "mobile": {
       "web": {
@@ -26032,7 +26045,7 @@
         "importedCount_one": "쿠키 {{countLabel}}개 가져옴"
       },
       "sshPage": {
-        "stored": "{{host}}용 브라우저에 저장했습니다.",
+        "stored": "{{host}}용으로 저장했습니다.",
         "googleCookiesSkipped": "Google 쿠키는 가져오지 않았습니다. {{host}}을(를) 통해 탐색하는 페이지를 열고 Google에 로그인하세요."
       },
       "agentPrompt": {
@@ -26627,7 +26640,22 @@
       "showIdleChildren": "유휴 하위 에이전트 {{count}}개 표시"
     },
     "cardProperties": {
-      "agentModel": "에이전트 모델"
+      "agentModel": "에이전트 모델",
+      "projectName": "프로젝트 이름"
+    },
+    "cardDisplay": {
+      "workspace": "워크스페이스",
+      "links": "링크",
+      "agents": "에이전트",
+      "more": "더 보기",
+      "trackers": "트래커",
+      "details": "세부 정보",
+      "issues": "이슈",
+      "projectIcon": "프로젝트 아이콘",
+      "branch": "브랜치",
+      "status": "상태",
+      "model": "모델",
+      "pr": "PR/MR"
     },
     "wslHostOffer": {
       "title": "{{distro}}을(를) 호스트로 실행(권장)",
@@ -27345,7 +27373,9 @@
         "fastForward": "Fast-forward 차단됨 — 먼저 추적되지 않은 파일을 이동, 제거 또는 추가하세요.",
         "pull": "풀 차단됨 — 먼저 추적되지 않은 파일을 이동, 제거 또는 추가하세요."
       },
-      "authenticationFailed": "인증에 실패했습니다. 원격 인증 정보를 확인하세요."
+      "authenticationFailed": "인증에 실패했습니다. 원격 인증 정보를 확인하세요.",
+      "divergedTwinsPull": "{{upstream}}에 이 커밋의 다른 버전이 있습니다. 풀해서 둘 다 병합하거나, 강제 푸시로 내 버전을 유지하세요.",
+      "divergedTwinsForcePush": "리베이스 후 {{upstream}}을(를) 업데이트하려면 강제 푸시하세요."
     },
     "submodule": {
       "worktreeOnlyLabel": "하위 모듈 내에서 스테이징",
@@ -28982,7 +29012,14 @@
       "tab": "정리",
       "workspacesSub": "병합되었거나 오래된 워크트리 제거",
       "workspacesTitle": "워크스페이스"
-    }
+    },
+    "serverNeedsUpdateTitle": "{{host}} 업데이트 필요",
+    "serverNeedsUpdateBody": "리소스를 보려면 {{host}}의 Orca를 업데이트하세요.",
+    "ptysLocalOnly": "PTY는 {{host}}만 표시합니다",
+    "cleanupLocalOnly": "정리는 {{host}}만 표시합니다",
+    "showMachine": "{{host}} 표시",
+    "killAllLocalSessionsMenu": "모든 로컬 세션 강제 종료…",
+    "unknownValue": "알 수 없음"
   },
   "workspaceSpace": {
     "table": {
@@ -32157,7 +32194,8 @@
         "serverPr": "서버 작업의 PR은 아직 표시되지 않습니다",
         "automation": "자동화",
         "automationOn": "이 항목을 위해 에이전트를 깨웁니다",
-        "watchingPr": "PR #{{number}} 지켜보는 중"
+        "watchingPr": "PR #{{number}} 지켜보는 중",
+        "fileOpenFailed": "{{file}}을(를) 열 수 없습니다"
       },
       "menu": {
         "waiting": "대기 중…"

@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState, type SetStateAction } from 'rea
 import { useWorktreeGitOwnerTarget } from '../../source-control/sync/worktree-git-owner-target'
 import { useWorktreeGitCopyHostId } from '@/lib/workspace/ownership/worktree-git-copy'
 import { useAppStore } from '@/store/index'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useStore } from 'zustand'
 import { getWorktreeOperationStore } from '../../source-control/panel/worktree-operation-store'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -46,7 +47,7 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
   const activeConnectionId = activeWorktreeId
     ? (getConnectionId(activeWorktreeId) ?? repo?.connectionId ?? null)
     : null
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const updateSettings = appStoreActions.updateSettings
   const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const updateRepo = appStoreActions.updateRepo
@@ -57,16 +58,12 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
   const createHostedReview = appStoreActions.createHostedReview
   const createStackedHostedReview = appStoreActions.createStackedHostedReview
   const enqueueGitHubPRRefresh = appStoreActions.enqueueGitHubPRRefresh
-  const conflictOperation = useAppStore((s) =>
-    activeWorktreeId ? (s.gitConflictOperationByWorktree[activeWorktreeId] ?? 'unknown') : 'unknown'
-  )
-  const gitStatusInvalidation = useAppStore((s) =>
-    activeWorktreeId ? s.gitStatusByWorktree[activeWorktreeId] : undefined
-  )
-  const remoteStatusInvalidation = useAppStore((s) =>
-    activeWorktreeId ? s.remoteStatusesByWorktree[activeWorktreeId] : undefined
-  )
-  const isRemoteOperationActive = useAppStore((s) => s.isRemoteOperationActive)
+  const statusWorktreeId = activeWorktreeId || null
+  const conflictOperation =
+    useAppStoreEntry('gitConflictOperationByWorktree', statusWorktreeId) ?? 'unknown'
+  const gitStatusInvalidation = useAppStoreEntry('gitStatusByWorktree', statusWorktreeId)
+  const remoteStatusInvalidation = useAppStoreEntry('remoteStatusesByWorktree', statusWorktreeId)
+  const isRemoteOperationActive = useAppStoreKey('isRemoteOperationActive')
   const pushBranch = appStoreActions.pushBranch
   const syncBranch = appStoreActions.syncBranch
   const pullBranch = appStoreActions.pullBranch
@@ -186,7 +183,7 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
   const gitLabProjectRefRef = useRef<GitLabProjectRef | null>(null)
   const conflictSummaryRefreshKeyRef = useRef<string | null>(null)
   commentsRef.current = comments
-  const prGenerationRecords = useAppStore((s) => s.pullRequestGenerationRecords)
+  const prGenerationRecords = useAppStoreKey('pullRequestGenerationRecords')
   const allocatePullRequestGenerationRequestId =
     appStoreActions.allocatePullRequestGenerationRequestId
   const setPullRequestGenerationRecord = appStoreActions.setPullRequestGenerationRecord
@@ -257,8 +254,8 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
     const localRuntime = normalizeGlobalWindowsRuntimeDefault(settings?.localWindowsRuntimeDefault)
     return localRuntime.kind === 'wsl' ? `wsl:${localRuntime.distro ?? ''}` : 'host'
   }, [runtimeEnvironmentId, repoConnectionId, settings?.localWindowsRuntimeDefault])
-  const sshConnectionStatus = useAppStore((s) =>
-    repoConnectionId ? s.sshConnectionStates.get(repoConnectionId)?.status : undefined
+  const sshConnectionStatus = useAppStoreKey('sshConnectionStates', (sshConnectionStates) =>
+    repoConnectionId ? sshConnectionStates.get(repoConnectionId)?.status : undefined
   )
   const panelContextKey = buildChecksPanelGitStatusContextKey({
     repoId: repo?.id,

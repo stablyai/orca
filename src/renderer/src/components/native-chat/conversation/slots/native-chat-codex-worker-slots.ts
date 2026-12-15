@@ -1,5 +1,8 @@
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
+import {
+  sessionWorkerIsRunning,
+  type OrchestrationSessionWorker
+} from '../../../../../../shared/orchestration-session-workers'
 import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
 import { successfulWorkerMailReport } from '../../../../../../shared/agent-session/view/messages/folded-mail-card'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
@@ -61,22 +64,24 @@ function foldWorkerReport(
 
 function placementAtTime(
   slots: readonly NativeChatTranscriptSlot[],
-  startedAt: number,
+  worker: OrchestrationSessionWorker,
   historyWindow: boolean
 ): Placement | undefined {
+  // An open dispatch can outlive the loaded tail. It has no loaded turn to attach to.
+  const beforeWindow =
+    !historyWindow && sessionWorkerIsRunning(worker) ? { index: 0, turnKey: undefined } : undefined
   let last: Placement | undefined
   for (const [index, slot] of slots.entries()) {
     if (slot.kind !== 'message' || slot.message.timestamp === null) {
       continue
     }
-    if (slot.message.timestamp > startedAt) {
-      // This dispatch predates the loaded history.
-      return last && { index, turnKey: last.turnKey ?? slot.turnKey }
+    if (slot.message.timestamp > worker.startedAt) {
+      return last ? { index, turnKey: last.turnKey ?? slot.turnKey } : beforeWindow
     }
     last = { index: index + 1, turnKey: slot.turnKey ?? last?.turnKey }
   }
   // A search result ends at the match. Only the live tail may append a newer dispatch.
-  return historyWindow ? undefined : last
+  return historyWindow ? undefined : (last ?? beforeWindow)
 }
 
 function rowForGroup(
@@ -164,7 +169,7 @@ export function nativeChatCodexWorkerSlots(
     const timed =
       start && placementById.has(start.id)
         ? undefined
-        : placementAtTime(slots, worker.startedAt, showCodexWorkers === 'history')
+        : placementAtTime(slots, worker, showCodexWorkers === 'history')
     const handoff = handoffs.get(worker.chatSessionId!)
     const handoffPlacement = handoff && placementById.get(handoff.id)
     // Launch facts can be thread-scoped, and Dispatch start times can have second precision.

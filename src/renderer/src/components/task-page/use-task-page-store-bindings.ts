@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { localPreflightContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
@@ -16,18 +17,18 @@ import { appStoreActions } from '@/store/actions'
 
 export function useTaskPageStoreBindings() {
   useTranslation()
-  const settings = useAppStore((s) => s.settings)
-  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
-  const taskResumeState = useAppStore((s) => s.taskResumeState)
+  const settings = useAppStoreKey('settings')
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
+  const taskResumeState = useAppStoreKey('taskResumeState')
   const setTaskResumeState = appStoreActions.setTaskResumeState
-  const pageData = useAppStore((s) => s.taskPageData)
+  const pageData = useAppStoreKey('taskPageData')
   const openTaskPage = appStoreActions.openTaskPage
   const closeTaskPage = appStoreActions.closeTaskPage
-  const activeModal = useAppStore((s) => s.activeModal)
-  const repos = useAppStore((s) => s.repos)
-  const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
-  const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const activeModal = useAppStoreKey('activeModal')
+  const repos = useAppStoreKey('repos')
+  const sshConnectionStates = useAppStoreKey('sshConnectionStates')
+  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
   const repoMap = useRepoMap()
   const allWorktrees = useAllWorktrees()
@@ -38,14 +39,14 @@ export function useTaskPageStoreBindings() {
   const getCachedWorkItems = appStoreActions.getCachedWorkItems
   const setIssueSourcePreference = appStoreActions.setIssueSourcePreference
   // Eviction alone cannot restart fetch because its dependencies exclude workItemsCache.
-  const workItemsInvalidationNonce = useAppStore((s) => s.workItemsInvalidationNonce)
-  const linearStatus = useAppStore((s) => s.linearStatus)
-  const linearStatusChecked = useAppStore((s) => s.linearStatusChecked)
-  const linearStatusContextKey = useAppStore((s) => s.linearStatusContextKey)
-  const preflightStatus = useAppStore((s) => s.preflightStatus)
-  const preflightStatusChecked = useAppStore((s) => s.preflightStatusChecked)
-  const preflightStatusContextKey = useAppStore((s) => s.preflightStatusContextKey)
-  const preflightStatusLoading = useAppStore((s) => s.preflightStatusLoading)
+  const workItemsInvalidationNonce = useAppStoreKey('workItemsInvalidationNonce')
+  const linearStatus = useAppStoreKey('linearStatus')
+  const linearStatusChecked = useAppStoreKey('linearStatusChecked')
+  const linearStatusContextKey = useAppStoreKey('linearStatusContextKey')
+  const preflightStatus = useAppStoreKey('preflightStatus')
+  const preflightStatusChecked = useAppStoreKey('preflightStatusChecked')
+  const preflightStatusContextKey = useAppStoreKey('preflightStatusContextKey')
+  const preflightStatusLoading = useAppStoreKey('preflightStatusLoading')
   const selectLinearWorkspace = appStoreActions.selectLinearWorkspace
   const searchLinearIssues = appStoreActions.searchLinearIssues
   const listLinearIssues = appStoreActions.listLinearIssues
@@ -71,9 +72,9 @@ export function useTaskPageStoreBindings() {
   const expectedPreflightContextKey = useAppStore((s) =>
     localPreflightContextKey(getLocalPreflightContext(s))
   )
-  const jiraStatus = useAppStore((s) => s.jiraStatus)
-  const jiraStatusChecked = useAppStore((s) => s.jiraStatusChecked)
-  const jiraStatusContextKey = useAppStore((s) => s.jiraStatusContextKey)
+  const jiraStatus = useAppStoreKey('jiraStatus')
+  const jiraStatusChecked = useAppStoreKey('jiraStatusChecked')
+  const jiraStatusContextKey = useAppStoreKey('jiraStatusContextKey')
   const selectJiraSite = appStoreActions.selectJiraSite
   const searchJiraIssues = appStoreActions.searchJiraIssues
   const listJiraIssues = appStoreActions.listJiraIssues
