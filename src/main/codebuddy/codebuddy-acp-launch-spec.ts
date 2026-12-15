@@ -75,10 +75,19 @@ export const CODEBUDDY_LAUNCH_SPEC: AcpLaunchSpec = {
       'full-access': 'fullAccess'
     }
   },
-  // Only a session lists models, and CodeBuddy cannot delete a listing session.
   modelDiscovery: {
-    kind: 'unavailable',
-    reason: 'CodeBuddy lists its models only inside a session it cannot delete'
+    kind: 'session',
+    listingNamesConfiguredModel: true,
+    listsOnDemand: true,
+    // CodeBuddy can list models in memory without adding a session to account history.
+    argsInSessionFolder: (_folder, args) => [
+      ...args,
+      '--no-session-persistence',
+      '--permission-mode',
+      'plan',
+      '--settings',
+      '{"disableAllHooks":true}'
+    ]
   },
   instructions: deliverCodeBuddyInstructions,
   instructionsInWorkspace: true,
