@@ -20,9 +20,9 @@ import { readSubscriberRetention } from '../native-chat/agent-session-wire/publi
 import {
   journalReaderRequestData,
   onJournalReaderRequest,
-  readJournalReaderRequests,
-  type JournalReaderRunningRequest
+  readJournalReaderRequests
 } from '../native-chat/agent-session-journal/journal-sql-reader-requests'
+import { ReaderRequestAnnotator } from './reader-request-annotator'
 import { liveTextCapReachedCount } from '../native-chat/retention/subscriber-live-text-cap'
 import { observeWorkerThreads } from './worker-thread-spawn'
 import {
@@ -48,10 +48,12 @@ const MB = 2 ** 20
 type LiveWorker = { worker: Worker; role: WorkerThreadRole; threadId: number }
 type WorkerHeap = { entry: LiveWorker; heap: number }
 
+const live = new Set<LiveWorker>()
+
 export function installWorkerThreadDiagnostics(): void {
-  const live = new Set<LiveWorker>()
   let largeSendLogSet = false
-  onJournalReaderRequest(annotateReaderRequest)
+  const readerAnnotations = new ReaderRequestAnnotator()
+  onJournalReaderRequest((reader, request) => readerAnnotations.record(reader, request))
   let sampling: ReturnType<typeof setTimeout> | undefined
   const schedule = (delayMs: number): void => {
     sampling = setTimeout(() => {
@@ -96,8 +98,7 @@ export function installWorkerThreadDiagnostics(): void {
   })
 }
 
-/** Returns the committed heap of main plus every live worker. */
-async function sampleHeaps(live: Set<LiveWorker>): Promise<number> {
+async function readLiveWorkerHeaps(live: Set<LiveWorker>): Promise<WorkerHeap[]> {
   for (const entry of live) {
     if (entry.worker.threadId === -1) {
       live.delete(entry)
@@ -110,7 +111,28 @@ async function sampleHeaps(live: Set<LiveWorker>): Promise<number> {
       heap: (await readWorkerHeap(entry.worker, ledger.get(entry.threadId))).bytes ?? 0
     }))
   )
-  heaps.sort((a, b) => b.heap - a.heap)
+  return heaps.sort((a, b) => b.heap - a.heap)
+}
+
+/** Worker heaps, largest first, and what main retains for chats; for the memory spike record. */
+export async function readWorkerThreadMemoryData(): Promise<CrashReportBreadcrumbData> {
+  const heaps = await readLiveWorkerHeaps(live)
+  const data: CrashReportBreadcrumbData = {
+    workers: heaps.length,
+    workersHeapMB: Math.round(heaps.reduce((sum, { heap }) => sum + heap, 0) / MB),
+    ...mainHeapSpaces(),
+    ...retentionData(readRetention())
+  }
+  heaps.slice(0, REPORTED_WORKERS).forEach(({ entry, heap }, index) => {
+    data[`w${index}_role`] = entry.role
+    data[`w${index}_heapMB`] = Math.round(heap / MB)
+  })
+  return data
+}
+
+/** Returns the committed heap of main plus every live worker. */
+async function sampleHeaps(live: Set<LiveWorker>): Promise<number> {
+  const heaps = await readLiveWorkerHeaps(live)
   // After the worker reads, which can take seconds, so main's and the ledger's figures are current.
   const sent = new Map(readWorkerSendLedger().map((slot) => [slot.threadId, slot]))
   const mainHeap = getHeapStatistics().total_heap_size
@@ -241,23 +263,6 @@ function workerAnnotation(sample: WorkerHeap, slot: WorkerSendLedgerEntry | unde
   const maxKB = Math.round(slot.maxBytes / 1024)
   const producedMB = Math.round(slot.producedBytes / MB)
   return `${heap} prod=${producedMB}MB last=${slot.lastKind}/${slot.lastItems}/${lastKB}KB max=${slot.maxKind}/${maxKB}KB`
-}
-
-/** Written before the reader gets the request, so an abort mid-read still names it. */
-function annotateReaderRequest(reader: number, request: JournalReaderRunningRequest | null): void {
-  const key = `orca-reader-${reader}`
-  try {
-    if (request) {
-      const value =
-        `${request.operation} chat=${request.chat ?? '-'} queued=${request.queued} ` +
-        `tid=${request.threadId ?? '-'} at=${new Date(request.startedAt).toISOString()}`
-      crashReporter.addExtraParameter(key, value.slice(0, ANNOTATION_MAX_LENGTH))
-    } else {
-      crashReporter.removeExtraParameter(key)
-    }
-  } catch {
-    // Crash reporting may be off; diagnostics only.
-  }
 }
 
 function ledgerData(prefix: string, slot: WorkerSendLedgerEntry): CrashReportBreadcrumbData {

@@ -19,8 +19,9 @@ function effortOption(
   model: AgentSessionOptionsResult['models'][number],
   agent: AgentType
 ): CatalogOption | null {
+  const levels = structuredModelEfforts(model)
   // Pi menus are exact; other agents (OMP's recorded menus) still offer unconfirmed choices.
-  if ((agent === 'pi' && model.effortsKnown === false) || model.efforts.length === 0) {
+  if ((agent === 'pi' && model.effortsKnown === false) || levels.length === 0) {
     return null
   }
   return {
@@ -29,8 +30,8 @@ function effortOption(
     category: 'thought_level',
     kind: {
       type: 'select',
-      choices: structuredModelEfforts(model),
-      defaultValue: model.defaultEffort ?? model.efforts[0]!.value,
+      choices: levels,
+      defaultValue: model.defaultEffort ?? levels[0]!.value,
       ...(model.defaultEffort ? { defaultIsCliDefault: true as const } : {})
     },
     apply: { midSession: { kind: 'command', build: (value) => `/effort ${String(value)}` } }
@@ -55,7 +56,11 @@ export function isFastServiceTier(
 }
 
 /** Standard plus the tiers the model lists, valued by tier id; one choice in place of Fast. */
-export function serviceTierOption(tiers: readonly AgentSessionOptionChoice[]): CatalogOption {
+export function serviceTierOption(
+  tiers: readonly AgentSessionOptionChoice[],
+  defaultFastMode?: boolean
+): CatalogOption {
+  const fast = defaultFastMode ? tiers.find(isFastServiceTier) : undefined
   return {
     id: 'serviceTier',
     label: 'Speed',
@@ -63,7 +68,8 @@ export function serviceTierOption(tiers: readonly AgentSessionOptionChoice[]): C
     kind: {
       type: 'select',
       choices: [{ value: 'default', label: 'Standard' }, ...tiers],
-      defaultValue: 'default'
+      defaultValue: fast?.value ?? 'default',
+      ...(fast ? { defaultIsCliDefault: true as const } : {})
     },
     apply: {}
   }
@@ -75,7 +81,9 @@ export function discoveredModel(
   agent: AgentType
 ): CatalogModel {
   const effort = effortOption(model, agent)
-  const serviceTier = model.serviceTiers?.length ? serviceTierOption(model.serviceTiers) : null
+  const serviceTier = model.serviceTiers?.length
+    ? serviceTierOption(model.serviceTiers, model.defaultFastMode)
+    : null
   return {
     ...(usesModelSpecificAcpEfforts(agent) && model.effortsKnown === false
       ? { effortsKnown: false as const }

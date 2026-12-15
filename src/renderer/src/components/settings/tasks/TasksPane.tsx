@@ -11,7 +11,6 @@ import {
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { Button } from '@/components/ui/button'
-import { useAppStore } from '@/store/index'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { CodeHostSetupSteps } from './TaskSourceCodeHostSetup'
 import { JiraSetupSteps } from './TaskSourceJiraSetup'
@@ -31,6 +30,7 @@ import { useTaskSourceProviderReadiness } from './use-task-source-provider-readi
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { appStoreActions } from '@/store/actions'
 
 type TasksPaneProps = {
   settings: GlobalSettings
@@ -98,10 +98,10 @@ const PROVIDER_META: Record<
 export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.JSX.Element {
   const t = useTranslate()
   const visibleProviders = normalizeVisibleTaskProviders(settings.visibleTaskProviders)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const checkJiraConnection = useAppStore((s) => s.checkJiraConnection)
-  const refreshPreflightStatus = useAppStore((s) => s.refreshPreflightStatus)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const checkJiraConnection = appStoreActions.checkJiraConnection
+  const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
   const readinessByProvider = useTaskSourceProviderReadiness(visibleProviders)
   useIntegrationProviderStatusRefresh()
 

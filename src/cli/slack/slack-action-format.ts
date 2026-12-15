@@ -1,5 +1,6 @@
 // How `orca slack` prints each verb's answer.
 import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fence'
+import { formatFileSize } from '../../shared/text/format-bytes'
 import type { SlackVerb } from './slack-action-args'
 
 type RefView = { ref: string; label: string }
@@ -74,7 +75,7 @@ export function formatActionResult(verb: SlackVerb | 'attach', result: ActionRes
           ),
           ...(message.files ?? []).map(
             (file) =>
-              `[Orca: file ${file.id}: ${authorName(file.name)}${file.type ? `, ${file.type}` : ''}${file.size === undefined ? '' : `, ${Math.ceil(file.size / 1024)} KB`}; --download ${file.id} saves it]`
+              `[Orca: file ${file.id}: ${authorName(file.name)}${file.type ? `, ${file.type}` : ''}${file.size === undefined ? '' : `, ${formatFileSize(file.size)}`}; --download ${file.id} saves it]`
           )
         ].join('\n')
       )

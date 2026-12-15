@@ -7,7 +7,6 @@ import type { AgentStatusEntry } from '../../../shared/agent-status/contracts/ag
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../shared/agent-status/contracts/agent-status-freshness'
 import { createFreshnessScheduler } from '@/store/slices/agent-status/status-ownership/agent-status-freshness-scheduler'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
-import { resetRendererAppPlatformCacheForTests } from '@/app-shell/platform/renderer-app-platform'
 
 const initialEntries = acceptedAgentStatuses()
 const store = createStore(() => ({
@@ -21,7 +20,6 @@ const originalApi = window.api
 afterEach(() => {
   cleanup()
   window.api = originalApi
-  resetRendererAppPlatformCacheForTests()
   vi.useRealTimers()
 })
 

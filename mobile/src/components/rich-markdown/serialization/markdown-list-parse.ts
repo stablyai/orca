@@ -1,3 +1,4 @@
+import { HTML_BLOCK_TAG } from '../../../../../src/shared/markdown/markdown-code-span-scanner'
 import { closesFence, openingFence } from './markdown-code-fence'
 import { isTableSeparator } from './markdown-table-rows'
 
@@ -9,6 +10,8 @@ export type ParsedListItem = {
   /** Whether the item's checkbox is ticked, or null when it is not a task at all. */
   task: boolean | null
   text: string
+  /** Indent of the leftmost wrapped line, measured from the marker's content column; negative for a lazy one. */
+  wrapIndent?: number
   /** The item's own lines, first line included, when they hold a fenced code block. */
   blockSource?: string
   children: ParsedListItem[]
@@ -19,9 +22,28 @@ export function indentationWidth(value: string): number {
   return value.replace(/\t/g, '    ').length
 }
 
+export function isThematicBreak(line: string): boolean {
+  return /^\s*([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(line)
+}
+
+// A top-level bullet whose text would read as a rule (`- --`) saves with a CommonMark backslash escape (`- \--`).
+// Leading backslashes are ignored in the check so a typed `\--` gains one too and reads back unchanged.
+function bulletReadsAsRule(text: string): boolean {
+  return isThematicBreak(`- ${(text.split('\n', 1)[0] ?? '').replace(/^\\+/, '')}`)
+}
+
+export function escapeBulletRuleText(text: string): string {
+  return bulletReadsAsRule(text) ? `\\${text}` : text
+}
+
+function unescapeBulletRuleText(text: string): string {
+  return text.startsWith('\\') && bulletReadsAsRule(text) ? text.slice(1) : text
+}
+
+// An indented rule inside a list stays an item, as before: an item here cannot hold a rule, so reading one would split the list.
 export function parseListLine(line: string): ParsedListItem | null {
   const match = line.match(/^(\s*)((?:[-*+])|(?:\d+[.)]))\s+(.+)$/)
-  if (!match) {
+  if (!match || (!match[1] && isThematicBreak(line))) {
     return null
   }
   const marker = match[2] ?? ''
@@ -46,6 +68,16 @@ export function listKind(item: ParsedListItem): 'task' | 'ol' | 'ul' {
   return item.ordered ? 'ol' : 'ul'
 }
 
+function leadingIndentWidth(line: string): number {
+  return indentationWidth(line.match(/^[ \t]*/)?.[0] ?? '')
+}
+
+/** The column the marker's content starts at, or null when the line has no marker followed by a space or tab. */
+function markerContentColumn(line: string): number | null {
+  const marker = line.match(/^\s*(?:[-*+]|\d+[.)])[ \t]+/)
+  return marker ? indentationWidth(marker[0]) : null
+}
+
 function removeIndentation(line: string, width: number): string {
   let index = 0
   let removed = 0
@@ -66,12 +98,13 @@ function removeIndentation(line: string, width: number): string {
 function endsItemBlocks(content: string, next: string): boolean {
   const line = content.trimStart()
   return (
-    /^(#{1,6}\s|>|(-{3,}|\*{3,}|_{3,})\s*$)/.test(line) ||
+    /^(#{1,6}\s|>)/.test(line) ||
+    isThematicBreak(line) ||
     (line.includes('|') && isTableSeparator(next))
   )
 }
 
-// Indented continuation lines join the item only when they hold a fence; other items keep one-line reading.
+// Blocks after the marker line join the item only when they hold a fence; otherwise only its wrapped lines do.
 function listItemBlocks(
   lines: string[],
   startIndex: number,
@@ -83,11 +116,10 @@ function listItemBlocks(
   ) {
     return null
   }
-  const marker = (lines[startIndex] ?? '').match(/^(\s*)(?:[-*+]|\d+[.)])([ \t]+)/)
-  if (!marker) {
+  const width = markerContentColumn(lines[startIndex] ?? '')
+  if (width === null) {
     return null
   }
-  const width = indentationWidth(marker[0])
   const body = [item.text]
   let fence = openingFence(item.text)
   let hasCode = fence !== null
@@ -103,7 +135,7 @@ function listItemBlocks(
       }
       continue
     }
-    if (indentationWidth(line.match(/^[ \t]*/)?.[0] ?? '') < width) {
+    if (leadingIndentWidth(line) < width) {
       break
     }
     const content = removeIndentation(line, width)
@@ -132,6 +164,43 @@ function listItemBlocks(
   return { source: body.slice(0, end - startIndex).join('\n'), nextIndex: end }
 }
 
+// CommonMark HTML blocks of types 1-6 interrupt a paragraph, so they end the wrapped lines; an inline tag such as `<img>` cannot.
+const HTML_BLOCK_OPEN = new RegExp(
+  `^<(?:(?:script|pre|style|textarea)(?:[ \\t>]|$)|!--|\\?|![A-Za-z]|!\\[CDATA\\[|/?(?:${HTML_BLOCK_TAG})(?:[ \\t>]|/>|$))`,
+  'i'
+)
+
+// A wrapped line keeps its indent, so one the source left outside the item (a front matter key) stays out.
+function joinWrappedLines(lines: string[], startIndex: number, item: ParsedListItem): number {
+  let index = startIndex + 1
+  const width = markerContentColumn(lines[startIndex] ?? '')
+  if (width === null || !item.text.trim() || (item.task === null && openingFence(item.text))) {
+    return index
+  }
+  for (; index < lines.length; index += 1) {
+    const line = lines[index] ?? ''
+    const text = line.trim()
+    if (
+      !text ||
+      parseListLine(line) ||
+      openingFence(text) ||
+      HTML_BLOCK_OPEN.test(text) ||
+      /^(?:[-*+]|\d+[.)])$/.test(text) ||
+      isTableSeparator(text) ||
+      endsItemBlocks(text, lines[index + 1] ?? '')
+    ) {
+      break
+    }
+  }
+  const wrapped = lines.slice(startIndex + 1, index)
+  if (wrapped.length) {
+    const least = wrapped.map(leadingIndentWidth).reduce((a, b) => Math.min(a, b))
+    item.wrapIndent = least - width
+    item.text = [item.text, ...wrapped.map((line) => removeIndentation(line, least))].join('\n')
+  }
+  return index
+}
+
 // Parse contiguous list run with stack: indent can drop several levels and caller needs end index to resume block parsing.
 export function parseListTree(
   lines: string[],
@@ -149,13 +218,17 @@ export function parseListTree(
     while (stack.length > 1 && item.indent <= stack[stack.length - 1]!.indent) {
       stack.pop()
     }
+    // Why: the writer escapes rule-like bullet text by depth, so unescape by depth too, not by indentation.
+    if (stack.length === 1 && listKind(item) === 'ul') {
+      item.text = unescapeBulletRuleText(item.text)
+    }
     stack[stack.length - 1]!.children.push(item)
     stack.push(item)
     const blocks = listItemBlocks(lines, index, item)
     if (blocks) {
       item.blockSource = blocks.source
     }
-    index = blocks?.nextIndex ?? index + 1
+    index = blocks?.nextIndex ?? joinWrappedLines(lines, index, item)
   }
   return { items: root.children, nextIndex: index }
 }

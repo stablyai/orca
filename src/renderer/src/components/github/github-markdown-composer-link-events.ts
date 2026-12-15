@@ -21,8 +21,7 @@ export function createGitHubComposerLinkEventHandlers(onCloseLinkBubble: () => v
         return false
       }
       onCloseLinkBubble()
-      const modKey = isMac ? event.metaKey : event.ctrlKey
-      openAppHttpLink(href, { destination: event.shiftKey && modKey ? 'system' : 'orca' })
+      openAppHttpLink(href, { event })
       return true
     },
     handleAuxClick: (view, event) => {

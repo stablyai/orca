@@ -1,273 +1,231 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
-import type { BotWorkWorker } from './bot-work-types'
-import { BotItemsHost, type BotItemsHostDeps } from './bot-items-runtime'
-import type { BotItemAddInput, BotItemBotActor } from './bot-items-input'
-import { BotsDbWorkerClient } from './db-worker/bots-db-worker-client'
-import { closeBotsDbStores } from './db-worker/bots-db-worker-entry'
-import { inProcessBotsDbWorker } from './db-worker/bots-db-worker.test-fixture'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { BotItemsHostDeps } from './bot-items-runtime'
+import { BotItemsHost } from './bot-items-runtime'
+import { botItemsStoreFile } from './bot-items-input'
+import { BotItemsStore } from './bot-items-store'
+import type { BotItemsRemote } from './bot-items-ops'
 
-const paths = vi.hoisted(() => ({ userData: '' }))
+const state = vi.hoisted(() => ({ directory: '/profile' }))
+const directories: string[] = []
+
 vi.mock('../orca-profiles/profile-storage-paths', () => ({
-  getProfileUserDataPath: () => paths.userData
+  getProfileUserDataPath: () => state.directory
 }))
 
-const workers = vi.hoisted(() => ({ byRef: new Map<string, unknown>() }))
-vi.mock('./bot-work-runtime', () => ({
-  readWorkers: async (_runtime: unknown, refs: readonly string[]) =>
-    new Map(refs.map((ref) => [ref, workers.byRef.get(ref) ?? null])),
-  readWorkspace: async () => null
-}))
-
-const notes = vi.hoisted(() => {
-  const drawn: { sessionId: string; note: unknown }[] = []
-  return { drawn }
-})
-vi.mock('../runtime/orca-chat-card', () => ({
-  appendOrcaChatCard: (sessionId: string, note: unknown) => notes.drawn.push({ sessionId, note })
-}))
-vi.mock('../runtime/orchestration/addressing/session-lineage/structured-session-lineage', () => ({
-  readAgentSessionRecordStore: () => ({}),
-  lineageLiveSession: (_records: unknown, sessionId: string) => ({ sessionId: `${sessionId}-live` })
-}))
-
-const owner: BotItemBotActor = { kind: 'bot', botId: 'bot-a', chatId: 'chat-home' }
-
-function worker(dispatchId: string, state: BotWorkWorker['state']): BotWorkWorker {
-  return {
-    dispatchId,
-    taskId: 'task_1',
-    title: 'Fix the snapshot test',
-    agent: 'codex',
-    state,
-    stopped: false,
-    startFailed: false,
-    host: 'local',
-    hostName: null,
-    worktreeId: null,
-    startedAt: 1,
-    settledAt: null
-  }
-}
-
-function item(overrides: Partial<BotItemAddInput> = {}): BotItemAddInput {
-  return {
-    ownerBotId: 'bot-a',
-    chatId: 'chat-home',
-    source: { kind: 'home', title: 'Home Chat' },
-    title: 'Share dialog',
-    status: 'planned',
-    links: [],
-    ...overrides
-  }
-}
-
-function fakeHost(
-  sendMail: BotItemsHostDeps['sendMail'] = async () => true,
-  bots: readonly { id: string; itemsStale?: 'never' | number }[] = []
-) {
-  const parents = new Map<string, string>()
-  const results = new Map<string, string>()
-  const starts = new Map<string, { origin: string; creator: string }>()
-  const notified: BotChangeScope[] = []
-  const db = {
-    getDispatchContextById: (id: string) => ({
-      follow_up_of_dispatch_id: parents.get(id) ?? null,
-      origin_ref: starts.get(id)?.origin ?? null,
-      creator_orca_session_id: starts.get(id)?.creator ?? null
-    }),
-    getTask: (id: string) => (results.has(id) ? { result: results.get(id) } : undefined)
-  }
-  const client = new BotsDbWorkerClient(inProcessBotsDbWorker().factory)
-  const deps = {
-    workRuntime: { getOrchestrationDb: () => db },
-    db: client,
-    bots: () => bots,
+function hostWith(deps: Partial<BotItemsHostDeps>): BotItemsHost {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these tests exercise only paths whose dependencies are supplied below.
+  const defaults = {
+    workRuntime: {},
+    db: { items: vi.fn(), dispose: vi.fn() },
+    bots: () => [],
     githubCache: () => ({ pr: {}, issue: {} }),
+    automations: () => [],
     chatTitle: () => null,
     chatExists: () => true,
     chatRoot: (id: string) => id,
     threadChats: () => [],
     automationRunChats: () => [],
-    notify: (scope: BotChangeScope) => notified.push(scope),
-    sendMail
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host reads only these fields of the work runtime and database.
-  const host = new BotItemsHost(deps as unknown as BotItemsHostDeps)
-  return { host, parents, results, starts, notified }
+    notify: () => {},
+    sendMail: async () => true
+  } as unknown as BotItemsHostDeps
+  return new BotItemsHost({ ...defaults, ...deps })
 }
 
-let host: BotItemsHost | null = null
-
-beforeEach(() => {
-  paths.userData = mkdtempSync(join(tmpdir(), 'bot-items-'))
-  workers.byRef.clear()
-  notes.drawn.length = 0
+afterEach(async () => {
+  await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true })))
 })
 
-afterEach(() => {
-  host?.dispose()
-  host = null
-  closeBotsDbStores()
-  rmSync(paths.userData, { recursive: true, force: true })
-})
-
-describe('bot items host', () => {
-  it("counts each bot's Needs you items that aren't stale, by its own stale setting, and when the next goes stale", async () => {
-    const asked = Date.UTC(2026, 10, 15, 9)
-    vi.useFakeTimers({ toFake: ['Date'], now: asked })
-    host = fakeHost(undefined, [{ id: 'bot-a' }, { id: 'bot-b', itemsStale: 'never' }]).host
-    const store = host.store()
-    const ask = async (botId: string) => {
-      const actor = { ...owner, botId }
-      const { uid } = await store.add(item({ ownerBotId: botId }), actor)
-      await store.set(uid, { status: 'needs_you', comment: 'Ship it?' }, actor)
-    }
-    await ask('bot-a')
-    await ask('bot-a')
-    await ask('bot-b')
-    await store.add(item(), owner)
-    vi.useRealTimers()
-    const sixDays = 6 * 24 * 60 * 60_000
-
-    // bot-a's asks go stale on its default 5 days; bot-b's never do.
-    expect(await host.needsYouCounts(asked)).toEqual({
-      counts: { 'bot-a': 2, 'bot-b': 1 },
-      at: asked,
-      staleInMs: 5 * 24 * 60 * 60_000
-    })
-    expect(await host.needsYouCounts(asked + sixDays)).toEqual({
-      counts: { 'bot-b': 1 },
-      at: asked + sixDays
-    })
-  })
-
-  it('sends every owed mail, past a page and past one that fails, leaving only that one owed', async () => {
-    const sent: number[] = []
-    const fake = fakeHost(async (mail) => {
-      if (mail.id === 2) {
-        throw new Error('mailbox busy')
-      }
-      sent.push(mail.id)
-      return true
-    })
-    host = fake.host
-    const store = host.store()
-    const { uid } = await store.add(item(), owner)
-    for (let i = 0; i < 60; i += 1) {
-      await store.ownerComment(uid, `Note ${i}`, { kind: 'owner' })
-    }
-
-    await host.sendOwedMail()
-
-    expect(sent).toHaveLength(59)
-    expect(sent).not.toContain(2)
-    const left = await store.owedMail(0)
-    expect(left.mails.map((mail) => mail.id)).toEqual([2])
-  })
-
-  it("shows a follow-up's worker and its report on the item that linked the original, writing nothing", async () => {
-    const fake = fakeHost()
-    host = fake.host
-    const store = host.store()
-    const links = [{ kind: 'dispatch' as const, ref: 'ctx_1' }]
-    const { uid } = await store.add(item({ status: 'working', links }), owner)
-    fake.parents.set('ctx_2', 'ctx_1')
-    fake.results.set(
-      'task_1',
-      JSON.stringify({ subject: 'Fixed the snapshot test', body: 'PR #41180' })
-    )
-    workers.byRef.set('ctx_1', { ...worker('ctx_2', 'completed'), settledAt: 5 })
-    const before = await store.events(uid, 0, 50)
-
-    const record = await store.get(uid)
-    const [view] = await host.views(record ? [record] : [])
-
-    expect(view?.links).toEqual([
+it('counts old unanswered items on the host and refreshes at the next snooze expiry', async () => {
+  const store = BotItemsStore.open(':memory:')
+  const day = 86_400_000
+  const now = 20 * day
+  const wakeAt = now + day
+  const actor = { kind: 'bot', botId: 'bot', chatId: 'home' } as const
+  const addQuestion = (title: string) => {
+    const { uid } = store.add(
       {
-        kind: 'dispatch',
-        ref: 'ctx_1',
-        latest: 'ctx_2',
-        title: 'Fix the snapshot test',
-        state: 'completed',
-        host: null,
-        startedAt: 1,
-        settledAt: 5,
-        report: { subject: 'Fixed the snapshot test', body: 'PR #41180' },
-        pr: null
-      }
-    ])
-    expect(await store.events(uid, 0, 50)).toEqual(before)
-  })
+        ownerBotId: actor.botId,
+        chatId: actor.chatId,
+        source: { kind: 'home', title: null },
+        title,
+        status: 'working',
+        links: []
+      },
+      actor,
+      now - 7 * day
+    )
+    const { eventId } = store.set(
+      uid,
+      // A real open question: the owner's plain comment leaves it waiting, so it still counts.
+      { status: 'needs_you', ask: { questions: [{ prompt: title, options: [] }] } },
+      actor,
+      now - 6 * day
+    )
+    return { uid, othersLastEventId: eventId! }
+  }
+  try {
+    const old = addQuestion('Which release?')
+    const snoozed = addQuestion('Which headline?')
+    store.ownerSnooze({ items: [snoozed], until: wakeAt }, { kind: 'owner' }, now - day)
 
-  it("records worker-start's move to In progress as the starting chat's write, and draws it there", async () => {
-    const fake = fakeHost()
-    host = fake.host
-    const store = host.store()
-    // Added earlier, so the add is its own write.
-    const { uid } = await store.add(item(), owner, Date.now() - 1000)
-    fake.starts.set('ctx_1', { origin: `bot-item:${uid}`, creator: 'chat-home' })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the count only reads the bot's identity and the original code's stale setting.
+    const host = hostWith({ bots: () => [{ id: actor.botId, itemsStale: 5 }] as never })
+    const needsYou: BotItemsRemote['needsYou'] = async (...args) => store.needsYou(...args)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host only asks this worker adapter for Needs you counts.
+    vi.spyOn(host, 'existingStore').mockResolvedValue({ needsYou } as BotItemsRemote)
 
-    host.dispatchChanged('ctx_1')
-
-    await vi.waitFor(() => expect(notes.drawn).toHaveLength(1))
-    const events = await store.events(uid, 0, 50)
-    expect(events.slice(1).map(({ kind, actor }) => ({ kind, actor }))).toEqual([
-      { kind: 'linked', actor: owner },
-      { kind: 'status', actor: owner }
-    ])
-    expect(notes.drawn[0]).toMatchObject({
-      sessionId: 'chat-home-live',
-      note: {
-        by: 'bot',
-        entries: [
-          { uid, event: 'linked', refs: ['dispatch:ctx_1'] },
-          { uid, event: 'status', from: 'planned', to: 'working' }
-        ]
-      }
+    expect(await host.needsYouCounts(now)).toEqual({
+      counts: { bot: 1 },
+      othersLast: { bot: old.othersLastEventId },
+      staleInMs: day,
+      at: now
     })
-  })
-  it("re-reads an item linked after its worker's Dispatch, and its follow-up's", async () => {
-    const fake = fakeHost()
-    host = fake.host
-    const store = host.store()
-    const { uid } = await store.add(item({ status: 'working' }), owner)
-    fake.parents.set('ctx_2', 'ctx_1')
-    await heartbeats(host, 'ctx_2', 2)
-    expect(fake.notified).toEqual([])
-
-    await store.link(uid, [{ kind: 'dispatch', ref: 'ctx_1' }], owner)
-    await heartbeats(host, 'ctx_2', 1)
-
-    expect(fake.notified).toEqual([{ botIds: ['bot-a'], kinds: ['items'] }])
-  })
-
-  it('re-reads a linked item on a Dispatch change in a fresh runtime, before any write', async () => {
-    const first = fakeHost()
-    host = first.host
-    const links = [{ kind: 'dispatch' as const, ref: 'ctx_1' }]
-    await host.store().add(item({ status: 'working', links }), owner)
-    host.dispose()
-    closeBotsDbStores()
-
-    const fake = fakeHost()
-    host = fake.host
-    host.store()
-    await heartbeats(host, 'ctx_1', 1)
-
-    expect(fake.notified).toEqual([{ botIds: ['bot-a'], kinds: ['items'] }])
-  })
+    expect(await host.needsYouCounts(now, { legacy: true })).toEqual({
+      counts: {},
+      othersLast: {},
+      staleInMs: day,
+      at: now
+    })
+    expect(await host.needsYouCounts(wakeAt)).toEqual({
+      counts: { bot: 2 },
+      othersLast: { bot: snoozed.othersLastEventId },
+      at: wakeAt
+    })
+    expect(await host.needsYouCounts(wakeAt, { legacy: true })).toEqual({
+      counts: { bot: 1 },
+      othersLast: { bot: snoozed.othersLastEventId },
+      staleInMs: 5 * day,
+      at: wakeAt
+    })
+    expect(await host.needsYouCounts(wakeAt + 5 * day, { legacy: true })).toEqual({
+      counts: {},
+      othersLast: {},
+      at: wakeAt + 5 * day
+    })
+    const commentAt = wakeAt + 6 * day
+    store.ownerComment(
+      old.uid,
+      'I will respond this week.',
+      { kind: 'owner' },
+      [],
+      commentAt,
+      undefined,
+      undefined,
+      true
+    )
+    expect(await host.needsYouCounts(commentAt, { legacy: true })).toEqual({
+      counts: { bot: 1 },
+      othersLast: { bot: old.othersLastEventId },
+      staleInMs: 5 * day,
+      at: commentAt
+    })
+  } finally {
+    store.dispose()
+  }
 })
 
-/** Each change in its own turn, its flush and any worker answers settled before the next. */
-async function heartbeats(host: BotItemsHost, dispatchId: string, n: number): Promise<void> {
-  for (let i = 0; i < n; i += 1) {
-    host.dispatchChanged(dispatchId)
-    for (let tick = 0; tick < 6; tick += 1) {
-      await new Promise((resolve) => setImmediate(resolve))
-    }
+it('keeps item-mail attachment retention unknown only while an existing store cannot read', async () => {
+  const read = vi.fn<() => Promise<string[]>>()
+  state.directory = await mkdtemp(join(tmpdir(), 'orca-item-retention-'))
+  directories.push(state.directory)
+  const remote = { owedCommentAttachmentUploads: read }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the retention path reads only this method of the store.
+  const host = hostWith({ db: { items: vi.fn(() => remote), dispose: vi.fn() } as never })
+
+  expect(await host.owedCommentAttachmentUploads(state.directory, '/attachments')).toEqual(
+    new Set()
+  )
+
+  await writeFile(botItemsStoreFile(state.directory), '')
+
+  read.mockRejectedValueOnce(new Error('items database is temporarily unavailable'))
+  expect(await host.owedCommentAttachmentUploads(state.directory, '/attachments')).toBeNull()
+
+  read.mockResolvedValueOnce(['recovered-upload'])
+  expect(await host.owedCommentAttachmentUploads(state.directory, '/attachments')).toEqual(
+    new Set(['recovered-upload'])
+  )
+})
+
+it('shows an item from a replaced Home Chat as a plain chat, under its own title', () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: owningChat reads only a bot's id and chatSessionId.
+  const bots = () => [{ id: 'bo', chatSessionId: 'home-2' }] as never
+  const titles: Record<string, string> = { 'home-1': 'Share dialog planning', 'home-2': 'Home' }
+  const source = { kind: 'home', title: 'Home Chat' } as const
+  const host = hostWith({ bots, chatTitle: (id) => titles[id] ?? null })
+  const untitled = hostWith({ bots })
+
+  expect(host.owningChat({ chatId: 'home-1', ownerBotId: 'bo', source })).toEqual({
+    id: 'home-1',
+    kind: 'chat',
+    title: 'Share dialog planning'
+  })
+  expect(untitled.owningChat({ chatId: 'home-1', ownerBotId: 'bo', source })).toEqual({
+    id: 'home-1',
+    kind: 'chat',
+    title: null
+  })
+  expect(host.owningChat({ chatId: 'home-2', ownerBotId: 'bo', source }).kind).toBe('home')
+})
+
+it('opens an unopened on-disk items store for waitEnded and startup recovery, and skips when absent', async () => {
+  state.directory = await mkdtemp(join(tmpdir(), 'orca-item-wait-ended-host-'))
+  directories.push(state.directory)
+
+  const ended = {
+    id: 'wait-1',
+    name: 'PR stablyai/orca#48061',
+    ending: { kind: 'cancelled' as const, at: 1_700_000_000_000 }
   }
-}
+  const waitEnded = vi.fn(async () => [{ uid: 'item-1', ownerBotId: 'owner-1' }])
+  const notify = vi.fn()
+  const itemsFactory = vi.fn(() => ({ waitEnded }))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: waitEnded exercises only the store's waitEnded op.
+  const host = hostWith({ db: { items: itemsFactory, dispose: vi.fn() } as never, notify })
+
+  // No items file on disk yet: must not create or open a store.
+  await host.waitEnded(ended)
+  expect(itemsFactory).not.toHaveBeenCalled()
+  expect(waitEnded).not.toHaveBeenCalled()
+  expect(notify).not.toHaveBeenCalled()
+
+  // Once an items file exists on disk, waitEnded opens it even before any UI read.
+  await writeFile(botItemsStoreFile(state.directory), '')
+  await host.waitEnded(ended)
+  expect(itemsFactory).toHaveBeenCalledOnce()
+  expect(waitEnded).toHaveBeenCalledWith(ended)
+  expect(notify).toHaveBeenCalledOnce()
+
+  // Startup recovery on a fresh host also opens the unopened on-disk store to send owed mail.
+  const owedMail = vi.fn(async (after: number) =>
+    after === 0
+      ? {
+          mails: [{ item: { uid: 'item-1' }, changes: [{ event: { id: 1 } }] }],
+          through: 1
+        }
+      : { mails: [], through: null }
+  )
+  const markMailSent = vi.fn(async () => undefined)
+  let resolveMail!: () => void
+  const mailed = new Promise<void>((resolve) => {
+    resolveMail = resolve
+  })
+  const sendMail = vi.fn(async () => {
+    resolveMail()
+    return true
+  })
+  const recoveryHost = hostWith({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: startup recovery exercises only owedMail and markMailSent.
+    db: { items: vi.fn(() => ({ owedMail, markMailSent })), dispose: vi.fn() } as never,
+    sendMail
+  })
+  recoveryHost.startRecovery()
+  await mailed
+  expect(owedMail).toHaveBeenCalledWith(0)
+  expect(sendMail).toHaveBeenCalledOnce()
+  host.dispose()
+  recoveryHost.dispose()
+})

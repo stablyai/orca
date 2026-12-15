@@ -1,9 +1,12 @@
 import type { Bot } from '../bot-types'
 import { replaceImageReferences } from '../native-chat/attachments/native-chat-image-reference'
 import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '../native-chat/input/composer/agent-image-paste'
-import type { BotGroup } from './bot-group-schema'
+import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
+import { BotFailureError } from './bot-failure-copy'
 
-type Room = Pick<BotGroup, 'members' | 'replyMode'>
+type Room = Pick<BotGroup, 'members' | 'replyMode'> & {
+  remoteMembers?: readonly Pick<BotGroupRemoteMember, 'environmentId' | 'botId' | 'name'>[]
+}
 type Named = Pick<Bot, 'id' | 'name'>
 
 export type BotGroupMention = {
@@ -27,11 +30,16 @@ const QUOTED_STRINGS = /\u201c[^\u201d]*\u201d|"[^"\n]*"/gu
 // Code and quoted prose is data, never an address; blanked to keep every offset in place.
 const UNADDRESSED_PROSE =
   /```[\s\S]*?(?:```|(?![\s\S]))|~~~[\s\S]*?(?:~~~|(?![\s\S]))|`[^`\n]*`|^[ \t]*>.*$|\u201c[^\u201d]*\u201d|"[^"\n]*"/gmu
-// A file's `@path`, as drops and attachments write it, is data too: quoted, or rooted at a path.
-const FILE_REFERENCE = new RegExp(
-  `${NATIVE_CHAT_QUOTED_FILE_REFERENCE.source}|@(?:[\\\\/~]|[a-z]:[\\\\/])\\S*`,
-  'giu'
-)
+// A file's `@path`, as drops and attachments write it, is data too. A quoted one is blanked first,
+// so a stray quote before it never pairs with its opening quote.
+const QUOTED_FILE_REFERENCES = new RegExp(NATIVE_CHAT_QUOTED_FILE_REFERENCE, 'gu')
+// A rooted one shares a left-to-right pass with prose, so whichever span opens first owns its
+// closing quote or backtick.
+const withFileReferences = (unaddressed: RegExp) =>
+  new RegExp(`@(?:[\\\\/~]|[a-zA-Z]:[\\\\/])\\S*|${unaddressed.source}`, 'gmu')
+const UNADDRESSED_TEXT = withFileReferences(UNADDRESSED_PROSE)
+const UNADDRESSED_REPLY = withFileReferences(QUOTED_STRINGS)
+const blank = (span: string) => ' '.repeat(span.length)
 
 /** Every `@` in `text` that could address someone: the longest member name it spells, `@everyone`,
  *  or `none` with the unmatched `@word`. Send, draft and display all read mentions through this. */
@@ -86,19 +94,43 @@ export function botGroupMentions(
   return mentions
 }
 
+/** A remote member's id in mentions and audiences (as `botGroupRemoteKey`): bot ids are unique only
+ *  per computer, so a remote one never collides with a local id. */
+export function remoteMemberKey(member: Pick<BotGroupRemoteMember, 'environmentId' | 'botId'>) {
+  return `remote:${member.environmentId}:${member.botId}`
+}
+
+type RoomRoster = Pick<Room, 'members' | 'remoteMembers'>
+
+/** The room's members as mentions name them: local bots by id, remote ones by their key. */
+function roomNamed(group: RoomRoster, bots: readonly Named[]): Named[] {
+  return [
+    ...bots.filter((bot) => group.members.some((member) => member.botId === bot.id)),
+    ...(group.remoteMembers ?? []).map((member) => ({
+      id: remoteMemberKey(member),
+      name: member.name
+    }))
+  ]
+}
+
+function roomMemberIds(group: RoomRoster): string[] {
+  return [
+    ...group.members.map((member) => member.botId),
+    ...(group.remoteMembers ?? []).map(remoteMemberKey)
+  ]
+}
+
 function roomMentions(
   text: string,
-  group: Pick<Room, 'members'>,
+  group: RoomRoster,
   bots: readonly Named[],
   nameEnd?: RegExp,
-  unaddressed = UNADDRESSED_PROSE
+  unaddressed = UNADDRESSED_TEXT
 ): BotGroupMention[] {
   return botGroupMentions(
-    text
-      .replace(FILE_REFERENCE, (file) => ' '.repeat(file.length))
-      .replace(unaddressed, (prose) => ' '.repeat(prose.length)),
-    bots.filter((bot) => group.members.some((member) => member.botId === bot.id)),
-    group.members.map((member) => member.botId),
+    text.replace(QUOTED_FILE_REFERENCES, blank).replace(unaddressed, blank),
+    roomNamed(group, bots),
+    roomMemberIds(group),
     nameEnd
   )
 }
@@ -109,15 +141,24 @@ function roomMentions(
  *  speaker never itself. */
 export function botGroupReplyMentions(
   prose: string,
-  group: Pick<Room, 'members'>,
+  group: RoomRoster,
   bots: readonly Named[],
   speakerId: string
 ): { id: string; start: number }[] {
-  const unquoted = prose.replace(QUOTED_ROOM_HISTORY, (quoted) => ' '.repeat(quoted.length))
+  const unquoted = prose.replace(QUOTED_ROOM_HISTORY, blank)
   const named = new Map<string, number>()
-  for (const mention of roomMentions(unquoted, group, bots, REPLY_MENTION_END, QUOTED_STRINGS)) {
+  // Names are matched against the whole room, so "@Sage Bot" never wakes a local "Sage"; but a
+  // hand-off wakes only this computer's members: a remote member is never asked by another bot.
+  const local = new Set(group.members.map((member) => member.botId))
+  for (const mention of roomMentions(unquoted, group, bots, REPLY_MENTION_END, UNADDRESSED_REPLY)) {
     const [id] = mention.ids
-    if (mention.match === 'member' && id !== undefined && id !== speakerId && !named.has(id)) {
+    if (
+      mention.match === 'member' &&
+      id !== undefined &&
+      local.has(id) &&
+      id !== speakerId &&
+      !named.has(id)
+    ) {
       named.set(id, mention.start)
     }
   }
@@ -127,7 +168,7 @@ export function botGroupReplyMentions(
 /** Who the room's reply mode reaches when no one is mentioned; a default that left reaches no one. */
 function replyModeAudience(group: Room): string[] {
   const { replyMode } = group
-  const members = group.members.map((member) => member.botId)
+  const members = roomMemberIds(group)
   return replyMode.kind === 'all'
     ? members
     : replyMode.kind === 'bot' && members.includes(replyMode.botId)
@@ -153,15 +194,36 @@ export function botGroupReplyDraft(
   return bot ? `@${bot.name} ${draft}` : draft
 }
 
+/** A quoted reply to `botId`'s message: an explicit mention wins, an unaddressed draft gets the
+ *  member's name as `botGroupReplyDraft` would put it, and a member that left the room leaves the
+ *  draft to the room's default. `null` when that name would reach someone else ("@Sage" before
+ *  "Bot, …" names "Sage Bot"). */
+export function botGroupQuotedReplyDraft(
+  botId: string,
+  draft: string,
+  group: Room,
+  bots: readonly Named[]
+): string | null {
+  const audience = botGroupDraftAudience(draft, group, bots)
+  if (audience === 'invalid' || audience.addressed) {
+    return draft
+  }
+  const addressed = botGroupReplyDraft(botId, draft, group, bots)
+  if (addressed === draft) {
+    return draft
+  }
+  return botGroupSingleRecipient(addressed, group, bots) === botId ? addressed : null
+}
+
 /** A leading address list must name members; a later member `@` also addresses it, and an unknown
  *  `@word` past the leading list stays plain text. */
 export function botGroupAudience(text: string, group: Room, bots: readonly Named[]): string[] {
   const mentions = roomMentions(text, group, bots)
   if (mentions.some((mention) => mention.match === 'ambiguous')) {
-    throw new Error('Correct the ambiguous bot mention before sending.')
+    throw new BotFailureError('groupMentionAmbiguous')
   }
   if (mentions.some((mention) => mention.leading && mention.match === 'none')) {
-    throw new Error('Correct the unavailable or ambiguous bot mention before sending.')
+    throw new BotFailureError('groupMentionUnavailable')
   }
   const targets = unique(mentions)
   if (targets.length > 0) {
@@ -169,7 +231,7 @@ export function botGroupAudience(text: string, group: Room, bots: readonly Named
   }
   const fallback = replyModeAudience(group)
   if (group.replyMode.kind === 'bot' && fallback.length === 0) {
-    throw new Error('Choose a current room member in Room replies.')
+    throw new BotFailureError('groupReplierNotMember')
   }
   return fallback
 }
@@ -222,12 +284,14 @@ export function formatBotGroupAudience(
     return t('bots.groups.onlyWhenMentioned', 'Only when mentioned')
   }
   if (ids.length === 1) {
+    // A remote member is named by its key, so it is found among the room's members, not this
+    // computer's bots.
     return (
-      bots.find((bot) => bot.id === ids[0])?.name ??
+      roomNamed(group, bots).find((bot) => bot.id === ids[0])?.name ??
       t('bots.groups.unavailableBot', 'Unavailable bot')
     )
   }
-  return ids.length === group.members.length
+  return ids.length === roomMemberIds(group).length
     ? t('bots.groups.allBotsCount', 'All bots · {{count}}', { count: ids.length })
     : t('bots.groups.mentionedCount', '{{count}} mentioned', { count: ids.length })
 }

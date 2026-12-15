@@ -41,13 +41,20 @@ export async function cancelStructuredAgentSessionPrompt(
   }
   const route = ctx.adapter.routePromptCancel?.({
     sessionId: ctx.sessionId,
+    itemId: input.prompt.itemId,
     prompt: validated.prompt
   })
   if (await isEndedGenerationPrompt(ctx, validated)) {
     return cancelEndedGenerationPrompt(ctx, input, validated, route ? null : routes.interrupt)
   }
   if (!route) {
-    return routes.interrupt()
+    const interrupted = await routes.interrupt()
+    if (!interrupted.ok || !interrupted.value.cancelled) {
+      return interrupted
+    }
+    // The interrupt settled the card on the provider's side; record that the person cancelled it.
+    const dismissed = await dismissPrompt(ctx, validated, null, true)
+    return dismissed.ok ? interrupted : dismissed
   }
   const cancelled: CancelOutcome = {
     ok: true,
@@ -64,7 +71,7 @@ export async function cancelStructuredAgentSessionPrompt(
     return stopped.outcome
   }
   // Stop settles the card before child exit; if Stop ends nothing, answer the provider request here.
-  const dismissed = await dismissPrompt(ctx, validated, !stopped.endsSession)
+  const dismissed = await dismissPrompt(ctx, validated, !stopped.endsSession, true)
   return dismissed.ok ? cancelled : dismissed
 }
 
@@ -116,7 +123,8 @@ async function raisedByLiveTurn(
 async function dismissPrompt(
   ctx: AgentSessionTurnContext,
   pending: PendingPrompt,
-  answer: boolean | null
+  answer: boolean | null,
+  afterOwnStop = false
 ): Promise<TurnOutcome<null>> {
   const { item } = pending
   const identity = parseAgentJournalItemKey(item.itemId)
@@ -141,8 +149,10 @@ async function dismissPrompt(
           state: 'cancelled',
           selectedOptionId: null,
           resolvedBy: ctx.resolvedBy,
-          resolvedAt: ctx.now()
+          resolvedAt: ctx.now(),
+          cancelCause: 'dismissed'
         },
+        ...(afterOwnStop ? { replacesProviderCancel: true as const } : {}),
         options: {
           fence: ctx.fence,
           turnScope: await readContextStructuredAgentSessionTurnScope(ctx)

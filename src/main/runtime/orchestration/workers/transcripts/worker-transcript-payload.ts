@@ -18,6 +18,7 @@ const MAX_WORKER_TRANSCRIPT_INPUT_NODES = 100
 const MAX_WORKER_TRANSCRIPT_METADATA_CHARS = 512
 const MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES = 512 * 1024
 const TRUNCATION_MARKER = '\n… (truncated)'
+const WIRE_SIZE_CLIPPED_WARNING = 'Transcript response was clipped to the wire-size limit.'
 
 type TranscriptBoundState = {
   warnings: Set<string>
@@ -46,7 +47,7 @@ export function boundWorkerTranscriptMessages(
     const next = boundMessage(message, transcriptPath, state)
     const serializedBytes = Buffer.byteLength(JSON.stringify(next), 'utf8') + 1
     if (bounded.length > 0 && bytes + serializedBytes > MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES) {
-      markClipped(state, 'Transcript response was clipped to the wire-size limit.')
+      markClipped(state, WIRE_SIZE_CLIPPED_WARNING)
       return { messages: bounded, limited: true, warnings: [...state.warnings] }
     }
     bounded.push(next)
@@ -55,16 +56,31 @@ export function boundWorkerTranscriptMessages(
   return { messages: bounded, limited: state.clipped, warnings: [...state.warnings] }
 }
 
-/** Select the page, then bound it, so the byte budget trims only this page; resume at `end`. */
+/** Select the page, then bound it, so the byte budget trims only this page; resume at `end`.
+ *  Omit `start` for an initial tail read: return the newest messages bounded newest-first, with `end` at EOF. */
 export function pageWorkerTranscriptMessages(args: {
   messages: readonly NativeChatMessage[]
-  start: number
+  start: number | undefined
   limit: number | undefined
   /** Archives were bounded when saved; bounding again would re-clip their markers. */
   alreadyBounded?: boolean
 }): { messages: NativeChatMessage[]; end: number; limited: boolean; warnings: string[] } {
+  const limit = clampWorkerTranscriptLimit(args.limit)
+  if (args.start === undefined) {
+    const sliceStart = Math.max(0, args.messages.length - limit)
+    const selected = args.messages.slice(sliceStart)
+    const page = args.alreadyBounded
+      ? { messages: selected, limited: false, warnings: [] }
+      : boundWorkerTranscriptNewest(selected)
+    return {
+      messages: page.messages,
+      end: args.messages.length,
+      limited: page.limited || sliceStart > 0,
+      warnings: page.warnings
+    }
+  }
   const start = Math.min(args.start, args.messages.length)
-  const selected = args.messages.slice(start, start + clampWorkerTranscriptLimit(args.limit))
+  const selected = args.messages.slice(start, start + limit)
   const page = args.alreadyBounded
     ? { messages: selected, limited: false, warnings: [] }
     : boundWorkerTranscriptMessages(selected)
@@ -82,22 +98,44 @@ export function boundWorkerTranscriptTail(
   messages: readonly NativeChatMessage[],
   maxBytes: number
 ): { messages: NativeChatMessage[]; limited: boolean; warnings: string[] } {
+  const tail = boundNewestFirst(messages, maxBytes, undefined)
+  return { messages: tail.messages, limited: tail.cut, warnings: tail.warnings }
+}
+
+/** A first page is the transcript's newest messages, so the byte budget drops its oldest, never the latest work. */
+export function boundWorkerTranscriptNewest(
+  messages: readonly NativeChatMessage[],
+  transcriptPath?: string
+): { messages: NativeChatMessage[]; limited: boolean; warnings: string[] } {
+  const tail = boundNewestFirst(messages, MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES, transcriptPath)
+  return {
+    messages: tail.messages,
+    limited: tail.cut || tail.clipped,
+    warnings: tail.cut ? [...new Set([...tail.warnings, WIRE_SIZE_CLIPPED_WARNING])] : tail.warnings
+  }
+}
+
+function boundNewestFirst(
+  messages: readonly NativeChatMessage[],
+  maxBytes: number,
+  transcriptPath: string | undefined
+): { messages: NativeChatMessage[]; cut: boolean; clipped: boolean; warnings: string[] } {
   const state: TranscriptBoundState = { warnings: new Set<string>(), clipped: false }
   const keptReversed: NativeChatMessage[] = []
   let bytes = 2
-  let limited = false
+  let cut = false
   for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const next = boundMessage(messages[index]!, undefined, state)
+    const next = boundMessage(messages[index]!, transcriptPath, state)
     const serializedBytes = Buffer.byteLength(JSON.stringify(next), 'utf8') + 1
     if (keptReversed.length > 0 && bytes + serializedBytes > maxBytes) {
-      limited = true
+      cut = true
       break
     }
     keptReversed.push(next)
     bytes += serializedBytes
   }
   keptReversed.reverse()
-  return { messages: keptReversed, limited, warnings: [...state.warnings] }
+  return { messages: keptReversed, cut, clipped: state.clipped, warnings: [...state.warnings] }
 }
 
 function boundMessage(

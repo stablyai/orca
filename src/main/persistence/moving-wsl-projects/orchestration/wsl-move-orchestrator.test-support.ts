@@ -60,20 +60,37 @@ export function fakePorts(overrides: Partial<WslMoveOrchestratorPorts> = {}): Fa
     autoMovesBridgeProjects: () => true,
     prepareHost: vi.fn(async () => 'ready' as const),
     isHostReady: vi.fn(() => true),
+    // Orca's own moves wait for the user to step away; these tests take them as away.
+    presence: vi.fn(() => 'away' as const),
     hostRemovalPending: vi.fn(() => false),
     hasHost: vi.fn(() => true),
     isDistroInUse: vi.fn(() => true),
     preview: vi.fn(async (distro: string) => ready(distro)),
-    start: vi.fn(async () => moved),
+    start: vi.fn(
+      async (
+        _distro: string,
+        _stillWanted: () => boolean,
+        _fromPreview: unknown,
+        _initiator: unknown,
+        prepare?: () => Promise<void>
+      ) => {
+        await prepare?.()
+        return moved
+      }
+    ),
     finishedMove: () => null,
     checkMovedDistro: vi.fn(async () => 'present' as const),
-    releaseFinishedMove: vi.fn(async () => ({
-      released: true as const,
-      distro: 'Ubuntu',
-      repoIds: ['r1'],
-      folderWorkspaceIds: []
+    movedDistros: () => [],
+    turnOnRetakeAutomations: vi.fn(async () => {}),
+    releaseForNewHost: vi.fn(async () => ({
+      kind: 'released' as const,
+      distroGuid: 'new-guid',
+      remaining: null,
+      left: [],
+      automations: []
     })),
-    load: () => new Map(),
+    load: () => ({ kind: 'missing' }),
+    listKnownDistros: async () => [],
     save: (records) => {
       saved.clear()
       for (const [key, value] of records) {

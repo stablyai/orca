@@ -34,7 +34,6 @@ import type { RuntimeDetectedAgentsSlice } from './slices/agent-inventory/runtim
 import type { WorktreeNavHistorySlice } from './slices/ui/workspace-navigation-history'
 import type { DictationSlice } from './slices/dictation/dictation'
 import type { WorkspaceCleanupSlice } from './slices/workspace-cleanup/create-workspace-cleanup-slice'
-import type { WorkspaceCleanupBrowseSlice } from './slices/workspace-cleanup/workspace-cleanup-browse'
 import type { RuntimeStatusSlice } from './slices/runtime-status/runtime-status-types'
 import type { PullRequestGenerationSlice } from './slices/hosted-review/generation/pull-request-generation-state'
 import type { CommitMessageGenerationSlice } from './slices/hosted-review/generation/commit-message-generation'
@@ -53,6 +52,7 @@ import type { StructuredChatSleptAtSlice } from './slices/agent-status/structure
 import type { StructuredChatCompanionWritesSlice } from './slices/agent-status/structured-sessions/structured-chat-companion-writes'
 import type { EphemeralVmLifecycleSlice } from './slices/ephemeral-vm/ephemeral-vm-lifecycle'
 import type { WorkspaceAttentionSlice } from './slices/workspace-attention/workspace-attention-contract'
+import type { TeammateViewSlice } from './slices/teammate-view/teammate-view-slice'
 
 export type AppState = RepoSlice &
   SparsePresetsSlice &
@@ -88,7 +88,6 @@ export type AppState = RepoSlice &
   WorktreeNavHistorySlice &
   DictationSlice &
   WorkspaceCleanupSlice &
-  WorkspaceCleanupBrowseSlice &
   RuntimeStatusSlice &
   PullRequestGenerationSlice &
   CommitMessageGenerationSlice &
@@ -106,4 +105,5 @@ export type AppState = RepoSlice &
   StructuredChatSleptAtSlice &
   StructuredChatCompanionWritesSlice &
   WorkspaceAttentionSlice &
-  EphemeralVmLifecycleSlice
+  EphemeralVmLifecycleSlice &
+  TeammateViewSlice

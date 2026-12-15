@@ -1,4 +1,5 @@
 import type { ComposerModel } from '../composer-model'
+import type { ComposerAgentRows } from '../card-projection/composer-agent-rows-target'
 
 type WorkspaceIdentityStateInput = Pick<
   ComposerModel,
@@ -14,7 +15,7 @@ type WorkspaceIdentityStateInput = Pick<
   | 'selectedRepoConnectionId'
   | 'selectedRepoRuntimeEnvironmentId'
   | 'settings'
->
+> & { agentLaunchWorkspace: ComposerAgentRows['target']['workspace'] | undefined }
 
 import { useState, useMemo, useCallback, type SetStateAction } from 'react'
 import type { CreateWorktreeArgs } from '../../../../../shared/worktree/create-types'
@@ -33,7 +34,10 @@ import {
   isTuiAgentEnabled
 } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
-import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useAgentMenuLaunchFacts } from '@/components/agent/launch-menu/agent-menu-launch-facts'
+import { useHostAgentMenuSettings } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
+import { appStoreActions } from '@/store/actions'
 
 /** Older drafts lack naming intent; restore baseBranch as the branch pick it represented when saved. */
 export function resolveDraftBaseBranchNamesWorkspace(args: {
@@ -45,6 +49,7 @@ export function resolveDraftBaseBranchNamesWorkspace(args: {
 
 export function useWorkspaceIdentityState(input: WorkspaceIdentityStateInput) {
   const {
+    agentLaunchWorkspace,
     initialBaseBranch,
     initialParentWorktreeId,
     initialLinearBranchName,
@@ -153,10 +158,14 @@ export function useWorkspaceIdentityState(input: WorkspaceIdentityStateInput) {
   // Warn when fork PRs disable maintainer edits, before a rejected push surprises the user.
   const [forkPushWarning, setForkPushWarning] = useState<string | null>(null)
 
-  const disabledTuiAgentKey = (settings?.disabledTuiAgents ?? []).join('\u0000')
+  // The agent runs on the picker rows' host, so submit accepts exactly what those rows offer.
+  const hostFacts = useAgentMenuLaunchFacts(agentLaunchWorkspace ?? { kind: 'floating' })
+  const launchSettings = useHostAgentMenuSettings(hostFacts, settings, true, false).settings
+
+  const disabledTuiAgentKey = (launchSettings?.disabledTuiAgents ?? []).join('\u0000')
 
   const disabledTuiAgents = useMemo<TuiAgent[]>(
-    () => settings?.disabledTuiAgents ?? [],
+    () => launchSettings?.disabledTuiAgents ?? [],
     // Why: settings IPC clones arrays, so key on the disabled-agent content, not the array ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [disabledTuiAgentKey]
@@ -192,21 +201,24 @@ export function useWorkspaceIdentityState(input: WorkspaceIdentityStateInput) {
   // Server-owned connection IDs name the server’s SSH target; ask that server to probe agents.
   const isRemote = typeof connectionId === 'string' && !runtimeEnvironmentId
 
-  const detectedAgentList = useAppStore((s) => {
-    if (isRemote) {
-      return s.remoteDetectedAgentIds[connectionId] ?? null
+  const detectedAgentList = useAppStoreFields(
+    ['remoteDetectedAgentIds', 'runtimeDetectedAgentIds', 'detectedAgentIds'],
+    (s) => {
+      if (isRemote) {
+        return s.remoteDetectedAgentIds[connectionId] ?? null
+      }
+      if (runtimeEnvironmentId) {
+        return s.runtimeDetectedAgentIds[runtimeEnvironmentId] ?? null
+      }
+      return s.detectedAgentIds
     }
-    if (runtimeEnvironmentId) {
-      return s.runtimeDetectedAgentIds[runtimeEnvironmentId] ?? null
-    }
-    return s.detectedAgentIds
-  })
+  )
 
-  const ensureDetectedAgents = useAppStore((s) => s.ensureDetectedAgents)
+  const ensureDetectedAgents = appStoreActions.ensureDetectedAgents
 
-  const ensureRemoteDetectedAgents = useAppStore((s) => s.ensureRemoteDetectedAgents)
+  const ensureRemoteDetectedAgents = appStoreActions.ensureRemoteDetectedAgents
 
-  const ensureRuntimeDetectedAgents = useAppStore((s) => s.ensureRuntimeDetectedAgents)
+  const ensureRuntimeDetectedAgents = appStoreActions.ensureRuntimeDetectedAgents
 
   const detectedAgentIds = useMemo<Set<TuiAgent> | null>(
     () => (detectedAgentList ? new Set(detectedAgentList) : null),

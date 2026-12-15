@@ -16,7 +16,14 @@ const states: [string, BotAvatarBadgeState][] = [
   ['Interrupted', { status: 'interrupted', sleeping: false }],
   ['Couldn’t confirm', { status: 'unconfirmed', sleeping: false }],
   ['Paused', { status: 'inactive', sleeping: false }],
-  ['Usage limit', { status: 'active', sleeping: false, stopTip: 'Usage limit reached' }],
+  [
+    'Usage limit',
+    {
+      status: 'active',
+      sleeping: false,
+      stopTip: { title: 'Usage limit reached', detail: 'Resumes Mon, Nov 30, 8:13 PM' }
+    }
+  ],
   ['No status', { status: null, sleeping: false }]
 ]
 
@@ -28,7 +35,7 @@ export const statesOverview = defineFixture({
         <div key={name} className="flex items-center gap-2">
           <span className="relative shrink-0">
             <span
-              className="flex size-9 items-center justify-center rounded-md bg-muted text-sm text-muted-foreground"
+              className="flex size-8 items-center justify-center rounded-md bg-muted text-sm text-muted-foreground"
               style={botAvatarBadgeCutout(state)}
             >
               A

@@ -6,7 +6,13 @@ import path from 'node:path'
 const repoRoot = path.resolve(import.meta.dirname, '../../../..')
 
 /** Builds a single-file Swift CLI helper from native/<nativeDir>/main.swift (universal unless --single-arch). */
-export function buildSwiftCliHelper({ nativeDir, executable, argv, additionalSources = [] }) {
+export function buildSwiftCliHelper({
+  nativeDir,
+  executable,
+  argv,
+  minimumMacOSVersion = '11.0',
+  additionalSources = []
+}) {
   if (process.platform !== 'darwin') {
     return
   }
@@ -28,7 +34,7 @@ export function buildSwiftCliHelper({ nativeDir, executable, argv, additionalSou
           sourcePath,
           ...additionalSources.map((source) => path.join(repoRoot, 'native', nativeDir, source)),
           '-target',
-          triple.replace('-apple-macosx', '-apple-macosx11.0'),
+          `${triple}${minimumMacOSVersion}`,
           '-o',
           output
         ],
@@ -54,7 +60,8 @@ const DEV_SWIFT_CLI_HELPERS = [
     'orca-keyboard-layout',
     'shifted Option composition stays conservative'
   ],
-  ['process-footprint-macos', 'orca-process-footprint', 'memory panel falls back to top']
+  ['process-footprint-macos', 'orca-process-footprint', 'memory panel falls back to top'],
+  ['socket-owner-macos', 'orca-socket-owner', 'paired port forwards refuse to start']
 ]
 
 /** Dev bundles build each helper for the host arch; a missing swiftc only degrades that helper's feature. */

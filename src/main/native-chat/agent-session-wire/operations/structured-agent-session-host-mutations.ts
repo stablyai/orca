@@ -39,8 +39,13 @@ import {
   type MutationPlan
 } from './structured-agent-session-mutation-plans'
 import { promptPlan } from './structured-agent-session-prompt-plan'
+import { noteBackgroundStopRequested } from '../termination/background-stop-requests'
 import { agentSessionMutationAdmitsNow } from './structured-agent-session-mutation-admits-now'
-import { admitStructuredAgentSessionSend } from '../delivery/structured-agent-session-send-admission'
+import {
+  admitStructuredAgentSessionCommandSend,
+  admitStructuredAgentSessionSend,
+  type StructuredSendHostParams
+} from '../delivery/structured-agent-session-send-admission'
 import { cancelStructuredAgentSessionPrompt } from './structured-agent-session-prompt-cancel'
 import { mutateWithChatStop } from './structured-agent-session-chat-stop'
 import {
@@ -68,13 +73,15 @@ export function sendStructuredAgentSessionTurn(
     queuedImageCards?: boolean
     options?: Readonly<Record<string, string>>
     selection?: Readonly<Record<string, string>>
-    usageLimitContinuationOfTurnItemId?: string
     /** Client send RPCs set origin=client for recovery; host mail/continuations/launch sends omit it. */
     userSend?: true
     /** Host-origin personal text, including launch prompts; other agents carry from instead. */
     personsMessage?: true
     beforeRun?: () => void | Promise<void>
-  } & Parameters<typeof sendTellingAdmitted>[2],
+    /** The journal has the message: called as soon as its admission commits. */
+    admitted?: () => void | Promise<void>
+  } & Parameters<typeof sendTellingAdmitted>[2] &
+    StructuredSendHostParams,
   arrival?: Parameters<typeof sendPreparation>[2]
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
   const plan = sendPlan(params)
@@ -103,9 +110,13 @@ export function sendStructuredAgentSessionTurn(
           }
           try {
             const sent = await sendTellingAdmitted(context.deps, record, params, ctx, () =>
-              admitStructuredAgentSessionSend(context, ctx, params)
+              params.body.command
+                ? admitStructuredAgentSessionCommandSend(context, ctx, params)
+                : admitStructuredAgentSessionSend(context, ctx, params)
             )
-            if (!sent.ok) {
+            if (sent.ok) {
+              await params.admitted?.()
+            } else {
               forgetNativeChatPrompt(ctx.journal, params.envelope.clientOperationId)
             }
             return sent
@@ -138,6 +149,7 @@ export function cancelStructuredAgentSessionTurn(
 ): Promise<AgentSessionMutationResult<AgentSessionCancelResult>> {
   if (params.scope) {
     const { sessionId } = params.envelope
+    noteBackgroundStopRequested(sessionId)
     return mutateStructuredAgentSession(
       context,
       caller,
@@ -249,6 +261,7 @@ export async function setStructuredAgentSessionOption(
         }
         if (picked.ok && params.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID) {
           applyStructuredAgentSessionPermissionPick(context, ctx)
+          context.deps.onPermissionPicked?.(ctx.sessionId, caller.callerKey)
         } else if (picked.ok) {
           const confirming = confirmIdleStructuredAgentSessionOption(context, ctx, params)
           context.trackProviderOperation?.(confirming)

@@ -3,7 +3,7 @@ import { getHoldQuitEntries } from './general-hold-quit-search'
 import { getGeneralConfirmationSearchEntries } from './general-confirmations-search'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
@@ -17,7 +17,7 @@ export function GeneralConfirmationsSection({
   updateSettings: (updates: Partial<GlobalSettings>) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const query = useAppStore((state) => state.settingsSearchQuery)
+  const query = useAppStoreKey('settingsSearchQuery')
   const entries = getGeneralConfirmationSearchEntries()
   const rows: (SettingsSearchEntry & { id?: string; checked: boolean; onChange: () => void })[] = [
     ...getHoldQuitEntries().map((entry) => ({
@@ -54,10 +54,20 @@ export function GeneralConfirmationsSection({
         updateSettings({ skipDeleteAutomationConfirm: !settings.skipDeleteAutomationConfirm })
     },
     {
+      ...entries.chat,
+      checked: !settings.skipDeleteChatConfirm,
+      onChange: () => updateSettings({ skipDeleteChatConfirm: !settings.skipDeleteChatConfirm })
+    },
+    {
       ...entries.artifact,
       checked: !settings.skipDeleteArtifactConfirm,
       onChange: () =>
         updateSettings({ skipDeleteArtifactConfirm: !settings.skipDeleteArtifactConfirm })
+    },
+    {
+      ...entries.forcePush,
+      checked: !settings.skipForcePushConfirm,
+      onChange: () => updateSettings({ skipForcePushConfirm: !settings.skipForcePushConfirm })
     }
   ].filter((row) => matchesSettingsSearch(query, row))
   if (rows.length === 0) {

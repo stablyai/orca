@@ -13,6 +13,7 @@ import {
 } from './agent-session-write-notice-copy'
 import type { AgentSessionWireRefusal } from './agent-session-wire-refusals'
 import {
+  agentSessionRefusalNamesTooOldCli,
   agentSessionRefusalFailure,
   parseAgentSessionWriteFailure,
   type AgentSessionWriteFailure,
@@ -20,10 +21,11 @@ import {
   type AgentSessionWriteRefusal
 } from './agent-session-write-failure'
 import {
+  agentSessionPickUnavailablePart,
+  agentSessionRefusalAgentContext,
   agentSessionRefusalReasonWords,
   type AgentSessionRefusalHolder
 } from './agent-session-refusal-reason-words'
-import { TUI_AGENT_DISPLAY_NAMES } from '../../agent-launch/catalog/tui-agent-display-names'
 import { expiredAttachmentsSentence } from './agent-session-attachment-failure-words'
 import { agentSessionExpiredAttachmentNames } from './agent-session-expired-attachments'
 
@@ -82,7 +84,8 @@ function causeParts(
   const saysNotDone =
     (write === 'read-history' && AGENT_SESSION_HISTORY_UNREAD_CAUSES.has(cause)) ||
     (cause === 'questionChanged' && write === 'answer') ||
-    (cause === 'cancelNotSaved' && write === 'stop')
+    (cause === 'cancelNotSaved' && write === 'stop') ||
+    (cause === 'goalsDisabled' && write === 'goal')
   return saysNotDone ? [cause] : [cause, NOT_DONE[write]]
 }
 
@@ -93,8 +96,7 @@ function reasonParts(
   context: AgentSessionFailureWordsContext
 ): AgentSessionWriteNoticePart[] | undefined {
   if (
-    failure.code === 'agent_session_operation_invalid' &&
-    (failure.details?.agentInstallation || failure.details?.codexInstallation) &&
+    agentSessionRefusalNamesTooOldCli(failure) &&
     (write === 'send' || write === 'composer-send')
   ) {
     return [
@@ -128,6 +130,10 @@ function reasonParts(
       ]
     }
   }
+  const pickUnavailable = agentSessionPickUnavailablePart(failure, context)
+  if (pickUnavailable) {
+    return [pickUnavailable, NOT_DONE[write]]
+  }
   const commandWhileWorking =
     failure.code === 'agent_session_operation_invalid'
       ? COMMAND_WHILE_WORKING[write]?.[failure.details?.reason ?? '']
@@ -143,13 +149,11 @@ function reasonParts(
     if (!words.writes.includes(write)) {
       return undefined
     }
-    const agent =
-      failure.code === 'agent_session_operation_invalid' ? failure.details?.agent : undefined
     const said: AgentSessionWriteNoticePart[] = [
       {
         failure: { kind: words.fact },
         surface: 'row',
-        context: agent ? { ...context, agentName: TUI_AGENT_DISPLAY_NAMES[agent] } : context
+        context: agentSessionRefusalAgentContext(failure, context)
       }
     ]
     return context.retryControl && words.action === 'retry' ? said : [...said, words.step]
@@ -158,6 +162,10 @@ function reasonParts(
     if (write === 'answer' && words.fact === 'providerExited') {
       // Name the ended agent and unsent answer, then give the next step.
       return [{ failure: { kind: words.fact }, surface: 'answer', context }]
+    }
+    if (write === 'option' && words.fact === 'autoPermissionUnavailable') {
+      const refusalContext = agentSessionRefusalAgentContext(failure, context)
+      return [{ failure: { kind: words.fact }, surface: 'rejection', context: refusalContext }]
     }
     return write === 'send' || write === 'composer-send'
       ? [
@@ -195,6 +203,24 @@ export function agentSessionRefusalCauseParts(
       ? reasonParts(failure, 'send', { ...context, retryControl: true })
       : undefined
   return parts?.filter((part) => part !== 'notDoneSend') ?? []
+}
+
+/** A refused start worded for a toast or a run's card, which is retried by asking again: the refusal's
+ *  cause when it names one, else that the agent couldn't start. */
+export function agentSessionStartRefusalParts(
+  failure: AgentSessionWriteRefusal,
+  context: Pick<AgentSessionFailureWordsContext, 'agentName' | 'hostName'> = {}
+): AgentSessionWriteNoticePart[] {
+  const cause = agentSessionRefusalCauseParts(failure, context)
+  return cause.length > 0
+    ? cause
+    : [
+        {
+          failure: { kind: 'startFailed', refusal: failure },
+          surface: 'rejection',
+          context: { ...context, retryControl: true }
+        }
+      ]
 }
 
 /** retryControl replaces retry/send-again advice only; preserve any other next step. */

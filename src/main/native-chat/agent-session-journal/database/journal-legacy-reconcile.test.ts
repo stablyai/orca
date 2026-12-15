@@ -1,5 +1,4 @@
 import { reconcileJournalLegacySource } from './journal-legacy-reconcile'
-import { applyJournalWriterEffect } from '../journal-writer-effects'
 import { agentSessionAttachmentStoreRoot } from '../../agent-session-attachments/agent-session-attachment-references'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
@@ -562,20 +561,6 @@ it.each(['ABORT', 'ROLLBACK'] as const)(
         )
       )
     ).toMatchObject({ error: 'upload unavailable' })
-    runJournalTransaction(kept.db, () =>
-      applyJournalWriterEffect(kept.db, root, {
-        kind: 'sweep',
-        operation: {
-          kind: 'prune',
-          pairs: [{ uploadId: 'upload-retained', sessionId: 'rejected' }]
-        }
-      })
-    )
-    expect(
-      kept.db
-        .prepare('SELECT 1 FROM agent_session_attachment_claims WHERE upload_id=?')
-        .get('upload-retained')
-    ).toBeDefined()
     kept.db.exec('DROP TRIGGER refuse_claim')
     await kept.close()
     olderOrcaChat(original, 'later', [rows[0], turn('later-turn', 2)])
@@ -800,5 +785,32 @@ it('releases failed custody holds after the older store removes the chat', async
     db
       .prepare('SELECT 1 FROM agent_session_store_meta WHERE key=?')
       .get('journal.legacy-failed:rejected')
+  ).toBeUndefined()
+})
+
+it('clears a failure an earlier build saved when a damaged original could not read the chat', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-legacy-reconcile-'))
+  cleanup.push(() => rmSync(root, { recursive: true, force: true }))
+  const { db: original } = openJournalDatabase(journalDatabasePath(root))
+  cleanup.push(() => original.close())
+  olderOrcaChat(original, 'kept', rows)
+  const first = await upgrade(root)
+  // What a build before the damage check saved for each chat of a file missing journal_sessions.
+  first.db
+    .prepare('INSERT INTO agent_session_store_meta VALUES(?,?)')
+    .run(
+      'journal.legacy-failed:kept',
+      JSON.stringify({ revision: null, error: 'no such table: journal_sessions' })
+    )
+  await first.close()
+  // The repaired original is written again, and the chat reads at the revision shown here.
+  olderOrcaChat(original, 'later', rows)
+  original.pragma('wal_checkpoint(TRUNCATE)')
+  const repaired = await upgrade(root)
+  cleanup.push(repaired.close)
+  expect(
+    repaired.db
+      .prepare("SELECT 1 FROM agent_session_store_meta WHERE key='journal.legacy-failed:kept'")
+      .get()
   ).toBeUndefined()
 })

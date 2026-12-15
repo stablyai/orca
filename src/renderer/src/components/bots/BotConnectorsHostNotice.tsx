@@ -16,13 +16,14 @@ import {
   type BotHostSignInView
 } from '@/lib/bot-host-orca-account'
 import { useBotHostHas, useBotHostVerified } from '@/lib/bot-host-status'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { BOTS_CONNECTORS_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { botHasConnector, type Bot } from '../../../../shared/bot-types'
 import { botLinkOwners } from '../../../../shared/bot-link-owners'
 import { orcaCloudNeedsSignIn } from '../../../../shared/bots/host-orca-sign-in'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { OrcaAccountServerStatus } from '../../../../shared/orca-account-server-sign-in'
+import { joinSentences } from '../../../../shared/text/sentence-joining'
 import { useBotHostLabel } from './use-bot-host-label'
 import { BotHostSignInBlocked, useBotHostSignInFromHere } from './bot-host-sign-in-from-here'
 import { openBotConnectorsTab } from './bot-settings-open'
@@ -139,14 +140,14 @@ function SignInWaiting({
         <span>
           {firstSignIn
             ? t(
-                'bots.host.signIn.waitingFirst',
-                'Log in with the Orca account {{host}} should use, in Orca’s browser for {{host}}. Check the page shows {{code}}.',
+                'bots.host.signIn.waitingFirstSystemBrowser',
+                'Log in with the Orca account {{host}} should use in your browser. Check the page shows {{code}}.',
                 { host, code }
               )
             : t(
-                'bots.host.signIn.waiting',
-                'Approve in Orca’s browser for {{host}}. Check the page shows {{code}}.',
-                { host, code }
+                'bots.host.signIn.waitingSystemBrowser',
+                'Approve in your browser. Check the page shows {{code}}.',
+                { code }
               )}
         </span>
       </p>
@@ -158,6 +159,7 @@ function SignInWaiting({
             void window.api.ui
               .writeClipboardText(view.prompt.verificationUrl)
               .then(() => toast.success(t('bots.host.signIn.copied', 'Link copied.')))
+              .catch(() => undefined)
           }
         >
           {t('bots.host.signIn.copyLink', 'Copy link')}
@@ -197,7 +199,6 @@ export function BotHostSignInControl({
         className="self-start"
         disabled={signIn.phase === 'starting'}
         onClick={() => {
-          showSignInBesidePage(hostId, bot)
           void startBotHostSignIn(hostId, bot ?? undefined)
         }}
       >
@@ -221,7 +222,10 @@ export function useServerNoticeState(
   const connector = useBotHostConnectorStatus(hostId)
   const hasSetup = useBotHostHas(hostId, BOTS_CONNECTORS_RUNTIME_CAPABILITY)
   const hasConnectorSetup = useBotHostVerified(hostId) ? hasSetup : null
-  const ownCloud = useAppStore((state) => state.orcaProfileAuthStatus?.cloud ?? null)
+  const ownCloud = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => orcaProfileAuthStatus?.cloud ?? null
+  )
   const own = ownCloud ? { userId: ownCloud.userId, email: ownCloud.email } : null
   const state = botHostNoticeState({
     account,
@@ -268,10 +272,7 @@ function ServerNotice({
         })
       : null
   const line = (text: string): React.JSX.Element => (
-    <p>
-      {lead ? `${lead} ` : ''}
-      {text}
-    </p>
+    <p>{lead ? joinSentences([lead, text]) : text}</p>
   )
   const signInButton = (label: string): React.JSX.Element | null =>
     signInFromHere === null ? null : signInFromHere !== 'start' ? (
@@ -347,24 +348,24 @@ function ServerNotice({
           <>
             {lead
               ? line(
-                  [
-                    t('bots.host.notice.signedOut', '{{host}} is signed out of Orca.', { host }),
-                    state.linkedTo?.email === null
-                      ? t(
-                          'bots.host.notice.linksBelongElsewhere',
-                          '{{name}}’s connectors belong to another Orca account.',
-                          { name }
-                        )
-                      : state.linkedTo?.email
+                  joinSentences(
+                    [
+                      t('bots.host.notice.signedOut', '{{host}} is signed out of Orca.', { host }),
+                      state.linkedTo?.email === null
                         ? t(
-                            'bots.host.notice.linksBelong',
-                            '{{name}}’s connectors belong to {{email}}.',
-                            { name, email: state.linkedTo.email }
+                            'bots.host.notice.linksBelongElsewhere',
+                            '{{name}}’s connectors belong to another Orca account.',
+                            { name }
                           )
-                        : ''
-                  ]
-                    .filter(Boolean)
-                    .join(' ')
+                        : state.linkedTo?.email
+                          ? t(
+                              'bots.host.notice.linksBelong',
+                              '{{name}}’s connectors belong to {{email}}.',
+                              { name, email: state.linkedTo.email }
+                            )
+                          : ''
+                    ].filter(Boolean)
+                  )
                 )
               : line(
                   t(

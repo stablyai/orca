@@ -7,9 +7,10 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 export function getHoldQuitEntries(
   options: { showHoldQuit?: boolean } = {}
 ): SettingsSearchEntry[] {
-  if (
-    !(options.showHoldQuit ?? (getRendererAppPlatform() === 'darwin' && !isWebClientLocation()))
-  ) {
+  if (!(
+    options.showHoldQuit ??
+    (getRendererAppPlatform() === 'darwin' && !isWebClientLocation())
+  )) {
     return []
   }
   return [
