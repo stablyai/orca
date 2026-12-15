@@ -66,3 +66,19 @@ it('releases a subscription that settles after close, without reporting it', asy
   await failed.ready
   expect(onError).not.toHaveBeenCalled()
 })
+
+it('settles ready when the child stalls, and asks for a re-read once the watch lands', async () => {
+  vi.useFakeTimers()
+  try {
+    const stalled = fakeSubscribe()
+    const onChange = vi.fn()
+    const watch = watchDirectoryEntries('/root', ['a'], onChange, vi.fn(), stalled.subscribe)
+    await vi.advanceTimersByTimeAsync(2_000)
+    await watch.ready
+    stalled.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(onChange.mock.calls).toEqual([[null]])
+  } finally {
+    vi.useRealTimers()
+  }
+})
