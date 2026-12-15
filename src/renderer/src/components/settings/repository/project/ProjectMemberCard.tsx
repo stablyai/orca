@@ -142,11 +142,6 @@ export function ProjectMemberCard({
                 ? t('settings.project.members.badgeFolder', 'Folder')
                 : t('settings.project.members.badgeGit', 'Git')}
             </SettingsBadge>
-            {isAnchor ? (
-              <SettingsBadge tone="muted">
-                {t('settings.project.members.badgeInitial', 'Initial')}
-              </SettingsBadge>
-            ) : null}
           </div>
 
           {remote ? (

@@ -157,7 +157,9 @@ export function renderProjectSettingsSections(
                 wslDistros={terminal.localWindowsRuntimeCapabilities.wslDistros}
                 wslCapabilitiesLoading={terminal.localWindowsRuntimeCapabilities.isLoading}
                 updateProject={(projectId, updates) =>
-                  model.updateProject(projectId, updates, getRepoExecutionHostId(repo))
+                  model.updateProject(projectId, updates, getRepoExecutionHostId(repo), {
+                    throwOnError: updates.members !== undefined
+                  })
                 }
                 writeSourceControlAiSettings={interactions.writeSourceControlAiSettings}
                 subPage={model.projectSubPage}

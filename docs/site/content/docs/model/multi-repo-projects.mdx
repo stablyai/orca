@@ -10,7 +10,7 @@ Group related repositories and non-Git folders into a single **Multi-Repo Projec
 You can create a multi-repo project in two ways:
 
 1. **Add a parent folder containing nested repositories** — choose **Add project** and select a non-Git parent folder (for example `~/code/acme-platform` containing `api/`, `web/`, `infra/`, and loose files like `AGENTS.md` or `docker-compose.yml`). Orca scans for nested Git repositories (including top-level child repos ignored by a root `.gitignore`) and creates a **Multi-Repo Project** anchored to that parent folder.
-2. **Add members to an existing project** — open **Project Settings → Repositories & folders** and click **Add** to link existing repositories, add repositories or plain folders from disk, or re-scan a folder anchor for newly cloned repositories.
+2. **Add members to an existing project** — open **Project Settings → Project content** and click **Add** to link existing repositories, add repositories or plain folders from disk, or re-scan a folder anchor for newly cloned repositories.
 
 ## Coordinated worktrees (Task Folders)
 
@@ -28,7 +28,7 @@ Membership changes apply to new tasks. Older task folders may still contain link
 
 Different repositories in a multi-repo project often track different remotes or default branches (for example `origin/main`, `upstream/develop`, or `origin/master`).
 
-- **Project defaults**: In **Project Settings → Repositories & folders**, set an optional **Remote** (defaults to `origin`) and **Base branch** on each Git member card.
+- **Project defaults**: In **Project Settings → Project content**, set an optional **Remote** (defaults to `origin`) and **Base branch** on each Git member card.
 - **Per-workspace overrides**: In the **New workspace** modal, expand **Repos** to select repositories and set a starting branch for each. If the new branch name already exists in a companion, choose another name.
 
 The member remote determines where to look for the base. Git push settings determine where to publish. Check each repository’s push configuration if you use forks.

@@ -30,6 +30,10 @@ export const RequestedHostId = requiredString('Missing host ID').transform((valu
   return parseExecutionHostId(hostId)?.kind === 'runtime' ? LOCAL_EXECUTION_HOST_ID : hostId
 })
 
+export const ProjectProbeMemberPath = lazyZodSchema(() =>
+  z.object({ path: requiredString('Missing project member path') })
+)
+
 export const ProjectHostSetupExistingFolder = lazyZodSchema(() =>
   z.object({
     projectId: requiredString('Missing project ID'),
