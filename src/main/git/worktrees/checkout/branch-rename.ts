@@ -1,6 +1,6 @@
 import {
   BranchNamespaceConflictError,
-  getBranchConflictKindViaExec
+  getBranchConflictKindStrictViaExec
 } from '../../refs/resolution/repo-branch-conflict'
 import {
   isNoUpstreamError,
@@ -46,8 +46,9 @@ async function localBranchExists(exec: GitExec, branch: string): Promise<boolean
 
 /** Workspace creation's rule: a fetched remote branch of the name is taken too, or the first push collides. */
 export async function publishableBranchNameTaken(exec: GitExec, branch: string): Promise<boolean> {
+  let conflict: Awaited<ReturnType<typeof getBranchConflictKindStrictViaExec>>
   try {
-    return (await getBranchConflictKindViaExec(exec, branch)) !== null
+    conflict = await getBranchConflictKindStrictViaExec(exec, branch)
   } catch (error) {
     // A namespace clash (e.g. `fix` beside `fix/x`) makes the name uncreatable or unpushable.
     if (error instanceof BranchNamespaceConflictError) {
@@ -56,6 +57,11 @@ export async function publishableBranchNameTaken(exec: GitExec, branch: string):
     // Why: a failed probe proves nothing; calling every name taken would settle the rename as no-distinct-name.
     throw error
   }
+  // A Git command that failed (e.g. `git remote`) leaves the name undecided, not free.
+  if (conflict === 'unknown') {
+    throw new Error(`Could not check whether branch ${branch} is taken`)
+  }
+  return conflict !== null
 }
 
 /** Apply compute to suffixed leaves (-2, -3, …) until free in every repo, excluding currentBranch. */
