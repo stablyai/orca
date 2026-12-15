@@ -24,9 +24,10 @@ object SnapshotStore {
     fun save(context: Context, incoming: WatchSnapshot, fromRefreshReply: Boolean = false) {
         load(context)
         if (!incoming.replaces(state.value, fromRefreshReply)) return
+        val surfacesChanged = FleetPresentation.surfacesChanged(state.value, incoming, System.currentTimeMillis())
         prefs(context).edit().putString(KEY, SnapshotCodec.encode(incoming)).apply()
         state.value = incoming
-        SurfaceRefresh.requestAll(context)
+        if (surfacesChanged) SurfaceRefresh.requestAll(context)
     }
 
     private fun load(context: Context) {

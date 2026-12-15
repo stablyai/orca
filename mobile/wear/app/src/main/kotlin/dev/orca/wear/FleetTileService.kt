@@ -19,10 +19,11 @@ import com.google.common.util.concurrent.ListenableFuture
 class FleetTileService : TileService() {
     override fun onTileRequest(requestParams: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
         val snapshot = SnapshotStore.current(this)
+        val now = System.currentTimeMillis()
         val tile = TileBuilders.Tile.Builder()
             .setResourcesVersion(RESOURCES_VERSION)
             .setFreshnessIntervalMillis(FRESHNESS_MS)
-            .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout(snapshot)))
+            .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout(snapshot, now)))
             .build()
         return Futures.immediateFuture(tile)
     }
@@ -39,7 +40,7 @@ class FleetTileService : TileService() {
         )
         .build()
 
-    private fun layout(snapshot: WatchSnapshot?): LayoutElementBuilders.LayoutElement {
+    private fun layout(snapshot: WatchSnapshot?, now: Long): LayoutElementBuilders.LayoutElement {
         val open = ModifiersBuilders.Clickable.Builder()
             .setId("open")
             .setOnClick(ActionBuilders.launchAction(ComponentName(this, WearActivity::class.java)))
@@ -66,11 +67,20 @@ class FleetTileService : TileService() {
                 text(getString(R.string.tile_working, counts.working), 16f, OrcaColors.working.toArgb()),
             )
             .addContent(
-                text(
-                    getString(R.string.as_of, FleetPresentation.asOf(snapshot.generatedAt)),
-                    12f,
-                    OrcaColors.textSecondary.toArgb(),
-                ),
+                // Counts alone read as current, so an old snapshot says so instead.
+                if (FleetPresentation.isStale(snapshot, now)) {
+                    text(
+                        getString(R.string.notice_stale, FleetPresentation.asOf(snapshot.generatedAt)),
+                        12f,
+                        OrcaColors.working.toArgb(),
+                    )
+                } else {
+                    text(
+                        getString(R.string.as_of, FleetPresentation.asOf(snapshot.generatedAt)),
+                        12f,
+                        OrcaColors.textSecondary.toArgb(),
+                    )
+                },
             )
             .build()
     }

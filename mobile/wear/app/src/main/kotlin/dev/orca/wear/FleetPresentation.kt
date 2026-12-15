@@ -58,7 +58,7 @@ object FleetPresentation {
         if (snapshot == null) return FleetUi.NoData(phoneUnreachable = !phoneReachable)
         val notice = when {
             !phoneReachable -> Notice.PHONE_UNREACHABLE
-            now - snapshot.generatedAt > STALE_AFTER_MS -> Notice.STALE
+            isStale(snapshot, now) -> Notice.STALE
             snapshot.hosts.isNotEmpty() && snapshot.hosts.none { it.connection == HostConnection.CONNECTED } ->
                 Notice.HOSTS_OFFLINE
             else -> null
@@ -80,6 +80,20 @@ object FleetPresentation {
         return FleetUi.Fleet(counts(snapshot), rows, asOf, notice)
     }
 
-    /** How many sessions wait on the user: 0 when none, and 0 before any snapshot arrives. */
-    fun needsInputCount(snapshot: WatchSnapshot?): Int = snapshot?.let { counts(it).needsInput } ?: 0
+    fun isStale(snapshot: WatchSnapshot, now: Long) = now - snapshot.generatedAt > STALE_AFTER_MS
+
+    /**
+     * How many sessions wait on the user, or null when the face should show no data. A 0 there reads as
+     * "all clear", so it is only shown for a snapshot recent enough to trust; with none, or an old one,
+     * a blocked agent could go unseen.
+     */
+    fun needsInputCount(snapshot: WatchSnapshot?, now: Long): Int? =
+        snapshot?.takeUnless { isStale(it, now) }?.let { counts(it).needsInput }
+
+    /**
+     * The tile and complication show only the counts, plus no-data once stale. A snapshot that changes
+     * neither (a heartbeat, a streaming `latest` line) is cached without waking them.
+     */
+    fun surfacesChanged(previous: WatchSnapshot?, incoming: WatchSnapshot, now: Long): Boolean =
+        previous == null || isStale(previous, now) || counts(previous) != counts(incoming)
 }

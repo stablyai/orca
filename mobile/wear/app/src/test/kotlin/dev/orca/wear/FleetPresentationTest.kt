@@ -2,6 +2,8 @@ package dev.orca.wear
 
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -78,7 +80,28 @@ class FleetPresentationTest {
     @Test
     fun theComplicationCountsOnlySessionsWaitingOnTheUser() {
         val s = snapshot(session("a", SessionStatus.NEEDS_INPUT, 1), session("b", SessionStatus.WORKING, 2))
-        assertEquals(1, FleetPresentation.needsInputCount(s))
-        assertEquals(0, FleetPresentation.needsInputCount(null))
+        assertEquals(1, FleetPresentation.needsInputCount(s, now))
+    }
+
+    @Test
+    fun theComplicationHasNoDataRatherThanAZeroWhenThereIsNoSnapshotOrItIsStale() {
+        val fresh = snapshot(generatedAt = now)
+        assertEquals(0, FleetPresentation.needsInputCount(fresh, now))
+        assertEquals(0, FleetPresentation.needsInputCount(fresh, now + FleetPresentation.STALE_AFTER_MS))
+        assertNull(FleetPresentation.needsInputCount(null, now))
+        assertNull(FleetPresentation.needsInputCount(fresh, now + FleetPresentation.STALE_AFTER_MS + 1))
+    }
+
+    @Test
+    fun surfacesRefreshOnlyWhenTheirCountsChangeOrTheyWereShowingNoData() {
+        val working = session("a", SessionStatus.WORKING, 1)
+        val before = snapshot(working, generatedAt = now)
+        val heartbeat = snapshot(working.copy(updatedAt = 99, latest = "more output"), generatedAt = now + 60_000)
+        val blocked = snapshot(working.copy(status = SessionStatus.NEEDS_INPUT), generatedAt = now + 2_000)
+        assertTrue(FleetPresentation.surfacesChanged(null, before, now))
+        assertFalse(FleetPresentation.surfacesChanged(before, heartbeat, now + 60_000))
+        assertTrue(FleetPresentation.surfacesChanged(before, blocked, now + 2_000))
+        // The cached one had gone stale, so the complication was showing no data: refresh on recovery.
+        assertTrue(FleetPresentation.surfacesChanged(before, heartbeat, now + FleetPresentation.STALE_AFTER_MS + 1))
     }
 }

@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Intent
 import androidx.wear.watchface.complications.data.ComplicationData
 import androidx.wear.watchface.complications.data.ComplicationType
+import androidx.wear.watchface.complications.data.NoDataComplicationData
 import androidx.wear.watchface.complications.data.PlainComplicationText
 import androidx.wear.watchface.complications.data.ShortTextComplicationData
 import androidx.wear.watchface.complications.datasource.ComplicationRequest
@@ -14,10 +15,15 @@ class NeedsYouComplicationService : SuspendingComplicationDataSourceService() {
     override fun getPreviewData(type: ComplicationType): ComplicationData? = render(type, 2)
 
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? =
-        render(request.complicationType, FleetPresentation.needsInputCount(SnapshotStore.current(this)))
+        render(
+            request.complicationType,
+            FleetPresentation.needsInputCount(SnapshotStore.current(this), System.currentTimeMillis()),
+        )
 
-    private fun render(type: ComplicationType, count: Int): ComplicationData? {
+    /** A null count is no data or stale data: show that, never a 0 that reads as all clear. */
+    private fun render(type: ComplicationType, count: Int?): ComplicationData? {
         if (type != ComplicationType.SHORT_TEXT) return null
+        if (count == null) return NoDataComplicationData()
         val open = PendingIntent.getActivity(
             this,
             0,
