@@ -805,16 +805,6 @@ describe('TelegramBridge', () => {
           String(c.body.text ?? '').includes('✓ Approve by Sam Rivera')
       )
     ).toBe(true)
-
-    expect(
-      await bridge.deliverScheduledReply('telegram:100001001:500001:dm', '**Daily summary**')
-    ).toBe(true)
-    expect(
-      fake.recordedCalls.some(
-        (c) =>
-          c.method === 'sendMessage' && String(c.body.text ?? '').includes('<b>Daily summary</b>')
-      )
-    ).toBe(true)
     bridge.stopWatching()
   })
 })

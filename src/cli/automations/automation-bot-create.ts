@@ -28,6 +28,7 @@ import { applyBotAgentSetupEdit, type BotAgentSetupEdit } from '../bots/bot-agen
 import { getEnabledFlag } from './automation-handler-flags'
 import { getPrecheckFlag } from './automation-precheck-flag'
 import { getTimezoneFlags } from './automation-timezone-flag'
+import { parseOwnerTarget } from '../../shared/automation-bot-target'
 import { legacyPlaceOf } from '../../shared/connector-place-names'
 import { callerChat } from './automation-caller-chat'
 import { automationItemFlag, linkAutomationToItem } from './automation-item-link'
@@ -130,6 +131,10 @@ function parseResultsTo(raw: string | undefined): AutomationBotResultsTo | undef
   if (raw === undefined || raw === 'chat' || raw === 'none' || raw === 'thread') {
     return raw
   }
+  const owner = parseOwnerTarget(raw)
+  if (owner) {
+    return owner.value
+  }
   const [kind, ...rest] = raw.split(':')
   const place = rest.join(':').trim()
   // An id or key in its one spelling; the host looks a #name, link or ref up.
@@ -141,7 +146,7 @@ function parseResultsTo(raw: string | undefined): AutomationBotResultsTo | undef
   }
   throw new RuntimeClientError(
     'invalid_argument',
-    '--results-to must be chat, thread, none, channel:<channel> or linear:<issue>'
+    '--results-to must be chat, thread, owner, none, channel:<channel> or linear:<issue>'
   )
 }
 

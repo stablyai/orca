@@ -38,6 +38,16 @@ function harness(overrides?: Partial<BotRunDeliveryDependencies>) {
       runNotes.push(text)
     },
     replyInThread: async () => ({ ok: true, value: {} }),
+    postToOwner: async () => ({
+      ok: true,
+      target: {
+        source: 'lark',
+        place: { kind: 'dm', chatId: 'open_id:ou_owner' },
+        externalId: 'cli_1:open_id:ou_owner',
+        account: 'lark:cli_1',
+        label: 'your Feishu DM'
+      }
+    }),
     turnForOf: async () => 'owner',
     notify: (notice) => {
       notices.push(notice)
@@ -282,6 +292,35 @@ describe('deliverBotRunResult status table', () => {
       status: 'completed',
       alert: false,
       homeNote: null
+    },
+    {
+      name: 'owner delivery succeeds even when Orca Cloud is signed out',
+      result: makeResult({
+        automation: { bot: { botId: BOT.id, runsIn: 'new', resultsTo: 'owner:lark' } },
+        target: { runsIn: 'new', resultsTo: 'owner:lark', letBotReact: false }
+      }),
+      deps: { cloudSignedOut: () => true },
+      status: 'completed',
+      alert: false,
+      homeNote: null
+    },
+    {
+      name: 'owner delivery failure fails the run and alerts owner',
+      result: makeResult({
+        automation: { bot: { botId: BOT.id, runsIn: 'new', resultsTo: 'owner' } },
+        target: { runsIn: 'new', resultsTo: 'owner', letBotReact: false }
+      }),
+      deps: {
+        postToOwner: async () => ({
+          ok: false,
+          reason: 'no_owner_connector',
+          message: 'No paired owner DM is connected.'
+        })
+      },
+      status: 'dispatch_failed',
+      alert: true,
+      homeNote: 'couldNotFinish',
+      errorMatch: /No paired owner DM is connected/
     },
     {
       name: 'runsIn chat with resultsTo chat and empty reply completes silently',

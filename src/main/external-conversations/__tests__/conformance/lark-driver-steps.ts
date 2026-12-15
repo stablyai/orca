@@ -4,13 +4,13 @@ import type { ConnectorPrompt } from '../../../../shared/connectors/connector-cl
 import { larkReplyAccount } from '../../../lark/lark-bridge'
 import { larkConversationExternalId } from '../../../lark/lark-message-text'
 import { queueLocalReply } from '../../local-connector-replies'
+import { runPostToOwnerStep } from './post-to-owner-step'
 import type { ScenarioStep } from './contract'
 import {
-  LARK_ACTOR_OPEN_IDS,
   LARK_APP_SCOUT,
-  LARK_DM_CHAT_IDS,
   runLarkInboundMessage,
   runLarkPromptAction,
+  runLarkStopAction,
   type LarkStepContext
 } from './lark-driver-inbound'
 
@@ -179,29 +179,9 @@ export async function runLarkStep(ctx: LarkStepContext, step: ScenarioStep): Pro
     case 'agent_refuse_prompt_answer':
       ctx.seamCtrl.refusePromptAnswer(step.promptId, step.once)
       break
-    case 'inbound_stop_action': {
-      const statusOps = ctx.server.ops.filter(
-        (op) =>
-          (op.kind === 'send' || op.kind === 'reply') && op.content?.includes('"action":"stop"')
-      )
-      const chosen = statusOps[(step.statusIndex ?? 1) - 1]
-      const externalIdMatch = chosen?.content ? /"externalId":"([^"]+)"/.exec(chosen.content) : null
-      await ctx.server.pushEvent(LARK_APP_SCOUT, 'card.action.trigger', {
-        operator: { open_id: LARK_ACTOR_OPEN_IDS[step.actor] },
-        action: {
-          tag: 'button',
-          value: {
-            action: 'stop',
-            externalId: externalIdMatch?.[1] ?? resolveExternalId('dm_owner')
-          }
-        },
-        context: {
-          open_message_id: chosen?.messageId ?? 'om_missing',
-          open_chat_id: LARK_DM_CHAT_IDS.owner
-        }
-      })
+    case 'inbound_stop_action':
+      await runLarkStopAction(ctx, step, resolveExternalId('dm_owner'))
       break
-    }
     case 'agent_bot_reply': {
       const externalId = resolveExternalId(step.conversation)
       await queueLocalReply(ctx.seamCtrl.journal, {
@@ -248,6 +228,19 @@ export async function runLarkStep(ctx: LarkStepContext, step: ScenarioStep): Pro
         text: step.text,
         turnId: step.turnId
       })
+      break
+    }
+    case 'post_to_owner': {
+      await runPostToOwnerStep({
+        source: 'lark',
+        ownerPlace: (botId) => ctx.getService().ownerPlace(botId),
+        journal: ctx.seamCtrl.journal,
+        now: () => ctx.getNow(),
+        botId: ctx.getBot().id,
+        postId: step.postId,
+        text: step.text
+      })
+      await ctx.getService().bridge.drainReplies(LARK_APP_SCOUT)
       break
     }
     case 'agent_turn_ended': {

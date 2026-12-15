@@ -1,7 +1,9 @@
 // Step execution for the iMessage conformance driver.
 import type { Bot } from '../../../../shared/bot-types'
 import type { ConnectorPrompt } from '../../../../shared/connectors/connector-cloud-contract'
+import type { OwnerPlaceTarget } from '../../../local-connectors/chat-adapter'
 import { queueLocalReply } from '../../local-connector-replies'
+import { runPostToOwnerStep } from './post-to-owner-step'
 import type { ActorId, ScenarioStep } from './contract'
 import type { StubSeamController } from './stub-seam'
 
@@ -20,6 +22,7 @@ export type IMessageStepContext = {
   getNow(): number
   advanceNow(ms: number): void
   isStopped(): boolean
+  ownerPlace(botId: string): OwnerPlaceTarget | null
   insertInbound(actor: ActorId, text: string, hasAttachment: boolean): void
   pollBridge(): Promise<void>
   stopBridge(): void
@@ -183,6 +186,22 @@ export async function runIMessageStep(ctx: IMessageStepContext, step: ScenarioSt
         turnId: step.turnId
       })
       break
+    case 'post_to_owner': {
+      await runPostToOwnerStep({
+        source: 'imessage',
+        ownerPlace: (botId) => ctx.ownerPlace(botId),
+        journal: ctx.seamCtrl.journal,
+        now: () => ctx.getNow(),
+        botId: ctx.getBot().id,
+        postId: step.postId,
+        text: step.text
+      })
+      if (!ctx.isStopped()) {
+        ctx.advanceNow(2_500)
+        await ctx.pollBridge()
+      }
+      break
+    }
     case 'agent_turn_ended':
       ctx.seamCtrl.setTurnRunning(ctx.externalId, null)
       if (step.failJournalEnqueueOnce) {

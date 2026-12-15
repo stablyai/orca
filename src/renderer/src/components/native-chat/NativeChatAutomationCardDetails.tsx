@@ -9,7 +9,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { openBotAutomation } from '@/components/bots/bot-automation-open'
 import { botErrorMessage } from '@/components/bots/bot-presentation'
-import { botResultsPlace } from '../../../../shared/automation-bot-target'
+import {
+  botResultsPlace,
+  isOwnerResultsTo,
+  ownerResultsLabel
+} from '../../../../shared/automation-bot-target'
 import {
   automationAgentLabel,
   botRunsInChatLabel
@@ -53,6 +57,9 @@ function resultsPlace(resultsTo: AutomationBotResultsTo | undefined): string {
   }
   if (resultsTo === 'none') {
     return translate('automations.botTarget.resultsToNone', 'Nowhere')
+  }
+  if (isOwnerResultsTo(resultsTo)) {
+    return ownerResultsLabel(resultsTo)
   }
   return botResultsPlace(resultsTo)
 }

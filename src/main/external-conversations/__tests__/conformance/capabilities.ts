@@ -21,6 +21,7 @@ export type CapabilityNeed =
   | 'reactions-add'
   | 'reactions-remove'
   | 'hearsBots'
+  | 'postFirst'
   | 'fileIn'
   | 'fileOut'
   | 'remoteConsumer'
@@ -45,6 +46,8 @@ export function satisfiesNeed(can: ChatCapabilities, need: CapabilityNeed): bool
       return can.reactions === 'add-remove'
     case 'hearsBots':
       return can.hearsBots
+    case 'postFirst':
+      return can.postFirst
     case 'fileIn':
       return can.fileIn !== null
     case 'fileOut':

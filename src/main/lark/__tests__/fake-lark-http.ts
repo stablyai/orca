@@ -25,6 +25,7 @@ export type RecordedMessageOp = {
   kind: 'send' | 'reply' | 'patch' | 'delete'
   messageId: string
   targetId?: string
+  receiveIdType?: string
   msgType?: string
   content?: string
   replyInThread?: boolean
@@ -171,11 +172,14 @@ export function handleFakeLarkHttp(
       sendJson(res, err.httpStatus, { code: err.code, msg: err.msg })
       return
     }
+    const receiveIdType =
+      new URL(req.url ?? '/', state.baseUrl).searchParams.get('receive_id_type') ?? undefined
     const messageId = state.nextMessageId('om_out')
     state.ops.push({
       kind: 'send',
       messageId,
       targetId: str(data.receive_id),
+      receiveIdType,
       msgType: str(data.msg_type),
       content: str(data.content),
       uuid: str(data.uuid)

@@ -5,7 +5,7 @@ import type { IMessageCard, IMessageProblem } from '../../shared/connector-imess
 import type { IMessageManagement } from '../../shared/rpc-contract/bots-connector-setup-params'
 import type { messagesAccounts } from './imessage-permissions'
 import type { Binding, Transport } from './imessage-transport'
-import { createIMessageBridge, type BridgeDeps } from './imessage-bridge'
+import { createIMessageBridge, imessageOwnerPlace, type BridgeDeps } from './imessage-bridge'
 
 type Deps = BridgeDeps & {
   accounts: typeof messagesAccounts
@@ -220,6 +220,8 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
   }
   return {
     state,
+    ownerPlace: () => imessageOwnerPlace(binding),
+    drain: () => bridge?.drain() ?? Promise.resolve(),
     async poll() {
       if (stopped || changing) {
         return

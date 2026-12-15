@@ -76,6 +76,15 @@ describe('automation results-to guidance', () => {
       'chat-1',
       'results to: the chat it runs in; if it is closed, the run fails'
     ],
+    [{ runsIn: 'new', resultsTo: 'owner' }, undefined, 'results to: your DM'],
+    [{ runsIn: 'new', resultsTo: 'owner:lark' }, undefined, 'results to: your Feishu / Lark DM'],
+    [{ runsIn: 'new', resultsTo: 'owner:telegram' }, undefined, 'results to: your Telegram DM'],
+    [{ runsIn: 'new', resultsTo: 'owner:imessage' }, undefined, 'results to: your iMessage chat'],
+    [
+      { runsIn: 'chat', chat: threadChat, resultsTo: 'owner' },
+      'chat-1',
+      "results to: the conversation that chat is replying in, and a copy to your DM; if that chat is closed, the bot's Chat, and the post still goes out"
+    ],
     [
       { runsIn: 'chat', chat: namedChat, resultsTo: 'none' },
       'chat-1',

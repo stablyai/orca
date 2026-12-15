@@ -1,6 +1,10 @@
 // Recent calls in words: the cloud's verdict, then the run's outcome in the run history's own labels.
 import { translate } from '@/i18n/i18n'
-import { botResultsPlace } from '../../../../../shared/automation-bot-target'
+import {
+  botResultsPlace,
+  isOwnerResultsTo,
+  ownerResultsLabel
+} from '../../../../../shared/automation-bot-target'
 import type { AutomationBotResultsTo } from '../../../../../shared/automations/automation-definition'
 import type { WebhookCallRow } from '../../../../../shared/rpc-contract/webhooks-params'
 
@@ -16,7 +20,9 @@ function runLine(runNumber: number | undefined, resultsTo: AutomationBotResultsT
   const place =
     resultsTo === 'chat'
       ? translate('bots.webhooks.calls.chat', 'Chat')
-      : botResultsPlace(resultsTo)
+      : isOwnerResultsTo(resultsTo)
+        ? ownerResultsLabel(resultsTo)
+        : botResultsPlace(resultsTo)
   return translate('bots.webhooks.calls.runIn', 'run #{{number}} in {{place}}', {
     number: runNumber,
     place

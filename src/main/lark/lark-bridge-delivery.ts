@@ -3,7 +3,11 @@ import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-con
 import { localConnectorContextItem } from '../local-connectors/admission'
 import { buildNoteCard, buildStatusCard, prepareAnswerDelivery, type LarkCard2 } from './lark-cards'
 import { LarkApiError } from './lark-http-transport'
-import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
+import {
+  larkConversationExternalId,
+  parseLarkConversationExternalId,
+  parseLarkOwnerOpenIdContainer
+} from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
@@ -12,6 +16,7 @@ export type LarkDeliveryTarget = {
   appId: string
   botName: string
   chatId: string
+  receiveIdType?: 'chat_id' | 'open_id'
   replyToMessageId?: string
   isGroup: boolean
 }
@@ -35,6 +40,10 @@ export function resolveLarkDeliveryTarget(
     return null
   }
   const botName = getBotNameForApp(appId)
+  const ownerOpenId = parseLarkOwnerOpenIdContainer(parsed.containerId)
+  if (ownerOpenId) {
+    return { appId, botName, chatId: ownerOpenId, receiveIdType: 'open_id', isGroup: false }
+  }
   const thread = stateStore.findThread(appId, { threadId: parsed.containerId })
   return thread
     ? {
@@ -107,7 +116,7 @@ export async function deliverLarkMessage(
   const replyToMessageId = target.replyToMessageId
   if (!target.isGroup || !replyToMessageId) {
     return client.sendMessage({
-      receiveIdType: 'chat_id',
+      receiveIdType: target.receiveIdType ?? 'chat_id',
       receiveId: target.chatId,
       msgType,
       content,

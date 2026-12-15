@@ -1,3 +1,4 @@
+import type { OwnerPlaceTarget } from '../local-connectors/chat-adapter'
 import type { Positions } from './imessage-diagnostics'
 import type { SelfChat } from './imessage-state'
 import type { SelfRow } from './chat-db-reader'
@@ -43,3 +44,18 @@ export type Result = {
   error?: 'busy' | 'paused' | 'unavailable' | 'locked'
 }
 export type Transport = (command: Command) => Promise<Result>
+
+/** Resolves the paired owner self-chat destination for proactive iMessage posts. */
+export function imessageOwnerPlace(binding: Pick<Binding, 'generation'>): OwnerPlaceTarget | null {
+  if (!binding.generation) {
+    return null
+  }
+  const externalId = `imessage:${binding.generation}`
+  return {
+    source: 'imessage',
+    place: { kind: 'dm', chatId: externalId },
+    externalId,
+    account: externalId,
+    label: 'your iMessage chat'
+  }
+}

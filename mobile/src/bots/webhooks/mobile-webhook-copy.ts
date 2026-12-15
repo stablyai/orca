@@ -1,5 +1,9 @@
 // The desktop's words for a hook (webhook-copy.ts, webhook-call-copy.ts, webhook-filter-text.tsx), under the phone's keys.
-import { botResultsPlace } from '../../../../src/shared/automation-bot-target'
+import {
+  botResultsPlace,
+  isOwnerResultsTo,
+  ownerResultsLabel
+} from '../../../../src/shared/automation-bot-target'
 import type { AutomationBotResultsTo } from '../../../../src/shared/automation-bot-target'
 import {
   webhookAdapterGeneratesSecret,
@@ -40,6 +44,11 @@ export function webhookResultsTo(resultsTo: AutomationBotResultsTo, t: Translate
   }
   if (resultsTo === 'none') {
     return t('bots.webhooks.resultsNowhere', 'results not sent')
+  }
+  if (isOwnerResultsTo(resultsTo)) {
+    return t('bots.webhooks.resultsToPlace', 'results to {{place}}', {
+      place: ownerResultsLabel(resultsTo)
+    })
   }
   return t('bots.webhooks.resultsToPlace', 'results to {{place}}', {
     place: botResultsPlace(resultsTo)
@@ -150,7 +159,11 @@ function runLine(
     return t('bots.webhooks.calls.run', 'run #{{number}}', { number: runNumber })
   }
   const place =
-    resultsTo === 'chat' ? t('bots.webhooks.calls.chat', 'Chat') : botResultsPlace(resultsTo)
+    resultsTo === 'chat'
+      ? t('bots.webhooks.calls.chat', 'Chat')
+      : isOwnerResultsTo(resultsTo)
+        ? ownerResultsLabel(resultsTo)
+        : botResultsPlace(resultsTo)
   return t('bots.webhooks.calls.runIn', 'run #{{number}} in {{place}}', {
     number: runNumber,
     place

@@ -17,7 +17,6 @@ import {
 } from './telegram-addressing'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import {
-  deliverTelegramAnswer,
   postTelegramPrompt,
   resolveTelegramCallback,
   retireTelegramPrompts,
@@ -95,24 +94,6 @@ export class TelegramBridge {
         this.retryTimers.delete(botId)
       }
     }
-  }
-
-  async deliverScheduledReply(externalId: string, markdown: string): Promise<boolean> {
-    const target = parseTelegramConversationExternalId(externalId)
-    const client = target ? this.deps.getClient(target.telegramBotId) : null
-    if (!target || !client) {
-      return false
-    }
-    const botName = this.deps.getBotForTelegramId(target.telegramBotId)?.name ?? 'Orca'
-    await deliverTelegramAnswer({
-      client,
-      stateStore: this.deps.stateStore,
-      externalId,
-      target,
-      markdown,
-      botName
-    })
-    return true
   }
 
   async dispatchInbound(routed: TelegramRoutedMessage): Promise<void> {

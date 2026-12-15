@@ -232,3 +232,26 @@ export async function runLarkPromptAction(
     }
   }
 }
+
+export async function runLarkStopAction(
+  ctx: LarkStepContext,
+  step: Extract<ScenarioStep, { kind: 'inbound_stop_action' }>,
+  fallbackExternalId: string
+): Promise<void> {
+  const statusOps = ctx.server.ops.filter(
+    (op) => (op.kind === 'send' || op.kind === 'reply') && op.content?.includes('"action":"stop"')
+  )
+  const chosen = statusOps[(step.statusIndex ?? 1) - 1]
+  const externalIdMatch = chosen?.content ? /"externalId":"([^"]+)"/.exec(chosen.content) : null
+  await ctx.server.pushEvent(LARK_APP_SCOUT, 'card.action.trigger', {
+    operator: { open_id: LARK_ACTOR_OPEN_IDS[step.actor] },
+    action: {
+      tag: 'button',
+      value: { action: 'stop', externalId: externalIdMatch?.[1] ?? fallbackExternalId }
+    },
+    context: {
+      open_message_id: chosen?.messageId ?? 'om_missing',
+      open_chat_id: LARK_DM_CHAT_IDS.owner
+    }
+  })
+}

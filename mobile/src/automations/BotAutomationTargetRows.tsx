@@ -5,7 +5,11 @@ import { CircleOff, Hash, MessageCircle, MessageSquare } from 'lucide-react-nati
 import type { AgentType } from '../../../src/shared/agent-status/contracts/agent-status-types'
 import { getAgentSessionOptionLaunchCatalog } from '../../../src/shared/agent-session/options/agent-session-option-catalog'
 import type { AutomationBotTarget } from '../../../src/shared/automations/automation-definition'
-import { botResultsPlace } from '../../../src/shared/automation-bot-target'
+import {
+  botResultsPlace,
+  isOwnerResultsTo,
+  ownerResultsLabel
+} from '../../../src/shared/automation-bot-target'
 import {
   botResultsToChoice,
   botResultsToOf,
@@ -163,6 +167,15 @@ export function BotAutomationTargetRows(props: {
             value: 'linear' as const,
             label: t('automations.botTarget.resultsToLinear', 'A Linear issue'),
             renderIcon: () => <MobileConnectorSourceIcon source="linear" size={16} />
+          }
+        ]
+      : []),
+    ...(isOwnerResultsTo(target.resultsTo)
+      ? [
+          {
+            value: 'owner' as const,
+            label: ownerResultsLabel(target.resultsTo),
+            renderIcon: icon(MessageSquare)
           }
         ]
       : []),
