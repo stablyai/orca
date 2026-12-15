@@ -81,7 +81,7 @@ export function NativeChatDiffCard({
           <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">
             <VerbIcon kind={file.changeKind} />
           </span>
-          <span className="flex min-w-0 items-baseline gap-2 overflow-x-clip">
+          <span className="-mr-[2px] flex min-w-0 items-baseline gap-2 overflow-x-clip pr-[2px]">
             <span className="shrink-0 text-chat-foreground-faint">
               {nativeChatToolRowVerb(file.changeKind, t)}
             </span>
