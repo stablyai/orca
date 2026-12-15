@@ -1,3 +1,5 @@
+// @protected-copy scope=file
+// Why: its Now using / Switch back keys are reused by the language-pack Try it toast.
 import { translate } from '@/i18n/i18n'
 import { resolveDocumentTheme } from '@/app-shell/appearance/document-theme'
 import { pluginAppThemeSlotUpdate } from '../../../../../shared/plugins/appearance/plugin-theme-settings'
