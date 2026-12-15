@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import type { DivergedUpstreamProbe } from '../../../../shared/git/remotes/git-upstream-status'
 import { findEnclosingGitDir } from '../resolve-git-dir'
 import { canProveUnchangedByStamp, readHostFilesStamp } from '../input-stamps/worktree-diff-stamp'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
@@ -90,6 +91,24 @@ export function invalidateGitUpstreamStatusReads(
   }
   invalidateDivergedUpstreamProbes()
   nativeAndWslGitUpstreamStatusReadOwner.invalidate()
+}
+
+// An inconclusive poll is harmless, but rebasing without a verdict could drop a local commit.
+export async function probePullDivergence(
+  worktreePath: string,
+  upstreamName: string,
+  options: UpstreamGitExecOptions
+): Promise<DivergedUpstreamProbe> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = await probeDivergedUpstream(worktreePath, upstreamName, options)
+    if (
+      result.hasPatchIdCollision ||
+      (result.headOid && result.upstreamOid && result.behindCommitsArePatchEquivalent !== undefined)
+    ) {
+      return result
+    }
+  }
+  throw new Error('Could not compare local and upstream commits safely. Retry Pull.')
 }
 
 async function readUpstreamStatus(

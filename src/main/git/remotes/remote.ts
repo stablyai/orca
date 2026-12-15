@@ -42,9 +42,9 @@ import {
   readOperationInProgress
 } from '../source-control/mutations/git-conflict-operation'
 import { clearEffectiveUpstreamStatusCachesForWorktree } from '../source-control/upstream/effective-upstream-status-cache'
-import { probeDivergedUpstream } from '../source-control/upstream/diverged-upstream-probe'
 import {
   invalidateGitUpstreamStatusReads,
+  probePullDivergence,
   recordSyncFetch,
   takeSyncFetch
 } from '../source-control/upstream/upstream'
@@ -204,7 +204,7 @@ async function gitPullWithArgs(
       !(await matchesCheckedTips(runGit, trackingRef(), fetched?.checked)) &&
       (await isPullRebaseConfigured(runGit))
     ) {
-      const probe = (name: string) => probeDivergedUpstream(worktreePath, name, options)
+      const probe = (name: string) => probePullDivergence(worktreePath, name, options)
       const initial = target
         ? await getPublishTargetStatus(runGit, target, probe)
         : upstream

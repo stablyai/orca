@@ -87,16 +87,16 @@ describe('diverged upstream probe memo', () => {
     expect(git(work, ['rev-parse', 'HEAD^'])).toBe(checked.upstreamOid)
   })
 
-  it('does not trust a fast poll as a collision check after fetching', async () => {
+  it('retries an inconclusive collision check after a fast poll instead of rebasing', async () => {
     git(work, ['config', 'pull.rebase', 'true'])
     git(work, ['reset', '--hard', 'main'])
     await commitFile('feature.txt', 'fea ture')
     settle()
-    const spawned = recordGit()
+    const spawned = recordGit(true)
     await gitFetch(work)
     await getUpstreamStatus(work, undefined, { divergedProbeMode: 'fast' })
     await expect(gitPull(work, undefined, {}, true)).rejects.toThrow()
-    expect(walks(spawned)).toBe(1)
+    expect(walks(spawned)).toBe(2)
     expect(git(work, ['rev-parse', 'MERGE_HEAD'])).toBe(git(work, ['rev-parse', 'origin/feature']))
   })
 
