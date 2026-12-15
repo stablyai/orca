@@ -1,3 +1,8 @@
+import {
+  composeWorktreeId,
+  getRepoIdFromWorktreeId,
+  worktreeIdsEqual
+} from '../../../src/shared/worktree/id'
 import { defineHostQuery, useHostQuery } from '../query/host-query'
 import { normalizeRuntimePathForComparison } from '../../../src/shared/file-access/cross-platform-path'
 import { useState } from 'react'
@@ -25,6 +30,7 @@ const snapshot = z.object({
       rootPath: z.string(),
       displayName: z.string(),
       relativePath: z.string(),
+      statusToken: z.string().optional(),
       branch: z.string().nullable(),
       error: z.string().optional(),
       changes: z.array(
@@ -43,11 +49,39 @@ const snapshot = z.object({
 type Repo = z.infer<typeof snapshot>['repositories'][number]
 type Change = Repo['changes'][number]
 
-const taskStatus = defineHostQuery({
+type TaskStatus = {
+  repositories: Repo[]
+  anchor: string | undefined
+  members: { kind: string; repoId?: string; checkoutPath: string }[]
+} | null
+
+const taskStatus = defineHostQuery<Record<string, never>, TaskStatus>({
   family: 'git.taskFolderStatus',
   staleTime: 3000,
   refetchOnWindowFocus: true,
-  signal: { events: ['gitStatusChanged'], floorMs: 1000 },
+  signal: {
+    events: ['gitStatusChanged'],
+    floorMs: 1000,
+    matches: (event, target, data) => {
+      if (event.type !== 'gitStatusChanged' || target.exec !== 'local' || data === null) {
+        return false
+      }
+      const names = (id: string) =>
+        event.repoId === getRepoIdFromWorktreeId(id) &&
+        (event.worktreeIds?.some((changed) => worktreeIdsEqual(changed, id)) ?? true)
+      if (target.worktree && names(target.worktree)) {
+        return true
+      }
+      return (
+        data?.members.some(
+          (member) =>
+            member.kind === 'git' &&
+            (member.repoId ? member.repoId === event.repoId : !!event.worktreeIds) &&
+            names(composeWorktreeId(event.repoId, member.checkoutPath))
+        ) ?? false
+      )
+    }
+  },
   retry: false,
   gcTime: 0,
   fetch: async (client, target) => {
@@ -58,7 +92,19 @@ const taskStatus = defineHostQuery({
     }
     const { worktree: row } = z
       .object({
-        worktree: z.looseObject({ taskFolderRoot: z.string().nullish(), path: z.string() })
+        worktree: z.looseObject({
+          taskFolderRoot: z.string().nullish(),
+          path: z.string(),
+          taskFolderMembers: z
+            .array(
+              z.object({
+                kind: z.string(),
+                repoId: z.string().optional(),
+                checkoutPath: z.string()
+              })
+            )
+            .nullish()
+        })
       })
       .parse(info.result)
     if (!row.taskFolderRoot) {
@@ -77,7 +123,7 @@ const taskStatus = defineHostQuery({
     if (anchor && repositories.length === 1) {
       return null
     }
-    return { repositories, anchor }
+    return { repositories, anchor, members: row.taskFolderMembers ?? [] }
   }
 })
 
@@ -101,7 +147,7 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
   const selected = query.data?.repositories.find((r) => r.rootPath === open?.root)
   const change = selected?.changes.find((c) => c.path === open?.path)
   const diff = useQuery({
-    queryKey: [...key, 'diff', open, query.dataUpdatedAt],
+    queryKey: [...key, 'diff', open, selected?.statusToken ?? query.dataUpdatedAt],
     enabled: !!client && state === 'connected' && !!change,
     retry: false,
     gcTime: 0,
@@ -146,6 +192,9 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
   }
   const rows = query.isError ? undefined : query.data?.repositories
   const refresh = () => {
+    if (diff.isError && change && state === 'connected') {
+      void diff.refetch()
+    }
     void query.refetch()
   }
   const count = rows?.reduce((sum, r) => sum + r.changes.length, 0) ?? 0

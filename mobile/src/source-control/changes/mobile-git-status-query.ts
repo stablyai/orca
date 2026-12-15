@@ -3,7 +3,7 @@ import { hashKey, type QueryClient } from '@tanstack/react-query'
 import { translate } from '../../i18n/mobile-i18n'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { getRepoIdFromWorktreeId, worktreeIdsEqual } from '../../../../src/shared/worktree/id'
-import { defineHostQuery, type HostSignalEvent } from '../../query/host-query'
+import { defineHostQuery, type HostQuerySignal, type HostSignalEvent } from '../../query/host-query'
 import { hostQueryKey, type HostQueryTarget } from '../../query/host-query-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
@@ -74,13 +74,19 @@ function namesThisStatus(event: HostSignalEvent, target: HostQueryTarget): boole
   return event.worktreeIds?.some((id) => worktreeIdsEqual(id, worktreeId)) ?? true
 }
 
+export const gitStatusSignal: HostQuerySignal = {
+  events: ['gitStatusChanged'],
+  floorMs: 1_000,
+  matches: namesThisStatus
+}
+
 // Commits, staging and checkouts signal; working-tree edits, SSH and serve don't, so focus and foreground still revalidate once older than 3 s.
 export const gitStatusQuery = defineHostQuery({
   family: 'git.status',
   staleTime: 3_000,
   refetchOnWindowFocus: true,
   // A rebase or an agent's commits can signal several times a second.
-  signal: { events: ['gitStatusChanged'], floorMs: 1_000, matches: namesThisStatus },
+  signal: gitStatusSignal,
   // Rows from an earlier launch are shown but unconfirmed, so that first read runs at full priority.
   fetch: (
     client,
@@ -110,7 +116,7 @@ export const gitStatusSummaryQuery = defineHostQuery({
   family: 'git.statusSummary',
   staleTime: 3_000,
   refetchOnWindowFocus: true,
-  signal: { events: ['gitStatusChanged'], floorMs: 1_000, matches: namesThisStatus },
+  signal: gitStatusSignal,
   fetch: fetchStatusSummary
 })
 

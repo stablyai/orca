@@ -39,18 +39,18 @@ export type HostQuery<TInput extends HostQueryParams, TData> = {
   // Kept fresh by a subscription, so the connected edge leaves it alone.
   streamBacked?: boolean
   // Desktop change events that make this family stale (host-event-router), and the least time between reads they cause.
-  signal?: HostQuerySignal
+  signal?: HostQuerySignal<TData>
   // Kept on the phone between launches (host-query-persistence); absent means memory only.
   persist?: HostQueryPersist<TData>
 }
 
 export type HostSignalEvent = Exclude<RuntimeClientEventStreamMessage, { type: 'ready' | 'end' }>
 
-export type HostQuerySignal = {
+export type HostQuerySignal<TData = unknown> = {
   events: readonly HostSignalEvent['type'][]
   floorMs?: number
   // Narrows a listed event to the queries it names; without it every query in the family is stale.
-  matches?: (event: HostSignalEvent, target: HostQueryTarget) => boolean
+  matches?: (event: HostSignalEvent, target: HostQueryTarget, data?: TData) => boolean
 }
 
 type HostQueryFetch<TInput extends HostQueryParams, TData> = (
