@@ -34,13 +34,14 @@ function toDisplayValue(usedPercent: number, display: UsagePercentageDisplay): n
     : clampUsedPercent(usedPercent)
 }
 
-function evenPaceAt(
+/** Even-pace value at tMs for a pace line that is 0% at paceStartMs and 100% one window later. */
+export function usageEvenPaceAt(
   tMs: number,
-  startMs: number,
-  endMs: number,
+  paceStartMs: number,
+  windowMs: number,
   display: UsagePercentageDisplay
 ): number {
-  const share = Math.max(0, Math.min(1, (tMs - startMs) / Math.max(1, endMs - startMs)))
+  const share = Math.max(0, Math.min(1, (tMs - paceStartMs) / Math.max(1, windowMs)))
   return Math.round((display === 'remaining' ? 1 - share : share) * 100)
 }
 
@@ -113,12 +114,18 @@ export function buildUsageWindowTrend(input: {
     .map((a) => a.resetsAt)
     .filter((v): v is number => v !== null && Number.isFinite(v) && v > nowMs)
     .sort((a, b) => a - b)
-  // Mean reset anchors the window so projection and caption agree.
-  const endMs =
-    validResets.length > 0
-      ? Math.round(validResets.reduce((sum, value) => sum + value, 0) / validResets.length)
-      : nowMs + windowMs * 0.25
+  // Why: the window ends at the soonest reset, the same reset the next-refill footer names.
+  const endMs = validResets[0] ?? nowMs + windowMs * 0.25
   const startMs = endMs - windowMs
+  const meanElapsed =
+    input.meanElapsedShare !== undefined
+      ? input.meanElapsedShare
+      : meanAccountElapsedShare(activeAccounts, windowMs, nowMs)
+  // Why: pooled pace starts where the caption's mean elapsed share puts 0%, so usage sits
+  // above the pace line exactly when the caption says it runs out.
+  const evenPaceStartMs = meanElapsed !== null ? nowMs - meanElapsed * windowMs : startMs
+  const evenPaceAt = (tMs: number): number =>
+    usageEvenPaceAt(tMs, evenPaceStartMs, windowMs, display)
 
   const accountSeries = activeAccounts.map((account) => ({
     account,
@@ -147,7 +154,7 @@ export function buildUsageWindowTrend(input: {
     return {
       tMs,
       pooled: Math.round(toDisplayValue(meanUsed, display)),
-      evenPace: evenPaceAt(tMs, startMs, endMs, display),
+      evenPace: evenPaceAt(tMs),
       projected,
       recorded,
       perAccount
@@ -187,10 +194,6 @@ export function buildUsageWindowTrend(input: {
     const nowUsed =
       accountSeries.reduce((sum, { all }) => sum + interpolateUsedAt(all, nowMs), 0) /
       accountSeries.length
-    const meanElapsed =
-      input.meanElapsedShare !== undefined
-        ? input.meanElapsedShare
-        : meanAccountElapsedShare(activeAccounts, windowMs, nowMs)
     const estimate =
       input.estimate ??
       estimateWindowRunOut({
@@ -208,18 +211,21 @@ export function buildUsageWindowTrend(input: {
         projection.push({
           tMs,
           pooled: Math.round(toDisplayValue(projUsed, display)),
-          evenPace: evenPaceAt(tMs, startMs, endMs, display),
+          evenPace: evenPaceAt(tMs),
           projected: true,
           recorded: false,
           perAccount: []
         })
       }
     }
-    if (estimate.kind === 'out') {
-      runOutAtMs = Math.max(nowMs + 1, Math.min(endMs, estimate.at))
+    // Why: the caption's rate, cut at the soonest reset or the run-out point if that comes first.
+    const ratePerMs =
+      meanElapsed !== null && meanElapsed > 0 ? nowUsed / (meanElapsed * windowMs) : null
+    if (estimate.kind === 'out' && estimate.at <= endMs) {
+      runOutAtMs = Math.max(nowMs + 1, estimate.at)
       pushLinear(runOutAtMs, 100)
-    } else if (estimate.kind === 'lasts' && meanElapsed !== null && meanElapsed > 0) {
-      pushLinear(endMs, Math.min(100, nowUsed / meanElapsed))
+    } else if ((estimate.kind === 'out' || estimate.kind === 'lasts') && ratePerMs !== null) {
+      pushLinear(endMs, Math.min(100, nowUsed + ratePerMs * (endMs - nowMs)))
     } else if (estimate.kind === 'limit') {
       pushLinear(endMs, 100)
     }
@@ -262,6 +268,7 @@ export function buildUsageWindowTrend(input: {
     startMs,
     endMs,
     nowMs,
+    evenPaceStartMs,
     windowMinutes,
     recordedSinceMs,
     isDayOne,

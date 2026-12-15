@@ -50,6 +50,8 @@ export type UsageWindowTrend = {
   startMs: number
   endMs: number
   nowMs: number
+  /** Where the pooled even-pace line is 0%; it reaches 100% one window later. */
+  evenPaceStartMs: number
   windowMinutes: number
   recordedSinceMs: number | null
   isDayOne: boolean
