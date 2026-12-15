@@ -77,6 +77,7 @@ describe('diverged upstream probe memo', () => {
     const pushedOid = git(work, ['rev-parse', 'HEAD'])
     // Rewording keeps the patch, so the branch is 1 ahead / 1 behind and patch-equivalent.
     git(work, ['commit', '-q', '--amend', '-m', 'reworded'])
+    const amendedOid = git(work, ['rev-parse', 'HEAD'])
     settle()
     const spawned = recordGit()
 
@@ -88,14 +89,16 @@ describe('diverged upstream probe memo', () => {
       ahead: 1,
       behind: 1,
       behindCommitsArePatchEquivalent: true,
+      headOid: amendedOid,
       upstreamOid: pushedOid
     })
     expect(second).toEqual(first)
     expect(walks(spawned)).toBe(1)
 
     await commitFile('local.txt', 'local')
+    const localOid = git(work, ['rev-parse', 'HEAD'])
     settle()
-    expect(await getUpstreamStatus(work)).toEqual({ ...first, ahead: 2 })
+    expect(await getUpstreamStatus(work)).toEqual({ ...first, ahead: 2, headOid: localOid })
     expect(walks(spawned)).toBe(2)
 
     git(work, ['checkout', '-q', 'main'])
@@ -108,6 +111,7 @@ describe('diverged upstream probe memo', () => {
       ...first,
       ahead: 2,
       behindCommitsArePatchEquivalent: false,
+      headOid: localOid,
       upstreamOid: otherOid
     })
     expect(walks(spawned)).toBe(3)
@@ -203,5 +207,67 @@ describe('diverged upstream probe memo', () => {
     expect((await getUpstreamStatus(work)).behindCommitsArePatchEquivalent).toBe(false)
     expect((await getUpstreamStatus(work)).behindCommitsArePatchEquivalent).toBe(false)
     expect(walks(spawned)).toBe(1)
+  })
+
+  it('defers cherry-mark and git log -p walks off automatic fast divergence refresh and reuses exact cache hits', async () => {
+    const pushedOid = git(work, ['rev-parse', 'HEAD'])
+    git(work, ['commit', '-q', '--amend', '-m', 'reworded'])
+    const amendedOid = git(work, ['rev-parse', 'HEAD'])
+    settle()
+    const spawned = recordGit()
+
+    const fastCold = await getUpstreamStatus(work, undefined, { divergedProbeMode: 'fast' })
+    expect(fastCold).toEqual({
+      hasUpstream: true,
+      upstreamName: 'origin/feature',
+      ahead: 1,
+      behind: 1,
+      headOid: amendedOid,
+      upstreamOid: pushedOid
+    })
+    expect(walks(spawned)).toBe(0)
+    expect(spawned.filter((args) => args[0] === 'log' && args.includes('-p'))).toHaveLength(0)
+
+    const exact = await getUpstreamStatus(work)
+    expect(exact.behindCommitsArePatchEquivalent).toBe(true)
+    expect(walks(spawned)).toBe(1)
+
+    const beforeWarmFast = spawned.length
+    const fastWarm = await getUpstreamStatus(work, undefined, { divergedProbeMode: 'fast' })
+    expect(fastWarm).toEqual(exact)
+    expect(spawned.slice(beforeWarmFast).map((args) => args[0])).toEqual([
+      'symbolic-ref',
+      'rev-parse',
+      'rev-list',
+      'rev-parse'
+    ])
+  })
+
+  it('runs only one tip rev-parse and zero walks on uncacheable repos during fast automatic refresh', async () => {
+    const pushedOid = git(work, ['rev-parse', 'HEAD'])
+    await mkdir(join(work, '.git', 'reftable'), { recursive: true })
+    git(work, ['commit', '-q', '--amend', '-m', 'reworded'])
+    const amendedOid = git(work, ['rev-parse', 'HEAD'])
+    settle()
+    const spawned = recordGit()
+
+    const fastUncacheable = await getUpstreamStatus(work, undefined, { divergedProbeMode: 'fast' })
+    expect(fastUncacheable).toEqual({
+      hasUpstream: true,
+      upstreamName: 'origin/feature',
+      ahead: 1,
+      behind: 1,
+      headOid: amendedOid,
+      upstreamOid: pushedOid
+    })
+    expect(walks(spawned)).toBe(0)
+    expect(spawned.filter((args) => args[0] === 'log' && args.includes('-p'))).toHaveLength(0)
+    // Probe portion after symbolic-ref, rev-parse HEAD@{u}, rev-list --count is only the single tip rev-parse.
+    expect(spawned.map((args) => args[0])).toEqual([
+      'symbolic-ref',
+      'rev-parse',
+      'rev-list',
+      'rev-parse'
+    ])
   })
 })

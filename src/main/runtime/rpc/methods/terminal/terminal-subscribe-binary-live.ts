@@ -114,7 +114,8 @@ export function activateTerminalSubscribeBinaryLive(
           kind: 'resized',
           displayMode: event.displayMode,
           reason: event.reason
-        })
+        }),
+        () => state.outputBatcher?.flush()
       )
         .then((restreamed) => {
           if (state.closed || state.resizeGeneration !== eventGeneration) {

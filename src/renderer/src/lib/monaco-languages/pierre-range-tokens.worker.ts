@@ -94,6 +94,7 @@ globalThis.onmessage = async ({ data: message }: MessageEvent<PierreCommand>) =>
     }
     const { id, code, ext, startLine, endLine } = message
     if (code !== undefined) {
+      sessions.get(session)?.dispose()
       sessions.set(
         session,
         new runtime.LiveTokenizer({

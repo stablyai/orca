@@ -9,12 +9,13 @@ import { bodyLimit } from 'hono/body-limit'
 import { SignJWT } from 'jose'
 import { z } from 'zod'
 import {
-  createAdminTokenVerifier,
-  createReadOnlyAdminTokenVerifier,
-  createRegionalRehomeControlApplyTokenVerifier,
+  createAdminIdentityVerifier,
   createRegionalRehomeRuntimeTokenVerifier,
   createRegionalRehomeTokenVerifier,
-  createRuntimeTokenVerifier
+  createRuntimeTokenVerifier,
+  isReadOnlyAdminIdentity,
+  relayAdminIdentityMayAccess,
+  type RelayAdminIdentity
 } from './authentication/admin-token-verifier.js'
 import {
   RelayAssignmentRowBusyError,
@@ -108,6 +109,12 @@ type AdmissionRejectionLogEntry = {
   retryAfterSeconds?: number
 }
 
+type RelayAppEnv = {
+  Variables: {
+    adminIdentity?: RelayAdminIdentity
+  }
+}
+
 export function createRelayApp(
   config: RelayConfig,
   operations: {
@@ -183,8 +190,8 @@ export function createRelayApp(
       fallback: boolean
     }) => void
   }
-): Hono {
-  const app = new Hono()
+): Hono<RelayAppEnv> {
+  const app = new Hono<RelayAppEnv>()
   let regionCatalogCache:
     | { expiresAt: number; value: Awaited<ReturnType<RelayAssignmentStore['regionCatalog']>> }
     | undefined
@@ -209,10 +216,7 @@ export function createRelayApp(
   // Shared with the host-control upgrade and local readiness: one cached key set per process.
   const verifyRelayToken = createRelayTokenVerifier(config, operations.relayJwks)
   const assignmentLeaseKid = assignmentLeaseKeyId(config.assignmentSigningKey)
-  const verifyAdminToken = createAdminTokenVerifier(config)
-  const verifyReadOnlyAdminToken = createReadOnlyAdminTokenVerifier(config)
-  const verifyRegionalRehomeControlApplyToken =
-    createRegionalRehomeControlApplyTokenVerifier(config)
+  const verifyAdminIdentity = createAdminIdentityVerifier(config)
   const verifyRuntimeToken = createRuntimeTokenVerifier(config)
   const verifyRegionalRehomeToken = createRegionalRehomeTokenVerifier(config)
   const verifyRegionalRehomeRuntimeToken =
@@ -358,10 +362,17 @@ export function createRelayApp(
       return await next()
     }
     const bearer = readBearer(context.req.header('authorization'))
-    if (!bearer || !(await verifyAdminToken(bearer))) return await next()
-    if (!(await verifyAdminToken(bearer, context.req.path))) {
+    if (!bearer) {
+      return await next()
+    }
+    const identity = await verifyAdminIdentity(bearer)
+    if (!identity) {
+      return await next()
+    }
+    if (!relayAdminIdentityMayAccess(identity, context.req.path)) {
       return context.json({ error: 'invalid_token' }, 401)
     }
+    context.set('adminIdentity', identity)
     return await next()
   })
 
@@ -869,8 +880,7 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/drain', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     const body = z
@@ -967,8 +977,7 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/runtime-status', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1061,8 +1070,7 @@ export function createRelayApp(
   })
   app.get('/v1/admin/regional-rehome-preview', async (context) => {
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    const bearer = readBearer(context.req.header('authorization'))
-    if (!bearer || !(await verifyAdminToken(bearer, context.req.path))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     const preview = await operations.assignments.previewRegionalRehomeEligibility(
@@ -1073,8 +1081,8 @@ export function createRelayApp(
   })
   app.post('/v1/admin/regional-rehome-control', async (context) => {
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    const bearer = readBearer(context.req.header('authorization'))
-    if (!bearer || !(await verifyAdminToken(bearer, context.req.path))) {
+    const adminIdentity = context.get('adminIdentity')
+    if (!adminIdentity) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1088,7 +1096,7 @@ export function createRelayApp(
       const control = await operations.assignments.inspectRegionalRehomeControl()
       return context.json({ v: 1, control })
     }
-    if (!(await verifyRegionalRehomeControlApplyToken(bearer))) {
+    if (adminIdentity !== 'deploy') {
       return context.json({ error: 'insufficient_permission' }, 403)
     }
     try {
@@ -1100,8 +1108,7 @@ export function createRelayApp(
   })
   app.post('/v1/admin/regional-rehome-trust-probe', async (context) => {
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    const bearer = readBearer(context.req.header('authorization'))
-    if (!bearer || !(await verifyAdminToken(bearer, context.req.path))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1144,9 +1151,8 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/evacuate', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1165,9 +1171,8 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/migration-complete', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1186,9 +1191,8 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/migration-supersede-cell', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1211,9 +1215,8 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/rebalance-dormant', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1232,9 +1235,8 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/admission-selector/apply', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1252,9 +1254,8 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/admission-selector/apply-staging-asia-proof', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1277,9 +1278,8 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/admission-selector/status', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1299,9 +1299,8 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/admission-selector/add-migration-cells', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1330,9 +1329,8 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/cell-state', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1356,9 +1354,8 @@ export function createRelayApp(
   })
   // Read without admitMode; writes feed every sweep and refuse reserve during open drain/migration/rehome flows.
   app.post('/v1/admin/cell-admit-mode', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1392,9 +1389,8 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/cell-fence-adopt-legacy', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1415,9 +1411,8 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/cell-fence-commit-legacy-adoption', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1438,9 +1433,8 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/cell-fence-attest', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1467,9 +1461,8 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/cell-fence-attempt-prepare', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1488,9 +1481,8 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/cell-fence-attempt-start', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1513,9 +1505,8 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/cell-fence-attempt-plan', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1537,9 +1528,8 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/cell-fence-attempt-operation', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1563,9 +1553,8 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/cell-fence-attempt-status', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1583,9 +1572,8 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/cell-fence-attempt-abort', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1604,9 +1592,8 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/drain-attempt-prepare', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1630,9 +1617,8 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/drain-attempt-send', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1650,9 +1636,8 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/drain-attempt-receipt', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1672,9 +1657,8 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/drain-attempt-recover-forward', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1692,9 +1676,8 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/cell-config', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1719,9 +1702,8 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/evacuate-cell', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1741,9 +1723,8 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/evacuation-capacity', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1764,9 +1745,9 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/evacuation-status', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    const adminIdentity = context.get('adminIdentity')
+    if (!adminIdentity) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1776,7 +1757,7 @@ export function createRelayApp(
       await context.req.json().catch(() => null)
     )
     if (!body.success) return context.json({ error: 'invalid_request' }, 400)
-    if (body.data.completeReady && (await verifyReadOnlyAdminToken(bearer))) {
+    if (body.data.completeReady && isReadOnlyAdminIdentity(adminIdentity)) {
       return context.json({ error: 'insufficient_permission' }, 403)
     }
     try {
@@ -1793,9 +1774,8 @@ export function createRelayApp(
   })
   // Per director instance: tooling may ask more than one to see every map.
   app.post('/v1/admin/host-whereabouts', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer, context.req.path))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
@@ -1871,9 +1851,8 @@ export function createRelayApp(
     }
   })
   app.post('/v1/admin/cell-status', async (context) => {
-    const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {

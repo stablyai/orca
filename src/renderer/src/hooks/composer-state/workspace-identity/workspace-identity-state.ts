@@ -34,7 +34,7 @@ import {
   isTuiAgentEnabled
 } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
-import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useAgentMenuLaunchFacts } from '@/components/agent/launch-menu/agent-menu-launch-facts'
 import { useHostAgentMenuSettings } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { appStoreActions } from '@/store/actions'
@@ -201,15 +201,18 @@ export function useWorkspaceIdentityState(input: WorkspaceIdentityStateInput) {
   // Server-owned connection IDs name the server’s SSH target; ask that server to probe agents.
   const isRemote = typeof connectionId === 'string' && !runtimeEnvironmentId
 
-  const detectedAgentList = useAppStore((s) => {
-    if (isRemote) {
-      return s.remoteDetectedAgentIds[connectionId] ?? null
+  const detectedAgentList = useAppStoreFields(
+    ['remoteDetectedAgentIds', 'runtimeDetectedAgentIds', 'detectedAgentIds'],
+    (s) => {
+      if (isRemote) {
+        return s.remoteDetectedAgentIds[connectionId] ?? null
+      }
+      if (runtimeEnvironmentId) {
+        return s.runtimeDetectedAgentIds[runtimeEnvironmentId] ?? null
+      }
+      return s.detectedAgentIds
     }
-    if (runtimeEnvironmentId) {
-      return s.runtimeDetectedAgentIds[runtimeEnvironmentId] ?? null
-    }
-    return s.detectedAgentIds
-  })
+  )
 
   const ensureDetectedAgents = appStoreActions.ensureDetectedAgents
 
