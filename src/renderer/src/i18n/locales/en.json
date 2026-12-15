@@ -22118,13 +22118,15 @@
         "dismiss": "Got it"
       },
       "LinuxPackageInstallRecoveryCard": {
-        "e3de29c86a": "Show Package",
-        "55c86654b7": "Copy Install Command",
-        "53e1559f99": "Manual Install Required",
-        "a7ac6ec78b": "Orca downloaded the system package. Quit Orca before finishing the update from a terminal.",
-        "82c6dbea00": "Copy the command, quit Orca, and run it in a system terminal on the computer where Orca is installed. Reopen Orca after it finishes.",
+        "title": "Install update manually",
+        "body": "Quit Orca, then run it in a terminal.",
+        "bodyCommandUnavailable": "Quit Orca, then install the package.",
+        "copyCommand": "Copy command",
+        "showPackage": "Show package",
+        "download": "Download",
+        "downloadManually": "Download manually",
+        "checking": "Checking...",
         "53c4b8e148": "No usable authentication agent answered the privileged install request.",
-        "c732bcbf8f": "Checking package...",
         "aa57fa4f80": "Command copied. Quit Orca, run it in a system terminal to install {{value0}}, then reopen Orca.",
         "b7e7c5bc95": "Orca checks the downloaded file against the release metadata at the moment it builds this command. The system package itself is not signature-checked, and Orca cannot vouch for the file after that point."
       },

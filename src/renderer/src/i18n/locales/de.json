@@ -22097,13 +22097,7 @@
         "dismiss": "Verstanden"
       },
       "LinuxPackageInstallRecoveryCard": {
-        "e3de29c86a": "Paket anzeigen",
-        "55c86654b7": "Installationsbefehl kopieren",
-        "53e1559f99": "Manuelle Installation erforderlich",
-        "a7ac6ec78b": "Orca hat das Systempaket heruntergeladen. Orca beenden, bevor das Update über ein Terminal abgeschlossen wird.",
-        "82c6dbea00": "Den Befehl kopieren, Orca beenden und den Befehl in einem Systemterminal auf dem Computer ausführen, auf dem Orca installiert ist. Anschließend Orca erneut öffnen.",
         "53c4b8e148": "Kein verwendbarer Authentifizierungsagent hat auf die Installationsanfrage mit erhöhten Rechten geantwortet.",
-        "c732bcbf8f": "Paket wird geprüft…",
         "aa57fa4f80": "Befehl kopiert. Orca beenden, den Befehl in einem Systemterminal ausführen, um {{value0}} zu installieren, und anschließend Orca erneut öffnen.",
         "b7e7c5bc95": "Orca gleicht die heruntergeladene Datei beim Erstellen dieses Befehls mit den Release-Metadaten ab. Die Signatur des Systempakets selbst wird nicht geprüft, und Orca kann danach nicht mehr für die Datei bürgen."
       },
