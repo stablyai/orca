@@ -34491,9 +34491,21 @@
       "action": "切換到 {{agent}}"
     },
     "followUpsChangeNotice": {
-      "title": "變更：機器人會更早讀取訊息",
-      "undo": "復原",
-      "undone": "機器人將等到完成後再讀取"
+      "title": "新變化：機器人會更早讀取訊息",
+      "details": "詳情"
+    },
+    "followUpsChangeDialog": {
+      "title": "傳訊息給忙碌中的機器人",
+      "description": "機器人正在工作時，你傳的新訊息會如何處理？",
+      "steerTitle": "在下一步處理",
+      "steerTag": "新的預設方式",
+      "steerDescription": "機器人能更快收到更正，也可能在工作中途改變方向。",
+      "queueTitle": "等工作完成",
+      "queueTag": "原本的方式",
+      "queueDescription": "目前的工作不會中斷，新訊息會排隊等候。",
+      "footnote": "Slack 訊息不受影響。你可以隨時在「設定 › 機器人」中變更此選項。",
+      "usePrevious": "恢復原本的方式",
+      "keepNew": "保留新預設方式"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "僅限此聊天",
