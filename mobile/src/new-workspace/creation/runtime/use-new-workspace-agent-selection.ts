@@ -30,6 +30,8 @@ export function useNewWorkspaceAgentSelection(args: {
   selectAgent: (agent: NewWorktreeAgentOption) => void
   picker: WorkspaceAgentPicker
   canCreateWithAgent: boolean
+  /** Shown on the form's Agent row while no agent can be chosen yet. */
+  formNotice?: string
 } {
   const t = useMobileTranslation()
   const { ids, failed, retry } = args.detection
@@ -41,7 +43,8 @@ export function useNewWorkspaceAgentSelection(args: {
     selectedAgent: selectedAgentState,
     agentOverridden: agentOverriddenState,
     runtimeSettings: args.runtimeSettings,
-    detectedAgentIds: ids ?? UNVERIFIED_AGENTS
+    // An explicit pick outlives a pending check; only the automatic pick waits for the answer.
+    detectedAgentIds: ids ?? (agentOverriddenState ? null : UNVERIFIED_AGENTS)
   })
   if (
     selectedAgentState.id !== resolution.selectedAgent.id ||
@@ -82,6 +85,7 @@ export function useNewWorkspaceAgentSelection(args: {
       notice,
       retry: failed ? retry : undefined
     },
-    canCreateWithAgent
+    canCreateWithAgent,
+    formNotice: canCreateWithAgent ? undefined : notice
   }
 }

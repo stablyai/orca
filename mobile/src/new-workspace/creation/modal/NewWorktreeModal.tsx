@@ -279,12 +279,15 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     : null
   const needsSetupChoice = Boolean(setupScript.setupCommand) && setupScript.setupRunPolicy === 'ask'
   const canCreate =
-    !selection.pending &&
-    selectedRepo != null &&
     agentSelection.canCreateWithAgent &&
-    !createSubmit.creating &&
-    !executionTarget.sshGate.requiresConnection &&
-    (!needsSetupChoice || setupScript.setupDecisionChoice != null)
+    (group
+      ? !groupCreate.creating
+      : !selection.pending &&
+        selectedRepo != null &&
+        !createSubmit.creating &&
+        !executionTarget.sshGate.requiresConnection &&
+        (!needsSetupChoice || setupScript.setupDecisionChoice != null) &&
+        !groupPick.missingName)
 
   function openPicker(view: 'project' | 'runTarget' | 'agent'): void {
     Keyboard.dismiss()
@@ -343,9 +346,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         sshGate={executionTarget.sshGate}
         composer={composer}
         selectedAgent={agentSelection.selectedAgent}
-        agentDetectionNotice={
-          agentSelection.picker.selectedId ? undefined : agentSelection.picker.notice
-        }
+        agentDetectionNotice={agentSelection.formNotice}
         showAdvanced={showOptions}
         note={note}
         setupCommand={setupScript.setupCommand}
@@ -356,7 +357,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         waitForSetup={setupScript.waitForSetup}
         error={error}
         creating={createSubmit.creating || groupCreate.creating}
-        canCreate={group ? !groupCreate.creating : canCreate && !groupPick.missingName}
+        canCreate={canCreate}
         optionsAvailable={!group}
         onClose={onClose}
         onOpenExternalUrl={openExternalUrl}
