@@ -43,3 +43,10 @@ export const nowNearEnd = defineFixture({
   width: 560,
   render: () => weeklyChart([account('ada', 80, 3)])
 })
+
+// Staggered resets: the axis ends at the soonest reset (2d), while pace uses the mean elapsed share.
+export const staggeredResets = defineFixture({
+  width: 560,
+  render: () =>
+    weeklyChart([account('ada', 70, 2 * 24), account('ben', 30, 5 * 24), account('cy', 20, 6 * 24)])
+})

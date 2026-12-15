@@ -1,9 +1,10 @@
 import React, { useId, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import type {
-  UsageTrendSample,
-  UsageWindowTrend
+import {
+  usageEvenPaceAt,
+  type UsageTrendSample,
+  type UsageWindowTrend
 } from '../../../../../shared/agent-usage/display/usage-trend'
 
 const VB_H = 120
@@ -130,6 +131,14 @@ export function UsageTrendChart({
   const projPath =
     lastSolid && trend.projection.length > 0 ? pathOf([lastSolid, ...trend.projection]) : ''
   const nowX = xOf(trend.nowMs)
+  const windowMs = trend.windowMinutes * 60_000
+  const paceKneeMs = Math.max(trend.startMs, Math.min(trend.endMs, trend.evenPaceStartMs))
+  const pacePath = [trend.startMs, paceKneeMs, trend.endMs]
+    .map(
+      (tMs, i) =>
+        `${i === 0 ? 'M' : 'L'}${xOf(tMs)} ${yOf(usageEvenPaceAt(tMs, trend.evenPaceStartMs, windowMs, display))}`
+    )
+    .join(' ')
   const startLabel = fmtUsageAxisTime(trend.startMs, trend.windowMinutes)
   const endLabel = fmtUsageAxisTime(trend.endMs, trend.windowMinutes)
   const nowLabel = t('auto.components.status.bar.UsageDetails.axisNow', 'Now')
@@ -183,11 +192,9 @@ export function UsageTrendChart({
           </linearGradient>
         </defs>
         <UsageChartGrid ticks={[0, 50, 100]} yOf={yOf} vbW={vbW} />
-        <line
-          x1={PAD_L}
-          y1={yOf(display === 'remaining' ? 100 : 0)}
-          x2={vbW - PAD_R}
-          y2={yOf(display === 'remaining' ? 0 : 100)}
+        <path
+          d={pacePath}
+          fill="none"
           strokeWidth={1}
           strokeDasharray="3 3"
           className="stroke-muted-foreground/50"
