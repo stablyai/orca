@@ -1,4 +1,8 @@
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
+import {
+  getManualAccountSwitchPreferenceRevision,
+  subscribeManualAccountSwitchPrompt
+} from '@/lib/provider-accounts/manual-account-switch-prompt'
 import { useSettingsTargetReveal } from '../section-layout/settings-target-highlight'
 import { getCodexAccountDisplayDetail } from '../../../../../shared/agent-accounts/codex-account-display-label'
 import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
@@ -16,11 +20,8 @@ import {
 } from './providers/AutomaticAccountSwitchingSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { ClaudeOAuthUsageSetting } from './claude/claude-oauth-usage-setting'
-import { RunningSessionSwitchSetting } from './running-session-switch-setting'
-import {
-  claudeAccountSwitchCopy,
-  antigravityAccountSwitchCopy
-} from '@/lib/provider-accounts/account-switch-copy'
+import { AccountSwitchRunningSetting } from './account-switch-running-setting'
+import { getRunningSessionSwitchSearchEntry } from './account-switch-running-search'
 import { Button } from '../../ui/button'
 import { Switch } from '../../ui/switch'
 import { Tooltip, TooltipTrigger, TooltipContent } from '../../ui/tooltip'
@@ -44,12 +45,32 @@ export function AccountSwitchingBehavior({
 }) {
   const t = useTranslate()
   const title = t('accounts.automaticSwitch.title', 'Switch accounts automatically')
-  if (!automaticSwitching || !matchesSettingsSearch(model.searchQuery, { title })) {
+  const preferenceRevision = useSyncExternalStore(
+    subscribeManualAccountSwitchPrompt,
+    getManualAccountSwitchPreferenceRevision
+  )
+  const showAutomatic =
+    automaticSwitching !== null && matchesSettingsSearch(model.searchQuery, { title })
+  const showRunning = matchesSettingsSearch(model.searchQuery, getRunningSessionSwitchSearchEntry())
+  if (!showAutomatic && !showRunning) {
     return null
   }
   return (
     <SettingsGroup>
-      <AutomaticAccountSwitchingSetting label={title} switching={automaticSwitching} />
+      {showAutomatic && automaticSwitching && (
+        <AutomaticAccountSwitchingSetting label={title} switching={automaticSwitching} />
+      )}
+      {showRunning && (
+        <div id="accounts-running-switch" className="scroll-mt-6">
+          <AccountSwitchRunningSetting
+            // Remount after a dialog answer saved the setting, so a remote host's value is re-read.
+            key={preferenceRevision}
+            owner={model.accountOwner}
+            settings={model.settings}
+            updateSettings={model.updateSettingsOrThrow}
+          />
+        </div>
+      )}
     </SettingsGroup>
   )
 }
@@ -71,10 +92,7 @@ export function ProviderSettings({
     pausedAccounts
   } = model
   const claude = provider === 'claude' && !isRemoteAccountScope
-  const agy =
-    provider === 'antigravity' && !isRemoteAccountScope && accountRuntime.runtime === 'host'
-  const [target, setTarget] = useState<'dialog' | 'terminals' | 'polling' | null>(null)
-  const terminals = useSettingsTargetReveal<HTMLSpanElement>(() => setTarget('terminals'))
+  const [target, setTarget] = useState<'dialog' | 'polling' | null>(null)
   const polling = useSettingsTargetReveal<HTMLSpanElement>(() => setTarget('polling'))
   const rows =
     !target || !pausedAccounts
@@ -100,12 +118,11 @@ export function ProviderSettings({
     model.visibleClaudeAccounts.some(
       (account) => getProviderAccountRuntime(account).runtime === 'host'
     )
-  if (!claude && !agy && !remoteClaudeInclusion && provider !== 'codex') {
+  if (!claude && !remoteClaudeInclusion && provider !== 'codex') {
     return null
   }
   return (
     <Dialog open={target !== null} onOpenChange={(open) => setTarget(open ? 'dialog' : null)}>
-      {(claude || agy) && <span hidden id={`accounts-${provider}-terminals`} ref={terminals} />}
       {claude && <span hidden id="accounts-claude-polling" ref={polling} />}
       <Tooltip>
         <TooltipTrigger asChild>
@@ -123,14 +140,12 @@ export function ProviderSettings({
         scrollable
         className="sm:max-w-xl"
         onOpenAutoFocus={(event) => {
-          if (target !== 'polling' && target !== 'terminals') {
+          if (target !== 'polling') {
             return
           }
           const control =
             event.currentTarget instanceof HTMLElement &&
-            event.currentTarget.querySelector<HTMLElement>(
-              target === 'polling' ? '#claude-oauth-usage' : '[role="combobox"]'
-            )
+            event.currentTarget.querySelector<HTMLElement>('#claude-oauth-usage')
           if (control) {
             event.preventDefault()
             control.focus()
@@ -151,29 +166,13 @@ export function ProviderSettings({
             </p>
           )}
           {claude && (
-            <>
-              <RunningSessionSwitchSetting
-                copy={claudeAccountSwitchCopy(t)}
-                value={settings.claudeAccountSwitchRunningSessions}
-                onChange={(value) => updateSettings({ claudeAccountSwitchRunningSessions: value })}
-              />
-              <ClaudeOAuthUsageSetting
-                settings={settings}
-                updateSettings={updateSettings}
-                recordFeatureInteraction={recordFeatureInteraction}
-              />
-            </>
-          )}
-          {agy && (
-            <RunningSessionSwitchSetting
-              copy={antigravityAccountSwitchCopy(t)}
-              value={settings.antigravityAccountSwitchRunningSessions}
-              onChange={(value) =>
-                updateSettings({ antigravityAccountSwitchRunningSessions: value })
-              }
+            <ClaudeOAuthUsageSetting
+              settings={settings}
+              updateSettings={updateSettings}
+              recordFeatureInteraction={recordFeatureInteraction}
             />
           )}
-          {rows.length > 0 && pausedAccounts && provider !== 'antigravity' && (
+          {rows.length > 0 && pausedAccounts && (
             <div className="space-y-3 py-3">
               <h3 className="text-sm font-medium">
                 {t('accounts.directory.include', 'Include in automatic switching')}

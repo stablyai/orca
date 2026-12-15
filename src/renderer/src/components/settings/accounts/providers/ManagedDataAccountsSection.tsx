@@ -4,6 +4,7 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '../../../ui/dropdown-me
 import { AddAccountDropdown } from '../add-account-dropdown'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
+import { presentManualAccountSwitch } from '@/lib/provider-accounts/manual-account-switch-prompt'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
@@ -94,12 +95,14 @@ export function ManagedDataAccountsSection({
     setPending(action === 'select' ? { select: accountId } : action)
     setError(null)
     try {
-      setState(
-        await callRuntimeRpc<ManagedDataAccountsState>(target, `accounts.${action}Data`, {
-          provider,
-          accountId
-        })
+      const next = await callRuntimeRpc<ManagedDataAccountsState>(
+        target,
+        `accounts.${action}Data`,
+        // Older hosts strip the mode and keep their own rule for running terminals.
+        { provider, accountId, ...(action === 'select' && { manualSwitchMode: 'interactive' }) }
       )
+      setState(next)
+      presentManualAccountSwitch(target, next.manualSwitch)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
     } finally {

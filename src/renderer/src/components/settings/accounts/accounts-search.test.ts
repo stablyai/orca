@@ -3,8 +3,8 @@ import { setRendererUiLanguage } from '@/i18n/i18n'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { getAccountsClaudeSearchEntries } from './accounts-claude-search'
 import {
-  getAccountsAntigravitySearchEntries,
   getAccountsGrokSearchEntries,
+  getAccountsLocationSearchEntries,
   getAccountsMiniMaxSearchEntries,
   getAccountsOpencodeSearchEntries,
   getAccountsPaneSearchEntries
@@ -15,12 +15,11 @@ describe('Accounts settings section search gates cover child localized keywords'
     await setRendererUiLanguage('en')
   })
 
-  it('matches German child keywords on Claude, Antigravity, Grok, and MiniMax section gates', async () => {
+  it('matches German child keywords on Claude, switching, Grok, and MiniMax section gates', async () => {
     await setRendererUiLanguage('de')
 
     expect(matchesSettingsSearch('Zugangsdaten', getAccountsClaudeSearchEntries())).toBe(true)
-    expect(matchesSettingsSearch('Neustart', getAccountsClaudeSearchEntries())).toBe(true)
-    expect(matchesSettingsSearch('Neustart', getAccountsAntigravitySearchEntries())).toBe(true)
+    expect(matchesSettingsSearch('Neustart', getAccountsLocationSearchEntries())).toBe(true)
     expect(matchesSettingsSearch('Credits', getAccountsGrokSearchEntries())).toBe(true)
     expect(matchesSettingsSearch('Region', getAccountsMiniMaxSearchEntries())).toBe(true)
     expect(matchesSettingsSearch('Gruppe', getAccountsMiniMaxSearchEntries())).toBe(true)

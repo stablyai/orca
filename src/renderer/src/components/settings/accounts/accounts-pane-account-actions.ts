@@ -30,7 +30,6 @@ import {
   isCodexAccountCancellation
 } from '../../../lib/provider-accounts/provider-account-action-errors'
 import { getClaudeAccountLabel } from '@/lib/provider-accounts/claude-account-label'
-import { handleRunningClaudeSessionsAfterSwitch } from '@/lib/provider-accounts/claude-account-switch-sessions'
 import { createAccountRenameRunner, type AccountRenameContext } from './account-rename-runner'
 import { PartialAccountUpdateError, toRuntimeList } from './accounts-pane-partial-update'
 
@@ -87,9 +86,9 @@ export function createCodexAccountActionRunner(
     const changed = runtimes.flatMap((runtime) => {
       const previousActiveAccountId = getProviderAccountActiveIdForView(codexAccounts, runtime)
       const nextActiveAccountId = getProviderAccountActiveIdForView(next, runtime)
+      // A manual select leaves running work to the host's After you switch accounts rule.
       const shouldPromptRestart =
         action === 'adding' ||
-        (action.startsWith('select:') && previousActiveAccountId !== nextActiveAccountId) ||
         (action.startsWith('reauth:') &&
           nextActiveAccountId !== null &&
           action === `reauth:${nextActiveAccountId}`) ||
@@ -170,8 +169,6 @@ export function createCodexAccountActionRunner(
 }
 
 type ClaudeActionContext = {
-  /** Host whose roster the action writes. */
-  accountOwner: RuntimeClientTarget
   accountRuntime: LocalAccountRuntime
   isRemoteAccountScope: boolean
   claudeAccounts: ClaudeRateLimitAccountsState
@@ -187,7 +184,6 @@ export function createClaudeAccountActionRunner(
   context: ClaudeActionContext
 ): ClaudeAccountActionRunner {
   const {
-    accountOwner,
     accountRuntime,
     claudeAccounts,
     fetchSettings,
@@ -210,7 +206,7 @@ export function createClaudeAccountActionRunner(
     const previousActiveAccountId = getProviderAccountActiveIdForView(claudeAccounts, actionRuntime)
     setClaudeAction(action)
     try {
-      const { runningSessions, ...next } = await operation()
+      const next = await operation()
       await syncClaudeAccounts(next)
       recordFeatureInteraction('claude-account-switching')
       const nextActiveAccountId = getProviderAccountActiveIdForView(next, actionRuntime)
@@ -235,20 +231,9 @@ export function createClaudeAccountActionRunner(
           }
         )
       }
-      // A server's report counts even when this view already showed the account it switched to.
-      if (switched || runningSessions) {
-        void handleRunningClaudeSessionsAfterSwitch({
-          owner: accountOwner,
-          target: actionRuntime,
-          before: { state: claudeAccounts, accountId: previousActiveAccountId },
-          after: { state: next, accountId: nextActiveAccountId },
-          ...(runningSessions ? { hostMove: runningSessions } : {})
-        }).then((outcome) => {
-          if (outcome === 'show-confirmation' && switched) {
-            showUpdatedToast()
-          }
-        })
-      } else if (action === 'adding') {
+      const decision = next.manualSwitch?.decision
+      // The dialog or the host's move speaks for a switch; a kept one still gets the plain note.
+      if ((switched && decision !== 'ask' && decision !== 'move') || action === 'adding') {
         showUpdatedToast()
       }
     } catch (error) {

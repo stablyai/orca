@@ -7,12 +7,12 @@ import {
   type AntigravityChatSignInIntent,
   type AntigravityAccountTarget
 } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
-import type { ClaudeAccountSwitchRunningSessions } from '../../../../../shared/agent-accounts/claude/claude-account-switch-settings'
+import { presentManualAccountSwitch } from '@/lib/provider-accounts/manual-account-switch-prompt'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
   ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY,
-  ANTIGRAVITY_RUNNING_TERMINALS_RUNTIME_CAPABILITY,
+  MANUAL_ACCOUNT_SWITCH_RUNTIME_CAPABILITY,
   ANTIGRAVITY_CHAT_SIGN_IN_INTENT_RUNTIME_CAPABILITY,
   ANTIGRAVITY_CHAT_AUTH_CONFIG_RUNTIME_CAPABILITY,
   ANTIGRAVITY_CHAT_AUTH_DETECT_RUNTIME_CAPABILITY,
@@ -118,13 +118,11 @@ export function reorderAntigravityAccounts(
   })
 }
 
-/** Selects a saved account. This desktop window restarts its own agy terminals, so its host only
- *  lists them; any other client hands the host its own choice for the host's terminals. */
+/** Selects a saved account; the host decides what happens to agy already running on its lane. */
 export async function selectAntigravityAccount(
   owner: RuntimeClientTarget,
   target: AntigravityAccountTarget,
-  accountId: string,
-  runningSessions: ClaudeAccountSwitchRunningSessions
+  accountId: string
 ): Promise<AntigravityAccountSelectResult> {
   if (owner.kind === 'environment') {
     await assertRuntimeEnvironmentCapability(
@@ -133,10 +131,13 @@ export async function selectAntigravityAccount(
       'This execution host does not support native Antigravity Accounts yet. Update Orca on that host.'
     )
   }
+  // WSL lanes keep their running agy; this window's own still say so to the host.
   const terminals =
-    owner.kind === 'local' && !isWebClientLocation()
-      ? { movesRunningSessions: true as const }
-      : { runningSessions }
+    target.runtime === 'host'
+      ? { manualSwitchMode: 'interactive' as const }
+      : owner.kind === 'local' && !isWebClientLocation()
+        ? { movesRunningSessions: true as const }
+        : {}
   let resolvedDistro: string | null = target.wslDistro ?? null
   try {
     const result = await callRuntimeRpc<AntigravityAccountSelectResult>(
@@ -145,15 +146,17 @@ export async function selectAntigravityAccount(
       { target, accountId, ...terminals },
       {
         timeoutMs: ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS,
-        // Older hosts reject a switch that says what to do with running terminals.
+        // Older hosts reject a switch that carries the manual-switch mode.
         paramsForStatus: (status) =>
           owner.kind === 'local' ||
-          status?.capabilities?.includes(ANTIGRAVITY_RUNNING_TERMINALS_RUNTIME_CAPABILITY)
+          !('manualSwitchMode' in terminals) ||
+          status?.capabilities?.includes(MANUAL_ACCOUNT_SWITCH_RUNTIME_CAPABILITY)
             ? { target, accountId, ...terminals }
             : { target, accountId }
       }
     )
     resolvedDistro = target.wslDistro ?? result.resolvedWslDistro ?? null
+    presentManualAccountSwitch(owner, result.manualSwitch)
     return result
   } finally {
     // Invalidate even if a post-write check failed so stale account A quota never stays pinned.
