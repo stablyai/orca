@@ -3,25 +3,47 @@ import { expect, it, vi } from 'vitest'
 import type { WatcherProcessSubscribeOptions } from '../ipc/filesystem/watcher-process/parcel-watcher-process-protocol'
 import type {
   WatcherProcessCallback,
+  WatcherProcessHooks,
   WatcherProcessSubscription
 } from '../ipc/filesystem/watcher-process/parcel-watcher-process-subscription'
 import { watchDirectoryEntries } from './directory-entry-watch'
 
+// Models the supervisor: a record lives from subscribe until unsubscribe, or until an abort that lands before the ack.
 function fakeSubscribe() {
-  let settle!: { resolve: (s: WatcherProcessSubscription) => void; reject: (e: Error) => void }
+  const records = new Set<number>()
+  let settle!: { resolve: () => void; reject: (e: Error) => void }
   let callback!: WatcherProcessCallback
   const unsubscribe = vi.fn(async () => {})
   const subscribe = vi.fn(
-    (_dir: string, cb: WatcherProcessCallback, _opts: WatcherProcessSubscribeOptions) =>
+    (
+      _dir: string,
+      cb: WatcherProcessCallback,
+      _opts: WatcherProcessSubscribeOptions,
+      hooks: WatcherProcessHooks = {}
+    ) =>
       new Promise<WatcherProcessSubscription>((resolve, reject) => {
+        const id = records.size
+        records.add(id)
         callback = cb
-        settle = { resolve, reject }
+        const onAbort = (): void => {
+          records.delete(id)
+          reject(new Error('aborted'))
+        }
+        hooks.signal?.addEventListener('abort', onAbort, { once: true })
+        settle = {
+          resolve: () => {
+            hooks.signal?.removeEventListener('abort', onAbort)
+            resolve({ unsubscribe: async () => (records.delete(id), unsubscribe()) })
+          },
+          reject
+        }
       })
   )
   return {
     subscribe,
     unsubscribe,
-    resolve: () => settle.resolve({ unsubscribe }),
+    records,
+    resolve: () => settle.resolve(),
     reject: () => settle.reject(new Error('subscribe failed')),
     emit: (error: Error | null, names: string[]) =>
       callback(
@@ -52,9 +74,10 @@ it('releases a subscription that settles after close, without reporting it', asy
   const closedFirst = fakeSubscribe()
   const onError = vi.fn()
   const watch = watchDirectoryEntries('/root', ['a'], vi.fn(), onError, closedFirst.subscribe)
-  watch.close()
-  watch.close()
+  // The child acked before close, but the caller has not seen the ack yet.
   closedFirst.resolve()
+  watch.close()
+  watch.close()
   await Promise.resolve()
   expect(closedFirst.unsubscribe).toHaveBeenCalledTimes(1)
 
@@ -67,7 +90,7 @@ it('releases a subscription that settles after close, without reporting it', asy
   expect(onError).not.toHaveBeenCalled()
 })
 
-it('settles ready when the child stalls, re-reads once the watch lands, and fails a watch never acked', async () => {
+it('settles ready when the child stalls and re-reads once the watch lands', async () => {
   vi.useFakeTimers()
   try {
     const stalled = fakeSubscribe()
@@ -78,15 +101,25 @@ it('settles ready when the child stalls, re-reads once the watch lands, and fail
     stalled.resolve()
     await vi.advanceTimersByTimeAsync(0)
     expect(onChange.mock.calls).toEqual([[null]])
+  } finally {
+    vi.useRealTimers()
+  }
+})
 
-    const neverAcked = fakeSubscribe()
+it('drops a registration the child never acked on close and on the stall failure', async () => {
+  vi.useFakeTimers()
+  try {
+    const closed = fakeSubscribe()
     const onError = vi.fn()
-    watchDirectoryEntries('/root', ['a'], vi.fn(), onError, neverAcked.subscribe)
+    watchDirectoryEntries('/root', ['a'], vi.fn(), onError, closed.subscribe).close()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(closed.records.size).toBe(0)
+
+    const stalled = fakeSubscribe()
+    watchDirectoryEntries('/root', ['a'], vi.fn(), onError, stalled.subscribe)
     await vi.advanceTimersByTimeAsync(30_000)
     expect(onError).toHaveBeenCalledTimes(1)
-    neverAcked.resolve()
-    await vi.advanceTimersByTimeAsync(0)
-    expect(neverAcked.unsubscribe).toHaveBeenCalledTimes(1)
+    expect(stalled.records.size).toBe(0)
   } finally {
     vi.useRealTimers()
   }

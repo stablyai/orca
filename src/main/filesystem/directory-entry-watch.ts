@@ -34,9 +34,16 @@ export function watchDirectoryEntries(
   let late = false
   const timeout = setTimeout(() => ((late = true), markReady()), READY_TIMEOUT_MS)
   timeout.unref?.()
+  const stall = setTimeout(() => fail(), STALL_TIMEOUT_MS)
+  stall.unref?.()
+  // Aborting drops a still-pending registration from the supervisor instead of leaving it queued.
+  const abort = new AbortController()
   const close = (): void => {
     if (!closed) {
       closed = true
+      clearTimeout(timeout)
+      clearTimeout(stall)
+      abort.abort()
       markReady()
       void subscription?.unsubscribe().catch(() => {})
     }
@@ -47,8 +54,6 @@ export function watchDirectoryEntries(
       onError()
     }
   }
-  const stall = setTimeout(fail, STALL_TIMEOUT_MS)
-  stall.unref?.()
   subscribe(
     dir,
     (error, events) => {
@@ -63,7 +68,11 @@ export function watchDirectoryEntries(
       }
     },
     { mode: 'shallow', include: [...names] },
-    { onInterruption: () => !closed && onChange(null) }
+    {
+      onInterruption: () => !closed && onChange(null),
+      onOverflow: () => !closed && onChange(null),
+      signal: abort.signal
+    }
   )
     .then((next) => {
       subscription = next
@@ -75,5 +84,6 @@ export function watchDirectoryEntries(
       }
     }, fail)
     .finally(() => (clearTimeout(timeout), clearTimeout(stall), markReady()))
+    .catch((error: unknown) => console.warn('[directory-entry-watch] onChange threw', error))
   return { close, ready }
 }
