@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../../shared/agent-accounts/claude/claude-sign-in-link'
+import { createEmptyRateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { ClaudeAccountSelection } from '../selection/claude-account-selection'
 import { readClaudeFolderLoginAsync } from './claude-account-folder'
 import { ClaudeAccountRegistration } from './claude-account-registration'
 
@@ -51,19 +54,22 @@ function runWindowsLogin(
   Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
   resolveClaudeCommand.mockReturnValue(resolvedCommand)
   readExitCode.mockResolvedValue(options.relayExitCode === undefined ? 1 : options.relayExitCode)
-  const child = new EventEmitter()
-  spawnProcess.mockReturnValue(child)
-  const login = runClaudeCommandProcess(
+  spawnProcess.mockImplementationOnce(() => {
+    const child = new EventEmitter()
+    queueMicrotask(() => {
+      if (options.onSpawn) {
+        options.onSpawn(child)
+      } else {
+        child.emit('exit', 0)
+      }
+    })
+    return child
+  })
+  return runClaudeCommandProcess(
     ['auth', 'login'],
     { windowsPath: options.configPath ?? 'C:\\config', linuxPath: null, wslDistro: null },
     60_000
   )
-  if (options.onSpawn) {
-    options.onSpawn(child)
-  } else {
-    child.emit('exit', 0)
-  }
-  return login
 }
 
 describe('runClaudeCommandProcess Windows interactive login', () => {
@@ -201,36 +207,45 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
   it('saves no account when closed early and succeeds when retried', async () => {
     const root = createTempDir()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    let settings = getDefaultSettings('/tmp')
+    let settings: GlobalSettings = getDefaultSettings('/tmp')
     const removedIds: string[] = []
     const folderFor = (accountId: string) => join(root, accountId, 'home')
-
+    const store = {
+      getSettings: () => settings,
+      updateSettings: (patch: Partial<GlobalSettings>) => {
+        settings = { ...settings, ...patch }
+      }
+    }
+    const rateLimits = {
+      evictInactiveClaudeCache: vi.fn(),
+      refreshForClaudeAccountChange: vi.fn(async () => createEmptyRateLimitState())
+    }
+    const runtimeAuth = {
+      router: {
+        accountHome: folderFor,
+        userConfigDir: () => join(root, 'personal'),
+        systemDefaultHome: () => join(root, 'personal'),
+        copiedLoginIntoSystemDefault: () => false,
+        coveredBySystemDefault: () => false
+      },
+      prepareAccountFolder: async (accountId: string) => {
+        const dir = folderFor(accountId)
+        mkdirSync(dir, { recursive: true })
+        return { configDir: dir, readPath: dir }
+      },
+      removeAccountFolder: async (accountId: string) => {
+        removedIds.push(accountId)
+        rmSync(folderFor(accountId), { recursive: true, force: true })
+      },
+      syncForCurrentSelection: vi.fn(async () => {}),
+      publishAll: vi.fn(async () => {})
+    }
+    const selection = new ClaudeAccountSelection(store, rateLimits, runtimeAuth)
     const registration = new ClaudeAccountRegistration({
-      store: { getSettings: () => settings } as never,
-      rateLimits: { evictInactiveClaudeCache: vi.fn() } as never,
-      runtimeAuth: {
-        prepareAccountFolder: async (accountId: string) => {
-          const dir = folderFor(accountId)
-          mkdirSync(dir, { recursive: true })
-          return { configDir: dir, readPath: dir }
-        },
-        removeAccountFolder: async (accountId: string) => {
-          removedIds.push(accountId)
-          rmSync(folderFor(accountId), { recursive: true, force: true })
-        },
-        syncForCurrentSelection: vi.fn().mockResolvedValue(undefined)
-      } as never,
-      selection: {
-        findAccount: (id: string) => settings.claudeManagedAccounts.find((a) => a.id === id),
-        list: () => ({
-          accounts: settings.claudeManagedAccounts,
-          activeAccountId: settings.activeClaudeManagedAccountId ?? null
-        }),
-        saveSettings: (patch: Partial<typeof settings>) => {
-          settings = { ...settings, ...patch }
-        },
-        refreshUsage: vi.fn()
-      } as never
+      store,
+      rateLimits,
+      runtimeAuth,
+      selection
     })
 
     await expect(

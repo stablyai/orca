@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../../shared/agent-accounts/codex/codex-auth-errors'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { isCodexSubscriptionAuth } from '../credentials/codex-account-identity'
@@ -32,14 +33,14 @@ type CodexLoginCredentialCheck =
   | { kind: 'unchanged' }
   | { kind: 'invalid' }
 
-function checkCodexLoginCredentials(
+async function checkCodexLoginCredentials(
   authJsonPath: string,
   initialSnapshot: string | null | undefined,
   hasBaseline: boolean
-): CodexLoginCredentialCheck {
+): Promise<CodexLoginCredentialCheck> {
   let contents: string
   try {
-    contents = readFileSync(authJsonPath, 'utf-8')
+    contents = await readFile(authJsonPath, 'utf-8')
   } catch (error) {
     return isDefinitiveAbsence(error) ? { kind: 'absent', error } : { kind: 'unreadable', error }
   }
@@ -58,7 +59,7 @@ function checkCodexLoginCredentials(
 }
 
 /** Returns null when the login succeeded, or the error to reject with. */
-export function resolveCodexLoginCloseError(args: {
+export async function resolveCodexLoginCloseError(args: {
   authJsonPath: string
   initialSnapshot: string | null | undefined
   hasBaseline: boolean
@@ -66,16 +67,19 @@ export function resolveCodexLoginCloseError(args: {
   code: number | null
   exitCodeUnknown: boolean
   output: string
-}): Error | null {
+}): Promise<Error | null> {
   const { authJsonPath, initialSnapshot, hasBaseline, postAuthKillStarted, code, exitCodeUnknown } =
     args
   // A forced post-auth exit remains successful unless credentials are definitively absent.
   // An unreadable snapshot cannot revoke success and trigger destructive rollback.
-  if (postAuthKillStarted && readLoginAuthSnapshot(authJsonPath) !== null) {
-    return null
+  if (postAuthKillStarted) {
+    const authCheck = await checkCodexLoginCredentials(authJsonPath, initialSnapshot, hasBaseline)
+    if (authCheck.kind !== 'absent') {
+      return null
+    }
   }
   if (code === 0) {
-    const authCheck = checkCodexLoginCredentials(authJsonPath, initialSnapshot, hasBaseline)
+    const authCheck = await checkCodexLoginCredentials(authJsonPath, initialSnapshot, hasBaseline)
     if (authCheck.kind === 'valid' || authCheck.kind === 'unreadable') {
       return null
     }

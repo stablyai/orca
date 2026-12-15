@@ -247,17 +247,20 @@ async function runCodexLoginProcess(
       const relayExitCode = spawnConfig.interactiveLogin
         ? await spawnConfig.interactiveLogin.readExitCode()
         : undefined
+      if (settled) {
+        return
+      }
       const code = relayExitCode ?? closeEventCode
+      const failure = await resolveCodexLoginCloseError({
+        authJsonPath,
+        initialSnapshot: initialAuthSnapshot,
+        hasBaseline: hasAuthBaseline,
+        postAuthKillStarted,
+        code,
+        exitCodeUnknown: spawnConfig.interactiveLogin !== null && relayExitCode === null,
+        output
+      })
       settle(() => {
-        const failure = resolveCodexLoginCloseError({
-          authJsonPath,
-          initialSnapshot: initialAuthSnapshot,
-          hasBaseline: hasAuthBaseline,
-          postAuthKillStarted,
-          code,
-          exitCodeUnknown: spawnConfig.interactiveLogin !== null && relayExitCode === null,
-          output
-        })
         if (failure) {
           rejectPromise(failure)
         } else {

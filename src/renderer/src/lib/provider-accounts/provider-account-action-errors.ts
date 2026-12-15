@@ -39,7 +39,7 @@ export function getCodexAccountErrorDescription(error: unknown): string {
   if (message === CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE) {
     return translate(
       'auto.components.settings.accountsPaneActionErrors.codexSignInClosedEarly',
-      CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE
+      'Codex sign-in was closed before it finished.'
     )
   }
   if (normalizedMessage.includes('timed out waiting for codex login to finish')) {
@@ -75,7 +75,7 @@ export function getClaudeAccountErrorDescription(error: unknown): string {
   if (message === CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE) {
     return translate(
       'auto.components.settings.accountsPaneActionErrors.claudeSignInClosedEarly',
-      CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE
+      'Claude sign-in was closed before it finished.'
     )
   }
   if (message === CLAUDE_CLI_NOT_FOUND_MESSAGE) {

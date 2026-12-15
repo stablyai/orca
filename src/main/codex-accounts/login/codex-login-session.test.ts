@@ -1,15 +1,24 @@
 import { EventEmitter } from 'node:events'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import {
   CODEX_LOGIN_CANCELLED_MESSAGE,
   CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE
 } from '../../../shared/agent-accounts/codex/codex-auth-errors'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { Store } from '../../persistence/loading-store/store'
+import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { CodexAccountIdentity } from '../credentials/codex-account-identity'
 import { CodexAccountRegistration } from '../account-management/codex-account-registration'
+import { CodexAccountSelection } from '../account-management/codex-account-selection'
+import { CodexConfigMirror } from '../managed-homes/codex-config-mirror'
+import { CodexManagedHomeLifecycle } from '../managed-homes/codex-managed-home-lifecycle'
+import { CodexManagedHomePath } from '../managed-homes/codex-managed-home-path'
+import type { CodexRuntimeHomeService } from '../runtime-home-service'
 
 const { resolveCodexCommandAsync, readExitCode } = vi.hoisted(() => ({
   resolveCodexCommandAsync: vi.fn<() => Promise<string>>(),
@@ -163,54 +172,69 @@ describe('runCodexLoginSession Windows interactive login', () => {
   })
 
   it('saves no account when closed early and succeeds when retried', async () => {
-    const root = createTempHome()
+    const userDataDir = createTempHome()
+    mkdirSync(join(userDataDir, 'codex-accounts'), { recursive: true })
+    installFakeAppEnvironment({ getPath: () => userDataDir })
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    let settings = getDefaultSettings('/tmp')
-    const identity = new CodexAccountIdentity((candidatePath) => candidatePath)
-    const createdHomes: string[] = []
-    const removedHomes: string[] = []
-
+    let settings: GlobalSettings = getDefaultSettings('/tmp')
+    const storeDouble = {
+      getSettings: () => settings,
+      updateSettings: (patch: Partial<GlobalSettings>) => {
+        settings = { ...settings, ...patch }
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registration and selection call only getSettings/updateSettings on Store.
+    const store = storeDouble as unknown as Store
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registration calls only refreshForCodexAccountChange on RateLimitService.
+    const rateLimits = {
+      refreshForCodexAccountChange: vi.fn().mockResolvedValue(undefined)
+    } as unknown as RateLimitService
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registration calls only clearLastWrittenAuthJson and syncForCurrentSelection on CodexRuntimeHomeService.
+    const runtimeHome = {
+      clearLastWrittenAuthJson: vi.fn(),
+      syncForCurrentSelection: vi.fn()
+    } as unknown as CodexRuntimeHomeService
+    const managedHomePaths = new CodexManagedHomePath()
+    const managedHomes = new CodexManagedHomeLifecycle(managedHomePaths)
+    const identity = new CodexAccountIdentity((path, accountId) =>
+      managedHomePaths.assert(path, accountId)
+    )
+    const configMirror = new CodexConfigMirror(store, (path, accountId) =>
+      managedHomePaths.assert(path, accountId)
+    )
+    vi.spyOn(configMirror, 'readForManagedHome').mockResolvedValue(null)
+    vi.spyOn(configMirror, 'safeSyncIntoManagedHome').mockResolvedValue(undefined)
+    vi.spyOn(configMirror, 'safeSyncToManagedHomes').mockResolvedValue(undefined)
+    const selection = new CodexAccountSelection({
+      store,
+      rateLimits,
+      runtimeHome,
+      configMirror,
+      lifecycle: {},
+      resolveSystemDefault: async () => ({
+        hasAuth: false,
+        authKind: 'none',
+        email: null,
+        providerAccountId: null,
+        workspaceLabel: null
+      }),
+      readIdentityFromHostHome: (path, accountId, validate) =>
+        identity.readFromTrustedHome(
+          managedHomePaths.assertHostOwnership(path, accountId),
+          validate
+        ),
+      removeManagedHome: managedHomes.safeRemove.bind(managedHomes),
+      discardResetAttempts: vi.fn()
+    })
     const registration = new CodexAccountRegistration({
-      store: { getSettings: () => settings } as never,
-      rateLimits: { refreshForCodexAccountChange: vi.fn().mockResolvedValue(undefined) } as never,
-      runtimeHome: {
-        clearLastWrittenAuthJson: vi.fn(),
-        syncForCurrentSelection: vi.fn()
-      } as never,
+      store,
+      rateLimits,
+      runtimeHome,
       readIdentityFromHome: identity.readFromHome.bind(identity),
-      selection: {
-        saveSettings: (patch: Partial<typeof settings>) => {
-          settings = { ...settings, ...patch }
-        },
-        snapshot: () => ({
-          accounts: settings.codexManagedAccounts,
-          activeAccountId: settings.activeCodexManagedAccountId ?? null
-        })
-      } as never,
-      configMirror: {
-        readForManagedHome: vi.fn().mockResolvedValue(''),
-        assertOAuthAccountAddAllowed: vi.fn(),
-        safeSyncIntoManagedHome: vi.fn().mockResolvedValue(undefined),
-        safeSyncToManagedHomes: vi.fn().mockResolvedValue(undefined)
-      } as never,
-      managedHomePaths: {} as never,
-      managedHomes: {
-        create: async (accountId: string) => {
-          const managedHomePath = join(root, accountId, 'home')
-          mkdirSync(managedHomePath, { recursive: true })
-          createdHomes.push(managedHomePath)
-          return {
-            managedHomePath,
-            managedHomeRuntime: 'host' as const,
-            wslDistro: null,
-            wslLinuxHomePath: null
-          }
-        },
-        removeUnlessUnproven: async (_error: unknown, managedHomePath: string) => {
-          removedHomes.push(managedHomePath)
-          rmSync(managedHomePath, { recursive: true, force: true })
-        }
-      } as never,
+      selection,
+      configMirror,
+      managedHomePaths,
+      managedHomes,
       login: () => Promise.resolve()
     })
 
@@ -222,8 +246,7 @@ describe('runCodexLoginSession Windows interactive login', () => {
     ).rejects.toThrow(CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE)
 
     expect(settings.codexManagedAccounts).toEqual([])
-    expect(removedHomes).toEqual([createdHomes[0]])
-    expect(existsSync(createdHomes[0]!)).toBe(false)
+    expect(readdirSync(join(userDataDir, 'codex-accounts'))).toEqual([])
     expect(warn).toHaveBeenCalledWith(
       '[codex-accounts] Codex sign-in ended without valid credentials:',
       expect.objectContaining({ code: 'ENOENT' })
@@ -244,5 +267,8 @@ describe('runCodexLoginSession Windows interactive login', () => {
 
     expect(next.accounts).toHaveLength(1)
     expect(next.accounts[0]?.email).toBe('retry@example.test')
+    expect(existsSync(join(settings.codexManagedAccounts[0]!.managedHomePath, 'auth.json'))).toBe(
+      true
+    )
   })
 })
