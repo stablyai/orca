@@ -28302,7 +28302,21 @@
       "oldAgy": "Update agy to read this account's usage",
       "notReadInactive": "Updates when this account is active"
     },
-    "remoteScopeAccountsAddHere": "Showing accounts managed by {{value0}}. New accounts sign in there; you finish in this device’s browser."
+    "remoteScopeAccountsAddHere": "Showing accounts managed by {{value0}}. New accounts sign in there; you finish in this device’s browser.",
+    "apiSpend": {
+      "tokensToday": "Tokens today",
+      "scope": "All {{provider}} accounts on this host",
+      "edit": "Edit reference",
+      "set": "Set reference",
+      "reference": "{{multiplier}}× reference · {{target}} tokens",
+      "title": "Daily {{provider}} reference",
+      "help": "Enter a daily token count at 1×. To compare with a subscription, enter your own daily estimate and choose a multiplier. This guide never limits requests.",
+      "base": "Tokens at 1×",
+      "multiplier": "Multiplier",
+      "preview": "Daily reference · {{tokens}} tokens",
+      "remove": "Remove reference",
+      "save": "Save reference"
+    }
   },
   "fileSearch": {
     "failed": "Search failed. Try again.",

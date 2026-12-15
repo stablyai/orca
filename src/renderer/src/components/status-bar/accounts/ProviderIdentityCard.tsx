@@ -6,6 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { formatTimeAgo, ProviderIcon, ProviderPanel } from '../usage/provider-usage-panel'
 import { UsageRefreshButton } from '../usage/UsageRefreshButton'
+import { ApiTokenReading } from './ApiTokenReading'
 import { UsageDisplayToggle } from '../usage/usage-meter'
 
 export function ProviderIdentityCard({
@@ -34,6 +35,13 @@ export function ProviderIdentityCard({
   const providerName = getProviderDisplayName(p.provider)
   // A billing source has no meters to flip between used and left, and no reading time.
   const billingSource = Boolean(p.usageMetadata?.chatBilledMethod)
+  const spend =
+    !usageSignInHint && p.usageMetadata?.apiKeyBilling && !p.usageMetadata.unverifiableOwner
+      ? p.apiSpend
+      : null
+  const tokenReading = spend ? (
+    <ApiTokenReading key={p.provider} p={p} spend={spend} inMenu={inMenu} />
+  ) : null
   return (
     <div className="w-full space-y-2 text-xs">
       <div className="flex items-center justify-between gap-2">
@@ -67,9 +75,11 @@ export function ProviderIdentityCard({
             <div className="min-h-5 min-w-0 truncate text-sm font-medium" title={accountLabel}>
               {accountLabel}
             </div>
-            {usageSignInHint || billingSource ? null : <UsageDisplayToggle asMenuItem={inMenu} />}
+            {usageSignInHint || billingSource || spend ? null : (
+              <UsageDisplayToggle asMenuItem={inMenu} />
+            )}
           </div>
-          {statusContent ?? (
+          {statusContent ?? tokenReading ?? (
             <ProviderPanel
               p={p}
               embedded

@@ -1,3 +1,4 @@
+import { ProviderIdentityCard } from '../accounts/ProviderIdentityCard'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import {
   DropdownMenu,
@@ -142,3 +143,36 @@ export const chipsDetailed = chipsFixture('verbose')
 export const chipsCompact = chipsFixture('compact')
 export const rosterDetailed = rosterFixture('verbose')
 export const rosterCompact = rosterFixture('compact')
+
+export const accountCards = defineFixture({
+  setup: () => {
+    localStorage.setItem(
+      'orca:api-token-reference:codex',
+      JSON.stringify({ base: 2_000_000, multiplier: 2 })
+    )
+    localStorage.setItem(
+      'orca:api-token-reference:claude',
+      JSON.stringify({ base: 800_000, multiplier: 1 })
+    )
+  },
+  width: 360,
+  render: () => (
+    <div className="space-y-4 bg-background p-3">
+      <ProviderIdentityCard
+        p={apiKey('codex', { costUsd: 1.8, tokens: 2_643_721 })}
+        accountLabel="System default"
+        usagePercentageDisplay="used"
+      />
+      <ProviderIdentityCard
+        p={apiKey('claude', { tokens: 914_230 })}
+        accountLabel="System default"
+        usagePercentageDisplay="used"
+      />
+      <ProviderIdentityCard
+        p={CLAUDE_SUBSCRIPTION}
+        accountLabel="Personal · Pro"
+        usagePercentageDisplay="used"
+      />
+    </div>
+  )
+})
