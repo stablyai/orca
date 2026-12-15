@@ -1,4 +1,8 @@
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
+import {
+  getManualAccountSwitchPreferenceRevision,
+  subscribeManualAccountSwitchPrompt
+} from '@/lib/provider-accounts/manual-account-switch-prompt'
 import { useSettingsTargetReveal } from '../section-layout/settings-target-highlight'
 import { getCodexAccountDisplayDetail } from '../../../../../shared/agent-accounts/codex-account-display-label'
 import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
@@ -41,6 +45,10 @@ export function AccountSwitchingBehavior({
 }) {
   const t = useTranslate()
   const title = t('accounts.automaticSwitch.title', 'Switch accounts automatically')
+  const preferenceRevision = useSyncExternalStore(
+    subscribeManualAccountSwitchPrompt,
+    getManualAccountSwitchPreferenceRevision
+  )
   const showAutomatic =
     automaticSwitching !== null && matchesSettingsSearch(model.searchQuery, { title })
   const showRunning = matchesSettingsSearch(model.searchQuery, getRunningSessionSwitchSearchEntry())
@@ -55,6 +63,8 @@ export function AccountSwitchingBehavior({
       {showRunning && (
         <div id="accounts-running-switch" className="scroll-mt-6">
           <AccountSwitchRunningSetting
+            // Remount after a dialog answer saved the setting, so a remote host's value is re-read.
+            key={preferenceRevision}
             owner={model.accountOwner}
             settings={model.settings}
             updateSettings={model.updateSettingsOrThrow}

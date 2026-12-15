@@ -30,7 +30,7 @@ export function ManualAccountSwitchBlockedLines({
     store.openSettingsTarget({
       pane: 'agents',
       repoId: null,
-      ...(owner.kind === 'environment' ? { hostScope: owner } : {})
+      hostScope: owner
     })
   }
   return (

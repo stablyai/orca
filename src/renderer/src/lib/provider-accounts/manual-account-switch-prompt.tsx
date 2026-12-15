@@ -16,12 +16,15 @@ export type ManualAccountSwitchPrompt = {
 }
 
 let prompt: ManualAccountSwitchPrompt | null = null
+// Bumped when an answer saved the setting, so an open settings row re-reads its host.
+let preferenceRevision = 0
 const listeners = new Set<() => void>()
 function setPrompt(next: ManualAccountSwitchPrompt | null): void {
   prompt = next
   listeners.forEach((listener) => listener())
 }
 export const getManualAccountSwitchPrompt = (): ManualAccountSwitchPrompt | null => prompt
+export const getManualAccountSwitchPreferenceRevision = (): number => preferenceRevision
 export function subscribeManualAccountSwitchPrompt(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
@@ -94,6 +97,9 @@ export function answerManualAccountSwitchPrompt(
       announceBlocked(owner, result.targetLabel, reply.blocked)
       if (reply.preferenceSaved === false) {
         toast.error(saveFailedMessage())
+      } else if (reply.preferenceSaved) {
+        preferenceRevision += 1
+        setPrompt(prompt)
       }
     },
     (error: unknown) => {

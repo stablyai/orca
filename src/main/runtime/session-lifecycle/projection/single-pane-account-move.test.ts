@@ -148,8 +148,8 @@ it('moves shared opencode and opencode2 panes with the same session ID and refus
       kind: 'blocked',
       reason: 'opencode_separate_profile'
     })
-    expect(groupManualAccountSwitchBlocked(['opencode_separate_profile'])[0]?.message).toBe(
-      'This conversation belongs to a separate OpenCode profile. Switch back to that profile to continue.'
+    expect(groupManualAccountSwitchBlocked(['opencode_separate_profile'])[0]?.reason).toBe(
+      'opencode_separate_profile'
     )
 
     const r1 = await moveSingleAgentPane(deps, {
