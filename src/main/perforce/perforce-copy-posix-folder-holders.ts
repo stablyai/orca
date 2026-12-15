@@ -1,7 +1,6 @@
 import { readdir, readlink, realpath } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
 import { psLocaleEnvironment } from '../../shared/process-observation/tables/ps-locale-environment'
 
 const LSOF_TIMEOUT_MS = 15_000
@@ -10,6 +9,8 @@ const PROC_BATCH = 64
 const PID = /^[1-9]\d*$/
 // Apple's lsof names a cwd it could not read in place of the path: "cwd|rtd info error: <strerror>".
 const CWD_INFO_ERROR = /^cwd\|rtd info error: (.*)$/
+// With warnings on, lsof names a process it skipped for any reason but EPERM or ESRCH; it still exits 0.
+const PID_INFO_ERROR = /^\S+: PID (\d+) information error: (.*)$/m
 const KERNEL_HIDDEN = new Set(['Operation not permitted', 'Permission denied'])
 
 function inside(cwd: string, prefixes: readonly string[]): boolean {
@@ -19,9 +20,16 @@ function inside(cwd: string, prefixes: readonly string[]): boolean {
 
 /**
  * Every pid in `lsof -F pcn` output whose cwd is a prefix or inside one; unlike the diagnostic reader, never capped.
- * Throws when lsof could see a process but not read its cwd for a reason other than the kernel hiding it.
+ * Throws when lsof skipped a process or could not read its cwd for a reason other than the kernel hiding it.
  */
-export function parseLsofCwdHolders(stdout: string, prefixes: readonly string[]): number[] {
+export function parseLsofCwdHolders(
+  { stdout, stderr }: { stdout: string; stderr: string },
+  prefixes: readonly string[]
+): number[] {
+  const skipped = PID_INFO_ERROR.exec(stderr)
+  if (skipped) {
+    throw new Error(`could not inspect process ${skipped[1]} (${skipped[2].trim()})`)
+  }
   const pids = new Set<number>()
   let pid = 0
   for (const line of stdout.split(/\r?\n/)) {
@@ -43,12 +51,14 @@ export function parseLsofCwdHolders(stdout: string, prefixes: readonly string[])
 async function macCwdHolders(prefixes: readonly string[]): Promise<number[]> {
   const result = await runProcess({
     program: '/usr/sbin/lsof',
-    args: [...LSOF_NONBLOCKING_ARGS, '-a', '-d', 'cwd', '-F', 'pcn'],
+    // Why +w and not the shared -w: -w also hides the only sign that a process was skipped.
+    args: ['-b', '+w', '-a', '-d', 'cwd', '-F', 'pcn'],
     env: psLocaleEnvironment(),
     timeoutMs: LSOF_TIMEOUT_MS,
     maxOutputBytes: LSOF_MAX_OUTPUT_BYTES,
     killOnOutputLimit: true
   })
+  const lastError = result.stderr.trim().split('\n').at(-1)
   // With nothing named to search for, Apple's lsof skips processes the kernel hides and still exits 0;
   // every exit 1 there follows an error on stderr.
   if (result.timedOut || result.outputTruncated || !result.stdout || result.code !== 0) {
@@ -58,10 +68,10 @@ async function macCwdHolders(prefixes: readonly string[]): Promise<number[]> {
         ? 'printed too much'
         : result.signal
           ? `stopped by ${result.signal}`
-          : `exited with code ${result.code}${result.stderr.trim() ? `: ${result.stderr.trim()}` : ''}`
+          : `exited with code ${result.code}${lastError ? `: ${lastError}` : ''}`
     throw new Error(`lsof ${why}`)
   }
-  return parseLsofCwdHolders(result.stdout, prefixes)
+  return parseLsofCwdHolders(result, prefixes)
 }
 
 const errorCode = (error: unknown): string | undefined =>
