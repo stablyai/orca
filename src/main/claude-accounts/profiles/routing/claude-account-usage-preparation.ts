@@ -48,17 +48,31 @@ export function claudeHostLaunchEnv(
   }
 }
 
+/** A session's own account (a bot's) replaces the selection; its env carries no pointer, which
+ *  names the computer's selection. */
+export function claudeRouterLaunchEnv(
+  router: Pick<ClaudeProfileRouter, 'pointerPath' | 'routedHome'>,
+  accountId?: string | null
+): ClaudeEnvPatch {
+  const env = claudeHostLaunchEnv(router.pointerPath, router.routedHome('checked', accountId))
+  if (accountId) {
+    delete env[CLAUDE_PROFILE_POINTER_ENV]
+  }
+  return env
+}
+
 export function claudeHostLaunchPreparation(
   router: Pick<ClaudeProfileRouter, 'routedHome' | 'systemDefaultHome' | 'launchEnv'>,
-  profile: ClaudeProfileDescriptor | null
+  profile: ClaudeProfileDescriptor | null,
+  accountId?: string | null
 ): ClaudeRuntimeAuthPreparation {
-  const home = router.routedHome()
+  const home = router.routedHome('checked', accountId)
   return {
     configDir: home ?? router.systemDefaultHome(),
     runtime: 'host',
     wslDistro: null,
     wslLinuxConfigDir: null,
-    envPatch: router.launchEnv(),
+    envPatch: router.launchEnv(accountId),
     provenance: home ? `profile:${profile?.accountId}` : 'system',
     readingAccount: {
       accountId: home && profile ? profile.accountId : null,
