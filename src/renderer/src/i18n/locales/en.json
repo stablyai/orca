@@ -2402,7 +2402,9 @@
       "noTelegramBots": "No bots on Telegram yet",
       "noLarkBots": "No bots on Feishu / Lark yet",
       "askAgentSwitch": "Ask before switching a bot’s agent",
-      "askAgentSwitchDescription": "Confirm before switching the agent in a bot’s Home Chat, which also changes the bot’s default agent."
+      "askAgentSwitchDescription": "Confirm before switching the agent in a bot’s Home Chat, which also changes the bot’s default agent.",
+      "queueFollowUps": "Queue follow-ups while a bot works",
+      "queueFollowUpsDescription": "On, a message you send while a bot is working waits until it finishes. Off, the bot picks it up at its next step. Slack messages aren’t affected."
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -3144,6 +3146,7 @@
         "invalidNameShort": "Use A–Z, 0–9, and _",
         "duplicateName": "{{key}} already exists",
         "removedToast": "Removed {{key}}",
+        "saveError": "Could not save environment variables. Try again.",
         "title": "Environment variables",
         "descriptionShort": "Non-secret values for terminals, agents, and hooks.",
         "importDotenv": "Import .env",
@@ -6322,7 +6325,6 @@
                 "c377a4f06a": "Search",
                 "c392c749a6": "REST API",
                 "bb227706a6": "REST",
-                "budget_scope_prefix": "Budget scope",
                 "remainingOfLimitResetsIn": "{{remaining}} of {{limit}} left · resets in {{reset}}"
               }
             }
@@ -14423,8 +14425,6 @@
               "cards": {
                 "c90f2ef419": "Re-check",
                 "dd3529015d": "Disconnect {{value0}}",
-                "8b2408a8e5": "Jira is connected for this runtime. Re-check if the connected site list looks stale.",
-                "8c20e76308": "Each connected Jira site has one token stored by the active runtime.",
                 "c24e56c532": "Test",
                 "3e7c10d286": "Testing...",
                 "a2c0015fb8": "Verified",
@@ -14432,16 +14432,11 @@
                 "60996beda6": "Add Jira site",
                 "7ca5ffffdb": "Browse, create, and start work from Jira Cloud issues.",
                 "a1093a06c7": "Checking Jira access before showing setup actions.",
-                "cef18762a2": "Add access with a Personal API key from your Linear settings. Full-access keys can see every team the key owner can reach.",
-                "6224fe9d34": "Each connected Linear workspace has one key stored by the active runtime. Full-access keys can cover all teams the key owner can access; restricted keys can be replaced any time.",
                 "1a12e33fe5": "Add Linear access",
                 "622c224082": "Add workspace access",
                 "eae4a9f16b": "Add Linear access to browse and link issues.",
                 "fe9231215b": "Checking Linear access before showing setup actions.",
                 "disconnect_all": "Disconnect",
-                "account_scope_prefix": "Account scope",
-                "2d60ec7921": "Connect a Jira Cloud site with an API token, or a self-hosted Jira with a personal access token or username and password. Credentials are sent to the selected remote runtime and stored there with runtime-supported encryption.",
-                "977e360b71": "Connect a Jira Cloud site with an API token, or a self-hosted Jira with a personal access token or username and password. Credentials are stored locally and encrypted when local runtime storage supports it.",
                 "statusConnected": "Connected",
                 "statusNotConnected": "Not connected",
                 "linearTokenName": "Your Linear API token",
@@ -14790,10 +14785,8 @@
                   "installed": "Installed",
                   "notInstalled": "Not installed",
                   "recheck": "Re-check",
-                  "description": "Let agents read and edit Linear tasks. Full guided setup (connect + skill + visibility) is under Settings → Task Sources.",
                   "copyFailed": "Failed to copy command.",
                   "copyCommand": "Copy command",
-                  "installedDescription": "Agent skill installed. To update it, run:",
                   "copiedCommand": "Copied command."
                 }
               },
@@ -17216,6 +17209,7 @@
             "createPrIntentPushing": "Pushing commits…",
             "createPrIntentFastForwarding": "Updating branch…",
             "createPrIntentRemoteFailed": "Could not update the remote branch. Retry Create PR.",
+            "createPrIntentAutostashConflict": "Your uncommitted changes conflict with the updated branch. Resolve the conflicts, then retry Create PR.",
             "createPrIntentGeneratingDetails": "Generating review details…",
             "createPrIntentBranchChangedDuringDetails": "Branch changed while generating review details. Retry Create PR.",
             "createPrIntentCreatingReview": "Creating review…",
@@ -17344,7 +17338,8 @@
             "operationRunChangedDescription": "The operation changed after Abort was chosen. Check its current state and try again.",
             "operationRunUnknown": "Can't tell which run is paused, so Abort is off here. Refresh Source Control, or abort it in a terminal.",
             "generateCommitFailed": "Failed to generate commit message",
-            "loadCommitsFailed": "Failed to load commits"
+            "loadCommitsFailed": "Failed to load commits",
+            "pullAutostashConflict": "Pulled. Your uncommitted changes didn't reapply cleanly; they're saved in the stash."
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "Could not start the selected agent.",
@@ -18593,7 +18588,6 @@
           "16a9f0446a": "No Ghostty settings found to import",
           "ad19e5c916": "Importing…",
           "906c4373fe": "settings",
-          "moreTerminalOptions": "More terminal options, including font, cursor, and palette, in <settings>Settings → Terminal</settings>",
           "8ca01945f2": "Dividers"
         },
         "use": {
@@ -18985,7 +18979,6 @@
                 "14e144f7a7": "GitLab API Budget",
                 "0a891e8935": "REST API",
                 "953f7c6062": "This GitLab host did not return rate-limit headers.",
-                "budget_scope_prefix": "Budget scope",
                 "resetUnknown": "unknown",
                 "remainingOfLimit": "{{remaining}} of {{limit}} left, resets in {{reset}}"
               }
@@ -19053,7 +19046,8 @@
             "installSkills": "Install skills",
             "settingUp": "Setting up capabilities...",
             "disableRow": "Disable {{title}}",
-            "enableRow": "Enable {{title}}"
+            "enableRow": "Enable {{title}}",
+            "grantMacosAccess": "Grant macOS access"
           },
           "AiCommitPrSettingsCard": {
             "8d4152701a": "e.g. ollama run llama3.1 {{value0}}",
@@ -20609,7 +20603,6 @@
       "contextual": {
         "tours": {
           "ContextualTourControl": {
-            "186eecc34f": "Auto-name workspace from first agent message",
             "731c5573df": "Auto-name from first message"
           },
           "ContextualTourOverlaySurface": {
@@ -20665,15 +20658,15 @@
                     "creation": {
                       "project": {
                         "title": "Pick a project",
-                        "body": "Orca isolates each task in its own worktree, branched off your base."
+                        "body": "Each task gets its own worktree and branch."
                       },
                       "name": {
-                        "title": "Name it, or start from existing work",
-                        "body": "Start from a linked task for a short issue or PR name. Or leave it blank to auto-name it from your first agent message."
+                        "title": "Name your workspace",
+                        "body": "Link an issue or PR, or leave blank to auto-name."
                       },
                       "agent": {
-                        "title": "Choose what agent starts the work",
-                        "body": "Pick the agent that should be opened when this worktree is created."
+                        "title": "Choose an agent",
+                        "body": "Opens when this worktree is created."
                       }
                     }
                   },
@@ -20731,7 +20724,7 @@
                       },
                       "scratchpad": {
                         "title": "Or use it as a scratchpad",
-                        "body": "Open agents, scratch terminals, notes, and browser tabs without cluttering the worktree you’re focused on."
+                        "body": "Open agents, terminals, notes, and browser tabs without cluttering your current workspace."
                       }
                     }
                   },
@@ -22010,22 +22003,6 @@
       "ShortcutKeyCombo": {
         "07eb4985a1": "Double-tap {{value0}}"
       },
-      "star": {
-        "nag": {
-          "StarNagToastHost": {
-            "starredThanks": "Starred — thank you!",
-            "githubOpened": "GitHub opened",
-            "opening": "Opening…",
-            "starring": "Starring…",
-            "openGithub": "Open GitHub",
-            "starOnGithub": "Star on GitHub",
-            "onboardingCompleted": "Onboarding completed!",
-            "body": "If you’re enjoying Orca so far, a GitHub star helps other developers discover it.",
-            "dismiss": "Dismiss",
-            "later": "Later"
-          }
-        }
-      },
       "nativeChat": {
         "contextMenu": {
           "copy": "Copy"
@@ -22895,7 +22872,7 @@
           "pickWhereAgentsOpen": "Pick where new agents open."
         },
         "agentChat": {
-          "subtitle": "Pick a Chat UI agent. Agents without chat support open in a terminal instead."
+          "subtitleShort": "New agents start with this one. Change it any time in Settings."
         },
         "agentTerminal": {
           "subtitle": "Orca works with every CLI agent. Choose the one you'll reach for most."
@@ -22913,25 +22890,21 @@
         },
         "looks": {
           "activeNow": "now",
-          "browsePlugins": "Browse plugins",
           "browseThemePlugins": "Browse theme plugins",
           "colorMode": "Color mode",
           "darkLook": "Dark look",
           "darkLooks": "Dark looks",
           "lightLook": "Light look",
           "lightLooks": "Light looks",
-          "moreThemes": "More themes",
           "next": "More looks",
           "orcaDark": "Orca Dark",
           "orcaLight": "Orca Light",
-          "pluginsHint": "More themes are available as plugins.",
           "previous": "Previous looks",
           "showsWhenDark": "Shows when your system is dark",
           "showsWhenLight": "Shows when your system is light",
           "slotLabel": "Look to edit",
           "sourceBuiltIn": "Built in",
-          "sourceCommunity": "Terminal palette",
-          "themes": "Theme"
+          "sourceCommunity": "Terminal palette"
         },
         "changeAnyTime": "Change any time in Settings."
       },
@@ -22949,14 +22922,12 @@
         "useAgentOwnSettings": "Use {{agent}}’s own settings",
         "useOwnSettings": "Use own settings",
         "saveError": "Could not change permissions. Try again.",
+        "overridePrecedence": "Individual agent permissions can override this switch.",
         "ownSettingsDescription": "Off uses each agent’s own settings. Individual agent permissions can override this switch."
       },
       "agentStep": {
         "worksInChat": "Works in Chat UI",
-        "chatAgents": "Chat UI agents",
         "terminalAgents": "Available as terminal agents",
-        "terminalAgentsHint": "No Chat UI support, so these fall back to a terminal.",
-        "chatAvailable": "Chat available",
         "agentsOpenIn": "Agents open in",
         "terminalUi": "Terminal UI",
         "noAgentsForChat": "<em>No agents found on your PATH.</em> Chat UI works with {{agents}}. Install one, or continue and add an agent later.",
@@ -22968,7 +22939,9 @@
         "terminalTipWeb": "Switch back any time in <em>Settings → Onboarding checklist</em>. You can also start any agent in a terminal from the <em>+</em> menu.",
         "terminalTipCaption": "Click <em>+</em> in the tab bar, then pick an agent marked <em>(CLI)</em>. If a chat agent's CLI is installed, hover its row and click the terminal icon to use the CLI.",
         "chatTip": "Want chat too? Turn it on any time in <em>Settings → Chat UI</em>.",
-        "turnOnChat": "Turn on now"
+        "turnOnChat": "Turn on now",
+        "opensInTerminal": "Opens in a terminal",
+        "notInstalled": "Not installed"
       },
       "agentSurface": {
         "chat": {
@@ -23525,6 +23498,11 @@
         "retryUpload": "Retry upload",
         "uploadFailed": "Upload failed",
         "uploadStalled": "Upload stalled — check your connection and retry",
+        "uploadTooLarge": "{{name}} is too large (max {{limit}})",
+        "uploadMissing": "{{name}} can't be found",
+        "uploadUnreadable": "Can't read {{name}}",
+        "uploadOldHost": "{{host}} can't receive files. Update Orca on it.",
+        "uploadMoreNotAttached": "{{count}} more files weren't attached",
         "uploadingLabel": "Uploading",
         "waitingForUpload": "Waiting for upload to finish…",
         "pasteSaving": "Saving pasted text…",
@@ -24478,6 +24456,8 @@
         "titleCanContinueNow": "{{agent}} can continue now",
         "turnOnAutoContinue": "Auto-continue on reset",
         "titleLimitHit": "{{agent}} limit hit",
+        "titleModelLimitHit": "{{model}} limit hit",
+        "titleUnnamedModelLimitHit": "Model limit hit",
         "titleIsBack": "{{agent}} is back",
         "backAt": "Back at {{time}}",
         "backOn": "Back {{time}}",
@@ -26572,6 +26552,9 @@
         "splitChatPane": {
           "title": "Open a pane beside the chat",
           "action": "Split pane"
+        },
+        "parallel": {
+          "folderBody": "Open another workspace to keep parallel tasks separate."
         }
       },
       "badgeNew": "New",
@@ -26586,6 +26569,17 @@
       "clientHostedBrowser": {
         "intro": {
           "teammateBody": "Remote browser tabs now render on this device. Localhost pages go through the shared host; other sites load from your network."
+        }
+      },
+      "workspaceCreation": {
+        "project": {
+          "folderBody": "Choose the project for this workspace."
+        },
+        "name": {
+          "folderBody": "Leave blank to auto-name."
+        },
+        "agent": {
+          "folderBody": "Opens when this workspace is created."
         }
       }
     },
@@ -26738,13 +26732,11 @@
     "integrations": {
       "linear": {
         "disconnectFailed": "Couldn't disconnect Linear.",
-        "updateHostToChange": "Update Orca on {{host}} to change its Linear access from here.",
-        "hostUnreachable": "Couldn't read Linear access from {{host}}. Nothing from this computer is shown in its place."
+        "updateHostToChange": "Update Orca on {{host}} to change its Linear access from here."
       },
       "jira": {
         "disconnectFailed": "Couldn't disconnect Jira.",
-        "updateHostToChange": "Update Orca on {{host}} to change its Jira access from here.",
-        "hostUnreachable": "Couldn't read Jira access from {{host}}. Nothing from this computer is shown in its place."
+        "updateHostToChange": "Update Orca on {{host}} to change its Jira access from here."
       },
       "bitbucket": {
         "updateHostToChange": "Update Orca on {{host}} to change its Bitbucket credentials from here.",
@@ -27970,6 +27962,8 @@
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} is out of usage. You only have one {{agent}} account saved, so there's nothing to switch to.",
       "allCoolingDown": "All saved {{agent}} accounts are out of usage. This chat will continue once one resets.",
+      "allCoolingDownModel": "All saved {{agent}} accounts are out of {{model}} usage. This chat will continue once one resets.",
+      "allCoolingDownUnnamedModel": "All saved {{agent}} accounts are out of this model's usage. This chat will continue once one resets.",
       "allPaused": "{{agent}} is out of usage and your other accounts are paused. Resume one in Settings to switch.",
       "notSignedIn": "{{agent}} is out of usage. Your other accounts need signing in again before Orca can switch.",
       "couldNotCheck": "Couldn't check the other {{agent}} accounts, so this chat stays on this one.",
@@ -28265,7 +28259,8 @@
     "rename": {
       "action": "Rename",
       "inputLabel": "Account name",
-      "unsupportedHost": "Update Orca on {{host}} to change this setting there."
+      "unsupportedHost": "Update Orca on {{host}} to change this setting there.",
+      "unsupportedHostNoName": "Update Orca on the remote server to change this setting there."
     },
     "lastSignedInTooltip": "Last signed in: {{value0}}",
     "order": {
@@ -30472,6 +30467,14 @@
       "missingOnServer": "The saved device is no longer on {{host}}. Choose another device.",
       "firstUseOnServer": "Choose your first device. Orca will remember successful selections on {{host}}."
     },
+    "clipboard": {
+      "label": "Copy from Android to this computer",
+      "description": "Text you copy on an Android device open in Orca goes to this computer's clipboard. Android shows its clipboard notice for each copy. Turning this on applies to devices opened afterwards.",
+      "searchDescription": "Put text copied on an Android device on this computer's clipboard.",
+      "keywordClipboard": "clipboard",
+      "keywordCopy": "copy",
+      "keywordAndroid": "android"
+    },
     "errors": {
       "disabled": "Mobile Emulator is disabled in Settings.",
       "notAvailable": "Mobile Emulator is not available.",
@@ -31920,6 +31923,7 @@
       "deliveryUnconfirmed": "Delivery unconfirmed",
       "starting": "Starting…",
       "notStarted": "Not started",
+      "continuedInNextMessage": "Continued with your next message",
       "renameThreadNeedsHostUpdate": "Update Orca on {{host}} to rename threads.",
       "claimWindowFailed": "Could not add this group to this window."
     },
@@ -34176,7 +34180,7 @@
       "errors": {
         "off": "Discord isn’t available yet.",
         "notAllowed": "Discord isn’t enabled for this Orca account yet.",
-        "capacityReached": "Discord beta is at capacity right now. We’ll let you know when more spots open.",
+        "capacityReached": "Orca can't be added to more Discord servers right now. Try again later.",
         "notLinked": "Link your Discord account first, then try again.",
         "notInstalled": "Orca isn’t installed in that Discord server.",
         "notConnected": "That Discord server is already disconnected.",
@@ -34581,6 +34585,11 @@
     "chatAgentSwitch": {
       "thisChatOnly": "This chat only",
       "defaultStays": "{{name}}’s default stays {{agent}}. Switch in Home Chat to change it."
+    },
+    "followUpsChangeNotice": {
+      "title": "Changed: bots read follow-ups sooner",
+      "undo": "Undo",
+      "undone": "Bots will wait until done"
     }
   },
   "plugins": {

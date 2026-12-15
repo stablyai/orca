@@ -50,18 +50,24 @@ async function readRemotelessDefaultBranchViaExec(exec: GitExec): Promise<string
   }
   const initDefaultBranch = config.get('init.defaultbranch')?.at(-1)
   const initDefaultRef = initDefaultBranch ? `refs/heads/${initDefaultBranch}` : null
-  const { stdout } = await exec(['for-each-ref', '--format=%(refname)%00%(HEAD)', 'refs/heads/'])
-  let headRef: string | null = null
-  for (const line of iterateProcessOutputLines(stdout)) {
-    const [ref, headMarker] = line.split('\0')
-    if (ref === initDefaultRef) {
-      return ref
-    }
-    if (ref && headMarker === '*') {
-      headRef = ref
-    }
+  const headSymbolicRef = await exec(['symbolic-ref', '--quiet', 'HEAD'])
+    .then(({ stdout }) => stdout.trim())
+    .catch(() => '')
+  const candidateHeadRef = headSymbolicRef.startsWith('refs/heads/') ? headSymbolicRef : null
+  const candidates = [
+    ...(initDefaultRef ? [initDefaultRef] : []),
+    ...(candidateHeadRef && candidateHeadRef !== initDefaultRef ? [candidateHeadRef] : [])
+  ]
+  if (candidates.length === 0) {
+    return null
   }
-  return headRef
+  const patterns = candidates.map((ref) => `${ref.slice(0, -1)}[${ref.slice(-1)}]`)
+  const { stdout } = await exec(['for-each-ref', '--format=%(refname)', ...patterns])
+  const present = new Set(Array.from(iterateProcessOutputLines(stdout), (line) => line.trim()))
+  if (initDefaultRef && present.has(initDefaultRef)) {
+    return initDefaultRef
+  }
+  return candidateHeadRef && present.has(candidateHeadRef) ? candidateHeadRef : null
 }
 
 /** Like readDefaultBaseRefViaExec, but a failed read counts as no default base. */

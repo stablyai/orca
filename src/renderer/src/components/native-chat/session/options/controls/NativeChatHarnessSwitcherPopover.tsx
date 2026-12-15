@@ -16,7 +16,11 @@ import { useAgentPickerDraftScope } from '../../../../agent/agent-launch-picker-
 import { agentLaunchSetupShownChoices } from '../../../../agent/agent-launch-setup-state'
 import { agentPickerOpeningAgent } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
+import {
+  codexChatPickDefaults,
+  codexLiveSwitchDefaults,
+  type AgentPickerEntry
+} from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentPickerEffectiveChoices } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-effective-choices'
 import type {
   SessionOptionDescriptor,
@@ -251,13 +255,37 @@ function HarnessSwitcherBody({
     const chat = draft && { ...draft, surface: 'chat' as const }
     if (agent !== activeAgent) {
       const choices = chat && entry ? agentLaunchSetupShownChoices(entry, chat) : chat?.choices
-      const picked = choices ? switchOptionsFromChoices(choices) : undefined
+      const defaults =
+        chat && entry
+          ? codexChatPickDefaults(
+              entry,
+              choices?.model && !chat.delegated?.includes('model')
+                ? { ...chat, choices: { ...chat.choices, model: choices.model } }
+                : chat,
+              { ignoreEffortDelegation: true }
+            )
+          : {}
+      const shownOptions =
+        chat &&
+        entry?.agent === 'codex' &&
+        choices?.options?.serviceTier !== undefined &&
+        agentPickerEffectiveChoices(entry, chat).options?.serviceTier === undefined
+          ? Object.fromEntries(
+              Object.entries(choices.options).filter(([key]) => key !== 'serviceTier')
+            )
+          : choices?.options
+      const picked = choices
+        ? switchOptionsFromChoices({ ...choices, options: { ...defaults, ...shownOptions } })
+        : undefined
       const label = entry && choices ? switchModelLabel(entry, choices) : undefined
       lastSwitch.current = harnessSwitch.switchTo(agent, picked, label)
       return
     }
     const choices = chat && entry ? agentPickerEffectiveChoices(entry, chat) : chat?.choices
-    const picked = choices ? switchOptionsFromChoices(choices) : undefined
+    const defaults = chat && entry ? codexLiveSwitchDefaults(entry, chat, model, live) : {}
+    const picked = choices
+      ? switchOptionsFromChoices({ ...choices, options: { ...defaults, ...choices.options } })
+      : undefined
     // Applied once the pick is saved, so a refused one changes nothing.
     const writes = liveHarnessPick(picked, live)
     lastSwitch.current = harnessSwitch.switchTo(agent).then((saved) => {
