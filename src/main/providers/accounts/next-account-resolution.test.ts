@@ -186,6 +186,19 @@ it('selects later accounts in order wrapping around, honors cooldowns and fresh 
       const c = settings.claudeManagedAccounts!.find((account) => account.id === 'c')!
       c.lastAuthenticatedAt = NOW - 20 * HOUR
       await expect(pickFromB(staleSpentC(2))).resolves.toMatchObject({ id: 'a' })
+      // A spent weekly window with no reset beside it does not hide the session's known reset.
+      const unknownWeekly = sessionReading('c', 100, 2, NOW - 10 * HOUR)
+      unknownWeekly.weekly = {
+        usedPercent: 100,
+        resetsAt: null,
+        windowMinutes: 10080,
+        resetDescription: null
+      }
+      await expect(
+        pickFromB(
+          indexAccountUsageObservations(null, [{ accountId: 'c', rateLimits: unknownWeekly }])
+        )
+      ).resolves.toMatchObject({ id: 'a' })
       // ...and not after it, or once the account signed in again since the reading.
       await expect(pickFromB(staleSpentC(-1))).resolves.toMatchObject({ id: 'c' })
       c.lastAuthenticatedAt = NOW

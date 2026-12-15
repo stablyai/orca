@@ -82,18 +82,24 @@ const recoveryModelWindow = (chats: readonly RecoveryHistorySubject[]) =>
     ? 'fableWeekly'
     : undefined
 
-/** Usage only falls at a reset, so an older reading still vetoes until its spent window's known
- *  reset, unless the account signed in again since it was taken. */
+/** Usage only falls at a reset, so an older reading still vetoes while any spent window's known
+ *  reset is ahead, even beside a spent window with no reset, unless the account signed in again. */
 function spentUntilKnownReset(
   latest: ReturnType<typeof latestAccountReading>,
   account: { lastAuthenticatedAt: number },
   modelWindow: 'fableWeekly' | undefined,
   now: number
 ): boolean {
-  return (
-    latest !== null &&
-    latest.updatedAt >= account.lastAuthenticatedAt &&
-    typeof subscriptionSpentUntil(latest, modelWindow, now) === 'number'
+  if (!latest || latest.status !== 'ok' || latest.updatedAt < account.lastAuthenticatedAt) {
+    return false
+  }
+  return [latest.session, latest.weekly, latest.monthly, modelWindow && latest[modelWindow]].some(
+    (window) =>
+      window != null &&
+      window.usedPercent >= 100 &&
+      typeof window.resetsAt === 'number' &&
+      Number.isFinite(window.resetsAt) &&
+      window.resetsAt > now
   )
 }
 
