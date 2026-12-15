@@ -1,0 +1,88 @@
+import type { ManagedDataAccountProfileRemoval } from './profile-removal'
+import { lstat, readFile, realpath, readdir } from 'node:fs/promises'
+import { join, sep } from 'node:path'
+import type {
+  ManagedDataAccountProvider,
+  ManagedDataAccountsState
+} from '../../shared/agent-accounts/managed-account-types'
+import { stageCredentialFile } from '../credentials/credential-file-io'
+import { managedDataAccountStateSchema } from './managed-data-account-state'
+
+export type RecoveryChoice = (state: ManagedDataAccountsState) => string | undefined
+
+async function assertOwned(root: string, path: string): Promise<void> {
+  if (
+    (await lstat(root)).isSymbolicLink() ||
+    (await lstat(path)).isSymbolicLink() ||
+    !(await realpath(path)).startsWith((await realpath(root)) + sep)
+  ) {
+    throw new Error('Managed account path is outside Orca account storage.')
+  }
+}
+
+export async function readManagedRoster(
+  root: string,
+  provider: ManagedDataAccountProvider
+): Promise<ManagedDataAccountsState> {
+  const path = join(root, provider, 'accounts.json')
+  try {
+    await assertOwned(root, path)
+    return managedDataAccountStateSchema.parse(JSON.parse(await readFile(path, 'utf8')))
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return { accounts: [], activeAccountId: null }
+    }
+    throw error
+  }
+}
+
+export async function recoverOpenCodeSelection(
+  root: string,
+  choose: RecoveryChoice,
+  notify: (next: ManagedDataAccountsState) => void
+): Promise<void> {
+  const state = await readManagedRoster(root, 'opencode')
+  const id = choose(state)
+  if (!id || !state.accounts.some((a) => a.id === id)) {
+    return
+  }
+  const path = join(root, 'opencode', 'accounts.json')
+  const next = { ...state, activeAccountId: id }
+  const published = await stageCredentialFile(path, JSON.stringify(next), {
+    durable: true,
+    createDirectory: true,
+    requirePrivateWindowsFile: true,
+    shouldPublish: async () => {
+      await assertOwned(root, path)
+      await assertOwned(root, join(root, 'opencode', id.toLowerCase()))
+      return choose(state) === id
+    }
+  })
+  if (published) {
+    notify(next)
+  }
+}
+
+// Lazy service creation can coincide with a cooldown deadline. Only interrupted removals need cleanup.
+export async function retryPendingRemovals(
+  root: string,
+  removal: ManagedDataAccountProfileRemoval
+): Promise<void> {
+  for (const provider of ['opencode', 'devin'] as const) {
+    try {
+      const directory = join(root, provider)
+      await assertOwned(root, directory)
+      const entries = await readdir(directory)
+      if (entries.some((name) => name === '.pending-delete' || name.endsWith('.rollback'))) {
+        const state = await readManagedRoster(root, provider)
+        await removal.retry(provider, new Set(state.accounts.map((account) => account.id)))
+      }
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+        console.warn(
+          '[managed-data-accounts] Could not read accounts for private directory cleanup.'
+        )
+      }
+    }
+  }
+}

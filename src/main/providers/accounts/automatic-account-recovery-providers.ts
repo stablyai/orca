@@ -222,29 +222,28 @@ export async function recoverAntigravityHostAccount(
   })
 }
 
-export async function recoverOpenCodeHostAccount(
+export function recoverOpenCodeHostAccount(
   deps: AutomaticAccountRecoveryDeps,
-  now: () => number
+  now: () => number,
+  current: () => boolean
 ): Promise<void> {
-  const s = deps.settings()
-  const svc = deps.managedDataService()
-  const st = svc.list('opencode')
-  const curIdx = st.activeAccountId ? st.accounts.findIndex((a) => a.id === st.activeAccountId) : -1
-  const usable = (cfg: typeof s, id: string) =>
-    !readPausedAccountIds(cfg, 'opencode').has(id) &&
-    !((cfg.accountCooldowns?.opencode?.[id] ?? 0) > now())
-  const target =
-    s.automaticAccountSwitching === true && curIdx > 0
-      ? st.accounts.slice(0, curIdx).find((a) => a.signedOutAt === undefined && usable(s, a.id))
-      : undefined
-  if (target) {
-    await svc.select(
-      'opencode',
-      target.id,
-      (cur) =>
-        cur === st.activeAccountId &&
-        deps.settings().automaticAccountSwitching === true &&
-        usable(deps.settings(), target.id)
-    )
-  }
+  return deps.managedDataService().recoverOpenCode(({ accounts, activeAccountId }) => {
+    if (!current() || !activeAccountId) {
+      return undefined
+    }
+    const index = accounts.findIndex((a) => a.id === activeAccountId)
+    if (index <= 0) {
+      return undefined
+    }
+    const settings = deps.settings()
+    const paused = readPausedAccountIds(settings, 'opencode')
+    return accounts
+      .slice(0, index)
+      .find(
+        (a) =>
+          a.signedOutAt === undefined &&
+          !paused.has(a.id) &&
+          !((settings.accountCooldowns?.opencode?.[a.id] ?? 0) > now())
+      )?.id
+  })
 }

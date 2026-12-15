@@ -20,6 +20,7 @@ import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/c
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { agyCooldownKey, type AgyQuotaGroup } from '../../antigravity/agy-quota-group'
+import { writeHostSwitchState } from './host-account-mutation-queue'
 import type { AccountSwitchStatePatch } from './automatic-account-switch'
 import { isProvenChargeCut, type AutomaticAccountSwitchCut } from './automatic-switch-adapter'
 import type { AccountSwitchSettings } from './automatic-switch-reason'
@@ -226,7 +227,7 @@ export function pruneRemovedAgyCooldownsOnStore(
     ])
   )
   if (store && pruned) {
-    store.updateSettings?.({
+    writeHostSwitchState(store, {
       accountCooldowns: { ...existing, antigravity: pruned }
     })
   }

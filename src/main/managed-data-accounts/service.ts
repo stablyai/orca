@@ -1,3 +1,4 @@
+import * as recovery from './managed-data-account-recovery'
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
@@ -10,19 +11,18 @@ import type {
 import { captureDataAccountCredentials } from './credential-capture'
 import { ManagedDataAccountProfileRemoval } from './profile-removal'
 import { managedDataAccountStateSchema } from './managed-data-account-state'
-import {
-  captureManagedDataAccountOriginalEnvironment,
-  restoreManagedDataAccountEnvironment
-} from '../../shared/agent-launch/environment/managed-data-account-environment'
+import * as accountEnv from '../../shared/agent-launch/environment/managed-data-account-environment'
 
 const MAX_INLINE_AUTH_BASELINES = 64
 const MAX_INLINE_AUTH_BYTES = 64 * 1024
 
 type InlineAuthBaseline = { value: string; selections: Set<string> }
 
+type ChangeListener = (recovered?: ManagedDataAccountsState) => void
+
 export class ManagedDataAccountService {
   private pending: Promise<unknown> = Promise.resolve()
-  private readonly listeners = new Set<() => void>()
+  private readonly listeners = new Set<ChangeListener>()
   private readonly inlineAuthBaselines = new Map<string, InlineAuthBaseline>()
   private readonly profileRemoval: ManagedDataAccountProfileRemoval
 
@@ -36,26 +36,28 @@ export class ManagedDataAccountService {
       (contents) => managedDataAccountStateSchema.parse(JSON.parse(contents)),
       removeDirectory
     )
-    if (existsSync(root)) {
-      for (const provider of ['opencode', 'devin'] as const) {
-        void this.mutate(async () => {
-          const registered = new Set(this.list(provider).accounts.map((account) => account.id))
-          await this.profileRemoval.retry(provider, registered)
-        }).catch(() => {
-          console.warn(
-            '[managed-data-accounts] Could not read accounts for private directory cleanup.'
-          )
-        })
-      }
-    }
+    void this.mutate(() => recovery.retryPendingRemovals(root, this.profileRemoval))
   }
 
   list(provider: ManagedDataAccountProvider): ManagedDataAccountsState {
     const path = join(this.root, provider, 'accounts.json')
-    if (!existsSync(path)) {
-      return { accounts: [], activeAccountId: null }
-    }
-    return this.readState(path)
+    return existsSync(path) ? this.readState(path) : { accounts: [], activeAccountId: null }
+  }
+
+  listAsync(provider: ManagedDataAccountProvider): Promise<ManagedDataAccountsState> {
+    return recovery.readManagedRoster(this.root, provider)
+  }
+
+  recoverOpenCode(choose: recovery.RecoveryChoice): Promise<void> {
+    const work = this.mutate(() =>
+      recovery.recoverOpenCodeSelection(
+        this.root,
+        (state) => (this.pending === tail ? choose(state) : undefined),
+        (next) => this.notifyChanged(next)
+      )
+    )
+    const tail = this.pending
+    return work
   }
 
   add(
@@ -195,7 +197,7 @@ export class ManagedDataAccountService {
         this.inlineAuthBaselines.set(reference, { value, selections: new Set([selection]) })
       }
     }
-    captureManagedDataAccountOriginalEnvironment(environment, reference)
+    accountEnv.captureManagedDataAccountOriginalEnvironment(environment, reference)
   }
 
   restoreOriginalEnvironment(environment: Record<string, string | undefined>): void {
@@ -210,7 +212,7 @@ export class ManagedDataAccountService {
       environment.OPENCODE_DB === 'opencode.db' &&
       environment.XDG_DATA_HOME === environment.ORCA_DATA_ACCOUNT_DATA_HOME &&
       environment.XDG_STATE_HOME === environment.ORCA_DATA_ACCOUNT_STATE_HOME
-    restoreManagedDataAccountEnvironment(environment, true, (reference) => {
+    accountEnv.restoreManagedDataAccountEnvironment(environment, true, (reference) => {
       const baseline = this.inlineAuthBaselines.get(reference)
       return ownsSelection && baseline?.selections.has(selection) ? baseline.value : undefined
     })
@@ -233,7 +235,7 @@ export class ManagedDataAccountService {
     }
   }
 
-  onChanged(listener: () => void): () => void {
+  onChanged(listener: ChangeListener): () => void {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
   }
@@ -281,10 +283,10 @@ export class ManagedDataAccountService {
     return checked
   }
 
-  private notifyChanged(): void {
+  private notifyChanged(recovered?: ManagedDataAccountsState): void {
     for (const listener of this.listeners) {
       try {
-        listener()
+        listener(recovered)
       } catch {
         console.warn('[managed-data-accounts] Account change listener failed.')
       }

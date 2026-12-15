@@ -147,3 +147,36 @@ it.skipIf(process.platform === 'win32')(
     expect(reads).toBe(1)
   }
 )
+
+it.skipIf(process.platform === 'win32')(
+  'recovers from persisted state without entering the synchronous roster reader and preserves a queued manual pick',
+  async () => {
+    const service = new ManagedDataAccountService(root)
+    const ids = [
+      '00000000-0000-4000-8000-000000000001',
+      '00000000-0000-4000-8000-000000000002',
+      '00000000-0000-4000-8000-000000000003'
+    ]
+    for (const id of ids) {
+      mkdirSync(join(root, 'opencode', id), { recursive: true })
+    }
+    writeSecureFile(
+      join(root, 'opencode', 'accounts.json'),
+      JSON.stringify({
+        accounts: ids.map((id) => ({ id, label: id, createdAt: NOW, integrations: [] })),
+        activeAccountId: ids[1]
+      })
+    )
+    const read = service.list.bind(service)
+    service.list = () => {
+      throw new Error('Synchronous roster read during recovery')
+    }
+    await service.recoverOpenCode((state) => state.accounts[0].id)
+    expect(read('opencode').activeAccountId).toBe(ids[0])
+    service.list = read
+    const published: string[] = []
+    service.onChanged(() => published.push(read('opencode').activeAccountId!))
+    await Promise.all([service.recoverOpenCode(() => ids[1]), service.select('opencode', ids[2])])
+    expect(published).toEqual([ids[2]])
+  }
+)

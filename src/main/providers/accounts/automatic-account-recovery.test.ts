@@ -2,10 +2,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type {
-  ClaudeManagedAccount,
-  ManagedDataAccountSummary
-} from '../../../shared/agent-accounts/managed-account-types'
+import type { ClaudeManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -18,6 +15,7 @@ import {
 } from './automatic-account-cooldown-recovery'
 import { AutomaticAccountRecoveryCoordinator } from './automatic-account-recovery'
 import type { AccountSwitchSettings } from './automatic-account-switch'
+import { pruneRemovedAgyCooldownsOnStore } from './automatic-switch-source-recording'
 import { Store } from '../../persistence/loading-store/store'
 import { nextAutomaticAccountSwitchState } from '../../../shared/settings/host-owned-settings'
 import { HostAccountMutationQueue, writeHostSwitchState } from './host-account-mutation-queue'
@@ -134,8 +132,7 @@ async function withSeededClaudeHarness(
         path: router.accountHome(store.getSettings().activeClaudeManagedAccountId ?? 'b')
       }),
       managedDataService: () => ({
-        list: () => ({ accounts: [], activeAccountId: null }),
-        select: async () => ({ accounts: [], activeAccountId: null })
+        recoverOpenCode: async () => {}
       }),
       setTimer: (fn, delayMs) => {
         timer = { run: fn, delayMs }
@@ -438,22 +435,35 @@ describe('AutomaticAccountRecoveryCoordinator end-to-end host switch-back', () =
     )
   })
 
-  it('recovers OpenCode host selection to A at reset time and excludes Devin', async () => {
+  it('rearms the earliest deadline after removing a host Antigravity account', async () => {
+    await withSeededClaudeHarness(
+      ['a', 'b'],
+      { a: NOW + DAY },
+      async ({ store, timerDelay, saveState }) => {
+        saveState({
+          accountCooldowns: { claude: { a: NOW + DAY }, antigravity: { 'removed:3p': NOW + HOUR } }
+        })
+        expect(timerDelay()).toBe(HOUR)
+        pruneRemovedAgyCooldownsOnStore(store, 'removed')
+        expect(timerDelay()).toBe(DAY)
+      }
+    )
+  })
+
+  it('expires historical Devin marks without returning Devin and recovers OpenCode on its own deadline', async () => {
     let currentTime = NOW
     const resetAt = NOW + HOUR
-    const accounts: ManagedDataAccountSummary[] = [
-      { id: 'a', label: 'A', integrations: ['openai'], createdAt: NOW - DAY },
-      { id: 'b', label: 'B', integrations: ['openai'], createdAt: NOW - DAY },
-      { id: 'c', label: 'C', integrations: ['openai'], createdAt: NOW - DAY }
-    ]
-    let openCodeActive: string | null = 'b'
-    let devinActive: string | null = 'b'
+    let active = 'b'
+    let selections = 0
     let settings: AccountSwitchSettings = {
       ...getDefaultSettings('/tmp'),
       automaticAccountSwitching: true,
-      accountCooldowns: { opencode: { a: resetAt }, devin: { a: resetAt } }
+      accountCooldowns: {
+        opencode: { a: resetAt },
+        devin: { removed: NOW, a: NOW + 100, b: resetAt }
+      }
     }
-    const timer: { run?: () => void } = {}
+    const timer: { run?: () => void; delay?: number } = {}
     const coordinator = new AutomaticAccountRecoveryCoordinator({
       settings: () => settings,
       saveState: (patch) => {
@@ -464,34 +474,40 @@ describe('AutomaticAccountRecoveryCoordinator end-to-end host switch-back', () =
       launchEnv: () => ({}),
       hostLaunchHome: async () => null,
       managedDataService: () => ({
-        list: (p) => ({
-          accounts,
-          activeAccountId: p === 'opencode' ? openCodeActive : devinActive
-        }),
-        select: async (p, id, when) => {
-          const cur = p === 'opencode' ? openCodeActive : devinActive
-          if (when?.(cur) !== false) {
-            if (p === 'opencode') {
-              openCodeActive = id
-            } else {
-              devinActive = id
-            }
-          }
-          return { accounts, activeAccountId: p === 'opencode' ? openCodeActive : devinActive }
+        recoverOpenCode: async (choose) => {
+          selections++
+          active =
+            choose({
+              accounts: ['a', 'b'].map((id) => ({
+                id,
+                label: id,
+                integrations: [],
+                createdAt: NOW
+              })),
+              activeAccountId: active
+            }) ?? active
         }
       }),
-      setTimer: (run) => {
+      setTimer: (run, delay) => {
         timer.run = run
+        timer.delay = delay
         return { cancel: () => {} }
       },
       now: () => currentTime
     })
+    expect(settings.accountCooldowns?.devin).toEqual({ a: NOW + 100, b: resetAt })
+    expect(timer.delay).toBe(100)
+    currentTime += 100
+    timer.run?.()
+    expect(settings.accountCooldowns?.devin).toEqual({ b: resetAt })
+    expect(selections).toBe(0)
+    expect(timer.delay).toBe(HOUR - 100)
     currentTime = resetAt
     timer.run?.()
-    await vi.waitFor(() => expect(openCodeActive).toBe('a'))
+    expect(active).toBe('a')
+    expect(selections).toBe(1)
     expect(settings.accountCooldowns?.opencode).toEqual({})
-    expect(devinActive).toBe('b')
-    expect(settings.accountCooldowns?.devin).toEqual({ a: resetAt })
+    expect(settings.accountCooldowns?.devin).toEqual({})
     coordinator.dispose()
   })
 

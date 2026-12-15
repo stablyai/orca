@@ -42,6 +42,7 @@ import * as accountSubscriptions from './runtime-account-change-subscription'
 import type { AccountUsageUpdate } from '../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import {
   readRuntimeAccountsSnapshot,
+  readStreamDataAccountsAsync,
   readStreamDataAccountsSnapshot,
   type RuntimeAccountsStreamSnapshot
 } from './runtime-account-snapshot'
@@ -138,7 +139,7 @@ export class RuntimeAccountController {
   }
 
   async getStreamSnapshot(): Promise<RuntimeAccountsStreamSnapshot> {
-    return readRuntimeAccountsSnapshot(this.requireServices(), readStreamDataAccountsSnapshot)
+    return readRuntimeAccountsSnapshot(this.requireServices(), readStreamDataAccountsAsync)
   }
 
   dataAccountsSnapshot(): Pick<AccountsSnapshot, 'opencode' | 'devin'> {
