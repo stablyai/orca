@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GIT_PULL_FAST_FORWARD_ONLY_MESSAGE } from '../../../shared/git/remotes/git-remote-error'
-import { preserveVerifiedDivergenceFields } from '../../../shared/git/remotes/git-upstream-status'
+import {
+  isPullFastForwardOnly,
+  preserveVerifiedDivergenceFields
+} from '../../../shared/git/remotes/git-upstream-status'
 import * as gitExec from '../command-runner/git-exec-file'
 import {
   getUpstreamStatus,
@@ -368,5 +371,14 @@ describe('gitPull patch-id collision safety against real git', () => {
       pullFastForwardOnly: false
     })
     expect(cleared.pullFastForwardOnly).toBe(false)
+
+    // Non-missing-key config errors (e.g. exit 128 on malformed config) return undefined rather than false.
+    await expect(
+      isPullFastForwardOnly(() =>
+        Promise.reject(
+          Object.assign(new Error('bad config'), { code: 128, stderr: 'fatal: bad config' })
+        )
+      )
+    ).resolves.toBeUndefined()
   })
 })

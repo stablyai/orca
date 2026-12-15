@@ -1,4 +1,5 @@
 import type { GitUpstreamStatus } from '../status/git-status-types'
+import { GitConfigSnapshotKeyNotFoundError } from '../commands/git-config-snapshot-runner'
 
 export type GitUpstreamDivergedProbeMode = 'exact' | 'fast'
 
@@ -70,21 +71,35 @@ export function isBehindOnlyUpstream(status: GitUpstreamStatus | undefined): boo
   return status?.hasUpstream === true && status.ahead === 0 && status.behind > 0
 }
 
-/** True when Git refuses divergent merges on pull (pull.ff=only, or merge.ff=only with pull.ff unset). */
+function isMissingGitConfigKeyError(error: unknown): boolean {
+  if (error instanceof GitConfigSnapshotKeyNotFoundError) {
+    return true
+  }
+  if (!error || typeof error !== 'object') {
+    return false
+  }
+  const candidate = error as { code?: unknown; stderr?: unknown }
+  const stderr = typeof candidate.stderr === 'string' ? candidate.stderr.trim() : ''
+  return candidate.code === 1 && stderr.length === 0
+}
+
+/** True when Git refuses divergent merges on pull (pull.ff=only, or merge.ff=only with pull.ff unset); undefined on unreadable config. */
 export async function isPullFastForwardOnly(
   runGit: (args: string[]) => Promise<{ stdout: string }>
-): Promise<boolean> {
+): Promise<boolean | undefined> {
   // Check pull.ff key presence first: even empty pull.ff="" overrides merge.ff=only.
   try {
     const { stdout } = await runGit(['config', '--get', 'pull.ff'])
     return stdout.trim() === 'only'
-  } catch {
-    // Unset pull.ff falls back to merge.ff.
+  } catch (error) {
+    if (!isMissingGitConfigKeyError(error)) {
+      return undefined
+    }
   }
   try {
     const { stdout } = await runGit(['config', '--get', 'merge.ff'])
     return stdout.trim() === 'only'
-  } catch {
-    return false
+  } catch (error) {
+    return isMissingGitConfigKeyError(error) ? false : undefined
   }
 }

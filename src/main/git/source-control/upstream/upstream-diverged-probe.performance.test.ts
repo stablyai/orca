@@ -274,6 +274,7 @@ describe('diverged upstream probe memo', () => {
     ])
   })
 
+  // Perf contract (PR #69535): twin-collision reads must share the single git config snapshot rather than adding a second spawn.
   it('shares the single git config snapshot on twin reads without adding an extra config spawn', async () => {
     const other = join(root, 'other')
     git(root, ['clone', '-q', join(root, 'remote.git'), 'other'])
@@ -295,6 +296,7 @@ describe('diverged upstream probe memo', () => {
     expect(spawned.filter((args) => args[0] === 'config')).toEqual([['config', '--list', '-z']])
   })
 
+  // Perf contract (PR #69535): a failed config snapshot load must not trigger a second git config --list spawn from nested runners.
   it('does not double-spawn git config --list -z when nested snapshot loading fails', async () => {
     const other = join(root, 'other')
     git(root, ['clone', '-q', join(root, 'remote.git'), 'other'])
