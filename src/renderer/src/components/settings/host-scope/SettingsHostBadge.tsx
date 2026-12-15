@@ -15,14 +15,14 @@ export function SettingsHostBadge({
   lines
 }: {
   hostName: string | null
-  lines: [string, string]
+  lines: readonly string[]
 }): React.JSX.Element {
   const t = useTranslate()
   return (
     <HoverCard>
       <HoverCardTrigger asChild>
-        <Badge variant="hostContext" tabIndex={0} className="max-w-48">
-          <Server />
+        <Badge variant="hostContext" tabIndex={0} className="min-w-0 max-w-48 shrink">
+          <Server className="shrink-0" />
           <span className="truncate">
             {hostName?.trim() ||
               t(
@@ -38,8 +38,9 @@ export function SettingsHostBadge({
         variant="row-details"
         className="w-auto max-w-80"
       >
-        <p>{lines[0]}</p>
-        <p>{lines[1]}</p>
+        {lines.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
       </HoverCardContent>
     </HoverCard>
   )

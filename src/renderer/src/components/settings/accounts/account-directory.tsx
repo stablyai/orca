@@ -4,6 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { Button } from '../../ui/button'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { SettingsHostBadge, settingsHostSentenceName } from '../host-scope/SettingsHostBadge'
 import { useIsNarrowerThan } from '../../rail-page/use-is-narrower-than'
 import { AddAccountMenu } from './add-account-menu'
@@ -126,7 +127,7 @@ export function AccountDirectory({
       aria-label={t('accounts.directory.selected', 'Current accounts')}
     >
       <div className="flex flex-wrap items-center gap-3 pb-2">
-        <h2 className="mr-auto flex min-w-0 items-center gap-2 text-2xl font-semibold leading-tight">
+        <h2 className="mr-auto flex min-w-0 flex-wrap items-center gap-2 text-2xl font-semibold leading-tight">
           {t('auto.components.settings.AccountsPane.94d351af4a', 'AI Accounts')}
           {model.isRemoteAccountScope && (
             <SettingsHostBadge
@@ -139,10 +140,15 @@ export function AccountDirectory({
                     value0: settingsHostSentenceName(model.remoteServerName, t)
                   }
                 ),
-                t(
-                  'components.settings.accounts.hostBadgeLocalUnchanged',
-                  'Accounts on this computer are unchanged.'
-                )
+                // A web client has no accounts of its own to keep.
+                ...(isWebClientLocation()
+                  ? []
+                  : [
+                      t(
+                        'components.settings.accounts.hostBadgeLocalUnchanged',
+                        'Accounts on this computer are unchanged.'
+                      )
+                    ])
               ]}
             />
           )}
