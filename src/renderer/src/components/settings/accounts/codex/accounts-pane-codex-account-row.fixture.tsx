@@ -179,7 +179,7 @@ const pausedFixtureUsage = indexAccountUsageObservations(codexReading('primary',
 export const pausedAccount = defineFixture({
   width: 720,
   render: () => {
-    const view = {
+    const view: AccountsPaneSectionModel = {
       ...model(false),
       activeCodexAccountId: 'primary',
       codexAccountUsage: pausedFixtureUsage,
@@ -189,7 +189,7 @@ export const pausedAccount = defineFixture({
         isPaused: (provider, id) => provider === 'codex' && id === 'backup',
         toggle: () => {}
       }
-    } as AccountsPaneSectionModel
+    }
     return (
       <div className="bg-background p-6">
         <SettingsGroup title="Codex">
