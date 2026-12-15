@@ -12,11 +12,39 @@ import { useSourceControlReviewFlows } from '../review/use-review-flows'
 import { useSourceControlUpstreamStatusFetch } from '../sync/use-upstream-status-fetch'
 import { useRebaseAutoStashProbe } from '../sync/use-rebase-auto-stash-probe'
 import { useOrcaRebaseMarker } from '../sync/use-orca-rebase-marker'
-import { orcaRebaseMarkerMatchesCollisionHead } from '../sync/orca-rebase-marker'
+import { checksPanelDivergedTwins } from '../../checks-panel/presentation/checks-panel-empty-state'
 import { hasUpstreamPatchIdCollision } from '../../../../../../shared/git/remotes/git-upstream-status'
+import type {
+  GitConflictOperation,
+  GitUpstreamStatus
+} from '../../../../../../shared/git/status/git-status-types'
+import type { GitPushTarget } from '../../../../../../shared/worktree/types'
+import type { DivergedTwinsNextStep } from '../../../../../../shared/source-control/decisions/source-control-primary-action-decision-types'
+import type { OrcaRebaseMarker } from './worktree-operation-store'
 import { resolveSourceControlRebaseModel } from './base-rebase-state'
 import { useSourceControlPanelFoundation } from './use-panel-foundation'
 import { useChangeScopeSync } from './use-change-scope-sync'
+
+/** Whitespace twins: Pull merges both; a paused merge or rebase owns the panel instead. */
+export function resolveDivergedTwinsNextStep(args: {
+  conflictOperation: GitConflictOperation
+  remoteStatus: GitUpstreamStatus | undefined
+  orcaRebase: OrcaRebaseMarker | null
+  branchName: string
+  pushTarget: GitPushTarget | undefined
+  statusHead: string | null | undefined
+}): DivergedTwinsNextStep | undefined {
+  if (args.conflictOperation !== 'unknown' || !hasUpstreamPatchIdCollision(args.remoteStatus)) {
+    return undefined
+  }
+  // Same rule as Checks: Force Push alone only after Orca's own rebase, when it lands on the upstream.
+  const forcePushResolves =
+    checksPanelDivergedTwins(args.remoteStatus, args.orcaRebase, args.branchName, args.pushTarget)
+      ?.action === 'force_push' &&
+    // Status can observe a reset before the upstream probe catches up.
+    (!args.statusHead || args.statusHead === args.orcaRebase?.headOid)
+  return forcePushResolves ? 'force_push' : 'pull'
+}
 
 export function useSourceControlPanelModel() {
   const foundation = useSourceControlPanelFoundation()
@@ -84,16 +112,14 @@ export function useSourceControlPanelModel() {
     orcaRebase: foundation.orcaRebase,
     remoteStatus
   })
-  // Whitespace twins: Pull merges both, unless Orca's own rebase produced this exact local tip.
-  // A paused merge or rebase owns the panel; its recovery replaces the twins advice.
-  const divergedTwinsNextStep =
-    conflictOperation !== 'unknown' || !hasUpstreamPatchIdCollision(remoteStatusForActions)
-      ? undefined
-      : orcaRebaseMarkerMatchesCollisionHead(foundation.orcaRebase, branchName, remoteStatus) &&
-          // Status can observe a reset before the upstream probe catches up.
-          (!activeGitStatusHead || activeGitStatusHead === foundation.orcaRebase?.headOid)
-        ? ('force_push' as const)
-        : ('pull' as const)
+  const divergedTwinsNextStep = resolveDivergedTwinsNextStep({
+    conflictOperation,
+    remoteStatus: remoteStatusForActions,
+    orcaRebase: foundation.orcaRebase,
+    branchName,
+    pushTarget: activeWorktree?.pushTarget,
+    statusHead: activeGitStatusHead
+  })
   // Twins without a proven Orca rewrite (e.g. the tip moved since) fall back to Pull.
   const suppressPullAfterRebase = orcaRebaseApplies && divergedTwinsNextStep !== 'pull'
   const {
