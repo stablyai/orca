@@ -89,6 +89,7 @@ export const GIT_TASK_FOLDER_METHODS = [
         memberRootPath: params.memberRootPath,
         filePath: params.filePath,
         oldPath: params.oldPath,
+        committedRange: params.committedRange,
         ...(params.untracked === undefined ? {} : { untracked: params.untracked })
       })
   })

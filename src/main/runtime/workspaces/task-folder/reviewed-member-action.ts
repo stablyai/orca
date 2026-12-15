@@ -53,6 +53,7 @@ export async function reviewedStatus(
   const snapshot = await collectMultiRepoWorkspaceStatus({
     workspaceRoot: member.checkoutPath,
     explicitMembers: [member],
+    includeCommitted: false,
     discoverNested: false
   })
   const current = snapshot.repositories[0]

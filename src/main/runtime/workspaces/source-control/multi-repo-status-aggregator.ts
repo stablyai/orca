@@ -1,3 +1,4 @@
+import { readMemberComparison } from './task-folder-comparison'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -14,6 +15,7 @@ import { discoverNestedGitRoots, type NestedGitDiscoveryOptions } from './nested
 
 export type CollectMultiRepoStatusOptions = {
   workspaceRoot: string
+  includeCommitted?: boolean
   explicitMembers?: readonly TaskFolderMemberCheckout[]
   discoveryOptions?: NestedGitDiscoveryOptions
   /** Set false when explicitMembers alone should be inspected without filesystem scanning. */
@@ -238,6 +240,7 @@ export async function collectMultiRepoWorkspaceStatus(
 ): Promise<MultiRepoWorkspaceStatusSnapshot> {
   const candidates: DiscoveredGitRepoRoot[] = []
   const seenRealPaths = new Set<string>()
+  const bases = new Map<string, string>()
 
   for (const member of options.explicitMembers ?? []) {
     if (member.kind !== 'git') {
@@ -248,6 +251,9 @@ export async function collectMultiRepoWorkspaceStatus(
       continue
     }
     seenRealPaths.add(real)
+    if (options.includeCommitted !== false && member.baseRef) {
+      bases.set(member.checkoutPath, member.baseRef)
+    }
     candidates.push({
       rootPath: member.checkoutPath,
       relativePath: member.relativePath,
@@ -280,7 +286,13 @@ export async function collectMultiRepoWorkspaceStatus(
         const ceilingDir = candidate.memberId
           ? path.dirname(await safeRealpath(candidate.rootPath))
           : discoveredCeilingDir
-        return queryRepoStatus(candidate, ceilingDir)
+        const status = await queryRepoStatus(candidate, ceilingDir)
+        const baseRef = bases.get(status.rootPath)
+        if (baseRef && !status.error) {
+          status.baseRef = baseRef
+          status.committed = await readMemberComparison(status.rootPath, baseRef)
+        }
+        return status
       })
     )
     repositories.push(...batchResults)

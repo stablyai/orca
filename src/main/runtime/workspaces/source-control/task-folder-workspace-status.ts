@@ -106,6 +106,7 @@ export async function collectAuthorizedMultiRepoStatus(
   const authorizedMembers = await authorizeMembers(args.explicitMembers)
   return collectMultiRepoWorkspaceStatus({
     workspaceRoot: path.resolve(args.workspaceRoot),
+    includeCommitted: false,
     explicitMembers: authorizedMembers,
     discoverNested: args.discoverNested,
     discoveryOptions

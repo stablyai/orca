@@ -168,7 +168,7 @@ function repositoriesWithMissingMembers(
     .map((member): MultiRepoRepositoryStatus => {
       const repo = reported.get(member.checkoutPath)
       if (repo && !/^(ENOENT|ENOTDIR|The member checkout is unavailable)/.test(repo.error ?? '')) {
-        return { ...repo, baseRef: member.baseRef ?? repo.baseRef }
+        return { ...repo, baseRef: repo.baseRef ?? member.baseRef }
       }
       return {
         rootPath: member.checkoutPath,

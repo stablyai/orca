@@ -1,3 +1,4 @@
+import { TaskFolderCommitStats, TaskFolderCommittedChanges } from './TaskFolderCommittedChanges'
 import { useState } from 'react'
 import { ChevronDown, ChevronRight, GitPullRequest } from 'lucide-react'
 import type { MultiRepoRepositoryStatus } from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
@@ -64,7 +65,9 @@ export function TaskFolderRepoCard({
   const t = useTranslate()
   const [expandedOverride, setExpandedOverride] = useState<boolean | null>(null)
   const [openFilePath, setOpenFilePath] = useState<string | null>(null)
-  const isExpanded = expandedOverride ?? defaultExpanded
+  const comparison = repo.committed
+  const showCommitted = !!comparison?.entries.length
+  const isExpanded = expandedOverride ?? (defaultExpanded || showCommitted || comparison === null)
   const branch =
     repo.branch ?? (!repo.error ? t('sourceControl.multiRepo.detachedHead', 'Detached HEAD') : null)
   const base = repo.baseRef?.replace(/^refs\/(?:heads|remotes)\//, '')
@@ -149,9 +152,14 @@ export function TaskFolderRepoCard({
           </span>
         )}
 
-        <span className="min-w-4 shrink-0 rounded bg-muted px-1 text-center text-2xs font-medium tabular-nums text-muted-foreground">
-          {repo.changes.length}
-        </span>
+        {comparison && (showCommitted || !!comparison.summary.commitsAhead) && (
+          <TaskFolderCommitStats comparison={comparison} />
+        )}
+        {(!showCommitted || repo.changes.length > 0) && (
+          <span className="min-w-4 shrink-0 rounded bg-muted px-1 text-center text-2xs font-medium tabular-nums text-muted-foreground">
+            {repo.changes.length}
+          </span>
+        )}
       </div>
 
       {isExpanded && repo.error ? (
@@ -160,10 +168,25 @@ export function TaskFolderRepoCard({
         </p>
       ) : isExpanded ? (
         <div className="py-1">
-          {repo.changes.length === 0 ? (
-            <p className="px-3 py-1 text-2xs text-muted-foreground">
-              {t('sourceControl.multiRepo.clean', 'Working tree clean')}
+          {comparison === null && (
+            <p className="px-3 py-1 text-xs text-muted-foreground">
+              {t(
+                'sourceControl.multiRepo.comparisonUnavailable',
+                'Base comparison unavailable. Check the base branch and refresh.'
+              )}
             </p>
+          )}
+          {showCommitted && repo.changes.length > 0 && (
+            <div className="px-7 py-1 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
+              {t('sourceControl.multiRepo.uncommitted', 'Uncommitted')}
+            </div>
+          )}
+          {repo.changes.length === 0 ? (
+            showCommitted || comparison === null ? null : (
+              <p className="px-3 py-1 text-2xs text-muted-foreground">
+                {t('sourceControl.multiRepo.clean', 'Working tree clean')}
+              </p>
+            )
           ) : (
             <ul>
               {repo.changes.map((change) => {
@@ -232,6 +255,7 @@ export function TaskFolderRepoCard({
                         onDiffPending={onDiffPending}
                         root={repo.rootPath}
                         filePath={change.path}
+                        oldPath={change.oldPath}
                         untracked={change.untracked}
                       />
                     ) : null}
@@ -239,6 +263,14 @@ export function TaskFolderRepoCard({
                 )
               })}
             </ul>
+          )}
+          {showCommitted && comparison && (
+            <TaskFolderCommittedChanges
+              route={route}
+              root={repo.rootPath}
+              comparison={comparison}
+              diffRefresh={diffRefresh}
+            />
           )}
         </div>
       ) : null}

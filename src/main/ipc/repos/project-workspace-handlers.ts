@@ -165,6 +165,8 @@ export function registerProjectWorkspaceHandlers(mainWindow: BrowserWindow, stor
         worktreeId: string
         memberRootPath: string
         filePath: string
+        oldPath?: string
+        committedRange?: string
         untracked?: boolean
       }
     ): Promise<{ diff: string }> => {
