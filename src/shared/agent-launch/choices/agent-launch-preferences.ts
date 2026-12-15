@@ -58,3 +58,25 @@ export function toAgentSessionOptionValues(values: Readonly<Record<string, unkno
         )
       )
 }
+
+/** Saved options for a terminal launch, without a permission the agent's terminal has no flag for. */
+export function toTerminalSessionOptionValues(
+  values: Readonly<Record<string, unknown>> | undefined,
+  agent: AgentType
+) {
+  const sessionOptions = toAgentSessionOptionValues(values)
+  // Why: the launch plan refuses an option it cannot apply (OpenCode takes only a model), as the
+  // preferences already leave such a permission out.
+  return (
+    sessionOptions &&
+    Object.fromEntries(
+      Object.entries(sessionOptions).filter(([key, value]) => {
+        if (key !== 'permissionMode' && key !== 'mode') {
+          return true
+        }
+        const choice = readLaunchPermissionChoice({ [key]: value })
+        return !!choice && isTuiAgent(agent) && agentPermissionHasTerminalChoice(agent, choice)
+      })
+    )
+  )
+}

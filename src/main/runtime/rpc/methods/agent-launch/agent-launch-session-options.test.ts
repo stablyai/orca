@@ -5,6 +5,7 @@ import { agentLaunchWorkspaceFactory } from './agent-launch-worktree-creation'
 import { resolveAgentStartupPlanInputs } from '../../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
 import { buildAgentStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-startup'
 import type { AgentLaunchPreferences } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import { prepareOpenCodeModelStartupInputs } from '../../../../opencode/model-launch/opencode-model-startup-plan'
 
 type SentLaunch = {
   sessionOptions?: Record<string, string>
@@ -43,7 +44,7 @@ function claudeLaunchCommand(sessionOptions: Record<string, string> | undefined)
   return plan?.launchCommand ?? ''
 }
 
-async function terminalLeg(options: Record<string, string>): Promise<SentLaunch> {
+async function terminalLeg(options: Record<string, string>, agent = 'claude'): Promise<SentLaunch> {
   const createTerminal = vi.fn(async (_selector: string, _opts: SentLaunch) => ({
     handle: 'term-1'
   }))
@@ -54,7 +55,7 @@ async function terminalLeg(options: Record<string, string>): Promise<SentLaunch>
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: terminal creation reads only these members.
   const surfaces = agentLaunchSurfaceFactory({ runtime } as unknown as RpcContext)
-  await surfaces.createTerminalAgent({ worktreeId: 'repo::wt', agent: 'claude', options } as never)
+  await surfaces.createTerminalAgent({ worktreeId: 'repo::wt', agent, options } as never)
   return createTerminal.mock.calls[0]![1]
 }
 
@@ -76,6 +77,22 @@ describe('agent.launch from a paired client keeps every saved session option', (
       claudeLaunchCommand({ model: 'opus' })
     )
     expect(sent.launchPreferences).toEqual({ model: 'opus' })
+  })
+
+  it('leaves out a permission the OpenCode terminal has no flag for, so the launch is not refused', async () => {
+    const sent = await terminalLeg({ permissionMode: 'ask' }, 'opencode')
+    const inputs = resolveAgentStartupPlanInputs({
+      agent: 'opencode',
+      settings: {},
+      platform: process.platform,
+      isRemote: false,
+      shell: undefined,
+      sessionOptions: hostSessionOptions(sent)
+    })
+
+    await expect(
+      prepareOpenCodeModelStartupInputs({ inputs, prompt: '', cwd: '/repo' } as never)
+    ).resolves.toEqual({ inputs })
   })
 
   it('gives a new workspace startup agent the same options', async () => {
