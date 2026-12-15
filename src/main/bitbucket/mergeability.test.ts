@@ -2,7 +2,13 @@ import { expect, test } from 'vitest'
 import { parseBitbucketMergeability } from './mergeability'
 
 const passed = [
-  { type: 'pullrequest_state_check', status: 'PASSED', required: true, blocking: false },
+  {
+    type: 'pullrequest_state_check',
+    state: 'OPEN',
+    status: 'PASSED',
+    required: true,
+    blocking: false
+  },
   { type: 'current_user_permission_check', status: 'PASSED', required: true, blocking: false },
   {
     type: 'git_mergeability_check',
@@ -26,6 +32,7 @@ test('only explicit blocking checks block; incomplete reads never establish read
   const result = parseBitbucketMergeability({ values: [...passed, advisory] })
   expect(result.state).toBe('clear')
   expect(result.checks[3]).toEqual({
+    type: 'standard_merge_check',
     label: 'minimum approvals',
     detail: 'Required minimum approvals: 2. Current approval count: 1.',
     blocking: false,
@@ -60,6 +67,35 @@ test('only explicit blocking checks block; incomplete reads never establish read
       values: [
         ...passed.slice(0, 2),
         { ...conflict, status: 'UNKNOWN', blocking: false, reason: undefined }
+      ]
+    }).state
+  ).toBe('unknown')
+})
+
+test('contradictory or missing check details never establish readiness', () => {
+  expect(
+    parseBitbucketMergeability({
+      values: [...passed.slice(0, 2), { ...passed[2], reason: 'conflicts' }]
+    }).state
+  ).toBe('unknown')
+  expect(
+    parseBitbucketMergeability({
+      values: [
+        ...passed,
+        { type: 'standard_merge_check', status: 'PASSED', required: true, blocking: false }
+      ]
+    }).state
+  ).toBe('unknown')
+  expect(
+    parseBitbucketMergeability({
+      values: [...passed, { ...passed[0], status: 'FAILED', blocking: false }]
+    }).state
+  ).toBe('unknown')
+  expect(
+    parseBitbucketMergeability({
+      values: [
+        ...passed,
+        { type: 'merge_queue_check', status: 'UNKNOWN', required: true, blocking: false }
       ]
     }).state
   ).toBe('unknown')

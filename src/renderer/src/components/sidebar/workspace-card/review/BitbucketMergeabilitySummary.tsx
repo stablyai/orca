@@ -38,10 +38,20 @@ export function BitbucketMergeabilitySummary({
             {check.blocking
               ? check.conflicts
                 ? t('bitbucket.mergeability.conflictBlocker', 'Blocking · conflicts')
-                : t(
-                    'bitbucket.mergeability.policyBlocker',
-                    'Blocking · permissions or repository policy'
-                  )
+                : check.type === 'pullrequest_state_check'
+                  ? t('bitbucket.mergeability.stateBlocker', 'Blocking · pull request state')
+                  : check.type === 'merge_queue_check'
+                    ? t('bitbucket.mergeability.queueBlocker', 'Blocking · merge queue')
+                    : check.type === 'git_mergeability_check'
+                      ? t('bitbucket.mergeability.gitBlocker', 'Blocking · Git merge eligibility')
+                      : check.type === 'current_user_permission_check'
+                        ? t(
+                            'bitbucket.mergeability.permissionBlocker',
+                            'Blocking · merge permissions'
+                          )
+                        : check.type === 'standard_merge_check' || check.type?.startsWith('custom_')
+                          ? t('bitbucket.mergeability.ruleBlocker', 'Blocking · repository policy')
+                          : t('bitbucket.mergeability.otherBlocker', 'Blocking · Bitbucket check')
               : check.status === 'FAILED'
                 ? t('bitbucket.mergeability.advisory', 'Advisory · failed, does not block merging')
                 : t('bitbucket.mergeability.unevaluated', 'Not blocking · not yet evaluated')}
@@ -53,7 +63,7 @@ export function BitbucketMergeabilitySummary({
         <div className="text-muted-foreground">
           {t(
             'bitbucket.mergeability.incomplete',
-            'Mergeability checks could not be fully read. Refresh the PR to try again.'
+            'Mergeability checks are incomplete or unavailable. Use Refresh mergeability to try again.'
           )}
         </div>
       )}

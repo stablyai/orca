@@ -33,6 +33,7 @@ export type BitbucketMergeability = {
   state: 'clear' | 'blocked' | 'unknown'
   complete: boolean
   checks: {
+    type?: string
     label: string
     detail?: string
     blocking: boolean

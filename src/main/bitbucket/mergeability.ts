@@ -54,7 +54,45 @@ export function parseBitbucketMergeability(value: unknown): BitbucketMergeabilit
       complete = false
       continue
     }
+    if (
+      types.has(type) &&
+      [
+        'pullrequest_state_check',
+        'current_user_permission_check',
+        'git_mergeability_check'
+      ].includes(type)
+    ) {
+      complete = false
+    }
     types.add(type)
+    if (
+      (status === 'PASSED' && raw.blocking) ||
+      (status === 'FAILED' && raw.required === true && !raw.blocking)
+    ) {
+      complete = false
+    }
+    if (
+      type === 'git_mergeability_check' &&
+      ((status === 'PASSED' && raw.reason !== 'clean') ||
+        (raw.reason === 'clean' && status !== 'PASSED'))
+    ) {
+      complete = false
+    }
+    if (
+      type === 'standard_merge_check' &&
+      (!record(raw.check) ||
+        !text(record(raw.check)?.kind) ||
+        !record(raw.requirement) ||
+        !record(raw.observed))
+    ) {
+      complete = false
+    }
+    if (
+      (type === 'custom_pre_merge_check' || type === 'custom_on_merge_check') &&
+      !text(record(raw.check)?.name)
+    ) {
+      complete = false
+    }
     if (typeof raw.required !== 'boolean') {
       complete = false
     }
@@ -66,10 +104,25 @@ export function parseBitbucketMergeability(value: unknown): BitbucketMergeabilit
     ) {
       complete = false
     }
-    if (!labels[type] || !['PASSED', 'FAILED', 'PENDING', 'SKIPPED'].includes(status)) {
+    if (
+      !Object.hasOwn(labels, type) ||
+      !['PASSED', 'FAILED', 'PENDING', 'SKIPPED'].includes(status)
+    ) {
       complete = false
     }
     if (raw.required !== false && (status === 'PENDING' || status === 'SKIPPED')) {
+      complete = false
+    }
+    if (
+      type === 'pullrequest_state_check' &&
+      (!text(raw.state) || (status === 'PASSED' && raw.state !== 'OPEN'))
+    ) {
+      complete = false
+    }
+    if (
+      type === 'merge_queue_check' &&
+      (typeof raw.queued !== 'boolean' || !record(raw.merge_queue))
+    ) {
       complete = false
     }
     const definition = record(raw.check)
@@ -107,7 +160,10 @@ export function parseBitbucketMergeability(value: unknown): BitbucketMergeabilit
           ? 'Bitbucket cannot merge these branches.'
           : undefined)
     checks.push({
-      label: name ?? (kind ? kind.replaceAll('_', ' ') : (labels[type] ?? type)),
+      type,
+      label:
+        name ??
+        (kind ? kind.replaceAll('_', ' ') : Object.hasOwn(labels, type) ? labels[type] : type),
       ...(detail ? { detail } : {}),
       blocking: raw.blocking,
       status,

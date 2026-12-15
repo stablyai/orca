@@ -141,7 +141,13 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
     const linkedRefetch = shouldRefetchForLinkedHint(cached, hintKey)
     const scopedResultRefetch = shouldRefetchGitHubScopedResultForNoHint(cached, hintKey)
     const staleMergedHeadRefetch = isStaleMergedGitHubReviewForHead(cached, options?.currentHeadOid)
-    const needsRefetch = linkedRefetch || scopedResultRefetch || staleMergedHeadRefetch
+    const needsMergeability =
+      options?.active &&
+      cached?.data?.provider === 'bitbucket' &&
+      (cached.data.state === 'open' || cached.data.state === 'draft') &&
+      !cached.data.bitbucketMergeability
+    const needsRefetch =
+      linkedRefetch || scopedResultRefetch || staleMergedHeadRefetch || needsMergeability
     if (!options?.userRefresh && !options?.force && !needsRefetch && isFreshHostedReview(cached)) {
       return cached.data
     }
