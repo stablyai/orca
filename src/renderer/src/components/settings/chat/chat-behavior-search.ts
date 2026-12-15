@@ -5,6 +5,7 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { NATIVE_CHAT_RESUME_SETTING_SECTION_ID } from './native-chat-resume-setting-target'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_SETTING_SECTION_ID } from './native-chat-usage-limit-continue-setting-target'
+import { getChatClaudeBackgroundTimeLimitSearchEntry } from './chat-claude-background-time-limit-search'
 
 export const getChatBehaviorTitle = (t: Translate = translate): string =>
   t('components.settings.nativeChat.behaviorTitle', 'Behavior')
@@ -109,6 +110,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       )
     ]
   },
+  claudeBackgroundTimeLimit: getChatClaudeBackgroundTimeLimitSearchEntry(),
   queueFollowUps: {
     targetSectionId: 'chat-queue-follow-ups',
     title: translate('components.settings.nativeChat.followUpBehaviorTitle', 'Queue follow-ups'),

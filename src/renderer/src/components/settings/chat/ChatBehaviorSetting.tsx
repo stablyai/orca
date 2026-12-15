@@ -66,6 +66,7 @@ export function ChatBehaviorSetting({
     ...(hostContinuesUsageLimits ? [entries.autoContinueAfterUsageLimit] : []),
     entries.idleCompaction,
     entries.claudeArtifactTool,
+    entries.claudeBackgroundTimeLimit,
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
     entries.scrollToLatestOnSend,
     entries.markNewMessages,
@@ -195,6 +196,21 @@ export function ChatBehaviorSetting({
           label={entries.claudeArtifactTool.title}
           description={entries.claudeArtifactTool.description}
           ariaLabel={entries.claudeArtifactTool.title}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.claudeBackgroundTimeLimit}
+        id={entries.claudeBackgroundTimeLimit.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <NativeChatHostSwitchSetting
+          settings={settings}
+          hostScope={hostScope}
+          settingKey="nativeChatClaudeLiftBackgroundTimeLimit"
+          label={entries.claudeBackgroundTimeLimit.title}
+          description={entries.claudeBackgroundTimeLimit.description}
+          ariaLabel={entries.claudeBackgroundTimeLimit.title}
         />
       </SearchableSetting>
       {hostQueuesMessages ? (

@@ -25,6 +25,7 @@ import {
   type ClaudeEnvDeps
 } from './claude-structured-child-env'
 import { withClaudeArtifactChoice } from './claude-artifact-env'
+import { withClaudeBackgroundTimeLimitChoice } from './claude-background-time-limit-env'
 import { CLAUDE_DEFAULT_SETTING_SOURCES, claudeDiscoveryOptions } from './claude-discovery-options'
 import { claudeInChromeDefaultArgs } from '../../configuration/claude-in-chrome-default'
 import { claudeConfigDirEnvPatch } from './claude-config-dir-pin'
@@ -79,6 +80,8 @@ export type ClaudeStructuredLaunchPartDeps = {
   resolveAuthPolicy: () => Promise<ClaudeStructuredAuthPolicy> | ClaudeStructuredAuthPolicy
   /** This host's setting for Claude's Artifact tool, read at each spawn; absent means off. */
   artifactTool?: () => boolean
+  /** This host's setting to lift Claude Code's background command time limit, read at each spawn; absent means off. */
+  liftBackgroundTimeLimit?: () => boolean
   /** Host attachment store outside the workspace, granted to the agent at launch. */
   attachmentDirectory?: string
   /** Omit version-gated flags when support cannot be checked. */
@@ -224,7 +227,11 @@ export function claudeStructuredLaunchPart(
       (base) =>
         withNativeChatVisualsEnv(
           {
-            ...withClaudeArtifactChoice(base, sources.overlay, deps.artifactTool?.() ?? false),
+            ...withClaudeBackgroundTimeLimitChoice(
+              withClaudeArtifactChoice(base, sources.overlay, deps.artifactTool?.() ?? false),
+              sources.overlay,
+              deps.liftBackgroundTimeLimit?.() ?? false
+            ),
             // The turn translator relies on Claude's authoritative idle frame when no result arrives.
             [CLAUDE_SESSION_STATE_EVENTS_ENV]: '1'
           },

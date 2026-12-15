@@ -10,6 +10,7 @@ export function getDefaultNativeChatSettings() {
     nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
     nativeChatIdleCompaction: true,
     nativeChatClaudeArtifactTool: false,
+    nativeChatClaudeLiftBackgroundTimeLimit: false,
     nativeChatInlineVisuals: true,
     nativeChatLinkPreviews: true,
     nativeChatOpenedPullRequests: true,
