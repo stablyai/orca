@@ -31,6 +31,7 @@ export type LarkStepCommon = {
 }
 
 export function LarkErrorAlert(p: {
+  id?: string
   error: LarkSetupError | null
   service: string
 }): React.JSX.Element | null {
@@ -81,7 +82,7 @@ export function LarkErrorAlert(p: {
                   p
                 )
   return (
-    <p role="alert" className="text-sm text-destructive">
+    <p id={p.id} role="alert" className="text-sm text-destructive">
       {message}
     </p>
   )

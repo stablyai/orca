@@ -630,15 +630,18 @@ describe('BotLarkSetupDialog duplicate App ID refusal', () => {
     submitManual(DUP_APP_ID)
 
     expect(connectManualMock).not.toHaveBeenCalled()
-    expect(screen.getByRole('alert').textContent).toBe(
+    const alert = screen.getByRole('alert')
+    expect(alert.textContent).toBe(
       'This Feishu app is already connected on Mac Studio. Disconnect it there, or use a separate app.'
     )
     const appIdInput = screen.getByLabelText('App ID')
     expect(appIdInput.getAttribute('aria-invalid')).toBe('true')
+    expect(appIdInput.getAttribute('aria-describedby')).toBe(alert.id)
 
     fireEvent.change(appIdInput, { target: { value: OTHER_APP_ID } })
     expect(screen.queryByRole('alert')).toBeNull()
     expect(appIdInput.getAttribute('aria-invalid')).toBeNull()
+    expect(appIdInput.getAttribute('aria-describedby')).toBeNull()
   })
 
   it('refuses with the local message when this computer holds the App ID or same-host RPC returns app_already_linked', async () => {

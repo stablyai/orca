@@ -1,5 +1,5 @@
 // @protected-copy: drawn inside the security-surface setup dialog
-import React, { useState } from 'react'
+import React, { useId, useState } from 'react'
 import { ExternalLink, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
@@ -35,6 +35,7 @@ export function LarkManualStep(
   }
 ): React.JSX.Element {
   const t = useTranslate()
+  const errorId = useId()
   const isUpdate = Boolean(p.replaceAppId)
   const [fields, setFields] = useState({ appId: p.replaceAppId ?? '', appSecret: '' })
   const effectiveAppId = p.replaceAppId ?? fields.appId.trim()
@@ -49,6 +50,7 @@ export function LarkManualStep(
           readOnly={isUpdate}
           disabled={isUpdate}
           aria-invalid={appIdInvalid || undefined}
+          aria-describedby={appIdInvalid ? errorId : undefined}
           onChange={(e) => {
             if (!isUpdate) {
               setFields((f) => ({ ...f, appId: e.target.value }))
@@ -165,7 +167,7 @@ export function LarkManualStep(
               { host: p.hostLabel }
             )}
       </p>
-      <LarkErrorAlert error={p.step.error} service={p.service} />
+      <LarkErrorAlert id={errorId} error={p.step.error} service={p.service} />
       <DialogFooter className="items-center">
         {!isUpdate && (
           <Button
