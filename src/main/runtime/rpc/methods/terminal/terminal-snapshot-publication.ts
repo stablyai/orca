@@ -289,7 +289,10 @@ export async function sendMobileResizeRestream(
   if (!serialized) {
     return false
   }
-  if (shouldSend && !shouldSend(serialized.seq)) {
+  // A screen the byte budget emptied covers no output, so batched output must still follow it.
+  const coveredSeq =
+    serialized.truncatedByByteBudget && serialized.data === '' ? undefined : serialized.seq
+  if (shouldSend && !shouldSend(coveredSeq)) {
     return true
   }
   sendSnapshotFrames(sendFrame, {

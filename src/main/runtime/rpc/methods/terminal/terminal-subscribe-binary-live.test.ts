@@ -19,7 +19,11 @@ import type {
 type PhoneEvent = { kind: 'output' | 'snapshot'; data: string }
 
 /** Rotates the phone while `duringSerialize` arrives, then sends `after`; returns the phone's rows. */
-async function rotateWhileOutputArrives(duringSerialize: string, after = ''): Promise<string[]> {
+async function rotateWhileOutputArrives(
+  duringSerialize: string,
+  after = '',
+  snapshotByteBudget?: number
+): Promise<string[]> {
   const model = new HeadlessEmulator({ cols: 30, rows: 6 })
   const events: PhoneEvent[] = []
   let snapshotText = ''
@@ -71,7 +75,7 @@ async function rotateWhileOutputArrives(duringSerialize: string, after = ''): Pr
     }
   } as unknown as TerminalSubscribeBinaryState
   const args = {
-    params: {},
+    params: { snapshotByteBudget },
     runtime,
     emit: () => {},
     ptyId: 'pty-1',
@@ -126,5 +130,9 @@ describe('phone resize restream', () => {
       'two',
       'red'
     ])
+  })
+
+  it('sends output that arrived while serializing after a screen the byte budget emptied', async () => {
+    expect(await rotateWhileOutputArrives('two\r\n', '', 1)).toEqual(['two', '', ''])
   })
 })
