@@ -10447,7 +10447,6 @@
           "9fec52de4b": "如何複製 Cookie",
           "remoteServerFallback": "遠端伺服器",
           "loadAccountsFailed": "無法載入供應商帳戶。",
-          "accountScopePrefix": "帳戶範圍",
           "accountScopeRemoteServerUnnamed": "遠端伺服器",
           "remoteEmptyClaudeAccounts": "{{value0}} 上沒有受管理的 Claude 帳戶。它使用其系統預設的 Claude 登入；請在該伺服器上新增帳戶。",
           "remoteEmptyCodexAccounts": "{{value0}} 上沒有受管理的 Codex 帳戶。它使用其系統預設的 Codex 登入；請在該伺服器上新增帳戶。",
@@ -10491,7 +10490,6 @@
               "9447604f08": "OpenCode Go API 金鑰"
             }
           },
-          "remoteScopeLocalAccountsKeptHostPicker": "在此桌面上管理的帳戶保持不變。請在設定頂端的「主機」選單中選擇「本機」以檢視它們。",
           "apiKeyUpdateFailed": "MiniMax API 金鑰更新失敗。",
           "91a1b78e67": "帳戶位置",
           "699680a328": "移除帳戶",
@@ -17867,7 +17865,8 @@
                   "titleContinueRebase": "繼續已暫停的重定基底",
                   "rebaseFromNamedBase": "以 {{baseRef}} 為基準進行變基",
                   "rebaseDirtyHint": "嘗試變基；git 可能要求先提交或儲藏本機變更",
-                  "statusStashFirst": "請先儲藏"
+                  "statusStashFirst": "請先儲藏",
+                  "statusPullFirst": "請先拉取"
                 }
               },
               "primary": {
@@ -27030,6 +27029,14 @@
       "title": "PR 已取消連結",
       "description": "此工作區已隱藏 PR #{{number}}。重新連結以恢復檢查與審查詳細資訊。",
       "relink": "連結 PR #{{number}}"
+    },
+    "diverged": {
+      "title": "分支已分歧",
+      "body": "{{upstream}} 上有你的提交的另一個版本。拉取以合併兩者，或強制推送以保留你的版本。",
+      "afterRebase": "變基後請強制推送以更新 {{upstream}}。"
+    },
+    "pull": {
+      "pending": "正在拉取…"
     }
   },
   "sourceControl": {
@@ -27355,7 +27362,9 @@
         "fastForward": "快轉遭阻擋 — 請先移動、移除或新增未追蹤的檔案。",
         "pull": "拉取遭阻擋 — 請先移動、移除或新增未追蹤的檔案。"
       },
-      "authenticationFailed": "身分驗證失敗。請檢查遠端憑證。"
+      "authenticationFailed": "身分驗證失敗。請檢查遠端憑證。",
+      "divergedTwinsPull": "{{upstream}} 上有你這次提交的另一個版本。拉取以合併兩者，或強制推送以保留你的版本。",
+      "divergedTwinsForcePush": "變基後請強制推送以更新 {{upstream}}。"
     },
     "submodule": {
       "worktreeOnlyLabel": "在子模組內暫存",

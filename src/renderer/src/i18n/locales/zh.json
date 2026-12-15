@@ -9381,7 +9381,6 @@
           "9fec52de4b": "如何复制 Cookie",
           "remoteServerFallback": "远程服务器",
           "loadAccountsFailed": "无法加载提供商账户",
-          "accountScopePrefix": "账户范围",
           "accountScopeRemoteServerUnnamed": "远程服务器",
           "remoteEmptyClaudeAccounts": "{{value0}} 上没有受管理的 Claude 账户，它使用其系统默认的 Claude 登录，请在该服务器上添加账户",
           "remoteEmptyCodexAccounts": "{{value0}} 上没有受管理的 Codex 账户，它使用其系统默认的 Codex 登录，请在该服务器上添加账户",
@@ -9429,7 +9428,6 @@
               "9447604f08": "OpenCode Go API 密钥"
             }
           },
-          "remoteScopeLocalAccountsKeptHostPicker": "在此桌面上管理的账户保持不变，请在设置顶部的“主机”菜单中选择此计算机以查看它们",
           "apiKeyUpdateFailed": "MiniMax API 密钥更新失败",
           "91a1b78e67": "账户位置",
           "699680a328": "删除账户",
@@ -16820,7 +16818,8 @@
                   "titleContinueRebase": "继续已暂停的变基",
                   "rebaseFromNamedBase": "从 {{baseRef}} 变基",
                   "rebaseDirtyHint": "尝试变基；git 可能要求先提交或储藏（stash）本地更改",
-                  "statusStashFirst": "请先存入 stash"
+                  "statusStashFirst": "请先存入 stash",
+                  "statusPullFirst": "请先拉取"
                 }
               },
               "primary": {
@@ -27014,7 +27013,15 @@
     },
     "commentsUnavailable": "无法加载评论",
     "linkedReviewUnavailable": "无法加载关联的拉取请求",
-    "loadingReviewDetails": "正在加载评审详情…"
+    "loadingReviewDetails": "正在加载评审详情…",
+    "diverged": {
+      "title": "分支已分叉",
+      "body": "{{upstream}} 上有你的提交的另一个版本。拉取以合并两者，或强制推送以保留你的版本。",
+      "afterRebase": "变基后请强制推送以更新 {{upstream}}。"
+    },
+    "pull": {
+      "pending": "正在拉取…"
+    }
   },
   "sourceControl": {
     "multiRepo": {
@@ -27339,7 +27346,9 @@
         "fastForward": "快进被阻止 — 请先移动、移除或添加未跟踪文件",
         "pull": "拉取被阻止 — 请先移动、移除或添加未跟踪文件"
       },
-      "authenticationFailed": "身份验证失败。请检查远程凭据"
+      "authenticationFailed": "身份验证失败。请检查远程凭据",
+      "divergedTwinsPull": "{{upstream}} 上有你这次提交的另一个版本。拉取以合并两者，或强制推送以保留你的版本。",
+      "divergedTwinsForcePush": "变基后请强制推送以更新 {{upstream}}。"
     },
     "submodule": {
       "worktreeOnlyLabel": "在子模块内暂存",

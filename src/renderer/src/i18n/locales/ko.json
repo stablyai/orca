@@ -9381,7 +9381,6 @@
           "9fec52de4b": "쿠키 복사 방법",
           "remoteServerFallback": "원격 서버",
           "loadAccountsFailed": "공급자 계정을 불러오지 못했습니다.",
-          "accountScopePrefix": "계정 범위",
           "accountScopeRemoteServerUnnamed": "원격 서버",
           "remoteEmptyClaudeAccounts": "{{value0}}에 관리되는 Claude 계정이 없습니다. 해당 서버의 시스템 기본 Claude 로그인을 사용하며, 계정 추가는 그 서버에서 진행하세요.",
           "remoteEmptyCodexAccounts": "{{value0}}에 관리되는 Codex 계정이 없습니다. 해당 서버의 시스템 기본 Codex 로그인을 사용하며, 계정 추가는 그 서버에서 진행하세요.",
@@ -9429,7 +9428,6 @@
               "9447604f08": "OpenCode Go API 키"
             }
           },
-          "remoteScopeLocalAccountsKeptHostPicker": "이 데스크톱에서 관리하는 계정은 그대로 유지됩니다. 확인하려면 설정 상단의 호스트 메뉴에서 이 컴퓨터를 선택하세요.",
           "apiKeyUpdateFailed": "MiniMax API 키를 업데이트하지 못했습니다.",
           "91a1b78e67": "계정 위치",
           "699680a328": "계정 삭제",
@@ -16820,7 +16818,8 @@
                   "continueRebase": "리베이스 계속",
                   "titleContinueRebase": "일시 중지된 리베이스 계속",
                   "rebaseFromNamedBase": "{{baseRef}}에서 리베이스",
-                  "rebaseDirtyHint": "리베이스를 시도합니다. git에서 먼저 로컬 변경 사항을 커밋하거나 stash해야 할 수 있습니다"
+                  "rebaseDirtyHint": "리베이스를 시도합니다. git에서 먼저 로컬 변경 사항을 커밋하거나 stash해야 할 수 있습니다",
+                  "statusPullFirst": "먼저 풀"
                 }
               },
               "primary": {
@@ -27014,6 +27013,14 @@
       "title": "PR 연결 해제됨",
       "description": "이 워크스페이스에서는 PR #{{number}}이(가) 숨겨져 있습니다. 체크와 리뷰 세부 정보를 복원하려면 다시 연결하세요.",
       "relink": "PR #{{number}} 연결"
+    },
+    "diverged": {
+      "title": "브랜치가 갈라졌습니다",
+      "body": "{{upstream}}에 커밋의 다른 버전이 있습니다. 풀하여 둘을 병합하거나, 강제 푸시하여 내 버전을 유지하세요.",
+      "afterRebase": "리베이스 후 {{upstream}}을(를) 업데이트하려면 강제 푸시하세요."
+    },
+    "pull": {
+      "pending": "풀 중…"
     }
   },
   "sourceControl": {
@@ -27339,7 +27346,9 @@
         "fastForward": "Fast-forward 차단됨 — 먼저 추적되지 않은 파일을 이동, 제거 또는 추가하세요.",
         "pull": "풀 차단됨 — 먼저 추적되지 않은 파일을 이동, 제거 또는 추가하세요."
       },
-      "authenticationFailed": "인증에 실패했습니다. 원격 인증 정보를 확인하세요."
+      "authenticationFailed": "인증에 실패했습니다. 원격 인증 정보를 확인하세요.",
+      "divergedTwinsPull": "{{upstream}}에 이 커밋의 다른 버전이 있습니다. 풀해서 둘 다 병합하거나, 강제 푸시로 내 버전을 유지하세요.",
+      "divergedTwinsForcePush": "리베이스 후 {{upstream}}을(를) 업데이트하려면 강제 푸시하세요."
     },
     "submodule": {
       "worktreeOnlyLabel": "하위 모듈 내에서 스테이징",

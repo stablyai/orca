@@ -9606,7 +9606,6 @@
           "9fec52de4b": "Cómo copiar la cookie",
           "remoteServerFallback": "el servidor remoto",
           "loadAccountsFailed": "No se pudieron cargar las cuentas de proveedor.",
-          "accountScopePrefix": "Alcance de la cuenta",
           "accountScopeRemoteServerUnnamed": "Servidor remoto",
           "remoteEmptyClaudeAccounts": "No hay cuentas de Claude administradas en {{value0}}. Usa su inicio de sesión de Claude predeterminado del sistema; agrega cuentas en ese servidor.",
           "remoteEmptyCodexAccounts": "No hay cuentas de Codex administradas en {{value0}}. Usa su inicio de sesión de Codex predeterminado del sistema; agrega cuentas en ese servidor.",
@@ -9654,7 +9653,6 @@
           "copySelectedConsoleCookie": "Abra la consola seleccionada, inicie sesión y luego copie el encabezado de solicitud de cookies de DevTools (Red → cualquier solicitud restante → Cookie).",
           "apiKeySelectedEndpoint": "Pegue la clave API desde su consola MiniMax → Claves API. Almacenado localmente y enviado al punto final MiniMax seleccionado para actualizaciones de uso. La clave API tiene prioridad sobre la cookie.",
           "apiKeyInstructions": "Copie la clave API desde su consola MiniMax → Claves API. Una clave API guardada tiene prioridad sobre la cookie; Utilice la tecla Olvidar para volver a la cookie.",
-          "remoteScopeLocalAccountsKeptHostPicker": "Las cuentas gestionadas en este escritorio no cambian. Elige este equipo en el menú Host de la parte superior de Ajustes para verlas.",
           "apiKeyUpdateFailed": "No se pudo actualizar la clave de API de MiniMax.",
           "91a1b78e67": "Ubicación de la cuenta",
           "699680a328": "Eliminar cuenta",
@@ -17096,7 +17094,8 @@
                   "statusForcePushFirst": "Haz force push primero",
                   "statusSyncFirst": "Sincroniza primero",
                   "statusUnsupported": "No compatible",
-                  "statusStashFirst": "Haz stash primero"
+                  "statusStashFirst": "Haz stash primero",
+                  "statusPullFirst": "Haz Pull primero"
                 }
               },
               "primary": {
@@ -28277,7 +28276,15 @@
     },
     "commentsUnavailable": "No se pudieron cargar los comentarios.",
     "linkedReviewUnavailable": "No se pudo cargar el pull request vinculado.",
-    "loadingReviewDetails": "Cargando detalles de la revisión…"
+    "loadingReviewDetails": "Cargando detalles de la revisión…",
+    "diverged": {
+      "title": "La rama ha divergido",
+      "body": "{{upstream}} tiene otra versión de tu commit. Haz Pull para combinar ambas o Force Push para conservar la tuya.",
+      "afterRebase": "Haz Force Push para actualizar {{upstream}} después del rebase."
+    },
+    "pull": {
+      "pending": "Haciendo pull…"
+    }
   },
   "sourceControl": {
     "multiRepo": {
@@ -28606,7 +28613,9 @@
         "fastForward": "Fast-forward bloqueado — mueve, elimina o añade primero los archivos sin seguimiento.",
         "pull": "Pull bloqueado — mueve, elimina o añade primero los archivos sin seguimiento."
       },
-      "authenticationFailed": "Falló la autenticación. Comprueba tus credenciales del remoto."
+      "authenticationFailed": "Falló la autenticación. Comprueba tus credenciales del remoto.",
+      "divergedTwinsPull": "{{upstream}} tiene otra versión de tu commit. Haz Pull para combinar ambas o Force Push para conservar la tuya.",
+      "divergedTwinsForcePush": "Haz Force Push para actualizar {{upstream}} después del rebase."
     },
     "submodule": {
       "worktreeOnlyLabel": "Agregar al stage dentro del submódulo",

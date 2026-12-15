@@ -12,7 +12,7 @@ import {
   trackCmdJPaletteFeatureTipShown,
   trackOrcaCliFeatureTipShown
 } from '../../components/feature-tips/feature-tip-telemetry'
-import { useAppStore } from '../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { isWebClientLocation } from '../platform/web-client-location'
 import { useBotsEnabled, useHasBot } from '../../lib/bot-catalog'
@@ -30,13 +30,13 @@ export function useOnboardingAndFeatureTips() {
   const promptedThisSessionRef = useRef(false)
   const suppressedByOnboardingThisSessionRef = useRef(false)
 
-  const activeModal = useAppStore((s) => s.activeModal)
-  const settings = useAppStore((s) => s.settings)
-  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
-  const featureTipsSeenIds = useAppStore((s) => s.featureTipsSeenIds)
-  const featureInteractions = useAppStore((s) => s.featureInteractions)
-  const chatUiLaunchTipVariant = useAppStore((s) => s.chatUiLaunchTipVariant)
-  const contextualToursAutoEligible = useAppStore((s) => s.contextualToursAutoEligible)
+  const activeModal = useAppStoreKey('activeModal')
+  const settings = useAppStoreKey('settings')
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
+  const featureTipsSeenIds = useAppStoreKey('featureTipsSeenIds')
+  const featureInteractions = useAppStoreKey('featureInteractions')
+  const chatUiLaunchTipVariant = useAppStoreKey('chatUiLaunchTipVariant')
+  const contextualToursAutoEligible = useAppStoreKey('contextualToursAutoEligible')
   const botsEnabled = useBotsEnabled()
   const needsBotTipCheck =
     botsEnabled &&
