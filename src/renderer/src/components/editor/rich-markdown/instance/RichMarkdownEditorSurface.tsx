@@ -1,8 +1,10 @@
 import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
 import type React from 'react'
+import 'katex/dist/katex.min.css'
+import '@/assets/rich-markdown-editor.css'
 import { EditorContent } from '@tiptap/react'
 import type { Editor } from '@tiptap/react'
-import { HorizontalCollapse } from '@/components/ui/collapse'
+import { RichMarkdownTableOfContentsCollapse } from '../viewport/RichMarkdownTableOfContentsCollapse'
 import { RichMarkdownToolbar } from '../commands/RichMarkdownToolbar'
 import { RichMarkdownSearchBar } from '../search/RichMarkdownSearchBar'
 import { RichMarkdownSlashMenu } from '../commands/RichMarkdownSlashMenu'
@@ -198,17 +200,17 @@ export function RichMarkdownEditorSurface({
 }: RichMarkdownEditorSurfaceProps): React.JSX.Element {
   return (
     <div className="rich-markdown-editor-layout">
-      <HorizontalCollapse
+      <RichMarkdownTableOfContentsCollapse
         open={showTableOfContents}
-        className="min-h-0"
-        innerClassName="flex min-h-0"
+        editor={editor}
+        scrollContainerRef={scrollContainerRef}
       >
         <MarkdownTableOfContentsPanel
           items={tableOfContentsItems}
           onClose={onCloseTableOfContents ?? (() => {})}
           onNavigate={onNavigateTableOfContentsItem}
         />
-      </HorizontalCollapse>
+      </RichMarkdownTableOfContentsCollapse>
       <div
         ref={rootRef}
         onBlur={onFocusLeave}

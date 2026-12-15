@@ -5,11 +5,6 @@ import type { BrowserDevToolsDockBounds } from '../../../shared/browser/devtools
 import { ipcRenderer } from 'electron'
 import type { BrowserViewportOverride } from '../../../shared/browser/workspaces/browser-workspace-types'
 import type {
-  BrowserPageSiteDisplay,
-  BrowserSiteColorScheme
-} from '../../../shared/browser/site-settings/browser-site-display'
-import type { BrowserPageZoomDirection } from '../../../shared/browser/site-settings/browser-page-zoom'
-import type {
   BrowserWebAuthnAccountRequest,
   BrowserWebAuthnAccountResponse
 } from '../../../shared/browser/prompts/browser-webauthn-account'
@@ -127,18 +122,8 @@ export const browserGuestRegistrationAndDownloadsApi = {
   setViewportOverride: (args: {
     browserPageId: string
     override: BrowserViewportOverride | null
+    reapplyOnLoad?: boolean
   }): Promise<boolean> => ipcRenderer.invoke('browser:setViewportOverride', args),
-  getPageSiteDisplay: (args: { browserPageId: string }): Promise<BrowserPageSiteDisplay | null> =>
-    ipcRenderer.invoke('browser:getPageSiteDisplay', args),
-  zoomPage: (args: {
-    browserPageId: string
-    direction: BrowserPageZoomDirection
-  }): Promise<BrowserPageSiteDisplay | null> => ipcRenderer.invoke('browser:zoomPage', args),
-  setPageSiteColorScheme: (args: {
-    browserPageId: string
-    colorScheme: BrowserSiteColorScheme | null
-  }): Promise<BrowserPageSiteDisplay | null> =>
-    ipcRenderer.invoke('browser:setPageSiteColorScheme', args),
   setPageAudioMuted: (args: BrowserPageAudioMuteArgs): Promise<boolean> =>
     ipcRenderer.invoke('browser:setPageAudioMuted', args),
   reportViewportScrollState: (args: {

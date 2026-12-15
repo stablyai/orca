@@ -59,6 +59,7 @@ export function startMobileEndpointLifecycle(
     saved: initialHost,
     openDirect: (endpoint) => openHostDirect(initialHost, endpoint, onLog),
     isForeground: () => foreground,
+    onRelay: () => logical.getActivePath() === 'relay',
     now: Date.now
   })
   const unsubscribeDirectEndpoints = logical.onStateChange((state) => {
@@ -187,6 +188,8 @@ function createSupervisor(
     lastGoodPathWasDirectHere,
     recordGoodPath: recordHostGoodPath,
     readLocalNetwork: readLocalNetworkFingerprint,
+    // Only a real move: iOS and Android repeat network-change nudges on an unchanged network.
+    onNetworkMoved: () => directEndpoints.onNetworkMoved(),
     onLog,
     now: Date.now,
     randomBytes: ExpoCrypto.getRandomBytes,

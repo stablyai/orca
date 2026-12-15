@@ -14,14 +14,15 @@ import {
   dismissMacosTccPromptNotice,
   subscribeToMacosTccPromptNotice
 } from './macos-tcc-prompt-notice-subscription'
+import { appStoreActions } from '@/store/actions'
 
 /**
  * Shows the Full Disk Access hint after macOS raises a consent dialog naming
  * Orca (#9756). Users who never see one never see this.
  */
 export function useMacosTccPromptNotice(): void {
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   const uiLanguage = useAppStore((s) => s.settings?.uiLanguage ?? null)
   const pluginLanguagePacks = usePluginLanguagePacks()
   const pluginLanguagePacksLoaded = usePluginLanguagePackStore((s) => s.loaded)

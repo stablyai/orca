@@ -11,6 +11,8 @@ import {
   useLocalImageSrcResult
 } from '@/components/editor/document-images/useLocalImageSrc'
 import { useTranslate } from '@/i18n/use-translate'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { keybindingMatchesInput } from '../../../../../../../shared/keybindings/matching-input'
 import type { NativeChatFileLinkContext } from '../../../links/actions/native-chat-file-link-context'
 import { copyableNativeChatImageSrc, keepPreviewOpenForChatMenu } from '../native-chat-image-copy'
 import { NativeChatImageActionsMenu } from '../NativeChatImageActionsMenu'
@@ -211,10 +213,7 @@ export function NativeChatImageGalleryDialog({
       onKeyDown={(event) => {
         if (
           annotate &&
-          event.key === 'c' &&
-          !event.metaKey &&
-          !event.ctrlKey &&
-          !event.altKey &&
+          keybindingMatchesInput('C', event, getShortcutPlatform()) &&
           !(event.target instanceof Element && event.target.closest('[role=menu],[role=listbox]'))
         ) {
           event.preventDefault()

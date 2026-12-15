@@ -8,14 +8,17 @@ export function serializeCsvRecord(
   values: readonly string[],
   delimiter: string,
   originalValues: readonly string[] = [],
-  originalTokens: readonly string[] = []
+  originalTokens: readonly string[] = [],
+  atDocumentStart = false
 ): string {
   return values
     .map((value, index) => {
       const token = originalTokens[index]
       const quoteSingleField = values.length === 1 && (value === '' || /[,;\t]/.test(value))
+      // An unquoted U+FEFF at the very start of the file would be read as a BOM.
       const validToken =
         token !== undefined &&
+        !(atDocumentStart && index === 0 && token.startsWith('\ufeff')) &&
         (token.startsWith('"') ? /^"(?:[^"]|"")*"$/.test(token) : !/["\r\n]/.test(token))
       if (
         value === originalValues[index] &&

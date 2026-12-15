@@ -46,6 +46,7 @@ import type {
 } from '../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import type { TerminalPanePlacement } from '../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
 import type { AgentPaneLaunchRequest } from '../../../shared/agent-launch/contracts/agent-pane-launch-request'
+import type { SessionOptionValue } from '../../../shared/native-chat/input/native-chat-session-options'
 
 export const ptySessionControlApi = {
   spawn: (opts: {
@@ -78,6 +79,7 @@ export const ptySessionControlApi = {
     spawnIntent?: SpawnIntent
     wslPassiveRestore?: true
     agentLaunch?: AgentPaneLaunchRequest
+    launchSessionOptions?: Record<string, SessionOptionValue>
     telemetry?: { agent_kind: AgentKind; launch_source: LaunchSource; request_kind: RequestKind }
   }): Promise<{
     id: string

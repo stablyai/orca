@@ -3,7 +3,6 @@ import type { PRCheckDetail } from '../../../../shared/github/checks/check-types
 import { githubRepositoryWebHost } from '../../repositories/github-repository-host'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
 import {
-  mapCheckRunRESTStatus,
   mapCheckRunRESTConclusion,
   mapCommitStatusRESTStatus,
   mapCommitStatusRESTConclusion,
@@ -39,7 +38,7 @@ function mapGraphQLCheckRunContext(
     nullableNumber(context.checkSuite?.workflowRun?.databaseId) ?? parseActionsRunId(url)
   return {
     name,
-    status: mapCheckRunRESTStatus(context.status ?? ''),
+    status: mapCheckStatus(context.status ?? ''),
     conclusion: mapCheckRunRESTConclusion(context.status ?? '', context.conclusion ?? null),
     url,
     ...checkRunTimes(context.startedAt, context.completedAt),
@@ -71,7 +70,7 @@ function mapGraphQLStatusContext(
 export function mapRestCheckRun(checkRun: RestCheckRun): PRCheckDetail {
   return {
     name: checkRun.name ?? '',
-    status: mapCheckRunRESTStatus(checkRun.status),
+    status: mapCheckStatus(checkRun.status),
     conclusion: mapCheckRunRESTConclusion(checkRun.status, checkRun.conclusion),
     url: checkRun.details_url || checkRun.html_url || null,
     ...checkRunTimes(checkRun.started_at, checkRun.completed_at),

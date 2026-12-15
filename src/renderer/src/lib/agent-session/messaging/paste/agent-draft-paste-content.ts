@@ -15,7 +15,12 @@ import {
   measureSanitizedUtf8ByteLength
 } from '../../../../../../shared/terminal/input/agent-draft-paste-chunks'
 import { runTerminalPtyInputTransaction } from '@/components/terminal-pane/input/paste/terminal-pty-input-transaction'
-import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
+import { getRemoteRuntimePtyOwner } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
+import {
+  sendRuntimePtyInputBatchVerified,
+  sendRuntimePtyInputVerified
+} from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
+import { isOwnershipReleaseHeld } from '@/runtime/window-ownership/pty-ownership-release-hold'
 import type { TerminalInputKind } from '../../../../../../shared/terminal/input/terminal-input-kind'
 
 // Bracketed paste keeps generated prompts together without triggering per-character TUI edits.
@@ -23,15 +28,19 @@ export const AGENT_DRAFT_PASTE_DIRECT_MAX_BYTES = 64 * 1024
 const AGENT_DRAFT_PASTE_PREFLIGHT_YIELD_CODE_UNITS = 256 * 1024
 
 export type AgentDraftPtyInputWriter = (data: string) => boolean | Promise<boolean>
+export type AgentDraftPtyInputBatchWriter = (
+  chunks: readonly string[]
+) => boolean | Promise<boolean>
 
 export async function sendAgentDraftPasteContent(
   ptyId: string,
   content: string,
   inputKind: TerminalInputKind,
-  writePty?: AgentDraftPtyInputWriter
+  writePty?: AgentDraftPtyInputWriter,
+  writePtyBatch?: AgentDraftPtyInputBatchWriter
 ): Promise<boolean> {
   return await runTerminalPtyInputTransaction(ptyId, () =>
-    sendAgentDraftPasteContentNow(ptyId, content, inputKind, writePty)
+    sendAgentDraftPasteContentNow(ptyId, content, inputKind, writePty, writePtyBatch)
   )
 }
 
@@ -40,7 +49,8 @@ export async function sendAgentDraftPasteContentNow(
   ptyId: string,
   content: string,
   inputKind: TerminalInputKind,
-  writePty?: AgentDraftPtyInputWriter
+  writePty?: AgentDraftPtyInputWriter,
+  writePtyBatch?: AgentDraftPtyInputBatchWriter
 ): Promise<boolean> {
   if (content.length > AGENT_DRAFT_PASTE_MAX_BYTES) {
     return false
@@ -65,7 +75,25 @@ export async function sendAgentDraftPasteContentNow(
   }
 
   let bracketedPasteOpen = false
-  for (const chunk of iterateAgentDraftPasteContentChunks(terminalContent)) {
+  const chunks = iterateAgentDraftPasteContentChunks(terminalContent)
+  for (const chunk of chunks) {
+    // Queue the opener, all remaining content chunks, and closer together if held during a window move.
+    if (!getRemoteRuntimePtyOwner(ptyId) && isOwnershipReleaseHeld(ptyId)) {
+      if (!writePty) {
+        return await sendRuntimePtyInputBatchVerified(ptyId, [chunk, ...chunks], inputKind)
+      }
+      if (writePtyBatch) {
+        try {
+          return await writePtyBatch([chunk, ...chunks])
+        } catch {
+          return false
+        }
+      }
+      if (bracketedPasteOpen && chunk !== BRACKETED_PASTE_END) {
+        await closeAgentDraftBracketedPaste(ptyId, inputKind, writePty)
+      }
+      return false
+    }
     let accepted = false
     try {
       accepted = await writeAgentDraftPtyInput(ptyId, chunk, inputKind, writePty)

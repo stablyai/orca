@@ -32,6 +32,10 @@
     "app-store-performance/require-selector": "error",
     "app-store-performance/no-identity-selector": "error",
     "app-store-performance/no-fresh-selector-result": "error",
+    "app-store-performance/no-nested-fresh-under-shallow": "error",
+    "app-store-performance/no-zustand-shallow": "error",
+    "app-store-performance/no-action-selector": "error",
+    "app-store-performance/no-full-state-spread-in-set": "error",
     "quadratic-buffer-concat/no-loop-carried-concat": "error"
   },
   "overrides": [
@@ -43,8 +47,15 @@
       }
     },
     {
+      "files": ["**/src/renderer/src/components/sidebar/workspace-card/**/*.{ts,tsx}"],
+      "rules": {
+        "app-store-performance/prefer-key-scoped-selector": "error"
+      }
+    },
+    {
       "files": ["**/*.test.*", "**/*.spec.*", "**/*-benchmark.*"],
       "rules": {
+        "app-store-performance/prefer-key-scoped-selector": "off",
         "quadratic-buffer-concat/no-loop-carried-concat": "off",
         "renderer-scrollbar-style/require-styled-vertical-scrollbar": "off",
         "ime-enter-guard/require-ime-guard": "off"

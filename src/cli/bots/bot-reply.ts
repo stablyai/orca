@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { ORCA_SCRUB_SAFE_PANE_ENV } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+import { readCallerPaneKey } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { hasHtmlFenceCandidate } from '../../shared/markdown/html-document-fences'
 import {
@@ -11,7 +11,7 @@ import {
   CONNECTOR_REPLY_UNAVAILABLE
 } from '../../shared/rpc-contract/connectors/connector-params'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRepeatedStringFlag } from '../arguments/flags'
+import { getOptionalStringFlag, getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { readReplyNotes } from './bot-reply-notes'
@@ -57,8 +57,7 @@ const REPLY_REFUSALS: Readonly<Record<string, string>> = {
 type ReplyCaller = { paneKey: string } | { sessionId: string }
 
 function replyCaller(): ReplyCaller {
-  // Claude can scrub names containing KEY from its tools' environment; the alias survives.
-  const paneKey = process.env.ORCA_PANE_KEY || process.env[ORCA_SCRUB_SAFE_PANE_ENV]
+  const paneKey = readCallerPaneKey(process.env)
   // A native chat's agent has no pane; its session id names the chat.
   const sessionId = readInjectedAgentSessionId()
   if (paneKey) {
@@ -212,7 +211,7 @@ export const BOT_REPLY_HANDLERS: Record<string, CommandHandler> = {
     const caller = replyCaller()
     const text = await readMessageText(flags, cwd, false)
     const emoji = getOptionalStringFlag(flags, 'react')
-    const paths = getRepeatedStringFlag(flags, 'file')
+    const paths = getPresentNonBlankRepeatedStringFlag(flags, 'file')
     if (paths.length > CONNECTOR_REPLY_MAX_FILES) {
       throw new RuntimeClientError(
         'invalid_argument',

@@ -46,7 +46,7 @@ export function AiVaultScanIssueBanners({
   return (
     <>
       {blocking ? (
-        <div className="border-b border-sidebar-border px-3 py-2 text-xs text-destructive">
+        <div className="border-b border-sidebar-border px-3 py-2 text-xs text-destructive wrap-anywhere">
           {aiVaultScanIssueDisplayText(blocking)}
         </div>
       ) : null}
@@ -59,7 +59,7 @@ export function AiVaultScanIssueBanners({
           {notices.map((issue) => (
             <div
               key={aiVaultScanIssueKey(issue)}
-              className={`border-b border-sidebar-border px-3 py-1.5 text-[11px] ${
+              className={`border-b border-sidebar-border px-3 py-1.5 text-[11px] wrap-anywhere ${
                 issue.kind === 'host' ? 'text-destructive' : 'text-muted-foreground'
               }`}
             >
@@ -78,7 +78,7 @@ export function AiVaultScanIssueBanners({
           {reasons.map((reason) => (
             <div
               key={reason}
-              className="border-b border-sidebar-border px-3 py-1.5 text-[11px] text-muted-foreground"
+              className="border-b border-sidebar-border px-3 py-1.5 text-[11px] text-muted-foreground wrap-anywhere"
             >
               {reason}
             </div>

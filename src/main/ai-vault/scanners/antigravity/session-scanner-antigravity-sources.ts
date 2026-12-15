@@ -6,12 +6,14 @@ import {
 import { recordAntigravityArtifactPath } from './antigravity-session-artifacts'
 import { ANTIGRAVITY_HISTORY_ROOTS } from '../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   isAntigravityTranscriptPath,
   shouldDescendAntigravityBrainDirectory,
-  shouldDescendAntigravityLogsDirectory
+  shouldDescendAntigravityLogsDirectory,
+  shouldDescendAntigravitySessionSlotDirectory,
+  shouldDescendAntigravitySessionSlotLogsDirectory
 } from './session-scanner-antigravity-paths'
 import { discoverFiles } from '../../discovery/session-scanner-discovery'
 import type { AiVaultAgentSource } from '../../discovery/session-scanner-agent-sources'
@@ -52,16 +54,23 @@ export const ANTIGRAVITY_SESSION_SOURCE: AiVaultAgentSource = {
   directoryPredicate: shouldDescendAntigravityBrainDirectory
 }
 
+export const ANTIGRAVITY_SESSION_SLOT_SOURCE: AiVaultAgentSource = {
+  rootDirs: (options) => [...(options.antigravitySessionSlotsDirs ?? [])],
+  extensions: ['.jsonl'],
+  filePredicate: isAntigravityTranscriptPath,
+  directoryPredicate: shouldDescendAntigravitySessionSlotDirectory
+}
+
 export function antigravityDiscoveries(
   options: AiVaultScanOptions,
   wslHomeDirs: readonly string[],
   limit: number,
   issues: AiVaultScanIssue[]
 ): Promise<SessionFileDiscovery>[] {
-  const rootDirs = antigravityBrainRootDirs(options, wslHomeDirs)
   const keepScopeFiles = scopeWalksAgentFiles('antigravity', options.scopePaths)
-  return rootDirs.map((rootDir) => {
+  const scanRoot = (rootDir: string, slotRoot: boolean): Promise<SessionFileDiscovery> => {
     const antigravityArtifactPaths = new Map<string, string>()
+    const antigravityConversationIds = new Set<string>()
     const chunkOnlyLogsDirs: string[] = []
     return discoverFiles({
       rootDir,
@@ -70,10 +79,24 @@ export function antigravityDiscoveries(
       issues,
       extensions: [...ANTIGRAVITY_SESSION_SOURCE.extensions],
       filePredicate: ANTIGRAVITY_SESSION_SOURCE.filePredicate,
-      directoryPredicate: shouldDescendAntigravityLogsDirectory,
+      directoryPredicate: slotRoot
+        ? shouldDescendAntigravitySessionSlotLogsDirectory
+        : shouldDescendAntigravityLogsDirectory,
       onDirectoryEntries: (dirPath, entries) => {
-        recordAntigravityArtifactPath(antigravityArtifactPaths, rootDir, dirPath, entries)
-        recordChunkOnlyAntigravityLogsDir(chunkOnlyLogsDirs, rootDir, dirPath, entries)
+        const rel = slotRoot ? relative(rootDir, dirPath).split(/[\\/]/g) : null
+        const brainRoot = rel
+          ? rel.length >= 2 && rel[1] === 'brain'
+            ? join(rootDir, rel[0], 'brain')
+            : null
+          : rootDir
+        if (!brainRoot) {
+          return
+        }
+        if (dirPath === brainRoot) {
+          entries.forEach((e) => antigravityConversationIds.add(e.name))
+        }
+        recordAntigravityArtifactPath(antigravityArtifactPaths, brainRoot, dirPath, entries)
+        recordChunkOnlyAntigravityLogsDir(chunkOnlyLogsDirs, brainRoot, dirPath, entries)
       },
       keepScopeFiles,
       statCache: options.statCache,
@@ -91,6 +114,10 @@ export function antigravityDiscoveries(
         )
       )
       .then((discovery) => completeAntigravityTranscriptPairs(discovery, issues))
-      .then((discovery) => ({ ...discovery, antigravityArtifactPaths }))
-  })
+      .then((discovery) => ({ ...discovery, antigravityArtifactPaths, antigravityConversationIds }))
+  }
+  return [
+    ...antigravityBrainRootDirs(options, wslHomeDirs).map((rootDir) => scanRoot(rootDir, false)),
+    ...(options.antigravitySessionSlotsDirs ?? []).map((slotsRoot) => scanRoot(slotsRoot, true))
+  ]
 }

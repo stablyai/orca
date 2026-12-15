@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  ExtraUsageBalance,
+  ProviderRateLimits
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { formatCurrencyAmount } from '../../../../../shared/agent-usage/display/currency-format'
 import * as usageSections from '../composition/status-bar-usage-sections'
 import { ProviderSegment } from './StatusBarProviderSegment'
 import { UsageOverflowChip } from './usage-overflow-chip'
@@ -146,4 +150,45 @@ it('keeps a regular window countdown out of the compact title', () => {
     />
   )
   expect(chipTitle(container)).toBe('Claude 96% used')
+})
+
+const ZEN_BALANCE: ExtraUsageBalance = {
+  enabled: true,
+  disabledReason: null,
+  resetsAt: null,
+  unit: 'currency',
+  balance: 12,
+  currencyCode: 'USD',
+  spent: null,
+  spendLimit: null,
+  spentPercent: null
+}
+
+const OPENCODE_BALANCE_ONLY: ProviderRateLimits = {
+  provider: 'opencode-go',
+  status: 'ok',
+  session: null,
+  weekly: null,
+  updatedAt: 1,
+  error: null,
+  extraUsage: ZEN_BALANCE
+}
+
+it('shows an extra-usage balance when there is no usage window to show (#62244)', () => {
+  const { container } = render(
+    <ProviderSegment p={OPENCODE_BALANCE_ONLY} mode="compact" display="used" />
+  )
+  const balance = `${formatCurrencyAmount(12, 'USD')} bal`
+  expect(container.textContent).toBe(balance)
+  expect(chipTitle(container)).toBe(`OpenCode Go ${balance}`)
+})
+
+it('hides a disabled extra-usage balance on a balance-only chip', () => {
+  const disabled: ProviderRateLimits = {
+    ...OPENCODE_BALANCE_ONLY,
+    extraUsage: { ...ZEN_BALANCE, enabled: false }
+  }
+  const { container } = render(<ProviderSegment p={disabled} mode="compact" display="used" />)
+  expect(container.textContent).not.toContain('bal')
+  expect(chipTitle(container)).toBeNull()
 })

@@ -108,6 +108,7 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
           // Read launch identity non-reactively because Shift+Enter routing does not depend on it; match the bridge gate.
           agentLaunchConfigByPaneKey: useAppStore.getState().agentLaunchConfigByPaneKey
         },
+        // oxlint-disable-next-line react/purity -- dashboard snapshot intentionally captures wall time on recompute.
         Date.now(),
         { reuse: reuse.current }
       ),

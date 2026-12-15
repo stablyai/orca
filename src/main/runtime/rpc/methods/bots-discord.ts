@@ -4,7 +4,8 @@ import { viewedAnswer } from '../../../bots/team-share/bot-share-connector-views
 import {
   BotDiscordDefaultBot,
   BotDiscordGuild,
-  BotDiscordPeople
+  BotDiscordPeople,
+  BotDiscordUnlink
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
 import { defineMethod } from '../core'
 import { withHostCloudClient } from './bots-slack'
@@ -70,5 +71,13 @@ export const BOT_DISCORD_METHODS = [
     params: BotDiscordGuild,
     handler: async ({ guildId }, context) =>
       withHostCloudClient(context, (client) => client.disconnectDiscordGuild(guildId))
+  }),
+  defineMethod({
+    name: 'bots.discord.unlink',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    params: BotDiscordUnlink,
+    handler: async ({ userId }, context) =>
+      withHostCloudClient(context, (client) => client.unlinkDiscord(userId))
   })
 ]

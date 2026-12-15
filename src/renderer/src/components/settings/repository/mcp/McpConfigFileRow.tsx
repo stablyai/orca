@@ -1,4 +1,5 @@
 import type { LoadedMcpConfigInspection } from '../../../../runtime/mcp/configuration/mcp-config-inspection'
+import { formatMcpConfigError, formatMcpServerIssue } from './mcp-inspection-error-copy'
 import { AlertCircle, CheckCircle2 } from 'lucide-react'
 
 import { Button } from '../../../ui/button'
@@ -43,8 +44,9 @@ function serverDetailLabel(
   server: LoadedMcpConfigInspection['servers'][number],
   t: Translate = translate
 ): string {
-  if (server.issue) {
-    return server.issue
+  const issue = formatMcpServerIssue(server, t)
+  if (issue) {
+    return issue
   }
   if (server.transport === 'http') {
     return server.url ?? t('settings.mcp.httpServer', 'HTTP server')
@@ -57,6 +59,7 @@ function serverDetailLabel(
 
 export function McpConfigFileRow({ config, onOpen }: McpConfigFileRowProps): React.JSX.Element {
   const t = useTranslate()
+  const configError = config.readError ?? formatMcpConfigError(config, t)
   return (
     <div data-settings-row="" className="space-y-2 py-3">
       <div className="flex items-center gap-2">
@@ -66,15 +69,15 @@ export function McpConfigFileRow({ config, onOpen }: McpConfigFileRowProps): Rea
           <AlertCircle className="size-3.5 shrink-0 text-destructive" />
         )}
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2">
-            <p className="truncate text-sm font-medium">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+            <p className="wrap-anywhere text-sm font-medium">
               {config.candidate.relativePath === '.mcp.json'
                 ? t('settings.mcp.workspace', 'Workspace')
                 : config.candidate.relativePath === '.claude/mcp.json'
                   ? t('settings.mcp.claudeWorkspace', 'Claude workspace')
                   : config.candidate.label}
             </p>
-            <p className="truncate font-mono text-[11px] text-muted-foreground">
+            <p className="wrap-anywhere font-mono text-[11px] text-muted-foreground">
               {config.candidate.relativePath}
             </p>
           </div>
@@ -91,9 +94,7 @@ export function McpConfigFileRow({ config, onOpen }: McpConfigFileRowProps): Rea
         ) : null}
       </div>
 
-      {config.error || config.readError ? (
-        <p className="pl-5 text-xs text-destructive">{config.readError ?? config.error}</p>
-      ) : null}
+      {configError ? <p className="pl-5 text-xs text-destructive">{configError}</p> : null}
 
       {config.servers.length > 0 ? (
         <div className="grid gap-1.5 pl-5">

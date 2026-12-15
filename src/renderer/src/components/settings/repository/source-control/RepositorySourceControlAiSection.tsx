@@ -1,4 +1,4 @@
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useMemo } from 'react'
 import type React from 'react'
 import type { Repo } from '../../../../../../shared/repository/repo-types'

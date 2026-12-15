@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -82,5 +90,22 @@ describe('provisionClaudeProfile', () => {
     const copied = readdirSync(profileHome)
     expect(copied.filter((name) => leaked.includes(name))).toEqual([])
     expect(copied).toEqual(expect.arrayContaining([...shared, 'old', 'Local', 'scripts.bak']))
+  })
+
+  it('shares state from a user .claude.json that starts with a UTF-8 BOM', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-claude-provision-'))
+    const userHome = join(root, 'home')
+    const profileHome = join(root, 'profile', 'config')
+    mkdirSync(userHome, { recursive: true })
+    mkdirSync(profileHome, { recursive: true })
+    writeFileSync(join(userHome, '.claude.json'), '\uFEFF{"theme":"dark","numStartups":3}')
+
+    const report = await provisionClaudeProfile({ profileHome, userHome })
+
+    expect(report.warnings).toEqual([])
+    expect(report.surfaces['.claude.json']).toBe('synced')
+    expect(JSON.parse(readFileSync(join(profileHome, '.claude.json'), 'utf8'))).toEqual({
+      theme: 'dark'
+    })
   })
 })

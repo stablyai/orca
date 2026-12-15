@@ -21,9 +21,9 @@ export function useTerminalWorkspaceProjection(controller: TerminalWorkspaceStor
     activeTabId,
     activeTabType,
     activeView,
+    activeWorktreeBrowserTabs,
     activeWorktreeId,
     activityTerminalPortals,
-    browserTabsByWorktree,
     ensureWorktreeRootGroup,
     groupsByWorktree,
     hydrationSucceeded,
@@ -69,9 +69,7 @@ export function useTerminalWorkspaceProjection(controller: TerminalWorkspaceStor
   }, [activeWorktreeId, ensureWorktreeRootGroup])
 
   const worktreeFiles = useWorktreeFiles(openFiles, renderedActiveWorktreeId)
-  const worktreeBrowserTabs = renderedActiveWorktreeId
-    ? (browserTabsByWorktree[renderedActiveWorktreeId] ?? [])
-    : []
+  const worktreeBrowserTabs = activeWorktreeBrowserTabs ?? []
   // Before host layout arrives, paired clients may own browser pages absent on host; include them so they remain closable.
   const worktreeClientHostedBrowserRows = useClientHostedBrowserRows(renderedActiveWorktreeId ?? '')
   const getEffectiveLayoutForWorktree = useCallback(
@@ -82,9 +80,7 @@ export function useTerminalWorkspaceProjection(controller: TerminalWorkspaceStor
   const effectiveActiveLayout = renderedActiveWorktreeId
     ? getEffectiveLayoutForWorktree(renderedActiveWorktreeId)
     : undefined
-  const activeWorktreeBrowserTabIdsKey = renderedActiveWorktreeId
-    ? (browserTabsByWorktree[renderedActiveWorktreeId] ?? []).map((tab) => tab.id).join(',')
-    : ''
+  const activeWorktreeBrowserTabIdsKey = worktreeBrowserTabs.map((tab) => tab.id).join(',')
   const activeContextualTourId = useAppStore((state) => state.activeContextualTourId)
   const hasSplitTerminalPane = useAppStore((state) =>
     hasFeatureInteraction(state.featureInteractions, 'terminal-pane-split')

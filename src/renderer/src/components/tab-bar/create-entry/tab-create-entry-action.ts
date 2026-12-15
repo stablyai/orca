@@ -1,3 +1,4 @@
+import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { joinPath } from '@/lib/path'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
@@ -163,9 +164,10 @@ export async function openTabEntryWithOperations({
     throw new Error(classification.message)
   }
 
-  if (classification.kind === 'html-file-url') {
+  if (classification.kind === 'file-url') {
     operations.openHtmlFilePreview({
       filePath: classification.filePath,
+      ...(classification.hash ? { hash: classification.hash } : {}),
       worktreeId,
       targetGroupId: groupId
     })
@@ -246,8 +248,8 @@ export async function openTabBarEntry(args: TabCreateEntryArgs): Promise<void> {
     worktreeId: args.worktreeId,
     groupId: args.groupId,
     getFileContext: () => {
-      const worktree = selectFileListWorktree(state, args.worktreeId)
-      if (!worktree) {
+      const worktreePath = workspaceFileRoot(selectFileListWorktree(state, args.worktreeId))
+      if (!worktreePath) {
         throw new Error(getTabEntryNoActiveWorktreeMessage())
       }
       const provenance = captureEditorFileOperationProvenance(
@@ -257,8 +259,8 @@ export async function openTabBarEntry(args: TabCreateEntryArgs): Promise<void> {
         false
       )
       return {
-        worktreePath: worktree.path,
-        runtimeContext: getTabEntryFileOperationContext(state, args.worktreeId, worktree.path),
+        worktreePath,
+        runtimeContext: getTabEntryFileOperationContext(state, args.worktreeId, worktreePath),
         assertCurrent: () => {
           assertEditorFileOperationCurrent(useAppStore.getState(), args.worktreeId, provenance)
         }

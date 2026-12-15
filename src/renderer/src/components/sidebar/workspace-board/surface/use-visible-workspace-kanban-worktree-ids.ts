@@ -20,6 +20,11 @@ import {
 } from '../../worktree-list/listing/visible-worktree-activity-inputs'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  canHidePoppedOut,
+  currentWindowKey
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 
 type UseVisibleWorkspaceKanbanWorktreeIdsParams = {
@@ -37,6 +42,13 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const repos = useAppStore((s) => s.repos)
   const showSleepingWorkspaces = useAppStore((s) => s.showSleepingWorkspaces)
+  const rawHidePoppedOutWorkspaces = useAppStore((s) => s.hidePoppedOutWorkspaces)
+  const hidePoppedOutWorkspaces = rawHidePoppedOutWorkspaces && canHidePoppedOut()
+  const ownershipIndex = useWindowOwnershipIndex()
+  const thisWindowKey = currentWindowKey()
+  const needsWindowOwnership = !showSleepingWorkspaces || hidePoppedOutWorkspaces
+  const windowOwnershipForBoard = needsWindowOwnership ? ownershipIndex : undefined
+  const thisWindowKeyForBoard = needsWindowOwnership ? thisWindowKey : undefined
   const hideDefaultBranchWorkspace = useAppStore((s) => s.hideDefaultBranchWorkspace)
   const hideAutomationGeneratedWorkspaces = useAppStore((s) => s.hideAutomationGeneratedWorkspaces)
   const hideCliCreatedWorkspaces = useAppStore((s) => s.hideCliCreatedWorkspaces)
@@ -51,7 +63,7 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
   const alwaysShowDefaultBranchWorkspace = useAppStore((s) => s.alwaysShowDefaultBranchWorkspace)
   const workspaceHostScope = useAppStore((s) => s.workspaceHostScope)
   const visibleWorkspaceHostIds = useAppStore((s) => s.visibleWorkspaceHostIds)
-  const settings = useAppStore((s) => s.settings)
+  const defaultHostId = useAppStore((s) => getSettingsFocusedExecutionHostId(s.settings))
   const filterRepoIds = useAppStore((s) => s.filterRepoIds)
   const tabsByWorktree = useAppStore((s) =>
     !showSleepingWorkspaces ? getVisibleWorktreeTerminalActivityTabs(s.tabsByWorktree) : null
@@ -80,7 +92,6 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
 
   return useMemo(() => {
     // Board status ordering differs, so pass no rank list and return an unordered visible Set.
-    const defaultHostId = getSettingsFocusedExecutionHostId(settings)
     return new Set(
       computeVisibleWorktrees(worktreesByRepo, EMPTY_SORTED_IDS, {
         filterRepoIds,
@@ -90,6 +101,9 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
         browserTabsByWorktree,
         worktreeIdsWithLiveAgent,
         worktreeIdsWithStructuredChat,
+        windowOwnership: windowOwnershipForBoard,
+        thisWindowKey: thisWindowKeyForBoard,
+        hidePoppedOutWorkspaces,
         hideDefaultBranchWorkspace,
         hideAutomationGeneratedWorkspaces,
         hideCliCreatedWorkspaces,
@@ -120,7 +134,7 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
     alwaysShowDefaultBranchWorkspace,
     workspaceHostScope,
     visibleWorkspaceHostIds,
-    settings,
+    defaultHostId,
     ptyIdsByTabId,
     repoMap,
     repos,
@@ -130,6 +144,9 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
     tabsByWorktree,
     worktreeIdsWithLiveAgent,
     worktreeIdsWithStructuredChat,
+    windowOwnershipForBoard,
+    thisWindowKeyForBoard,
+    hidePoppedOutWorkspaces,
     worktreesByRepo
   ])
 }

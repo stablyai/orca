@@ -3,7 +3,7 @@ import {
   dragOver,
   NewBot,
   openGenerate,
-  openGenerateAgainBox,
+  pressGenerate,
   openPicture,
   paste,
   artPng,
@@ -183,20 +183,27 @@ export const generateAgentPicker = defineFixture({
   render: () => <Settings />,
   interact: async (frame) => {
     await openGenerate(frame, 'a friendly orange fox astronaut')
-    await openGenerateAgainBox()
     const trigger = document.querySelector<HTMLButtonElement>('button[aria-label^="Generate with"]')
     trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
     await settle()
   }
 })
 
-export const generateEditing = defineFixture({
+export const generateNoAgent = defineFixture({
   width: 420,
-  setup: stubGeneration(READY, 'image'),
+  setup: stubUpload,
   render: () => <Settings />,
-  interact: async (frame) => {
-    await openGenerate(frame, 'a friendly orange fox astronaut')
-    await openGenerateAgainBox()
+  interact: (frame) => openGenerate(frame)
+})
+
+export const newGenerateNoAgent = defineFixture({
+  width: 560,
+  setup: stubUpload,
+  render: () => <NewBot />,
+  interact: async () => {
+    document.querySelector<HTMLButtonElement>('button[aria-label="Change picture"]')?.click()
+    await settle(300)
+    await pressGenerate()
   }
 })
 

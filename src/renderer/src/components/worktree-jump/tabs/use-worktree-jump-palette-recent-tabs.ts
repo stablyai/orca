@@ -53,6 +53,7 @@ export function useWorktreeJumpPaletteRecentTabs({
   workspaceTabEntries,
   simulatorTabEntries,
   browserPageEntries,
+  otherWindowTabsReady,
   resolveWorktree,
   unreadTerminalTabs,
   unreadAgentCompletionPanes,
@@ -160,10 +161,14 @@ export function useWorktreeJumpPaletteRecentTabs({
   // Filter changes must refresh frozen recent order or newly included rows stay hidden.
   const capturedFilterRef = useRef(filter)
   const recentOrderAttentionIncomplete = useMemo(() => {
+    if (!otherWindowTabsReady) {
+      return true
+    }
     for (const { item, worktree, row } of openTabRecentRows) {
       if (
         item.type !== 'workspace-tab' ||
         item.result.contentType !== 'terminal' ||
+        item.result.ownerWindowKey ||
         row.terminalTab ||
         worktree.isArchived
       ) {
@@ -172,7 +177,7 @@ export function useWorktreeJumpPaletteRecentTabs({
       return true
     }
     return false
-  }, [openTabRecentRows])
+  }, [openTabRecentRows, otherWindowTabsReady])
   useLayoutEffect(() => {
     if (!visible) {
       autoSelectedItemIdRef.current = null

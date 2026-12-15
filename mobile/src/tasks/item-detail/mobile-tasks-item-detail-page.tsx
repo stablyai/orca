@@ -35,7 +35,7 @@ import { ListGroup, ListRow, LIST_LEADING_INSET } from '../../components/list/Li
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { classifyCheckOutcome } from '../../../../src/shared/source-control/checks/provider-check-summary'
-import { formatUpdatedAt } from './mobile-tasks-item-mapping'
+import { formatUpdatedAt, taskStatusLabel } from './mobile-tasks-item-mapping'
 import { taskExternalOpenLabel } from './mobile-tasks-item-comments'
 import { taskItemStateGlyph } from './mobile-tasks-item-state-glyph'
 import { mobileTasksItemMenuActions } from './mobile-tasks-item-actions'
@@ -216,7 +216,7 @@ function DetailNavBar({
                   : void model.copyTextToClipboard(copyKey, item.source.url)
             },
             {
-              label: taskExternalOpenLabel(item),
+              label: taskExternalOpenLabel(item, t),
               icon: ExternalLink,
               onPress: () => void openExternalLink(item.source.url)
             },
@@ -253,9 +253,10 @@ function PageError({ model }: { model: ConnectionPresentationModel }) {
 function DetailHeading({ item }: { item: ActionableTaskItem }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
   const glyph = taskItemStateGlyph(item, colors)
   const author = authorOf(item)
-  const updated = formatUpdatedAt(item.updatedAt)
+  const updated = formatUpdatedAt(item.updatedAt, t)
   return (
     <View style={styles.heading}>
       <Text style={styles.title} accessibilityRole="header">
@@ -264,7 +265,7 @@ function DetailHeading({ item }: { item: ActionableTaskItem }) {
       <View style={styles.meta}>
         <glyph.icon size={14} color={glyph.color} strokeWidth={2.2} />
         <Text style={styles.metaText} numberOfLines={1}>
-          <Text style={[styles.stateWord, { color: glyph.color }]}>{item.status}</Text>
+          <Text style={[styles.stateWord, { color: glyph.color }]}>{taskStatusLabel(item, t)}</Text>
           {[author, updated].filter(Boolean).map((part) => ` · ${part}`)}
         </Text>
       </View>

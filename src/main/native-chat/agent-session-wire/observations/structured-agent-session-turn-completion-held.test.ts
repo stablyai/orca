@@ -94,3 +94,91 @@ it('tells a held answer at its own end, once, to those who hear held ends, befor
     late: ['late']
   })
 })
+
+it('holds a usage-limit failure during an automatic account switch and announces only if it stays', () => {
+  let held = true
+  const feed = new StructuredAgentSessionTurnCompletionFeed({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the feed reads only params here.
+    sessions: new Map([['chat', { params: { location } }]]) as never,
+    now: () => 10,
+    readStatusState: async () => null,
+    readChildWork: () => [],
+    switchHoldsEnd: () => held
+  })
+  const seen: { id: string; outcome: string; kind?: string }[] = []
+  for (const [subId, includeHeld] of [
+    ['plain', false],
+    ['held', true]
+  ] as const) {
+    feed.subscribe({
+      id: subId,
+      includePrompts: true,
+      ...(includeHeld ? { includeHeld: true } : {}),
+      emit: (event: AgentSessionTurnCompletionEvent) => {
+        if (event.type === 'completion') {
+          seen.push({
+            id: `${subId}:${event.completion.turnId}`,
+            outcome: event.completion.outcome,
+            kind: event.completion.failure?.kind
+          })
+        }
+      }
+    })
+  }
+  let sequence = 0
+  const failedTurn = (id: string) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fields the feed reads.
+    ({
+      latestRequest: {
+        kind: 'turn',
+        id,
+        turnState: 'completed',
+        outcome: 'failure',
+        settledAt: 1
+      },
+      owesWork: false,
+      pendingPromptIds: [],
+      turnFailure: { kind: 'usageLimitReached', text: 'Usage limit reached' },
+      summary: { status: 'idle' }
+    }) as unknown as StructuredAgentSessionStatusState
+  const observe = (state: StructuredAgentSessionStatusState, cutTurnId?: string) =>
+    feed.observeProjection('chat', {
+      epoch: 'e',
+      sequence: (sequence += 1),
+      state,
+      usageLimitCut: cutTurnId
+        ? { turnItemId: cutTurnId, resetsAt: 100, chain: 0, fence: 1, turnEndedAt: 10 }
+        : null
+    })
+
+  // Baseline on a running turn, then hit a usage limit while a switch takes over and continues.
+  observe(turn('moved-turn', true))
+  observe(failedTurn('moved-turn'), 'moved-turn')
+  expect(seen).toEqual([])
+  observe(turn('continued-turn', true))
+  expect(seen).toEqual([])
+
+  // Hit a usage limit whose switch stays: held at first, then released with the same turnId/failure.
+  observe(failedTurn('stays-turn'), 'stays-turn')
+  expect(seen).toEqual([])
+  held = false
+  feed.observeProjection('chat', {
+    epoch: 'e',
+    sequence,
+    state: failedTurn('stays-turn'),
+    usageLimitCut: { turnItemId: 'stays-turn', resetsAt: 100, chain: 0, fence: 1, turnEndedAt: 10 }
+  })
+  expect(seen).toEqual([
+    { id: 'plain:stays-turn', outcome: 'failure', kind: 'usageLimitReached' },
+    { id: 'held:stays-turn', outcome: 'failure', kind: 'usageLimitReached' }
+  ])
+
+  // Switching off: announced in the same observe.
+  seen.length = 0
+  observe(turn('off-turn', true))
+  observe(failedTurn('off-turn'), 'off-turn')
+  expect(seen).toEqual([
+    { id: 'plain:off-turn', outcome: 'failure', kind: 'usageLimitReached' },
+    { id: 'held:off-turn', outcome: 'failure', kind: 'usageLimitReached' }
+  ])
+})

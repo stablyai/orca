@@ -84,8 +84,15 @@ export function createAutomationRunWriter(
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
       return automation
     },
-    createRun: async (automation, scheduledFor, trigger, event, id): Promise<AutomationRun> => {
-      const run = store.createAutomationRun(automation, scheduledFor, trigger, event, id)
+    createRun: async (
+      automation,
+      scheduledFor,
+      trigger,
+      event,
+      id,
+      startedBy
+    ): Promise<AutomationRun> => {
+      const run = store.createAutomationRun(automation, scheduledFor, trigger, event, id, startedBy)
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
       announce(automation.id, 'run')
       return run

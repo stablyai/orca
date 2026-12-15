@@ -4,7 +4,6 @@ import type { FilesystemHandlerContext } from './filesystem-handler-context'
 
 const FILESYSTEM_DOWNLOAD_CHANNELS = [
   'fs:downloadFile',
-  'fs:downloadFolder',
   'fs:saveDownloadedFile',
   'fs:startDownloadedFile',
   'fs:appendDownloadedFileChunk',

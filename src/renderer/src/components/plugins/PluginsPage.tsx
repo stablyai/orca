@@ -1,11 +1,12 @@
 import { useAppStore } from '@/store/index'
 import { PluginsSettingsSection } from './list/PluginsSettingsSection'
+import { appStoreActions } from '@/store/actions'
 
 /** The app rail's Plugins page: Settings > Plugins' content in the rail-page frame. */
 export default function PluginsPage(): React.JSX.Element | null {
   const settings = useAppStore((s) => s.settings)
-  const updateSettingsOrThrow = useAppStore((s) => s.updateSettingsOrThrow)
-  const closePluginsPage = useAppStore((s) => s.closePluginsPage)
+  const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
+  const closePluginsPage = appStoreActions.closePluginsPage
   if (!settings) {
     return null
   }

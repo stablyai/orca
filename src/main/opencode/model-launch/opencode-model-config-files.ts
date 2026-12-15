@@ -1,37 +1,68 @@
 import { join, resolve } from 'node:path'
 import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
-import { agentMcpProjectConfigLocations } from '../../mcp-servers/agent-configs/agent-mcp-config-locations'
 import { ancestry } from '../../native-chat/agent-model-catalog/agent-project-model-override'
 
-const CONFIG_NAMES = ['opencode.json', 'opencode.jsonc']
-
-/** Config files OpenCode 1.x or 2.x merges in `directory`; their providers decide what it lists. */
-export function openCodeModelConfigFiles(input: {
+type ModelConfigFilesInput = {
   env: Readonly<Record<string, string>>
   homePath: string
   directory: string
-}): string[] {
-  const { env, homePath } = input
-  const globalDirectory = resolveOpenCodeConfigDirectory(env, homePath)
-  const configDirectory = env.OPENCODE_CONFIG_DIR?.trim()
-  const resolvedConfigDirectory = configDirectory
-    ? resolve(input.directory, configDirectory)
-    : undefined
-  const explicit = env.OPENCODE_CONFIG?.trim()
-  const resolvedExplicit = explicit ? resolve(input.directory, explicit) : undefined
+}
+
+/** Where OpenCode 1.x, or a fork under its own `app` name and `<APP>_*` variables, keeps user config. */
+export type OpenCodeConfigLayout = {
+  app: string
+  names: readonly string[]
+  homeFolders: readonly string[]
+}
+
+const OPENCODE_LAYOUT: OpenCodeConfigLayout = {
+  app: 'opencode',
+  names: ['opencode.json', 'opencode.jsonc'],
+  homeFolders: ['.opencode']
+}
+
+/** The user-level config files the layout's agent merges, in any folder. */
+export function openCodeUserConfigFiles(
+  { env, homePath, directory }: ModelConfigFilesInput,
+  { app, names, homeFolders }: OpenCodeConfigLayout
+): string[] {
+  const prefix = app.toUpperCase()
+  const configDirectory = env[`${prefix}_CONFIG_DIR`]?.trim()
+  const explicit = env[`${prefix}_CONFIG`]?.trim()
+  const globalDirectory = resolveOpenCodeConfigDirectory(env, homePath, app)
   const files = [
-    // 1.x also reads config.json here, and keeps reading it when OPENCODE_CONFIG_DIR is set.
-    ...['config.json', ...CONFIG_NAMES].map((name) => join(globalDirectory, name)),
-    ...(resolvedConfigDirectory
-      ? CONFIG_NAMES.map((name) => join(resolvedConfigDirectory, name))
+    // 1.x also reads config.json here, and keeps reading it when <APP>_CONFIG_DIR is set.
+    ...['config.json', ...names].map((name) => join(globalDirectory, name)),
+    ...(configDirectory
+      ? names.map((name) => join(resolve(directory, configDirectory), name))
       : []),
-    ...(resolvedExplicit ? [resolvedExplicit] : []),
-    // 1.x reads ~/.opencode even for a folder outside home.
-    ...CONFIG_NAMES.map((name) => join(homePath, '.opencode', name)),
-    // 2.x reads every ancestor; 1.x stops at the git root.
-    ...ancestry(input.directory).flatMap((directory) =>
-      agentMcpProjectConfigLocations('opencode', directory).map(({ path }) => path)
-    )
+    ...(explicit ? [resolve(directory, explicit)] : []),
+    // 1.x reads these even for a folder outside home.
+    ...homeFolders.flatMap((folder) => names.map((name) => join(homePath, folder, name)))
   ]
   return [...new Set(files)]
+}
+
+/** Config files OpenCode 1.x or 2.x merges in `directory`, ordered lowest to highest precedence. */
+export function openCodeModelConfigFiles(input: ModelConfigFilesInput): string[] {
+  const { env, homePath, directory } = input
+  const configDirectory = env.OPENCODE_CONFIG_DIR?.trim()
+  const explicit = env.OPENCODE_CONFIG?.trim()
+  const globalDirectory = resolveOpenCodeConfigDirectory(env, homePath, OPENCODE_LAYOUT.app)
+  // Root-to-leaf matches upstream merge precedence: direct project files first, then `.opencode` dirs.
+  const ancestors = ancestry(directory).toReversed()
+  const names = OPENCODE_LAYOUT.names
+  const files = [
+    ...['config.json', ...names].map((name) => join(globalDirectory, name)),
+    ...(explicit ? [resolve(directory, explicit)] : []),
+    ...OPENCODE_LAYOUT.homeFolders.flatMap((folder) =>
+      names.map((name) => join(homePath, folder, name))
+    ),
+    ...ancestors.flatMap((dir) => names.map((name) => join(dir, name))),
+    ...ancestors.flatMap((dir) =>
+      OPENCODE_LAYOUT.homeFolders.flatMap((folder) => names.map((name) => join(dir, folder, name)))
+    ),
+    ...(configDirectory ? names.map((name) => join(resolve(directory, configDirectory), name)) : [])
+  ]
+  return [...new Set(files.toReversed())].toReversed()
 }
