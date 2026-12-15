@@ -75,10 +75,10 @@ export function createHostEnvironmentDoctorDeps(
         await response.body?.cancel().catch(() => undefined)
         return { status: response.status, body: null }
       }
-      // A stalled body rejects here, so the caller reports the timeout; a body that is too
-      // large or not JSON becomes null.
+      // A stalled or oversized body rejects here, so the caller reports why; only bad JSON
+      // becomes null.
       const text = await readTextUpTo(response, MODEL_LIST_MAX_BYTES)
-      return { status: response.status, body: text === null ? null : parseJsonOrNull(text) }
+      return { status: response.status, body: parseJsonOrNull(text) }
     },
     runSetupScript: async ({ worktreePath, rootPath, script }) => {
       const dir = await mkdtemp(join(tmpdir(), 'orca-env-doctor-'))
@@ -133,7 +133,7 @@ export function createHostEnvironmentDoctorDeps(
   }
 }
 
-async function readTextUpTo(response: Response, maxBytes: number): Promise<string | null> {
+async function readTextUpTo(response: Response, maxBytes: number): Promise<string> {
   if (!response.body) {
     return ''
   }
@@ -143,12 +143,13 @@ async function readTextUpTo(response: Response, maxBytes: number): Promise<strin
   for (;;) {
     const { done, value } = await reader.read()
     if (done) {
-      return Buffer.concat(chunks).toString('utf8')
+      // TextDecoder drops a leading BOM, as response.text() does.
+      return new TextDecoder().decode(Buffer.concat(chunks))
     }
     size += value.byteLength
     if (size > maxBytes) {
       await reader.cancel().catch(() => undefined)
-      return null
+      throw new Error(`model list response is larger than ${maxBytes / (1024 * 1024)} MiB`)
     }
     chunks.push(value)
   }
