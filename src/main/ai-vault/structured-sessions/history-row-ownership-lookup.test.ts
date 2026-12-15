@@ -310,7 +310,14 @@ describe('parseResumeInvocations through shell grouping, negation, and sudo flag
   it.each([
     ['(claude --resume sess-1)', 'claude', 'sess-1'],
     ['(cd /repo && claude --resume sess-1)', 'claude', 'sess-1'],
+    ['(cd /repo) && claude --resume sess-1', 'claude', 'sess-1'],
     ['echo $(claude --resume sess-1)', 'claude', 'sess-1'],
+    ['echo $(cd /repo && claude --resume sess-1)', 'claude', 'sess-1'],
+    ['echo $(claude --resume sess-1', 'claude', 'sess-1'],
+    ['echo \\\\$(claude --resume sess-1)', 'claude', 'sess-1'],
+    ['claude --append-system-prompt \\(test\\) --resume sess-1', 'claude', 'sess-1'],
+    ['claude --append-system-prompt $(pwd) --resume sess-1', 'claude', 'sess-1'],
+    ['FOO=$(pwd) claude --resume sess-1', 'claude', 'sess-1'],
     ['{ claude --resume sess-1; }', 'claude', 'sess-1'],
     ['! claude --resume sess-1', 'claude', 'sess-1'],
     ['time ! claude --resume sess-1', 'claude', 'sess-1'],
@@ -328,6 +335,10 @@ describe('parseResumeInvocations through shell grouping, negation, and sudo flag
 
   it('keeps quoted parentheses inside arguments and does not skip past wrapped programs', () => {
     expect(targets('echo "use (claude --resume sess-1)"')).toEqual([])
+    expect(targets('echo $(pwd) claude --resume sess-1')).toEqual([])
+    expect(targets('echo $(printf %s $(pwd)) claude --resume sess-1')).toEqual([])
+    expect(targets('echo $((1 + (2 * 3))) claude --resume sess-1')).toEqual([])
+    expect(targets('echo \\$\\(claude --resume sess-1\\)')).toEqual([])
     expect(targets('(echo claude --resume sess-1)')).toEqual([])
     expect(targets('{ echo claude --resume sess-1; }')).toEqual([])
     expect(targets('! echo claude --resume sess-1')).toEqual([])
