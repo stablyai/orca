@@ -67,7 +67,11 @@ export async function reserveBrowserPageDiscard(
   try {
     const outcome = await attemptBrowserGuestUnload(guest, {
       signal: abortController.signal,
-      canClose: () => pages.get(pageId) === page && isDiscardable(page, guest) && admitted(),
+      canClose: () =>
+        pages.get(pageId) === page &&
+        isDiscardable(page, guest) &&
+        admitted() &&
+        !browserGuestShowsFormPost(guest),
       onDestroyed: () => {
         if (pages.get(pageId) !== page || page.guest !== guest) {
           return

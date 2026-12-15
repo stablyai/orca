@@ -42,6 +42,7 @@ export function createSubframeProtectionController(args: {
     const existing = subframes.get(frame)
     const state = createSubframeState(existing, {
       generation: randomUUID(),
+      challenged: true,
       retryAttempts: options?.retryAttempt ?? existing?.retryAttempts ?? 0
     })
     subframes.set(frame, state)
@@ -101,7 +102,7 @@ export function createSubframeProtectionController(args: {
     const frame = frames.resolve(frameProcessId, frameRoutingId)
     const state = frame ? getSubframes().get(frame) : undefined
     // Preserve retry budget across generic load-stop events; only unchallenged or navigating frames snapshot here.
-    if (frame && (!state || state.navigating)) {
+    if (frame && (!state || !state.challenged || state.navigating)) {
       snapshotSubframe(frame)
     }
   }
@@ -154,6 +155,8 @@ export function createSubframeProtectionController(args: {
     // Latch POST on this frame only if its same-document update dropped a POST body (or pageState is unknown).
     if (formData.didDropPostBody(beforeCount)) {
       state.post = true
+    } else {
+      state.provenNonPost = true
     }
     scheduler.schedulePublish()
   }
@@ -232,7 +235,12 @@ export function createSubframeProtectionController(args: {
       frames.index(frame)
       const subframes = getSubframes()
       const existing = subframes.get(frame)
-      if (existing?.post || existing?.pendingSameDocPostCount != null || existing?.edited) {
+      if (
+        existing?.post ||
+        existing?.provenNonPost ||
+        existing?.pendingSameDocPostCount != null ||
+        existing?.edited
+      ) {
         return
       }
       const count = formData.readCount()

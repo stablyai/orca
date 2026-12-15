@@ -39,10 +39,13 @@ const thumbnailCache = new Map<string, ThumbnailCacheEntry>()
 const inFlightJobs = new Map<string, InFlightJob>()
 let cachedBytes = 0
 
+// Bypass thumbnail queueing up front for inline GIF/SVG/APNG/AVIF data URLs so they render immediately.
+const SUPPORTED_STATIC_DATA_URL_PREFIX = /^data:image\/(?:jpeg|jpg|png|webp|bmp)(?:[;,]|$)/i
+
 function canGenerateThumbnail(src: string | undefined): src is string {
   return Boolean(
     src &&
-    /^(?:blob|data):/i.test(src) &&
+    (/^blob:/i.test(src) || SUPPORTED_STATIC_DATA_URL_PREFIX.test(src)) &&
     typeof createImageBitmap === 'function' &&
     typeof URL !== 'undefined' &&
     typeof URL.createObjectURL === 'function' &&
@@ -205,6 +208,9 @@ export function acquireNativeChatImageThumbnail(
   promise: Promise<{ url: string | null; release: () => void }>
   cancelWait: () => void
 } {
+  if (!/^blob:/i.test(src) && !SUPPORTED_STATIC_DATA_URL_PREFIX.test(src)) {
+    return { promise: Promise.resolve({ url: null, release: () => {} }), cancelWait: () => {} }
+  }
   const keyAbortController = new AbortController()
   let cancelJobWait = (): void => {
     keyAbortController.abort()

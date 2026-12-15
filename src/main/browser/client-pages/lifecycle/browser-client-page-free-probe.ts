@@ -68,7 +68,7 @@ export async function probeAndFreeBrowserClientPage(input: {
   try {
     const outcome = await attemptBrowserGuestUnload(guest, {
       signal: abortController.signal,
-      canClose: input.canClose,
+      canClose: () => input.canClose() && !browserGuestShowsFormPost(guest),
       onDestroyed: () => {
         if (host.pages.get(browserPageId) !== page || input.lifetimeSignal.aborted) {
           return

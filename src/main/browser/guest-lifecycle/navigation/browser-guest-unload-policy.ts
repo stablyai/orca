@@ -117,7 +117,7 @@ export function attemptBrowserGuestUnload(
     const didStartNavigation = (
       details: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>
     ): void => {
-      if (details.isMainFrame) {
+      if (details.isMainFrame || !details.isSameDocument) {
         abort()
       }
     }

@@ -144,8 +144,9 @@ async function digestDataSourceOffMainThread(
         nextHashRequestId += 1
         const onAbort = (): void => {
           if (hashWorkerPending.delete(id)) {
+            // Last waiter canceled mid-hash: terminate the worker so abandoned work cannot pile up behind the released slot.
+            disposeHashWorker()
             resolve(null)
-            scheduleHashWorkerIdleCleanup()
           }
         }
         hashWorkerPending.set(id, (result) => {

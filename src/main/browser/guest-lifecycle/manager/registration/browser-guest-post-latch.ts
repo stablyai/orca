@@ -11,6 +11,7 @@ export type ProtectionOwner = {
   navigating: boolean
   currentEdited: boolean
   currentPost: boolean
+  provenNonPost: boolean
   pendingSameDocPostCount: number | 'unknown' | null
   mediaGranted: boolean
   unavailable: boolean

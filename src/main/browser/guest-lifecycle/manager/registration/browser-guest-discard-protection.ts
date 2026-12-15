@@ -58,6 +58,7 @@ export function installBrowserGuestDiscardProtection(
     navigating: false,
     currentEdited: false,
     currentPost: false,
+    provenNonPost: false,
     pendingSameDocPostCount: null,
     mediaGranted: false,
     pictureInPicture: null,
@@ -167,6 +168,7 @@ export function installBrowserGuestDiscardProtection(
     } else if (
       details.isMainFrame &&
       !owner.currentPost &&
+      !owner.provenNonPost &&
       owner.pendingSameDocPostCount === null &&
       !owner.currentEdited
     ) {
@@ -183,6 +185,7 @@ export function installBrowserGuestDiscardProtection(
   const committed = (): void => {
     owner.currentEdited = false
     owner.currentPost = false
+    owner.provenNonPost = false
     owner.pendingSameDocPostCount = null
     formData.reset()
     owner.mediaGranted = false
@@ -227,6 +230,8 @@ export function installBrowserGuestDiscardProtection(
       owner.pendingSameDocPostCount = null
       if (formData.didDropPostBody(beforeCount)) {
         owner.currentPost = true
+      } else {
+        owner.provenNonPost = true
       }
     }
     publish()

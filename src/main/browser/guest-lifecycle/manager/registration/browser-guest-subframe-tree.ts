@@ -2,9 +2,11 @@ import type { BrowserGuestDiscardProtection } from '../../../../../shared/browse
 
 export type SubframeProtection = {
   generation: string | null
+  challenged: boolean
   dirty: boolean | null
   edited: boolean
   post: boolean
+  provenNonPost: boolean
   pendingSameDocPostCount: number | 'unknown' | null
   navigating: boolean
   pictureInPicture: boolean | null
@@ -94,7 +96,7 @@ export function readSubframesDiscardProtection(
     if (state?.dirty) {
       return { protection: 'protected', reason: 'edits' }
     }
-    if (state?.post || state?.pendingSameDocPostCount !== null) {
+    if (state && (state.post || state.pendingSameDocPostCount !== null)) {
       return { protection: 'protected', reason: 'post' }
     }
     if (state?.pictureInPicture) {
@@ -126,9 +128,11 @@ export function createSubframeState(
 ): SubframeProtection {
   return {
     generation: null,
+    challenged: existing?.challenged ?? false,
     dirty: null,
     edited: existing?.edited ?? false,
     post: existing?.post ?? false,
+    provenNonPost: existing?.provenNonPost ?? false,
     pendingSameDocPostCount: existing?.pendingSameDocPostCount ?? null,
     navigating: false,
     pictureInPicture: null,
@@ -173,12 +177,19 @@ export function createSubframeFrameIndex(
   getSubframes: () => WeakMap<Electron.WebFrameMain, SubframeProtection>
 ) {
   const framesById = new Map<string, Electron.WebFrameMain>()
+  const keyByFrame = new WeakMap<Electron.WebFrameMain, string>()
   const tracked = new Set<Electron.WebFrameMain>()
   const unanswered = new Set<Electron.WebFrameMain>()
   const index = (frame: Electron.WebFrameMain): void => {
     tracked.add(frame)
     if (typeof frame.processId === 'number' && typeof frame.routingId === 'number') {
-      framesById.set(frameKey(frame.processId, frame.routingId), frame)
+      const nextKey = frameKey(frame.processId, frame.routingId)
+      const prevKey = keyByFrame.get(frame)
+      if (prevKey && prevKey !== nextKey && framesById.get(prevKey) === frame) {
+        framesById.delete(prevKey)
+      }
+      keyByFrame.set(frame, nextKey)
+      framesById.set(nextKey, frame)
     }
   }
   return {
@@ -190,8 +201,16 @@ export function createSubframeFrameIndex(
         return
       }
       unanswered.delete(frame)
+      const prevKey = keyByFrame.get(frame)
+      if (prevKey && framesById.get(prevKey) === frame) {
+        framesById.delete(prevKey)
+      }
+      keyByFrame.delete(frame)
       if (typeof frame.processId === 'number' && typeof frame.routingId === 'number') {
-        framesById.delete(frameKey(frame.processId, frame.routingId))
+        const currentKey = frameKey(frame.processId, frame.routingId)
+        if (framesById.get(currentKey) === frame) {
+          framesById.delete(currentKey)
+        }
       }
     },
     reconcile: (liveChildren: readonly Electron.WebFrameMain[] | null): void => {
@@ -206,7 +225,12 @@ export function createSubframeFrameIndex(
         }
       }
       for (const [key, frame] of framesById) {
-        if (!live.has(frame)) {
+        if (
+          !live.has(frame) ||
+          typeof frame.processId !== 'number' ||
+          typeof frame.routingId !== 'number' ||
+          frameKey(frame.processId, frame.routingId) !== key
+        ) {
           framesById.delete(key)
         }
       }
@@ -214,7 +238,12 @@ export function createSubframeFrameIndex(
     resolve: (processId: number, routingId: number): Electron.WebFrameMain | null => {
       const key = frameKey(processId, routingId)
       const indexed = framesById.get(key)
-      if (indexed && belongsToGuest(guest, indexed, getSubframes())) {
+      if (
+        indexed &&
+        indexed.processId === processId &&
+        indexed.routingId === routingId &&
+        belongsToGuest(guest, indexed, getSubframes())
+      ) {
         return indexed
       }
       framesById.delete(key)
@@ -259,6 +288,7 @@ export function shouldChallengeSubframe(
   return (
     mode === 'reset' ||
     !state ||
+    !state.challenged ||
     (mode === 'rechallenge' && state.dirty === null && state.retryAttempts < maxAttempts)
   )
 }

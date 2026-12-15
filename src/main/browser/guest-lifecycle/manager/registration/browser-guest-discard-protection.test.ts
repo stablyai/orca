@@ -337,18 +337,55 @@ describe('browser guest discard protection across subframes', () => {
         reason: 'frames'
       })
 
-      // Child commits POST -> parent replaceState & noteBrowserGuestFormData must not permanently latch parent.
+      // Child commits POST -> repeated parent replaceState scans pageState only on first update (provenNonPost) and does not latch parent.
       setLoading(false)
       setPostPageState(true)
       emitter.emit('did-frame-navigate', {}, 'https://post.example/res', 200, 'OK', false, 6, 30)
       verifyClean(child)
       noteBrowserGuestFormData(guest, 'form-data')
+      resetHistoryReads()
+      for (let i = 0; i < 6; i += 1) {
+        emitter.emit('did-start-navigation', {
+          isMainFrame: true,
+          isSameDocument: true,
+          frame: mainFrame
+        })
+        emitter.emit('did-navigate-in-page', {}, `https://example.com/#s${i}`, true, 1, 1)
+      }
+      expect(getHistoryReads()).toBe(2)
+
+      // Newly discovered frame with no state must report unknown/frames (never protected/post),
+      // and a sibling replaceState while parent is navigating must still be challenged on settle.
+      const unchallenged = createFakeFrame(6, 31, mainFrame)
+      mainFrame.frames = [child, unchallenged]
+      mainFrame.framesInSubtree = [mainFrame, child, unchallenged]
+      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
+        protection: 'unknown',
+        reason: 'frames'
+      })
       emitter.emit('did-start-navigation', {
         isMainFrame: true,
-        isSameDocument: true,
+        isSameDocument: false,
         frame: mainFrame
       })
-      emitter.emit('did-navigate-in-page', {}, 'https://example.com/#s', true, 1, 1)
+      emitter.emit('did-start-navigation', {
+        isMainFrame: false,
+        isSameDocument: true,
+        frame: unchallenged
+      })
+      emitter.emit('did-navigate-in-page', {}, 'https://sibling.example/#load', false, 6, 31)
+      emitter.emit('dom-ready')
+      verifyClean(mainFrame)
+      expect(unchallenged.challenges.length).toBeGreaterThan(0)
+      reply(unchallenged, {
+        generation: unchallenged.challenges.at(-1)!,
+        dirty: false,
+        pictureInPicture: false,
+        contentType: 'text/html'
+      })
+      mainFrame.frames = [child]
+      mainFrame.framesInSubtree = [mainFrame, child]
+
       setPostPageState(false)
       emitter.emit('did-frame-navigate', {}, 'https://post.example/get', 200, 'OK', false, 6, 30)
       verifyClean(child)
