@@ -122,7 +122,9 @@ export function TabGroupHeaderStrip({
               activeTabId={
                 activeTab?.contentType === 'terminal'
                   ? activeTab.entityId
-                  : activeTab && toVisibleTabType(activeTab.contentType) === 'agent-session'
+                  : activeTab &&
+                      (toVisibleTabType(activeTab.contentType) === 'agent-session' ||
+                        activeTab.contentType === 'file-explorer')
                     ? activeTab.id
                     : null
               }

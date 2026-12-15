@@ -36,6 +36,7 @@ export function renderFloatingTerminalPanelSurface(
     createFloatingTerminalTab,
     createFloatingBrowserTab,
     createFloatingMarkdownTab,
+    createFloatingFileExplorerTab,
     openFloatingMarkdownTab,
     toggleMaximized,
     managedBrowserCreationEnabled,
@@ -177,6 +178,7 @@ export function renderFloatingTerminalPanelSurface(
                   onNewTerminal={() => createFloatingTerminalTab()}
                   onNewMarkdown={createFloatingMarkdownTab}
                   onOpenMarkdown={() => openFloatingMarkdownTab()}
+                  onNewFileExplorer={() => createFloatingFileExplorerTab()}
                   onNewBrowser={createFloatingBrowserTab}
                   showNewBrowser={managedBrowserCreationEnabled}
                   onClose={() => onOpenChange(false)}

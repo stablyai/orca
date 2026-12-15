@@ -73,7 +73,11 @@ export function resolveFloatingWorkspaceSurfaceModel(
       browserIds ??= new Set((browserTabs ?? []).map((entry) => entry.id))
       return browserIds.has(tab.entityId)
     }
-    if (tab.contentType === 'agent-session' || tab.contentType === 'simulator') {
+    if (
+      tab.contentType === 'agent-session' ||
+      tab.contentType === 'simulator' ||
+      tab.contentType === 'file-explorer'
+    ) {
       return true
     }
     checkedOpenFiles = true

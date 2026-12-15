@@ -8,7 +8,7 @@ import type { AppState } from '../../../../store/types'
 import { reconcileTabOrder } from './reconcile-tab-order'
 
 export type VisibleTabRef = {
-  type: 'terminal' | 'editor' | 'agent-session' | 'browser' | 'simulator'
+  type: 'terminal' | 'editor' | 'agent-session' | 'browser' | 'simulator' | 'file-explorer'
   id: string
   tabId?: string
 }
@@ -18,6 +18,7 @@ export type ActiveTabNavOrderIds = {
   editorIds?: string[]
   browserIds?: string[]
   simulatorIds?: string[]
+  fileExplorerIds?: string[]
   agentSessionIds?: string[]
 }
 
@@ -46,6 +47,10 @@ export function getGroupVisibleTabOrder(
     if (tab.contentType === 'simulator') {
       return simulatorTabIds.has(tab.id) ? { type: 'simulator', id: tab.id, tabId: tab.id } : null
     }
+    if (tab.contentType === 'file-explorer') {
+      // Self-backed like a room: the unified tab is the entity, so it cannot be stale.
+      return { type: 'file-explorer', id: tab.id, tabId: tab.id }
+    }
     if (tab.contentType === 'agent-session' || tab.contentType === 'room') {
       // Structured chat and room tabs are self-backed: the unified tab is the entity, so none can be stale.
       return { type: 'agent-session', id: tab.entityId, tabId: tab.id }
@@ -69,6 +74,7 @@ export function getGroupVisibleTabOrder(
       editor: new Set<string>(),
       browser: new Set<string>(),
       simulator: new Set<string>(),
+      'file-explorer': new Set<string>(),
       'agent-session': new Set<string>()
     }
     const result: VisibleTabRef[] = []
@@ -97,12 +103,14 @@ export function getGroupVisibleTabOrder(
   const editorIds: string[] = []
   const browserIds: string[] = []
   const simulatorIds: string[] = []
+  const fileExplorerIds: string[] = []
   const agentSessionIds: string[] = []
   const idsByType = {
     terminal: terminalIds,
     editor: editorIds,
     browser: browserIds,
     simulator: simulatorIds,
+    'file-explorer': fileExplorerIds,
     'agent-session': agentSessionIds
   }
   for (const tab of [...declaredTabs, ...groupTabs]) {
@@ -119,7 +127,8 @@ export function getGroupVisibleTabOrder(
         editor: 1,
         browser: 2,
         simulator: 3,
-        'agent-session': 4
+        'file-explorer': 4,
+        'agent-session': 5
       } as const
       if (priority[ref.type] > priority[existing.type]) {
         continue
@@ -136,7 +145,7 @@ export function getGroupVisibleTabOrder(
     terminalIds,
     editorIds,
     browserIds,
-    simulatorIds,
+    [...simulatorIds, ...fileExplorerIds],
     agentSessionIds
   ).flatMap((visibleId) => {
     const ref = refByVisibleId.get(visibleId)
@@ -169,6 +178,11 @@ export function getActiveTabNavOrder(
     ids.simulatorIds ??
     (state.unifiedTabsByWorktree[worktreeId] ?? [])
       .filter((tab) => tab.contentType === 'simulator')
+      .map((tab) => tab.id)
+  const fileExplorerIds =
+    ids.fileExplorerIds ??
+    (state.unifiedTabsByWorktree[worktreeId] ?? [])
+      .filter((tab) => tab.contentType === 'file-explorer')
       .map((tab) => tab.id)
   const agentSessionIds =
     ids.agentSessionIds ??
@@ -205,13 +219,14 @@ export function getActiveTabNavOrder(
     terminalIds,
     editorIds,
     browserIds,
-    simulatorIds,
+    [...simulatorIds, ...fileExplorerIds],
     agentSessionIds
   )
   const terminalIdSet = new Set(terminalIds)
   const editorIdSet = new Set(editorIds)
   const browserIdSet = new Set(browserIds)
   const simulatorIdSet = new Set(simulatorIds)
+  const fileExplorerIdSet = new Set(fileExplorerIds)
   const agentSessionIdSet = new Set(agentSessionIds)
   const result: VisibleTabRef[] = []
   for (const id of visibleIds) {
@@ -223,6 +238,8 @@ export function getActiveTabNavOrder(
       result.push({ type: 'browser', id })
     } else if (simulatorIdSet.has(id)) {
       result.push({ type: 'simulator', id })
+    } else if (fileExplorerIdSet.has(id)) {
+      result.push({ type: 'file-explorer', id })
     } else if (agentSessionIdSet.has(id)) {
       const tab = (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
         (candidate) => candidate.id === id && candidate.contentType === 'agent-session'

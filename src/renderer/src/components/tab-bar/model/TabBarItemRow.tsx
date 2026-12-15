@@ -10,7 +10,7 @@ import BrowserTab from '../browser-tabs/BrowserTab'
 import type { DropIndicator } from '../strip/drop-indicator'
 import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
 import { resolveTerminalItemTab, type TabBarItem } from './tab-bar-item-model'
-import { getTabDragLabel } from './tab-bar-item-label'
+import { getTabDragLabel, tabItemLabel } from './tab-bar-item-label'
 import type { TabBarItemActions } from './use-tab-bar-item-actions'
 import {
   useStructuredChatTabNaming,
@@ -44,7 +44,6 @@ import { sideChatPinRefusedByRule } from '@/store/slices/tabs/bot-side-chat-pin-
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { BotAvatar } from '../../bots/BotAvatar'
 import { BotGroupTabIcon, useBotGroupTabMembers } from '../../bots/BotGroupTabIcon'
-import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
 import { renameBotGroupRoom } from '@/lib/bot-group-room-rename'
 import { botGroupRenameErrorMessage } from '../../bots/bot-presentation'
@@ -110,11 +109,10 @@ function TabBarItemRow({
     item.type === 'terminal' ? item.id : null,
     item.type === 'terminal' ? item.data.title : ''
   )
-  const hasLiveLabel =
-    item.type === 'agent-session' || item.type === 'room' || item.type === 'simulator'
+  const hasLiveLabel = ['agent-session', 'room', 'simulator', 'file-explorer'].includes(item.type)
   const liveTabLabel = useLiveTabLabel(
     hasLiveLabel ? item.unifiedTabId : null,
-    hasLiveLabel ? item.data.label : ''
+    hasLiveLabel && 'label' in item.data ? (item.data.label ?? '') : ''
   )
   const chatTabItem = item.type === 'agent-session' ? item.data : undefined
   const chatNaming = useStructuredChatTabNaming(chatTabItem)
@@ -148,11 +146,10 @@ function TabBarItemRow({
       ? { ...item, data: { ...item.data, title: liveTerminalTitle } }
       : item.type === 'agent-session' && chatLabel !== item.data.label
         ? { ...item, data: { ...item.data, label: chatLabel } }
-        : item.type === 'room' && liveTabLabel !== item.data.label
+        : (item.type === 'room' || item.type === 'simulator' || item.type === 'file-explorer') &&
+            liveTabLabel !== item.data.label
           ? { ...item, data: { ...item.data, label: liveTabLabel } }
-          : item.type === 'simulator' && liveTabLabel !== item.data.label
-            ? { ...item, data: { ...item.data, label: liveTabLabel } }
-            : item
+          : item
   const ruledHome = useAppStore(
     (state) => state.workspaceSessionReady && pinRule !== null && isBotChat
   )
@@ -377,20 +374,20 @@ function TabBarItemRow({
     onClose: () => actions.closeFile(effectiveItem.id),
     onCloseAll: actions.closeAllFiles
   }
-  if (effectiveItem.type === 'simulator') {
-    const simulatorLabel = formatSimulatorTabLabel(effectiveItem.data.label, t)
-    const simulatorFile: OpenFile & { tabId: string } = {
+  if (effectiveItem.type === 'simulator' || effectiveItem.type === 'file-explorer') {
+    const label = tabItemLabel(effectiveItem, generatedTabTitlesEnabled, null, t)
+    const syntheticFile: OpenFile & { tabId: string } = {
       id: item.id,
       tabId: item.id,
-      filePath: simulatorLabel,
-      relativePath: simulatorLabel,
+      filePath: label,
+      relativePath: label,
       worktreeId,
-      language: 'simulator',
+      language: effectiveItem.type,
       isPreview: false,
       isDirty: false,
       mode: 'edit'
     }
-    return <EditorFileTab {...fileTabProps} file={simulatorFile} onMakePermanent={() => {}} />
+    return <EditorFileTab {...fileTabProps} file={syntheticFile} onMakePermanent={() => {}} />
   }
   return (
     <EditorFileTab

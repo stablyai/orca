@@ -51,7 +51,11 @@ function useExpandedDirectories(expanded: Set<string>, root: string | null): Set
   return useMemo(() => getExplorerEffectiveExpanded(expanded, root), [expanded, root])
 }
 
-function FileExplorerFiles(): React.JSX.Element {
+function FileExplorerFiles({
+  forceVisible = false
+}: {
+  forceVisible?: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
@@ -78,7 +82,9 @@ function FileExplorerFiles(): React.JSX.Element {
   )
   const collapseAllDirs = appStoreActions.collapseAllDirs
   const activeFileId = useAppStore((s) => s.activeFileId)
-  const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
+  const sidebarOpen = useAppStore((s) => s.rightSidebarOpen)
+  // A floating-panel explorer tab is visible even while the right sidebar is closed.
+  const rightSidebarOpen = forceVisible || sidebarOpen
   const showDotfiles = useAppStore((s) =>
     activeWorktreeId ? (s.showDotfilesByWorktree[activeWorktreeId] ?? true) : true
   )
@@ -391,12 +397,12 @@ function FileExplorerFiles(): React.JSX.Element {
 
 const FileExplorerFilesMemo = React.memo(FileExplorerFiles)
 
-function FileExplorer(): React.JSX.Element {
+function FileExplorer({ forceVisible = false }: { forceVisible?: boolean }): React.JSX.Element {
   const ownerKey = useAppStore((state) =>
     JSON.stringify(getFileExplorerOperationOwnerFromState(state, state.activeWorktreeId))
   )
   // Different hosts can expose the same path; their explorer caches must have separate lifetimes.
-  return <FileExplorerFilesMemo key={ownerKey} />
+  return <FileExplorerFilesMemo key={ownerKey} forceVisible={forceVisible} />
 }
 
 export default React.memo(FileExplorer)

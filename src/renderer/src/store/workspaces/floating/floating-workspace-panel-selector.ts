@@ -90,7 +90,11 @@ export function selectFloatingVisibleTabCount(state: FloatingVisibleTabCountStat
         }
       }
       count += browserIds.has(tab.entityId) ? 1 : 0
-    } else if (tab.contentType === 'simulator' || tab.contentType === 'agent-session') {
+    } else if (
+      tab.contentType === 'simulator' ||
+      tab.contentType === 'agent-session' ||
+      tab.contentType === 'file-explorer'
+    ) {
       // Simulator/structured-chat tabs have no backing records; unified tabs are the visible floating items.
       count += 1
     } else {

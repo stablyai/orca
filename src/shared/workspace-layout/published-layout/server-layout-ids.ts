@@ -33,6 +33,7 @@ const TAB_ID_RULES: Record<TabContentType, 'terminal' | 'kept'> = {
   'agent-session': 'kept',
   browser: 'kept',
   simulator: 'kept',
+  'file-explorer': 'kept',
   room: 'kept'
 }
 

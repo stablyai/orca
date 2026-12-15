@@ -1,5 +1,5 @@
 import React from 'react'
-import { FilePlus, FileText, Globe, Smartphone, TerminalSquare } from 'lucide-react'
+import { FilePlus, FileText, FolderTree, Globe, Smartphone, TerminalSquare } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { MobileEmulatorTabIntroCallout } from '../../emulator-pane/tab-intro/MobileEmulatorTabIntroCallout'
 import { NewTabMenuTipSlot } from '../menu-fit/NewTabMenuTipSlot'
@@ -30,6 +30,7 @@ export type TabBarStaticCreateMenuActions = Pick<
   | 'onNewTerminalWithShell'
   | 'onNewBrowserTab'
   | 'onNewSimulatorTab'
+  | 'onNewFileExplorerTab'
   | 'onNewFileTab'
   | 'onOpenFileTab'
 > & {
@@ -69,6 +70,7 @@ export function TabBarStaticCreateMenu({
     onNewTerminalWithShell,
     onNewBrowserTab,
     onNewSimulatorTab,
+    onNewFileExplorerTab,
     onNewFileTab,
     onOpenFileTab
   } = props
@@ -183,11 +185,23 @@ export function TabBarStaticCreateMenu({
             }
           ]
         : []
+  const fileExplorerItems: TabBarCreateRowItem[] =
+    newTabMenuSurface === 'floating-panel' && onNewFileExplorerTab
+      ? [
+          {
+            id: 'file-explorer',
+            label: t('fileExplorer.tabTitle', 'File Explorer'),
+            icon: <FolderTree className={ICON_CLASS} />,
+            run: onNewFileExplorerTab
+          }
+        ]
+      : []
   const items =
     newTabMenuSurface === 'floating-panel'
       ? [
           ...markdownItems,
           ...openMarkdownItems,
+          ...fileExplorerItems,
           ...terminalItems,
           ...browserItems,
           ...simulatorItems

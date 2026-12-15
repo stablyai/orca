@@ -5,6 +5,7 @@ import { useAppStore } from '@/store/index'
 import { openNewTerminalTabInWorkspace } from '@/store/terminals/tabs/creation/terminal-active-workspace-creation'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { openDocumentInFloatingWorkspace } from './open-document-in-floating-workspace'
+import { ensureFloatingFileExplorerTab } from './ensure-floating-file-explorer-tab'
 
 const focusedFloatingGroupId = (): string | undefined =>
   useAppStore.getState().activeGroupIdByWorktree[FLOATING_TERMINAL_WORKTREE_ID]
@@ -31,6 +32,9 @@ export const floatingTerminalCreateActions = {
     void useAppStore
       .getState()
       .openNewMarkdownInActiveWorkspace(focusedFloatingGroupId() ?? FLOATING_TERMINAL_WORKTREE_ID)
+  },
+  createFloatingFileExplorerTab: (groupId?: string): void => {
+    ensureFloatingFileExplorerTab(groupId ?? focusedFloatingGroupId())
   },
   openFloatingMarkdownTab: (groupId?: string): void => {
     void (async () => {

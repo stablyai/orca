@@ -71,6 +71,7 @@ const OTHER_KINDS: Record<Exclude<TabContentType, keyof typeof EDITOR_KIND_CASES
   browser: true,
   'agent-session': true,
   simulator: true,
+  'file-explorer': true,
   room: true
 }
 

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '../../store/index'
 import type { AppState } from '../../store/types'
 import { TabGroupHeaderStrip } from './panel/TabGroupHeaderStrip'
@@ -35,6 +35,9 @@ import { useIsQuickCommandEditorOpen } from '../tab-bar/quick-commands/quick-com
 import { captureWorkspaceEmptiedReaction } from '../../lib/workspace/tabs/close/workspace-emptied-reaction'
 import { isFocusKeepingPress } from '@/lib/overlay-interaction/focus-keeping-press'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
+import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+
+const FileExplorer = lazy(() => import('../right-sidebar/file-explorer/panel/FileExplorer'))
 
 const EMPTY_GROUPS: readonly TabGroup[] = []
 const EMPTY_UNIFIED_TABS: readonly Tab[] = []
@@ -310,6 +313,14 @@ export default function TabGroupPanel({
               attachEditorFileDropOwner={attachEditorFileDropOwner}
             />
           )}
+
+        {activeTabContentType === 'file-explorer' && (
+          <div className="absolute inset-0 flex min-h-0 flex-col overflow-hidden">
+            <Suspense fallback={null}>
+              <FileExplorer forceVisible={isVisible} />
+            </Suspense>
+          </div>
+        )}
 
         {isVisible && (showsSplitLanding || allTabsElsewhere) ? (
           <SplitPaneLanding
