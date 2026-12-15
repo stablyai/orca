@@ -1,12 +1,19 @@
-// A bot's waits: one that ends unrun says so as a card in the chat it would have run in (its Chat
-// when that is gone), and is deleted. One whose run started needs no card: its run row says so.
+// An agent's waits: one that ends unrun says so as a card in the chat it would have run in (its
+// person's Home Chat when that is gone), and is deleted. One whose run started needs no card: its run row says so.
+// Either way, each item linking the wait records how it ended.
 import type { Automation } from '../../shared/automations/automation-definition'
 import { botAutomationFacts } from '../../shared/bots/bot-automation-rows'
+import {
+  itemWaitEndedByRun,
+  itemWaitFacts,
+  type ItemWaitEnded
+} from '../../shared/automations/item-wait-events'
 import type { AutomationOnceEffects } from '../automations/automation-trigger-runs'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { appendOrcaChatCard } from '../runtime/orca-chat-card'
 import { runtimeBotChats } from './bot-chat-session'
 import { botChatTakingMail } from '../runtime/rpc/methods/bots-chats'
+import { automationHome } from './bot-conversation-acts-for'
 
 export function runtimeBotWaits(runtime: OrcaRuntimeService): AutomationOnceEffects {
   const chats = runtimeBotChats(runtime)
@@ -21,7 +28,8 @@ export function runtimeBotWaits(runtime: OrcaRuntimeService): AutomationOnceEffe
       const chosen = target.chat
         ? await botChatTakingMail(runtime, bot, target.chat.sessionId)
         : null
-      const sessionId = chosen?.sessionId ?? (await chats.ensure(bot.id))
+      const sessionId =
+        chosen?.sessionId ?? (await chats.ensure(bot.id, automationHome(runtime, bot, target)))
       appendOrcaChatCard(
         sessionId,
         {
@@ -35,11 +43,51 @@ export function runtimeBotWaits(runtime: OrcaRuntimeService): AutomationOnceEffe
       console.warn('[bots] could not show how a wait ended', error)
     }
   }
+  return waitEndEffects(runtime, expiredCard)
+}
+
+/** The runtime calls ending a wait makes. */
+export type WaitEndRuntime = Pick<
+  OrcaRuntimeService,
+  'showAutomation' | 'listAutomationRuns' | 'deleteAutomation'
+> & { botItems: { waitEnded: (ended: ItemWaitEnded) => Promise<void> } }
+
+/** Deletes an ended wait, then records on its items how it ended. */
+export function waitEndEffects(
+  runtime: WaitEndRuntime,
+  expiredCard: (automation: Automation) => Promise<void>
+): AutomationOnceEffects {
   return {
     expire: async (automation) => {
       await expiredCard(automation)
-      await runtime.deleteAutomation(automation.id)
+      const result = await runtime.deleteAutomation(automation.id)
+      if (result.removed) {
+        await runtime.botItems.waitEnded({
+          ...itemWaitFacts(automation),
+          ending: { kind: 'expired', at: Date.now() }
+        })
+      }
     },
-    remove: (automationId) => runtime.deleteAutomation(automationId)
+    remove: async (automationId) => {
+      // Read first: the delete drops the wait's runs with it.
+      const ended = waitEndedByRun(runtime, automationId)
+      const result = await runtime.deleteAutomation(automationId)
+      if (ended && result.removed) {
+        await runtime.botItems.waitEnded(ended)
+      }
+      return result
+    }
+  }
+}
+
+/** How a wait whose run finished ended; null when it can't be read, so the delete still reports why. */
+function waitEndedByRun(runtime: WaitEndRuntime, automationId: string): ItemWaitEnded | null {
+  try {
+    return itemWaitEndedByRun(
+      runtime.showAutomation(automationId),
+      runtime.listAutomationRuns(automationId)
+    )
+  } catch {
+    return null
   }
 }

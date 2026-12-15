@@ -5,14 +5,37 @@ import type {
   ClaudeTranscriptApplication
 } from './claude-transcript-cursor'
 import { isKnownHarnessInjectedUserTurnText } from '../../../../agent-session/journal/harness-injected-user-turns'
+import { readClaudeTaskNotification } from '../background-tasks/claude-task-notification-text'
 
 export type ClaudeHelperTranscriptEvidence = {
   observedAt: number
   killedAt?: number
   resumedAt: Map<string, number>
   launches: Map<string, number>
+  /** When the lead was notified that each task stopped, by task id (an agent's id). */
+  stoppedAt: Map<string, number>
 }
+
 export type ClaudeChildTranscript = { cursor: ClaudeTranscriptCursor; promptedAt?: number }
+
+const CLAUDE_TASK_STOP_STATUSES = new Set(['completed', 'failed', 'killed'])
+
+/** Claude Code (2.1.332-2.1.337 checked) fires no SubagentStop when a subagent stops at its
+ *  `maxTurns` limit or is killed by the lead's TaskStop; the lead transcript still enqueues
+ *  that stop's task notification at once. */
+function readClaudeTaskStop(record: Record<string, unknown>): string | undefined {
+  if (
+    record.type !== 'queue-operation' ||
+    record.operation !== 'enqueue' ||
+    typeof record.content !== 'string'
+  ) {
+    return undefined
+  }
+  const notification = readClaudeTaskNotification(record.content)
+  return notification?.status && CLAUDE_TASK_STOP_STATUSES.has(notification.status)
+    ? notification.taskId
+    : undefined
+}
 
 function helperOperation(
   evidence: ClaudeHelperTranscriptEvidence,
@@ -27,8 +50,12 @@ function helperOperation(
       record.type === 'system' && record.subtype === 'agents_killed' && at >= evidence.observedAt
         ? Math.max(evidence.killedAt ?? 0, at)
         : evidence.killedAt
+    const stoppedId = Number.isFinite(at) ? readClaudeTaskStop(record) : undefined
     return () => {
       evidence.killedAt = killedAt
+      if (stoppedId !== undefined) {
+        evidence.stoppedAt.set(stoppedId, Math.max(evidence.stoppedAt.get(stoppedId) ?? 0, at))
+      }
     }
   }
   const content = messageContent(record)

@@ -38,6 +38,7 @@ it('carries explicit steer intent and the complete image draft once over transpo
     useStructuredAgentSessionSends({
       sessionId: 'session-steer',
       target: { kind: 'local' },
+      activeAgent: 'codex',
       fence: 1,
       submissions: [],
       queuedMessageIds: [],
@@ -73,6 +74,7 @@ it('queues an explicit alternate send with images even when Enter sends immediat
     useStructuredAgentSessionSends({
       sessionId: 'session-alternate-queue',
       target: { kind: 'local' },
+      activeAgent: 'codex',
       fence: 1,
       submissions: [],
       queuedMessageIds: [],
@@ -110,6 +112,7 @@ it('uses current-turn steering for the default immediate Enter action on a capab
     useStructuredAgentSessionSends({
       sessionId: 'session-enter-immediate',
       target: { kind: 'local' },
+      activeAgent: 'codex',
       fence: 1,
       submissions: [],
       queuedMessageIds: [],
@@ -130,6 +133,7 @@ it('keeps accepted options and images through a composer remount while future pi
   const input = {
     sessionId: 'session-remount',
     target: { kind: 'local' as const },
+    activeAgent: 'codex',
     fence: 1,
     submissions: [],
     queuedMessageIds: [],
@@ -168,6 +172,7 @@ it.each(['unknown', 'unsupported'] as const)(
       useStructuredAgentSessionSends({
         sessionId: 'old-host',
         target: { kind: 'local' },
+        activeAgent: 'codex',
         fence: 1,
         submissions: [],
         queuedMessageIds: [],
@@ -201,6 +206,7 @@ it.each([
       useStructuredAgentSessionSends({
         sessionId: 'busy-old-host',
         target: { kind: 'local' },
+        activeAgent: 'codex',
         fence: 1,
         submissions: [],
         queuedMessageIds: [],

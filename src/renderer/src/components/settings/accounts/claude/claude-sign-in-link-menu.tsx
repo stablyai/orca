@@ -48,11 +48,13 @@ export function withCopiedClaudeLink(
 export function ClaudeSignInLinkMenu({
   variant,
   disabled,
-  onCopyLink
+  onCopyLink,
+  className
 }: {
-  variant: 'outline' | 'ghost'
+  variant: 'outline' | 'ghost' | 'ghost-muted'
   disabled: boolean
   onCopyLink: () => void
+  className?: string
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -63,6 +65,7 @@ export function ClaudeSignInLinkMenu({
           size="icon-xs"
           disabled={disabled}
           aria-label={t('accounts.claude.moreSignInOptions', 'More sign-in options')}
+          className={className}
         >
           <ChevronDown />
         </Button>

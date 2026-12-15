@@ -256,8 +256,11 @@ function renderOptions(initial: RenderProps, mutate: StructuredAgentSessionMutat
           : {})
       })
       const capture = useStructuredAgentSessionSendOptions(
-        props.sessionId ?? 'session-1',
-        undefined,
+        {
+          sessionId: props.sessionId ?? 'session-1',
+          agent: props.agent ?? 'codex',
+          target: props.paired ? PAIRED_TARGET : LOCAL_TARGET
+        },
         options.sendSource
       )
       return { ...options, capture }

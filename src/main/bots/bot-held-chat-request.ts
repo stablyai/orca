@@ -20,10 +20,11 @@ export async function failureHeldChat(
  *  unblocks it, instead of saying the bot has it. */
 export function heldChatSentNext(
   record: BotRequestRecord,
-  held: HeldChat | null | undefined
+  held: HeldChat | null | undefined,
+  questionLinked: boolean
 ): string {
   if (!held) {
-    return botRequestSentNext(record)
+    return botRequestSentNext(record, questionLinked)
   }
   const bot = record.toBotName
   const chat = held.home ? 'Home chat' : `chat ${held.chat}`

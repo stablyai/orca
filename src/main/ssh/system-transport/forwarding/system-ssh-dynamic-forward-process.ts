@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { connect, createServer, type AddressInfo, type Socket } from 'node:net'
+import { StringDecoder } from 'node:string_decoder'
 import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import { buildForwardProcessSshArgs, type SystemSshBuildArgsOptions } from '../system-ssh-args'
 import { findSystemSsh } from '../system-ssh-binary'
@@ -43,8 +44,9 @@ export async function startSystemSshDynamicForwardProcess(
   const releaseTunnelReservation = reserveBrowserTunnelOrcaListenerPort(localPort)
   process.once('exit', releaseTunnelReservation)
   let stderr = ''
+  const stderrDecoder = new StringDecoder('utf8')
   const onStderr = (chunk: Buffer): void => {
-    stderr = `${stderr}${chunk.toString('utf-8')}`.slice(-64 * 1024)
+    stderr = `${stderr}${stderrDecoder.write(chunk)}`.slice(-64 * 1024)
   }
   const onAbort = (): void => {
     try {

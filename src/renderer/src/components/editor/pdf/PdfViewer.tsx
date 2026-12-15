@@ -9,7 +9,7 @@ import type {
 import 'pdfjs-dist/web/pdf_viewer.css'
 import PdfFind from './PdfFind'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { usePdfViewerFindShortcut } from './use-pdf-viewer-find-shortcut'
 
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
@@ -26,6 +26,7 @@ import {
 import { readPdfScalePreference, writePdfScalePreference } from './pdf-scale-preference-storage'
 import { EditorCommandOwnerContext } from '../commands/editor-command-owner-context'
 import { listenForViewerZoomRequests } from '../viewer-viewport/viewer-zoom-request'
+import { runSyncWithFinally } from '@/lib/run-with-finally'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -86,7 +87,7 @@ function PdfDocumentViewer({
   const [pdfError, setPdfError] = useState<string | null>(null)
   const [findOpen, setFindOpen] = useState(false)
   const [scale, setScale] = useState(1)
-  const keybindings = useAppStore((state) => state.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
   const findShortcutLabel = useShortcutLabel('editor.find')
   const isCommandOwner = useContext(EditorCommandOwnerContext)
   const eventBusRef = useRef<InstanceType<typeof EventBus> | null>(null)
@@ -139,14 +140,15 @@ function PdfDocumentViewer({
         findControllerRef.current = session.findController
         pdfViewerRef.current = session.viewer
         return () => {
-          try {
-            session.dispose()
-          } finally {
-            eventBusRef.current = null
-            findControllerRef.current = null
-            pdfViewerRef.current = null
-            setFindOpen(false)
-          }
+          runSyncWithFinally(
+            () => session.dispose(),
+            () => {
+              eventBusRef.current = null
+              findControllerRef.current = null
+              pdfViewerRef.current = null
+              setFindOpen(false)
+            }
+          )
           return formDraft?.detach()
         }
       }

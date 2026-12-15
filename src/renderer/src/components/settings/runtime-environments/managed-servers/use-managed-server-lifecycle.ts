@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import {
-  isOrcadUncountedTerminalsDeferral,
+  orcadUpdateAnywayConfirmation,
   ORCAD_RECOVERY_CHANGED_STATE_CODE,
-  ORCAD_UPDATE_TERMINALS_RUNNING_CODE,
-  type OrcadManagedDeferral,
   type OrcadManagedPastLiveTerminals,
   type OrcadManagedRuntimeStatus
 } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
@@ -12,6 +10,7 @@ import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/rem
 import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { managedServerOutcomeLabel } from './managed-server-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export type ManagedServerAction =
   | 'update'
@@ -39,19 +38,6 @@ export type ManagedServerLifecycle = {
   setConfirmingRestore: (value: boolean) => void
   loadStatus: () => Promise<void>
   run: (action: ManagedServerAction) => Promise<void>
-}
-
-/** The confirmation an Update anyway needs, or null when force cannot pass this result. */
-function forceableTerminalsDeferral(
-  result: { outcome: string } | OrcadManagedDeferral
-): 'counted' | 'uncounted' | null {
-  if (result.outcome !== 'deferred' || !('code' in result) || result.forceable !== true) {
-    return null
-  }
-  if (result.code === ORCAD_UPDATE_TERMINALS_RUNNING_CODE) {
-    return 'counted'
-  }
-  return isOrcadUncountedTerminalsDeferral(result.code) ? 'uncounted' : null
 }
 
 function outcomeMessage(result: Parameters<typeof managedServerOutcomeLabel>[0]): string | null {
@@ -115,7 +101,7 @@ export function useManagedServerLifecycle({
       }
     } catch (error) {
       if (mountedRef.current) {
-        setStatusError(error instanceof Error ? error.message : String(error))
+        setStatusError(readIpcErrorDetail(error) ?? String(error))
       }
     } finally {
       if (mountedRef.current) {
@@ -153,7 +139,7 @@ export function useManagedServerLifecycle({
                 : action === 'forget'
                   ? await api.forget(selector)
                   : await api.cancelStop(selector)
-      const forceable = action === 'update' ? forceableTerminalsDeferral(result) : null
+      const forceable = action === 'update' ? orcadUpdateAnywayConfirmation(result) : null
       const message = forceable ? null : outcomeMessage(result)
       if (mountedRef.current) {
         if (forceable) {
@@ -179,7 +165,7 @@ export function useManagedServerLifecycle({
       }
       onChanged()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(readIpcErrorDetail(error) ?? String(error))
     } finally {
       if (mountedRef.current) {
         setBusy(null)

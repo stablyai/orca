@@ -108,16 +108,24 @@ export function isSameBotTarget(
   )
 }
 
-/** The schedule fields an edit sends: none while unchanged, the never-reached one for "Only on events". */
+/**
+ * The schedule fields an edit sends: none while unchanged, the never-reached one for "Only on events".
+ * Saved hours stay in the saved zone; only a first schedule takes `schedule.timezone`, when given.
+ */
 export function botSchedulePatch(
   eventsOnly: boolean,
   current: Pick<Automation, 'dtstart' | 'rrule'> | null,
-  schedule: { rrule: string; dtstart: number }
-): Partial<Pick<AutomationUpdateInput, 'rrule' | 'dtstart'>> {
+  schedule: { rrule: string; dtstart: number; timezone?: string }
+): Partial<Pick<AutomationUpdateInput, 'rrule' | 'dtstart' | 'timezone'>> {
   const scheduled = current === null || hasAutomationSchedule(current)
   if (eventsOnly) {
     return scheduled ? { ...EVENT_ONLY_SCHEDULE } : {}
   }
   // A picked schedule is new even when its rule matches the never-reached one.
-  return !scheduled || current?.rrule !== schedule.rrule ? schedule : {}
+  if (!scheduled) {
+    return schedule
+  }
+  return current?.rrule === schedule.rrule
+    ? {}
+    : { rrule: schedule.rrule, dtstart: schedule.dtstart }
 }

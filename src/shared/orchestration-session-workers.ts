@@ -1,4 +1,5 @@
 // The orchestration workers a native chat started, as its composer tray and side panel draw them.
+import { sliceAtCodeUnitLimit } from './text/surrogate-safe-text-slice'
 
 export const ORCHESTRATION_SESSION_WORKERS_METHOD = 'orchestration.sessionWorkers'
 
@@ -51,6 +52,9 @@ export type OrchestrationSessionWorker = {
   chatSessionId: string | null
   /** The Task's recorded result, clipped; absent from older hosts. */
   summary?: string | null
+  /** Passive live status recorded via `orchestration task-update --note`; absent when unset or on older hosts. */
+  progressNote?: string | null
+  progressUpdatedAt?: number | null
   /** Epoch ms the Dispatch started. */
   startedAt: number
   /** Epoch ms the Dispatch settled; null while it runs. */
@@ -74,6 +78,14 @@ export type OrchestrationSessionWorkerActivity =
 /** Its Dispatch is still open, or out of contact and so possibly still open; its agent may be idle. */
 export function sessionWorkerIsRunning(worker: Pick<OrchestrationSessionWorker, 'state'>): boolean {
   return worker.state === 'working' || worker.state === 'unverifiable'
+}
+
+/** Its start failed before an agent ran, so it has nothing to open. Only a local worker: a paired
+ *  server's worker loses its terminal handle when released, though it ran. */
+export function sessionWorkerNeverStarted(
+  worker: Pick<OrchestrationSessionWorker, 'state' | 'address' | 'host'>
+): boolean {
+  return worker.state === 'failed' && !worker.address && worker.host === 'local'
 }
 
 /** The agent state an open worker draws: its own report (working without one, as from an older host),
@@ -115,4 +127,22 @@ export function sessionWorkerIsWorking(
   >
 ): boolean {
   return worker.state === 'working' && sessionWorkerAgentState(worker) === 'working'
+}
+
+/** A worker report is stored as JSON; its body (else its short subject) is the readable result. */
+export function workerResultSummary(result: string): string | null {
+  let text = result
+  try {
+    const parsed: unknown = JSON.parse(result)
+    if (parsed && typeof parsed === 'object') {
+      const subject = 'subject' in parsed ? parsed.subject : null
+      const body = 'body' in parsed ? parsed.body : null
+      text =
+        typeof body === 'string' && body.trim() ? body : typeof subject === 'string' ? subject : ''
+    }
+  } catch {
+    // A plain-text result is its own summary.
+  }
+  const clipped = sliceAtCodeUnitLimit(text.trim(), ORCHESTRATION_SESSION_WORKER_SUMMARY_MAX)
+  return clipped || null
 }

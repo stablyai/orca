@@ -69,6 +69,12 @@ export function structuredAgentBaseEnvironment(input: {
         pickShellVariables(input.shellEnv, input.policy.names, platform),
         platform
       )
+  // Windows keeps PATH's saved spelling (e.g. `path`), but launch lookups read only PATH or Path.
+  const pathKey = resolvePathEnvKey(base, platform, {})
+  if (pathKey !== 'PATH' && pathKey !== 'Path') {
+    base.PATH = base[pathKey]
+    delete base[pathKey]
+  }
   // The user's per-agent overlay, applied later, owns any deliberate session values.
   stripInheritedAgentSessionEnv(base, { platform })
   return base

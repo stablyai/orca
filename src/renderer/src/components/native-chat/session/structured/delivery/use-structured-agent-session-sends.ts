@@ -2,6 +2,10 @@ import type {
   StructuredAgentSessionSendControl,
   StructuredAgentSessionAttachment
 } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import {
+  structuredAgentSessionSendWire,
+  structuredAgentSessionSendDelivery
+} from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY } from '../../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import { AGENT_SESSION_STEER_DRAFT_RUNTIME_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
@@ -12,6 +16,7 @@ import type { AgentJournalSubmission } from '../../../../../../../shared/agent-s
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   structuredAgentSessionQueueRequest,
+  structuredAgentSessionSendSteers,
   type StructuredAgentSessionQueueDelivery
 } from '../../../queue/structured-agent-session-queue-request'
 import {
@@ -34,6 +39,7 @@ import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-
 export function useStructuredAgentSessionSends(args: {
   sessionId: string
   target: RuntimeClientTarget
+  activeAgent: string
   fence: number | null
   cursor?: AgentJournalCursor | null
   submissions: readonly AgentJournalSubmission[]
@@ -46,10 +52,13 @@ export function useStructuredAgentSessionSends(args: {
   /** The chat reads Stopping: a send made now is drawn after the turn being stopped. */
   stopping?: boolean
   /** The composer's model and effort each send carries; undefined to a host that takes none. */
-  sendSelection?: () => Pick<StructuredAgentSessionSendControl, 'options' | 'selection'> | undefined
+  sendSelection?: () =>
+    | Pick<StructuredAgentSessionSendControl, 'options' | 'selection' | 'optionsAgent'>
+    | undefined
   sendOptions?: () => Readonly<Record<string, string>> | undefined
 }) {
   const {
+    activeAgent,
     cursor,
     fence,
     historyLoaded,
@@ -127,13 +136,26 @@ export function useStructuredAgentSessionSends(args: {
       if (request?.delivery === 'immediate' && steerCapability !== 'supported') {
         return false
       }
-      const delivery =
+      const requested =
         request?.delivery === 'immediate'
           ? undefined
           : (request?.delivery ?? structuredAgentSessionQueueRequest(queue, request?.alternate))
-      const steers =
-        request?.delivery === 'immediate' ||
-        (!delivery && isWorking && steerCapability === 'supported')
+      const wire = structuredAgentSessionSendWire({
+        requested,
+        queueSupported: queue.capability === 'supported',
+        targetSelection: request?.targetSelection,
+        currentAgent: activeAgent
+      })
+      const queues =
+        structuredAgentSessionSendDelivery({
+          requested,
+          targetAgent: request?.targetSelection?.agent,
+          currentAgent: activeAgent
+        }) === 'queue'
+      const steers = structuredAgentSessionSendSteers(
+        request?.delivery === 'immediate' || isWorking,
+        queues
+      )
       const captured = sendSelection ? sendSelection() : { options: sendOptions?.() }
       if (captured === undefined) {
         return false
@@ -147,10 +169,11 @@ export function useStructuredAgentSessionSends(args: {
         ...(request?.prepareAttachments ? { prepareAttachments: request.prepareAttachments } : {}),
         ...(steers ? { steer: true as const } : {}),
         ...(request?.callerKeepsText ? { callerKeepsText: request.callerKeepsText } : {}),
+        ...(request?.replyCustody ? { replyCustody: request.replyCustody } : {}),
         ...(request?.usageLimitContinuationOfTurnItemId
           ? { usageLimitContinuationOfTurnItemId: request.usageLimitContinuationOfTurnItemId }
           : {}),
-        ...(delivery ? { delivery } : {}),
+        ...wire,
         ...captured,
         ...(takesSkills && request?.skills?.length ? { skills: request.skills } : {}),
         ...(stopping ? { sentWhileStopping: true as const } : {})
@@ -171,6 +194,7 @@ export function useStructuredAgentSessionSends(args: {
         : true
     },
     [
+      activeAgent,
       isWorking,
       queue,
       queuedMessageIds,

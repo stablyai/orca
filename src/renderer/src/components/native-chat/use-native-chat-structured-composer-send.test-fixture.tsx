@@ -61,6 +61,7 @@ export function harness(
       imageAttachments: [ATTACHMENT],
       structuredTransport,
       isComposing: () => false,
+      classifySend: () => 'chat',
       clearSkillOrigin: vi.fn(),
       setDraft,
       setCaret: vi.fn()

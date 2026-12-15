@@ -1,6 +1,8 @@
 // A relayed server's health as its workspace pill says it; no transport, so list builders can read it.
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { ExecutionHostHealth } from '../../../../src/shared/execution-host/execution-host-health'
+import type { Translate } from '../../i18n/mobile-i18n'
+import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 
 export function serverHostHealth(host: MobileRelayHost): ExecutionHostHealth {
@@ -35,4 +37,49 @@ export function serverHostHealthLabels(
       return label ? [[host.hostId, label] as const] : []
     })
   )
+}
+
+/** Why the desktop's own WSL host lists no rows on this phone right now. */
+export type DesktopWslHostGap = {
+  hostId: ExecutionHostId
+  /** Absent from desktops that predate `wsl` in the list: the notice names the label as is. */
+  distro?: string
+  label: string
+  reason: ServerHostDesktopReach | 'update-needed'
+}
+
+// Why (#52540): projects moved onto the WSL host, so its absence must not read as an empty desktop.
+// A host the desktop hides on purpose (WSL off, removed) is never listed, so it never shows here.
+// Rows it still lists carry their own pill, and an offline phone's cached list can't say what the
+// desktop's host is doing now.
+export function desktopWslHostGaps(
+  hosts: readonly MobileRelayHost[],
+  rows: readonly { hostId?: string }[],
+  connState: ConnectionState
+): DesktopWslHostGap[] {
+  if (connState !== 'connected' || hosts.length === 0) {
+    return []
+  }
+  const listing = new Set(rows.map((row) => row.hostId))
+  return hosts.flatMap((host) => {
+    // A flagged host reads 'connecting' (the desktop drops its status), so health can't rule it out.
+    if (listing.has(host.hostId)) {
+      return []
+    }
+    const reason =
+      serverHostDesktopReach(host) ??
+      (host.wsl && host.relay === 'update-needed' ? 'update-needed' : undefined)
+    if (!reason) {
+      return []
+    }
+    const distro = host.wsl?.distro
+    return [{ hostId: host.hostId, label: host.label, ...(distro ? { distro } : {}), reason }]
+  })
+}
+
+/** The name a notice gives the host: an older desktop sends no distro, and its label says WSL. */
+export function desktopWslHostGapName(gap: DesktopWslHostGap, t: Translate): string {
+  return gap.distro
+    ? t('worktree.desktopWslHostNotice.distroHost', 'WSL distro {{distro}}', { distro: gap.distro })
+    : gap.label
 }
