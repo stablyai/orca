@@ -20,7 +20,18 @@ describe('inboxDisplayText', () => {
         '- Should I trim it?\n' +
         '- Version 1.4.2 Was the last one under the limit, nothing else changed.'
     ],
-    ['Markdown, left untouched', MARKDOWN, MARKDOWN]
+    ['Markdown, left untouched', MARKDOWN, MARKDOWN],
+    [
+      'paragraphs separated by CRLF, left as they are',
+      'First paragraph\r\n\r\nSecond paragraph',
+      'First paragraph\r\n\r\nSecond paragraph'
+    ],
+    // The largest text an agent may send; its dots once cost the sentence search time that grew with the square of the length.
+    [
+      'a 20,000-character run of dots, as one sentence',
+      `a${'.'.repeat(19_998)}z`,
+      `a${'.'.repeat(19_998)}z`
+    ]
   ])('draws %s', (_, text, shown) => {
     expect(inboxDisplayText(text)).toBe(shown)
   })

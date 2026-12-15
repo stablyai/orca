@@ -15,7 +15,7 @@ const STRUCTURE = [
   /\*\*\S(?:.*?\S)?\*\*|__\S(?:.*?\S)?__/, // bold
   /`[^`\n]+`|^\s{0,3}(?:```|~~~)/m, // code
   /\[[^\]\n]+\]\([^)\s]+\)|<https?:\/\/[^>\s]+>/, // link
-  /\n[ \t]*\n/ // paragraphs
+  /\r?\n[ \t]*\r?\n/ // paragraphs
 ]
 
 export function hasMarkdownStructure(text: string): boolean {
@@ -29,17 +29,24 @@ export function needsInboxFormatHint(text: string | undefined): boolean {
   )
 }
 
-// A sentence ends at . ! ? … (and any closing quote) before a space and an uppercase letter or digit.
-const SENTENCE_END = /[.!?…]+["'»”)\]]*(?=\s+["'«“(]?[\p{Lu}\p{Nd}])/gu
-// Abbreviations whose dot ends no sentence.
+// A sentence may end at a run of . ! ? … (and any closing quote); it does when whitespace and then an uppercase
+// letter or digit follow, which is checked once per run so a long run of punctuation costs a single pass.
+const END_RUN = /[.!?…]+["'»”)\]]*/gu
+const NEXT_SENTENCE = /\s+["'«“(]?[\p{Lu}\p{Nd}]/uy
+// Abbreviations whose dot ends no sentence; the longest, with its dot and the character before it, is 5 long.
 const ABBREVIATION = /(?:^|[\s(])(?:e\.g|i\.e|etc|vs|cf|т\.е|т\.к|т\.д|т\.п)\.$/iu
+const ABBREVIATION_WINDOW = 5
 
 function sentences(text: string): string[] {
   const found: string[] = []
   let start = 0
-  for (const match of text.matchAll(SENTENCE_END)) {
+  for (const match of text.matchAll(END_RUN)) {
     const end = match.index + match[0].length
-    if (!ABBREVIATION.test(text.slice(start, end))) {
+    NEXT_SENTENCE.lastIndex = end
+    if (
+      NEXT_SENTENCE.test(text) &&
+      !ABBREVIATION.test(text.slice(Math.max(start, end - ABBREVIATION_WINDOW), end))
+    ) {
       found.push(text.slice(start, end).trim())
       start = end
     }
