@@ -118,13 +118,17 @@ export function parseArgs(
     i += 1
   }
 
-  const repeatable = new Set(specForPathPrefix(specs, commandPath)?.repeatableFlags)
+  const commandSpec = specForPathPrefix(specs, commandPath)
+  const repeatable = new Set(commandSpec?.repeatableFlags)
   const flags = new Map<string, string | boolean>()
   for (const [name, value] of flagEntries) {
     if (typeof value === 'string') {
       setFlagValue(flags, name, value, repeatable)
     } else if (value) {
-      flags.set(name, true)
+      // Why: a later bare switch must not hide `--secure=false` from the does-not-take-a-value check.
+      if (!(typeof flags.get(name) === 'string' && isBooleanFlag(name, commandSpec))) {
+        flags.set(name, true)
+      }
     } else {
       flags.delete(name)
     }

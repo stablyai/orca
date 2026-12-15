@@ -41,6 +41,7 @@ import {
   type CodexAutomaticTerminalRuntime
 } from '../../session-lifecycle/projection/codex-automatic-terminal-adapter'
 import { switchAroundWorkspacePins } from '../../../providers/accounts/workspace-pinned-switch-cuts'
+import { runAdvanceBlockedCodexSelectionForResume } from '../../../codex/history/resume/codex-resume-account-eligibility'
 
 export type HostAutomaticSwitchAdapterDeps = {
   settings: () => AccountSwitchSettings
@@ -101,6 +102,21 @@ export function createHostAutomaticSwitchAdapters(
       hasOtherAccount: () => otherSavedAccount(deps.settings()),
       ...onwardAdapterMethods(provider, deps.settings),
       ...(terminal ? { terminal } : {}),
+      ...(provider === 'codex'
+        ? {
+            advanceBlockedSelectionForResume: (input) =>
+              runAdvanceBlockedCodexSelectionForResume(input, {
+                getInFlight: () => inFlightSwitch,
+                setInFlight: (flight) => {
+                  inFlightSwitch = flight
+                },
+                settings: deps.settings,
+                usageRateLimits: deps.usageRateLimits,
+                structuredAgentLaunchEnv: (s) => deps.structuredAgentLaunchEnv('codex', s),
+                selection: () => deps.hostAccountSelection('codex')
+              })
+          }
+        : {}),
       switch: async (input) => {
         if (inFlightSwitch) {
           await withTimeoutResult(inFlightSwitch, 15_000)

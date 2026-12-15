@@ -1,5 +1,5 @@
 diff --git a/out/AppImageUpdater.js b/out/AppImageUpdater.js
-index 452e93f..ae536ad 100644
+index 452e93f..1039ce8 100644
 --- a/out/AppImageUpdater.js
 +++ b/out/AppImageUpdater.js
 @@ -77,8 +77,6 @@ class AppImageUpdater extends BaseUpdater_1.BaseUpdater {
@@ -11,7 +11,7 @@ index 452e93f..ae536ad 100644
          let destination;
          const existingBaseName = path.basename(appImageFile);
          const installerPath = this.installerPath;
-@@ -95,8 +93,29 @@ class AppImageUpdater extends BaseUpdater_1.BaseUpdater {
+@@ -95,21 +93,130 @@ class AppImageUpdater extends BaseUpdater_1.BaseUpdater {
          else {
              destination = path.join(path.dirname(appImageFile), path.basename(installerPath));
          }
@@ -42,9 +42,49 @@ index 452e93f..ae536ad 100644
              this.emit("appimage-filename-updated", destination);
          }
          const env = {
-@@ -104,8 +123,34 @@ class AppImageUpdater extends BaseUpdater_1.BaseUpdater {
+             ...process.env,
              APPIMAGE_SILENT_INSTALL: "true",
          };
++        // Orca: drop the outgoing AppImage mount env and NODE_CHANNEL_FD before relaunching (#68414).
++        const appDir = typeof process.env.APPDIR === "string" ? process.env.APPDIR.trim().replace(/\/+$/, "") : "";
++        if (appDir.startsWith("/")) {
++            const xdgSuffix = ":/usr/share/gnome:/usr/local/share/:/usr/share/";
++            if (typeof env.XDG_DATA_DIRS === "string" && env.XDG_DATA_DIRS.startsWith(`${appDir}/`) && env.XDG_DATA_DIRS.endsWith(xdgSuffix)) {
++                env.XDG_DATA_DIRS = env.XDG_DATA_DIRS.slice(0, -xdgSuffix.length);
++            }
++            for (const key of ["PATH", "LD_LIBRARY_PATH", "XDG_DATA_DIRS", "GSETTINGS_SCHEMA_DIR"]) {
++                if (typeof env[key] !== "string") {
++                    continue;
++                }
++                const cleaned = env[key]
++                    .split(path.delimiter)
++                    .filter((entry) => {
++                        const normalized = entry.replace(/\/+$/, "");
++                        return normalized !== appDir && !normalized.startsWith(`${appDir}/`);
++                    })
++                    .join(path.delimiter);
++                if (cleaned.length > 0) {
++                    env[key] = cleaned;
++                }
++                else {
++                    delete env[key];
++                }
++            }
++        }
++        for (const key of ["APPIMAGE", "APPDIR", "ARGV0", "OWD", "APPIMAGE_LIBRARY_PATH", "NODE_CHANNEL_FD"]) {
++            delete env[key];
++        }
++        let fdClosingExec = null;
++        if (typeof process.resourcesPath === "string" && process.resourcesPath.length > 0) {
++            const candidate = path.join(process.resourcesPath, "bin", "orca-provider-exec");
++            try {
++                (0, fs_1.accessSync)(candidate, fs_1.constants.X_OK);
++                fdClosingExec = candidate;
++            }
++            catch {
++                // Fall back to shell-side /proc/self/fd closing when orca-provider-exec is unavailable.
++            }
++        }
          if (options.isForceRunAfter) {
 +            // Orca: keep the launch data root (stablyai/orca#53161); Chromium reads only the --user-data-dir=PATH form.
 +            const userDataDir = require("electron").app.commandLine.getSwitchValue("user-data-dir");
@@ -53,6 +93,15 @@ index 452e93f..ae536ad 100644
 +            // so the replacement cannot lose the single-instance lock during quit cleanup.
 +            // The ~30 s cap (300 x 0.1 s) must stay above Orca's UPDATE_INSTALL_EXIT_TIMEOUT_MS exit watchdog.
 +            const waitForOldProcess = [
++                "if [ -d /proc/self/fd ]; then",
++                "  multi=0",
++                '  (eval "exec 10>&-") 2>/dev/null && multi=1',
++                "  for fd in /proc/self/fd/*; do",
++                "    fd=${fd##*/}",
++                '    case "$fd" in ""|*[!0-9]*|0|1|2) continue ;; [0-9]) ;; *) [ "$multi" = 1 ] || continue ;; esac',
++                '    eval "exec ${fd}>&-" 2>/dev/null || :',
++                "  done",
++                "fi",
 +                "remaining=300",
 +                "while :; do",
 +                "  [ -r /proc/self/stat ] || break",
@@ -72,12 +121,30 @@ index 452e93f..ae536ad 100644
 +                "shift",
 +                'exec "$@"',
 +            ].join("\n");
++            const shArgs = ["-c", waitForOldProcess, "orca-appimage-update", String(process.pid), destination, ...relaunchArgs];
              // eslint-disable-next-line @typescript-eslint/no-floating-promises
 -            this.spawnLog(destination, [], env);
-+            this.spawnLog("/bin/sh", ["-c", waitForOldProcess, "orca-appimage-update", String(process.pid), destination, ...relaunchArgs], env);
++            if (fdClosingExec) {
++                this.spawnLog(fdClosingExec, ["--exec-without-inherited-fds", "--", "/bin/sh", ...shArgs], env).catch(() => {
++                    void this.spawnLog("/bin/sh", shArgs, env).catch(() => {});
++                });
++            }
++            else {
++                this.spawnLog("/bin/sh", shArgs, env);
++            }
          }
          else {
              env.APPIMAGE_EXIT_AFTER_INSTALL = "true";
+-            (0, child_process_1.execFileSync)(destination, [], { env });
++            if (fdClosingExec) {
++                (0, child_process_1.execFileSync)(fdClosingExec, ["--exec-without-inherited-fds", "--", destination], { env });
++            }
++            else {
++                (0, child_process_1.execFileSync)(destination, [], { env });
++            }
+         }
+         return true;
+     }
 diff --git a/out/windowsExecutableCodeSignatureVerifier.js b/out/windowsExecutableCodeSignatureVerifier.js
 index c9a579e..f1eefdb 100644
 --- a/out/windowsExecutableCodeSignatureVerifier.js

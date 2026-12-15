@@ -32,6 +32,7 @@ const LarkAppCredentialSchema = lazyZodSchema(() =>
     botOpenId: z.string().min(1).optional(),
     botName: z.string().optional(),
     groupMsgStatus: LarkGroupMsgStatusSchema.optional(),
+    appEnabled: z.boolean().optional(),
     installationId: z.string().min(1).optional(),
     updatedAt: z.string().min(1)
   })
@@ -55,6 +56,7 @@ export type LarkAppCredential = {
   botOpenId?: string
   botName?: string
   groupMsgStatus?: LarkGroupMsgStatus
+  appEnabled?: boolean
   installationId?: string
   updatedAt: string
 }

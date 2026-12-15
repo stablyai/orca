@@ -46,7 +46,10 @@ export async function resolveWorkerWorktreeCreationTarget(args: {
   botOwner?: WorkspaceBotOwner
 }): Promise<WorkerWorktreeCreationTarget> {
   const { requestedWorktree, repo } = args
-  const botOwner = args.botOwner ? { botOwner: { ...args.botOwner, how: 'created' as const } } : {}
+  const placement = requestedWorktree === 'new-top-level' ? { placement: 'top-level' as const } : {}
+  const botOwner = args.botOwner
+    ? { botOwner: { ...args.botOwner, how: 'created' as const, ...placement } }
+    : {}
   // An explicit repo is all a top-level worktree needs, so callers outside a worktree can use it.
   if (requestedWorktree === 'new-top-level' && repo) {
     return { repoSelector: repo, ...botOwner }

@@ -36,6 +36,16 @@ export class PaneLiveFacts<T> {
     }
   }
 
+  get size(): number {
+    return this.byPaneKey.size
+  }
+
+  *entries(): IterableIterator<[string, T]> {
+    for (const [paneKey, entry] of this.byPaneKey) {
+      yield [paneKey, entry.fact]
+    }
+  }
+
   /** The fact as set, without pinning it to a binding (tests and logs). */
   peek(paneKey: string): T | null {
     return this.byPaneKey.get(paneKey)?.fact ?? null

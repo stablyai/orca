@@ -1,7 +1,7 @@
 import type { RefObject } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { DirCache } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import { useFileExplorerAutoReveal } from '../navigation/useFileExplorerAutoReveal'
@@ -60,7 +60,7 @@ export function useFileExplorerRowScrolling({
   activeFileId,
   hasNameFilterQuery
 }: UseFileExplorerRowScrollingParams): UseFileExplorerRowScrollingResult {
-  const pendingExplorerReveal = useAppStore((s) => s.pendingExplorerReveal)
+  const pendingExplorerReveal = useAppStoreKey('pendingExplorerReveal')
   const clearPendingExplorerReveal = appStoreActions.clearPendingExplorerReveal
   const [flashingPath, setFlashingPath] = useState<string | null>(null)
   /** Include the scrollbar, which is outside Radix’s viewport. */

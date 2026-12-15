@@ -1,0 +1,127 @@
+import type { AgentSessionRefusalReference } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import {
+  classifyDispatchRejection,
+  dispatchRejectedByTransientStartFailure
+} from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import type { ContinuationSubmission } from './structured-agent-session-continuation-verdict'
+import type { RecoveryDismissal } from '../../../runtime/agent-session/records/agent-session-recovery-capsule-entries'
+import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
+import type { RestartStartRetry } from './structured-agent-session-restart-start-retry'
+
+export function createRetryWaves(
+  pending: Map<string, RestartStartRetry>,
+  retry: (wave: ReadonlyMap<string, RestartStartRetry>) => Promise<unknown>,
+  cancel: (id: string) => void,
+  logger: StructuredAgentSessionLogger
+) {
+  let dismissal = Promise.resolve()
+  return {
+    dismissal: () => dismissal,
+    dismissing(write: Promise<RecoveryDismissal>) {
+      const settled = write.then((result) => {
+        for (const { sessionId, teardownId } of result.removed ?? []) {
+          if (pending.get(sessionId)?.teardownId === teardownId) {
+            cancel(sessionId)
+          }
+        }
+        return result
+      })
+      dismissal = settled.then(
+        () => {},
+        () => {}
+      )
+      return settled
+    },
+    takeOver(
+      tickets: Map<string, RestartStartRetry>,
+      sessionIds: readonly string[] | undefined,
+      eligible: (id: string) => boolean,
+      exhausted: number
+    ) {
+      const releases = new Set<Promise<void>>()
+      // Claim before any reads so a competing window cannot reserve the same failure.
+      for (const id of sessionIds ?? pending.keys()) {
+        const ticket = pending.get(id)
+        if (!ticket?.withdraw || !eligible(id)) {
+          continue
+        }
+        const release = ticket.withdraw()
+        const manual = { ...ticket, withdraw: undefined, attempt: exhausted }
+        if (release) {
+          const early = Promise.withResolvers<void>()
+          ticket.release = early.resolve
+          releases.add(Promise.race([early.promise, release]))
+        }
+        pending.set(id, manual)
+        tickets.set(id, manual)
+      }
+      return {
+        requested: sessionIds?.filter((id) => !pending.has(id) || tickets.has(id)),
+        released: releases.size ? Promise.all(releases) : undefined
+      }
+    },
+    started(id: string) {
+      const ticket = pending.get(id)
+      if (ticket?.withdraw) {
+        ticket.result.resolve(true)
+        cancel(id)
+      }
+    },
+    schedule(wave: Map<string, RestartStartRetry>, delay: number) {
+      let released: Promise<void> | undefined
+      const timer = setTimeout(() => {
+        released = retry(wave).then(
+          () => {},
+          () => {
+            logger.warn('retrying a restart batch failed', { scope: 'restart-start-retry' })
+          }
+        )
+      }, delay)
+      timer.unref?.()
+      for (const [id, ticket] of wave) {
+        ticket.withdraw = () => {
+          if (!released) {
+            wave.delete(id)
+            if (!wave.size) {
+              clearTimeout(timer)
+            }
+          }
+          return released
+        }
+        pending.set(id, ticket)
+      }
+    }
+  }
+}
+
+const actionRequired = new Set([
+  'conversationOpenElsewhere',
+  'accountSwitchInProgress',
+  'agentSwitchFailed',
+  'queueFull'
+])
+
+export function retryableStart(
+  submission: ContinuationSubmission,
+  refusal?: AgentSessionRefusalReference
+): boolean {
+  if (
+    refusal?.code === 'agent_session_operation_invalid' &&
+    refusal.details?.reason === 'attachFailed' &&
+    refusal.details.agentInstallation
+  ) {
+    return false
+  }
+  const rejected = {
+    ...submission,
+    dispatchState: 'rejected' as const,
+    reason: submission.reason ?? null
+  }
+  return (
+    submission.dispatchState === 'rejected' &&
+    submission.handoverRecorded === true &&
+    submission.handedOverAt === undefined &&
+    dispatchRejectedByTransientStartFailure(rejected) &&
+    !actionRequired.has(classifyDispatchRejection(rejected).kind ?? '')
+  )
+}

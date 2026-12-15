@@ -102,6 +102,9 @@ export function mergeWorktree(
       ? { automationProvenance: meta.automationProvenance }
       : {}),
     ...(meta?.cliProvenance !== undefined ? { cliProvenance: meta.cliProvenance } : {}),
+    ...(meta?.orchestrationProvenance !== undefined
+      ? { orchestrationProvenance: meta.orchestrationProvenance }
+      : {}),
     ...(meta?.botOwner !== undefined ? { botOwner: meta.botOwner } : {}),
     ...(meta?.pendingFirstAgentMessageRename !== undefined
       ? { pendingFirstAgentMessageRename: meta.pendingFirstAgentMessageRename }
