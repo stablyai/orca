@@ -174,6 +174,8 @@ export class StructuredMailStartRetry {
     if (owner && this.readySessions.delete(owner)) {
       held.mode = null
       held.released = new Set([...(held.released ?? []), ...live.map((row) => row.operation_id)])
+      // This settle already read them as final: a fresh one probes them.
+      this.recheck(mailboxHandle)
       return false
     }
     held.mode = 'final'

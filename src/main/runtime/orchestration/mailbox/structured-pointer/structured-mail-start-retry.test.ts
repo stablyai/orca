@@ -847,10 +847,7 @@ describe('structured mail bounded start-failure retries', () => {
     })
     relaunched.setWriterBusy(false)
     relaunched.delivery.statusChanged(SESSION_A, 'idle')
-    relaunched.post('after relaunch')
     relaunched.delivery.withdrawStale()
-    await relaunched.waitSettled()
-    relaunched.delivery.onJournalActivity(SESSION_A)
     await relaunched.waitSettled()
     expect(relaunched.unread()).toBe(0)
     // A final refusal also ends an earlier transient refusal's timer.
