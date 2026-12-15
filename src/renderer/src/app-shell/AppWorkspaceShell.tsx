@@ -23,6 +23,7 @@ import { AppShellLeftColumn } from './chrome/AppShellLeftColumn'
 import { useRailPageFocusRecovery } from './chrome/use-rail-page-focus-recovery'
 import { RightSidebarToggle } from './chrome/RightSidebarToggle'
 import { TitlebarMainStrip } from './chrome/TitlebarMainStrip'
+import { isLocalWindowsDesktopClient } from './chrome/desktop-window-chrome'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
 import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
 
@@ -216,9 +217,10 @@ export function AppWorkspaceShell(props: {
     layout.appRailWidth === 0 &&
     !(layout.showSidebar && layout.sidebarOpen) &&
     layout.activeView !== 'settings'
-  // With a docked rail and collapsed sidebar, keep the top 36px on the frame so traffic lights and left controls
-  // never cross the card edge; the rounded card starts cleanly below the header row.
+  // The card starts below whichever row occupies the top of the workspace.
   const cardBelowHeader = layout.appRailWidth > 0 && layout.leftTitlebarChromeLayout.isFloating
+  const cardHeader =
+    layout.hasWorkspaceTabStrip && isLocalWindowsDesktopClient() ? 'windows-tabs' : ''
   // Keep the workspace panel flush against the open right sidebar's 1px seam instead of separating them.
   const connectedToRightSidebar = layout.showRightSidebarControls && layout.rightSidebarOpen
 
@@ -283,7 +285,7 @@ export function AppWorkspaceShell(props: {
               className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
               data-workspace-shell-content=""
               data-shell-card-inset-left={insetCardLeft ? '' : undefined}
-              data-shell-card-below-header={cardBelowHeader ? '' : undefined}
+              data-shell-card-below-header={cardBelowHeader ? cardHeader : undefined}
               data-shell-card-right-connected={connectedToRightSidebar ? '' : undefined}
               data-shell-card-settings={layout.activeView === 'settings' ? '' : undefined}
             >
