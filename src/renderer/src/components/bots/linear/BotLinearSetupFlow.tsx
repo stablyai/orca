@@ -47,6 +47,7 @@ import {
 import { LinkedPeople } from './LinearSetupParts'
 import { botLinearSetupStep, withLinearWorkspace } from './linear-setup-step'
 import { OrcaCloudSignInDialogBody, orcaCloudSignInReason } from '../orca-cloud-sign-in'
+import { copyLinearAdminInstallLink } from './linear-admin-link-clipboard'
 
 export const LINEAR = { id: 'linear', Icon: LinearIcon } as const
 
@@ -335,9 +336,15 @@ export function BotLinearSetupFlow({
               <Button
                 variant="outline"
                 onClick={() => {
-                  void window.api.ui.writeClipboardText(step.installUrl).then(() => {
-                    void awaitLinearChange(bot.hostId)
-                    toast.success(t('bots.linear.setup.copied', 'Link copied.'))
+                  void copyLinearAdminInstallLink(step.installUrl, {
+                    onCopied: () => {
+                      void awaitLinearChange(bot.hostId)
+                    },
+                    copiedMessage: t('bots.linear.setup.copied', 'Link copied.'),
+                    copyFailedMessage: t(
+                      'auto.components.OrcaSignInProgress.copyFailed',
+                      'Could not copy the link.'
+                    )
                   })
                 }}
               >
