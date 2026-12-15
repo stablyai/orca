@@ -84,6 +84,18 @@ describe('resolvePluginSkills', () => {
     await rm(join(deep, 'notes.md'))
     expect((await planned()).map((skill) => skill.name)).toEqual(['handoff', 'review'])
   })
+
+  it('refuses a description longer than a skill package holds', async () => {
+    const withDescription = (description: string) =>
+      writeFile(
+        join(plugin, 'skills', 'review', 'SKILL.md'),
+        `---\nname: review\ndescription: ${description}\n---\n`
+      )
+    await withDescription('x'.repeat(4096))
+    expect((await planned()).map((skill) => skill.name)).toEqual(['handoff', 'review'])
+    await withDescription('x'.repeat(4097))
+    await expect(planned()).rejects.toThrow(/description is over 4096 characters/)
+  })
 })
 
 describe('placePluginSkills', () => {
