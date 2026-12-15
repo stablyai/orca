@@ -187,18 +187,31 @@ export function resolveCliCommand(
   return runCliFsReadsSync(cliCommandLookup(commandName, options))
 }
 
+function absoluteOverrideCandidates(platform: NodeJS.Platform, expanded: string): string[] {
+  if (platform !== 'win32' || win32.extname(expanded) !== '') {
+    return [expanded]
+  }
+  return getExecutableNames(platform, expanded)
+}
+
 /** A literal override, never falling back to an unverified command name. Run with cli-fs-reads. */
 export function* executableCommandLookup(
   command: string,
   options: ResolveCommandOptions = {}
 ): CliFsReads<string | null> {
   const platform = options.platform ?? process.platform
+  const pathModule = platform === 'win32' ? win32 : posix
   const expanded =
     command.startsWith('~/') || command.startsWith('~\\')
-      ? join(options.homePath ?? homedir(), command.slice(2))
+      ? pathModule.join(options.homePath ?? homedir(), command.slice(2))
       : command
-  if (isAbsolute(expanded)) {
-    return (yield { kind: 'runnable', platform, path: expanded }) === true ? expanded : null
+  if (pathModule.isAbsolute(expanded)) {
+    for (const candidate of absoluteOverrideCandidates(platform, expanded)) {
+      if ((yield { kind: 'runnable', platform, path: candidate }) === true) {
+        return candidate
+      }
+    }
+    return null
   }
   // Relative paths depend on the workspace, which a session-less catalog cannot name.
   if (expanded.includes('/') || expanded.includes('\\')) {
@@ -206,7 +219,7 @@ export function* executableCommandLookup(
   }
   // The lookup returns an absolute path only after a runnable check.
   const resolved = yield* cliCommandLookup(expanded, options)
-  return isAbsolute(resolved) ? resolved : null
+  return pathModule.isAbsolute(resolved) ? resolved : null
 }
 
 export function resolveExecutableCommand(
