@@ -10,6 +10,7 @@ import { NativeChatWorkingStatus } from '../native-chat/conversation/turns/Nativ
 import type { NativeChatTranscriptRowContext } from '../native-chat/messages/rows/NativeChatTranscriptRow'
 import { NativeChatTranscriptRowStack } from '../native-chat/viewport/virtualization/NativeChatTranscriptItems'
 import { desktopStructuredTranscript } from '../native-chat/conversation/projection/structured-agent-session-message-projection'
+import { createBotGroupTurnSlots } from './bot-group-turn-slots'
 import { buildNativeChatTranscriptSlots } from '../native-chat/conversation/slots/native-chat-transcript-slots'
 import { useNativeChatSubagentScope } from '../native-chat/subagents/use-native-chat-subagent-scope'
 import {
@@ -266,11 +267,8 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
       subagentHeads
     ]
   )
-  // The turn's own header line draws its status; its rows must not draw it again.
-  const rows = useMemo(
-    () => slots.map((slot) => (slot.kind === 'message' ? { ...slot, status: undefined } : slot)),
-    [slots]
-  )
+  const projectRows = useMemo(() => createBotGroupTurnSlots(), [])
+  const rows = useMemo(() => projectRows(slots), [projectRows, slots])
   useRecheckNativeChatFileLinksWhenSettled(files?.existence ?? null, working)
   const openFileLink = useNativeChatFileLinkClick(
     files?.fileLinkContext ?? null,
