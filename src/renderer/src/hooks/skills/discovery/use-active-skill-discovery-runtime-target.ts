@@ -3,27 +3,32 @@ import { getSingleFocusedRuntimeEnvironmentId } from '@/lib/workspace/ownership/
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
 
-/** Distinguishes "not known yet" from "known to be the local host", without
- *  colliding with an environment id that happens to be named the same. */
-const UNRESOLVED = Symbol('skill-discovery-runtime-unresolved')
+export function settledSkillDiscoveryEnvironmentId(
+  state: Pick<AppState, 'runtimeEnvironmentCatalogSettled' | 'runtimeEnvironments' | 'settings'>
+): string | null | undefined {
+  return state.runtimeEnvironmentCatalogSettled
+    ? getSingleFocusedRuntimeEnvironmentId(state)
+    : undefined
+}
 
 /** Use install’s single-focused-runtime resolver so scan and install target the same proven host; ambiguous runtime ownership must not show misleading client-scan negatives (#6789). */
 export function useActiveSkillDiscoveryRuntimeTarget(): RuntimeClientTarget | null {
   // Select resolved ID rather than input arrays so equal host refreshes cannot restart discovery scans.
   const ownerKey = useAppStore((state) => {
     // Wait for settled ownership before local caching; failed catalog reads may then degrade locally instead of leaving badges pending forever.
-    if (!state.runtimeEnvironmentCatalogSettled) {
-      return UNRESOLVED
+    const environmentId = settledSkillDiscoveryEnvironmentId(state)
+    if (environmentId === undefined) {
+      return undefined
     }
-    const environmentId = getSingleFocusedRuntimeEnvironmentId(state)
     return environmentId
       ? formatOwnerKey(environmentId, getPairingRevision(state.runtimeEnvironments, environmentId))
       : null
   })
   return useMemo(
     () =>
-      ownerKey === UNRESOLVED ? null : runtimeTargetForOwnerEnvironment(parseOwnerKey(ownerKey)),
+      ownerKey === undefined ? null : runtimeTargetForOwnerEnvironment(parseOwnerKey(ownerKey)),
     [ownerKey]
   )
 }
