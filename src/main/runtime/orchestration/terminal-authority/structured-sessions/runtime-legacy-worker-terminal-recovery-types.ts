@@ -30,6 +30,7 @@ export type LegacyWorkerRecoveryResolution = {
 export type TerminalWorkspaceLaunchScope = {
   id: string
   path: string
+  taskFolderRoot?: string
   connectionId: string | null
   repo: Repo | null
   folderWorkspace: FolderWorkspace | null
