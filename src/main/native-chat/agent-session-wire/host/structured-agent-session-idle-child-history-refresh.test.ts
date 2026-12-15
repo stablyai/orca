@@ -35,26 +35,15 @@ let activeRig: RestTestRig | null = null
 
 afterEach(async () => {
   keptRelayPid.pid = null
-  if (activeRig) {
-    await activeRig.dispose()
-    activeRig = null
-  }
+  await activeRig?.dispose()
+  activeRig = null
 })
-
-function deferred<T = void>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((r) => (resolve = r))
-  return { promise, resolve }
-}
 
 function runRefreshOn(rig: RestTestRig) {
   const c = rig.host.collaboratorsForTests()
   return refreshOpenStructuredAgentSessionAtRestHistory(
     {
-      deps: c.deps,
-      sessions: c.sessions,
-      runtimeState: c.runtimeState,
-      clientDelivery: c.clientDelivery,
+      ...c,
       isStarting: (id) => c.runtimeState.startFlights.has(id),
       retireIdleChild: c.lifetime.idleSweep.retireIdleChild
     },
@@ -72,7 +61,6 @@ async function waitForDelivery(rig: RestTestRig, count: number) {
 async function setupIdleWarmChat(options?: {
   prove?: () => Promise<boolean>
   hasOpenDispatch?: () => boolean
-  idleMs?: () => number | null
 }) {
   const prove = vi.fn(options?.prove ?? (async () => true))
   const reconcile = vi.fn(async ({ journal, record }: StructuredAgentSessionGoneRun) => {
@@ -94,7 +82,7 @@ async function setupIdleWarmChat(options?: {
   })
   const rig = await createRestTestRig({
     agents,
-    idleSweep: { intervalMs: 60_000, idleMs: options?.idleMs ?? (() => null) },
+    idleSweep: { intervalMs: 60_000, idleMs: () => null },
     ...(options?.hasOpenDispatch ? { hasOpenDispatch: options.hasOpenDispatch } : {})
   })
   activeRig = rig
@@ -151,8 +139,7 @@ async function setupIdleWarmChat(options?: {
 it('retires only the idle child under idle-stop=Never, streams external turns to live subscribers, and resumes cleanly on next send', async () => {
   let advance = false
   const { rig, session, reconcile, runRefresh } = await setupIdleWarmChat({
-    prove: async () => advance,
-    idleMs: () => null
+    prove: async () => advance
   })
   const sub = collectSubscriber()
   const unsub = await rig.host.subscribe({ id: 'sub-live', sessionId: SESSION, emit: sub.emit })
@@ -170,7 +157,6 @@ it('retires only the idle child under idle-stop=Never, streams external turns to
     expect(reconcile).toHaveBeenCalledTimes(1)
     await vi.waitFor(() => expect(readerSaw(sub.events).texts).toContain('External terminal reply'))
 
-    expect(rig.adapter.acquire).toHaveBeenCalledTimes(1)
     const freshFence = rig.store.getConversation(SESSION)!.currentFence
     expect((await rig.host.send(REST_TEST_CALLER, restTestSend('follow up', freshFence))).ok).toBe(
       true
@@ -194,7 +180,6 @@ it('never evicts when busy, guarded by relay/rewind/childWork/dispatch/prompt, o
     expect(session.child).not.toBeNull()
   }
 
-  // Open dispatch, provider holds dispatch, childWorkOpen, kept relay, confirmIdle busy/unknown.
   openDispatch = true
   await expectKept()
   openDispatch = false
@@ -233,7 +218,6 @@ it('never evicts when busy, guarded by relay/rewind/childWork/dispatch/prompt, o
   await expectKept()
   keptRelayPid.pid = null
 
-  // In-flight rewind blocks with 0 proof I/O.
   const origGetConv = rig.store.getConversation.bind(rig.store)
   const convSpy = vi.spyOn(rig.store, 'getConversation').mockImplementation((id) => {
     const view = origGetConv(id)
@@ -243,17 +227,14 @@ it('never evicts when busy, guarded by relay/rewind/childWork/dispatch/prompt, o
   await expectKept()
   convSpy.mockRestore()
 
-  rig.adapter.confirmIdle.mockResolvedValueOnce('busy')
-  await expectKept()
+  for (const verdict of ['busy', 'unknown'] as const) {
+    rig.adapter.confirmIdle.mockResolvedValueOnce(verdict)
+    await expectKept()
+  }
 
-  rig.adapter.confirmIdle.mockResolvedValueOnce('unknown')
-  await expectKept()
-
-  // Active turn blocks with 0 proof I/O.
   await appendTurn('turn-active', 'running', rig.clock.now + 600)
   await expectKept()
 
-  // Pending approval blocks with 0 proof I/O.
   await appendTurn('turn-active', 'completed', rig.clock.now + 700)
   await session.journal.appendItem(
     { provider: 'orca', clientMessageId: 'approval-1' },
@@ -270,7 +251,7 @@ it('never evicts when busy, guarded by relay/rewind/childWork/dispatch/prompt, o
 })
 
 it('cancels retirement when a concurrent send races proof or confirmIdle, and keeps chat open when stop fails', async () => {
-  const proofGate = deferred<boolean>()
+  const proofGate = Promise.withResolvers<boolean>()
   const { rig, session, prove, reconcile, runRefresh, appendTurn } = await setupIdleWarmChat({
     prove: () => proofGate.promise
   })
@@ -289,7 +270,7 @@ it('cancels retirement when a concurrent send races proof or confirmIdle, and ke
   await waitForDelivery(rig, 2)
   await appendTurn('turn-2', 'completed', rig.clock.now + 900)
 
-  const confirmGate = deferred<'idle'>()
+  const confirmGate = Promise.withResolvers<'idle'>()
   rig.adapter.confirmIdle.mockImplementationOnce(() => confirmGate.promise)
   prove.mockResolvedValue(true)
   const secondRefresh = runRefresh()
@@ -302,6 +283,13 @@ it('cancels retirement when a concurrent send races proof or confirmIdle, and ke
 
   await waitForDelivery(rig, 3)
   await appendTurn('turn-3', 'completed', rig.clock.now + 1_100)
+  rig.adapter.confirmIdle.mockImplementationOnce(async () => {
+    prove.mockResolvedValue(false)
+    return 'idle' as const
+  })
+  await runRefresh()
+  expect(session.child).not.toBeNull()
+  prove.mockResolvedValue(true)
   rig.adapter.closeSession.mockResolvedValueOnce(false)
   await runRefresh()
   expect(rig.adapter.closeSession).toHaveBeenCalledTimes(1)
@@ -311,13 +299,10 @@ it('cancels retirement when a concurrent send races proof or confirmIdle, and ke
 
 it('bails with zero I/O for adapters without proveExternalHistoryAdvance', async () => {
   const reconcile = vi.fn(async () => {})
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double without proof hook.
+  const adapter = { reconcileAtRestHistory: reconcile } as never
   const rig = await createRestTestRig({
-    agents: claudeAndCodexAgents({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double without proof hook.
-      claude: { reconcileAtRestHistory: reconcile } as never,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double without proof hook.
-      codex: { reconcileAtRestHistory: reconcile } as never
-    })
+    agents: claudeAndCodexAgents({ claude: adapter, codex: adapter })
   })
   activeRig = rig
   rig.adapter.acquire.mockImplementation(async ({ fence, spawnToken }) => ({

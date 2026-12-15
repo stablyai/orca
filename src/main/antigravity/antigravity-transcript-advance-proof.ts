@@ -8,24 +8,27 @@ import type { StructuredAgentSessionExternalHistoryAdvanceInput as AdvanceInput 
 import { withAtRestProofSignal } from '../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-refresh'
 import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
 import { readAntigravityJournalView } from './antigravity-transcript-journal-view'
+import { forgetReconcileCacheEntry } from './antigravity-transcript-reconcile-cache'
 import { isSourceStillCurrent } from './antigravity-transcript-reconcile'
 import * as disc from './antigravity-transcript-source-discovery'
 import * as match from './antigravity-transcript-turn-matching'
 import { readAntigravityTranscriptTurns } from './antigravity-transcript-turns'
 
 type Src = disc.AntigravityTranscriptSource
-type Entry = { key: string; source?: Src; stamp?: string; cleanSize?: number; expiresAt?: number }
+type Entry = { key: string; source?: Src; cleanSize?: number; expiresAt?: number }
 
-const proofCache = new BoundedMap<string, Entry>({ maxEntries: 256 })
-let cacheEpoch = 0
-
-export const forgetAntigravityAdvanceProof = (id: string): void => {
-  proofCache.delete(id)
-  cacheEpoch++
+export function createAntigravityAdvanceProof() {
+  const cache = new BoundedMap<string, Entry>({ maxEntries: 256 })
+  return {
+    proveExternalHistoryAdvance: (input: AdvanceInput) => proveAdvance(input, cache),
+    forgetAtRestHistory: (id: string) => (cache.delete(id), forgetReconcileCacheEntry(id)),
+    clearAdvanceProof: () => cache.clear()
+  }
 }
 
-export async function proveAntigravityExternalHistoryAdvance(
-  input: AdvanceInput
+async function proveAdvance(
+  input: AdvanceInput,
+  cache: BoundedMap<string, Entry>
 ): Promise<boolean> {
   const { record, journal, committedAt } = input
   const { head, handleChain } = activeProviderContext(record)
@@ -45,27 +48,22 @@ export async function proveAntigravityExternalHistoryAdvance(
   const pid = h.nativeId
   const cur = journal.cursor()
   const key = `${pid}\0${record.currentFence}\0${cur.epoch}:${cur.sequence}`
-  const epoch = cacheEpoch
+  const id = record.sessionId
+  const cached = cache.get(id)
+  const c = cached?.key === key ? cached : undefined
+  const token = { ...c, key }
+  cache.set(id, token)
   return withAtRestProofSignal(input.signal, 10_000, async (signal) => {
     const check = () => (signal.throwIfAborted(), input.assertCurrent?.())
     const now = Date.now()
     const put = (e: Entry) => {
-      if (epoch !== cacheEpoch || signal.aborted || input.signal?.aborted) {
-        return
+      check()
+      if (cache.get(id) === token) {
+        cache.set(id, e)
       }
-      try {
-        input.assertCurrent?.()
-        proofCache.set(record.sessionId, e)
-      } catch {}
     }
-    const saveSrc = (s: Src, clean: boolean, prev?: number, cd = false) =>
-      put({
-        key,
-        source: s,
-        stamp: s.stamp,
-        cleanSize: clean ? s.totalSize : prev,
-        ...(cd || !s.isTopPriority ? { expiresAt: now + 30_000 } : {})
-      })
+    const saveSrc = (source: Src, clean: boolean, prev?: number) =>
+      put({ key, source, cleanSize: clean ? source.totalSize : prev, expiresAt: now + 30_000 })
     const skipByStat = (s: Src, prev?: number) => {
       const reg = prev !== undefined && (s.totalSize === undefined || s.totalSize < prev)
       if (s.maxMtimeMs === undefined || s.maxMtimeMs <= committedAt) {
@@ -77,21 +75,18 @@ export async function proveAntigravityExternalHistoryAdvance(
       return false
     }
     check()
-    const c = proofCache.get(record.sessionId)
-    const same = c?.key === key
-    if (same && c) {
-      if (!c.source && now < (c.expiresAt ?? 0)) {
+    const prior = c?.source
+    if (prior?.isTopPriority || now < (c?.expiresAt ?? 0)) {
+      if (!prior) {
         return false
       }
-      if (c.source && (c.source.isTopPriority || now < (c.expiresAt ?? 0))) {
-        const st = await disc.statAntigravitySource(c.source, signal)
-        check()
-        if (
-          st?.stamp === c.stamp ||
-          (st && c.source.isTopPriority && skipByStat({ ...c.source, ...st }, c.cleanSize))
-        ) {
-          return false
-        }
+      const st = await disc.statAntigravitySource(prior, signal)
+      check()
+      if (
+        st?.stamp === prior.stamp ||
+        (st && prior.isTopPriority && skipByStat({ ...prior, ...st }, c?.cleanSize))
+      ) {
+        return false
       }
     }
     const found = await disc.findAntigravityTranscriptSource(record, pid, signal)
@@ -100,12 +95,15 @@ export async function proveAntigravityExternalHistoryAdvance(
       return (put({ key, expiresAt: now + 30_000 }), false)
     }
     const { source } = found
-    const sameSrc = same && c?.source?.cacheKey === source.cacheKey
-    const prev = sameSrc ? c.cleanSize : undefined
-    if (
-      (sameSrc && c.stamp === source.stamp && (source.isTopPriority || now < (c.expiresAt ?? 0))) ||
-      skipByStat(source, prev)
-    ) {
+    const sameSrc =
+      prior?.cacheKey === source.cacheKey &&
+      prior.files.every((path, i) => source.files[i] === path)
+    const prev = sameSrc ? c?.cleanSize : undefined
+    if (sameSrc && prior.stamp === source.stamp) {
+      saveSrc(source, false, prev)
+      return false
+    }
+    if (skipByStat(source, prev)) {
       return false
     }
     const base = await readAntigravityJournalView({
@@ -121,7 +119,7 @@ export async function proveAntigravityExternalHistoryAdvance(
     )
     check()
     if (!base || base.hasActiveWork || base.tooLarge) {
-      return (base?.tooLarge && saveSrc(source, false, prev, true), false)
+      return (base?.tooLarge && saveSrc(source, false, prev), false)
     }
     const read = await readAntigravityTranscriptTurns({
       source,
@@ -131,9 +129,7 @@ export async function proveAntigravityExternalHistoryAdvance(
     })
     check()
     if (!read.ok || read.turns.length === 0) {
-      return (
-        (read.ok || read.reason !== 'file-changed') && saveSrc(source, false, prev, !read.ok), false
-      )
+      return ((read.ok || read.reason !== 'file-changed') && saveSrc(source, false, prev), false)
     }
     const jTurns = match.withoutUnrecordedAntigravitySteers(base.journalTurns, read.turns)
     const matched = match.findAntigravityReconcileMatchedPrefix(jTurns, read.turns)
@@ -152,7 +148,9 @@ export async function proveAntigravityExternalHistoryAdvance(
     ) {
       return (saveSrc(source, false, prev), false)
     }
-    const cur = await isSourceStillCurrent(record, pid, found, signal)
+    const verify = (s: AbortSignal) => isSourceStillCurrent(record, pid, found, s)
+    input.onRevalidate?.(verify)
+    const cur = await verify(signal)
     return (check(), cur)
   })
 }

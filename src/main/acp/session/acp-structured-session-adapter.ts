@@ -34,12 +34,12 @@ import { openAcpStart } from './start/acp-structured-start-open'
 import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
 
 type SessionAdapter = adapterTypes.StructuredAgentSessionAdapter
-type SetOptionInput = adapterTypes.StructuredAgentSessionSetOptionInput
 type DispatchOutcome = adapterTypes.AgentSessionDispatchOutcome
 
 export class AcpStructuredSessionAdapter implements SessionAdapter {
   readonly atRestCommands: adapterDeps.AcpStructuredSessionAdapterDeps['atRestCommands']
   readonly reconcileAtRestHistory?: SessionAdapter['reconcileAtRestHistory']
+  private readonly clearAdvanceProof?: () => void
   readonly proveExternalHistoryAdvance?: SessionAdapter['proveExternalHistoryAdvance']
   readonly forgetAtRestHistory?: SessionAdapter['forgetAtRestHistory']
   private readonly children: AcpStructuredChildren
@@ -50,9 +50,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   private readonly preparingMail = new WeakMap<AcpStructuredSession, number>()
   constructor(private readonly deps: adapterDeps.AcpStructuredSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
-    const { reconcileAtRestHistory, proveExternalHistoryAdvance, forgetAtRestHistory } = deps.spec
-    const atRest = reconcileAtRestHistory && { reconcileAtRestHistory, forgetAtRestHistory }
-    Object.assign(this, atRest, proveExternalHistoryAdvance && { proveExternalHistoryAdvance })
+    this.reconcileAtRestHistory = deps.spec.reconcileAtRestHistory
+    Object.assign(this, deps.spec.createAdvanceProof?.())
     this.children = new AcpStructuredChildren(deps)
     this.copies = new AcpConversationCopies(deps)
     this.textTasks = new AcpTextTasks(deps)
@@ -251,7 +250,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   answerPrompt: SessionAdapter['answerPrompt'] = (input) =>
     this.live(input.sessionId).prompts.answer(input)
 
-  setOption = (input: SetOptionInput) => {
+  setOption = (input: adapterTypes.StructuredAgentSessionSetOptionInput) => {
     const s = this.live(input.sessionId)
     const onSwitch = () => reportAcpModelOptionSwitch(s, this.deps.onEvent)
     // Bound option writes so they cannot hold the session queue indefinitely.
@@ -263,7 +262,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   private writeBound = (session: AcpStructuredSession, signal?: AbortSignal) =>
     acpOptionWriteBound(this.deps, session, signal, (e) => this.children.connectionLost(session, e))
 
-  canSetOptionWhileIdle = (input: SetOptionInput): boolean =>
+  canSetOptionWhileIdle = (input: adapterTypes.StructuredAgentSessionSetOptionInput): boolean =>
     childState.canSetAcpOptionWhileIdle(this.children.sessions.get(input.sessionId), input)
 
   readOptions = async (input: { sessionId: string; fence: number }) =>
@@ -341,12 +340,14 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     this.children.retiringCompactions.has(sessionId)
   forceCloseSession = (sessionId: string): Promise<boolean> => this.children.close(sessionId, false)
 
-  closeAll = (): Promise<void> =>
-    sharedPool.closeAdapterWithSharedServers(
+  closeAll = (): Promise<void> => {
+    this.clearAdvanceProof?.()
+    return sharedPool.closeAdapterWithSharedServers(
       this.children,
       [this.atRestCommands?.closeAll?.(), this.copies.closeAll(), this.textTasks.closeAll()],
       this.sharedServers
     )
+  }
 
   drainPendingWrites = () => this.children.drainPendingWrites()
 

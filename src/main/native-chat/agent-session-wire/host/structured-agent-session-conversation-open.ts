@@ -68,6 +68,7 @@ export type StructuredAgentSessionTurnCommit = {
 export type StructuredAgentSessionExternalHistoryAdvanceInput = StructuredAgentSessionGoneRun & {
   /** Wall-clock commit timestamp of the idle child's latest terminal turn in Orca. */
   committedAt: number
+  onRevalidate?: (verify: (signal: AbortSignal) => Promise<boolean>) => void
 }
 
 /** Acquisition retains prior death evidence because reservation clears it. */

@@ -242,8 +242,10 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   historyCatchUp?: AcpHistoryTurnIdentity
   /** Reconciles an at-rest journal with external provider transcript changes on disk (no child). */
   reconcileAtRestHistory?: StructuredAgentSessionAdapterAccount['reconcileAtRestHistory']
-  proveExternalHistoryAdvance?: StructuredAgentSessionAdapterAccount['proveExternalHistoryAdvance']
-  forgetAtRestHistory?: StructuredAgentSessionAdapterAccount['forgetAtRestHistory']
+  createAdvanceProof?: () => Pick<
+    StructuredAgentSessionAdapterAccount,
+    'proveExternalHistoryAdvance' | 'forgetAtRestHistory'
+  > & { clearAdvanceProof: () => void }
   modelDiscovery: discoveryPolicy.AcpModelDiscovery
   /** Config files whose edits can change what a listing in `directory` returns; read only when
    *  the model catalog resolves. */

@@ -40,7 +40,10 @@ export async function refreshIdleChildStructuredAgentSessionAtRestHistory(
   id: string,
   session: HostSession,
   record: View,
-  atRest: Pick<typeof History, 'isOwnerObservationAtRest' | 'reconcileAtRestSession'>
+  atRest: Pick<
+    typeof History,
+    'isOwnerObservationAtRest' | 'reconcileAtRestSession' | 'withAtRestProofSignal'
+  >
 ): Promise<void> {
   const { deps, sessions, runtimeState: rt, clientDelivery, retireIdleChild: retire, signal } = ctx
   const adapter = deps.agents?.registration(record.provider)?.adapter
@@ -125,7 +128,8 @@ export async function refreshIdleChildStructuredAgentSessionAtRestHistory(
       ),
       hasQueuedSend(session, signal)
     ])
-    const advanced =
+    let revalidate: (() => Promise<boolean>) | undefined
+    const advanced = async () =>
       isIdle() &&
       !work.activeTurn &&
       !work.actionablePrompt &&
@@ -135,6 +139,9 @@ export async function refreshIdleChildStructuredAgentSessionAtRestHistory(
         journal: session.journal,
         logger: deps.logger,
         committedAt: commit.committedAt,
+        onRevalidate: (verify) => {
+          revalidate = () => atRest.withAtRestProofSignal(signal, 10_000, verify)
+        },
         ...(signal ? { signal } : {}),
         assertCurrent: () => {
           if (!isIdle()) {
@@ -143,9 +150,9 @@ export async function refreshIdleChildStructuredAgentSessionAtRestHistory(
         }
       }))
     if (
-      !advanced ||
+      !(await advanced()) ||
       !isIdle() ||
-      !(await retire(id, isIdle, signal)) ||
+      !(await retire(id, isIdle, revalidate ?? advanced, signal)) ||
       !retiredQuiet() ||
       (await hasQueuedSend(session, signal))
     ) {

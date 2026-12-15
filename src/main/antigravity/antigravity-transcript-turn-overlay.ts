@@ -27,7 +27,7 @@ type TranscriptCounters = {
 export type TranscriptReadState = TranscriptCounters & {
   rawTurns: RawTurn[]
   seenRecordIds: Map<string, SeenLoc>
-  pendingSteps: Set<string>
+  pendingSteps: Set<string | null>
   tailSettled: boolean
 }
 
@@ -37,7 +37,7 @@ export type TranscriptReadOverlay = TranscriptCounters & {
   patchedTurns: Map<number, RawTurn>
   appendedTurns: RawTurn[]
   addedRecordIds: Map<string, SeenLoc>
-  pendingSteps: Set<string>
+  pendingSteps: Set<string | null>
   tailSettled: boolean
 }
 
@@ -48,7 +48,7 @@ export function createTranscriptOverlay(base?: TranscriptReadState): TranscriptR
     pendingSteps: new Set(),
     tailSettled: false,
     retainedBytes: 0,
-    heapBytes: 0,
+    heapBytes: 128,
     rawBytes: 0,
     rawLines: 0
   }
@@ -90,26 +90,21 @@ export function observeTail(
   r: Record<string, unknown>,
   role?: string
 ): void {
-  const k =
-    typeof r.step_index === 'number' || typeof r.step_index === 'string'
-      ? String(r.step_index)
-      : '__anon'
-  const inc = typeof r.status === 'string' && r.status !== 'DONE'
-  const tools = Array.isArray(r.tool_calls) && r.tool_calls.length > 0
-  if (role === 'user') {
-    o.pendingSteps.clear()
+  const { step_index: index, status, tool_calls: calls } = r
+  const key = typeof index === 'number' || typeof index === 'string' ? String(index) : null
+  const pending = status !== 'DONE' && (status !== undefined || role === 'assistant')
+  const before = o.pendingSteps.size
+  if (pending) {
+    o.pendingSteps.add(key)
+  } else if (status === 'DONE' && key !== null) {
+    o.pendingSteps.delete(key)
   }
-  if (inc) {
-    o.pendingSteps.add(k)
-  } else {
-    o.pendingSteps.delete(k)
+  // Reserve both Set slots during resume. The two sets share the key string.
+  o.heapBytes += (o.pendingSteps.size - before) * (160 + 2 * (key?.length ?? 0))
+  const tools = Array.isArray(calls) && calls.length > 0
+  if (role || pending || tools) {
+    o.tailSettled = role === 'assistant' && status === 'DONE' && !tools && !o.pendingSteps.size
   }
-  o.tailSettled =
-    role === 'user' || inc || tools
-      ? false
-      : role === 'assistant'
-        ? o.pendingSteps.size === 0
-        : o.tailSettled
 }
 
 export function recordTranscriptSystemMessage(overlay: TranscriptReadOverlay): void {
@@ -230,8 +225,9 @@ export function materializeTranscriptTurns(
   return turns
 }
 
+export const MAX_PROOF_BYTES = 32 * 1024 * 1024
 export const materializeResult = (o: TranscriptReadOverlay) => ({
   ok: true as const,
   turns: materializeTranscriptTurns(o),
-  tailSettled: o.tailSettled && o.pendingSteps.size === 0
+  tailSettled: o.tailSettled && o.pendingSteps.size === 0 && o.heapBytes <= MAX_PROOF_BYTES
 })

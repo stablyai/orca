@@ -97,8 +97,8 @@ async function streamHandle(
       return { ok: false, failure: { ok: false, reason: 'oversized' } }
     }
     const failure = applyTranscriptLine(overlay, line.endsWith('\r') ? line.slice(0, -1) : line)
-    if (failure) {
-      return { ok: false, failure }
+    if (failure || (overlay.pendingSteps.size && overlay.heapBytes > turnOverlay.MAX_PROOF_BYTES)) {
+      return { ok: false, failure: failure ?? { ok: false, reason: 'too-large' } }
     }
     offset += byteLength
     endsWithNewline = terminated

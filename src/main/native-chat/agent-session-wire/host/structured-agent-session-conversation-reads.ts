@@ -1,3 +1,4 @@
+import type { StructuredAgentSessionIdleSweep } from '../termination/structured-agent-session-idle-sweep'
 import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import { agentSessionLeaseOwnerVerdict } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { holdStructuredMailSources } from '../observations/structured-agent-session-mail-sources'
@@ -49,7 +50,7 @@ type ReadContext = {
   >
   conversation: (id: string) => Promise<StructuredAgentSessionHostSession>
   publishStatus: (id: string) => void
-  retireIdleChild?: (id: string, canRetire: () => boolean, signal?: AbortSignal) => Promise<boolean>
+  retireIdleChild?: StructuredAgentSessionIdleSweep['retireIdleChild']
   runtimeState: Pick<
     StructuredAgentSessionHostRuntimeState,
     'startFlights' | 'currentEventSink' | 'hasDeliveryWork' | 'acquireAborts' | 'hasPendingIngress'

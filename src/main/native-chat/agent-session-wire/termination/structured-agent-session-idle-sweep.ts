@@ -144,7 +144,12 @@ export class StructuredAgentSessionIdleSweep {
     }
   }
 
-  retireIdleChild = (id: string, canRetire: () => boolean, signal?: AbortSignal) =>
+  retireIdleChild = (
+    id: string,
+    canRetire: () => boolean,
+    revalidate: () => Promise<boolean>,
+    signal?: AbortSignal
+  ) =>
     retireIdleStructuredAgentSessionChild(
       this.deps,
       (s) => this.owesWork(id, s),
@@ -152,6 +157,7 @@ export class StructuredAgentSessionIdleSweep {
       (s, c) => this.snapshotAfterDrain(id, s, c),
       id,
       canRetire,
+      revalidate,
       signal
     )
 

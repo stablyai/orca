@@ -1,6 +1,7 @@
 // Refreshes an already-open idle conversation from external provider history without starting
 // a provider child or holding the conversation serialization lane across filesystem I/O.
 
+import type { StructuredAgentSessionIdleSweep } from '../termination/structured-agent-session-idle-sweep'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import type {
@@ -80,7 +81,7 @@ export type RefreshOpenAtRestHistoryContext = {
     hasPendingIngress?: (id: string) => boolean
   }
   clientDelivery?: { childWorkOpen?: (id: string) => boolean }
-  retireIdleChild?: (id: string, canRetire: () => boolean, signal?: AbortSignal) => Promise<boolean>
+  retireIdleChild?: StructuredAgentSessionIdleSweep['retireIdleChild']
   signal?: AbortSignal
 }
 
@@ -117,6 +118,7 @@ export async function refreshOpenStructuredAgentSessionAtRestHistory(
   if (session.child) {
     await refreshIdleChildStructuredAgentSessionAtRestHistory(context, sessionId, session, record, {
       isOwnerObservationAtRest,
+      withAtRestProofSignal,
       reconcileAtRestSession
     })
     return

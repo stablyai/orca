@@ -11,6 +11,7 @@ export async function retireIdleStructuredAgentSessionChild(
   snapshotAfterDrain: (s: Session, c: NonNullable<Session['child']>) => Promise<() => boolean>,
   sessionId: string,
   canRetire: () => boolean,
+  revalidate: () => Promise<boolean>,
   signal?: AbortSignal
 ): Promise<boolean> {
   const ok = () => !deps.isDisposed() && !signal?.aborted && canRetire()
@@ -27,21 +28,8 @@ export async function retireIdleStructuredAgentSessionChild(
     return false
   }
   const pending = deps.confirmIdle(sessionId)
-  const answer = pending
-    ? await (signal ? waitForPromiseWithSignal(pending, signal) : pending).catch(
-        (error: unknown) => {
-          if (!signal?.aborted) {
-            deps.logger.warn('confirming idle child before external history sync failed', {
-              scope: 'open-at-rest-history-reconcile',
-              sessionId,
-              error
-            })
-          }
-          return 'unknown' as const
-        }
-      )
-    : 'idle'
-  if (answer !== 'idle' || !ok()) {
+  const answer = pending ? await waitForPromiseWithSignal(pending, signal) : 'idle'
+  if (answer !== 'idle' || !ok() || !(await revalidate()) || !ok()) {
     if (answer === 'busy' && !deps.isDisposed()) {
       await deps.serialize(sessionId, async () => {
         if (deps.sessions.get(sessionId)?.child === unconfirmed) {

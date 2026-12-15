@@ -1,9 +1,11 @@
 import { isClaudeConversationEntry } from './claude-conversation-fork-boundary'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { open } from 'node:fs/promises'
 import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
 
 // Read backward to the saved leaf so catch-up costs only the appended stretch, not the whole conversation.
 
+let detachedReads = 0
 const CHUNK_BYTES = 64 * 1024
 /** One read's budget; an outside stretch larger than this is not caught up. */
 export const CLAUDE_TRANSCRIPT_TAIL_MAX_BYTES = 16 * 1024 * 1024
@@ -17,6 +19,7 @@ export type ClaudeTranscriptTail = {
 
 /** The rows written after `leafUuid`, or null when its row is not within the budget. */
 export async function readClaudeTranscriptTail(input: {
+  signal?: AbortSignal
   filePath: string
   leafUuid: string
   maxBytes?: number
@@ -33,10 +36,21 @@ export async function readClaudeTranscriptTail(input: {
   const maxBytes = input.maxBytes ?? CLAUDE_TRANSCRIPT_TAIL_MAX_BYTES
   const maxRecords = input.maxRecords
   const strictSuffix = input.strictSuffix === true
-  const handle = await open(input.filePath, 'r')
+  const { signal } = input
+  signal?.throwIfAborted()
+  if (strictSuffix && detachedReads >= 4) {
+    throw new Error('Claude transcript reads stalled')
+  }
+  const opening = open(input.filePath, 'r')
+  let pending: Promise<unknown> = opening
+  const wait = <T>(op: Promise<T>) => {
+    pending = op
+    return waitForPromiseWithSignal(op, signal)
+  }
   try {
+    const handle = await wait(opening)
     input.check()
-    const { size } = await handle.stat()
+    const { size } = await wait(handle.stat())
     input.check()
     const newestFirst: Record<string, unknown>[] = []
     // The newest row of `throughMessage` read so far going backward: its earliest, once past it.
@@ -87,7 +101,7 @@ export async function readClaudeTranscriptTail(input: {
       const length = Math.min(CHUNK_BYTES, position)
       position -= length
       const chunk = Buffer.alloc(length)
-      await handle.read(chunk, 0, length, position)
+      await wait(handle.read(chunk, 0, length, position))
       input.check()
       let end = length
       for (let index = length - 1; index >= 0; index -= 1) {
@@ -135,7 +149,16 @@ export async function readClaudeTranscriptTail(input: {
     input.onLeafAbsent?.()
     return null
   } finally {
-    await handle.close()
+    const close = () => opening.then((handle) => handle.close())
+    if (signal?.aborted) {
+      detachedReads++
+      const release = () => {
+        detachedReads--
+      }
+      void pending.then(close, close).then(release, release)
+    } else {
+      await waitForPromiseWithSignal(close(), signal)
+    }
   }
 }
 
