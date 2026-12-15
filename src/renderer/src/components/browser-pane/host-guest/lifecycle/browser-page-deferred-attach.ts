@@ -59,6 +59,7 @@ export function startBrowserPageDeferredAttach({
     })
     .catch(() => {
       delete webview.dataset.orcaAttachWaiting
+      delete webview.dataset.orcaAttachRequestedUrl
       onFailed()
     })
 }

@@ -112,23 +112,28 @@ export async function clearBrowserProfileCookies(
     return false
   }
   try {
-    // Clear import metadata first so quitting during storage cleanup cannot leave a stale source badge.
-    ctx.profiles.set(profileId, { ...profile, source: null })
-    const meta = ctx.loadPersistedMeta()
-    const pendingCookieImports = { ...meta.pendingCookieImports }
-    delete pendingCookieImports[profile.partition]
-    ctx.persistMeta({
-      ...(profileId === 'default'
-        ? { defaultSource: null, pendingCookieDbPath: null }
-        : { profiles: [...ctx.profiles.values()].filter((p) => p.id !== 'default') }),
-      pendingCookieImports
-    })
-    ctx.onProfilesChanged()
-
-    await ctx.lazyInit.ensureInitialized(profile.partition)
+    await ctx.lazyInit.ensureInitialized(profile.partition, { readiness: 'cookies' })
+    if (ctx.profiles.get(profileId)?.partition !== profile.partition) {
+      return false
+    }
     const { clearBrowserProfileCookieJar } =
       await import('../../cookies/session-restore/browser-session-cookie-clear')
     await clearBrowserProfileCookieJar(session.fromPartition(profile.partition), profile)
+
+    const current = ctx.profiles.get(profileId)
+    if (current && current.partition === profile.partition) {
+      ctx.profiles.set(profileId, { ...current, source: null })
+      const meta = ctx.loadPersistedMeta()
+      const pendingCookieImports = { ...meta.pendingCookieImports }
+      delete pendingCookieImports[profile.partition]
+      ctx.persistMeta({
+        ...(profileId === 'default'
+          ? { defaultSource: null, pendingCookieDbPath: null }
+          : { profiles: [...ctx.profiles.values()].filter((p) => p.id !== 'default') }),
+        pendingCookieImports
+      })
+      ctx.onProfilesChanged()
+    }
     return true
   } catch {
     return false

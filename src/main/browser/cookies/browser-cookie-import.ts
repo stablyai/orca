@@ -1,14 +1,12 @@
 import type { BrowserCookieImportResult } from '../../../shared/browser/workspaces/browser-workspace-types'
-import { browserCookieImportFailure } from '../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { cookieImportSite } from '../../../shared/browser/cookies/cookie-import-sites'
 import type { DetectedBrowser } from './sources/browser-cookie-source-profiles'
 import type { CookieImportOptions } from './imports/cookie-import-contracts'
+import { admitBrowserCookieImportTarget } from './imports/browser-cookie-import-admission'
 import { importChromiumCookies } from './chromium/import-cookies'
 import { importCookiesFromFirefox } from './sources/browser-cookie-firefox-import'
 import { importCookiesFromSafari } from './sources/browser-cookie-safari-import'
 import { saveSessionCookiesAfterImport } from './session-restore/browser-session-cookie-save-now'
-import { isBrowserRoutePartition } from '../routing/partitions/browser-route-identity'
-import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 
 /** Every import from a browser lands here: it records what it wrote, or runs a refresh. */
 export async function importCookiesFromBrowser(
@@ -19,29 +17,10 @@ export async function importCookiesFromBrowser(
   if (options.signal?.aborted) {
     return { ok: false, reason: 'Import was canceled.' }
   }
-  const hasProfileLookup = typeof browserSessionRegistry.profileIdForPartition === 'function'
-  const targetProfileId = browserSessionRegistry.profileIdForPartition?.(targetPartition) ?? null
-  if (hasProfileLookup && targetProfileId === null && !isBrowserRoutePartition(targetPartition)) {
-    return browserCookieImportFailure('profileNotFound')
-  }
-  try {
-    await browserSessionRegistry.ensureSessionInitialized?.(targetPartition, {
-      waitForCookieRestore: true
-    })
-  } catch (error) {
-    if (
-      targetProfileId !== null &&
-      browserSessionRegistry.profileIdForPartition?.(targetPartition) !== targetProfileId
-    ) {
-      return browserCookieImportFailure('profileNotFound')
-    }
-    throw error
-  }
-  if (
-    targetProfileId !== null &&
-    browserSessionRegistry.profileIdForPartition?.(targetPartition) !== targetProfileId
-  ) {
-    return browserCookieImportFailure('profileNotFound')
+  const isRefresh = Boolean(options.refresh)
+  const admission = await admitBrowserCookieImportTarget(targetPartition, { isRefresh })
+  if (!admission.ok) {
+    return admission.result
   }
   if (options.signal?.aborted) {
     return { ok: false, reason: 'Import was canceled.' }
@@ -55,36 +34,34 @@ export async function importCookiesFromBrowser(
   const { prepareCookieRefresh, finishCookieRefresh, recordBrowserCookieImport } =
     await import('./refresh/browser-cookie-refresh')
   const refreshPlan = options.refresh
-    ? await prepareCookieRefresh(browser, targetPartition, options.refresh.includeChanged)
+    ? await prepareCookieRefresh(
+        browser,
+        targetPartition,
+        options.refresh.includeChanged,
+        admission.generation
+      )
     : null
   if (refreshPlan && 'result' in refreshPlan) {
     return refreshPlan.result
   }
-  const { readCookieImportPartitionGeneration } =
-    await import('./refresh/browser-cookie-import-record')
-  const generation = refreshPlan
-    ? refreshPlan.generation
-    : readCookieImportPartitionGeneration(targetPartition)
-  const isTargetProfileActive = (): boolean =>
-    targetProfileId === null ||
-    browserSessionRegistry.profileIdForPartition?.(targetPartition) === targetProfileId
+  const preWriteInvalid = admission.revalidate({ isRefresh })
+  if (preWriteInvalid) {
+    return preWriteInvalid
+  }
   const baseShouldWrite = options.shouldWrite
+  const shouldWrite = (): boolean =>
+    admission.revalidate({ isRefresh }) === null && (!baseShouldWrite || baseShouldWrite())
   const effectiveOptions: CookieImportOptions = refreshPlan
     ? {
         ...options,
         refresh: undefined,
         sites: refreshPlan.targets,
-        shouldWrite: () =>
-          isTargetProfileActive() &&
-          (!baseShouldWrite || baseShouldWrite()) &&
-          readCookieImportPartitionGeneration(targetPartition) === generation
+        shouldWrite
       }
-    : targetProfileId !== null
-      ? {
-          ...options,
-          shouldWrite: () => isTargetProfileActive() && (!baseShouldWrite || baseShouldWrite())
-        }
-      : options
+    : {
+        ...options,
+        shouldWrite
+      }
   const result: BrowserCookieImportResult | null =
     refreshPlan && refreshPlan.targets.length === 0
       ? null
@@ -93,9 +70,17 @@ export async function importCookiesFromBrowser(
         : browser.family === 'safari'
           ? await importCookiesFromSafari(browser, targetPartition, effectiveOptions)
           : await importChromiumCookies(browser, targetPartition, effectiveOptions)
+  const postWriteInvalid = admission.revalidate({ isRefresh })
+  if (postWriteInvalid) {
+    return postWriteInvalid
+  }
   if (result?.ok && result.summary.importedCookies > 0) {
     if (options.saveSessionCookies !== false) {
       await saveSessionCookiesAfterImport(targetPartition)
+    }
+    const afterSaveInvalid = admission.revalidate({ isRefresh })
+    if (afterSaveInvalid) {
+      return afterSaveInvalid
     }
     const importedSites = [
       ...new Set(
@@ -113,16 +98,24 @@ export async function importCookiesFromBrowser(
     }
   }
   if (refreshPlan) {
+    const beforeRefreshInvalid = admission.revalidate({ isRefresh: true })
+    if (beforeRefreshInvalid) {
+      return beforeRefreshInvalid
+    }
     return finishCookieRefresh(targetPartition, refreshPlan, result)
   }
   if (result?.ok && result.summary.importedCookies > 0) {
+    const beforeRecordInvalid = admission.revalidate({ isRefresh: false })
+    if (beforeRecordInvalid) {
+      return beforeRecordInvalid
+    }
     try {
       await recordBrowserCookieImport(
         browser,
         targetPartition,
         options,
         result.summary.domains,
-        generation
+        admission.generation
       )
     } catch {
       // The import landed; losing its record only loses Refresh for it.

@@ -250,7 +250,7 @@ export function bindBrowserPageWebviewListeners({
       browserTabId,
       initialUrl: navigationUrl,
       lastKnownWebviewUrlRef,
-      onFailed: () => guestRecovery.recoverRenderer()
+      onFailed: () => guestRecovery.failAttach()
     })
   } else if (webview.dataset.orcaAttachMarker) {
     resumeParkedBrowserPageAttach(webview)

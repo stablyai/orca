@@ -23,6 +23,7 @@ export type BrowserPageGuestRecovery = {
   confirmRegistration: () => void
   dispose: () => void
   isDisposed: () => boolean
+  failAttach: () => void
   finish: () => boolean
   recoverRenderer: () => void
   retryRecovery: () => void
@@ -74,6 +75,19 @@ export function createBrowserPageGuestRecovery(
       return
     }
     recoveryTimer = null
+    options.setPending(false)
+    options.onRecoveryFailed()
+  }
+  const failAttach = (): void => {
+    if (disposed || !options.isCurrentWebview() || !options.browserPageExists()) {
+      return
+    }
+    recoveryStarted = false
+    replacementRequired = true
+    replacementRequested = false
+    clearRecoveryTimer()
+    clearValidationRetry()
+    clearValidationTimeout()
     options.setPending(false)
     options.onRecoveryFailed()
   }
@@ -266,6 +280,7 @@ export function createBrowserPageGuestRecovery(
       clearValidationTimeout()
     },
     isDisposed: () => disposed,
+    failAttach,
     finish,
     recoverRenderer,
     retryRecovery: () => {

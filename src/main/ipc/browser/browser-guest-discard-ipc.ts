@@ -95,8 +95,8 @@ export function registerBrowserGuestDiscardHandlers(): void {
       )
       // Restore deferred profile policies, proxy, and saved cookies (bounded 3 s) before starting
       // extensions (bounded 5 s) so extensions never see an empty jar and total stays under 11 s.
-      await browserSessionRegistry.ensureSessionInitialized?.(args.partition)
       if (args.waited !== true) {
+        await browserSessionRegistry.ensureSessionInitialized?.(args.partition)
         const { whenBrowserPartitionReadyForPage } =
           await import('../../browser/extensions/profile-sessions/browser-extension-page-readiness')
         // Do not start extensions if the page was already closed while session init waited.
@@ -104,6 +104,8 @@ export function registerBrowserGuestDiscardHandlers(): void {
           return marker
         }
         await whenBrowserPartitionReadyForPage(args.partition, { skipSessionInit: true })
+      } else if (browserSessionRegistry.needsSessionInitialization?.(args.partition)) {
+        await browserSessionRegistry.ensureSessionInitialized?.(args.partition)
       }
       return marker
     }

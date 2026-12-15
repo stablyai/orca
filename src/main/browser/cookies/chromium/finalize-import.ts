@@ -1,3 +1,4 @@
+import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import type {
   BrowserCookieImportResult,
   BrowserCookieImportSummary
@@ -12,7 +13,8 @@ import type { ChromiumImportContext } from './import-context'
 
 export async function finalizeChromiumCookieImport(
   context: ChromiumImportContext,
-  targetPartition: string
+  targetPartition: string,
+  shouldContinue?: () => boolean
 ): Promise<BrowserCookieImportResult> {
   if (context.decryptedCookies.length === 0) {
     const zeroPathWarning = context.undecryptableWarning
@@ -56,8 +58,12 @@ export async function finalizeChromiumCookieImport(
     // Rejections leave other coordinates available for the remaining live writes.
     const phase = await writeImportedCookies(cookieClearStore, writable, {
       log: diag,
-      protectedSlots
+      protectedSlots,
+      shouldContinue
     })
+    if (phase.aborted) {
+      return browserCookieImportFailure('noRefreshSource')
+    }
     context.memoryLoaded = phase.importedCount
     context.domainSet = phase.domains
     context.memoryFailed += phase.writeRejected

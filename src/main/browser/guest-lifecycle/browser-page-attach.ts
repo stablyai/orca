@@ -295,6 +295,15 @@ export function forgetBrowserPageAttach(page: Page): void {
   }
 }
 
+export function discardPendingBrowserPageAttach(guest: Electron.WebContents): void {
+  const pending = pendingLoads.get(guest)
+  if (!pending) {
+    return
+  }
+  pendingLoads.delete(guest)
+  privateNavigations.discard(pending.token)
+}
+
 export function hasPendingBrowserPageAttach(guest: Electron.WebContents): boolean {
   return pendingLoads.has(guest)
 }

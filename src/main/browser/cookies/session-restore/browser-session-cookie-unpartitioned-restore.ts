@@ -73,27 +73,40 @@ export async function restoreUnpartitionedCookies(
 export async function restoreLeftoverCookies(
   target: Session,
   saved: CdpCookie[],
-  label: string
+  label: string,
+  signal?: AbortSignal
 ): Promise<CdpCookie[]> {
+  if (signal?.aborted) {
+    return []
+  }
   try {
-    const { copied } = await mergeCdpCookiesIntoSession(saved, target, { sameJar: true })
-    if (copied === saved.length) {
+    const { copied } = await mergeCdpCookiesIntoSession(saved, target, { sameJar: true, signal })
+    if (signal?.aborted || copied === saved.length) {
       return []
     }
   } catch (error) {
+    if (signal?.aborted) {
+      return []
+    }
     console.warn('[browser-session-cookies] Restore failed for', label, error)
+  }
+  if (signal?.aborted) {
+    return []
   }
   const restorable = saved.filter((cookie) => exactCookieIdentity(cookie) !== null)
   try {
     const store = openCookieClearStore(target)
+    const onAbort = (): void => store.dispose()
+    signal?.addEventListener('abort', onAbort, { once: true })
     try {
       const live = await store.readAllCdpCookies()
       const present = exactCookieIdentitySet(live)
       return restorable.filter((cookie) => !present.has(exactCookieIdentity(cookie) ?? ''))
     } finally {
+      signal?.removeEventListener('abort', onAbort)
       store.dispose()
     }
   } catch {
-    return restorable
+    return signal?.aborted ? [] : restorable
   }
 }

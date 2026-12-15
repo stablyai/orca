@@ -1,4 +1,5 @@
 import { structuredAgentRuntimeMetadata } from '../../../../agent-session/installation/structured-agent-runtime-metadata'
+import { isHostShuttingDown } from '../../../../../startup/quit/host-shutdown-state'
 import type { StructuredSessionSurface } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 import {
   callerTabPerson,
@@ -257,6 +258,10 @@ export async function handleStructuredAgentSessionCreateSupport(
     ])
   }
   // Optional: older clients ignore it, and a client seeds its picker with what create will use.
+  if (support.supported && !isHostShuttingDown()) {
+    // Explicit chat intent: overlap cold journal creation with the picker or create round-trip.
+    void ctx.runtime.openAgentSessionRecordStore().catch(() => {})
+  }
   const seedOptions = support.supported
     ? ctx.runtime.structuredAgentSessionLaunchSeedOptions(params.agent)
     : undefined

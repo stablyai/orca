@@ -1,17 +1,23 @@
+import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+
 /** Warm the launch ledger only after startup settles and a launch-capable client connects; admission still opens it on demand. */
 export type AgentLaunchRecordWarmupGate = {
   startupSettled(): void
   launchClientReady(): void
+  cancel(): void
 }
 
 export function createAgentLaunchRecordWarmupGate(args: {
   isOpen: () => boolean
   open: () => Promise<unknown>
+  isShuttingDown?: () => boolean
 }): AgentLaunchRecordWarmupGate {
+  const isShuttingDown = args.isShuttingDown ?? isHostShuttingDown
   let startupSettled = false
   let launchClientReady = false
+  let cancelled = false
   const warmIfUseful = (): void => {
-    if (!startupSettled || !launchClientReady || args.isOpen()) {
+    if (cancelled || !startupSettled || !launchClientReady || isShuttingDown() || args.isOpen()) {
       return
     }
     args.open().catch((error: unknown) => {
@@ -21,12 +27,21 @@ export function createAgentLaunchRecordWarmupGate(args: {
   }
   return {
     startupSettled: () => {
+      if (cancelled || isShuttingDown()) {
+        return
+      }
       startupSettled = true
       warmIfUseful()
     },
     launchClientReady: () => {
+      if (cancelled || isShuttingDown()) {
+        return
+      }
       launchClientReady = true
       warmIfUseful()
+    },
+    cancel: () => {
+      cancelled = true
     }
   }
 }

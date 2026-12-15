@@ -46,7 +46,11 @@ import {
 } from '../../browser/document-preview/doc-preview-protocol'
 import { registerHostFrameNavigationGuard } from './host-frame-navigation-guard'
 import { installPrivilegedWindowNavigationPolicy } from './privileged-window-navigation'
-import { holdWebviewFirstLoadUntilReady } from './webview-first-load-hold'
+import {
+  holdWebviewFirstLoadUntilReady,
+  isWebviewFirstLoadHeldForSessionInit,
+  resolveDeferredProfileSessionReady
+} from './webview-first-load-hold'
 import { hardenPluginFrameGuestPreferences } from './plugin-frame-guest-preferences'
 import { parseChromeExtensionUrl } from '../../../shared/browser/extensions/browser-extension-url'
 import { isBrowserExtensionSupportEnabled } from '../../browser/extensions/browser-extension-support'
@@ -162,7 +166,6 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     const profileId = browserSessionRegistry.profileIdForPartition(partition)
     const isProfilePartition = profileId !== null
     const isRoutePartition = browserRouteSessionRegistry.isAllowedPartition(partition)
-    // Direct-SSH partitions exist only after proxy verification; renderer URLs need no main-side grants, like profile partitions.
     const isLocalSshPartition = isLocalSshBrowserPartition(partition)
     if (isBrowserPageAttachMarker(src)) {
       try {
@@ -173,7 +176,6 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
       }
     }
     const isDocPreviewAttach = isAdmissibleDocPreviewAttach(partition, src)
-    // SSH and This-device pages run their local profile's extensions in their own session.
     const extensionProfileId =
       profileId ??
       (isRoutePartition || isLocalSshPartition
@@ -183,7 +185,6 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
       isRoutePartition ? null : extensionProfileId,
       src
     )
-    // Why a main-minted marker: main must know a panel guest before it loads, and picks its page.
     let isSidePanelAttach = false
     if (isBrowserExtensionSidePanelAttachMarkerIfLoaded(src)) {
       if (
@@ -251,16 +252,12 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     // Materialize deferred profile policies synchronously before guest creation; fail closed if policies throw.
     let sessionReady: Promise<void> | null = null
     if (isProfilePartition) {
-      if (browserSessionRegistry.isPartitionDeferred(partition)) {
-        sessionReady = browserSessionRegistry.ensureSessionInitialized(partition)
-        if (browserSessionRegistry.isPartitionDeferred(partition)) {
-          void sessionReady.catch(() => {})
-          event.preventDefault()
-          return
-        }
-      } else {
-        sessionReady = browserSessionRegistry.whenSessionInitializing(partition)
+      const resolved = resolveDeferredProfileSessionReady(partition)
+      if (resolved.blocked) {
+        event.preventDefault()
+        return
       }
+      sessionReady = resolved.ready
     }
     // A profile starts its extensions with its first tab, after deferred cookies/proxy settle.
     if (sessionReady) {
@@ -268,7 +265,8 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
         mainWindow.webContents,
         params,
         sessionReady,
-        extensionProfileId
+        extensionProfileId,
+        { deferredPageAttach: Boolean(attachArgument) }
       )
     } else if (extensionProfileId) {
       browserSessionRegistry.attachExtensions(extensionProfileId)
@@ -331,7 +329,7 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
       .catch((error) => {
         console.warn('[browser-sign-in-import] Failed to load sign-in import offers:', error)
       })
-    if (!routeGuest) {
+    if (!routeGuest && !isWebviewFirstLoadHeldForSessionInit(guest)) {
       startBrowserPageAttach(guest)
     }
   })

@@ -6,15 +6,13 @@
 import { session, type Session } from 'electron'
 import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import type { CdpCookie } from '../browser-cdp-cookie'
-import { cdpCookieScopeKey, openCookieClearStore } from '../browser-cookie-clear-store'
+import { cdpCookieScopeKey } from '../browser-cookie-clear-store'
 import {
   restoreLeftoverCookies,
   restoreUnpartitionedCookies
 } from './browser-session-cookie-unpartitioned-restore'
-import { withCookieMutationLock } from '../mutation/cookie-mutation-lock'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import {
-  exactCookieIdentity,
   groupByScope,
   sameSavedCookies,
   savedCookiesAfterChanges,
@@ -22,6 +20,7 @@ import {
   withUnrestoredCookies,
   type ScopeChange
 } from './browser-session-cookie-scopes'
+import { readTrackedSessionCookies } from './browser-session-cookie-read'
 import {
   canSealSessionCookies,
   readSessionCookieSnapshotState,
@@ -51,9 +50,13 @@ const RESTORE_PRIORITY = 0
 const SAVE_PRIORITY = 1
 
 let quitting = false
+const quitController = new AbortController()
+const acquireHelperSlot = (priority: number): Promise<(() => void) | null> =>
+  helperTargetSlots.acquire(priority, quitController.signal).catch(() => null)
+const isCurrentTracker = (tracker: SessionCookieTracker): boolean =>
+  !quitting && trackers.get(tracker.filePath) === tracker
 
 type SnapshotTarget = { label: string; filePath: string; partition: string }
-type SessionCookieRead = { cookies: CdpCookie[]; observedLive?: CdpCookie[] }
 
 /** Puts back each profile's saved session cookies; tracking starts first so no change is missed. */
 export async function restoreBrowserSessionCookies(
@@ -69,6 +72,9 @@ export async function restoreBrowserSessionCookies(
 }
 
 export async function restoreSnapshotTargets(targets: readonly SnapshotTarget[]): Promise<void> {
+  if (quitting) {
+    return
+  }
   const prepared = targets.map((snapshotTarget) => {
     const target = session.fromPartition(snapshotTarget.partition)
     // Why before the read: a restored tab's cookie change during a slow read must still be seen.
@@ -118,13 +124,11 @@ async function runRestoreSnapshotTargets(
       return { label, target, saved, tracker }
     })
   )
-  // A route partition cleared while its restore ran must not get its cookies back.
-  const current = (tracker: SessionCookieTracker): boolean =>
-    trackers.get(tracker.filePath) === tracker
+  // A route partition cleared or app quitting while its restore ran must not repopulate cookies or open helpers.
   try {
     await Promise.all(
       restores
-        .filter(({ saved, tracker }) => saved.length > 0 && current(tracker))
+        .filter(({ saved, tracker }) => saved.length > 0 && isCurrentTracker(tracker))
         .map(async ({ label, target, saved, tracker }) => {
           let leftovers = saved
           try {
@@ -132,17 +136,22 @@ async function runRestoreSnapshotTargets(
           } catch (error) {
             console.warn('[browser-session-cookies] Restore failed for', label, error)
           }
-          if (leftovers.length === 0) {
+          if (leftovers.length === 0 || !isCurrentTracker(tracker)) {
             return
           }
           // Shared with saves, so route partitions opening at once can't multiply hidden helpers.
-          const release = await helperTargetSlots.acquire(RESTORE_PRIORITY)
+          const release = await acquireHelperSlot(RESTORE_PRIORITY)
+          if (!release) {
+            return
+          }
           try {
             // Kept as saved: a live read can't show them, and dropping them would sign those sites out.
-            const missing = current(tracker)
-              ? await restoreLeftoverCookies(target, leftovers, label)
+            const missing = isCurrentTracker(tracker)
+              ? await restoreLeftoverCookies(target, leftovers, label, quitController.signal)
               : []
-            groupByScope(missing, cdpCookieScopeKey, tracker.unrestored)
+            if (isCurrentTracker(tracker)) {
+              groupByScope(missing, cdpCookieScopeKey, tracker.unrestored)
+            }
           } finally {
             release()
           }
@@ -218,7 +227,12 @@ export async function saveSessionCookies(tracker: SessionCookieTracker): Promise
   const changedDuringSave = new Map<string, ScopeChange>()
   tracker.changedDuringSave = changedDuringSave
   try {
-    const read = await readSessionCookies(tracker)
+    const read = await readTrackedSessionCookies({
+      tracker,
+      isCurrent: () => isCurrentTracker(tracker),
+      acquireSlot: () => acquireHelperSlot(SAVE_PRIORITY),
+      quitSignal: quitController.signal
+    })
     // After quit or deletion the file belongs to the quit prune or is gone.
     if (read && !quitting && trackers.get(tracker.filePath) === tracker) {
       const nextUnrestored = read.observedLive
@@ -258,51 +272,6 @@ export async function saveSessionCookies(tracker: SessionCookieTracker): Promise
     tracker.fullRead || (tracker.savedFile !== 'stale' && tracker.changedScopes.size > 0)
   if (needsRetry && tracker.captureFailures <= MAX_CAPTURE_RETRIES) {
     scheduleSave(tracker)
-  }
-}
-
-/** Sites that rotate a session cookie's value need no CDP read; anything else does, a few at a time. */
-async function readSessionCookies(
-  tracker: SessionCookieTracker
-): Promise<SessionCookieRead | null> {
-  const updated = await withCookieMutationLock(tracker.target, async () =>
-    // Quit or a retirement may have started meanwhile (a failed removal, the lock): its write
-    // must not queue behind this read.
-    quitting || trackers.get(tracker.filePath) !== tracker
-      ? null
-      : savedCookiesAfterChanges(
-          tracker.saved,
-          tracker.changedScopes,
-          await tracker.target.cookies.get({}),
-          { unrestored: tracker.unrestored }
-        )
-  )
-  // After a clear of a file this launch couldn't read, changes went unrecorded: read it all.
-  if (!updated || (updated.certain && !tracker.fullRead)) {
-    return updated ? { cookies: updated.cookies } : null
-  }
-  // Why the slot before the lock: a queued save must not hold its profile's imports and clears.
-  const release = await helperTargetSlots.acquire(SAVE_PRIORITY)
-  try {
-    return await withCookieMutationLock(tracker.target, async () => {
-      // A save still queued behind an import when quit starts must not open a CDP target.
-      if (quitting || trackers.get(tracker.filePath) !== tracker) {
-        return null
-      }
-      const store = openCookieClearStore(tracker.target)
-      try {
-        const live = await store.readAllCdpCookies()
-        // Why only those with an exact identity: no restore can write the others back.
-        const cookies = live.filter(
-          (cookie) => cookie.session === true && exactCookieIdentity(cookie) !== null
-        )
-        return { cookies, observedLive: live }
-      } finally {
-        store.dispose()
-      }
-    })
-  } finally {
-    release()
   }
 }
 
@@ -351,6 +320,7 @@ async function flushTrackerOnQuit(tracker: SessionCookieTracker): Promise<void> 
  */
 export async function flushBrowserSessionCookiesOnQuit(): Promise<void> {
   quitting = true
+  quitController.abort(new Error('browser_session_cookies_quitting'))
   const removals = pendingSnapshotRemovals()
   const flushes = [...trackers.values()].map((tracker) => {
     cancelPendingSave(tracker)

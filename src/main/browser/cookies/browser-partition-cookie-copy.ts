@@ -96,8 +96,8 @@ async function ensurePartitionCookiesRestored(partition: string): Promise<void> 
     await restoreBrowserRoutePartitionSessionCookies(partition)
     return
   }
-  await browserSessionRegistry.ensureSessionInitialized?.(partition, {
-    waitForCookieRestore: true
+  await browserSessionRegistry.ensureSessionInitialized(partition, {
+    readiness: 'cookies'
   })
 }
 
@@ -120,7 +120,7 @@ export async function copyBrowserPartitionCookies(
     await import('./session-restore/browser-session-cookie-save-now')
   await Promise.all([
     assertSessionCookieRestoreCompleteOrThrow(sourcePartition, { requireAllRestored: true }),
-    assertSessionCookieRestoreCompleteOrThrow(destinationPartition)
+    assertSessionCookieRestoreCompleteOrThrow(destinationPartition, { requireAllRestored: true })
   ])
   const source = openCookieClearStore(session.fromPartition(sourcePartition))
   let sourceCookies: CdpCookie[]
@@ -145,17 +145,28 @@ export async function copyBrowserPartitionCookies(
 export async function mergeCdpCookiesIntoSession(
   cookies: readonly CdpCookie[],
   destinationSession: Session,
-  options: { sameJar?: boolean } = {}
+  options: { sameJar?: boolean; signal?: AbortSignal } = {}
 ): Promise<WslMoveBrowserCookieCopyCounts> {
+  if (options.signal?.aborted) {
+    return emptyWslMoveBrowserCookieCopyCounts()
+  }
   const destination = openCookieClearStore(destinationSession)
+  const onAbort = (): void => destination.dispose()
+  options.signal?.addEventListener('abort', onAbort, { once: true })
   try {
     return await withCookieMutationLock(destinationSession, async () => {
+      if (options.signal?.aborted) {
+        return emptyWslMoveBrowserCookieCopyCounts()
+      }
       const plan = planBrowserPartitionCookieCopy(
         cookies,
         await destination.readAllCdpCookies(),
         options
       )
       for (const identity of plan.writes) {
+        if (options.signal?.aborted) {
+          break
+        }
         try {
           await destination.writeCookieIdentity(identity)
         } catch {
@@ -170,6 +181,7 @@ export async function mergeCdpCookiesIntoSession(
       return plan.counts
     })
   } finally {
+    options.signal?.removeEventListener('abort', onAbort)
     destination.dispose()
   }
 }

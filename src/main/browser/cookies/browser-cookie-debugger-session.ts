@@ -25,6 +25,7 @@ async function attachCookieClearSession(
   targetSession: Session,
   signal: AbortSignal
 ): Promise<CookieClearSession> {
+  signal.throwIfAborted()
   // A dedicated target can be retired without closing a user's tab or another debugger lease.
   const window = openHiddenHelperWindow(targetSession)
   let retired = false

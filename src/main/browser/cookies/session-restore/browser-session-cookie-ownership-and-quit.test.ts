@@ -394,6 +394,36 @@ describe('per-jar quit reservation and cutoff (C5.5)', () => {
     expect((await launchProfiles(['a'])).jars.get('a')!.names()).toEqual([])
   })
 
+  it('quit fences in-flight cookie restoration from opening CDP helper windows for leftovers', async () => {
+    const partitioned: CdpCookie = {
+      ...sessionCookie('sid', 'example.com'),
+      partitionKey: { topLevelSite: 'https://a.example', hasCrossSiteAncestor: false }
+    }
+    const setup = await launchProfiles(['a'])
+    await setup.snapshots.writeSessionCookieSnapshot(fileFor('a'), [partitioned])
+    for (const filePath of lastTrackers?.sessionCookieTrackers.keys() ?? []) {
+      lastTrackers?.stopTrackingSessionCookies(filePath)
+    }
+    vi.resetModules()
+    lastTrackers = await import('./browser-session-cookie-tracker')
+    const jar = fakeSession()
+    sessions.set(PART_A, jar)
+    const snapshots = await import('./browser-session-cookie-snapshot-file')
+    snapshots.configureBrowserSessionCookieSnapshots(directory)
+    const restore = await import('./browser-session-cookie-restore')
+    const readsBefore = io.cdpReads
+
+    const releaseReads = jar.holdReads()
+    const restoring = restore.restoreBrowserSessionCookies([
+      { id: 'a', scope: 'default', partition: PART_A, label: 'a', source: null }
+    ])
+    const quit = restore.flushBrowserSessionCookiesOnQuit()
+    releaseReads()
+    await Promise.all([restoring, quit])
+
+    expect(io.cdpReads).toBe(readsBefore)
+  })
+
   it('quit before 30s CDP save does not resurrect a removed or rotated twin in a multi-member scope', async () => {
     const partitioned: CdpCookie = {
       ...sessionCookie('sid', 'example.com'),

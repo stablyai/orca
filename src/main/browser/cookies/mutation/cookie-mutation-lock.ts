@@ -2,6 +2,15 @@
 export type CookieMutationLockOwner = WeakKey
 
 const mutationLocks = new WeakMap<CookieMutationLockOwner, Promise<void>>()
+const retiredCookieSessions = new WeakSet<CookieMutationLockOwner>()
+
+export function markCookieSessionRetired(owner: CookieMutationLockOwner): void {
+  retiredCookieSessions.add(owner)
+}
+
+export function isCookieSessionRetired(owner: CookieMutationLockOwner): boolean {
+  return retiredCookieSessions.has(owner)
+}
 
 /** Hold across clear, writes, and rollback so a stale rollback cannot undo a later import. */
 export async function acquireCookieMutationLock(

@@ -126,6 +126,7 @@ export async function retireProxySessionApplication(proxySession: ProxySession):
   const state = getSessionProxyApplicationState(proxySession)
   state.retired = true
   state.settledSource = null
+  clearProxySessionCredentials(proxySession)
   notifyProxySessionReadinessChanged(proxySession)
   try {
     await releaseProxySessionApplication(proxySession, true)
@@ -187,10 +188,13 @@ async function enqueueSessionProxyApplication<T extends ProxyApplyResult | null>
   return operation
 }
 
+type ProxyApplyOptions = { env?: Record<string, string | undefined>; probeUrl?: string }
+type ElectronProxyOptions = ProxyApplyOptions & { proxySession?: ProxySession }
+
 export function applyProxySettingsToSession(
   proxySession: ProxySession,
   settings: NetworkProxySettings,
-  options: { env?: Record<string, string | undefined>; probeUrl?: string } = {}
+  options: ProxyApplyOptions = {}
 ): Promise<ProxyApplyResult> {
   return enqueueSessionProxyApplication(proxySession, (state) =>
     resolveAndApplySessionProxy(proxySession, state, settings, options)
@@ -201,7 +205,7 @@ async function resolveAndApplySessionProxy(
   proxySession: ProxySession,
   state: SessionProxyApplicationState,
   settings: NetworkProxySettings,
-  options: { env?: Record<string, string | undefined>; probeUrl?: string }
+  options: ProxyApplyOptions
 ): Promise<ProxyApplyResult> {
   const env = options.env ?? process.env
   const configured = normalizeProxyUrl(settings.httpProxyUrl)
@@ -286,12 +290,7 @@ async function applySessionProxyResult(
 }
 
 export async function ensureElectronProxyFromEnvironment(
-  options: {
-    proxySession?: ProxySession
-    env?: Record<string, string | undefined>
-    force?: boolean
-    probeUrl?: string
-  } = {}
+  options: ElectronProxyOptions & { force?: boolean } = {}
 ): Promise<ProxyApplyResult> {
   const proxySession = options.proxySession ?? defaultProxySession()
   if (!proxySession) {
@@ -310,11 +309,7 @@ export async function ensureElectronProxyFromEnvironment(
 
 export function applyElectronProxySettings(
   settings: NetworkProxySettings,
-  options: {
-    proxySession?: ProxySession
-    env?: Record<string, string | undefined>
-    probeUrl?: string
-  } = {}
+  options: ElectronProxyOptions = {}
 ): Promise<ProxyApplyResult> {
   const proxySession = options.proxySession ?? defaultProxySession()
   if (!proxySession) {

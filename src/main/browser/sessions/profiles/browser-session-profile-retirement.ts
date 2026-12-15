@@ -2,6 +2,10 @@ import { session, type Session } from 'electron'
 import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { retireProxySessionApplication } from '../../../network/proxy-settings'
 import {
+  markCookieSessionRetired,
+  withCookieMutationLock
+} from '../../cookies/mutation/cookie-mutation-lock'
+import {
   clearBrowserSessionPartitionPolicies,
   forgetBrowserSessionPartitionConfiguration,
   installBrowserSessionPartitionPoliciesSync,
@@ -16,6 +20,7 @@ export async function retireFailedBrowserSessionProfile(
   partition: string,
   sess: Session
 ): Promise<void> {
+  markCookieSessionRetired(sess)
   const retirement = retireProxySessionApplication(sess)
   try {
     clearBrowserSessionPartitionPolicies(partition, sess)
@@ -56,7 +61,7 @@ async function clearDeletedBrowserSessionProfile(
   const warnReleaseFailed = (): void => {
     console.warn('[proxy] Failed to release proxy from browser partition', profile.partition)
   }
-  let release: Promise<void> | null = null
+  let releaseStarted = false
   try {
     if (!isBrowserSessionPartitionConfigured(profile.partition)) {
       installBrowserSessionPartitionPoliciesSync(profile, {
@@ -66,8 +71,11 @@ async function clearDeletedBrowserSessionProfile(
       })
     }
     const sess = session.fromPartition(profile.partition)
+    markCookieSessionRetired(sess)
     invalidateBrowserSessionProxyApplication(sess)
-    release = retireProxySessionApplication(sess).catch(warnReleaseFailed)
+    // Synchronous network denial is set immediately; do not block storage cleanup on a stalled proxy probe.
+    releaseStarted = true
+    void retireProxySessionApplication(sess).catch(warnReleaseFailed)
   } catch {
     // Best-effort fail-closed guard; proceed with extension teardown and storage wipe.
   }
@@ -81,18 +89,22 @@ async function clearDeletedBrowserSessionProfile(
   if (pendingCookieRestore) {
     await pendingCookieRestore.catch(() => {})
   }
-  // Why: clear the partition's storage so deleting a profile doesn't leave orphaned cookies/cache behind.
+  // Why: clear the partition's storage under the cookie mutation lock so in-flight imports finish before the final wipe.
   try {
     const sess = session.fromPartition(profile.partition)
+    markCookieSessionRetired(sess)
     forgetBrowserSessionPartitionConfiguration(profile.partition)
     retireBrowserSessionUserAgentPolicy(sess)
     invalidateBrowserSessionProxyApplication(sess)
-    release ??= retireProxySessionApplication(sess).catch(warnReleaseFailed)
+    if (!releaseStarted) {
+      void retireProxySessionApplication(sess).catch(warnReleaseFailed)
+    }
     // Why: persistent partitions can retain service workers after every WebContents dies, so a retired session's deny policies must remain permanent.
     cancelBrowserWebAuthnAccountRequestsForSession(sess)
-    await release
-    await sess.clearStorageData()
-    await sess.clearCache()
+    await withCookieMutationLock(sess, async () => {
+      await sess.clearStorageData()
+      await sess.clearCache()
+    })
   } catch {
     // Why: cleanup is best-effort — the profile is already out of the registry, so will-attach-webview blocks it regardless.
   }
