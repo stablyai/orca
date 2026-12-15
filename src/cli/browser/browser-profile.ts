@@ -64,6 +64,9 @@ export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
         ? `Deleted profile ${value.profileId}`
         : `Profile ${value.profileId} was not deleted`
     )
+    if (!result.result.deleted) {
+      process.exitCode = 1
+    }
   },
   'tab profile set': async ({ flags, client, cwd, json }) => {
     const profileId = getRequiredStringFlag(flags, 'profile')

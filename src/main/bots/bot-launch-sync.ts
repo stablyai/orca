@@ -5,12 +5,12 @@ import { botHomes } from '../../shared/bots/bot-home-of'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { workspaceConversationKeys } from '../runtime/agent-session/records/agent-session-conversation-key-index'
 import { botHomeRootOf } from './bot-home-chat-name'
 import { botEffectiveLaunchOptions } from './bot-start-options'
 import { requireStructuredHost } from './bot-structured-host'
 
 const launchSyncQueues = new Map<string, Promise<void>>()
-const BOT_WORKSPACE_KEYS = (r: { location: { workspaceId: string } }) => [r.location.workspaceId]
 
 function excludedNonHomeRoots(
   runtime: OrcaRuntimeService,
@@ -68,7 +68,7 @@ export function syncBotLaunchOptions(
       const candidates: { sessionId: string; root: string }[] = []
       const nonHomeRootSet = new Set<string>()
       const homeWs = folderWorkspaceKey(bot.folderWorkspaceId)
-      for (const sessionId of store.conversationIdsKeyedBy(BOT_WORKSPACE_KEYS, homeWs)) {
+      for (const sessionId of store.conversationIdsKeyedBy(workspaceConversationKeys, homeWs)) {
         if (
           isBotGroupMemberSession(sessionId) ||
           store.deletedChats.hasSession(sessionId) ||

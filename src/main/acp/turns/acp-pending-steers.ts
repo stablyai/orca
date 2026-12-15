@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
+import { acpSteerCommandText } from '../../../shared/agent-session/requests/acp-command-text'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import {
   agentSessionFailureFact,
@@ -6,12 +8,43 @@ import {
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import type {
+  AgentJournalMessageItem,
+  AgentJournalNotAnswered
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { AcpAgentError } from '../transport/acp-errors'
 import type {
   AcpSteerMode,
   AcpStructuredTurnsDeps,
   AcpTurnSend
 } from './acp-turn-dispatch-contract'
+
+export function acpSteerCommand(session: AcpStructuredSession, body: AgentJournalMessageItem) {
+  const { options, connection } = session
+  const text =
+    options.hasSteerCommand && session.turns.running ? acpSteerCommandText(body) : undefined
+  if (!text) {
+    return undefined
+  }
+  return () => {
+    if (!options.hasSteerCommand || !connection.steerCommand) {
+      return undefined
+    }
+    const receipt = options.dialect.steerCommand?.receipt(text)
+    options.steerReceipt = receipt
+    const clear = () => {
+      if (options.steerReceipt === receipt) {
+        options.steerReceipt = undefined
+      }
+    }
+    try {
+      return connection.steerCommand(text, clear).finally(clear)
+    } catch (error) {
+      clear()
+      throw error
+    }
+  }
+}
 
 type Steer = { send: AcpTurnSend; mode: AcpSteerMode | 'wait' }
 // Real OMP answers _session/steering with promptRequired 2-22 ms before session/prompt settles.
@@ -58,7 +91,7 @@ export class AcpPendingSteers {
     const mode =
       this.deps.dialect?.promptSteers === true
         ? 'wait'
-        : this.deps.steeringSessionId === undefined
+        : this.deps.steeringSessionId === undefined && !send.steerCommand
           ? 'cancel'
           : steer
     this.queue.push({ send, mode })
@@ -102,7 +135,7 @@ export class AcpPendingSteers {
       if (next.mode !== 'wait') {
         const turn = this.turns.joinableTurn()
         const sessionId = this.deps.steeringSessionId
-        if (turn && sessionId !== undefined) {
+        if (turn && (sessionId !== undefined || next.send.steerCommand)) {
           this.queue.shift()
           if (this.rejectIfBlocked(next.send)) {
             continue
@@ -125,12 +158,17 @@ export class AcpPendingSteers {
     return true
   }
 
-  accept(clientMessageId: string, turn?: AgentJournalItemIdentity): void {
+  accept(
+    clientMessageId: string,
+    turn?: AgentJournalItemIdentity,
+    notAnswered?: AgentJournalNotAnswered
+  ): void {
     if (this.unsettled.delete(clientMessageId)) {
       this.deps.settle({
         clientMessageId,
         providerIdentity: { provider: 'orca', clientMessageId },
-        ...(turn ? { answeredInTurn: { turn, via: 'steer' } } : {})
+        ...(turn ? { answeredInTurn: { turn, via: 'steer' } } : {}),
+        ...(notAnswered ? { notAnswered } : {})
       })
     }
   }
@@ -183,20 +221,29 @@ export class AcpPendingSteers {
   private async inject(
     send: AcpTurnSend,
     mode: 'mail' | 'steer',
-    sessionId: string,
+    sessionId: string | undefined,
     turn: AgentJournalItemIdentity
   ): Promise<void> {
     const stop = this.stopped
     const { clientMessageId, prompt } = send
     let outcome: 'injected' | 'promptRequired' | 'failed' | 'unknown' = 'unknown'
     try {
-      const reply = steeringReply.safeParse(
-        await this.deps.connection.requestExtension('_session/steering', { sessionId, prompt })
-      )
-      if (reply.success) {
-        outcome = reply.data.outcome
-      } else if (mode === 'mail') {
-        outcome = 'failed'
+      if (send.steerCommand) {
+        const command = send.steerCommand()
+        if (!command) {
+          outcome = 'failed'
+        } else if ((await command).stopReason === 'end_turn') {
+          outcome = 'injected'
+        }
+      } else {
+        const reply = steeringReply.safeParse(
+          await this.deps.connection.requestExtension('_session/steering', { sessionId, prompt })
+        )
+        if (reply.success) {
+          outcome = reply.data.outcome
+        } else if (mode === 'mail') {
+          outcome = 'failed'
+        }
       }
     } catch (error) {
       // Only the agent's own refusal proves the send was not injected; a lost reply may have been.

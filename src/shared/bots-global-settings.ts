@@ -7,8 +7,10 @@ export type BotsGlobalSettings = {
    * The first-bot card's Skip turns this off too, so Enable bots is the one switch that brings them back.
    */
   botsEnabled?: boolean
-  /** New Home Chat starts without asking, once the owner ticked Don't ask again. */
+  /** Legacy preference kept optional for backwards compatibility with existing settings files. */
   skipNewHomeChatConfirm?: boolean
+  /** Switching the agent in a bot's own Home Chat switches without asking, once Don't ask again was ticked. */
+  skipBotAgentSwitchConfirm?: boolean
   /** Remove access (Share dialog and People panel) removes without asking, once the owner ticked Don't ask again. */
   skipRemoveAccessConfirm?: boolean
   /** The agent the avatar Generate tab used last; it opens on that agent while it can still run. */

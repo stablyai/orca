@@ -4,6 +4,7 @@ import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environm
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { isCodexAccountHistoryWorkStopping } from './codex-account-history-index'
 import { cleanUpCodexAccountCopies } from './codex-account-copies-cleanup'
+import { canFindOpenFiles } from '../../../filesystem/open-file-check'
 import {
   startCodexAccountCopiesWorker,
   stopCopiesWorker,
@@ -80,8 +81,8 @@ export class CodexAccountCopiesCleanupRun {
       return
     }
     const homes = this.deps.homes().filter((home) => this.deps.moveOutcome(home) === 'moved')
-    // Only macOS and Windows can tell open files: elsewhere no worker starts.
-    if (homes.length === 0 || (process.platform !== 'darwin' && process.platform !== 'win32')) {
+    // Where open files can't be told, no worker starts.
+    if (homes.length === 0 || !canFindOpenFiles()) {
       return
     }
     const worker = startCodexAccountCopiesWorker()

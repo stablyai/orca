@@ -5,7 +5,6 @@ import {
   botHome,
   botHomeOfSession,
   botHomeAgent,
-  withBotHome,
   type BotHomeOf
 } from '../../shared/bots/bot-home-of'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -44,6 +43,9 @@ import {
 import { newHomeChatOf } from '../runtime/rpc/methods/bots-caller-home'
 import { listBotChats } from '../runtime/rpc/methods/bots-chats'
 import { botChatSessions } from './bot-chat-session'
+import { saveBotHomeChange, type BotStore } from './bot-controller-store'
+import { localBotHomeFilesystem } from './bot-home'
+import { applyBotUpdates } from '../../shared/rpc-contract/bots-params'
 import { botRecentChatsSection, visibleBotRecentChats } from './bot-recent-chats'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 
@@ -67,10 +69,15 @@ function share(accountId: string, name: string, homeSessionId: string): BotAccou
 
 describe('a Home Chat for each person', () => {
   let rig: QueuedMessageTestRig | undefined
+  let botsRoot: string | undefined
   afterEach(async () => {
     setStructuredAgentSessionHost(null)
     await rig?.dispose()
     rig = undefined
+    if (botsRoot) {
+      rmSync(botsRoot, { recursive: true, force: true })
+      botsRoot = undefined
+    }
   })
 
   /** `aliceHomeName`: what an older build saved on Alice's Home; null for none, as this one saves.
@@ -150,19 +157,39 @@ describe('a Home Chat for each person', () => {
     })
     let createFails = false
     let homeSavesFail = false
+    if (botsRoot) {
+      rmSync(botsRoot, { recursive: true, force: true })
+    }
+    const root = mkdtempSync(join(tmpdir(), 'orca-bot-chat-session-'))
+    botsRoot = root
+    const botStore: BotStore = {
+      getBots: () => [bot],
+      saveBot: (next) => save(next),
+      removeBot: () => false,
+      getProjectGroups: () => [],
+      createProjectGroup: () => {
+        throw new Error('unused')
+      },
+      getFolderWorkspaces: () => [],
+      updateFolderWorkspace: () => null,
+      flushPendingOrThrowAsync: async () => {}
+    }
     const chats = botChatSessions({
       bots: {
         list: () => [bot],
-        setHome: async (_id, of, home, agent) => {
+        setHome: async (id, of, home, agent) => {
           if (homeSavesFail) {
             throw new Error('bot_store_write_failed')
           }
-          save({
-            ...bot,
-            ...(of === 'owner' && agent ? { agent } : {}),
-            ...withBotHome(bot, of, home)
-          })
-          return bot
+          const { next } = await saveBotHomeChange(
+            { filesystem: localBotHomeFilesystem, botsRoot: () => root },
+            botStore,
+            id,
+            of,
+            home,
+            agent
+          )
+          return next
         }
       },
       host: async () => host,
@@ -207,15 +234,19 @@ describe('a Home Chat for each person', () => {
       bot: () => bot,
       // The bots becoming readable, through the save that signals their share rows' titles.
       load: () => save(bot),
-      // BotController.update, as share deliveries write through it.
+      // BotController.update, as share deliveries and Settings writes go through it.
       bots: {
         list: () => [bot],
         update: async (
           _id: string,
           edit: (saved: Bot) => Partial<Pick<Bot, 'shares' | 'agent'>>
         ): Promise<void> => {
-          save({ ...bot, ...edit(bot) })
+          save(applyBotUpdates(bot, edit(bot)))
         }
+      },
+      // Simulates a bot record written by an older host before `chatAgent`/`homeAgent` existed.
+      patchLegacyBot: (patch: Partial<Bot>) => {
+        save({ ...bot, ...patch })
       },
       remove: (accountId: string) => {
         save({
@@ -597,39 +628,48 @@ describe('a Home Chat for each person', () => {
     expect(await chats.ensure('bot-1', 'owner')).toBe(home)
     expect(await chats.withChat('bot-1', 'owner', (sessionId) => sessionId)).toBe(home)
     expect(created).toHaveLength(1)
-    expect(bot()).toMatchObject({ agent: 'claude', chatSessionId: home, chatAgent: 'claude' })
+    expect(bot()).toMatchObject({ agent: 'claude', chatSessionId: home, chatAgent: 'codex' })
   })
 
-  it('replaces each Home on its next open once Settings changes the agent it was made for', async () => {
+  it('keeps existing owner and teammate Homes when bot.agent changes', async () => {
     const { chats, created, bot, bots } = await setup()
     const owner = await chats.reset('bot-1', 'owner')
     const alice = await chats.reset('bot-1', ALICE)
     await bots.update('bot-1', () => ({ agent: 'claude' }))
     expect(created).toHaveLength(2)
-    const nextOwner = await chats.ensure('bot-1', 'owner')
-    const nextAlice = await chats.withChat('bot-1', ALICE, (sessionId) => sessionId)
-    expect([nextOwner, nextAlice]).not.toContain(owner)
-    expect(nextAlice).not.toBe(alice)
-    expect(created.slice(2)).toEqual([
-      { sessionId: nextOwner, of: 'owner' },
-      { sessionId: nextAlice, of: ALICE }
-    ])
-    expect([botHomeAgent(bot(), 'owner'), botHomeAgent(bot(), ALICE)]).toEqual(['claude', 'claude'])
+    expect(await chats.ensure('bot-1', 'owner')).toBe(owner)
+    expect(await chats.withChat('bot-1', ALICE, (sessionId) => sessionId)).toBe(alice)
+    expect(created).toHaveLength(2)
+    expect([botHomeAgent(bot(), 'owner'), botHomeAgent(bot(), ALICE)]).toEqual(['codex', 'codex'])
   })
 
-  it('records the agent of a Home saved before it was, on an open while it runs that agent, so an in-chat switch keeps it', async () => {
+  it('keeps legacy owner and teammate Homes already switched in-chat before first open', async () => {
     const { chats, switchInChat, created, bot } = await setup()
     expect(botHomeAgent(bot(), 'owner')).toBeUndefined()
-    expect(await chats.ensure('bot-1', 'owner')).toBe(HOST_TEST_SESSION)
-    expect(bot()).toMatchObject({ chatSessionId: HOST_TEST_SESSION, chatAgent: 'codex' })
+    expect(botHomeAgent(bot(), ALICE)).toBeUndefined()
     await switchInChat(HOST_TEST_SESSION, 'claude')
-    expect(await chats.ensure('bot-1', 'owner')).toBe(HOST_TEST_SESSION)
-    // Switched before its agent was recorded: replaced, as it can't be told from a Settings change.
     await switchInChat(ALICE_HOME, 'claude')
-    const alice = await chats.ensure('bot-1', ALICE)
-    expect(alice).not.toBe(ALICE_HOME)
-    expect(created).toEqual([{ sessionId: alice, of: ALICE }])
+    expect(await chats.ensure('bot-1', 'owner')).toBe(HOST_TEST_SESSION)
+    expect(await chats.ensure('bot-1', ALICE)).toBe(ALICE_HOME)
+    expect(created).toEqual([])
+    expect(bot()).toMatchObject({ chatSessionId: HOST_TEST_SESSION, chatAgent: 'claude' })
+    expect(botHomeAgent(bot(), ALICE)).toBe('claude')
+  })
+
+  it('keeps existing teammate Home intact when adopting an owner continuation on another agent', async () => {
+    const { chats, attach, host, switchInChat, created, bot } = await setup()
+    expect(botHomeAgent(bot(), ALICE)).toBeUndefined()
+    await switchInChat(ALICE_HOME, 'gemini')
+    const continued = '00000000-0000-4000-8000-00000000c002'
+    await attach(continued, 'claude')
+    await host.setSessionTabVisibility(continued, true)
+    expect(await chats.adoptContinuedHome('bot-1', 'owner', HOST_TEST_SESSION, continued)).toBe(
+      true
+    )
+    expect(bot().agent).toBe('claude')
     expect(botHomeAgent(bot(), ALICE)).toBe('codex')
+    expect(await chats.ensure('bot-1', ALICE)).toBe(ALICE_HOME)
+    expect(created).toEqual([])
   })
 
   it('opens a Home saved before its agent was recorded when recording that agent fails', async () => {

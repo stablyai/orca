@@ -23,6 +23,7 @@ import {
   type ResumeSpawnRefusal
 } from '../host-env/saved-resume-admission'
 import { failPtySpawnExecute } from './spawn-execute-failure'
+import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
 import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'
 import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import { attachViewWithoutOwner } from '../pane/attach-only-view'
@@ -92,6 +93,9 @@ export async function executePtySpawn(
       if (args.signal?.aborted) {
         throw new Error('client_disconnected')
       }
+      if (!facts.attachOnlyView && ctx.spawnOptions.attachOnly !== true) {
+        ctx.validateCodexResumeDispatch?.()
+      }
       facts.beforeProviderSpawn?.()
     }
     if (args.agentSessionEnsure && !ctx.preAdoptedStablePane) {
@@ -158,6 +162,7 @@ export async function executePtySpawn(
         // The claim has unwound; the refused shell must never become its agent owner.
         await chooseFresh(error.admission)
         suppressSavedResumeLaunch(args, ctx.spawnOptions)
+        ctx.validateCodexResumeDispatch = undefined
         facts.suppressRefusedLaunch?.()
         delete args.agentSessionEnsure
         delete ctx.spawnOptions.agentSessionEnsure
@@ -252,8 +257,9 @@ export async function executePtySpawn(
       ctx.provedSnapshotSeq =
         continuedSnapshotSeq ??
         (runtimeSequenceBeforeReconcile <= sequenceBeforeProviderSpawn &&
-        typeof ctx.result.snapshotKittyKeyboardFlags === 'number'
-          ? (translatedSnapshotSeq ?? undefined)
+        typeof ctx.result.snapshotKittyKeyboardFlags === 'number' &&
+        translatedSnapshotSeq !== null
+          ? translatedSnapshotSeq + providerSnapshotLead(ctx.result.providerSequence)
           : undefined)
     }
     ensureWslHookRelayForReattach(ctx.result)

@@ -52,6 +52,7 @@ export function useSourceControlHostedReviewCreation({
   prGenerating,
   prTitle,
   pullRequestFieldsInitialized,
+  remoteStatus,
   worktreePath
 }: Pick<
   SourceControlCreateReviewComposer,
@@ -78,6 +79,7 @@ export function useSourceControlHostedReviewCreation({
   operationStore: SourceControlWorktreeOperationState['operationStore']
   prImageUploadPendingRef?: React.RefObject<boolean>
   prGenerating: boolean
+  remoteStatus?: SourceControlWorktreeContext['remoteStatus']
   worktreePath: string | null
 }) {
   const createPullRequest = useCallback(
@@ -95,7 +97,11 @@ export function useSourceControlHostedReviewCreation({
 
       if (!hostedReviewCreation.canCreate) {
         // Blocked clicks show inline prerequisite guidance.
-        const message = resolveBlockedCreateReviewNoticeMessage(hostedReviewCreation)
+        const message = resolveBlockedCreateReviewNoticeMessage(
+          hostedReviewCreation,
+          undefined,
+          remoteStatus
+        )
         if (message) {
           setCreatePrIntentNotice(operationStore, {
             tone: 'destructive',
@@ -236,7 +242,7 @@ export function useSourceControlHostedReviewCreation({
 
         setCreatePrIntentNotice(operationStore, {
           tone: 'destructive',
-          message: localizedCreateFailure(result, hostedReviewCreateProvider)
+          message: localizedCreateFailure(result, hostedReviewCreateProvider, remoteStatus)
         })
       } catch (error) {
         setCreatePrIntentNotice(operationStore, {
@@ -264,6 +270,7 @@ export function useSourceControlHostedReviewCreation({
       prGenerating,
       prTitle,
       operationStore,
+      remoteStatus,
       worktreePath
     ]
   )

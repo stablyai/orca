@@ -9,7 +9,7 @@ import { useEffect, useRef } from 'react'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import type { IDisposable } from '@xterm/xterm'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTerminalScrollVisibilityMemory } from './use-terminal-scroll-visibility-memory'
 import { useTerminalContainerFitSync } from '../use-terminal-container-fit-sync'
 import {
@@ -73,8 +73,8 @@ export function useTerminalPaneGlobalEffects({
   const warmedWhileHiddenRef = useRef(false)
   const rendererVisible = isVisible && isWorktreeActive
   // Watch leaf → PTY rebinds even without activity/visibility changes so main grants the live PTY its interactive reserve.
-  const activeLeafPtyId = useAppStore((state) => {
-    const layout = state.terminalLayoutsByTabId[tabId]
+  const activeLeafPtyId = useAppStoreKey('terminalLayoutsByTabId', (terminalLayoutsByTabId) => {
+    const layout = terminalLayoutsByTabId[tabId]
     const activeLeafId = layout?.activeLeafId
     return activeLeafId ? (layout.ptyIdsByLeafId?.[activeLeafId] ?? null) : null
   })
@@ -98,9 +98,7 @@ export function useTerminalPaneGlobalEffects({
   })
   useTerminalWindowWakeRecovery({
     isVisible: rendererVisible,
-    isChatViewMode,
     managerRef,
-    isActiveRef,
     isVisibleRef,
     panePtyBindingsRef
   })

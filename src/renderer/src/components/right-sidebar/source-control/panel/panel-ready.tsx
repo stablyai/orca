@@ -207,7 +207,12 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           />
           {taskFolderRoute && props.activeWorktree.taskFolderRoot ? (
             <TaskFolderUnifiedSourceControl
-              key={props.activeWorktree.id}
+              key={JSON.stringify([
+                taskFolderRoute.hostId,
+                props.activeWorktree.id,
+                props.activeWorktree.taskFolderId
+              ])}
+              taskFolderId={props.activeWorktree.taskFolderId}
               route={taskFolderRoute}
               taskFolderRoot={props.activeWorktree.taskFolderRoot}
               members={props.activeWorktree.taskFolderMembers ?? []}

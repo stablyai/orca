@@ -1,71 +1,65 @@
-// The item page's header: the item's number as its title (the heading below is the title alone), "4 of 6 ·
-// Needs you" under it, Back to the list, and up and down through it, as the desktop's stepper steps.
-import { ChevronDown, ChevronUp } from 'lucide-react-native'
-import { formatBotItemNumber, type BotItem } from '../../../../src/shared/bots/bot-items'
+// The item page's header: the item's number as its title until the page's own title scrolls away, then
+// that title; its status under it, and "4 of 6" too while the step row under the box is hidden. Back
+// returns to the list; tapping the title goes back to the top.
+import {
+  formatBotItemNumber,
+  isBotItemLive,
+  type BotItem
+} from '../../../../src/shared/bots/bot-items'
 import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
 import type { PhoneBotItemStepper } from './use-phone-bot-item-walk'
 
 export function MobileBotItemPageHeader({
   item,
   stepper,
-  online,
-  onBack
+  titleScrolledAway = false,
+  onBack,
+  onTitlePress
 }: {
   /** Null while it loads or when it couldn't be read. */
-  item: Pick<BotItem, 'number' | 'status'> | null
-  /** Null when the item opened from elsewhere than the list. */
+  item: BotItem | null
+  /** Only while the step row is hidden, so the place isn't shown twice. */
   stepper: PhoneBotItemStepper | null
-  /** Offline, both arrows rest, as on the desktop. */
-  online: boolean
+  titleScrolledAway?: boolean
   onBack: () => void
+  onTitlePress?: () => void
 }) {
   const t = useMobileTranslation()
   const subtitle = [
+    item ? botItemStatusName(item.status, t) : null,
     stepper
       ? t('bots.items.view.placeOf', '{{index}} of {{total}}', {
           index: stepper.index,
           total: stepper.total
         })
-      : null,
-    item ? botItemStatusName(item.status, t) : null
+      : null
   ]
     .filter((part) => part !== null)
     .join(' · ')
+  const numberTitle = item ? formatBotItemNumber(item.number) : t('bots.items.view.title', 'Item')
   return (
     <SheetHeader
-      title={item ? formatBotItemNumber(item.number) : t('bots.items.view.title', 'Item')}
+      title={item && titleScrolledAway ? item.title : numberTitle}
       // "#528" alone is read as "number 528"; say what it numbers.
       titleAccessibilityLabel={
-        item
+        item && !titleScrolledAway
           ? t('bots.items.view.numberLabel', 'Item {{number}}', { number: item.number })
           : undefined
       }
       subtitle={subtitle || undefined}
+      subtitleLeading={
+        item ? (
+          <MobileBotItemStatusIcon status={item.status} live={isBotItemLive(item)} />
+        ) : undefined
+      }
+      onTitlePress={onTitlePress}
       onBack={{
         label: t('bots.panel.backTo', 'Back to {{name}}', { name: t('bots.items.tab', 'Items') }),
         onPress: onBack
       }}
-      trailingButtons={
-        stepper ? (
-          <>
-            <NavBarButton
-              icon={ChevronUp}
-              accessibilityLabel={t('bots.items.view.previous', 'Previous item')}
-              onPress={() => stepper.step(-1)}
-              disabled={!online || !stepper.canStep(-1)}
-            />
-            <NavBarButton
-              icon={ChevronDown}
-              accessibilityLabel={t('bots.items.view.next', 'Next item')}
-              onPress={() => stepper.step(1)}
-              disabled={!online || !stepper.canStep(1)}
-            />
-          </>
-        ) : undefined
-      }
     />
   )
 }

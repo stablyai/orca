@@ -1,4 +1,5 @@
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import { readTaskFolderReview } from '../../source-control/task-folder-review'
 import { posix, resolve } from 'node:path'
 
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -26,7 +27,7 @@ import {
   getLocalProjectGhExecOptions,
   getLocalProjectWorktreeGitOptions
 } from '../../workspaces/execution-host/project-runtime-git-options'
-import { getWorktreeSharedLinkPaths } from '../../git/worktrees/content-paths/worktree-shared-directories'
+import { getWorktreeSharedLinkPathsAsync } from '../../git/worktrees/content-paths/worktree-shared-directories'
 import {
   getRepoExecutionHostId,
   getRepoSshConnectionId
@@ -137,6 +138,12 @@ export function registerHostedReviewHandlers(
   ipc: IpcHandleRegistrar
 ): void {
   ipc.handle('hostedReview:forBranch', async (_event, args: HostedReviewForBranchArgs) => {
+    if (args.taskFolderWorktreeId) {
+      if (args.repoId || args.repoOwnerExecutionHostId) {
+        throw new Error('Access denied: conflicting repository owner')
+      }
+      return readTaskFolderReview(store, args.taskFolderWorktreeId, args)
+    }
     const repo = assertRegisteredRepoForBranch(args, store)
     const localGitOptions = {
       ...getLocalProjectGhExecOptions(store, repo),
@@ -218,7 +225,9 @@ export function registerHostedReviewHandlers(
       admissionTier: 'interactive' as const
     }
     // Exclude Orca-owned symlinks from local dirty checks; remote paths must never read or cache unrelated local orca.yaml files (#10451).
-    const sharedLinkPaths = getRepoSshConnectionId(repo) ? [] : getWorktreeSharedLinkPaths(repo)
+    const sharedLinkPaths = getRepoSshConnectionId(repo)
+      ? []
+      : await getWorktreeSharedLinkPathsAsync(repo)
     const executionOptions =
       Object.keys(localGitOptions).length > 0 || sharedLinkPaths.length > 0
         ? {
@@ -264,7 +273,9 @@ export function registerHostedReviewHandlers(
       ...getLocalProjectGhExecOptions(store, repo),
       admissionTier: 'interactive' as const
     }
-    const sharedLinkPaths = getRepoSshConnectionId(repo) ? [] : getWorktreeSharedLinkPaths(repo)
+    const sharedLinkPaths = getRepoSshConnectionId(repo)
+      ? []
+      : await getWorktreeSharedLinkPathsAsync(repo)
     const executionOptions = {
       ...(Object.keys(localGitOptions).length > 0 ? { localGitExecOptions: localGitOptions } : {}),
       ...(sharedLinkPaths.length > 0 ? { sharedLinkPaths } : {})

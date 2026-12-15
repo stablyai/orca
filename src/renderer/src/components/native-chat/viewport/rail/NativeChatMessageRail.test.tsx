@@ -359,3 +359,57 @@ describe('teardown', () => {
     expect(panel()).toBeNull()
   })
 })
+
+describe('pane resize and hidden retention', () => {
+  it('preserves visibility and tick capacity on 0x0 hidden measurement while reacting to real narrow resizes', () => {
+    let width = 800
+    let height = 900
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => height)
+
+    const observers: FakeResizeObserver[] = []
+    class FakeResizeObserver implements ResizeObserver {
+      readonly callback: ResizeObserverCallback
+      constructor(callback: ResizeObserverCallback) {
+        this.callback = callback
+        observers.push(this)
+      }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+
+    const notifyResize = (): void => {
+      act(() => {
+        for (const observer of observers) {
+          observer.callback([], observer)
+        }
+      })
+    }
+
+    render({ loaded: 20 })
+    expect(ticks()).toHaveLength(20)
+
+    // Retained hidden pane reports 0x0; rail state must not be poisoned.
+    width = 0
+    height = 0
+    notifyResize()
+    expect(container.querySelector('[data-native-chat-rail]')).not.toBeNull()
+    expect(ticks()).toHaveLength(20)
+
+    // Real narrow resize hides the rail.
+    width = 400
+    height = 900
+    notifyResize()
+    expect(container.querySelector('[data-native-chat-rail]')).toBeNull()
+    expect(ticks()).toHaveLength(0)
+
+    // Resizing back above the width threshold restores visibility and tick capacity.
+    width = 800
+    height = 900
+    notifyResize()
+    expect(container.querySelector('[data-native-chat-rail]')).not.toBeNull()
+    expect(ticks()).toHaveLength(20)
+  })
+})

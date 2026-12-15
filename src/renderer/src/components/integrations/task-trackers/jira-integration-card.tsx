@@ -16,7 +16,7 @@ import {
 } from '@/runtime/hosts/observations/provider-runtime-context'
 import { recomputeOn } from '@/lib/recompute-on'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   IntegrationCardDetails,
   IntegrationCardShell
@@ -40,6 +40,7 @@ import {
 import { usePickedHostJiraConnection } from './task-tracker-host-adapters'
 import { JIRA_INTEGRATION_SECTION_ID } from './task-provider-integration-section-ids'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 type VerificationResult = { state: 'ok' | 'error'; error?: string }
 type JiraCardConnection = IntegrationCardConnection<
@@ -55,7 +56,7 @@ export function JiraIntegrationCard({
 }: {
   hostScope?: SettingsHostScope
 }): React.JSX.Element {
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const defaultHost = defaultScopeHost(settings)
   const picked = hostScope?.target
   // The default host's Jira access is the app's own (Tasks shows it), so picking that host
@@ -70,13 +71,13 @@ function useDefaultHostJiraConnection(
   defaultHost: RuntimeClientTarget,
   followsHostPicker: boolean
 ): JiraCardConnection {
-  const jiraStatus = useAppStore((s) => s.jiraStatus)
-  const jiraStatusChecked = useAppStore((s) => s.jiraStatusChecked)
-  const jiraStatusContextKey = useAppStore((s) => s.jiraStatusContextKey)
-  const checkJiraConnection = useAppStore((s) => s.checkJiraConnection)
-  const disconnectJira = useAppStore((s) => s.disconnectJira)
-  const testJiraConnection = useAppStore((s) => s.testJiraConnection)
-  const settings = useAppStore((s) => s.settings)
+  const jiraStatus = useAppStoreKey('jiraStatus')
+  const jiraStatusChecked = useAppStoreKey('jiraStatusChecked')
+  const jiraStatusContextKey = useAppStoreKey('jiraStatusContextKey')
+  const checkJiraConnection = appStoreActions.checkJiraConnection
+  const disconnectJira = appStoreActions.disconnectJira
+  const testJiraConnection = appStoreActions.testJiraConnection
+  const settings = useAppStoreKey('settings')
   const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
   const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
     getProviderRuntimeContextKey(settings)
@@ -139,7 +140,9 @@ function JiraIntegrationCardView({
         'auto.components.settings.task.tracker.integration.cards.977e360b71',
         'Connect a Jira Cloud site with an API token, or a self-hosted Jira with a personal access token or username and password. Credentials are stored locally and encrypted when local runtime storage supports it.'
       )
-  const subordinateRowClass = useIntegrationSubordinateRowClass('flex items-center gap-3')
+  const subordinateRowClass = useIntegrationSubordinateRowClass(
+    'flex flex-wrap items-center gap-x-3 gap-y-2'
+  )
   const accountScopeRowClass = useIntegrationSubordinateRowClass('text-xs')
 
   const handleDisconnect = async (siteId?: string): Promise<void> => {
@@ -267,63 +270,66 @@ function JiraIntegrationCardView({
               const testing = testingSiteId === site.id
               return (
                 <div key={site.id} className={subordinateRowClass}>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-foreground">
+                  <div className="min-w-0 grow basis-48">
+                    <p className="wrap-anywhere text-sm font-medium text-foreground">
                       {site.displayName}
                     </p>
-                    <p className="truncate text-xs text-muted-foreground">
+                    <p className="wrap-anywhere text-xs text-muted-foreground">
                       {site.siteUrl}
                       {site.email ? ` · ${site.email}` : ''}
                     </p>
                   </div>
-                  {testResult?.state === 'ok' ? (
-                    <span className="flex shrink-0 items-center gap-1 text-xs text-status-success">
-                      <CheckCircle2 className="size-3.5" />
-                      {t(
-                        'auto.components.settings.task.tracker.integration.cards.a2c0015fb8',
-                        'Verified'
-                      )}
-                    </span>
-                  ) : null}
-                  {testResult?.state === 'error' ? (
-                    <span className="flex min-w-0 max-w-[220px] shrink items-center gap-1 truncate text-xs text-destructive">
-                      <AlertCircle className="size-3.5 shrink-0" />
-                      <span className="truncate">{testResult.error}</span>
-                    </span>
-                  ) : null}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void handleTest(site.id)}
-                    disabled={testing || writeBlockedNote !== null}
-                  >
-                    {testing ? (
-                      <>
-                        <LoaderCircle className="size-3.5 mr-1.5 animate-spin" />
+                  <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">
+                    {' '}
+                    {testResult?.state === 'ok' ? (
+                      <span className="flex shrink-0 items-center gap-1 text-xs text-status-success">
+                        <CheckCircle2 className="size-3.5" />
                         {t(
-                          'auto.components.settings.task.tracker.integration.cards.3e7c10d286',
-                          'Testing...'
+                          'auto.components.settings.task.tracker.integration.cards.a2c0015fb8',
+                          'Verified'
                         )}
-                      </>
-                    ) : (
-                      t(
-                        'auto.components.settings.task.tracker.integration.cards.c24e56c532',
-                        'Test'
-                      )
-                    )}
-                  </Button>
-                  <button
-                    disabled={writeBlockedNote !== null}
-                    onClick={() => void handleDisconnect(site.id)}
-                    aria-label={t(
-                      'auto.components.settings.task.tracker.integration.cards.dd3529015d',
-                      'Disconnect {{value0}}',
-                      { value0: site.displayName }
-                    )}
-                    className="rounded-md p-1 text-muted-foreground/50 transition-colors hover:text-destructive disabled:pointer-events-none disabled:opacity-40"
-                  >
-                    <Unlink className="size-3.5" />
-                  </button>
+                      </span>
+                    ) : null}
+                    {testResult?.state === 'error' ? (
+                      <span className="flex min-w-0 max-w-[220px] shrink items-center gap-1 truncate text-xs text-destructive">
+                        <AlertCircle className="size-3.5 shrink-0" />
+                        <span className="truncate">{testResult.error}</span>
+                      </span>
+                    ) : null}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void handleTest(site.id)}
+                      disabled={testing || writeBlockedNote !== null}
+                    >
+                      {testing ? (
+                        <>
+                          <LoaderCircle className="size-3.5 mr-1.5 animate-spin" />
+                          {t(
+                            'auto.components.settings.task.tracker.integration.cards.3e7c10d286',
+                            'Testing...'
+                          )}
+                        </>
+                      ) : (
+                        t(
+                          'auto.components.settings.task.tracker.integration.cards.c24e56c532',
+                          'Test'
+                        )
+                      )}
+                    </Button>
+                    <button
+                      disabled={writeBlockedNote !== null}
+                      onClick={() => void handleDisconnect(site.id)}
+                      aria-label={t(
+                        'auto.components.settings.task.tracker.integration.cards.dd3529015d',
+                        'Disconnect {{value0}}',
+                        { value0: site.displayName }
+                      )}
+                      className="rounded-md p-1 text-muted-foreground/50 transition-colors hover:text-destructive disabled:pointer-events-none disabled:opacity-40"
+                    >
+                      <Unlink className="size-3.5" />
+                    </button>
+                  </div>
                 </div>
               )
             })}

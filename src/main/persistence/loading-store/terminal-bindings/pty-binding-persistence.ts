@@ -50,7 +50,10 @@ import type {
   LayoutRefusalCode
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { bumpPtyBindingGeneration } from './pty-binding-generations'
-import { isSessionDomainDurable } from '../profile-writing/primary-state-write-runtime'
+import {
+  areSessionBindingsDurable,
+  isSessionDomainDurable
+} from '../profile-writing/primary-state-write-runtime'
 import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
 
 const [LOCAL_SESSION_DOMAIN, HOST_SESSION_DOMAIN] = WORKSPACE_SESSION_DOMAINS
@@ -59,6 +62,7 @@ type PtyBindingPersistenceOperationsRuntime = Pick<
   StoreRuntimeState,
   | 'runDurableMutation'
   | 'lastDurableWriteGeneration'
+  | 'lastNonLayoutSessionWriteGeneration'
   | 'pendingWrite'
   | 'quitFlushStarted'
   | 'dirtyProfileStateDomains'
@@ -170,63 +174,66 @@ export class PtyBindingPersistenceOperations {
     let span: PtyBindingSpan | undefined
     let outcome: 'refused' | 'fast_lane' | 'flushed' = 'flushed'
     try {
-      const persisted = await runtime.runDurableMutation(() => {
-        const args = typeof input === 'function' ? input() : input
-        if (!args) {
-          return { value: false, persist: false, writtenHostIds: [] }
-        }
-        // Measure admitted execution after queue wait, before current-state checks.
-        span = startPtyBindingSpan({
-          hostKind: parseExecutionHostId(resolvedHostId)?.kind ?? 'local',
-          origin: args.origin ?? 'unknown',
-          savePending,
-          generationGap: runtime.writeGeneration - runtime.lastDurableWriteGeneration
-        })
-        const paneKey = `${args.tabId}:${args.leafId}`
-        const bindingWorktreeId = args.expectedSourceBinding?.worktreeId ?? args.worktreeId
-        const session = sessions.getWorkspaceSession(resolvedHostId)
-        const partitions = sessions
-          .getAllWorkspaceSessionPartitionIds()
-          .map((hostId) => ({ hostId, session: sessions.getWorkspaceSession(hostId) }))
-        if (ptyBindingIsRefused(args, session, bindingWorktreeId, paneKey, partitions)) {
-          outcome = 'refused'
-          return { value: false, persist: false, writtenHostIds: [] }
-        }
-        reportPtyBindingPlacement(span, args, session, bindingWorktreeId)
-        const sessionDomain =
-          resolvedHostId === LOCAL_EXECUTION_HOST_ID ? LOCAL_SESSION_DOMAIN : HOST_SESSION_DOMAIN
-        const verdict = evaluatePtyBindingFastLane(
-          args,
-          session,
-          bindingWorktreeId,
-          isSessionDomainDurable(runtime, sessionDomain)
-        )
-        span.setEligibility(verdict)
-        if (verdict.eligible) {
-          outcome = 'fast_lane'
-          span.setPath('durable_match')
-          return { value: true, persist: false, writtenHostIds: [] }
-        }
-        if (isDurabilityOnlyMatch(verdict)) {
-          span.setPath('durability_only')
-          markPtyBindingSessionDirty(runtime, resolvedHostId)
-          return durabilityOnlyBindingResult(resolvedHostId)
-        }
-        span.setPath('mutation')
-        reportPtyBindingOwnerConflict(span, args, resolvedHostId, partitions)
-        return {
-          value: true,
-          writtenHostIds: [resolvedHostId],
-          ...writePtyBinding(
-            this[ptyBindingPersistenceOperationsContext],
+      const persisted = await runtime.runDurableMutation(
+        () => {
+          const args = typeof input === 'function' ? input() : input
+          if (!args) {
+            return { value: false, persist: false, writtenHostIds: [] }
+          }
+          // Measure admitted execution after queue wait, before current-state checks; reuse on replay.
+          span ??= startPtyBindingSpan({
+            hostKind: parseExecutionHostId(resolvedHostId)?.kind ?? 'local',
+            origin: args.origin ?? 'unknown',
+            savePending,
+            generationGap: runtime.writeGeneration - runtime.lastDurableWriteGeneration
+          })
+          const paneKey = `${args.tabId}:${args.leafId}`
+          const bindingWorktreeId = args.expectedSourceBinding?.worktreeId ?? args.worktreeId
+          const session = sessions.getWorkspaceSession(resolvedHostId)
+          const partitions = sessions
+            .getAllWorkspaceSessionPartitionIds()
+            .map((hostId) => ({ hostId, session: sessions.getWorkspaceSession(hostId) }))
+          if (ptyBindingIsRefused(args, session, bindingWorktreeId, paneKey, partitions)) {
+            outcome = 'refused'
+            return { value: false, persist: false, writtenHostIds: [] }
+          }
+          reportPtyBindingPlacement(span, args, session, bindingWorktreeId)
+          const sessionDomain =
+            resolvedHostId === LOCAL_EXECUTION_HOST_ID ? LOCAL_SESSION_DOMAIN : HOST_SESSION_DOMAIN
+          const verdict = evaluatePtyBindingFastLane(
             args,
             session,
-            resolvedHostId,
             bindingWorktreeId,
-            paneKey
+            areSessionBindingsDurable(runtime, sessionDomain)
           )
-        }
-      })
+          span.setEligibility(verdict)
+          if (verdict.eligible) {
+            outcome = 'fast_lane'
+            span.setPath('durable_match')
+            return { value: true, persist: false, writtenHostIds: [] }
+          }
+          if (isDurabilityOnlyMatch(verdict)) {
+            span.setPath('durability_only')
+            markPtyBindingSessionDirty(runtime, resolvedHostId)
+            return durabilityOnlyBindingResult(resolvedHostId)
+          }
+          span.setPath('mutation')
+          reportPtyBindingOwnerConflict(span, args, resolvedHostId, partitions)
+          return {
+            value: true,
+            writtenHostIds: [resolvedHostId],
+            ...writePtyBinding(
+              this[ptyBindingPersistenceOperationsContext],
+              args,
+              session,
+              resolvedHostId,
+              bindingWorktreeId,
+              paneKey
+            )
+          }
+        },
+        { batchable: true }
+      )
       span?.finish(outcome)
       return persisted
     } catch (error) {
@@ -238,7 +245,8 @@ export class PtyBindingPersistenceOperations {
   /** Commit detached-tab moves before the renderer mounts the destination. */
   moveTerminalLeafToNewTab(request: TerminalLeafMoveRequest): Promise<TerminalLeafMoveResult> {
     return this[ptyBindingPersistenceOperationsContext].runtime.runDurableMutation(
-      moveLeaf(request, this.topology())
+      moveLeaf(request, this.topology()),
+      { batchable: true }
     )
   }
 
@@ -247,7 +255,8 @@ export class PtyBindingPersistenceOperations {
     hostId?: string | null
   ): Promise<TerminalPaneAdmissionOutcome> {
     return this[ptyBindingPersistenceOperationsContext].runtime.runDurableMutation(
-      admitPane(resolveHostId(hostId), admission, this.topology())
+      admitPane(resolveHostId(hostId), admission, this.topology()),
+      { batchable: true }
     )
   }
 
@@ -261,7 +270,8 @@ export class PtyBindingPersistenceOperations {
     return this[ptyBindingPersistenceOperationsContext].runtime.runDurableMutation(
       stillStarting
         ? withdrawUnstartedPane(resolved, pane, this.topology(), stillStarting)
-        : withdrawPane(resolved, pane, this.topology())
+        : withdrawPane(resolved, pane, this.topology()),
+      { batchable: true }
     )
   }
 

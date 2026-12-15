@@ -74,7 +74,7 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
           if (!current) {
             return null
           }
-          throw new KeptProviderRelayUnreachableError(sessionId)
+          throw new KeptProviderRelayUnreachableError(sessionId, 'attach-failed')
         }
       }
     }
@@ -91,7 +91,7 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
       if (!current) {
         return null
       }
-      throw new KeptProviderRelayUnreachableError(sessionId)
+      throw new KeptProviderRelayUnreachableError(sessionId, 'attach-failed')
     }
     return server
   }
@@ -111,7 +111,7 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
         if (error instanceof KeptProviderRelayEndedError) {
           throw error
         }
-        throw new KeptProviderRelayUnreachableError(sessionId)
+        throw new KeptProviderRelayUnreachableError(sessionId, 'attach-failed')
       }
       if (!(started instanceof Promise)) {
         this.bindRelay(run.relayId, started)
@@ -132,7 +132,7 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
       if (error instanceof KeptProviderRelayEndedError) {
         throw error
       }
-      throw new KeptProviderRelayUnreachableError(sessionId)
+      throw new KeptProviderRelayUnreachableError(sessionId, 'attach-failed')
     }
   }
 

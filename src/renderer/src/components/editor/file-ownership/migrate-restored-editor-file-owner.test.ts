@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { useAppStore } from '@/store'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -68,39 +67,36 @@ beforeEach(async () => {
 
 afterEach(() => main.close())
 
-describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
-  're-owning a restored file shared with another workspace',
-  () => {
-    it('leaves the other workspace view able to save', async () => {
-      useAppStore.setState({ openFiles: [view('a', 'wt-1'), view('b', 'wt-2')] })
-      expect(state().editorBufferIdOf.a).toBe(state().editorBufferIdOf.b)
+describe('re-owning a restored file shared with another workspace', () => {
+  it('leaves the other workspace view able to save', async () => {
+    useAppStore.setState({ openFiles: [view('a', 'wt-1'), view('b', 'wt-2')] })
+    expect(state().editorBufferIdOf.a).toBe(state().editorBufferIdOf.b)
 
-      expect(await migrateA()).toEqual({ ok: true, fileId: MOVED })
+    expect(await migrateA()).toEqual({ ok: true, fileId: MOVED })
 
-      expect(file(MOVED)).toBeDefined()
-      expect(file('b')?.pendingOwnerMigration).toBeUndefined()
-      expect(recordOf('b')?.pendingOwnerMigration).toBeUndefined()
-      expect(recordOf(MOVED)?.pendingOwnerMigration).toBeUndefined()
+    expect(file(MOVED)).toBeDefined()
+    expect(file('b')?.pendingOwnerMigration).toBeUndefined()
+    expect(recordOf('b')?.pendingOwnerMigration).toBeUndefined()
+    expect(recordOf(MOVED)?.pendingOwnerMigration).toBeUndefined()
+  })
+
+  it('keeps one shared draft across both views', async () => {
+    useAppStore.setState({
+      openFiles: [view('a', 'wt-1', { isDirty: true }), view('b', 'wt-2', { isDirty: true })],
+      editorDrafts: { a: 'unsaved', b: 'unsaved' }
     })
 
-    it('keeps one shared draft across both views', async () => {
-      useAppStore.setState({
-        openFiles: [view('a', 'wt-1', { isDirty: true }), view('b', 'wt-2', { isDirty: true })],
-        editorDrafts: { a: 'unsaved', b: 'unsaved' }
-      })
+    expect((await migrateA()).ok).toBe(true)
+    await Promise.resolve()
 
-      expect((await migrateA()).ok).toBe(true)
-      await Promise.resolve()
+    expect(state().editorDrafts[MOVED]).toBe('unsaved')
+    expect(state().editorDrafts.b).toBe('unsaved')
+    expect(state().editorBufferIdOf[MOVED]).toBe(state().editorBufferIdOf.b)
+    expect(file('b')?.pendingOwnerMigration).toBeUndefined()
+  })
+})
 
-      expect(state().editorDrafts[MOVED]).toBe('unsaved')
-      expect(state().editorDrafts.b).toBe('unsaved')
-      expect(state().editorBufferIdOf[MOVED]).toBe(state().editorBufferIdOf.b)
-      expect(file('b')?.pendingOwnerMigration).toBeUndefined()
-    })
-  }
-)
-
-describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('concurrent re-owns of one file', () => {
+describe('concurrent re-owns of one file', () => {
   it('share one migration instead of the second reading as stale', async () => {
     useAppStore.setState({ openFiles: [view('a', 'wt-1')] })
 

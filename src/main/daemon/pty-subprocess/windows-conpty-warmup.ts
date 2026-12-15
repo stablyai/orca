@@ -1,9 +1,14 @@
 import os from 'node:os'
 import type * as pty from 'node-pty'
 import { createRequire } from 'node:module'
+import { windowsComSpec } from '@orca/process-host/windows-system-binary'
 import { assignHostProcessToKillOnCloseJob } from '../../windows/windows-pty-job'
 import { spawnWithSystemConptyFallback } from '../../windows/bundled-conpty-fallback'
-import { getSharedRustPtyHostClient } from '../../pty/rust-pty-host/pty-backend'
+import {
+  getSharedRustPtyHostClient,
+  isDetachedRustPtyHostOwnedByAnotherDaemon
+} from '../../pty/rust-pty-host/pty-backend'
+import { isRustPtyHostEnabled } from '../../pty/rust-pty-host/rust-pty-binary-path'
 import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
 
 const WARMUP_KILL_TIMEOUT_MS = 10_000
@@ -26,31 +31,36 @@ export function warmWindowsConptyOnce(spawnPty: typeof pty.spawn = spawnWarmupPt
       try {
         // Establish the kill-on-close host job before spawning either orca-terminal-host.exe or node-pty.
         assignHostProcessToKillOnCloseJob()
-        if (spawnPty === spawnWarmupPty) {
-          const rustHost = await getSharedRustPtyHostClient()
-          if (rustHost) {
-            const shell = process.env.COMSPEC || 'cmd.exe'
-            const proc = await rustHost.spawnPty(shell, ['/c', 'exit'], {
-              name: 'xterm-256color',
-              cols: 2,
-              rows: 1,
-              cwd: os.homedir(),
-              env: process.env
-            })
-            const killTimer = setTimeout(() => {
-              try {
-                proc.kill()
-              } catch {}
-            }, WARMUP_KILL_TIMEOUT_MS)
-            killTimer.unref?.()
-            proc.onExit(() => clearTimeout(killTimer))
+        if (spawnPty === spawnWarmupPty && isRustPtyHostEnabled()) {
+          if (await isDetachedRustPtyHostOwnedByAnotherDaemon()) {
             return
           }
-          if (isBunStandaloneRuntime()) {
+          // Skip private fallback so startup warmup never races with cross-protocol live handover.
+          const rustHost = await getSharedRustPtyHostClient({ skipPrivateFallback: true })
+          if (!rustHost) {
             return
           }
+          const shell = windowsComSpec()
+          const proc = await rustHost.spawnPty(shell, ['/c', 'exit'], {
+            name: 'xterm-256color',
+            cols: 2,
+            rows: 1,
+            cwd: os.homedir(),
+            env: process.env
+          })
+          const killTimer = setTimeout(() => {
+            try {
+              proc.kill()
+            } catch {}
+          }, WARMUP_KILL_TIMEOUT_MS)
+          killTimer.unref?.()
+          proc.onExit(() => clearTimeout(killTimer))
+          return
         }
-        const shell = process.env.COMSPEC || 'cmd.exe'
+        if (spawnPty === spawnWarmupPty && isBunStandaloneRuntime()) {
+          return
+        }
+        const shell = windowsComSpec()
         // Warm the bundled ConPTY binaries used by real terminal spawns, falling back as they do.
         const proc = spawnWithSystemConptyFallback(
           (useConptyDll) =>

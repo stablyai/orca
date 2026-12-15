@@ -13,6 +13,10 @@ import {
   type TaskSourceContext
 } from '../../../../../../shared/work-items/task-source-context'
 import { normalizeLinearIdentifier } from '../../../../lib/work-items/linear/linear-issue-workspace-attachment'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../../shared/quick-open/quick-open-path-search'
 
 export type LinkedLinearIssueRef = {
   identifier: string
@@ -142,18 +146,16 @@ export function filterLinearIssuesBySearchQuery(
   issues: readonly LinearIssue[],
   query: string
 ): LinearIssue[] {
-  const trimmed = query.trim().toLowerCase()
+  const trimmed = query.trim()
   if (!trimmed) {
     return [...issues]
   }
-  return issues.filter((issue) => {
-    return (
-      issue.identifier.toLowerCase().includes(trimmed) ||
-      issue.title.toLowerCase().includes(trimmed) ||
-      issue.team.name.toLowerCase().includes(trimmed) ||
-      (issue.assignee?.displayName.toLowerCase().includes(trimmed) ?? false)
+  const searchQuery = toComposedSearchQuery(trimmed)
+  return issues.filter((issue) =>
+    [issue.identifier, issue.title, issue.team.name, issue.assignee?.displayName ?? ''].some(
+      (value) => includesComposedSearchText(value.toLowerCase(), searchQuery)
     )
-  })
+  )
 }
 
 export function linkedLinearIssueRefsSignature(refs: readonly LinkedLinearIssueRef[]): string {

@@ -1,11 +1,13 @@
 import { structuredLaunchRequestedOptions } from '../../../native-chat/input/session-options/native-chat-session-option-defaults'
 import {
+  commitStructuredAgentSessionOption,
   commitStructuredAgentSessionOptionValues,
   type StructuredAgentSessionOptionState
 } from '../structured-agent-session-options'
 import {
   structuredAgentSessionOptionSnapshot,
-  structuredAgentSessionDescribedModel
+  structuredAgentSessionDescribedModel,
+  structuredAgentSessionDisplayCatalog
 } from './structured-agent-session-option-snapshot'
 import type { SessionOptionDescriptor } from '../../../native-chat/input/native-chat-session-options'
 import {
@@ -15,6 +17,8 @@ import {
   structuredAgentSessionOwnValue
 } from '../reconciliation/structured-agent-session-option-state'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../agent-launch/permissions/agent-chat-permission-mode-option-id'
+import { antigravityCarriedLevel } from '../catalog-providers/agent-session-option-catalog-antigravity'
+import { catalogEffortLevels } from '../reconciliation/structured-agent-session-effective-effort'
 
 /** Query base or immutable launch seed, with finite controller operations above it.
  *  Display provenance stays separate from accepted input while catalog labels load. */
@@ -31,9 +35,11 @@ export function structuredAgentSessionOptionView(
   const requested = structuredLaunchRequestedOptions({ explicit, seed, held })
   // Only a requested model replaces the shown selection; other requested choices overlay it.
   if (requested?.model !== undefined) {
-    return commitStructuredAgentSessionOptionValues(
-      { ...state, record: createStructuredAgentSessionOptionRecord(state.record.agent) },
-      requested
+    return withCarriedEffort(
+      commitStructuredAgentSessionOptionValues(
+        { ...state, record: createStructuredAgentSessionOptionRecord(state.record.agent) },
+        requested
+      )
     )
   }
   const {
@@ -61,7 +67,50 @@ export function structuredAgentSessionOptionView(
     requested?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID] ??
     seed?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID] ??
     null
-  return view.permissionMode === permissionMode ? view : { ...view, permissionMode }
+  return withCarriedEffort(
+    view.permissionMode === permissionMode ? view : { ...view, permissionMode }
+  )
+}
+
+/** agy opens a model at a level of its own choosing. An unstarted chat with a model and no level
+ *  holds the settings' level as agy carries it to that model, so it is shown and sent as the chat's
+ *  own, however the model was set. */
+function withCarriedEffort(
+  view: StructuredAgentSessionOptionState
+): StructuredAgentSessionOptionState {
+  if (
+    view.record.agent !== 'antigravity' ||
+    !notStarted(view) ||
+    view.record.values.effort !== undefined
+  ) {
+    return view
+  }
+  const model = structuredAgentSessionModelId(view.record, 'own')
+  const catalog = structuredAgentSessionDisplayCatalog(view)
+  const settings = catalog?.models
+    .find((entry) => entry.isDefault)
+    ?.options.find((option) => option.id === 'effort')?.kind
+  if (
+    !model ||
+    !catalog?.defaultModelIsCliDefault ||
+    settings?.type !== 'select' ||
+    !settings.defaultIsCliDefault
+  ) {
+    return view
+  }
+  const effort = antigravityCarriedLevel(
+    settings.defaultValue,
+    catalogEffortLevels(structuredAgentSessionDescribedModel(view, model)?.options ?? []) ?? []
+  )
+  // Held as the model is, so a send that carries only picks carries both or neither.
+  return effort
+    ? commitStructuredAgentSessionOption(
+        { ...view, record: cloneStructuredAgentSessionOptionRecord(view.record) },
+        'effort',
+        effort,
+        view.acceptedInputSources?.model === 'picked' ? 'picked' : 'seeded'
+      )
+    : view
 }
 
 export function structuredAgentSessionShownSnapshot(
@@ -75,6 +124,10 @@ export function structuredAgentSessionShownSnapshot(
   if (
     view.record.values.effort !== undefined ||
     descriptor?.valueSource === 'reported' ||
+    // An unstarted Antigravity chat with no model runs its settings' model at their level.
+    (view.record.agent === 'antigravity' &&
+      notStarted(view) &&
+      descriptor?.valueSource === 'default') ||
     typeof model !== 'string' ||
     descriptor?.kind.type !== 'select'
   ) {
@@ -112,6 +165,12 @@ export function structuredAgentSessionShownSnapshot(
         }
       : entry
   )
+}
+
+/** The host's answer says so; before it, only a view that opened the chat as new. An older host's
+ *  answer omits the flag, so its chats count as started. */
+function notStarted(view: StructuredAgentSessionOptionState): boolean {
+  return view.optionsAnswerPresent ? view.sessionNeverStarted === true : view.newChat === true
 }
 
 function modelOptionView(

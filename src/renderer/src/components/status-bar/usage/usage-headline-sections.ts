@@ -1,4 +1,5 @@
 import type { Translate } from '@/i18n/use-translate'
+import { translate } from '@/i18n/i18n'
 import {
   formatRateLimitWindowChipLabel,
   formatWindowLabel
@@ -20,7 +21,7 @@ import {
   getUsageWindowSections,
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { getWindowSections } from './provider-usage-panel'
+import { formatCursorUsageBucketLabel, getWindowSections } from './provider-usage-panel'
 import { USAGE_URGENT_PERCENT } from './usage-health-tone'
 import { formatPoolRosterLabel } from './usage-pool-label'
 
@@ -97,7 +98,7 @@ export function shortUsageLabel(
       ? poolContext.bucketNames.has(section.label)
       : p.buckets?.some((b) => b.name === section.label)
   ) {
-    return section.label
+    return formatCursorUsageBucketLabel(section.label, t ?? translate)
   }
   // Distinguish Fable from the other weekly window instead of rendering two wk labels.
   if (section.window === p.fableWeekly) {

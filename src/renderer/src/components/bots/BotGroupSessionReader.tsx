@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo } from 'react'
+import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useStructuredAgentSession } from '../native-chat/session/structured/use-structured-agent-session'
 import {
@@ -11,6 +11,62 @@ import { useBotGroupSessionHistoryPaging } from './use-bot-group-session-history
 
 export type BotGroupSession = ReturnType<typeof useStructuredAgentSession> & {
   groupTurnItems: ReturnType<typeof indexBotGroupJournal>
+}
+
+export function useBotGroupSessions(): {
+  sessions: ReadonlyMap<string, BotGroupSession>
+  report: (sessionId: string, session: BotGroupSession | null) => void
+} {
+  const [sessions, setSessions] = useState<ReadonlyMap<string, BotGroupSession>>(() => new Map())
+  const mountedRef = useRef(true)
+  const [pending] = useState(() => new Map<string, BotGroupSession | null>())
+  const flushScheduledRef = useRef(false)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      pending.clear()
+    }
+  }, [pending])
+  const report = useCallback(
+    (sessionId: string, session: BotGroupSession | null) => {
+      pending.set(sessionId, session)
+      if (flushScheduledRef.current) {
+        return
+      }
+      flushScheduledRef.current = true
+      // Coalesce reader fan-in outside passive effects and off DefaultLane so staggered SyncLane updates across many bots cannot trip React #185.
+      queueMicrotask(() => {
+        flushScheduledRef.current = false
+        if (!mountedRef.current || pending.size === 0) {
+          return
+        }
+        const batch = [...pending.entries()]
+        pending.clear()
+        startTransition(() =>
+          setSessions((current) => {
+            let next: Map<string, BotGroupSession> | null = null
+            for (const [id, value] of batch) {
+              if (value ? current.get(id) === value : !current.has(id)) {
+                continue
+              }
+              if (next === null) {
+                next = new Map(current)
+              }
+              if (value) {
+                next.set(id, value)
+              } else {
+                next.delete(id)
+              }
+            }
+            return next ?? current
+          })
+        )
+      })
+    },
+    [pending]
+  )
+  return { sessions, report }
 }
 
 export const BotGroupSessionReader = memo(function BotGroupSessionReader({
