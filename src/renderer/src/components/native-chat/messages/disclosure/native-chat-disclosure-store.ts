@@ -24,7 +24,8 @@ const NO_DISCLOSURES: ReadonlyMap<string, boolean> = new Map()
 
 /**
  * The entry to drop at capacity, never `kept`. With turn details open by default, the oldest open
- * entry goes first: dropping a closed one would reopen that detail on its next mount.
+ * entry goes first, and none when all are closed: dropping a closed one would reopen that detail
+ * on its next mount.
  */
 export function nativeChatDisclosureToEvict(
   current: ReadonlyMap<string, boolean>,
@@ -37,6 +38,8 @@ export function nativeChatDisclosureToEvict(
         return key
       }
     }
+    // Only closed overrides left: keep them all, they grow only by reader clicks.
+    return undefined
   }
   const oldest = current.keys().next().value
   return oldest === kept ? undefined : oldest
