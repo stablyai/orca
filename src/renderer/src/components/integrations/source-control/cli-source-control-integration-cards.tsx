@@ -52,6 +52,22 @@ function integrationStatusLabel(
   }
 }
 
+/** Retries a host that gave no answer, in the card's action slot. */
+export function RecheckButton({
+  onClick,
+  disabled
+}: {
+  onClick: () => void
+  disabled?: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <Button variant="outline" size="sm" onClick={onClick} disabled={disabled}>
+      {t('auto.components.settings.cli.source.control.integration.cards.d5b3be8ecd', 'Re-check')}
+    </Button>
+  )
+}
+
 function ProviderAccountScopeDetails({
   host,
   hostScope,
@@ -60,7 +76,7 @@ function ProviderAccountScopeDetails({
   host: PreflightStatusHost | null
   hostScope?: SettingsHostScope
   children?: React.ReactNode
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const settings = useAppStore((s) => s.settings)
   // Why the preflight host: the status badge comes from it, which may be the open workspace's server.
@@ -70,22 +86,25 @@ function ProviderAccountScopeDetails({
     t(
       'auto.components.settings.cli.source.control.integration.cards.scopeFollowsWorkspace',
       'Checked with the CLI on the host that runs the open workspace.'
-    ),
-    hostScope
+    )
   )
   const subordinateRowClass = useIntegrationSubordinateRowClass('text-xs')
-
+  // Under the Settings Host menu the menu names the host, so the card says nothing of it.
+  if (hostScope && !children) {
+    return null
+  }
   return (
     <IntegrationCardDetails>
-      <ProviderHostScopeControl
-        labelPrefix={t(
-          'auto.components.settings.cli.source.control.integration.cards.account_scope_prefix',
-          'Account scope'
-        )}
-        scope={accountScope}
-        className={subordinateRowClass}
-        followsHostPicker={hostScope !== undefined}
-      />
+      {hostScope ? null : (
+        <ProviderHostScopeControl
+          labelPrefix={t(
+            'auto.components.settings.cli.source.control.integration.cards.account_scope_prefix',
+            'Account scope'
+          )}
+          scope={accountScope}
+          className={subordinateRowClass}
+        />
+      )}
       {children}
     </IntegrationCardDetails>
   )
@@ -108,32 +127,34 @@ export function GitHubIntegrationCard({
     <IntegrationCardShell
       icon={<Github className="size-5" />}
       name="GitHub"
+      actions={unreachableNote ? <RecheckButton onClick={refresh} /> : null}
       description={
-        <>
-          {t(
-            'auto.components.settings.cli.source.control.integration.cards.b4d900e7f1',
-            'Pull requests, issues, and checks via the'
-          )}{' '}
-          <span className="font-mono text-[11px]">
-            {t('auto.components.settings.cli.source.control.integration.cards.6b2cfb52b4', 'gh')}
-          </span>{' '}
-          {t('auto.components.settings.cli.source.control.integration.cards.a47f71e357', 'CLI.')}
-        </>
+        unreachableNote ?? (
+          <>
+            {t(
+              'auto.components.settings.cli.source.control.integration.cards.b4d900e7f1',
+              'Pull requests, issues, and checks via the'
+            )}{' '}
+            <span className="font-mono text-[11px]">
+              {t('auto.components.settings.cli.source.control.integration.cards.6b2cfb52b4', 'gh')}
+            </span>{' '}
+            {t('auto.components.settings.cli.source.control.integration.cards.a47f71e357', 'CLI.')}
+          </>
+        )
       }
       checking={status === 'checking'}
       statusTone={connected ? 'connected' : 'attention'}
       statusLabel={integrationStatusLabel(status, t)}
     >
       <ProviderAccountScopeDetails host={host} hostScope={hostScope}>
-        {status !== 'checking' && !connected ? (
+        {status !== 'checking' && !connected && !unreachableNote ? (
           status === 'unavailable' ? (
             <>
               <p className="text-xs text-muted-foreground">
-                {unreachableNote ??
-                  t(
-                    'auto.components.settings.cli.source.control.integration.cards.6f30fc4216',
-                    'GitHub CLI status is not available in this runtime yet.'
-                  )}
+                {t(
+                  'auto.components.settings.cli.source.control.integration.cards.6f30fc4216',
+                  'GitHub CLI status is not available in this runtime yet.'
+                )}
               </p>
               <Button variant="ghost" size="sm" onClick={refresh}>
                 {t(
@@ -143,41 +164,27 @@ export function GitHubIntegrationCard({
               </Button>
             </>
           ) : status === 'not-installed' ? (
-            <>
-              <p className="text-xs text-muted-foreground">
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={(event) => openAppHttpLink('https://cli.github.com', { event })}
+              >
+                <ExternalLink className="size-3.5 mr-1.5" />
                 {t(
-                  'auto.components.settings.cli.source.control.integration.cards.23cb5a0dee',
-                  'Install the GitHub CLI to enable pull requests, issues, and checks.'
+                  'auto.components.settings.cli.source.control.integration.cards.7755c28af5',
+                  'Install GitHub CLI'
                 )}
-              </p>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={(event) => openAppHttpLink('https://cli.github.com', { event })}
-                >
-                  <ExternalLink className="size-3.5 mr-1.5" />
-                  {t(
-                    'auto.components.settings.cli.source.control.integration.cards.7755c28af5',
-                    'Install GitHub CLI'
-                  )}
-                </Button>
-                <Button variant="ghost" size="sm" onClick={refresh}>
-                  {t(
-                    'auto.components.settings.cli.source.control.integration.cards.d5b3be8ecd',
-                    'Re-check'
-                  )}
-                </Button>
-              </div>
-            </>
+              </Button>
+              <Button variant="ghost" size="sm" onClick={refresh}>
+                {t(
+                  'auto.components.settings.cli.source.control.integration.cards.d5b3be8ecd',
+                  'Re-check'
+                )}
+              </Button>
+            </div>
           ) : (
             <>
-              <p className="text-xs text-muted-foreground">
-                {t(
-                  'auto.components.settings.cli.source.control.integration.cards.2e44dda68a',
-                  'The GitHub CLI is installed but not authenticated. Run this command in a terminal:'
-                )}
-              </p>
               <div className={commandRowClass}>
                 <Terminal className="size-3.5 shrink-0 text-muted-foreground" />
                 {t(
@@ -231,32 +238,37 @@ export function GitLabIntegrationCard({
     <IntegrationCardShell
       icon={<Gitlab className="size-5" />}
       name="GitLab"
+      actions={unreachableNote ? <RecheckButton onClick={refresh} /> : null}
       description={
-        <>
-          {t(
-            'auto.components.settings.cli.source.control.integration.cards.1f2b347bd3',
-            'Merge requests, issues, todos, and pipelines via the'
-          )}{' '}
-          <span className="font-mono text-[11px]">
-            {t('auto.components.settings.cli.source.control.integration.cards.2a6b359e75', 'glab')}
-          </span>{' '}
-          {t('auto.components.settings.cli.source.control.integration.cards.a47f71e357', 'CLI.')}
-        </>
+        unreachableNote ?? (
+          <>
+            {t(
+              'auto.components.settings.cli.source.control.integration.cards.1f2b347bd3',
+              'Merge requests, issues, todos, and pipelines via the'
+            )}{' '}
+            <span className="font-mono text-[11px]">
+              {t(
+                'auto.components.settings.cli.source.control.integration.cards.2a6b359e75',
+                'glab'
+              )}
+            </span>{' '}
+            {t('auto.components.settings.cli.source.control.integration.cards.a47f71e357', 'CLI.')}
+          </>
+        )
       }
       checking={status === 'checking'}
       statusTone={connected ? 'connected' : 'attention'}
       statusLabel={integrationStatusLabel(status, t)}
     >
       <ProviderAccountScopeDetails host={host} hostScope={hostScope}>
-        {status !== 'checking' && !connected ? (
+        {status !== 'checking' && !connected && !unreachableNote ? (
           status === 'unavailable' ? (
             <>
               <p className="text-xs text-muted-foreground">
-                {unreachableNote ??
-                  t(
-                    'auto.components.settings.cli.source.control.integration.cards.faddeb763d',
-                    'GitLab CLI status is not available in this runtime yet.'
-                  )}
+                {t(
+                  'auto.components.settings.cli.source.control.integration.cards.faddeb763d',
+                  'GitLab CLI status is not available in this runtime yet.'
+                )}
               </p>
               <Button variant="ghost" size="sm" onClick={refresh}>
                 {t(
@@ -266,43 +278,29 @@ export function GitLabIntegrationCard({
               </Button>
             </>
           ) : status === 'not-installed' ? (
-            <>
-              <p className="text-xs text-muted-foreground">
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={(event) =>
+                  openAppHttpLink('https://gitlab.com/gitlab-org/cli#installation', { event })
+                }
+              >
+                <ExternalLink className="size-3.5 mr-1.5" />
                 {t(
-                  'auto.components.settings.cli.source.control.integration.cards.b56fd5676a',
-                  'Install the GitLab CLI to enable merge requests, issues, and pipelines.'
+                  'auto.components.settings.cli.source.control.integration.cards.54a640af7a',
+                  'Install GitLab CLI'
                 )}
-              </p>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={(event) =>
-                    openAppHttpLink('https://gitlab.com/gitlab-org/cli#installation', { event })
-                  }
-                >
-                  <ExternalLink className="size-3.5 mr-1.5" />
-                  {t(
-                    'auto.components.settings.cli.source.control.integration.cards.54a640af7a',
-                    'Install GitLab CLI'
-                  )}
-                </Button>
-                <Button variant="ghost" size="sm" onClick={refresh}>
-                  {t(
-                    'auto.components.settings.cli.source.control.integration.cards.d5b3be8ecd',
-                    'Re-check'
-                  )}
-                </Button>
-              </div>
-            </>
+              </Button>
+              <Button variant="ghost" size="sm" onClick={refresh}>
+                {t(
+                  'auto.components.settings.cli.source.control.integration.cards.d5b3be8ecd',
+                  'Re-check'
+                )}
+              </Button>
+            </div>
           ) : (
             <>
-              <p className="text-xs text-muted-foreground">
-                {t(
-                  'auto.components.settings.cli.source.control.integration.cards.4be0616873',
-                  'The GitLab CLI is installed but not authenticated. Run this command in a terminal:'
-                )}
-              </p>
               <div className={commandRowClass}>
                 <Terminal className="size-3.5 shrink-0 text-muted-foreground" />
                 {t(

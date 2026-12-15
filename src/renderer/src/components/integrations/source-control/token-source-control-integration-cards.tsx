@@ -15,12 +15,8 @@ import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { tokenProviderStatusLabel } from './token-source-control-status'
 import { GiteaServerUrlForm } from './GiteaServerUrlForm'
+import { RecheckButton } from './cli-source-control-integration-cards'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
-import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
-import { getIntegrationHostScope } from '../../provider-accounts/provider-account-scope'
-import { useScopeServerName } from '../../provider-accounts/use-provider-host-scope'
-import { useIntegrationSubordinateRowClass } from '../presentation/integration-card-presentation'
 
 // Why: placeholders keep env var names verbatim in every language; tags let translators move them.
 const GITEA_ENV_NAMES = { tokenEnv: 'ORCA_GITEA_TOKEN', baseUrlEnv: 'ORCA_GITEA_API_BASE_URL' }
@@ -29,25 +25,7 @@ const GITEA_ENV_COMPONENTS = {
   baseUrlEnv: <span className="font-mono text-[11px]" />
 }
 
-function TokenProviderScope({ hostScope }: { hostScope: SettingsHostScope }): React.JSX.Element {
-  const t = useTranslate()
-  const serverName = useScopeServerName(hostScope.target)
-  const className = useIntegrationSubordinateRowClass('text-xs')
-  return (
-    <ProviderHostScopeControl
-      labelPrefix={t(
-        'auto.components.settings.cli.source.control.integration.cards.account_scope_prefix',
-        'Account scope'
-      )}
-      scope={getIntegrationHostScope(hostScope.target, serverName, t)}
-      className={className}
-      followsHostPicker
-    />
-  )
-}
-
 export function AzureDevOpsIntegrationCard({
-  hostScope,
   pickedPreflight
 }: ReviewProviderCardProps): React.JSX.Element {
   const t = useTranslate()
@@ -62,8 +40,10 @@ export function AzureDevOpsIntegrationCard({
     <IntegrationCardShell
       icon={<AzureDevOpsIcon className="size-5" />}
       name="Azure DevOps"
+      actions={unreachableNote ? <RecheckButton onClick={refresh} /> : null}
       description={
-        configured
+        unreachableNote ??
+        (configured
           ? statuses.azureDevOpsAccount
             ? t(
                 'auto.components.settings.token.source.control.integration.cards.ea204f5e03',
@@ -83,7 +63,7 @@ export function AzureDevOpsIntegrationCard({
           : t(
               'auto.components.settings.token.source.control.integration.cards.0eb50d5593',
               'Pull requests and build statuses via Azure DevOps REST API tokens.'
-            )
+            ))
       }
       checking={status === 'checking'}
       statusTone={configured ? 'connected' : 'attention'}
@@ -96,16 +76,14 @@ export function AzureDevOpsIntegrationCard({
         t
       )}
     >
-      {status !== 'checking' && !configured ? (
+      {status !== 'checking' && !configured && !unreachableNote ? (
         <IntegrationCardDetails>
-          {hostScope ? <TokenProviderScope hostScope={hostScope} /> : null}
           <p className="text-xs text-muted-foreground">
             {status === 'unavailable' ? (
-              (unreachableNote ??
               t(
                 'auto.components.settings.token.source.control.integration.cards.f3f47dc7de',
                 'Azure DevOps status is not available in this runtime yet.'
-              ))
+              )
             ) : status === 'not-configured' ? (
               <>
                 {t(
@@ -177,17 +155,12 @@ export function AzureDevOpsIntegrationCard({
             </Button>
           </div>
         </IntegrationCardDetails>
-      ) : hostScope ? (
-        <IntegrationCardDetails>
-          <TokenProviderScope hostScope={hostScope} />
-        </IntegrationCardDetails>
       ) : null}
     </IntegrationCardShell>
   )
 }
 
 export function GiteaIntegrationCard({
-  hostScope,
   pickedPreflight
 }: ReviewProviderCardProps): React.JSX.Element {
   const t = useTranslate()
@@ -208,8 +181,10 @@ export function GiteaIntegrationCard({
     <IntegrationCardShell
       icon={<GiteaIcon className="size-5" />}
       name="Gitea"
+      actions={unreachableNote ? <RecheckButton onClick={refresh} /> : null}
       description={
-        configured
+        unreachableNote ??
+        (configured
           ? statuses.giteaAccount
             ? t(
                 'auto.components.settings.token.source.control.integration.cards.0b5242f8a2',
@@ -229,7 +204,7 @@ export function GiteaIntegrationCard({
           : t(
               'auto.components.settings.token.source.control.integration.cards.05863d2599',
               'Pull requests and commit statuses via the Gitea REST API.'
-            )
+            ))
       }
       checking={status === 'checking'}
       statusTone={configured ? 'connected' : 'attention'}
@@ -245,7 +220,6 @@ export function GiteaIntegrationCard({
     >
       {status !== 'checking' && configured ? (
         <IntegrationCardDetails>
-          {hostScope ? <TokenProviderScope hostScope={hostScope} /> : null}
           <GiteaServerUrlForm
             key={hostKey}
             target={target}
@@ -254,16 +228,14 @@ export function GiteaIntegrationCard({
           />
         </IntegrationCardDetails>
       ) : null}
-      {status !== 'checking' && !configured ? (
+      {status !== 'checking' && !configured && !unreachableNote ? (
         <IntegrationCardDetails>
-          {hostScope ? <TokenProviderScope hostScope={hostScope} /> : null}
           <p className="text-xs text-muted-foreground">
             {status === 'unavailable' ? (
-              (unreachableNote ??
               t(
                 'auto.components.settings.token.source.control.integration.cards.0613928cb3',
                 'Gitea status is not available in this runtime yet.'
-              ))
+              )
             ) : status === 'not-configured' ? (
               <Trans
                 i18n={i18n}

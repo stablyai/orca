@@ -99,9 +99,7 @@ it('shares one picked-host preflight and retries the pane without showing store 
     </TooltipProvider>
   )
   const providerRead = () => call.mock.calls.filter(([, method]) => method === 'preflight.check')
-  await waitFor(() =>
-    expect(screen.getAllByText(/Couldn't read review provider status/)).toHaveLength(5)
-  )
+  await waitFor(() => expect(screen.getAllByText(/Couldn't reach/)).toHaveLength(5))
   expect(screen.queryByText(/store-account/)).toBeNull()
   expect(providerRead()).toEqual([
     [
@@ -117,7 +115,7 @@ it('shares one picked-host preflight and retries the pane without showing store 
   fireEvent.click(within(gitHub).getByRole('button', { name: /GitHub/ }))
   fireEvent.click(within(gitHub).getByRole('button', { name: 'Re-check' }))
   await screen.findByText('picked-account · Pull requests and build statuses')
-  expect(screen.queryByText(/Couldn't read review provider status/)).toBeNull()
+  expect(screen.queryByText(/Couldn't reach/)).toBeNull()
   expect(providerRead()).toHaveLength(2)
   expect(providerRead()[1]?.[2]).toEqual({ force: true })
   const signal = providerRead()[1]?.[3]?.signal
@@ -228,12 +226,12 @@ it('forwards picked unreachableNote and uses refreshAfterWrite on local Bitbucke
         pickedPreflight={{
           ...baseCard,
           unavailable: true,
-          unreachableNote: "Couldn't read review provider status from Local."
+          unreachableNote: "Couldn't reach Local."
         }}
       />
     </TooltipProvider>
   )
-  await screen.findByText("Couldn't read review provider status from Local.")
+  await screen.findByText("Couldn't reach Local.")
 
   rerender(
     <TooltipProvider>

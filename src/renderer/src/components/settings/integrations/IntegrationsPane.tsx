@@ -21,6 +21,8 @@ import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { INTEGRATION_SETTING_TARGET_IDS } from './integrations-search'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import { SettingsHostBadge, settingsHostSentenceName } from '../host-scope/SettingsHostBadge'
+import { useScopeServerName } from '../../provider-accounts/use-provider-host-scope'
 
 function ProviderRow({
   id,
@@ -63,12 +65,36 @@ export function IntegrationsPane({
     usesStorePreflight ? undefined : reviewHostScope
   )
   const reviewCardProps = { hostScope: reviewHostScope, pickedPreflight }
+  const reviewHostName = useScopeServerName(hostScope.target)
+  const reviewTitle = t('auto.components.settings.IntegrationsPane.298c65ecac', 'Review providers')
 
   return (
     <IntegrationCardPresentationProvider value="setup-guide">
       <div className="space-y-10">
         <SettingsGroup
-          title={t('auto.components.settings.IntegrationsPane.298c65ecac', 'Review providers')}
+          title={
+            reviewHostScope?.target.kind === 'environment' ? (
+              <span className="flex items-center gap-2">
+                {reviewTitle}
+                <SettingsHostBadge
+                  hostName={reviewHostName}
+                  lines={[
+                    t(
+                      'components.settings.integrations.hostBadgeShowing',
+                      'Showing review providers from {{value0}}.',
+                      { value0: settingsHostSentenceName(reviewHostName, t) }
+                    ),
+                    t(
+                      'components.settings.integrations.hostBadgeLocalUnchanged',
+                      'Sign-ins on this computer are unchanged.'
+                    )
+                  ]}
+                />
+              </span>
+            ) : (
+              reviewTitle
+            )
+          }
           description={t(
             'auto.components.settings.IntegrationsPane.1683acbac4',
             'Connect the source hosts Orca can use for pull requests, merge requests, checks, and review status.'
