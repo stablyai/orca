@@ -292,7 +292,7 @@ function RemovedRow({
     }
     setRestore('running')
     try {
-      await callRuntimeRpc(
+      const result = await callRuntimeRpc<{ warning?: string }>(
         owner,
         'worktree.restore',
         {
@@ -304,6 +304,9 @@ function RemovedRow({
         { timeoutMs: 120_000 }
       )
       setRestore('restored')
+      if (result?.warning) {
+        toast.warning(result.warning)
+      }
     } catch (error) {
       setRestore('idle')
       toast.error(
