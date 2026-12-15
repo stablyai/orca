@@ -60,10 +60,16 @@ export function notifyWindowTitleAgentStatusEvent(
 export const clearWindowTitleAgentStatus = (paneKey: string): void =>
   activeCoordinator?.clearPaneStatus(paneKey)
 
-const formatFullWindowBaseTitle = (windowKey: string, ownedTitle: string): string =>
-  windowKey === MAIN_WINDOW_KEY || !ownedTitle || ownedTitle === windowKey
+export const formatFullWindowBaseTitle = (windowKey: string, ownedTitle: string): string => {
+  // The renderer leaves document.title at 'Orca' unless the opt-in workspace window title is on.
+  const rendererTitle = appWindowByKey(windowKey)?.window.webContents.getTitle()
+  if (rendererTitle && rendererTitle !== 'Orca') {
+    return rendererTitle
+  }
+  return windowKey === MAIN_WINDOW_KEY || !ownedTitle || ownedTitle === windowKey
     ? 'Orca'
     : translateMain('menu.windowTitleFormat', '{{title}} — Orca', { title: ownedTitle })
+}
 
 export type WindowTitleSource = {
   describeWindowTitle(windowKey: string): string
@@ -80,7 +86,14 @@ export function installWindowTitleCoordinator(source: WindowTitleSource): {
       return
     }
     guardedTitleWindows.add(window)
-    window.on('page-title-updated', (event) => event.preventDefault())
+    window.on('page-title-updated', (event) => {
+      event.preventDefault()
+      const windowKey = fullAppWindows().find((entry) => entry.window === window)?.windowKey
+      if (windowKey) {
+        activeCoordinator?.forgetWindow(windowKey)
+        activeCoordinator?.syncWindowTitle(windowKey)
+      }
+    })
   }
 
   const coordinator = new WindowTitleStatusCoordinator({
@@ -89,7 +102,9 @@ export function installWindowTitleCoordinator(source: WindowTitleSource): {
     getBaseTitle: (windowKey) =>
       formatFullWindowBaseTitle(windowKey, source.describeWindowTitle(windowKey)),
     getAllBaseTitles: () => {
-      const titles = new Map<string, string>([[MAIN_WINDOW_KEY, 'Orca']])
+      const titles = new Map<string, string>([
+        [MAIN_WINDOW_KEY, formatFullWindowBaseTitle(MAIN_WINDOW_KEY, '')]
+      ])
       for (const [windowKey, ownedTitle] of source.describeAllWindowTitles()) {
         titles.set(windowKey, formatFullWindowBaseTitle(windowKey, ownedTitle))
       }
