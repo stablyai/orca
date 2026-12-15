@@ -2,7 +2,8 @@
 // listed and the delete can be retried. Its variables go last, once nothing can bring it back.
 import type { Bot } from '../../shared/bot-types'
 import type { BotDeleteParams } from '../../shared/rpc-contract/bots-params'
-import { type BotStore, persistBotStore } from './bot-controller-store'
+import { notifyLocalBotOwnershipGone } from '../persistence/window-ownership-item-gone'
+import { type BotStore, findBotDeleteWorkspace, persistBotStore } from './bot-controller-store'
 import { forgetBotEnv } from './bot-env-store'
 import { assertBotOwnsHome, type BotHomeFilesystem, botHomeFolder } from './bot-home'
 
@@ -32,12 +33,7 @@ export async function deleteStoredBot(
   // Before its workspace goes, so its group turns freeze and a room it anchored moves.
   await deps.leaveBotGroups?.(bot.id)
   // Missing after a by-hand removal or an earlier failed delete; either way, go on.
-  const workspaces = store.getFolderWorkspaces()
-  const workspace =
-    workspaces.find((entry) => entry.id === bot.folderWorkspaceId) ??
-    (includePending && bot.folderWorkspaceId === bot.id
-      ? workspaces.find((entry) => !entry.connectionId && entry.folderPath === folderPath)
-      : undefined)
+  const workspace = findBotDeleteWorkspace(store, bot, folderPath, includePending)
   if (workspace) {
     // Stops the workspace's processes, which could otherwise hold the folder open.
     await deps.deleteFolderWorkspace(workspace.id)
@@ -48,6 +44,7 @@ export async function deleteStoredBot(
   }
   store.removeBot(bot)
   await persistBotStore(store)
+  notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
   // Only once the bot is gone for good, so a failed delete keeps them; a file left behind is bound to
   // this bot's id, so a later bot in the same home never opens it.
   await forgetBotEnv(folderPath).catch((error: unknown) => {

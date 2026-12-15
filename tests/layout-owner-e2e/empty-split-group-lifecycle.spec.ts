@@ -1,14 +1,20 @@
-// Lifecycle coverage for empty split groups under ORCA_LAYOUT_OWNER=main:
+// Lifecycle coverage for empty split groups:
 // Source Control & chat choosers, Cmd+W/Cmd+T/drag/split-again/move-source,
-// window reload, app relaunch + disk check + downgrade read, and workspace sleep/wake & delete.
+// window reload, app relaunch + disk check + released-build downgrade read, and workspace sleep/wake & delete.
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
 import { TEST_REPO_PATH_FILE } from './global-setup'
-import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
+import { closeElectronAppForE2E } from './helpers/electron-process-shutdown'
 import { expect, test } from './helpers/orca-app'
 import { attachRepoAndOpenTerminal, createRestartSession } from './helpers/orca-restart'
+import {
+  launchPackagedDesktopOnProfile,
+  packagedExecutable,
+  packagedExecutableMissing,
+  PACKAGED_EXECUTABLE_ENV
+} from './helpers/packaged-old-orca'
 import { createDesktopMobilePairingOffer } from './helpers/paired-electron-client'
 import { pairMobileClient } from './helpers/paired-mobile-client'
 import { readPersistedProfileState } from './helpers/persisted-profile-state'
@@ -84,7 +90,6 @@ test('Source Control split and chat chooser: Cmd+W, Cmd+T, drag tab in, and move
   orcaPage,
   testRepoPath
 }) => {
-  test.skip(!LAYOUT_OWNER_SWITCH_ON, 'layout-owner path only')
   test.setTimeout(180_000)
   await waitForSessionReady(orcaPage)
   const worktreeId = await waitForActiveWorktree(orcaPage)
@@ -292,7 +297,6 @@ test('Source Control split and chat chooser: Cmd+W, Cmd+T, drag tab in, and move
 test('splitting a chooser again and closing the source tab keeps both choosers', async ({
   orcaPage
 }) => {
-  test.skip(!LAYOUT_OWNER_SWITCH_ON, 'layout-owner path only')
   await waitForSessionReady(orcaPage)
   const worktreeId = await waitForActiveWorktree(orcaPage)
   await waitForActiveTerminalManager(orcaPage, 30_000)
@@ -325,7 +329,6 @@ test('splitting a chooser again and closing the source tab keeps both choosers',
 
 test('a chooser outlives a window reload (main holds it), and a reloaded window opens a file into a lone chooser', async (// oxlint-disable-next-line no-empty-pattern -- owns its restart session
 {}, testInfo) => {
-  test.skip(!LAYOUT_OWNER_SWITCH_ON, 'layout-owner path only')
   const repoPath = readFileSync(TEST_REPO_PATH_FILE, 'utf8').trim()
   test.skip(!repoPath || !existsSync(repoPath), 'no seeded repo')
   test.setTimeout(240_000)
@@ -436,12 +439,12 @@ test('a chooser outlives a window reload (main holds it), and a reloaded window 
   }
 })
 
-test('app relaunch drops choosers, disk profile stays clean, and switch-off downgrade reads it cleanly', async (// oxlint-disable-next-line no-empty-pattern -- owns its launches
+test('app relaunch drops choosers, disk profile stays clean, and released-build downgrade reads it cleanly', async (// oxlint-disable-next-line no-empty-pattern -- owns its launches
 {}, testInfo) => {
-  test.skip(!LAYOUT_OWNER_SWITCH_ON, 'layout-owner path only')
+  test.skip(packagedExecutableMissing, `${PACKAGED_EXECUTABLE_ENV} must point at a released Orca`)
   const repoPath = readFileSync(TEST_REPO_PATH_FILE, 'utf8').trim()
   test.skip(!repoPath || !existsSync(repoPath), 'no seeded repo')
-  test.setTimeout(240_000)
+  test.setTimeout(360_000)
 
   const session = createRestartSession(testInfo)
   let app: Awaited<ReturnType<typeof session.launch>>['app'] | undefined
@@ -481,20 +484,39 @@ test('app relaunch drops choosers, disk profile stays clean, and switch-off down
       }
     }
 
-    // Downgrade read (switch-off window-owned path) opens the profile cleanly with zero empty groups.
-    const downgrade = await session.launch({ extraEnv: { ORCA_LAYOUT_OWNER: 'window' } })
+    // Downgrade read (released build) opens the profile cleanly with zero empty groups.
+    const downgrade = await launchPackagedDesktopOnProfile(
+      packagedExecutable!,
+      session.userDataDir,
+      testInfo
+    )
     app = downgrade.app
-    await waitForSessionReady(downgrade.page)
-    await waitForActiveWorktree(downgrade.page)
+    // Read the DOM directly because a packaged release exposes no window.__store.
     await expect
-      .poll(async () => (await windowGroups(downgrade.page, worktreeId)).groups, {
-        timeout: 30_000
-      })
-      .toEqual([{ id: source, tabs: 1 }])
-    await session.close(app)
+      .poll(
+        () =>
+          downgrade.page.evaluate((wtId) => {
+            const groupIds = [
+              ...document.querySelectorAll<HTMLElement>(
+                `[data-tab-group-body-id][data-worktree-id="${wtId}"]`
+              )
+            ]
+              .map((el) => el.dataset.tabGroupBodyId ?? '')
+              .filter(Boolean)
+            const tabCount = new Set(
+              [...document.querySelectorAll<HTMLElement>('[data-tab-id]')]
+                .map((el) => el.dataset.tabId ?? '')
+                .filter(Boolean)
+            ).size
+            return { groupIds, tabCount }
+          }, worktreeId),
+        { timeout: 60_000, message: 'Released build never rendered the single surviving group' }
+      )
+      .toEqual({ groupIds: [source], tabCount: 1 })
+    await closeElectronAppForE2E(app)
     app = undefined
 
-    // Switch-on relaunch after downgrade still restores cleanly with no chooser.
+    // Current-build relaunch after downgrade still restores cleanly with no chooser.
     const backOn = await session.launch()
     app = backOn.app
     await waitForSessionReady(backOn.page)
@@ -509,7 +531,6 @@ test('app relaunch drops choosers, disk profile stays clean, and switch-off down
 
 test('workspace sleep/wake and workspace delete with a chooser held', async (// oxlint-disable-next-line no-empty-pattern -- owns its session
 {}, testInfo) => {
-  test.skip(!LAYOUT_OWNER_SWITCH_ON, 'layout-owner path only')
   test.setTimeout(240_000)
 
   const folderDir = mkdtempSync(path.join(os.tmpdir(), 'orca-empty-group-folder-'))

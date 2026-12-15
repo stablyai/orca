@@ -9,7 +9,11 @@ import {
 } from '../../shared/bot-tool-sign-in'
 import type { HostAccountSignInPhase } from '../../shared/agent-accounts/host-account-sign-in-types'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getPresentNonBlankStringFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -21,7 +25,7 @@ const AGENT_NAMES: Readonly<Record<string, string>> = { claude: 'Claude Code', c
 
 /** The bot named with --bot, else the one whose chat runs the command. */
 export async function botCommandTarget(context: Pick<HandlerContext, 'flags' | 'client'>) {
-  const selector = getOptionalStringFlag(context.flags, 'bot')
+  const selector = getPresentStringFlag(context.flags, 'bot')
   return {
     ...callerChat(),
     ...(selector ? { botId: (await findBot(context.client, selector)).id } : {})
@@ -54,6 +58,12 @@ export function formatBotTools(
               ? `: ${tools.inherited.map((tool) => tool.name).join(', ')}`
               : ''
           }`
+        ]
+      : []),
+    // Undefined is an older host that doesn't report the switch.
+    ...(tools.hostMcpServers === false
+      ? [
+          "Your MCP servers: off. Host MCP servers reach this bot only when it's on (Bot settings › Tools)."
         ]
       : [])
   ].join('\n')
@@ -205,7 +215,7 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'bot tools add': async ({ flags, client, json }) => {
-    const name = getOptionalStringFlag(flags, 'name')
+    const name = getPresentNonBlankStringFlag(flags, 'name')
     const result = await callBots<{ tool: BotOwnTool }>(client, 'bots.tools.add', {
       ...(await botCommandTarget({ flags, client })),
       source: getRequiredStringFlag(flags, 'source'),
@@ -227,7 +237,7 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
   'bot tools connect': async (ctx) => {
     const { flags, client, json } = ctx
     const name = getRequiredStringFlag(flags, 'name')
-    const finish = getOptionalStringFlag(flags, 'finish')
+    const finish = getPresentNonBlankStringFlag(flags, 'finish')
     // A paired server signs in for this device; its page's address is pasted back while this waits.
     if (client.isRemote) {
       const bot = await botCommandTarget({ flags, client })

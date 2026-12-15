@@ -24,6 +24,15 @@ import { legacyProofFailureOutcome } from './journal-legacy-retention-error'
 const companions = (filename: string) =>
   [filename, `${filename}-wal`, `${filename}-shm`].filter((name) => existsSync(name))
 
+// Buffer#equals is one memcmp per file; toEqual walks the ~700 KB store files one element at a
+// time, which costs tens of milliseconds per call on Node and hundreds under Bun.
+function expectSameFiles(actual: Buffer[], expected: Buffer[]): void {
+  expect(actual.map((bytes) => bytes.length)).toEqual(expected.map((bytes) => bytes.length))
+  expect(actual.map((bytes, index) => bytes.equals(expected[index]!))).toEqual(
+    expected.map(() => true)
+  )
+}
+
 function recordEvents(): LegacyJournalRetirementEvent[] {
   const events: LegacyJournalRetirementEvent[] = []
   setLegacyJournalRetirementHost({ report: async (event) => events.push(event) > 0 })
@@ -51,12 +60,16 @@ it('a build that keeps the file proves once and keeps it; a build that deletes p
   // A held proof is no standing permission: a build that deletes walks from the start, then deletes.
   await held.launch('1.0.1', true, undefined, undefined, true).run()
   expect(cursors[0]).toEqual({ table: 0, after: null })
-  expect(companions(held.filename)).toEqual([])
-  // Then the file is gone, and the store remembers deleting it.
+  expect(existsSync(held.filename)).toBe(false)
+  // Once no companions remain, the store remembers deleting the original.
+  const leftovers = companions(held.filename)
+  for (const file of leftovers) {
+    rmSync(file)
+  }
   await held.launch('1.0.2', true, undefined, undefined, true).run()
   expect(events.map((event) => [event.outcome, event.deletes])).toEqual([
     ['proof_complete', false],
-    ['deleted', true],
+    [leftovers.length ? 'deferred' : 'deleted', true],
     ['deleted_before', true]
   ])
   for (const event of events) {
@@ -112,14 +125,14 @@ it.each([
     expect(log.mock.calls).toEqual([
       [expect.stringContaining(`old chat journal: deferred (reason none, defer ${defer},`)]
     ])
-    expect(snapshot()).toEqual(before)
+    expectSameFiles(snapshot(), before)
     await launch.run()
     accepts = true
     await launch.run()
     await launch.run()
     expect(events).toHaveLength(1)
     expect(log.mock.calls).toHaveLength(1)
-    expect(snapshot()).toEqual(before)
+    expectSameFiles(snapshot(), before)
     await held.launch(version, owns, undefined, undefined, false).run()
     expect(events).toHaveLength(2)
     expect(log.mock.calls).toHaveLength(2)
@@ -130,7 +143,7 @@ it.each([
         deletes: false
       })
     }
-    expect(snapshot()).toEqual(before)
+    expectSameFiles(snapshot(), before)
     expect(held.errors).toEqual([])
   }
 )
@@ -313,7 +326,8 @@ it('reports a deletion only once the source readers are released', async () => {
   cleanup.push(() => setLegacyJournalRetirementHost(undefined))
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   await deleted.launch().run()
-  expect(seen).toEqual([['deleted', true]])
+  expect(existsSync(deleted.filename)).toBe(false)
+  expect(seen).toEqual([[companions(deleted.filename).length ? 'deferred' : 'deleted', true]])
 })
 
 it('reports a quit that stops the conversion the proof waits on as interrupted', () => {

@@ -30,6 +30,13 @@ export function collectSqliteCallSites(
   if (source.parseDiagnostics.length) {
     throw new Error(`Cannot parse ${file}; SQLite ratchet must not skip it.`)
   }
+  if (
+    !file.endsWith('/sqlite/sync-database.ts') &&
+    !/sqlite|sync-database/.test(contents) &&
+    !contents.includes('\\')
+  ) {
+    return []
+  }
   const types = new Set()
   const constructors = new Set()
   const callableConstructors = new Set()

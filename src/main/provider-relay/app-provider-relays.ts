@@ -267,7 +267,14 @@ async function launchRelayed(
         // was lost, or another app's). Nothing starts beside it, here or in the daemon, and it is
         // not ended from here: a listing can't prove that no app is about to take it.
         if ('refused' in spawned && spawned.refused === 'chat-running') {
-          throw new KeptProviderRelayUnreachableError(chatKey, 'unrouted')
+          const currentDaemon = prepared.client.getDaemonIdentity() ?? spawnedBy
+          throw new KeptProviderRelayUnreachableError(
+            chatKey,
+            'unrouted',
+            currentDaemon
+              ? { daemonInstance: currentDaemon.launchNonce, daemonPid: currentDaemon.pid }
+              : {}
+          )
         }
         const why = 'refused' in spawned ? spawned.refused : spawned.spawnError.code
         return traceProviderRelayLaunchFallback('relay spawn refused', why)

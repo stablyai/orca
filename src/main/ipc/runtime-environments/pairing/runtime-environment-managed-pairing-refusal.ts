@@ -1,6 +1,7 @@
 import {
   getPreferredPairedRuntimeConnection,
-  getOrcadSshDeployment
+  getOrcadSshDeployment,
+  runtimePairingRepairRoute
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { runtimeEnvironmentConnectionPairingKey } from '../connections/runtime-environment-capability-evidence'
 import { errorMessage } from '../../../../shared/errors/error-message'
@@ -33,18 +34,24 @@ export async function recoverRefusedManagedPairing(
 export async function handleManagedSharedControlRefusal(
   userDataPath: string,
   environmentId: string,
+  refusedPairingKey: string | null = null,
   recover: typeof recoverRefusedManagedOrcadPairing = recoverRefusedManagedOrcadPairing,
   failureStands: typeof managedOrcadPairingFailureStands = managedOrcadPairingFailureStands
 ): Promise<'retry' | 'stop' | null> {
   const expected = await resolveEnvironment(userDataPath, environmentId).catch(() => null)
-  if (expected && isRuntimeRelayEndpoint(getPreferredPairedRuntimeConnection(expected).endpoint)) {
-    // As paseo and superset do: the host refusing this device is not retried; a connect tries again.
+  if (
+    expected &&
+    (isRuntimeRelayEndpoint(getPreferredPairedRuntimeConnection(expected).endpoint) ||
+      runtimePairingRepairRoute(expected) === 'access-link')
+  ) {
+    // The host refusing this device is not retried; a fresh access link or connect tries again.
     await reportAuthenticationRejected(
       userDataPath,
       environmentId,
       expected,
       'This server no longer accepts this computer. Pair it again.',
-      'unauthorized'
+      'unauthorized',
+      refusedPairingKey
     )
     return 'stop'
   }
@@ -56,7 +63,14 @@ export async function handleManagedSharedControlRefusal(
     const code = managedOrcadRefusalNeedingUserCode(error)
     if (code && error instanceof Error && (await failureStands(userDataPath, environmentId))) {
       // Authentication refusal blocks retries until an explicit user connect.
-      await reportAuthenticationRejected(userDataPath, environmentId, expected, error.message, code)
+      await reportAuthenticationRejected(
+        userDataPath,
+        environmentId,
+        expected,
+        error.message,
+        code,
+        refusedPairingKey
+      )
       return 'stop'
     }
     // Lost contact or a foreign answer is not a verdict on the pairing.
@@ -73,15 +87,21 @@ async function reportAuthenticationRejected(
   environmentId: string,
   expected: Awaited<ReturnType<typeof resolveEnvironment>> | null,
   message: string,
-  code: string
+  code: string,
+  refusedPairingKey: string | null
 ): Promise<void> {
   try {
     await withRuntimeEnvironmentStatusOwner(userDataPath, environmentId, (environment, owner) => {
+      const currentKey = runtimeEnvironmentConnectionPairingKey(
+        getPreferredPairedRuntimeConnection(environment)
+      )
+      // A late refusal from a socket of an earlier pairing must not block its replacement.
       if (
         expected &&
+        (refusedPairingKey === null || refusedPairingKey === currentKey) &&
         (environment.pairingRevision ?? environment.createdAt) ===
           (expected.pairingRevision ?? expected.createdAt) &&
-        runtimeEnvironmentConnectionPairingKey(getPreferredPairedRuntimeConnection(environment)) ===
+        currentKey ===
           runtimeEnvironmentConnectionPairingKey(getPreferredPairedRuntimeConnection(expected))
       ) {
         owner.authenticationRejected(message, code)

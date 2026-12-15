@@ -15,7 +15,7 @@ import { BotToolSecretRows } from '@/components/bots/BotToolSecretRows'
 import { botToolErrorMessage } from '@/components/bots/bot-tools-client'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { SecretDraft } from '../../../../../shared/bots/bot-tool-draft'
+import { hasSavedValue, type SecretDraft } from '../../../../../shared/bots/bot-tool-draft'
 import {
   BotEnvRowsSchema,
   type BotEnvName,
@@ -24,7 +24,7 @@ import {
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 
 const draftsOf = (env: readonly BotEnvName[]): SecretDraft[] =>
-  env.map(({ key }) => ({ id: createBrowserUuid(), key, value: '', configured: true }))
+  env.map(({ key }) => ({ id: createBrowserUuid(), key, value: '', savedKey: key }))
 
 /** A blank new row is dropped; a blank row whose name has a saved value keeps it, even after a rename
  *  back to that name. */
@@ -32,10 +32,10 @@ function rowsToSave(drafts: readonly SecretDraft[], saved: readonly BotEnvName[]
   const savedNames = new Set(saved.map(({ key }) => key))
   return drafts
     .filter((row) => row.key.trim() !== '' || row.value !== '')
-    .map(({ key, value, configured }) =>
-      value === '' && (configured || savedNames.has(key.trim()))
-        ? { key: key.trim(), keep: true }
-        : { key: key.trim(), value }
+    .map((row) =>
+      row.value === '' && (hasSavedValue(row) || savedNames.has(row.key.trim()))
+        ? { key: row.key.trim(), keep: true }
+        : { key: row.key.trim(), value: row.value }
     )
 }
 
@@ -101,7 +101,7 @@ export function BotEnvSection({ bot }: { bot: Bot }): React.JSX.Element {
     saved !== null &&
     (drafts.length !== saved.length ||
       drafts.some(
-        (row, index) => !row.configured || row.value !== '' || row.key !== saved[index]?.key
+        (row, index) => !hasSavedValue(row) || row.value !== '' || row.key !== saved[index]?.key
       ))
 
   const confirm = useConfirmationDialog()

@@ -4,8 +4,12 @@ import { resolve } from 'node:path'
 import type { BotToolOAuthEntry } from './bot-tool-credentials'
 
 type Shown = Pick<BotToolOAuthEntry, 'url' | 'grant' | 'record'> | null
+export type BotToolSignInChangeMeta = {
+  /** True when only a list's display classification settled (no credential or file changed). */
+  displayOnly?: boolean
+}
 /** `folder`: the resolved tools folder whose sign-in changed. */
-type Listener = (folder: string) => void
+type Listener = (folder: string, meta?: BotToolSignInChangeMeta) => void
 const listeners = new Set<Listener>()
 
 export function onBotToolSignInChanged(listener: Listener): () => void {
@@ -13,10 +17,11 @@ export function onBotToolSignInChanged(listener: Listener): () => void {
   return () => listeners.delete(listener)
 }
 
-export function announceBotToolSignInChanged(folder: string): void {
+export function announceBotToolSignInChanged(folder: string, meta?: BotToolSignInChangeMeta): void {
+  const resolved = resolve(folder)
   for (const listener of listeners) {
     try {
-      listener(resolve(folder))
+      listener(resolved, meta)
     } catch (error) {
       console.warn('[bot-tool-credentials] a sign-in change listener failed:', error)
     }

@@ -3,6 +3,7 @@ import {
   sendLayoutApply,
   type WindowLayoutCommand
 } from '@/runtime/workspace-layout/commands/layout-apply-send'
+import { pendingCreatedTab } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { findRenamableUnifiedTab } from './renamable-unified-tab'
@@ -69,6 +70,27 @@ export function sendRenamableTabChangeToLayoutOwner(
 ): boolean {
   const tab = findRenamableUnifiedTab(state.unifiedTabsByWorktree, tabId)
   if (sendTabChangeToLayoutOwner(state, tab, change, local, answers)) {
+    return true
+  }
+  const pending = pendingCreatedTab(tabId)
+  if (pending) {
+    void pending.settled.then((outcome) => {
+      if (outcome === 'main') {
+        if (
+          !sendTabChangeToLayoutOwner(
+            state,
+            { id: pending.tabId, worktreeId: pending.worktreeId },
+            change,
+            local,
+            answers
+          )
+        ) {
+          local()
+        }
+      } else if (outcome === 'local') {
+        local()
+      }
+    })
     return true
   }
   local()

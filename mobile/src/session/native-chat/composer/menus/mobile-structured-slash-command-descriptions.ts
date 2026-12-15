@@ -40,6 +40,10 @@ const STRUCTURED_SLASH_COMMAND_DESCRIPTIONS: DescriptionCopy = {
   plan: {
     'Switch to Plan mode': (t) =>
       t('components.native-chat.slashCommandDescriptions.planSwitch', 'Switch to Plan mode')
+  },
+  default: {
+    'Switch to Build mode': (t) =>
+      t('components.native-chat.slashCommandDescriptions.buildSwitch', 'Switch to Build mode')
   }
 }
 

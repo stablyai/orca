@@ -1,19 +1,29 @@
 import { resolve } from 'node:path'
 import type { Plugin, Rollup } from 'vite'
+import { SUPPORTED_UI_LOCALES } from '../../src/shared/i18n/ui-locale'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
 import { MAIN_BUILD_ENTRY_POINTS } from './main-build-entry-points'
 import {
+  classifyMainLazyChunk,
+  collectReachableModules,
   LIGHTWEIGHT_CORE_ENTRY_NAMES,
   LIGHTWEIGHT_WORKER_ENTRY_NAMES,
+  MAIN_CHUNK_TIERS,
   MAIN_LAZY_DOMAIN_RULES,
+  type ModuleInfoLookup,
+  normalizeModulePath,
   PACKED_LAZY_CHUNK_PREFIX,
   SESSION_SCANNER_WORKER_ENTRY_NAMES,
+  STT_WORKER_ENTRY_NAMES,
+  UNPACKED_CHUNK_PREFIX,
   UNPACKED_MAIN_ENTRY_NAMES,
   UNPACKED_MAIN_WORKER_ENTRY_NAMES,
+  WATCHDOG_WORKER_ENTRY_NAMES,
   ZOD_FREE_WORKER_ENTRY_NAMES,
   ZOD_ISOLATED_WORKER_ENTRY_NAMES,
   ZOD_LIGHT_WORKER_ENTRY_NAMES
 } from './main-chunk-entry-groups'
+import { isMainLocaleCatalog } from './main-locale-subset'
 import { GUARDED_ENTRY_NAMES } from './plain-node-entry-guard'
 
 export {
@@ -21,100 +31,27 @@ export {
   LIGHTWEIGHT_WORKER_ENTRY_NAMES,
   PACKED_LAZY_CHUNK_PREFIX,
   SESSION_SCANNER_WORKER_ENTRY_NAMES,
+  UNPACKED_CHUNK_PREFIX,
   UNPACKED_MAIN_ENTRY_NAMES,
   UNPACKED_MAIN_WORKER_ENTRY_NAMES,
+  WATCHDOG_WORKER_ENTRY_NAMES,
   ZOD_FREE_WORKER_ENTRY_NAMES,
   ZOD_ISOLATED_WORKER_ENTRY_NAMES,
   ZOD_LIGHT_WORKER_ENTRY_NAMES
 }
 
-export const UNPACKED_CHUNK_PREFIX = 'node-'
-
-export const MAX_UNPACKED_MAIN_CHUNKS = 19
-export const MAX_PRE_WHEN_READY_CHUNKS = 17
-export const MAX_TOTAL_MAIN_CHUNKS = 35
+export const MAX_UNPACKED_MAIN_CHUNKS = 28
+export const MAX_PRE_WHEN_READY_CHUNKS = 27
+// One packed catalog per non-English language. English uses caller fallbacks.
+const LAZY_CATALOG_COUNT = SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').length
+// Allow one packed chunk per lazy domain alongside the fixed main chunks.
+export const MAX_TOTAL_MAIN_CHUNKS = 41 + MAIN_LAZY_DOMAIN_RULES.length + LAZY_CATALOG_COUNT
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
-const PACKED_GUARDED_ENTRY_NAMES = GUARDED_ENTRY_NAMES.filter(
-  (name) => !UNPACKED_ENTRY_SET.has(name)
+const PACKED_WORKER_ENTRY_NAMES = GUARDED_ENTRY_NAMES.filter(
+  (name) => !UNPACKED_ENTRY_SET.has(name) && name !== 'backend-entry'
 )
-
-// Priority-ordered downward-closed chunk tiers so Rolldown's default recursive dependency
-// inclusion preserves every isolation boundary alongside preserveEntrySignatures: 'exports-only'.
-const CHUNK_TIERS: readonly { name: string; priority: number }[] = [
-  { name: `${UNPACKED_CHUNK_PREFIX}worker-core`, priority: 68 },
-  { name: `${UNPACKED_CHUNK_PREFIX}zod`, priority: 67 },
-  { name: `${UNPACKED_CHUNK_PREFIX}worker-daemon`, priority: 66 },
-  { name: `${UNPACKED_CHUNK_PREFIX}worker-shared`, priority: 64 },
-  { name: `${UNPACKED_CHUNK_PREFIX}scanner-startup`, priority: 63 },
-  { name: `${UNPACKED_CHUNK_PREFIX}session-scanner`, priority: 62 },
-  { name: `${UNPACKED_CHUNK_PREFIX}worker-zodfree`, priority: 61 },
-  { name: `${UNPACKED_CHUNK_PREFIX}daemon-startup`, priority: 60 },
-  { name: `${UNPACKED_CHUNK_PREFIX}daemon`, priority: 55 },
-  { name: `${UNPACKED_CHUNK_PREFIX}cli-zod-shared`, priority: 54.8 },
-  { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-light-startup`, priority: 54.5 },
-  { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-light`, priority: 54 },
-  { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-startup`, priority: 53.5 },
-  { name: `${UNPACKED_CHUNK_PREFIX}workers-zod`, priority: 53 },
-  { name: `${UNPACKED_CHUNK_PREFIX}cli-startup`, priority: 50 },
-  { name: `${UNPACKED_CHUNK_PREFIX}cli`, priority: 45 },
-  { name: `${UNPACKED_CHUNK_PREFIX}workers-startup`, priority: 40 },
-  { name: `${UNPACKED_CHUNK_PREFIX}workers`, priority: 35 },
-  { name: 'packed-worker-light', priority: 32 },
-  { name: 'packed-worker-zodfree', priority: 31 },
-  { name: 'packed-workers-pdf', priority: 30 },
-  { name: 'packed-workers-startup', priority: 28 },
-  { name: 'packed-workers', priority: 25 },
-  { name: 'main-startup', priority: 20 },
-  ...MAIN_LAZY_DOMAIN_RULES.map((rule, index) => ({
-    name: rule.chunk,
-    priority: 19 - index
-  })),
-  { name: `${PACKED_LAZY_CHUNK_PREFIX}misc`, priority: 5 }
-]
-
-function normalizeModulePath(id: string): string {
-  return id.replaceAll('\\', '/')
-}
-
-function classifyMainLazyChunk(id: string): string {
-  const normalized = normalizeModulePath(id)
-  for (const rule of MAIN_LAZY_DOMAIN_RULES) {
-    if (rule.pattern.test(normalized)) {
-      return rule.chunk
-    }
-  }
-  return `${PACKED_LAZY_CHUNK_PREFIX}misc`
-}
-
-type ModuleInfoLookup = (id: string) => Rollup.ModuleInfo | null
-
-function collectReachableModules(
-  startIds: Iterable<string>,
-  getModuleInfo: ModuleInfoLookup,
-  includeDynamic: boolean
-): Set<string> {
-  const visited = new Set<string>()
-  const stack = [...startIds]
-  while (stack.length > 0) {
-    const id = stack.pop()!
-    const info = visited.has(id) ? null : getModuleInfo(id)
-    if (!info) {
-      continue
-    }
-    visited.add(id)
-    const deps = includeDynamic
-      ? [...info.importedIds, ...info.dynamicallyImportedIds]
-      : info.importedIds
-    for (const dep of deps) {
-      if (!visited.has(dep)) {
-        stack.push(dep)
-      }
-    }
-  }
-  return visited
-}
 
 export type MainChunkGrouping = {
   plugin: Plugin
@@ -191,16 +128,37 @@ export function createMainChunkGrouping(): MainChunkGrouping {
       const cliEntryIds = new Set(idsFor([...CLI_ENTRY_SET]))
       const workerCoreIds = reachableFor(LIGHTWEIGHT_CORE_ENTRY_NAMES)
       const lightweightWorkerIds = reachableFor(LIGHTWEIGHT_WORKER_ENTRY_NAMES)
+      const watchdogWorkerIds = reachableFor(WATCHDOG_WORKER_ENTRY_NAMES)
+      const sttWorkerIds = reachableFor(STT_WORKER_ENTRY_NAMES)
       const sessionScannerIds = reachableFor(SESSION_SCANNER_WORKER_ENTRY_NAMES)
       const zodFreeWorkerIds = reachableFor(ZOD_FREE_WORKER_ENTRY_NAMES)
       const zodLightWorkerIds = reachableFor(ZOD_LIGHT_WORKER_ENTRY_NAMES)
       const zodIsolatedWorkerIds = reachableFor(ZOD_ISOLATED_WORKER_ENTRY_NAMES)
+      const zodIsolatedStaticIds = collectReachableModules(
+        idsFor(ZOD_ISOLATED_WORKER_ENTRY_NAMES),
+        getModuleInfo,
+        false
+      )
       const daemonIds = reachableFor(['daemon-entry'])
       const cliIds = reachableFor(CLI_ENTRY_SET)
+      // Budgeted CLI entry: its startup modules get their own chunk, not all of CLI startup.
+      const profileIndexIds = reachableFor(['orca-profiles/profile-index-store'])
       const unpackedWorkerIds = reachableFor(
         UNPACKED_MAIN_WORKER_ENTRY_NAMES.filter((name) => name !== 'daemon-entry')
       )
-      const packedGuardedIds = reachableFor(PACKED_GUARDED_ENTRY_NAMES)
+      const packedWorkerIds = reachableFor(PACKED_WORKER_ENTRY_NAMES)
+      const backendIds = reachableFor(['backend-entry'])
+      const backendStaticIds = collectReachableModules(
+        idsFor(['backend-entry']),
+        getModuleInfo,
+        false
+      )
+      const usageServiceModuleId = [...backendIds].find((id) =>
+        normalizeModulePath(id).endsWith('/src/main/backend/usage-service.ts')
+      )
+      const backendUsageIds = usageServiceModuleId
+        ? collectReachableModules([usageServiceModuleId], getModuleInfo, true)
+        : new Set<string>()
 
       for (const id of this.getModuleIds()) {
         const info = getModuleInfo(id)
@@ -214,12 +172,35 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         }
         const isMainStatic = rawMainStaticIds.has(id)
 
-        if (workerCoreIds.has(id)) {
+        // Preserve the per-language dynamic imports in main-i18n.
+        if (isMainLocaleCatalog(id)) {
+          continue
+        }
+        const normalizedId = normalizeModulePath(id)
+        if (
+          workerCoreIds.has(id) ||
+          normalizedId.endsWith('/src/main/diagnostics/main-blocking-call-slot.ts') ||
+          normalizedId.endsWith('/src/main/diagnostics/main-sync-calls.ts')
+        ) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-core`)
-        } else if (normalizeModulePath(id).includes('/node_modules/zod/')) {
+        } else if (
+          normalizedId.includes('/node_modules/zod/') ||
+          normalizedId.endsWith('/src/shared/schema/lazy-zod-schema.ts')
+        ) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}zod`)
         } else if (lightweightWorkerIds.has(id) && daemonIds.has(id)) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-daemon`)
+        } else if (
+          watchdogWorkerIds.has(id) &&
+          (daemonIds.has(id) ||
+            cliIds.has(id) ||
+            unpackedWorkerIds.has(id) ||
+            sessionScannerIds.has(id) ||
+            zodFreeWorkerIds.has(id) ||
+            zodLightWorkerIds.has(id) ||
+            zodIsolatedWorkerIds.has(id))
+        ) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-watchdog`)
         } else if (
           lightweightWorkerIds.has(id) &&
           (cliIds.has(id) ||
@@ -230,6 +211,10 @@ export function createMainChunkGrouping(): MainChunkGrouping {
             zodIsolatedWorkerIds.has(id))
         ) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-shared`)
+        } else if (sessionScannerIds.has(id) && daemonIds.has(id)) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}daemon-scanner-shared`)
+        } else if (sessionScannerIds.has(id) && zodFreeWorkerIds.has(id)) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}scanner-zodfree-shared`)
         } else if (sessionScannerIds.has(id)) {
           chunkNameByModuleId.set(
             id,
@@ -237,20 +222,14 @@ export function createMainChunkGrouping(): MainChunkGrouping {
               ? `${UNPACKED_CHUNK_PREFIX}scanner-startup`
               : `${UNPACKED_CHUNK_PREFIX}session-scanner`
           )
-        } else if (
-          zodFreeWorkerIds.has(id) &&
-          (daemonIds.has(id) || cliIds.has(id) || unpackedWorkerIds.has(id))
-        ) {
+        } else if (zodFreeWorkerIds.has(id) && daemonIds.has(id)) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}daemon-zodfree-shared`)
+        } else if (zodFreeWorkerIds.has(id) && (cliIds.has(id) || unpackedWorkerIds.has(id))) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-zodfree`)
-        } else if (daemonIds.has(id)) {
-          chunkNameByModuleId.set(
-            id,
-            isMainStatic
-              ? `${UNPACKED_CHUNK_PREFIX}daemon-startup`
-              : `${UNPACKED_CHUNK_PREFIX}daemon`
-          )
-        } else if (cliIds.has(id) && (zodLightWorkerIds.has(id) || zodIsolatedWorkerIds.has(id))) {
-          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}cli-zod-shared`)
+        } else if (zodLightWorkerIds.has(id) && daemonIds.has(id)) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}daemon-zod-light`)
+        } else if (zodLightWorkerIds.has(id) && cliIds.has(id)) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}cli-zod-light`)
         } else if (zodLightWorkerIds.has(id)) {
           chunkNameByModuleId.set(
             id,
@@ -258,13 +237,28 @@ export function createMainChunkGrouping(): MainChunkGrouping {
               ? `${UNPACKED_CHUNK_PREFIX}workers-zod-light-startup`
               : `${UNPACKED_CHUNK_PREFIX}workers-zod-light`
           )
+        } else if (daemonIds.has(id) && zodIsolatedWorkerIds.has(id)) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}daemon-zod-isolated`)
+        } else if (daemonIds.has(id)) {
+          chunkNameByModuleId.set(
+            id,
+            isMainStatic
+              ? `${UNPACKED_CHUNK_PREFIX}daemon-startup`
+              : `${UNPACKED_CHUNK_PREFIX}daemon`
+          )
+        } else if (cliIds.has(id) && zodIsolatedWorkerIds.has(id)) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}cli-zod-shared`)
         } else if (zodIsolatedWorkerIds.has(id)) {
           chunkNameByModuleId.set(
             id,
             isMainStatic
               ? `${UNPACKED_CHUNK_PREFIX}workers-zod-startup`
-              : `${UNPACKED_CHUNK_PREFIX}workers-zod`
+              : zodIsolatedStaticIds.has(id)
+                ? `${UNPACKED_CHUNK_PREFIX}workers-zod`
+                : `${UNPACKED_CHUNK_PREFIX}workers-zod-lazy`
           )
+        } else if (cliIds.has(id) && isMainStatic && profileIndexIds.has(id)) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}cli-profile-startup`)
         } else if (cliIds.has(id)) {
           chunkNameByModuleId.set(
             id,
@@ -279,14 +273,31 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           )
         } else if (lightweightWorkerIds.has(id)) {
           chunkNameByModuleId.set(id, 'packed-worker-light')
+        } else if (watchdogWorkerIds.has(id)) {
+          chunkNameByModuleId.set(id, 'packed-worker-watchdog')
+        } else if (sttWorkerIds.has(id)) {
+          chunkNameByModuleId.set(id, 'packed-worker-stt')
         } else if (zodFreeWorkerIds.has(id)) {
           chunkNameByModuleId.set(id, 'packed-worker-zodfree')
-        } else if (packedGuardedIds.has(id)) {
+        } else if (packedWorkerIds.has(id)) {
           if (normalizeModulePath(id).includes('/node_modules/pdfjs-dist/')) {
             chunkNameByModuleId.set(id, 'packed-workers-pdf')
           } else {
             chunkNameByModuleId.set(id, isMainStatic ? 'packed-workers-startup' : 'packed-workers')
           }
+        } else if (backendIds.has(id)) {
+          chunkNameByModuleId.set(
+            id,
+            backendStaticIds.has(id)
+              ? 'packed-backend-bootstrap'
+              : backendUsageIds.has(id)
+                ? 'packed-backend-usage'
+                : isMainStatic
+                  ? 'packed-backend-startup'
+                  : sharedCount === 1
+                    ? 'packed-backend-runtime'
+                    : 'packed-backend'
+          )
         } else if (isMainStatic) {
           chunkNameByModuleId.set(id, 'main-startup')
         } else {
@@ -299,7 +310,7 @@ export function createMainChunkGrouping(): MainChunkGrouping {
   return {
     plugin,
     codeSplitting: {
-      groups: CHUNK_TIERS.map(({ name, priority }) => ({
+      groups: MAIN_CHUNK_TIERS.map(({ name, priority }) => ({
         name,
         priority,
         test: (id: string) => chunkNameByModuleId.get(id) === name

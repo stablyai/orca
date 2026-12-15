@@ -108,8 +108,9 @@ export function listRuns(
   params: { limit?: number; cursor?: string } = {}
 ): RunListPage {
   if (params.limit === undefined && params.cursor === undefined) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RUN_COLUMN_LIST names every column of RunRow, enabling statement caching.
     const rows = this.db
-      .prepare('SELECT * FROM runs ORDER BY created_at DESC, id DESC')
+      .prepare(`SELECT ${RUN_COLUMN_LIST} FROM runs ORDER BY created_at DESC, id DESC`)
       .all() as RunRow[]
     return { runs: rows.map(exposeRunTimestamps), nextCursor: null }
   }
@@ -118,20 +119,20 @@ export function listRuns(
     ORCHESTRATION_RUN_PAGE_LIMIT
   )
   const cursor = params.cursor ? decodeRunListCursor(params.cursor) : undefined
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * FROM runs is exactly the RunRow shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RUN_COLUMN_LIST names every column of RunRow, enabling statement caching.
   const rows = (
     cursor
       ? this.db
           .prepare(
             // A row value seeks the (created_at, id) index; the OR form scans every Run.
-            `SELECT * FROM runs
+            `SELECT ${RUN_COLUMN_LIST} FROM runs
            WHERE (created_at, id) < (?, ?)
            ORDER BY created_at DESC, id DESC
            LIMIT ?`
           )
           .all(cursor.createdAt, cursor.id, limit + 1)
       : this.db
-          .prepare('SELECT * FROM runs ORDER BY created_at DESC, id DESC LIMIT ?')
+          .prepare(`SELECT ${RUN_COLUMN_LIST} FROM runs ORDER BY created_at DESC, id DESC LIMIT ?`)
           .all(limit + 1)
   ) as RunRow[]
   const hasMore = rows.length > limit

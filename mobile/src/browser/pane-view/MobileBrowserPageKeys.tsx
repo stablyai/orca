@@ -80,7 +80,7 @@ export function MobileBrowserPageKeys({
   const keyButton = (pageKey: PageKey, label: string, onPress: () => void) => (
     <Pressable
       key={label}
-      style={styles.target}
+      style={({ pressed }) => [styles.target, pressed && styles.pressed]}
       onPressIn={() => {
         pressedSinceHoldRef.current = true
       }}
@@ -93,11 +93,9 @@ export function MobileBrowserPageKeys({
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      {({ pressed }) => (
-        <View style={[styles.key, pressed && styles.pressed]}>
-          <Text style={styles.keyText}>{label}</Text>
-        </View>
-      )}
+      <View style={styles.key}>
+        <Text style={styles.keyText}>{label}</Text>
+      </View>
     </Pressable>
   )
   return (
@@ -138,17 +136,15 @@ export function MobileBrowserPageKeys({
             {ARROWS.map((pageKey) => (
               <Pressable
                 key={pageKey.key}
-                style={styles.target}
+                style={({ pressed }) => [styles.target, pressed && styles.pressed]}
                 onPress={() => onKey(pageKey.key)}
                 onLongPress={() => hold(pageKey)}
                 accessibilityRole="button"
                 accessibilityLabel={pageKey.key}
               >
-                {({ pressed }) => (
-                  <View style={[styles.arrow, pressed && styles.pressed]}>
-                    <Text style={styles.keyText}>{pageKey.label}</Text>
-                  </View>
-                )}
+                <View style={styles.arrow}>
+                  <Text style={styles.keyText}>{pageKey.label}</Text>
+                </View>
               </Pressable>
             ))}
           </View>
@@ -176,12 +172,12 @@ function GhostKey({
   const styles = useThemedStyles(stylesSheet)
   return (
     <Pressable
-      style={styles.target}
+      style={({ pressed }) => [styles.target, pressed && styles.pressed]}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      {({ pressed }) => <View style={[styles.ghostKey, pressed && styles.pressed]}>{icon}</View>}
+      <View style={styles.ghostKey}>{icon}</View>
     </Pressable>
   )
 }

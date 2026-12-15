@@ -9,6 +9,7 @@ import {
   type Edit,
   type ParseError
 } from 'jsonc-parser'
+import { splitByteOrderMark } from '../../../text/byte-order-mark'
 import {
   writeCanonicalOpenCodePluginAtomically,
   writeOverlayOpenCodePluginAtomically
@@ -25,7 +26,8 @@ export function registerOpenCodeTuiPlugin(
   const configPath =
     ['tui.jsonc', 'tui.json'].map((name) => join(configDir, name)).find(existsSync) ??
     join(configDir, 'tui.json')
-  const text = existsSync(configPath) ? readFileSync(configPath, 'utf8') : '{}\n'
+  const raw = existsSync(configPath) ? readFileSync(configPath, 'utf8') : '{}\n'
+  const { bom, text } = splitByteOrderMark(raw)
   const errors: ParseError[] = []
   const root = parseTree(text, errors, { allowTrailingComma: true })
   if (errors.length || root?.type !== 'object') {
@@ -73,5 +75,5 @@ export function registerOpenCodeTuiPlugin(
     ownership === 'canonical'
       ? writeCanonicalOpenCodePluginAtomically
       : writeOverlayOpenCodePluginAtomically
-  write(configPath, updated)
+  write(configPath, bom + updated)
 }
