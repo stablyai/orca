@@ -56,6 +56,18 @@ describe('an indented code block in a note', () => {
     )
   })
 
+  it('drops a partial indent from a blank line between code lines', () => {
+    expect(surface('    a\n  \n    b').editor.querySelector('pre')?.textContent).toBe('a\n\nb')
+  })
+
+  // Only spaces and tabs make a blank line; an EM SPACE line is code and must survive a save.
+  it('keeps a line of other Unicode whitespace as code', () => {
+    const { scope, editor } = surface('    a\n    \u2003')
+
+    expect(editor.querySelector('pre')?.textContent).toBe('a\n\u2003')
+    expect(currentMarkdown(scope)).toBe('```\na\n\u2003\n```')
+  })
+
   it('keeps an indented paragraph after a list item as text', () => {
     expect(surface('- a\n\n    more about a').editor.querySelector('pre')).toBeNull()
   })
