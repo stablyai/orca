@@ -1,4 +1,6 @@
 import type { StructuredMailSendRow } from '../../db/messages/structured-mail-send-store'
+import type { StructuredMailboxPointerHost } from '../structured-pointer/structured-mailbox-pointer-host-contract'
+import { restoredMailNeedsRunningAgent } from '../structured-pointer/restored-mail-admission'
 
 /** Bounded exponential backoff for transient start/transport rejections (0 steady-idle wakeups once settled or capped). */
 export const DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS: readonly number[] = [
@@ -10,7 +12,12 @@ type MailboxRetryState = {
   /** Total retry backoffs scheduled for this mailbox since last acceptance/forget (shared across refused and rejected). */
   attempts: number
   deadline: number | null
-  mode: 'rejected' | 'refused' | null
+  /** `rejected` and `final` hold the owner's mail: a budget pending or spent, or a start that cannot succeed. */
+  mode: 'rejected' | 'refused' | 'final' | null
+  /** The operations of the final failures that hold it. */
+  finals?: readonly string[]
+  /** Final failures a later running agent released: probed again like transient ones. */
+  released?: Set<string>
 }
 
 /** Schedules bounded retries when a chat transiently fails to start or admit structured mail. */
@@ -21,7 +28,8 @@ export class StructuredMailStartRetry {
 
   constructor(
     private readonly recheck: (mailboxHandle: string) => void,
-    delaysMs: readonly number[] = DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS
+    delaysMs: readonly number[] = DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS,
+    private readonly host?: Pick<StructuredMailboxPointerHost, 'mailHeld'>
   ) {
     this.delays = delaysMs
   }
@@ -38,6 +46,7 @@ export class StructuredMailStartRetry {
       return false
     }
     if (state.attempts >= this.delays.length) {
+      state.mode = 'rejected'
       return false
     }
     state.deadline = now + this.delays[state.attempts]!
@@ -73,8 +82,17 @@ export class StructuredMailStartRetry {
     }
   }
 
-  /** Schedule a bounded retry for a transient pre-admission refusal (e.g. unattached or refused while waking). */
-  scheduleRefused(mailboxHandle: string, sessionId: string, now = Date.now()): boolean {
+  /** Schedule a bounded retry for a transient pre-admission refusal (e.g. unattached or refused while waking).
+   *  A `final` refusal waits for the chat's next edge, not a timer. */
+  scheduleRefused(
+    mailboxHandle: string,
+    sessionId: string,
+    final = false,
+    now = Date.now()
+  ): boolean {
+    if (final) {
+      return false
+    }
     const state = this.stateFor(mailboxHandle, sessionId)
     if (state.deadline !== null && now < state.deadline) {
       this.armTimer(mailboxHandle, state.deadline, now)
@@ -121,18 +139,61 @@ export class StructuredMailStartRetry {
     state.attempts = 0
   }
 
-  /** Settlement hooks bound to one mailbox pass; returns undefined for restored mailboxes that must not auto-start. */
-  forMailbox(
+  /** Whether this owner's mail waits for its chat to recover instead of sending. */
+  held(mailboxHandle: string, sessionId: string): boolean {
+    const state = this.states.get(mailboxHandle)
+    return state?.sessionId === sessionId && (state.mode === 'rejected' || state.mode === 'final')
+  }
+
+  /** The owner's current final start failures, released ones aside: any holds its mail, timer off. */
+  private noteFinal(
     mailboxHandle: string,
-    mailHeld?: (sessionId: string) => boolean,
-    restoredBlocked = false
-  ) {
-    if (restoredBlocked) {
+    owner: string | null,
+    rows: readonly StructuredMailSendRow[]
+  ): boolean {
+    const state = this.states.get(mailboxHandle)
+    const live = rows.filter(
+      (row) =>
+        row.session_id === owner &&
+        !(state?.sessionId === owner && state.released?.has(row.operation_id))
+    )
+    if (live.length === 0) {
+      if (state?.mode === 'final') {
+        state.mode = null
+      }
+      return false
+    }
+    const held = this.stateFor(mailboxHandle, live[0]!.session_id)
+    held.mode = 'final'
+    held.finals = live.map((row) => row.operation_id)
+    held.deadline = null
+    this.clearTimer(mailboxHandle)
+    return true
+  }
+
+  /** The chat's agent is running again: its final failures are probed again. */
+  releaseFinal(sessionId: string, agentReady = false): void {
+    for (const state of this.states.values()) {
+      if (agentReady && state.sessionId === sessionId && state.mode === 'final') {
+        state.mode = null
+        state.released = new Set([...(state.released ?? []), ...(state.finals ?? [])])
+      }
+    }
+  }
+
+  /** Settlement hooks bound to one mailbox pass; returns undefined for restored mailboxes that must not auto-start. */
+  forMailbox(mailboxHandle: string, owner: string | null) {
+    if (restoredMailNeedsRunningAgent(mailboxHandle)) {
       return undefined
     }
+    const mailHeld = this.host?.mailHeld
     const passNow = Date.now()
+    // One wave per mailbox per pass; the resend sends only its oldest card.
     let firedThisPass = false
     return {
+      final: (rows: readonly StructuredMailSendRow[]) => this.noteFinal(mailboxHandle, owner, rows),
+      released: (row: StructuredMailSendRow) =>
+        this.states.get(mailboxHandle)?.released?.has(row.operation_id) === true,
       due: (row: StructuredMailSendRow) => {
         if (mailHeld?.(row.session_id)) {
           return false
@@ -197,3 +258,9 @@ export class StructuredMailStartRetry {
     this.timers.set(mailboxHandle, timer)
   }
 }
+
+/** What a card's admission asks of the retry owner. */
+export type StructuredMailRetryHooks = Pick<
+  StructuredMailStartRetry,
+  'scheduleRefused' | 'clearDeadline' | 'forget' | 'held'
+>

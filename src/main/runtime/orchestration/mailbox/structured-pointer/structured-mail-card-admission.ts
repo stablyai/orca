@@ -27,7 +27,7 @@ import type { AgentMessageSource } from '../../../../../shared/agent-session/jou
 import * as mailCustody from '../structured-mail/structured-mail-custody'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
 import { readReportItems } from './structured-mail-report-items'
-import type { StructuredMailStartRetry } from '../structured-mail/structured-mail-start-retry'
+import type { StructuredMailRetryHooks } from '../structured-mail/structured-mail-start-retry'
 import { restoredMailNeedsRunningAgent } from './restored-mail-admission'
 
 export type StructuredMailAdmitStep = 'next' | 'park' | 'split'
@@ -37,8 +37,9 @@ export type StructuredMailCardAdmission<TWaiter extends OrchestrationMessageWait
   authority: mailCustody.StructuredMailAuthority
   replyFollowUp: StructuredMailFollowUp
   redeliver: (mailboxHandle: string) => void
-  invalidate?: (mailboxHandle: string) => void
-  startRetry?: Pick<StructuredMailStartRetry, 'scheduleRefused' | 'clearDeadline' | 'forget'>
+  /** Settle the mailbox again on a fresh pass before any more of its mail is sent; this pass parks. */
+  recheck?: (mailboxHandle: string) => 'park'
+  startRetry?: StructuredMailRetryHooks
   /** The chat's queue took this card to wait its turn. */
   onQueued?: (
     mailboxHandle: string,
@@ -282,7 +283,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
         }
       }
       if (!ctx.deps.host.mailHeld?.(sessionId) && !restoredMailNeedsRunningAgent(mailboxHandle)) {
-        ctx.startRetry?.scheduleRefused(mailboxHandle, sessionId)
+        ctx.startRetry?.scheduleRefused(mailboxHandle, sessionId, 'final' in outcome)
       }
       return 'park'
     }
@@ -322,10 +323,8 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
           }
         }
       }
-      if (outcome.state === 'rejected') {
-        ctx.invalidate?.(mailboxHandle)
-      }
-      // Pending or rejected: the record decides on a later pass.
-      return 'next'
+      // Rejected at once: a fresh pass reads what that means before more mail goes. Pending: the
+      // record decides on a later pass.
+      return outcome.state === 'rejected' ? (ctx.recheck?.(mailboxHandle) ?? 'park') : 'next'
   }
 }
