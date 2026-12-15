@@ -24,7 +24,6 @@ import {
 import { setTrayAttention } from '../../tray/system-tray'
 import { createSystemTrayDeferred } from './main-window-actions'
 import { showRendererRecoveryPrompt } from './main-window-renderer-recovery-prompt'
-import { attachMainWindowCoreServices } from './main-window-core-services'
 import { installMainWindowAgentStatusListeners } from './main-window-agent-status'
 import { mainProcessState as state } from '../main-process-state'
 import {
@@ -244,6 +243,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   const hostInitialization = Promise.withResolvers<void>()
   if (!backendOwned) {
     try {
+      const { attachMainWindowCoreServices } = await import('./main-window-core-services')
       await attachMainWindowCoreServices(window, {
         hostInitialization: hostInitialization.promise,
         markExpectedRendererReload,
