@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ProviderRelayLineReader } from '../provider-relay-line-reader'
+import { ProviderRelaySpillFile } from '../provider-relay-line-spill'
 import { readOversizedJsonRpcResponseMeta } from '../../../../shared/json-stream/json-rpc-oversized-response'
 
 describe('provider relay line reader', () => {
@@ -147,5 +148,69 @@ describe('provider relay line reader', () => {
     expect(lines).toEqual([])
     expect(failed).toEqual(['line-too-large'])
     await vi.waitFor(() => expect(existsSync(spillPath)).toBe(false))
+  })
+
+  it('delivers a spilled line that starts in the same chunk right after an oversized spilled response', async () => {
+    const spillPath = join(dir, 'oversized-then-spilled.line')
+    const lines: string[] = []
+    const failed: string[] = []
+    const reader = new ProviderRelayLineReader({
+      spillPath,
+      onLine: (line) => lines.push(line),
+      onBusy: () => {},
+      onFailed: (reason) => failed.push(reason),
+      spillBytes: 32,
+      maxLineBytes: 80
+    })
+    const oversizedHead = `{"id":77,"result":{"data":"${'a'.repeat(30)}`
+    const oversizedTail = `${'b'.repeat(40)}"}}`
+    const nextSpilledLine = `{"id":78,"result":{"ok":"${'c'.repeat(24)}"}}`
+    reader.push(Buffer.from(oversizedHead))
+    reader.push(Buffer.from(`${oversizedTail}\n${nextSpilledLine}`))
+    reader.push(Buffer.from('\n'))
+    await reader.end()
+    expect(failed).toEqual([])
+    expect(lines).toHaveLength(2)
+    const synthetic = JSON.parse(lines[0]!) as { id: number; error: Record<string, unknown> }
+    expect(synthetic.id).toBe(77)
+    expect(readOversizedJsonRpcResponseMeta(synthetic.error)).toEqual({
+      observedBytes: Buffer.byteLength(oversizedHead + oversizedTail, 'utf8'),
+      maxLineBytes: 80
+    })
+    expect(lines[1]).toBe(nextSpilledLine)
+    await vi.waitFor(() => expect(existsSync(spillPath)).toBe(false))
+  })
+
+  it('waits for pending spill-file removal before writing the next spilled line', async () => {
+    const spillPath = join(dir, 'spill-cleanup-order.line')
+    const spillFile = new ProviderRelaySpillFile(spillPath)
+    expect(await spillFile.append(Buffer.from('first-spill'), () => false)).toBe(true)
+
+    let releaseUnlink!: () => void
+    const realUnlink = spillFile.unlink.bind(spillFile)
+    const unlinkSpy = vi.spyOn(spillFile, 'unlink').mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          releaseUnlink = () => {
+            void realUnlink().then(resolve)
+          }
+        })
+    )
+
+    spillFile.reset(true)
+    expect(unlinkSpy).toHaveBeenCalledTimes(1)
+
+    const nextAppend = spillFile.append(Buffer.from('second-spill'), () => false)
+    let appendSettled = false
+    void nextAppend.then(() => {
+      appendSettled = true
+    })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(appendSettled).toBe(false)
+    releaseUnlink()
+    expect(await nextAppend).toBe(true)
+    expect((await spillFile.readAll())?.toString('utf8')).toBe('second-spill')
+    await realUnlink()
+    expect(existsSync(spillPath)).toBe(false)
   })
 })

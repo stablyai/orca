@@ -31,12 +31,24 @@ export class ProviderRelaySpillFile {
   /** Bytes known to be whole in the spill file; a torn append past this is ignored. */
   bytes = 0
   broken = false
+  /** Removal of the previous spill file. The next append waits for it before writing. */
+  private cleanup: Promise<void> | null = null
 
   constructor(private readonly path: string) {}
 
   async append(chunk: Buffer, isDisposed: () => boolean): Promise<boolean> {
     if (this.broken) {
       return false
+    }
+    const pendingCleanup = this.cleanup
+    if (pendingCleanup !== null) {
+      await pendingCleanup
+      if (this.cleanup === pendingCleanup) {
+        this.cleanup = null
+      }
+      if (this.broken || isDisposed()) {
+        return false
+      }
     }
     try {
       await writeFile(this.path, chunk, {
@@ -75,7 +87,8 @@ export class ProviderRelaySpillFile {
     this.bytes = 0
     this.broken = false
     if (unlinkIfWritten && hadBytes) {
-      void this.unlink()
+      const prev = this.cleanup
+      this.cleanup = prev ? prev.then(() => this.unlink()) : this.unlink()
     }
   }
 
