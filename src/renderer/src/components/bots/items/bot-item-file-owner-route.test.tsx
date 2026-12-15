@@ -63,13 +63,7 @@ beforeEach(() => {
     activeView: 'activity',
     folderWorkspaces: [
       makeFolderWorkspace({ id: 'fw-cos', name: 'Home', folderPath: '/home/bot' }),
-      makeFolderWorkspace({ id: 'other', name: 'Other', folderPath: '/other' }),
-      makeFolderWorkspace({
-        id: 'other',
-        name: 'Paired',
-        folderPath: '/srv/other',
-        executionHostId: 'runtime:paired'
-      })
+      makeFolderWorkspace({ id: 'other', name: 'Other', folderPath: '/other' })
     ]
   })
 })
@@ -115,6 +109,17 @@ it.each(['direct', 'popover'])(
 )
 
 it('keeps the item context stable and ordinary group chat local', () => {
+  useAppStore.setState({
+    folderWorkspaces: [
+      ...useAppStore.getState().folderWorkspaces,
+      makeFolderWorkspace({
+        id: 'other',
+        name: 'Paired',
+        folderPath: '/srv/other',
+        executionHostId: 'runtime:paired'
+      })
+    ]
+  })
   const initialProps: RoutableBotHome = fixtureCos
   const { result, rerender } = renderHook(
     (bot: RoutableBotHome) => ({

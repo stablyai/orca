@@ -21,6 +21,7 @@ import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/dr
 import { appendNativeChatDraftCache } from '@/components/native-chat/drafts/native-chat-draft-views'
 import { targetBotLinkItem } from '@/lib/agent-session/open/bot-link-item-target'
 import { openBotHome, readHostBots, refreshBotHost, startBotSession } from '@/lib/bot-catalog'
+import { waitForWorkspaceSessionReady } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
 import { claimWindowItem } from '@/lib/workspace/ownership/window-ownership-client'
 import { formatBotClaimRefusal, moveFailedMessage } from './window-ownership-toast-labels'
@@ -38,8 +39,13 @@ async function resolveTargetBot(request: BotOpenRequest) {
 
 /** Apply an owner-routed bot open locally without bouncing it back to main. */
 export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void> {
-  const bot = await resolveTargetBot(request)
   const { target } = request
+  // Pending opens can arrive before the folder catalog and restored tabs, even on degraded startup.
+  if (target.kind === 'file' && !(await waitForWorkspaceSessionReady())) {
+    showBotItemFileOpenFailedToast(target.path)
+    return
+  }
+  const bot = await resolveTargetBot(request)
   if (!bot) {
     // Why: this window just came forward for the file, so a silent miss would look like a hang.
     if (target.kind === 'file') {

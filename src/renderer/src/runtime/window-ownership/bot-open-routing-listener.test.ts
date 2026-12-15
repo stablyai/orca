@@ -35,6 +35,12 @@ vi.mock('@/components/terminal-pane/host-files/terminal-host-workspace-file', ()
 }))
 
 const home = 'folder:fw-cos'
+const folder = makeFolderWorkspace({
+  id: fixtureCos.folderWorkspaceId,
+  name: 'Home',
+  folderPath: '/bot'
+})
+const ready = { workspaceSessionReady: true, terminalStartupRestorationReady: true }
 function receive(overrides: Partial<BotOpenFileTarget> = {}) {
   return applyBotOpenRequest({
     botId: fixtureCos.id,
@@ -46,9 +52,8 @@ function receive(overrides: Partial<BotOpenFileTarget> = {}) {
 beforeEach(() => {
   vi.mocked(readHostBots).mockReturnValue([fixtureCos])
   useAppStore.setState({
-    folderWorkspaces: [
-      makeFolderWorkspace({ id: fixtureCos.folderWorkspaceId, name: 'Home', folderPath: '/bot' })
-    ],
+    ...ready,
+    folderWorkspaces: [folder],
     settings: createGlobalSettingsFixture({ openLinksInApp: false })
   })
 })
@@ -58,26 +63,53 @@ afterEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
-it.each(['activity', 'settings'] as const)(
-  'switches from %s to the focused file in the bot home',
-  async (activeView) => {
+async function expectFocusedFile(name: string, contentType: 'editor' | 'browser') {
+  await vi.waitFor(() => {
+    const state = useAppStore.getState()
+    expect(state.activeWorktreeId).toBe(home)
+    expect(state.activeView).toBe('terminal')
+    expect(selectFocusedTab(state, home)).toMatchObject({ contentType, label: name })
+  })
+}
+
+it.each([
+  ['activity', 'notes.md', 'editor'],
+  ['settings', 'notes.md', 'editor'],
+  ['activity', 'report.html', 'orca-browser'],
+  ['settings', 'report.html', 'orca-browser'],
+  ['activity', 'source.html', 'editor']
+] as const)('switches from %s to %s in the requested %s', async (activeView, name, destination) => {
+  const frames = await drawTabsFromMain(useAppStore)
+  onTestFinished(frames.close)
+  useAppStore.setState({
+    activeView,
+    activeWorktreeId: null,
+    settings: createGlobalSettingsFixture({ openLinksInApp: destination === 'editor' })
+  })
+  await receive({ path: `/bot/${name}`, destination })
+  await expectFocusedFile(name, destination === 'editor' ? 'editor' : 'browser')
+})
+
+it.each([true, false])(
+  'defers a pending file until startup settles (hydration succeeded: %s)',
+  async (hydrationSucceeded) => {
+    useAppStore.setState({
+      folderWorkspaces: [],
+      workspaceSessionReady: false,
+      terminalStartupRestorationReady: false
+    })
+    const pending = receive()
+    await Promise.resolve()
+    expect(readHostBots).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
+    useAppStore.setState({ folderWorkspaces: [folder], workspaceSessionReady: true })
     const frames = await drawTabsFromMain(useAppStore)
     onTestFinished(frames.close)
-    for (const [name, kind] of [
-      ['notes.md', 'editor'],
-      ['report.html', 'browser']
-    ] as const) {
-      useAppStore.setState({ activeView, activeWorktreeId: null })
-      await receive({
-        path: `/bot/${name}`,
-        destination: kind === 'browser' ? 'orca-browser' : 'editor'
-      })
-      await frames.settle()
-      const state = useAppStore.getState()
-      expect(state.activeWorktreeId).toBe(home)
-      expect(state.activeView).toBe('terminal')
-      expect(selectFocusedTab(state, home)).toMatchObject({ contentType: kind, label: name })
-    }
+    expect(readHostBots).not.toHaveBeenCalled()
+    useAppStore.setState({ hydrationSucceeded, terminalStartupRestorationReady: true })
+    await pending
+    await expectFocusedFile('notes.md', 'editor')
+    expect(toast.error).not.toHaveBeenCalled()
   }
 )
 
