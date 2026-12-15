@@ -23,9 +23,12 @@ function sameSessionFileIdentity(left: SessionFileIdentity, right: SessionFileId
   return left.ino !== 0n && right.ino !== 0n && left.dev === right.dev && left.ino === right.ino
 }
 
-async function readRegularFileBounded(
-  filePath: string
-): Promise<{ text: string; mtimeMs: number; identity: SessionFileIdentity } | null> {
+async function readRegularFileBounded(filePath: string): Promise<{
+  text: string
+  mtimeMs: number
+  identity: SessionFileIdentity
+  handle: Awaited<ReturnType<typeof open>>
+} | null> {
   let handle: Awaited<ReturnType<typeof open>> | null = null
   try {
     const pre = await lstat(filePath, { bigint: true })
@@ -47,6 +50,7 @@ async function readRegularFileBounded(
     // target, which the identity comparison rejects).
     const identity: SessionFileIdentity = { dev: st.dev, ino: st.ino }
     if (!sameSessionFileIdentity({ dev: pre.dev, ino: pre.ino }, identity)) {
+      await handle.close().catch(() => undefined)
       return null
     }
     const buf = Buffer.allocUnsafe(MAX_SESSION_FILE_BYTES)
@@ -54,13 +58,23 @@ async function readRegularFileBounded(
     for (let n = 1; n > 0 && offset < MAX_SESSION_FILE_BYTES; offset += n) {
       n = (await handle.read(buf, offset, MAX_SESSION_FILE_BYTES - offset, offset)).bytesRead
     }
-    return offset > 0 && offset < MAX_SESSION_FILE_BYTES
-      ? { text: buf.subarray(0, offset).toString('utf-8'), mtimeMs: Number(st.mtimeMs), identity }
-      : null
-  } catch {
-    return null
-  } finally {
+    if (offset > 0 && offset < MAX_SESSION_FILE_BYTES) {
+      // Keep the handle open: while it lives the inode cannot be reused by a replacement
+      // file, so the pre-unlink identity re-check cannot be fooled. The caller owns closing.
+      return handle
+        ? {
+            text: buf.subarray(0, offset).toString('utf-8'),
+            mtimeMs: Number(st.mtimeMs),
+            identity,
+            handle
+          }
+        : null
+    }
     await handle?.close().catch(() => undefined)
+    return null
+  } catch {
+    await handle?.close().catch(() => undefined)
+    return null
   }
 }
 
@@ -111,15 +125,24 @@ export async function isRemovableOrcaSessionFile(
   platform: NodeJS.Platform,
   isTokenLive: (token: string) => boolean,
   nowMs: number,
-  identityOut?: { identity: SessionFileIdentity | null }
+  identityOut?: {
+    identity: SessionFileIdentity | null
+    handle?: Awaited<ReturnType<typeof open>> | null
+  }
 ): Promise<boolean> {
   const file = await readRegularFileBounded(filePath)
   const record = file ? parseOrcaSessionObject(file.text) : null
   if (!file || !record) {
+    if (file) {
+      await file.handle.close().catch(() => undefined)
+    }
     return false
   }
   if (identityOut) {
     identityOut.identity = file.identity
+    identityOut.handle = file.handle
+  } else {
+    await file.handle.close().catch(() => undefined)
   }
   // Any bot session file (closed stub or crash leftover) keeps its 7-day refusal window.
   if (record[SHARED_TOOL_PROCESS_BOT_FIELD] === '1') {

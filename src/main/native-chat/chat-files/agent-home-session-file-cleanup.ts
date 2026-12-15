@@ -172,26 +172,33 @@ export function createAgentHomeSessionFileEntry(
 
   const makeRemover = (provider: string, dir: string, filePath: string) => {
     const removeFile = async (): Promise<boolean> => {
-      const identityOut: { identity: SessionFileIdentity | null } = { identity: null }
-      if (!(await checkRemovable(filePath, now(), identityOut))) {
-        return false
+      const identityOut: { identity: SessionFileIdentity | null; handle?: unknown } = {
+        identity: null
       }
-      // The classified bytes came from a closed fd; refuse to unlink if the path now names
-      // a different file (replaced between the check and here).
-      if (
-        identityOut.identity &&
-        !(await sessionFileStillMatchesIdentity(filePath, identityOut.identity))
-      ) {
-        return false
+      try {
+        if (!(await checkRemovable(filePath, now(), identityOut))) {
+          return false
+        }
+        // Keep the classified handle open through the re-check and unlink: while it lives
+        // the inode cannot be reused, so refuse if the path now names a different file.
+        if (
+          identityOut.identity &&
+          !(await sessionFileStillMatchesIdentity(filePath, identityOut.identity))
+        ) {
+          return false
+        }
+        const removed = await unlink(filePath).then(
+          () => true,
+          (e: unknown) => (isDefinitiveAbsence(e) ? false : Promise.reject(e))
+        )
+        if (removed && provider === 'antigravity') {
+          await removeEmptyRealDir(dir)
+        }
+        return removed
+      } finally {
+        const handle = identityOut.handle as { close?: () => Promise<void> } | undefined
+        await handle?.close?.().catch(() => undefined)
       }
-      const removed = await unlink(filePath).then(
-        () => true,
-        (e: unknown) => (isDefinitiveAbsence(e) ? false : Promise.reject(e))
-      )
-      if (removed && provider === 'antigravity') {
-        await removeEmptyRealDir(dir)
-      }
-      return removed
     }
     return provider !== 'hermes'
       ? removeFile
