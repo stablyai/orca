@@ -24517,7 +24517,10 @@
         "hostUpdate": "This host cannot open text attachments yet. Update Orca on that host, then retry.",
         "hostUnavailable": "The attachment host is unavailable. Reconnect and retry.",
         "connectionChanged": "Connection changed. Close this attachment and reopen it.",
-        "readFailed": "Unable to read this attachment on its host. Reconnect and try again. The file may have been removed or changed."
+        "readFailed": "Unable to read this attachment on its host. Reconnect and try again. The file may have been removed or changed.",
+        "stagedExpired": "This attachment is no longer pending on this device.",
+        "stagedChanged": "Attachment changed while it was loading.",
+        "stagedReadFailed": "Unable to read this attachment on this device. The file may have been removed or changed."
       },
       "settings": "Chat settings",
       "composerWorkspace": {
