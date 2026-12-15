@@ -9,7 +9,7 @@ import {
   promoteExchangedTicket
 } from './pairing-ticket-exchange'
 import { planIdleEphemeralPrune } from './ephemeral-device-rows'
-import { DeviceRegistrySightings } from './device-registry-sightings'
+import { DeviceRegistryAsync } from './device-registry-async'
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import type { MobilePairingConnectionMode } from '../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import type { RuntimePairingReach } from '../../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
@@ -21,7 +21,6 @@ import {
 import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
 import { validGrants } from './device-registry-row-validation'
 import {
-  reusablePairingOffer,
   withoutExpiredUnboundOffers,
   withoutStaleUnreusableUnboundOffers
 } from './pairing-offer-expiry'
@@ -41,7 +40,7 @@ import {
 } from './device-entry'
 import type { MobilePushRegistration } from '../../../../../shared/notifications/mobile-push-contract'
 
-export class DeviceRegistry extends DeviceRegistrySightings {
+export class DeviceRegistry extends DeviceRegistryAsync {
   addDevice(
     name: string,
     scope: DeviceScope = 'mobile',
@@ -175,22 +174,6 @@ export class DeviceRegistry extends DeviceRegistrySightings {
     }
     this.devices = this.save(nextDevices)
     return true
-  }
-
-  /** The offer re-advertisement under `offerTtlMs` would reuse (only when its token is still in memory). */
-  getPendingDevice(
-    scope: DeviceScope = 'mobile',
-    offerTtlMs?: number,
-    grants: readonly RuntimeDeviceGrant[] = [],
-    createdByDeviceId?: string
-  ): TokenDeviceEntry | null {
-    this.adoptExternalEdits({ fresh: true })
-    return reusablePairingOffer(
-      this.pendingOffersWithSessionTokens(this.listPendingDevices(scope)),
-      validGrants(grants, scope) ?? [],
-      offerTtlMs,
-      createdByDeviceId
-    )
   }
 
   setRelayBinding(deviceId: string, binding: RelayDeviceBinding): boolean {

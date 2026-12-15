@@ -51,7 +51,7 @@ export type AutomaticMobilePairingHost = {
     createdByDeviceId?: string
     reach?: RuntimePairingReach
     deviceId?: string
-  }) =>
+  }) => Promise<
     | PairingOfferUnavailable
     | {
         available: true
@@ -61,12 +61,13 @@ export type AutomaticMobilePairingHost = {
         webClientUrl: string | null
         offerExpiresAt: number | null
       }
-  storeConnectionMode: (deviceId: string, mode: MobilePairingConnectionMode) => boolean
+  >
+  storeConnectionMode: (deviceId: string, mode: MobilePairingConnectionMode) => Promise<boolean>
   setRelayDeviceBinding: (deviceId: string, binding: RelayDeviceBinding) => Promise<boolean>
   queuePendingRelayRevokes: (createdByDeviceId?: string) => boolean
   queueRelayDeviceRevoke: (binding: RelayDeviceBinding) => boolean
   queueOrRetainRelayDeviceRevoke: (deviceId: string, binding: RelayDeviceBinding) => void
-  discardPendingDevice: (deviceId: string) => void
+  discardPendingDevice: (deviceId: string) => Promise<void>
   superseded: () => PairingOfferUnavailable
 }
 
@@ -184,7 +185,7 @@ export async function mintAutomaticMobilePairingOffer(
         'Could not persist Relay cleanup before rotating the pairing code.'
       )
     }
-    const direct = host.createDirectOffer({
+    const direct = await host.createDirectOffer({
       ...args,
       rotate: needsRotation,
       deviceId: candidateDeviceId
@@ -195,7 +196,7 @@ export async function mintAutomaticMobilePairingOffer(
     }
     if (direct.deviceId !== candidateDeviceId) {
       if (pending?.deviceId !== direct.deviceId) {
-        host.discardPendingDevice(direct.deviceId)
+        await host.discardPendingDevice(direct.deviceId)
       }
       host.queueRelayDeviceRevoke(relayPairing.binding)
       return host.superseded()
@@ -203,9 +204,9 @@ export async function mintAutomaticMobilePairingOffer(
     directEndpoint = direct.endpoint
     offerExpiresAt = direct.offerExpiresAt
     webClientUrl = direct.webClientUrl
-    if (!host.storeConnectionMode(candidateDeviceId, 'automatic')) {
+    if (!(await host.storeConnectionMode(candidateDeviceId, 'automatic'))) {
       host.queueOrRetainRelayDeviceRevoke(candidateDeviceId, relayPairing.binding)
-      host.discardPendingDevice(candidateDeviceId)
+      await host.discardPendingDevice(candidateDeviceId)
       return pairingUnavailable('device_registry_unavailable', DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE)
     }
   }
@@ -221,7 +222,7 @@ export async function mintAutomaticMobilePairingOffer(
       host.queueOrRetainRelayDeviceRevoke(candidateDeviceId, relayPairing.binding)
     }
     if (!reusingPending) {
-      host.discardPendingDevice(candidateDeviceId)
+      await host.discardPendingDevice(candidateDeviceId)
     }
     return relayMintFailed({
       code: 'relay_binding_failed',
@@ -236,7 +237,7 @@ export async function mintAutomaticMobilePairingOffer(
       host.queueOrRetainRelayDeviceRevoke(candidateDeviceId, relayPairing.binding)
     }
     if (!reusingPending) {
-      host.discardPendingDevice(candidateDeviceId)
+      await host.discardPendingDevice(candidateDeviceId)
     }
     return relayMintFailed({
       code: 'e2ee_key_unavailable',

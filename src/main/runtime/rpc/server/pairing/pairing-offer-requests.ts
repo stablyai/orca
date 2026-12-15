@@ -30,7 +30,10 @@ import { getWindowsDefaultRouteInterfaceNames } from './network/windows-default-
 
 export type PairingOfferServer = Pick<
   RuntimeRpcPairing,
-  'getNetworkExposureBindHost' | 'ensureNetworkExposure' | 'createPairingOffer'
+  | 'getNetworkExposureBindHost'
+  | 'ensureNetworkExposure'
+  | 'createPairingOffer'
+  | 'createPairingOfferAsync'
 > & {
   createMobilePairingOffer(args: MobilePairingOfferArgs): Promise<MobilePairingOffer>
   getBoundWebSocketHost(): string | null
@@ -150,7 +153,7 @@ export async function requestRuntimePairingOffer(
     }
   }
   // Web/desktop runtime clients need full access instead of the phone allow-list.
-  return server.createPairingOffer({
+  return server.createPairingOfferAsync({
     address: ip,
     rotate: args.rotate,
     name: `Runtime ${new Date().toLocaleDateString()}`,

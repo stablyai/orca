@@ -129,7 +129,7 @@ async function createChainedMobileOffer(
   const offered = await mintOffer(server, offer, address, options)
   // Revoked while the offer was minted: the cascade already ran and would never reach it.
   if (offered.available && !server.getDeviceRegistry()?.getDevice(caller.deviceId)) {
-    server.discardPendingMobilePairingDevice(offered.deviceId)
+    await server.discardPendingMobilePairingDevice(offered.deviceId)
     return { available: false, reason: 'revoked', guidance: options.revokedGuidance }
   }
   return offered

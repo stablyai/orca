@@ -3,9 +3,12 @@ import { removeStaleDurableWriteTempFiles } from '../../../../filesystem/durable
 import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
 import { withoutEphemeralRows } from './ephemeral-device-rows'
 import { DeviceRegistryWriter, mergeDeviceRegistrySave } from './device-registry-disk-merge'
-import { isPairedMobileDevice, type DeviceEntry, type TokenDeviceEntry } from './device-entry'
+import type { DeviceEntry, TokenDeviceEntry } from './device-entry'
 import { hasPlaintextTokens, matchesDeviceToken } from './device-token-hash'
-import { usesLegacyE2EE } from './device-sighting'
+import {
+  pairedDevicesLabelsKeyOf,
+  pairedDevicesStructuralKeyOf
+} from './device-registry-store-helpers'
 
 export type PairedDevicesChange = {
   /** True when only paired mobile display names changed; skips browser-row and relay-roster rebuilds. */
@@ -26,7 +29,7 @@ export class DeviceRegistryStore {
   protected registryDoubtful = false
   /** This launch's read lost rows, so its list misses devices that still exist. */
   private registryLostRows = false
-  private corruptFilePending = false
+  protected corruptFilePending = false
   protected pendingLastSeenFlush: NodeJS.Timeout | null = null
   protected pendingLastSeenFlushDueAt = Number.POSITIVE_INFINITY
   protected inFlightLastSeenFlush: Promise<void> | null = null
@@ -37,8 +40,9 @@ export class DeviceRegistryStore {
   protected dirtyGeneration = 0
   protected persistedGeneration = 0
   protected retryEpoch = 0
-  protected readonly lastPersistedSightingAt = new Map<string, number>()
-  private readonly writer: DeviceRegistryWriter
+  /** Wall-clock time each live device was last successfully published to disk. */
+  protected readonly lastPublishedSightingAt = new Map<string, number>()
+  protected readonly writer: DeviceRegistryWriter
   private onPairedDevicesChanged: ((change: PairedDevicesChange) => void) | null = null
   private pairedDevicesStructuralKey = ''
   private pairedDevicesLabelsKey = ''
@@ -91,7 +95,7 @@ export class DeviceRegistryStore {
     }
   }
 
-  private pruneSessionTokens(devices: readonly DeviceEntry[]): void {
+  protected pruneSessionTokens(devices: readonly DeviceEntry[]): void {
     if (this.sessionTokens.size === 0) {
       return
     }
@@ -162,7 +166,7 @@ export class DeviceRegistryStore {
     if (this.devices.length !== read.devices.length || hasPlaintextTokens(this.devices)) {
       this.saveOrLog({ durable: true }, 'migrate device registry on startup', read.devices)
     }
-    this.recordPersistedSightings(this.devices)
+    this.seedLoadedSightingTimes(this.devices)
     this.pairedDevicesStructuralKey = pairedDevicesStructuralKeyOf(this.devices)
     this.pairedDevicesLabelsKey = pairedDevicesLabelsKeyOf(this.devices)
   }
@@ -181,7 +185,7 @@ export class DeviceRegistryStore {
     return this.devices.some((candidate) => candidate.deviceId === deviceId)
   }
 
-  private assertReadable(): void {
+  protected assertReadable(): void {
     if (this.registryUnreadable) {
       throw new Error(
         `Cannot read the device registry at ${this.registryPath}: the read failed. Refusing to overwrite it, which would revoke every paired device.`
@@ -206,7 +210,7 @@ export class DeviceRegistryStore {
       this.writeGeneration++
       this.persistedGeneration = savedDirtyGeneration
       this.pruneSessionTokens(written)
-      this.recordPersistedSightings(written)
+      this.recordPublishedAt(written, Date.now())
       // Every save includes current timestamps and labels, making a pending deferred flush redundant.
       this.cancelPendingLastSeenFlush()
       this.deferredRetryPending = false
@@ -258,7 +262,7 @@ export class DeviceRegistryStore {
         )
         this.devices = merged
         this.pruneSessionTokens(merged)
-        this.recordPersistedSightings(persisted)
+        this.recordPublishedAt(persisted, Date.now())
         if (batchDirtyGeneration > this.persistedGeneration) {
           this.persistedGeneration = batchDirtyGeneration
         }
@@ -270,20 +274,25 @@ export class DeviceRegistryStore {
     })
   }
 
-  private recordPersistedSightings(devices: readonly DeviceEntry[]): void {
+  private seedLoadedSightingTimes(devices: readonly DeviceEntry[]): void {
+    for (const device of devices) {
+      if (device.lastSeenAt > 0 && !this.lastPublishedSightingAt.has(device.deviceId)) {
+        this.lastPublishedSightingAt.set(device.deviceId, device.lastSeenAt)
+      }
+    }
+  }
+
+  protected recordPublishedAt(devices: readonly DeviceEntry[], publishedAt: number): void {
     const liveIds = new Set<string>()
     for (const device of devices) {
       liveIds.add(device.deviceId)
       if (device.lastSeenAt > 0) {
-        const previous = this.lastPersistedSightingAt.get(device.deviceId) ?? 0
-        if (device.lastSeenAt > previous) {
-          this.lastPersistedSightingAt.set(device.deviceId, device.lastSeenAt)
-        }
+        this.lastPublishedSightingAt.set(device.deviceId, publishedAt)
       }
     }
-    for (const deviceId of this.lastPersistedSightingAt.keys()) {
+    for (const deviceId of this.lastPublishedSightingAt.keys()) {
       if (!liveIds.has(deviceId)) {
-        this.lastPersistedSightingAt.delete(deviceId)
+        this.lastPublishedSightingAt.delete(deviceId)
       }
     }
   }
@@ -305,25 +314,4 @@ export class DeviceRegistryStore {
       console.error('[runtime] Paired device change listener failed:', error)
     }
   }
-}
-
-// Leaves out lastSeenAt and mobile labels: structural changes govern browser rows and relay rosters.
-function pairedDevicesStructuralKeyOf(devices: readonly DeviceEntry[]): string {
-  return JSON.stringify(
-    devices
-      .filter((device) => device.scope === 'runtime' || isPairedMobileDevice(device))
-      .map((device) =>
-        device.scope === 'runtime'
-          ? device.deviceId
-          : [device.deviceId, usesLegacyE2EE(device), device.bearerRetired === true]
-      )
-  )
-}
-
-function pairedDevicesLabelsKeyOf(devices: readonly DeviceEntry[]): string {
-  return JSON.stringify(
-    devices
-      .filter((device) => isPairedMobileDevice(device))
-      .map((device) => [device.deviceId, device.name])
-  )
 }

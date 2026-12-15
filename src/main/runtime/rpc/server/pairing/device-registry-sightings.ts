@@ -19,7 +19,8 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
   /** First sightings this session, kept even when their persist failed. */
   protected readonly seenDeviceIds = new Set<string>()
   private readonly pendingFirstPairingNotifications = new Set<string>()
-  private queuedFlushDelayMs = Number.POSITIVE_INFINITY
+  private queuedUrgentFlush = false
+  private readonly queuedTimestampOnlyDeviceIds = new Set<string>()
 
   /** A paired client's offers only when `createdByDeviceId` is given; the owner's call sees every one. */
   listPendingDevices(scope: DeviceScope, createdByDeviceId?: string): DeviceEntry[] {
@@ -60,7 +61,7 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
       this.dirtyGeneration++
       this.retryEpoch++
       this.deferredRetryPending = true
-      this.scheduleLastSeenFlush(FIRST_SIGHTING_RETRY_MS)
+      this.scheduleLastSeenFlush(FIRST_SIGHTING_RETRY_MS, true)
       throw error
     }
   }
@@ -95,13 +96,11 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
       usesLegacyE2EE(updated) !== usesLegacyE2EE(existing)
     this.devices = this.devices.map((device) => (device === existing ? updated : device))
     this.dirtyGeneration++
-    const lastPersistedAt = this.lastPersistedSightingAt.get(deviceId) ?? existing.lastSeenAt
-    const elapsedMs = seenAt - lastPersistedAt
-    const delayMs =
-      metadataChanged || elapsedMs >= REPEAT_LAST_SEEN_THROTTLE_MS
-        ? LAST_SEEN_FLUSH_DELAY_MS
-        : Math.max(LAST_SEEN_FLUSH_DELAY_MS, REPEAT_LAST_SEEN_THROTTLE_MS - Math.max(0, elapsedMs))
-    this.scheduleLastSeenFlush(delayMs)
+    if (metadataChanged) {
+      this.scheduleLastSeenFlush(LAST_SEEN_FLUSH_DELAY_MS, true)
+    } else {
+      this.scheduleTimestampOnlyFlush(deviceId, seenAt)
+    }
     return this.pendingFirstPairingNotifications.delete(deviceId) ? existing : null
   }
 
@@ -118,14 +117,40 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
     this.dirtyGeneration++
     this.retryEpoch++
     this.deferredRetryPending = true
-    this.scheduleLastSeenFlush(LAST_SEEN_FLUSH_DELAY_MS)
+    this.scheduleLastSeenFlush(LAST_SEEN_FLUSH_DELAY_MS, true)
     this.publishPairedDevicesChange(this.devices)
     return true
   }
 
-  private scheduleLastSeenFlush(delayMs: number): void {
+  private timestampOnlyDelayMs(deviceId: string, now: number): number {
+    const lastPublishedAt = this.lastPublishedSightingAt.get(deviceId) ?? 0
+    const elapsedMs = now - lastPublishedAt
+    return elapsedMs >= REPEAT_LAST_SEEN_THROTTLE_MS
+      ? LAST_SEEN_FLUSH_DELAY_MS
+      : Math.max(LAST_SEEN_FLUSH_DELAY_MS, REPEAT_LAST_SEEN_THROTTLE_MS - Math.max(0, elapsedMs))
+  }
+
+  private scheduleTimestampOnlyFlush(deviceId: string, now: number): void {
     if (this.inFlightLastSeenFlush) {
-      this.queuedFlushDelayMs = Math.min(this.queuedFlushDelayMs, delayMs)
+      this.queuedTimestampOnlyDeviceIds.add(deviceId)
+      return
+    }
+    this.scheduleLastSeenFlush(this.timestampOnlyDelayMs(deviceId, now), false)
+  }
+
+  private recomputeQueuedTimestampOnlyDelayMs(now: number): number {
+    let delay = Number.POSITIVE_INFINITY
+    for (const deviceId of this.queuedTimestampOnlyDeviceIds) {
+      delay = Math.min(delay, this.timestampOnlyDelayMs(deviceId, now))
+    }
+    return Number.isFinite(delay) ? delay : LAST_SEEN_FLUSH_DELAY_MS
+  }
+
+  private scheduleLastSeenFlush(delayMs: number, urgent: boolean): void {
+    if (this.inFlightLastSeenFlush) {
+      if (urgent) {
+        this.queuedUrgentFlush = true
+      }
       return
     }
     const dueAt = Date.now() + delayMs
@@ -165,39 +190,44 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
         if (this.inFlightLastSeenFlush === pending) {
           this.inFlightLastSeenFlush = null
         }
-        const nextDelay = this.queuedFlushDelayMs
-        this.queuedFlushDelayMs = Number.POSITIVE_INFINITY
-        if (
-          this.dirtyGeneration > this.persistedGeneration &&
-          (this.dirtyGeneration > batchDirtyGeneration || result === 'stale')
-        ) {
+        const urgent = this.queuedUrgentFlush
+        this.queuedUrgentFlush = false
+        const hasPendingWork = this.dirtyGeneration > this.persistedGeneration
+        if (hasPendingWork && (this.dirtyGeneration > batchDirtyGeneration || result === 'stale')) {
           const delay =
-            result === 'stale'
-              ? Math.min(nextDelay, LAST_SEEN_FLUSH_DELAY_MS)
-              : Number.isFinite(nextDelay)
-                ? nextDelay
-                : LAST_SEEN_FLUSH_DELAY_MS
-          this.scheduleLastSeenFlush(delay)
-        } else if (result === 'stale' && this.deferredRetryPending) {
-          this.scheduleLastSeenFlush(Math.min(nextDelay, LAST_SEEN_FLUSH_DELAY_MS))
+            urgent || result === 'stale'
+              ? LAST_SEEN_FLUSH_DELAY_MS
+              : this.recomputeQueuedTimestampOnlyDelayMs(Date.now())
+          this.queuedTimestampOnlyDeviceIds.clear()
+          this.scheduleLastSeenFlush(delay, urgent)
+        } else {
+          this.queuedTimestampOnlyDeviceIds.clear()
+          if (result === 'stale' && this.deferredRetryPending) {
+            this.scheduleLastSeenFlush(LAST_SEEN_FLUSH_DELAY_MS, true)
+          }
         }
       },
       (error) => {
         if (this.inFlightLastSeenFlush === pending) {
           this.inFlightLastSeenFlush = null
         }
-        const nextDelay = this.queuedFlushDelayMs
-        this.queuedFlushDelayMs = Number.POSITIVE_INFINITY
+        const urgent = this.queuedUrgentFlush
+        this.queuedUrgentFlush = false
         console.error('[runtime] Failed to persist device lastSeen:', error)
         if (
           this.dirtyGeneration > this.persistedGeneration &&
           this.dirtyGeneration > batchDirtyGeneration
         ) {
-          this.scheduleLastSeenFlush(
-            Number.isFinite(nextDelay) ? nextDelay : LAST_SEEN_FLUSH_DELAY_MS
-          )
-        } else if (this.deferredRetryPending) {
-          this.scheduleLastSeenFlush(FIRST_SIGHTING_RETRY_MS)
+          const delay = urgent
+            ? LAST_SEEN_FLUSH_DELAY_MS
+            : this.recomputeQueuedTimestampOnlyDelayMs(Date.now())
+          this.queuedTimestampOnlyDeviceIds.clear()
+          this.scheduleLastSeenFlush(delay, urgent)
+        } else {
+          this.queuedTimestampOnlyDeviceIds.clear()
+          if (this.deferredRetryPending) {
+            this.scheduleLastSeenFlush(FIRST_SIGHTING_RETRY_MS, true)
+          }
         }
       }
     )
@@ -213,6 +243,8 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
       return
     }
     this.cancelPendingLastSeenFlush()
+    this.queuedUrgentFlush = false
+    this.queuedTimestampOnlyDeviceIds.clear()
     if (this.dirtyGeneration <= this.persistedGeneration && !this.deferredRetryPending) {
       this.writeGeneration++
       return
@@ -223,7 +255,7 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
     } catch (error) {
       console.error('[runtime] Failed to persist device lastSeen:', error)
       if (this.deferredRetryPending) {
-        this.scheduleLastSeenFlush(FIRST_SIGHTING_RETRY_MS)
+        this.scheduleLastSeenFlush(FIRST_SIGHTING_RETRY_MS, true)
       }
     }
   }

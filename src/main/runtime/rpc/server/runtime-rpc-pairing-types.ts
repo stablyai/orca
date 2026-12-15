@@ -1,3 +1,5 @@
+import type { DeviceScope } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeDeviceGrant } from '../callers/rpc-method-permission'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RpcAnyMethodDeclaration } from '../core'
 import type { DeviceRegistry } from './pairing/device-registry'
@@ -182,3 +184,26 @@ export function webClientPathForEndpoint(pathname: string): string {
   }
   return `${pathname.replace(/\/$/, '')}/web-index.html`
 }
+
+export type CreatePairingOfferArgs = {
+  address?: string | null
+  name?: string
+  rotate?: boolean
+  scope?: DeviceScope
+  reach?: RuntimePairingReach
+  grants?: readonly RuntimeDeviceGrant[]
+  offerTtlMs?: number
+  createdByDeviceId?: string
+  deviceId?: string
+}
+
+export type CreatePairingOfferResult =
+  | PairingOfferUnavailable
+  | {
+      available: true
+      pairingUrl: string
+      endpoint: string
+      deviceId: string
+      webClientUrl: string | null
+      offerExpiresAt: number | null
+    }

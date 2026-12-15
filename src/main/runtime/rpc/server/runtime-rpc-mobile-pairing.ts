@@ -151,7 +151,7 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
     const registry = this.deviceRegistry
     // Expired offers leave through discard so their Relay invites are revoked too.
     for (const expired of registry?.listExpiredPairingOffers('mobile') ?? []) {
-      this.discardPendingMobilePairingDevice(expired.deviceId)
+      await this.discardPendingMobilePairingDevice(expired.deviceId)
     }
     if (connectionMode === 'local-only') {
       return this.createLocalMobilePairingOffer(args)
@@ -169,9 +169,9 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
     return true
   }
 
-  private createLocalMobilePairingOffer(
+  private async createLocalMobilePairingOffer(
     args: MobilePairingOfferArgs & { reach: RuntimePairingReach }
-  ): MobilePairingOffer {
+  ): Promise<MobilePairingOffer> {
     const registry = this.deviceRegistry
     const pending = registry?.getPendingDevice(
       'mobile',
@@ -195,7 +195,7 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
         'Could not persist Relay cleanup before rotating the pairing code.'
       )
     }
-    const direct = this.createPairingOffer({
+    const direct = await this.createPairingOfferAsync({
       ...args,
       rotate: args.rotate || switchingPendingPolicy,
       scope: 'mobile'
@@ -204,9 +204,9 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
       return direct
     }
     const createdNewPendingDevice = pending?.deviceId !== direct.deviceId
-    if (!this.storeMobilePairingConnectionMode(direct.deviceId, 'local-only')) {
+    if (!(await this.storeMobilePairingConnectionModeAsync(direct.deviceId, 'local-only'))) {
       if (createdNewPendingDevice) {
-        this.discardPendingMobilePairingDevice(direct.deviceId)
+        await this.discardPendingMobilePairingDevice(direct.deviceId)
       }
       return pairingUnavailable('device_registry_unavailable', DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE)
     }
@@ -226,9 +226,9 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
         getDeviceRegistry: () => this.deviceRegistry,
         getE2EEPublicKey: () => this.getE2EEPublicKey(),
         createDirectOffer: (directArgs) =>
-          this.createPairingOffer({ ...directArgs, scope: 'mobile' }),
+          this.createPairingOfferAsync({ ...directArgs, scope: 'mobile' }),
         storeConnectionMode: (deviceId, mode) =>
-          this.storeMobilePairingConnectionMode(deviceId, mode),
+          this.storeMobilePairingConnectionModeAsync(deviceId, mode),
         setRelayDeviceBinding: (deviceId, binding) => this.setRelayDeviceBinding(deviceId, binding),
         queuePendingRelayRevokes: (createdByDeviceId) =>
           this.queuePendingMobileRelayRevokes(createdByDeviceId),
@@ -243,12 +243,17 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
     )
   }
 
-  private storeMobilePairingConnectionMode(
+  private async storeMobilePairingConnectionModeAsync(
     deviceId: string,
     connectionMode: MobilePairingConnectionMode
-  ): boolean {
+  ): Promise<boolean> {
     try {
-      return this.deviceRegistry?.setMobilePairingConnectionMode(deviceId, connectionMode) ?? false
+      return (
+        (await this.deviceRegistry?.setMobilePairingConnectionModeAsync(
+          deviceId,
+          connectionMode
+        )) ?? false
+      )
     } catch (error) {
       console.error('[runtime] Failed to persist the pairing connection mode:', error)
       return false
@@ -275,7 +280,7 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
   }
 
   /** Drop a never-scanned mobile pending credential after a failed Anywhere mint. */
-  discardPendingMobilePairingDevice(deviceId: string): void {
+  async discardPendingMobilePairingDevice(deviceId: string): Promise<void> {
     const device = this.deviceRegistry?.getDevice(deviceId)
     if (!device || device.scope !== 'mobile' || device.lastSeenAt !== 0) {
       return
@@ -284,7 +289,7 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
       return
     }
     try {
-      this.deviceRegistry?.removeDevice(deviceId)
+      await this.deviceRegistry?.removeDeviceAsync(deviceId)
     } catch (error) {
       console.error('[runtime] Failed to drop an unused mobile pairing credential:', error)
     }

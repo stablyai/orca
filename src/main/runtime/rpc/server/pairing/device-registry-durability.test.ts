@@ -286,50 +286,105 @@ describe('pairing durability and async sighting flush invariants', () => {
     expect(new DeviceRegistry(dir).getDevice(phone.deviceId)?.lastSeenAt).toBe(laterTime)
   })
 
-  it('throttles repeat lastSeenAt-only disk writes to 60s while keeping memory immediate and draining on shutdown', async () => {
+  it('spaces repeat lastSeenAt-only writes >=60s by publication time across intervals and during staging', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     let now = 1_700_000_000_000
     vi.spyOn(Date, 'now').mockImplementation(() => now)
 
     const registry = new DeviceRegistry(dir)
     const phone = registry.addDevice('Phone', 'mobile')
+    // t=0: first sighting persisted inline.
     registry.updateLastSeen(phone.deviceId)
-    const firstSeenAt = registry.getDevice(phone.deviceId)!.lastSeenAt
+    const t0 = registry.getDevice(phone.deviceId)!.lastSeenAt
 
-    // Reconnect 1s later: memory updates immediately, disk is NOT rewritten at 250ms.
-    now += 1_000
+    // t=1s: repeat sighting updates memory immediately, disk is not rewritten at 250ms.
+    now = t0 + 1_000
     registry.updateLastSeenDeferred(phone.deviceId)
-    expect(registry.getDevice(phone.deviceId)?.lastSeenAt).toBe(firstSeenAt + 1_000)
-
+    expect(registry.getDevice(phone.deviceId)?.lastSeenAt).toBe(t0 + 1_000)
     await vi.advanceTimersByTimeAsync(1_000)
-    expect(new DeviceRegistry(dir).getDevice(phone.deviceId)?.lastSeenAt).toBe(firstSeenAt)
+    expect(new DeviceRegistry(dir).getDevice(phone.deviceId)?.lastSeenAt).toBe(t0)
+
+    // t=60s: first deferred flush publishes; publication time is t0 + 60s.
+    now = t0 + 60_000
+    await vi.advanceTimersByTimeAsync(58_000)
+    await vi.waitFor(() => {
+      expect(registry['inFlightLastSeenFlush']).toBeNull()
+      expect(new DeviceRegistry(dir).getDevice(phone.deviceId)?.lastSeenAt).toBe(t0 + 1_000)
+    })
+
+    // t=61s: reconnect 1s after publication must NOT flush at 61.25s (next due at t=120s).
+    now = t0 + 61_000
+    registry.updateLastSeenDeferred(phone.deviceId)
+    expect(registry.getDevice(phone.deviceId)?.lastSeenAt).toBe(t0 + 61_000)
+    now = t0 + 66_000
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(new DeviceRegistry(dir).getDevice(phone.deviceId)?.lastSeenAt).toBe(t0 + 1_000)
+
+    // Reconnect arriving DURING staging at t=120s must be recomputed against the t=120s publication time.
+    const syncStarted = deferred()
+    const releaseSync = deferred()
+    fsMocks.openAsync = async (path, flags, mode, actualOpen) => {
+      const handle = await actualOpen(path, flags, mode)
+      if (String(path).endsWith('.tmp')) {
+        const originalSync = handle.sync.bind(handle)
+        handle.sync = async () => {
+          syncStarted.resolve()
+          await releaseSync.promise
+          return originalSync()
+        }
+      }
+      return handle
+    }
+
+    now = t0 + 120_000
+    await vi.advanceTimersByTimeAsync(54_000)
+    await syncStarted.promise
+
+    // Sighting arrives while t=120s flush is staging.
+    now = t0 + 120_500
+    registry.updateLastSeenDeferred(phone.deviceId)
+    releaseSync.resolve()
+    await vi.waitFor(() => {
+      expect(registry['inFlightLastSeenFlush']).toBeNull()
+      expect(new DeviceRegistry(dir).getDevice(phone.deviceId)?.lastSeenAt).toBe(t0 + 61_000)
+    })
+    fsMocks.openAsync = null
+
+    // Must NOT flush 250ms later; disk still holds t0 + 61_000 until shutdown drain.
+    now = t0 + 122_000
+    await vi.advanceTimersByTimeAsync(1_500)
+    expect(new DeviceRegistry(dir).getDevice(phone.deviceId)?.lastSeenAt).toBe(t0 + 61_000)
 
     // Clean shutdown drains the throttled sighting synchronously.
     registry.flushPendingLastSeen()
-    expect(new DeviceRegistry(dir).getDevice(phone.deviceId)?.lastSeenAt).toBe(firstSeenAt + 1_000)
+    expect(new DeviceRegistry(dir).getDevice(phone.deviceId)?.lastSeenAt).toBe(t0 + 120_500)
   })
 
-  it('awaits writable handle sync and async rename backoff off the serving thread on Windows', async () => {
+  it('awaits writable handle sync and async rename backoff off the serving thread on Windows for offers, rotation, removal, and repeat sightings', async () => {
     Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
     const registry = new DeviceRegistry(dir)
-    const phone = registry.addDevice('Phone', 'mobile')
-    registry.updateLastSeen(phone.deviceId)
+
+    // Install fsyncSync spy BEFORE offer creation, rotation, first sighting, and removal.
+    let syncFsyncCount = 0
+    fsMocks.fsyncSync = () => {
+      syncFsyncCount++
+    }
 
     const syncStarted = deferred()
     const releaseSync = deferred()
+    let gateNextSync = true
     const openedFlags: (string | number | undefined)[] = []
-    let syncFsyncCalled = false
-    fsMocks.fsyncSync = () => {
-      syncFsyncCalled = true
-    }
 
     fsMocks.openAsync = async (path, flags, mode, actualOpen) => {
       openedFlags.push(flags)
       const handle = await actualOpen(path, flags, mode)
       const originalSync = handle.sync.bind(handle)
       handle.sync = async () => {
-        syncStarted.resolve()
-        await releaseSync.promise
+        if (gateNextSync) {
+          gateNextSync = false
+          syncStarted.resolve()
+          await releaseSync.promise
+        }
         return originalSync()
       }
       return handle
@@ -344,10 +399,9 @@ describe('pairing durability and async sighting flush invariants', () => {
       actualRename(from, to)
     }
 
-    registry.updateLastSeenDeferred(phone.deviceId, 'private')
+    // Async offer creation runs off-thread with zero fsyncSync and keeps event loop responsive.
+    const offerPromise = registry.getOrCreatePendingDeviceAsync('Phone', 'mobile')
     await syncStarted.promise
-
-    // Event loop stays responsive while Windows file sync is pending, and fsyncSync was not used.
     let heartbeatRan = false
     await new Promise<void>((resolve) =>
       setImmediate(() => {
@@ -356,14 +410,32 @@ describe('pairing durability and async sighting flush invariants', () => {
       })
     )
     expect(heartbeatRan).toBe(true)
-    expect(syncFsyncCalled).toBe(false)
+    expect(syncFsyncCount).toBe(0)
     expect(openedFlags).toContain('r+')
 
     releaseSync.resolve()
-    // Wait for async rename backoff (50ms) and completion.
+    const offer = await offerPromise
+    expect(renameAttempts).toBe(2)
+    expect(syncFsyncCount).toBe(0)
+
+    // Async rotation also uses zero fsyncSync.
+    const rotated = await registry.rotatePendingDeviceAsync('Phone 2', 'mobile')
+    expect(rotated.deviceId).not.toBe(offer.deviceId)
+    expect(syncFsyncCount).toBe(0)
+
+    // First sighting stays inline sync (1 fsyncSync call on Windows, no dir sync).
+    registry.updateLastSeen(rotated.deviceId)
+    expect(syncFsyncCount).toBe(1)
+
+    // Repeat sighting (metadata change) and async removal both use zero additional fsyncSync.
+    registry.updateLastSeenDeferred(rotated.deviceId, 'private')
     await vi.waitFor(() => {
-      expect(renameAttempts).toBe(2)
-      expect(new DeviceRegistry(dir).getDevice(phone.deviceId)?.lastSourceClass).toBe('private')
+      expect(new DeviceRegistry(dir).getDevice(rotated.deviceId)?.lastSourceClass).toBe('private')
     })
+    expect(syncFsyncCount).toBe(1)
+
+    expect(await registry.removeDeviceAsync(rotated.deviceId)).toBe(true)
+    expect(syncFsyncCount).toBe(1)
+    expect(new DeviceRegistry(dir).getDevice(rotated.deviceId)).toBeNull()
   })
 })
