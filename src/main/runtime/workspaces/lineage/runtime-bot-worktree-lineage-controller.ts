@@ -1,5 +1,6 @@
 import { readActingSessionWorkspaceKey } from '../../rpc/orchestration/callers/orchestration-session-caller'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { workspaceKeyOfRow } from '../../../../shared/workspace/identity/workspace-scope'
 import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
 import { readHostBotWorkspacePlace } from '../../../bots/bot-workspace-place'
 import { loadedBotGroupHomeFolderIds, groupHomeMemberBot } from '../../../bots/bot-group-runtime'
@@ -67,9 +68,10 @@ export class BotWorktreeLineageController extends RuntimeWorktreeLineageControll
   }
 
   override async resolveCreate(
-    input?: WorktreeLineageInput,
+    rawInput?: WorktreeLineageInput,
     childHostId?: ExecutionHostId
   ): Promise<WorktreeLineageResolution> {
+    const input = await this.withChatSessionParent(rawInput)
     const botCaller = await resolveBotCaller(input, {
       deps: {
         getStore: () => this.botDeps.getStore(),
@@ -104,5 +106,25 @@ export class BotWorktreeLineageController extends RuntimeWorktreeLineageControll
       ...(botOwner ? { botOwner } : {}),
       ...(provenance ? { orchestrationProvenance: provenance } : {})
     }
+  }
+
+  /** A chat's CLI has no pane env, so its own workspace, read from the session record, stands in for it. */
+  private async withChatSessionParent(
+    input: WorktreeLineageInput | undefined
+  ): Promise<WorktreeLineageInput | undefined> {
+    if (
+      !input?.callerAgentSessionId ||
+      input.noParent === true ||
+      input.envParentWorkspace ||
+      input.parentWorkspace ||
+      input.parentWorktree ||
+      input.crossStoreParent
+    ) {
+      return input
+    }
+    const workspaceId = await this.botDeps
+      .getSessionWorkspaceKey(input.callerAgentSessionId)
+      .catch(() => undefined)
+    return workspaceId ? { ...input, envParentWorkspace: workspaceKeyOfRow(workspaceId) } : input
   }
 }
