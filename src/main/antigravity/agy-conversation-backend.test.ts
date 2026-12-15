@@ -835,18 +835,20 @@ it('preserves active bare family, grouped alias, overlapping prefix, and colon-e
     '{"v":1,"auth":"agy-login","model":"copilot/custom:high","mcp":[]}'
   )
 
-  const matchingOverlapWithConcrete = {
-    ...matchingOverlap,
-    models: makeModels('foo:high', [
-      ['foo:high:high', 'Foo High High'],
-      ['foo:high', 'Foo High']
-    ])
-  }
   const fooHighCursor = '{"v":1,"auth":"agy-login","model":"foo:high","mcp":[]}'
-  expect(
-    AGY_CONVERSATION_BACKEND.movedAfterResume?.(fooHighCursor, matchingOverlapWithConcrete)
-  ).toBe(false)
-  expect(AGY_CONVERSATION_BACKEND.record({}, matchingOverlapWithConcrete)).toBe(fooHighCursor)
+  const models = makeModels('foo:high', [
+    ['foo:high:high', 'Foo High High'],
+    ['foo:high', 'Foo High']
+  ])
+  const singleChoice = makeCfg('foo:high', [['foo:high', 'Foo High']], 'high', ['high'])
+  for (const configOptions of [singleChoice, matchingOverlap.configOptions]) {
+    const response = { configOptions, models }
+    expect(AGY_CONVERSATION_BACKEND.record({}, response)).toBe(fooHighCursor)
+    expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(fooHighCursor, response)).toBe(false)
+    const resumed = await resumeHandshake(fooHighCursor, response)
+    expect(resumed.writes).toEqual([])
+    expect(resumed.result.resumeCursor).toBe(fooHighCursor)
+  }
   const { configOptions } = matchingOverlap
   const configCursor = AGY_CONVERSATION_BACKEND.record({}, { configOptions })
   expect(configCursor).toBe(fooHighCursor)
@@ -856,7 +858,4 @@ it('preserves active bare family, grouped alias, overlapping prefix, and colon-e
   const expandedResume = await resumeHandshake(configCursor, matchingOverlap)
   expect(expandedResume.writes).toEqual([])
   expect(expandedResume.result.resumeCursor).toBe(overlapMatchedCursor)
-  const overlapConcreteResumed = await resumeHandshake(fooHighCursor, matchingOverlapWithConcrete)
-  expect(overlapConcreteResumed.writes).toEqual([])
-  expect(overlapConcreteResumed.result.resumeCursor).toBe(fooHighCursor)
 })

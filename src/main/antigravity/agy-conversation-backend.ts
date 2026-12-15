@@ -196,7 +196,7 @@ function startupModel(response: AgyResponse, splitMatching = false): string | un
     if (split && split.effort !== effort) {
       return model.endsWith(`:${effort}`) ? validCursorModel(model) : undefined
     }
-    target = split && (splitMatching || models?.currentModelId === model) ? split.model : model
+    target = split && splitMatching ? split.model : model
   }
   return validCursorModel(acpConcreteModelId(target, effort, models, AGY_MODEL_DIALECT, cfg))
 }
