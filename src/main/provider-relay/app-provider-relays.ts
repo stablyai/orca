@@ -192,6 +192,8 @@ export async function launchRelayedProviderProcess(
   launch: ProviderProcessLaunch,
   relay: ProviderRelayLaunch
 ): Promise<RelayedProviderProcess | null> {
+  // Start any deferred daemon launch immediately so it overlaps preflight and run-gate checks.
+  providerRelayRoute()?.warmUp?.()
   // Before anything below changes: a refused open retires nothing.
   await refuseUnprovenUnroutedRun(relay.chatKey)
   handedBack.delete(relay.chatKey)

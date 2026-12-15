@@ -1,4 +1,3 @@
-import { readdir } from 'node:fs/promises'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { parseAppSshPtyId } from '../../../shared/remote-runtime/ssh/ssh-pty-id'
 import { getPtyExecutionHost } from '../../../shared/terminal/pty/lifecycle/terminal-execution-host'
@@ -6,16 +5,13 @@ import {
   executionHostOfPartition,
   type WorkspaceSessionPartitionId
 } from '../../../shared/workspace-session/teammate-homes-session-partition'
-import { hasErrorCode } from '../../daemon/endpoint/identity/daemon-process-inspection'
-import { shortDaemonSocketDir } from '../../daemon/endpoint/publication/daemon-socket-endpoint-path'
-import { getDaemonRuntimeDirPath, probeDaemonSocket } from '../../daemon/launch/daemon-launch-paths'
-import { legacyDaemonMayStillRun } from '../../daemon/launch/daemon-legacy-process-liveness'
-import { getDaemonSocketPath } from '../../daemon/launch/daemon-spawner'
-import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
+import { hasLiveOrUnprovenDaemonInDir } from '../../daemon/endpoint/publication/daemon-live-endpoint-scan'
+import { getDaemonRuntimeDirPath } from '../../daemon/launch/daemon-launch-paths'
 import { relayRuntimeDirFor } from '../../daemon/provider-relay/lazy-relay-daemon-host'
 import type { Store } from '../../persistence/loading-store/store'
 
-const DAEMON_ARTIFACT_PATTERN = /^daemon-v(\d+)\.(?:pid|token|sock)$/
+export { hasLiveOrUnprovenDaemonInDir }
+
 const WINDOWS_ADMIN_RESTART_ARG = '--orca-restart-local-terminals-as-administrator'
 
 function isLazyRelayPlatform(): boolean {
@@ -56,62 +52,6 @@ export function hasPersistedLocalPtys(store: Store): boolean {
     }
   }
   return false
-}
-
-async function readDirOrMissing(dir: string): Promise<string[] | 'missing' | 'error'> {
-  try {
-    return await readdir(dir)
-  } catch (error) {
-    return hasErrorCode(error, 'ENOENT') ? 'missing' : 'error'
-  }
-}
-
-/**
- * Non-spawning probe for any live or unverifiable daemon generation (current, legacy, or newer)
- * in `runtimeDir`. Fails closed (returns true) on unreadable directories or unproven PIDs.
- */
-export async function hasLiveOrUnprovenDaemonInDir(
-  runtimeDir: string,
-  options: { checkCurrentSocket?: boolean } = {}
-): Promise<boolean> {
-  const uid = process.getuid?.()
-  const dirs = [runtimeDir, ...(uid === undefined ? [] : [shortDaemonSocketDir(runtimeDir, uid)])]
-  const versions = new Set<number>()
-  const dirResults = await Promise.all(dirs.map(readDirOrMissing))
-  for (const entries of dirResults) {
-    if (entries === 'error') {
-      return true
-    }
-    if (entries === 'missing') {
-      continue
-    }
-    for (const name of entries) {
-      const match = DAEMON_ARTIFACT_PATTERN.exec(name)
-      if (!match) {
-        continue
-      }
-      const version = Number(match[1])
-      if (Number.isSafeInteger(version) && version > 0) {
-        versions.add(version)
-      }
-    }
-  }
-  if (options.checkCurrentSocket !== false) {
-    versions.add(PROTOCOL_VERSION)
-  }
-  if (versions.size === 0) {
-    return false
-  }
-  const checks = await Promise.all(
-    [...versions].map(async (version) => {
-      const [socketAlive, pidMayRun] = await Promise.all([
-        probeDaemonSocket(getDaemonSocketPath(runtimeDir, version)),
-        legacyDaemonMayStillRun(runtimeDir, version)
-      ])
-      return socketAlive || pidMayRun
-    })
-  )
-  return checks.some(Boolean)
 }
 
 /**

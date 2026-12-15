@@ -17,17 +17,27 @@ import { relayRuntimeDirFor } from '../../daemon/provider-relay/lazy-relay-daemo
 import { initDaemonPtyProvider } from '../../daemon/providers/lifecycle/daemon-provider-init'
 import {
   canRecoverPersistentLocalPtys,
+  canStartDeferredDaemonForManualRestart,
   disconnectDaemon,
   ensureDaemonPtyProviderInitialized,
   getDaemonProvider,
   getInFlightDaemonProviderInit,
   installDaemonProvider,
+  isDeferredDaemonIdleAndEligible,
   isDeferredDaemonInitPending,
-  shutdownDaemon
+  isDeferredDaemonProvenEmpty,
+  registerDeferredDaemonProviderInitializer,
+  shutdownDaemon,
+  startDeferredDaemonForManualRestart
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
+import { ensureDeferredDaemonProviderInitialized } from '../../daemon/providers/lifecycle/daemon-provider-lazy-init'
+import { clearHostQuitPending, markHostQuitPending } from '../quit/host-shutdown-state'
 import type { DaemonProvider } from '../../daemon/providers/lifecycle/daemon-provider-routing'
 import { DaemonRelayServer } from '../../daemon/server/daemon-relay-server'
-import { createLocalPtyStartupPromises } from '../../ipc/pty/provider/local-startup-promises'
+import {
+  createLocalPtyStartupPromises,
+  LocalPtyHostShuttingDownError
+} from '../../ipc/pty/provider/local-startup-promises'
 import type { Store } from '../../persistence/loading-store/store'
 import { mainProcessState as state } from '../main-process-state'
 import { shouldDeferDesktopDaemonStartup } from './daemon-startup-probes'
@@ -97,6 +107,7 @@ describe('deferred desktop daemon startup and lazy single-flight initialization'
   })
 
   afterEach(async () => {
+    clearHostQuitPending()
     await disconnectDaemon()
     state.store = originalStore
     state.isServeMode = originalServeMode
@@ -240,5 +251,71 @@ describe('deferred desktop daemon startup and lazy single-flight initialization'
     expect(observedSignal?.reason).toBe('shutdown-kill')
     expect(await lazyPromise).toBeNull()
     expect(getDaemonProvider()).toBeNull()
+  })
+
+  it('fences local spawn admission reversibly on before-quit and allows manual retry after transient failure', async () => {
+    const fakeProvider = createFakeDaemonProvider()
+    let calls = 0
+    vi.mocked(initDaemonPtyProvider).mockImplementation(async () => {
+      calls += 1
+      if (calls === 1) {
+        throw new Error('transient launch failure')
+      }
+      installDaemonProvider(null, fakeProvider)
+    })
+
+    const services = startTerminalRuntimeStartupServices()
+    await services.localPtyReady
+    expect(isDeferredDaemonIdleAndEligible()).toBe(true)
+    expect(await isDeferredDaemonProvenEmpty()).toBe(true)
+
+    const { getLocalPtyStartupPromise } = createLocalPtyStartupPromises({
+      awaitLocalPtyStartup: () => services.localPtyReady
+    })
+    // Reversible before-quit fence rejects spawn admission without discarding deferred init.
+    markHostQuitPending()
+    await expect(getLocalPtyStartupPromise(LOCAL_EXECUTION_HOST_ID)).rejects.toBeInstanceOf(
+      LocalPtyHostShuttingDownError
+    )
+    expect(initDaemonPtyProvider).not.toHaveBeenCalled()
+    clearHostQuitPending()
+
+    // First demand fails: automatic retries are suppressed, while manual restart recovery remains available.
+    expect(await ensureDaemonPtyProviderInitialized()).toBeNull()
+    expect(isDeferredDaemonInitPending()).toBe(false)
+    expect(await ensureDaemonPtyProviderInitialized()).toBeNull()
+    expect(calls).toBe(1)
+    expect(canStartDeferredDaemonForManualRestart()).toBe(true)
+
+    expect(await startDeferredDaemonForManualRestart()).toBe(fakeProvider)
+    expect(calls).toBe(2)
+    expect(getDaemonProvider()).toBe(fakeProvider)
+  })
+
+  it('races timeout immediately, fences late installs, and upgrades draining attempts on shutdown-kill', async () => {
+    let releaseStuck!: () => void
+    const stuck = new Promise<void>((resolve) => {
+      releaseStuck = resolve
+    })
+    let shouldInstallResult: boolean | null = null
+    let shouldKillResult: boolean | null = null
+    registerDeferredDaemonProviderInitializer(async (ctx) => {
+      await stuck
+      shouldInstallResult = ctx.shouldInstall()
+      shouldKillResult = ctx.shouldKillOnAbort()
+    })
+
+    const result = await ensureDeferredDaemonProviderInitialized(() => getDaemonProvider(), {
+      timeoutMs: 25
+    })
+    expect(result).toBeNull()
+    expect(isDeferredDaemonInitPending()).toBe(false)
+
+    // Upgrade the still-draining timed-out attempt to shutdown-kill before it unwinds.
+    const shutdownPromise = shutdownDaemon()
+    releaseStuck()
+    await shutdownPromise
+    expect(shouldInstallResult).toBe(false)
+    expect(shouldKillResult).toBe(true)
   })
 })

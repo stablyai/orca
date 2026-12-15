@@ -12,10 +12,12 @@ import {
   ensureDaemonPtyProviderInitialized,
   getCurrentDaemonLastAuthenticatedIdentity,
   getDaemonEndpointFacts,
+  getDaemonProvider,
   getInFlightDaemonProviderInit,
   getProviderProcessHostClient,
   getProviderRelayHostClient,
-  getProviderRelayHostClients
+  getProviderRelayHostClients,
+  isDeferredDaemonInitPending
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { newerDaemonUnreachable } from '../../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import {
@@ -69,6 +71,13 @@ export function installDesktopDaemonProviderRoutes(): void {
           ...verdict,
           pidPath: getDaemonEndpointFacts()?.pidPath ?? null
         })
+      },
+      {
+        needsColdStart: () => !getDaemonProvider() && isDeferredDaemonInitPending(),
+        prepareHost: async () => {
+          await state.localPtyProviderStartupReady
+          await ensureDaemonPtyProviderInitialized()
+        }
       }
     )
   }
@@ -117,7 +126,12 @@ export function installDesktopDaemonProviderRoutes(): void {
       },
       appVersion: app.getVersion(),
       idleStopMs: () => nativeChatIdleStopMs(state.store?.getSettings()),
-      heldByNewerOrca: (instance) => newerDaemonUnreachable(instance)
+      heldByNewerOrca: (instance) => newerDaemonUnreachable(instance),
+      warmUp: () => {
+        if (!getDaemonProvider() && isDeferredDaemonInitPending()) {
+          void ensureDaemonPtyProviderInitialized()
+        }
+      }
     })
     // Bots' tool grants kept by the daemon for agents that outlive the app; deleted bots' are dropped.
     configureKeptToolGrants({ bots: () => state.store?.getBots() ?? null })

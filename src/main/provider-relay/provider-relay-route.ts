@@ -18,6 +18,8 @@ export type ProviderRelayRoute = {
   heldByNewerOrca?: (daemonInstance: string) => boolean
   /** Host compositions opt in when they install their route. */
   admitSpawn?: () => Promise<() => void>
+  /** Begins deferred daemon startup early on chat launch intent so readiness overlaps preflight. */
+  warmUp?: () => void
 }
 
 let route: ProviderRelayRoute | null = null

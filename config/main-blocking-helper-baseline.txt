@@ -411,10 +411,9 @@
 1 src/main/daemon/providers/adapter/daemon-pty-runtime-state.ts
 5 src/main/daemon/providers/adapter/daemon-pty-session-spawn.ts
 15 src/main/daemon/providers/lifecycle/daemon-provider-init.ts
-5 src/main/daemon/providers/lifecycle/daemon-provider-restart.ts # one-shot manual restart also stops the provider-relay daemon (second cleanupDaemonForProtocol call)
+4 src/main/daemon/providers/lifecycle/daemon-provider-restart.ts # one-shot manual restart also stops the provider-relay daemon (second cleanupDaemonForProtocol call)
 4 src/main/daemon/providers/lifecycle/daemon-provider-state.ts
-4 src/main/daemon/providers/lifecycle/daemon-severed-restart.ts
-1 src/main/daemon/providers/lifecycle/daemon-uninstall-shutdown.ts
+3 src/main/daemon/providers/lifecycle/daemon-severed-restart.ts
 1 src/main/daemon/providers/routing/daemon-legacy-adapters.ts
 8 src/main/daemon/providers/routing/daemon-newer-protocol-hold.ts
 1 src/main/daemon/providers/wsl/daemon-wsl-bridge-boot-identity.ts
@@ -595,7 +594,7 @@
 1 src/main/ipc/pty/host-env/spawn-startup-target.ts
 2 src/main/ipc/pty/ipc/codex-shared-server.ts
 1 src/main/ipc/pty/ipc/newer-daemon-hold.ts
-2 src/main/ipc/pty/ipc/pty-management.ts
+1 src/main/ipc/pty/ipc/pty-management.ts
 1 src/main/ipc/pty/provider/local-configure.ts
 1 src/main/ipc/pty/register-handlers.ts
 1 src/main/ipc/pty/register-headless-runtime.ts
@@ -824,7 +823,7 @@
 7 src/main/orcad/diagnostics/orcad-health.ts
 1 src/main/orcad/diagnostics/orcad-observability.ts
 2 src/main/orcad/host-lifecycle/idle-exit/orcad-idle-stop-record.ts
-10 src/main/orcad/host-lifecycle/idle-exit/orcad-managed-idle-exit-host.ts
+9 src/main/orcad/host-lifecycle/idle-exit/orcad-managed-idle-exit-host.ts
 8 src/main/orcad/host-lifecycle/managed-stop/orcad-completed-stop-receipt.ts
 1 src/main/orcad/host-lifecycle/managed-stop/orcad-managed-stop-admission.ts
 3 src/main/orcad/host-lifecycle/managed-stop/orcad-managed-stop-cancellation.ts
@@ -1288,7 +1287,7 @@
 2 src/main/startup/profile-startup/desktop-profile-instance-lock.ts
 5 src/main/startup/profile-startup/profile-state-recovery-preflight.ts
 2 src/main/startup/profile-startup/single-instance-lock.ts
-12 src/main/startup/pty-startup/main-process-pty-startup.ts
+10 src/main/startup/pty-startup/main-process-pty-startup.ts
 4 src/main/startup/quit/appimage-mount-exit.ts # moved from appimage-crashpad-handler-exit.ts (net -2 across quit/crashpad); Node exit hook requires sync /proc reads (#18200)
 5 src/main/startup/runtime-startup/launch-serve-mode.ts # one-shot headless serve startup split out of main-process-runtime-launch.ts for lazy desktop boot (net -1)
 8 src/main/startup/runtime-startup/main-process-runtime-launch.ts
@@ -1355,7 +1354,6 @@
 3 src/main/window/desktop-integration/app-icon.ts
 1 src/main/window/desktop-integration/custom-app-icon.ts
 2 src/main/window/desktop-integration/macos-press-and-hold-default.ts
-1 src/main/windows/windows-administrator-restart.ts
 2 src/main/windows/windows-directory-acl.ts
 1 src/main/windows/windows-job-object.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check)
 13 src/main/windows/windows-process-table.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check); 13th is readWindowsProcessCreationTimeAnyOwner (#61561), same cached loader, no new sync fs

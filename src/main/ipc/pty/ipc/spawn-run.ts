@@ -58,7 +58,11 @@ async function replacePty(
   })
 }
 
-export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpcArgs) {
+export async function runPtyIpcSpawn(
+  deps: PtySpawnIpcDeps,
+  request: PtySpawnIpcArgs,
+  awaitProviderReady?: () => Promise<void>
+) {
   const args = { ...request, sessionId: normalizePtySpawnSessionId(request.sessionId) }
   const ctx = createPtyIpcSpawnState(deps, args)
   const admit = () => {
@@ -91,6 +95,9 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
         if (ctx.args.command !== planned) {
           ctx.launchSessionOptions = undefined
         }
+      }
+      if (awaitProviderReady) {
+        await awaitProviderReady()
       }
       await preparePtyIpcSpawnPreflight(ctx)
       await assemblePtyIpcSpawnEnv(ctx)

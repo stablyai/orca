@@ -1,4 +1,5 @@
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
+import { hasInProcessTerminalSessions } from '../../../ipc/pty/provider/kill-all'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import {
   setKnownLocalDaemonPidReader,
@@ -38,19 +39,30 @@ import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import type { DaemonSessionInfo, SessionInfo } from '../../protocol/daemon-session-info'
 import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-runtime-state'
 import {
+  canStartDeferredDaemonForManualRestart as canManualRestartDeferred,
   cancelDeferredDaemonProviderInit,
   clearDeferredDaemonProviderInitializer,
   ensureDeferredDaemonProviderInitialized,
+  ensureDeferredDaemonProviderInitializedWithOutcome,
+  getDaemonLifecycleEpoch,
   getInFlightDaemonProviderInit,
+  isDeferredDaemonIdleAndEligible as isDeferredIdleAndEligible,
   isDeferredDaemonInitPending as isDeferredInitPending,
   isDeferredDaemonProvenEmpty as isDeferredProvenEmpty,
   registerDeferredDaemonProviderInitializer,
+  shutdownAbandonedDaemonSpawners,
+  startDeferredDaemonProviderForManualRestart as startManualRestartDeferred,
+  type DeferredDaemonInitContext,
+  type DeferredDaemonInitResult,
   type DeferredDaemonProviderInitializer
 } from './daemon-provider-lazy-init'
 
 export {
+  getDaemonLifecycleEpoch,
   getInFlightDaemonProviderInit,
   registerDeferredDaemonProviderInitializer,
+  type DeferredDaemonInitContext,
+  type DeferredDaemonInitResult,
   type DeferredDaemonProviderInitializer
 }
 
@@ -83,12 +95,31 @@ export function isDeferredDaemonInitPending(): boolean {
   return isDeferredInitPending(adapter !== null)
 }
 
+export function isDeferredDaemonIdleAndEligible(): boolean {
+  return isDeferredIdleAndEligible(adapter !== null)
+}
+
+export function canStartDeferredDaemonForManualRestart(): boolean {
+  return canManualRestartDeferred(adapter !== null)
+}
+
 export function isDeferredDaemonProvenEmpty(): Promise<boolean> {
-  return isDeferredProvenEmpty(adapter !== null)
+  return isDeferredProvenEmpty(
+    () => adapter !== null,
+    () => hasInProcessTerminalSessions()
+  )
 }
 
 export function ensureDaemonPtyProviderInitialized(): Promise<DaemonProvider | null> {
   return ensureDeferredDaemonProviderInitialized(() => adapter)
+}
+
+export function ensureDaemonPtyProviderInitializedWithOutcome(): Promise<DeferredDaemonInitResult> {
+  return ensureDeferredDaemonProviderInitializedWithOutcome(() => adapter)
+}
+
+export function startDeferredDaemonForManualRestart(): Promise<DaemonProvider | null> {
+  return startManualRestartDeferred(() => adapter)
 }
 
 export function getDaemonSpawner(): DaemonSpawner | null {
@@ -105,9 +136,9 @@ export function daemonOwnsFreshPersistentPtys(): boolean {
   )
 }
 
-/** True when daemon persistence is active or lazily eligible (not failed, not degraded). */
+/** True when any daemon adapter (including degraded, which keeps live sessions) is installed or deferred init is eligible. */
 export function canRecoverPersistentLocalPtys(): boolean {
-  return daemonOwnsFreshPersistentPtys() || isDeferredDaemonInitPending()
+  return adapter !== null || isDeferredDaemonInitPending()
 }
 
 /** Endpoint coordinates of the daemon this process installed, for out-of-band health probes. */
@@ -196,17 +227,25 @@ export async function shutdownDaemon(): Promise<void> {
   disconnectRetainedRelays()
   await spawner?.shutdown()
   spawner = null
+  await shutdownAbandonedDaemonSpawners()
   await shutdownLazyRelayClient({ killDaemon: true, primaryRuntimeDir })
 }
 
-/** Returns null unless every daemon generation answered; with `ptyIds`, asks about those terminals alone. */
+/** Returns null unless every daemon generation answered (or deferred startup is proven empty); with `ptyIds`, asks about those terminals alone. */
 export async function listLiveDaemonPtyIds(ptyIds?: readonly string[]): Promise<string[] | null> {
   const opts = ptyIds ? { ptyIds, targetOwnerOnly: true } : undefined
-  return adapter
-    ? listEveryDaemonGeneration(adapter, async (a) =>
-        (await a.listProcesses(opts)).map((p) => p.id)
-      )
-    : null
+  if (!adapter) {
+    const inFlight = getInFlightDaemonProviderInit()
+    if (inFlight) {
+      await inFlight
+    }
+  }
+  if (adapter) {
+    return listEveryDaemonGeneration(adapter, async (a) =>
+      (await a.listProcesses(opts)).map((p) => p.id)
+    )
+  }
+  return (await isDeferredDaemonProvenEmpty()) ? [] : null
 }
 
 /** Returns null unless every daemon generation supplied an authoritative session inventory. */

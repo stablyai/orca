@@ -9,7 +9,8 @@ import { createPtySubprocess } from './pty-subprocess/pty-subprocess'
 import { warmWindowsConptyOnce } from './pty-subprocess/windows-conpty-warmup'
 import {
   configureDetachedRustPtyHost,
-  shutdownSharedRustPtyHostClient
+  shutdownSharedRustPtyHostClient,
+  warmDetachedRustPtyHost
 } from '../pty/rust-pty-host/pty-backend'
 import { createDaemonFileLog, createNoopDaemonFileLog } from './observability/daemon-file-log'
 import { PROTOCOL_VERSION } from './protocol/daemon-protocol-version'
@@ -296,6 +297,10 @@ async function main(): Promise<void> {
 
   reportDaemonReady(readyIdentity, daemonLog)
 
+  if (process.platform === 'linux' && daemonScope) {
+    // Warm the scoped detached Rust PTY host and bound slice off the first-terminal path.
+    void warmDetachedRustPtyHost()
+  }
   warmWindowsConptyOnce()
   // Log native-addon availability without stderr and pay dlopen cost before the first teardown.
   if (process.platform === 'win32') {

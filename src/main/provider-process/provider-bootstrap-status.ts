@@ -108,7 +108,29 @@ export function readBootstrapStatus(stream: Readable): {
 
 export const PROVIDER_BOOTSTRAP_DEADLINE_MS = 15_000
 
-export async function withProviderBootstrapDeadline(start: () => Promise<void>): Promise<void> {
+export async function withProviderBootstrapDeadline(
+  start: () => Promise<void>,
+  raw?: {
+    readonly hostColdStartReady?: Promise<void>
+    readonly canceled?: boolean
+    once(event: 'error', fn: () => void): unknown
+    off(event: 'error', fn: () => void): unknown
+  }
+): Promise<void> {
+  if (raw?.hostColdStartReady) {
+    const waitForHostReady = raw.hostColdStartReady
+    await new Promise<void>((resolve) => {
+      const done = (): void => {
+        raw.off('error', done)
+        resolve()
+      }
+      raw.once('error', done)
+      void waitForHostReady.then(done, done)
+    })
+    if (raw.canceled) {
+      throw new Error('Provider launch canceled')
+    }
+  }
   let timer: NodeJS.Timeout | undefined
   try {
     await Promise.race([

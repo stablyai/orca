@@ -74,7 +74,7 @@ export class DeferredProviderOwner extends EventEmitter {
   private readonly pipes = new Map<number, DeferredPipe>()
   private settled = false
 
-  constructor() {
+  constructor(readonly hostColdStartReady?: Promise<void>) {
     super()
     for (const [fd, direction] of PIPE_DIRECTIONS) {
       this.pipes.set(fd, new DeferredPipe(direction))

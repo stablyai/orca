@@ -4,13 +4,14 @@ import type { DaemonPtyAdapter } from '../../../daemon/providers/adapter/daemon-
 import {
   getCurrentDaemonMacTccAttributionHealth,
   getDaemonProvider,
+  getInFlightDaemonProviderInit,
   isDeferredDaemonProvenEmpty
 } from '../../../daemon/providers/lifecycle/daemon-provider-state'
 import { restartDaemon } from '../../../daemon/providers/lifecycle/daemon-provider-restart'
 import {
+  parseSeveredDaemonIncarnation,
   readSeveredDaemonStatus,
   restartSeveredDaemon,
-  type SeveredDaemonIncarnation,
   type SeveredDaemonRestartResult
 } from '../../../daemon/providers/lifecycle/daemon-host-image-state'
 import {
@@ -102,10 +103,17 @@ async function collectOwnerSessions(
   return { ...listed, sessions: listed.sessions.filter((s) => !isTeammatePty(s.sessionId)) }
 }
 
+async function awaitDaemonAdapters(): Promise<DaemonPtyAdapter[]> {
+  if (!getDaemonProvider()) {
+    await getInFlightDaemonProviderInit()
+  }
+  return getDaemonAdapters()
+}
+
 // Kill all counts only its first listing; a session started since (CLI, automation) would outlive the quit.
 // Polls so the tab sweep's exact kills can settle.
 export async function confirmNoDaemonSessionsRemain(): Promise<boolean> {
-  const adapters = getDaemonAdapters()
+  const adapters = await awaitDaemonAdapters()
   if (adapters.length === 0 && (await isDeferredDaemonProvenEmpty())) {
     return true
   }
@@ -219,7 +227,7 @@ export function registerDaemonManagementHandlers(
       killedSessionIds: string[]
       listingIncomplete?: boolean
     }> => {
-      const adapters = getDaemonAdapters()
+      const adapters = await awaitDaemonAdapters()
       if (adapters.length === 0 && (await isDeferredDaemonProvenEmpty())) {
         return { killedCount: 0, remainingCount: 0, killedSessionIds: [] }
       }
@@ -317,24 +325,4 @@ export function registerDaemonManagementHandlers(
       return { success: false }
     }
   })
-}
-
-function parseSeveredDaemonIncarnation(args: unknown): SeveredDaemonIncarnation | null {
-  if (
-    typeof args !== 'object' ||
-    args === null ||
-    !('pid' in args) ||
-    !('linuxStartTicks' in args) ||
-    !('bootId' in args)
-  ) {
-    return null
-  }
-  const { pid, linuxStartTicks, bootId } = args
-  return typeof pid === 'number' &&
-    Number.isSafeInteger(pid) &&
-    pid > 0 &&
-    typeof linuxStartTicks === 'string' &&
-    typeof bootId === 'string'
-    ? { pid, linuxStartTicks, bootId }
-    : null
 }

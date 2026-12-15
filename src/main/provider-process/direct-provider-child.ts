@@ -108,8 +108,8 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
       }
       void this.settle()
     })
-    const bootstrap = status instanceof Readable ? readBootstrapStatus(status) : null
-    this.ready = withProviderBootstrapDeadline(() => this.start(bootstrap)).catch(async (error) => {
+    const start = () => this.start(status instanceof Readable ? readBootstrapStatus(status) : null)
+    this.ready = withProviderBootstrapDeadline(start, raw).catch(async (error) => {
       this.cancelLaunch()
       this.failure ??= this.reportFailure(error)
       throw await this.failure
@@ -186,10 +186,9 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
     if (group.isProviderReapSignal(signal)) {
       return this.forceReap()
     }
-    if (group.isProviderTermSignal(signal)) {
-      return this.startTerm()
-    }
-    return group.signalLiveDirectProviderRoot(this, signal)
+    return group.isProviderTermSignal(signal)
+      ? this.startTerm()
+      : group.signalLiveDirectProviderRoot(this, signal)
   }
 
   private cancelLaunch(): boolean {
@@ -281,8 +280,9 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
   }
 
   private reportFailure(error: unknown): Promise<Error> {
-    const notify = (failure: Error): void => notifyProviderChild(this, 'error', failure)
-    return reportProviderLaunchFailure(error, this.spec, notify)
+    return reportProviderLaunchFailure(error, this.spec, (f) =>
+      notifyProviderChild(this, 'error', f)
+    )
   }
 
   private async settle(): Promise<void> {

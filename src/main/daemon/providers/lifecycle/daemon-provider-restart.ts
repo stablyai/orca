@@ -1,5 +1,7 @@
 import { daemonDiedRespawnMessage } from '../../launch/daemon-exit-record'
 import { HOST_LOST_EXIT_CAUSE } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
+import { getLocalPtyProvider } from '../../../ipc/pty/provider/registry'
 import {
   rebindLocalProviderListeners,
   unbindLocalProviderListeners
@@ -25,13 +27,14 @@ import {
   type DaemonProvider
 } from './daemon-provider-routing'
 import {
-  ensureDaemonPtyProviderInitialized,
+  canStartDeferredDaemonForManualRestart,
   getDaemonProvider,
   getDaemonSpawner,
+  getInFlightDaemonProviderInit,
   getProviderRelayHostClient,
   getRetainedRelayClients,
-  isDeferredDaemonInitPending,
-  replaceDaemonProvider
+  replaceDaemonProvider,
+  startDeferredDaemonForManualRestart
 } from './daemon-provider-state'
 import { adoptRetainedRelay } from '../routing/daemon-legacy-adapters'
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
@@ -84,26 +87,14 @@ async function runRestartDaemon(
   expectedDaemonPid?: number,
   endpointMayBeGone = false
 ): Promise<RestartDaemonResult> {
+  if (!getDaemonProvider()) {
+    await getInFlightDaemonProviderInit()
+  }
   const currentSpawner = getDaemonSpawner()
   const currentAdapter = getDaemonProvider()
   if (!currentSpawner || !currentAdapter) {
-    if (expectedDaemonPid === undefined && isDeferredDaemonInitPending()) {
-      const runtimeDir = getDaemonRuntimeDirPath()
-      await recoverRetiredMacDaemonJobs(runtimeDir).catch((error: unknown) => {
-        console.warn(
-          `[daemon] Retired macOS terminal service recovery failed: ${error instanceof Error ? error.message : String(error)}`
-        )
-      })
-      const relayClient = await shutdownLazyRelayClient({
-        killDaemon: true,
-        primaryRuntimeDir: runtimeDir
-      })
-      endProviderRelaysOfStoppedHost(relayClient)
-      const provider = await ensureDaemonPtyProviderInitialized()
-      if (!provider) {
-        throw new Error('Failed to start terminal daemon')
-      }
-      return { killedCount: 0 }
+    if (expectedDaemonPid === undefined && canStartDeferredDaemonForManualRestart()) {
+      return restartDeferredOrRetryableDaemon()
     }
     throw new Error('restartDaemon called before initDaemonPtyProvider')
   }
@@ -160,22 +151,7 @@ async function runRestartDaemon(
       endProviderRelaysOfStoppedHost(primaryRelayHost)
     }
     if (expectedDaemonPid === undefined) {
-      const relayClient = await shutdownLazyRelayClient()
-      // The terminal daemon is already stopped and the relay host is re-adopted on demand, so a relay
-      // that will not stop must not leave the restart without a terminal daemon.
-      const relayCleanup = await cleanupDaemonForProtocol(
-        relayRuntimeDirFor(runtimeDir),
-        PROTOCOL_VERSION
-      ).catch((error: unknown) => {
-        console.warn(
-          `[daemon] Provider-relay daemon cleanup failed during restart: ${error instanceof Error ? error.message : String(error)}`
-        )
-        return null
-      })
-      killedRelayCount += relayCleanup?.killedRelayCount ?? 0
-      if (relayCleanup?.cleaned) {
-        endProviderRelaysOfStoppedHost(relayClient)
-      }
+      killedRelayCount += await cleanupCurrentProtocolRelayDaemon(runtimeDir)
     }
 
     // Reuse the spawner captured by long-lived respawn closures.
@@ -255,6 +231,61 @@ function endProviderRelaysOfStoppedHost(client: DaemonClient | null): void {
   if (client && providerRelayChannelBound(client)) {
     providerRelayChannel(client).hostStopped()
   }
+}
+
+async function cleanupCurrentProtocolRelayDaemon(runtimeDir: string): Promise<number> {
+  const relayClient = await shutdownLazyRelayClient()
+  // Stop only the current protocol relay generation so older kept chats survive restart.
+  const relayCleanup = await cleanupDaemonForProtocol(
+    relayRuntimeDirFor(runtimeDir),
+    PROTOCOL_VERSION
+  ).catch((error: unknown) => {
+    console.warn(
+      `[daemon] Provider-relay daemon cleanup failed during restart: ${error instanceof Error ? error.message : String(error)}`
+    )
+    return null
+  })
+  if (relayCleanup?.cleaned) {
+    endProviderRelaysOfStoppedHost(relayClient)
+  }
+  return relayCleanup?.killedRelayCount ?? 0
+}
+
+async function drainLocalFallbackTerminals(): Promise<number> {
+  const local = getLocalPtyProvider()
+  if (!(local instanceof LocalPtyProvider)) {
+    return 0
+  }
+  const processes = await local.listProcesses()
+  if (processes.length === 0) {
+    return 0
+  }
+  const results = await Promise.allSettled(
+    processes.map((proc) => local.shutdown(proc.id, { immediate: true }))
+  )
+  const failed = results.filter((result) => result.status === 'rejected')
+  if (failed.length > 0) {
+    console.warn(
+      `[daemon] ${failed.length} local fallback PTY session(s) failed to shut down during daemon restart; continuing restart`
+    )
+  }
+  return processes.length
+}
+
+async function restartDeferredOrRetryableDaemon(): Promise<RestartDaemonResult> {
+  const runtimeDir = getDaemonRuntimeDirPath()
+  const fallbackKilledCount = await drainLocalFallbackTerminals()
+  await recoverRetiredMacDaemonJobs(runtimeDir).catch((error: unknown) => {
+    console.warn(
+      `[daemon] Retired macOS terminal service recovery failed: ${error instanceof Error ? error.message : String(error)}`
+    )
+  })
+  const killedRelayCount = await cleanupCurrentProtocolRelayDaemon(runtimeDir)
+  const provider = await startDeferredDaemonForManualRestart()
+  if (!provider) {
+    throw new Error('Failed to start terminal daemon')
+  }
+  return { killedCount: fallbackKilledCount + killedRelayCount }
 }
 
 async function assertDaemonEndpointOwner(

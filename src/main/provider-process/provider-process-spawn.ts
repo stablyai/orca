@@ -8,7 +8,9 @@ import { DirectProviderChild } from './direct-provider-child'
 import { LegacyProviderChild } from './legacy-provider-child'
 import { providerOwnershipBootId } from './provider-ownership-journal'
 import { DeferredProviderOwner } from './deferred-provider-owner'
+import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import {
+  HOST_COLD_START_BUDGET_MS,
   launchProviderOwner,
   type HostedCwdReporter,
   type ProviderHostRoute
@@ -57,9 +59,10 @@ function scopedOwnerSpec(spec: ProviderSpawnSpec): ProviderSpawnSpec {
 /** Only desktop composition installs this route; server and remote launchers keep direct spawn. */
 export function installProviderProcessHost(
   getClient: ProviderHostRoute['getClient'],
-  reportCwd: HostedCwdReporter = () => {}
+  reportCwd: HostedCwdReporter = () => {},
+  coldStart?: Pick<ProviderHostRoute, 'needsColdStart' | 'prepareHost'>
 ): void {
-  hostRoute = { getClient, reportCwd }
+  hostRoute = { getClient, reportCwd, ...coldStart }
 }
 
 /** Shared launch seam; native owners may start under the host, but this runtime owns them. */
@@ -91,9 +94,24 @@ export function spawnProviderProcess(
       }
       return new DirectProviderChild(spawnOwner(), spec, bootId)
     }
-    const owner = new DeferredProviderOwner()
+    const hostColdStartReady =
+      route.needsColdStart?.() && route.prepareHost
+        ? withTimeout(
+            route.prepareHost().catch(() => {}),
+            HOST_COLD_START_BUDGET_MS,
+            undefined
+          )
+        : undefined
+    const owner = new DeferredProviderOwner(hostColdStartReady)
     const child = new DirectProviderChild(owner, spec, bootId)
-    void launchProviderOwner(owner, ownerSpec, route, spawnOwner, allowWorkerFallback)
+    void launchProviderOwner(
+      owner,
+      ownerSpec,
+      route,
+      spawnOwner,
+      allowWorkerFallback,
+      hostColdStartReady
+    )
     return child
   }
   const raw = spawnImpl(

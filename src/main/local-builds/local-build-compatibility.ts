@@ -4,7 +4,12 @@ import {
   type LocalBuildCompatibility
 } from '../../shared/remote-runtime/orcad-distribution/local-build-compatibility'
 import { DegradedDaemonPtyProvider } from '../daemon/providers/routing/degraded-daemon-pty-provider'
-import { getDaemonProvider } from '../daemon/providers/lifecycle/daemon-provider-state'
+import {
+  ensureDaemonPtyProviderInitialized,
+  getDaemonProvider,
+  isDeferredDaemonInitPending,
+  isDeferredDaemonProvenEmpty
+} from '../daemon/providers/lifecycle/daemon-provider-state'
 import { getAllDaemonAdapters } from '../daemon/providers/lifecycle/daemon-provider-routing'
 import { getLocalPtyProvider } from '../ipc/pty/provider/registry'
 import { LocalPtyProvider } from '../providers/local-pty/local-pty-provider'
@@ -18,7 +23,7 @@ async function getLiveDaemonProtocols(): Promise<{
   count: number
   protocols: number[]
 }> {
-  const provider = getDaemonProvider()
+  let provider = getDaemonProvider()
   if (!provider) {
     const localProvider = getLocalPtyProvider()
     if (!(localProvider instanceof LocalPtyProvider)) {
@@ -30,7 +35,23 @@ async function getLiveDaemonProtocols(): Promise<{
         'Local build switching is blocked while non-persistent fallback terminals are running.'
       )
     }
-    throw new Error('The terminal service is still starting. Try again in a moment.')
+    if (await isDeferredDaemonProvenEmpty()) {
+      const recheckProcesses = await localProvider.listProcesses()
+      if (recheckProcesses.length > 0) {
+        throw new Error(
+          'Local build switching is blocked while non-persistent fallback terminals are running.'
+        )
+      }
+      if (!getDaemonProvider()) {
+        return { count: 0, protocols: [] }
+      }
+      provider = getDaemonProvider()
+    } else if (isDeferredDaemonInitPending()) {
+      provider = await ensureDaemonPtyProviderInitialized()
+    }
+    if (!provider) {
+      throw new Error('The terminal service is still starting. Try again in a moment.')
+    }
   }
   if (provider instanceof DegradedDaemonPtyProvider) {
     throw new Error(

@@ -1,6 +1,10 @@
 import { adoptMaterializedRuntimePtySpawn } from './spawn-early'
 import { createRuntimePtySpawnState } from './spawn-state'
-import { getProviderForPty, hasPtyProviderForInspection, localProvider } from '../provider/registry'
+import {
+  getLocalPtyProvider,
+  getProviderForPty,
+  hasPtyProviderForInspection
+} from '../provider/registry'
 import {
   getLocalAutomaticWorkStatus,
   localTerminalLimit,
@@ -118,9 +122,18 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
       return spawnPtyFromRuntimeController(deps, args)
     },
     // Local owner only: an SSH host's gate belongs to that host's own runtime.
-    terminalLimit: (update) => localTerminalLimit(localProvider, update),
-    getAutomaticWorkStatus: () => getLocalAutomaticWorkStatus(localProvider),
-    resumeAutomaticWork: () => resumeLocalAutomaticWork(localProvider),
+    terminalLimit: async (update) => {
+      await awaitLocalPtyStartup(null)
+      return localTerminalLimit(getLocalPtyProvider(), update)
+    },
+    getAutomaticWorkStatus: async () => {
+      await awaitLocalPtyStartup(null)
+      return getLocalAutomaticWorkStatus(getLocalPtyProvider())
+    },
+    resumeAutomaticWork: async () => {
+      await awaitLocalPtyStartup(null)
+      return resumeLocalAutomaticWork(getLocalPtyProvider())
+    },
     write: (ptyId, data, inputKind) => writePtyFromRuntimeController(deps, ptyId, data, inputKind),
     writeWithSettlement: (ptyId, data, inputKind) =>
       writePtyFromRuntimeController(deps, ptyId, data, inputKind, { waitForSettlement: true }),

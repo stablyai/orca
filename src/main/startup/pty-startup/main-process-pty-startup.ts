@@ -7,21 +7,22 @@ import { classifyError } from '../../telemetry/classify-error'
 import { track } from '../../telemetry/client'
 import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
 import { getLocalPtyProvider } from '../../ipc/pty/provider/registry'
+import { hasInProcessTerminalSessions } from '../../ipc/pty/provider/kill-all'
+import { isHostShuttingDown } from '../quit/host-shutdown-state'
 import {
-  getDaemonProvider,
   getDaemonEndpointFacts,
+  getDaemonLifecycleEpoch,
+  getDaemonProvider,
   listLiveDaemonPtyIds,
-  registerDeferredDaemonProviderInitializer
+  registerDeferredDaemonProviderInitializer,
+  type DeferredDaemonInitContext
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { initDaemonPtyProvider } from '../../daemon/providers/lifecycle/daemon-provider-init'
 import { installDesktopDaemonProviderRoutes } from './daemon-provider-relay-binding'
 import { shouldDeferDesktopDaemonStartup } from './daemon-startup-probes'
 import { resolveTerminalSpawnAdmissionMode } from '../../daemon/admission/terminal-spawn-admission-mode'
-import {
-  hasAnyRecordedLegacyWslCodexPane,
-  hasRecordedManagedHostCodexPane,
-  reconcileCodexPaneAccountsWithLivePtys
-} from '../../codex/configuration/homes/codex-pane-account-registry'
+import { reconcileCodexPaneAccountsWithLivePtys } from '../../codex/configuration/homes/codex-pane-account-registry'
+import { inspectRecordedRetainedCodexPanes } from '../../codex/configuration/homes/codex-retained-pane-inspection'
 import type { CodexPaneHomeRoute } from '../../codex/configuration/homes/codex-pane-account-registry-types'
 import {
   isAgentStatusHooksEnabled,
@@ -122,6 +123,10 @@ async function sweepRestoredStatusesAgainstLocalPtys(): Promise<void> {
 }
 
 export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServices {
+  if (process.platform === 'linux' && !state.isServeMode) {
+    // Isolate direct app-launched providers on capable systemd hosts even while `orcad` is deferred.
+    void initializeAppProviderOwnerScope(null)
+  }
   // One inventory read serves hook acquisition and tmux status.
   agentHookServer.setTmuxManagedPtyResolver(
     createLocalTmuxManagedPtyResolver(installLocalHookRootEvidence(agentHookServer))
@@ -134,17 +139,15 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
     )
     track('daemon_start_failed', classifyError(error))
   }
-  const readRetainedCodexPaneState = () => {
-    const hasRetainedManagedHostPane = hasRecordedManagedHostCodexPane()
-    return {
-      hasRetainedManagedHostPane,
-      hasAnyRetainedCodexPane: hasRetainedManagedHostPane || hasAnyRecordedLegacyWslCodexPane()
-    }
-  }
   const runDaemonPtyProviderStartup = async (
     signal: AbortSignal,
-    { lazy }: { lazy: boolean }
+    options: {
+      lazy: boolean
+      shouldInstall?: () => boolean
+      shouldKillOnAbort?: () => boolean
+    }
   ): Promise<void> => {
+    const { lazy } = options
     logStartupMilestone('startup-service-start', {
       service: 'daemon-pty-provider',
       ...(lazy ? { lazy: true } : {})
@@ -153,7 +156,9 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
     await initDaemonPtyProvider(signal, {
       macosLoginSessionWatch: process.platform === 'darwin' && !state.isServeMode,
       // Desktop and serve share one per-machine restore budget (D1 Q1).
-      spawnAdmission: resolveTerminalSpawnAdmissionMode()
+      spawnAdmission: resolveTerminalSpawnAdmissionMode(),
+      shouldInstall: options.shouldInstall,
+      shouldKillOnAbort: options.shouldKillOnAbort
     })
     if (process.platform === 'linux' && !state.isServeMode) {
       void initializeAppProviderOwnerScope(getDaemonEndpointFacts()?.pidPath ?? null)
@@ -164,7 +169,8 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       await restartLocalTerminalsAfterElevation(signal)
     }
     // Retained shells keep their launch-time Codex home despite routing changes.
-    const { hasRetainedManagedHostPane, hasAnyRetainedCodexPane } = readRetainedCodexPaneState()
+    const { hasRetainedManagedHostPane, hasAnyRetainedCodexPane } =
+      await inspectRecordedRetainedCodexPanes()
     if (state.core.codexRuntimeHome && hasAnyRetainedCodexPane) {
       const livePtyIds = await listLiveDaemonPtyIds()
       if (livePtyIds) {
@@ -203,22 +209,36 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
     // Desktop/serve must adopt existing persistent providers before terminals or renderers exist;
     // clean idle desktop profiles defer spawning `orcad` until first local PTY or relay demand.
     startDaemonPtyProvider: async (signal) => {
+      const startupEpoch = getDaemonLifecycleEpoch()
       const hasRetainedCodexPane =
         !state.isServeMode && state.store !== null
-          ? readRetainedCodexPaneState().hasAnyRetainedCodexPane
+          ? (await inspectRecordedRetainedCodexPanes()).hasAnyRetainedCodexPane
           : false
+      const deferStartup = await shouldDeferDesktopDaemonStartup({
+        isServeMode: state.isServeMode,
+        store: state.store,
+        hasRetainedCodexPane
+      })
+      // If the fail-open gate already opened or a fallback PTY already started, never register or swap providers.
       if (
-        await shouldDeferDesktopDaemonStartup({
-          isServeMode: state.isServeMode,
-          store: state.store,
-          hasRetainedCodexPane
-        })
+        signal.aborted ||
+        isHostShuttingDown() ||
+        startupEpoch !== getDaemonLifecycleEpoch() ||
+        getDaemonProvider() !== null ||
+        hasInProcessTerminalSessions()
       ) {
-        registerDeferredDaemonProviderInitializer(async (lazySignal) => {
+        return
+      }
+      if (deferStartup) {
+        registerDeferredDaemonProviderInitializer(async (ctx: DeferredDaemonInitContext) => {
           try {
-            await runDaemonPtyProviderStartup(lazySignal, { lazy: true })
+            await runDaemonPtyProviderStartup(ctx.signal, {
+              lazy: true,
+              shouldInstall: () => ctx.shouldInstall() && !hasInProcessTerminalSessions(),
+              shouldKillOnAbort: ctx.shouldKillOnAbort
+            })
           } catch (error) {
-            if (!lazySignal.aborted || lazySignal.reason instanceof Error) {
+            if (!ctx.signal.aborted || ctx.signal.reason instanceof Error) {
               reportDaemonError(error)
             }
             throw error
@@ -226,7 +246,14 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
         })
         return
       }
-      await runDaemonPtyProviderStartup(signal, { lazy: false })
+      await runDaemonPtyProviderStartup(signal, {
+        lazy: false,
+        shouldInstall: () =>
+          !signal.aborted &&
+          !isHostShuttingDown() &&
+          startupEpoch === getDaemonLifecycleEpoch() &&
+          !hasInProcessTerminalSessions()
+      })
     },
     // Restored PTYs need live ORCA_AGENT_HOOK_* endpoint state before reconnecting.
     startAgentHookServer: async () => {

@@ -6,6 +6,10 @@ import { getConnectionExecutionHostId } from '../../../../shared/execution-host/
 import { attachOnlyViewOf, attachViewAfterHiddenStart } from '../pane/attach-only-view'
 import { attachPaneView } from './attach-pane'
 import { isActiveManagedAuthBlocked } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
+import { isDeferredDaemonInitPending } from '../../../daemon/providers/lifecycle/daemon-provider-state'
+import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { LocalPtyHostShuttingDownError } from '../provider/local-startup-promises'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 
 export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
   const ipcMain = getPtyIpc()
@@ -16,10 +20,22 @@ export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
       throw new Error('Sign in is required by your organization before starting terminals.')
     }
     try {
-      const startupPromise = getLocalPtyStartupPromise(
-        getConnectionExecutionHostId(args.connectionId)
-      )
+      const hostId = getConnectionExecutionHostId(args.connectionId)
+      if (hostId === LOCAL_EXECUTION_HOST_ID && isHostStoppingOrShuttingDown()) {
+        throw new LocalPtyHostShuttingDownError()
+      }
+      const overlapDeferredInit =
+        hostId === LOCAL_EXECUTION_HOST_ID &&
+        isDeferredDaemonInitPending() &&
+        args.replacesPtyId === undefined &&
+        !attachOnlyViewOf(args)
+      const startupPromise = getLocalPtyStartupPromise(hostId)
       if (startupPromise) {
+        if (overlapDeferredInit) {
+          // Overlap cold daemon startup with independent pane/agent launch preflight before provider lookup.
+          startupPromise.catch(() => {})
+          return await runPtyIpcSpawn(deps, args, () => startupPromise)
+        }
         await startupPromise
       }
       if (attachOnlyViewOf(args) && args.sessionId && args.initiallyHidden !== true) {

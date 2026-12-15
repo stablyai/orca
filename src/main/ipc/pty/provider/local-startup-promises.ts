@@ -1,15 +1,23 @@
 import {
-  ensureDaemonPtyProviderInitialized,
+  ensureDaemonPtyProviderInitializedWithOutcome,
   getInFlightDaemonProviderInit,
   isDeferredDaemonInitPending
 } from '../../../daemon/providers/lifecycle/daemon-provider-state'
 import { settledDaemonRestart } from '../../../daemon/providers/lifecycle/daemon-restart-state'
+import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
 
 import type { ResolvedPtyHost } from './registry'
 
 import type { PtyIpcSessionOptions } from '../session'
 
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+
+export class LocalPtyHostShuttingDownError extends Error {
+  constructor() {
+    super('Terminal startup canceled: Orca is shutting down')
+    this.name = 'LocalPtyHostShuttingDownError'
+  }
+}
 
 export function createLocalPtyStartupPromises(options?: PtyIpcSessionOptions) {
   let cachedInFlightPair: {
@@ -25,6 +33,9 @@ export function createLocalPtyStartupPromises(options?: PtyIpcSessionOptions) {
     if (hostId !== LOCAL_EXECUTION_HOST_ID) {
       return undefined
     }
+    if (isHostStoppingOrShuttingDown()) {
+      return Promise.reject(new LocalPtyHostShuttingDownError())
+    }
     // Cold-start local spawns must await daemon handoff; other hosts own their startup.
     const startup = options?.awaitLocalPtyStartup?.()
     // Restart replacements must reach the new daemon.
@@ -36,12 +47,21 @@ export function createLocalPtyStartupPromises(options?: PtyIpcSessionOptions) {
       if (startup) {
         await startup
       }
+      if (isHostStoppingOrShuttingDown()) {
+        throw new LocalPtyHostShuttingDownError()
+      }
       if (isDeferredDaemonInitPending()) {
-        await ensureDaemonPtyProviderInitialized()
+        const result = await ensureDaemonPtyProviderInitializedWithOutcome()
+        if (result.outcome === 'canceled' || isHostStoppingOrShuttingDown()) {
+          throw new LocalPtyHostShuttingDownError()
+        }
       }
       const activeRestart = settledDaemonRestart() ?? restart
       if (activeRestart) {
         await activeRestart
+      }
+      if (isHostStoppingOrShuttingDown()) {
+        throw new LocalPtyHostShuttingDownError()
       }
     })()
   }
