@@ -31,7 +31,10 @@ import {
   readTopodActivationTransaction,
   writeTopodActivationTransaction
 } from './topod-activation-transaction-store'
-import { clearTopodActivationFailure, noteTopodActivationFailure } from './topod-activation-failure-note'
+import {
+  clearTopodActivationFailure,
+  noteTopodActivationFailure
+} from './topod-activation-failure-note'
 
 const TOPOD_ACTIVATION_MAX_READINESS_TIMEOUT_MS = 5 * 60_000
 

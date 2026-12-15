@@ -10,9 +10,13 @@ function translateOwnerNotSetUpLabel(
     ? t('auto.components.status.bar.tooltip.claudeNoUsageFromHost', 'No usage from {{server}}', {
         server
       })
-    : t('auto.components.status.bar.tooltip.remoteOwnerNotConfigured', 'Not configured on {{server}}', {
-        server
-      })
+    : t(
+        'auto.components.status.bar.tooltip.remoteOwnerNotConfigured',
+        'Not configured on {{server}}',
+        {
+          server
+        }
+      )
 }
 
 export function getOwnerNotSetUpLabel(
