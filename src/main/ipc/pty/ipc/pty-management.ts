@@ -3,7 +3,8 @@ import { DegradedDaemonPtyProvider } from '../../../daemon/providers/routing/deg
 import type { DaemonPtyAdapter } from '../../../daemon/providers/adapter/daemon-pty-adapter'
 import {
   getCurrentDaemonMacTccAttributionHealth,
-  getDaemonProvider
+  getDaemonProvider,
+  isDeferredDaemonProvenEmpty
 } from '../../../daemon/providers/lifecycle/daemon-provider-state'
 import { restartDaemon } from '../../../daemon/providers/lifecycle/daemon-provider-restart'
 import {
@@ -105,6 +106,9 @@ async function collectOwnerSessions(
 // Polls so the tab sweep's exact kills can settle.
 export async function confirmNoDaemonSessionsRemain(): Promise<boolean> {
   const adapters = getDaemonAdapters()
+  if (adapters.length === 0 && (await isDeferredDaemonProvenEmpty())) {
+    return true
+  }
   // Why: neither can change within the poll window, so waiting it out only delays the refusal.
   if (!listedEveryGeneration(adapters, new Set())) {
     return false
@@ -216,6 +220,9 @@ export function registerDaemonManagementHandlers(
       listingIncomplete?: boolean
     }> => {
       const adapters = getDaemonAdapters()
+      if (adapters.length === 0 && (await isDeferredDaemonProvenEmpty())) {
+        return { killedCount: 0, remainingCount: 0, killedSessionIds: [] }
+      }
       // Exclude panes respawned after the user requested killAll.
       const { sessions: initial, unlistedVersions } = await collectOwnerSessions(adapters)
       const initialIds = new Set(initial.map((s) => s.sessionId))

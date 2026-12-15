@@ -37,6 +37,22 @@ import {
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import type { DaemonSessionInfo, SessionInfo } from '../../protocol/daemon-session-info'
 import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-runtime-state'
+import {
+  cancelDeferredDaemonProviderInit,
+  clearDeferredDaemonProviderInitializer,
+  ensureDeferredDaemonProviderInitialized,
+  getInFlightDaemonProviderInit,
+  isDeferredDaemonInitPending as isDeferredInitPending,
+  isDeferredDaemonProvenEmpty as isDeferredProvenEmpty,
+  registerDeferredDaemonProviderInitializer,
+  type DeferredDaemonProviderInitializer
+} from './daemon-provider-lazy-init'
+
+export {
+  getInFlightDaemonProviderInit,
+  registerDeferredDaemonProviderInitializer,
+  type DeferredDaemonProviderInitializer
+}
 
 let spawner: DaemonSpawner | null = null
 let adapter: DaemonProvider | null = null
@@ -56,10 +72,23 @@ export function installDaemonProvider(
 ): void {
   disconnectRetainedRelays()
   retainedRelays = retained
+  clearDeferredDaemonProviderInitializer()
   spawner = newSpawner
   replaceDaemonProvider(newAdapter)
   setLocalDaemonPidReader(() => readDaemonPidRecord()?.pid ?? null)
   setKnownLocalDaemonPidReader(getCurrentDaemonPid)
+}
+
+export function isDeferredDaemonInitPending(): boolean {
+  return isDeferredInitPending(adapter !== null)
+}
+
+export function isDeferredDaemonProvenEmpty(): Promise<boolean> {
+  return isDeferredProvenEmpty(adapter !== null)
+}
+
+export function ensureDaemonPtyProviderInitialized(): Promise<DaemonProvider | null> {
+  return ensureDeferredDaemonProviderInitialized(() => adapter)
 }
 
 export function getDaemonSpawner(): DaemonSpawner | null {
@@ -74,6 +103,11 @@ export function daemonOwnsFreshPersistentPtys(): boolean {
     adapter !== null &&
     !(adapter instanceof DegradedDaemonPtyProvider && adapter.routesFreshSpawnsToLocalProvider)
   )
+}
+
+/** True when daemon persistence is active or lazily eligible (not failed, not degraded). */
+export function canRecoverPersistentLocalPtys(): boolean {
+  return daemonOwnsFreshPersistentPtys() || isDeferredDaemonInitPending()
 }
 
 /** Endpoint coordinates of the daemon this process installed, for out-of-band health probes. */
@@ -122,6 +156,9 @@ export function isTerminalOnLegacyDaemon(
 
 // Read attribution on demand so Settings describes the daemon currently serving terminals.
 export async function getCurrentDaemonMacTccAttributionHealth(): Promise<MacDaemonTccAttributionHealth> {
+  if (!adapter && isDeferredDaemonInitPending()) {
+    return 'unknown'
+  }
   const runtimeDir = getRuntimeDir()
   return getMacDaemonTccAttributionHealth(
     runtimeDir,
@@ -138,6 +175,7 @@ export function replaceDaemonProvider(newAdapter: DaemonProvider): void {
 
 // Preserve warm sessions and unclean history so crashes while Orca is closed remain recoverable.
 export async function disconnectDaemon(): Promise<void> {
+  await cancelDeferredDaemonProviderInit('disconnect')
   await adapter?.disconnectOnly()
   adapter = null
   disconnectRetainedRelays()
@@ -146,6 +184,7 @@ export async function disconnectDaemon(): Promise<void> {
 
 /** Kill the daemon and all its sessions. Use for full cleanup only. */
 export async function shutdownDaemon(): Promise<void> {
+  await cancelDeferredDaemonProviderInit('shutdown-kill')
   let primaryRuntimeDir: string | null = null
   try {
     primaryRuntimeDir = getDaemonRuntimeDirPath()

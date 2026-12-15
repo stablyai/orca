@@ -3,13 +3,20 @@ import {
   getCurrentDaemonAdapter,
   getLegacyDaemonAdapters
 } from '../providers/lifecycle/daemon-provider-routing'
-import { getDaemonProvider } from '../providers/lifecycle/daemon-provider-state'
+import {
+  ensureDaemonPtyProviderInitialized,
+  getDaemonProvider,
+  isDeferredDaemonInitPending
+} from '../providers/lifecycle/daemon-provider-state'
 import { DegradedDaemonPtyProvider } from '../providers/routing/degraded-daemon-pty-provider'
 import { getMacosFullDiskAccessStatus } from '../../macos-permissions/macos-full-disk-access-status'
 
 /** Caller gates macOS; all daemon generations must grant access, and any denial wins. */
 export async function getTerminalHostsFullDiskAccessStatus(): Promise<DeveloperPermissionStatus> {
-  const provider = getDaemonProvider()
+  let provider = getDaemonProvider()
+  if (!provider && isDeferredDaemonInitPending()) {
+    provider = await ensureDaemonPtyProviderInitialized()
+  }
   if (!provider) {
     return 'unknown'
   }

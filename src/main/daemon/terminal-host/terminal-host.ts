@@ -29,7 +29,7 @@ import {
   listLiveTerminalHostSessions,
   hasLiveTerminalHostSessions
 } from './terminal-host-session-listing'
-import { createOrAttachTerminalSession } from './terminal-host-session-create'
+import type * as SessionCreateModule from './terminal-host-session-create'
 import { TerminalAttachCanceledError } from '../protocol/daemon-errors'
 import { randomUUID } from 'node:crypto'
 import type {
@@ -58,6 +58,7 @@ import {
 } from './terminal-host-producer-flow'
 
 const DEFAULT_MAX_TOMBSTONES = 1000
+let sessionCreateModulePromise: Promise<typeof SessionCreateModule> | null = null
 
 export class TerminalHost {
   private sessions = new Map<string, Session>()
@@ -129,6 +130,8 @@ export class TerminalHost {
             if (options.agentSessionGeneration && this.sessions.get(options.sessionId)?.isAlive) {
               throw new Error('agent_session_claim_unavailable')
             }
+            const { createOrAttachTerminalSession } = await (sessionCreateModulePromise ??=
+              import('./terminal-host-session-create'))
             return await createOrAttachTerminalSession(options, {
               sessions: this.sessions,
               assertCreateAllowed: () => this.assertCreateOrAttachAllowed(options),
@@ -294,15 +297,10 @@ export class TerminalHost {
     return getSettledTerminalHostSnapshot(this.sessions.get(sessionId), opts)
   }
 
-  // Seed scan-authority handoff with the incomplete escape at the current stream position.
-  getPartialEscapeTailAnsi(sessionId: string): string {
-    return getTerminalHostPartialEscapeTail(this.sessions.get(sessionId))
-  }
-
-  // Let the renderer detect dropped or coerced resizes from the applied dimensions.
-  getAppliedSize(sessionId: string): { cols: number; rows: number } | null {
-    return getTerminalHostAppliedSize(this.sessions.get(sessionId))
-  }
+  // Report applied dimensions so the renderer can detect dropped or coerced resizes.
+  getAppliedSize = (sessionId: string) => getTerminalHostAppliedSize(this.sessions.get(sessionId))
+  getPartialEscapeTailAnsi = (sessionId: string) =>
+    getTerminalHostPartialEscapeTail(this.sessions.get(sessionId))
 
   takePendingOutput(
     sessionId: string,

@@ -27,7 +27,7 @@ import type { StatsCollector } from '../../stats/collector'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import {
   daemonOwnsFreshPersistentPtys,
-  getDaemonProvider
+  canRecoverPersistentLocalPtys
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { resolveTuiAgentLaunchEnv } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { createOrchestrationEnvironmentTransport } from '../../ipc/runtime-environments/requests/orchestration-environment-transport'
@@ -87,7 +87,7 @@ export function initializeMainProcessRuntime(
     desktopHost: deps.desktopHost,
     ptyHost: {
       onPtyStopped: clearProviderPtyState,
-      canRecoverPersistentLocalPtys: () => getDaemonProvider() !== null,
+      canRecoverPersistentLocalPtys,
       areFreshLocalPtysPersistent: () => daemonOwnsFreshPersistentPtys(),
       ...(deps.awaitLocalPtyProviderStartup
         ? { awaitLocalPtyProviderStartup: deps.awaitLocalPtyProviderStartup }

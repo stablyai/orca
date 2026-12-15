@@ -13,7 +13,8 @@ import {
 } from '../../launch/daemon-endpoint-adoption'
 import {
   getDaemonHistoryDir as getHistoryDir,
-  getDaemonRuntimeDir as getRuntimeDir
+  getDaemonRuntimeDir as getRuntimeDir,
+  getDaemonRuntimeDirPath
 } from '../../launch/daemon-launch-paths'
 import { trackDaemonRetired } from '../../observability/daemon-lifecycle-event'
 import { attributeNextDaemonReplacement } from '../../launch/daemon-out-of-process-launcher'
@@ -24,10 +25,12 @@ import {
   type DaemonProvider
 } from './daemon-provider-routing'
 import {
+  ensureDaemonPtyProviderInitialized,
   getDaemonProvider,
   getDaemonSpawner,
   getProviderRelayHostClient,
   getRetainedRelayClients,
+  isDeferredDaemonInitPending,
   replaceDaemonProvider
 } from './daemon-provider-state'
 import { adoptRetainedRelay } from '../routing/daemon-legacy-adapters'
@@ -84,6 +87,24 @@ async function runRestartDaemon(
   const currentSpawner = getDaemonSpawner()
   const currentAdapter = getDaemonProvider()
   if (!currentSpawner || !currentAdapter) {
+    if (expectedDaemonPid === undefined && isDeferredDaemonInitPending()) {
+      const runtimeDir = getDaemonRuntimeDirPath()
+      await recoverRetiredMacDaemonJobs(runtimeDir).catch((error: unknown) => {
+        console.warn(
+          `[daemon] Retired macOS terminal service recovery failed: ${error instanceof Error ? error.message : String(error)}`
+        )
+      })
+      const relayClient = await shutdownLazyRelayClient({
+        killDaemon: true,
+        primaryRuntimeDir: runtimeDir
+      })
+      endProviderRelaysOfStoppedHost(relayClient)
+      const provider = await ensureDaemonPtyProviderInitialized()
+      if (!provider) {
+        throw new Error('Failed to start terminal daemon')
+      }
+      return { killedCount: 0 }
+    }
     throw new Error('restartDaemon called before initDaemonPtyProvider')
   }
 

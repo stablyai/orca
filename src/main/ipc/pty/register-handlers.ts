@@ -145,8 +145,7 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
     cwd: string | undefined,
     missingDirFallback?: TerminalStartupCwdMissingDirFallback,
     connectionId?: string | null
-  ): string | undefined =>
-    resolvePtySpawnStartupCwdImpl(store, worktreeId, cwd, missingDirFallback, connectionId)
+  ) => resolvePtySpawnStartupCwdImpl(store, worktreeId, cwd, missingDirFallback, connectionId)
   const prepareCodexResumeHomeBound = (
     resumeArgs: Parameters<typeof prepareCodexResumeHome>[1]
   ): ReturnType<typeof prepareCodexResumeHome> =>
@@ -269,13 +268,13 @@ export function attachMainPtyWindow(
     const mainWebContents = mainWindow.webContents
     const mainWebContentsId = mainWebContents.id
     const finishLoadHandler = () => {
-      // Keep generations monotonic but skip recovery sweeps until restore re-adopts live PTYs (#5787).
-      const generation = lp.advanceGeneration()
-      if (isRecoveryReloadInFlight?.(mainWebContentsId)) {
-        return
+      if (localProvider === lp) {
+        // Keep generations monotonic but skip recovery sweeps until restore re-adopts live PTYs (#5787).
+        const generation = lp.advanceGeneration()
+        if (!isRecoveryReloadInFlight?.(mainWebContentsId)) {
+          lp.killOrphanedPtys(generation - 1)
+        }
       }
-      // The retained onExit callback releases ownership only after physical process exit.
-      lp.killOrphanedPtys(generation - 1)
     }
     setDidFinishLoadHandler(finishLoadHandler, mainWebContents)
     mainWebContents.on('did-finish-load', finishLoadHandler)
