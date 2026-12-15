@@ -16,7 +16,10 @@ const host = vi.hoisted(
   (): {
     status: BotItemStatus
     waitingAsk?: string
-    byUid: Record<string, { status: BotItemStatus; waitingAsk?: string }>
+    byUid: Record<
+      string,
+      { status: BotItemStatus; waitingAsk?: string; lastEventId?: string; fail?: boolean }
+    >
     reads: { uid: string; page: unknown }[]
     // While set, each read waits here until the test lets it land.
     held: (() => void)[] | null
@@ -44,10 +47,16 @@ vi.mock('@/components/bots/items/use-bot-items', () => ({
     const entry = host.byUid[uid]
     const status = entry?.status ?? host.status
     const waitingAsk = entry ? entry.waitingAsk : host.waitingAsk
-    const lastEventId = `e${host.reads.length + 10}`
+    const lastEventId = entry?.lastEventId ?? `e${host.reads.length + 10}`
+    const fail = entry?.fail === true
     const shown = { item: readItem({ uid, status, waitingAsk, lastEventId }), events: [] }
     const held = host.held
-    return held ? new Promise((resolve) => held.push(() => resolve(shown))) : Promise.resolve(shown)
+    if (held) {
+      return new Promise((resolve, reject) =>
+        held.push(() => (fail ? reject(new Error('offline')) : resolve(shown)))
+      )
+    }
+    return fail ? Promise.reject(new Error('offline')) : Promise.resolve(shown)
   }
 }))
 
@@ -385,4 +394,179 @@ it('reads only mounted asks in a 150-ask transcript, skips folded asks on unname
   )
   await settle()
   expect(host.reads.map((read) => read.uid)).toEqual([freshUid])
+})
+
+function makeAskMessage(id: string, uid: string, questionId?: string): NativeChatMessage {
+  return {
+    id,
+    role: 'system',
+    source: 'transcript',
+    timestamp: 1,
+    blocks: [],
+    botItemNote: {
+      noteId: id,
+      by: 'bot',
+      entries: [
+        {
+          uid,
+          number: 1,
+          title: `Item ${uid}`,
+          status: 'working',
+          event: 'commented',
+          text: `Question ${id}?`,
+          ...(questionId ? { question: { id: questionId, text: `Question ${id}?` } } : {})
+        },
+        {
+          uid,
+          number: 1,
+          title: `Item ${uid}`,
+          status: 'needs_you',
+          event: 'status',
+          from: 'working',
+          to: 'needs_you'
+        }
+      ]
+    }
+  }
+}
+
+it('does not resolve a newer ask from an older cached read, keeps it open on failed refresh, and resolves once a newer read lands', async () => {
+  const uid = newItemUid()
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    host.byUid[uid] = { status: 'working', waitingAsk: undefined, lastEventId: 'e10' }
+
+    let resolvedIds: ReadonlySet<string> | undefined
+    function Harness({
+      rows,
+      visible
+    }: {
+      rows: readonly NativeChatMessage[]
+      visible: readonly { id: string; uid: string; questionId: string }[]
+    }) {
+      resolvedIds = useResolvedAskMessageIds(true, BOT, rows)
+      const openVisible = visible.filter((item) => !resolvedIds?.has(item.id))
+      return (
+        <NativeChatBotNeedsYouCards
+          items={openVisible.map(({ uid: itemUid, questionId }) => ({
+            uid: itemUid,
+            questionId,
+            question: `Question ${questionId}?`
+          }))}
+          ownerBotId={BOT.id}
+        />
+      )
+    }
+
+    const firstMsg = makeAskMessage('ask-e4', uid, 'e4')
+    const { queryByText, rerender } = render(
+      <Harness rows={[firstMsg]} visible={[{ id: 'ask-e4', uid, questionId: 'e4' }]} />,
+      { wrapper: TooltipProvider }
+    )
+    await settle()
+    expect(resolvedIds?.has('ask-e4')).toBe(true)
+
+    // Cache now holds e10 without waitingAsk; a newer ask e20 arrives while refresh fails.
+    const secondMsg = makeAskMessage('ask-e20', uid, 'e20')
+    host.byUid[uid] = { status: 'needs_you', waitingAsk: 'e20', lastEventId: 'e20', fail: true }
+    rerender(
+      <Harness
+        rows={[firstMsg, secondMsg]}
+        visible={[
+          { id: 'ask-e4', uid, questionId: 'e4' },
+          { id: 'ask-e20', uid, questionId: 'e20' }
+        ]}
+      />
+    )
+    await settle()
+    expect(resolvedIds?.has('ask-e4')).toBe(true)
+    expect(resolvedIds?.has('ask-e20')).toBe(false)
+    expect(queryByText('Needs you')).not.toBeNull()
+
+    // Once a read including e20 lands with an answer (e21), e20 resolves.
+    host.byUid[uid] = { status: 'working', waitingAsk: undefined, lastEventId: 'e21' }
+    itemsNotice([uid])
+    await settle()
+    expect(resolvedIds?.has('ask-e20')).toBe(true)
+
+    // A read with a superseding ask (e25) also resolves an ask it covers (e22), while e25 stays open.
+    const thirdMsg = makeAskMessage('ask-e22', uid, 'e22')
+    const fourthMsg = makeAskMessage('ask-e25', uid, 'e25')
+    host.byUid[uid] = { status: 'needs_you', waitingAsk: 'e25', lastEventId: 'e25' }
+    rerender(
+      <Harness
+        rows={[firstMsg, secondMsg, thirdMsg, fourthMsg]}
+        visible={[
+          { id: 'ask-e4', uid, questionId: 'e4' },
+          { id: 'ask-e20', uid, questionId: 'e20' },
+          { id: 'ask-e22', uid, questionId: 'e22' },
+          { id: 'ask-e25', uid, questionId: 'e25' }
+        ]}
+      />
+    )
+    await settle()
+    expect(resolvedIds?.has('ask-e22')).toBe(true)
+    expect(resolvedIds?.has('ask-e25')).toBe(false)
+  } finally {
+    warn.mockRestore()
+  }
+})
+
+it('unfolds a folded legacy ask when its item returns to needs_you on named or unnamed notices, without reading untouched historical asks', async () => {
+  const uid = newItemUid()
+  const untouchedUid = newItemUid()
+  host.byUid[uid] = { status: 'working', waitingAsk: undefined, lastEventId: 'e10' }
+  host.byUid[untouchedUid] = { status: 'working', waitingAsk: undefined, lastEventId: 'e10' }
+
+  const rows = [makeAskMessage('legacy-old', untouchedUid), makeAskMessage('legacy-1', uid)]
+  let resolvedIds: ReadonlySet<string> | undefined
+  function Harness() {
+    resolvedIds = useResolvedAskMessageIds(true, BOT, rows)
+    const open = !resolvedIds?.has('legacy-1')
+    return (
+      <NativeChatBotNeedsYouCards
+        items={open ? [{ uid, question: 'Question legacy-1?' }] : []}
+        ownerBotId={BOT.id}
+      />
+    )
+  }
+
+  const { queryByText } = render(<Harness />, { wrapper: TooltipProvider })
+  await settle()
+  // Only the mounted legacy ask was read; once answered it folds and unmounts its card.
+  expect(host.reads.map((read) => read.uid)).toEqual([uid])
+  expect(resolvedIds?.has('legacy-1')).toBe(true)
+  expect(queryByText('Needs you')).toBeNull()
+
+  // Named notice while still resolved keeps it folded without reading untouched historical asks.
+  host.reads = []
+  host.byUid[uid] = { status: 'done', waitingAsk: undefined, lastEventId: 'e11' }
+  itemsNotice([uid])
+  await settle()
+  expect(host.reads.map((read) => read.uid)).toEqual([uid])
+  expect(resolvedIds?.has('legacy-1')).toBe(true)
+
+  // Moving the folded legacy item back to needs_you returns it to standalone presentation.
+  host.reads = []
+  host.byUid[uid] = { status: 'needs_you', waitingAsk: undefined, lastEventId: 'e12' }
+  itemsNotice([uid])
+  await settle()
+  expect(host.reads.map((read) => read.uid)).toEqual([uid])
+  expect(resolvedIds?.has('legacy-1') ?? false).toBe(false)
+  expect(queryByText('Needs you')).not.toBeNull()
+
+  // Fold again, then verify an unnamed notice also recovers it without reading untouched historical asks.
+  host.reads = []
+  host.byUid[uid] = { status: 'working', waitingAsk: undefined, lastEventId: 'e13' }
+  itemsNotice([uid])
+  await settle()
+  expect(resolvedIds?.has('legacy-1')).toBe(true)
+
+  host.reads = []
+  host.byUid[uid] = { status: 'needs_you', waitingAsk: undefined, lastEventId: 'e14' }
+  act(() => emitBotsChangedWindowEvent('local', { kinds: ['items'] }))
+  await settle()
+  expect(host.reads.map((read) => read.uid)).toEqual([uid])
+  expect(resolvedIds?.has('legacy-1') ?? false).toBe(false)
+  expect(queryByText('Needs you')).not.toBeNull()
 })
