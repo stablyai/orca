@@ -166,8 +166,7 @@ function AttachmentButton({
   const staged = Boolean(
     stagedScope && stagedInScope && isPairedStagedAttachmentTarget(effectiveTarget, path)
   )
-  const envId =
-    runtimeContext?.target.kind === 'environment' ? runtimeContext.target.environmentId : null
+  const envId = effectiveTarget?.kind === 'environment' ? effectiveTarget.environmentId : null
   const uploadState = scopedUploadState(useNativeChatStagedUploadState(path), { envId })
   const uploadProgress = uploadProgressPercent(uploadState)
   const name = chatTextAttachmentName(
