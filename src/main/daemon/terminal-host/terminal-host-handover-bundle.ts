@@ -57,8 +57,8 @@ export function isHandoverPathInsideDir(candidatePath: string, expectedDir: stri
   if (dirKey === '/' || /^[a-z]:\/$/i.test(dirKey)) {
     return candidateKey.startsWith(dirKey)
   }
-  const sep = platform === 'win32' ? '\\' : '/'
-  const prefix = dirKey.endsWith(sep) ? dirKey : `${dirKey}${sep}`
+  // Normalized keys always use '/' separators, including on win32.
+  const prefix = dirKey.endsWith('/') ? dirKey : `${dirKey}/`
   return candidateKey.startsWith(prefix)
 }
 
