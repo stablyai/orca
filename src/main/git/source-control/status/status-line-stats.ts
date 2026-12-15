@@ -36,6 +36,8 @@ async function runNumstat(
         '-z',
         ...(cached ? ['--cached'] : []),
         '--numstat',
+        // Rows are workspace-relative; this also overrides a user's diff.relative.
+        '--relative',
         detectRenames ? '-M' : '--no-renames'
       ],
       {
