@@ -34,7 +34,9 @@ vi.mock('electron', () => ({
 }))
 
 vi.mock('../window/app-window-registry', () => ({
-  mainWindow: () => mocks.mainWin
+  mainWindow: () => mocks.mainWin,
+  fullAppWindows: () => mocks.windows.map((win) => ({ webContentsId: win.webContents.id })),
+  isAppWindowRendererCrashed: () => false
 }))
 
 vi.mock('../github/client/fetch/orca-star', () => ({
@@ -151,6 +153,24 @@ describe('StarNagService agent value moment', () => {
     mocks.checkOrcaStarred.mockResolvedValue(false)
     mocks.mainWin = makeWindow(1)
     mocks.windows = [mocks.mainWin]
+  })
+
+  it('counts one copy per transition while the main window is closed and leaves the ask unspent', async () => {
+    const { invoke, getUI } = createHarness({ starNagCleanAgentRuns: 2 })
+    mocks.windows = [makeWindow(2), makeWindow(3)]
+    await invoke('star-nag:agentValueMoment', 2)
+    expect(getUI().starNagCleanAgentRuns).toBe(2)
+    mocks.mainWin = null
+    await invoke('star-nag:agentValueMoment', 3)
+    expect(getUI().starNagCleanAgentRuns).toBe(2)
+    await expect(invoke('star-nag:agentValueMoment', 2)).resolves.toEqual({ status: 'skipped' })
+    expect(getUI().starNagCleanAgentRuns).toBe(3)
+    expect(getUI().starNagAgentValueMomentAppVersion).toBeUndefined()
+    mocks.mainWin = makeWindow(4)
+    await expect(invoke('star-nag:agentValueMoment', 4)).resolves.toEqual({
+      status: 'ready',
+      mode: 'gh'
+    })
   })
 
   it('waits for three clean runs without spending the one-time ask', async () => {

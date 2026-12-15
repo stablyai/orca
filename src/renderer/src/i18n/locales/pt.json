@@ -24158,6 +24158,7 @@
         "useAgentOwnSettings": "Use as próprias configurações de {{agent}}",
         "useOwnSettings": "Use configurações próprias",
         "saveError": "Não foi possível alterar as permissões. Tente novamente.",
+        "overridePrecedence": "As permissões de agentes individuais podem substituir essa opção.",
         "ownSettingsDescription": "Desativado usa as configurações próprias de cada agente. As permissões de agentes individuais podem substituir essa opção."
       },
       "agentStep": {
@@ -27912,7 +27913,7 @@
       },
       "workspaceCreation": {
         "project": {
-          "folderBody": "Cada espaço de trabalho abre nesta pasta."
+          "folderBody": "Escolha o projeto para este espaço de trabalho."
         },
         "name": {
           "folderBody": "Deixe em branco para nomear automaticamente."

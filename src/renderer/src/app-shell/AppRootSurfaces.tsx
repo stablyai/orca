@@ -11,7 +11,10 @@ import { CrashReportDialog } from '../components/crash-report/CrashReportDialog'
 import { MarkdownTemplatePicker } from '../components/editor/markdown/documents/MarkdownTemplatePicker'
 import RecentTabSwitcher from '../components/tab-bar/recent-switcher/RecentTabSwitcher'
 import { SkillFreshnessUpdateDialogHost } from '../components/skills/freshness/SkillFreshnessUpdateDialogHost'
-import { StarNagAgentValueMomentObserver } from '../components/star-nag/StarNagAgentValueMomentObserver'
+import {
+  SecondaryStarNagRunObserver,
+  StarNagAgentValueMomentObserver
+} from '../components/star-nag/StarNagAgentValueMomentObserver'
 import { NativeChatResumeToasts } from '../components/native-chat-recovery/toast/NativeChatResumeToastHost'
 import { McpStaleTerminalsStartupOffer } from '../components/settings/mcp-servers/McpStaleTerminalsStartupOffer'
 import { LanguagePackDiscoveryHost } from '../components/languages/LanguagePackDiscoveryHost'
@@ -281,7 +284,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         <NativeChatResumeToasts />
         <McpStaleTerminalsStartupOffer />
       </OverlayBoundary>
-      {!isSecondaryAppWindow() && <StarNagAgentValueMomentObserver />}
+      {isSecondaryAppWindow() ? (
+        <SecondaryStarNagRunObserver />
+      ) : (
+        <StarNagAgentValueMomentObserver />
+      )}
       <LanguagePackDiscoveryHost
         onboardingKnown={onboardingGate.onboarding !== null}
         onboardingVisible={onboardingGate.shouldRender}

@@ -21866,6 +21866,7 @@
         "useAgentOwnSettings": "{{agent}} 独自の設定を使用",
         "useOwnSettings": "独自の設定を使用",
         "saveError": "権限を変更できませんでした。もう一度お試しください。",
+        "overridePrecedence": "個々の Agent の権限は、このスイッチより優先される場合があります。",
         "ownSettingsDescription": "オフにすると各 Agent 独自の設定を使用します。個々の Agent の権限は、このスイッチより優先される場合があります。"
       },
       "agentStep": {
@@ -25526,7 +25527,7 @@
       },
       "workspaceCreation": {
         "project": {
-          "folderBody": "各ワークスペースはこのフォルダーで開きます。"
+          "folderBody": "このワークスペースのプロジェクトを選択します。"
         },
         "name": {
           "folderBody": "空欄のままにすると自動命名されます。"

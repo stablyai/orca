@@ -24441,6 +24441,7 @@
         "useAgentOwnSettings": "使用 {{agent}} 自己的设置",
         "useOwnSettings": "使用各自的设置",
         "saveError": "无法更改权限，请重试",
+        "overridePrecedence": "单个智能体的权限设置可覆盖此开关",
         "ownSettingsDescription": "关闭时使用各智能体自己的设置，单个智能体的权限设置可覆盖此开关"
       },
       "agentStep": {
@@ -25512,7 +25513,7 @@
       },
       "workspaceCreation": {
         "project": {
-          "folderBody": "每个工作区都会在此文件夹中打开。"
+          "folderBody": "选择此工作区所属的项目。"
         },
         "name": {
           "folderBody": "留空即可自动命名。"

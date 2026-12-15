@@ -25659,6 +25659,7 @@
         "useAgentOwnSettings": "Usar los ajustes propios de {{agent}}",
         "useOwnSettings": "Usar ajustes propios",
         "saveError": "No se pudieron cambiar los permisos. Vuelve a intentarlo.",
+        "overridePrecedence": "Los permisos individuales de un agente pueden tener prioridad sobre este interruptor.",
         "ownSettingsDescription": "Desactivado usa los ajustes propios de cada agente. Los permisos individuales de un agente pueden tener prioridad sobre este interruptor."
       },
       "agentStep": {
@@ -26007,7 +26008,7 @@
       },
       "workspaceCreation": {
         "project": {
-          "folderBody": "Cada espacio de trabajo se abre en esta carpeta."
+          "folderBody": "Elige el proyecto para este espacio de trabajo."
         },
         "name": {
           "folderBody": "Déjalo en blanco para nombrarlo automáticamente."

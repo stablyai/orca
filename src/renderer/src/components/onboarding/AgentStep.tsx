@@ -117,7 +117,9 @@ export function AgentStep({
     ? []
     : hasDetected
       ? detected
-      : agentCatalog.filter((agent) => FEATURED_AGENT_ORDER.includes(agent.id))
+      : agentCatalog
+          .filter((agent) => FEATURED_AGENT_ORDER.includes(agent.id))
+          .sort((a, b) => featuredRank(a.id) - featuredRank(b.id))
   // Installed agents share one list, chat-capable first; terminal-only tiles say so on the tile.
   const featured = noChatAgents ? primary : [...primary, ...chatSection, ...terminalSection]
   const listed = new Set([...primary, ...chatSection, ...terminalSection].map((agent) => agent.id))

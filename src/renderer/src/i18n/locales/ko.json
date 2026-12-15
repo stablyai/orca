@@ -21866,6 +21866,7 @@
         "useAgentOwnSettings": "{{agent}}의 자체 설정 사용",
         "useOwnSettings": "자체 설정 사용",
         "saveError": "권한을 변경할 수 없습니다. 다시 시도하세요.",
+        "overridePrecedence": "개별 에이전트 권한이 이 스위치보다 우선할 수 있습니다.",
         "ownSettingsDescription": "끄면 각 에이전트의 자체 설정을 사용합니다. 개별 에이전트 권한이 이 스위치보다 우선할 수 있습니다."
       },
       "agentStep": {
@@ -25564,7 +25565,7 @@
       },
       "workspaceCreation": {
         "project": {
-          "folderBody": "각 워크스페이스는 이 폴더에서 열립니다."
+          "folderBody": "이 작업 공간의 프로젝트를 선택하세요."
         },
         "name": {
           "folderBody": "비워 두면 자동으로 이름이 지정됩니다."

@@ -9,14 +9,23 @@ type OnboardingSettlementStore = Pick<Store, 'getOnboarding' | 'getOnboardingPro
 /** Counts this launch toward settling; runs once per launch, before the renderer reads UI state. */
 export function advanceOnboardingSettlement(
   store: OnboardingSettlementStore,
-  now = Date.now()
+  now = Date.now(),
+  desktopLaunchId?: string
 ): void {
   const ui = store.getOnboardingProgress()
-  if (ui.onboardingSettled !== false) {
+  if (
+    ui.onboardingSettled !== false ||
+    (desktopLaunchId && ui.onboardingLastLaunchId === desktopLaunchId)
+  ) {
     return
   }
+  const marker = desktopLaunchId ? { onboardingLastLaunchId: desktopLaunchId } : {}
   const { closedAt } = store.getOnboarding()
   if (closedAt === null) {
+    // A restart after the wizard closes still belongs to this launch.
+    if (desktopLaunchId) {
+      store.updateUI(marker)
+    }
     return
   }
   const rawLaunches = ui.launchesSinceOnboardingClosed
@@ -27,9 +36,9 @@ export function advanceOnboardingSettlement(
   const launches = Math.min(currentLaunches + 1, ONBOARDING_SETTLE_LAUNCHES)
   const settled = launches >= ONBOARDING_SETTLE_LAUNCHES && now - closedAt >= ONBOARDING_SETTLE_MS
   if (settled) {
-    store.updateUI({ onboardingSettled: true, launchesSinceOnboardingClosed: launches })
-  } else if (launches !== rawLaunches) {
-    store.updateUI({ launchesSinceOnboardingClosed: launches })
+    store.updateUI({ ...marker, onboardingSettled: true, launchesSinceOnboardingClosed: launches })
+  } else if (desktopLaunchId || launches !== rawLaunches) {
+    store.updateUI({ ...marker, launchesSinceOnboardingClosed: launches })
   }
 }
 
@@ -38,8 +47,8 @@ export async function prepareFirstRunEducationState(
   {
     isDev,
     isServeMode = false,
-    countLaunch = true
-  }: { isDev: boolean; isServeMode?: boolean; countLaunch?: boolean }
+    desktopLaunchId
+  }: { isDev: boolean; isServeMode?: boolean; desktopLaunchId?: string }
 ): Promise<void> {
   if (isDev) {
     const { shouldSuppressDevEducation, suppressDevEducationForStore } =
@@ -49,17 +58,17 @@ export async function prepareFirstRunEducationState(
     }
   }
   // Serve hosts skip counting; dev serve hosts still suppress education as before.
-  if (!isServeMode && countLaunch) {
-    advanceOnboardingSettlement(store)
+  if (!isServeMode) {
+    advanceOnboardingSettlement(store, Date.now(), desktopLaunchId)
   }
 }
 
 export function prepareBackendFirstRunEducation(
   store: Store,
-  config: Pick<BackendBootstrap, 'isPackaged' | 'countsDesktopLaunch'>
+  config: Pick<BackendBootstrap, 'isPackaged' | 'desktopLaunchId'>
 ): Promise<void> {
   return prepareFirstRunEducationState(store, {
     isDev: !config.isPackaged,
-    countLaunch: config.countsDesktopLaunch !== false
+    desktopLaunchId: config.desktopLaunchId
   })
 }

@@ -33,6 +33,13 @@ export class StarNagAgentValueMoment {
     this.deps = deps
   }
 
+  recordWithoutPrompt(): void {
+    const ui = this.deps.store.getUI()
+    if (!ui.starNagCompleted && !ui.starNagAgentValueMomentAppVersion) {
+      this.recordCleanRunAndCheckEligible(ui.starNagCleanAgentRuns ?? 0)
+    }
+  }
+
   async prepare(): Promise<AgentValueMomentPreparation> {
     const ui = this.deps.store.getUI()
     if (ui.starNagAgentValueMomentAppVersion) {

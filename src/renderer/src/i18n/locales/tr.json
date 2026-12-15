@@ -22913,6 +22913,7 @@
         "useAgentOwnSettings": "{{agent}} için kendi ayarlarını kullan",
         "useOwnSettings": "Ajanın kendi ayarlarını kullan",
         "saveError": "İzinler değiştirilemedi. Yeniden deneyin.",
+        "overridePrecedence": "Ajana özel izinler bu ayardan öncelikli olabilir.",
         "ownSettingsDescription": "Bu seçenek kapalıyken her ajanın kendi ayarları kullanılır. Ajana özel izinler bu ayardan öncelikli olabilir."
       },
       "agentStep": {
@@ -26547,7 +26548,7 @@
       },
       "workspaceCreation": {
         "project": {
-          "folderBody": "Her çalışma alanı bu klasörde açılır."
+          "folderBody": "Bu çalışma alanı için projeyi seçin."
         },
         "name": {
           "folderBody": "Otomatik adlandırma için boş bırakın."

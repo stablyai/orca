@@ -52,12 +52,10 @@ function useAnchorLayout(anchor: HTMLElement | null): Layout | null {
 
 const CARD_ROW_SELECTOR = '[role="option"][data-worktree-id]:not([data-worktree-window-marker])'
 
-function isRowVisibleIn(row: Element, listRect: DOMRect): boolean {
+function isRowVisibleIn(row: Element, visibleTop: number, visibleBottom: number): boolean {
   const rowRect = row.getBoundingClientRect()
   // Allow 1px subpixel rounding so a flush card row isn't falsely treated as clipped.
-  return (
-    rowRect.height > 0 && rowRect.top >= listRect.top - 1 && rowRect.bottom <= listRect.bottom + 1
-  )
+  return rowRect.height > 0 && rowRect.top >= visibleTop - 1 && rowRect.bottom <= visibleBottom + 1
 }
 
 function findCardList(root: Element): HTMLElement | null {
@@ -67,22 +65,69 @@ function findCardList(root: Element): HTMLElement | null {
   )
 }
 
-function findCardTarget(root: Element): HTMLElement | null {
-  const list = findCardList(root)
+function findCardTarget(list: HTMLElement | null): HTMLElement | null {
   if (!list) {
     return null
   }
   const listRect = list.getBoundingClientRect()
+  let visibleTop = listRect.top
+  for (const header of list.querySelectorAll('[data-worktree-sticky-header-active]')) {
+    visibleTop = Math.max(visibleTop, header.getBoundingClientRect().bottom)
+  }
   const current = list.querySelector<HTMLElement>(`${CARD_ROW_SELECTOR}[aria-current="page"]`)
-  if (current && isRowVisibleIn(current, listRect)) {
+  if (current && isRowVisibleIn(current, visibleTop, listRect.bottom)) {
     return current
   }
   for (const row of list.querySelectorAll<HTMLElement>(CARD_ROW_SELECTOR)) {
-    if (row !== current && isRowVisibleIn(row, listRect)) {
+    if (row !== current && isRowVisibleIn(row, visibleTop, listRect.bottom)) {
       return row
     }
   }
   return null
+}
+
+function watchCardTarget(
+  root: HTMLElement,
+  band: HTMLElement,
+  setTarget: (target: HTMLElement) => void
+): () => void {
+  let frame = 0
+  let list: HTMLElement | null = null
+  const resolve = (): void => {
+    frame = 0
+    const nextList = findCardList(root)
+    if (nextList !== list) {
+      resizeObserver.disconnect()
+      list = nextList
+      if (list) {
+        resizeObserver.observe(list)
+      }
+    }
+    const next = findCardTarget(list) ?? band
+    setTarget(next)
+  }
+  const schedule = (): void => {
+    if (frame === 0) {
+      frame = requestAnimationFrame(resolve)
+    }
+  }
+  const resizeObserver = new ResizeObserver(schedule)
+  resolve()
+  // Why: rows virtualize in after launch, scroll changes visibility, and the active card can change.
+  const observer = new MutationObserver(schedule)
+  observer.observe(root, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['aria-current', 'data-worktree-sticky-header-active']
+  })
+  root.addEventListener('scroll', schedule, { capture: true, passive: true })
+  return () => {
+    observer.disconnect()
+    resizeObserver.disconnect()
+    root.removeEventListener('scroll', schedule, { capture: true })
+    cancelAnimationFrame(frame)
+  }
 }
 
 /** Points the note at the active (else first visible) workspace card, not the list's header rows. */
@@ -93,39 +138,7 @@ function useCardTarget(band: HTMLElement | null): HTMLElement | null {
     if (!band || !root) {
       return
     }
-    let frame = 0
-    const resolve = (): void => {
-      frame = 0
-      const next = findCardTarget(root) ?? band
-      setTarget((prev) => (prev === next ? prev : next))
-    }
-    const schedule = (): void => {
-      if (frame === 0) {
-        frame = requestAnimationFrame(resolve)
-      }
-    }
-    resolve()
-    // Why: rows virtualize in after launch, scroll changes visibility, and the active card can change.
-    const observer = new MutationObserver(schedule)
-    observer.observe(root, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['aria-current']
-    })
-    root.addEventListener('scroll', schedule, { capture: true, passive: true })
-    // Shrinking the list can clip the target card without any scroll or DOM change.
-    const resizeObserver = new ResizeObserver(schedule)
-    const list = findCardList(root)
-    if (list) {
-      resizeObserver.observe(list)
-    }
-    return () => {
-      observer.disconnect()
-      resizeObserver.disconnect()
-      root.removeEventListener('scroll', schedule, { capture: true })
-      cancelAnimationFrame(frame)
-    }
+    return watchCardTarget(root, band, setTarget)
   }, [band])
   return target
 }

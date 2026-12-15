@@ -186,13 +186,11 @@ export class ProfilePreferences {
 
   getOnboardingProgress(): Pick<
     PersistedState['ui'],
-    'onboardingSettled' | 'launchesSinceOnboardingClosed'
+    'onboardingSettled' | 'launchesSinceOnboardingClosed' | 'onboardingLastLaunchId'
   > {
-    const ui = this[profilePreferencesContext].runtime.state.ui
-    return {
-      onboardingSettled: ui?.onboardingSettled,
-      launchesSinceOnboardingClosed: ui?.launchesSinceOnboardingClosed
-    }
+    const { onboardingSettled, launchesSinceOnboardingClosed, onboardingLastLaunchId } =
+      this[profilePreferencesContext].runtime.state.ui ?? {}
+    return { onboardingSettled, launchesSinceOnboardingClosed, onboardingLastLaunchId }
   }
 
   getUI(): PersistedState['ui'] {

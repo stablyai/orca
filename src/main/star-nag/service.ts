@@ -1,5 +1,9 @@
 import { BrowserWindow, ipcMain } from 'electron'
-import { mainWindow } from '../window/app-window-registry'
+import {
+  fullAppWindows,
+  isAppWindowRendererCrashed,
+  mainWindow
+} from '../window/app-window-registry'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import { STAR_NAG_INITIAL_THRESHOLD } from '../../shared/feature-education/star-nag/star-nag-threshold'
 import { checkOrcaStarred } from '../github/client/fetch/orca-star'
@@ -71,8 +75,14 @@ export class StarNagService {
     ipc.handle('star-nag:openWeb', () => this.openWeb())
     ipc.handle('star-nag:starOrca', () => this.starOrcaFromNag())
     ipc.handle('star-nag:forceShow', () => this.forceShow())
-    ipc.handle('star-nag:agentValueMoment', () => this.prepareAgentValueMoment())
-    ipc.handle('star-nag:showAgentValueMoment', () => this.showPreparedAgentValueMoment())
+    ipc.handle('star-nag:agentValueMoment', (event) =>
+      this.prepareAgentValueMoment(event.sender.id)
+    )
+    ipc.handle('star-nag:showAgentValueMoment', (event) => {
+      if (event.sender.id === mainWindow()?.webContents.id) {
+        this.showPreparedAgentValueMoment()
+      }
+    })
   }
 
   private handleAgentSpawned(total: number): void {
@@ -171,8 +181,19 @@ export class StarNagService {
     })
   }
 
-  private async prepareAgentValueMoment(): Promise<AgentValueMomentPreparation> {
-    return this.agentValueMoment.prepare()
+  private async prepareAgentValueMoment(senderId: number): Promise<AgentValueMomentPreparation> {
+    const primary = mainWindow()
+    if (primary?.webContents.id === senderId) {
+      return this.agentValueMoment.prepare()
+    }
+    // All full windows see the same transitions. Elect one recorder while the primary is closed.
+    if (!primary) {
+      const recorder = fullAppWindows().find((entry) => !isAppWindowRendererCrashed(entry))
+      if (recorder?.webContentsId === senderId) {
+        this.agentValueMoment.recordWithoutPrompt()
+      }
+    }
+    return { status: 'skipped' }
   }
 
   private showPreparedAgentValueMoment(): void {

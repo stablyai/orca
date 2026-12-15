@@ -22927,6 +22927,7 @@
         "useAgentOwnSettings": "Use {{agent}}’s own settings",
         "useOwnSettings": "Use own settings",
         "saveError": "Could not change permissions. Try again.",
+        "overridePrecedence": "Individual agent permissions can override this switch.",
         "ownSettingsDescription": "Off uses each agent’s own settings. Individual agent permissions can override this switch."
       },
       "agentStep": {
@@ -26571,7 +26572,7 @@
       },
       "workspaceCreation": {
         "project": {
-          "folderBody": "Each workspace opens in this folder."
+          "folderBody": "Choose the project for this workspace."
         },
         "name": {
           "folderBody": "Leave blank to auto-name."

@@ -33,6 +33,26 @@ describe('advanceOnboardingSettlement', () => {
     expect(store.read().launchesSinceOnboardingClosed).toBeUndefined()
   })
 
+  it('counts a retried runtime launch once, even across a profile reload', () => {
+    const store = fakeStore({ onboardingSettled: false }, closedAt)
+    const now = closedAt + ONBOARDING_SETTLE_MS
+    advanceOnboardingSettlement(store, now, 'first')
+    const replacement = fakeStore(store.read(), closedAt)
+    advanceOnboardingSettlement(replacement, now, 'first')
+    expect(replacement.read().launchesSinceOnboardingClosed).toBe(1)
+    expect(replacement.read().onboardingSettled).toBe(false)
+    advanceOnboardingSettlement(replacement, now, 'next')
+    expect(replacement.read().onboardingSettled).toBe(true)
+  })
+
+  it('does not count a replacement child after the wizard closes on the same launch', () => {
+    const store = fakeStore({ onboardingSettled: false }, null)
+    advanceOnboardingSettlement(store, closedAt, 'first')
+    const replacement = fakeStore(store.read(), closedAt)
+    advanceOnboardingSettlement(replacement, closedAt + 1, 'first')
+    expect(replacement.read().launchesSinceOnboardingClosed).toBeUndefined()
+  })
+
   it('settles on the second launch after close once 24h passed', () => {
     const store = fakeStore({ onboardingSettled: false }, closedAt)
     advanceOnboardingSettlement(store, closedAt + ONBOARDING_SETTLE_MS)

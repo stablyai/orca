@@ -40,7 +40,7 @@ export const WORKSPACE_LOCALIZED_STEP_COPY = {
     body: options?.isFolderWorkspace
       ? translate(
           'components.contextualTours.workspaceCreation.project.folderBody',
-          'Each workspace opens in this folder.'
+          'Choose the project for this workspace.'
         )
       : translate(
           'auto.components.contextual.tours.contextual.tour.step.copy.workspace.creation.project.body',

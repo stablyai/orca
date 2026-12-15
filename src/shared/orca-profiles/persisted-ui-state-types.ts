@@ -211,6 +211,7 @@ export type PersistedUIState = {
   onboardingSettled?: boolean
   /** Launches started since onboarding closed, counted only while onboardingSettled is false. */
   launchesSinceOnboardingClosed?: number
+  onboardingLastLaunchId?: string
   /** Whether Orca already tried triggering the macOS notification permission dialog; prevents re-firing every launch. */
   notificationPermissionRequested?: boolean
   /** Once the "your sessions won't be interrupted" reassurance card is seen, never show it again. */

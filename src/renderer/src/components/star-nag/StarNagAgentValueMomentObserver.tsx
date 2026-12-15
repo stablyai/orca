@@ -154,6 +154,22 @@ function scheduleValueMomentCheck(state: ValueMomentObserverState): void {
   )
 }
 
+// Secondary windows only report completions. Main elects the recorder at the time of the transition.
+export function SecondaryStarNagRunObserver(): null {
+  const projection = useAppStoreKey('agentStatusByPaneKey', (status) => status.projection)
+  useEffect(
+    () =>
+      projection.subscribeTransitions((changes) => {
+        const count = countSuccessfulDoneTransitions(changes)
+        for (let i = 0; i < count; i++) {
+          void window.api.starNag.agentValueMoment().catch(console.error)
+        }
+      }),
+    [projection]
+  )
+  return null
+}
+
 export function StarNagAgentValueMomentObserver(): null {
   const projection = useAppStoreKey(
     'agentStatusByPaneKey',

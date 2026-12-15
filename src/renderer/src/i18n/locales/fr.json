@@ -25489,6 +25489,7 @@
         "useAgentOwnSettings": "Utiliser les réglages propres à {{agent}}",
         "useOwnSettings": "Utiliser ses propres réglages",
         "saveError": "Impossible de modifier les autorisations. Réessayez.",
+        "overridePrecedence": "Les autorisations individuelles des agents peuvent primer sur ce réglage.",
         "ownSettingsDescription": "Lorsque le mode Yolo est désactivé, chaque agent utilise ses propres réglages. Les autorisations individuelles des agents peuvent primer sur ce réglage."
       },
       "agentStep": {
@@ -26592,7 +26593,7 @@
       },
       "workspaceCreation": {
         "project": {
-          "folderBody": "Chaque espace de travail s’ouvre dans ce dossier."
+          "folderBody": "Choisissez le projet de cet espace de travail."
         },
         "name": {
           "folderBody": "Laissez vide pour le nommer automatiquement."

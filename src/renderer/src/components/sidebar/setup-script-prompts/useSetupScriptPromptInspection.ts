@@ -58,6 +58,10 @@ export function useSetupScriptPromptInspection(input: {
     const settingsChanged = syncSetupScriptPromptCacheSettings(settings)
 
     if (!sidebarOpen || !activeRepo || !isGitRepoKind(activeRepo) || isDismissed) {
+      // A linked worktree can appear while suppressed. Inspect once from disk when it does.
+      if (isDismissed && activeRepo) {
+        invalidateCachedSetupScriptPromptState(getRepoHostIdentity(activeRepo))
+      }
       setPromptState(null)
       setSetupDraftEdit(null)
       return

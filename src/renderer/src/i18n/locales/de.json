@@ -22910,6 +22910,7 @@
         "useAgentOwnSettings": "Eigene Einstellungen von {{agent}} verwenden",
         "useOwnSettings": "Eigene Einstellungen verwenden",
         "saveError": "Berechtigungen konnten nicht geändert werden. Versuche es erneut.",
+        "overridePrecedence": "Individuelle Agentenberechtigungen können diesen Schalter überschreiben.",
         "ownSettingsDescription": "„Aus“ verwendet die eigenen Einstellungen jedes Agenten. Individuelle Agentenberechtigungen können diesen Schalter überschreiben."
       },
       "agentStep": {
@@ -26570,7 +26571,7 @@
       },
       "workspaceCreation": {
         "project": {
-          "folderBody": "Jeder Arbeitsbereich wird in diesem Ordner geöffnet."
+          "folderBody": "Wähle das Projekt für diesen Arbeitsbereich aus."
         },
         "name": {
           "folderBody": "Für automatische Benennung leer lassen."

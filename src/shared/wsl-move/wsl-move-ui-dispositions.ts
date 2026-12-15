@@ -153,6 +153,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'notificationPermissionRequested',
   'onboardingSettled',
   'launchesSinceOnboardingClosed',
+  'onboardingLastLaunchId',
   'updateReassuranceSeen',
   'seenMacosUpdateRequirement',
   'setupGuideSidebarDismissed',

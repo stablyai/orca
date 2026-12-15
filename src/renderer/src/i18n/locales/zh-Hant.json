@@ -22913,6 +22913,7 @@
         "useAgentOwnSettings": "使用 {{agent}} 自己的設定",
         "useOwnSettings": "使用此代理程式自己的設定",
         "saveError": "無法變更權限。請再試一次。",
+        "overridePrecedence": "個別代理程式的權限可以覆寫此開關。",
         "ownSettingsDescription": "關閉時會使用各代理程式自己的設定。個別代理程式的權限可以覆寫此開關。"
       },
       "agentStep": {
@@ -26573,7 +26574,7 @@
       },
       "workspaceCreation": {
         "project": {
-          "folderBody": "每個工作區都會在此資料夾中開啟。"
+          "folderBody": "選擇此工作區所屬的專案。"
         },
         "name": {
           "folderBody": "留白即可自動命名。"
