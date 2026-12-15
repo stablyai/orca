@@ -43,6 +43,7 @@ import {
   SERVER_SSH_PROJECT_ADD_UNAVAILABLE_MESSAGE,
   type ProjectHostSetupTarget
 } from '../../../shared/project/host-setup/project-host-setup-target'
+import { trackProjectMembersUpdate } from '../../telemetry/multi-repo-project-telemetry'
 
 type RuntimeProjectHostSetupDependencies = RepositoryMetadataOwner & {
   getStore: () => RuntimeStore | null
@@ -87,10 +88,12 @@ export class RuntimeProjectHostSetupController {
     }
     const existing = store.getProjects?.().find((entry) => entry.id === projectId)
     assertWslMoveReposWritable(store, existing?.sourceRepoIds ?? [])
+    const finishMembersTelemetry = trackProjectMembersUpdate(existing)
     const project = store.updateProject(projectId, updates)
     if (!project) {
       throw new Error(`Project not found: ${projectId}`)
     }
+    finishMembersTelemetry(project)
     this.deps.invalidateResolvedWorktrees()
     this.deps.notifyReposChanged()
     return project

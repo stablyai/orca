@@ -1,3 +1,4 @@
+import type { WorkerSelection } from '../../../../../shared/orchestration/workers/worker-settings'
 import type { OrchestrationCliCommand } from './orchestration-cli-command'
 import { AGENT_MAIL_ANSWER_RULE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
 import type { RuntimeAgentPromptWriteOptions } from '../../../terminal/input/agent-prompt-write-options'
@@ -6,6 +7,7 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session
 import { windowsSandboxCliEscalationRule } from '../../../../../shared/cli/windows-sandbox-cli-escalation'
 
 export type PreambleParams = {
+  configured?: WorkerSelection
   taskId: string
   // Dispatch ids fence completion authority across retries of one Task.
   dispatchId: string
@@ -45,6 +47,9 @@ function isSessionHandle(handle: string): boolean {
 
 /** A terminal coordinator's handle is not printed: workers splice a second term_ UUID into their own --from (#14570). */
 function dispatchIdentityLines(params: PreambleParams): string {
+  const configured = Object.entries(params.configured ?? {})
+    .map(([key, value]) => `${key}=${value}`)
+    .join(' ')
   return [
     params.coordinatedFrom
       ? `You are coordinated from ${params.coordinatedFrom}. Your coordinator's address here is: ${params.coordinatorHandle}`
@@ -54,6 +59,9 @@ function dispatchIdentityLines(params: PreambleParams): string {
     `Your task ID is: ${params.taskId}`,
     ...(isSessionHandle(params.workerHandle)
       ? [`Your Orca session ID is: ${params.workerHandle}`]
+      : []),
+    ...(configured
+      ? [`Configured ${configured}. If asked, quote these settings without guessing.`]
       : [])
   ].join('\n')
 }

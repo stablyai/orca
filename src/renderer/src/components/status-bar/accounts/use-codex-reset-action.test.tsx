@@ -40,6 +40,7 @@ vi.mock('../../../store/index', () => {
   const useAppStore = (selector: (s: ReturnType<typeof getState>) => unknown) =>
     selector(getState())
   useAppStore.getState = getState
+  useAppStore.subscribe = () => () => {}
   return { useAppStore }
 })
 vi.mock('@/runtime/provider-accounts/usage/runtime-codex-reset-credit-client', () => ({

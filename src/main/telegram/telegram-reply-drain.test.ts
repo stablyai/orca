@@ -280,8 +280,7 @@ describe('Telegram reply drain', () => {
       },
       dmTarget,
       ['check'],
-      async () => true,
-      async () => '/unused'
+      async () => true
     )
     const router = new TelegramRouter({
       stateStore: h.stateStore,
@@ -349,8 +348,7 @@ describe('Telegram reply drain', () => {
       },
       groupTarget,
       ['check'],
-      async () => true,
-      async () => '/unused'
+      async () => true
     )
     const groupUnauth = await router.routeUpdate(cred, {
       update_id: 2,
@@ -386,7 +384,7 @@ describe('Telegram reply drain', () => {
       { method: 'sendMessage', text: 'two word word ', replyTo: undefined },
       { method: 'sendDocument', hasReply56: true },
       { method: 'sendMessage', text: 'Restarted grou', replyTo: 40 },
-      { method: 'sendMessage', text: 'Telegram limit', replyTo: 57 },
+      { method: 'sendMessage', text: 'Skipped file-5', replyTo: 57 },
       { method: 'sendMessage', text: 'Only the owner', replyTo: 58 }
     ])
   })
@@ -432,8 +430,8 @@ describe('Telegram reply drain', () => {
     ])
     await drain(h, m.journal)
     expect(h.posts().map((p) => p.text)).toEqual([
-      'I finished without writing a reply. Ask again if you still need one. I may have already taken some actions, so check before asking again.',
-      'I finished without writing a reply. Ask again if you still need one.'
+      '<i>No reply was written. Ask again if you still need one. Some actions may have run; check before asking again.</i>',
+      '<i>No reply was written. Ask again if you still need one.</i>'
     ])
     expect(m.sentIds).toEqual(['d-1', 'd-2'])
   })

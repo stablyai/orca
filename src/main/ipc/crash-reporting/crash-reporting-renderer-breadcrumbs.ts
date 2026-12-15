@@ -9,6 +9,10 @@ import {
 } from '../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import { startSpan } from '../../observability/tracer'
 import {
+  windowWriteTraceAttributes,
+  type WindowWriteAttribution
+} from '../../observability/window-write-attribution'
+import {
   AGENT_FINISH_DROPPED_BREADCRUMB,
   isExpectedAgentFinishDropCause
 } from '../../../shared/agent-status/contracts/agent-finish-drop-breadcrumb'
@@ -30,14 +34,33 @@ function sanitizeRendererBreadcrumbData(value: unknown): CrashReportBreadcrumbDa
   return Object.keys(sanitized).length > 0 ? sanitized : undefined
 }
 
+export type RendererBreadcrumbSenderMeta = {
+  readonly origin?: string
+  readonly webContentsId?: number
+  readonly windowKey?: string
+  readonly windowKind?: WindowWriteAttribution['windowKind']
+}
+
 function recordRendererBreadcrumbTrace(
   name: string,
-  data: CrashReportBreadcrumbData | undefined
+  data: CrashReportBreadcrumbData | undefined,
+  sender?: RendererBreadcrumbSenderMeta
 ): void {
+  const windowAttributes = sender?.windowKey
+    ? windowWriteTraceAttributes({
+        windowKey: sender.windowKey,
+        windowKind: sender.windowKind,
+        webContentsId: sender.webContentsId
+      })
+    : sender?.webContentsId !== undefined
+      ? { 'renderer.webContentsId': sender.webContentsId }
+      : {}
   const span = startSpan('renderer.breadcrumb', {
     attributes: {
       kind: 'crash-breadcrumb',
       'breadcrumb.name': sanitizeCrashReportString(name),
+      ...(sender?.origin ? { 'breadcrumb.origin': sender.origin } : {}),
+      ...windowAttributes,
       ...(data ? { 'breadcrumb.data': data } : {})
     }
   })
@@ -165,11 +188,14 @@ function arraysShallowEqual(a: unknown[] | null, b: unknown[]): boolean {
 
 export function recordRendererBreadcrumbFromRenderer(
   args?: { name?: unknown; data?: unknown },
-  origin?: string
+  origin?: string,
+  sender?: Omit<RendererBreadcrumbSenderMeta, 'origin'>
 ): void {
   if (!args || typeof args.name !== 'string') {
     return
   }
+  const senderMeta: RendererBreadcrumbSenderMeta | undefined =
+    origin || sender ? { origin, ...sender } : undefined
   const data = sanitizeRendererBreadcrumbData(args.data)
   if (COALESCED_RENDERER_BREADCRUMB_NAMES.has(args.name)) {
     const coalesceKey = rendererBreadcrumbCoalesceKey(args.name, data)
@@ -179,7 +205,7 @@ export function recordRendererBreadcrumbFromRenderer(
       } else {
         recordCrashBreadcrumb(args.name, data)
       }
-      recordRendererBreadcrumbTrace(args.name, data)
+      recordRendererBreadcrumbTrace(args.name, data, senderMeta)
       return
     }
     const coalesceResult = recordCoalescedCrashBreadcrumb({
@@ -191,14 +217,15 @@ export function recordRendererBreadcrumbFromRenderer(
     })
     if (PER_EVENT_TRACED_COALESCED_BREADCRUMB_NAMES.has(args.name)) {
       // Per-event spans already count multiplicity; do not add the ring's running total.
-      recordRendererBreadcrumbTrace(args.name, data)
+      recordRendererBreadcrumbTrace(args.name, data, senderMeta)
     } else if (coalesceResult) {
       // Avoid per-duplicate serialization and disk churn after coalescing.
       recordRendererBreadcrumbTrace(
         args.name,
         coalesceResult.suppressedSinceLast > 0
           ? { ...data, suppressedSinceLast: coalesceResult.suppressedSinceLast }
-          : data
+          : data,
+        senderMeta
       )
     }
   } else {
@@ -207,6 +234,6 @@ export function recordRendererBreadcrumbFromRenderer(
     } else {
       recordCrashBreadcrumb(args.name, data)
     }
-    recordRendererBreadcrumbTrace(args.name, data)
+    recordRendererBreadcrumbTrace(args.name, data, senderMeta)
   }
 }

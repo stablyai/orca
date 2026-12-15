@@ -21,7 +21,7 @@ import type {
 } from '../../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import {
@@ -35,6 +35,7 @@ import {
   DropdownMenuTrigger
 } from '../../../ui/dropdown-menu'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { ProjectMemberCard } from './ProjectMemberCard'
 
 type ProjectMembersSectionProps = {
@@ -65,7 +66,7 @@ export function ProjectMembersSection({
   forceVisible = false
 }: ProjectMembersSectionProps): React.JSX.Element | null {
   const t = useTranslate()
-  const repos = useAppStore((state) => state.repos)
+  const repos = useAppStoreKey('repos')
   const [saving, setSaving] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
 
@@ -246,7 +247,16 @@ export function ProjectMembersSection({
     <SearchableSetting
       title={sectionTitle}
       description={sectionDescription}
-      keywords={['project', 'multi-repo', 'members', 'repositories', 'folders']}
+      keywords={searchKeywords(
+        [
+          { key: 'auto.components.settings.repository.search.6469de5368', fallback: 'project' },
+          { key: 'settings.project.search.multiRepo', fallback: 'multi-repo' },
+          { key: 'settings.project.search.members', fallback: 'members' },
+          { key: 'settings.project.search.repositories', fallback: 'repositories' },
+          { key: 'settings.project.search.folders', fallback: 'folders' }
+        ],
+        t
+      )}
       forceVisible={forceVisible}
     >
       <div className="space-y-3">

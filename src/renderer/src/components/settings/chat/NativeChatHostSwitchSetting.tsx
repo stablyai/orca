@@ -16,7 +16,10 @@ export function NativeChatHostSwitchSetting({
 }: {
   settings: GlobalSettings
   hostScope: SettingsHostScope
-  settingKey: 'nativeChatAutoContinueAfterUsageLimit' | 'nativeChatIdleCompaction'
+  settingKey:
+    | 'nativeChatAutoContinueAfterUsageLimit'
+    | 'nativeChatIdleCompaction'
+    | 'nativeChatClaudeArtifactTool'
   label: string
   description: string
   ariaLabel: string

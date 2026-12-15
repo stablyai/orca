@@ -86,5 +86,34 @@ describe('getSettingsSearchTitleMatchRanges', () => {
     expect(
       getSettingsSearchTitleMatchRanges('General', 'a'.repeat(SETTINGS_SEARCH_QUERY_MAX_BYTES + 1))
     ).toEqual([])
+
+    expect(getSettingsSearchTitleMatchRanges('AI Provider Accounts', 'ai a')).toEqual([
+      { start: 0, end: 2 },
+      { start: 12, end: 13 }
+    ])
+    expect(getSettingsSearchTitleMatchRanges('AI Provider Accounts', 'ai accounts')).toEqual([
+      { start: 0, end: 2 },
+      { start: 12, end: 20 }
+    ])
+    expect(getSettingsSearchTitleMatchRanges('AI Provider Accounts', 'acounts')).toEqual([
+      { start: 12, end: 20 }
+    ])
+  })
+})
+
+describe('Settings search ranking in English', () => {
+  it('ranks AI Provider Accounts first for incremental, multi-word, and typo queries', () => {
+    const sections = buildSettingsNavigationMetadata({
+      isMac: true,
+      isWindows: false,
+      isWebClient: false,
+      repos: []
+    })
+    const results = buildSettingsSearchResults(sections, () => undefined)
+    for (const query of ['AI A', 'AI Ac', 'AI Accounts', 'accounts', 'ai acounts', 'aiprovider']) {
+      const top = rankSettingsSearchResults(query, results)[0]
+      expect(top?.section.id, query).toBe('accounts')
+      expect(top?.isPane, query).toBe(true)
+    }
   })
 })

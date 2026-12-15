@@ -16,6 +16,7 @@ import {
 import {
   acquireTerminalInputOwner,
   canMergeTerminalInputBatch,
+  dropStaleQueuedTerminalScroll,
   refused,
   epoch,
   type TerminalInputEnqueueOptions,
@@ -88,7 +89,8 @@ export class MobileTerminalInputSender {
       bytes,
       waiters: 1,
       options: { ...enqueue, signal },
-      cleanup: () => signal?.removeEventListener('abort', abort)
+      cleanup: () => signal?.removeEventListener('abort', abort),
+      text: params.text
     }
     this.bytes += bytes
     this.waiters += 1
@@ -97,6 +99,7 @@ export class MobileTerminalInputSender {
       tail.params = { ...tail.params, text: (tail.params.text ?? '') + (params.text ?? '') }
       tail.callers.push(caller)
       tail.deadline = enqueue.gestureDeadline
+      this.finish(dropStaleQueuedTerminalScroll(tail, Date.now()), refused(params.terminal))
     } else {
       target.pending.push({
         params,
@@ -186,7 +189,7 @@ export class MobileTerminalInputSender {
     )
   }
 
-  private finish(batch: Batch, reply: RpcResponse): void {
+  private finish(batch: Pick<Batch, 'callers'>, reply: RpcResponse): void {
     for (const caller of batch.callers) {
       caller.cleanup()
       this.bytes -= caller.bytes
@@ -228,7 +231,8 @@ export class MobileTerminalInputSender {
         (!owner.strict || owner.token)
       ) {
         const batch = owner.pending.shift()!
-        if (batch.deadline !== undefined && batch.deadline < Date.now()) {
+        this.finish(dropStaleQueuedTerminalScroll(batch, Date.now()), refused(owner.handle))
+        if (!batch.callers.length || (batch.deadline ?? Infinity) < Date.now()) {
           this.finish(batch, refused(owner.handle))
           continue
         }

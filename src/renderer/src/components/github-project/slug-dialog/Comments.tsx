@@ -129,6 +129,10 @@ function CommentRow({
           <textarea
             autoFocus
             disabled={saving}
+            aria-label={t(
+              'auto.components.github.project.slug.dialog.Comments.editCommentLabel',
+              'Edit comment'
+            )}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             className="min-h-[80px] w-full rounded border border-border/50 bg-background p-2 text-sm"
@@ -180,15 +184,17 @@ export function NewCommentForm({
   const [draft, setDraft] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const canSubmitComment = hasBoundedCommentBodyText(draft)
+  const draftLabel = t(
+    'auto.components.github.project.slug.dialog.Comments.1c95937c8b',
+    'Write a comment…'
+  )
   return (
     <div className="flex flex-col gap-2">
       <textarea
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
-        placeholder={t(
-          'auto.components.github.project.slug.dialog.Comments.1c95937c8b',
-          'Write a comment…'
-        )}
+        aria-label={draftLabel}
+        placeholder={draftLabel}
         className="min-h-[80px] w-full rounded border border-border/50 bg-background p-2 text-sm"
       />
       <div className="flex justify-end">

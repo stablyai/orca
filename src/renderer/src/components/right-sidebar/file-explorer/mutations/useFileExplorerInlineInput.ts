@@ -10,7 +10,7 @@ import { extractIpcErrorMessage, renameFileOnDisk } from '@/lib/editor/file-oper
 import type { InlineInput } from './file-explorer-inline-input-row'
 import type { TreeNode } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
-import { commitFileExplorerOp } from './fileExplorerUndoRedo'
+import { commitFileExplorerOp, getFileExplorerHistoryMark } from './fileExplorerUndoRedo'
 import {
   createRuntimePath,
   deleteRuntimePath
@@ -47,6 +47,8 @@ type UseFileExplorerInlineInputResult = {
   startNew: (type: 'file' | 'folder', parentPath: string, depth: number) => void
   startRename: (node: TreeNode) => void
   dismissInlineInput: () => void
+  /** Closes the input without moving focus to the tree, for when the user went elsewhere. */
+  clearInlineInput: () => void
   handleInlineSubmit: (value: string) => void
 }
 
@@ -178,6 +180,8 @@ export function useFileExplorerInlineInput({
     []
   )
 
+  const clearInlineInput = useCallback(() => setInlineInput(null), [])
+
   const dismissInlineInput = useCallback(() => {
     setInlineInput(null)
     scheduleScrollFocus()
@@ -206,6 +210,7 @@ export function useFileExplorerInlineInput({
           })
         } else {
           const fullPath = joinPath(inlineInput.parentPath, name)
+          const historyMark = getFileExplorerHistoryMark()
           try {
             const operationGuard = captureFileExplorerOperationGuard(
               activeWorktreeId,
@@ -233,7 +238,7 @@ export function useFileExplorerInlineInput({
             operationGuard.assertCurrent()
             await createRuntimePath(fileContext, fullPath, kind)
             const parentForRefresh = inlineInput.parentPath
-            commitFileExplorerOp({
+            commitFileExplorerOp(historyMark, {
               undo: async () => {
                 const context = currentContext()
                 await assertCreatedPathUnchanged(context, fullPath, kind)
@@ -288,6 +293,7 @@ export function useFileExplorerInlineInput({
     startNew,
     startRename,
     dismissInlineInput,
+    clearInlineInput,
     handleInlineSubmit
   }
 }

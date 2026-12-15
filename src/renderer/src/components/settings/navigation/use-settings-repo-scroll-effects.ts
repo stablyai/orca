@@ -247,7 +247,7 @@ export function useSettingsRepoScrollEffects(
         setHighlightedSettingsTarget({ id: scrollTargetId })
         focusRevealedTarget(scrollTargetId)
         scheduleSettingsSubsectionScroll(pendingSubsectionScrollFrameRef, () =>
-          scrollSubsectionIntoView(scrollTargetId, contentScrollRef.current)
+          scrollSubsectionIntoView(scrollTargetId, contentScrollRef.current, 'if-needed')
         )
       }
       setActiveSectionId(pendingNavSectionId)
