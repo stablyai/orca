@@ -30,7 +30,8 @@ import {
 } from './popover/resource-usage-cleanup-panel'
 import { renderResourceUsageKillDialog } from './popover/resource-usage-kill-dialog'
 import { HostRecoveryBlock } from './popover/resource-usage-host-notice-row'
-import { LocalOnlyGate, ResourceMachineRow } from './popover/resource-usage-machine-scope'
+import { LocalOnlyGate } from './popover/resource-usage-machine-scope'
+import { UsageMachineSwitcher } from '../usage/UsageMachineSwitcher'
 
 export const ResourceUsageStatusSegment = React.memo(
   function ResourceUsageStatusSegment(): React.JSX.Element {
@@ -141,7 +142,6 @@ export const ResourceUsageStatusSegment = React.memo(
           >
             {/* Why: one child, so the header row sits flush on the content; the tabs are the header, with no separate title bar. */}
             <div className="flex min-h-0 flex-1 flex-col">
-              <ResourceMachineRow machine={controller.machine} />
               <div className="flex h-10 shrink-0 items-stretch gap-4 border-b border-border px-3">
                 <TabsList variant="line" size="header">
                   <TabsTrigger value="resources">
@@ -170,7 +170,10 @@ export const ResourceUsageStatusSegment = React.memo(
                   </TabsTrigger>
                 </TabsList>
                 <div className="min-w-0 flex-1" />
-                <div className="flex items-center">
+                <div className="flex items-center gap-0.5">
+                  {controller.machine.hasOtherMachines && (
+                    <UsageMachineSwitcher machine={controller.machine} iconOnly />
+                  )}
                   {renderResourceUsagePopoverHeaderActions(
                     {
                       daemonActions,

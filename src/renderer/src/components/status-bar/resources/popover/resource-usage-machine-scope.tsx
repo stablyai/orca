@@ -3,23 +3,6 @@ import { Laptop, Sparkles, Terminal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { HOST_MARK, noWrapHost } from './resource-usage-host-notice-row'
-import { UsageMachineSwitcher } from '../../usage/UsageMachineSwitcher'
-import type { UsageMachineView } from '../../usage/use-usage-host-options'
-
-export function ResourceMachineRow({
-  machine
-}: {
-  machine: UsageMachineView
-}): React.JSX.Element | null {
-  if (!machine.hasOtherMachines) {
-    return null
-  }
-  return (
-    <div className="flex h-8 shrink-0 items-center border-b border-border px-1.5">
-      <UsageMachineSwitcher machine={machine} inMenu={false} />
-    </div>
-  )
-}
 
 export function LocalOnlyGate({
   tab,

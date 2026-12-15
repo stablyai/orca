@@ -2,6 +2,7 @@ import React, { useId, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, Laptop, LocateFixed, Search, Server } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -23,11 +24,11 @@ const OPTION_CLS =
 /** Borderless header host switcher: Follow active workspace, then real machine names with subtle badges. */
 export function UsageMachineSwitcher({
   machine,
-  inMenu = true
+  iconOnly = false
 }: {
   machine: UsageMachineView
-  /** Inside the usage dropdown the trigger is also a menu item; the Resources popover has no menu. */
-  inMenu?: boolean
+  /** The Resources tab row's icon button, named in its tooltip; otherwise the usage dropdown's menu item. */
+  iconOnly?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -57,16 +58,17 @@ export function UsageMachineSwitcher({
         data-usage-machine-trigger=""
         aria-haspopup="listbox"
         aria-label={`${machineAriaLabel}: ${shownLabel}`}
-        title={shownLabel}
+        title={iconOnly ? undefined : shownLabel}
         className={cn(
           'inline-flex h-[22px] min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-[5px] px-1.5 text-[11.5px] font-medium transition-colors',
           'hover:bg-accent hover:text-foreground focus-visible:bg-accent focus-visible:text-foreground focus-visible:outline-none',
           'data-[state=open]:bg-accent data-[state=open]:text-foreground',
-          isLocal ? 'text-muted-foreground' : 'text-foreground'
+          isLocal || iconOnly ? 'text-muted-foreground' : 'text-foreground',
+          iconOnly && 'h-6 gap-0.5 rounded-md px-1'
         )}
       >
         <HostIcon className="size-3.5 shrink-0" aria-hidden />
-        <span className="min-w-0 truncate">{shownLabel}</span>
+        {iconOnly ? null : <span className="min-w-0 truncate">{shownLabel}</span>}
         <ChevronDown className="size-3 shrink-0 opacity-70" aria-hidden />
       </button>
     </PopoverTrigger>
@@ -74,16 +76,22 @@ export function UsageMachineSwitcher({
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
-      {inMenu ? (
+      {iconOnly ? (
+        <Tooltip>
+          <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+          <TooltipContent side="top" sideOffset={6}>
+            {shownLabel}
+          </TooltipContent>
+        </Tooltip>
+      ) : (
         <DropdownMenuItem asChild {...triggerItem}>
           {trigger}
         </DropdownMenuItem>
-      ) : (
-        trigger
       )}
       {hasOpened ? (
         <UsageMachinePickerContent
           machine={machine}
+          align={iconOnly ? 'end' : 'start'}
           query={query}
           focusedIndex={focusedIndex}
           onQueryChange={(next) => {
@@ -100,6 +108,7 @@ export function UsageMachineSwitcher({
 
 function UsageMachinePickerContent({
   machine,
+  align,
   query,
   focusedIndex,
   onQueryChange,
@@ -107,6 +116,7 @@ function UsageMachinePickerContent({
   onClose
 }: {
   machine: UsageMachineView
+  align: 'start' | 'end'
   query: string
   focusedIndex: number
   onQueryChange: (value: string) => void
@@ -205,7 +215,7 @@ function UsageMachinePickerContent({
       data-usage-machine-picker=""
       tone="panel"
       side="bottom"
-      align="start"
+      align={align}
       sideOffset={5}
       collisionPadding={COLLISION_PADDING}
       className="z-[80] w-[268px] max-w-[calc(100vw-2rem)]"
