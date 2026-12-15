@@ -272,7 +272,7 @@ export function clearNativeChatComposerDraftIfUnchanged(
   }
   updateNativeChatComposerDraft(
     scopeKey,
-    options?.keepImages ? { text: '' } : { text: '', images: [] },
+    options?.keepImages ? { text: '', document: undefined } : { text: '', images: [] },
     'immediate'
   )
   return true

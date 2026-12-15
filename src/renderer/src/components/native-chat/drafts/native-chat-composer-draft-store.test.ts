@@ -25,4 +25,22 @@ describe('clearNativeChatComposerDraftIfUnchanged', () => {
     )
     expect(readNativeChatComposerDraft(scope)).toMatchObject({ text: '', images })
   })
+
+  it('clears the stored document when keeping images after /restart', () => {
+    const scope = structuredAgentSessionDraftScopeKey('restart-document-session')
+    const images = [{ id: 'i2', path: '/tmp/shot.png' }]
+    const document = {
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: '/restart' }] }]
+    }
+    updateNativeChatComposerDraft(scope, { text: '/restart', document, images }, 'immediate')
+    const submitted = readNativeChatComposerDraft(scope)
+
+    expect(clearNativeChatComposerDraftIfUnchanged(scope, submitted, { keepImages: true })).toBe(
+      true
+    )
+    const cleared = readNativeChatComposerDraft(scope)
+    expect(cleared).toMatchObject({ text: '', images })
+    expect(cleared.document).toBeUndefined()
+  })
 })
