@@ -4,7 +4,6 @@ import { Clock } from 'lucide-react-native'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { ListGroup, LIST_LEADING_INSET, SectionHeader } from '../../../../components/list/ListGroup'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
-import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMoreModelsShown } from './use-more-models-shown'
 import {
@@ -12,7 +11,6 @@ import {
   modelListNeedsSearch
 } from './MobileNativeChatModelSearchList'
 import {
-  isReadOnlySessionOptionValue,
   sessionOptionDispatchUnconfirmed,
   type SessionOptionDescriptor,
   type SessionOptionValue
@@ -34,10 +32,9 @@ import {
 import {
   descriptorRowElements,
   ModelPill,
-  SessionOptionCaption,
-  SessionOptionSummaryRow,
-  showsSessionOptionAsSwitch
+  SessionOptionCaption
 } from './MobileNativeChatSessionOptionRows'
+import { sessionOptionHomeRow } from './MobileNativeChatHarnessSwitchSection'
 import { sortNativeChatSessionOptions } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-snapshot'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../src/shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import {
@@ -53,6 +50,11 @@ import {
 } from '../../composer/commands/MobileNativeChatContextUsage'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import type { MobileStructuredHarnessSwitch } from '../../agent-session/mobile-structured-agent-session-contract'
+import type {
+  MobileHarnessSwitchPickerContext,
+  MobileHarnessSwitchPickerData
+} from './use-mobile-harness-switch-picker'
 
 export type MobileNativeChatPickerPresentation = { page: string | null; refocus: boolean }
 
@@ -63,6 +65,9 @@ export type MobileNativeChatSessionOptionPickersProps = {
   controller: MobileNativeChatSessionOptionsController
   // Block applies during composer send: the host’s body/Enter delay could submit the setting as prompt text.
   sendInFlight?: boolean
+  harnessSwitch?: MobileStructuredHarnessSwitch | null
+  harnessSwitchContext?: MobileHarnessSwitchPickerContext | null
+  harnessSwitchPicker?: MobileHarnessSwitchPickerData | null
 }
 
 type PresentationProps = {
@@ -318,7 +323,7 @@ export function MobileNativeChatSessionOptionPickers({
                 {homeRows.length > 0 ? (
                   <ListGroup>
                     {homeRows.flatMap((descriptor) =>
-                      optionRow(descriptor, locked, applyOption, onNavigate, t)
+                      sessionOptionHomeRow(descriptor, locked, applyOption, onNavigate, t)
                     )}
                   </ListGroup>
                 ) : null}
@@ -370,47 +375,4 @@ export function MobileNativeChatSessionOptionPickers({
       </BottomDrawer>
     </View>
   )
-}
-
-/** A home row: a switch in place, or the current value with a chevron to its own list. */
-function optionRow(
-  descriptor: SessionOptionDescriptor,
-  locked: (descriptor: SessionOptionDescriptor) => boolean,
-  onSetOption: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void,
-  onNavigate: (page: string) => void,
-  t: Translate
-): React.JSX.Element[] {
-  const say = mobileNativeChatSessionOptionSay(t)
-  const disabled = locked(descriptor) || !descriptor.settable
-  if (showsSessionOptionAsSwitch(descriptor)) {
-    return descriptorRowElements(
-      {
-        descriptor,
-        disabled,
-        onSetOption: (value) => onSetOption(descriptor, value),
-        onInvokeAction: () => onNavigate(descriptor.id)
-      },
-      t
-    )
-  }
-  return [
-    <SessionOptionSummaryRow
-      key={descriptor.id}
-      label={nativeChatSessionOptionLabel(descriptor, say)}
-      value={
-        descriptor.category === 'model'
-          ? nativeChatModelPillLabel(descriptor, say)
-          : mobileSessionOptionSummaryValue(descriptor, t)
-      }
-      subtitle={
-        sessionOptionDispatchUnconfirmed(descriptor)
-          ? t('chat.sessionOptionPickers.dispatchUnconfirmed', 'Sent to the agent — not confirmed')
-          : undefined
-      }
-      disabled={disabled}
-      onPress={
-        isReadOnlySessionOptionValue(descriptor) ? undefined : () => onNavigate(descriptor.id)
-      }
-    />
-  ]
 }

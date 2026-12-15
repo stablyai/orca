@@ -8,7 +8,7 @@ import { useNow } from '@/lib/window-activity/use-now'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
-import { useWorktreeActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
+import { useBotWorkspaceActivityStatus } from './use-bot-home-status'
 import { HighlightedText } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
@@ -89,7 +89,10 @@ export function BotPaletteAvatar({
   bot: Bot
   home: FolderWorkspace
 }): React.JSX.Element {
-  const status = foldBotStatus(useWorktreeActivityStatus(folderWorkspaceKey(home.id)), bot.paused)
+  const status = foldBotStatus(
+    useBotWorkspaceActivityStatus(folderWorkspaceKey(home.id)),
+    bot.paused
+  )
   return (
     <AvatarWithStatus status={status === 'working' || status === 'permission' ? status : null}>
       <BotAvatar bot={bot} className="size-4 rounded text-[9px]" />

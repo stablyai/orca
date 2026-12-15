@@ -125,7 +125,8 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
             prefixArgs,
             cwd,
             env,
-            configFiles: [join(accountDir, 'models.json'), join(accountDir, 'settings.json')]
+            configFiles: [join(accountDir, 'models.json'), join(accountDir, 'settings.json')],
+            inspectInstallPackage: true
           }),
           piSignedInProviders(accountDir)
         ])
