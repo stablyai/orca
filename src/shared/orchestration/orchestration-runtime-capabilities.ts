@@ -88,6 +88,9 @@ export const ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY =
 /** `orchestration.send` accepts `--delivery immediate` to refuse busy, held, or settled workers instead of queuing. */
 export const ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY =
   'orchestration.send-delivery-mode.v1' as const
+/** `orchestration.send` accepts `--require-item-chat` to refuse Home Chat fallback for an Item. */
+export const ORCHESTRATION_REQUIRE_ITEM_CHAT_RUNTIME_CAPABILITY =
+  'orchestration.send-require-item-chat.v1' as const
 
 /** Interrupt mail works for any Dispatch and the receipt reports its stop outcome. */
 export const ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY =
@@ -95,6 +98,7 @@ export const ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY =
 
 export const ORCHESTRATION_RUNTIME_CAPABILITIES = [
   ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY,
+  ORCHESTRATION_REQUIRE_ITEM_CHAT_RUNTIME_CAPABILITY,
   ORCHESTRATION_TEAMMATE_PEER_MAIL_RUNTIME_CAPABILITY,
   ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY,
   ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY,

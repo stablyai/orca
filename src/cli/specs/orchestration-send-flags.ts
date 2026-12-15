@@ -3,6 +3,7 @@ export const ORCHESTRATION_SEND_FLAGS = [
   'to',
   'chat',
   'item',
+  'require-item-chat',
   'for',
   'file',
   'on',

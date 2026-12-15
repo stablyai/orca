@@ -14,10 +14,11 @@ import {
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { botChatTakingMail } from '../../bots-chats'
+import { itemChatUnavailable } from './item-chat-unavailable'
 
 type ItemMail = {
   to: string
-  params: { item?: string; body?: string; files?: string[] }
+  params: { item?: string; body?: string; files?: string[]; requireItemChat?: true }
   attachments?: readonly string[]
   images?: readonly string[]
 }
@@ -54,10 +55,16 @@ export async function withItemMailFiles<T extends ItemMail>(
         local: local.length > 0,
         claim: getAgentSessionAttachmentClaimer(),
         // The item's chat closing after it was chosen refuses the mail, which can no longer reach it.
-        chat: async () =>
-          chat === undefined
-            ? { sessionId: await botHomeMailSession(runtime, bot), title: null }
-            : botChatTakingMail(runtime, bot, chat)
+        chat: async () => {
+          if (chat === undefined) {
+            return { sessionId: await botHomeMailSession(runtime, bot), title: null }
+          }
+          const live = await botChatTakingMail(runtime, bot, chat)
+          if (!live && mail.params.requireItemChat) {
+            throw itemChatUnavailable()
+          }
+          return live
+        }
       },
       body,
       uploaded.filter(isAgentInlineImagePath),

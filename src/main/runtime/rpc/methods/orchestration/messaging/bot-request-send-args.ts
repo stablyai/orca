@@ -1,6 +1,7 @@
 // What a bot request's admission is given: the mail, who sends it and for whom, and where it lands.
 import type { z } from 'zod'
 import type { PairedSender } from '../../../../../../shared/orchestration/mailbox/paired-sender-name'
+import type { RunRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { ActingMail, ActingSender, ReceivingBot } from './bot-recipient'
@@ -35,6 +36,29 @@ export type SendBotRequestArgs = ActingMail & {
   onAdmitted?: () => void
   /** Orca picked the addressed chat (`--item`'s, a maker comment's); the sender didn't name it. */
   chatPicked?: boolean
+  requiredItemChat?: string
   /** Fall back to Home Chat at admission if the addressed chat is confirmed closed. */
   homeOnceClosed?: true
 }
+
+export type BotMailToSend = ActingMail & {
+  params: SendParamsInput
+  from: string
+  to: string
+  routing: { run: RunRow | undefined }
+  /** `--chat new`: the request opens a new chat on the receiving bot. */
+  newChat?: boolean
+  /** Chosen by the sender (an item made for another bot), so it can find the mail it sent. */
+  messageId?: string
+  /** The recipient isn't woken until the caller runs `nudge`: an item it names is made first. */
+  holdNudge?: boolean
+} & Pick<
+    SendBotRequestArgs,
+    | 'senderSnapshot'
+    | 'pairedSender'
+    | 'images'
+    | 'onAdmitted'
+    | 'chatPicked'
+    | 'homeOnceClosed'
+    | 'requiredItemChat'
+  >

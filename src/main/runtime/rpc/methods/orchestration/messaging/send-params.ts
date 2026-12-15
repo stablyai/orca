@@ -11,6 +11,7 @@ import {
   getLifecycleGroupRecipientError,
   isDispatchMutationMessageType,
   SEND_FOR_QUESTION_EMPTY_ERROR,
+  requireItemChatArgumentError,
   sendInterruptArgumentError,
   WORKER_DONE_BLANK_BODY_ERROR
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
@@ -47,6 +48,7 @@ export const SendParams = lazyZodSchema(() =>
       /** With `to: bot:<name>`, an item number: the mail lands in the chat that owns it. With
        *  `to: dispatch:<id>` of a finished worker, its follow-up is for that item, as `worker-start --item`. */
       item: OptionalString,
+      requireItemChat: z.literal(true).optional(),
       /** With `item`: files on this computer, sent with the mail into the item's chat. */
       files: z.array(z.string().min(1).max(4096)).max(30).optional(),
       // A paired server: this Orca carries the mail there and the replies back (`send --on`).
@@ -72,6 +74,12 @@ export const SendParams = lazyZodSchema(() =>
           message: getLifecycleGroupRecipientError(params.type),
           path: ['to']
         })
+      }
+      if (params.requireItemChat) {
+        const message = requireItemChatArgumentError(params)
+        if (message) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ['requireItemChat'] })
+        }
       }
       if (params.interrupt) {
         const message = sendInterruptArgumentError(params)

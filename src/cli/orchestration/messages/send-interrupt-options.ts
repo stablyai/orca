@@ -1,15 +1,42 @@
 import { formatAgentFieldsText } from '../agent-view'
 import { withReceiptNext } from '../receipt-next-text'
 import type { WorkerFollowUpReceipt } from '../workers/worker-start-agent-view'
-import type { SendInterruptStatus } from '../../../shared/rpc-contract/orchestration/orchestration-params'
+import {
+  requireItemChatArgumentError,
+  type SendInterruptStatus
+} from '../../../shared/rpc-contract/orchestration/orchestration-params'
 import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
 import {
   ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY,
+  ORCHESTRATION_REQUIRE_ITEM_CHAT_RUNTIME_CAPABILITY,
   ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY
 } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { getOptionalStringFlag } from '../../arguments/flags'
 import type { RuntimeClient } from '../../runtime/client'
 import { RuntimeClientError, type RuntimeCallOptions } from '../../runtime/connection/types'
+
+export function readRequireItemChat(
+  flags: Map<string, string | boolean>,
+  params: Parameters<typeof requireItemChatArgumentError>[0]
+): boolean {
+  if (!flags.has('require-item-chat')) {
+    return false
+  }
+  if (flags.get('require-item-chat') !== true) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--require-item-chat is a switch. No message was sent.'
+    )
+  }
+  const error = requireItemChatArgumentError({
+    ...params,
+    item: getOptionalStringFlag(flags, 'item')
+  })
+  if (error) {
+    throw new RuntimeClientError('invalid_argument', error)
+  }
+  return true
+}
 
 export type SendDeliveryMode = 'queue' | 'immediate'
 
@@ -59,15 +86,16 @@ export function buildSendCallOptions(
   interrupt: true | undefined,
   delivery: SendDeliveryMode | undefined,
   interruptRuntimeId: string | undefined,
-  sendParams: Record<string, unknown>
+  sendParams: Record<string, unknown>,
+  requireItemChat = false
 ): RuntimeCallOptions | undefined {
   const immediate = delivery === 'immediate'
-  if (!dispatchCapability && !interrupt && !immediate) {
+  if (!dispatchCapability && !interrupt && !immediate && !requireItemChat) {
     return undefined
   }
   return {
     ...(dispatchCapability ? { orchestrationCapability: dispatchCapability } : {}),
-    ...(interrupt || immediate
+    ...(interrupt || immediate || requireItemChat
       ? {
           ...(interruptRuntimeId ? { preflightRuntimeId: interruptRuntimeId } : {}),
           requestSelection: {
@@ -79,11 +107,23 @@ export function buildSendCallOptions(
                 Array.isArray(status.capabilities)
                   ? status.capabilities
                   : []
+              if (
+                requireItemChat &&
+                !caps.includes(ORCHESTRATION_REQUIRE_ITEM_CHAT_RUNTIME_CAPABILITY)
+              ) {
+                throw new RuntimeClientError(
+                  'unsupported_capability',
+                  "This Orca doesn't support orchestration send --require-item-chat. No message was sent."
+                )
+              }
               if (immediate) {
                 assertImmediateDeliveryCapability(caps)
                 return sendParams
               }
-              if (caps.includes(ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY)) {
+              if (
+                !interrupt ||
+                caps.includes(ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY)
+              ) {
                 return sendParams
               }
               const { interrupt: _interrupt, ...plainSend } = sendParams
