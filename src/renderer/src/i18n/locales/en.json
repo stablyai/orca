@@ -17880,7 +17880,8 @@
                   "titleContinueRebase": "Continue the paused rebase",
                   "rebaseFromNamedBase": "Rebase from {{baseRef}}",
                   "rebaseDirtyHint": "Try rebasing; git may require committing or stashing local changes first",
-                  "statusStashFirst": "Stash first"
+                  "statusStashFirst": "Stash first",
+                  "statusPullFirst": "Pull first"
                 }
               },
               "primary": {
@@ -27361,7 +27362,9 @@
         "fastForward": "Fast-forward blocked — move, remove, or add untracked files first.",
         "pull": "Pull blocked — move, remove, or add untracked files first."
       },
-      "authenticationFailed": "Authentication failed. Check your remote credentials."
+      "authenticationFailed": "Authentication failed. Check your remote credentials.",
+      "divergedTwinsPull": "{{upstream}} has another version of your commit. Pull to merge both, or Force Push to keep yours.",
+      "divergedTwinsForcePush": "Force Push to update {{upstream}} after rebasing."
     },
     "submodule": {
       "worktreeOnlyLabel": "Stage inside submodule",
