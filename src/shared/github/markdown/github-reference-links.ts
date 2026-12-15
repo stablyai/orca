@@ -1,3 +1,5 @@
+import type { Nodes, Text } from 'mdast'
+import type { Processor } from 'unified'
 import { githubHostFromIdentityKey } from '../repositories/repository-identity-key'
 
 export type GitHubRepoReference = {
@@ -14,10 +16,77 @@ type MarkdownNode = {
   children?: MarkdownNode[]
 }
 
+// CommonMark replaces authored NUL (including character references) with U+FFFD before this pass.
+const ESCAPED_HASH = '\0'
+
 const GITHUB_REFERENCE_PATTERN = /(?:\b([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+))?#([1-9][0-9]*)\b/g
 const LEADING_EMBEDDED_PATTERN = /[A-Za-z0-9_./#&-]/
 const TRAILING_CONTINUATION_PATTERN = /[A-Za-z0-9_#]/
 const DIGIT_PATTERN = /[0-9]/
+
+function isSkippedNode(node: MarkdownNode): boolean {
+  return node.type === 'link' || node.type === 'linkReference' || node.type === 'image'
+}
+
+/**
+ * Literal content: a `#` inside it never links, and its value is authored text, so neither the
+ * escape mark nor the marker cleanup may touch it.
+ */
+function isLiteralNode(node: MarkdownNode): boolean {
+  return node.type === 'inlineCode' || node.type === 'code' || node.type === 'html'
+}
+
+// A retained Markdown block is cloned between parse and run. Finish marking in the
+// parser so the clone gets the marks without needing the original node identities.
+export function remarkMarkEscapedGitHubReferences(this: Processor): void {
+  const escaped = new WeakMap<Text, { start: number; offsets: number[] }>()
+  const data = this.data()
+  ;(data.fromMarkdownExtensions ??= []).push({
+    enter: {
+      characterEscapeValue(token) {
+        const text = this.stack.at(-1)
+        if (text?.type === 'text' && this.sliceSerialize(token) === '#') {
+          const entry = escaped.get(text)
+          if (entry) {
+            entry.offsets.push(text.value.length)
+          } else {
+            escaped.set(text, {
+              start: text.position?.start.offset ?? 0,
+              offsets: [text.value.length]
+            })
+          }
+        }
+      }
+    },
+    transforms: [markText]
+  })
+
+  function markText(node: Nodes): void {
+    if (isSkippedNode(node)) {
+      return
+    }
+    if (node.type === 'text') {
+      const entry = escaped.get(node)
+      if (!entry) {
+        return
+      }
+      // GFM trims the checkbox gap and advances the first text node's start.
+      const trimmed = (node.position?.start.offset ?? entry.start) - entry.start
+      const parts: string[] = []
+      let start = 0
+      for (const offset of entry.offsets) {
+        const hash = offset - trimmed
+        parts.push(node.value.slice(start, hash), ESCAPED_HASH)
+        start = hash + 1
+      }
+      node.value = parts.join('') + node.value.slice(start)
+    } else if ('children' in node) {
+      for (const child of node.children) {
+        markText(child)
+      }
+    }
+  }
+}
 
 export function githubReferenceRepo(identityKey: string | null): GitHubRepoReference | null {
   if (!identityKey || githubHostFromIdentityKey(identityKey)) {
@@ -56,6 +125,9 @@ function isEmbeddedGitHubReference(value: string, index: number, end: number): b
   return false
 }
 
+const stripped = (value: string): string =>
+  value.includes(ESCAPED_HASH) ? value.split(ESCAPED_HASH).join('#') : value
+
 function splitGitHubReferenceText(
   value: string,
   defaultRepo: GitHubRepoReference | null
@@ -78,7 +150,7 @@ function splitGitHubReferenceText(
     }
 
     if (index > cursor) {
-      parts.push({ type: 'text', value: value.slice(cursor, index) })
+      parts.push({ type: 'text', value: stripped(value.slice(cursor, index)) })
     }
     parts.push({
       type: 'link',
@@ -90,12 +162,26 @@ function splitGitHubReferenceText(
   }
 
   if (cursor === 0) {
-    return [{ type: 'text', value }]
+    return [{ type: 'text', value: stripped(value) }]
   }
   if (cursor < value.length) {
-    parts.push({ type: 'text', value: value.slice(cursor) })
+    parts.push({ type: 'text', value: stripped(value.slice(cursor)) })
   }
   return parts
+}
+
+/** Drops every escape marker left under a node the link pass does not read. */
+function stripMarkersDeep(node: MarkdownNode): void {
+  if (isLiteralNode(node)) {
+    // Authored value: the marker is never written here, so a matching character is the author's.
+    return
+  }
+  if (node.value !== undefined && node.value.includes(ESCAPED_HASH)) {
+    node.value = stripped(node.value)
+  }
+  for (const child of node.children ?? []) {
+    stripMarkersDeep(child)
+  }
 }
 
 /** Turns `#123` and `owner/repo#123` in an mdast tree's text into issue links, in place. */
@@ -103,12 +189,8 @@ export function linkGitHubReferences(
   node: MarkdownNode,
   defaultRepo: GitHubRepoReference | null
 ): void {
-  if (
-    !node.children ||
-    node.type === 'link' ||
-    node.type === 'linkReference' ||
-    node.type === 'image'
-  ) {
+  if (!node.children || isSkippedNode(node)) {
+    stripMarkersDeep(node)
     return
   }
 
@@ -117,7 +199,9 @@ export function linkGitHubReferences(
     // Text an earlier pass drew as something else, such as a mention chip, stays as drawn.
     if (child.type === 'text' && child.value !== undefined && child.data === undefined) {
       // Agent replies can contain thousands of issue refs; append iteratively to avoid V8’s argument limit.
-      for (const part of splitGitHubReferenceText(child.value, defaultRepo)) {
+      for (const part of child.value.includes('#')
+        ? splitGitHubReferenceText(child.value, defaultRepo)
+        : [{ type: 'text', value: stripped(child.value) }]) {
         nextChildren.push(part)
       }
     } else {
