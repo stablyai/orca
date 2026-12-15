@@ -3,7 +3,11 @@ import { usageLimitResetsAt } from '../../../../shared/agent-session/failures/ag
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import { antigravityQuotaFailure } from '../../../acp/acp-dialects/antigravity-quota-notice'
-import { agyQuotaGroup } from '../../../antigravity/agy-quota-group'
+import {
+  nextAutomaticAccountSwitchState,
+  type AccountCooldowns
+} from '../../../../shared/settings/host-owned-settings'
+import { agyCooldownKey, agyQuotaGroup } from '../../../antigravity/agy-quota-group'
 import {
   claudePooledUsageLimit,
   claudeStopFailureFact
@@ -13,6 +17,7 @@ import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-tr
 import type {
   AutomaticSwitchAdapter,
   AutomaticSwitchProvider,
+  AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalLimit
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
@@ -39,10 +44,11 @@ export const isTerminalAccountSpent = (
   adapter: AutomaticSwitchAdapter,
   accountId: string | null,
   cooldowns: Readonly<Record<string, number>> | undefined,
-  now: number
+  now: number,
+  group?: string
 ): boolean =>
   adapter.terminal?.isAccountSpent
-    ? adapter.terminal.isAccountSpent(accountId, cooldowns, now)
+    ? adapter.terminal.isAccountSpent(accountId, cooldowns, now, group)
     : (adapter.provider === 'claude' || adapter.provider === 'codex') &&
       (cooldowns?.[hostCooldownAccountKey(adapter.provider, accountId)] ?? 0) > now
 
@@ -229,4 +235,49 @@ export function noteDisabledOrRemoteTerminalLimit(
       switchingEnabled
     })
   }
+}
+
+export type CooldownStore<T = unknown> = {
+  getSettings(): T & { accountCooldowns?: AccountCooldowns }
+  updateSettings?(patch: { accountCooldowns?: AccountCooldowns }): void
+}
+
+export function offHostLimitRecorder(
+  storeForHost: () => CooldownStore | undefined,
+  provider: 'claude' | 'codex' | 'antigravity'
+): NonNullable<AutomaticSwitchTerminalAdapter['noteOffHostLimit']> {
+  return (accountId, resetAt, now, group) => {
+    const store = storeForHost()
+    if (!store?.updateSettings) {
+      return
+    }
+    const settings = store.getSettings()
+    const key =
+      provider === 'antigravity'
+        ? accountId &&
+          agyCooldownKey(accountId, group === 'gemini' || group === '3p' ? group : 'all')
+        : hostCooldownAccountKey(provider, accountId)
+    if (!key || (settings.accountCooldowns?.[provider]?.[key] ?? 0) >= resetAt) {
+      return
+    }
+    const { accountCooldowns } = nextAutomaticAccountSwitchState(
+      settings,
+      provider,
+      key,
+      resetAt,
+      [],
+      now
+    )
+    store.updateSettings({ accountCooldowns })
+  }
+}
+
+export function isFreshTerminalLimit(
+  adapter: AutomaticSwitchAdapter,
+  ended: number,
+  reset: number,
+  now: number
+): boolean {
+  const after = adapter.after()
+  return Number.isFinite(after) && ended > after && ended <= now && reset > now
 }

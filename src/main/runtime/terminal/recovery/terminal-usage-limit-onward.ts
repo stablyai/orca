@@ -13,6 +13,7 @@ import type {
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
 import {
+  isAgentPaneIdlePhase,
   TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS,
   type AutomaticPaneMover
 } from '../../session-lifecycle/projection/automatic-pane-move'
@@ -131,19 +132,20 @@ export function maybeRememberTerminalOnward(
 
 export function isTerminalPaneCurrent(
   deps: Pick<TerminalUsageLimitDeps, 'isSwitchingEnabled' | 'phaseOf' | 'readHookRow'>,
-  isIdle: (phase: ReturnType<TerminalUsageLimitDeps['phaseOf']>) => boolean,
   terminal: NonNullable<AutomaticSwitchAdapter['terminal']>,
-  paneKey: string,
   pane: AutomaticSwitchTerminalPane,
   startStamp: number
 ): boolean {
+  const { paneKey } = pane
   const cur = terminal.paneForKey?.(paneKey)
   return (
     deps.isSwitchingEnabled() &&
-    isIdle(deps.phaseOf(paneKey)) &&
+    isAgentPaneIdlePhase(deps.phaseOf(paneKey)) &&
     deps.readHookRow(paneKey)?.stateStartedAt === startStamp &&
     (!terminal.paneForKey ||
-      (cur?.pty.ptyId === pane.pty.ptyId && cur?.pty.incarnationId === pane.pty.incarnationId))
+      (cur?.pty.ptyId === pane.pty.ptyId &&
+        cur.pty.incarnationId === pane.pty.incarnationId &&
+        cur.session?.id === pane.session?.id))
   )
 }
 
@@ -190,6 +192,8 @@ export async function moveTerminalPaneIfSpent(args: {
   deps: Pick<TerminalUsageLimitDeps, 'readCooldowns' | 'now'>
   limitMove: ReturnType<AutomaticPaneMover['noteLimitedPane']> | undefined
   continueAfterLimit: boolean
+  freshLimit?: boolean
+  group?: string
 }): Promise<TerminalLimitSwitchOutcome> {
   const { paneKey, adapter, pane, account, mover, deps, limitMove, continueAfterLimit } = args
   const terminal = adapter.terminal!
@@ -204,8 +208,9 @@ export async function moveTerminalPaneIfSpent(args: {
   const now = deps.now()
   const spent =
     target !== account &&
-    isTerminalAccountSpent(adapter, account, cooldowns, now) &&
-    (adapter.provider !== 'claude' || !isTerminalAccountSpent(adapter, target, cooldowns, now))
+    (args.freshLimit || isTerminalAccountSpent(adapter, account, cooldowns, now)) &&
+    ((!continueAfterLimit && adapter.provider !== 'claude') ||
+      !isTerminalAccountSpent(adapter, target, cooldowns, now, args.group))
   const moved =
     alreadyMoved ||
     (spent && (await mover.movePane(adapter.provider, terminal, pane, { continueAfterLimit })))

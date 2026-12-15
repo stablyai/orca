@@ -1,3 +1,4 @@
+import { switchTargetHold } from './switch-target-hold'
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -94,6 +95,7 @@ export function createHostAutomaticSwitchAdapters(
     let inFlightSwitch: Promise<void> | null = null
     return {
       provider,
+      targetHold: switchTargetHold(provider, deps.settings, deps.usageRateLimits),
       label,
       after: () => automaticAccountSwitchAfter(deps.settings(), provider),
       idle: () => deps.hostAccountSelection(provider)?.accountMutationIdle() ?? true,
@@ -193,6 +195,7 @@ export function createHostAutomaticSwitchAdapters(
   const antigravityAdapter: AutomaticSwitchAdapter = {
     provider: 'antigravity',
     label: 'Antigravity',
+    targetHold: switchTargetHold('antigravity', deps.settings, deps.usageRateLimits),
     after: () =>
       deps.isAgyHost() ? automaticAccountSwitchAfter(deps.settings(), 'antigravity') : Infinity,
     idle: () => true,

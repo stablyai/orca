@@ -7,7 +7,11 @@ import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-r
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import type { CodexPaneAccountRecord } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
 import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
-import { detectCodexTerminalUsageLimit } from '../../terminal/recovery/terminal-usage-limit-detect'
+import {
+  detectCodexTerminalUsageLimit,
+  offHostLimitRecorder,
+  type CooldownStore
+} from '../../terminal/recovery/terminal-usage-limit-detect'
 import { readCodexThreadGoalStatusFromWorker } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import type {
   AutomaticSwitchTerminalAdapter,
@@ -21,7 +25,7 @@ import { readAgentPaneForeground } from './agent-pane-foreground-read'
 type CodexSettings = Parameters<typeof isCodexHistorySharedAcrossAccounts>[0] &
   Parameters<typeof hostSelectionId>[1]
 export type CodexAutomaticTerminalRuntime = Omit<AutomaticTerminalRuntime, 'store'> & {
-  readonly store: () => { getSettings(): CodexSettings } | undefined
+  readonly store: () => CooldownStore<CodexSettings> | undefined
   codexPaneAccount(ptyId: string): CodexPaneAccountRecord | null
   /** The home a host-account Codex launches in; null is ~/.codex, undefined unknown. */
   codexLaunchHome?(): string | null | undefined
@@ -72,6 +76,7 @@ export function createCodexAutomaticTerminalAdapter(
       return isCodexHistorySharedAcrossAccounts(settings())
     },
     limit: detectCodexTerminalUsageLimit,
+    noteOffHostLimit: offHostLimitRecorder(rt.store, 'codex'),
     hostAccount: () => hostSelectionId('codex', settings()),
     get paneForKey() {
       return rt.isCodexPaneAccountsWarm && !rt.isCodexPaneAccountsWarm()

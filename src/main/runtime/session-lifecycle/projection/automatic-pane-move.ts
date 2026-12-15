@@ -39,7 +39,7 @@ export function isAgentPaneIdlePhase(phase: AgentPhase): boolean {
 
 export const TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS = 90_000
 
-type LimitedPaneMove = { followupAccepted?: Promise<boolean> }
+type LimitedPaneMove = { followupAccepted?: Promise<boolean>; canMove?: () => boolean }
 
 /** Moves a provider's idle local terminals off a spent account after a committed automatic switch. */
 export class AutomaticPaneMover {
@@ -157,13 +157,8 @@ export class AutomaticPaneMover {
         ) {
           return false
         }
-        return this.restartPane(
-          provider,
-          terminal,
-          pane,
-          target,
-          options?.continueAfterLimit === true
-        )
+        const follow = options?.continueAfterLimit === true
+        return this.restartPane(provider, terminal, pane, target, follow)
       })
       .catch((error: unknown) => {
         console.warn('[runtime] could not move a terminal at turn end', { provider, error })
@@ -218,13 +213,8 @@ export class AutomaticPaneMover {
         continue
       }
       const limitMove = this.notedLimitedByProvider.get(provider)?.get(pane.paneKey)
-      const moved = await this.restartPane(
-        provider,
-        terminal,
-        pane,
-        targetAccount,
-        limitMove !== undefined
-      )
+      const follow = limitMove !== undefined
+      const moved = await this.restartPane(provider, terminal, pane, targetAccount, follow)
       if (moved && limitMove) {
         this.unnoteLimitedPane(provider, pane.paneKey, limitMove)
       }
@@ -242,16 +232,22 @@ export class AutomaticPaneMover {
     continueAfterLimit: boolean
   ): Promise<boolean> {
     try {
+      const limitMove = this.notedLimitedByProvider.get(provider)?.get(pane.paneKey)
       const canMoveNow = () =>
         this.deps.isSwitchingEnabled() &&
         terminal.resumes &&
         terminal.hostAccount() === targetAccount &&
+        (!limitMove ||
+          (this.notedLimitedByProvider.get(provider)?.get(pane.paneKey) === limitMove &&
+            limitMove.canMove?.() !== false)) &&
         isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))
       const followupPrompt =
         continueAfterLimit && this.deps.continuesAfterUsageLimit?.() === true
           ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
           : undefined
-      const limitMove = this.notedLimitedByProvider.get(provider)?.get(pane.paneKey)
+      if (limitMove && !canMoveNow()) {
+        return false
+      }
       if (!continueAfterLimit && !limitMove) {
         await this.deps.beforeIdleMove?.(pane.paneKey)
       }

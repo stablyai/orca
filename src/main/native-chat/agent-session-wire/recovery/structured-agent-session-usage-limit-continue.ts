@@ -280,7 +280,7 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   tick = (): Promise<void> => this.runPass()
 
-  private async runPass(scopedIds?: ReadonlySet<string>): Promise<void> {
+  private async runPass(scopedIds?: ReadonlySet<string>, retryAttribution = true): Promise<void> {
     if (this.disposed || this.running) {
       this.rerun ||= !this.disposed && !scopedIds
       return
@@ -298,6 +298,7 @@ export class StructuredAgentSessionUsageLimitContinue {
         cold: this.cold,
         attempts: this.attempts,
         restarts: this.restarts,
+        retryAttribution,
         candidates: scopedIds ?? visible ?? [],
         scopedIds,
         activeCut: this.activeCut,
@@ -321,11 +322,11 @@ export class StructuredAgentSessionUsageLimitContinue {
       this.running = false
       if (!this.disposed && this.rerun) {
         this.rerun = false
-        void this.tick()
+        void this.runPass(undefined, false)
       } else if (!this.disposed && this.pendingHoldIds.size > 0) {
         const next = new Set(this.pendingHoldIds)
         this.pendingHoldIds.clear()
-        void this.runPass(next)
+        void this.runPass(next, false)
       }
     }
   }

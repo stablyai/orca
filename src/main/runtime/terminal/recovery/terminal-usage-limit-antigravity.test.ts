@@ -35,7 +35,12 @@ async function flush(): Promise<void> {
   }
 }
 
-it.each([true, false])('Antigravity waits for follow-up (%s)', async (accepted) => {
+it.each([
+  { accepted: true, alreadySelected: false },
+  { accepted: false, alreadySelected: false },
+  { accepted: true, alreadySelected: true },
+  { accepted: false, alreadySelected: true }
+])('waits for follow-up %j', async ({ accepted, alreadySelected }) => {
   const pty = makePty('pty-agy-limit')
   let [hostAccount, reattached, currentPty]: [string | null, boolean, RuntimePtyWorktreeRecord] = [
     'agy-a',
@@ -164,7 +169,7 @@ it.each([true, false])('Antigravity waits for follow-up (%s)', async (accepted) 
     hostLaunchHome: async () => ({ variable: 'HOME', path: '/tmp/agy-home' }),
     readHookRow: () => currentRow,
     phaseOf: () => 'done',
-    readCooldowns: () => undefined,
+    readCooldowns: () => (alreadySelected ? { 'agy-b:3p': NOW + 600_000 } : undefined),
     now: () => NOW
   })
 
@@ -177,6 +182,9 @@ it.each([true, false])('Antigravity waits for follow-up (%s)', async (accepted) 
   expect(realAgy.paneAccount(realAgy.paneForKey!(PANE_KEY)!)).toBeUndefined()
   notes.set(pty.ptyId, note('agy-a'))
 
+  if (alreadySelected) {
+    hostAccount = 'agy-b'
+  }
   currentRow = agyRow({ stateStartedAt: NOW - 500 })
   trigger.observe(turnEnded)
   let settled = false
@@ -195,16 +203,18 @@ it.each([true, false])('Antigravity waits for follow-up (%s)', async (accepted) 
     restarted
   }).toMatchObject({
     outcome: { outcome: 'moved', continued: accepted },
-    cut: {
-      id: `terminal:${PANE_KEY}`,
-      launchedAccountId: 'agy-a',
-      subject: {
-        kind: 'terminal',
-        paneKey: PANE_KEY,
-        ptyId: pty.ptyId,
-        model: 'gemini-4-neon-high'
-      }
-    },
+    cut: alreadySelected
+      ? undefined
+      : {
+          id: `terminal:${PANE_KEY}`,
+          launchedAccountId: 'agy-a',
+          subject: {
+            kind: 'terminal',
+            paneKey: PANE_KEY,
+            ptyId: pty.ptyId,
+            model: 'gemini-4-neon-high'
+          }
+        },
     restarted: [{ ptyId: pty.ptyId, followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }]
   })
   notes.get(currentPty.ptyId)?.exit()

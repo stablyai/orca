@@ -5,6 +5,7 @@ import type { SwitchReset } from './structured-agent-session-usage-limit-chain'
 import { withMovedCutReset } from './structured-agent-session-usage-limit-account-schedule'
 import type {
   UsageLimitAccountLabel,
+  UsageLimitAccountVerdict,
   UsageLimitAccountScope
 } from './structured-agent-session-usage-limit-account-types'
 import {
@@ -16,6 +17,7 @@ import type { UsageLimitSavedAccountMove } from './structured-agent-session-usag
 export type UsageLimitAccountMove = {
   cut: string
   to: AgentSessionAccountHome
+  targetHold?: (now: number) => number | null | undefined
   at: number
 } & Partial<UsageLimitSavedAccountMove> &
   /** The account moved to, when it is out of quota too; its label is '' when it has none. */
@@ -40,6 +42,8 @@ export function noteAccountMove(
     prior.limitedUntil !== move.limitedUntil
   ) {
     moves.set(id, { ...move, ...label() })
+  } else {
+    prior.targetHold = move.targetHold
   }
 }
 
@@ -71,4 +75,41 @@ export function accountSwitchRoom(
     scope: scopes.get(id),
     now
   })
+}
+
+export function accountMoveSchedule(
+  moved: UsageLimitAccountMove | undefined,
+  limited: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset,
+  now: number
+) {
+  const movedCut = moved?.cut === switchFreeIdentity(limited)
+  const blocked = movedCut ? moved.targetHold?.(now) : undefined
+  const cut = movedCut
+    ? {
+        ...limited,
+        resetsAt: Math.max(blocked ?? 0, moved.limitedUntil ?? Math.min(limited.resetsAt, moved.at))
+      }
+    : limited
+  const outOfQuota =
+    movedCut && moved.label !== undefined && moved.limitedUntil !== undefined
+      ? { limitedAccount: moved.label, limitedAccountMethod: moved.method }
+      : {}
+
+  return { cut, movedCut, blocked, outOfQuota }
+}
+
+export function untrackedAccountVerdict(
+  resetsAt: number,
+  unknownReset: boolean,
+  awaitingRoom: boolean,
+  label: Pick<UsageLimitAccountVerdict, 'limitedAccount' | 'limitedAccountMethod'>
+): UsageLimitAccountVerdict {
+  return {
+    resetsAt,
+    unknownReset,
+    awaitingReading: false,
+    awaitingRoom,
+    releasedByRoom: false,
+    ...label
+  }
 }

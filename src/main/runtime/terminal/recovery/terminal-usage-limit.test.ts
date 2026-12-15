@@ -452,10 +452,9 @@ describe('TerminalUsageLimit', () => {
     const concurrent = makeClaudeHarness({
       hostAccount: 'acc-a',
       paneAccount: 'acc-a',
-      cooldowns: { 'acc-a': NOW + 3600_000 },
-      switchImpl: async () => {
+      switchImpl: async (cuts) => {
         setHost('acc-b')
-        return undefined
+        return { reasons: [{ cut: cuts[0], reason: 'no-other-account' }] }
       }
     })
     setHost = concurrent.setHostAccount

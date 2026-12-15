@@ -89,13 +89,13 @@ export function createAccountSwitchVerdicts(
 
   const markSwitched = (key: string, sessionId: string, turnItemId: string) => {
     const existing = entries.get(key)
-    if (existing?.verdict === 'moved' || existing?.switchedAbandoned) {
-      return
+    if (existing?.verdict === 'moved' || existing?.switchedAbandoned || existing?.switched) {
+      return false
     }
     if (!existing) {
       dropSettledForSession(sessionId, key)
       insert(key, { sessionId, turnItemId, switched: true, waiters: new Set() })
-      return
+      return true
     }
     existing.switched = true
     if (existing.verdict !== undefined) {
@@ -105,6 +105,7 @@ export function createAccountSwitchVerdicts(
       }
       pending.add(key)
     }
+    return true
   }
 
   const confirmContinued = (id: string, cut: NonNullable<CutRef>) => {
@@ -191,17 +192,24 @@ export function createAccountSwitchVerdicts(
   const recordCandidates = (
     candidates: readonly AutomaticAccountSwitchCut[],
     moved: Extract<AutomaticAccountSwitchResult, AutomaticAccountSwitchCut> | undefined,
-    isMovedBySwitch: (id: string, cut: HostUsageLimitCut) => boolean,
+    moveFor: (cut: AutomaticAccountSwitchCut) => boolean | 'defer',
+    deferredKeys: Set<string>,
     processedKeys: Set<string>,
     released: Set<string>
   ) => {
+    let transitioned = false
     const movedList = moved ? (moved.handled?.length ? moved.handled : [moved]) : []
     const movedKeys = new Set(movedList.map((c) => cutKeyOf(c.id, c.cut)))
     for (const c of candidates) {
       const key = cutKeyOf(c.id, c.cut)
+      const movedCut = movedKeys.has(key) || moveFor(c)
+      if (movedCut === 'defer') {
+        deferredKeys.add(key)
+        continue
+      }
       processedKeys.add(key)
-      if (movedKeys.has(key) || isMovedBySwitch(c.id, c.cut)) {
-        markSwitched(key, c.id, c.cut.turnItemId)
+      if (movedCut) {
+        transitioned = markSwitched(key, c.id, c.cut.turnItemId) || transitioned
         if (movedKeys.has(key) && entries.get(key)?.switched) {
           continued.noteMoved(key, c, moved)
         }
@@ -209,6 +217,7 @@ export function createAccountSwitchVerdicts(
         record(key, c.id, c.cut.turnItemId, 'stays', released)
       }
     }
+    return transitioned
   }
 
   const reconcilePass = async (
