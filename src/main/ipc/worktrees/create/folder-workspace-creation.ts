@@ -107,8 +107,7 @@ export async function createFolderWorkspace(
         taskFolderRoot: materializedTaskFolder.taskFolderRoot,
         members: materializedTaskFolder.members,
         anchorCheckoutPath: '',
-        force: true,
-        forceBranchDelete: true,
+        preserveHookOutput: true,
         deleteBranch: true
       }).catch(() => undefined)
     }

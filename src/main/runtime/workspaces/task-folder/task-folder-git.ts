@@ -1,55 +1,17 @@
-import fs from 'node:fs/promises'
-import path from 'node:path'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { resolveRemoteTrackingBase } from '../../repositories/remote-tracking-base-resolution'
+import { RuntimeRemoteFetchController } from '../../repositories/runtime-remote-fetch-controller'
 import { runRemoteTrackingBaseFetch } from '../../repositories/runtime-remote-tracking-base-fetch'
-import { trackSameNameRemoteBase } from '../../../git/worktrees/creation/worktree-add'
-import { removeSymlinkOrJunction } from './task-folder-symlink'
+import {
+  persistWorktreeCreationBase,
+  trackSameNameRemoteBase
+} from '../../../git/worktrees/creation/worktree-add'
 import { refuseWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
-
-export type TaskFolderRollbackItem = {
-  kind: 'git' | 'folder'
-  sourcePath: string
-  checkoutPath: string
-  createdBranch?: string
-}
-
-export async function rollbackTaskFolderItems(
-  items: readonly TaskFolderRollbackItem[],
-  taskRootPath?: string
-): Promise<void> {
-  const normalizedRoot = taskRootPath ? path.resolve(taskRootPath) : null
-  for (const item of items.toReversed()) {
-    try {
-      if (item.kind === 'folder') {
-        await removeSymlinkOrJunction(item.checkoutPath)
-      } else {
-        await runTaskFolderGit(item.sourcePath, [
-          'worktree',
-          'remove',
-          '--force',
-          '--',
-          item.checkoutPath
-        ])
-        if (item.createdBranch && !item.createdBranch.startsWith('-')) {
-          await runTaskFolderGit(item.sourcePath, ['branch', '-D', '--', item.createdBranch]).catch(
-            () => undefined
-          )
-        }
-      }
-      if (normalizedRoot) {
-        let dir = path.dirname(path.resolve(item.checkoutPath))
-        while (dir !== normalizedRoot && dir.startsWith(`${normalizedRoot}${path.sep}`)) {
-          await fs.rmdir(dir).catch(() => undefined)
-          dir = path.dirname(dir)
-        }
-      }
-    } catch {
-      // Best-effort rollback for partial failures.
-    }
-  }
-}
+import { getErrorCode } from '../../../git/worktrees/worktree-operation-options'
+import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
+import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
+import type { GitRollback, TaskFolderRollbackItem } from './task-folder-rollback'
 
 export async function runTaskFolderGit(cwd: string, args: readonly string[]): Promise<string> {
   // Every member worktree (plain-folder and Git-anchored) is added here; a WSL host's Windows
@@ -65,11 +27,15 @@ export async function runTaskFolderGit(cwd: string, args: readonly string[]): Pr
   return result.stdout.trim()
 }
 
-export async function isTaskFolderGitDirty(checkoutPath: string): Promise<boolean> {
+export async function isTaskFolderGitDirty(
+  checkoutPath: string,
+  includeIgnored = false
+): Promise<boolean> {
   const status = await runTaskFolderGit(checkoutPath, [
     'status',
     '--porcelain',
-    '--untracked-files=normal'
+    '--untracked-files=normal',
+    ...(includeIgnored ? ['--ignored', '--ignore-submodules=none'] : [])
   ])
   return status.length > 0
 }
@@ -150,6 +116,48 @@ type MemberBase = {
   onWarning?: (warning: string) => void
 }
 
+const memberFetches = new RuntimeRemoteFetchController()
+
+// Only advance the new checkout. A sibling can switch to a local base during a fetch.
+async function inferRefreshedStart(args: MemberBase): Promise<string | undefined> {
+  const { repoPath } = args
+  const head = await runTaskFolderGit(repoPath, ['symbolic-ref', '--quiet', 'HEAD'])
+  const upstream = await runTaskFolderGit(repoPath, ['for-each-ref', '--format=%(upstream)', head])
+  let ref = upstream
+  if (!ref) {
+    const fallback = head.replace(/^refs\/heads\//, '')
+    const originHead = await runTaskFolderGit(repoPath, [
+      'symbolic-ref',
+      '--quiet',
+      'refs/remotes/origin/HEAD'
+    ]).catch(() => '')
+    ref = `refs/remotes/origin/${fallback}`
+    if (originHead ? ref !== originHead : !['main', 'master'].includes(fallback)) {
+      return undefined
+    }
+    await runTaskFolderGit(repoPath, ['show-ref', '--verify', '--quiet', ref])
+  }
+  const wslDistro = parseWslUncPath(repoPath)?.distro
+  const options = wslDistro ? { wslDistro } : {}
+  const base = await resolveRemoteTrackingBase(repoPath, ref, options)
+  if (!base || base.branch === 'HEAD') {
+    return undefined
+  }
+  assertSafeGitArg(base.remote, 'remote')
+  if (!(await memberFetches.getOrStartRemoteTrackingBaseRefresh(repoPath, base, options)).ok) {
+    args.onWarning?.(
+      `Could not refresh ${base.base} in "${args.memberDisplayName}". Using the local checkout.`
+    )
+    return undefined
+  }
+  if (await isTaskFolderGitDirty(repoPath)) {
+    return undefined
+  }
+  const oid = await runTaskFolderGit(repoPath, ['rev-parse', '--verify', `${base.ref}^{commit}`])
+  await runTaskFolderGit(repoPath, ['merge-base', '--is-ancestor', 'HEAD', oid])
+  return oid
+}
+
 async function resolveTaskFolderMemberBaseRef(args: MemberBase): Promise<string | undefined> {
   const rawRemote = args.memberDefaultRemote?.trim()
   const remote = assertSafeGitArg(rawRemote || 'origin', 'remote')
@@ -170,6 +178,9 @@ async function resolveTaskFolderMemberBaseRef(args: MemberBase): Promise<string 
   const candidates = override
     ? expand(override)
     : [...expand(args.requestedBaseBranch), ...expand(projectBase)]
+  if (args.refreshRemoteBase && !candidates.length && !args.requestedBaseBranch?.trim()) {
+    return inferRefreshedStart(args).catch(() => undefined)
+  }
   const wslDistro = parseWslUncPath(args.repoPath)?.distro
   const options = wslDistro ? { wslDistro } : {}
   for (const ref of candidates) {
@@ -228,6 +239,7 @@ export async function addTaskFolderGitMember(
   args: MemberBase & {
     branchName: string
     checkoutPath: string
+    rollbacks: TaskFolderRollbackItem[]
   }
 ): Promise<void> {
   const branch = assertSafeGitArg(args.branchName, 'branch')
@@ -237,19 +249,57 @@ export async function addTaskFolderGitMember(
     )
   }
   const base = await resolveTaskFolderMemberBaseRef(args)
-  await runTaskFolderGit(args.repoPath, [
-    'worktree',
-    'add',
-    '--no-track',
-    '-b',
-    branch,
-    '--end-of-options',
-    args.checkoutPath,
-    ...(base ? [base] : [])
-  ])
+  const distro = parseWslUncPath(args.repoPath)?.distro
+  const options = distro ? { wslDistro: distro } : {}
+  const { statPath } = getLocalWorktreePathAccess(options, args.checkoutPath)
+  if (!(await isWorktreePathMissing(args.checkoutPath, statPath))) {
+    throw new Error(`Task folder checkout path is already in use: ${args.checkoutPath}`)
+  }
+  const rollback: GitRollback = {
+    kind: 'git',
+    sourcePath: args.repoPath,
+    checkoutPath: args.checkoutPath,
+    createdBranch: branch,
+    base
+  }
+  try {
+    await runTaskFolderGit(args.repoPath, [
+      'worktree',
+      'add',
+      '--no-track',
+      '-b',
+      branch,
+      '--end-of-options',
+      args.checkoutPath,
+      ...(base ? [base] : [])
+    ])
+  } catch (error) {
+    const code = getErrorCode(error)
+    // Exit 255 can be a branch collision or a hook failure after Git checked out HEAD.
+    const stdout =
+      error && typeof error === 'object' && 'stdout' in error ? String(error.stdout) : ''
+    const checkedOut = /^HEAD is now at ([a-f0-9]+)\b/m.exec(stdout)?.[1]
+    if (code && (code !== '255' || checkedOut)) {
+      args.rollbacks.push({ ...rollback, failedAddCode: code, checkedOut })
+    }
+    throw error
+  }
+  args.rollbacks.push(rollback)
+  // Only a named base can prove another ref retains this commit during cleanup.
+  if (base && !/^[a-f0-9]{40,64}$/i.test(base)) {
+    const namedBase = await runTaskFolderGit(args.repoPath, [
+      'rev-parse',
+      '--symbolic-full-name',
+      '--verify',
+      '--quiet',
+      '--end-of-options',
+      base
+    ]).catch(() => '')
+    if (namedBase.startsWith('refs/')) {
+      await persistWorktreeCreationBase(args.checkoutPath, branch, namedBase, options)
+    }
+  }
   if (base?.startsWith('refs/remotes/')) {
-    const wslDistro = parseWslUncPath(args.checkoutPath)?.distro
-    const options = wslDistro ? { wslDistro } : {}
     const remoteTrackingBase = await resolveRemoteTrackingBase(args.repoPath, base, options)
     await trackSameNameRemoteBase(
       args.checkoutPath,

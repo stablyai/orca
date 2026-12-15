@@ -183,6 +183,57 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     expect(await fs.readFile(notes, 'utf8')).toBe('draft')
   })
 
+  it('rechecks a companion submodule for local work before overriding Git’s refusal', async () => {
+    const parentRoot = await createTempDir('orca-plain-submodule-')
+    const taskRoot = path.join(await createTempDir('orca-task-submodule-'), 'feat')
+    const lib = await createTempDir('orca-lib-')
+    const api = path.join(parentRoot, 'api')
+    await fs.mkdir(api)
+    initGitRepo(api)
+    initGitRepo(lib)
+    const git = (cwd: string, ...args: string[]): void => {
+      execFileSync('git', ['-c', 'protocol.file.allow=always', ...args], { cwd, stdio: 'pipe' })
+    }
+    await fs.writeFile(path.join(lib, '.gitignore'), '.env\n')
+    git(lib, 'add', '.gitignore')
+    git(lib, 'commit', '-qm', 'ignore local config')
+    git(api, 'submodule', 'add', '-q', lib, 'lib')
+    git(api, 'commit', '-qm', 'add lib')
+    const { members } = await materializePlainFolderTaskFolder({
+      plan: {
+        projectId: 'proj',
+        anchor: {
+          memberId: 'parent',
+          displayName: 'parent',
+          kind: 'folder',
+          sourcePath: parentRoot,
+          segment: 'parent'
+        },
+        companions: [
+          { memberId: 'api', displayName: 'api', kind: 'git', sourcePath: api, segment: 'api' }
+        ]
+      },
+      taskRootPath: taskRoot,
+      branchName: 'feat'
+    })
+    const checkout = path.join(taskRoot, 'api')
+    git(checkout, 'submodule', 'update', '-q', '--init')
+    const args = { members, anchorCheckoutPath: '', taskFolderRoot: taskRoot }
+    await assertCompanionMembersCleanForRemoval(args)
+
+    // An ignored file created after preflight is invisible to the parent’s status.
+    const secret = path.join(checkout, 'lib', '.env')
+    await fs.writeFile(secret, 'local')
+    await expect(assertCompanionMembersCleanForRemoval(args)).rejects.toThrow(/submodules.*api/i)
+    await expect(cleanupCompanionMembersForWorktree(args)).rejects.toThrow(/api/)
+    expect(await fs.readFile(secret, 'utf8')).toBe('local')
+
+    await fs.unlink(secret)
+    await assertCompanionMembersCleanForRemoval(args)
+    await cleanupCompanionMembersForWorktree(args)
+    await expect(fs.lstat(taskRoot)).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
   it('preserves a companion branch pushed to its own upstream when not merged into base', async () => {
     const parentRoot = await createTempDir('orca-plain-parent-upstream-')
     const originPath = path.join(await createTempDir('orca-plain-origin-'), 'api.git')

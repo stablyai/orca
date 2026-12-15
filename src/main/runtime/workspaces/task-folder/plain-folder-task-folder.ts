@@ -5,18 +5,19 @@ import type {
   TaskFolderMemberCheckout,
   TaskFolderRecord
 } from '../../../../shared/project/task-folder/task-folder-types'
-import { copyCompanionIncludedFiles } from './task-folder-include-copy'
-import { addTaskFolderGitMember, runTaskFolderGit } from './task-folder-git'
+import { materializeTaskCompanions } from './materialize-task-companions'
+import { rollbackTaskFolderItems, type TaskFolderRollbackItem } from './task-folder-rollback'
 import type {
   ProjectMultiMemberWorktreePlan,
   ResolvedWorktreeMember
 } from './project-worktree-companion-members'
-import { linkLooseFiles } from './link-loose-files'
-import { removeSymlinkOrJunction } from './task-folder-symlink'
+import { memberPathKey } from './member-folder-names'
+import { linkLooseFiles, rollbackLooseFiles, type LooseFileRollback } from './link-loose-files'
+import { assertRealTaskFolderRoot, verifyTaskFolderRootIdentity } from './task-folder-symlink'
 
 function pathsOverlap(left: string, right: string): boolean {
-  const a = left.toLowerCase()
-  const b = right.toLowerCase()
+  const a = memberPathKey(left)
+  const b = memberPathKey(right)
   return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`)
 }
 
@@ -50,39 +51,6 @@ export function resolvePlainFolderMemberRelativePath(
   return candidate
 }
 
-type MaterializedRollbackItem =
-  | { kind: 'git'; sourcePath: string; checkoutPath: string; createdBranch?: string }
-  | { kind: 'symlink'; targetPath: string }
-
-async function rollbackMaterialized(
-  items: readonly MaterializedRollbackItem[],
-  taskRootPath: string
-): Promise<void> {
-  for (const item of items.toReversed()) {
-    try {
-      if (item.kind === 'symlink') {
-        await removeSymlinkOrJunction(item.targetPath)
-      } else {
-        await runTaskFolderGit(item.sourcePath, [
-          'worktree',
-          'remove',
-          '--force',
-          '--',
-          item.checkoutPath
-        ])
-        if (item.createdBranch && !item.createdBranch.startsWith('-')) {
-          await runTaskFolderGit(item.sourcePath, ['branch', '-D', '--', item.createdBranch]).catch(
-            () => undefined
-          )
-        }
-      }
-    } catch {
-      // Best-effort rollback for partial failures.
-    }
-  }
-  await fs.rm(taskRootPath, { recursive: true, force: true }).catch(() => undefined)
-}
-
 /**
  * Materializes a plain-folder-rooted multi-repo TaskFolder:
  * - Creates aligned Git worktrees for each Git member (preserving relative paths under the plain anchor)
@@ -104,98 +72,34 @@ export async function materializePlainFolderTaskFolder(args: {
   linkedRootEntries: string[]
 }> {
   const { plan, taskRootPath, branchName, baseBranch, memberBaseBranches } = args
-  const warnings: string[] = []
   const taskFolderId = crypto.randomUUID()
-  const members: TaskFolderMemberCheckout[] = []
-  const extraRoots: string[] = []
-  const rollbacks: MaterializedRollbackItem[] = []
+  const rollbacks: TaskFolderRollbackItem[] = []
   const usedRelativePaths = new Set<string>()
+  const looseEntries: LooseFileRollback[] = []
   await fs.mkdir(taskRootPath, { recursive: true })
+  const root = await assertRealTaskFolderRoot(taskRootPath)
+  if (!root) {
+    throw new Error('Task folder disappeared during creation')
+  }
 
   try {
-    for (const companion of plan.companions) {
-      const relativePath = resolvePlainFolderMemberRelativePath(
-        plan.anchor.sourcePath,
-        companion,
-        usedRelativePaths
-      )
-      const checkoutPath = path.join(taskRootPath, ...relativePath.split('/'))
-      await fs.mkdir(path.dirname(checkoutPath), { recursive: true })
-
-      if (companion.kind === 'folder') {
-        try {
-          const symlinkType = process.platform === 'win32' ? 'junction' : 'dir'
-          await fs.symlink(companion.sourcePath, checkoutPath, symlinkType)
-          rollbacks.push({ kind: 'symlink', targetPath: checkoutPath })
-          members.push({
-            memberId: companion.memberId,
-            displayName: companion.displayName,
-            kind: 'folder',
-            sourcePath: companion.sourcePath,
-            checkoutPath,
-            relativePath
-          })
-        } catch {
-          members.push({
-            memberId: companion.memberId,
-            displayName: companion.displayName,
-            kind: 'folder',
-            sourcePath: companion.sourcePath,
-            checkoutPath: companion.sourcePath,
-            relativePath
-          })
-        }
-        extraRoots.push(companion.sourcePath)
-        continue
-      }
-
-      await addTaskFolderGitMember({
-        repoPath: companion.sourcePath,
-        memberDisplayName: companion.displayName,
-        memberOverrideBase: memberBaseBranches?.[companion.memberId],
-        memberDefaultBase: companion.defaultBaseBranch,
-        memberDefaultRemote: companion.defaultRemote,
-        refreshRemoteBase: args.refreshRemoteBase,
-        onWarning: (warning) => warnings.push(warning),
-        requestedBaseBranch: baseBranch,
-        checkoutPath,
-        branchName
-      })
-      rollbacks.push({
-        kind: 'git',
-        sourcePath: companion.sourcePath,
-        checkoutPath,
-        createdBranch: branchName
-      })
-
-      await copyCompanionIncludedFiles(companion.sourcePath, checkoutPath)
-
-      const rawGitDir = (
-        await runTaskFolderGit(checkoutPath, ['rev-parse', '--git-dir']).catch(() => '')
-      ).trim()
-      const gitdirPath = rawGitDir ? path.resolve(checkoutPath, rawGitDir) : undefined
-      const markerStat = await fs.lstat(path.join(checkoutPath, '.git')).catch(() => null)
-      const gitMarkerInode = markerStat ? `${markerStat.dev}:${markerStat.ino}` : undefined
-
-      members.push({
-        memberId: companion.memberId,
-        displayName: companion.displayName,
-        kind: 'git',
-        sourcePath: companion.sourcePath,
-        checkoutPath,
-        relativePath,
-        ...(companion.repoId ? { repoId: companion.repoId } : {}),
-        branch: branchName,
-        ...(gitdirPath ? { gitdirPath } : {}),
-        ...(gitMarkerInode ? { gitMarkerInode, gitMarkerIdentityOrigin: 'creation' as const } : {}),
-        branchCreatedByOrca: true
-      })
-    }
+    const { members, extraRoots, warnings } = await materializeTaskCompanions({
+      companions: plan.companions,
+      relativePath: (companion) =>
+        resolvePlainFolderMemberRelativePath(plan.anchor.sourcePath, companion, usedRelativePaths),
+      taskRootPath,
+      branchName,
+      baseBranch,
+      memberBaseBranches,
+      refreshRemoteBase: args.refreshRemoteBase,
+      rollbacks
+    })
 
     const linkedRootEntries = await linkLooseFiles(
       plan.anchor.sourcePath,
       taskRootPath,
-      usedRelativePaths
+      usedRelativePaths,
+      looseEntries
     )
 
     const now = Date.now()
@@ -224,7 +128,13 @@ export async function materializePlainFolderTaskFolder(args: {
       linkedRootEntries
     }
   } catch (error) {
-    await rollbackMaterialized(rollbacks, taskRootPath)
+    if (await verifyTaskFolderRootIdentity(root).catch(() => false)) {
+      await rollbackLooseFiles(root, looseEntries)
+      await rollbackTaskFolderItems(rollbacks, taskRootPath)
+      if (await verifyTaskFolderRootIdentity(root).catch(() => false)) {
+        await fs.rmdir(taskRootPath).catch(() => undefined)
+      }
+    }
     throw error
   }
 }

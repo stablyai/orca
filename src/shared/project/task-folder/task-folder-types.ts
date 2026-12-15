@@ -49,6 +49,8 @@ export type TaskFolderMemberCheckout = {
   gitMarkerIdentityOrigin?: 'creation'
   /** True only when Orca created `branch` for this companion checkout; undefined/false preserves pre-existing branches on teardown. */
   branchCreatedByOrca?: boolean
+  /** Orca created a link to this checkout at its original path under the Git anchor. */
+  linkedInsideAnchor?: boolean
   attachedDynamically?: boolean
 }
 

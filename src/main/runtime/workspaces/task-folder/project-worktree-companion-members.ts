@@ -12,17 +12,17 @@ import type {
   TaskFolderRecord
 } from '../../../../shared/project/task-folder/task-folder-types'
 import {
-  copyCompanionIncludedFiles,
   copyWorktreeIncludedFiles,
   readWorktreeIncludeFromOrcaYaml
 } from './task-folder-include-copy'
+import { materializeTaskCompanions } from './materialize-task-companions'
+import { rollbackTaskFolderItems, type TaskFolderRollbackItem } from './task-folder-rollback'
 import {
-  addTaskFolderGitMember,
-  rollbackTaskFolderItems,
-  runTaskFolderGit,
-  type TaskFolderRollbackItem
-} from './task-folder-git'
-import { linkNestedCompanion } from './link-nested-companion'
+  linkNestedCompanion,
+  type NestedCompanionLink,
+  rollbackNestedLinks
+} from './link-nested-companion'
+import { assignUniqueSegments } from './member-folder-names'
 
 export type ResolvedWorktreeMember = {
   memberId: string
@@ -39,33 +39,6 @@ export type ProjectMultiMemberWorktreePlan = {
   projectId: string
   anchor: ResolvedWorktreeMember
   companions: ResolvedWorktreeMember[]
-}
-
-function sanitizeSegment(name: string, fallback: string): string {
-  const cleaned = name
-    .trim()
-    .replaceAll(/[\\/]+/g, '-')
-    .replaceAll(/[^a-zA-Z0-9._-]+/g, '-')
-    .replace(/^\.+/, '')
-    .replace(/^-+|-+$/g, '')
-  return !cleaned || cleaned === '.git' ? fallback : cleaned
-}
-
-function assignUniqueSegments(
-  members: Omit<ResolvedWorktreeMember, 'segment'>[]
-): ResolvedWorktreeMember[] {
-  const used = new Set<string>()
-  return members.map((member, index) => {
-    const base = sanitizeSegment(member.displayName, `member-${index + 1}`)
-    let candidate = base
-    let suffix = 2
-    while (used.has(candidate.toLowerCase())) {
-      candidate = `${base}-${suffix}`
-      suffix += 1
-    }
-    used.add(candidate.toLowerCase())
-    return { ...member, segment: candidate }
-  })
 }
 
 /** Returns a multi-member plan for Git-rooted projects with 2+ members, or plain-folder projects with 1+ Git member. */
@@ -179,9 +152,9 @@ export async function materializeCompanionMembersForWorktree(args: {
   staleBaseWarning?: string
   taskFolderRoot: string
   members: TaskFolderMemberCheckout[]
+  nestedLinks: NestedCompanionLink[]
 }> {
   const { plan, taskRootPath, anchorCheckoutPath, branchName, memberBaseBranches } = args
-  const warnings: string[] = []
   const taskFolderId = crypto.randomUUID()
   const members: TaskFolderMemberCheckout[] = [
     {
@@ -195,88 +168,41 @@ export async function materializeCompanionMembersForWorktree(args: {
       branch: branchName
     }
   ]
-  const extraRoots: string[] = []
   const rollbacks: TaskFolderRollbackItem[] = []
+  const nestedLinks: NestedCompanionLink[] = []
 
   try {
     // Also copy anchor repo's orca.yaml worktree.include files if configured.
     const anchorInclude = await readWorktreeIncludeFromOrcaYaml(plan.anchor.sourcePath)
     await copyWorktreeIncludedFiles(plan.anchor.sourcePath, anchorCheckoutPath, anchorInclude)
 
-    for (const companion of plan.companions) {
-      const checkoutPath = path.join(taskRootPath, companion.segment)
-      await fs.mkdir(path.dirname(checkoutPath), { recursive: true })
-
-      if (companion.kind === 'folder') {
-        const linked = await fs
-          .symlink(
-            companion.sourcePath,
-            checkoutPath,
-            process.platform === 'win32' ? 'junction' : 'dir'
-          )
-          .then(() => true)
-          .catch(() => false)
-        if (linked) {
-          rollbacks.push({ kind: 'folder', sourcePath: companion.sourcePath, checkoutPath })
+    const {
+      members: companions,
+      extraRoots,
+      warnings
+    } = await materializeTaskCompanions({
+      companions: plan.companions,
+      relativePath: (companion) => companion.segment,
+      taskRootPath,
+      branchName,
+      memberBaseBranches,
+      refreshRemoteBase: args.refreshRemoteBase,
+      rollbacks
+    })
+    for (const companion of companions) {
+      if (companion.kind === 'git') {
+        const link = await linkNestedCompanion(
+          plan.anchor.sourcePath,
+          anchorCheckoutPath,
+          companion.sourcePath,
+          companion.checkoutPath
+        )
+        if (link) {
+          nestedLinks.push(link)
+          companion.linkedInsideAnchor = true
         }
-        members.push({
-          memberId: companion.memberId,
-          displayName: companion.displayName,
-          kind: 'folder',
-          sourcePath: companion.sourcePath,
-          checkoutPath: linked ? checkoutPath : companion.sourcePath,
-          relativePath: companion.segment
-        })
-        extraRoots.push(companion.sourcePath)
-        continue
       }
-
-      await addTaskFolderGitMember({
-        repoPath: companion.sourcePath,
-        memberDisplayName: companion.displayName,
-        memberOverrideBase: memberBaseBranches?.[companion.memberId],
-        memberDefaultBase: companion.defaultBaseBranch,
-        memberDefaultRemote: companion.defaultRemote,
-        refreshRemoteBase: args.refreshRemoteBase,
-        onWarning: (warning) => warnings.push(warning),
-        checkoutPath,
-        branchName
-      })
-      rollbacks.push({
-        kind: 'git',
-        sourcePath: companion.sourcePath,
-        checkoutPath,
-        createdBranch: branchName
-      })
-
-      await copyCompanionIncludedFiles(companion.sourcePath, checkoutPath)
-      await linkNestedCompanion(
-        plan.anchor.sourcePath,
-        anchorCheckoutPath,
-        companion.sourcePath,
-        checkoutPath
-      )
-
-      const rawGitDir = (
-        await runTaskFolderGit(checkoutPath, ['rev-parse', '--git-dir']).catch(() => '')
-      ).trim()
-      const gitdirPath = rawGitDir ? path.resolve(checkoutPath, rawGitDir) : undefined
-      const markerStat = await fs.lstat(path.join(checkoutPath, '.git')).catch(() => null)
-      const gitMarkerInode = markerStat ? `${markerStat.dev}:${markerStat.ino}` : undefined
-
-      members.push({
-        memberId: companion.memberId,
-        displayName: companion.displayName,
-        kind: 'git',
-        sourcePath: companion.sourcePath,
-        checkoutPath,
-        relativePath: companion.segment,
-        ...(companion.repoId ? { repoId: companion.repoId } : {}),
-        branch: branchName,
-        ...(gitdirPath ? { gitdirPath } : {}),
-        ...(gitMarkerInode ? { gitMarkerInode, gitMarkerIdentityOrigin: 'creation' as const } : {}),
-        branchCreatedByOrca: true
-      })
+      members.push(companion)
     }
 
     const now = Date.now()
@@ -293,15 +219,17 @@ export async function materializeCompanionMembersForWorktree(args: {
     await fs.writeFile(
       path.join(taskRootPath, '.orca-task-folder.json'),
       JSON.stringify(record, null, 2),
-      'utf8'
+      { encoding: 'utf8', flag: 'wx' }
     )
     return {
       ...(warnings.length ? { staleBaseWarning: warnings.join(' ') } : {}),
       taskFolderId,
       taskFolderRoot: taskRootPath,
+      nestedLinks,
       members
     }
   } catch (error) {
+    await rollbackNestedLinks(nestedLinks)
     await rollbackTaskFolderItems(rollbacks, taskRootPath)
     throw error
   }

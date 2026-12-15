@@ -1,3 +1,4 @@
+import { resolveTaskFolderStartCwd } from '../../../../shared/project/task-folder/task-folder-start-cwd'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { resolveQualifiedFolderWorkspaceResult } from '../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
@@ -192,7 +193,7 @@ export function resolvePtySpawnStartupCwd(
         !effectiveCwd ||
         (worktreeCheckoutPath && path.resolve(effectiveCwd) === path.resolve(worktreeCheckoutPath))
       ) {
-        effectiveCwd = meta.taskFolderRoot
+        effectiveCwd = resolveTaskFolderStartCwd(meta, worktreeCheckoutPath ?? meta.taskFolderRoot)
       }
     }
   }

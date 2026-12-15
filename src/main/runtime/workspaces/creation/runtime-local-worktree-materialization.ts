@@ -24,7 +24,8 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { attributedSparsePresetId } from '../../../ipc/repos/sparse-preset-attribution'
 import type { WorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
 import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-worktree-meta'
-import { removeWorktree } from '../../../git/worktrees/removal/worktree-removal'
+import { readCheckoutMarkerIdentity } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import { rollbackTaskAnchor } from '../task-folder/task-folder-rollback'
 import {
   cleanupCompanionMembersForWorktree,
   materializeCompanionMembersForWorktree,
@@ -85,6 +86,10 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
   let materializedTaskFolder: Awaited<
     ReturnType<typeof materializeCompanionMembersForWorktree>
   > | null = null
+  const anchorMarker =
+    args.multiMemberPlan && args.taskFolderRootPath
+      ? await readCheckoutMarkerIdentity(created.path, localWorktreeGitOptions)
+      : undefined
   if (args.multiMemberPlan && args.taskFolderRootPath) {
     try {
       materializedTaskFolder = await materializeCompanionMembersForWorktree({
@@ -96,11 +101,13 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
         memberBaseBranches: request.memberBaseBranches
       })
     } catch (error) {
-      await removeWorktree(repo.path, created.path, true, {
-        ...localWorktreeGitOptions,
-        deleteBranch: !checkoutExistingBranch,
-        forceBranchDelete: !checkoutExistingBranch
-      }).catch(() => undefined)
+      await rollbackTaskAnchor(
+        repo.path,
+        created,
+        !checkoutExistingBranch,
+        localWorktreeGitOptions,
+        anchorMarker
+      ).catch(() => undefined)
       await fs.rmdir(args.taskFolderRootPath).catch(() => undefined)
       throw error
     }
@@ -194,17 +201,19 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
     )
   } catch (error) {
     if (materializedTaskFolder) {
-      await removeWorktree(repo.path, created.path, true, {
-        ...localWorktreeGitOptions,
-        deleteBranch: !checkoutExistingBranch,
-        forceBranchDelete: !checkoutExistingBranch
-      }).catch(() => undefined)
+      await rollbackTaskAnchor(
+        repo.path,
+        created,
+        !checkoutExistingBranch,
+        localWorktreeGitOptions,
+        anchorMarker,
+        materializedTaskFolder.nestedLinks
+      ).catch(() => undefined)
       await cleanupCompanionMembersForWorktree({
         taskFolderRoot: materializedTaskFolder.taskFolderRoot,
         members: materializedTaskFolder.members,
         anchorCheckoutPath: created.path,
-        force: true,
-        forceBranchDelete: !checkoutExistingBranch,
+        preserveHookOutput: true,
         deleteBranch: !checkoutExistingBranch
       }).catch(() => undefined)
     }

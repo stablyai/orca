@@ -1,3 +1,4 @@
+import { resolveTaskFolderStartCwd } from '../../../../shared/project/task-folder/task-folder-start-cwd'
 import { OrcaRuntimeWithBrowserWorkspaceRouting } from '../../browser/client-pages/runtime-browser-workspace-routing'
 
 import {
@@ -128,10 +129,10 @@ export abstract class OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktr
   }
 
   resolveWorkspaceTerminalStartupCwd(
-    workspace: Pick<TerminalWorkspaceLaunchScope, 'path'>,
+    { path, taskFolderRoot }: Pick<TerminalWorkspaceLaunchScope, 'path' | 'taskFolderRoot'>,
     requestedCwd?: string | null
   ): string | undefined {
-    return resolveTerminalStartupCwd(workspace.path, requestedCwd)
+    return resolveTerminalStartupCwd(taskFolderRoot ?? path, requestedCwd)
   }
 
   async resolveTerminalWorkspaceLaunchScope(
@@ -141,15 +142,14 @@ export abstract class OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktr
     resolvedWorktree?: ResolvedWorktree,
     resolvedFolder?: FolderWorkspace
   ): Promise<TerminalWorkspaceLaunchScope> {
-    return (
-      await this.resolveTerminalWorkspaceLaunchTarget(
-        selector,
-        createdWorktree,
-        options,
-        resolvedWorktree,
-        resolvedFolder
-      )
-    ).scope
+    const target = await this.resolveTerminalWorkspaceLaunchTarget(
+      selector,
+      createdWorktree,
+      options,
+      resolvedWorktree,
+      resolvedFolder
+    )
+    return target.scope
   }
 
   protected async resolveTerminalWorkspaceLaunchTarget(
@@ -212,7 +212,8 @@ export abstract class OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktr
     return {
       scope: {
         id: worktree.id,
-        path: worktree.taskFolderRoot ?? worktree.path,
+        path: resolveTaskFolderStartCwd(worktree, worktree.path),
+        taskFolderRoot: worktree.taskFolderRoot,
         connectionId: resolution.connectionId,
         repo,
         folderWorkspace: null
