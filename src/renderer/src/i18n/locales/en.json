@@ -34591,9 +34591,21 @@
       "defaultStays": "{{name}}’s default stays {{agent}}. Switch in Home Chat to change it."
     },
     "followUpsChangeNotice": {
-      "title": "Changed: bots read follow-ups sooner",
-      "undo": "Undo",
-      "undone": "Bots will wait until done"
+      "title": "New: bots read follow-ups sooner",
+      "details": "Details"
+    },
+    "followUpsChangeDialog": {
+      "title": "Messages to a busy bot",
+      "description": "What happens when you send a message while a bot is working.",
+      "steerTitle": "Pick up at the next step",
+      "steerTag": "New default",
+      "steerDescription": "Faster, and corrections land sooner. The bot may change course mid-task.",
+      "queueTitle": "Wait until done",
+      "queueTag": "Previous",
+      "queueDescription": "Current work isn’t interrupted, but your message waits its turn.",
+      "footnote": "Slack messages aren’t affected. You can change this anytime in Settings › Bots.",
+      "usePrevious": "Use previous",
+      "keepNew": "Keep new default"
     }
   },
   "plugins": {
