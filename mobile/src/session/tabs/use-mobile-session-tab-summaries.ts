@@ -8,6 +8,10 @@ import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import type { MobileSessionController } from '../use-mobile-session-controller'
 import type { Bot } from '../../../../src/shared/bot-types'
 import { isOwnBotHome } from '../../../../src/shared/bots/bot-home-of'
+import { resolvePreWorkChatTabPresentation } from '../../../../src/shared/agent-session/conversation-naming/agent-session-chat-label'
+import { mobileStructuredSessionStatusFeed } from '../native-chat/agent-session/mobile-structured-session-status-feed'
+
+const noSubscription = () => () => {}
 
 type HomeTabBot = Pick<
   Bot,
@@ -18,14 +22,24 @@ type HomeTabBot = Pick<
 
 /** Every tab as the top bar and the sidebar draw it; the open tab never reads unread. */
 export function useMobileSessionTabSummaries(
-  controller: Pick<MobileSessionController, 'visibleTabs' | 'terminals' | 'activeSessionTabId'>,
+  controller: Pick<
+    MobileSessionController,
+    'visibleTabs' | 'terminals' | 'activeSessionTabId' | 'activeSessionTab' | 'client'
+  >,
   /** The route's agent, whose own Home tab is titled Home (`isOwnBotHome`) and marked with its avatar. */
   homeBot: HomeTabBot | null,
   /** The caller's one minute clock, so each owner wakes once a minute. */
-  now: number
+  now: number,
+  preWorkAgent: string | null
 ): MobileSessionTabSummary[] {
   const t = useMobileTranslation()
-  const { visibleTabs, terminals, activeSessionTabId } = controller
+  const { visibleTabs, terminals, activeSessionTabId, activeSessionTab, client } = controller
+  const sessionId =
+    preWorkAgent && activeSessionTab?.type === 'agent-session' ? activeSessionTab.sessionId : null
+  const feed = client && sessionId ? mobileStructuredSessionStatusFeed(client) : null
+  const naming = useSyncExternalStore(feed?.subscribe ?? noSubscription, () =>
+    sessionId ? feed?.getNamingSnapshot().get(sessionId) : undefined
+  )
   return useMemo(
     () =>
       visibleTabs.map((tab) => {
@@ -39,12 +53,31 @@ export function useMobileSessionTabSummaries(
                 botAvatar: mobileBotAvatarSource(homeBot)
               }
             : built
+        if (
+          tab.type === 'agent-session' &&
+          tab.id === activeSessionTabId &&
+          tab.sessionId === sessionId &&
+          !tab.forked &&
+          !naming?.forkedFrom
+        ) {
+          const { agent, label } = resolvePreWorkChatTabPresentation({
+            baseAgent: tab.agent,
+            preWorkStagedAgent: preWorkAgent,
+            tabLabel: summary.title,
+            conversationName: naming?.conversationName ?? null,
+            // Only a current naming note confirms this title is a default.
+            customLabel: naming?.forkedFrom === null ? null : summary.title,
+            userNamed: naming?.conversationNameSource === 'user',
+            isBotChat: !!summary.botAvatar
+          })
+          return { ...summary, title: label, agentId: agent ?? null, unread: false }
+        }
         // The tab on screen is being read (useMarkViewedAgentRead), so it never rings.
         return summary.unread && tab.id === activeSessionTabId
           ? { ...summary, unread: false }
           : summary
       }),
-    [visibleTabs, terminals, now, activeSessionTabId, homeBot, t]
+    [visibleTabs, terminals, now, activeSessionTabId, homeBot, t, sessionId, naming, preWorkAgent]
   )
 }
 
