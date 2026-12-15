@@ -24143,8 +24143,7 @@
         "notHeld": "再送信できませんでした"
       },
       "needsYou": {
-        "tag": "要確認",
-        "open": "開く"
+        "tag": "要確認"
       },
       "botFold": {
         "count": "{{count}} 件の更新",

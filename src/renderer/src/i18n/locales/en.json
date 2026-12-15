@@ -25162,8 +25162,7 @@
         "preview": "Preview attachment"
       },
       "needsYou": {
-        "tag": "Needs you",
-        "open": "Open"
+        "tag": "Needs you"
       },
       "botFold": {
         "count": "{{count}} updates",

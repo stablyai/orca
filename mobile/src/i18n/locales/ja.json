@@ -2292,6 +2292,15 @@
         "role": {
           "generalPurpose": "汎用"
         }
+      },
+      "botContext": {
+        "soul": "更新したソウルを適用しました",
+        "memory": "このチャットの外でメモリーが編集されました"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} 件の変更",
+        "changes_other": "{{count}} 件の変更",
+        "tidiedMemory": "メモリーを整理しました"
       }
     },
     "hostOfflineBanner": {
