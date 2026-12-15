@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { X } from 'lucide-react'
+import { InfoIcon, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -9,6 +9,7 @@ import { isBotHostListingHydrated, readBots, readKnownNoBot } from '@/lib/bot-ca
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { openBotFollowUpsChangeDialog } from './bot-follow-ups-change-dialog-state'
 
 const idle = () => () => {}
 const existingBots = () =>
@@ -18,29 +19,28 @@ const NOTICE_TOAST_ID = 'bot-follow-ups-change-notice'
 
 function BotFollowUpsChangeToast({ toastId }: { toastId: string | number }): React.JSX.Element {
   const t = useTranslate()
-  const undo = (): void => {
-    toast.dismiss(toastId)
-    appStoreActions
-      .updateSettings({ botFollowUps: 'queue' })
-      .then(() =>
-        toast.success(t('bots.followUpsChangeNotice.undone', 'Bots will wait until done'))
-      )
-      .catch(console.error)
-  }
   return (
     <Card size="notice" data-toast-card className="w-(--width)">
       <div className="flex items-center gap-2.5 px-4 py-3.5 text-popover-foreground">
+        <InfoIcon className="size-4 shrink-0" aria-hidden="true" />
         <p className="min-w-0 flex-1 truncate text-sm font-medium">
-          {t('bots.followUpsChangeNotice.title', 'Changed: bots read follow-ups sooner')}
+          {t('bots.followUpsChangeNotice.title', 'New: bots read follow-ups sooner')}
         </p>
-        <Button size="sm" onClick={undo}>
-          {t('bots.followUpsChangeNotice.undo', 'Undo')}
+        <Button
+          size="sm"
+          onClick={() => {
+            toast.dismiss(toastId)
+            openBotFollowUpsChangeDialog()
+          }}
+        >
+          {t('bots.followUpsChangeNotice.details', 'Details')}
         </Button>
         {/* -mr-1.5 puts the glyph, not the hit box, 16px from the edge to match the left padding. */}
         <Button
           variant="ghost-muted"
           size="icon-xs"
           className="-mr-1.5"
+          data-close-button
           aria-label={t('common.close', 'Close')}
           onClick={() => toast.dismiss(toastId)}
         >
