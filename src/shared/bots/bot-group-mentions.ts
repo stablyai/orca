@@ -45,9 +45,14 @@ const UNADDRESSED_REPLY = withFileReferences(QUOTED_STRINGS)
 const blank = (span: string) => ' '.repeat(span.length)
 
 // A CJK ending ends a name only when no longer member name is spelled at this `@`.
+// Check CJK first so reply mode's non-word `nameEnd` cannot short-circuit through a
+// full-width mark that sits inside a longer roster spelling (`Sage，봇`).
 function endsName(rest: string, length: number, nameEnd: RegExp, longestSpelled: number) {
   const after = rest.slice(1 + length)
-  return nameEnd.test(after) || (CJK_END.test(after) && length >= longestSpelled)
+  if (CJK_END.test(after)) {
+    return length >= longestSpelled
+  }
+  return nameEnd.test(after)
 }
 
 /** Every `@` in `text` that could address someone: the longest member name it spells, `@everyone`,

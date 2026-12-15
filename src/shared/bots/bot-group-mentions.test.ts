@@ -143,6 +143,7 @@ describe('a member @Name followed by Korean, Japanese or Chinese text', () => {
       replyMode: { kind: 'mentions' as const }
     }
     expect(() => botGroupAudience('@Sage，봇x 확인해줘', namedRoom, named)).toThrow(unavailable)
+    expect(botGroupReplyMentions('@Sage，봇x 확인해줘', namedRoom, named, 'sage-comma')).toEqual([])
     expect(botGroupAudience('@Sage，봇 확인해줘', namedRoom, named)).toEqual(['sage-comma'])
     expect(botGroupAudience('@Sage，看一下', namedRoom, named)).toEqual(['sage'])
   })
