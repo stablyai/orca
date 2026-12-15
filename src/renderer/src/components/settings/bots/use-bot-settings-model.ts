@@ -2,7 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { readAgentPickerLaunchSupport } from '@/components/agent/agent-launch-picker-host-reads'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { readModelMenuCatalog } from '@/runtime/native-chat/model-catalogs/model-menu-catalog-read'
-import { modelMenuRequestContext } from '@/runtime/native-chat/model-catalogs/model-menu-invalidation'
+import {
+  modelMenuRequestContext,
+  subscribeModelMenuInvalidation
+} from '@/runtime/native-chat/model-catalogs/model-menu-invalidation'
+import { optionCatalogAgent } from '../../../../../shared/agent-session/options/option-catalog-agent'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botSettingsModelLabel } from './bot-settings-model-label'
 
@@ -13,6 +17,7 @@ export function useBotSettingsModel(
   const target = botHostTarget(hostId)
   const scope = JSON.stringify([hostId, worktreeId, agent])
   const inherited = !launch?.model
+  const [invalidationRevision, setInvalidationRevision] = useState(0)
   const [answer, setAnswer] = useState<{
     scope: string
     context: string
@@ -30,6 +35,21 @@ export function useBotSettingsModel(
     },
     [scope]
   )
+  useEffect(() => {
+    if (!inherited) {
+      return
+    }
+    const canonicalAgent = optionCatalogAgent(agent)
+    return subscribeModelMenuInvalidation(
+      target,
+      (agents) => {
+        if (!agents || agents.has(canonicalAgent)) {
+          setInvalidationRevision((revision) => revision + 1)
+        }
+      },
+      agent
+    )
+  }, [agent, inherited, target])
   useEffect(() => {
     if (!inherited) {
       return
@@ -61,7 +81,7 @@ export function useBotSettingsModel(
       controller.abort()
       request.current = null
     }
-  }, [agent, inherited, scope, target, worktreeId])
+  }, [agent, inherited, invalidationRevision, scope, target, worktreeId])
   const model =
     answer?.scope === scope && answer.context === modelMenuRequestContext(target, agent)
       ? answer.model
