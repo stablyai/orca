@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { acquireWebviewsDragPassthrough } from '../host-guest/drag/webview-drag-passthrough'
+import { beginTabStripPointerGesture } from '../../tab-bar/strip/tab-strip-pointer-gesture'
 import { useDocPreviewGuestFocus } from './use-doc-preview-guest-focus'
 
 describe('useDocPreviewGuestFocus', () => {
@@ -87,5 +89,143 @@ describe('useDocPreviewGuestFocus', () => {
     vi.advanceTimersToNextFrame()
 
     expect(focusGuest).not.toHaveBeenCalled()
+  })
+})
+
+describe('useDocPreviewGuestFocus drag and tab-strip guards', () => {
+  let guest: HTMLElement
+  let focusGuest: ReturnType<typeof vi.spyOn>
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+    guest = document.createElement('div')
+    guest.tabIndex = 0
+    document.body.appendChild(guest)
+    focusGuest = vi.spyOn(guest, 'focus')
+  })
+
+  afterEach(() => {
+    guest.remove()
+    vi.useRealTimers()
+  })
+
+  it('defers guest focus while drag passthrough is active until passthrough releases', () => {
+    const releasePassthrough = acquireWebviewsDragPassthrough()
+    try {
+      const { rerender } = renderHook(
+        ({ holdsGuestFocus, ready }: { holdsGuestFocus: boolean; ready: boolean }) =>
+          useDocPreviewGuestFocus({
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook only focuses the element and compares it with document.activeElement.
+            webviewRef: { current: guest as unknown as Electron.WebviewTag },
+            holdsGuestFocus,
+            ready,
+            previewId: 'preview-drag',
+            remintCount: 0
+          }),
+        { initialProps: { holdsGuestFocus: false, ready: false } }
+      )
+
+      rerender({ holdsGuestFocus: true, ready: true })
+      vi.advanceTimersToNextFrame()
+      expect(focusGuest).not.toHaveBeenCalled()
+
+      act(() => {
+        releasePassthrough()
+      })
+      vi.advanceTimersToNextFrame()
+      expect(document.activeElement).toBe(guest)
+    } finally {
+      releasePassthrough()
+    }
+  })
+
+  it('defers initial guest focus until tab-strip gesture release and skips when drag or blur interrupts', () => {
+    const cleanups: (() => void)[] = []
+    const releaseGesture1 = beginTabStripPointerGesture()
+    cleanups.push(releaseGesture1)
+    try {
+      const { rerender, unmount } = renderHook(
+        ({ holdsGuestFocus }: { holdsGuestFocus: boolean }) =>
+          useDocPreviewGuestFocus({
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook only focuses the element and compares it with document.activeElement.
+            webviewRef: { current: guest as unknown as Electron.WebviewTag },
+            holdsGuestFocus,
+            ready: true,
+            previewId: 'preview-strip',
+            remintCount: 0
+          }),
+        { initialProps: { holdsGuestFocus: false } }
+      )
+
+      rerender({ holdsGuestFocus: true })
+      vi.advanceTimersToNextFrame()
+      expect(focusGuest).not.toHaveBeenCalled()
+
+      releaseGesture1()
+      vi.advanceTimersToNextFrame()
+      expect(document.activeElement).toBe(guest)
+
+      // Skips if drag passthrough became active before gesture release.
+      guest.blur()
+      focusGuest.mockClear()
+      rerender({ holdsGuestFocus: false })
+      const releaseGesture2 = beginTabStripPointerGesture()
+      cleanups.push(releaseGesture2)
+      rerender({ holdsGuestFocus: true })
+      let releasePassthrough: () => void = () => {}
+      act(() => {
+        releasePassthrough = acquireWebviewsDragPassthrough()
+      })
+      cleanups.push(releasePassthrough)
+      releaseGesture2()
+      vi.advanceTimersToNextFrame()
+      expect(focusGuest).not.toHaveBeenCalled()
+      act(() => {
+        releasePassthrough()
+      })
+      vi.advanceTimersToNextFrame()
+      expect(document.activeElement).toBe(guest)
+
+      // Skips if window blur fires during the gesture (including when blur releases the gesture first).
+      guest.blur()
+      focusGuest.mockClear()
+      rerender({ holdsGuestFocus: false })
+      const releaseGesture3 = beginTabStripPointerGesture()
+      cleanups.push(releaseGesture3)
+      rerender({ holdsGuestFocus: true })
+      const onBlurRelease = (): void => {
+        releaseGesture3()
+      }
+      window.addEventListener('blur', onBlurRelease, { once: true })
+      window.dispatchEvent(new Event('blur'))
+      vi.advanceTimersToNextFrame()
+      expect(focusGuest).not.toHaveBeenCalled()
+      unmount()
+    } finally {
+      for (const cleanup of cleanups) {
+        cleanup()
+      }
+    }
+  })
+
+  it('holds an in-flight initial assertive offer on pointerdown until pointerup', () => {
+    renderHook(() =>
+      useDocPreviewGuestFocus({
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook only focuses the element and compares it with document.activeElement.
+        webviewRef: { current: guest as unknown as Electron.WebviewTag },
+        holdsGuestFocus: true,
+        ready: true,
+        previewId: 'preview-assertive',
+        remintCount: 0
+      })
+    )
+
+    window.dispatchEvent(new Event('pointerdown'))
+    vi.advanceTimersToNextFrame()
+    expect(focusGuest).not.toHaveBeenCalled()
+
+    window.dispatchEvent(new Event('pointerup'))
+    vi.advanceTimersToNextFrame()
+    expect(document.activeElement).toBe(guest)
   })
 })
