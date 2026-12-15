@@ -122,7 +122,8 @@ export type CommandTemplateBackslash = 'escape' | 'literal'
 
 export function tokenizeCustomCommandTemplate(
   template: string,
-  backslash: CommandTemplateBackslash = 'escape'
+  backslash: CommandTemplateBackslash = 'escape',
+  skipShellComments = false
 ): TokenizeCustomCommandResult {
   const backslashEscapes = backslash === 'escape'
   const tokens: string[] = []
@@ -138,6 +139,11 @@ export function tokenizeCustomCommandTemplate(
 
   while (i < template.length) {
     const ch = template[i]
+    if (skipShellComments && !inToken && ch === '#') {
+      const newline = template.indexOf('\n', i)
+      i = newline === -1 ? template.length : newline
+      continue
+    }
     if (quote) {
       if (backslashEscapes && ch === '\\' && quote === '"' && i + 1 < template.length) {
         // Shell double quotes consume escapes only before these characters; other escapes diverge from this tokenizer.

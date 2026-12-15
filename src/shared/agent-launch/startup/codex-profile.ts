@@ -84,18 +84,21 @@ export type CodexCommand = {
 /** The arguments of each Codex command in a launch line. Another program's words, such as
  *  `nix-shell -p codex`, are not Codex's, so they never name a profile. */
 export function codexCommandArgs(command: string, shell: AgentStartupShell): CodexCommand[] {
-  const line = tokenizeStartupCommand(command, shell)
+  const line = tokenizeStartupCommand(command, shell, true)
   // shortcut: a line Orca cannot tokenize names no profile it built; check it once such lines carry one.
   if (!line.ok) {
     return []
   }
   const commands: CodexCommand[] = []
+  let exportedHome: string | null | undefined
+  let exportedCodexHome: string | null | undefined
   let cwdChanged = false
   let words: { text: string; expanded: boolean }[] = []
   const endCommand = (): void => {
-    let head = 0
-    let home: string | null | undefined
-    let codexHome: string | null | undefined
+    const exporting = shell === 'posix' && words[0]?.text === 'export'
+    let head = exporting ? 1 : 0
+    let home = exportedHome
+    let codexHome = exportedCodexHome
     while (head < words.length && /^[A-Za-z_]\w*=/.test(words[head].text)) {
       const { text, expanded } = words[head]
       const value = text.slice(text.indexOf('=') + 1)
@@ -107,7 +110,10 @@ export function codexCommandArgs(command: string, shell: AgentStartupShell): Cod
       }
       head += 1
     }
-    if (head < words.length && isCodexExecutable(words[head].text)) {
+    if (exporting) {
+      exportedHome = home
+      exportedCodexHome = codexHome
+    } else if (head < words.length && isCodexExecutable(words[head].text)) {
       const args = words.slice(head + 1)
       commands.push({
         args: args.map((word) => word.text),
@@ -125,18 +131,10 @@ export function codexCommandArgs(command: string, shell: AgentStartupShell): Cod
     }
     words = []
   }
-  let comment = false
   for (const [index, token] of line.tokens.entries()) {
     const span = line.spans[index]
     if (index && command.slice(line.spans[index - 1].end, span.start).includes('\n')) {
       endCommand()
-      comment = false
-    }
-    if (shell !== 'cmd' && command[span.start] === '#') {
-      comment = true
-    }
-    if (comment) {
-      continue
     }
     // An unquoted `;`, `&` or `|` ends a command, also when it is joined to a word (`work;`);
     // so does PowerShell's call operator `&`.
@@ -200,6 +198,7 @@ export function withCodexProfile(
   // and a shell comment would drop the appended flag.
   if (
     !head.ok ||
+    head.spans.some((span) => span.divergesFromShell) ||
     !isCodexExecutable(head.tokens[0]) ||
     /[;&|<>`$()\n]|(?:^|\s)#/.test(executable)
   ) {
