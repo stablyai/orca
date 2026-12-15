@@ -6,7 +6,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { DialogFooter } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { toast } from 'sonner'
 import { signedOutHere } from '../bot-host-copy'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
@@ -135,7 +135,7 @@ function BotSlackSetupFlow({
       comeBack()
     }
   }, [away, settled, comeBack])
-  const ownEmail = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.email ?? null)
+  const ownEmail = useAppStoreKey('orcaProfileAuthStatus', (auth) => auth?.cloud?.email) ?? null
   const [checkedSlack, setCheckedSlack] = useState(false)
   // The token form instead of this computer's offered sign-in: chosen, or already in use when the
   // offer arrives, so a late offer never takes away a token being typed (it shows above the form).
@@ -163,6 +163,9 @@ function BotSlackSetupFlow({
   const reconnecting = step.kind === 'token' && step.reconnect
   const reconnectOffer = reconnecting ? slackReconnectOffer(offer, hostName) : null
   const intro = installed ? '' : connectorSetupFor(bot, hostName)
+  // Never a raw Slack user ID: with no installer name, the header simply has no installed-by line.
+  const installerName =
+    installedState?.state === 'installed' ? installedState.installerName?.trim() : undefined
   // Progressive disclosure: until installed, the header names only the bot; how to ask waits for Done.
   const header = (
     <ConnectorSetupHeader
@@ -176,9 +179,9 @@ function BotSlackSetupFlow({
       }
       intro={intro}
       line={
-        installedState?.state === 'installed' ? (
+        installerName ? (
           t('bots.slack.connection.installedBy', 'installed by {{installer}}', {
-            installer: installedState.installerName ?? installedState.installerUserId
+            installer: installerName
           })
         ) : reconnecting ? (
           <SlackOneLineIntro text={intro} />
@@ -370,7 +373,7 @@ function BotSlackSetupFlow({
               <BotSlackPostAs bot={bot} slack={installedState} setupState={step.setupState} />
             ) : null}
             <DialogFooter>
-              <SlackOpenAppButton bot={bot} slack={installedState} onOpenedInOrca={onClose} />
+              <SlackOpenAppButton bot={bot} slack={installedState} />
               <Button autoFocus onClick={onClose}>
                 {t('bots.slack.setup.done', 'Done')}
               </Button>

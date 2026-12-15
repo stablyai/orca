@@ -1,5 +1,6 @@
 import { claudeBackgroundArgs } from '../../../text-generation/launch/claude-background-run-isolation'
 import { assertJsonTextStructureWithinLimits } from '../../../json-stream/json-text-structure-limit'
+import { withoutTerminalEscapePrefix } from '../../../json-stream/terminal-escape-prefix'
 import { labelFromModelId, withoutClaudeVendor } from './model-id-label'
 
 // claude models starts chat; list_models over --print stream-json reads the picker without an API turn. Older CLIs return error with exit 0; keep seed models.
@@ -150,7 +151,7 @@ function resolvedModelOf(entry: unknown): string | null {
 
 export function parseClaudeModelList(stdout: string): ClaudeListedModel[] {
   for (const rawLine of stdout.split(/\r?\n/)) {
-    const line = rawLine.trim()
+    const line = withoutTerminalEscapePrefix(rawLine.trim())
     if (!line.startsWith('{') || !line.includes('control_response')) {
       continue
     }

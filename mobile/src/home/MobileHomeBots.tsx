@@ -38,6 +38,7 @@ export const MobileHomeBots = memo(function MobileHomeBots(props: {
   return (
     <>
       <MobileHomeSectionHeading
+        flush
         title={t('bots.section.title', 'Bots')}
         count={props.rows.length}
         aside={more ? t('home.bots.seeAll', 'See all bots') : undefined}

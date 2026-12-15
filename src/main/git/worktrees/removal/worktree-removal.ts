@@ -16,6 +16,7 @@ import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-c
 import { withGitCatFileBatchPoolSuspended } from '../../source-control/diffs/git-cat-file-batch-pool'
 import { deleteBranchAfterWorktreeRemoval, localBranchExists } from './worktree-branch-removal'
 import {
+  includeCommitsSinceListing,
   preserveDetachedHeadAfterWorktreeRemoval,
   readDetachedHeadBeforeRemoval
 } from './detached-worktree-head-preservation'
@@ -131,7 +132,7 @@ async function performRemoveWorktree(
   if (force) {
     args.push('--force')
   }
-  args.push(worktreePath)
+  args.push('--', worktreePath)
   const listedPath =
     removedWorktree && 'path' in removedWorktree && typeof removedWorktree.path === 'string'
       ? removedWorktree.path
@@ -154,7 +155,12 @@ async function performRemoveWorktree(
     if (usesNativeWindowsRemoval(worktreePath, options)) {
       await removeWindowsCheckout(repoPath, worktreePath, force, {
         ...options,
-        knownRemovedWorktree: removedWorktree
+        knownRemovedWorktree: await includeCommitsSinceListing(
+          repoPath,
+          removedWorktree,
+          detachedHead,
+          options
+        )
       })
       // Release only this administrative entry, and never override a newly acquired Git lock.
       if (
@@ -190,7 +196,7 @@ async function performRemoveWorktree(
           throw error
         }
         await options.beforeCheckoutDelete?.()
-        await gitExecFileAsync(['worktree', 'remove', '--force', worktreePath], execOptions)
+        await gitExecFileAsync(['worktree', 'remove', '--force', '--', worktreePath], execOptions)
       }
       await removeCheckoutLeftByGit(worktreePath, options, expectedRoot)
     }

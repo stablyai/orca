@@ -4,7 +4,7 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import type { StatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import {
@@ -106,7 +106,7 @@ export function StatusBarUsageFormatSetting({
       )
     ]
   ]
-  const display = normalizeUsagePercentageDisplay(useAppStore((s) => s.usagePercentageDisplay))
+  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   const entry = getStatusBarUsageFormatEntry()
   const template = format.template
   const hasTemplate = template.trim().length > 0

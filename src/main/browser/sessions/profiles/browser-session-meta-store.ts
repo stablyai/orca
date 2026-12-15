@@ -10,7 +10,7 @@ export type PendingBrowserCookieImport =
     }
 
 // Session identity comes from the running engine; discard legacy top-level UA fields.
-// Retain per-profile userAgentMode for rollback and migration notices.
+// Retain per-profile userAgentMode for rollback.
 export type BrowserSessionMeta = {
   defaultSource: BrowserSessionProfile['source']
   pendingCookieDbPath: string | null

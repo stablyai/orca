@@ -237,6 +237,22 @@ export function resolveWorkspaceAgent(
   }
 }
 
+/** Unwraps a teammate-view host to the bot's catalog host so cross-host checks stay exact. */
+export function resolveTabSourceHostId(
+  agents: readonly Bot[],
+  workspaceId: string,
+  hostId: ExecutionHostId
+): ExecutionHostId {
+  if (!isPersonWorkspaceKey(workspaceId)) {
+    return hostId
+  }
+  const parsed = parseExecutionHostId(hostId)
+  if (parsed?.kind === 'runtime' && isTeammateViewOwner(parsed.environmentId)) {
+    return resolveWorkspaceAgent(agents, workspaceId, hostId)?.catalogHostId ?? hostId
+  }
+  return hostId
+}
+
 /** Resolves action context from an agent and the workspace the action was invoked in. */
 export function resolveWorkspaceAgentForAction(
   agents: readonly Bot[],

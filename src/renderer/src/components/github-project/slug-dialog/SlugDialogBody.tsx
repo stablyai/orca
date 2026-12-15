@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
-import { useAppStore } from '@/store'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { useGitHubTaskProjectTable } from '@/lib/work-items/github/useGitHubTaskItems'
 import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
 import type { GitHubWorkItemDetails } from '../../../../../shared/github/work-items/work-item-types'
@@ -33,7 +33,7 @@ export function SlugDialogBody({
   const { owner, repo, host, number, type, cacheKey } = projectOrigin
   const patchProjectIssueOrPr = appStoreActions.patchProjectIssueOrPr
   const table = useGitHubTaskProjectTable(
-    useAppStore((s) => s.projectViewCache[cacheKey]?.data ?? null),
+    useAppStoreEntry('projectViewCache', cacheKey, (entry) => entry?.data ?? null),
     sourceTarget
   )
 
@@ -184,6 +184,7 @@ export function SlugDialogBody({
               <Input
                 autoFocus
                 data-project-item-title-editor
+                aria-label={t('auto.components.TaskPage.16cba35bee', 'Title')}
                 readOnly={titleSaving}
                 value={titleDraft}
                 onChange={(e) => setTitleDraft(e.target.value)}
@@ -299,7 +300,7 @@ export function SlugDialogBody({
             {t('auto.components.github.project.slug.dialog.SlugDialogBody.e4ef8281e9', 'Loading…')}
           </div>
         ) : error ? (
-          <div className="text-sm text-destructive">{error}</div>
+          <div className="text-sm text-destructive wrap-anywhere">{error}</div>
         ) : details ? (
           <div className="flex flex-col gap-4">
             <section>
@@ -307,6 +308,7 @@ export function SlugDialogBody({
                 <div className="flex flex-col gap-2">
                   <textarea
                     autoFocus
+                    aria-label={t('auto.components.GitHubItemDialog.52b20b56f7', 'Description')}
                     disabled={bodySaving}
                     value={bodyDraft}
                     onChange={(e) => setBodyDraft(e.target.value)}

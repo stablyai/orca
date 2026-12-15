@@ -3,11 +3,10 @@ import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolv
 import { findRegisteredTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { useAppStore } from '../../../store/index'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { TerminalPaneRevealTarget } from '../../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import {
-  isWebTerminalSurfaceTabId,
-  toWebTerminalSurfaceTabId
-} from '../../../../../shared/workspace-layout/terminal-surface-id'
+  type TerminalPaneRevealTarget,
+  windowTabIdForTerminalReveal
+} from '../../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 
 /** Map host terminal IDs to prefixed client mirrors before reveal; leaf IDs remain stable. */
 function toWindowTabId(target: TerminalPaneRevealTarget): string {
@@ -18,9 +17,7 @@ function toWindowTabId(target: TerminalPaneRevealTarget): string {
       : null
     : // Why: reveal only focuses a tab; a twin keeps the id the caller named.
       runtimeEnvironmentIdUnlessTwin(useAppStore.getState(), target.worktreeId)
-  return environmentId && !isWebTerminalSurfaceTabId(target.tabId)
-    ? toWebTerminalSurfaceTabId(target.tabId)
-    : target.tabId
+  return windowTabIdForTerminalReveal(target.tabId, Boolean(environmentId))
 }
 
 function isWindowTerminalPaneSelected(target: TerminalPaneRevealTarget): boolean {

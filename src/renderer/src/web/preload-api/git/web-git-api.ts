@@ -10,6 +10,7 @@ import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { createWebGitAtRiskLocalFilesApi } from './web-git-at-risk-local-files-api'
 import { mutateGitPath, mutateGitPaths, resolveGitConflict } from './web-git-mutations'
 import { requireGitStageWorktreeScopeReceipt } from '../../../../../shared/git/paths/git-stage-worktree-scope'
+import type { DiscardStagedReceipt } from '../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import {
   requireActiveEnvironment,
   updateEnvironmentFromResponse
@@ -144,11 +145,12 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         commitId
       })
     },
-    upstreamStatus: async ({ worktreePath, pushTarget }) => {
+    upstreamStatus: async ({ worktreePath, pushTarget, divergedProbeMode }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       return callRuntimeResult('git.upstreamStatus', {
         worktree: toRuntimeWorktreeSelector(worktree.id),
-        pushTarget
+        pushTarget,
+        ...(divergedProbeMode ? { divergedProbeMode } : {})
       })
     },
     fetch: ({ worktreePath, pushTarget }) =>
@@ -246,10 +248,19 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
       mutateGitPaths('git.bulkUnstage', worktreePath, filePaths),
     discard: async ({ worktreePath, filePath }) =>
       mutateGitPath('git.discard', worktreePath, filePath),
-    bulkDiscard: async ({ worktreePath, filePaths }) => {
+    bulkDiscard: async ({ worktreePath, filePaths, stagedPaths }) => {
+      if (stagedPaths) {
+        const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
+        return callRuntimeResult<DiscardStagedReceipt>('git.bulkDiscard', {
+          worktree: toRuntimeWorktreeSelector(worktree.id),
+          filePaths: [],
+          stagedPaths
+        })
+      }
       for (const filePath of filePaths) {
         await mutateGitPath('git.discard', worktreePath, filePath)
       }
+      return undefined
     },
     remoteFileUrl: async ({ worktreePath, relativePath, line, endLine }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)

@@ -1,4 +1,10 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
+import { isWebTerminalSurfaceTabId, toWebTerminalSurfaceTabId } from '../terminal-surface-id'
+
+/** Window ownership and mounted panes both use the desktop mirror ID for paired terminals. */
+export function windowTabIdForTerminalReveal(tabId: string, paired: boolean): string {
+  return paired && !isWebTerminalSurfaceTabId(tabId) ? toWebTerminalSurfaceTabId(tabId) : tabId
+}
 
 /** Use stable pane IDs: paired-server handles exist only on that server. */
 export type TerminalPaneRevealTarget = {

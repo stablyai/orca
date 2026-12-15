@@ -52,6 +52,7 @@ describe('LarkRouter', () => {
     })
     const routed: LarkRoutedMessage[] = []
     const notices: { appId: string; sender: string; text: string }[] = []
+    const notes: { appId: string; sender: string; text: string }[] = []
     const paired: { appId: string; ownerOpenId: string }[] = []
     const stops: { appId: string; externalId: string }[] = []
     let nowMs = 1_700_000_000_000
@@ -63,6 +64,8 @@ describe('LarkRouter', () => {
       onAuthorizedMessage: async (msg) => void routed.push(msg),
       sendNotice: async (app, ev, text) =>
         void notices.push({ appId: app.appId, sender: ev.senderOpenId, text }),
+      sendNote: async (app, ev, text) =>
+        void notes.push({ appId: app.appId, sender: ev.senderOpenId, text }),
       onOwnerPaired: async (app, ownerOpenId) =>
         void paired.push({ appId: app.appId, ownerOpenId }),
       onStopRequested: async (appId, externalId) => {
@@ -76,6 +79,7 @@ describe('LarkRouter', () => {
       stateStore,
       routed,
       notices,
+      notes,
       paired,
       stops,
       advanceMs: (ms: number) => {
@@ -119,7 +123,7 @@ describe('LarkRouter', () => {
     expect(notices[0]).toMatchObject({ appId: APP_B, sender: 'ou_member_sam' })
   })
 
-  it('tells authorized DM senders that attachment-only messages are unreadable without dispatching a turn', async () => {
+  it('routes authorized attachment-only DMs while refusing strangers', async () => {
     const { router, routed, notices } = setup([makeApp({ appId: APP_A })])
     const imageDm = (messageId: string, senderOpenId: string) => ({
       appId: APP_A,
@@ -134,16 +138,11 @@ describe('LarkRouter', () => {
     })
 
     await router.handleMessage(imageDm('om_img_1', 'ou_member_sam'))
-    await router.handleMessage(imageDm('om_img_2', 'ou_member_sam'))
-    await router.handleMessage(imageDm('om_img_3', 'ou_stranger'))
+    await router.handleMessage(imageDm('om_img_2', 'ou_stranger'))
 
-    expect(routed).toHaveLength(0)
+    expect(routed).toHaveLength(1)
+    expect(routed[0]).toMatchObject({ text: '', role: 'member' })
     expect(notices).toEqual([
-      {
-        appId: APP_A,
-        sender: 'ou_member_sam',
-        text: "I can't read attachments here. Please paste the text."
-      },
       {
         appId: APP_A,
         sender: 'ou_stranger',
@@ -309,6 +308,27 @@ describe('LarkRouter', () => {
     })
     expect(stops).toHaveLength(0)
 
+    const strangerStop = await router.handleCardAction({
+      appId: APP_A,
+      operatorOpenId: 'ou_stranger_nora',
+      openMessageId: 'om_status',
+      openChatId: 'oc_1',
+      actionValue: { action: 'stop', externalId: larkConversationExternalId(APP_A, 'oc_1') }
+    })
+    expect(strangerStop).toEqual({
+      toast: { type: 'warning', content: 'Only authorized members can stop Scout.' }
+    })
+    expect(stops).toHaveLength(0)
+
+    const memberStop = await router.handleCardAction({
+      appId: APP_A,
+      operatorOpenId: 'ou_member_sam',
+      openMessageId: 'om_status',
+      openChatId: 'oc_1',
+      actionValue: { action: 'stop', externalId: larkConversationExternalId(APP_A, 'oc_1') }
+    })
+    expect(memberStop).toEqual({ toast: { type: 'info', content: 'Stopping…' } })
+
     const sameApp = await router.handleCardAction({
       appId: APP_A,
       operatorOpenId: 'ou_owner_ada',
@@ -317,7 +337,79 @@ describe('LarkRouter', () => {
       actionValue: { action: 'stop', externalId: larkConversationExternalId(APP_A, 'oc_1') }
     })
     expect(sameApp).toEqual({ toast: { type: 'info', content: 'Stopping…' } })
-    expect(stops).toEqual([{ appId: APP_A, externalId: larkConversationExternalId(APP_A, 'oc_1') }])
+    expect(stops).toEqual([
+      { appId: APP_A, externalId: larkConversationExternalId(APP_A, 'oc_1') },
+      { appId: APP_A, externalId: larkConversationExternalId(APP_A, 'oc_1') }
+    ])
     vi.restoreAllMocks()
+  })
+
+  it('keeps buffered teammate context when an authorized member sends a sticker in a group thread', async () => {
+    const { router, stateStore, routed, notes } = setup([makeApp({ appId: APP_A })])
+    stateStore.upsertThread({
+      appId: APP_A,
+      threadId: 'omt_thread_1',
+      rootMessageId: 'om_root_1',
+      chatId: 'oc_grp_1',
+      botId: 'bot-scout',
+      now: 1_700_000_000_000
+    })
+
+    // Non-member teammate comment is buffered for the next authorized ask.
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_mate_1',
+      chatId: 'oc_grp_1',
+      chatType: 'group',
+      threadId: 'omt_thread_1',
+      rootId: 'om_root_1',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'staging deploy finished at 10:05' }),
+      senderOpenId: 'ou_teammate_lin',
+      senderType: 'user',
+      mentions: []
+    })
+
+    // Sticker posts the unsupported note without dispatching a turn or clearing buffered context.
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_sticker_1',
+      chatId: 'oc_grp_1',
+      chatType: 'group',
+      threadId: 'omt_thread_1',
+      rootId: 'om_root_1',
+      msgType: 'sticker',
+      content: JSON.stringify({ file_key: 'file_v2_sticker' }),
+      senderOpenId: 'ou_member_sam',
+      senderType: 'user',
+      mentions: []
+    })
+    expect(routed).toHaveLength(0)
+    expect(notes).toEqual([
+      {
+        appId: APP_A,
+        sender: 'ou_member_sam',
+        text: 'Skipped unsupported attachment (images, documents, audio, and video are supported).'
+      }
+    ])
+
+    // Next real question still receives the teammate's buffered line.
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_ask_1',
+      chatId: 'oc_grp_1',
+      chatType: 'group',
+      threadId: 'omt_thread_1',
+      rootId: 'om_root_1',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'check staging health' }),
+      senderOpenId: 'ou_member_sam',
+      senderType: 'user',
+      mentions: []
+    })
+    expect(routed).toHaveLength(1)
+    expect(routed[0]!.teammateContext).toEqual([
+      { userId: 'ou_teammate_lin', text: 'staging deploy finished at 10:05' }
+    ])
   })
 })

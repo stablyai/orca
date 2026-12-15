@@ -3,13 +3,15 @@ import type {
   GitForkSyncExpectedUpstream,
   GitForkSyncResult
 } from '../../../../shared/git/remotes/git-fork-sync'
+import type { GitUpstreamDivergedProbeMode } from '../../../../shared/git/remotes/git-upstream-status'
 import type {
   GitAbortOperationRequest,
   ContinueRebaseAction,
   ContinueRebaseRequest,
   ContinueRebaseResult,
   GitUpstreamStatus,
-  RebaseFromBaseResult
+  RebaseFromBaseResult,
+  GitPullResult
 } from '../../../../shared/git/status/git-status-types'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
 import { materializeWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
@@ -114,12 +116,17 @@ export class RuntimeGitSyncCommands {
 
   async getRuntimeGitUpstreamStatus(
     worktreeSelector: string,
-    pushTarget?: GitPushTarget
+    pushTarget?: GitPushTarget,
+    options?: { divergedProbeMode?: GitUpstreamDivergedProbeMode }
   ): Promise<GitUpstreamStatus> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     // A poll no user asked for: never start a stopped WSL distro (E9).
     await assertRuntimeReadWslDistroRunning(target, localGitOptionsForTarget(target).wslDistro)
-    return requireRuntimeGitProvider(target).getUpstreamStatus(target.worktree.path, pushTarget)
+    return requireRuntimeGitProvider(target).getUpstreamStatus(
+      target.worktree.path,
+      pushTarget,
+      options
+    )
   }
 
   async fetchRuntimeGit(
@@ -194,21 +201,21 @@ export class RuntimeGitSyncCommands {
   async pullRuntimeGit(
     worktreeSelector: string,
     pushTarget?: GitPushTarget
-  ): Promise<{ ok: true }> {
+  ): Promise<{ ok: true } & GitPullResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const sync = await this.prepareRemoteSync(target, pushTarget)
-    await sync.provider.pullBranch(target.worktree.path, sync.pushTarget)
-    return { ok: true }
+    const result = await sync.provider.pullBranch(target.worktree.path, sync.pushTarget)
+    return { ok: true, ...result }
   }
 
   async fastForwardRuntimeGit(
     worktreeSelector: string,
     pushTarget?: GitPushTarget
-  ): Promise<{ ok: true }> {
+  ): Promise<{ ok: true } & GitPullResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const sync = await this.prepareRemoteSync(target, pushTarget)
-    await sync.provider.fastForwardBranch(target.worktree.path, sync.pushTarget)
-    return { ok: true }
+    const result = await sync.provider.fastForwardBranch(target.worktree.path, sync.pushTarget)
+    return { ok: true, ...result }
   }
 
   async rebaseRuntimeGitFromBase(

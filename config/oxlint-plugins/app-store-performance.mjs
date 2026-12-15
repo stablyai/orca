@@ -1,24 +1,33 @@
+import { hiddenReadInspector } from './app-store-hidden-read-rule.mjs'
+import {
+  HOST_STATUS_HOOKS,
+  VIEW_HOOKS,
+  noWildcardSubscriptionRule
+} from './app-store-wildcard-rule.mjs'
 import { createNoActionSelectorRule } from './app-store-action-rule.mjs'
-import { createNoZustandShallowRule, isLocalShallowSource } from './app-store-shallow-rule.mjs'
+import {
+  allocates,
+  expandThroughNamedHelper,
+  nestedFreshValues,
+  returnedExpressions
+} from './app-store-freshness-analysis.mjs'
+import { isCachedModuleBinding, storeKeyVarsForCall } from './app-store-selector-cache.mjs'
+import { createNoFullStateSpreadInSetRule } from './app-store-full-spread-rule.mjs'
+import { inspectWholeHotMapSelector } from './app-store-hot-map-rule.mjs'
+import {
+  createPreferKeyScopedSelectorRule,
+  isExplicitObjectIs,
+  isNullishExpression,
+  isStoreKeyHooksSource,
+  STORE_KEY_HOOK_SPECS,
+  unwrapExpression
+} from './app-store-key-hooks-rules.mjs'
+import {
+  createNoZustandShallowRule,
+  isLocalShallowSource,
+  ZUSTAND_SHALLOW_SOURCES
+} from './app-store-shallow-rule.mjs'
 
-const ALLOCATING_METHODS = new Set([
-  'filter',
-  'flat',
-  'flatMap',
-  'map',
-  'toReversed',
-  'toSorted',
-  'toSpliced',
-  'with'
-])
-const ALLOCATING_OBJECT_STATICS = new Set([
-  'assign',
-  'create',
-  'entries',
-  'fromEntries',
-  'keys',
-  'values'
-])
 const FUNCTION_NODES = new Set([
   'ArrowFunctionExpression',
   'FunctionDeclaration',
@@ -29,59 +38,30 @@ function identifierName(node) {
   return node?.type === 'Identifier' ? node.name : null
 }
 
-function propertyName(node) {
-  if (node?.type !== 'MemberExpression') {
-    return null
-  }
-  if (!node.computed) {
-    return identifierName(node.property)
-  }
-  return node.property?.type === 'Literal' && typeof node.property.value === 'string'
-    ? node.property.value
-    : null
-}
-
 function functionNode(node) {
   return FUNCTION_NODES.has(node?.type) ? node : null
 }
 
-function returnedExpressions(selector) {
-  if (!functionNode(selector)) {
-    return []
+function resolveConstInit(id, state) {
+  if (id?.type !== 'Identifier') {
+    return null
   }
-  if (selector.body.type !== 'BlockStatement') {
-    return [selector.body]
+  const variable = variableFor(id, state)
+  if (!variable || variable.defs.length !== 1) {
+    return null
   }
-  const expressions = []
-  const visit = (node) => {
-    if (!node || typeof node !== 'object') {
-      return
-    }
-    if (node !== selector.body && FUNCTION_NODES.has(node.type)) {
-      return
-    }
-    if (node.type === 'ReturnStatement') {
-      if (node.argument) {
-        expressions.push(node.argument)
-      }
-      return
-    }
-    for (const [key, child] of Object.entries(node)) {
-      if (key === 'parent') {
-        continue
-      }
-      if (Array.isArray(child)) {
-        child.forEach(visit)
-      } else {
-        visit(child)
-      }
-    }
-  }
-  visit(selector.body)
-  return expressions
+  const def = variable.defs[0]
+  return def.type === 'Variable' &&
+    def.node.type === 'VariableDeclarator' &&
+    def.node.id?.type === 'Identifier' &&
+    def.node.parent?.kind === 'const' &&
+    def.node.init
+    ? def.node.init
+    : null
 }
 
-function unwrapShallowSelector(selector, state) {
+function unwrapShallowSelector(rawSelector, state, seen = new Set()) {
+  const selector = unwrapCallback(rawSelector, state)
   if (
     selector?.type === 'CallExpression' &&
     selector.callee.type === 'Identifier' &&
@@ -90,52 +70,52 @@ function unwrapShallowSelector(selector, state) {
   ) {
     return { selector: selector.arguments[0], shallow: true }
   }
+  if (selector?.type === 'Identifier' && !seen.has(selector)) {
+    const init = resolveConstInit(selector, state)
+    if (init) {
+      seen.add(selector)
+      const inner = unwrapShallowSelector(init, state, seen)
+      if (inner.shallow) {
+        return inner
+      }
+    }
+  }
   return { selector, shallow: false }
 }
 
+function unwrapCallback(rawNode, state) {
+  let node = unwrapExpression(rawNode)
+  while (node?.type === 'CallExpression' && node.arguments.length >= 1) {
+    const callee = unwrapExpression(node.callee)
+    const isUseCallback =
+      (callee?.type === 'Identifier' &&
+        state.hookNames.has(callee.name) &&
+        state.callbackHooks.has(variableFor(callee, state))) ||
+      (callee?.type === 'MemberExpression' &&
+        !callee.computed &&
+        identifierName(callee.property) === 'useCallback' &&
+        identifierName(unwrapExpression(callee.object)) === 'React')
+    if (!isUseCallback) {
+      break
+    }
+    node = unwrapExpression(node.arguments[0])
+  }
+  return node
+}
+
+function unwrapParam(param) {
+  return param?.type === 'AssignmentPattern' ? param.left : param
+}
+
 function isIdentitySelector(selector) {
-  const parameter = functionNode(selector)?.params[0]
+  const parameter = unwrapParam(functionNode(selector)?.params[0])
   if (parameter?.type !== 'Identifier') {
     return false
   }
-  return returnedExpressions(selector).some(
-    (expression) => expression.type === 'Identifier' && expression.name === parameter.name
-  )
-}
-
-// Inline selectors flag ANY allocating branch; delegated helpers require EVERY branch so cache.get(k) ?? build(state) remains valid.
-function allocates(expression, everyBranch) {
-  const branches =
-    expression?.type === 'ConditionalExpression'
-      ? [expression.consequent, expression.alternate]
-      : expression?.type === 'LogicalExpression'
-        ? [expression.left, expression.right]
-        : null
-  if (branches) {
-    return everyBranch
-      ? branches.every((branch) => allocates(branch, true))
-      : branches.some((branch) => allocates(branch, false))
-  }
-  if (
-    expression?.type === 'ArrayExpression' ||
-    expression?.type === 'ObjectExpression' ||
-    expression?.type === 'NewExpression'
-  ) {
-    return true
-  }
-  if (expression?.type !== 'CallExpression') {
-    return false
-  }
-  const callee = expression.callee
-  const method = propertyName(callee)
-  return (
-    ALLOCATING_METHODS.has(method) ||
-    (identifierName(callee.object) === 'Object' && ALLOCATING_OBJECT_STATICS.has(method))
-  )
-}
-
-function isAllocatingExpression(expression) {
-  return allocates(expression, false)
+  return returnedExpressions(selector).some((raw) => {
+    const expression = unwrapExpression(raw)
+    return expression?.type === 'Identifier' && expression.name === parameter.name
+  })
 }
 
 // Project-local zustand hooks follow the use<Name>Store convention; React's
@@ -168,12 +148,20 @@ function variableFor(node, state) {
   return null
 }
 
-/** Inline function, or a module-scope selector referenced by its lexical binding. */
-function resolveSelector(argument, state) {
+/** Inline function (incl. casts/useCallback), module-scope function, or immutable const alias. */
+function resolveSelector(rawArgument, state, seen = new Set()) {
+  const argument = unwrapCallback(rawArgument, state)
   if (functionNode(argument)) {
     return argument
   }
-  const definition = variableFor(argument, state)?.defs[0]
+  if (argument?.type !== 'Identifier' || seen.has(argument)) {
+    return null
+  }
+  const variable = variableFor(argument, state)
+  if (!variable || variable.defs.length !== 1) {
+    return null
+  }
+  const definition = variable.defs[0]
   const declaration = definition?.node
   if (
     definition?.type === 'FunctionName' &&
@@ -182,31 +170,30 @@ function resolveSelector(argument, state) {
   ) {
     return declaration
   }
-  return definition?.type === 'Variable' &&
+  if (
+    definition?.type === 'Variable' &&
     declaration.type === 'VariableDeclarator' &&
-    isModuleScope(declaration.parent)
-    ? functionNode(declaration.init)
-    : null
+    declaration.parent?.kind === 'const' &&
+    declaration.init
+  ) {
+    seen.add(argument)
+    return resolveSelector(declaration.init, state, seen)
+  }
+  return null
 }
 
-// Inspect one delegated module helper hop to catch hidden allocations; leave unresolved helpers alone.
-function expandThroughNamedHelper(expression, state) {
-  const helper =
-    expression?.type === 'CallExpression' && expression.callee.type === 'Identifier'
-      ? resolveSelector(expression.callee, state)
-      : undefined
-  const returned = helper ? returnedExpressions(helper) : []
-  return returned.length > 0 && returned.every((entry) => allocates(entry, true))
-    ? returned
-    : [expression]
-}
+const ANALYSIS_HELPERS = { resolveSelector, returnedExpressions, variableFor }
 
-function createRuleState(sourceCode) {
+function createRuleState(sourceCode, filename) {
   return {
     appStoreHooks: new Set(),
     shallowHooks: new Set(),
+    shallowFns: new Set(),
+    callbackHooks: new Set(),
+    keyHookSpecsByVar: new Map(),
     hookNames: new Set(),
     sourceCode,
+    filename,
     deferredCalls: []
   }
 }
@@ -218,23 +205,39 @@ function recordImports(node, state) {
       continue
     }
     const imported = identifierName(specifier.imported)
-    const shallow =
-      imported === 'useShallow' &&
-      (source === 'zustand/react/shallow' || isLocalShallowSource(source))
+    const isShallowSource = ZUSTAND_SHALLOW_SOURCES.has(source) || isLocalShallowSource(source)
+    const shallow = imported === 'useShallow' && isShallowSource
+    const shallowFn = imported === 'shallow' && isShallowSource
+    const isCallback = imported === 'useCallback' && source === 'react'
+    const keyHookSpec =
+      imported &&
+      Object.hasOwn(STORE_KEY_HOOK_SPECS, imported) &&
+      isStoreKeyHooksSource(source, state.filename)
+        ? STORE_KEY_HOOK_SPECS[imported]
+        : HOST_STATUS_HOOKS.get(imported)
     // useAppStore is the app store wherever it is re-exported from; sibling
     // stores are trusted by naming convention only when they come from this codebase.
     const store =
-      STORE_HOOK_NAME.test(imported ?? '') &&
+      (STORE_HOOK_NAME.test(imported ?? '') || VIEW_HOOKS.has(imported)) &&
       !NON_STORE_HOOKS.has(imported) &&
       (imported === 'useAppStore' || isLocalModuleSource(source))
     // Why: getScope builds the whole scope tree, so only resolve bindings this rule tracks.
-    const variable = shallow || store ? variableFor(specifier.local, state) : null
+    const variable =
+      shallow || shallowFn || isCallback || keyHookSpec || store
+        ? variableFor(specifier.local, state)
+        : null
     if (!variable) {
       continue
     }
     state.hookNames.add(specifier.local.name)
     if (shallow) {
       state.shallowHooks.add(variable)
+    } else if (shallowFn) {
+      state.shallowFns.add(variable)
+    } else if (isCallback) {
+      state.callbackHooks.add(variable)
+    } else if (keyHookSpec) {
+      state.keyHookSpecsByVar.set(variable, keyHookSpec)
     } else {
       state.appStoreHooks.add(variable)
     }
@@ -250,8 +253,100 @@ function isAppStoreCall(node, state) {
   )
 }
 
-function requireSelectorRule(sourceCode) {
-  const state = createRuleState(sourceCode)
+function keyHookSpecForCall(node, state) {
+  if (
+    node.callee.type !== 'Identifier' ||
+    !state.hookNames.has(node.callee.name) ||
+    node.optional
+  ) {
+    return null
+  }
+  return state.keyHookSpecsByVar.get(variableFor(node.callee, state)) ?? null
+}
+
+function isShallowFnArg(rawArg, state) {
+  const arg = unwrapExpression(rawArg)
+  return (
+    arg?.type === 'Identifier' &&
+    state.hookNames.has(arg.name) &&
+    state.shallowFns.has(variableFor(arg, state))
+  )
+}
+
+const eqClass = (objIs, sh, nil, falsy) => ({
+  canBeObjectIs: objIs,
+  canBeShallow: sh,
+  canBeNullish: nil,
+  canBeNonNullishFalsy: falsy
+})
+
+function classifyEqualityArgRaw(rawArg, state, seen = new Set()) {
+  const arg = unwrapExpression(rawArg)
+  if (!arg || isNullishExpression(arg, state.sourceCode)) {
+    return eqClass(false, false, true, false)
+  }
+  if (isExplicitObjectIs(arg, state.sourceCode)) {
+    return eqClass(true, false, false, false)
+  }
+  if (isShallowFnArg(arg, state)) {
+    return eqClass(false, true, false, false)
+  }
+  if (arg.type === 'Literal' && !arg.value) {
+    return eqClass(false, false, false, true)
+  }
+  if (arg.type === 'Identifier' && !seen.has(arg)) {
+    const init = resolveConstInit(arg, state)
+    if (init) {
+      seen.add(arg)
+      return classifyEqualityArgRaw(init, state, seen)
+    }
+  }
+  if (arg.type === 'ConditionalExpression') {
+    const a = classifyEqualityArgRaw(arg.consequent, state, new Set(seen))
+    const b = classifyEqualityArgRaw(arg.alternate, state, new Set(seen))
+    return eqClass(
+      a.canBeObjectIs || b.canBeObjectIs,
+      a.canBeShallow || b.canBeShallow,
+      a.canBeNullish || b.canBeNullish,
+      a.canBeNonNullishFalsy || b.canBeNonNullishFalsy
+    )
+  }
+  if (arg.type === 'LogicalExpression') {
+    const right = classifyEqualityArgRaw(arg.right, state, new Set(seen))
+    if (arg.operator === '&&') {
+      return eqClass(right.canBeObjectIs, right.canBeShallow, right.canBeNullish, true)
+    }
+    const left = classifyEqualityArgRaw(arg.left, state, new Set(seen))
+    if (arg.operator === '||') {
+      // `||` consumes both nullish and non-nullish falsy values on the LHS.
+      return eqClass(
+        left.canBeObjectIs || right.canBeObjectIs,
+        left.canBeShallow || right.canBeShallow,
+        right.canBeNullish,
+        right.canBeNonNullishFalsy
+      )
+    }
+    // `??` consumes only nullish values on the LHS; non-nullish falsy (e.g. `false`) survives.
+    return eqClass(
+      left.canBeObjectIs || right.canBeObjectIs,
+      left.canBeShallow || right.canBeShallow,
+      right.canBeNullish,
+      left.canBeNonNullishFalsy || right.canBeNonNullishFalsy
+    )
+  }
+  return eqClass(false, false, false, false)
+}
+
+function classifyEqualityArg(rawArg, state) {
+  const raw = classifyEqualityArgRaw(rawArg, state)
+  return {
+    canBeObjectIs: raw.canBeObjectIs || raw.canBeNullish || raw.canBeNonNullishFalsy,
+    canBeShallow: raw.canBeShallow
+  }
+}
+
+function requireSelectorRule(sourceCode, filename) {
+  const state = createRuleState(sourceCode, filename)
   return {
     ImportDeclaration(node) {
       recordImports(node, state)
@@ -269,25 +364,66 @@ function requireSelectorRule(sourceCode) {
 }
 
 // Judge at Program:exit so selectors declared after call sites resolve.
-function deferredSelectorRule(sourceCode, inspect) {
-  const state = createRuleState(sourceCode)
+function deferredSelectorRule(sourceCode, filename, inspect) {
+  const state = createRuleState(sourceCode, filename)
   return {
     ImportDeclaration(node) {
       recordImports(node, state)
     },
     CallExpression(node) {
-      if (isAppStoreCall(node, state)) {
+      if (isAppStoreCall(node, state) || keyHookSpecForCall(node, state)) {
         state.deferredCalls.push(node)
       }
     },
     'Program:exit'() {
       for (const node of state.deferredCalls) {
-        const { selector: argument, shallow } = unwrapShallowSelector(node.arguments[0], state)
-        const reports = inspect({
-          selector: resolveSelector(argument, state),
-          shallow,
-          state
-        })
+        const keyHookSpec = keyHookSpecForCall(node, state)
+        let entry
+        if (keyHookSpec) {
+          const selectorArg = node.arguments[keyHookSpec.selectorIndex]
+          if (!selectorArg) {
+            entry = {
+              node,
+              keyHookSpec,
+              selector: null,
+              shallow: false,
+              canBeObjectIs: true,
+              state
+            }
+          } else if (keyHookSpec.equalityIndex === null) {
+            const { selector: unwrapped, shallow } = unwrapShallowSelector(selectorArg, state)
+            entry = {
+              node,
+              keyHookSpec,
+              selector: resolveSelector(unwrapped, state),
+              shallow,
+              canBeObjectIs: !shallow,
+              state
+            }
+          } else {
+            const eqArg = node.arguments[keyHookSpec.equalityIndex]
+            const { canBeObjectIs, canBeShallow } = classifyEqualityArg(eqArg, state)
+            entry = {
+              node,
+              keyHookSpec,
+              selector: resolveSelector(selectorArg, state),
+              shallow: canBeShallow,
+              canBeObjectIs,
+              state
+            }
+          }
+        } else {
+          const { selector: argument, shallow } = unwrapShallowSelector(node.arguments[0], state)
+          entry = {
+            node,
+            keyHookSpec: null,
+            selector: resolveSelector(argument, state),
+            shallow,
+            canBeObjectIs: !shallow,
+            state
+          }
+        }
+        const reports = inspect(entry)
         for (const report of [reports].flat()) {
           if (report) {
             this.report(report)
@@ -298,9 +434,9 @@ function deferredSelectorRule(sourceCode, inspect) {
   }
 }
 
-function noIdentitySelectorRule(sourceCode) {
-  return deferredSelectorRule(sourceCode, ({ selector }) =>
-    isIdentitySelector(selector)
+function noIdentitySelectorRule(sourceCode, filename) {
+  return deferredSelectorRule(sourceCode, filename, ({ keyHookSpec, selector }) =>
+    (!keyHookSpec || keyHookSpec.hostStatuses) && isIdentitySelector(selector)
       ? {
           node: selector,
           message:
@@ -310,234 +446,111 @@ function noIdentitySelectorRule(sourceCode) {
   )
 }
 
-function noFreshSelectorResultRule(sourceCode) {
-  return deferredSelectorRule(sourceCode, ({ selector, shallow, state }) => {
-    if (shallow || !selector) {
-      return null
-    }
-    const freshResult = returnedExpressions(selector)
-      .flatMap((expression) => expandThroughNamedHelper(expression, state))
-      .find(isAllocatingExpression)
-    return freshResult
-      ? {
-          node: freshResult,
-          message:
-            'This selector returns a fresh reference on every store write; select a stable field, cache the result, or use useShallow.'
-        }
-      : null
-  })
-}
-
-// Fleet-keyed maps that get a new reference whenever any one host, pane, tab or worktree changes,
-// so a whole-map selector re-renders its owner for every other entry's update.
-const HOT_STORE_FIELDS = new Set([
-  'runtimeStatusByEnvironmentId',
-  'agentStatusByPaneKey',
-  'acknowledgedAgentsByPaneKey',
-  'paneForegroundAgentByPaneKey',
-  'runtimeAgentOrchestrationByPaneKey',
-  'runtimePaneTitlesByTabId',
-  'ptyIdsByTabId',
-  'gitStatusByWorktree',
-  'tabsByWorktree',
-  'unifiedTabsByWorktree',
-  'groupsByWorktree',
-  'layoutByWorktree',
-  'activeTabIdByWorktree',
-  'activeGroupIdByWorktree',
-  'browserTabsByWorktree',
-  'browserPagesByWorkspace',
-  'terminalLayoutsByTabId',
-  'lastTerminalInputAtByPaneKey',
-  'lastVisitedAtByWorktreeId',
-  'agentSenderPublicationsByHost'
-])
-
-function selectorLocalConstant(variable, selector) {
-  const definition = variable?.defs[0]
-  const declaration = definition?.node
-  if (definition?.type !== 'Variable' || declaration.parent.kind !== 'const') {
-    return null
-  }
-  for (let parent = declaration.parent; parent; parent = parent.parent) {
-    if (parent === selector) {
-      return declaration
+// A store read outside the selected values can change without waking the selector.
+function noHiddenSelectorReadRule(sourceCode, filename) {
+  const { calls, inspect } = hiddenReadInspector(ANALYSIS_HELPERS)
+  const rule = deferredSelectorRule(sourceCode, filename, inspect)
+  return {
+    ...rule,
+    CallExpression(node) {
+      calls.push(node)
+      rule.CallExpression(node)
     }
   }
-  return null
 }
 
-// Resolve only the selector parameter and its local const aliases, never a same-named outer value.
-function selectorValue(expression, selector, state, seen = new Set()) {
-  if (expression?.type === 'MemberExpression') {
-    const field = propertyName(expression)
-    return HOT_STORE_FIELDS.has(field) &&
-      selectorValue(expression.object, selector, state, seen) === 'state'
-      ? field
-      : null
-  }
-  const variable = variableFor(expression, state)
-  if (!variable || seen.has(variable)) {
-    return null
-  }
-  seen.add(variable)
-  const parameter = selector.params[0]
-  if (parameter?.type === 'Identifier' && variableFor(parameter, state) === variable) {
-    return 'state'
-  }
-  const declaration = selectorLocalConstant(variable, selector)
-  const pattern = declaration?.id ?? parameter
-  if (pattern?.type === 'ObjectPattern') {
-    const property = pattern.properties.find(
-      (entry) => entry.type === 'Property' && variable.identifiers.includes(entry.value)
-    )
-    const field = property && !property.computed ? identifierName(property.key) : null
-    if (
-      HOT_STORE_FIELDS.has(field) &&
-      (pattern === parameter || selectorValue(declaration.init, selector, state, seen) === 'state')
-    ) {
-      return field
-    }
-  }
-  return declaration?.id.type === 'Identifier'
-    ? selectorValue(declaration.init, selector, state, seen)
-    : null
-}
-
-/** Fallbacks, branches, local const aliases and one level under useShallow: values reaching the subscriber unchanged. */
-function wholeValueCandidates(expression, shallow, localInit, seen = [new Set(), new Set()]) {
-  const expand = (node, nested = shallow) => wholeValueCandidates(node, nested, localInit, seen)
-  if (expression?.type === 'LogicalExpression') {
-    // A truthy map on the left of `&&` never reaches the subscriber.
-    const sides =
-      expression.operator === '&&' ? [expression.right] : [expression.left, expression.right]
-    return sides.flatMap((side) => expand(side))
-  }
-  if (expression?.type === 'ConditionalExpression') {
-    return [expression.consequent, expression.alternate].flatMap((branch) => expand(branch))
-  }
-  // One visited set per shallow depth: an alias can be reached both inside and outside a useShallow value.
-  const visited = seen[shallow ? 1 : 0]
-  const init =
-    expression?.type === 'Identifier' && !visited.has(expression) ? localInit(expression) : null
-  if (init) {
-    visited.add(expression)
-    return [expression, ...expand(init)]
-  }
-  return shallow
-    ? [expression, ...shallowValues(expression, localInit).flatMap((value) => expand(value, false))]
-    : [expression]
-}
-
-/** A property's static name, or the property itself when its key is only known at runtime. */
-function propertyKey(property) {
-  if (!property.computed) {
-    return String(property.key.name ?? property.key.value)
-  }
-  return property.key.type === 'Literal' ? String(property.key.value) : property
-}
-
-/** A useShallow result's top-level values after local spreads, where a later key overrides an earlier one. */
-function shallowValues(literal, localInit) {
-  const byKey = new Map()
-  const expanded = new Set()
-  const resolve = (node) => {
-    for (const chain = new Set(); node?.type === 'Identifier' && !chain.has(node);) {
-      chain.add(node)
-      node = localInit(node)
-    }
-    return node?.type === 'ObjectExpression' || node?.type === 'ArrayExpression' ? node : null
-  }
-  // Walked last to first, so the first value seen for a key is the one that survives. A container
-  // already expanded at a later position has settled its keys, so each literal is walked once.
-  const collect = (container) => {
-    if (expanded.has(container)) {
-      return
-    }
-    expanded.add(container)
-    const entries =
-      container.type === 'ObjectExpression' ? container.properties : container.elements
-    for (const entry of entries.toReversed()) {
-      if (entry?.type === 'SpreadElement') {
-        const spread = resolve(entry.argument)
-        if (spread) {
-          collect(spread)
-        }
-      } else if (entry) {
-        // Array elements keep their own identity: an index override is not modelled, so it errs toward reporting.
-        const key = entry.type === 'Property' ? propertyKey(entry) : entry
-        if (!byKey.has(key)) {
-          byKey.set(key, entry.type === 'Property' ? entry.value : entry)
-        }
+function noFreshSelectorResultRule(sourceCode, filename) {
+  return deferredSelectorRule(
+    sourceCode,
+    filename,
+    ({ node, keyHookSpec, selector, canBeObjectIs, state }) => {
+      if (!canBeObjectIs || !selector) {
+        return null
+      }
+      const cacheMap = new Map()
+      const helpers = {
+        ...ANALYSIS_HELPERS,
+        ...storeKeyVarsForCall(node, keyHookSpec, selector, state, variableFor)
+      }
+      const freshResult = returnedExpressions(selector)
+        .filter(
+          (expression) => !isCachedModuleBinding(expression, selector, state, cacheMap, variableFor)
+        )
+        .flatMap((expression) => expandThroughNamedHelper(expression, selector, state, helpers))
+        .find(({ expr, owner }) => allocates(expr, false, owner, state, helpers))
+      if (!freshResult) {
+        return null
+      }
+      return {
+        node: freshResult.expr,
+        message:
+          keyHookSpec?.equalityIndex != null
+            ? "This selector returns a fresh reference on every subscribed-key write; return a primitive/stable value or pass `shallow` from '@/store/shallow'."
+            : 'This selector returns a fresh reference on every store write; select a stable field, cache the result, or use useShallow.'
       }
     }
-  }
-  if (literal?.type === 'ObjectExpression' || literal?.type === 'ArrayExpression') {
-    collect(literal)
-  }
-  return [...byKey.values()]
+  )
 }
 
-function noWholeHotMapSelectorRule(sourceCode) {
-  return deferredSelectorRule(sourceCode, ({ selector, shallow, state }) => {
-    if (!selector) {
-      return null
-    }
-    const localInit = (identifier) => {
-      const declaration = selectorLocalConstant(variableFor(identifier, state), selector)
-      return declaration?.id.type === 'Identifier' ? declaration.init : null
-    }
-    const reports = new Map()
-    for (const expression of returnedExpressions(selector).flatMap((returned) =>
-      wholeValueCandidates(returned, shallow, localInit)
-    )) {
-      const field = selectorValue(expression, selector, state)
-      if (HOT_STORE_FIELDS.has(field) && !reports.has(field)) {
-        reports.set(field, {
-          node: expression,
-          message: `The whole ${field} map changes whenever any entry does. Select the derived answer for your own host/item with a stable result (see paired-runtime-parking-capabilities.ts), or add a disable comment with a reason if this consumer needs every entry.`
-        })
+function noWholeHotMapSelectorRule(sourceCode, filename) {
+  return deferredSelectorRule(sourceCode, filename, (entry) =>
+    inspectWholeHotMapSelector(entry, { returnedExpressions, variableFor })
+  )
+}
+
+function noNestedFreshUnderShallowRule(sourceCode, filename) {
+  return deferredSelectorRule(
+    sourceCode,
+    filename,
+    ({ node, keyHookSpec, selector, shallow, state }) => {
+      if (!shallow || !selector) {
+        return null
       }
+      const cacheMap = new Map()
+      const helpers = {
+        ...ANALYSIS_HELPERS,
+        ...storeKeyVarsForCall(node, keyHookSpec, selector, state, variableFor)
+      }
+      const nestedFresh = returnedExpressions(selector)
+        .filter(
+          (expression) => !isCachedModuleBinding(expression, selector, state, cacheMap, variableFor)
+        )
+        .flatMap((returnExpr) =>
+          expandThroughNamedHelper(returnExpr, selector, state, helpers).flatMap(
+            ({ expr, owner }) =>
+              nestedFreshValues(expr, owner, state, helpers).filter(
+                (nested) =>
+                  !isCachedModuleBinding(
+                    nested.expr,
+                    nested.owner,
+                    state,
+                    cacheMap,
+                    variableFor,
+                    nested.owner === selector
+                      ? returnExpr
+                      : nested.owner === owner
+                        ? expr
+                        : nested.expr,
+                    nested.propKey ?? null
+                  )
+              )
+          )
+        )
+        .flatMap(({ expr, owner }) => expandThroughNamedHelper(expr, owner, state, helpers))
+        .find(({ expr, owner }) => allocates(expr, false, owner, state, helpers))
+      return nestedFresh
+        ? {
+            node: nestedFresh.expr,
+            message:
+              'useShallow compares only one level deep, so this nested fresh reference changes on every store write and defeats the memo; project the primitives the component actually renders.'
+          }
+        : null
     }
-    return [...reports.values()]
-  })
-}
-
-/** useShallow compares one level deep, so a fresh reference nested inside its result never matches. */
-function nestedFreshValues(expression) {
-  if (expression?.type === 'ObjectExpression') {
-    return expression.properties
-      .map((property) => (property.type === 'Property' ? property.value : null))
-      .filter(Boolean)
-  }
-  if (expression?.type === 'ArrayExpression') {
-    return expression.elements.filter(Boolean)
-  }
-  return []
-}
-
-function noNestedFreshUnderShallowRule(sourceCode) {
-  return deferredSelectorRule(sourceCode, ({ selector, shallow, state }) => {
-    if (!shallow || !selector) {
-      return null
-    }
-    const nestedFresh = returnedExpressions(selector)
-      .flatMap((expression) => expandThroughNamedHelper(expression, state))
-      .flatMap(nestedFreshValues)
-      .flatMap((expression) => expandThroughNamedHelper(expression, state))
-      .find(isAllocatingExpression)
-    return nestedFresh
-      ? {
-          node: nestedFresh,
-          message:
-            'useShallow compares only one level deep, so this nested fresh reference changes on every store write and defeats the memo; project the primitives the component actually renders.'
-        }
-      : null
-  })
+  )
 }
 
 // Skip JS AST deserialization in files that cannot name a store hook.
-const STORE_HOOK_TEXT = /use[A-Z][A-Za-z0-9]*Store/
+const STORE_HOOK_TEXT = /use(?:[A-Z][A-Za-z0-9]*Store|AppStateValue|SourceControlState)/
 
 function bindContext(createVisitors) {
   return (context) => {
@@ -550,7 +563,7 @@ function bindContext(createVisitors) {
     ) {
       return {}
     }
-    const visitors = createVisitors(context.sourceCode)
+    const visitors = createVisitors(context.sourceCode, context.filename)
     for (const [nodeType, visit] of Object.entries(visitors)) {
       visitors[nodeType] = visit.bind(context)
     }
@@ -561,12 +574,16 @@ function bindContext(createVisitors) {
 export default {
   meta: { name: 'app-store-performance' },
   rules: {
+    'no-hidden-selector-read': { create: bindContext(noHiddenSelectorReadRule) },
+    'no-wildcard-subscription': { create: noWildcardSubscriptionRule },
     'require-selector': { create: bindContext(requireSelectorRule) },
     'no-identity-selector': { create: bindContext(noIdentitySelectorRule) },
     'no-fresh-selector-result': { create: bindContext(noFreshSelectorResultRule) },
     'no-whole-hot-map-selector': { create: bindContext(noWholeHotMapSelectorRule) },
     'no-nested-fresh-under-shallow': { create: bindContext(noNestedFreshUnderShallowRule) },
     'no-zustand-shallow': { create: createNoZustandShallowRule },
-    'no-action-selector': { create: createNoActionSelectorRule }
+    'no-action-selector': { create: createNoActionSelectorRule },
+    'no-full-state-spread-in-set': { create: createNoFullStateSpreadInSetRule },
+    'prefer-key-scoped-selector': { create: createPreferKeyScopedSelectorRule }
   }
 }

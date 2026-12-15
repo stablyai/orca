@@ -62,6 +62,8 @@ function acquireTokenizer(runtime: PierreRuntime, session: PierreLineSession): L
 }
 
 type Line = { text: string; index: number; epoch: number }
+// Replaces pre-edit lines first..last with text; Monaco keeps line last's end state for the final line.
+type LineReplacement = { first: number; last: number; text: string[] }
 
 function sanitize(line: string): string {
   // Monaco has already split lines, but Pierre also treats lone CRs as breaks.
@@ -77,55 +79,97 @@ class PierreLineSession {
     readonly runtime: PierreRuntime
   ) {}
 
-  replace(first: number, last: number, replacement: string[]): LiveTokenizer {
+  // Replacements must be disjoint and top to bottom; one tokenizer update and one line rebuild per batch.
+  replace(replacements: readonly LineReplacement[]): LiveTokenizer {
     const tokenizer = acquireTokenizer(this.runtime, this)
-    const update = tokenizer.applyEdits([
-      {
+    const update = tokenizer.applyEdits(
+      replacements.map(({ first, last, text }) => ({
         range: {
           start: { line: first, character: 0 },
           end: { line: last, character: this.lines[last].text.length }
         },
-        newText: replacement.join('\n')
-      }
-    ])
+        newText: text.join('\n')
+      }))
+    )
 
-    // Monaco retains the last affected end state and shifts the untouched suffix.
-    const retained = this.lines[last]
-    retained.text = replacement.at(-1)!
-    if (first !== last || replacement.length > 1) {
-      const inserted = replacement
-        .slice(0, -1)
-        .map((text, i) => ({ text, index: first + i, epoch: 0 }))
-      this.lines = this.lines.slice(0, first).concat(inserted, this.lines.slice(last))
-      for (let i = first + inserted.length; i < this.lines.length; i++) {
-        this.lines[i].index = i
+    // Monaco retains each range's last end state and shifts the untouched lines between ranges.
+    const old = this.lines
+    const shifted = replacements.some(({ first, last, text }) => first !== last || text.length > 1)
+    const lines = shifted ? old.slice(0, replacements[0].first) : old
+    const keep = (line: Line): void => {
+      line.index = lines.length
+      lines.push(line)
+    }
+    let copied = replacements[0].first
+    for (const { first, last, text } of replacements) {
+      const retained = old[last]
+      retained.text = text.at(-1)!
+      if (shifted) {
+        while (copied < first) {
+          keep(old[copied++])
+        }
+        for (let i = 0; i < text.length - 1; i++) {
+          keep({ text: text[i], index: 0, epoch: 0 })
+        }
+        keep(retained)
+        copied = last + 1
       }
+    }
+    if (shifted) {
+      while (copied < old.length) {
+        keep(old[copied++])
+      }
+      this.lines = lines
     }
 
     for (const change of update.lineChanges) {
       // Pierre scans through the first line whose outgoing state converged.
       const end = change.newEndLine === update.lineCount ? update.lineCount : change.newEndLine - 1
-      for (let i = retained.index; i < end; i++) {
+      for (let i = change.newStartLine; i < end; i++) {
         this.lines[i].epoch++
       }
     }
     return tokenizer
   }
 
-  spliceLines({ range, text }: Monaco.editor.IModelContentChange): void {
-    const first = range.startLineNumber - 1
-    if (first >= this.lines.length) {
-      return
+  // Monaco sends one event's changes bottom to top in pre-edit coordinates.
+  spliceLines(changes: readonly Monaco.editor.IModelContentChange[]): void {
+    const replacements: LineReplacement[] = []
+    // A group's text is lines[first] up to column, then parts in reverse; each line is split once.
+    let parts: string[] = []
+    let group: { first: number; last: number; column: number } | undefined
+    const flush = (): void => {
+      if (group) {
+        const text =
+          this.lines[group.first].text.slice(0, group.column) + parts.toReversed().join('')
+        replacements.push({ ...group, text: text.split(/\r\n|\r|\n/).map(sanitize) })
+      }
+      parts = []
     }
-    const last = range.endLineNumber - 1
-    if (last >= this.lines.length) {
-      // The rest has not been tokenized yet. Resume at the first changed line.
-      this.replace(first, this.lines.length - 1, [''])
-      return
+    for (const { range, text } of changes) {
+      const first = range.startLineNumber - 1
+      if (first >= this.lines.length) {
+        continue
+      }
+      const end = range.endLineNumber - 1
+      const column = range.startColumn - 1
+      if (group?.first === end) {
+        parts.push(this.lines[end].text.slice(range.endColumn - 1, group.column), text)
+        group = { first, last: group.last, column }
+      } else if (end >= this.lines.length) {
+        // The rest has not been tokenized yet. Drop it and resume at the first changed line.
+        flush()
+        group = { first, last: this.lines.length - 1, column }
+      } else {
+        flush()
+        parts.push(this.lines[end].text.slice(range.endColumn - 1), text)
+        group = { first, last: end, column }
+      }
     }
-    const before = this.lines[first].text.slice(0, range.startColumn - 1)
-    const after = this.lines[last].text.slice(range.endColumn - 1)
-    this.replace(first, last, (before + text + after).split(/\r\n|\r|\n/).map(sanitize))
+    flush()
+    if (replacements.length > 0) {
+      this.replace(replacements.toReversed())
+    }
   }
 }
 
@@ -136,15 +180,17 @@ class PierreTokenizerState implements Monaco.languages.IState {
     readonly epoch: number = line.epoch
   ) {}
 
-  orcaSpliceLines(change: Monaco.editor.IModelContentChange): void {
+  orcaSpliceLines(changes: readonly Monaco.editor.IModelContentChange[]): void {
     try {
-      this.session.spliceLines(change)
+      this.session.spliceLines(changes)
     } catch {
       // An edit must survive a lexer failure. Rebuild the invalid suffix on demand.
-      this.session.lines.length = Math.min(
-        this.session.lines.length,
-        change.range.startLineNumber - 1
-      )
+      for (const change of changes) {
+        this.session.lines.length = Math.min(
+          this.session.lines.length,
+          change.range.startLineNumber - 1
+        )
+      }
       activeTokenizers.get(this.session)?.dispose()
       activeTokenizers.delete(this.session)
     }
@@ -181,7 +227,7 @@ function syncLine(
   }
   return session.lines[lineIndex].text === sanitizedLine
     ? acquireTokenizer(runtime, session)
-    : session.replace(lineIndex, lineIndex, [sanitizedLine])
+    : session.replace([{ first: lineIndex, last: lineIndex, text: [sanitizedLine] }])
 }
 
 export function forEachPierreToken(
@@ -258,16 +304,12 @@ export function createPierreTokensProviderFromRuntime(
 
 export async function createPierreTokensProvider(
   lang: Lang,
-  mapTokenName?: (tokenName: string) => string,
-  prepareLine?: (line: string) => string
+  mapTokenName?: (tokenName: string) => string
 ): Promise<Monaco.languages.TokensProvider> {
   const runtime = await loadPierreRuntime()
-  const provider = createPierreTokensProviderFromRuntime(
+  return createPierreTokensProviderFromRuntime(
     runtime,
     lang,
     mapTokenName ?? defaultPierreScopeMapper(lang)
   )
-  return prepareLine
-    ? { ...provider, tokenize: (line, state) => provider.tokenize(prepareLine(line), state) }
-    : provider
 }

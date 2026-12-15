@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { dispatchZoomLevelChanged } from '@/app-shell/chrome/zoom-events'
+import { subscribeTerminalZoom } from '@/app-shell/chrome/zoom-dispatch'
 import '@/lib/pane-manager/pane-layout/pane-tree-ops'
 import { safeFit } from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { overridePendingPaneMetricOptions } from '@/lib/pane-manager/terminal-fit/pane-metric-options-deferral'
@@ -32,7 +33,7 @@ export function useTerminalFontZoom({
     const MAX_FONT_SIZE = 32
     const FONT_SIZE_STEP = 1
 
-    return window.api.ui.onTerminalZoom((direction) => {
+    return subscribeTerminalZoom((direction) => {
       const container = containerRef.current
       if (!container || !getPaneOwnedActiveHelperTextarea(container, document.activeElement)) {
         return

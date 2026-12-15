@@ -61,3 +61,31 @@ export function filenameContainsSeparatorVariant(filename: string, query: string
   }
   return false
 }
+
+/**
+ * Where `query` ends as a prefix of `filename` from `start` when `-`, `_` and ` ` after the first
+ * matched character are skipped, past any trailing separators; -1 when it is not a prefix.
+ * Walks indexes so no stripped copy is made.
+ */
+export function separatorEquivalentPrefixEnd(
+  filename: string,
+  query: string,
+  start: number
+): number {
+  let qi = 0
+  for (let fi = start; fi <= filename.length; fi++) {
+    // charCodeAt is NaN at the end, so the last step always returns.
+    const code = filename.charCodeAt(fi)
+    if (qi > 0 && (code === 45 || code === 95 || code === 32)) {
+      continue
+    }
+    if (qi === query.length) {
+      return fi
+    }
+    if (code !== query.charCodeAt(qi)) {
+      return -1
+    }
+    qi++
+  }
+  return -1
+}

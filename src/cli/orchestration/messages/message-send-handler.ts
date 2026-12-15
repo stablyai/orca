@@ -78,6 +78,15 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     if (rawForQuestion !== undefined && forQuestion === '') {
       throw new RuntimeClientError('invalid_argument', SEND_FOR_QUESTION_EMPTY_ERROR)
     }
+    const outcome = getOptionalStringFlag(flags, 'outcome')
+    if (type !== 'worker_done' && outcome !== undefined) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--outcome is only valid with --type worker_done.'
+      )
+    }
+    // Read before any runtime call so a blank or shell-mangled --payload fails without touching the host.
+    const payload = getOptionalStructuredMessagePayload(flags)
     await refuseAgentServerRoute('send', ctx)
     await requirePeerMailCarrier(ctx)
     // With --on the recipient lives on that server, so this Orca's tabs cannot name it.
@@ -88,13 +97,6 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       : toFlag
     if (to) {
       rejectLifecycleGroupRecipient(type, to)
-    }
-    const outcome = getOptionalStringFlag(flags, 'outcome')
-    if (type !== 'worker_done' && outcome !== undefined) {
-      throw new RuntimeClientError(
-        'invalid_argument',
-        '--outcome is only valid with --type worker_done.'
-      )
     }
     if (
       (type === 'worker_done' || type === 'heartbeat') &&
@@ -133,7 +135,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       type,
       priority: getOptionalStringFlag(flags, 'priority'),
       threadId,
-      payload: getOptionalStructuredMessagePayload(flags),
+      payload,
       // Pane keys survive remints; sessions instead authenticate by injected id, never inherited pane keys.
       senderPaneKey:
         from === undefined || readInjectedAgentSessionId()

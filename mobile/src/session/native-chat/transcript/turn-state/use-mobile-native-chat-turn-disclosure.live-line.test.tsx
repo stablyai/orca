@@ -29,6 +29,29 @@ const reasoning: NativeChatMessage = {
   source: 'transcript'
 }
 
+const commands: NativeChatMessage = {
+  id: 'assistant-run',
+  role: 'assistant',
+  blocks: [
+    {
+      type: 'tool-call',
+      name: 'Bash',
+      input: { command: 'pnpm test' },
+      callId: 'c1',
+      state: 'running'
+    }
+  ],
+  timestamp: 3_000,
+  source: 'transcript'
+}
+const answer: NativeChatMessage = {
+  id: 'assistant-2',
+  role: 'assistant',
+  blocks: [{ type: 'text', text: 'The report stops at the first empty row.' }],
+  timestamp: 4_000,
+  source: 'transcript'
+}
+
 let tree: ReactTestRenderer | null = null
 afterEach(() => {
   act(() => tree?.unmount())
@@ -170,4 +193,22 @@ it('hides item comments and status moves on mobile while keeping Needs you asks'
   expect(turns.listMessages.find((row) => row.id === 'ask-note')?.botItemNote).toEqual(
     askNote.botItemNote
   )
+})
+
+it('drops a provider step that only repeats the live tool run drawn last', () => {
+  const repeated = disclose([ask, reply, commands], { activityText: 'Running a command' })
+  expect(repeated.liveLine).toMatchObject({ activityText: 'Running a command', hidden: true })
+
+  // Once the agent says something after the run, the step is news again.
+  const after = disclose([ask, reply, commands, answer], { activityText: 'Running a command' })
+  expect(after.liveLine).toMatchObject({ hidden: false })
+})
+
+it("gives copy and ⋯ only to a settled turn's last words", () => {
+  const rows = [ask, reply, commands, answer]
+  const meta = (turns: Disclosure) =>
+    [reply, answer].map((row) => turns.resolveRow(turns.listMessages.indexOf(row), row).withoutMeta)
+
+  expect(meta(disclose(rows, { isWorking: false }))).toEqual([true, false])
+  expect(meta(disclose(rows))).toEqual([true, true])
 })
