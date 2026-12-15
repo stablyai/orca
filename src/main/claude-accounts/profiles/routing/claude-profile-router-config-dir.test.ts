@@ -1,9 +1,26 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { ClaudeConfigDirs } from '../../../../shared/agent-accounts/claude/claude-config-dirs'
+import {
+  ClaudeAccountSelection,
+  type ClaudeAccountSettings
+} from '../../selection/claude-account-selection'
+import { saveClaudeConfigDir } from '../../selection/claude-account-config-dir'
+import { createEmptyRateLimitState } from '../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { describeClaudeProfile } from '../claude-profile-paths'
+import { provisionClaudeAccountProfile } from '../setup/claude-profile-setup'
 import { ClaudeProfileRouter } from './claude-profile-router'
+import { installClaudeProfileRouter } from './claude-profile-installed-router'
 
 let root: string | undefined
 
@@ -48,5 +65,215 @@ describe('System default config folder', () => {
   it('refuses a launch when the chosen folder is missing instead of using another', async () => {
     const router = systemDefaultRouter({ systemDefault: '/nonexistent/.claude-personal' })
     await expect(router.prepareLaunch()).rejects.toThrow()
+  })
+})
+
+describe('Managed account config folder', () => {
+  function managedRouter(
+    runSetup: ConstructorParameters<typeof ClaudeProfileRouter>[0]['runSetup'],
+    options?: {
+      env?: NodeJS.ProcessEnv
+      activeAccountId?: string | null
+      refreshWaitMs?: number
+      claudeConfigDirs?: ClaudeConfigDirs
+    }
+  ) {
+    root = mkdtempSync(join(tmpdir(), 'orca-claude-router-config-dir-'))
+    const home = join(root, 'home')
+    const work = join(home, '.claude-work')
+    const personal = join(home, '.claude-personal')
+    mkdirSync(work, { recursive: true })
+    mkdirSync(personal, { recursive: true })
+    let settings: ClaudeAccountSettings = {
+      claudeManagedAccounts: [
+        {
+          id: 'acct',
+          email: 'me@example.com',
+          managedAuthPath: '',
+          authMethod: 'subscription-oauth',
+          createdAt: 0,
+          updatedAt: 0,
+          lastAuthenticatedAt: 0
+        }
+      ],
+      activeClaudeManagedAccountId: options?.activeAccountId ?? null,
+      claudeConfigDirs: options?.claudeConfigDirs ?? { accounts: { acct: work } }
+    }
+    const store = {
+      getSettings: () => settings,
+      updateSettings: (patch: Partial<ClaudeAccountSettings>) => {
+        settings = { ...settings, ...patch }
+      }
+    }
+    const router = new ClaudeProfileRouter({
+      dataRoot: join(root, 'data'),
+      userHome: home,
+      env: options?.env ?? {},
+      runSetup,
+      refreshWaitMs: options?.refreshWaitMs,
+      getSettings: () => ({ ...settings, agentStatusHooksEnabled: false, disabledTuiAgents: [] })
+    })
+    return { router, store, home, work, personal, dataRoot: join(root, 'data') }
+  }
+
+  afterEach(() => installClaudeProfileRouter(undefined))
+
+  it('runs setup again for a folder chosen while an earlier setup was still running', async () => {
+    const folders: (string | undefined)[] = []
+    const firstStarted = Promise.withResolvers<void>()
+    const finishFirst = Promise.withResolvers<void>()
+    const { router, store, work, personal } = managedRouter(async (job) => {
+      folders.push(job.accountConfigDir)
+      const report = { outcome: 'refused' as const, surfaces: {}, warnings: [] }
+      if (folders.length === 1) {
+        firstStarted.resolve()
+        await finishFirst.promise
+      }
+      return report
+    })
+    const first = router.prepareAccount('acct').catch(() => null)
+    await firstStarted.promise
+    store.updateSettings({ claudeConfigDirs: { accounts: { acct: personal } } })
+    const second = router.prepareAccount('acct').catch(() => null)
+    finishFirst.resolve()
+    await Promise.all([first, second])
+    expect(folders).toEqual([work, personal])
+  })
+
+  it("refuses Orca's own account folders and anything holding them, even before dataRoot exists", async () => {
+    const { router, dataRoot } = managedRouter(undefined)
+    // Ancestor check must work before dataRoot or claude-profiles exists (e.g. /tmp -> /private/tmp).
+    expect(await router.configDirs.overlapsAccountFolders(root!)).toBe(true)
+    expect(await router.configDirs.overlapsAccountFolders(dataRoot)).toBe(true)
+    const accountHome = router.accountHome('acct')
+    mkdirSync(accountHome, { recursive: true })
+    const linked = join(root!, 'home', 'link-to-account')
+    symlinkSync(accountHome, linked)
+    expect(await router.configDirs.overlapsAccountFolders(linked)).toBe(true)
+    expect(await router.configDirs.overlapsAccountFolders(join(root!, 'home'))).toBe(false)
+  })
+
+  it('validates folder choices and guards System default when the shell sets CLAUDE_CONFIG_DIR', async () => {
+    const { router, store, home, personal } = managedRouter(undefined, {
+      env: { CLAUDE_CONFIG_DIR: '/shell/.claude' }
+    })
+    installClaudeProfileRouter(router)
+    const list = () => ({ accounts: [], activeAccountId: null })
+    const file = join(home, 'not-a-folder')
+    writeFileSync(file, 'x')
+
+    await expect(saveClaudeConfigDir(store, list, 'acct', '~/.claude-personal')).rejects.toThrow(
+      'full path'
+    )
+    await expect(saveClaudeConfigDir(store, list, 'acct', file)).rejects.toThrow('Not a folder')
+    await expect(saveClaudeConfigDir(store, list, null, personal)).rejects.toThrow(
+      'Your shell sets CLAUDE_CONFIG_DIR'
+    )
+    await expect(saveClaudeConfigDir(store, list, 'acct', root!)).rejects.toThrow(
+      "Orca's own account folders"
+    )
+    if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+      const locked = join(home, '.claude-locked')
+      mkdirSync(locked, { recursive: true })
+      chmodSync(locked, 0o000)
+      try {
+        await expect(saveClaudeConfigDir(store, list, 'acct', locked)).rejects.toThrow(
+          "Can't read folder"
+        )
+      } finally {
+        chmodSync(locked, 0o700)
+      }
+    }
+  })
+
+  it('keeps the saved folder when re-pointing the account fails without clobbering other accounts', async () => {
+    const { router, store, work, personal } = managedRouter(async () => {
+      // Simulate another account saving its own folder while this account's setup fails.
+      store.updateSettings({
+        claudeConfigDirs: {
+          ...store.getSettings().claudeConfigDirs,
+          accounts: {
+            ...store.getSettings().claudeConfigDirs?.accounts,
+            other: personal
+          }
+        }
+      })
+      return { outcome: 'refused', surfaces: {}, warnings: [] }
+    })
+    mkdirSync(router.accountHome('acct'), { recursive: true })
+    installClaudeProfileRouter(router)
+    await expect(
+      saveClaudeConfigDir(store, () => ({ accounts: [], activeAccountId: null }), 'acct', personal)
+    ).rejects.toThrow()
+    expect(store.getSettings().claudeConfigDirs).toEqual({
+      accounts: { acct: work, other: personal }
+    })
+  })
+
+  it('re-points a managed account before launch when its chosen folder changed and refuses missing ones', async () => {
+    const { router, store, home, work, personal, dataRoot } = managedRouter(
+      (job) => provisionClaudeAccountProfile({ ...job, installHooks: null }),
+      { activeAccountId: 'acct', refreshWaitMs: 0 }
+    )
+    const profile = describeClaudeProfile(dataRoot, 'acct', {
+      executionHostId: 'local',
+      runtime: 'host'
+    })
+    // Prepare the account initially against `work`, then mark it signed in.
+    expect(
+      (
+        await provisionClaudeAccountProfile({
+          dataRoot,
+          profile,
+          userHome: home,
+          accountConfigDir: work,
+          installHooks: null
+        })
+      ).outcome
+    ).toBe('prepared')
+    writeFileSync(
+      join(profile.home, '.claude.json'),
+      JSON.stringify({ oauthAccount: { emailAddress: 'me@example.com' } })
+    )
+    mkdirSync(join(personal, 'skills', 'personal-skill'), { recursive: true })
+    store.updateSettings({ claudeConfigDirs: { accounts: { acct: personal } } })
+
+    const prep = await router.prepareLaunch()
+    expect(prep.provenance).toBe('profile:acct')
+    expect(existsSync(join(profile.home, 'skills', 'personal-skill'))).toBe(true)
+
+    const missing = join(home, '.claude-missing')
+    store.updateSettings({ claudeConfigDirs: { accounts: { acct: missing } } })
+    await expect(router.prepareLaunch()).rejects.toThrow(`Folder not found: ${missing}`)
+  })
+
+  it('drops an account config folder when the account is removed and does not recreate a deleted folder', async () => {
+    const { router, store, work } = managedRouter((job) =>
+      provisionClaudeAccountProfile({ ...job, installHooks: null })
+    )
+    store.updateSettings({ claudeConfigDirs: { systemDefault: work, accounts: { acct: work } } })
+    mkdirSync(router.accountHome('acct'), { recursive: true })
+    const selection = new ClaudeAccountSelection(
+      store,
+      {
+        evictInactiveClaudeCache: () => {},
+        refreshForClaudeAccountChange: async () => createEmptyRateLimitState()
+      },
+      {
+        syncForCurrentSelection: async () => {},
+        publishAll: async () => {},
+        removeAccountFolder: async (id) => router.removeAccount(id),
+        prepareAccountFolder: async (id) => {
+          const home = await router.prepareAccount(id)
+          return { configDir: home, readPath: home }
+        },
+        router
+      }
+    )
+
+    await selection.remove('acct')
+    expect(store.getSettings().claudeConfigDirs).toEqual({ systemDefault: work, accounts: {} })
+    await router.repointAccount('acct')
+    expect(existsSync(router.accountHome('acct'))).toBe(false)
   })
 })

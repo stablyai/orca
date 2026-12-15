@@ -32,6 +32,7 @@ export async function prepareClaudeLaunchAccount(
     return { route: 'system', home, configDir: env.CLAUDE_CONFIG_DIR ?? null }
   }
   const preparation = await router.prepareLaunch()
+  applyClaudeLaunchPreparation(env, preparation)
   const home =
     preparation.provenance === 'system'
       ? await resolveStructuredClaudeAccountHomePath({
@@ -40,7 +41,6 @@ export async function prepareClaudeLaunchAccount(
           getClaudeConfigDirectory: () => router.systemDefaultHome()
         })
       : preparation.configDir
-  applyClaudeLaunchPreparation(env, preparation)
   return preparation.provenance.startsWith('profile:')
     ? { route: 'managed', accountId: preparation.provenance.slice('profile:'.length), home }
     : { route: 'system', home, configDir: env.CLAUDE_CONFIG_DIR ?? null }

@@ -10,7 +10,13 @@ export async function checkClaudeConfigFolder(
     if (!(await stat(dir)).isDirectory()) {
       return 'not-folder'
     }
-    await (await opendir(dir)).close()
+    const handle = await opendir(dir)
+    try {
+      // Bun opens the directory lazily on the first read, not in opendir().
+      await handle.read()
+    } finally {
+      await handle.close()
+    }
     return null
   } catch (error) {
     return isDefinitiveAbsence(error) ? 'missing' : 'unreadable'

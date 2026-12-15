@@ -194,7 +194,11 @@ export class ClaudeAccountService {
 
   /** Outside the mutation queue like rename: it writes no state a queued account change reads. */
   readonly setAccountConfigDir = (accountId: string | null, dir: string | null) =>
-    saveClaudeConfigDir(this.store, () => this.selection.list(), accountId, dir)
+    saveClaudeConfigDir(this.store, () => this.selection.list(), accountId, dir, {
+      rateLimits: this.rateLimits,
+      refreshSystemDefaultUsage: () => this.selection.refreshUsage(undefined, { runtime: 'host' }),
+      notifyChanged: () => this.renameListeners.forEach((listener) => listener())
+    })
 
   // Outside the mutation queue: a pending sign-in can hold it for minutes, and this
   // synchronous write touches no state a queued account change reads.
@@ -203,9 +207,7 @@ export class ClaudeAccountService {
     const state = this.selection.rename(accountId, displayName)
     // Account streams otherwise republish only on usage changes; an unchanged name writes nothing.
     if (this.store.getSettings().managedAccountDisplayNames !== before) {
-      for (const listener of this.renameListeners) {
-        listener()
-      }
+      this.renameListeners.forEach((listener) => listener())
     }
     return state
   }

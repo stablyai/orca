@@ -19,7 +19,7 @@ export function getClaudeConfigDir(
   accountId: string | null
 ): string | undefined {
   const dir = accountId === null ? dirs?.systemDefault : dirs?.accounts?.[accountId]
-  return typeof dir === 'string' && dir.trim() ? dir : undefined
+  return typeof dir === 'string' && dir.trim() ? dir.trim() : undefined
 }
 
 /** The next map, or null when nothing changes; a null dir restores the default. */

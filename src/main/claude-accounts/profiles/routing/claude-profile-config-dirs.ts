@@ -1,4 +1,6 @@
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import { realpath } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
   getClaudeConfigDir,
   type ClaudeConfigDirs
@@ -8,7 +10,7 @@ import {
   CLAUDE_USER_CONFIG_DIR_ENV
 } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import type { ClaudeEnvPatch } from '../../runtime-auth/environment'
-import { checkClaudeConfigFolder } from '../claude-config-folder'
+import { checkClaudeConfigFolder, claudeConfigFolderProblemMessage } from '../claude-config-folder'
 import {
   readUserClaudeConfigDir,
   readUserClaudeConfigDirAsSet,
@@ -17,17 +19,87 @@ import {
 import { claudeProfileSourceChanged } from '../setup/claude-profile-source'
 import { claudeProfileSetupFailed } from './claude-profile-launch-errors'
 
+async function realpathExisting(resolved: string): Promise<string> {
+  try {
+    return await realpath(resolved)
+  } catch {
+    const parent = dirname(resolved)
+    return parent === resolved ? resolved : join(await realpathExisting(parent), basename(resolved))
+  }
+}
+
+async function canonical(path: string): Promise<string> {
+  const real = await realpathExisting(resolve(path))
+  // Case-insensitive volumes are the default on macOS and Windows; refusing too much is safe here.
+  return process.platform === 'win32' || process.platform === 'darwin' ? real.toLowerCase() : real
+}
+
+function contains(parent: string, child: string): boolean {
+  const suffix = relative(parent, child)
+  return suffix === '' || (suffix !== '..' && !suffix.startsWith(`..${sep}`) && !isAbsolute(suffix))
+}
+
 /** The config folders chosen in Settings, layered over the user's CLAUDE_CONFIG_DIR. */
 export class ClaudeConfigDirRoutes {
-  /** Read on every call: settings and the login-shell env change after construction. */
+  /** `live` is read on every call: the login-shell env replaces the launch env once resolved. */
   constructor(
-    private readonly read: () => {
-      dirs: ClaudeConfigDirs | undefined
+    private readonly settings: {
+      getSettings: () => { claudeConfigDirs?: ClaudeConfigDirs }
       dataRoot: string
-      userHome: string
-      env: NodeJS.ProcessEnv
-    }
+      userHome?: string
+    },
+    private readonly live: () => { env: NodeJS.ProcessEnv; ready: Promise<unknown> }
   ) {}
+
+  private readonly setupSources = new Map<string, string>()
+
+  private read(): {
+    dirs: ClaudeConfigDirs | undefined
+    dataRoot: string
+    userHome: string
+    env: NodeJS.ProcessEnv
+  } {
+    return {
+      dirs: this.settings.getSettings().claudeConfigDirs,
+      dataRoot: this.settings.dataRoot,
+      userHome: this.settings.userHome ?? homedir(),
+      env: this.live().env
+    }
+  }
+
+  async ready(): Promise<void> {
+    await this.live().ready
+  }
+
+  /**
+   * Shares a running setup only when it began for the account's current folders; one begun for
+   * other folders is awaited and then run again, so a new choice is never skipped.
+   */
+  setUpOnce<T>(
+    accountId: string,
+    setups: Map<string, Promise<T>>,
+    run: (accountConfigDir: string | undefined) => Promise<T>,
+    again: () => Promise<T>,
+    onlyIfExisting = false
+  ): Promise<T> {
+    const dirs = this.setupDirs(accountId)
+    const source = JSON.stringify({ ...dirs, onlyIfExisting })
+    const running = setups.get(accountId)
+    if (running) {
+      return this.setupSources.get(accountId) === source
+        ? running
+        : running.catch(() => undefined).then(again)
+    }
+    this.setupSources.set(accountId, source)
+    const started = run(dirs.accountConfigDir).finally(() => {
+      if (setups.get(accountId) === started) {
+        setups.delete(accountId)
+        this.setupSources.delete(accountId)
+      }
+    })
+    setups.set(accountId, started)
+    return started
+  }
 
   /** null addresses System default. */
   chosen(accountId: string | null): string | undefined {
@@ -57,21 +129,29 @@ export class ClaudeConfigDirRoutes {
     return readUserClaudeConfigDirAsSet(this.read().env) !== undefined
   }
 
-  /** Account folders are Orca's own; sharing from one would mix two logins' state. */
-  isAccountFolder(dir: string): boolean {
-    const suffix = relative(join(this.read().dataRoot, 'claude-profiles'), resolve(dir))
-    return !suffix.startsWith('..') && !isAbsolute(suffix)
+  /** Account folders are Orca's own: a folder inside them, or holding them, would mix logins. */
+  async overlapsAccountFolders(dir: string): Promise<boolean> {
+    const { dataRoot } = this.read()
+    const [folder, root] = await Promise.all([
+      canonical(dir),
+      canonical(join(dataRoot, 'claude-profiles'))
+    ])
+    return contains(root, folder) || contains(folder, root)
   }
 
   /** Never fall back from an unusable chosen folder: that would run without its setup or login. */
   async assertUsable(accountId: string | null): Promise<void> {
     const dir = this.chosen(accountId)
-    if (dir && (await checkClaudeConfigFolder(dir))) {
-      throw claudeProfileSetupFailed()
+    const problem = dir ? await checkClaudeConfigFolder(dir) : null
+    if (dir && problem) {
+      throw claudeProfileSetupFailed(claudeConfigFolderProblemMessage(dir, problem))
     }
   }
 
-  sourceChanged(accountId: string, profileHome: string): Promise<boolean> {
+  sourceChanged(accountId: string, profileHome: string, envResolved = true): Promise<boolean> {
+    if (!envResolved && this.chosen(accountId) === undefined) {
+      return Promise.resolve(false)
+    }
     return claudeProfileSourceChanged(profileHome, this.account(accountId), this.inherited())
   }
 

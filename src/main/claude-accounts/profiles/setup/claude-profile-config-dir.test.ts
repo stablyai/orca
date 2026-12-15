@@ -1,5 +1,8 @@
 import {
+  chmodSync,
   existsSync,
+  linkSync,
+  statSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -12,12 +15,18 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { describeClaudeProfile } from '../claude-profile-paths'
 import { provisionClaudeAccountProfile } from './claude-profile-setup'
+import {
+  readClaudeProfileSource,
+  releaseClaudeProfileSource,
+  sameClaudeProfilePath
+} from './claude-profile-source'
 
 let root: string | undefined
 
 afterEach(() => {
   if (root) {
     rmSync(root, { recursive: true, force: true })
+    root = undefined
   }
 })
 
@@ -85,6 +94,58 @@ describe('Claude account config folder', () => {
     expect(report.warnings).toEqual([])
     expect(realpathSync(join(home, 'skills'))).toBe(join(work, 'skills'))
     expect(realpathSync(join(home, 'projects'))).toBe(join(work, 'projects'))
+  })
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'leaves a chosen folder that became unreadable without keeping links into it',
+    async () => {
+      const { work, personal, home, setUp } = fixture()
+      expect((await setUp(personal)).outcome).toBe('prepared')
+      chmodSync(personal, 0o000)
+      try {
+        expect((await setUp()).outcome).toBe('prepared')
+        expect(realpathSync(join(home, 'skills'))).toBe(join(work, 'skills'))
+        expect(realpathSync(join(home, 'projects'))).toBe(join(work, 'projects'))
+        expect(await readClaudeProfileSource(home)).toBe(work)
+      } finally {
+        chmodSync(personal, 0o700)
+      }
+    }
+  )
+
+  it('releases a prompt history hardlink into the old folder', async () => {
+    const { work, personal, home } = fixture()
+    mkdirSync(home, { recursive: true })
+    writeFileSync(join(work, 'history.jsonl'), 'work prompt\n')
+    writeFileSync(join(personal, 'history.jsonl'), 'personal prompt\n')
+    // How Windows shares prompt history, with the identity it records beside the link.
+    linkSync(join(work, 'history.jsonl'), join(home, 'history.jsonl'))
+    const linked = statSync(join(home, 'history.jsonl'), { bigint: true })
+    writeFileSync(join(home, 'history.jsonl.orca-profile-link'), `${linked.dev}:${linked.ino}\n`)
+    expect(await releaseClaudeProfileSource(home, work, personal)).toBe(true)
+    expect(existsSync(join(home, 'history.jsonl'))).toBe(false)
+    expect(existsSync(join(home, 'history.jsonl.orca-profile-link'))).toBe(false)
+    expect(readFileSync(join(work, 'history.jsonl'), 'utf8')).toBe('work prompt\n')
+  })
+
+  it('matches Windows junction paths regardless of casing or \\\\?\\ prefix', () => {
+    expect(
+      sameClaudeProfilePath(
+        '\\\\?\\C:\\Users\\Alice\\.claude-personal\\skills\\',
+        'c:\\users\\alice\\.claude-personal\\skills',
+        'win32'
+      )
+    ).toBe(true)
+    expect(
+      sameClaudeProfilePath(
+        '\\\\?\\UNC\\server\\share\\.claude\\',
+        '\\\\SERVER\\SHARE\\.claude',
+        'win32'
+      )
+    ).toBe(true)
+    expect(sameClaudeProfilePath('/Users/Alice/.claude', '/Users/alice/.claude', 'linux')).toBe(
+      false
+    )
   })
 
   it('refuses a missing chosen folder without creating it or the account folder', async () => {

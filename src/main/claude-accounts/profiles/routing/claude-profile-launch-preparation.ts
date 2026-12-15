@@ -1,4 +1,7 @@
 import { existsSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
+import { CLAUDE_PROFILE_SETUP_FAILED_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { removeClaudeAccountFolder } from '../../sign-in/claude-account-folder'
 import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
@@ -61,5 +64,52 @@ export function createAccountRemovalLock() {
         }
       }
     }
+  }
+}
+
+export async function prepareClaudeAccount(args: {
+  profile: ClaudeProfileDescriptor
+  onlyIfExisting: boolean
+  waitRemoval: () => Promise<void> | undefined
+  setUp: () => Promise<ClaudeProfileSetupReport>
+}): Promise<string> {
+  if (args.onlyIfExisting) {
+    await args.waitRemoval()?.catch(() => {})
+    if (!(await stat(args.profile.home).catch(() => null))?.isDirectory()) {
+      return args.profile.home
+    }
+  }
+  const report = await args.setUp().catch(() => null)
+  if (report?.outcome !== 'prepared') {
+    throw new Error(CLAUDE_PROFILE_SETUP_FAILED_MESSAGE)
+  }
+  return args.profile.home
+}
+
+export async function runClaudeAccountSetup(args: {
+  dataRoot: string
+  profile: ClaudeProfileDescriptor
+  onlyIfExisting: boolean
+  waitRemoval: () => Promise<void> | undefined
+  envReady: Promise<unknown>
+  runWorker: () => Promise<ClaudeProfileSetupReport>
+  invalidateAccountHomes: () => void
+}): Promise<ClaudeProfileSetupReport> {
+  await args.waitRemoval()?.catch(() => {})
+  if (args.onlyIfExisting && !(await stat(args.profile.home).catch(() => null))?.isDirectory()) {
+    return { outcome: 'prepared', surfaces: {}, warnings: [] }
+  }
+  await args.envReady
+  try {
+    const report = await args.runWorker()
+    if (report.outcome === 'prepared') {
+      await getClaudeAgentViewService(args.dataRoot).prepareProfile(args.profile.home)
+    }
+    if (report.outcome === 'refused' || report.warnings.length > 0) {
+      console.warn('[claude-profile] Account setup was incomplete:', report)
+    }
+    return report
+  } finally {
+    args.invalidateAccountHomes()
   }
 }

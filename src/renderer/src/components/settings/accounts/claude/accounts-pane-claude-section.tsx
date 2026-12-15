@@ -14,6 +14,7 @@ import { AccountRosterStatus } from '../account-roster-status'
 import { managedProviderSummary } from '../managed-provider-summary'
 import { renderClaudeAccountRow } from './accounts-pane-claude-account-row'
 import { ClaudeConfigFolderLine } from './claude-config-folder-line'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { AccountCard, AccountCardPlaceholder } from '../account-card'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import { AccountUsageDetails, AccountUsageSummary } from '../account-card-usage'
@@ -234,6 +235,7 @@ function ClaudeAccounts({
                 folder={
                   claudeAccounts.systemDefaultConfigDir &&
                   !isRemoteAccountScope &&
+                  !isWebClientLocation() &&
                   accountRuntime.runtime === 'host' ? (
                     <ClaudeConfigFolderLine
                       dir={claudeAccounts.systemDefaultConfigDir}

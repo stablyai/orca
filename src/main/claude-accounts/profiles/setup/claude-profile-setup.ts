@@ -1,5 +1,4 @@
 import { existsSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { checkClaudeConfigFolder, claudeConfigFolderProblemMessage } from '../claude-config-folder'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { shareClaudeProfileHistory } from './claude-profile-history'
@@ -13,6 +12,7 @@ import { CLAUDE_PROFILE_MEMORY_IMPORT, provisionClaudeProfile } from './claude-p
 import {
   readClaudeProfileSource,
   releaseClaudeProfileSource,
+  sameClaudeProfilePath,
   writeClaudeProfileSource
 } from './claude-profile-source'
 import {
@@ -69,13 +69,21 @@ export async function provisionClaudeAccountProfile(args: {
   const previous =
     (await readClaudeProfileSource(home)) ??
     resolveClaudeDefaultHome(args.userHome, args.userConfigDir)
+  let released = true
   try {
-    if (resolve(previous) !== resolve(source)) {
-      await releaseClaudeProfileSource(home, previous, source, {
-        'CLAUDE.md': Buffer.from(CLAUDE_PROFILE_MEMORY_IMPORT)
-      })
+    if (!sameClaudeProfilePath(previous, source, platform)) {
+      released = await releaseClaudeProfileSource(
+        home,
+        previous,
+        source,
+        {
+          'CLAUDE.md': Buffer.from(CLAUDE_PROFILE_MEMORY_IMPORT)
+        },
+        platform
+      )
     }
   } catch (error) {
+    released = false
     warnClaudeProfile(report, 'profile', error)
   }
   for (const step of [
@@ -102,7 +110,12 @@ export async function provisionClaudeAccountProfile(args: {
     return 'merged'
   })
   try {
-    await writeClaudeProfileSource(home, source)
+    // Leave the old folder recorded until all its links are gone, so the next launch retries.
+    if (released) {
+      await writeClaudeProfileSource(home, source, platform)
+    } else {
+      warnClaudeProfile(report, 'profile', new Error(`Some links into ${previous} remain`))
+    }
   } catch (error) {
     warnClaudeProfile(report, 'profile', error)
   }

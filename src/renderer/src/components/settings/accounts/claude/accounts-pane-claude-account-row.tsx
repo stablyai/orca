@@ -25,6 +25,7 @@ import {
 } from './claude-sign-in-link-menu'
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
 import { ClaudeConfigFolderLine } from './claude-config-folder-line'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
 import { AccountCard, AccountCardTag } from '../account-card'
 import { AccountCardUsage, AccountUsageDetails, canOfferAccountReset } from '../account-card-usage'
@@ -240,7 +241,12 @@ export function renderClaudeAccountRow(
       renaming={isRenaming}
       detail={subtitle}
       folder={
-        account.configDir && !isRemoteAccountScope && accountRuntimeView.runtime === 'host' ? (
+        // A login-less account runs on System default, so its own folder would not be used.
+        account.configDir &&
+        !account.runsOnSystemDefault &&
+        !isRemoteAccountScope &&
+        !isWebClientLocation() &&
+        accountRuntimeView.runtime === 'host' ? (
           <ClaudeConfigFolderLine
             dir={account.configDir}
             chosen={account.configDirChosen === true}
