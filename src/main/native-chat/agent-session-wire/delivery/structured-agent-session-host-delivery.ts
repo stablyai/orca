@@ -17,10 +17,7 @@ import type { StructuredAgentSessionClientDelivery } from '../publication/subscr
 import type { StructuredAgentSessionDeliveryOrder } from './structured-agent-session-delivery-order'
 import { StructuredAgentSessionDeliveryLoop } from './structured-agent-session-delivery-loop'
 
-import {
-  launchToolsRefreshDue,
-  type StructuredAgentSessionDeliveryLoopDeps
-} from './structured-agent-session-delivery-loop-deps'
+import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
 import type { StructuredAgentSessionStartReadiness } from '../startup/structured-agent-session-start-readiness'
 import type {
   StructuredAgentSessionHostDeps,
@@ -33,6 +30,7 @@ import { settleInterruptedStructuredAgentSessionCommands } from '../rewind/struc
 import { structuredAgentSessionChildOwesWork } from '../recovery/structured-agent-session-outgrown-child'
 import { structuredAgentSessionImmediatePermission } from '../options/structured-agent-session-launch-permission'
 import {
+  createHostLaunchRefreshDeps,
   createStructuredAgentSessionOutgrownRetirement,
   retainedStructuredAgentSessionWork,
   structuredAgentSessionChildOnOtherAccount
@@ -99,9 +97,6 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     retainedStructuredAgentSessionWork(workSources, id, continuingId)
   const owesWork = async (id: string, cId: string) =>
     sessions.has(id) && (await structuredAgentSessionChildOwesWork(retainedWork(id, cId)))
-  const toolsRefreshDue = launchToolsRefreshDue(deps.launchTools, owesWork, (id, outdated, owes) =>
-    deps.adapter.keptLaunchOutgrown?.(id, outdated, owes)
-  )
   const retireOutgrownChild = createStructuredAgentSessionOutgrownRetirement({
     deps,
     sessions,
@@ -149,7 +144,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
       return record ? structuredAgentSessionImmediatePermission(deps, record) : null
     },
     retainedWork: owesWork,
-    ...(toolsRefreshDue ? { launchToolsRefreshDue: toolsRefreshDue } : {}),
+    ...createHostLaunchRefreshDeps(deps, sessions, owesWork),
     readiness: input.readiness,
     startFlights,
     deliveryOrder,

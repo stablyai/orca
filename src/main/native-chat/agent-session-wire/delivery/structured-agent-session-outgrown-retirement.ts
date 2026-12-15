@@ -1,5 +1,9 @@
 // Replace a chat's agent the chat outgrew: before a send's handover, or after an account switch.
 
+import {
+  launchToolsRefreshDue,
+  type StructuredAgentSessionDeliveryLoopDeps
+} from './structured-agent-session-delivery-loop-deps'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { effectiveHandoverExecutionOptions } from './structured-agent-session-handover-dispatch'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
@@ -93,6 +97,71 @@ export function structuredAgentSessionChildOnOtherAccount(
   )
 }
 
+export async function launchInstructionsChangedForSession(
+  deps: Pick<
+    StructuredAgentSessionHostDeps,
+    'store' | 'agents' | 'hasOpenDispatch' | 'launchInstructionsChanged'
+  >,
+  sessionId: string
+): Promise<boolean> {
+  if (!deps.launchInstructionsChanged) {
+    return false
+  }
+  const record = deps.store.getRecord(sessionId)
+  if (
+    !record ||
+    deps.agents.definition(record.provider)?.instructionsEachStart !== true ||
+    deps.hasOpenDispatch?.(record) === true
+  ) {
+    return false
+  }
+  return (await deps.launchInstructionsChanged(sessionId).catch(() => false)) === true
+}
+
+function createLaunchInstructionsRefreshDue(
+  deps: Pick<
+    StructuredAgentSessionHostDeps,
+    'store' | 'agents' | 'hasOpenDispatch' | 'launchInstructionsChanged'
+  >,
+  sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>,
+  owesWork: (sessionId: string, continuingId: string) => Promise<boolean>
+): ((sessionId: string, continuingId: string) => Promise<boolean>) | undefined {
+  if (!deps.launchInstructionsChanged) {
+    return undefined
+  }
+  return async (sessionId, continuingId) => {
+    const child = sessions.get(sessionId)?.child
+    if (!child || child.phase !== 'ready' || child.close) {
+      return false
+    }
+    return (
+      (await launchInstructionsChangedForSession(deps, sessionId)) &&
+      !(await owesWork(sessionId, continuingId))
+    )
+  }
+}
+
+export function createHostLaunchRefreshDeps(
+  deps: Pick<
+    StructuredAgentSessionHostDeps,
+    'store' | 'agents' | 'adapter' | 'hasOpenDispatch' | 'launchTools' | 'launchInstructionsChanged'
+  >,
+  sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>,
+  owesWork: (sessionId: string, continuingId: string) => Promise<boolean>
+): Pick<
+  StructuredAgentSessionDeliveryLoopDeps,
+  'launchToolsRefreshDue' | 'launchInstructionsRefreshDue'
+> {
+  const toolsRefreshDue = launchToolsRefreshDue(deps.launchTools, owesWork, (id, outdated, owes) =>
+    deps.adapter.keptLaunchOutgrown?.(id, outdated, owes)
+  )
+  const instructionsRefreshDue = createLaunchInstructionsRefreshDue(deps, sessions, owesWork)
+  return {
+    ...(toolsRefreshDue ? { launchToolsRefreshDue: toolsRefreshDue } : {}),
+    ...(instructionsRefreshDue ? { launchInstructionsRefreshDue: instructionsRefreshDue } : {})
+  }
+}
+
 export function createStructuredAgentSessionOutgrownRetirement(input: {
   deps: StructuredAgentSessionHostDeps
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
@@ -153,6 +222,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
           ? false
           : (kept ?? (await launchTools?.changed(sessionId)) === true)
       },
+      launchInstructionsChanged: () => launchInstructionsChangedForSession(deps, sessionId),
       launchCliOutdated: async () => {
         if (session?.child?.phase !== 'ready') {
           return false

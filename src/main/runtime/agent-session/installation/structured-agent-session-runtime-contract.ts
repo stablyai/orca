@@ -176,6 +176,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   launchAccountHome?: StructuredAgentSessionHostDeps['launchAccountHome']
   /** See `StructuredAgentSessionHostDeps.launchTools`. */
   launchTools?: StructuredAgentSessionHostDeps['launchTools']
+  /** See `StructuredAgentSessionHostDeps.launchInstructionsChanged`. */
+  launchInstructionsChanged?: StructuredAgentSessionHostDeps['launchInstructionsChanged']
   /** This host's folder-trust choices for a Claude chat's start; absent writes no trust. */
   workspaceTrust?: StructuredChatWorkspaceTrust
   /** That account home, prepared for a start of `record` in `launchDirectory`. */

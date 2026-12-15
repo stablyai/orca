@@ -7,7 +7,8 @@ import {
 import { BoundedMap } from '../../shared/collections/bounded-map'
 import type { KnownPairedBotRoster } from './paired-bot-rosters'
 import type { StructuredAgentSessionRuntimeDeps } from '../runtime/agent-session/installation/structured-agent-session-runtime-contract'
-import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
+import { type BotHomeFilesystem, botHomeFolder, localBotHomeFilesystem } from './bot-home'
+import { createBotLaunchInstructionsTracker } from './bot-launch-instructions-tracker'
 import type { botEffectiveLaunchOptions } from './bot-start-options'
 import type { NewChatPermissionSettings } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { BotChatRow } from '../../shared/bots/bot-chat-row'
@@ -29,7 +30,6 @@ import { createBotOwnSkillsTurnSync } from './bot-own-skills-turn-sync'
 import type { BotRecentChatsSection } from './bot-recent-chats'
 import { botFirstRun } from './bot-first-run'
 import { botOwnSkillFolders } from './bot-own-skills'
-import { botSessionInstructions } from './bot-session-instructions'
 import { createBotSessionMentions } from './bot-session-mentions'
 import type { BotController } from './bot-controller'
 import type { BotWorkRecord } from './bot-work-record'
@@ -47,10 +47,7 @@ import {
   resolveBotSessionEnv,
   type BotProjectRuntimeEnvStore
 } from './bot-project-runtime-env'
-import {
-  appendBotBoundProjectInstructions,
-  getBotMcpWorkspaceKey
-} from './bot-project-session-context'
+import { getBotMcpWorkspaceKey } from './bot-project-session-context'
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
 const LIVE_SKILLS_PROVIDERS = new Set(['claude', 'codex'])
@@ -92,6 +89,8 @@ export function botStructuredSessionWiring(
     clientName?: (installationId: string) => string | null
     /** Moves saved values an older Orca left behind out of reach; a launch waits for it. */
     scrubToolSecrets?: (bot: Bot, agent?: BotAgent) => Promise<void>
+    /** Overrides bot home filesystem reads; defaults to localBotHomeFilesystem. */
+    homeFs?: Pick<BotHomeFilesystem, 'readText' | 'fileMissing'>
   }
 ): Required<
   Pick<
@@ -100,6 +99,7 @@ export function botStructuredSessionWiring(
     | 'resolveSessionEnv'
     | 'resolveSessionToolServers'
     | 'launchTools'
+    | 'launchInstructionsChanged'
     | 'resolveSessionLinkedSkills'
     | 'resolveSessionOwnSkills'
     | 'prepareSessionLinkedSkills'
@@ -137,7 +137,7 @@ export function botStructuredSessionWiring(
   >()
   const launchedTools = createSessionLaunchedToolsStore()
   const launchedBotIds = new BoundedMap<string, string>({ maxEntries: 2_000 })
-  const botKey = (id: string) => {
+  const botKey = (id: string): string | undefined => {
     const bot = botById(launchedBotIds.get(id) ?? '')
     return bot ? getBotMcpWorkspaceKey(bot, deps.store()) : undefined
   }
@@ -203,18 +203,15 @@ export function botStructuredSessionWiring(
     }
   }
   const mentions = createBotSessionMentions({ botById, ...deps })
+  const launchInstructions = createBotLaunchInstructionsTracker(
+    (record) => ownSkills.noteSession(record),
+    botById,
+    deps.store,
+    turnContext,
+    deps.homeFs
+  )
   return {
-    resolveSessionInstructions: async (record, launchDirectory, linkedSkills, eachStart) => {
-      const bot = ownSkills.noteSession(record)
-      const base = await botSessionInstructions(
-        turnContext,
-        bot ? [bot] : [],
-        { ...record, instructionsEachStart: eachStart },
-        launchDirectory,
-        linkedSkills
-      )
-      return appendBotBoundProjectInstructions(base, bot, deps.store())
-    },
+    ...launchInstructions,
     resolveSessionEnv: (record) => resolveBotSessionEnv(botOfRecord(record), deps.store()),
     // The agent turned its roots down after launch: its next turn gets the list.
     reportSessionLinkedSkills: (sessionId, linkedSkills) => {
