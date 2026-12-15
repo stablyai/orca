@@ -251,7 +251,7 @@ export function createNativeChatRestartOccurrence(
         if (run?.inFlight) {
           const settled = settledResumeRun(run, new Set(attempted), skipped, continued, last)
           // A server's launch this client couldn't follow, or one that brought every agent back, reports nothing.
-          const unfollowed = hostTook && attempted.length === 0
+          const unfollowed = hostTook && attempted.length === 0 && settled.entries.length === 0
           setRun(unfollowed || remoteLaunchClean(target, settled, offer) ? null : settled)
         }
         if (markSettledResumes(continued, Date.now())) {
