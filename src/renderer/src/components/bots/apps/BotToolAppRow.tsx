@@ -1,7 +1,7 @@
 // An app the bot has as a tool, as a row of its connectors. Orca holds the sign-in of an app added
 // now, whichever agent the bot runs; an older one's is held by the bot's agent's CLI.
 import React, { useState } from 'react'
-import { Wrench } from 'lucide-react'
+import { Pencil, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
@@ -17,6 +17,7 @@ import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
 import type { BotConnectorTitle } from '../bot-connector-titles'
 import { BotToolFinishSignIn } from '../BotToolFinishSignIn'
 import { BotToolKeyEntry, useBotToolKeyFix } from '../BotToolKeyEntry'
+import { AddBotToolDialog } from '../AddBotToolDialog'
 import { BotAppBrandLogo } from './BotAppBrandLogo'
 import { BotAppLogo } from './BotAppRow'
 import type { BotToolApp } from './bot-tool-apps'
@@ -70,6 +71,7 @@ export function BotToolAppRow({
   const confirm = useConfirmationDialog()
   const { tool, app, problem } = entry
   const [busy, setBusy] = useState(false)
+  const [editing, setEditing] = useState(false)
   const name = app?.name ?? botToolTitle(tool.name)
   const line = app ? botMcpAppLine(app, t) : botToolSubtitle(tool)
   const run = (action: () => Promise<unknown>): void => {
@@ -159,6 +161,15 @@ export function BotToolAppRow({
       wrapDescription={face.line === reasonLine}
       defaultOpen={defaultOpen === true || started}
       actions={{
+        extra: [
+          {
+            key: 'edit',
+            label: t('settings.bots.edit', 'Edit'),
+            icon: <Pencil />,
+            onClick: () => setEditing(true),
+            disabled: busy
+          }
+        ],
         link:
           (owned ? owned.state !== 'signed-in' : problem?.kind === 'sign-in') || !signsIn
             ? null
@@ -173,6 +184,7 @@ export function BotToolAppRow({
         }
       }}
     >
+      <AddBotToolDialog bot={bot} name={tool.name} open={editing} onOpenChange={setEditing} />
       <BotConnectorDetails
         rows={[
           ...(app ? [{ label: t('bots.toolApp.uses', 'Uses'), value: botMcpAppLine(app, t) }] : []),
