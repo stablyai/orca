@@ -11,7 +11,7 @@ import {
   resolveExplorerDisplayRootChoice,
   getExplorerDisplayRootPath,
   getExplorerDisplayDepth,
-  getExplorerEffectiveExpanded
+  getExplorerEffectiveExpanded as getEffectiveExpanded
 } from '../navigation/file-explorer-display-root'
 import { FileExplorerScopeNotice } from './FileExplorerScopeNotice'
 import { useFileExplorerRootNavigation } from '../navigation/use-file-explorer-root-navigation'
@@ -34,7 +34,11 @@ import { useNameMatchRowActions } from '../combined-search/use-name-match-row-ac
 import { useFileExplorerManualRefresh } from './useFileExplorerManualRefresh'
 import { useFileExplorerTree } from '../tree/useFileExplorerTree'
 import { getFileExplorerOperationOwnerFromState } from '../navigation/file-explorer-operation-owner'
-import { fileExplorerOwnerReadOnly } from '../tree/file-explorer-types'
+import {
+  fileExplorerOwnerReadOnly,
+  getExplorerSearchStateKey,
+  type FileExplorerInstance
+} from '../tree/file-explorer-types'
 import { useFileExplorerSelection } from '../selection/useFileExplorerSelection'
 import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
 import { useFileExplorerVisibleRowProjection } from '../tree/useFileExplorerVisibleRowProjection'
@@ -46,16 +50,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { appStoreActions } from '@/store/actions'
 
-/** Coordinates scoped navigation while retaining the actual worktree root for file operations and runtime routing. */
-function useExpandedDirectories(expanded: Set<string>, root: string | null): Set<string> {
-  return useMemo(() => getExplorerEffectiveExpanded(expanded, root), [expanded, root])
-}
+type FileExplorerProps = { forceVisible?: boolean; instance?: FileExplorerInstance }
 
 function FileExplorerFiles({
-  forceVisible = false
-}: {
-  forceVisible?: boolean
-}): React.JSX.Element {
+  forceVisible = false,
+  instance = 'sidebar'
+}: FileExplorerProps): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
@@ -101,9 +101,7 @@ function FileExplorerFiles({
   const displayDepth = getExplorerDisplayDepth(worktreePath, displayRootPath)
   // Sidebar and floating explorers keep separate search drafts/results for the same worktree.
   const searchStateKey = activeWorktreeId
-    ? forceVisible
-      ? `${activeWorktreeId}::floating-explorer`
-      : activeWorktreeId
+    ? getExplorerSearchStateKey(activeWorktreeId, instance)
     : null
   // Search results cover the tree; treat that like the old search view so hidden tree work pauses.
   const searchActive = useAppStore((s) =>
@@ -157,7 +155,10 @@ function FileExplorerFiles({
 
   const expandedRoot =
     visibleFilesWorktreePath && displayRootPath !== worktreePath ? displayRootPath : null
-  const effectiveExpanded = useExpandedDirectories(expanded, expandedRoot)
+  const effectiveExpanded = useMemo(
+    () => getEffectiveExpanded(expanded, expandedRoot),
+    [expanded, expandedRoot]
+  )
   const tree = useFileExplorerTree(worktreePath, effectiveExpanded, activeWorktreeId)
   const searchControlRef = useRef<FileExplorerSearchControl>(null)
   const clearSearch = useCallback(() => searchControlRef.current?.clear(), [])
@@ -202,10 +203,9 @@ function FileExplorerFiles({
   const manualRefresh = useFileExplorerManualRefresh(tree.refreshTree)
   const canCollapseAll = !hasNameFilter && expanded.size > 0
   const handleCollapseAll = useCallback(() => {
-    if (!activeWorktreeId || hasNameFilter) {
-      return
+    if (activeWorktreeId && !hasNameFilter) {
+      collapseAllDirs(activeWorktreeId)
     }
-    collapseAllDirs(activeWorktreeId)
   }, [activeWorktreeId, collapseAllDirs, hasNameFilter])
   const handleToggleDotfiles = useCallback(() => {
     if (activeWorktreeId) {
@@ -232,6 +232,8 @@ function FileExplorerFiles({
     hasNameFilterQuery: searchActive,
     clearNameFilter: clearSearch,
     onOpenSearch: openSearch,
+    onFindInFolder:
+      instance === 'floating' ? (p: string) => openSearch({ includePattern: p }) : undefined,
     tree,
     selection,
     selectedNode,
@@ -263,6 +265,7 @@ function FileExplorerFiles({
   })
 
   const nameRowActions = useNameMatchRowActions({
+    instance,
     activeWorktreeId,
     searchActive,
     clearSearch,
@@ -351,6 +354,7 @@ function FileExplorerFiles({
           key={searchStateKey ?? ''}
           controlRef={searchControlRef}
           activeWorktreeId={activeWorktreeId}
+          instance={instance}
           searchStateKey={searchStateKey}
           worktreePath={worktreePath}
           displayRootPath={displayRootPath}
@@ -404,12 +408,15 @@ function FileExplorerFiles({
 
 const FileExplorerFilesMemo = React.memo(FileExplorerFiles)
 
-function FileExplorer({ forceVisible = false }: { forceVisible?: boolean }): React.JSX.Element {
+function FileExplorer({
+  forceVisible = false,
+  instance = 'sidebar'
+}: FileExplorerProps): React.JSX.Element {
   const ownerKey = useAppStore((state) =>
     JSON.stringify(getFileExplorerOperationOwnerFromState(state, state.activeWorktreeId))
   )
   // Different hosts can expose the same path; their explorer caches must have separate lifetimes.
-  return <FileExplorerFilesMemo key={ownerKey} forceVisible={forceVisible} />
+  return <FileExplorerFilesMemo key={ownerKey} forceVisible={forceVisible} instance={instance} />
 }
 
 export default React.memo(FileExplorer)

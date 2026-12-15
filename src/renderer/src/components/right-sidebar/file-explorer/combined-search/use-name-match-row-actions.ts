@@ -9,7 +9,7 @@ import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-gua
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { getFileExplorerOperationExecutionHostId } from '../navigation/file-explorer-operation-owner'
 import { formatFileExplorerPathsForClipboard } from '../selection/file-explorer-selection'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { FileExplorerInstance, TreeNode } from '../tree/file-explorer-types'
 import { appStoreActions } from '@/store/actions'
 
 export type NameMatchRowActions = {
@@ -37,6 +37,7 @@ function withoutTrailingSeparators(path: string): string {
 
 /** Tree actions for flat name rows; anything that edits inline first clears the query and reveals the row. */
 export function useNameMatchRowActions({
+  instance = 'sidebar',
   activeWorktreeId,
   searchActive,
   clearSearch,
@@ -53,6 +54,7 @@ export function useNameMatchRowActions({
   duplicate,
   requestDelete
 }: {
+  instance?: FileExplorerInstance
   activeWorktreeId: string | null
   searchActive: boolean
   clearSearch: () => void
@@ -90,9 +92,9 @@ export function useNameMatchRowActions({
         return
       }
       clearSearch()
-      revealInExplorer(activeWorktreeId, path, { owner: actionOwner, run })
+      revealInExplorer(activeWorktreeId, path, { owner: actionOwner, run }, instance)
     },
-    [actionOwner, activeWorktreeId, clearSearch, revealInExplorer]
+    [actionOwner, activeWorktreeId, clearSearch, instance, revealInExplorer]
   )
 
   const open = useCallback(

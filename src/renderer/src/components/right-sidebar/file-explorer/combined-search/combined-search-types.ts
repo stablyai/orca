@@ -12,6 +12,8 @@ export type CombinedSearchFieldState = {
   wholeWord: boolean
   useRegex: boolean
   activeDescendantId: string | undefined
+  /** This instance's listbox id for aria-controls; absent in fixtures using the default. */
+  listboxId?: string
   /** The popup holds at least one selectable row, so the combobox reports it as open. */
   expanded: boolean
   onQueryChange: (value: string) => void

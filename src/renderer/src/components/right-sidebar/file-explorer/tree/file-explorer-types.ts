@@ -21,6 +21,17 @@ export function fileExplorerOwnerReadOnly(owner: FileExplorerOperationOwner | un
   return owner?.kind === 'runtime' && owner.readOnly === true
 }
 
+/** Which explorer surface a pane is: the right sidebar, or the floating workspace tab. */
+export type FileExplorerInstance = 'sidebar' | 'floating'
+
+/** Search state is per instance, so sidebar and floating drafts/results never share a slot. */
+export function getExplorerSearchStateKey(
+  worktreeId: string,
+  instance: FileExplorerInstance
+): string {
+  return instance === 'floating' ? `${worktreeId}::floating-explorer` : worktreeId
+}
+
 export type TreeNode = {
   name: string
   path: string

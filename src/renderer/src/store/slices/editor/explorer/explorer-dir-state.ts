@@ -1,11 +1,16 @@
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import { isPathInsideOrEqual } from '../../../../../../shared/file-access/cross-platform-path'
-import type { TreeNode } from '@/components/right-sidebar/file-explorer/tree/file-explorer-types'
+import type {
+  FileExplorerInstance,
+  TreeNode
+} from '@/components/right-sidebar/file-explorer/tree/file-explorer-types'
 
 export type PendingExplorerReveal = {
   worktreeId: string
   filePath: string
   requestId: number
+  /** Which explorer instance the reveal is for; absent means the sidebar. */
+  target?: FileExplorerInstance
   flash?: boolean
   inlineAction?: {
     owner: string
@@ -22,7 +27,8 @@ export type ExplorerDirState = {
   revealInExplorer: (
     worktreeId: string,
     filePath: string,
-    inlineAction?: PendingExplorerReveal['inlineAction']
+    inlineAction?: PendingExplorerReveal['inlineAction'],
+    target?: FileExplorerInstance
   ) => void
   clearPendingExplorerReveal: (expected?: PendingExplorerReveal) => void
 }
@@ -69,20 +75,26 @@ export function createExplorerDirState(set: EditorSet, _get: EditorGet): Explore
         return { expandedDirs: { ...s.expandedDirs, [worktreeId]: next } }
       }),
     pendingExplorerReveal: null,
-    revealInExplorer: (worktreeId, filePath, inlineAction) =>
+    revealInExplorer: (worktreeId, filePath, inlineAction, target = 'sidebar') =>
       set((s) => ({
-        rightSidebarOpen: true,
-        rightSidebarTab: 'explorer',
-        rightSidebarExplorerView: 'files',
-        rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
-        rightSidebarExplorerViewByWorktree: {
-          ...s.rightSidebarExplorerViewByWorktree,
-          [worktreeId]: 'files'
-        },
+        // A floating reveal must not route/open the sidebar; only its own pane reacts.
+        ...(target === 'sidebar'
+          ? {
+              rightSidebarOpen: true,
+              rightSidebarTab: 'explorer' as const,
+              rightSidebarExplorerView: 'files' as const,
+              rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+              rightSidebarExplorerViewByWorktree: {
+                ...s.rightSidebarExplorerViewByWorktree,
+                [worktreeId]: 'files' as const
+              }
+            }
+          : {}),
         pendingExplorerReveal: {
           worktreeId,
           filePath,
           requestId: Date.now(),
+          target,
           ...(inlineAction ? { inlineAction } : {})
         }
       })),

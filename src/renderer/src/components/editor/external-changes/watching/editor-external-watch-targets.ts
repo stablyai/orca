@@ -24,6 +24,7 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   getExplorerWatchView,
+  isExplorerSearchWatchSuppressed,
   getSidebarWatchConsumer,
   addWatchConsumer,
   isFloatingExplorerVisible,
@@ -150,7 +151,14 @@ export function selectEditorExternalWatchTargets(
   const activeWorkspaceExecutionHostId = state.activeWorkspaceExecutionHostId ?? null
   // Creation publishes no tab of its own: only one published before it still consumes a watch, never the stored fallback.
   const creationShown = selectWorktreeCreationSurfaceShown(state)
-  const floatingExplorerVisible = isFloatingExplorerVisible(state)
+  // A floating search on a protected local root drops the watch like the sidebar search does;
+  // plain browsing and remote hosts keep it.
+  const floatingExplorerVisible =
+    isFloatingExplorerVisible(state) &&
+    !(
+      state.activeWorktreeId &&
+      isExplorerSearchWatchSuppressed(state, `${state.activeWorktreeId}::floating-explorer`)
+    )
   if (
     cachedSectionTargets === sectionTargets &&
     cachedOpenFiles === state.openFiles &&

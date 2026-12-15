@@ -34,13 +34,30 @@ export function getExplorerWatchView(
   state: EditorExternalWatchTargetState
 ): EditorExternalWatchTargetState['rightSidebarExplorerView'] {
   const activeWorktreeId = state.activeWorktreeId
-  if (!activeWorktreeId || state.fileSearchStateByWorktree?.[activeWorktreeId]?.active !== true) {
+  if (!activeWorktreeId) {
     return state.rightSidebarExplorerView
+  }
+  return isExplorerSearchWatchSuppressed(state, activeWorktreeId)
+    ? 'search'
+    : state.rightSidebarExplorerView
+}
+
+/**
+ * Whether an active search under `searchStateKey` must drop the watch: only on a positively
+ * local macOS app-data store root, or while the host is unresolved (fail closed).
+ */
+export function isExplorerSearchWatchSuppressed(
+  state: EditorExternalWatchTargetState,
+  searchStateKey: string
+): boolean {
+  const activeWorktreeId = state.activeWorktreeId
+  if (!activeWorktreeId || state.fileSearchStateByWorktree?.[searchStateKey]?.active !== true) {
+    return false
   }
   const consumer = getSidebarWatchConsumer(state, activeWorktreeId)
   const rows = resolveEditorExternalWatchTargetRows(state, activeWorktreeId, consumer.hostId)
   if (!rows || rows.connectionId === undefined) {
-    return 'search'
+    return true
   }
   // A selected local workspace reports 'local'; FileExplorer classifies it local too.
   const isLocalHost =
@@ -50,8 +67,6 @@ export function getExplorerWatchView(
   const workspacePath = rows.worktree?.path ?? rows.folderWorkspace?.folderPath ?? null
   // Any store segment on a local Mac is deliberate: a false positive only restores dropping the watch.
   return isMacProtectedWatchRoot(workspacePath, isLocalHost)
-    ? 'search'
-    : state.rightSidebarExplorerView
 }
 
 /** The floating panel shows its file-explorer tab: it needs the same watch the sidebar explorer gets. */

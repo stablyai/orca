@@ -17,6 +17,12 @@ export function openFileExplorerTab(
     return drawn
   }
   const workspace = model.workspaces[key]
+  // Singleton by identity, not request id: a second add before the first tab reaches the
+  // renderer reuses the tab main already holds instead of stacking a duplicate.
+  const existing = workspace?.tabs.find((tab) => tab.kind === 'file-explorer')
+  if (existing) {
+    return applied(model, { tabId: existing.id })
+  }
   if (
     command.groupId &&
     workspace?.groups.length &&

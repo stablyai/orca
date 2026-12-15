@@ -119,6 +119,7 @@ export function CombinedSearchResults({
                 <CombinedSearchRowView
                   row={row}
                   index={item.index}
+                  listboxId={listboxId}
                   active={item.index === activeIndex}
                   onActivate={activate}
                   scopeLabel={scopeLabel}

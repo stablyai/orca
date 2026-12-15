@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useId, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import {
   COMBINED_SEARCH_LISTBOX_ID,
@@ -69,6 +69,8 @@ export function useCombinedSearch({
   results: CombinedSearchResultsState
 } {
   const stateKey = searchStateKey ?? activeWorktreeId
+  // Sidebar and floating explorers can both show results; option ids must not collide.
+  const listboxId = `${COMBINED_SEARCH_LISTBOX_ID}-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const searchState = useAppStore((s) => (stateKey ? s.fileSearchStateByWorktree[stateKey] : null))
   const caseSensitive = searchState?.caseSensitive ?? false
   const wholeWord = searchState?.wholeWord ?? false
@@ -229,6 +231,7 @@ export function useCombinedSearch({
     [stateKey, onOpenName, onSearchText, onShowAllNames, openMatch, toggleFileSearchCollapsedFile]
   )
   const { activeIndex, activateRow, handleKeyDown } = useCombinedSearchNavigation({
+    listboxId,
     query,
     canSearchText,
     editGeneration,
@@ -253,7 +256,10 @@ export function useCombinedSearch({
       wholeWord,
       useRegex,
       activeDescendantId:
-        hasQuery && activeIndex !== -1 ? getCombinedSearchOptionId(activeIndex) : undefined,
+        hasQuery && activeIndex !== -1
+          ? getCombinedSearchOptionId(activeIndex, listboxId)
+          : undefined,
+      listboxId,
       expanded: hasQuery && hasOptions,
       onQueryChange: handleQueryChange,
       onKeyDown: handleKeyDown,
@@ -290,7 +296,7 @@ export function useCombinedSearch({
     results: {
       model,
       activeIndex,
-      listboxId: hasOptions ? COMBINED_SEARCH_LISTBOX_ID : undefined,
+      listboxId: hasOptions ? listboxId : undefined,
       onActivateRow: activateRow,
       announcement,
       announcementRevision: searchRevision,

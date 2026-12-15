@@ -27,7 +27,14 @@ function trimBackgroundFileSearchResults(
     if (excess <= 0) {
       break
     }
-    if (key === worktreeId || key === activeWorktreeId) {
+    // The active worktree's floating explorer shares its visibility, under its own key.
+    if (
+      key === worktreeId ||
+      key === activeWorktreeId ||
+      (activeWorktreeId !== null &&
+        activeWorktreeId !== undefined &&
+        key === `${activeWorktreeId}::floating-explorer`)
+    ) {
       continue
     }
     const entry = next[key]

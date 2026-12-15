@@ -317,7 +317,7 @@ export default function TabGroupPanel({
         {activeTabContentType === 'file-explorer' && (
           <div className="absolute inset-0 flex min-h-0 flex-col overflow-hidden">
             <Suspense fallback={null}>
-              <FileExplorer forceVisible={isVisible} />
+              <FileExplorer forceVisible={isVisible} instance="floating" />
             </Suspense>
           </div>
         )}

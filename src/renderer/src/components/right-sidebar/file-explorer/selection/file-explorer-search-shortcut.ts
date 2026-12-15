@@ -4,7 +4,7 @@ import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
 import type { KeybindingOverrides } from '../../../../../../shared/keybindings/types'
 
-export type OpenExplorerSearchOptions = string | { select?: boolean }
+export type OpenExplorerSearchOptions = string | { select?: boolean; includePattern?: string }
 
 function isBlockedSearchShortcutEvent(event: KeyboardEvent): boolean {
   if (event.defaultPrevented || event.isComposing || event.key === 'Process') {

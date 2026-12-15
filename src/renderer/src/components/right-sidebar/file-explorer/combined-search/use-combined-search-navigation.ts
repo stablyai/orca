@@ -2,6 +2,7 @@ import type React from 'react'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { useCallback, useMemo, useState } from 'react'
 import {
+  COMBINED_SEARCH_LISTBOX_ID,
   getCombinedSearchOptionId,
   moveActiveCombinedSearchIndex,
   resolveActiveCombinedSearchIndex,
@@ -11,8 +12,8 @@ import {
 } from './combined-search-rows'
 
 /** Opens the highlighted row's context menu from the keyboard, as a right click on it would. */
-function openActiveRowMenu(activeIndex: number): boolean {
-  const row = document.getElementById(getCombinedSearchOptionId(activeIndex))
+function openActiveRowMenu(activeIndex: number, listboxId: string): boolean {
+  const row = document.getElementById(getCombinedSearchOptionId(activeIndex, listboxId))
   if (!row?.matches('[data-slot="context-menu-trigger"]')) {
     return false
   }
@@ -29,6 +30,7 @@ function openActiveRowMenu(activeIndex: number): boolean {
 
 /** Focus stays in the field; ↑/↓ move a highlighted row tracked by key so arriving results never shift it. */
 export function useCombinedSearchNavigation({
+  listboxId = COMBINED_SEARCH_LISTBOX_ID,
   query,
   canSearchText,
   editGeneration,
@@ -41,6 +43,8 @@ export function useCombinedSearchNavigation({
   openRow,
   onSearchText
 }: {
+  /** This instance's listbox id, so keyboard menu lookup stays in its own pane. */
+  listboxId?: string
   query: string
   /** The draft may run a text scan, so Cmd/Ctrl+Enter starts one. */
   canSearchText: boolean
@@ -116,7 +120,7 @@ export function useCombinedSearchNavigation({
       }
       const activeRow = activeIndex === -1 ? undefined : model.getRow(activeIndex)
       if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
-        if (activeRow && openActiveRowMenu(activeIndex)) {
+        if (activeRow && openActiveRowMenu(activeIndex, listboxId)) {
           event.preventDefault()
         }
         return
@@ -158,6 +162,7 @@ export function useCombinedSearchNavigation({
       canSearchText,
       clearQuery,
       inputRef,
+      listboxId,
       model,
       onDismiss,
       onSearchText,
