@@ -1,5 +1,6 @@
 // The picture a shared bot's review shows, as the new bot will look when it keeps the shared picture.
 import { isBotMascotId } from '../../../../src/shared/bot-avatar'
+import { botInitial } from '../../../../src/shared/bots/bot-avatar-fallback'
 import { wornBotOutfit } from '../../../../src/shared/bots/bot-avatar-outfit'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 import type { PhoneShareReview } from './bot-share-receive-operations'
@@ -21,5 +22,5 @@ export function reviewAvatar(review: {
           ...(shared?.color ? { color: shared.color } : {}),
           ...(outfit ? { outfit } : {})
         }
-      : { kind: 'text', text: review.bot.name.slice(0, 1).toUpperCase() }
+      : { kind: 'text', text: botInitial(review.bot.name) }
 }

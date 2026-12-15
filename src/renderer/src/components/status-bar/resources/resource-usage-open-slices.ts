@@ -4,6 +4,10 @@ import {
 } from '../../../store/workspaces/catalog/workspace-record-fields'
 import type { AppState } from '../../../store/types'
 import { getIndexedAllWorktrees } from '../../../store/slices/worktrees/listing/worktree-catalog-index'
+import {
+  NO_ACTIVITY_STAMPS,
+  type ActivityStamps
+} from '../../../store/slices/worktrees/session/workspace-activity-stamps'
 
 const EMPTY_TABS_BY_WORKTREE: AppState['tabsByWorktree'] = {}
 const EMPTY_PTY_IDS_BY_TAB_ID: AppState['ptyIdsByTabId'] = {}
@@ -84,4 +88,18 @@ export function getResourceUsageProjectGroups(
   open: boolean
 ): AppState['projectGroups'] {
   return open ? state.projectGroups : EMPTY_PROJECT_GROUPS
+}
+
+export function getResourceUsageWorktreeActivityStamps(
+  state: Pick<AppState, 'worktreeActivityStamps'>,
+  open: boolean
+): ActivityStamps {
+  return open ? state.worktreeActivityStamps : NO_ACTIVITY_STAMPS
+}
+
+export function getResourceUsageFolderActivityStamps(
+  state: Pick<AppState, 'folderActivityStamps'>,
+  open: boolean
+): ActivityStamps {
+  return open ? state.folderActivityStamps : NO_ACTIVITY_STAMPS
 }

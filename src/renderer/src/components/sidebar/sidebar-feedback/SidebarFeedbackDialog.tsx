@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/dialog'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store/index'
-import { cn } from '@/lib/class-names'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { GitHubViewer } from '../../../../../shared/github/pull-requests/pull-request-types'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -21,10 +21,20 @@ import {
 } from '@/components/sidebar/sidebar-feedback/feedback-image-attachments'
 import { stripClientEnvironmentFooter } from '../../../../../shared/feedback/client-environment-info'
 import { FEEDBACK_PAYLOAD_TOO_LARGE_STATUS } from '../../../../../shared/feedback/feedback-image-limits'
+import { clipboardEventHasRealText } from '@/lib/clipboard/clipboard-real-text'
 import { SidebarFeedbackImageAttachments } from './SidebarFeedbackImageAttachments'
 import { useSidebarFeedbackEnvironmentPrefill } from './use-sidebar-feedback-environment-prefill'
 import { useSidebarFeedbackImages } from './use-sidebar-feedback-images'
+import { FeedbackUpdatePromptDialog } from './FeedbackUpdatePromptDialog'
+import {
+  getKnownNewerUpdate,
+  saveFeedbackTextForRestart,
+  takeFeedbackTextSavedForRestart,
+  useRestoreFeedbackTextAfterUpdate
+} from './feedback-update-prompt'
 import { openHelpLink } from '../chrome/help-link-open'
+import { runWithFinally } from '@/lib/run-with-finally'
+import { appStoreActions } from '@/store/actions'
 
 const GITHUB_ISSUES_URL = 'https://github.com/stablyai/orca/issues/'
 const DISCORD_URL = 'https://discord.gg/fzjDKHxv8Q'
@@ -60,11 +70,11 @@ export function SidebarFeedbackDialog({
 }: SidebarFeedbackDialogProps): React.JSX.Element {
   const t = useTranslate()
   // Store drafts survive sidebar collapse, which unmounts this dialog.
-  const feedback = useAppStore((s) => s.feedbackDraft.feedback)
-  const submitAnonymously = useAppStore((s) => s.feedbackDraft.submitAnonymously)
-  const setFeedbackDraft = useAppStore((s) => s.setFeedbackDraft)
-  const clearFeedbackDraft = useAppStore((s) => s.clearFeedbackDraft)
+  const feedback = useAppStoreKey('feedbackDraft', (s) => s.feedback)
+  const submitAnonymously = useAppStoreKey('feedbackDraft', (s) => s.submitAnonymously)
+  const { setFeedbackDraft, clearFeedbackDraft } = appStoreActions
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [updatePromptOpen, setUpdatePromptOpen] = useState(false)
   const [viewer, setViewer] = useState<GitHubViewer | null>(null)
   const [isViewerLoading, setIsViewerLoading] = useState(false)
   const mountedRef = useMountedRef()
@@ -89,6 +99,8 @@ export function SidebarFeedbackDialog({
     },
     [setFeedbackDraft]
   )
+
+  useRestoreFeedbackTextAfterUpdate(open)
 
   useSidebarFeedbackEnvironmentPrefill({
     open,
@@ -129,7 +141,9 @@ export function SidebarFeedbackDialog({
     }
   }, [open])
 
-  const handleSubmit = async (): Promise<void> => {
+  const handleSubmit = async (options?: { skipUpdatePrompt?: boolean }): Promise<void> => {
+    setUpdatePromptOpen(false)
+    takeFeedbackTextSavedForRestart()
     if (isSubmitting || hasPendingImageReads()) {
       return
     }
@@ -144,68 +158,16 @@ export function SidebarFeedbackDialog({
       )
       return
     }
+    // Reuse the updater's last result; never block sending on a fresh network check.
+    if (!options?.skipUpdatePrompt && getKnownNewerUpdate(useAppStore.getState().updateStatus)) {
+      // Saved while asking: an automatic update can restart before the user answers.
+      saveFeedbackTextForRestart(userText)
+      setUpdatePromptOpen(true)
+      return
+    }
 
     setIsSubmitting(true)
-    try {
-      const identity = getSubmitIdentity(viewer, submitAnonymously)
-      // Main-process IPC avoids packaged file-renderer CORS restrictions during submission.
-      const result = await window.api.feedback.submit({
-        feedback: trimmed,
-        submitAnonymously,
-        githubLogin: identity.githubLogin,
-        githubEmail: identity.githubEmail,
-        images: images.map((image) => ({
-          contentType: image.contentType,
-          data: image.data
-        }))
-      })
-
-      if (!result.ok) {
-        throw new Error(`Feedback request failed: ${result.error}`)
-      }
-
-      // Clear delivered text even after unmount, but preserve newer drafts; strip regenerated environment footers before comparing.
-      if (
-        stripClientEnvironmentFooter(useAppStore.getState().feedbackDraft.feedback).trim() ===
-        userText
-      ) {
-        clearFeedbackDraft()
-      }
-
-      if (mountedRef.current) {
-        // The dialog closes after delivery; report lost screenshots without implying they remain recoverable here.
-        if (result.imagesFailure) {
-          toast.warning(
-            // Only 413 proves the size limit; other attachment refusals need different explanations.
-            result.imagesFailure.status === FEEDBACK_PAYLOAD_TOO_LARGE_STATUS
-              ? t(
-                  'auto.components.sidebar.SidebarFeedbackDialog.imagesRejected',
-                  'Feedback sent. Your screenshots were too large to upload and were not included.'
-                )
-              : t(
-                  'auto.components.sidebar.SidebarFeedbackDialog.imagesNotIncluded',
-                  'Feedback sent. Your screenshots could not be uploaded and were not included.'
-                )
-          )
-        } else if (result.imagesDelivered === false) {
-          toast.warning(
-            t(
-              'auto.components.sidebar.SidebarFeedbackDialog.imagesNotDelivered',
-              'Feedback sent, but image delivery could not be confirmed.'
-            )
-          )
-        } else {
-          toast.success(
-            t(
-              'auto.components.sidebar.SidebarFeedbackDialog.7a46c228b8',
-              'Thanks for the feedback.'
-            )
-          )
-        }
-        clearImages()
-        onOpenChange(false)
-      }
-    } catch (err) {
+    const reportSubmitError = (err: unknown): void => {
       if (mountedRef.current) {
         toast.error(
           t(
@@ -215,11 +177,73 @@ export function SidebarFeedbackDialog({
         )
       }
       console.error('Failed to submit feedback:', err)
-    } finally {
-      if (mountedRef.current) {
-        setIsSubmitting(false)
-      }
     }
+    await runWithFinally(
+      async () => {
+        try {
+          const identity = getSubmitIdentity(viewer, submitAnonymously)
+          // Main-process IPC avoids packaged file-renderer CORS restrictions during submission.
+          const result = await window.api.feedback.submit({
+            feedback: trimmed,
+            submitAnonymously,
+            githubLogin: identity.githubLogin,
+            githubEmail: identity.githubEmail,
+            images: images.map((image) => ({ contentType: image.contentType, data: image.data }))
+          })
+          if (!result.ok) {
+            reportSubmitError(new Error(`Feedback request failed: ${result.error}`))
+            return
+          }
+          // Clear delivered text even after unmount, but preserve newer drafts; strip regenerated environment footers before comparing.
+          if (
+            stripClientEnvironmentFooter(useAppStore.getState().feedbackDraft.feedback).trim() ===
+            userText
+          ) {
+            clearFeedbackDraft()
+          }
+          if (mountedRef.current) {
+            // The dialog closes after delivery; report lost screenshots without implying they remain recoverable here.
+            if (result.imagesFailure) {
+              toast.warning(
+                // Only 413 proves the size limit; other attachment refusals need different explanations.
+                result.imagesFailure.status === FEEDBACK_PAYLOAD_TOO_LARGE_STATUS
+                  ? t(
+                      'auto.components.sidebar.SidebarFeedbackDialog.imagesRejected',
+                      'Feedback sent. Your screenshots were too large to upload and were not included.'
+                    )
+                  : t(
+                      'auto.components.sidebar.SidebarFeedbackDialog.imagesNotIncluded',
+                      'Feedback sent. Your screenshots could not be uploaded and were not included.'
+                    )
+              )
+            } else if (result.imagesDelivered === false) {
+              toast.warning(
+                t(
+                  'auto.components.sidebar.SidebarFeedbackDialog.imagesNotDelivered',
+                  'Feedback sent, but image delivery could not be confirmed.'
+                )
+              )
+            } else {
+              toast.success(
+                t(
+                  'auto.components.sidebar.SidebarFeedbackDialog.7a46c228b8',
+                  'Thanks for the feedback.'
+                )
+              )
+            }
+            clearImages()
+            onOpenChange(false)
+          }
+        } catch (err) {
+          reportSubmitError(err)
+        }
+      },
+      () => {
+        if (mountedRef.current) {
+          setIsSubmitting(false)
+        }
+      }
+    )
   }
 
   return (
@@ -234,17 +258,15 @@ export function SidebarFeedbackDialog({
         // Handle image paste across the dialog even without a textarea caret.
         onPaste={(event) => {
           const pasted = extractImageFilesFromDataTransfer(event.clipboardData)
-          if (pasted.length === 0) {
+          if (
+            pasted.length === 0 ||
+            (event.target === feedbackTextareaRef.current && clipboardEventHasRealText(event))
+          ) {
             return
           }
           // Consume only attachable image pastes; rejection toasts must not cost co-pasted text.
           const reserved = getReservedImageCapacity()
-          // An optimistic shrink may fail; let co-pasted text insert now rather than restore it later.
-          if (
-            hasAttachableFeedbackImage(pasted, reserved.count, reserved.bytes, {
-              allowShrinking: event.clipboardData.getData('text/plain').length === 0
-            })
-          ) {
+          if (hasAttachableFeedbackImage(pasted, reserved.count, reserved.bytes)) {
             event.preventDefault()
           }
           handleAddFiles(pasted)
@@ -320,6 +342,10 @@ export function SidebarFeedbackDialog({
             'auto.components.sidebar.SidebarFeedbackDialog.d46ddd66fc',
             'What could we improve?'
           )}
+          aria-label={t(
+            'auto.components.sidebar.SidebarFeedbackDialog.0eb643f07f',
+            'Send Feedback'
+          )}
           rows={7}
           className="min-h-32 w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none ring-offset-background placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         />
@@ -350,10 +376,7 @@ export function SidebarFeedbackDialog({
                   onChange={(event) =>
                     setFeedbackDraft({ submitAnonymously: event.target.checked })
                   }
-                  className={cn(
-                    'size-3.5 rounded border border-border bg-background align-middle',
-                    'accent-foreground'
-                  )}
+                  className="size-3.5 rounded border border-border bg-background align-middle accent-foreground"
                 />
                 {t(
                   'auto.components.sidebar.SidebarFeedbackDialog.5b120b9634',
@@ -395,6 +418,13 @@ export function SidebarFeedbackDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+      {updatePromptOpen ? (
+        <FeedbackUpdatePromptDialog
+          hasImages={images.length > 0}
+          onSendAnyway={() => void handleSubmit({ skipUpdatePrompt: true })}
+          onClose={() => setUpdatePromptOpen(false)}
+        />
+      ) : null}
     </Dialog>
   )
 }

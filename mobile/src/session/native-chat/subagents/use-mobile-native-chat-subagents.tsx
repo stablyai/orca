@@ -13,18 +13,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { AgentType } from '../../../../../src/shared/agent-status/contracts/agent-status-types'
 import type { NativeChatMessage } from '../../../../../src/shared/native-chat/native-chat-types'
 import { normalizeSubagentState } from '../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
-import {
-  formatSubagentTokens,
-  subagentStateLabel
-} from '../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
+import { formatContextTokenCount } from '../../../../../src/shared/native-chat/native-chat-context-usage-summary'
+import { subagentStateLabel } from '../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
 import { useBackClaim } from '../../../navigation/use-back-claim'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { colors, pressedStyle, radii, spacing, typography } from '../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
+import { pressedStyle, radii, spacing, typography } from '../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatMessage } from '../transcript/messages/MobileNativeChatMessage'
 import { SubagentElapsed, subagentStateDotStyle } from './MobileNativeChatSubagentStatus'
-import { sayMobileNativeChatSubagentGroup as say } from '../transcript/messages/native-chat-subagent-group-copy'
+import { mobileNativeChatSubagentGroupSay } from '../transcript/messages/native-chat-subagent-group-copy'
 import { Prose } from '../transcript/message-content/MobileNativeChatProse'
 import {
   nativeChatFontScale,
@@ -103,8 +101,10 @@ function SubagentScreen({
   agent,
   source
 }: Scope & { agentId: string; backLabel: string; onBack: () => void }): React.JSX.Element {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const say = mobileNativeChatSubagentGroupSay(t)
   const insets = useSafeAreaInsets()
   const fontScale = nativeChatFontScale(useNativeChatTextSettings().size)
   useBackClaim(() => {
@@ -120,9 +120,9 @@ function SubagentScreen({
         messages,
         folded,
         agent,
-        source: journalItems ? { journalItems, roster } : undefined
+        source: journalItems ? { journalItems, roster } : undefined,
+        t
       }),
-    // `t` changes with the language its ending notice is written in.
     [agentId, messages, folded, agent, journalItems, roster, t]
   )
   const state = normalizeSubagentState(entry?.state ?? 'working')
@@ -148,7 +148,7 @@ function SubagentScreen({
           </Text>
         </Pressable>
         <View style={styles.titleRow}>
-          <View style={[styles.dot, subagentStateDotStyle(state)]} />
+          <View style={[styles.dot, subagentStateDotStyle(state, colors)]} />
           <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
             {entry?.label ?? t('chat.subagentView.unnamed', 'Subagent')}
           </Text>
@@ -166,7 +166,7 @@ function SubagentScreen({
             </>
           ) : null}
           {typeof entry?.tokens === 'number'
-            ? ` · ${say('tokens', { value0: formatSubagentTokens(entry.tokens) })}`
+            ? ` · ${say('tokens', { value0: formatContextTokenCount(entry.tokens) })}`
             : null}
         </Text>
       </View>
@@ -216,7 +216,7 @@ function SubagentScreen({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   screen: {
     ...StyleSheet.absoluteFill,
     backgroundColor: colors.bgBase

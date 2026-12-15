@@ -35,6 +35,16 @@ export abstract class AgentBrowserBridgeSiteDisplayCommands extends AgentBrowser
     )
   }
 
+  setSiteFitWidth(
+    fitWidth: boolean,
+    worktreeId?: string,
+    browserPageId?: string
+  ): BrowserPageSiteDisplay | null {
+    return this.runSiteDisplayCommand(worktreeId, browserPageId, (controller, guestId) =>
+      controller.setFitWidth(guestId, fitWidth)
+    )
+  }
+
   // Not queued: how the page is shown is the person's view of it, not an action an agent's command waits on.
   private runSiteDisplayCommand(
     worktreeId: string | undefined,

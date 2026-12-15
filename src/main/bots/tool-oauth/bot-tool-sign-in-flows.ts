@@ -20,7 +20,12 @@ import {
   keyOf,
   type BotToolOAuthKey
 } from './bot-tool-oauth'
+import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { beginBotToolSignIn, type BotToolSignInAttempt } from './bot-tool-oauth-sign-in'
+import { getBotToolSignInBrowser, setBotToolSignInBrowser } from './bot-tool-sign-in-browser-slot'
+
+export { setBotToolSignInBrowser }
 
 export const BOT_TOOL_CALLBACK_PATH = '/callback'
 
@@ -34,13 +39,6 @@ export type BotToolSignInFlow = {
 // The latest Connect per bot and tool, kept after it ends so a row can show how it went.
 const flows = new Map<string, BotToolSignInFlow>()
 const flowKey = (key: BotToolOAuthKey): string => keyOf({ ...key, folder: resolve(key.folder) })
-
-let openBrowser: ((url: string) => Promise<void>) | null = null
-
-/** Installed by the desktop app; a host without it (a server) signs in nowhere. */
-export function setBotToolSignInBrowser(open: ((url: string) => Promise<void>) | null): void {
-  openBrowser = open
-}
 
 // A removed tool, a deleted bot or a sign-out ends its Connect; a finished one is forgotten.
 onBotToolCredentialEnded((ended) => {
@@ -80,9 +78,21 @@ export const failureOf = (error: unknown): BotToolSignInFailure => {
   return Object.values(FLOW_ERRORS).find((code) => code === message) ?? 'unavailable'
 }
 
-const FAILED_LINES: Partial<Record<BotToolSignInFailure, string>> = {
-  denied: 'Access wasn’t allowed. You can close this tab.',
-  expired: 'This sign-in expired. Start again in Orca.'
+function failedLine(failure: BotToolSignInFailure): string {
+  const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+  if (failure === 'denied') {
+    return translate(
+      'bots.toolOauth.callback.denied',
+      'Access wasn’t allowed. You can close this tab.'
+    )
+  }
+  if (failure === 'expired') {
+    return translate(
+      'bots.toolOauth.callback.expired',
+      'This sign-in expired. Start again in Orca.'
+    )
+  }
+  return translate('auth.callback.returnAndTryAgain', 'Return to Orca and try again.')
 }
 
 /**
@@ -111,16 +121,20 @@ export async function completeFlowSignIn(
 
 /** The page's second part, after the exchange: "Signed in" only once the tokens are stored. */
 function outcomePage(failure: BotToolSignInFailure | null): string {
+  const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
   return failure
     ? orcaCallbackOutcome({
         ok: false,
-        heading: 'Couldn’t sign in',
-        line: FAILED_LINES[failure] ?? 'Return to Orca and try again.'
+        heading: translate('auth.callback.couldNotSignIn', 'Couldn’t sign in'),
+        line: failedLine(failure)
       })
     : orcaCallbackOutcome({
         ok: true,
-        heading: 'Signed in',
-        line: 'You can close this tab and return to Orca.'
+        heading: translate('bots.toolApp.signedIn', 'Signed in'),
+        line: translate(
+          'auth.callback.closeTabReturnOrca',
+          'You can close this tab and return to Orca.'
+        )
       })
 }
 
@@ -224,10 +238,18 @@ export async function serveFlowSignIn(
     errors: FLOW_ERRORS,
     signal,
     // Only this attempt's `state` is its return; any other hit ends nothing.
-    read: (url) =>
-      attempt?.owns(url.searchParams)
+    read: (url) => {
+      const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+      return attempt?.owns(url.searchParams)
         ? { kind: 'accept', value: url.searchParams }
-        : { kind: 'stray', message: 'Nothing to finish here. Return to Orca.' },
+        : {
+            kind: 'stray',
+            message: translate(
+              'auth.callback.nothingToFinish',
+              'Nothing to finish here. Return to Orca.'
+            )
+          }
+    },
     successPage: {
       received: orcaCallbackReceivedPage(),
       finish: async (query) => outcomePage(await finish(attempt!, query))
@@ -260,7 +282,7 @@ export async function serveFlowSignIn(
 export async function connectBotToolSignIn(
   key: BotToolOAuthKey
 ): Promise<{ attemptId: string; authorizationOrigin: string }> {
-  const open = openBrowser
+  const open = getBotToolSignInBrowser()
   if (!open) {
     throw new BotToolSignInError('desktop-only')
   }

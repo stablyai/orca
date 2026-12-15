@@ -11,8 +11,9 @@ import type { Bot } from '../../../../shared/bot-types'
 import { botNeedsYouCount } from '../../../../shared/bots/bot-now'
 import { botActivityRowTitle } from './bot-activity-row-title'
 import { botConnectorTitleText } from './bot-connector-titles'
-import { pairedAskSenderName } from './BotPairedAskNeedRow'
+import { pairedAskTitle } from './BotPairedAskNeedRow'
 import { useBotNow, type BotNeedView } from './use-bot-now'
+import { visibleWithOverflow } from '../../../../shared/list-overflow'
 
 /** Asks listed by name; the rest are counted. */
 const SHOWN = 3
@@ -65,11 +66,8 @@ function askOf(need: BotNeedView, bot: Bot, t: Translate): Ask {
       return {
         key: need.key,
         icon: <Shield className={cn(GLYPH, 'text-agent-question')} />,
-        title: t('bots.needs.pairedAsk', '{{from}} wants to message {{name}}', {
-          from: pairedAskSenderName(need.card),
-          name: bot.name
-        }),
-        detail: t('bots.hover.wantsApproval', 'Wants your approval')
+        title: pairedAskTitle(t, bot, need.card),
+        detail: t('bots.row.permissionNeeded', 'Permission needed')
       }
   }
 }
@@ -89,8 +87,9 @@ export function BotHoverNeedsYou({
   if (total === 0) {
     return null
   }
-  const asks = now.needs.slice(0, SHOWN).map((need) => askOf(need, bot, t))
-  const moreAsks = now.needs.length - asks.length
+  const shownNeeds = visibleWithOverflow(now.ownNeeds, SHOWN)
+  const asks = shownNeeds.visible.map((need) => askOf(need, bot, t))
+  const moreAsks = shownNeeds.hiddenCount
   return (
     <div className="mt-2.5 flex flex-col gap-1.5 border-t border-border pt-2">
       {/* The heading is the way in: it opens the bot's Home, where Needs you leads. */}

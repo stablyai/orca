@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { WorktreeRemove } from '../../shared/rpc-contract/workspaces/worktree-params'
 import { listEphemeralVmRuntimes } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import {
@@ -17,28 +18,40 @@ import { toRuntimeExecutionHostId } from '../../shared/execution-host/execution-
 export type RecipeWorkspaceRemoveParams = z.infer<typeof WorktreeRemove>
 
 export type RecipeWorkspaceRemoval = Record<string, unknown> & {
-  removed: true
+  removed: boolean
+  replacementCheckoutAtPath?: true
+  replacementCheckoutUnconfirmed?: true
   host: { runtimeId: string; state: RecipeHostRemovalState }
 }
 
 // An accepted background removal answers { removed: false, removing: true }.
-const Removed = z
-  .object({ removed: z.boolean().optional(), removing: z.boolean().optional() })
-  .passthrough()
-const Worktrees = z
-  .object({
-    truncated: z.boolean().optional(),
-    worktrees: z.array(
-      z
-        .object({
-          id: z.string(),
-          isMainWorktree: z.boolean().optional(),
-          removing: z.boolean().optional()
-        })
-        .passthrough()
-    )
-  })
-  .passthrough()
+const Removed = lazyZodSchema(() =>
+  z
+    .object({
+      removed: z.boolean().optional(),
+      removing: z.boolean().optional(),
+      replacementCheckoutAtPath: z.boolean().optional(),
+      // Any shape parses; only a literal true is forwarded, so a malformed qualifier never fails removal.
+      replacementCheckoutUnconfirmed: z.unknown().optional()
+    })
+    .passthrough()
+)
+const Worktrees = lazyZodSchema(() =>
+  z
+    .object({
+      truncated: z.boolean().optional(),
+      worktrees: z.array(
+        z
+          .object({
+            id: z.string(),
+            isMainWorktree: z.boolean().optional(),
+            removing: z.boolean().optional()
+          })
+          .passthrough()
+      )
+    })
+    .passthrough()
+)
 
 function findRecipeRemovalOwner(
   userDataPath: string,
@@ -189,7 +202,19 @@ export async function removeRecipeWorkspace(
       throw rpcFailure(response)
     }
     if (response.ok) {
-      const removed = Removed.parse(response.result)
+      // The qualifier travels only as a literal alongside the kept gate, never through a spread.
+      const { replacementCheckoutUnconfirmed, ...removed } = Removed.parse(response.result)
+      if (removed.replacementCheckoutAtPath === true) {
+        return {
+          ...removed,
+          removed: false,
+          replacementCheckoutAtPath: true,
+          ...(replacementCheckoutUnconfirmed === true
+            ? { replacementCheckoutUnconfirmed: true as const }
+            : {}),
+          host: { runtimeId: runtime.id, state: 'kept' }
+        }
+      }
       // An older environment Orca answers on acceptance; wait for the checkout to disappear, since
       // afterwards the phone can no longer find the row to ask again.
       if (

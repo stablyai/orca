@@ -16,13 +16,6 @@ import {
   TerminalUpdateAdmission,
   type WorktreeTerminalSpawnLeaseOptions
 } from './terminal-update-admission'
-import {
-  closeStructuredSessionsForWorktree,
-  createStructuredSweepProgress,
-  listStructuredSessionsForProject,
-  retireStructuredSessionTabsForWorktree,
-  unclosedStructuredSessions
-} from '../../workspaces/removal/structured-session-worktree-teardown'
 
 const PROJECT_INVENTORY_REFRESH_BUDGET_MS = 3_000
 // Inside repo.rm's 15 s client timeout after the 10 s terminal budget.
@@ -148,7 +141,7 @@ export abstract class OrcaRuntimeWithStopTerminalsForProject extends OrcaRuntime
     }
     const pageOwners = [
       ...getRuntimeBrowserPageRegistry(this)
-        .listPages()
+        .everyPage()
         .map((page) => page.workspaceId),
       ...listFailedAgentLaunchWorktreeIds(),
       ...(this.agentBrowserBridge?.tabWorktreeIds?.() ?? []).map((id) => id ?? '')
@@ -198,7 +191,13 @@ export abstract class OrcaRuntimeWithStopTerminalsForProject extends OrcaRuntime
     }
     // Stop worktrees concurrently under one project deadline so slow siblings cannot starve each other.
     const stopWorktree = async (id: string): Promise<number> => {
-      const opts = { resolvedWorktreeId: id, ...fence, ...options, requestStopsPastDeadline: true }
+      const opts = {
+        list: 'every' as const,
+        resolvedWorktreeId: id,
+        ...fence,
+        ...options,
+        requestStopsPastDeadline: true
+      }
       // Exclusive leases wait for spawns to register; deadline cancels queued waits, and overdue PTYs get stop requests only.
       const release = await this.acquireWorktreeTerminalMutation(
         id,
@@ -251,6 +250,13 @@ export abstract class OrcaRuntimeWithStopTerminalsForProject extends OrcaRuntime
     if (this.projectSiblingSharesFence(repo)) {
       return
     }
+    const {
+      closeStructuredSessionsForWorktree,
+      createStructuredSweepProgress,
+      listStructuredSessionsForProject,
+      retireStructuredSessionTabsForWorktree,
+      unclosedStructuredSessions
+    } = await import('../../workspaces/removal/structured-session-worktree-teardown')
     const { members, live } = listStructuredSessionsForProject(repo.id, {
       resolvedConnectionId: getRepoSshConnectionId(repo)
     })

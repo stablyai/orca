@@ -1,5 +1,21 @@
 import type { TaskViewPresetId } from '../ui-chrome/ui-chrome-types'
 
+export const TASK_VIEW_PRESET_IDS = [
+  'issues',
+  'my-issues',
+  'prs',
+  'my-prs',
+  'review',
+  'all'
+] as const satisfies readonly TaskViewPresetId[]
+
+const TASK_VIEW_PRESET_ID_SET: ReadonlySet<string> = new Set(TASK_VIEW_PRESET_IDS)
+
+/** Persisted settings and resume state are read from disk unvalidated. */
+export function isTaskViewPresetId(value: unknown): value is TaskViewPresetId {
+  return typeof value === 'string' && TASK_VIEW_PRESET_ID_SET.has(value)
+}
+
 /** Share preset queries across TaskPage fallbacks and openTaskPage prefetch so cache keys agree. */
 export function getTaskPresetQuery(presetId: TaskViewPresetId | null): string {
   switch (presetId) {

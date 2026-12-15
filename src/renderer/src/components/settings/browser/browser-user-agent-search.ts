@@ -15,7 +15,8 @@ export const getBrowserUserAgentSearchEntry = createLocalizedCatalog((): Setting
     ),
     ...translateSearchKeyword(
       'auto.components.settings.browser.search.userAgent.userAgent',
-      'user agent'
+      'user agent',
+      { aliases: ['user-agent'] }
     ),
     ...translateSearchKeyword('auto.components.settings.browser.search.userAgent.native', 'native'),
     ...translateSearchKeyword(

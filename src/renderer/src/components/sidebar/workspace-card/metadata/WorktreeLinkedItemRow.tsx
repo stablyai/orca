@@ -92,22 +92,17 @@ export function WorktreeLinkedItemRow({
           </Tooltip>
         ) : null}
         {item.url ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                aria-label={t('workspace.links.openItem', 'Open {{label}}', { label })}
-                onClick={(event) =>
-                  openAppHttpLink(item.url ?? '', { worktreeId: workspace?.id, event })
-                }
-              >
-                <ExternalLink className="size-3" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{t('workspace.links.open', 'Open link')}</TooltipContent>
-          </Tooltip>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={t('workspace.links.openItem', 'Open {{label}}', { label })}
+            onClick={(event) =>
+              openAppHttpLink(item.url ?? '', { worktreeId: workspace?.id, event })
+            }
+          >
+            <ExternalLink className="size-3" />
+          </Button>
         ) : null}
         <Tooltip>
           <TooltipTrigger asChild>

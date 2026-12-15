@@ -1,18 +1,21 @@
 ---
 title: Notifications & Inbox
+description: Configure Orca agent-finished pings, macOS Dock badges, custom sounds, per-workspace mute, per-machine filters, and host mobile push controls.
 ---
 
 Orca runs agents, not just terminals, so it knows when an agent actually finishes versus when it's just paused. Notifications lean on that signal so you can queue three agents, walk away, and come back when the first one is done.
 
 ## Agent-finished pings
 
-When an agent transitions from working to idle, Orca fires a notification — system notification, sound, and a chip on the worktree.
+When an agent transitions from working to idle, Orca fires a notification — system notification, sound, and a chip on the worktree. A completion sound still plays when one agent finishes right after another instead of being dropped.
+
+For a [structured chat](/docs/agents/native-chat), a successful turn instead marks its tab and workspace unread. It does not send a system notification or play a sound. Failed or canceled turns do not add an unread mark.
 
 ## Persistent bell
 
 The header bell shows unread notifications across all worktrees. Clicking a notification jumps to the matching worktree and pane.
 
-On macOS, the same unread count is mirrored as a badge on the Dock icon, so you can spot pending agent pings without bringing Orca to the foreground.
+On macOS, the same unread count is mirrored as a badge on the Dock icon, so you can spot pending agent pings without bringing Orca to the foreground. The badge clears when you visit the workspace.
 
 ## Mark unread
 
@@ -21,6 +24,16 @@ Right-click a notification to mark unread — useful when you've triaged somethi
 ## Tuning
 
 Turn off specific categories (system, sound, chip-only) under [Settings → Notifications](/docs/settings).
+
+## Per-workspace mute
+
+Right-click a workspace and mute its notifications when you want fewer interruptions. The workspace still shows its unread dot.
+
+## Per-machine
+
+Under **Settings → Notifications → Machines**, choose which machines can show notifications on this computer — this computer, SSH targets, and paired Orca Servers. A paired server's switch also covers the work you reach through it. Muted machines are stored as an opt-out list, so a machine you add later still notifies. These switches only affect desktop notifications on this computer; phone push is unchanged.
+
+To change the alerts a paired server itself sends, including phone pushes, select that server in the Settings host picker and open **Notifications**. You can change its overall notifications, agent completion, agent input, and terminal bell switches. Update an older server if those controls are unavailable. These server settings are separate from the per-machine switches on your desktop.
 
 ## Custom sounds
 

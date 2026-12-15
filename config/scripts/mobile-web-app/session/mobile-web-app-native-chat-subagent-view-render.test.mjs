@@ -5,10 +5,8 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import * as esbuild from 'esbuild'
 import { chromium } from 'playwright-core'
-import {
-  MOBILE_WEB_APP_ROOT_RESET,
-  mobileWebAppBuildOptions
-} from '../../build/mobile-web-app/build-mobile-web-app-bundle.mjs'
+import { mobileWebAppBuildOptions } from '../../build/mobile-web-app/build-mobile-web-app-bundle.mjs'
+import { MOBILE_WEB_APP_ROOT_RESET } from '../../build/mobile-web-app/mobile-web-app-page-styles.mjs'
 import { mobileWebAppDependenciesPresent } from '../mobile-web-app-bundle-dependencies.mjs'
 import { createBundleServer, readShellCsp } from '../preview/mobile-web-app-render-harness.mjs'
 
@@ -149,7 +147,9 @@ async function openChat(hash = '') {
   const failures = []
   page.on('pageerror', (error) => failures.push(error.message))
   page.on('console', (message) => {
-    if (message.type() === 'error') failures.push(message.text())
+    if (message.type() === 'error') {
+      failures.push(message.text())
+    }
   })
   await page.goto(`${origin}/${hash}`)
   try {
