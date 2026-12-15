@@ -7,10 +7,7 @@ import { useMobileNativeChatSessionOptionController } from './input/session-opti
 import { useMobileNativeChatSessionLane } from './conversation/use-mobile-native-chat-session-lane'
 import { useMobileStructuredNativeChatSendBridge } from './composer/delivery/use-mobile-structured-native-chat-send-bridge'
 import { useMobileNativeChatTerminalTurn } from './transcript/ingestion/use-mobile-native-chat-terminal-turn'
-import type {
-  MobileNativeChatController,
-  MobileNativeChatControllerArgs
-} from './mobile-native-chat-controller-contract'
+import type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
 import { useMobileBridgeChatPromptWrites } from './input/prompts/use-mobile-bridge-chat-prompt-writes'
 import { useMobileNativeChatActiveResolution } from './conversation/use-mobile-native-chat-active-resolution'
 import { useMobileNativeChatPromptController } from './input/prompts/use-mobile-native-chat-prompt-controller'
@@ -18,23 +15,30 @@ import { nativeChatPendingSendPlacement } from '../../../../src/shared/native-ch
 import { mobileNativeChatScopeKey } from './conversation/mobile-native-chat-scope-key'
 import { useMobileNativeChatCiResultLines } from './preferences/use-mobile-native-chat-ci-result-lines'
 
-export function useMobileNativeChatController(
-  args: MobileNativeChatControllerArgs
-): MobileNativeChatController {
-  const {
-    client,
-    hostId,
-    worktreeId,
-    activeSessionTab,
-    activeSessionTabId,
-    activeHandleRef,
-    deviceTokenRef,
-    nativeChatInputLeaseReady,
-    connState,
-    agentSessionHostSupport = null,
-    onSendError,
-    onSendResolved
-  } = args
+type ControllerArgs = Parameters<typeof useMobileNativeChatActiveResolution>[0] & {
+  botChat?: boolean
+  itemLink?: Parameters<typeof useMobileNativeChatSessionLane>[0]['itemLink']
+  client: RpcClient | null
+  /** The route's paired host; differs from `client` only when a server executes the workspace. */
+  pairedHostClient: RpcClient | null
+  deviceTokenRef: MutableRefObject<string | null>
+  nativeChatInputLeaseReady: boolean
+  /** Live socket state; the lease collapses on disconnect but one render later. */
+  connState: ConnectionState
+  agentSessionHostSupport?: StructuredAgentSessionHostSupport | null
+  hostCapabilities?: readonly string[] | null
+  hostAppVersion?: string | null
+  clientAppVersion?: string | null
+  onSendError: Parameters<typeof useMobileNativeChatSessionLane>[0]['onSendError']
+  // Any accepted chat write clears the held failure banner, including answers and permission replies.
+  onQueuedEditNotice?: (message: string) => void
+  onSendResolved: () => void
+}
+
+export function useMobileNativeChatController(args: ControllerArgs): MobileNativeChatController {
+  const { client, hostId, worktreeId, activeSessionTab, activeSessionTabId } = args
+  const { activeHandleRef, deviceTokenRef, nativeChatInputLeaseReady, connState } = args
+  const { agentSessionHostSupport = null, onSendError, onSendResolved } = args
   const {
     activeChatAgent,
     activeChatAgentConfirmed,
@@ -208,8 +212,14 @@ export function useMobileNativeChatController(
       activeChatStructured,
       activeSessionTabId,
       agent: activeChatResolution?.agent ?? null,
+      appliedSessionOptions:
+        activeSessionTab?.launchAgent === activeChatResolution?.agent
+          ? activeSessionTab?.appliedSessionOptions
+          : undefined,
       dispatchCommand: handleNativeChatDispatchCommand,
       hostId,
+      connected: connState === 'connected',
+      hostCapabilities: args.hostCapabilities,
       isTabChatView,
       isWorking: activeTurn.isWorking,
       reportedStatus: activeSessionTab?.agentStatus,
@@ -222,6 +232,7 @@ export function useMobileNativeChatController(
         pendingId: structuredNativeChat.pendingOptionId,
         appliesOnAttach: structuredNativeChat.appliesOnAttach,
         heldPick: structuredNativeChat.heldPick,
+        harnessSwitch: structuredNativeChat.harnessSwitch,
         setOption: structuredNativeChat.setStructuredOption,
         invokeAction: structuredNativeChat.invokeStructuredOption
       },
@@ -294,6 +305,8 @@ export function useMobileNativeChatController(
     nativeChatSessionOptions,
     ...nativeChatLane.controllerFields,
     nativeChatAcceptsImages: !activeChatStructured || structuredNativeChat.acceptsImages,
+    // Unknown (an older host, or not yet read) keeps Steer.
+    nativeChatSteerInterrupts: activeChatStructured && structuredNativeChat.steering === 'queue',
     nativeChatForkSupport: activeChatStructured ? structuredNativeChat.forkSupport : undefined,
     nativeChatUsageLimit: activeChatStructured ? structuredNativeChat.usageLimit : null,
     nativeChatUnresolvedFailureRows: structuredNativeChat.unresolvedFailureRows

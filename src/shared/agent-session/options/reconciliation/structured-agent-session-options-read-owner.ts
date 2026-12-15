@@ -1,5 +1,7 @@
+import type { ReadContext, ReadSnapshot } from './structured-agent-session-options-read-contract'
+import { createStructuredAgentSessionOptionWrites } from './structured-agent-session-option-writes'
 import { applyKeepingIdentity } from '../structured-agent-session-option-state-identity'
-import type { AgentSessionOptionCatalog } from '../catalog-providers/agent-session-option-catalog-types'
+
 import type { AgentSessionModelCatalogResult } from '../../agent-session-wire'
 import type { AgentSessionOptionsResult } from '../protocol/agent-session-options-result'
 import { createCoalescingKeyedRunner } from '../../../concurrency/coalescing-keyed-runner'
@@ -11,38 +13,12 @@ import {
   settleStructuredAgentSessionBuiltinCatalog,
   type StructuredAgentSessionOptionState
 } from '../structured-agent-session-options'
-import type { StructuredSessionSelectionController } from '../selection/structured-agent-session-selection-operations'
+
 import {
   createStructuredOptionPickBook,
   resetStructuredOptionPickBook
 } from '../selection/structured-agent-session-option-pick-book'
 
-type ReadContext = {
-  owner: readonly unknown[]
-  reset: readonly unknown[]
-  sessionId: string | null
-  fence: number | null
-  seed: () => StructuredAgentSessionOptionState
-  controller: StructuredSessionSelectionController
-  eligible: boolean
-  optionCatalog: AgentSessionOptionCatalog | null
-  newLaunch: boolean
-  coherentCatalog: boolean
-  authority: () => unknown
-  isCurrent: () => boolean
-  request: () => Promise<AgentSessionOptionsResult>
-  accepted?: () => void
-}
-
-type ReadSnapshot = {
-  optionState: StructuredAgentSessionOptionState
-  support: {
-    result: AgentSessionOptionsResult
-    owner: readonly unknown[]
-    sessionId: string | null
-    fence: number | null
-  } | null
-}
 const same = (left: readonly unknown[], right: readonly unknown[]) =>
   left.length === right.length && left.every((value, index) => Object.is(value, right[index]))
 /** One live scope owns capture, accepted publication and causal retirement on either surface. */
@@ -62,7 +38,6 @@ export function createStructuredAgentSessionOptionsReadOwner(
     retryTimer = undefined
   }
   const optionPicks = { current: createStructuredOptionPickBook() }
-  const writes = { current: { count: 0, readback: false } }
   const listeners = new Set<() => void>()
   const notify = () => listeners.forEach((listener) => listener())
   const run = createCoalescingKeyedRunner<void>()
@@ -109,11 +84,19 @@ export function createStructuredAgentSessionOptionsReadOwner(
           isCurrentRead() &&
           support &&
           same(support.owner, attached.owner) &&
-          support.result.canSwitchAccount === true
+          (support.result.canSwitchAccount === true ||
+            support.result.canSwitchAntigravityAccount === true)
         ) {
           snapshot = {
             ...snapshot,
-            support: { ...support, result: { ...support.result, canSwitchAccount: false } }
+            support: {
+              ...support,
+              result: {
+                ...support.result,
+                canSwitchAccount: false,
+                canSwitchAntigravityAccount: false
+              }
+            }
           }
           notify()
         }
@@ -167,6 +150,17 @@ export function createStructuredAgentSessionOptionsReadOwner(
     dirty = true
     schedule()
   }
+  const { writes, beginOptionWrite } = createStructuredAgentSessionOptionWrites({
+    started() {
+      version++
+      dirty = true
+    },
+    settled(readback) {
+      if (readback || dirty) {
+        invalidate()
+      }
+    }
+  })
   return {
     getSnapshot: () => snapshot,
     supportFor: (owner: readonly unknown[]) =>
@@ -190,24 +184,7 @@ export function createStructuredAgentSessionOptionsReadOwner(
     updateOptionState,
     optionPicks,
     writes,
-    beginOptionWrite(_id: string) {
-      const pending = writes.current
-      pending.count += 1
-      version++
-      dirty = true
-      let finished = false
-      return (readback: boolean) => {
-        if (finished || writes.current !== pending) {
-          return
-        }
-        finished = true
-        pending.count -= 1
-        pending.readback ||= readback
-        if (pending.count === 0 && (pending.readback || dirty)) {
-          invalidate()
-        }
-      }
-    },
+    beginOptionWrite,
     invalidate,
     /** Its view moved to another chat: the answer stays to show on return, but the process may restart
      * and the options move meanwhile, so its reports and accepted inputs wait for the next answer. */
@@ -223,7 +200,9 @@ export function createStructuredAgentSessionOptionsReadOwner(
           fallbackModel: undefined,
           sessionNeverStarted: undefined,
           catalogNamesConfiguredModel: undefined,
-          ...(current.acceptedInputSources ? { acceptedInputSources: {} } : {})
+          ...(current.acceptedInputSources
+            ? { acceptedInputSources: {}, acceptedInputsStale: true as const }
+            : {})
         }
       }
     },

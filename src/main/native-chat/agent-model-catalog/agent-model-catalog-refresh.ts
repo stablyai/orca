@@ -40,6 +40,8 @@ export type AgentModelCatalogRefresh = {
   current: () => boolean
   /** Its scope is bound and the listing it found started (or none was due), or it ended. */
   listing: Promise<void>
+  /** Its inputs are checked (a due listing reruns the lookup next, or it is bound), or it ended. */
+  inputsChecked: Promise<void>
   /** The folder's default settings reached its binding, or it ended. */
   defaults: Promise<void>
   /** Its listing ingested and the account's list seeded, or it ended. */
@@ -47,6 +49,8 @@ export type AgentModelCatalogRefresh = {
   hold: (reader: AgentModelCatalogReadOperation) => void
   /** Also lists efforts for a reader's selected model. */
   want: (model: string | undefined) => void
+  /** Lists its catalog again once its scope is resolved (a user's Refresh). */
+  relist: () => void
 }
 
 type Held = AgentModelCatalogRefresh & { workspaceId?: string; end: () => void }
@@ -86,11 +90,15 @@ export function createAgentModelCatalogRefreshes(context: {
       ])
     const listing = Promise.withResolvers<void>()
     const defaults = Promise.withResolvers<void>()
+    const inputsChecked = Promise.withResolvers<void>()
+    void Promise.all([listing.promise, defaults.promise]).then(() => inputsChecked.resolve())
     const targets = new Set<string>()
     const holders = new Set<AbortSignal>()
     let register: ((holder?: AbortSignal) => void) | undefined
     let demand: ((model: string) => void) | undefined
     let projecting: Promise<void> | undefined
+    let relisting = false
+    let resolvedFingerprint: string | undefined
     const run = async (): Promise<void> => {
       const facts = await bounded(resolveAgentModelCatalogAccount(deps, launch, current))
       if (!facts) {
@@ -133,10 +141,11 @@ export function createAgentModelCatalogRefreshes(context: {
       })
       projecting = bound.projecting
       void projecting.finally(defaults.resolve)
+      const scopeParams = { agent, workspacePath, savedOnly: launch.passive, legacy: launch.legacy }
       const scope = await bounded(
         resolveAgentModelCatalogScope(
           deps,
-          { agent, workspacePath, savedOnly: launch.passive, legacy: launch.legacy },
+          { ...scopeParams, relistRequested: () => relisting, onRecover: inputsChecked.resolve },
           scoped,
           base,
           probeHome,
@@ -147,9 +156,16 @@ export function createAgentModelCatalogRefreshes(context: {
       if (!scope) {
         return
       }
-      const { fingerprint, exact, resolved, cwd } = scope
+      const { fingerprint, exact, resolved, cwd, unavailable } = scope
+      resolvedFingerprint = fingerprint
       Object.assign(bound, { fingerprint, exact, cwd })
       bindAgentModelCatalogScope(bindings, launch.bindingKey, bound, requestKey)
+      if (unavailable) {
+        return
+      }
+      if (relisting) {
+        deps.store.relistScope(fingerprint)
+      }
       const probe = deps.probes?.[agent]
       let completion: Promise<AgentModelCatalogEntry | null> | undefined
       if (
@@ -190,12 +206,8 @@ export function createAgentModelCatalogRefreshes(context: {
             return
           }
           if (deps.store.isListing(fingerprint)) {
-            if (holder) {
-              attach(holder)
-            } else {
-              for (const live of holders) {
-                attach(live)
-              }
+            for (const live of holder ? [holder] : holders) {
+              attach(live)
             }
           } else if (
             launch.requireConfiguredDefault ||
@@ -232,7 +244,6 @@ export function createAgentModelCatalogRefreshes(context: {
         await bounded(seeded)
       }
     }
-    const end = (): void => ended.abort()
     const held: Held = {
       current: () => current() && refreshes.get(key) === held,
       hold: (reader) => {
@@ -254,6 +265,7 @@ export function createAgentModelCatalogRefreshes(context: {
         register?.(holder)
       },
       listing: listing.promise,
+      inputsChecked: inputsChecked.promise,
       defaults: defaults.promise,
       done: Promise.resolve(),
       want: (model) => {
@@ -262,8 +274,15 @@ export function createAgentModelCatalogRefreshes(context: {
           demand?.(model)
         }
       },
+      relist: () => {
+        relisting = true
+        if (resolvedFingerprint !== undefined && current()) {
+          deps.store.relistScope(resolvedFingerprint)
+          register?.()
+        }
+      },
       workspaceId: launch.records.record?.location.workspaceId,
-      end
+      end: () => ended.abort()
     }
     refreshes.set(key, held)
     held.done = run()

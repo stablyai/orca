@@ -4,6 +4,7 @@ import type {
   NativeChatMessage,
   NativeChatTurnLifecycle
 } from '../../../shared/native-chat/native-chat-types'
+import type { GrokTranscriptLookup } from '../../../shared/native-chat/grok-transcript-lookup'
 
 // notFound marks a not-yet-on-disk miss (retry-worthy) vs a real read/parse error (#8401).
 export type NativeChatReadSessionResult =
@@ -39,6 +40,8 @@ export type NativeChatSubscriptionFrame =
       messages: NativeChatMessage[]
       lifecycle?: NativeChatTurnLifecycle
     }
+  /** Desktop-only: rows already shown, rewritten in place under the same ids. */
+  | { type: 'updated'; messages: NativeChatMessage[] }
 
 export type NativeChatAppendedPayload = {
   subscriptionId: string
@@ -65,6 +68,15 @@ export type NativeChatReadSessionOptions = {
 }
 
 export type NativeChatApi = {
+  /** A PNG of what the window shows inside `rect` (CSS pixels), within the notes-image limits:
+   *  a paused video's frame, and the PNG's size.
+   *  Desktop only; absent where the window can't be captured. */
+  captureFrame?: (rect: {
+    x: number
+    y: number
+    width: number
+    height: number
+  }) => Promise<{ png: Uint8Array; width: number; height: number }>
   /** Desktop-only appearance snapshot for ordinary chat-created HTML file guests. */
   publishVisualGuestTheme?: (theme: NativeChatVisualTheme) => void
   /** Reads the latest limit turns; the hook-reported transcriptPath takes precedence over ID globbing. */
@@ -76,11 +88,13 @@ export type NativeChatApi = {
     /** The user opened or paged this chat: may start its stopped local WSL distro (E9). */
     options?: NativeChatReadSessionOptions
   ) => Promise<NativeChatReadSessionResult>
-  /** First frame is a bounded snapshot; later frames contain only appended messages. */
+  /** First frame is a bounded snapshot; later frames carry only appended or rewritten messages. */
   subscribe: (
     args: NativeChatSubscribeArgs,
     onFrame: (frame: NativeChatSubscriptionFrame) => void
   ) => () => void
+  /** Desktop only: this machine's Grok chat transcript for a session; null when none is found. */
+  resolveGrokTranscriptPath?: (lookup: GrokTranscriptLookup) => Promise<string | null>
   /** A local structured chat's last failed naming output; null when none or not local. */
   getConversationNameFailureOutput: (sessionId: string) => Promise<string | null>
 }

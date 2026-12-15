@@ -3,7 +3,7 @@ import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-owners
 import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fixture'
 import { useState } from 'react'
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import type { AppState } from '@/store/types'
 import BotActivityPanel from '@/components/bots/BotActivityPanel'
@@ -25,9 +25,9 @@ import type {
   AgentStatusEntry,
   AgentStatusState
 } from '../../../shared/agent-status/contracts/agent-status-types'
-import { structuredAgentSessionStatusPaneKey } from '../../../shared/agent-session/view/structured-agent-session-tab'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { stubBots } from './fixture-bots'
+import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
 
 export const fixtureCos: Bot = {
   id: 'bot-cos',
@@ -164,7 +164,7 @@ export const fixtureSuggestion = (
   createdAt: 1
 })
 
-const CHAT_PANE_KEY = structuredAgentSessionStatusPaneKey('chat-cos')
+const CHAT_PANE_KEY = chatPaneKey('chat-cos')
 
 function chatStatus(state: AgentStatusState): AgentStatusEntry {
   return {
@@ -204,7 +204,7 @@ export function botPanelPage(open: boolean, chatState: AgentStatusState | null):
 // The sidebar's own shell pulls in node-only panels, so this frames its real tabs and Activity body.
 export function BotPanelFrame(): React.JSX.Element {
   const { visibleItems } = useRightSidebarActivityItems({ rightSidebarOpen: true })
-  const tab = useAppStore((s) => s.rightSidebarTab)
+  const tab = useAppStoreKey('rightSidebarTab')
   const [stripWidth, setStripWidth] = useState<number | null>(null)
   const stripRef = useMeasuredWidth(setStripWidth)
   const { compactIds } = getTopActivityBarLayout(visibleItems, stripWidth, tab, 0, measureTabTitle)

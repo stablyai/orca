@@ -1,7 +1,4 @@
-import type {
-  BrowserCommandTargetParams,
-  RuntimeBrowserCommandHost
-} from './browser-command-contracts'
+import type { RuntimeBrowserCommandHost } from './browser-command-contracts'
 import { RuntimeBrowserCommandTargets } from './browser-command-targets'
 import { RuntimeBrowserTabCatalog } from '../tabs/browser-tab-catalog'
 import { RuntimeBrowserNavigation } from './browser-navigation'
@@ -17,15 +14,8 @@ import { RuntimeBrowserProfiles } from './browser-profiles'
 import { RuntimeBrowserScreencasts } from '../screencast/browser-screencasts'
 import { RuntimeBrowserDialogs } from './browser-dialogs'
 import { RuntimeBrowserGrab } from './browser-grab-commands'
-import { BROWSER_COMMANDS_WITHOUT_PAGE_ADMISSION } from './browser-commands-without-page-admission'
-
-type BrowserPageCommand = (
-  params: BrowserCommandTargetParams & { index?: number },
-  ...rest: unknown[]
-) => unknown
-function isBrowserPageCommand(value: unknown): value is BrowserPageCommand {
-  return typeof value === 'function'
-}
+import { RuntimeBrowserPageMenu } from './browser-page-menu'
+import { admitBrowserPageCommands } from './browser-command-page-admission'
 
 export class RuntimeBrowserCommands {
   readonly browserSnapshot: RuntimeBrowserCommandTargets['browserSnapshot']
@@ -36,10 +26,15 @@ export class RuntimeBrowserCommands {
   readonly browserZoom: RuntimeBrowserNavigation['browserZoom']
   readonly browserSiteDisplay: RuntimeBrowserNavigation['browserSiteDisplay']
   readonly browserSetSiteColorScheme: RuntimeBrowserNavigation['browserSetSiteColorScheme']
+  readonly browserSetSiteFitWidth: RuntimeBrowserNavigation['browserSetSiteFitWidth']
   readonly browserStop: RuntimeBrowserNavigation['browserStop']
   readonly browserSetAudioMuted: RuntimeBrowserNavigation['browserSetAudioMuted']
   readonly browserFindInPage: RuntimeBrowserNavigation['browserFindInPage']
   readonly browserStopFindInPage: RuntimeBrowserNavigation['browserStopFindInPage']
+  readonly browserReplaceMisspelling: RuntimeBrowserPageMenu['browserReplaceMisspelling']
+  readonly browserAddWordToDictionary: RuntimeBrowserPageMenu['browserAddWordToDictionary']
+  readonly browserSaveImage: RuntimeBrowserPageMenu['browserSaveImage']
+  readonly browserReadImage: RuntimeBrowserPageMenu['browserReadImage']
   readonly browserFill: RuntimeBrowserElementActions['browserFill']
   readonly browserType: RuntimeBrowserElementActions['browserType']
   readonly browserSelect: RuntimeBrowserElementActions['browserSelect']
@@ -99,6 +94,7 @@ export class RuntimeBrowserCommands {
   readonly browserStorageSessionSet: RuntimeBrowserStorage['browserStorageSessionSet']
   readonly browserStorageSessionClear: RuntimeBrowserStorage['browserStorageSessionClear']
   readonly browserTabList: RuntimeBrowserTabQueries['browserTabList']
+  readonly browserOwnListTabs: RuntimeBrowserTabQueries['browserOwnListTabs']
   readonly browserProceedCertificate: RuntimeBrowserTabQueries['browserProceedCertificate']
   readonly browserTabShow: RuntimeBrowserTabQueries['browserTabShow']
   readonly browserTabCurrent: RuntimeBrowserTabQueries['browserTabCurrent']
@@ -120,15 +116,21 @@ export class RuntimeBrowserCommands {
   readonly browserGrabSetMode: RuntimeBrowserGrab['browserGrabSetMode']
   readonly browserGrabAwait: RuntimeBrowserGrab['browserGrabAwait']
   readonly browserGrabCancel: RuntimeBrowserGrab['browserGrabCancel']
+  readonly browserGrabPickedPresent: RuntimeBrowserGrab['browserGrabPickedPresent']
   readonly browserGrabCaptureSelection: RuntimeBrowserGrab['browserGrabCaptureSelection']
   readonly browserGrabExtractHover: RuntimeBrowserGrab['browserGrabExtractHover']
+  readonly browserGrabNavigate: RuntimeBrowserGrab['browserGrabNavigate']
   readonly browserGrabViewportBridge: RuntimeBrowserGrab['browserGrabViewportBridge']
   readonly browserGrabWatch: RuntimeBrowserGrab['browserGrabWatch']
 
   readonly browserProfileDetectBrowsers: RuntimeBrowserProfiles['browserProfileDetectBrowsers']
   readonly browserProfileImportFromBrowser: RuntimeBrowserProfiles['browserProfileImportFromBrowser']
+  readonly browserProfileListSourceSites: RuntimeBrowserProfiles['browserProfileListSourceSites']
+  readonly browserProfileCookieRefreshSource: RuntimeBrowserProfiles['browserProfileCookieRefreshSource']
+  readonly browserProfileRefreshCookies: RuntimeBrowserProfiles['browserProfileRefreshCookies']
   readonly browserProfileClearGoogleCookies: RuntimeBrowserProfiles['browserProfileClearGoogleCookies']
   readonly browserProfileClearDefaultCookies: RuntimeBrowserProfiles['browserProfileClearDefaultCookies']
+  readonly browserProfileClearCookies: RuntimeBrowserProfiles['browserProfileClearCookies']
 
   constructor(host: RuntimeBrowserCommandHost) {
     const targets = new RuntimeBrowserCommandTargets(host)
@@ -152,12 +154,20 @@ export class RuntimeBrowserCommands {
       close
     )
     const dialogs = new RuntimeBrowserDialogs(targets)
-    const grab = new RuntimeBrowserGrab(targets, catalog)
+    const grab = new RuntimeBrowserGrab(targets, catalog, (pageId, signal, timeoutMs) =>
+      screencasts.emitCleanFrame(pageId, signal, timeoutMs)
+    )
+    const pageMenu = new RuntimeBrowserPageMenu(targets)
     this.browserProfileDetectBrowsers = profiles.browserProfileDetectBrowsers.bind(profiles)
     this.browserProfileImportFromBrowser = profiles.browserProfileImportFromBrowser.bind(profiles)
+    this.browserProfileListSourceSites = profiles.browserProfileListSourceSites.bind(profiles)
+    this.browserProfileCookieRefreshSource =
+      profiles.browserProfileCookieRefreshSource.bind(profiles)
+    this.browserProfileRefreshCookies = profiles.browserProfileRefreshCookies.bind(profiles)
     this.browserProfileClearGoogleCookies = profiles.browserProfileClearGoogleCookies.bind(profiles)
     this.browserProfileClearDefaultCookies =
       profiles.browserProfileClearDefaultCookies.bind(profiles)
+    this.browserProfileClearCookies = profiles.browserProfileClearCookies.bind(profiles)
 
     this.browserSnapshot = targets.browserSnapshot.bind(targets)
     this.browserClick = navigation.browserClick.bind(navigation)
@@ -167,10 +177,15 @@ export class RuntimeBrowserCommands {
     this.browserZoom = navigation.browserZoom.bind(navigation)
     this.browserSiteDisplay = navigation.browserSiteDisplay.bind(navigation)
     this.browserSetSiteColorScheme = navigation.browserSetSiteColorScheme.bind(navigation)
+    this.browserSetSiteFitWidth = navigation.browserSetSiteFitWidth.bind(navigation)
     this.browserStop = navigation.browserStop.bind(navigation)
     this.browserSetAudioMuted = navigation.browserSetAudioMuted.bind(navigation)
     this.browserFindInPage = navigation.browserFindInPage.bind(navigation)
     this.browserStopFindInPage = navigation.browserStopFindInPage.bind(navigation)
+    this.browserReplaceMisspelling = pageMenu.browserReplaceMisspelling.bind(pageMenu)
+    this.browserAddWordToDictionary = pageMenu.browserAddWordToDictionary.bind(pageMenu)
+    this.browserSaveImage = pageMenu.browserSaveImage.bind(pageMenu)
+    this.browserReadImage = pageMenu.browserReadImage.bind(pageMenu)
     this.browserFill = elements.browserFill.bind(elements)
     this.browserType = elements.browserType.bind(elements)
     this.browserSelect = elements.browserSelect.bind(elements)
@@ -230,6 +245,7 @@ export class RuntimeBrowserCommands {
     this.browserStorageSessionSet = storage.browserStorageSessionSet.bind(storage)
     this.browserStorageSessionClear = storage.browserStorageSessionClear.bind(storage)
     this.browserTabList = queries.browserTabList.bind(queries)
+    this.browserOwnListTabs = queries.browserOwnListTabs.bind(queries)
     this.browserProceedCertificate = queries.browserProceedCertificate.bind(queries)
     this.browserTabShow = queries.browserTabShow.bind(queries)
     this.browserTabCurrent = queries.browserTabCurrent.bind(queries)
@@ -252,54 +268,16 @@ export class RuntimeBrowserCommands {
     this.browserGrabSetMode = grab.browserGrabSetMode.bind(grab)
     this.browserGrabAwait = grab.browserGrabAwait.bind(grab)
     this.browserGrabCancel = grab.browserGrabCancel.bind(grab)
+    this.browserGrabPickedPresent = grab.browserGrabPickedPresent.bind(grab)
     this.browserGrabCaptureSelection = grab.browserGrabCaptureSelection.bind(grab)
     this.browserGrabExtractHover = grab.browserGrabExtractHover.bind(grab)
+    this.browserGrabNavigate = grab.browserGrabNavigate.bind(grab)
     this.browserGrabViewportBridge = grab.browserGrabViewportBridge.bind(grab)
     this.browserGrabWatch = grab.browserGrabWatch.bind(grab)
-    for (const [name, value] of Object.entries(this)) {
-      if (BROWSER_COMMANDS_WITHOUT_PAGE_ADMISSION.has(name)) {
-        continue
-      }
-      if (!isBrowserPageCommand(value)) {
-        continue
-      }
-      const command = value
-      Reflect.set(
-        this,
-        name,
-        async (params: BrowserCommandTargetParams & { index?: number }, ...rest: unknown[]) => {
-          const answer =
-            name === 'browserDialogAccept' ||
-            name === 'browserDialogDismiss' ||
-            name === 'browserProceedCertificate'
-          if (name === 'browserProceedCertificate' && !params.page) {
-            return command.call(this, params)
-          }
-          let target = params
-          if (name === 'browserTabSwitch' && !params.page) {
-            const listed = await queries.browserTabList(params)
-            const page = listed.tabs[params.index ?? -1]?.browserPageId
-            if (page) {
-              target = { ...params, page }
-            }
-          }
-          if (target.page && host.getRuntimeBrowserPageRegistry().getPage(target.page)) {
-            return command.call(this, target, ...(answer ? [] : rest))
-          }
-          return targets.withPageOperation(
-            target,
-            (admitted, admitAnswer) =>
-              Promise.resolve(
-                command.call(this, { ...target, ...admitted }, ...(answer ? [admitAnswer] : rest))
-              ),
-            answer
-              ? 'answer'
-              : name === 'browserReload' || name === 'browserGoto'
-                ? 'recover'
-                : 'ordinary'
-          )
-        }
-      )
-    }
+    admitBrowserPageCommands(this, { host, targets, queries })
+    // Outside page admission, so a cancel sent while the enable waits for its page still lands.
+    const admittedGrabSetMode = this.browserGrabSetMode
+    this.browserGrabSetMode = (params, signal) =>
+      grab.admitGrabSetMode(params, () => admittedGrabSetMode(params, signal))
   }
 }

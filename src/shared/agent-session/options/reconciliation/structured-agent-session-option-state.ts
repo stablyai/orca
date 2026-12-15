@@ -82,6 +82,7 @@ export function structuredAgentSessionOptionStamp(
         | 'model'
         | 'reportedModel'
         | 'fallbackModel'
+        | 'steering'
         | 'permissionMode'
         | 'effort'
         | 'fastMode'
@@ -94,6 +95,7 @@ export function structuredAgentSessionOptionStamp(
   return [
     summary?.model,
     summary?.fallbackModel,
+    summary?.steering,
     summary?.permissionMode,
     summary?.effort,
     summary?.fastMode,

@@ -1,5 +1,3 @@
-import { structuredAgentSessionRuntimeModel } from './structured-agent-session-ran-options'
-import { readStructuredAgentSessionDefaultModel } from './structured-agent-session-default-model-preview'
 import { readAcpForkSupport } from '../../../acp/capabilities/acp-fork-support'
 import { supportsSessionAccountUsage } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
 import { structuredAgentSessionCatalogScopeOwned } from './structured-agent-session-catalog-reads'
@@ -9,6 +7,7 @@ import {
   independentAgentModelCatalog,
   fillsLiveModelsFromCatalog
 } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { savedEffectiveEffort } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
 import {
   readStructuredAgentSessionOptionsAtRest,
   type StructuredAgentSessionOptionsReader
@@ -32,7 +31,6 @@ import { structuredAgentSessionImmediatePermission } from './structured-agent-se
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { readStructuredSessionRecovery } from '../recovery/structured-agent-session-recovery-read'
 import { fillUnknownModelEfforts } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-efforts'
-import { effectiveAgentSessionOptions } from '../../../runtime/agent-session/records/agent-session-record-options'
 
 /** A live child's own answer, or the answer at rest; the goal, usage and rewind either way. */
 export async function readStructuredAgentSessionOptions(
@@ -134,7 +132,6 @@ export async function readStructuredAgentSessionOptions(
   const capabilities = agents.capabilities(agent)
   const restingOptions = await atRest()
   const recovery = await readStructuredSessionRecovery(session, context, sessionId)
-  const defaultModel = await readStructuredAgentSessionDefaultModel(context.deps, sessionId)
   const [floor, goalSource, contextUsage] = await Promise.all([
     session.journal.reads.contextFloor(),
     session.journal.reads.threadGoalSource(),
@@ -166,15 +163,25 @@ export async function readStructuredAgentSessionOptions(
           (row) => row.isDefault
         )?.id
       : undefined
-  const saved = (record && effectiveAgentSessionOptions(record)) ?? {}
-  const model = saved.model ?? (options.current.model || selected.current.model || displayDefault)
+  const stored = record?.options ?? {}
+  const { effort: storedEffort, ...choices } =
+    agents.definition(agent)?.restingOptions.listedSelection?.(stored, options.models) ?? stored
+  const model = choices.model ?? (options.current.model || selected.current.model || displayDefault)
+  // A saved effort the saved model's listing lacks is no input; that model's own default runs.
+  const effort = savedEffectiveEffort({ model, effort: storedEffort }, agent, restingOptions)
+  const saved: Readonly<Record<string, string>> = effort ? { ...choices, effort } : choices
   const projected = live?.projectCurrent?.({ ...saved, ...(model ? { model } : {}) })
   const reportedEffort = projected?.confirmed?.includes('effort') ? projected.effort : undefined
   const current = {
     ...selected.current,
     ...options.current,
     ...(model !== undefined ? { model } : {}),
-    effort: saved.effort ?? options.current.effort,
+    // Another running model's reported effort counts only if the selected model's listing offers it.
+    effort:
+      effort ??
+      (model === options.current.model
+        ? options.current.effort
+        : savedEffectiveEffort({ model, effort: options.current.effort }, agent, restingOptions)),
     // A running model's Fast says nothing about another selected model, which keeps its own default.
     fastMode:
       selected.current.fastMode ??
@@ -249,13 +256,14 @@ export async function readStructuredAgentSessionOptions(
     ...options,
     ...recovery,
     forkSupport:
-      capabilities?.fork === 'checkpoint'
+      capabilities?.fork === 'checkpoint' ||
+      capabilities?.fork === 'portable' ||
+      capabilities?.portableFork
         ? 'supported'
         : capabilities?.fork === 'tip'
           ? (live?.forkSupport ?? readAcpForkSupport(agent))
           : 'unsupported',
     ...(supportsSessionAccountUsage(record) ? { accountUsage: true as const } : {}),
-    ...(defaultModel ? { defaultModel } : {}),
     ...(live?.effortFixed
       ? {
           models: options.models.map(({ effortsKnown: _unknown, ...row }) => ({
@@ -266,12 +274,8 @@ export async function readStructuredAgentSessionOptions(
       : {}),
     current: {
       ...current,
-      ...(record?.defaultModelOptions !== undefined ? { modelDefault: true } : {}),
       acceptedInputSources,
-      reportedModel:
-        record?.defaultModelOptions !== undefined && agent === 'claude' && session.child
-          ? structuredAgentSessionRuntimeModel(session.child)
-          : undefined,
+      reportedModel: undefined,
       ...(reportedEffort !== undefined ? { reportedEffort } : {}),
       defaulted,
       confirmed,
@@ -293,13 +297,18 @@ export async function readStructuredAgentSessionOptions(
     ...(capabilities?.compact && capabilities.compactInstructions
       ? { compactInstructions: true }
       : {}),
-    // Live children may narrow declared capabilities, never expand them.
+    // Live children may narrow declared capabilities, never expand them — except adapters whose
+    // steering command is confirmed only by the running agent's command list.
     acceptsImages: capabilities?.imagePrompts === true && options.acceptsImages !== false,
-    ...structuredAgentSessionThreadGoalReport(
-      capabilities?.threadGoal === true,
-      goalSource.goal,
-      contextFloor
-    ),
+    steering: agents.definition(agent)?.liveSteerCommand
+      ? (live?.steering ?? 'queue')
+      : capabilities?.steering === 'inject' && options.steering === 'queue'
+        ? 'queue'
+        : capabilities?.steering,
+    ...structuredAgentSessionThreadGoalReport(capabilities?.threadGoal === true, goalSource, {
+      ...contextFloor,
+      afterFence: record?.providerContextBoundary?.afterFence
+    }),
     ...(contextUsage ? { contextUsage: { current: contextUsage, ...contextFloor } } : {})
   }
 }

@@ -62,29 +62,27 @@ vi.mock('@/runtime/jira/runtime-jira-detail-client', () => ({
 vi.mock('@/runtime/jira/runtime-jira-user-fields-client', () => ({
   jiraListAssignableUsersForTarget: runtimeMocks.jiraListAssignableUsersForTarget
 }))
-vi.mock('@/store', () => ({
-  useAppStore: (
-    selector: (
-      state: Pick<
-        AppState,
-        | 'settings'
-        | 'jiraStatus'
-        | 'jiraStatusContextKey'
-        | 'jiraConnectionRevisions'
-        | 'readJiraStatus'
-        | 'patchJiraIssue'
-      >
-    ) => unknown
-  ) =>
-    selector({
-      settings: editState.settings,
-      jiraStatus: { connected: false, viewer: null },
-      jiraStatusContextKey: null,
-      jiraConnectionRevisions: {},
-      readJiraStatus: store.readJiraStatus,
-      patchJiraIssue: (key: string, patch: Partial<JiraIssue>, options?: JiraPatchOptions) =>
-        store.patchJiraIssue(key, patch, options)
-    })
+vi.mock('@/store', async () => ({
+  useAppStore: (await import('zustand')).create<
+    Pick<
+      AppState,
+      | 'settings'
+      | 'jiraStatus'
+      | 'jiraStatusContextKey'
+      | 'jiraConnectionRevisions'
+      | 'readJiraStatus'
+      | 'patchJiraIssue'
+    >
+  >(() => ({
+    get settings() {
+      return editState.settings
+    },
+    jiraStatus: { connected: false, viewer: null },
+    jiraStatusContextKey: null,
+    jiraConnectionRevisions: {},
+    readJiraStatus: store.readJiraStatus,
+    patchJiraIssue: (key, patch, options) => store.patchJiraIssue(key, patch, options)
+  }))
 }))
 vi.mock('@/i18n/i18n', async (importOriginal) => ({
   ...(await importOriginal<typeof I18n>()),

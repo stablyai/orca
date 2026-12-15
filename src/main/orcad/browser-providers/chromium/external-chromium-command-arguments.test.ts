@@ -27,4 +27,13 @@ describe('externalChromiumCommandArguments browserExec', () => {
       externalChromiumCommandArguments('browserExec', { command: '"" tab new' })
     ).toThrow('empty command')
   })
+
+  // External Chromium has no CDP proxy, so this is the only check against the profile-wide wipe.
+  it('refuses cookies clear, alone or as a batch step', () => {
+    for (const command of ['cookies clear --name sid', "batch 'cookies clear'"]) {
+      expect(() => externalChromiumCommandArguments('browserExec', { command })).toThrow(
+        'cookies clear'
+      )
+    }
+  })
 })

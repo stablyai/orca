@@ -1,5 +1,8 @@
 import type { AppState } from '@/store/types'
-import { selectFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'
+import {
+  selectFloatingWorkspaceEnabled,
+  selectFloatingWorkspacePanelVisible
+} from '@/store/workspaces/floating/floating-workspace-panel-selector'
 import { toast } from 'sonner'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from './floating-workspace-open-intent'
 import { floatingWorkspaceUnavailableReason } from './floating-workspace-availability'
@@ -13,7 +16,9 @@ function toggleFloatingWorkspacePanel(): void {
 // while disabled, so a live floating agent row would otherwise be a silent no-op.
 /** Returns false when the floating workspace cannot be shown here (the user is told why). */
 export function revealFloatingWorkspacePanel(
-  state: Pick<AppState, 'settings' | 'updateSettings' | 'floatingWorkspacePanelOpen'>
+  state: Pick<AppState, 'settings' | 'updateSettings' | 'floatingWorkspacePanelOpen'> &
+    Partial<Pick<AppState, 'floatingWorkspaceEnabledForWindow'>>,
+  options?: { openForWindow: () => void }
 ): boolean {
   // Why: host reveals can beat settings hydration; enabling then would overwrite a saved `false`.
   if (!state.settings) {
@@ -24,10 +29,14 @@ export function revealFloatingWorkspacePanel(
     toast.info(unavailable)
     return false
   }
-  if (state.settings.floatingTerminalEnabled === true) {
+  if (selectFloatingWorkspaceEnabled(state)) {
     if (!selectFloatingWorkspacePanelVisible(state)) {
       toggleFloatingWorkspacePanel()
     }
+    return true
+  }
+  if (options) {
+    options.openForWindow()
     return true
   }
   // Enabling shows a panel that was left open; only a closed one still needs the toggle.

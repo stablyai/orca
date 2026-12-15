@@ -12,16 +12,25 @@ vi.mock('./session-search-worker-client', async (importOriginal) => {
   return {
     ...actual,
     SessionSearchWorkerClient: class extends actual.SessionSearchWorkerClient {
-      constructor(onChange?: ConstructorParameters<typeof actual.SessionSearchWorkerClient>[0]) {
-        super(onChange, () =>
-          spawnWorkerThread(
-            `require(${JSON.stringify(loader)}); require(${JSON.stringify(entry)})`,
-            {
-              name: 'orca-session-search',
-              eval: true,
-              execArgv: ['--conditions=orca-source']
-            }
-          )
+      constructor(
+        onChange?: ConstructorParameters<typeof actual.SessionSearchWorkerClient>[0],
+        _factory?: ConstructorParameters<typeof actual.SessionSearchWorkerClient>[1],
+        holdWhenFull?: ConstructorParameters<typeof actual.SessionSearchWorkerClient>[2],
+        idleTeardownMs?: ConstructorParameters<typeof actual.SessionSearchWorkerClient>[3]
+      ) {
+        super(
+          onChange,
+          () =>
+            spawnWorkerThread(
+              `require(${JSON.stringify(loader)}); require(${JSON.stringify(entry)})`,
+              {
+                name: 'orca-session-search',
+                eval: true,
+                execArgv: ['--conditions=orca-source']
+              }
+            ),
+          holdWhenFull,
+          idleTeardownMs
         )
       }
     }

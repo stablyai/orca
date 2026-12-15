@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createDnrRequestState } from './request-state'
-import { DnrEngine, type DnrEvaluateOptions } from './engine'
+import { DnrEngine, type DnrEvaluateOptions, type DnrFrameCommit } from './engine'
 import type { DnrRequestInfo } from './request-context'
 import type { DnrRule, DnrRulesetSource } from './rule-compilation/rule-types'
 import { buildDnrRuleset } from './rule-compilation/ruleset-builder'
@@ -153,6 +153,22 @@ describe('conditions', () => {
     ])
   })
 
+  it('treats hosts under one name on an unlisted TLD as first-party, like Chrome', () => {
+    const engine = engineWith({
+      [OLD]: ruleset(
+        { condition: { urlFilter: 'first', domainType: 'firstParty' } },
+        { condition: { urlFilter: 'third', domainType: 'thirdParty' } }
+      )
+    })
+    const page = { initiator: 'https://www.myapp.test' }
+    expect(outcome(engine, request('https://cdn.myapp.test/first', page))).toEqual(['block:a1'])
+    expect(outcome(engine, request('https://cdn.myapp.test/third', page))).toEqual([])
+    expect(outcome(engine, request('https://other.test/third', page))).toEqual(['block:a2'])
+    // Hosts that only share a dotted TLD stay third-party.
+    const dotted = { initiator: 'https://www.site.com.' }
+    expect(outcome(engine, request('https://ads.tracker.com./third', dotted))).toEqual(['block:a2'])
+  })
+
   it('matches tab ids on session rules and top domains against the outermost frame', () => {
     const engine = engineWith({
       [OLD]: [
@@ -200,5 +216,36 @@ describe('across extensions', () => {
     )
     expect(result).toMatchObject({ actions: [], withheldExtensionIds: [OLD] })
     expect(outcome(engine, request('https://x.example/b'), withheld)).toEqual(['block:a2'])
+  })
+})
+
+describe('frame commit', () => {
+  const engine = engineWith({
+    [OLD]: ruleset({
+      action: { type: 'allowAllRequests' },
+      condition: {
+        urlFilter: 'frame',
+        domainType: 'firstParty',
+        resourceTypes: ['sub_frame'],
+        // responseHeaders routes the rule to the headersReceived stage.
+        responseHeaders: [{ header: 'content-type', values: ['text/html'] }]
+      }
+    })
+  })
+  const commit = (overrides: Partial<DnrFrameCommit> = {}): DnrFrameCommit => ({
+    url: 'https://site.example/frame',
+    isPost: false,
+    parentOrigin: 'https://site.example',
+    tabId: 1,
+    responseHeaders: { 'content-type': 'text/html' },
+    ...overrides
+  })
+
+  it('matches a first-party headersReceived allow rule for a same-site document', () => {
+    expect(engine.evaluateFrameCommit(commit()).size).toBe(1)
+  })
+
+  it('keeps the committed-origin third-party verdict in the headersReceived stage', () => {
+    expect(engine.evaluateFrameCommit(commit({ committedOrigin: 'null' })).size).toBe(0)
   })
 })

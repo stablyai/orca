@@ -92,6 +92,17 @@ export function mergedAgentModelCatalogModels(
   })
 }
 
+export function withoutDefaultModelFlags(
+  model: AgentSessionModelOption,
+  agent?: string
+): AgentSessionModelOption {
+  if (agent !== 'codex') {
+    return { ...model, isDefault: false }
+  }
+  const { defaultFastMode: _fast, ...rest } = model
+  return { ...rest, isDefault: false }
+}
+
 /** Only a fresh validated configured observation supplies declaration evidence. */
 export function configuredDeclarationModels(
   models: AgentSessionModelOption[],

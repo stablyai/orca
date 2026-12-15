@@ -1,6 +1,7 @@
 // Pasted text uses the execution host's ordinary attachment store so sends claim it with the chat.
 import { randomUUID } from 'node:crypto'
 import { app } from 'electron'
+import { translateMain } from '../../i18n/main-i18n'
 import {
   agentSessionPastedTextName,
   type AgentSessionAttachmentClipboardTarget
@@ -33,7 +34,8 @@ export async function savePastedTextAsFile(
       runtimeEnvironmentId,
       app.getPath('userData'),
       buffer,
-      name
+      name,
+      translateMain
     )
   }
   const store = await localStore?.()

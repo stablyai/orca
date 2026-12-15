@@ -1,0 +1,60 @@
+import { asRecord } from '../../parsing/session-record-fields'
+import { isHiddenContextOpening } from '../../parsing/session-scanner-text-normalization'
+
+// Codex puts model context ahead of the typed request and marks the request with a heading line:
+// "## My request:" (Desktop: attached files, Chrome tabs, page comments) or "## My request for
+// Codex:" (IDE context; USER_MESSAGE_BEGIN in codex-rs/protocol/src/protocol.rs).
+const MARKERS = ['\n## My request:\n', '\n## My request for Codex:\n']
+const FIRST_NON_WHITESPACE = /\S/
+
+/**
+ * The trimmed request after the last request marker when context precedes it. Other text, and a
+ * wrapper with an empty request (attachments only), is returned unchanged so the turn still shows.
+ */
+function codexUserRequestText(text: string): string {
+  const contextStart = text.search(FIRST_NON_WHITESPACE)
+  // The context opens with a heading ("# Chrome tabs:") or a tag ("<page-comment-context>").
+  const opening = text[contextStart]
+  // Codex never extracts a request from contextual messages such as AGENTS.md or internal context.
+  if ((opening !== '#' && opening !== '<') || isHiddenContextOpening(text, contextStart)) {
+    return text
+  }
+  // Take the last marker as Codex does: context such as an IDE selection can quote an earlier one.
+  let markerIndex = contextStart
+  let requestStart = -1
+  for (const marker of MARKERS) {
+    const index = text.lastIndexOf(marker)
+    if (index > markerIndex) {
+      markerIndex = index
+      requestStart = index + marker.length
+    }
+  }
+  return requestStart < 0 ? text : text.slice(requestStart).trim() || text
+}
+
+/**
+ * Apply codexUserRequestText to a string or to the text of each content block. Content without a
+ * wrapper is returned as the same value, so callers can tell nothing was unwrapped.
+ */
+export function codexUserRequestContent(content: unknown): unknown {
+  if (typeof content === 'string') {
+    return codexUserRequestText(content)
+  }
+  if (!Array.isArray(content)) {
+    return content
+  }
+  let unwrapped = false
+  const items = content.map((item) => {
+    const record = asRecord(item)
+    if (typeof record?.text !== 'string') {
+      return item
+    }
+    const text = codexUserRequestText(record.text)
+    if (text === record.text) {
+      return item
+    }
+    unwrapped = true
+    return { ...record, text }
+  })
+  return unwrapped ? items : content
+}

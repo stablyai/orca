@@ -200,6 +200,7 @@ export function conversationCommandPlan(params: {
   envelope: AgentSessionMutationEnvelope
   instructions?: string
   delivery?: 'queue-if-active'
+  idle?: true
   priorRecord: () => AgentSessionConversationCommandResult | null
 }): MutationPlan<ConversationCommandAcceptance> {
   const clientMessageId = params.envelope.clientOperationId
@@ -213,10 +214,9 @@ export function conversationCommandPlan(params: {
     run: async (ctx) => {
       const sent = await performSend(ctx, {
         clientMessageId,
-        origin: 'client',
-        source: USER_MESSAGE_SOURCE,
+        ...(params.idle ? { origin: 'host' } : { origin: 'client', source: USER_MESSAGE_SOURCE }),
         payloadFingerprint: params.envelope.payloadFingerprint,
-        body: structuredAgentSessionCompactBody(params.instructions)
+        body: structuredAgentSessionCompactBody(params.instructions, params.idle)
       })
       return sent.ok ? { ok: true, value: { clientMessageId } } : sent
     },
@@ -268,29 +268,53 @@ export function cancelPlan(params: {
   }
 }
 
-/** A null value is the model's return to the agent default. */
-export function setOptionPlan({ key, value }: { key: string; value: string | null }) {
+export function setTargetSelectionPlan(
+  params: {
+    targetSelection: {
+      agent: string
+      options?: Readonly<Record<string, string>>
+      permissionMode?: string
+    } | null
+  },
+  readCurrent?: () => {
+    agent: string
+    options?: Readonly<Record<string, string>>
+    permissionMode?: string
+  } | null
+) {
+  return {
+    method: 'agentSession.setTargetSelection',
+    conversationWrite: true as const,
+    fields: { targetSelection: params.targetSelection },
+    run: async () => ({ ok: true as const, value: { stagedTargetSelection: null } }),
+    replay: (_ctx, outcome) =>
+      outcome.status === 'succeeded'
+        ? { stagedTargetSelection: readCurrent ? readCurrent() : params.targetSelection }
+        : null
+  }
+}
+
+export function setOptionPlan(params: { key: string; value: string }) {
   return {
     method: 'agentSession.setOption',
-    fields: { key, value },
+    fields: { key: params.key, value: params.value },
     run: async (ctx) => {
-      const options = { ...ctx.persistedOptions, ...(value === null ? {} : { [key]: value }) }
+      const options = { ...ctx.persistedOptions, [params.key]: params.value }
       await ctx.persistOptions(options)
       ctx.publish()
-      return { ok: true, value: { key, value, options } }
+      return { ok: true, value: { ...params, options } }
     },
     // Reapply unsettled picks; only a settled success can be replayed directly.
     replay: (ctx, outcome) => {
       if (outcome.status !== 'succeeded') {
         return null
       }
-      if (value !== null && Object.hasOwn(outcome, 'optionResult')) {
-        return readNoChoiceOptionResult(outcome.optionResult, { key, value })
+      if (Object.hasOwn(outcome, 'optionResult')) {
+        return readNoChoiceOptionResult(outcome.optionResult, params)
       }
       return {
-        key,
-        value,
-        ...(value === null ? { modelDefault: ctx.modelDefault === true } : {}),
+        key: params.key,
+        value: params.value,
         ...(ctx.persistedOptions ? { options: { ...ctx.persistedOptions } } : {})
       }
     }

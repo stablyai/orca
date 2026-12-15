@@ -1,13 +1,16 @@
 import { diffArrays } from 'diff'
+import { withoutByteOrderMark } from '../../../../../shared/text/byte-order-mark'
 
 /** Pathological diffs give up rather than stall typing; blame then hides until the next edit. */
 const DIFF_TIMEOUT_MS = 50
 
 export const UNCOMMITTED_LINE = -1
 
-/** Split like Monaco does, ignoring `\r` so CRLF checkouts don't read as edits. */
+/** Split like Monaco does: its lines hold no BOM, and `\r` is ignored so CRLF checkouts don't read as edits. */
 export function splitBlameLines(text: string): string[] {
-  return text.split('\n').map((line) => (line.endsWith('\r') ? line.slice(0, -1) : line))
+  return withoutByteOrderMark(text)
+    .split('\n')
+    .map((line) => (line.endsWith('\r') ? line.slice(0, -1) : line))
 }
 
 /**

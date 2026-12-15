@@ -1,11 +1,13 @@
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { GitLabIssueUpdate, GitLabWorkItem } from '../../../shared/gitlab/gitlab-types'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
 import type { Store } from '../../persistence/loading-store/store'
 import {
+  gitLabIssueSearchQueryError,
   normalizeGitLabIssueAssignee,
   normalizeGitLabIssueListState,
-  normalizeGitLabPositiveInteger
+  normalizeGitLabPositiveInteger,
+  normalizeGitLabSearchQuery
 } from '../../gitlab/requests/gitlab-preload-args'
 import {
   addIssueComment,
@@ -26,21 +28,18 @@ import {
   repoConnectionId
 } from './gitlab-repo-access'
 
-export function registerGitLabIssueHandlers(store: Store): void {
-  ipcMain.handle(
-    'gitlab:issue',
-    async (_event, args: GitLabRepoSelectorArgs & { number: number }) => {
-      const repo = assertRegisteredRepo(args, store)
-      return getIssue(
-        repo.path,
-        args.number,
-        repoConnectionId(repo),
-        ...localGitOptionArgs(store, repo)
-      )
-    }
-  )
+export function registerGitLabIssueHandlers(store: Store, ipc: IpcHandleRegistrar): void {
+  ipc.handle('gitlab:issue', async (_event, args: GitLabRepoSelectorArgs & { number: number }) => {
+    const repo = assertRegisteredRepo(args, store)
+    return getIssue(
+      repo.path,
+      args.number,
+      repoConnectionId(repo),
+      ...localGitOptionArgs(store, repo)
+    )
+  })
 
-  ipcMain.handle(
+  ipc.handle(
     'gitlab:listIssues',
     async (
       _event,
@@ -52,9 +51,14 @@ export function registerGitLabIssueHandlers(store: Store): void {
         assignee?: string
         limit?: number
         page?: number
+        query?: string
       }
     ) => {
       const repo = assertRegisteredRepo(args, store)
+      const queryError = gitLabIssueSearchQueryError(args.query)
+      if (queryError) {
+        return { items: [], totalPages: 0, error: queryError }
+      }
       const limit = normalizeGitLabPositiveInteger(args.limit, 20, 100)
       const page = normalizeGitLabPositiveInteger(args.page, 1, 10_000)
       const state = normalizeGitLabIssueListState(args.state)
@@ -67,7 +71,8 @@ export function registerGitLabIssueHandlers(store: Store): void {
         assignee,
         repoConnectionId(repo),
         localGitOptionArgs(store, repo)[0] ?? {},
-        page
+        page,
+        normalizeGitLabSearchQuery(args.query)
       )
       // Tasks shares MR/issue row rendering through the WorkItem shape.
       const workItems: GitLabWorkItem[] = result.items.map((issue) => ({
@@ -90,7 +95,7 @@ export function registerGitLabIssueHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gitlab:createIssue',
     async (_event, args: GitLabRepoSelectorArgs & { title: string; body: string }) => {
       const repo = assertRegisteredRepo(args, store)
@@ -105,7 +110,7 @@ export function registerGitLabIssueHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gitlab:updateIssue',
     async (
       _event,
@@ -124,7 +129,7 @@ export function registerGitLabIssueHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gitlab:addIssueComment',
     async (_event, args: GitLabRepoSelectorArgs & { number: number; body: string }) => {
       const repo = assertRegisteredRepo(args, store)
@@ -140,7 +145,7 @@ export function registerGitLabIssueHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle('gitlab:listLabels', async (_event, args: GitLabRepoSelectorArgs) => {
+  ipc.handle('gitlab:listLabels', async (_event, args: GitLabRepoSelectorArgs) => {
     const repo = assertRegisteredRepo(args, store)
     return listLabels(
       repo.path,
@@ -150,7 +155,7 @@ export function registerGitLabIssueHandlers(store: Store): void {
     )
   })
 
-  ipcMain.handle('gitlab:listAssignableUsers', async (_event, args: GitLabRepoSelectorArgs) => {
+  ipc.handle('gitlab:listAssignableUsers', async (_event, args: GitLabRepoSelectorArgs) => {
     const repo = assertRegisteredRepo(args, store)
     return listAssignableUsers(
       repo.path,
