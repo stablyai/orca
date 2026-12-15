@@ -32,9 +32,9 @@ const LAUNCH_SCREEN = readFileSync(
 const STATUS_ROW = ' ◈ account:zai/GLM-5.3-Flash ─ ◉ yolo ─ ⚡ max ─ ctx 99% left'
 const WAIT_MS = 20_000
 
-function zcodeFrame(transcript: string, composer = ''): string {
+function zcodeFrame(transcript: string, composer = '', topBorder = '─'.repeat(200)): string {
   const rule = '─'.repeat(200)
-  return `\x1b[?2026h\x1b[2J\x1b[H${transcript}\r\n${rule}\r\n${composer}\r\n${rule}\r\n${STATUS_ROW}\x1b[?2026l`
+  return `\x1b[?2026h\x1b[2J\x1b[H${transcript}\r\n${topBorder}\r\n${composer}\r\n${rule}\r\n${STATUS_ROW}\x1b[?2026l`
 }
 
 function turnFrame(turnStatus: string): string {
@@ -127,7 +127,7 @@ describe('tui-idle on a launched ZCode (#70200)', () => {
     await expect(waitOutcome(runtime, WAIT_MS)).resolves.toBe(true)
   })
 
-  // Background-task and subagent wake-ups skip UserPromptSubmit, so the last Stop stays fresh.
+  // Guards requiresQuiet: a hookless turn leaves the last Stop fresh, so only the ticking timer holds it off.
   it('never settles while a turn with no prompt hook repaints its timer after a Stop', async () => {
     const runtime = await launchZCode()
     endTurn(runtime)
@@ -144,6 +144,31 @@ describe('tui-idle on a launched ZCode (#70200)', () => {
   it('never settles over a draft typed into the composer', async () => {
     const runtime = await launchZCode()
     runtime.onPtyData(PTY_ID, zcodeFrame('> earlier turn', 'half-typed prompt'), Date.now())
+    await expect(waitOutcome(runtime, WAIT_MS)).resolves.toBe('timeout')
+  })
+
+  it('settles on the empty Plan-mode composer once quiet', async () => {
+    const runtime = await launchZCode()
+    runtime.onPtyData(
+      PTY_ID,
+      zcodeFrame(
+        '> earlier turn',
+        '  Research and plan before making changes',
+        `${'─'.repeat(192)} Plan ──`
+      ),
+      Date.now()
+    )
+    await expect(waitOutcome(runtime, WAIT_MS)).resolves.toBe(true)
+  })
+
+  // Dialogs hide the status row; the transcript search view keeps it but eats a leading n/N.
+  it('never settles while the transcript search view is open above the composer', async () => {
+    const runtime = await launchZCode()
+    runtime.onPtyData(
+      PTY_ID,
+      zcodeFrame('── Search 1/1: PING · n/N next/prev · Esc close ──\r\n\r\n> PING'),
+      Date.now()
+    )
     await expect(waitOutcome(runtime, WAIT_MS)).resolves.toBe('timeout')
   })
 })
