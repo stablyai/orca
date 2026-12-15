@@ -257,5 +257,16 @@ export function capturedResumeRecord(args: {
   ) {
     return null
   }
+  if (
+    mode === 'periodic' &&
+    record &&
+    existing &&
+    recoveryRecordMatches(existing, record) &&
+    existing.paneKey === record.paneKey &&
+    existing.connectionId === record.connectionId &&
+    existing.terminalHandle === record.terminalHandle
+  ) {
+    return null
+  }
   return record && !sleepingRecordsEquivalentIgnoringCaptureTime(existing, record) ? record : null
 }

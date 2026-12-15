@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { SleepingAgentSessionRecord } from '../agent-session-resume'
-import { liveResumeRecordChange } from './agent-resume-record-from-status'
+import {
+  capturedResumeRecord,
+  liveResumeRecordChange,
+  type ResumeRecordStatus
+} from './agent-resume-record-from-status'
 
 const slept: SleepingAgentSessionRecord = {
   paneKey: 'tab-1:1',
@@ -70,5 +74,97 @@ describe('a done status that names no session', () => {
     ['a reset conversation', doneClaude, true]
   ])('still clears it for %s', (_name, status, conversationReset) => {
     expect(liveResumeRecordChange(record, null, status, conversationReset)).toBe('clear')
+  })
+})
+
+describe('capturedResumeRecord periodic no-op gating', () => {
+  const existing: SleepingAgentSessionRecord = {
+    paneKey: 'tab-1:1',
+    tabId: 'tab-1',
+    worktreeId: 'wt-1',
+    agent: 'claude',
+    providerSession: { key: 'session_id', id: 'session-a', effort: 'medium' },
+    connectionId: null,
+    prompt: 'initial prompt',
+    state: 'working',
+    capturedAt: 1_000,
+    updatedAt: 1_000,
+    terminalTitle: 'Claude',
+    lastAssistantMessage: 'working on it',
+    origin: 'live'
+  }
+
+  const baseEntry: ResumeRecordStatus = {
+    paneKey: 'tab-1:1',
+    agentType: 'claude',
+    state: 'working',
+    prompt: 'initial prompt',
+    updatedAt: 1_000,
+    providerSession: { key: 'session_id', id: 'session-a', effort: 'medium' },
+    connectionId: null,
+    terminalTitle: 'Claude',
+    lastAssistantMessage: 'working on it',
+    worktreeId: 'wt-1'
+  }
+
+  const capture = (
+    mode: 'periodic' | 'quit',
+    entryOverrides: Partial<ResumeRecordStatus> = {},
+    existingRecord: SleepingAgentSessionRecord | undefined = existing,
+    launchConfig?: SleepingAgentSessionRecord['launchConfig']
+  ) =>
+    capturedResumeRecord({
+      entry: { ...baseEntry, ...entryOverrides },
+      existing: existingRecord,
+      mode,
+      capturedAt: 61_000,
+      worktreeIdOf: () => 'wt-1',
+      tabOf: () => ({ id: 'tab-1', title: 'Claude' }),
+      launchConfigOf: () => launchConfig
+    })
+
+  it('returns null in periodic mode when only timestamps or turn text change', () => {
+    expect(
+      capture('periodic', {
+        updatedAt: 60_500,
+        prompt: 'newer prompt',
+        terminalTitle: 'Claude - editing',
+        lastAssistantMessage: 'still working'
+      })
+    ).toBeNull()
+  })
+
+  it('still updates in periodic mode when resumable identity or settings change', () => {
+    expect(capture('periodic', { state: 'waiting', updatedAt: 60_500 })?.state).toBe('waiting')
+    expect(
+      capture('periodic', {
+        providerSession: { key: 'session_id', id: 'session-a', effort: 'high' },
+        updatedAt: 60_500
+      })?.providerSession.effort
+    ).toBe('high')
+    expect(capture('periodic', { connectionId: 'ssh-1', updatedAt: 60_500 })?.connectionId).toBe(
+      'ssh-1'
+    )
+    expect(
+      capture('periodic', { updatedAt: 60_500 }, existing, {
+        agentArgs: '--model opus',
+        agentEnv: {}
+      })?.launchConfig?.agentArgs
+    ).toBe('--model opus')
+  })
+
+  it('still captures full fields on quit', () => {
+    const quit = capture('quit', {
+      updatedAt: 60_500,
+      prompt: 'final prompt',
+      lastAssistantMessage: 'final reply'
+    })
+    expect(quit).toMatchObject({
+      origin: 'quit',
+      capturedAt: 61_000,
+      updatedAt: 60_500,
+      prompt: 'final prompt',
+      lastAssistantMessage: 'final reply'
+    })
   })
 })

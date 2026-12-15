@@ -111,6 +111,7 @@ export function createTabsFocusActions(
   get: TabsSliceGet
 ): Pick<TabsSlice, 'getTab' | 'getActiveTab' | 'findTabForEntityInGroup' | 'activateTab'> {
   const set = _set
+  let lastFocusRecorded: { worktreeId: string; tabId: string; stampedAt: number } | null = null
   return {
     getTab: (tabId) => findTabAndWorktree(get().unifiedTabsByWorktree, tabId)?.tab ?? null,
 
@@ -161,10 +162,45 @@ export function createTabsFocusActions(
         }
         const { tab, worktreeId } = found
         outcome.activated = { worktreeId, tabId: tab.id }
-        if (tab.isPreview && !opts?.preservePreview) {
+        const promotesPreview = Boolean(tab.isPreview && !opts?.preservePreview)
+        if (promotesPreview) {
           promoted.push(tab)
         }
-        return tabActivationPatch(state, tab, worktreeId, opts, endsPreviewHere(state, worktreeId))
+        const alreadyTopFocused =
+          state.activeWorktreeId === worktreeId &&
+          tab.lastFocusedAt !== undefined &&
+          lastFocusRecorded?.worktreeId === worktreeId &&
+          lastFocusRecorded.tabId === tab.id &&
+          lastFocusRecorded.stampedAt === tab.lastFocusedAt &&
+          state.activeGroupIdByWorktree[worktreeId] === tab.groupId &&
+          (state.groupsByWorktree[worktreeId] ?? []).some(
+            (group) => group.id === tab.groupId && group.activeTabId === tab.id
+          )
+        const effectiveOpts =
+          alreadyTopFocused && !promotesPreview ? { ...opts, recordFocus: false } : opts
+        const patch = tabActivationPatch(
+          state,
+          tab,
+          worktreeId,
+          effectiveOpts,
+          endsPreviewHere(state, worktreeId)
+        )
+        if (effectiveOpts?.recordFocus !== false) {
+          const stampedAt = patch.unifiedTabsByWorktree?.[worktreeId]?.find(
+            (item) => item.id === tab.id
+          )?.lastFocusedAt
+          if (stampedAt !== undefined) {
+            lastFocusRecorded = { worktreeId, tabId: tab.id, stampedAt }
+          }
+        }
+        if (
+          patch.unifiedTabsByWorktree === undefined &&
+          patch.groupsByWorktree === state.groupsByWorktree &&
+          patch.activeGroupIdByWorktree === state.activeGroupIdByWorktree
+        ) {
+          return state
+        }
+        return patch
       })
 
       if (outcome.activated) {
