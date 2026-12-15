@@ -44,6 +44,12 @@ export type StructuredAgentSessionProviderChild = StructuredAgentSessionProvider
   readonly accountHome?: AccountHome
   /** The saved account it launched on, when its home can't tell (memory only). */
   readonly accountKey?: string
+  /** Host timestamp (or reattached process start time) for distinguishing later manual switches. */
+  readonly launchedAt?: number
+  /** Provider manual-switch floor captured at acquire time (finite only when auto-switch was on). */
+  readonly manualSwitchFloor?: number
+  /** Latched once a later manual choice or account removal advances past this child's launch. */
+  manualSwitchRetired?: boolean
   /** The launch source that may publish observations for this child. */
   readonly catalogSource?: AgentModelCatalogSource
   /** Read adapter-held sends at each decision. */

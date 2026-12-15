@@ -28,6 +28,9 @@ export class AcpUnpooledLoginTracker {
     subscribe: (listener: (scope: AcpSharedServerRetireScope) => void) => () => void
   ) {
     this.unsubscribe = subscribe((scope) => {
+      if (typeof scope === 'object' && 'preserveLive' in scope && scope.preserveLive === true) {
+        return
+      }
       const auth = scope === 'auth'
       for (const [sessionId, entry] of this.tracked) {
         if (!matchesSharedServerRetireIdentity(entry.accountKey, entry.hasDirectLogin, scope)) {

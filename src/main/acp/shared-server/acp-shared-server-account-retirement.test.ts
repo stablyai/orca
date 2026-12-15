@@ -181,5 +181,32 @@ it('retires only matching accountKey or off-account shared servers, marks busy l
   retireAgySharedServers('auth')
   expect(draining.sharedServerAuthRetired).toBe(true)
   expect(await draining.close()).toBe(true)
+
+  // 6. Automatic preserveLive keeps an already-bound healthy server serving its next request on A
+  //    while new acquisitions immediately route to B, and a later manual switch still invalidates A.
+  const healthyA = await openFor('acct-a')
+  const serverA = spawned.at(-1)!
+  let promptCallsOnA = 0
+  serverA.agent.on('session/prompt', (req) => {
+    promptCallsOnA += 1
+    serverA.agent.reply(req, { stopReason: 'end_turn' })
+  })
+  await healthyA.start({ cwd: home, mcpServers: [] })
+  retireAgySharedServers({ exceptAccountKey: 'acct-b', preserveLive: true })
+  expect(healthyA.sharedServerLoginInvalidated).toBe(false)
+  expect(serverA.process.rootVerdict).toBe('live')
+
+  const freshB = await openFor('acct-b')
+  expect(freshB.pid).not.toBe(healthyA.pid)
+  expect(await healthyA.prompt([{ type: 'text', text: 'next turn on A' }])).toEqual({
+    stopReason: 'end_turn'
+  })
+  expect(promptCallsOnA).toBe(1)
+
+  retireAgySharedServers({ exceptAccountKey: 'acct-c' })
+  expect(healthyA.sharedServerLoginInvalidated).toBe(true)
+  expect(await freshB.close()).toBe(true)
+  expect(await healthyA.close()).toBe(true)
+  await vi.waitFor(() => expect(serverA.process.rootVerdict).toBe('exited'))
   await pool.closeAll()
 })

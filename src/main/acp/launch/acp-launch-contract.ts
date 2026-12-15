@@ -61,7 +61,7 @@ export type AcpSharedServerRetireScope =
   | 'all'
   | 'auth'
   | { accountKey: string }
-  | { exceptAccountKey: string }
+  | { exceptAccountKey: string; preserveLive?: true }
 
 /** Whether a process login identity falls under a login-invalidation retirement scope. */
 export function matchesSharedServerRetireIdentity(

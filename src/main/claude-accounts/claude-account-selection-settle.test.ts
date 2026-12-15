@@ -103,6 +103,66 @@ it('tells chat checks only when a selection settles, and none while it is uncert
   expect(told[2]!()).toBe(true)
 })
 
+it('marks selectHostAccountIfIdle as automatic and manual selectAccount as non-automatic', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'claude-selection-origin-'))
+  roots.push(root)
+  const accountB: ClaudeManagedAccount = { ...account, id: 'b', email: 'b@example.test' }
+  const { mkdirSync } = await import('node:fs')
+  for (const id of ['a', 'b']) {
+    const dir = join(root, id, 'home')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(
+      claudeStateFile(dir),
+      JSON.stringify({ oauthAccount: { emailAddress: `${id}@example.test` } })
+    )
+    writeFileSync(
+      join(dir, '.credentials.json'),
+      JSON.stringify({ claudeAiOauth: { accessToken: 'fixture-only' } })
+    )
+  }
+  let settings: GlobalSettings = {
+    ...getDefaultSettings('/tmp'),
+    claudeManagedAccounts: [account, accountB],
+    activeClaudeManagedAccountId: 'a',
+    activeClaudeManagedAccountIdsByRuntime: { host: 'a', wsl: {} }
+  }
+  const runtimeAuth = {
+    router: {
+      accountHome: (id: string) => join(root, id, 'home'),
+      userConfigDir: () => join(root, 'personal'),
+      systemDefaultHome: () => join(root, 'personal'),
+      copiedLoginIntoSystemDefault: () => false,
+      coveredBySystemDefault: () => false,
+      userHome: '/unused',
+      systemDefaultLoginAsync: async () => null
+    },
+    syncForCurrentSelection: vi.fn(async () => {}),
+    publishAll: vi.fn(async () => {}),
+    prepareAccountFolder: vi.fn(),
+    removeAccountFolder: vi.fn(),
+    getRuntimeConfigDir: () => '/unused'
+  }
+  const service = new ClaudeAccountService(
+    {
+      getSettings: () => settings,
+      updateSettings: (patch) => {
+        settings = { ...settings, ...patch }
+      }
+    },
+    {
+      evictInactiveClaudeCache: vi.fn(),
+      refreshForClaudeAccountChange: vi.fn(async () => createEmptyRateLimitState())
+    },
+    runtimeAuth
+  )
+  const origins: (boolean | undefined)[] = []
+  service.onSelectionApplied((_committed, details) => origins.push(details?.automatic))
+
+  await service.selectHostAccountIfIdle('b', () => {})
+  await service.selectAccount('a')
+  expect(origins).toEqual([true, undefined])
+})
+
 it.each([false, true])(
   'returns the committed login and order on the first read (listener throws: %s)',
   (listenerThrows) => {

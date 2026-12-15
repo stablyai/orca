@@ -24,12 +24,13 @@ export type UnopenedRootRecoveryDeps = {
   sessions: ReadonlyMap<string, unknown>
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
   reconcileLeases: () => Promise<boolean>
-  onRecovered: (sessionId: string) => void
   logger: StructuredAgentSessionHostDeps['logger']
 }
 
 export type UnopenedRootRecovery = {
   schedule: (ids?: readonly string[]) => void
+  onRecovered?: (sessionId: string) => void
+  retryNeeded?: boolean
   recoverNow: (ids?: readonly string[]) => Promise<void>
   clear: (sessionId: string) => void
   dispose: () => void
@@ -111,6 +112,7 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
         })
         try {
           if (opened.incomplete) {
+            recovery.retryNeeded = true
             return
           }
           settledRoots.set(sessionId, rootKey)
@@ -118,10 +120,11 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
           await opened.session.journal.close()
         }
         if (!disposed) {
-          deps.onRecovered(sessionId)
+          recovery.onRecovered?.(sessionId)
         }
       })
     } catch (error) {
+      recovery.retryNeeded = true
       deps.logger.warn('recovering an unopened running root failed', {
         scope: 'unopened-root-recovery',
         sessionId,
@@ -134,6 +137,7 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
 
   const runBatch = async (ids?: readonly string[]): Promise<void> => {
     if (disposed || !(await deps.reconcileLeases()) || disposed) {
+      recovery.retryNeeded = true
       return
     }
     const open = openUsageLimitChats(deps.store)
@@ -166,6 +170,7 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
       }
     } catch (error) {
       if (!disposed) {
+        recovery.retryNeeded = true
         deps.logger.warn('unopened running-root recovery batch failed', {
           scope: 'unopened-root-recovery',
           error
@@ -181,6 +186,7 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
       return
     }
     if (!ids) {
+      recovery.retryNeeded = false
       rerunAll = true
     } else {
       for (const id of ids) {
@@ -190,7 +196,7 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
     running ??= drain()
   }
 
-  return {
+  const recovery: UnopenedRootRecovery = {
     schedule,
     recoverNow: async (ids) => {
       schedule(ids)
@@ -206,4 +212,5 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
       settledRoots.clear()
     }
   }
+  return recovery
 }

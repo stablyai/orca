@@ -74,8 +74,11 @@ export function createProviderAccountServices(
   )
   const claudeRuntimeAuth = new ClaudeRuntimeAuthService(store)
   const claudeAccounts = new ClaudeAccountService(store, rateLimits, claudeRuntimeAuth)
-  // Chats' agents (a bot's too) keep the account they launched with: idle ones restart on the new one.
-  claudeAccounts.onSelectionApplied((committed) => {
+  // Chats' agents (a bot's too) keep the account they launched with: idle ones restart on manual switches.
+  claudeAccounts.onSelectionApplied((committed, details) => {
+    if (details?.automatic) {
+      return
+    }
     void import('../../native-chat/agent-session-wire/host/structured-agent-session-account-switch')
       .then(({ releaseIdleChatsOnOtherAccount }) =>
         releaseIdleChatsOnOtherAccount(getStructuredAgentSessionHost(), 'claude', committed)
@@ -84,9 +87,12 @@ export function createProviderAccountServices(
         console.warn('[accounts] Failed to release idle chats after Claude account switch:', error)
       })
   })
-  // agy's saved accounts swap its one login, which a chat's running agy keeps: same as above, and
-  // a chat still running a turn on the previous account says so.
-  AGY_HOST_SELECTION.onChanged((committed) => {
+  // agy's saved accounts swap its one login, which a chat's running agy keeps: manual/repair switches
+  // release idle chats and note running ones; automatic switches leave healthy chats on their login.
+  AGY_HOST_SELECTION.onChanged((committed, details) => {
+    if (details?.automatic) {
+      return
+    }
     void import('../../native-chat/agent-session-wire/host/structured-agent-session-saved-account-switch')
       .then(({ moveChatsToSelectedAccount }) =>
         moveChatsToSelectedAccount(

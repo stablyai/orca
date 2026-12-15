@@ -310,3 +310,46 @@ describe('stopped and closed usage-limited sessions clear client stops before re
     }
   })
 })
+
+it('retries an unopened root after the outgoing lease clears without waking healthy chats', async () => {
+  rig = await createQueuedMessageTestRig({ restartable: true })
+  try {
+    await rig.host.close(SESSION, 'user-close')
+    const { journal } = await rig.host.conversation(SESSION)
+    await rig.store.setSessionTabVisibility(SESSION, true)
+    await journal.appendItem(
+      { provider: 'orca', clientMessageId: 'running' },
+      { kind: 'turn', turnId: 'running', state: 'running', startedAt: NOW },
+      { fence: 1, turnScope: { kind: 'thread' } }
+    )
+    const healthy = 'session-healthy'
+    const params = hostTestAttachParams(null)
+    await rig.host.attach(
+      QUEUED_RIG_CALLER,
+      hostTestAttachParams(null, {
+        envelope: { ...params.envelope, sessionId: healthy },
+        providerHandle: { kind: 'codex', threadId: '019fd532-7c11-7a90-b6de-4e1a2c3d5f61' }
+      })
+    )
+    await rig.store.setSessionTabVisibility(healthy, true)
+    const record = rig.store.getRecord(SESSION)!
+    vi.spyOn(rig.store, 'listLeaseHolders')
+      .mockReturnValueOnce([])
+      .mockReturnValueOnce([{ ...record, lease: { ...record.lease, unreconciled: true } }])
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    rig.crashRestartHostProcess()
+    expect(await journal.reads.runningTurn()).toBeTruthy()
+    await rig.host.conversation(healthy)
+    const reads = vi.spyOn(rig.host.collaboratorsForTests().clientDelivery, 'readUsageLimitCut')
+    const retry = vi.spyOn(rig.host, 'reconcileRestartLeases')
+    await vi.advanceTimersByTimeAsync(10_000)
+    await eventually(async () => expect(await journal.reads.runningTurn()).toBeFalsy())
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(retry).toHaveBeenCalledTimes(1)
+    expect(reads).not.toHaveBeenCalledWith(healthy, true)
+    expect(rig.host.collaboratorsForTests().sessions.has(SESSION)).toBe(false)
+    expect(rig.dispatch).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
+})

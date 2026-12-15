@@ -83,7 +83,8 @@ export async function launchedUnderOtherAccount(
   child: OutgrownChildReading['child'],
   current: (() => Promise<AgentSessionAccountHome | null>) | undefined,
   currentKey: (() => string | null) | undefined,
-  authRetired?: () => boolean
+  authRetired?: () => boolean,
+  options?: { ignoreSelectionMismatch?: boolean }
 ): Promise<boolean> {
   if (!child || child.phase === 'starting' || child.close) {
     return false
@@ -91,13 +92,19 @@ export async function launchedUnderOtherAccount(
   if (authRetired?.() === true) {
     return true
   }
+  const key = child.accountKey === undefined ? null : (currentKey?.() ?? null)
+  if (key !== null && key.endsWith('\0retired')) {
+    return true
+  }
+  if (options?.ignoreSelectionMismatch) {
+    return false
+  }
   if (child.accountHome && current) {
     const home = await current().catch(() => null)
     if (home !== null && !agentSessionAccountHomesEqual(home, child.accountHome)) {
       return true
     }
   }
-  const key = child.accountKey === undefined ? null : (currentKey?.() ?? null)
   return key !== null && key !== child.accountKey
 }
 
@@ -136,6 +143,8 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchAccountHome?: () => Promise<AgentSessionAccountHome | null>
     launchAccountKey?: () => string | null
     launchAuthRetired?: () => boolean
+    /** Healthy runs stay on their original account after an automatic switch until a later manual choice. */
+    ignoreAutomaticAccountMismatch?: boolean
     launchToolsChanged?: () => Promise<boolean>
     launchCliOutdated?: () => Promise<boolean>
     /** The send about to be handed over; a new model pick may need the requested approval mode. */
@@ -212,7 +221,10 @@ export async function retireOutgrownStructuredAgentSessionChild(
                     session.child,
                     deps.launchAccountHome,
                     deps.launchAccountKey,
-                    deps.launchAuthRetired
+                    deps.launchAuthRetired,
+                    deps.ignoreAutomaticAccountMismatch
+                      ? { ignoreSelectionMismatch: true }
+                      : undefined
                   ))
                 ? 'account'
                 : (await launchedWithOtherTools(session.child, deps.launchToolsChanged))

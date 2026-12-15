@@ -55,7 +55,6 @@ export function start(
 ): StructuredAgentSessionUsageLimitContinue {
   const { journalDatabase: db } = context.deps
   const readLoaded = (id: string) => delivery.readUsageLimitCut(id, true)
-  let limit: StructuredAgentSessionUsageLimitContinue | undefined
   const unopenedRoots = createUnopenedRootRecovery({
     openDeps: context.deps,
     store: context.deps.store,
@@ -65,13 +64,9 @@ export function start(
       await host.reconcileRestartLeases?.()
       return !context.deps.store.listLeaseHolders().some((r) => r.lease.unreconciled)
     },
-    onRecovered: (id) => {
-      limit?.forget(id)
-      void limit?.tick()
-    },
     logger: context.deps.logger
   })
-  limit = new StructuredAgentSessionUsageLimitContinue({
+  const limit = new StructuredAgentSessionUsageLimitContinue({
     host: context.deps,
     sessions: context.sessions,
     readLoadedCut: readLoaded,

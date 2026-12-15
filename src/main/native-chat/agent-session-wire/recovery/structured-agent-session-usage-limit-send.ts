@@ -148,15 +148,21 @@ export async function sendUsageLimitContinue(args: {
 export async function sendDueUsageLimitContinues(args: {
   due: { id: string; cut: UsageLimitContinueSendCut; at: number }[]
   deps: Pick<UsageLimitContinueDeps, 'liveAgentCount' | 'hasLiveAgent'>
+  inFlightSends?: Set<string>
   send: (id: string, cut: UsageLimitContinueSendCut) => Promise<void>
 }): Promise<void> {
-  const { due, deps, send } = args
+  const { due, deps, inFlightSends, send } = args
   due.sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
-  let sent = 0
+  const admitted: { id: string; cut: UsageLimitContinueSendCut }[] = []
   let coldSlots = USAGE_LIMIT_CONTINUE_MAX_LIVE_AGENTS
   for (const next of due) {
-    if (sent >= USAGE_LIMIT_CONTINUE_SENDS_PER_PASS) {
+    if (
+      (inFlightSends ? inFlightSends.size : admitted.length) >= USAGE_LIMIT_CONTINUE_SENDS_PER_PASS
+    ) {
       break
+    }
+    if (inFlightSends?.has(next.id)) {
+      continue
     }
     if (deps.liveAgentCount && !deps.hasLiveAgent?.(next.id)) {
       // Acceptance can precede delivery. Never spend the same free slot twice in one pass.
@@ -171,7 +177,14 @@ export async function sendDueUsageLimitContinues(args: {
       }
       coldSlots -= 1
     }
-    await send(next.id, next.cut)
-    sent += 1
+    inFlightSends?.add(next.id)
+    admitted.push(next)
   }
+  await Promise.all(
+    admitted.map((next) =>
+      send(next.id, next.cut).finally(() => {
+        inFlightSends?.delete(next.id)
+      })
+    )
+  )
 }
