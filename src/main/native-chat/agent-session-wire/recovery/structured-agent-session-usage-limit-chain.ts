@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { JournalSqlDatabase } from '../../agent-session-journal/database/journal-sql-database'
 import { journalSqlReads } from '../../agent-session-journal/journal-sql-reads'
+import type { AgentSessionUsageLimitWindow } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 
 /** Automatic continues a chain may spend before Orca leaves the chat to the person. */
@@ -33,6 +34,8 @@ export function usageLimitContinueMessageId(at: number, tag: string, random: str
 export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   chain: number
   fence?: number
+  /** Which limit the cut's turn hit, as its usage-limit row says; read, never stored. */
+  window?: AgentSessionUsageLimitWindow
   /** Set when a host-tagged continue for this cut failed with notSignedIn on a switched-to account. */
   signedOut?: { at: number; fence?: number }
 }
