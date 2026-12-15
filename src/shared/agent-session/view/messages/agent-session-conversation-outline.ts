@@ -19,7 +19,7 @@ import { dispatchWasWithdrawn } from '../../requests/structured-agent-session-di
 import { projectStructuredAgentSessionMessages } from '../structured-agent-session-message-projection'
 import { projectNativeChatTranscriptMessages } from '../../../native-chat/transcript/native-chat-transcript-projection'
 import { nativeChatTurnMembership } from '../../../native-chat/transcript/turns/native-chat-turn-membership'
-import { isNativeChatRestartInstruction } from '../../../native-chat/transcript/continuation/native-chat-restart-continuation-rows'
+import { withNativeChatRestartContinuationRows } from '../../../native-chat/transcript/continuation/native-chat-restart-continuation-rows'
 
 /** Cap previews on the host because the rail hides prose beyond two lines. */
 export const AGENT_SESSION_OUTLINE_PREVIEW_MAX_CHARS = 200
@@ -151,7 +151,7 @@ export function truncateOutlinePreview(text: string, maxChars: number): string {
 
 /** Project the whole journal: neighbours decide whether a user row survives, and journal position sets its order. Leave previews uncut for the reply bound. */
 export function projectAgentSessionConversationOutline(
-  items: readonly AgentJournalRenderItem[],
+  journal: readonly AgentJournalRenderItem[],
   submissions: readonly AgentJournalSubmission[],
   readReplies: (
     messages: readonly NativeChatMessage[],
@@ -162,14 +162,11 @@ export function projectAgentSessionConversationOutline(
     userPreview: (message: NativeChatMessage) => NativeChatUserMessagePreview
   }
 ): AgentSessionConversationOutlineEntry[] {
+  // As the transcript shows them: each restart's resume is one status row, never a message.
+  const items = withNativeChatRestartContinuationRows(journal)
   const sequences = new Map<string, number>()
   for (const item of items) {
-    // Orca's resume instruction shows as a restart row, not a message, so it gets no tick.
-    if (
-      item.body.kind === 'message' &&
-      item.body.role === 'user' &&
-      !isNativeChatRestartInstruction(item)
-    ) {
+    if (item.body.kind === 'message' && item.body.role === 'user') {
       sequences.set(item.itemId, item.sequence)
     }
   }
