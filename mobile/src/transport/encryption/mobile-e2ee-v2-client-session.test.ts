@@ -126,6 +126,26 @@ describe('mobile E2EE v2 client session', () => {
     ).toBe(false)
   })
 
+  it('reports a ready claiming another host key as a key change without keying the channel', () => {
+    const { ready } = setup()
+    const handshake = createPairedE2EEClientHandshake({
+      primitives: MOBILE_PAIRED_E2EE_PRIMITIVES,
+      hostPublicKeyB64: Buffer.from(desktop.publicKey).toString('base64'),
+      framing: 'v2',
+      transport: 'relay',
+      relayHostId: 'AbCdEf0123_-xyZ9',
+      clientNonce: new Uint8Array(32).fill(3),
+      clientKeyPair: client
+    })
+    const otherKey = Buffer.from(new Uint8Array(32).fill(8)).toString('base64')
+    expect(
+      handshake.acceptReadyText(JSON.stringify({ ...ready, desktopPublicKeyB64: otherKey }))
+    ).toBe('host_key_changed')
+    expect(handshake.transcriptHashB64()).toBeNull()
+    expect(() => handshake.channel.sealText('x')).toThrow()
+    expect(handshake.acceptReadyText(JSON.stringify({ ...ready, v: 3 }))).toBe('unexpected')
+  })
+
   it('seals auth at counter zero and rejects replayed desktop frames', () => {
     const { session, schedule } = pairedSession()
     const auth = JSON.stringify({

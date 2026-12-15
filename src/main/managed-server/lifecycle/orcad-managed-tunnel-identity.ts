@@ -10,6 +10,7 @@ import {
   toRemoteRuntimeClientErrorLike
 } from '../../../shared/remote-runtime/remote-runtime-client-error-classification'
 import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
+import { isHostKeyChangedError } from '../../../shared/remote-runtime/requests/remote-runtime-request-frames'
 import {
   getPreferredPairedRuntimeConnection,
   type KnownRuntimeEnvironment
@@ -159,7 +160,12 @@ export function orcadIdentityRefusal(
 const FOREIGN_CLOSE_CODES = new Set([4001, 4003])
 
 export function classifyOrcadTunnelIdentityFailure(error: unknown): OrcadTunnelIdentity {
-  const detail = error instanceof Error ? error.message : String(error)
+  // The key-change copy tells a user to re-pair by hand; managed hosts carry their own advice.
+  const detail = isHostKeyChangedError(error)
+    ? 'the server presented a different identity key'
+    : error instanceof Error
+      ? error.message
+      : String(error)
   // Only sealed access-grant refusals prove the pinned server answered.
   if (
     error instanceof RemoteRuntimeClientError &&

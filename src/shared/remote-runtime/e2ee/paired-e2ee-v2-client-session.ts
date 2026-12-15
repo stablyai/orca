@@ -118,6 +118,14 @@ export class PairedE2EEV2ClientSession {
     return true
   }
 
+  // A well-formed ready for this hello that claims a key other than the pinned one (re-keyed host or interception).
+  readyHasOtherHostKey(ready: unknown): boolean {
+    const handshake = validateMobileE2EEV2Handshake(this.hello, ready)
+    return (
+      handshake !== null && !equalBytes(handshake.desktopPublicKey, this.pinnedDesktopPublicKey)
+    )
+  }
+
   get isReady(): boolean {
     return this.transcriptHashB64Value !== null
   }

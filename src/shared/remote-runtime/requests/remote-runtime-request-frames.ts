@@ -88,15 +88,43 @@ export function isJsonStructureLimitError(error: unknown): boolean {
 }
 
 export function remoteRuntimeReadyError(
-  verdict: PairedE2EEReadyVerdict
+  verdict: PairedE2EEReadyVerdict,
+  details?: { pairingStage: 'host-identity' }
 ): RemoteRuntimeClientError | null {
   if (verdict === 'accepted') {
     return null
   }
-  return invalidRemoteRuntimeResponseError(
+  if (verdict === 'host_key_changed') {
+    return new RemoteRuntimeClientError('invalid_runtime_response', HOST_KEY_CHANGED_MESSAGE, {
+      ...details,
+      data: { reason: HOST_KEY_CHANGED_REASON }
+    })
+  }
+  return new RemoteRuntimeClientError(
+    'invalid_runtime_response',
     verdict === 'invalid'
       ? 'Remote Orca runtime returned an invalid E2EE handshake frame.'
-      : 'Remote Orca runtime returned an unexpected E2EE handshake frame.'
+      : 'Remote Orca runtime returned an unexpected E2EE handshake frame.',
+    details
+  )
+}
+
+// data.reason of a ready naming a key other than the pinned one; the ready is unauthenticated, so it may be interception.
+const HOST_KEY_CHANGED_REASON = 'host_key_changed'
+const HOST_KEY_CHANGED_MESSAGE =
+  'The Orca server at this address presented a different identity key than the one saved when it was paired. Either it was reset or reinstalled, or something else is answering at this address. If you reset it, remove this pairing and pair again with a new code from that server.'
+
+/** The server answered with another identity key than the pinned one. */
+export function isHostKeyChangedError(error: unknown): boolean {
+  if (!(error instanceof RemoteRuntimeClientError)) {
+    return false
+  }
+  const data = error.data
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    'reason' in data &&
+    data.reason === HOST_KEY_CHANGED_REASON
   )
 }
 

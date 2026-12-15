@@ -30,8 +30,10 @@ export type PairedE2EEReadyVerdict =
   | 'accepted'
   // Not JSON. Legacy clients treat this as an encrypted frame.
   | 'invalid'
-  // JSON, but not a ready this hello accepts (wrong type, bad v2 transcript, re-keyed host).
+  // JSON, but not a ready this hello accepts (wrong type, bad v2 transcript).
   | 'unexpected'
+  // A valid v2 ready from a host whose key differs from the pinned one.
+  | 'host_key_changed'
   // A legacy ready from a host this client has seen speak v2.
   | 'downgrade_refused'
 
@@ -243,11 +245,13 @@ function createV2Handshake(args: PairedE2EEClientHandshakeArgs): PairedE2EEClien
     precomputeSharedSecret: () => session.precomputeSharedSecret(),
     acceptReadyText: (frame) => {
       const ready = parseJsonOrUndefined(frame, parseJson)
-      return ready === undefined
-        ? 'invalid'
-        : session.acceptReady(ready)
-          ? 'accepted'
-          : 'unexpected'
+      if (ready === undefined) {
+        return 'invalid'
+      }
+      if (session.acceptReady(ready)) {
+        return 'accepted'
+      }
+      return session.readyHasOtherHostKey(ready) ? 'host_key_changed' : 'unexpected'
     },
     transcriptHashB64: () => (session.isReady ? session.transcriptHashB64 : null),
     sealAuthSync: sealSyncAuth,
