@@ -1,6 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { BOT_ITEM_GUTTER, BOT_ITEM_PROPERTIES } from './bot-item-gutter'
 
 const BAR = 'block max-w-full rounded bg-muted-foreground/15'
 
@@ -9,19 +8,13 @@ export function BotItemLoading(): React.JSX.Element {
   return (
     <div aria-busy="true" className="min-h-0 flex-1 overflow-hidden">
       <div aria-hidden="true" className="flex min-h-full flex-col">
-        <div
-          className={cn(
-            'flex shrink-0 flex-col gap-1.5 border-b border-border/60 pt-1 pb-2',
-            BOT_ITEM_GUTTER
-          )}
-        >
+        <div className="flex shrink-0 flex-col gap-1.5 border-b border-border/60 px-3.5 pt-1 pb-2">
           <div>
             <div className="flex h-[21px] items-center">
               <span className={cn(BAR, 'h-3.5 w-3/4 max-w-[365px]')} />
             </div>
-            <div className="mt-1 flex h-6 items-center justify-between">
-              <span className={cn(BAR, 'h-2.5 w-1/3 max-w-24')} />
-              <span className={cn(BAR, 'h-2.5 w-1/4 max-w-20')} />
+            <div className="flex h-6 items-center">
+              <span className={cn(BAR, 'h-2.5 w-1/2 max-w-[250px]')} />
             </div>
           </div>
           <div className="flex h-6 min-w-0 items-center gap-1">
@@ -29,8 +22,8 @@ export function BotItemLoading(): React.JSX.Element {
             <span className={cn(BAR, 'h-5 w-[32%] max-w-36 rounded-md')} />
           </div>
         </div>
-        <div className={cn('flex flex-1 flex-col gap-4 py-2', BOT_ITEM_GUTTER)}>
-          <dl className={BOT_ITEM_PROPERTIES}>
+        <div className="flex flex-1 flex-col gap-4 px-3.5 pt-2 pb-2">
+          <dl className="grid grid-cols-[84px_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-xs @max-[284px]:grid-cols-[72px_minmax(0,1fr)]">
             <dt className="leading-6 text-muted-foreground">
               {t('bots.items.field.chat', 'Chat')}
             </dt>

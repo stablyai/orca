@@ -31764,6 +31764,7 @@
         "previous": "Vorheriges Element",
         "place": "{{index}} / {{total}}",
         "next": "Nächstes Element",
+        "subWhere": "Element {{number}} · {{chat}}",
         "showEarlier": "Frühere anzeigen"
       },
       "activity": {

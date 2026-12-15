@@ -1,13 +1,12 @@
 // A comment in an item's Activity: one quiet surface for every author, with avatar, name and time, then
 // the text as Markdown, its images and its file links. An agent's Needs you question is a comment too:
 // its body and attachments, then its question footer (BotItemQuestionLines). A reply to a question quotes it, and leads back to it.
-// Older plain comments clamp to 3 lines behind Show more; the latest bot comment shows whole. Asks always show whole:
+// Older plain comments clamp to 3 lines behind an Underlined Show more control; the latest bot comment shows whole. Asks always show whole:
 // an open ask's context reads muted over the bold question and its reply rows, a Needs you tag by its name.
 // Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
 // the owner's answer stays its own card.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { CornerDownRight } from 'lucide-react'
-import { BotFoldChevron } from '../BotFoldChevron'
+import { ChevronRight, CornerDownRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -207,7 +206,6 @@ export function BotItemCommentCard({
             setUnfolded(!unfolded)
           }}
         >
-          <BotFoldChevron open={unfolded} className="size-3.5" />
           {total === 1 ? (
             <>
               <span className="shrink-0">{t('bots.items.ask.answered', 'Answered')}</span>
@@ -223,16 +221,22 @@ export function BotItemCommentCard({
               })}
             </span>
           )}
+          <ChevronRight aria-hidden className={cn('size-3.5 shrink-0', unfolded && 'rotate-90')} />
         </button>
       ) : null}
       <div ref={body} className={cn(folded && 'hidden', done && unfolded && 'mt-2')}>
         {words.trim() ? (
           total === 0 && !waiting && !latest ? (
-            <BotItemClampedText text={words} onToggle={onToggle} />
+            <BotItemClampedText
+              text={words}
+              clampClassName="max-h-[57px]"
+              variant="underlined"
+              onToggle={onToggle}
+            />
           ) : (
             <BotItemMarkdown
               text={words}
-              className={rows ? 'text-muted-foreground [&_ol]:ms-7' : undefined}
+              className={rows ? 'text-muted-foreground [&_ol]:ms-9 [&_ul]:ms-9' : undefined}
             />
           )
         ) : null}

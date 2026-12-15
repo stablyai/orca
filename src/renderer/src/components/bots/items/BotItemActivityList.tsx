@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { ArrowUp, LoaderCircle, Play } from 'lucide-react'
+import { LoaderCircle, Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { BotItemViewRead } from './use-bot-item-view'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
@@ -48,26 +48,23 @@ export function BotItemActivityHeading({
   const reading = !view.eventsRead && !view.failed && !view.deleted
   const loading = view.earlier === 'loading'
   return (
-    <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-xs text-muted-foreground">
-      <h3 aria-busy={reading}>{t('bots.items.view.activity', 'Activity')}</h3>
-      {reading ? <LoaderCircle aria-hidden className="size-3.5 motion-safe:animate-spin" /> : null}
+    <>
+      <h3
+        aria-busy={reading}
+        className="mb-1.5 flex items-center gap-1 text-xs text-muted-foreground"
+      >
+        {t('bots.items.view.activity', 'Activity')}
+        {reading ? (
+          <LoaderCircle aria-hidden className="size-3.5 motion-safe:animate-spin" />
+        ) : null}
+      </h3>
       {view.hasEarlier && view.earlier !== 'failed' ? (
-        <Button
-          variant="ghost-muted"
-          size="xs"
-          disabled={loading}
-          aria-busy={loading}
-          onClick={onLoad}
-        >
-          {loading ? (
-            <LoaderCircle aria-hidden className="motion-safe:animate-spin" />
-          ) : (
-            <ArrowUp aria-hidden />
-          )}
+        <Button variant="ghost" size="xs" disabled={loading} aria-busy={loading} onClick={onLoad}>
+          {loading ? <LoaderCircle aria-hidden className="motion-safe:animate-spin" /> : null}
           {t('bots.items.view.showEarlier', 'Show earlier')}
         </Button>
       ) : null}
-    </div>
+    </>
   )
 }
 

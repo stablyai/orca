@@ -1,18 +1,23 @@
 // Markdown cut at a height with Show more: the item's description and plain comments.
 import { useId, useLayoutEffect, useRef, useState } from 'react'
-import { BotFoldChevron } from '../BotFoldChevron'
-import { Button } from '@/components/ui/button'
+import { ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { BotItemMarkdown } from './BotItemMarkdown'
 
 export function BotItemClampedText({
   text,
-  onToggle
+  clampClassName,
+  onToggle,
+  variant = 'default'
 }: {
   text: string
+  /** The cut's max height. */
+  clampClassName: string
   /** Before Show more or Show less changes the height. */
   onToggle?: () => void
+  /** Visual style of the toggle: 'default' for the item description, 'underlined' for plain comments. */
+  variant?: 'default' | 'underlined'
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -56,7 +61,7 @@ export function BotItemClampedText({
                   event.target instanceof Element &&
                   event.target.matches(':focus-visible') &&
                   (event.target.getBoundingClientRect().bottom >
-                    node.getBoundingClientRect().bottom - 16 ||
+                    node.getBoundingClientRect().bottom + 1 ||
                     node.scrollTop > 0)
                 ) {
                   onToggle?.()
@@ -65,26 +70,39 @@ export function BotItemClampedText({
               }
             : undefined
         }
-        className={cn(
-          !open && 'max-h-[57px] overflow-hidden',
-          !open && clamped && 'mask-b-from-[calc(100%-1rem)]'
-        )}
+        className={open ? undefined : cn('overflow-hidden', clampClassName)}
       >
         <BotItemMarkdown text={text} />
       </div>
       {clamped || open ? (
-        <Button
-          type="button"
-          variant="link-quiet"
-          size="inlineText"
-          aria-expanded={open}
-          aria-controls={id}
-          className="mt-1 flex min-h-5"
-          onClick={toggle}
-        >
-          <BotFoldChevron open={open} className="size-3 text-inherit" />
-          {label}
-        </Button>
+        variant === 'underlined' ? (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={id}
+            className="mt-1 inline-flex cursor-pointer items-center gap-[3px] rounded-[3px] border-0 bg-transparent p-0 text-xs font-semibold leading-4 text-foreground underline underline-offset-2 outline-none transition-colors hover:text-black focus-visible:text-black focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring dark:hover:text-white dark:focus-visible:text-white"
+            onClick={toggle}
+          >
+            <span>{label}</span>
+            <ChevronRight
+              aria-hidden
+              className={cn(
+                'size-3 shrink-0 transition-transform motion-reduce:transition-none',
+                open && 'rotate-90'
+              )}
+            />
+          </button>
+        ) : (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={id}
+            className="text-xs font-medium text-foreground hover:underline"
+            onClick={toggle}
+          >
+            {label}
+          </button>
+        )
       ) : null}
     </div>
   )

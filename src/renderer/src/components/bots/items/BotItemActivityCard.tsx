@@ -142,7 +142,7 @@ export const BotItemActivityCard = forwardRef<HTMLDivElement, CardProps>(
                 </div>
                 <NativeChatMessageTimestamp
                   timestamp={at}
-                  className="ml-auto shrink-0 text-2xs leading-5 text-muted-foreground @max-[252px]/item-activity:pl-7 @max-[252px]/item-activity:basis-full @max-[252px]/item-activity:leading-4"
+                  className="ml-auto shrink-0 text-2xs leading-5 text-muted-foreground"
                 />
               </div>
               {children}
