@@ -492,6 +492,7 @@ it('skips full-table journal_items index builds on populated upgrades and serves
     'journal_items_opener_sequence',
     'journal_items_root_turn_position',
     'journal_items_usage_limit_status',
+    'journal_items_prediction_denied_status',
     'journal_items_producer_ordinal'
   ]
   const deferredTableIndexes = [

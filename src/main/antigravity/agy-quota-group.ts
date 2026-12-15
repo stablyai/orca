@@ -10,7 +10,10 @@ import { accountsAfterInOrder } from '../../shared/agent-accounts/next-account-i
 import { normalizeProviderAccountOrder } from '../../shared/agent-accounts/provider-account-order'
 import { switchDestinationBlock } from '../../shared/agent-accounts/switch-destination'
 import { cutCooldownResetAt } from '../../shared/settings/host-owned-settings'
-import { isOnwardSwitchCutEligible } from '../providers/accounts/automatic-switch-onward'
+import {
+  isOnwardSwitchCutEligible,
+  readHandledSwitchRoot
+} from '../providers/accounts/automatic-switch-onward'
 import { readAgyConversationBackend } from './agy-conversation-backend'
 import type { AntigravityAccountVault, StoredAntigravityAccount } from './native-account-store'
 import type { AntigravityNativeCredential } from './native-credential-codec'
@@ -20,16 +23,15 @@ import { pickAutomaticSwitchSkipReason } from '../providers/accounts/automatic-s
 export type AgyQuotaGroup = 'gemini' | '3p' | 'all'
 
 /** Maps an Antigravity model id to its shared quota group; unknown models cool all groups. */
-export function agyQuotaGroup(model?: string): AgyQuotaGroup {
+export const agyQuotaGroup = (model?: string): AgyQuotaGroup => {
   const id = model?.trim()
-  if (!id) {
-    return 'all'
-  }
-  return /^(?:google\/)?(?:gemini|gemma)-|^tab_/i.test(id)
-    ? 'gemini'
-    : /^(?:anthropic\/|openai\/)?(?:claude-|gpt-|o[134](?:-|$))/i.test(id)
-      ? '3p'
-      : 'all'
+  return !id
+    ? 'all'
+    : /^(?:google\/)?(?:gemini|gemma)-|^tab_/i.test(id)
+      ? 'gemini'
+      : /^(?:anthropic\/|openai\/)?(?:claude-|gpt-|o[134](?:-|$))/i.test(id)
+        ? '3p'
+        : 'all'
 }
 
 export function agyRecordResumeCursor(
@@ -66,12 +68,12 @@ export function agyRecordQuotaGroup(
 
 export { agyCooldownKey }
 
-export function isAgyAccountCoolingDown(
+export const isAgyAccountCoolingDown = (
   cooldowns: Readonly<Record<string, number>> | undefined,
   accountId: string,
   group: AgyQuotaGroup,
   now: number
-): boolean {
+): boolean => {
   const active = (g: AgyQuotaGroup) => (cooldowns?.[agyCooldownKey(accountId, g)] ?? 0) > now
   return Boolean(
     cooldowns &&
@@ -79,16 +81,13 @@ export function isAgyAccountCoolingDown(
   )
 }
 
-export function isAgyCredentialSignedIn(
+export const isAgyCredentialSignedIn = (
   parsed: Pick<AntigravityNativeCredential, 'refreshToken' | 'accessTokenExpiresAt'>,
   now: number
-): boolean {
-  return (
-    Boolean(parsed.refreshToken) ||
-    parsed.accessTokenExpiresAt === null ||
-    parsed.accessTokenExpiresAt > now
-  )
-}
+): boolean =>
+  Boolean(parsed.refreshToken) ||
+  parsed.accessTokenExpiresAt === null ||
+  parsed.accessTokenExpiresAt > now
 
 export function readAgySwitchBackups(
   vault: AntigravityAccountVault,
@@ -189,8 +188,10 @@ export function parseEligibleAgySwitchCut<T extends AgySwitchCutLike>(
 ) {
   const { cut, record, subject, onward } = trigger
   const handledOk = onward
-    ? isOnwardSwitchCutEligible(handled, deps.cutId, onward.accountId)
-    : !handled.has(deps.cutId)
+    ? isOnwardSwitchCutEligible(handled, deps.cutId, onward.accountId, undefined, {
+        maxHops: Infinity
+      })
+    : !readHandledSwitchRoot(handled, deps.cutId).present
   if (
     cut.chain !== 0 ||
     cut.turnEndedAt <= after ||

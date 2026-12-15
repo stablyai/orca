@@ -35,10 +35,8 @@ import { cancelConnectorConnectsForAccountChange } from './connector-connect'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
 import { threadMuteSaves, threadMuteSaving } from './connector-thread-mute-saves'
-import {
-  linkedSlackThread,
-  readThreadMute
-} from '../external-conversations/external-conversation-link-writes'
+import { readThreadMute } from '../external-conversations/external-conversation-link-writes'
+import { backfillOpaqueSlackPlaces } from '../external-conversations/external-conversation-slack-place-backfill'
 import type { ExternalConversationLinkStore } from '../external-conversations/external-conversation-links'
 
 // A slow GitHub read holds the first hello only this long; a later answer still says a new one.
@@ -134,6 +132,17 @@ export function createConnectorCloud({
   })
   // Batches held when Orca last quit go out when due.
   prWaker.resume()
+  if ((store.getBots?.() ?? []).length > 0) {
+    setImmediate(() => {
+      try {
+        if (backfillOpaqueSlackPlaces(store) > 0) {
+          runtime.notifyBotsChanged({ kinds: ['threads'] })
+        }
+      } catch (error) {
+        console.warn('[connectors] startup Slack coordinate backfill failed', error)
+      }
+    }).unref?.()
+  }
   const muteDeps = threadMuteDeps(runtime, store)
   return new ConnectorCloud({
     userDataPath,
@@ -275,7 +284,6 @@ function threadMuteDeps(runtime: OrcaRuntimeService, store: ConnectorCloudStore)
   return {
     waiting: new Map(),
     read: (key) => readThreadMute(store, key),
-    thread: (key) => linkedSlackThread(store, key),
     write: threadMuteSaves(store),
     saving: threadMuteSaving,
     // Not known yet (no client runs): keep muting; only a cloud known to lack it lets replies on.
