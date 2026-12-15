@@ -5,8 +5,12 @@ import type { AgentJournalRenderItem } from '../../../agent-session/journal/agen
 import type { AgentSessionLatestTurn } from '../../../agent-session/agent-session-wire'
 import type { AgentJournalCardSubmission } from '../../../agent-session/requests/agent-session-queued-submission'
 import { structuredAgentSessionCommandTurn } from '../../../agent-session/view/structured-agent-session-command-turn-identity'
+import { readAgentJournalTurn } from '../../../agent-session/lifecycle/records/agent-session-turn-record'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import { latestNativeChatOrcaStopCut } from './native-chat-orca-stop-cut'
+import {
+  latestNativeChatOrcaStopCut,
+  nativeChatTurnScanNeedsOlderRows
+} from './native-chat-orca-stop-cut'
 import {
   latestNativeChatTurnItemIdSinceSend,
   latestNativeChatUsageLimitCut,
@@ -172,4 +176,57 @@ describe('cuts of a turn whose turn row predates the loaded tail', () => {
       )
     ).toBeNull()
   })
+})
+
+it('keeps the usage-limit cut through a wake turn that holds only its task notice', () => {
+  const limitedTurn: AgentJournalRenderItem = {
+    itemId: TURN,
+    revision: 1,
+    sequence: 197,
+    observedAt: 1000,
+    body: { kind: 'turn', ...latestTurn('failure').turn }
+  }
+  const wakeTurn: AgentJournalRenderItem = {
+    itemId: 'wake',
+    revision: 1,
+    sequence: 201,
+    observedAt: 2000,
+    body: {
+      kind: 'turn',
+      turnId: 'wake',
+      state: 'completed',
+      outcome: 'success',
+      completedAt: 2014,
+      userItemId: 'wake'
+    }
+  }
+  const inWake = (role: 'system' | 'assistant', sequence: number): AgentJournalRenderItem => ({
+    itemId: `wake-${role}`,
+    revision: 1,
+    sequence,
+    observedAt: 2000 + sequence,
+    turnScope: { kind: 'turn', turnItemId: 'wake' },
+    body: { kind: 'message', role, blocks: [{ type: 'text', text: 'task finished' }] }
+  })
+  const items = [limitedTurn, ...tail(usageLimitRow), wakeTurn, inWake('system', 202)]
+  const cut = { turnItemId: TURN, resetsAt: 9000, turnEndedAt: 1500 }
+  expect(latestNativeChatUsageLimitCut(items, [])).toEqual(cut)
+  expect(latestUnresolvedNativeChatUsageLimitCut(items, [])).toEqual(cut)
+  expect(latestNativeChatTurnItemIdSinceSend(items, [])).toBe(TURN)
+  const answered = [...items, inWake('assistant', 203)]
+  expect(latestNativeChatUsageLimitCut(answered, [])).toBeNull()
+  expect(latestNativeChatTurnItemIdSinceSend(answered, [])).toBe('wake')
+
+  // A long limited turn's own row predates the loaded tail, and the host's newest turn is the
+  // wake turn, so only older rows can name the cut.
+  const wakeLatest: AgentSessionLatestTurn = {
+    itemId: 'wake',
+    observedAt: 2000,
+    turn: readAgentJournalTurn(wakeTurn.body)!
+  }
+  const pastWake = items.slice(1)
+  expect(latestNativeChatUsageLimitCut(pastWake, [], undefined, wakeLatest)).toBeNull()
+  expect(nativeChatTurnScanNeedsOlderRows(pastWake, [], wakeLatest)).toBe(true)
+  expect(nativeChatTurnScanNeedsOlderRows(items, [], wakeLatest)).toBe(false)
+  expect(nativeChatTurnScanNeedsOlderRows(answered.slice(1), [], wakeLatest)).toBe(false)
 })

@@ -33,6 +33,10 @@ import {
   isStructuredAgentSessionNonRequestRow,
   type StructuredAgentSessionLatestRequest
 } from '../../../agent-session/requests/structured-agent-session-latest-request'
+import {
+  isStructuredAgentSessionWakeNoticeRow,
+  isStructuredAgentSessionWakeTurn
+} from '../../../agent-session/requests/structured-agent-session-wake-turn'
 
 // Dedupe shutdown rows by stopped child; preserve the legacy prefix so older clients add no duplicate notice.
 export function orcaShutdownRowClientMessageId(
@@ -54,6 +58,15 @@ export type NativeChatOrcaStopCut = {
   cause: AgentSessionOrcaStopCause
 }
 
+type NativeChatTurnScanOptions = {
+  ignoreUnconfirmedPending?: boolean
+  /** A conversation command (e.g. /compact) counts as a request and its turn as the latest
+   *  turn; only steers are skipped. */
+  countCommandTurns?: boolean
+  /** The host's newest turn record: a long turn's own row can predate the loaded tail. */
+  latestTurn?: AgentSessionLatestTurn | null
+}
+
 /** Latest root turn only if no later request or in-flight send exists; steers, conversation commands and sends a queued card took back do not count as new requests.
  *  When `ignoreUnconfirmedPending` is true, pending/unknown write-ahead submissions do not supersede
  *  the turn until confirmed accepted or a newer turn appears in the journal. */
@@ -64,21 +77,68 @@ export function latestNativeChatTurnSinceRequest(
   bodyOf?: AgentJournalBodyLookup,
   /** Each row the scan passes before it reaches the turn, newest first. */
   onPassed?: (item: AgentJournalRenderItem) => void,
-  options?: {
-    ignoreUnconfirmedPending?: boolean
-    /** A conversation command (e.g. /compact) counts as a request and its turn as the latest
-     *  turn; only steers are skipped. */
-    countCommandTurns?: boolean
-    /** The host's newest turn record: a long turn's own row can predate the loaded tail. */
-    latestTurn?: AgentSessionLatestTurn | null
-  }
+  options?: NativeChatTurnScanOptions
 ): { turnItem: AgentJournalRenderItem; verdict: AgentTurnOutcome | null } | null {
+  const scan = scanNativeChatTurnSinceRequest(items, submissions, bodyOf, onPassed, options)
+  if (scan.kind === 'turn') {
+    return turnWithVerdict(scan.turnItem, scan.turn)
+  }
+  // No request or turn row in the tail, so every loaded row is newer than the host's latest turn.
+  // Its command entry is off the tail too, so only its turn id can mark it as a command turn.
+  const unloaded = options?.latestTurn
+  if (
+    scan.kind === 'request' ||
+    !unloaded ||
+    (!options?.countCommandTurns && isStructuredAgentSessionCommandTurnId(unloaded.turn.turnId))
+  ) {
+    return null
+  }
+  const { itemId, observedAt, turn } = unloaded
+  return turnWithVerdict(
+    { itemId, revision: 0, sequence: 0, observedAt, body: { kind: 'turn', ...turn } },
+    turn
+  )
+}
+
+/** Rows a client reads back past a no-work wake turn to reach the turn before it. */
+export const NATIVE_CHAT_WAKE_TURN_LOOKBACK_ROWS = 1_000
+
+/** The loaded rows reach back only to a no-work wake turn. The host's newest turn is then that
+ *  wake turn, so the turn before it (a long turn whose own row predates the rows) needs older rows. */
+export function nativeChatTurnScanNeedsOlderRows(
+  items: readonly AgentJournalRenderItem[],
+  submissions: readonly AgentJournalCardSubmission[],
+  latestTurn: AgentSessionLatestTurn | null | undefined
+): boolean {
+  if (
+    !latestTurn ||
+    !isStructuredAgentSessionWakeTurn(latestTurn.itemId, latestTurn.turn) ||
+    items.length >= NATIVE_CHAT_WAKE_TURN_LOOKBACK_ROWS
+  ) {
+    return false
+  }
+  const scan = scanNativeChatTurnSinceRequest(items, submissions, undefined, undefined, {
+    ignoreUnconfirmedPending: true
+  })
+  return scan.kind === 'exhausted' && scan.skippedWakeTurn
+}
+
+function scanNativeChatTurnSinceRequest(
+  items: readonly AgentJournalRenderItem[],
+  submissions: readonly AgentJournalCardSubmission[],
+  bodyOf: AgentJournalBodyLookup | undefined,
+  onPassed: ((item: AgentJournalRenderItem) => void) | undefined,
+  options: NativeChatTurnScanOptions | undefined
+):
+  | { kind: 'turn'; turnItem: AgentJournalRenderItem; turn: AgentJournalTurnLifecycle }
+  | { kind: 'request' }
+  | { kind: 'exhausted'; skippedWakeTurn: boolean } {
   const ignoreUnconfirmedPending = options?.ignoreUnconfirmedPending === true
   if (
     !ignoreUnconfirmedPending &&
     submissions.some((submission) => submission.dispatchState === 'pending')
   ) {
-    return null
+    return { kind: 'request' }
   }
   const commandTurns = options?.countCommandTurns ? null : commandTurnsOf(items, bodyOf)
   const ignoredSubmissionIds = agentJournalCardReturnedItemIds(submissions)
@@ -89,6 +149,8 @@ export function latestNativeChatTurnSinceRequest(
       }
     }
   }
+  let workedTurns: ReturnType<typeof workedTurnsAfter> | undefined
+  let skippedWakeTurn = false
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]!
     onPassed?.(item)
@@ -96,7 +158,7 @@ export function latestNativeChatTurnSinceRequest(
       item.body.kind === 'status' &&
       item.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
     ) {
-      return null
+      return { kind: 'request' }
     }
     if (
       !isRootAgentJournalItem(item) ||
@@ -108,27 +170,41 @@ export function latestNativeChatTurnSinceRequest(
       continue
     }
     if (item.body.kind === 'message' && item.body.role === 'user') {
-      return null
+      return { kind: 'request' }
     }
     const turn = readAgentJournalTurn(item.body)
-    if (turn) {
-      return turnWithVerdict(item, turn)
+    if (!turn) {
+      continue
+    }
+    // A wake turn holding only its task's notices answers nothing, as the host's cuts read it.
+    if (isStructuredAgentSessionWakeTurn(item.itemId, turn)) {
+      workedTurns ??= workedTurnsAfter(items)
+      if (!workedTurns.has(item.itemId, index)) {
+        skippedWakeTurn = true
+        continue
+      }
+    }
+    return { kind: 'turn', turnItem: item, turn }
+  }
+  return { kind: 'exhausted', skippedWakeTurn }
+}
+
+/** Turns with agent work in the rows after a turn row, which hold its rows. Built only once the
+ *  scan reaches a wake turn and grown as it moves back, so a run of wake turns stays linear. */
+function workedTurnsAfter(items: readonly AgentJournalRenderItem[]) {
+  const worked = new Set<string>()
+  let from = items.length
+  return {
+    has(turnItemId: string, turnIndex: number): boolean {
+      for (; from > turnIndex + 1; from -= 1) {
+        const row = items[from - 1]!
+        if (row.turnScope?.kind === 'turn' && !isStructuredAgentSessionWakeNoticeRow(row)) {
+          worked.add(row.turnScope.turnItemId)
+        }
+      }
+      return worked.has(turnItemId)
     }
   }
-  // No request or turn row in the tail, so every loaded row is newer than the host's latest turn.
-  // Its command entry is off the tail too, so only its turn id can mark it as a command turn.
-  const unloaded = options?.latestTurn
-  if (
-    !unloaded ||
-    (commandTurns !== null && isStructuredAgentSessionCommandTurnId(unloaded.turn.turnId))
-  ) {
-    return null
-  }
-  const { itemId, observedAt, turn } = unloaded
-  return turnWithVerdict(
-    { itemId, revision: 0, sequence: 0, observedAt, body: { kind: 'turn', ...turn } },
-    turn
-  )
 }
 
 function turnWithVerdict(

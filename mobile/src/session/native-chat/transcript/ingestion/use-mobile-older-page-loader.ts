@@ -1,10 +1,24 @@
 import { useCallback, useRef, useState } from 'react'
 import { RPC_REQUEST_MIN_ACK_MS } from '../../../../transport/rpc/rpc-request-budget'
+import { isRootAgentJournalItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-producer'
+import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+import { nativeChatTurnScanNeedsOlderRows } from '../../../../../../src/shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 
 /** One tap's whole wait, connect included, shared by every page it reads. */
 export const OLDER_PAGE_BUDGET_MS = 15_000
 /** Bounds the pages one tap reads past pages that draw nothing. */
 export const OLDER_PAGES_PER_TAP = 8
+
+/** The loaded rows can't show what the chat needs: subagent-only windows (including byte-capped
+ *  first pages) cannot scroll back, and a no-work wake turn hides the turn a usage-limit cut names. */
+export function mobileRowsNeedOlderPages(
+  state: Pick<StructuredAgentSessionState, 'items' | 'submissions' | 'latestTurn'>
+): boolean {
+  return (
+    !state.items.some(isRootAgentJournalItem) ||
+    nativeChatTurnScanNeedsOlderRows(state.items, state.submissions, state.latestTurn)
+  )
+}
 
 export type OlderPageStep = 'drew' | 'drew-nothing' | 'end' | 'failed' | 'unavailable'
 
