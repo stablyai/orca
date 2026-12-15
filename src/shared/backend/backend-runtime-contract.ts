@@ -4,7 +4,6 @@ import {
   RuntimeRpcEnvelopeSchema,
   type RuntimeRpcFailure
 } from '../remote-runtime/rpc/runtime-rpc-envelope'
-import type { BackendChannelLimits } from './backend-port-rpc-limits'
 import { BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS } from './backend-integration-ipc-channels'
 import {
   BACKEND_TERMINAL_INVOKE_CHANNELS,
@@ -132,23 +131,10 @@ export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
 
 export type BackendCoreIpcHostSendChannel = (typeof BACKEND_CORE_IPC_HOST_SEND_CHANNELS)[number]
 
-export const BACKEND_DOCUMENT_RPC_LIMITS: BackendChannelLimits = {
-  channels: { pty: 64, terminalPreview: 32 },
-  requestsPerSecond: { pty: 1024, terminalPreview: 512 }
-}
-
-/** Isolated per-channel concurrency budgets for the runtime control port so streams never starve unary calls or secrets. */
-export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
-  channels: {
-    'runtime-call': 256,
-    'runtime-subscribe': 256,
-    'runtime-stream': 256,
-    'runtime-cleanup': 64,
-    'runtime-terminal': 256,
-    'runtime-ipc': 256,
-    secrets: 64
-  }
-}
+export {
+  BACKEND_DOCUMENT_RPC_LIMITS,
+  BACKEND_RUNTIME_RPC_LIMITS
+} from './backend-service-constants'
 
 export const BackendRuntimeCallParamsSchema = lazyZodSchema(() =>
   z
