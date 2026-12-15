@@ -8,3 +8,12 @@ it('reads a 0 column as no column instead of discarding the location', () => {
     line: 12
   })
 })
+
+it('reads a location followed by the colon compilers print before their message', () => {
+  expect(parseQuickOpenQueryTarget('src/app.py:12:')).toEqual({ pathQuery: 'src/app.py', line: 12 })
+  expect(parseQuickOpenQueryTarget('main.go:12:5:')).toEqual({
+    pathQuery: 'main.go',
+    line: 12,
+    column: 5
+  })
+})

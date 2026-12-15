@@ -9,7 +9,8 @@ export function parseQuickOpenQueryTarget(query: string): QuickOpenQueryTarget {
     return { pathQuery: query }
   }
   const trimmed = query.trim()
-  const match = /^(.*?):([0-9]+)(?::([0-9]+))?$/.exec(trimmed)
+  // Why `:?`: compilers print `path:line[:col]:` before their message, and that colon gets copied too.
+  const match = /^(.*?):([0-9]+)(?::([0-9]+))?:?$/.exec(trimmed)
   if (!match || !match[1] || /^[A-Za-z]$/.test(match[1]) || match[1].endsWith(':')) {
     return { pathQuery: trimmed }
   }
