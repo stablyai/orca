@@ -80,6 +80,9 @@ export class PluginPanelBridge {
   private readonly subscriptions = new Map<string, Set<PluginEventName>>()
   // Subscriptions still owed their current state, delivered once the panel's channel is open.
   private readonly replays = new Map<string, Set<PluginEventName>>()
+  // Workspace events delivered to each panel, so a replay that a newer event overtook is dropped.
+  private readonly workspaceDeliveries = new Map<string, number>()
+  private workspaceSubscriptions = 0
 
   constructor(private readonly deps: PluginPanelBridgeDependencies) {}
 
@@ -109,6 +112,7 @@ export class PluginPanelBridge {
     this.channels.delete(panelId)
     this.subscriptions.delete(panelId)
     this.replays.delete(panelId)
+    this.workspaceDeliveries.delete(panelId)
     this.lifetimes.get(panelId)?.abort()
     this.lifetimes.delete(panelId)
   }
@@ -127,6 +131,7 @@ export class PluginPanelBridge {
     // Why: a panel that subscribes after the last change (or before Orca focused a workspace)
     // would otherwise show nothing until the next one.
     if (event === 'workspace.changed') {
+      this.workspaceSubscriptions += 1
       const owed = this.replays.get(panelId) ?? new Set<PluginEventName>()
       owed.add(event)
       this.replays.set(panelId, owed)
@@ -145,9 +150,12 @@ export class PluginPanelBridge {
     this.replays.delete(panelId)
     for (const event of owed) {
       const window = this.windowOf(channel) ?? undefined
+      const delivered = this.workspaceDeliveries.get(panelId) ?? 0
       const { context } = (await readPluginWorkspaceChange(delegate, window)).change
       const payload = { context: pluginFrameWorkspaceContext(context) }
       if (
+        // Why: a newer workspace event that reached the panel while this read waited is fresher.
+        (this.workspaceDeliveries.get(panelId) ?? 0) === delivered &&
         this.channels.get(panelId) === channel &&
         this.subscriptions.get(panelId)?.has(event) &&
         pluginEventCapabilityGranted(event, this.deps.grantedCapabilities(channel.pluginKey))
@@ -265,10 +273,18 @@ export class PluginPanelBridge {
         pluginEventCapabilityGranted(event, this.deps.grantedCapabilities(channel.pluginKey))
       ) {
         channel.deliver({ kind: 'event', event, payload })
+        if (event === 'workspace.changed') {
+          this.workspaceDeliveries.set(panelId, (this.workspaceDeliveries.get(panelId) ?? 0) + 1)
+        }
         delivered += 1
       }
     }
     return delivered
+  }
+
+  /** How many times a panel subscribed to `event`; only `workspace.changed` is counted. */
+  subscriptionCount(event: PluginEventName): number {
+    return event === 'workspace.changed' ? this.workspaceSubscriptions : 0
   }
 
   /** Storage or settings changed: open panels and a running worker re-read the key. */

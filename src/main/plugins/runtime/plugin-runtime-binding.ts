@@ -36,6 +36,8 @@ type PluginEvents = {
   wantsEvent(event: PluginEventName): boolean
   /** The secondary windows drawing an open panel that listens; absent where none are drawn. */
   listeningWindows?(event: PluginEventName): ReadonlySet<string>
+  /** Counts panel subscriptions to `event`; it changes when a panel subscribes and gets a replay. */
+  subscriptionCount?(event: PluginEventName): number
 }
 
 type RuntimeDelegateSource = Omit<
@@ -275,12 +277,23 @@ export function watchPluginWorkspaceContext(input: {
   let timer: ReturnType<typeof setTimeout> | null = null
   // By window key; null is main's.
   const last = new Map<string | null, string>()
+  // Why: checks can overlap (a window switch starts one while an older read is pending), so only
+  // the newest read per window may update the cache and emit.
+  const reads = new Map<string | null, number>()
   const emitFor = async (window: string | null): Promise<void> => {
+    const read = (reads.get(window) ?? 0) + 1
+    reads.set(window, read)
     const { change, worktreeId } = await readPluginWorkspaceChange(
       input.delegate,
       window ?? undefined
     )
-    const signature = JSON.stringify({ worktreeId, change })
+    if (reads.get(window) !== read) {
+      return
+    }
+    // Why: a panel that subscribed since the last emit got its context from the bridge's replay,
+    // which this cache never saw; counting subscriptions makes the next change reach it too.
+    const subscriptions = input.events.subscriptionCount?.('workspace.changed') ?? 0
+    const signature = JSON.stringify({ worktreeId, change, subscriptions })
     if (signature !== last.get(window)) {
       last.set(window, signature)
       input.events.emitEvent('workspace.changed', change, window)

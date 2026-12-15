@@ -88,4 +88,19 @@ describe('PluginPanelBridge per-window workspace events', () => {
     // An unscoped publish (any other event, `orca plugin dev emit`) still reaches every panel.
     expect(bridge.publishEvent('workspace.changed', change('Everyone'))).toBe(2)
   })
+
+  it('drops a replay that a newer workspace event overtook', async () => {
+    const { bridge, heard } = bridgeWithPanels()
+    // The replays' reads are still pending when the window's next change arrives.
+    expect(
+      bridge.publishEvent(
+        'workspace.changed',
+        { context: { branch: 'main', displayName: 'C', terminals: [] } },
+        { window: 'window-b' }
+      )
+    ).toBe(1)
+    await expect.poll(() => names(heard.main)).toEqual(['A'])
+    expect(names(heard.b)).toEqual(['C'])
+    expect(bridge.subscriptionCount('workspace.changed')).toBe(2)
+  })
 })

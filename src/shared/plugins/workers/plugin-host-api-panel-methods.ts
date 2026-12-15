@@ -93,7 +93,7 @@ export const PLUGIN_PANEL_BRIDGE_API = {
   }),
   'agents.list': spec({
     summary:
-      "The agents in the focused workspace (for a panel or editor, its own window's), or in the one `workspaceId` names (rejected when no workspace has it): their terminal, title, agent kind, status, session and dispatched task. `agent.status.changed` reports each change after. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent.",
+      "The agents in the focused workspace (for a panel or editor in a workspace's own window, that window's), or in the one `workspaceId` names (rejected when no workspace has it): their terminal, title, agent kind, status, session and dispatched task. `agent.status.changed` reports each change after. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent.",
     since: 2,
     paramsSince: { workspaceId: 10 },
     scope: 'any-workspace',

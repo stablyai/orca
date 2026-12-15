@@ -127,3 +127,85 @@ describe('watchPluginWorkspaceContext', () => {
     watcher.stop()
   })
 })
+
+describe('watchPluginWorkspaceContext ordering', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function watchWith(
+    resolve: PluginRuntimeDelegate['resolveActiveWorktreeContext'],
+    subscriptions: () => number = () => 0
+  ) {
+    const emitted: (string | undefined)[] = []
+    let changeWindows = (): void => {}
+    watchPluginWorkspaceContext({
+      delegate: { ...delegateOf(new Map()), resolveActiveWorktreeContext: resolve },
+      events: {
+        wantsEvent: (event: PluginEventName) => event === 'workspace.changed',
+        listeningWindows: () => new Set(['window-b']),
+        subscriptionCount: subscriptions,
+        emitEvent: (_event, payload, window) => {
+          if (window === 'window-b') {
+            const { context: change } =
+              PLUGIN_EVENT_PAYLOAD_SCHEMAS['workspace.changed'].parse(payload)
+            emitted.push(change?.displayName)
+          }
+        }
+      },
+      onSessionWritten: () => () => {},
+      onStateWritten: () => () => {},
+      onWindowsChanged: (listener) => {
+        changeWindows = listener
+        return () => {}
+      },
+      delayMs: 10
+    })
+    return { emitted, changeWindows: () => changeWindows() }
+  }
+
+  it('drops an older read that finishes after a newer one', async () => {
+    vi.useFakeTimers()
+    let shown = context('wt-b', 'B')
+    const resolve = vi.fn(async (windowKey?: string) => {
+      if (windowKey !== 'window-b') {
+        return null
+      }
+      const answer = shown
+      // The read of B is slow; the read of C that starts after it is fast.
+      await new Promise((done) => setTimeout(done, answer.displayName === 'B' ? 50 : 1))
+      return answer
+    })
+    const watcher = watchWith(resolve)
+
+    watcher.changeWindows()
+    await vi.advanceTimersByTimeAsync(10)
+    shown = context('wt-c', 'C')
+    watcher.changeWindows()
+    await vi.advanceTimersByTimeAsync(100)
+
+    expect(watcher.emitted).toEqual(['C'])
+  })
+
+  it('reports a context again after a panel subscribed with a replay', async () => {
+    vi.useFakeTimers()
+    let shown = context('wt-x', 'X')
+    let subscriptions = 0
+    const watcher = watchWith(
+      async (windowKey) => (windowKey === 'window-b' ? shown : null),
+      () => subscriptions
+    )
+
+    watcher.changeWindows()
+    await vi.advanceTimersByTimeAsync(10)
+    // A new panel subscribes while the window shows Y and gets Y from the bridge's replay; the
+    // window then goes back to X before the debounced check runs.
+    shown = context('wt-y', 'Y')
+    subscriptions += 1
+    shown = context('wt-x', 'X')
+    watcher.changeWindows()
+    await vi.advanceTimersByTimeAsync(10)
+
+    expect(watcher.emitted).toEqual(['X', 'X'])
+  })
+})
