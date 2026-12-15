@@ -283,7 +283,7 @@ export function UsageDetailsSubContentView({
                                   }))
                                 }
                               />
-                            ) : view === 'trend' ? (
+                            ) : activePool && view === 'trend' ? (
                               t(
                                 'auto.components.status.bar.UsageDetails.lastSevenDays',
                                 'Last 7 days'
