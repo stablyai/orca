@@ -10,6 +10,7 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 import { getCompatibleSelectedCodexHomePath } from '../../../ipc/pty/host-env/codex-home'
+import { createStructuredSessionClaudeChatEnvPreparer } from './structured-session-claude-chat-env'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 
 export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRuntimeWithStructuredSessionCliWriterHost {
@@ -27,6 +28,10 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
   private codexSelectionGeneration = 0
   private codexSelectionGenerationWatched = false
   private lastObservedCodexSelectionKey: string | null = null
+  private readonly prepareClaudeEnvForChat = createStructuredSessionClaudeChatEnvPreparer(() => ({
+    getSettings: () => this.requireStore().getSettings(),
+    accounts: this.accounts
+  }))
 
   /** Resolve account home through this host's agent registration; null means unregistered and create refuses. */
   protected structuredAgentAccountHomeResolver(
@@ -258,6 +263,11 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     await this.accounts.prepareHostAgentLaunch(null)
     const pushed = this.accounts.hostLaunchEnvFor(null).CODEX_HOME?.trim()
     return pushed ? getCompatibleSelectedCodexHomePath({ runtime: 'host' }, pushed) : null
+  }
+
+  /** The host's selected managed Claude account env for a non-Claude chat; null leaves Claude env untouched. */
+  prepareSelectedClaudeEnvForChat(): Promise<Readonly<Record<string, string>> | null> {
+    return this.prepareClaudeEnvForChat()
   }
 
   /** Resolve account home through this host's agent registration when reading catalogs or switching harnesses. */

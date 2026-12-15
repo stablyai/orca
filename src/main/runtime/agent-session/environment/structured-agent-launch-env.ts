@@ -1,8 +1,18 @@
 import { buildConfiguredProxyEnv } from '../../../../shared/network/network-proxy'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { resolveTuiAgentLaunchEnv } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
+import {
+  CLAUDE_INJECTED_CONFIG_DIR_ENV,
+  CLAUDE_PROFILE_POINTER_ENV
+} from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+
+const CLAUDE_ACCOUNT_ENV_KEYS = [
+  'CLAUDE_CONFIG_DIR',
+  CLAUDE_INJECTED_CONFIG_DIR_ENV,
+  CLAUDE_PROFILE_POINTER_ENV
+] as const
 
 export type StructuredAgentLaunchEnvSettings = Pick<
   GlobalSettings,
@@ -25,15 +35,26 @@ function configuredProxyEnvUnder(
   )
 }
 
-/** Keep pushed CODEX_HOME only on Codex's own overlay; other chats get it at spawn composition. */
+/** Keep pushed Claude/Codex account env only on their own agent's overlay; other chats get it at spawn composition. */
 export function scopeHostAccountLaunchEnv(
   agent: string,
   accountEnv: Readonly<Record<string, string>>
 ): Readonly<Record<string, string>> {
-  if (agent === 'codex' || !Object.hasOwn(accountEnv, 'CODEX_HOME')) {
+  const scopedCodex = agent !== 'codex' && Object.hasOwn(accountEnv, 'CODEX_HOME')
+  const scopedClaude =
+    agent !== 'claude' && CLAUDE_ACCOUNT_ENV_KEYS.some((key) => Object.hasOwn(accountEnv, key))
+  if (!scopedCodex && !scopedClaude) {
     return accountEnv
   }
-  const { CODEX_HOME: _omitted, ...scoped } = accountEnv
+  const scoped = { ...accountEnv }
+  if (scopedCodex) {
+    delete scoped.CODEX_HOME
+  }
+  if (scopedClaude) {
+    for (const key of CLAUDE_ACCOUNT_ENV_KEYS) {
+      delete scoped[key]
+    }
+  }
   return scoped
 }
 

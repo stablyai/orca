@@ -143,6 +143,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   prepareCodexCatalogProbeHome?: (homePath: string) => void | Promise<void>
   /** Selected managed Codex account home for non-Codex chat spawns; null leaves CODEX_HOME untouched. */
   prepareSelectedCodexHomeForChat?: () => Promise<string | null>
+  /** Selected managed Claude account env for non-Claude chat spawns; null leaves Claude env untouched. */
+  prepareSelectedClaudeEnvForChat?: () => Promise<Readonly<Record<string, string>> | null>
   /** See `StructuredAgentSessionHostDeps.onMessageAdmitted`. */
   onMessageAdmitted?: StructuredAgentSessionHostDeps['onMessageAdmitted']
   /** See `StructuredAgentSessionHostDeps.onSessionTabHidden`. */

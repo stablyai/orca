@@ -22,6 +22,7 @@ import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolutio
 import { withCliRuntimeOnPathAsync } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { isValidEnvironmentVariableName } from '../../../../shared/shell/launch/environment-overlay'
+import { withSelectedClaudeEnvForOtherAgent } from './structured-chat-claude-env'
 import { withSelectedCodexHomeForOtherAgent } from './structured-chat-codex-home-env'
 import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
 import { AGENT_HOOK_RUNTIME_ENV_KEYS } from '../../../ipc/pty/host-env/spawn-env-keys'
@@ -213,7 +214,7 @@ export function mergeSessionEnvironment(
   }
 }
 
-/** Merge project env, apply selected non-Codex CODEX_HOME, and seal the child process env. */
+/** Merge project env, apply selected non-Claude/Codex account env, and seal the child process env. */
 export async function sealStructuredLaunchChildAsync(input: {
   agent: string
   sessionId: string
@@ -224,6 +225,7 @@ export async function sealStructuredLaunchChildAsync(input: {
   sessionEnv: Readonly<Record<string, string>> | null
   cliRuntimeCommand?: string
   prepareSelectedCodexHomeForChat?: () => Promise<string | null>
+  prepareSelectedClaudeEnvForChat?: () => Promise<Readonly<Record<string, string>> | null>
   logger?: Pick<StructuredAgentSessionLogger, 'warn'>
 }): Promise<SealedStructuredSessionChild> {
   // Enforce scrubbed keys and Windows case precedence when project env merges after part().
@@ -244,11 +246,27 @@ export async function sealStructuredLaunchChildAsync(input: {
       })
     }
   })
+  const withClaudeEnv = await withSelectedClaudeEnvForOtherAgent({
+    agent: input.agent,
+    env: withCodexHome.env,
+    envBeforeSessionMerge: input.env,
+    inheritedEnvToDelete: withCodexHome.inheritedEnvToDelete,
+    explicitLaunchEnv: input.explicitLaunchEnv,
+    sessionEnv: input.sessionEnv,
+    prepareSelectedClaudeEnvForChat: input.prepareSelectedClaudeEnvForChat,
+    onPreparationError: (error) => {
+      input.logger?.warn('selected Claude account env could not be prepared for chat launch', {
+        scope: 'structured-launch-claude-env',
+        agent: input.agent,
+        error
+      })
+    }
+  })
   return sealStructuredSessionChildAsync({
     sessionId: input.sessionId,
     spawnToken: input.spawnToken,
-    env: withCodexHome.env,
-    inheritedEnvToDelete: withCodexHome.inheritedEnvToDelete,
+    env: withClaudeEnv.env,
+    inheritedEnvToDelete: withClaudeEnv.inheritedEnvToDelete,
     ...(input.cliRuntimeCommand ? { cliRuntimeCommand: input.cliRuntimeCommand } : {})
   })
 }
