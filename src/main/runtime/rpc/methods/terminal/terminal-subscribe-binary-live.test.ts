@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator'
 import {
   TerminalStreamOpcode,
@@ -51,6 +51,7 @@ async function phoneRowsAfterRotate(
       }
     }
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resize path reads only these fields.
   const state = {
     streamId: 1,
     closed: false,
@@ -70,6 +71,7 @@ async function phoneRowsAfterRotate(
       return true
     }
   } as unknown as TerminalSubscribeBinaryState
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resize path reads only these fields.
   const args = {
     params: { snapshotByteBudget },
     runtime,
@@ -92,8 +94,7 @@ async function phoneRowsAfterRotate(
   onResize!({ cols: 24, rows: 6, displayMode: 'auto', reason: 'apply-layout' })
   await ptyOutput(during)
   finishSerializing()
-  // Past the output batcher's flush interval.
-  await new Promise((resolve) => setTimeout(resolve, 30))
+  await vi.waitFor(() => expect(events.some((event) => event.snapshot)).toBe(true))
   await ptyOutput(after)
   state.outputBatcher.flush()
   model.dispose()
