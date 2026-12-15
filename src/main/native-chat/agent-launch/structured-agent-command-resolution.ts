@@ -5,28 +5,15 @@ import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import {
   expandHomeArgs,
   isSpawnableCommand,
-  pathEnvRelativeTo,
   resolveExecutableCommand,
   type resolveCliCommand
 } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
-import {
-  resolveCliCommandAsync,
-  resolveExecutableCommandAsync
-} from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import * as cliAsync from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { isCodexAppFallback } from '../../../shared/shell/command-resolution/codex-app-launcher'
-import {
-  hasExplicitTuiLaunchCommand,
-  structuredAgentCommandPlan
-} from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
+import * as overridePlan from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import '../agent-session-wire/providers/structured-agent-session-adapter'
-import {
-  providerDiagnostic,
-  withProviderDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
-import {
-  AgentSessionPreSpawnError,
-  isAgentSessionPreSpawnError
-} from '../agent-session-wire/providers/structured-agent-session-adapter-errors'
+import * as failureDiag from '../../../shared/agent-session/failures/agent-session-failure'
+import * as preSpawnError from '../agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   guestNativePathEnv,
   readGuestWindowsDriveMountsAsync,
@@ -35,6 +22,7 @@ import {
   withoutWindowsDriveMountDirs
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { managedAgentCommandFor } from '../../managed-agent-cli/managed-agent-cli-registry'
+import { isSpawnCommandAbsent, validateActiveLaunchProgram } from './structured-agent-shim-guard'
 
 export type StructuredAgentResolutionOperation = {
   deadline?: number
@@ -76,7 +64,7 @@ function resolveOverride(
   settings: CommandSettings | null | undefined,
   options: CommandOptions
 ) {
-  const plan = structuredAgentCommandPlan(
+  const plan = overridePlan.structuredAgentCommandPlan(
     settings?.agentCmdOverrides?.[agent] ?? '',
     options.platform ?? process.platform
   )
@@ -101,6 +89,8 @@ export type StructuredAgentCommand = {
   prefixArgs: string[]
   /** The name of the program the user's Command runs, never its arguments; absent for the stock CLI. */
   configuredProgram?: string
+  /** The Command setting names a literal path, so it is never swapped for another copy. */
+  configuredPinned?: boolean
 }
 
 async function resolveOverrideAsync(
@@ -108,7 +98,7 @@ async function resolveOverrideAsync(
   settings: CommandSettings | null | undefined,
   options: CommandOptions
 ) {
-  const plan = structuredAgentCommandPlan(
+  const plan = overridePlan.structuredAgentCommandPlan(
     settings?.agentCmdOverrides?.[agent] ?? '',
     options.platform ?? process.platform
   )
@@ -121,7 +111,7 @@ async function resolveOverrideAsync(
   options.signal?.throwIfAborted()
   const rawPath = options.pathEnv ?? overlay?.PATH ?? overlay?.Path
   const effectivePath = mounts.length === 0 ? rawPath : (rawPath ?? process.env.PATH ?? null)
-  const command = await resolveExecutableCommandAsync(plan.program, {
+  const command = await cliAsync.resolveExecutableCommandAsync(plan.program, {
     ...options,
     pathEnv:
       mounts.length === 0 || effectivePath === null || effectivePath === undefined
@@ -146,23 +136,27 @@ function finalizeOverride(
   const configured = settings.agentCmdOverrides?.[agent]?.trim() ?? ''
   const platform = options.platform ?? process.platform
   if (!invocation || !isSpawnableCommand(platform, invocation.command)) {
-    const refusal = new AgentSessionPreSpawnError(
+    const refusal = new preSpawnError.AgentSessionPreSpawnError(
       `the ${agent} Command setting is not a runnable program`,
       { reason: 'agentCommandNotRunnable' }
     )
     // Shell syntax keeps the general sentence, which says how to fix it; only a name not found is named.
-    const plan = invocation ? null : structuredAgentCommandPlan(configured, platform)
+    const plan = invocation ? null : overridePlan.structuredAgentCommandPlan(configured, platform)
     throw plan
-      ? withProviderDiagnostic(
+      ? failureDiag.withProviderDiagnostic(
           refusal,
-          providerDiagnostic(`'${plan.program}' isn't a program Orca can find`, 'person')
+          failureDiag.providerDiagnostic(
+            `'${plan.program}' isn't a program Orca can find`,
+            'person'
+          )
         )
       : refusal
   }
   const { program, ...resolved } = invocation
   return {
     ...resolved,
-    configuredProgram: (platform === 'win32' ? win32 : posix).basename(program)
+    configuredProgram: (platform === 'win32' ? win32 : posix).basename(program),
+    ...(/[\\/]/.test(program) ? { configuredPinned: true } : {})
   }
 }
 
@@ -183,7 +177,7 @@ function finalizeStockCommand(
     return { command: managed, prefixArgs: [] }
   }
   if (resolved === null) {
-    throw new AgentSessionPreSpawnError(
+    throw new preSpawnError.AgentSessionPreSpawnError(
       `${command} is installed only on Windows, not in WSL ${process.env.WSL_DISTRO_NAME ?? 'distro'}`,
       { reason: 'cliMissing' }
     )
@@ -198,7 +192,7 @@ export function resolveStructuredAgentCommand(
   options: CommandOptions = {},
   stock: { command?: string; resolve?: typeof resolveCliCommand } = {}
 ): StructuredAgentCommand {
-  if (!hasExplicitTuiLaunchCommand(settings, agent)) {
+  if (!overridePlan.hasExplicitTuiLaunchCommand(settings, agent)) {
     // WSL PATH may contain drive-mounted Windows shims after native entries.
     const command = stock.command ?? agent
     const resolved = resolveGuestNativeProgram(command, options, stock.resolve)
@@ -214,7 +208,7 @@ export async function resolveStructuredAgentCommandAsync(
   options: CommandOptions = {},
   stock: { command?: string } = {}
 ): Promise<StructuredAgentCommand> {
-  if (!hasExplicitTuiLaunchCommand(settings, agent)) {
+  if (!overridePlan.hasExplicitTuiLaunchCommand(settings, agent)) {
     const command = stock.command ?? agent
     const resolved = await resolveGuestNativeProgramAsync(command, options)
     return finalizeStockCommand(agent, command, resolved, options)
@@ -231,87 +225,94 @@ export type ProgramSearch<T> = {
   signal?: AbortSignal
   env: (resolved: T) => NodeJS.ProcessEnv | undefined
   cwd?: () => Promise<string> | string
+  agent?: TuiAgent
 }
 
 /** Whether spawning bare `program` in `cwd` would miss: the spawn searches only PATH, and a
  *  relative or empty POSIX entry there under `cwd`. */
-export async function bareCommandAbsentFromSpawnPath(
+export function bareCommandAbsentFromSpawnPath(
   program: string,
   pathEnv: string | undefined,
   cwd: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  env?: NodeJS.ProcessEnv
 ): Promise<boolean> {
-  if (/[\\/]/.test(program)) {
-    return false
-  }
-  const found = await resolveCliCommandAsync(program, {
-    pathEnv: pathEnvRelativeTo(pathEnv, cwd),
-    installDirAllowed: () => false,
-    ...(signal ? { signal } : {})
-  })
-  return !isAbsolute(found)
-}
-
-/** Bare names may resolve only at spawn through a relative PATH entry under the launch cwd. */
-async function foundNothing<T extends { command: string }>(
-  resolved: T,
-  search: ProgramSearch<T>,
-  operation?: StructuredAgentResolutionOperation
-): Promise<boolean> {
-  if (/[\\/]/.test(resolved.command)) {
-    return false
-  }
-  const env = search.env(resolved)
-  const relative = (env?.PATH ?? env?.Path ?? '')
-    .split(delimiter)
-    .map((entry) => entry.trim())
-    .filter((entry) => entry && !isAbsolute(entry))
-  if (relative.length === 0) {
-    return true
-  }
-  const signal = resolutionSignal(search.signal, operation)
-  const from =
-    (await waitForPromiseWithSignal(Promise.resolve(search.cwd?.()), signal)) ?? process.cwd()
-  assertStructuredAgentResolutionCurrent(operation)
-  return waitForPromiseWithSignal(
-    bareCommandAbsentFromSpawnPath(resolved.command, relative.join(delimiter), from, signal),
-    signal
-  )
+  return isSpawnCommandAbsent(program, pathEnv, cwd, signal, env)
 }
 
 /** On a miss, await a shell refresh started after this lookup and retry once; found programs never wait. */
-export async function resolveAgainAfterRefreshOnMissingProgram<T extends { command: string }>(
+export async function resolveAgainAfterRefreshOnMissingProgram<
+  T extends {
+    command: string
+    configuredProgram?: string
+    configuredPinned?: boolean
+    kept?: string
+  }
+>(
   resolve: () => Promise<T>,
   refreshAfterMiss: ((askedAt: number) => Promise<void>) | undefined,
   search: ProgramSearch<T>,
   operation?: StructuredAgentResolutionOperation
 ): Promise<T> {
   assertStructuredAgentResolutionCurrent(operation)
+  const signal = resolutionSignal(search.signal, operation)
+  const attempt = async (): Promise<T> => {
+    const resolved = await waitForPromiseWithSignal(resolve(), signal)
+    assertStructuredAgentResolutionCurrent(operation)
+    const validated = await validateActiveLaunchProgram(
+      resolved,
+      search.env(resolved),
+      search.cwd,
+      search.agent,
+      signal
+    )
+    assertStructuredAgentResolutionCurrent(operation)
+    return validated
+  }
   if (!refreshAfterMiss) {
-    return waitForPromiseWithSignal(resolve(), search.signal)
+    return attempt()
   }
   const askedAt = Date.now()
   try {
-    const resolved = await waitForPromiseWithSignal(resolve(), search.signal)
-    assertStructuredAgentResolutionCurrent(operation)
-    const missing = await foundNothing(resolved, search, operation)
-    assertStructuredAgentResolutionCurrent(operation)
-    if (!missing) {
+    const resolved = await attempt()
+    const env = search.env(resolved)
+    const relative = /[\\/]/.test(resolved.command)
+      ? null
+      : (env?.PATH ?? env?.Path ?? '')
+          .split(delimiter)
+          .map((e) => e.trim())
+          .filter((e) => e && !isAbsolute(e))
+    if (
+      relative === null ||
+      (relative.length > 0 &&
+        !(await waitForPromiseWithSignal(
+          bareCommandAbsentFromSpawnPath(
+            resolved.command,
+            relative.join(delimiter),
+            (await waitForPromiseWithSignal(Promise.resolve(search.cwd?.()), signal)) ??
+              process.cwd(),
+            signal,
+            env
+          ),
+          signal
+        )))
+    ) {
+      assertStructuredAgentResolutionCurrent(operation)
       return resolved
     }
   } catch (error) {
-    // cliMissing: only a Windows copy was found; a refreshed shell may now show a WSL install.
     if (
-      !isAgentSessionPreSpawnError(error) ||
+      !preSpawnError.isAgentSessionPreSpawnError(error) ||
       (error.reason !== 'agentCommandNotRunnable' && error.reason !== 'cliMissing')
     ) {
       throw error
     }
   }
   assertStructuredAgentResolutionCurrent(operation)
-  search.signal?.throwIfAborted()
-  await waitForPromiseWithSignal(refreshAfterMiss(askedAt), search.signal)
-  search.signal?.throwIfAborted()
+  await waitForPromiseWithSignal(refreshAfterMiss(askedAt), signal)
+  ;(
+    await import('../../../shared/shell/command-resolution/version-manager-shims.js')
+  ).clearVersionManagerShimCache()
   assertStructuredAgentResolutionCurrent(operation)
-  return waitForPromiseWithSignal(resolve(), search.signal)
+  return attempt()
 }

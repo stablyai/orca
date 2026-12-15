@@ -1,14 +1,19 @@
 import { execFile } from 'node:child_process'
-import { userInfo } from 'node:os'
+import { homedir, userInfo } from 'node:os'
 import { promisify } from 'node:util'
 import path, { win32 } from 'node:path'
 import type { RelayDispatcher } from '../transport/publication/dispatcher'
-import { buildRelayCommandEnv } from './relay-command-env'
+import {
+  buildRelayCommandEnv,
+  buildRelayShCommandLookupScript,
+  mergeRelayLoginEnv,
+  parseRelayLoginEnv
+} from './relay-command-env'
 import { isWindowsPwshInstalledAsync } from '../../main/providers/shell-launch/windows/powershell-launch-async'
 import { isWslAvailableAsync } from '../../main/wsl/discovery/wsl-availability'
 import { listWslDistrosAsync } from '../../main/wsl/discovery/distro-catalog'
 import { isGitBashAvailable } from '../../main/pty/shell-startup/git-bash'
-import { buildPosixCommandPathLookupScript } from '../../shared/shell/command-resolution/posix-command-path-lookup'
+import { isActiveVersionManagerShimCandidate } from '../../shared/shell/command-resolution/version-manager-shims'
 import { runProcess } from '@orca/process-host'
 
 const execFileAsync = promisify(execFile)
@@ -38,6 +43,7 @@ type AgentDetectionCommand = {
 const SUPPORTED_POSIX_SHELLS = new Set(['sh', 'dash', 'bash', 'zsh', 'fish'])
 const CONSERVATIVE_SYSTEM_SHELL_DIRS = new Set(['/bin', '/usr/bin'])
 const AGENT_PATH_PREFIX = '__ORCA_AGENT_PATH__'
+const AGENT_ENV_PREFIX = '__ORCA_AGENT_ENV__'
 
 export class PreflightHandler {
   constructor(private readonly dispatcher: RelayDispatcher) {
@@ -70,11 +76,23 @@ export class PreflightHandler {
       )
     ]
 
+    const baseEnv = buildRelayCommandEnv(process.env, process.platform)
     const results = await Promise.all(
-      probeCommands.map(async (cmd) => ({
-        cmd,
-        executablePath: await resolveCommandPathForRelay(cmd)
-      }))
+      probeCommands.map(async (cmd) => {
+        const hit = await resolveCommandPathAndEnvForRelay(cmd)
+        if (!hit) {
+          return { cmd, executablePath: null }
+        }
+        const env = mergeRelayLoginEnv(baseEnv, hit.env)
+        let executablePath: string | null = null
+        for (const candidate of hit.paths) {
+          if (await isActiveVersionManagerShimCandidate(candidate, { env, cwd: homedir() })) {
+            executablePath = candidate
+            break
+          }
+        }
+        return { cmd, executablePath }
+      })
     )
     const foundCommands = new Set(
       results.filter((result) => result.executablePath !== null).map(({ cmd }) => cmd)
@@ -211,11 +229,16 @@ export async function resolveCommandPathForRelay(
   command: string,
   options: RelayCommandLookupOptions = {}
 ): Promise<string | null> {
+  return (await resolveCommandPathAndEnvForRelay(command, options))?.paths[0] ?? null
+}
+
+async function resolveCommandPathAndEnvForRelay(
+  command: string,
+  options: RelayCommandLookupOptions = {}
+): Promise<{ paths: string[]; env: Record<string, string> } | null> {
   const platform = options.platform ?? process.platform
   const env = options.env ?? process.env
-  const specs = buildCommandLookupSpecs(command, platform, env, options.accountLoginShell)
-
-  for (const spec of specs) {
+  for (const spec of buildCommandLookupSpecs(command, platform, env, options.accountLoginShell)) {
     try {
       const { stdout } = await execFileAsync(spec.file, spec.args, {
         encoding: 'utf-8',
@@ -223,66 +246,46 @@ export async function resolveCommandPathForRelay(
         timeout: 5000,
         ...(spec.windowsHide ? { windowsHide: true } : {})
       })
-      const resolvedPath = getAbsoluteCommandPath(stdout, platform)
-      if (resolvedPath) {
-        return resolvedPath
+      const resolvedPaths = getAbsoluteCommandPaths(stdout, platform)
+      if (resolvedPaths.length > 0) {
+        return { paths: resolvedPaths, env: parseRelayLoginEnv(stdout, AGENT_ENV_PREFIX) }
       }
     } catch {
       // Try the inherited-PATH fallback before reporting the agent missing.
     }
   }
-
   return null
 }
 
 export function hasAbsoluteCommandPath(output: string, platform: NodeJS.Platform): boolean {
-  return getAbsoluteCommandPath(output, platform) !== null
+  return getAbsoluteCommandPaths(output, platform).length > 0
 }
 
-function getAbsoluteCommandPath(output: string, platform: NodeJS.Platform): string | null {
+function getAbsoluteCommandPaths(output: string, platform: NodeJS.Platform): string[] {
   const pathOps = platform === 'win32' ? win32 : path
-  return (
-    output
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .map((line) => {
-        const resolvedPath =
-          platform === 'win32'
-            ? line
-            : line.startsWith(AGENT_PATH_PREFIX)
-              ? line.slice(AGENT_PATH_PREFIX.length)
-              : ''
-        return pathOps.isAbsolute(resolvedPath) ? resolvedPath : null
-      })
-      .find((resolvedPath): resolvedPath is string => resolvedPath !== null) ?? null
-  )
+  return output
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .map((line) => {
+      const resolvedPath =
+        platform === 'win32'
+          ? line
+          : line.startsWith(AGENT_PATH_PREFIX)
+            ? line.slice(AGENT_PATH_PREFIX.length)
+            : ''
+      return pathOps.isAbsolute(resolvedPath) ? resolvedPath : null
+    })
+    .filter((resolvedPath): resolvedPath is string => resolvedPath !== null)
 }
 
 function buildPosixCommandLookupSpec(command: string, shell: string): CommandLookupSpec {
   const shellName = path.posix.basename(shell).toLowerCase()
+  const script = buildRelayShCommandLookupScript(command, AGENT_PATH_PREFIX, AGENT_ENV_PREFIX)
   if (shellName === 'fish') {
-    return { file: shell, args: ['-ilc', buildFishCommandLookupScript(command)] }
+    // Why: fish only supplies its login PATH; the POSIX walk owns the Windows-mount skip.
+    return { file: shell, args: ['-ilc', `exec /bin/sh -c ${fishQuote(script)}`] }
   }
-  return { file: shell, args: [getShellCommandMode(shell), buildShCommandLookupScript(command)] }
-}
-
-function buildShCommandLookupScript(command: string): string {
-  // Why: login shells may define aliases or functions that mask the PATH executable.
-  return [
-    // Skip Windows-mount shims appended by WSL, matching host-side guest-agent detection.
-    buildPosixCommandPathLookupScript(
-      { kind: 'literal', value: command },
-      { skipWindowsMountDirs: true }
-    ),
-    'if [ -n "$resolved" ]; then',
-    `printf '${AGENT_PATH_PREFIX}%s\\n' "$resolved"`,
-    'fi'
-  ].join('\n')
-}
-
-function buildFishCommandLookupScript(command: string): string {
-  // Why: fish only supplies its login PATH; the POSIX walk owns the Windows-mount skip.
-  return `exec /bin/sh -c ${fishQuote(buildShCommandLookupScript(command))}`
+  return { file: shell, args: [getShellCommandMode(shell), script] }
 }
 
 function resolveAccountLoginShell(

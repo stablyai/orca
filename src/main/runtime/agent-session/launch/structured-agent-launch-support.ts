@@ -73,7 +73,7 @@ export async function observeStructuredAgentLaunch(
         settings
       ),
     refreshShellOnMiss ? refreshHostAgentBaseEnvironmentAfterMiss : undefined,
-    { env: ({ env }) => env, cwd: once }
+    { env: ({ env }) => env, cwd: once, ...(isTuiAgent(agent) ? { agent } : {}) }
   )
   return checkAgentCliVersion(
     {
@@ -141,6 +141,11 @@ export async function structuredAgentLaunchAdmission(
   } catch (error) {
     // An unrunnable Command setting is the launch's refusal to state, not a terminal.
     if (isAgentSessionPreSpawnError(error)) {
+      if (error.reason === 'cliMissing') {
+        return {
+          supported: admitMissingCli && agentSessionInstallCommand(agent, process.platform) !== null
+        }
+      }
       return { supported: true }
     }
     throw error

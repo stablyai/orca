@@ -1,7 +1,9 @@
 // Which program an ACP chat runs: its Command setting, Orca's managed release, PATH, or a host backend.
 
 import { delimiter, isAbsolute } from 'node:path'
+import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
 import { resolveCliCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { resolveActiveAgentCommandCandidate } from '../../../shared/shell/command-resolution/version-manager-shims'
 import { homedir } from 'node:os'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
@@ -179,6 +181,17 @@ function stripWslDriveMountDirs(
     .join(delimiter)
 }
 
+const isWindowsDriveCopy = (p: string, guestMounts: readonly string[], isWslGuest: boolean) =>
+  guestMounts.length > 0
+    ? isUnderWindowsDriveMount(p, guestMounts)
+    : isWslGuest && WINDOWS_DRIVE_MOUNT.test(`${p}/`)
+const wslSearch = (path: string | null, guestMounts: readonly string[], isWslGuest: boolean) => ({
+  pathEnv: stripWslDriveMountDirs(path, guestMounts, isWslGuest),
+  ...(isWslGuest
+    ? { installDirAllowed: (d: string) => !isWindowsDriveCopy(d, guestMounts, true) }
+    : {})
+})
+
 /** `command` on PATH or in its installers' folders, found without blocking; null when absent. A
  *  WSL host can't run a Windows-drive copy, so that copy doesn't count. */
 export async function findHostProgram(
@@ -205,13 +218,47 @@ export async function findHostProgram(
     pathEnv: stripWslDriveMountDirs(combinedPath, guestMounts, isWslGuest),
     ...(homePath ? { homePath } : {})
   })
-  if (!isAbsolute(resolved)) {
+  if (!isAbsolute(resolved) || isWindowsDriveCopy(resolved, guestMounts, isWslGuest)) {
     return null
   }
-  if (guestMounts.length > 0) {
-    return isUnderWindowsDriveMount(resolved, guestMounts) ? null : resolved
+  const candidate = await resolveActiveAgentCommandCandidate(resolved, {
+    env,
+    cwd: homePath ?? homedir(),
+    ...wslSearch(combinedPath, guestMounts, isWslGuest)
+  })
+  return candidate && !isWindowsDriveCopy(candidate, guestMounts, isWslGuest) ? candidate : null
+}
+
+/** True when a resolved ACP command is an active external (non-managed) executable. */
+export async function isExternalAcpCommandActive(
+  spec: AcpLaunchSpec,
+  command: string,
+  managedRoot: string,
+  env: Readonly<Record<string, string>>,
+  commandSettings: StructuredAgentCommandSettings
+): Promise<boolean> {
+  if (command === spec.command || isPathInsideOrEqual(managedRoot, command)) {
+    return false
   }
-  return isWslGuest && WINDOWS_DRIVE_MOUNT.test(resolved) ? null : resolved
+  const allowFallbackSearch =
+    spec.ignoreAgentCommandSetting || !hasExplicitTuiLaunchCommand(commandSettings, spec.agent)
+  const homePath = env.HOME ?? env.USERPROFILE ?? homedir()
+  const guestMounts = await readGuestWindowsDriveMountsAsync()
+  const isWslGuest = guestMounts.length > 0 || (await isWslGuestProcessAsync(env))
+  const searchPath = [env.PATH ?? env.Path, ...spec.installDirectories({ env, homePath })]
+    .filter(Boolean)
+    .join(delimiter)
+  const resolved = await resolveActiveAgentCommandCandidate(command, {
+    env,
+    cwd: homePath,
+    allowFallbackSearch,
+    ...wslSearch(searchPath || null, guestMounts, isWslGuest)
+  })
+  return (
+    resolved !== null &&
+    !isPathInsideOrEqual(managedRoot, resolved) &&
+    !isWindowsDriveCopy(resolved, guestMounts, isWslGuest)
+  )
 }
 
 /** `startsProgram`: someone is using the agent, so answering may start its program. */

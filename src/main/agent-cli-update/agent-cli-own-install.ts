@@ -74,12 +74,27 @@ export async function findOwnAgentCli(
     .filter(Boolean)
     .join(delimiter)
   const effectivePathEnv = pathEnv || null
-  const program = await resolveCliCommandAsync(command, {
+  const resolved = await resolveCliCommandAsync(command, {
     pathEnv: effectivePathEnv,
     ...(homePath ? { homePath } : {})
   })
+  if (!isAbsolute(resolved)) {
+    return null
+  }
+  const { resolveActiveAgentCommandCandidate } =
+    await import('../../shared/shell/command-resolution/version-manager-shims.js')
+  const program = await resolveActiveAgentCommandCandidate(resolved, {
+    env,
+    cwd: homePath ?? homedir(),
+    // A Windows-drive PATH entry must not stop the search before a later Linux install.
+    pathEnv: effectivePathEnv
+      ?.split(delimiter)
+      .filter((dir) => !WINDOWS_DRIVE_MOUNT.test(`${dir}/`))
+      .join(delimiter),
+    installDirAllowed: (dir) => !WINDOWS_DRIVE_MOUNT.test(`${dir}/`)
+  })
   if (
-    !isAbsolute(program) ||
+    !program ||
     WINDOWS_DRIVE_MOUNT.test(program) ||
     (agent === 'codex' &&
       isCodexAppFallback(program, effectivePathEnv) &&

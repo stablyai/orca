@@ -2,6 +2,9 @@ import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
 import { gitCredentialPromptGuardEnv } from '../../shared/git/commands/git-credential-prompt-env'
 import { UNTRANSLATED_GIT_OUTPUT_ENV } from '../../shared/git/commands/git-output-locale'
+import { buildPosixCommandPathLookupScript } from '../../shared/shell/command-resolution/posix-command-path-lookup'
+import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
+import { SHIM_ENV_KEYS } from '../../shared/shell/command-resolution/version-manager-shims'
 
 const POSIX_RELAY_PATH_FALLBACKS = ['/usr/local/bin', '/opt/homebrew/bin', '/usr/bin', '/bin']
 const WINDOWS_RELAY_PATH_FALLBACKS = [
@@ -169,4 +172,68 @@ export function buildRelayUnattendedGitEnv(
   // GCM can open OAuth UI without usable stdin; unattended RPCs must suppress it.
   const env = gitCredentialPromptGuardEnv(buildRelayGitEnv(baseEnv, platform), platform)
   return env
+}
+
+const SHIM_ENV_KEY_SET = new Set(SHIM_ENV_KEYS)
+const DYNAMIC_SHIM_VERSION_KEY_RE = /^(?:MISE|ASDF)_[A-Z0-9_]+_VERSION$/i
+
+export function parseRelayLoginEnv(output: string, prefix: string): Record<string, string> {
+  const env: Record<string, string> = {}
+  for (const rawLine of output.split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (!line.startsWith(prefix)) {
+      continue
+    }
+    const payload = line.slice(prefix.length)
+    const eq = payload.indexOf('=')
+    if (eq > 0) {
+      const key = payload.slice(0, eq)
+      if (SHIM_ENV_KEY_SET.has(key) || DYNAMIC_SHIM_VERSION_KEY_RE.test(key)) {
+        env[key] = payload.slice(eq + 1)
+      }
+    }
+  }
+  return env
+}
+
+export function mergeRelayLoginEnv(
+  baseEnv: NodeJS.ProcessEnv,
+  loginEnv: Record<string, string>
+): NodeJS.ProcessEnv {
+  if (Object.keys(loginEnv).length === 0) {
+    return baseEnv
+  }
+  const merged: NodeJS.ProcessEnv = { ...baseEnv }
+  for (const key of Object.keys(merged)) {
+    if (
+      key !== 'PATH' &&
+      key !== 'HOME' &&
+      (SHIM_ENV_KEY_SET.has(key) || DYNAMIC_SHIM_VERSION_KEY_RE.test(key))
+    ) {
+      delete merged[key]
+    }
+  }
+  return { ...merged, ...loginEnv }
+}
+
+export function buildRelayShCommandLookupScript(
+  command: string,
+  pathPrefix: string,
+  envPrefix: string
+): string {
+  const qPath = quotePosixShell(pathPrefix)
+  const qEnv = quotePosixShell(envPrefix)
+  // Why: login shells may define aliases or functions that mask the PATH executable.
+  return [
+    // Skip Windows-mount shims appended by WSL, matching host-side guest-agent detection.
+    buildPosixCommandPathLookupScript(
+      { kind: 'literal', value: command },
+      { skipWindowsMountDirs: true, collectAll: true }
+    ),
+    'if [ -n "$resolved" ]; then',
+    `printf '%s\\n' "$resolved" | while IFS= read -r _p; do [ -n "$_p" ] && printf '%s%s\\n' ${qPath} "$_p"; done`,
+    `for _k in ${SHIM_ENV_KEYS.join(' ')}; do eval "_v=\\\${$_k:-}"; if [ -n "$_v" ]; then printf '%s%s=%s\\n' ${qEnv} "$_k" "$_v"; fi; done`,
+    `env | while IFS='=' read -r _k _v; do case "$_k" in MISE_*_VERSION|ASDF_*_VERSION) if [ -n "$_v" ]; then printf '%s%s=%s\\n' ${qEnv} "$_k" "$_v"; fi ;; esac; done`,
+    'fi'
+  ].join('\n')
 }
