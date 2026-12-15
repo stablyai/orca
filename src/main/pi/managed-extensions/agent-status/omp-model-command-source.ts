@@ -27,7 +27,7 @@ export function getOmpModelCommandSourceLines(): string[] {
     '        }',
     '        updateRuntimeOmpSessionMetadata(ctx)',
     '        updateModelMetadata({ model })',
-    "        post('model_select', ompUnwrittenSessionFields())",
+    "        post('model_select', ompUnwrittenSessionFields(lifecycleState))",
     '      }',
     '    })',
     '    ompModelSwitchSupported = true',

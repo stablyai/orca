@@ -31,7 +31,7 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
           "    if (event.reason === 'reload') return",
           `    if (isOmpRuntime() && (${ompRunStarted})) return`,
           '    clearToolCallInputState()',
-          "    post('session_start', isOmpRuntime() ? ompUnwrittenSessionFields() : {})",
+          "    post('session_start', isOmpRuntime() ? ompUnwrittenSessionFields(lifecycleState) : {})",
           ...(kind === 'pi'
             ? [
                 '    replyFinishedAt = undefined',
@@ -48,14 +48,16 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
           "  onStatus('session_start', (_event, ctx) => {",
           '    updateRuntimeOmpSessionMetadata(ctx)',
           `    if (${ompRunStarted}) return`,
-          "    post('session_start', ompUnwrittenSessionFields())",
+          "    post('session_start', ompUnwrittenSessionFields(lifecycleState))",
           '  })',
           ''
         ]
 
-  // OMP writes its session file with the first reply; until then the path cannot be resumed.
+  // OMP writes its session file with the first reply; before a run starts, the path cannot be resumed.
   const ompUnwrittenSessionFieldsSourceLines = [
-    'function ompUnwrittenSessionFields(): Record<string, unknown> {',
+    'function ompUnwrittenSessionFields(run: { runGeneration?: number; waiting: boolean }): Record<string, unknown> {',
+    '  // A started run already published this session; dropping it mid-turn would lose its resume link.',
+    '  if ((run.runGeneration ?? 0) > 0 || run.waiting) return {}',
     '  const file = getPostSessionMetadata(true).session_file',
     '  try {',
     "    if (typeof file === 'string' && require('fs').existsSync(file)) return {}",
@@ -117,7 +119,7 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
           ...captureSessionMetadata,
           '    if (!isOmpRuntime()) return',
           '    updateModelMetadata(event)',
-          "    post('model_select', ompUnwrittenSessionFields())",
+          "    post('model_select', ompUnwrittenSessionFields(lifecycleState))",
           '  })',
           ''
         ]
