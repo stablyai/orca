@@ -53,10 +53,16 @@ export type UsageTrendAccountInput = {
 export type UsageTrendSample = {
   tMs: number
   pooled: number
-  evenPace: number
-  projected: boolean
-  recorded: boolean
+  /** Only accounts with a reading at or before tMs. */
   perAccount: { id: string; label: string; value: number }[]
+}
+
+/** A window reset in an account's readings at tMs; value is its shown usage just before. */
+export type UsageTrendReset = {
+  accountId: string
+  label: string
+  tMs: number
+  value: number
 }
 
 export type UsagePaceBucket = {
@@ -74,19 +80,16 @@ export type UsageRefillInfo = {
   gainPercent: number
 }
 
+/** The last 7 days up to now, the same timeline for every agent and window. */
 export type UsageWindowTrend = {
   startMs: number
   endMs: number
   nowMs: number
-  /** Where the pooled even-pace line is 0%; it reaches 100% one window later. */
-  evenPaceStartMs: number
   windowMinutes: number
   recordedSinceMs: number | null
   isDayOne: boolean
-  dottedOrigin: UsageTrendSample | null
   samples: UsageTrendSample[]
-  projection: UsageTrendSample[]
-  runOutAtMs: number | null
+  resets: UsageTrendReset[]
   paceBuckets: UsagePaceBucket[]
   evenPacePerBucket: number
   nextRefill: UsageRefillInfo | null
