@@ -3,6 +3,30 @@ import { issueBrowserGuestNavigation } from '../metadata/browser-guest-metadata-
 import { takeKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import { redactKagiSessionToken } from '../../../../../../shared/browser/navigation/browser-url'
 
+const failureHandlersByWebview = new WeakMap<Electron.WebviewTag, () => void>()
+
+/** Binds the currently mounted failure handler for a persistent webview; returns an unbind cleanup. */
+export function bindBrowserPageDeferredAttachFailureHandler(
+  webview: Electron.WebviewTag,
+  onFailed: () => void
+): () => void {
+  failureHandlersByWebview.set(webview, onFailed)
+  return () => {
+    if (failureHandlersByWebview.get(webview) === onFailed) {
+      failureHandlersByWebview.delete(webview)
+    }
+  }
+}
+
+/** Consumes a deferred-attach failure that landed while this persistent webview was parked. */
+export function consumeParkedBrowserPageAttachFailure(webview: Electron.WebviewTag): boolean {
+  if (webview.dataset.orcaAttachFailed !== 'true') {
+    return false
+  }
+  delete webview.dataset.orcaAttachFailed
+  return true
+}
+
 /**
  * Attaches a new tab's page once main answers, which it does when the page's profile has started
  * its extensions: until then there is no guest, so nothing can make a request an extension loading
@@ -14,21 +38,27 @@ export function startBrowserPageDeferredAttach({
   browserTabId,
   initialUrl,
   lastKnownWebviewUrlRef,
+  retry = false,
   onFailed
 }: {
   webview: Electron.WebviewTag
   browserTabId: string
   initialUrl: string
   lastKnownWebviewUrlRef: MutableRefObject<string | null>
+  retry?: boolean
   onFailed: () => void
 }): void {
+  delete webview.dataset.orcaAttachFailed
   webview.dataset.orcaAttachWaiting = 'true'
+  if (!failureHandlersByWebview.has(webview)) {
+    failureHandlersByWebview.set(webview, onFailed)
+  }
   const prepare = (url: string, first: boolean): Promise<string> =>
     window.api.browser.preparePageAttach({
       browserPageId: browserTabId,
       partition: webview.getAttribute('partition') ?? '',
       url,
-      ...(first ? {} : { waited: true })
+      ...(first ? (retry ? { retry: true } : {}) : { waited: true })
     })
   // The first answer ends the page's one wait, so a newer address entered meanwhile opens at once.
   const prepareLatest = async (): Promise<string> => {
@@ -48,6 +78,7 @@ export function startBrowserPageDeferredAttach({
   void prepareLatest()
     .then((marker) => {
       delete webview.dataset.orcaAttachWaiting
+      delete webview.dataset.orcaAttachFailed
       // Why not the component's ref: a workspace switch remounts this tab onto the same webview.
       if (webview.isConnected) {
         issueBrowserGuestNavigation(webview, () => {
@@ -60,7 +91,13 @@ export function startBrowserPageDeferredAttach({
     .catch(() => {
       delete webview.dataset.orcaAttachWaiting
       delete webview.dataset.orcaAttachRequestedUrl
-      onFailed()
+      delete webview.dataset.orcaAttachPending
+      const currentFailureHandler = failureHandlersByWebview.get(webview)
+      if (currentFailureHandler && webview.isConnected) {
+        currentFailureHandler()
+      } else {
+        webview.dataset.orcaAttachFailed = 'true'
+      }
     })
 }
 

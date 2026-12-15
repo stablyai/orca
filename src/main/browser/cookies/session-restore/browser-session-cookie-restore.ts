@@ -22,6 +22,11 @@ import {
 } from './browser-session-cookie-scopes'
 import { readTrackedSessionCookies } from './browser-session-cookie-read'
 import {
+  beginBrowserCookieShutdown,
+  getBrowserCookieShutdownSignal,
+  isBrowserCookieShuttingDown
+} from './browser-cookie-shutdown-signal'
+import {
   canSealSessionCookies,
   readSessionCookieSnapshotState,
   snapshotPath,
@@ -49,12 +54,10 @@ const helperTargetSlots = new PrioritySemaphore(HELPER_TARGET_CONCURRENCY)
 const RESTORE_PRIORITY = 0
 const SAVE_PRIORITY = 1
 
-let quitting = false
-const quitController = new AbortController()
 const acquireHelperSlot = (priority: number): Promise<(() => void) | null> =>
-  helperTargetSlots.acquire(priority, quitController.signal).catch(() => null)
+  helperTargetSlots.acquire(priority, getBrowserCookieShutdownSignal()).catch(() => null)
 const isCurrentTracker = (tracker: SessionCookieTracker): boolean =>
-  !quitting && trackers.get(tracker.filePath) === tracker
+  !isBrowserCookieShuttingDown() && trackers.get(tracker.filePath) === tracker
 
 type SnapshotTarget = { label: string; filePath: string; partition: string }
 
@@ -72,7 +75,7 @@ export async function restoreBrowserSessionCookies(
 }
 
 export async function restoreSnapshotTargets(targets: readonly SnapshotTarget[]): Promise<void> {
-  if (quitting) {
+  if (isBrowserCookieShuttingDown()) {
     return
   }
   const prepared = targets.map((snapshotTarget) => {
@@ -80,6 +83,7 @@ export async function restoreSnapshotTargets(targets: readonly SnapshotTarget[])
     // Why before the read: a restored tab's cookie change during a slow read must still be seen.
     const tracker = track(snapshotTarget.filePath, target)
     tracker.reading = true
+    tracker.restoreAborted = false
     return {
       ...snapshotTarget,
       target,
@@ -128,28 +132,54 @@ async function runRestoreSnapshotTargets(
   try {
     await Promise.all(
       restores
-        .filter(({ saved, tracker }) => saved.length > 0 && isCurrentTracker(tracker))
+        .filter(({ saved }) => saved.length > 0)
         .map(async ({ label, target, saved, tracker }) => {
+          if (!isCurrentTracker(tracker)) {
+            if (isBrowserCookieShuttingDown()) {
+              tracker.restoreAborted = true
+            }
+            return
+          }
           let leftovers = saved
           try {
             leftovers = await restoreUnpartitionedCookies(target, saved)
           } catch (error) {
             console.warn('[browser-session-cookies] Restore failed for', label, error)
           }
-          if (leftovers.length === 0 || !isCurrentTracker(tracker)) {
+          if (leftovers.length === 0) {
+            return
+          }
+          if (!isCurrentTracker(tracker)) {
+            if (isBrowserCookieShuttingDown()) {
+              tracker.restoreAborted = true
+            }
             return
           }
           // Shared with saves, so route partitions opening at once can't multiply hidden helpers.
           const release = await acquireHelperSlot(RESTORE_PRIORITY)
           if (!release) {
+            if (isBrowserCookieShuttingDown()) {
+              tracker.restoreAborted = true
+            }
             return
           }
           try {
+            if (!isCurrentTracker(tracker)) {
+              if (isBrowserCookieShuttingDown()) {
+                tracker.restoreAborted = true
+              }
+              return
+            }
             // Kept as saved: a live read can't show them, and dropping them would sign those sites out.
-            const missing = isCurrentTracker(tracker)
-              ? await restoreLeftoverCookies(target, leftovers, label, quitController.signal)
-              : []
-            if (isCurrentTracker(tracker)) {
+            const missing = await restoreLeftoverCookies(
+              target,
+              leftovers,
+              label,
+              getBrowserCookieShutdownSignal()
+            )
+            if (isBrowserCookieShuttingDown()) {
+              tracker.restoreAborted = true
+            } else if (isCurrentTracker(tracker)) {
               groupByScope(missing, cdpCookieScopeKey, tracker.unrestored)
             }
           } finally {
@@ -186,12 +216,12 @@ export function trackBrowserSessionCookies(profile: BrowserSessionProfile): void
 }
 
 function track(filePath: string, target: Session): SessionCookieTracker {
-  return createSessionCookieTracker(filePath, target, () => quitting, scheduleSave)
+  return createSessionCookieTracker(filePath, target, isBrowserCookieShuttingDown, scheduleSave)
 }
 
 export function scheduleSave(tracker: SessionCookieTracker): void {
   // An unread file is left as it is, so nothing would be saved over it; quit takes the last write.
-  const fenced = quitting || tracker.reading || tracker.savedFile === 'unread'
+  const fenced = isBrowserCookieShuttingDown() || tracker.reading || tracker.savedFile === 'unread'
   if (!tracker.timer && !tracker.changedDuringSave && !fenced) {
     tracker.timer = setTimeout(
       () => void queueSnapshotWrite(tracker, () => saveSessionCookies(tracker)),
@@ -210,7 +240,7 @@ export async function saveSessionCookies(tracker: SessionCookieTracker): Promise
   tracker.rewriteRetried ||= rewrite
   // A failed clear that kept nothing removes the file first: neither sealing nor a read of the
   // jar (which may fail) can hold that up. Capturing newer cookies is a separate step.
-  const current = !quitting && trackers.get(tracker.filePath) === tracker
+  const current = isCurrentTracker(tracker)
   let forced = rewrite
   if (rewrite && tracker.saved.size === 0 && current) {
     // This is its one removal attempt. If it fails, a newer cookie read below may still replace
@@ -221,7 +251,7 @@ export async function saveSessionCookies(tracker: SessionCookieTracker): Promise
     )
   }
   // Quit or a retirement may have started during that removal: neither may wait on the lock below.
-  if (quitting || trackers.get(tracker.filePath) !== tracker || !canSealSessionCookies()) {
+  if (!isCurrentTracker(tracker) || !canSealSessionCookies()) {
     return
   }
   const changedDuringSave = new Map<string, ScopeChange>()
@@ -231,10 +261,10 @@ export async function saveSessionCookies(tracker: SessionCookieTracker): Promise
       tracker,
       isCurrent: () => isCurrentTracker(tracker),
       acquireSlot: () => acquireHelperSlot(SAVE_PRIORITY),
-      quitSignal: quitController.signal
+      quitSignal: getBrowserCookieShutdownSignal()
     })
     // After quit or deletion the file belongs to the quit prune or is gone.
-    if (read && !quitting && trackers.get(tracker.filePath) === tracker) {
+    if (read && isCurrentTracker(tracker)) {
       const nextUnrestored = read.observedLive
         ? withoutObservedUnrestored(tracker.unrestored, read.observedLive)
         : tracker.unrestored
@@ -258,7 +288,7 @@ export async function saveSessionCookies(tracker: SessionCookieTracker): Promise
     tracker.changedDuringSave = null
   }
   // A deleted profile's or a quitting app's leftover changes must not reopen a CDP target every 30 s.
-  if (quitting || trackers.get(tracker.filePath) !== tracker) {
+  if (!isCurrentTracker(tracker)) {
     return
   }
   // A change seen during this save gets its own. A capture that failed retries a few times; a
@@ -280,7 +310,7 @@ async function flushTrackerOnQuit(tracker: SessionCookieTracker): Promise<void> 
   // A file still being read, or that could not be read, is left as it is: this keeps only
   // saved scopes, so it would replace that file with nothing. A failed clear gets a last try.
   const unchanged = tracker.changedScopes.size === 0 && tracker.savedFile === 'same'
-  if (unchanged || tracker.reading || tracker.savedFile === 'unread') {
+  if (unchanged || tracker.reading || tracker.restoreAborted || tracker.savedFile === 'unread') {
     tracker.quitFlushed = true
     return
   }
@@ -319,8 +349,7 @@ async function flushTrackerOnQuit(tracker: SessionCookieTracker): Promise<void> 
  * another jar's file holds none up.
  */
 export async function flushBrowserSessionCookiesOnQuit(): Promise<void> {
-  quitting = true
-  quitController.abort(new Error('browser_session_cookies_quitting'))
+  beginBrowserCookieShutdown()
   const removals = pendingSnapshotRemovals()
   const flushes = [...trackers.values()].map((tracker) => {
     cancelPendingSave(tracker)

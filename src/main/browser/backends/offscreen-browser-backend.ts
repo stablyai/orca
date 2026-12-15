@@ -181,9 +181,12 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     if (!targetProfile) {
       throw new BrowserError('invalid_argument', `Browser profile ${profileId} was not found`)
     }
-    // Only yield when the target profile actually needs lazy initialization; always revalidate before handoff.
+    // Only yield when the target profile actually needs lazy initialization or proxy recovery; always revalidate before handoff.
     if (needsOffscreenSessionInit(targetProfile.partition)) {
       await browserSessionRegistry.ensureSessionInitialized?.(targetProfile.partition)
+    }
+    if (needsOffscreenSessionInit(targetProfile.partition)) {
+      throw new Error('browser_session_proxy_failed')
     }
     assertOffscreenProfileSwitchValid({
       shutdownStarted: this.shutdownStarted,

@@ -26,4 +26,6 @@ export type CookieImportOptions = {
   refresh?: { includeChanged: boolean }
   /** Optional fence checked inside the jar mutation lock right before writing cookies. */
   shouldWrite?: () => boolean
+  /** Pre-captured partition import generation from request entry so mid-flight clears invalidate older imports. */
+  expectedGeneration?: number
 }

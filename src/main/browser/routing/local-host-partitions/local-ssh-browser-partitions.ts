@@ -1,4 +1,5 @@
 import { app, session, webContents, type Session, type WebContents } from 'electron'
+import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { closeRouteGuest } from '../guest-authority/browser-route-guest-guard'
 import { activeBrowserRoutePartitionOrcaProfileId } from '../partitions/browser-route-partition-binding-runtime'
 import {
@@ -32,12 +33,19 @@ type PreparedLocalSshPartition = {
   proxyEndpoint: BrowserRouteProxyEndpoint
 }
 
+type PendingLocalSshState = {
+  cancelled: boolean
+  partition: string | null
+}
+
 type PendingLocalSshPartition = {
   targetId: string
   browserProfileId: string
-  storage: { partition: string | null }
+  state: PendingLocalSshState
   promise: Promise<PreparedLocalSshPartition>
 }
+
+const RELEASE_PENDING_PREPARE_BOUND_MS = 1_000
 
 const preparedByIdentityKey = new Map<string, PendingLocalSshPartition>()
 const preparedByPartition = new Map<string, PreparedLocalSshPartition>()
@@ -100,12 +108,12 @@ export async function prepareLocalSshBrowserPartition(input: {
   ])
   let pending = preparedByIdentityKey.get(identityKey)
   if (!pending) {
-    const storage: PendingLocalSshPartition['storage'] = { partition: null }
-    const promise = prepareFresh(input, storage)
+    const state: PendingLocalSshState = { cancelled: false, partition: null }
+    const promise = prepareFresh(input, state)
     pending = {
       targetId: input.targetId,
       browserProfileId: input.browserProfileId,
-      storage,
+      state,
       promise
     }
     preparedByIdentityKey.set(identityKey, pending)
@@ -122,17 +130,24 @@ export async function prepareLocalSshBrowserPartition(input: {
 
 async function prepareFresh(
   input: { targetId: string; browserProfileId: string; skipProbe?: boolean },
-  storage: PendingLocalSshPartition['storage']
+  state: PendingLocalSshState
 ): Promise<PreparedLocalSshPartition> {
+  const assertNotCancelled = (): void => {
+    if (state.cancelled) {
+      throw new Error('browser_local_route_cancelled')
+    }
+  }
   const orcaProfileId = activeBrowserRoutePartitionOrcaProfileId()
   if (!orcaProfileId) {
     throw new Error('browser_local_route_profile_unavailable')
   }
   browserSessionRegistry.requireRouteBrowserProfile(input.browserProfileId)
   const proxyEndpoint = await retainLocalSshBrowserRoute(input.targetId)
+  assertNotCancelled()
   if (!input.skipProbe) {
     // Explain disabled TCP forwarding before pages fail with opaque SOCKS errors.
     const verdict = await probeLocalSshBrowserRouteForwarding(input.targetId)
+    assertNotCancelled()
     if (verdict === 'forwarding-blocked') {
       throw new Error('browser_local_route_forwarding_blocked')
     }
@@ -146,13 +161,14 @@ async function prepareFresh(
     input.browserProfileId
   ).partition
   await waitForBrowserRoutePartitionRetirement(targetPartition)
+  assertNotCancelled()
   browserSessionRegistry.requireRouteBrowserProfile(input.browserProfileId)
   const derived = bindLocalSshBrowserPartitionFor(
     orcaProfileId,
     input.targetId,
     input.browserProfileId
   )
-  storage.partition = derived.partition
+  state.partition = derived.partition
   await prepareBrowserRouteSessionPolicy({
     partition: derived.partition,
     browserProfileId: input.browserProfileId,
@@ -166,6 +182,10 @@ async function prepareFresh(
       }
     }
   })
+  if (state.cancelled) {
+    cleanupPreparedLocalSshPartition(derived.partition)
+    throw new Error('browser_local_route_cancelled')
+  }
   const prepared: PreparedLocalSshPartition = {
     partition: derived.partition,
     targetId: input.targetId,
@@ -176,6 +196,21 @@ async function prepareFresh(
   partitionBySession.set(session.fromPartition(derived.partition), derived.partition)
   ensureLocalSshWebRtcGuard()
   return prepared
+}
+
+function cleanupPreparedLocalSshPartition(partition: string): void {
+  preparedByPartition.delete(partition)
+  const partitionSession = session.fromPartition(partition)
+  for (const contents of webContents.getAllWebContents()) {
+    if (!contents.isDestroyed() && contents.session === partitionSession) {
+      closeRouteGuest(contents)
+    }
+  }
+  try {
+    browserSessionRegistry.clearRoutePartitionPolicies(partition)
+  } catch {
+    // Best-effort cleanup for late-settling cancelled preparation.
+  }
 }
 
 export function enforceLocalSshWebRtcPolicyForGuest(guest: WebContents): void {
@@ -203,54 +238,66 @@ export async function releaseLocalSshBrowserPartitionsForTarget(targetId: string
   await releasePreparedPartitions((pending) => pending.targetId === targetId)
 }
 
+function scheduleLatePreparedCleanup(pending: PendingLocalSshPartition): void {
+  const cleanup = (partition: string | null): Promise<void> | undefined => {
+    if (!partition) {
+      return undefined
+    }
+    cleanupPreparedLocalSshPartition(partition)
+    return releaseEvictedBrowserRoutePartitionStorage(
+      [partition],
+      isBrowserRoutePartitionRetainedByAnyOwner
+    )
+  }
+  void pending.promise.then(
+    (late) => cleanup(late.partition),
+    () => cleanup(pending.state.partition)
+  )
+}
+
 async function releasePreparedPartitions(
   owns: (pending: PendingLocalSshPartition) => boolean,
   released = new Set<string>()
 ): Promise<void> {
   let failure: unknown
-  let contentsBySession: Map<Session, WebContents[]> | null = null
-  const invalidateContents = (): void => {
-    contentsBySession = null
+  const matching: PendingLocalSshPartition[] = []
+  for (const [identityKey, pending] of preparedByIdentityKey) {
+    if (owns(pending)) {
+      pending.state.cancelled = true
+      preparedByIdentityKey.delete(identityKey)
+      matching.push(pending)
+    }
   }
-  app.on('web-contents-created', invalidateContents)
-  try {
-    for (const [identityKey, pending] of preparedByIdentityKey) {
-      if (!owns(pending)) {
-        continue
+  for (const pending of matching) {
+    const outcome = await withTimeoutResult(
+      pending.promise.catch(() => null),
+      RELEASE_PENDING_PREPARE_BOUND_MS
+    )
+    if (pending.state.partition) {
+      released.add(pending.state.partition)
+    }
+    if (!outcome.ok) {
+      scheduleLatePreparedCleanup(pending)
+      if (pending.state.partition) {
+        cleanupPreparedLocalSshPartition(pending.state.partition)
       }
-      const prepared = await pending.promise.catch(() => null)
-      if (pending.storage.partition) {
-        released.add(pending.storage.partition)
-      }
-      if (prepared) {
-        preparedByIdentityKey.delete(identityKey)
+      continue
+    }
+    const prepared = outcome.value
+    if (prepared) {
+      try {
         preparedByPartition.delete(prepared.partition)
-        // Close guests before clearing storage so they cannot recreate cookies after bindings are removed.
         const partitionSession = session.fromPartition(prepared.partition)
-        if (!contentsBySession) {
-          contentsBySession = new Map()
-          for (const contents of webContents.getAllWebContents()) {
-            if (!contents.isDestroyed()) {
-              const peers = contentsBySession.get(contents.session) ?? []
-              peers.push(contents)
-              contentsBySession.set(contents.session, peers)
-            }
-          }
-        }
-        for (const contents of contentsBySession.get(partitionSession) ?? []) {
-          if (!contents.isDestroyed()) {
+        for (const contents of webContents.getAllWebContents()) {
+          if (!contents.isDestroyed() && contents.session === partitionSession) {
             closeRouteGuest(contents)
           }
         }
-        try {
-          browserSessionRegistry.clearRoutePartitionPolicies(prepared.partition)
-        } catch (error) {
-          failure ??= error
-        }
+        browserSessionRegistry.clearRoutePartitionPolicies(prepared.partition)
+      } catch (error) {
+        failure ??= error
       }
     }
-  } finally {
-    app.removeListener('web-contents-created', invalidateContents)
   }
   if (failure) {
     throw failure
@@ -260,7 +307,7 @@ async function releasePreparedPartitions(
 registerBrowserRoutePartitionRetentionProbe(
   (partition) =>
     preparedByPartition.has(partition) ||
-    [...preparedByIdentityKey.values()].some((pending) => pending.storage.partition === partition)
+    [...preparedByIdentityKey.values()].some((pending) => pending.state.partition === partition)
 )
 
 // Registry stays routing-agnostic; this module installs its own profile-deletion hook.

@@ -173,11 +173,16 @@ class BrowserSessionRegistry {
         )
       }
     }
-    if (localProfile && this.needsSessionInitialization(profile.partition)) {
-      void this.ensureSessionInitialized(profile.partition).then(
+    const sessionWait = this.lazyInit.pendingExtensionAttachWait(
+      profile.partition,
+      localProfile !== undefined
+    )
+    if (sessionWait) {
+      void sessionWait.then(
         () => {
+          const current = this.profiles.get(profileId) ?? routeSessionProfile(profileId)
           if (
-            this.profiles.get(profileId)?.partition === profile.partition &&
+            current?.partition === profile.partition &&
             isBrowserExtensionSupportEnabled() &&
             !getBrowserExtensionSessionForProfile(profileId)
           ) {
@@ -225,6 +230,7 @@ class BrowserSessionRegistry {
       loadPersistedMeta: () => this.loadPersistedMeta(),
       persistMeta: (updates) => this.persistMeta(updates),
       persistProfiles: () => this.persistProfiles(),
+      clearPendingCookieImport: (partition) => this.clearPendingCookieImport(partition),
       onProfilesChanged: () => this.onProfilesChanged?.(),
       defaultPartition: this.defaultPartition,
       activeOrcaProfileId: this.activeOrcaProfileId

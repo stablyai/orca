@@ -75,8 +75,12 @@ export function recordClientRouteCookieImportSource(args: {
   route: string
   profileId: string
   source: BrowserSessionProfileSource
+  isAuthorized?: () => boolean
 }): Promise<void> {
   return change((sources) => {
+    if (args.isAuthorized && !args.isAuthorized()) {
+      return null
+    }
     const next: StoredSources = {
       ...sources,
       [entryKey(args.route, args.profileId)]: args.source

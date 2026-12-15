@@ -2,6 +2,9 @@ import { browserCookieImportFailure } from '../../../../shared/browser/cookies/b
 import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import { readFile } from 'node:fs/promises'
+import { isBrowserRoutePartition } from '../../routing/partitions/browser-route-identity'
+import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
+import { readCookieImportPartitionGeneration } from '../refresh/browser-cookie-import-record'
 import {
   chromiumRejectsCookiePair,
   validateCookieEntry,
@@ -27,8 +30,24 @@ function cookieFileEntries(parsed: unknown): unknown[] | null {
 export async function importCookiesFromFile(
   filePath: string,
   targetPartition: string,
-  options: { saveSessionCookies?: boolean } = {}
+  options: {
+    saveSessionCookies?: boolean
+    expectedGeneration?: number
+    shouldWrite?: () => boolean
+    signal?: AbortSignal
+  } = {}
 ): Promise<BrowserCookieImportResult> {
+  if (options.signal?.aborted) {
+    return { ok: false, reason: 'Import was canceled.' }
+  }
+  // Capture target identity and clear generation before any async file read so a clear during readFile wins.
+  const targetProfileId = browserSessionRegistry.profileIdForPartition(targetPartition)
+  if (targetProfileId === null && !isBrowserRoutePartition(targetPartition)) {
+    return browserCookieImportFailure('profileNotFound')
+  }
+  const expectedGeneration =
+    options.expectedGeneration ?? readCookieImportPartitionGeneration(targetPartition)
+
   let rawContent: string
   try {
     rawContent = await readFile(filePath, 'utf-8')
@@ -68,15 +87,22 @@ export async function importCookiesFromFile(
     return browserCookieImportFailure('fileNoValidCookies', { count: entries.length })
   }
 
-  const admission = await admitBrowserCookieImportTarget(targetPartition)
+  const admission = await admitBrowserCookieImportTarget(targetPartition, {
+    expectedGeneration,
+    signal: options.signal
+  })
   if (!admission.ok) {
     return admission.result
   }
+  const baseShouldWrite = options.shouldWrite
   const result = await importValidatedCookies(
     validated,
     entries.length,
     cookieImportTarget(targetPartition),
-    { shouldWrite: () => admission.revalidate() === null }
+    {
+      signal: options.signal,
+      shouldWrite: () => admission.revalidate() === null && (!baseShouldWrite || baseShouldWrite())
+    }
   )
   const postWriteInvalid = admission.revalidate()
   if (postWriteInvalid) {

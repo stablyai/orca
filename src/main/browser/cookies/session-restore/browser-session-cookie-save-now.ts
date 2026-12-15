@@ -5,6 +5,7 @@ import {
   saveSessionCookies
 } from './browser-session-cookie-restore'
 import { canSealSessionCookies } from './browser-session-cookie-snapshot-file'
+import { isBrowserCookieShuttingDown } from './browser-cookie-shutdown-signal'
 import {
   admittedSessionCookieTracker,
   cancelPendingSave,
@@ -33,11 +34,34 @@ export async function saveSessionCookiesAfterImport(partition: string): Promise<
   }).catch((error: unknown) => console.warn('[browser-session-cookies] Save failed:', error))
 }
 
+export type SessionCookieRestoreOutcome = 'complete' | 'unread' | 'aborted'
+
+/** Inspects a partition's settled launch restore outcome without throwing on unread snapshots. */
+export function readSessionCookieRestoreOutcome(partition: string): SessionCookieRestoreOutcome {
+  if (isBrowserCookieShuttingDown()) {
+    return 'aborted'
+  }
+  const tracker = admittedSessionCookieTracker(session.fromPartition(partition))
+  if (!tracker) {
+    return 'complete'
+  }
+  if (tracker.restoreAborted) {
+    return 'aborted'
+  }
+  if (tracker.savedFile === 'unread') {
+    return 'unread'
+  }
+  return 'complete'
+}
+
 /** Throws unless the partition's session-cookie tracker is admitted and its launch restore succeeded. */
 export async function assertSessionCookieRestoreCompleteOrThrow(
   partition: string,
   options: { requireAllRestored?: boolean } = {}
 ): Promise<void> {
+  if (isBrowserCookieShuttingDown()) {
+    throw new Error('browser_session_cookie_restore_incomplete')
+  }
   const target = session.fromPartition(partition)
   const tracker = admittedSessionCookieTracker(target)
   if (!tracker) {
@@ -47,7 +71,12 @@ export async function assertSessionCookieRestoreCompleteOrThrow(
   if (admittedSessionCookieTracker(target) !== tracker) {
     throw new Error('browser_session_cookie_tracker_retired')
   }
-  if (tracker.reading || tracker.savedFile === 'unread') {
+  if (
+    isBrowserCookieShuttingDown() ||
+    tracker.restoreAborted ||
+    tracker.reading ||
+    tracker.savedFile === 'unread'
+  ) {
     throw new Error('browser_session_cookie_restore_incomplete')
   }
   if (options.requireAllRestored && tracker.unrestored.size > 0) {
@@ -57,6 +86,9 @@ export async function assertSessionCookieRestoreCompleteOrThrow(
 
 /** Saves session cookies and throws unless the sealed snapshot was durably written to disk. */
 export async function saveSessionCookiesDurablyOrThrow(partition: string): Promise<void> {
+  if (isBrowserCookieShuttingDown()) {
+    throw new Error('browser_session_cookie_save_failed')
+  }
   const target = session.fromPartition(partition)
   const tracker = admittedSessionCookieTracker(target)
   if (!tracker) {
@@ -66,6 +98,9 @@ export async function saveSessionCookiesDurablyOrThrow(partition: string): Promi
     await tracker.restored
     if (admittedSessionCookieTracker(target) !== tracker) {
       throw new Error('browser_session_cookie_tracker_retired')
+    }
+    if (isBrowserCookieShuttingDown() || tracker.restoreAborted) {
+      throw new Error('browser_session_cookie_save_failed')
     }
     if (tracker.savedFile === 'unread') {
       throw new Error('browser_session_cookie_snapshot_unread')

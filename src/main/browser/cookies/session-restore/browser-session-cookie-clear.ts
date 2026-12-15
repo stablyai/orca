@@ -40,10 +40,11 @@ export async function clearBrowserProfileCookieJar(
   target: Session,
   profile: { id: string; partition: string }
 ): Promise<void> {
-  await import('../refresh/browser-cookie-import-record')
-    .then(({ forgetCookieImportRecord }) => forgetCookieImportRecord(profile.partition))
-    .catch(() => {})
-  return clearBrowserCookieJar(target, snapshotPath(profile.id))
+  const recordStore = await import('../refresh/browser-cookie-import-record').catch(() => null)
+  // Fence concurrent imports and revoke approvals immediately without deleting the Refresh record before clear succeeds.
+  recordStore?.invalidateCookieImportPartitionGeneration(profile.partition)
+  await clearBrowserCookieJar(target, snapshotPath(profile.id))
+  await recordStore?.deleteCookieImportRecord(profile.partition).catch(() => {})
 }
 
 /** For a clear already made in the live jar: see `clearCookiesDurably`. */

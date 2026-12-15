@@ -33,6 +33,8 @@ export type SessionCookieTracker = {
   captureFailures: number
   /** Set until the file has been read: a save before then would compare against nothing. */
   reading: boolean
+  /** Set when quit aborted a launch restore before its cookies were written into the live jar. */
+  restoreAborted: boolean
   /**
    * Saved cookies launch could not put back in the jar, by scope. A scope can hold several
    * partitioned twins, so each is kept as saved until an authorized CDP read shows that one live.
@@ -108,6 +110,7 @@ export function createSessionCookieTracker(
     rewriteRetried: false,
     captureFailures: 0,
     reading: false,
+    restoreAborted: false,
     unrestored: new Map(),
     fullRead: false,
     changedScopes: new Map(),

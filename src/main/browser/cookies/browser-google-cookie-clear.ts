@@ -53,7 +53,10 @@ export async function clearGoogleCookiesFromPartition(
   validate?: () => void,
   filePath?: string
 ): Promise<GoogleCookieClearResult> {
-  await browserSessionRegistry.ensureSessionInitialized?.(partition, { readiness: 'cookies' })
+  await browserSessionRegistry.ensureSessionInitialized?.(partition, {
+    readiness: 'cookies',
+    allowUnreadSnapshot: true
+  })
   const target = session.fromPartition(partition)
   const isAuthorized = (): boolean => {
     if (!validate) {

@@ -18,11 +18,19 @@ import {
 } from './browser-cookie-staged-import'
 import { resolveChromiumCookiesPath } from '../chromium/chromium-cookie-path'
 
-function unlinkStagedCookieDb(stagedPath: string): void {
-  for (const suffix of ['', '-wal', '-shm']) {
+function isMissingFileError(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
+}
+
+function unlinkStagedCookieDb(stagedPath: string, throwOnError = false): void {
+  for (const suffix of ['', '.consumed', '-wal', '-shm']) {
     try {
       unlinkSync(stagedPath + suffix)
-    } catch {}
+    } catch (error) {
+      if (throwOnError && !isMissingFileError(error)) {
+        throw error
+      }
+    }
   }
 }
 
@@ -49,14 +57,18 @@ function partitionCookiesPath(partition: string): string {
   return resolveChromiumCookiesPath(partitionDir) ?? join(partitionDir, 'Cookies')
 }
 
-function consumeStagedCookieImport(stagedPath: string): void {
+function consumeStagedCookieImport(stagedPath: string, throwOnError = false): void {
   // Consume before updating metadata so a failed metadata write cannot replay stale cookies.
   const consumedPath = `${stagedPath}.consumed`
   renameFileWithWindowsRetry(stagedPath, consumedPath)
   for (const path of [consumedPath, `${stagedPath}-wal`, `${stagedPath}-shm`]) {
     try {
       unlinkSync(path)
-    } catch {}
+    } catch (error) {
+      if (throwOnError && !isMissingFileError(error)) {
+        throw error
+      }
+    }
   }
 }
 
@@ -182,16 +194,15 @@ export function clearPendingBrowserCookieImport({
   const pendingCookieImports = { ...meta.pendingCookieImports }
   const pendingEntry = pendingCookieImports[partition]
   const stagedPath = typeof pendingEntry === 'string' ? pendingEntry : pendingEntry.path
-  // File consumption and metadata removal each provide a fallback against stale replay.
+  // Remove staged DB and sidecars before discarding metadata so cleanup failure never orphans credentials.
   if (existsSync(stagedPath)) {
-    try {
-      consumeStagedCookieImport(stagedPath)
-    } catch {}
+    consumeStagedCookieImport(stagedPath, true)
+  } else {
+    unlinkStagedCookieDb(stagedPath, true)
   }
   delete pendingCookieImports[partition]
   persistBrowserSessionMeta(resolveMetadataPath, defaultPartition, {
     pendingCookieImports,
     pendingCookieDbPath: legacyPendingPath(pendingCookieImports[defaultPartition])
   })
-  unlinkStagedCookieDb(stagedPath)
 }

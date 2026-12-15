@@ -20,6 +20,11 @@ import { browserManager } from '../../browser/guest-lifecycle/manager/browser-ma
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { isWorkspaceDocPageId } from '../../browser/document-preview/doc-preview-guest-policy'
 import { hasOpenBrowserPages } from '../../browser/guest-lifecycle/browser-page-partition-presence'
+import { isBrowserRoutePartition } from '../../browser/routing/partitions/browser-route-identity'
+import {
+  isBrowserRoutePartitionCookiesReady,
+  whenBrowserRoutePartitionCookiesReady
+} from '../../browser/cookies/session-restore/browser-session-cookie-route-restore'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 import {
   freeBrowserClientPageGuest,
@@ -73,6 +78,7 @@ export function registerBrowserGuestDiscardHandlers(): void {
         partition?: unknown
         url?: unknown
         waited?: unknown
+        retry?: unknown
       }
     ) => {
       if (
@@ -93,10 +99,14 @@ export function registerBrowserGuestDiscardHandlers(): void {
         args.partition,
         url
       )
-      // Restore deferred profile policies, proxy, and saved cookies (bounded 3 s) before starting
+      const retryWait = args.retry === true
+      const isRoute = isBrowserRoutePartition(args.partition)
+      // Restore deferred profile/route policies, proxy, and saved cookies (bounded 3 s) before starting
       // extensions (bounded 5 s) so extensions never see an empty jar and total stays under 11 s.
       if (args.waited !== true) {
-        await browserSessionRegistry.ensureSessionInitialized?.(args.partition)
+        await (isRoute
+          ? whenBrowserRoutePartitionCookiesReady(args.partition, { retryWait })
+          : browserSessionRegistry.ensureSessionInitialized?.(args.partition, { retryWait }))
         const { whenBrowserPartitionReadyForPage } =
           await import('../../browser/extensions/profile-sessions/browser-extension-page-readiness')
         // Do not start extensions if the page was already closed while session init waited.
@@ -104,7 +114,9 @@ export function registerBrowserGuestDiscardHandlers(): void {
           return marker
         }
         await whenBrowserPartitionReadyForPage(args.partition, { skipSessionInit: true })
-      } else if (browserSessionRegistry.needsSessionInitialization?.(args.partition)) {
+      } else if (isRoute && !isBrowserRoutePartitionCookiesReady(args.partition)) {
+        await whenBrowserRoutePartitionCookiesReady(args.partition)
+      } else if (!isRoute && browserSessionRegistry.needsSessionInitialization?.(args.partition)) {
         await browserSessionRegistry.ensureSessionInitialized?.(args.partition)
       }
       return marker

@@ -6,6 +6,7 @@ import type {
 } from '../../../shared/browser/import/browser-data-import-types'
 import type { EncryptionKeyResult } from '../cookies/sources/chromium-encryption-key-contract'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
+import { readCookieImportPartitionGeneration } from '../cookies/refresh/browser-cookie-import-record'
 import {
   detectInstalledBrowserByFamily,
   selectBrowserProfile
@@ -46,9 +47,15 @@ export async function importBrowserDataFromBrowser(
   if (request.browserProfile && !isSafeBrowserProfileDirectory(request.browserProfile)) {
     return { ok: false, reason: 'Invalid browser profile name.' }
   }
-  if (!browserSessionRegistry.getProfile(request.profileId)) {
+  const targetProfile = browserSessionRegistry.getProfile(request.profileId)
+  if (!targetProfile) {
     return { ok: false, reason: 'Session profile not found.' }
   }
+  // Capture cookie clear generation at request entry before browser discovery or password import.
+  const expectedCookieGeneration =
+    cookies && !request.sshTargetId
+      ? readCookieImportPartitionGeneration(targetProfile.partition)
+      : undefined
 
   const flightKey = `${request.profileId}:${request.sshTargetId ?? 'local'}`
   if (inFlightImports.has(flightKey)) {
@@ -121,7 +128,8 @@ export async function importBrowserDataFromBrowser(
               deps.isRegisteredSshTarget,
               getSharedKey,
               deps.signal,
-              request.sites
+              request.sites,
+              expectedCookieGeneration
             ),
           (error) => ({ status: 'error', importedCookies: 0, skippedCookies: 0, error })
         )

@@ -15,6 +15,8 @@ import {
   forgetBrowserRoutePartitionSessionCookies,
   releaseRetiredRoutePartitions
 } from '../../cookies/session-restore/browser-session-cookie-route-restore'
+import { withCookieMutationLock } from '../../cookies/mutation/cookie-mutation-lock'
+import { invalidateCookieImportPartitionGeneration } from '../../cookies/refresh/browser-cookie-import-record'
 import {
   browserRoutePartitionPendingDeletesPath,
   queueBrowserRoutePartitionDirectoryDeleteAsync
@@ -34,6 +36,8 @@ export function browserRoutePartitionStorageDependencies(
     partitionDataRoot,
     isPartitionLive,
     clearPartitionStorage: async (partition) => {
+      // Invalidate active imports synchronously before awaiting anything so paused writes abort before final wipe.
+      invalidateCookieImportPartitionGeneration(partition)
       await forgetBrowserRoutePartitionSessionCookies(partition)
       await import('../../cookies/refresh/browser-cookie-import-record')
         .then(({ forgetCookieImportRecord }) => forgetCookieImportRecord(partition))
@@ -49,9 +53,14 @@ export function browserRoutePartitionStorageDependencies(
       // Why not when cold: `fromPartition` would load the session and lock the folder it deletes.
       if (mode === 'live') {
         const partitionSession = session.fromPartition(partition)
-        await partitionSession.clearStorageData()
-        await partitionSession.clearCache()
-        browserSessionRegistry.clearRoutePartitionPolicies(partition)
+        await withCookieMutationLock(partitionSession, async () => {
+          if (isPartitionLive(partition)) {
+            return
+          }
+          await partitionSession.clearStorageData()
+          await partitionSession.clearCache()
+          browserSessionRegistry.clearRoutePartitionPolicies(partition)
+        })
       }
       void import('../../cookies/sign-in-import/browser-sign-in-import-memory')
         .then(({ forgetSignInImportPartition }) => forgetSignInImportPartition(partition, true))

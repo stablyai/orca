@@ -39,6 +39,8 @@ export type BrowserGuestDiscardApi = {
     url: string
     /** Its wait for the profile's extensions already ended; another would outlast its deadline. */
     waited?: boolean
+    /** Explicit user retry after a prior attach/restore timeout: allow a fresh wait window. */
+    retry?: boolean
   }) => Promise<string>
   reserveGuestDiscard: (args: {
     browserPageId: string

@@ -5,6 +5,7 @@ import {
   markCookieSessionRetired,
   withCookieMutationLock
 } from '../../cookies/mutation/cookie-mutation-lock'
+import { invalidateCookieImportPartitionGeneration } from '../../cookies/refresh/browser-cookie-import-record'
 import {
   clearBrowserSessionPartitionPolicies,
   forgetBrowserSessionPartitionConfiguration,
@@ -15,6 +16,10 @@ import {
 import { invalidateBrowserSessionProxyApplication } from '../proxy/browser-session-proxy'
 import { cancelBrowserWebAuthnAccountRequestsForSession } from '../../webauthn/browser-webauthn-account-picker'
 import { detachBrowserExtensionsFromProfileSession } from '../../extensions/profile-sessions/browser-extension-session-loader'
+
+const warnProxyReleaseFailed = (partition: string) => (): void => {
+  console.warn('[proxy] Failed to release proxy from browser partition', partition)
+}
 
 export async function retireFailedBrowserSessionProfile(
   partition: string,
@@ -30,38 +35,13 @@ export async function retireFailedBrowserSessionProfile(
   try {
     await retirement
   } catch {
-    console.warn('[proxy] Failed to release proxy from browser partition', partition)
+    warnProxyReleaseFailed(partition)()
   }
 }
 
-/** Profile delete, after the registry has dropped it: unload extensions and clear its storage. */
-export async function retireDeletedBrowserSessionProfile(
-  profile: BrowserSessionProfile,
-  beforeRetirement?: () => Promise<void> | undefined,
-  pendingCookieRestore?: Promise<void> | null
-): Promise<void> {
-  await import('../../cookies/refresh/browser-cookie-import-record')
-    .then(({ forgetCookieImportRecord }) => forgetCookieImportRecord(profile.partition))
-    .catch(() => {})
-  try {
-    await beforeRetirement?.()
-  } catch (error) {
-    // Why: the profile is already deleted and persisted, so route cleanup stays best-effort.
-    console.warn('[browser-session] Failed to retire route partitions for deleted profile', error)
-  }
-  await clearDeletedBrowserSessionProfile(profile, pendingCookieRestore)
-}
-
-async function clearDeletedBrowserSessionProfile(
-  profile: BrowserSessionProfile,
-  pendingCookieRestore?: Promise<void> | null
-): Promise<void> {
-  // Install permanent deny policies and request gate before materializing a deferred deleted
-  // partition, so surviving service workers stay blocked even if storage cleanup fails.
-  const warnReleaseFailed = (): void => {
-    console.warn('[proxy] Failed to release proxy from browser partition', profile.partition)
-  }
-  let releaseStarted = false
+/** Synchronously fences a deleted profile's local Session (deny policies, credential clear, cookie & proxy retirement). */
+export function fenceDeletedBrowserSessionProfileSync(profile: BrowserSessionProfile): boolean {
+  invalidateCookieImportPartitionGeneration(profile.partition)
   try {
     if (!isBrowserSessionPartitionConfigured(profile.partition)) {
       installBrowserSessionPartitionPoliciesSync(profile, {
@@ -73,12 +53,45 @@ async function clearDeletedBrowserSessionProfile(
     const sess = session.fromPartition(profile.partition)
     markCookieSessionRetired(sess)
     invalidateBrowserSessionProxyApplication(sess)
-    // Synchronous network denial is set immediately; do not block storage cleanup on a stalled proxy probe.
-    releaseStarted = true
-    void retireProxySessionApplication(sess).catch(warnReleaseFailed)
+    cancelBrowserWebAuthnAccountRequestsForSession(sess)
+    void retireProxySessionApplication(sess).catch(warnProxyReleaseFailed(profile.partition))
+    return true
   } catch {
-    // Best-effort fail-closed guard; proceed with extension teardown and storage wipe.
+    return false
   }
+}
+
+/** Profile delete, after the registry has dropped it: fence local session immediately and clean local & route storage independently. */
+export async function retireDeletedBrowserSessionProfile(
+  profile: BrowserSessionProfile,
+  beforeRetirement?: () => Promise<void> | undefined,
+  pendingCookieRestore?: Promise<void> | null,
+  alreadyFenced = false
+): Promise<void> {
+  const fenced = alreadyFenced || fenceDeletedBrowserSessionProfileSync(profile)
+  const forgetImportRecord = import('../../cookies/refresh/browser-cookie-import-record')
+    .then(({ forgetCookieImportRecord }) => forgetCookieImportRecord(profile.partition))
+    .catch(() => {})
+  const routeCleanup = (async () => {
+    try {
+      await beforeRetirement?.()
+    } catch (error) {
+      // Why: the profile is already deleted and persisted, so route cleanup stays best-effort.
+      console.warn('[browser-session] Failed to retire route partitions for deleted profile', error)
+    }
+  })()
+  await Promise.all([
+    forgetImportRecord,
+    routeCleanup,
+    clearDeletedBrowserSessionProfile(profile, pendingCookieRestore, fenced)
+  ])
+}
+
+async function clearDeletedBrowserSessionProfile(
+  profile: BrowserSessionProfile,
+  pendingCookieRestore: Promise<void> | null | undefined,
+  releaseStarted: boolean
+): Promise<void> {
   try {
     await detachBrowserExtensionsFromProfileSession(profile)
   } catch (error) {
@@ -97,7 +110,7 @@ async function clearDeletedBrowserSessionProfile(
     retireBrowserSessionUserAgentPolicy(sess)
     invalidateBrowserSessionProxyApplication(sess)
     if (!releaseStarted) {
-      void retireProxySessionApplication(sess).catch(warnReleaseFailed)
+      void retireProxySessionApplication(sess).catch(warnProxyReleaseFailed(profile.partition))
     }
     // Why: persistent partitions can retain service workers after every WebContents dies, so a retired session's deny policies must remain permanent.
     cancelBrowserWebAuthnAccountRequestsForSession(sess)

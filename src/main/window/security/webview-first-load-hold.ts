@@ -5,23 +5,42 @@ import {
   discardPendingBrowserPageAttach,
   startBrowserPageAttach
 } from '../../browser/guest-lifecycle/browser-page-attach'
+import { isBrowserRoutePartition } from '../../browser/routing/partitions/browser-route-identity'
+import {
+  isBrowserRoutePartitionCookiesReady,
+  whenBrowserRoutePartitionCookiesReady
+} from '../../browser/cookies/session-restore/browser-session-cookie-route-restore'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 
 const heldDeferredAttachGuests = new WeakSet<Electron.WebContents>()
 
-/** Materializes deferred profile policies synchronously before guest creation; returns blocked if sync policies throw. */
-export function resolveDeferredProfileSessionReady(
+/** Materializes deferred profile policies or returns pending cookie-restore readiness for profile and route partitions. */
+export function resolveWebviewSessionReady(args: {
   partition: string
-): { blocked: true } | { blocked: false; ready: Promise<void> | null } {
-  if (!browserSessionRegistry.isPartitionDeferred(partition)) {
-    return { blocked: false, ready: browserSessionRegistry.whenSessionInitializing(partition) }
+  isProfilePartition: boolean
+  isRoutePartition: boolean
+  isLocalSshPartition: boolean
+}): { blocked: true } | { blocked: false; ready: Promise<void> | null } {
+  const { partition, isProfilePartition, isRoutePartition, isLocalSshPartition } = args
+  if (isProfilePartition) {
+    if (!browserSessionRegistry.isPartitionDeferred(partition)) {
+      return { blocked: false, ready: browserSessionRegistry.whenSessionInitializing(partition) }
+    }
+    const ready = browserSessionRegistry.ensureSessionInitialized(partition)
+    if (browserSessionRegistry.isPartitionDeferred(partition)) {
+      void ready.catch(() => {})
+      return { blocked: true }
+    }
+    return { blocked: false, ready }
   }
-  const ready = browserSessionRegistry.ensureSessionInitialized(partition)
-  if (browserSessionRegistry.isPartitionDeferred(partition)) {
-    void ready.catch(() => {})
-    return { blocked: true }
+  if (
+    (isRoutePartition || isLocalSshPartition) &&
+    isBrowserRoutePartition(partition) &&
+    !isBrowserRoutePartitionCookiesReady(partition)
+  ) {
+    return { blocked: false, ready: whenBrowserRoutePartitionCookiesReady(partition) }
   }
-  return { blocked: false, ready }
+  return { blocked: false, ready: null }
 }
 
 /** True while a marker-attached guest is waiting on deferred session init before starting its first load. */

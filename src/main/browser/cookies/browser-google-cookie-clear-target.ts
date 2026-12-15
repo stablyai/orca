@@ -47,7 +47,9 @@ export async function clearGoogleCookiesForLocalTarget(target: GoogleCookieClear
   const partition = browserSessionRegistry.getProfile(target.profileId)?.partition
   if (target.environmentId) {
     // A route jar restores its saved session cookies lazily; a later restore would undo this clear.
-    await restoreBrowserRoutePartitionSessionCookies(target.partition)
+    await restoreBrowserRoutePartitionSessionCookies(target.partition, {
+      allowUnreadSnapshot: true
+    })
   }
   const { clearGoogleCookiesFromPartition } = await import('./browser-google-cookie-clear')
   return clearGoogleCookiesFromPartition(

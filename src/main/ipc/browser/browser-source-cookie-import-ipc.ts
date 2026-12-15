@@ -5,6 +5,7 @@ import { browserCookieImportFailure } from '../../../shared/browser/cookies/brow
 import { parseCookieImportSites } from '../../../shared/browser/cookies/cookie-import-sites'
 import type { BrowserCookieImportResult } from '../../../shared/browser/workspaces/browser-workspace-types'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
+import { readCookieImportPartitionGeneration } from '../../browser/cookies/refresh/browser-cookie-import-record'
 import { browserCookieImportSource } from '../../browser/cookies/route-partition/browser-route-partition-cookie-import'
 import { importCookiesIntoSshRoutePartition } from '../../browser/cookies/route-partition/browser-ssh-route-cookie-import'
 import type { BrowserCookieSourceSitesResult } from '../../../shared/browser/cookies/browser-cookie-source-sites'
@@ -129,16 +130,23 @@ export function registerBrowserSourceCookieImportHandlers(ipc: IpcHandleRegistra
       if (!profile) {
         return browserCookieImportFailure('profileNotFound')
       }
+      const expectedGeneration = readCookieImportPartitionGeneration(profile.partition)
       const source = await browserCookieImportSource({
         browserFamily: args.browserFamily,
         browserProfile: args.browserProfile,
-        cookieImportOptions
+        cookieImportOptions: { ...cookieImportOptions, expectedGeneration }
       })
       if ('reason' in source) {
         return source
       }
-      const result = await source.importInto(profile.partition)
+      const result = await source.importInto(profile.partition, { expectedGeneration })
       if (result.ok) {
+        if (browserSessionRegistry.profileIdForPartition(profile.partition) !== args.profileId) {
+          return browserCookieImportFailure('profileNotFound')
+        }
+        if (readCookieImportPartitionGeneration(profile.partition) !== expectedGeneration) {
+          return { ok: false, reason: 'Import was canceled.' }
+        }
         browserSessionRegistry.updateProfileSource(args.profileId, {
           ...source.badge,
           importedAt: Date.now()

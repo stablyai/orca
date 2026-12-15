@@ -1,5 +1,7 @@
 import { session } from 'electron'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
+import { isBrowserRoutePartition } from '../../routing/partitions/browser-route-identity'
+import { whenBrowserRoutePartitionCookiesReady } from '../../cookies/session-restore/browser-session-cookie-route-restore'
 import { isLocalSshBrowserPartition } from '../../routing/local-host-partitions/local-ssh-browser-partitions'
 import { browserRouteSessionRegistry } from '../../routing/sessions/browser-route-session-runtime'
 import { linkBrowserExtensionsToRouteSession } from './browser-extension-route-sessions'
@@ -18,7 +20,9 @@ export async function whenBrowserPartitionReadyForPage(
   options?: { skipSessionInit?: boolean }
 ): Promise<void> {
   if (!options?.skipSessionInit) {
-    await browserSessionRegistry.ensureSessionInitialized?.(partition)
+    await (isBrowserRoutePartition(partition)
+      ? whenBrowserRoutePartitionCookiesReady(partition)
+      : browserSessionRegistry.ensureSessionInitialized?.(partition))
   }
   if (!isBrowserExtensionSupportEnabled()) {
     return

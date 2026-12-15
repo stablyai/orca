@@ -18,12 +18,13 @@ export async function importCookiesFromBrowser(
     return { ok: false, reason: 'Import was canceled.' }
   }
   const isRefresh = Boolean(options.refresh)
-  const admission = await admitBrowserCookieImportTarget(targetPartition, { isRefresh })
+  const admission = await admitBrowserCookieImportTarget(targetPartition, {
+    isRefresh,
+    expectedGeneration: options.expectedGeneration,
+    signal: options.signal
+  })
   if (!admission.ok) {
     return admission.result
-  }
-  if (options.signal?.aborted) {
-    return { ok: false, reason: 'Import was canceled.' }
   }
   // Capture the freshness watermark and clear epoch before snapshot acquisition so mid-import changes win.
   const startedAt = Date.now()
@@ -50,7 +51,9 @@ export async function importCookiesFromBrowser(
   }
   const baseShouldWrite = options.shouldWrite
   const shouldWrite = (): boolean =>
-    admission.revalidate({ isRefresh }) === null && (!baseShouldWrite || baseShouldWrite())
+    !options.signal?.aborted &&
+    admission.revalidate({ isRefresh }) === null &&
+    (!baseShouldWrite || baseShouldWrite())
   const effectiveOptions: CookieImportOptions = refreshPlan
     ? {
         ...options,
@@ -102,7 +105,9 @@ export async function importCookiesFromBrowser(
     if (beforeRefreshInvalid) {
       return beforeRefreshInvalid
     }
-    return finishCookieRefresh(targetPartition, refreshPlan, result)
+    const refreshed = await finishCookieRefresh(targetPartition, refreshPlan, result)
+    const afterRefreshInvalid = admission.revalidate({ isRefresh: true })
+    return afterRefreshInvalid ?? refreshed
   }
   if (result?.ok && result.summary.importedCookies > 0) {
     const beforeRecordInvalid = admission.revalidate({ isRefresh: false })
@@ -119,6 +124,10 @@ export async function importCookiesFromBrowser(
       )
     } catch {
       // The import landed; losing its record only loses Refresh for it.
+    }
+    const afterRecordInvalid = admission.revalidate({ isRefresh: false })
+    if (afterRecordInvalid) {
+      return afterRecordInvalid
     }
   }
   return result ?? { ok: false, reason: 'Import did not produce a result.' }

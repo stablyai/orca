@@ -1,6 +1,11 @@
 import { isBrowserRoutePartition } from '../../routing/partitions/browser-route-identity'
 import { waitForBrowserRoutePartitionRetirement } from '../../routing/partitions/browser-route-partition-retirement-gate'
 import {
+  awaitBoundedCookieRestoreOrThrow,
+  COOKIE_RESTORE_UNREAD_ERROR,
+  type RetainedBoundedWait
+} from '../../sessions/profiles/browser-session-lazy-init-state'
+import {
   removeSessionCookieSnapshot,
   routeSnapshotPath,
   snapshotPath
@@ -8,27 +13,101 @@ import {
 import { retireSessionCookieSnapshot } from './browser-session-cookie-tracker'
 
 const routeRestores = new Map<string, Promise<void>>()
+const settledRouteRestores = new Set<string>()
+const routeRestoreNavWaits = new Map<string, RetainedBoundedWait<Promise<void>>>()
 
 /**
  * SSH and This-device pages open their route partition on demand, so its saved session cookies
- * go back before its first page loads. Once per launch: later pages share the live jar.
+ * go back before its first page loads. Failed restores are evicted so later retries recover.
  */
-export async function restoreBrowserRoutePartitionSessionCookies(partition: string): Promise<void> {
+export async function restoreBrowserRoutePartitionSessionCookies(
+  partition: string,
+  options: { allowUnreadSnapshot?: boolean } = {}
+): Promise<void> {
   await waitForBrowserRoutePartitionRetirement(partition)
   const filePath = routeSnapshotPath(partition)
   let restore = routeRestores.get(filePath)
   if (!restore) {
-    // Never rejects: a jar that can't be restored still opens, signed out.
-    restore = import('./browser-session-cookie-restore')
-      .then(({ restoreSnapshotTargets }) =>
-        restoreSnapshotTargets([{ label: 'route partition', filePath, partition }])
-      )
-      .catch((error: unknown) =>
-        console.warn('[browser-session-cookies] Route partition restore failed:', error)
-      )
-    routeRestores.set(filePath, restore)
+    settledRouteRestores.delete(filePath)
+    routeRestoreNavWaits.delete(filePath)
+    const run = (async () => {
+      const [{ restoreSnapshotTargets }, saveNow] = await Promise.all([
+        import('./browser-session-cookie-restore'),
+        import('./browser-session-cookie-save-now')
+      ])
+      await restoreSnapshotTargets([{ label: 'route partition', filePath, partition }])
+      const outcome = saveNow.readSessionCookieRestoreOutcome?.(partition) ?? 'complete'
+      if (outcome === 'unread') {
+        throw new Error(COOKIE_RESTORE_UNREAD_ERROR)
+      }
+      if (outcome === 'aborted') {
+        throw new Error('browser_session_cookie_restore_aborted')
+      }
+    })()
+    routeRestores.set(filePath, run)
+    void run.then(
+      () => {
+        if (routeRestores.get(filePath) === run) {
+          settledRouteRestores.add(filePath)
+          if (routeRestoreNavWaits.get(filePath)?.work === run) {
+            routeRestoreNavWaits.delete(filePath)
+          }
+        }
+      },
+      () => {
+        if (routeRestores.get(filePath) === run) {
+          routeRestores.delete(filePath)
+          settledRouteRestores.delete(filePath)
+          if (routeRestoreNavWaits.get(filePath)?.work === run) {
+            routeRestoreNavWaits.delete(filePath)
+          }
+        }
+      }
+    )
+    restore = run
   }
-  return restore
+  if (!options.allowUnreadSnapshot) {
+    return restore
+  }
+  return restore.catch((error: unknown) => {
+    if (error instanceof Error && error.message === COOKIE_RESTORE_UNREAD_ERROR) {
+      return
+    }
+    throw error
+  })
+}
+
+export function isBrowserRoutePartitionCookiesReady(partition: string): boolean {
+  return (
+    isBrowserRoutePartition(partition) && settledRouteRestores.has(routeSnapshotPath(partition))
+  )
+}
+
+/** Bounded retryable cookie-restore gate for route navigation and extension startup. */
+export function whenBrowserRoutePartitionCookiesReady(
+  partition: string,
+  options: { retryWait?: boolean } = {}
+): Promise<void> {
+  const filePath = routeSnapshotPath(partition)
+  if (settledRouteRestores.has(filePath)) {
+    return Promise.resolve()
+  }
+  const run = restoreBrowserRoutePartitionSessionCookies(partition)
+  const existing = routeRestoreNavWaits.get(filePath)
+  if (existing && existing.work === run && (!options.retryWait || !existing.settled)) {
+    return existing.wait
+  }
+  const entry: RetainedBoundedWait<Promise<void>> = {
+    work: run,
+    settled: false,
+    wait: Promise.resolve()
+  }
+  entry.wait = awaitBoundedCookieRestoreOrThrow(run).finally(() => {
+    entry.settled = true
+  })
+  void entry.wait.catch(() => {})
+  routeRestoreNavWaits.set(filePath, entry)
+  return entry.wait
 }
 
 /**
@@ -44,8 +123,11 @@ export async function forgetBrowserRoutePartitionSessionCookies(partition: strin
   const filePath = routeSnapshotPath(partition)
   // One already reading the file (or past its page's timeout) finishes before the file goes.
   const restore = routeRestores.get(filePath)
-  routeRestores.set(filePath, restore ?? Promise.resolve())
-  await restore
+  const settledRestore = restore ? restore.catch(() => {}) : Promise.resolve()
+  routeRestores.set(filePath, settledRestore)
+  settledRouteRestores.delete(filePath)
+  routeRestoreNavWaits.delete(filePath)
+  await settledRestore
   // File first: any restore that starts from here on reads nothing.
   await retireSessionCookieSnapshot(filePath, removeSessionCookieSnapshot)
 }
@@ -54,7 +136,10 @@ export async function forgetBrowserRoutePartitionSessionCookies(partition: strin
 export function releaseRetiredRoutePartitions(partitions: readonly string[]): void {
   for (const partition of partitions) {
     if (isBrowserRoutePartition(partition)) {
-      routeRestores.delete(routeSnapshotPath(partition))
+      const filePath = routeSnapshotPath(partition)
+      routeRestores.delete(filePath)
+      settledRouteRestores.delete(filePath)
+      routeRestoreNavWaits.delete(filePath)
     }
   }
 }

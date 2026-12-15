@@ -5,7 +5,12 @@ import {
 } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { preparedLocalSshBrowserPartition } from '../../routing/local-host-partitions/local-ssh-browser-partitions'
-import { bindLocalSshBrowserPartition } from '../../routing/local-host-partitions/local-ssh-browser-partition-bindings'
+import {
+  bindLocalSshBrowserPartition,
+  boundLocalSshBrowserPartition
+} from '../../routing/local-host-partitions/local-ssh-browser-partition-bindings'
+import { readCookieImportPartitionGeneration } from '../refresh/browser-cookie-import-record'
+import { isBrowserRoutePartitionRetiring } from '../../routing/partitions/browser-route-partition-retirement-gate'
 import {
   recordClientRouteCookieImportSource,
   sshCookieImportRoute
@@ -67,6 +72,9 @@ async function importIntoSshRoutePartition(
   }
   const imported = await importIntoRoutePartition(
     {
+      peekPartition: () =>
+        preparedLocalSshBrowserPartition(target.sshTargetId, target.browserProfileId) ??
+        boundLocalSshBrowserPartition(target.sshTargetId, target.browserProfileId),
       bindPartition: resolvePartition,
       currentPartition: resolvePartition,
       routeChanged: () => browserCookieImportFailure('sshHostDisconnected')
@@ -76,11 +84,21 @@ async function importIntoSshRoutePartition(
   if (!imported.ok) {
     return imported
   }
+  const generationStillValid = (): boolean =>
+    !isBrowserRoutePartitionRetiring(imported.partition) &&
+    readCookieImportPartitionGeneration(imported.partition) === imported.generation
+  if (!generationStillValid()) {
+    return { ok: false, reason: 'Import was canceled.' }
+  }
   // Badge the host's jar on this desktop; the profile's own jar and badge are unchanged.
   await recordClientRouteCookieImportSource({
     route: sshCookieImportRoute(target.sshTargetId),
     profileId: target.browserProfileId,
-    source: { ...imported.source.badge, importedAt: Date.now() }
+    source: { ...imported.source.badge, importedAt: Date.now() },
+    isAuthorized: generationStillValid
   })
+  if (!generationStillValid()) {
+    return { ok: false, reason: 'Import was canceled.' }
+  }
   return { ...imported.result, profileId: target.browserProfileId }
 }

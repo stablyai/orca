@@ -14,6 +14,12 @@ import {
 const LEGACY_ROOT_NAME = 'native-chat-visuals'
 const SCOPE = 'nativeChatVisuals.migration'
 
+type ActiveMigration = {
+  controller: AbortController
+  promise: Promise<void>
+}
+const activeMigrations = new Map<string, ActiveMigration>()
+
 type Presence = 'absent' | 'directory' | 'other'
 
 /** Never move into symlinks. */
@@ -71,28 +77,72 @@ async function mergeFolder(from: string, to: string): Promise<void> {
   }
 }
 
-/** Best effort: failed work stays at its source for the next install to retry. */
-export async function migrateLegacyNativeChatVisualsFolders(
+/** Best effort: failed work stays at its source for the next install to retry. Shares one tracked run per state directory. */
+export function migrateLegacyNativeChatVisualsFolders(
   stateDirectory: string,
   logger: StructuredAgentSessionLogger
 ): Promise<void> {
-  const root = nativeChatScratchRootFor(stateDirectory)
-  for (const [sourceRoot, suffix] of [
-    [join(stateDirectory, LEGACY_ROOT_NAME), ''],
-    [root, '.expired']
-  ] as const) {
-    await migrateFolders(sourceRoot, root, suffix, logger)
+  const existing = activeMigrations.get(stateDirectory)
+  if (existing && !existing.controller.signal.aborted) {
+    return existing.promise
   }
+  const prior = existing?.promise ?? Promise.resolve()
+  const controller = new AbortController()
+  const entry: ActiveMigration = {
+    controller,
+    promise: Promise.resolve()
+  }
+  entry.promise = prior
+    .catch(() => {})
+    .then(async () => {
+      if (controller.signal.aborted) {
+        return
+      }
+      const root = nativeChatScratchRootFor(stateDirectory)
+      for (const [sourceRoot, suffix] of [
+        [join(stateDirectory, LEGACY_ROOT_NAME), ''],
+        [root, '.expired']
+      ] as const) {
+        if (controller.signal.aborted) {
+          return
+        }
+        await migrateFolders(sourceRoot, root, suffix, logger, controller.signal)
+      }
+    })
+    .finally(() => {
+      if (activeMigrations.get(stateDirectory) === entry) {
+        activeMigrations.delete(stateDirectory)
+      }
+    })
+  activeMigrations.set(stateDirectory, entry)
+  return entry.promise
+}
+
+/** Cancels and drains tracked legacy visuals migration(s) so retries and shutdown never overlap with disk moves. */
+export async function drainLegacyNativeChatVisualsMigrations(
+  stateDirectory?: string
+): Promise<void> {
+  const targets =
+    stateDirectory !== undefined
+      ? [activeMigrations.get(stateDirectory)].filter(
+          (entry): entry is ActiveMigration => entry !== undefined
+        )
+      : [...activeMigrations.values()]
+  for (const entry of targets) {
+    entry.controller.abort()
+  }
+  await Promise.allSettled(targets.map((entry) => entry.promise))
 }
 
 async function migrateFolders(
   legacyRoot: string,
   root: string,
   suffix: string,
-  logger: StructuredAgentSessionLogger
+  logger: StructuredAgentSessionLogger,
+  signal: AbortSignal
 ): Promise<void> {
   try {
-    if ((await presenceOf(legacyRoot)) !== 'directory') {
+    if (signal.aborted || (await presenceOf(legacyRoot)) !== 'directory') {
       return
     }
     const folders = (await readdir(legacyRoot, { withFileTypes: true })).filter(
@@ -101,6 +151,9 @@ async function migrateFolders(
         entry.name.endsWith(suffix) &&
         isNativeChatScratchFolderName(suffix ? entry.name.slice(0, -suffix.length) : entry.name)
     )
+    if (signal.aborted) {
+      return
+    }
     if (folders.length > 0) {
       if ((await presenceOf(root)) === 'other') {
         logger.warn('the chat scratch root is not a directory; pre-rename visuals stay put', {
@@ -112,10 +165,16 @@ async function migrateFolders(
       await mkdir(root, { recursive: true })
     }
     for (const folder of folders) {
+      if (signal.aborted) {
+        return
+      }
       const from = join(legacyRoot, folder.name)
       const to = join(root, suffix ? folder.name.slice(0, -suffix.length) : folder.name)
       try {
         const destination = await presenceOf(to)
+        if (signal.aborted) {
+          return
+        }
         if (destination === 'absent') {
           await rename(from, to)
         } else if (destination === 'directory') {
@@ -129,7 +188,7 @@ async function migrateFolders(
         })
       }
     }
-    if (legacyRoot !== root) {
+    if (!signal.aborted && legacyRoot !== root) {
       await removeIfEmpty(legacyRoot)
     }
   } catch (error) {

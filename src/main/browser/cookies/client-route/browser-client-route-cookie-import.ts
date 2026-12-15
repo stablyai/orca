@@ -4,6 +4,8 @@ import {
   type BrowserCookieImportFailure
 } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { recordClientRouteCookieImportSource } from './client-route-cookie-import-source-store'
+import { readCookieImportPartitionGeneration } from '../refresh/browser-cookie-import-record'
+import { isBrowserRoutePartitionRetiring } from '../../routing/partitions/browser-route-partition-retirement-gate'
 import {
   browserCookieImportSource,
   cookieFileImportSource,
@@ -71,13 +73,23 @@ async function importIntoClientRoutePartition(
   if (!imported.ok) {
     return imported
   }
+  const generationStillValid = (): boolean =>
+    !isBrowserRoutePartitionRetiring(imported.partition) &&
+    readCookieImportPartitionGeneration(imported.partition) === imported.generation
+  if (!generationStillValid()) {
+    return { ok: false, reason: 'Import was canceled.' }
+  }
   if (destination.isProfileJar(imported.partition)) {
     // Badge this desktop’s server-route jar, rather than the local profile jar.
     await recordClientRouteCookieImportSource({
       route: target.environmentId,
       profileId: destination.profileId,
-      source: { ...imported.source.badge, importedAt: Date.now() }
+      source: { ...imported.source.badge, importedAt: Date.now() },
+      isAuthorized: generationStillValid
     })
+    if (!generationStillValid()) {
+      return { ok: false, reason: 'Import was canceled.' }
+    }
   }
   const result = { ...imported.result, profileId: destination.profileId }
   return destination.label === null
@@ -116,6 +128,7 @@ function profileJarDestination(
     return browserCookieImportFailure('profileNotFound')
   }
   return {
+    peekPartition: () => boundRoutePartition(routeIdentity, target.browserProfileId),
     // Bound to the pairing the request saw; a re-pair while picking must not redirect it.
     bindPartition: () => bindRoutePartition(routeIdentity, target.browserProfileId, target.profile),
     currentPartition: () => settledRoutePartition(target),
@@ -141,6 +154,7 @@ function pageJarDestination(
   const currentPartition = (): string | null =>
     browserClientPageCookieJar(environmentId, browserPageId)?.partition ?? null
   return {
+    peekPartition: () => (currentPartition() === jar.partition ? jar.partition : null),
     // Pinned to the jar the request saw: a switch while the picker is open must not redirect it.
     bindPartition: () => (currentPartition() === jar.partition ? jar.partition : null),
     currentPartition,

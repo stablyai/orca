@@ -22,7 +22,10 @@ import {
   neverThrowingStructuredAgentSessionLogger,
   type StructuredAgentSessionLogger
 } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
-import { migrateLegacyNativeChatVisualsFolders } from '../../../native-chat/conversation-files/native-chat-scratch-folder-migration'
+import {
+  drainLegacyNativeChatVisualsMigrations,
+  migrateLegacyNativeChatVisualsFolders
+} from '../../../native-chat/conversation-files/native-chat-scratch-folder-migration'
 
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import { awakeNow } from '../../../power/awake-clock'
@@ -232,6 +235,7 @@ async function finishStop(trigger: AgentSessionResumeTrigger): Promise<void> {
     failures.push(error)
   }
   await catalogStopped
+  await drainLegacyNativeChatVisualsMigrations?.()
   await agentModelCatalogStore.flushPersistence()
   if (failures.length === 1) {
     throw failures[0]
@@ -279,41 +283,54 @@ async function install(
     })
   )
   // Overlap independent I/O and module loading with cold record-store/worker startup.
-  const visualsMigrationPromise = migrateLegacyNativeChatVisualsFolders(deps.stateDirectory, logger)
+  let visualsMigrationSettled = false
+  const visualsMigrationPromise = migrateLegacyNativeChatVisualsFolders(
+    deps.stateDirectory,
+    logger
+  ).finally(() => {
+    visualsMigrationSettled = true
+  })
   const assemblyPromise = import('./structured-agent-session-host-assembly')
   visualsMigrationPromise.catch(() => {})
   assemblyPromise.catch(() => {})
 
-  const recordStore = await recordStorePromise
-  // An attempt given up on while the record store opened must not register a catalog owner.
-  if (attempt.abandoned) {
-    throw new Error(INSTALL_ABANDONED)
-  }
-  attempt.stage = 'initializing model catalog'
-  const backfillPromise = deps.resolveAgentFullAccess
-    ? recordStore.store
-        .backfillChatPermissionModes(deps.resolveAgentFullAccess)
-        .catch((error: unknown) => {
-          // Missing choices safely run Ask; the next host install retries this pass.
-          logger.warn('saving existing chat permission choices failed', {
-            scope: 'permission-mode-backfill',
-            error
+  try {
+    const recordStore = await recordStorePromise
+    // An attempt given up on while the record store opened must not register a catalog owner.
+    if (attempt.abandoned) {
+      throw new Error(INSTALL_ABANDONED)
+    }
+    attempt.stage = 'initializing model catalog'
+    const backfillPromise = deps.resolveAgentFullAccess
+      ? recordStore.store
+          .backfillChatPermissionModes(deps.resolveAgentFullAccess)
+          .catch((error: unknown) => {
+            // Missing choices safely run Ask; the next host install retries this pass.
+            logger.warn('saving existing chat permission choices failed', {
+              scope: 'permission-mode-backfill',
+              error
+            })
           })
-        })
-    : Promise.resolve()
-  const [catalogOwner] = await Promise.all([
-    ensureStructuredAgentModelCatalogOwner(deps),
-    backfillPromise
-  ])
-  // Before the host serves reads: a chat opened right after an update finds its visuals in place.
-  attempt.stage = 'migrating legacy chat visuals'
-  await visualsMigrationPromise
-  attempt.stage = 'loading chat host assembly'
-  const { installOnJournal } = await assemblyPromise
-  // Installing publishes the host synchronously, so an attempt given up on never installs a second one.
-  if (attempt.abandoned) {
-    throw new Error(INSTALL_ABANDONED)
+      : Promise.resolve()
+    const [catalogOwner] = await Promise.all([
+      ensureStructuredAgentModelCatalogOwner(deps),
+      backfillPromise
+    ])
+    // Before the host serves reads: a chat opened right after an update finds its visuals in place.
+    attempt.stage = 'migrating legacy chat visuals'
+    await visualsMigrationPromise
+    attempt.stage = 'loading chat host assembly'
+    const { installOnJournal } = await assemblyPromise
+    // Installing publishes the host synchronously, so an attempt given up on never installs a second one.
+    if (attempt.abandoned) {
+      throw new Error(INSTALL_ABANDONED)
+    }
+    attempt.stage = 'installing chat host'
+    return await installOnJournal({ ...deps, logger }, recordStore, catalogOwner)
+  } catch (error) {
+    if (!visualsMigrationSettled) {
+      await drainLegacyNativeChatVisualsMigrations?.(deps.stateDirectory)
+    }
+    throw error
   }
-  attempt.stage = 'installing chat host'
-  return await installOnJournal({ ...deps, logger }, recordStore, catalogOwner)
 }

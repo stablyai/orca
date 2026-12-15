@@ -6,12 +6,14 @@ import type {
 import type { BrowserCookieImportResult } from '../../../shared/browser/workspaces/browser-workspace-types'
 import type { EncryptionKeyResult } from '../cookies/sources/chromium-encryption-key-contract'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
+import { readCookieImportPartitionGeneration } from '../cookies/refresh/browser-cookie-import-record'
 import { retainLocalGoogleCookieClearTarget } from '../cookies/browser-google-cookie-clear-target'
 import {
   CHROMIUM_BROWSERS,
   type DetectedBrowser
 } from '../cookies/sources/browser-cookie-source-profiles'
 import { translateMain } from '../../i18n/main-i18n'
+import { formatBrowserDataImportCookieWarning } from './browser-data-import-warnings'
 
 const importCanceledError = (): string =>
   translateMain('browser.import.canceled', 'Import was canceled.')
@@ -24,59 +26,6 @@ const closeBrowserFirstError = (browser: string): string =>
     browser
   })
 
-function formatCookieWarning(
-  result: Extract<BrowserCookieImportResult, { ok: true }>
-): string | undefined {
-  const { summary } = result
-  const warnings: string[] = []
-  if (summary.warning?.code === 'cookies-undecryptable') {
-    if (summary.warning.reason === 'app-bound-encryption') {
-      warnings.push(
-        translateMain(
-          'browser.import.cookiesAppBound',
-          "{{count}} cookies use app-bound encryption and couldn't be decrypted.",
-          { count: summary.warning.failedCookies }
-        )
-      )
-    } else if (summary.warning.reason === 'linux-keyring-unavailable') {
-      warnings.push(
-        translateMain(
-          'browser.import.cookiesKeyringUnavailable',
-          "{{count}} cookies couldn't be decrypted because the system keyring was unavailable.",
-          { count: summary.warning.failedCookies }
-        )
-      )
-    } else {
-      warnings.push(
-        translateMain(
-          'browser.import.cookiesUndecryptable',
-          "{{count}} cookies couldn't be decrypted. Make sure the browser is fully closed.",
-          { count: summary.warning.failedCookies }
-        )
-      )
-    }
-  }
-  if (summary.partitionSkippedCookies && summary.partitionSkippedCookies > 0) {
-    warnings.push(
-      translateMain(
-        'browser.import.cookiesPartitionSkipped',
-        '{{count}} cookies had unreadable site partitions and were skipped.',
-        { count: summary.partitionSkippedCookies }
-      )
-    )
-  }
-  if (summary.writeRejectedCookies && summary.writeRejectedCookies > 0) {
-    warnings.push(
-      translateMain(
-        'browser.import.cookieWarning.writeRejected',
-        "{{count}} cookies couldn't be written to the session.",
-        { count: summary.writeRejectedCookies }
-      )
-    )
-  }
-  return warnings.length > 0 ? warnings.join(' ') : undefined
-}
-
 export async function importCookiesCategory(
   browser: DetectedBrowser,
   profileId: string,
@@ -84,7 +33,8 @@ export async function importCookiesCategory(
   isRegisteredSshTarget: (targetId: string) => Promise<boolean>,
   getSharedKey: (() => Promise<EncryptionKeyResult | null>) | undefined,
   signal?: AbortSignal,
-  sites?: readonly string[]
+  sites?: readonly string[],
+  expectedGeneration?: number
 ): Promise<BrowserCookiesImportCategoryResult> {
   if (signal?.aborted) {
     return {
@@ -98,7 +48,8 @@ export async function importCookiesCategory(
     canReportPartitionSkippedCookies: true,
     ...(getSharedKey ? { getEncryptionKey: getSharedKey } : {}),
     ...(signal ? { signal } : {}),
-    ...(sites ? { sites } : {})
+    ...(sites ? { sites } : {}),
+    ...(expectedGeneration !== undefined ? { expectedGeneration } : {})
   }
   let result: BrowserCookieImportResult
   if (sshTargetId) {
@@ -142,8 +93,28 @@ export async function importCookiesCategory(
         error: importCanceledError()
       }
     }
-    const raw = await importCookiesFromBrowser(browser, profile.partition, cookieImportOptions)
+    const generation = expectedGeneration ?? readCookieImportPartitionGeneration(profile.partition)
+    const raw = await importCookiesFromBrowser(browser, profile.partition, {
+      ...cookieImportOptions,
+      expectedGeneration: generation
+    })
     if (raw.ok) {
+      if (browserSessionRegistry.profileIdForPartition(profile.partition) !== profileId) {
+        return {
+          status: 'error',
+          importedCookies: 0,
+          skippedCookies: 0,
+          error: sessionProfileNotFoundError()
+        }
+      }
+      if (readCookieImportPartitionGeneration(profile.partition) !== generation) {
+        return {
+          status: 'error',
+          importedCookies: 0,
+          skippedCookies: 0,
+          error: importCanceledError()
+        }
+      }
       const profileName =
         browser.profiles.find((entry) => entry.directory === browser.selectedProfile)?.name ??
         browser.selectedProfile
@@ -174,7 +145,7 @@ export async function importCookiesCategory(
     }
   }
 
-  const warning = formatCookieWarning(result)
+  const warning = formatBrowserDataImportCookieWarning(result)
   const failedEverything = result.summary.importedCookies === 0 && warning !== undefined
   return {
     status: failedEverything ? 'error' : warning ? 'warning' : 'success',

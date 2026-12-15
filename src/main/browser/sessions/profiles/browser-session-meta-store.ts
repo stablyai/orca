@@ -153,10 +153,13 @@ export function persistBrowserSessionMeta(
 export function forgetBrowserSessionProfileMeta(
   meta: BrowserSessionMeta,
   profile: Pick<BrowserSessionProfile, 'id' | 'partition'>,
-  defaultPartition: string
+  defaultPartition: string,
+  options: { keepPendingImport?: boolean } = {}
 ): Partial<BrowserSessionMeta> {
   const pendingCookieImports = { ...meta.pendingCookieImports }
-  delete pendingCookieImports[profile.partition]
+  if (!options.keepPendingImport) {
+    delete pendingCookieImports[profile.partition]
+  }
   const defaultPendingImport = pendingCookieImports[defaultPartition]
   const enabledExtensionIdsByProfileId = { ...meta.enabledExtensionIdsByProfileId }
   delete enabledExtensionIdsByProfileId[profile.id]

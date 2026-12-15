@@ -24,6 +24,10 @@ import { normalizeCookieDomain } from './policy/cookie-domain-normalization'
 import { readJsonCookiePartition } from './sources/browser-cookie-source-partition'
 import { isBrowserRoutePartition } from '../routing/partitions/browser-route-identity'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
+import {
+  getBrowserCookieShutdownSignal,
+  isBrowserCookieShuttingDown
+} from './session-restore/browser-cookie-shutdown-signal'
 
 export type BrowserPartitionCookieCopyPlan = {
   writes: CookieClearIdentity[]
@@ -112,6 +116,10 @@ export async function copyBrowserPartitionCookies(
   if (sourcePartition === destinationPartition) {
     throw new Error('browser_partition_cookie_copy_same_partition')
   }
+  const shutdownSignal = getBrowserCookieShutdownSignal()
+  if (isBrowserCookieShuttingDown() || shutdownSignal.aborted) {
+    throw new Error('browser_session_cookies_quitting')
+  }
   await Promise.all([
     ensurePartitionCookiesRestored(sourcePartition),
     ensurePartitionCookiesRestored(destinationPartition)
@@ -122,21 +130,37 @@ export async function copyBrowserPartitionCookies(
     assertSessionCookieRestoreCompleteOrThrow(sourcePartition, { requireAllRestored: true }),
     assertSessionCookieRestoreCompleteOrThrow(destinationPartition, { requireAllRestored: true })
   ])
+  if (isBrowserCookieShuttingDown() || shutdownSignal.aborted) {
+    throw new Error('browser_session_cookies_quitting')
+  }
   const source = openCookieClearStore(session.fromPartition(sourcePartition))
+  const onSourceAbort = (): void => source.dispose()
+  shutdownSignal.addEventListener('abort', onSourceAbort, { once: true })
   let sourceCookies: CdpCookie[]
   let counts: WslMoveBrowserCookieCopyCounts
   try {
     sourceCookies = await source.readAllCdpCookies()
+    if (isBrowserCookieShuttingDown() || shutdownSignal.aborted) {
+      throw new Error('browser_session_cookies_quitting')
+    }
     counts = await mergeCdpCookiesIntoSession(
       sourceCookies,
-      session.fromPartition(destinationPartition)
+      session.fromPartition(destinationPartition),
+      { signal: shutdownSignal, throwOnAbort: true }
     )
   } finally {
+    shutdownSignal.removeEventListener('abort', onSourceAbort)
     source.dispose()
+  }
+  if (isBrowserCookieShuttingDown() || shutdownSignal.aborted) {
+    throw new Error('browser_session_cookies_quitting')
   }
   const sourceHasSessionCookies = sourceCookies.some((cookie) => cookie.session === true)
   if (counts.copiedSessionOnly > 0 || (counts.skippedPresent > 0 && sourceHasSessionCookies)) {
     await saveSessionCookiesDurablyOrThrow(destinationPartition)
+  }
+  if (isBrowserCookieShuttingDown() || shutdownSignal.aborted) {
+    throw new Error('browser_session_cookies_quitting')
   }
   return counts
 }
@@ -145,9 +169,13 @@ export async function copyBrowserPartitionCookies(
 export async function mergeCdpCookiesIntoSession(
   cookies: readonly CdpCookie[],
   destinationSession: Session,
-  options: { sameJar?: boolean; signal?: AbortSignal } = {}
+  options: { sameJar?: boolean; signal?: AbortSignal; throwOnAbort?: boolean } = {}
 ): Promise<WslMoveBrowserCookieCopyCounts> {
-  if (options.signal?.aborted) {
+  const aborted = (): boolean => Boolean(options.signal?.aborted || isBrowserCookieShuttingDown())
+  if (aborted()) {
+    if (options.throwOnAbort) {
+      throw new Error('browser_session_cookies_quitting')
+    }
     return emptyWslMoveBrowserCookieCopyCounts()
   }
   const destination = openCookieClearStore(destinationSession)
@@ -155,7 +183,10 @@ export async function mergeCdpCookiesIntoSession(
   options.signal?.addEventListener('abort', onAbort, { once: true })
   try {
     return await withCookieMutationLock(destinationSession, async () => {
-      if (options.signal?.aborted) {
+      if (aborted()) {
+        if (options.throwOnAbort) {
+          throw new Error('browser_session_cookies_quitting')
+        }
         return emptyWslMoveBrowserCookieCopyCounts()
       }
       const plan = planBrowserPartitionCookieCopy(
@@ -164,12 +195,21 @@ export async function mergeCdpCookiesIntoSession(
         options
       )
       for (const identity of plan.writes) {
-        if (options.signal?.aborted) {
+        if (aborted()) {
+          if (options.throwOnAbort) {
+            throw new Error('browser_session_cookies_quitting')
+          }
           break
         }
         try {
           await destination.writeCookieIdentity(identity)
-        } catch {
+        } catch (error) {
+          if (aborted()) {
+            if (options.throwOnAbort) {
+              throw error
+            }
+            break
+          }
           plan.counts.rejected += 1
           continue
         }

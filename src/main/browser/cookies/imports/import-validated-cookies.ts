@@ -103,10 +103,13 @@ export async function importValidatedCookies(
     const releaseMutationLock = await acquireCookieMutationLock(target.mutationLockOwner)
     try {
       const canWrite = (): boolean =>
+        !options.signal?.aborted &&
         !isCookieSessionRetired(target.mutationLockOwner) &&
         (!options.shouldWrite || options.shouldWrite())
       if (!canWrite()) {
-        return browserCookieImportFailure('noRefreshSource')
+        return options.signal?.aborted
+          ? { ok: false, reason: 'Import was canceled.' }
+          : browserCookieImportFailure('noRefreshSource')
       }
       phase = await writeImportedCookies(cookieClearStore, writable, {
         log: diag,
@@ -114,7 +117,9 @@ export async function importValidatedCookies(
         shouldContinue: canWrite
       })
       if (phase.aborted) {
-        return browserCookieImportFailure('noRefreshSource')
+        return options.signal?.aborted
+          ? { ok: false, reason: 'Import was canceled.' }
+          : browserCookieImportFailure('noRefreshSource')
       }
       skipped += phase.writeRejected + phase.expired + phase.slotCollisions
     } finally {

@@ -158,9 +158,12 @@ export const recordCookieImport = (
       : new Map(records).set(partition, mergeCookieImportRecord(existing, next))
   })
 
-export function forgetCookieImportRecord(partition: string): Promise<void> {
+export function invalidateCookieImportPartitionGeneration(partition: string): void {
   partitionGeneration.set(partition, readCookieImportPartitionGeneration(partition) + 1)
   forgetAgentCookieApprovalsForPartition(partition)
+}
+
+export function deleteCookieImportRecord(partition: string): Promise<void> {
   return change((records) => {
     if (!records.has(partition)) {
       return null
@@ -169,4 +172,9 @@ export function forgetCookieImportRecord(partition: string): Promise<void> {
     next.delete(partition)
     return next
   })
+}
+
+export function forgetCookieImportRecord(partition: string): Promise<void> {
+  invalidateCookieImportPartitionGeneration(partition)
+  return deleteCookieImportRecord(partition)
 }

@@ -23,6 +23,8 @@ import {
 import type { AttachBrowserPageWebviewArgs } from './attach-browser-page-webview'
 import { createBrowserPageWebviewGuestSession } from './browser-page-webview-guest-session'
 import {
+  bindBrowserPageDeferredAttachFailureHandler,
+  consumeParkedBrowserPageAttachFailure,
   isBrowserPageAttachWaiting,
   resumeParkedBrowserPageAttach,
   settleParkedBrowserPageAttach,
@@ -233,6 +235,9 @@ export function bindBrowserPageWebviewListeners({
     })
   })
 
+  const unbindDeferredAttachFailure = bindBrowserPageDeferredAttachFailureHandler(webview, () =>
+    guestRecovery.failAttach()
+  )
   if (needsInitialNavigation) {
     publishNativeChatVisualGuestTheme()
     // Why: set src only after listeners attach so a fast localhost failure isn't missed.
@@ -250,8 +255,11 @@ export function bindBrowserPageWebviewListeners({
       browserTabId,
       initialUrl: navigationUrl,
       lastKnownWebviewUrlRef,
+      retry: isBrowserPageRendererRecoveryPending(browserTabId),
       onFailed: () => guestRecovery.failAttach()
     })
+  } else if (consumeParkedBrowserPageAttachFailure(webview)) {
+    guestRecovery.failAttach()
   } else if (webview.dataset.orcaAttachMarker) {
     resumeParkedBrowserPageAttach(webview)
   } else if (isPaintableRef.current && !isBrowserPageAttachWaiting(webview)) {
@@ -264,6 +272,7 @@ export function bindBrowserPageWebviewListeners({
   }
 
   return () => {
+    unbindDeferredAttachFailure()
     webview.removeEventListener('did-finish-load', attachedNavigationReady)
     webview.removeEventListener('did-fail-load', attachedNavigationReady)
     // A parked page still waiting to attach opens its latest address when main answers; keep the

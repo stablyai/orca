@@ -10,7 +10,9 @@ const mockState = vi.hoisted(() => ({
   releaseGate: vi.fn(),
   applyInitialProxy: vi.fn(),
   awaitProxies: vi.fn(),
-  restoreCookies: vi.fn()
+  isProxyReady: vi.fn(),
+  restoreCookies: vi.fn(),
+  restoreOutcome: vi.fn()
 }))
 
 vi.mock('../partition-policies/browser-session-partition-policies', () => ({
@@ -26,8 +28,16 @@ vi.mock('../proxy/browser-session-proxy', () => ({
   awaitBrowserSessionProxies: mockState.awaitProxies
 }))
 
+vi.mock('../../../network/proxy-settings', () => ({
+  isProxySessionApplicationReady: mockState.isProxyReady
+}))
+
 vi.mock('../../cookies/session-restore/browser-session-cookie-restore', () => ({
   restoreBrowserSessionCookies: mockState.restoreCookies
+}))
+
+vi.mock('../../cookies/session-restore/browser-session-cookie-save-now', () => ({
+  readSessionCookieRestoreOutcome: mockState.restoreOutcome
 }))
 
 const PROFILE: BrowserSessionProfile = {
@@ -64,14 +74,16 @@ describe('BrowserSessionLazyInitializer invariants', () => {
     mockState.holdGate.mockReturnValue(mockState.releaseGate)
     mockState.applyInitialProxy.mockResolvedValue(true)
     mockState.awaitProxies.mockResolvedValue(undefined)
+    mockState.isProxyReady.mockReturnValue(true)
     mockState.restoreCookies.mockResolvedValue(undefined)
+    mockState.restoreOutcome.mockReturnValue('complete')
   })
 
   afterEach(() => {
     vi.useRealTimers()
   })
 
-  it('rejects on cookie restore timeout instead of allowing unauthenticated navigation, then succeeds after restore finishes', async () => {
+  it('rejects on cookie restore timeout, retains timeout without double wait, allows explicit retryWait, and succeeds once restore finishes', async () => {
     const cookieRestore = createDeferred<void>()
     mockState.restoreCookies.mockReturnValueOnce(cookieRestore.promise)
     const initializer = createInitializer()
@@ -82,14 +94,19 @@ describe('BrowserSessionLazyInitializer invariants', () => {
     await firstExpect
     expect(initializer.needsInitialization(PROFILE.partition)).toBe(true)
 
+    // Subsequent non-retry caller sees retained timeout immediately without a second 3 s wait.
+    await expect(initializer.ensureInitialized(PROFILE.partition)).rejects.toThrow(
+      'browser_session_cookie_restore_timeout'
+    )
+
+    // Explicit user retry gets a fresh wait window on the same in-flight restore.
+    const retried = initializer.ensureInitialized(PROFILE.partition, { retryWait: true })
     cookieRestore.resolve()
-    await Promise.resolve()
-    await Promise.resolve()
-    await expect(initializer.ensureInitialized(PROFILE.partition)).resolves.toBeUndefined()
+    await expect(retried).resolves.toBeUndefined()
     expect(initializer.needsInitialization(PROFILE.partition)).toBe(false)
   })
 
-  it('propagates fast proxy failure on initial attempt and on retry', async () => {
+  it('propagates fast proxy failure on initial attempt, on retry, and after a later settings proxy failure on a materialized session', async () => {
     mockState.applyInitialProxy.mockResolvedValueOnce(false)
     mockState.awaitProxies.mockRejectedValueOnce(new Error('proxy_down'))
     const initializer = createInitializer()
@@ -102,7 +119,18 @@ describe('BrowserSessionLazyInitializer invariants', () => {
     await expect(initializer.ensureInitialized(PROFILE.partition)).rejects.toThrow(
       'browser_session_proxy_failed'
     )
+
+    // After recovery succeeds, a subsequent settings-driven proxy failure marks the session unready again.
+    mockState.awaitProxies.mockResolvedValueOnce(undefined)
+    await expect(initializer.ensureInitialized(PROFILE.partition)).resolves.toBeUndefined()
+    expect(initializer.needsInitialization(PROFILE.partition)).toBe(false)
+
+    mockState.isProxyReady.mockReturnValue(false)
     expect(initializer.needsInitialization(PROFILE.partition)).toBe(true)
+    mockState.awaitProxies.mockRejectedValueOnce(new Error('settings_proxy_failed'))
+    await expect(initializer.ensureInitialized(PROFILE.partition)).rejects.toThrow(
+      'browser_session_proxy_failed'
+    )
   })
 
   it('completes cookie-only readiness even when proxy setup is stalled', async () => {
@@ -114,6 +142,30 @@ describe('BrowserSessionLazyInitializer invariants', () => {
       initializer.ensureInitialized(PROFILE.partition, { readiness: 'cookies' })
     ).resolves.toBeUndefined()
     expect(initializer.needsInitialization(PROFILE.partition)).toBe(true)
+  })
+
+  it('blocks navigation on transient unread snapshot, allows clear recovery, and succeeds on retry', async () => {
+    mockState.restoreOutcome.mockReturnValueOnce('unread').mockReturnValueOnce('complete')
+    const initializer = createInitializer()
+
+    await expect(initializer.ensureInitialized(PROFILE.partition)).rejects.toThrow(
+      'browser_session_cookie_restore_unread'
+    )
+    expect(initializer.needsInitialization(PROFILE.partition)).toBe(true)
+
+    // Full cookie clear recovery can still proceed past an unread snapshot.
+    mockState.restoreOutcome.mockReturnValueOnce('unread')
+    await expect(
+      initializer.ensureInitialized(PROFILE.partition, {
+        readiness: 'cookies',
+        allowUnreadSnapshot: true
+      })
+    ).resolves.toBeUndefined()
+
+    // A subsequent navigation retry succeeds once the snapshot becomes readable.
+    mockState.restoreOutcome.mockReturnValueOnce('complete')
+    await expect(initializer.ensureInitialized(PROFILE.partition)).resolves.toBeUndefined()
+    expect(initializer.needsInitialization(PROFILE.partition)).toBe(false)
   })
 
   it('shares a single readiness deadline across overlapping callers for the same pending restore', async () => {

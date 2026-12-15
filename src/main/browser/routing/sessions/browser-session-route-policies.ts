@@ -6,11 +6,7 @@ import {
   clearBrowserSessionPartitionPolicies,
   installBrowserSessionPartitionPolicies
 } from '../../sessions/partition-policies/browser-session-partition-policies'
-import { restoreBrowserRoutePartitionSessionCookies } from '../../cookies/session-restore/browser-session-cookie-route-restore'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-
-// Same bound as launch: a slow restore must not hold the page.
-const SESSION_COOKIE_RESTORE_TIMEOUT_MS = 3_000
+import { whenBrowserRoutePartitionCookiesReady } from '../../cookies/session-restore/browser-session-cookie-route-restore'
 
 export async function installBrowserRoutePartitionPolicies(
   profile: BrowserSessionProfile,
@@ -28,12 +24,8 @@ export async function installBrowserRoutePartitionPolicies(
       { ...profile, partition },
       { applyAppWideProxy: false, fileSystemAccess: false, sitePermissions, clipboardRead }
     ),
-    // Why here: SSH and This-device partitions both pass through before their first page loads.
-    withTimeout(
-      restoreBrowserRoutePartitionSessionCookies(partition),
-      SESSION_COOKIE_RESTORE_TIMEOUT_MS,
-      undefined
-    )
+    // Gate route partition admission on bounded cookie restoration so timeout/failure surfaces as retryable.
+    whenBrowserRoutePartitionCookiesReady(partition)
   ])
 }
 
