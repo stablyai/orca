@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AntigravityChatApiKeyStatus } from '../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
@@ -37,6 +37,14 @@ export function AntigravityChatAuthMethodForm({
   const [error, setError] = useState<string | null>(null)
   const [keySaving, setKeySaving] = useState(false)
   const busy = auth.pending || keySaving
+  // A form that account search unmounted mid-save leaves its successor alone.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const draft = {
     method,
     ...(project.trim() ? { gcpProject: project.trim() } : {}),
@@ -52,7 +60,7 @@ export function AntigravityChatAuthMethodForm({
     setError(null)
     auth.save(draft).then(
       (current) => {
-        if (current) {
+        if (current && mounted.current) {
           onSaved()
           auth.edit(null)
         }

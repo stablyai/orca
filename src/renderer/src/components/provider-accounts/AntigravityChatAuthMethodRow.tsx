@@ -90,9 +90,9 @@ export function AntigravityChatAuthMethodRow({
       title={name}
       orderHandle={indent ? <span hidden /> : undefined}
       detail={
-        error ? (
+        (error ?? auth.error) ? (
           <span role="alert" className="text-destructive">
-            {error}
+            {error ?? auth.error}
           </span>
         ) : (
           detail

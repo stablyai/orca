@@ -397,7 +397,7 @@ export function AntigravityAccountsSection({
             setRenameTarget((current) => (current?.id === account.id ? null : current))
         }}
         pause={chats ? pausedAccounts : undefined}
-        terminalOnly={Boolean(chatAuth.config && chatAuth.config.method !== 'oauth-personal')}
+        terminalOnly={chatAuth.skipsGoogleLogin}
         {...(signInControls ? { signIn: signInControls } : {})}
       />
       {chats && showSetup ? (

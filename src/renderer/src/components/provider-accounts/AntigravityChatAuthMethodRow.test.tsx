@@ -6,7 +6,11 @@ import type { AntigravityChatAuthConfig } from '../../../../shared/agent-account
 import { AntigravityAddAccountMenu } from '../settings/accounts/providers/AntigravityAddAccountMenu'
 import { AntigravityChatAuthMethodRow } from './AntigravityChatAuthMethodRow'
 import { AntigravityAgyAccountRows } from '../settings/accounts/providers/AntigravityAgyAccountRows'
-import { useAntigravityChatAuth, type AntigravityChatAuth } from './use-antigravity-chat-auth'
+import {
+  chatsSkipGoogleLogin,
+  useAntigravityChatAuth,
+  type AntigravityChatAuth
+} from './use-antigravity-chat-auth'
 import {
   callAntigravityChatApiKey,
   callAntigravityChatAuthConfig
@@ -17,8 +21,7 @@ vi.mock('@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client
   callAntigravityChatAuthConfig: vi.fn()
 }))
 vi.mock('@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability', () => ({
-  useStructuredAgentSessionHostCapabilityState: (target: unknown) =>
-    target ? 'supported' : 'unknown'
+  useStructuredAgentSessionHostCapabilityState: (t: unknown) => (t ? 'supported' : 'unknown')
 }))
 vi.mock('@/runtime/provider-accounts/sign-in/antigravity-chat-auth-detection', () => ({
   useAntigravityChatAuthDetection: () => null
@@ -26,13 +29,9 @@ vi.mock('@/runtime/provider-accounts/sign-in/antigravity-chat-auth-detection', (
 const configCall = vi.mocked(callAntigravityChatAuthConfig)
 
 function deferred<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (cause: unknown) => void
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes
-    reject = no
-  })
-  return { promise, resolve, reject }
+  const held = {} as { promise: Promise<T>; resolve: (v: T) => void; reject: (e: unknown) => void }
+  held.promise = new Promise<T>((resolve, reject) => Object.assign(held, { resolve, reject }))
+  return held
 }
 
 afterEach(cleanup)
@@ -41,18 +40,10 @@ function auth(
   config: AntigravityChatAuthConfig | null,
   overrides: Partial<AntigravityChatAuth> = {}
 ): AntigravityChatAuth {
-  return {
-    otherMethods: ['oauth-business', 'gemini-api-key', 'agent-platform'],
-    gateway: false,
-    config,
-    error: null,
-    retry: vi.fn(),
-    pending: false,
-    save: vi.fn(async () => true),
-    editing: null,
-    edit: vi.fn(),
-    ...overrides
-  }
+  const plain = { gateway: false, error: null, pending: false, editing: null }
+  const calls = { retry: vi.fn(), save: vi.fn(async () => true), edit: vi.fn() }
+  const otherMethods = ['oauth-business', 'gemini-api-key', 'agent-platform'] as const
+  return { ...plain, ...calls, otherMethods, config, skipsGoogleLogin: false, ...overrides }
 }
 
 async function open(label: string): Promise<void> {
@@ -62,33 +53,17 @@ async function open(label: string): Promise<void> {
 }
 
 function renderRow(chat: AntigravityChatAuth, onSaved = vi.fn()) {
-  render(
-    <TooltipProvider>
-      <AntigravityChatAuthMethodRow
-        owner={{ kind: 'local' }}
-        auth={chat}
-        indent
-        onSaved={onSaved}
-      />
-    </TooltipProvider>
-  )
+  const props = { owner: { kind: 'local' } as const, auth: chat, onSaved }
+  render(<AntigravityChatAuthMethodRow {...props} indent />, { wrapper: TooltipProvider })
   return onSaved
 }
 
 it('lists only the methods the host supports, Google first, and opens the picked one', async () => {
   const onPick = vi.fn()
-  render(
-    <TooltipProvider>
-      <AntigravityAddAccountMenu
-        provider="Antigravity"
-        googleBlocked={undefined}
-        gateway
-        otherMethods={['oauth-business']}
-        onGoogle={() => {}}
-        onPick={onPick}
-      />
-    </TooltipProvider>
-  )
+  const menu = { provider: 'Antigravity', googleBlocked: undefined, onGoogle: () => {}, onPick }
+  render(<AntigravityAddAccountMenu {...menu} gateway otherMethods={['oauth-business']} />, {
+    wrapper: TooltipProvider
+  })
   await open('Add Antigravity account')
   expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
     'Configured gatewayYour configured Antigravity gateway',
@@ -148,17 +123,20 @@ it('replacing an active key stores only the key: no method apply and no account 
   expect(chat.edit).toHaveBeenCalledWith(null)
 })
 
-it('offers other methods only once the saved one is read, and retries a failed read', async () => {
+it('offers other methods once the saved one is read, retries, and keeps it through a failed re-read', async () => {
   const first = deferred<unknown>()
   configCall.mockReturnValueOnce(first.promise as never)
   const { result } = renderHook(() => useAntigravityChatAuth({ kind: 'local' }, true))
   expect(result.current.otherMethods).toEqual([])
   await act(async () => first.reject(new Error('busy')))
   expect(result.current.otherMethods).toEqual([])
-  configCall.mockResolvedValueOnce({ method: 'agent-platform', gcpProject: 'p' } as never)
+  configCall.mockResolvedValueOnce({ method: 'gemini-api-key' } as never)
   await act(async () => result.current.retry())
-  expect(result.current.config).toEqual({ method: 'agent-platform', gcpProject: 'p' })
   expect(result.current.otherMethods).toContain('agent-platform')
+  configCall.mockRejectedValueOnce(new Error('timeout'))
+  await act(async () => result.current.retry())
+  expect(result.current.config).toEqual({ method: 'gemini-api-key' })
+  expect(result.current.error).toBeTruthy()
 })
 
 it('ignores a save that finishes after its form closed or its host changed', async () => {
@@ -180,36 +158,34 @@ it('ignores a save that finishes after its form closed or its host changed', asy
 })
 
 it('tells a terminal-only active account and WSL how to add one', () => {
-  const state = {
-    accounts: [
-      {
-        id: 'a',
-        email: null,
-        displayName: 'Primary',
-        subject: 'a',
-        authMethod: 'consumer',
-        createdAt: 1,
-        updatedAt: 1
-      }
-    ],
-    activeAccountId: 'a',
-    selectedAccountId: 'a',
-    currentAccount: { email: null, subject: 'a', authMethod: 'consumer', identityKnown: true }
-  }
-  render(
-    <TooltipProvider>
-      <AntigravityAgyAccountRows
-        state={state}
-        error={null}
-        busy={false}
-        windowsHost={false}
-        run={() => {}}
-        terminalOnly
-      />
-    </TooltipProvider>
-  )
+  const login = { email: null, subject: 'a', authMethod: 'consumer', identityKnown: true }
+  const account = { ...login, id: 'a', displayName: 'Primary', createdAt: 1, updatedAt: 1 }
+  const state = { accounts: [account], activeAccountId: 'a', selectedAccountId: 'a' }
+  const rows = { error: null, busy: false, windowsHost: false, run: () => {}, terminalOnly: true }
+  render(<AntigravityAgyAccountRows {...rows} state={{ ...state, currentAccount: login }} />, {
+    wrapper: TooltipProvider
+  })
   expect(screen.getByText('agy in the terminal uses this account')).toBeTruthy()
   expect(screen.getByText(/run \/logout in agy, sign in again, then Save/)).toBeTruthy()
+  // Enterprise chats still use agy's Google login; a key or gcloud doesn't.
+  expect(
+    ['oauth-business', 'gemini-api-key', 'agent-platform'].map((method) =>
+      chatsSkipGoogleLogin({ method } as AntigravityChatAuthConfig)
+    )
+  ).toEqual([false, true, true])
+})
+
+it('a form search unmounted mid-save neither refreshes nor closes its successor', async () => {
+  const write = deferred<boolean>()
+  const chat = auth({ method: 'agent-platform' }, { editing: 'agent-platform' })
+  vi.mocked(chat.save).mockReturnValue(write.promise)
+  const onSaved = renderRow(chat)
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  cleanup()
+  renderRow(chat, onSaved)
+  await act(async () => write.resolve(true))
+  expect(onSaved).not.toHaveBeenCalled()
+  expect(chat.edit).not.toHaveBeenCalled()
 })
 
 it('saves an Enterprise form only on Save; Cancel keeps the saved method', async () => {
@@ -225,10 +201,7 @@ it('saves an Enterprise form only on Save; Cancel keeps the saved method', async
   await act(async () => {
     fireEvent.click(save)
   })
-  expect(chat.save).toHaveBeenCalledWith({
-    method: 'oauth-business',
-    gcpProject: 'proj',
-    gcpLocation: 'us-central1'
-  })
+  const sent = { method: 'oauth-business', gcpProject: 'proj', gcpLocation: 'us-central1' }
+  expect(chat.save).toHaveBeenCalledWith(sent)
   expect(onSaved).toHaveBeenCalled()
 })

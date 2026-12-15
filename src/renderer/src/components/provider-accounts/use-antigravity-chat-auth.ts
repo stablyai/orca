@@ -22,6 +22,7 @@ export type AntigravityChatAuth = {
   gateway: boolean
   /** The host's saved method; null until read, or when the read failed. */
   config: AntigravityChatAuthConfig | null
+  skipsGoogleLogin: boolean
   error: string | null
   /** Reads the saved method again, as after a failed read. */
   retry: () => void
@@ -33,6 +34,10 @@ export type AntigravityChatAuth = {
   editing: Exclude<AntigravityChatAuthMethod, 'oauth-personal'> | null
   edit: (method: Exclude<AntigravityChatAuthMethod, 'oauth-personal'> | null) => void
 }
+
+/** Chats on these methods skip agy's Google login; Gemini Enterprise still signs in with it. */
+export const chatsSkipGoogleLogin = (config: AntigravityChatAuthConfig | null): boolean =>
+  config?.method === 'gemini-api-key' || config?.method === 'agent-platform'
 
 const hostKey = (owner: RuntimeClientTarget): string =>
   owner.kind === 'local' ? '' : owner.environmentId
@@ -104,15 +109,16 @@ export function useAntigravityChatAuth(
       },
       () => {
         if (current && read === reads.current) {
-          setRead({
+          // A failed re-read keeps this host's last answer, so an open form still knows the saved method.
+          setRead((last) => ({
             key: environmentId ?? '',
-            config: null,
-            failed: true,
+            config: last?.key === (environmentId ?? '') ? last.config : null,
+            failed: last?.key !== (environmentId ?? '') || !last.config,
             error: translate(
               'accounts.antigravity.settingsLoadFailed',
               "Orca couldn't load your Antigravity sign-in settings. Try again."
             )
-          })
+          }))
         }
       }
     )
@@ -179,6 +185,7 @@ export function useAntigravityChatAuth(
         : [],
     gateway: Boolean(detection?.gateway?.available),
     config: supported ? (current?.config ?? null) : null,
+    skipsGoogleLogin: supported && chatsSkipGoogleLogin(current?.config ?? null),
     error: supported ? (current?.error ?? null) : null,
     retry: () => setAttempt((value) => value + 1),
     pending: saving === key,
