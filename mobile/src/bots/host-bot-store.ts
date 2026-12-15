@@ -5,7 +5,7 @@ import type { PhoneBot } from './host-bots-operations'
 import type { BotOthersWork } from '../../../src/shared/bots/bot-others-work'
 
 // Every screen reads a host's bots from here, so the list, a link and a bot's sheet show one answer.
-type HostBotsEntry = {
+export type HostBotsEntry = {
   bots: readonly PhoneBot[]
   hideBotCreated: boolean
   /** The status the host list rolled up for each bot, which its header shows too. */
@@ -21,11 +21,17 @@ type HostBotsEntry = {
 }
 
 const entries = new Map<string, HostBotsEntry>()
+let entriesSnapshot: ReadonlyMap<string, HostBotsEntry> = new Map()
+const EMPTY_ENTRIES: ReadonlyMap<string, HostBotsEntry> = new Map()
 const listeners = new Set<() => void>()
 
 function notify(): void {
+  entriesSnapshot = new Map(entries)
   listeners.forEach((listener) => listener())
 }
+
+const readEntriesSnapshot = (): ReadonlyMap<string, HostBotsEntry> => entriesSnapshot
+const readEmptyEntriesSnapshot = (): ReadonlyMap<string, HostBotsEntry> => EMPTY_ENTRIES
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
@@ -98,12 +104,22 @@ export function readListedHostBots(key: string): readonly PhoneBot[] {
   return entries.get(key)?.bots ?? []
 }
 
+/** Whether `key` has already been read into the shared host-bot store. */
+export function hasHostBotsEntry(key: string): boolean {
+  return entries.has(key)
+}
+
 export function useHostBotsEntry(key: string | null): HostBotsEntry | null {
   return useSyncExternalStore(
     subscribe,
     () => (key ? (entries.get(key) ?? null) : null),
     () => null
   )
+}
+
+/** Cached snapshot of every listed host's bots, keeping referential equality between publishes. */
+export function useHostBotsEntries(): ReadonlyMap<string, HostBotsEntry> {
+  return useSyncExternalStore(subscribe, readEntriesSnapshot, readEmptyEntriesSnapshot)
 }
 
 function botById(botId: string): PhoneBot | null {
