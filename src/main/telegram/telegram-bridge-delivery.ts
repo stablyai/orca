@@ -208,6 +208,14 @@ export async function retireTelegramPrompt(
   }
 }
 
+// Telegram's 400 when a chat's permissions bar the bot from sending files; other 400s stay errors.
+function sendingFilesRefused(error: unknown): boolean {
+  return (
+    error instanceof TelegramApiError &&
+    /not enough rights to send (documents|media)\b/i.test(error.description)
+  )
+}
+
 export async function deliverTelegramAnswer(p: {
   client: TelegramBotApiClient
   stateStore: TelegramStateStore
@@ -251,10 +259,20 @@ export async function deliverTelegramAnswer(p: {
       return await post(chatId, undefined)
     }
   }
-  if (shouldAttachReplyDocument(p.markdown, chunks)) {
-    const docMsg = await send((id, reply) =>
-      sendReplyDocument({ ...p, target: { chatId: id } }, footer, messageThreadId, reply)
-    )
+  // A chat whose members may not send files gets the answer as text; a retry that already sent
+  // some of that text goes on with it.
+  const docMsg =
+    !p.fromChunk && shouldAttachReplyDocument(p.markdown, chunks)
+      ? await send((id, reply) =>
+          sendReplyDocument({ ...p, target: { chatId: id } }, footer, messageThreadId, reply)
+        ).catch((error: unknown) => {
+          if (sendingFilesRefused(error)) {
+            return null
+          }
+          throw error
+        })
+      : null
+  if (docMsg) {
     p.onChunkSent?.()
     await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, docMsg.message_id)
     return [docMsg]
