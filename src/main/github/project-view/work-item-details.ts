@@ -1,7 +1,13 @@
-import { githubBodyImageUrls, removeFailedGitHubBodyHtml } from '../attachments/body-image-urls'
+import { githubBodyImageUrls } from '../attachments/body-image-urls'
 import { assertPositiveInt, validateSlugArgs } from './project-argument-validation'
 import { projectGhExecOptions } from './project-host-execution'
 import { runGraphql } from './project-graphql'
+import {
+  readRemainingWorkItemComments,
+  tolerateBodyHtmlErrors,
+  WORK_ITEM_COMMENTS_CONNECTION,
+  type WorkItemCommentConnection
+} from './work-item-comment-pages'
 import { normalizePRCheckHeadSha } from '../../../shared/github/checks/pr-check-head'
 import type { PRComment } from '../../../shared/github/comments/comment-types'
 import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
@@ -12,6 +18,7 @@ import type { ProjectWorkItemDetailsBySlugArgs } from '../../../shared/github/pr
 type RawUser = { login?: string; name?: string | null; avatarUrl?: string | null }
 type RawLabel = { name?: string; color?: string }
 type RawComment = {
+  id: string
   databaseId?: number
   author?: { login?: string; avatarUrl?: string; __typename?: string } | null
   body?: string
@@ -37,7 +44,7 @@ type RawWorkItemContent = {
   labels?: { nodes?: RawLabel[] }
   assignees?: { nodes?: RawUser[] }
   participants?: { nodes?: RawUser[] }
-  comments?: { nodes?: (RawComment | null)[] }
+  comments?: WorkItemCommentConnection<RawComment | null>
 }
 
 type RawWorkItemDetailsResponse = {
@@ -65,33 +72,20 @@ export async function getWorkItemDetailsBySlug(
     }
   }
   const contentFragment = args.type === 'issue' ? ISSUE_FRAGMENT : PULL_REQUEST_FRAGMENT
+  const exec = projectGhExecOptions(args.host)
   const result = await runGraphql<RawWorkItemDetailsResponse>(
     `query($owner:String!, $repo:String!, $num:Int!) {
        repository(owner:$owner, name:$repo) { ${contentFragment} }
      }`,
     { owner: args.owner, repo: args.repo, num: args.number },
-    projectGhExecOptions(args.host)
+    exec
   )
-  let data: RawWorkItemDetailsResponse | undefined
-  if (result.ok) {
-    data = result.data
-  } else {
-    try {
-      const response: { data?: RawWorkItemDetailsResponse; errors?: unknown[] } = JSON.parse(
-        result.raw.stdout
-      )
-      if (
-        !response.errors?.length ||
-        removeFailedGitHubBodyHtml(response.data, response.errors)?.length
-      ) {
-        return { ok: false, error: result.error }
-      }
-      data = response.data
-    } catch {
-      return { ok: false, error: result.error }
-    }
+  const read = tolerateBodyHtmlErrors(result)
+  if (!read.ok) {
+    return read
   }
-  const raw = args.type === 'issue' ? data?.repository?.issue : data?.repository?.pullRequest
+  const repository = read.data?.repository
+  const raw = args.type === 'issue' ? repository?.issue : repository?.pullRequest
   if (!result.ok && typeof raw?.body !== 'string') {
     return { ok: false, error: result.error }
   }
@@ -100,6 +94,10 @@ export async function getWorkItemDetailsBySlug(
       ok: false,
       error: { type: 'not_found', message: 'Item not found.', reason: 'item_not_found' }
     }
+  }
+  const commentsError = await readRemainingWorkItemComments(args, raw.comments, exec)
+  if (commentsError) {
+    return { ok: false, error: commentsError }
   }
   const details = await mapWorkItemDetails(raw, args)
   return { ok: true, details }
@@ -110,9 +108,7 @@ const ISSUE_FRAGMENT = `issue(number:$num) {
   labels(first:50) { nodes { name } }
   assignees(first:50) { nodes { login } }
   participants(first:50) { nodes { login name avatarUrl } }
-  comments(first:100) {
-    nodes { databaseId author { login avatarUrl __typename } body bodyHTML createdAt url }
-  }
+  ${WORK_ITEM_COMMENTS_CONNECTION}
 }`
 
 const PULL_REQUEST_FRAGMENT = `pullRequest(number:$num) {
@@ -121,9 +117,7 @@ const PULL_REQUEST_FRAGMENT = `pullRequest(number:$num) {
   labels(first:50) { nodes { name } }
   assignees(first:50) { nodes { login } }
   participants(first:50) { nodes { login name avatarUrl } }
-  comments(first:100) {
-    nodes { databaseId author { login avatarUrl __typename } body bodyHTML createdAt url }
-  }
+  ${WORK_ITEM_COMMENTS_CONNECTION}
 }`
 
 async function mapWorkItemDetails(
