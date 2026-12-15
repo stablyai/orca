@@ -12,21 +12,10 @@ import { botErrorMessage } from './bot-presentation'
 
 const METHOD = 'bots.chats.closeIdle'
 
-// Outlives the menu, so a second pick while a call runs can't queue a second, stale confirmation.
-// Never held across the (modal) confirmation, which may never settle if its provider unmounts.
-const running = new Set<string>()
-
-async function exclusive<T>(key: string, work: () => Promise<T>): Promise<T | null> {
-  if (running.has(key)) {
-    return null
-  }
-  running.add(key)
-  try {
-    return await work()
-  } finally {
-    running.delete(key)
-  }
-}
+// Per bot, outliving the menu: a new pick dismisses the last pick's prompt, queued or showing, so
+// only one confirmation is ever live and one whose provider unmounted can't block later picks.
+const picks = new Map<string, AbortController>()
+const closing = new Set<string>()
 
 async function closeIdleBotChats(
   bot: Bot,
@@ -34,20 +23,20 @@ async function closeIdleBotChats(
   confirm: ConfirmationDialogContextValue
 ): Promise<void> {
   const key = botRefKey(bot)
-  const call = (dryRun: boolean) =>
-    exclusive(key, () =>
-      callBotRpc<BotIdleChatsClose>(
-        bot,
-        METHOD,
-        dryRun ? { botId: bot.id, dryRun } : { botId: bot.id }
-      )
-    )
+  if (closing.has(key)) {
+    return
+  }
+  picks.get(key)?.abort()
+  const pick = new AbortController()
+  picks.set(key, pick)
   try {
-    const counted = await call(true)
-    if (!counted) {
+    const { closable: count } = await callBotRpc<BotIdleChatsClose>(bot, METHOD, {
+      botId: bot.id,
+      dryRun: true
+    })
+    if (pick.signal.aborted) {
       return
     }
-    const count = counted.closable
     if (count === 0) {
       toast.info(t('bots.row.closeIdleNone', 'No idle chats to close'))
       return
@@ -61,19 +50,30 @@ async function closeIdleBotChats(
         'bots.row.closeIdleDescription',
         'They leave the sidebar and their history stays. The Home Chat, working chats, chats open in a tab and chats with open items stay open.'
       ),
-      confirmLabel: t('bots.row.closeIdleConfirm', 'Close chats')
+      confirmLabel: t('bots.row.closeIdleConfirm', 'Close chats'),
+      signal: pick.signal
     })
-    const result = confirmed ? await call(false) : null
-    if (result) {
+    if (!confirmed || pick.signal.aborted || closing.has(key)) {
+      return
+    }
+    closing.add(key)
+    try {
+      const { closed } = await callBotRpc<BotIdleChatsClose>(bot, METHOD, { botId: bot.id })
       toast.success(
         t('bots.row.closeIdleDone', 'Closed {{count}} chats', {
-          count: result.closed,
+          count: closed,
           defaultValue_one: 'Closed {{count}} chat'
         })
       )
+    } finally {
+      closing.delete(key)
     }
   } catch (error) {
     toast.error(botErrorMessage(error))
+  } finally {
+    if (picks.get(key) === pick) {
+      picks.delete(key)
+    }
   }
 }
 
