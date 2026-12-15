@@ -235,7 +235,12 @@ export async function resolveProjectRuntimeContext(
 
   const stage = args.stage ?? 'runtime'
   const resolveFn =
-    args.resolveSecrets ?? ((params) => getHostProjectSecretBindingStore().resolveEnv(params))
+    args.resolveSecrets ??
+    ((params) =>
+      getHostProjectSecretBindingStore().resolveEnv(
+        params,
+        !yamlRepoId || yamlRepoId === project.promotedFromRepoId ? project : undefined
+      ))
 
   const settled = await resolveWithOptionalTimeout(
     resolveFn({

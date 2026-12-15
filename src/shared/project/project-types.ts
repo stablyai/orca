@@ -60,6 +60,8 @@ export type Project = {
   gitRemoteIdentity?: GitRemoteIdentity
   /** Local Windows projects inherit the global runtime default unless this override is set. */
   localWindowsRuntimePreference?: LocalWindowsRuntimePreference
+  /** Original checkout for a directly promoted Project, never a portable secret grant. */
+  promotedFromRepoId?: string
   sourceRepoIds: string[]
   createdAt: number
   updatedAt: number

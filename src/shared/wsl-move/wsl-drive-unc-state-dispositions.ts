@@ -17,6 +17,7 @@ export const WSL_DRIVE_UNC_STATE_DISPOSITIONS = {
   schemaVersion: 'keep',
   repos: 'rewrite',
   projects: 'rewrite',
+  unresolvedProjectSettings: 'keep',
   projectHostSetups: 'rewrite',
   projectGroups: 'rewrite',
   folderWorkspaces: 'rewrite',

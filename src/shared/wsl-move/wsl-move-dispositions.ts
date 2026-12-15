@@ -40,6 +40,10 @@ export const PERSISTED_STATE_DISPOSITIONS = {
   schemaVersion: notApplicableDisposition(62),
   repos: moveDisposition(1),
   projects: moveDisposition(3),
+  unresolvedProjectSettings: notApplicableDisposition(
+    3,
+    'Detached recovery copies stay on the original host.'
+  ),
   projectHostSetups: { disposition: 'rederive', item: 4 },
   projectGroups: moveDisposition(5),
   folderWorkspaces: moveDisposition(6),

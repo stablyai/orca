@@ -10,6 +10,7 @@ import {
   normalizeProjectRows
 } from '../../../shared/project/catalog/project-catalog-row-normalization'
 import { carryProjectStateThroughIdentityChange } from '../../../shared/project/catalog/project-identity-succession'
+import { followProjectIdentitySuccession } from '../../../shared/project/catalog/project-identity-bindings'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { Project, ProjectHostSetup } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -257,7 +258,7 @@ function isRepoBackedProjectHostSetup(
 
 export function rebuildRepoBackedProjectState(state: PersistedState): PersistedState {
   const projection = projectHostSetupProjectionFromRepos(state.repos)
-  const succession = carryProjectStateThroughIdentityChange(projection.projects, state.projects)
+  const succession = carryProjectStateThroughIdentityChange(projection, state)
   const currentRepoIds = new Set(state.repos.map((repo) => repo.id))
   const projectedProjectIds = new Set(projection.projects.map((project) => project.id))
   const projectedSetupIds = new Set(projection.setups.map((setup) => setup.id))
@@ -276,15 +277,19 @@ export function rebuildRepoBackedProjectState(state: PersistedState): PersistedS
   const independentProjectIds = new Set(independentSetups.map((setup) => setup.projectId))
   const independentProjects = state.projects
     .filter(
-      (project) => independentProjectIds.has(project.id) && !projectedProjectIds.has(project.id)
+      (project) =>
+        (project.isStandalone || independentProjectIds.has(project.id)) &&
+        !projectedProjectIds.has(project.id)
     )
     .map((project) => ({
       ...project,
       sourceRepoIds: project.sourceRepoIds.filter((repoId) => currentRepoIds.has(repoId))
     }))
+  const projects = [...succession.projects, ...independentProjects]
   return {
     ...state,
-    projects: [...succession.projects, ...independentProjects],
-    projectHostSetups: [...projection.setups, ...independentSetups]
+    projects,
+    projectHostSetups: [...projection.setups, ...independentSetups],
+    ...followProjectIdentitySuccession(state, succession, projects)
   }
 }
