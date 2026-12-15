@@ -101,10 +101,12 @@ export const readAntigravityAccountUsage: SessionAccountUsageReader = async ({ r
     const cached = hostState?.antigravityAccounts?.find((a) => a.accountId === saved.id)?.rateLimits
     reading = identity?.id === saved.id ? active : usable(cached)
   } else {
-    const direct = identity?.id === null ? identity : null
-    const email = current?.email || direct?.email
+    const email = current?.email?.trim()
     account = email ? { kind: 'shared', email } : { kind: 'unknown', reason: 'unreadable' }
-    reading = direct && (!direct.email || direct.email === email) ? active : null
+    reading =
+      email && identity?.id === null && identity.email?.trim().toLowerCase() === email.toLowerCase()
+        ? active
+        : null
   }
   return reading ? { status: 'ok', account, rateLimits: reading } : unavailable(account)
 }

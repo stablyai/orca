@@ -2,12 +2,15 @@ import { getManagedAccountDisplayName } from '../../../../../../shared/agent-acc
 import type { AgentSessionUsageAccount } from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
 import { requireLegacyAgentSessionAccountHome } from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { normalizeRuntimePathForLocalPlatform } from '../../../../../../shared/file-access/cross-platform-path'
 import { nativeChatShellEnvironmentPolicy } from '../../../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { getClaudeProfileRouter } from '../../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
   claudeStateFileAsync,
   readClaudeFolderLoginAsync
 } from '../../../../../claude-accounts/sign-in/claude-account-folder'
+import { withClaudeConfigDirEnv } from '../../../../../claude/structured/launch/claude-config-dir-pin'
+import { readEnvironmentVariable } from '../../../../../../shared/shell/launch/environment-overlay'
 import { claudeLaunchDestinationHome } from '../../../../../claude/structured/launch/claude-launch-destination-home'
 import { fetchActiveClaudeRateLimits } from '../../../../../rate-limits/providers/claude/claude-active-usage-fetch'
 import { claudeUsesNonSubscriptionAuth } from '../../../../../rate-limits/providers/claude/claude-non-subscription-auth'
@@ -20,7 +23,7 @@ import { structuredAgentSettingsEnv } from '../../../../agent-session/environmen
 import { createStructuredAgentEnvironmentResolvers } from '../../../../agent-session/environment/structured-agent-shell-environment'
 import type { SessionAccountUsageReader } from './structured-agent-session-account-usage'
 
-async function folderEmail(dir: string) {
+async function folderEmail(dir: string | undefined) {
   return (await readClaudeFolderLoginAsync(await claudeStateFileAsync(dir)))?.email
 }
 
@@ -29,34 +32,46 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
   runtime,
   signal
 }) => {
-  const router = getClaudeProfileRouter()
-  if (!router) {
-    const email = await folderEmail(requireLegacyAgentSessionAccountHome(record.accountHome).path)
-    return {
-      status: 'ok',
-      account: email ? { kind: 'shared', email } : { kind: 'unknown', reason: 'unreadable' },
-      rateLimits: makeClaudeUsageResult('unavailable', null, {})
-    }
-  }
   const settings = runtime.requireStore().getSettings()
   const env = await createStructuredAgentEnvironmentResolvers({
     prewarm: false,
     resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(settings),
     resolveAgentLaunchEnv: (agent) => structuredAgentSettingsEnv(agent, settings)
   }).resolveAgentEnvironment('claude', true)
+  const router = getClaudeProfileRouter()
+  if (!router) {
+    const home = requireLegacyAgentSessionAccountHome(record.accountHome).path
+    const guestEnv = withClaudeConfigDirEnv(env, home)
+    const email = await folderEmail(
+      readEnvironmentVariable(guestEnv, 'CLAUDE_CONFIG_DIR', process.platform)
+    )
+    return {
+      status: 'ok',
+      account: email ? { kind: 'shared', email } : { kind: 'unknown', reason: 'unreadable' },
+      rateLimits: makeClaudeUsageResult('unavailable', null, {})
+    }
+  }
   const id = router.selectedProfile()?.accountId
   const preparation = id ? router.accountUsagePreparation(id) : router.preparation()
   const configDir = claudeLaunchDestinationHome(preparation, env, preparation.configDir)
-  const custom = configDir !== preparation.configDir
+  const custom =
+    normalizeRuntimePathForLocalPlatform(configDir, process.platform) !==
+    normalizeRuntimePathForLocalPlatform(preparation.configDir, process.platform)
   const authPreparation = custom
     ? {
         configDir,
         envPatch: { CLAUDE_CONFIG_DIR: configDir },
-        provenance: 'system',
+        provenance: 'custom',
         readingAccount: undefined
       }
     : preparation
-  if (await claudeUsesNonSubscriptionAuth(configDir, env)) {
+  const accountDir = authPreparation.envPatch.CLAUDE_CONFIG_DIR
+  if (
+    await claudeUsesNonSubscriptionAuth(
+      configDir,
+      accountDir ? withClaudeConfigDirEnv(env, accountDir) : env
+    )
+  ) {
     return {
       status: 'ok',
       account: { kind: 'billing', method: 'apiKey' },

@@ -1,48 +1,73 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AGY_HOST_SELECTION } from '../../../../../antigravity/agy-account-selection'
 import { readSessionAccountUsage } from './structured-agent-session-account-usage'
 
+const route = vi.hoisted(() => ({ guest: false, home: '/old', system: false }))
+const login = vi.hoisted((): { email: string | null } => ({ email: 'old@example.test' }))
+vi.mock('../../../../../antigravity/antigravity-host-acp', () => ({
+  agySignsInWithPersonalGoogle: async () => true
+}))
 vi.mock('../../../../../antigravity/native-account-host', () => ({
   getAntigravityAccountService: async () => ({
     listAccounts: async () => ({
       selectedAccountId: 'next',
       accounts: [{ id: 'next', email: 'next@example.test' }],
-      currentAccount: { email: 'old@example.test' }
+      currentAccount: login
     })
   })
 }))
 vi.mock('../creation/structured-agent-session-gate', () => ({}))
 vi.mock('../../../../../claude-accounts/profiles/routing/claude-profile-installed-router', () => ({
-  getClaudeProfileRouter: () => ({
-    selectedProfile: () => ({ accountId: 'next' }),
-    accountUsagePreparation: () => ({
-      configDir: '/next',
-      provenance: 'profile:next',
-      envPatch: {},
-      readingAccount: { accountId: 'next', runtime: 'host', wslDistro: null }
-    })
-  })
+  getClaudeProfileRouter: () =>
+    route.guest
+      ? undefined
+      : {
+          selectedProfile: () => (route.system ? null : { accountId: 'next' }),
+          preparation: () => ({ configDir: route.home, provenance: 'system', envPatch: {} }),
+          systemDefaultLoginAsync: async () => ({ email: 'system@example.test' }),
+          accountUsagePreparation: () => ({
+            configDir: '/next',
+            provenance: 'profile:next',
+            envPatch: {},
+            readingAccount: { accountId: 'next', runtime: 'host', wslDistro: null }
+          })
+        }
 }))
 vi.mock('../../../../../rate-limits/providers/claude/claude-non-subscription-auth', () => ({
   claudeUsesNonSubscriptionAuth: async () => false
 }))
 vi.mock('../../../../agent-session/environment/structured-agent-shell-environment', () => ({
-  createStructuredAgentEnvironmentResolvers: () => ({ resolveAgentEnvironment: async () => ({}) })
+  createStructuredAgentEnvironmentResolvers: () => ({
+    resolveAgentEnvironment: async () =>
+      route.system ? { CLAUDE_CONFIG_DIR: `${route.home}/` } : {}
+  })
 }))
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+  route.guest = false
+  route.system = false
+  route.home = '/old'
+  login.email = 'old@example.test'
 })
-function read(provider: string, cachedId = 'old') {
+function read(
+  provider: string,
+  cachedId: string | null = 'old',
+  cachedEmail: string | null = null
+) {
   const limits = {
     provider,
     status: 'ok',
     session: { utilization: 25 },
     weekly: null,
-    usageMetadata: { account: { id: cachedId } }
+    usageMetadata: { account: { id: cachedId, email: cachedEmail } }
   }
   const context = {
-    record: { provider, accountHome: { path: '/old', variable: 'CODEX_HOME' } },
+    record: { provider, accountHome: { path: route.home, variable: 'CODEX_HOME' } },
     host: {
       deps: {
         agents: {
@@ -99,4 +124,48 @@ it('never shows another login’s quota beside the selected Antigravity account'
   expect(await read('antigravity', 'next')).toMatchObject({
     rateLimits: { status: 'ok', session: { utilization: 25 } }
   })
+})
+
+it('requires both direct login emails to match before showing cached quota', async () => {
+  vi.spyOn(AGY_HOST_SELECTION, 'target').mockReturnValue(null)
+  expect(await read('antigravity', null)).toMatchObject({
+    account: { kind: 'shared', email: 'old@example.test' },
+    rateLimits: { status: 'unavailable' }
+  })
+  expect(await read('antigravity', null, 'OLD@example.test')).toMatchObject({
+    rateLimits: { status: 'ok' }
+  })
+  login.email = null
+  expect(await read('antigravity', null, 'old@example.test')).toMatchObject({
+    account: { kind: 'unknown' },
+    rateLimits: { status: 'unavailable' }
+  })
+})
+
+it('keeps the system account when its launch folder has a trailing separator', async () => {
+  route.system = true
+  expect(await read('claude')).toMatchObject({
+    account: { kind: 'system', email: 'system@example.test' }
+  })
+})
+
+it('reads a guest default login from the home directory without a profile router', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'usage-guest-'))
+  try {
+    vi.stubEnv('HOME', home)
+    vi.stubEnv('USERPROFILE', home)
+    vi.stubEnv('CLAUDE_CONFIG_DIR', '')
+    route.home = join(home, '.claude')
+    route.guest = true
+    await writeFile(
+      join(home, '.claude.json'),
+      JSON.stringify({ oauthAccount: { emailAddress: 'guest@example.test' } })
+    )
+    expect(await read('claude')).toMatchObject({
+      account: { kind: 'shared', email: 'guest@example.test' },
+      rateLimits: { status: 'unavailable' }
+    })
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
 })

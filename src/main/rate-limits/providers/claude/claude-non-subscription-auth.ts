@@ -21,11 +21,10 @@ export async function claudeUsesNonSubscriptionAuth(
   launchEnv?: Record<string, string>
 ): Promise<boolean> {
   // The router resolves CLAUDE_CONFIG_DIR from the login shell, as the Keychain lookup does.
-  const userDir =
-    (launchEnv && configDir) ??
-    getClaudeProfileRouter()?.userConfigDir() ??
-    readUserClaudeConfigDir(process.env)
-  const configEnv: Record<string, string> = userDir ? { CLAUDE_CONFIG_DIR: userDir } : {}
+  const userDir = launchEnv
+    ? readUserClaudeConfigDir(launchEnv)
+    : (getClaudeProfileRouter()?.userConfigDir() ?? readUserClaudeConfigDir(process.env))
+  const configEnv = launchEnv ?? (userDir ? { CLAUDE_CONFIG_DIR: userDir } : {})
   const [shellEnv, user, managed, globalConfig] = await Promise.all([
     // Cached only: a usage poll never starts shell work.
     launchEnv ?? hostShellEnvironment(true).catch(() => ({})),

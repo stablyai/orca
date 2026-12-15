@@ -46,7 +46,11 @@ type Files = {
 
 async function detects(
   files: Files,
-  env: { shell?: Record<string, string>; process?: Record<string, string> } = {}
+  env: {
+    launch?: Record<string, string>
+    shell?: Record<string, string>
+    process?: Record<string, string>
+  } = {}
 ): Promise<boolean> {
   const home = mkdtempSync(join(tmpdir(), 'orca-claude-billing-'))
   homes.push(home)
@@ -73,7 +77,7 @@ async function detects(
   for (const name of [...CLAUDE_NON_SUBSCRIPTION_ENV, 'CLAUDE_CODE_USE_FOUNDRY']) {
     vi.stubEnv(name, env.process?.[name] ?? '')
   }
-  return claudeUsesNonSubscriptionAuth(configDir)
+  return claudeUsesNonSubscriptionAuth(configDir, env.launch)
 }
 
 it('detects API-key or endpoint billing only from a positive setup signal', async () => {
@@ -123,4 +127,14 @@ it('detects API-key or endpoint billing only from a positive setup signal', asyn
   expect(await detects({ shellConfigDirGlobalConfig: { primaryApiKey: 'sk-test' } })).toBe(true)
   Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
   expect(await detects({}, { shell: { anthropic_api_key: 'sk-test' } })).toBe(true)
+})
+
+it('uses the system login file when the launch has no CLAUDE_CONFIG_DIR', async () => {
+  expect(await detects({ globalConfig: { primaryApiKey: 'fixture' } }, { launch: {} })).toBe(true)
+  expect(
+    await detects(
+      { globalConfig: { customApiKeyResponses: { rejected: ['fixture'] } } },
+      { launch: { ANTHROPIC_API_KEY: 'fixture' } }
+    )
+  ).toBe(false)
 })
