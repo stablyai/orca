@@ -27014,7 +27014,15 @@
     },
     "commentsUnavailable": "コメントを読み込めませんでした。",
     "linkedReviewUnavailable": "リンクされた PR を読み込めませんでした。",
-    "loadingReviewDetails": "レビューの詳細を読み込み中…"
+    "loadingReviewDetails": "レビューの詳細を読み込み中…",
+    "diverged": {
+      "title": "ブランチが分岐しています",
+      "body": "{{upstream}} にはこのコミットの別バージョンがあります。プルして両方をマージするか、強制プッシュして自分のものを残してください。",
+      "afterRebase": "リベース後に {{upstream}} を更新するには強制プッシュしてください。"
+    },
+    "pull": {
+      "pending": "プル中…"
+    }
   },
   "sourceControl": {
     "multiRepo": {
