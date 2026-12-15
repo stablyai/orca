@@ -14,6 +14,7 @@ import { agentSessionOwners } from '../pane/agent-session-owners'
 import { paneKeyPtyId, paneKeyTeardownListeners, ptyPaneKey } from '../pane/key-state'
 import { getPtyIdsForConnection, ptyIncarnationById, ptyOwnership } from './ownership-state'
 import { clearBackgroundedDeliverySyncForPty } from './listener-lifecycle'
+import { clearPtyWindowHolder } from '../delivery/pty-window-holder'
 import {
   activeRendererPtys,
   interactiveOutputCharsByPty,
@@ -37,7 +38,7 @@ export function clearProviderPtyState(
     ? agentHookServer.getStatusSnapshotForPane(paneKey)[0]?.paneSleep
     : undefined
   const stillOwnsPaneKey = paneKey ? paneKeyPtyId.get(paneKey) === id : false
-  const preserveSleepingDone = Boolean(
+  const preserveSleepingAgent = Boolean(
     stillOwnsPaneKey &&
     paneKey &&
     ((existingSleep?.ptyId === id &&
@@ -71,6 +72,10 @@ export function clearProviderPtyState(
     invalidatePendingPtyDrainPolicy(id, false)
   }
   clearBackgroundedDeliverySyncForPty(id)
+  if (!opts.exitProven && !opts.preserveAgentSessionOwners) {
+    // Non-exit cleanup (e.g. failed spawn) never reaches finalizePtyExitForRenderer; drop holder here.
+    clearPtyWindowHolder(id)
+  }
   providerSnapshotRequiredPtys.delete(id)
   // Reused IDs must not inherit ConPTY startup-query state.
   clearNativeWindowsConptyPty(id)
@@ -81,7 +86,7 @@ export function clearProviderPtyState(
   clearMigrationUnsupportedPty(id)
   agentHookServer.clearPaneKeyAliasesForPty(id, {
     shouldClearStablePaneKey: (stablePaneKey) => {
-      if (preserveSleepingDone && stablePaneKey === paneKey) {
+      if (preserveSleepingAgent && stablePaneKey === paneKey) {
         return false
       }
       // Without rebuilt spawn mapping, alias ownership must protect a newer PTY on the same stable pane.
@@ -96,8 +101,8 @@ export function clearProviderPtyState(
   if (paneKey) {
     if (stillOwnsPaneKey) {
       // Preserve proven agent-exit evidence across reconnectable disconnects.
-      if (preserveSleepingDone) {
-        // Its accepted row now belongs to the sleeping pane, not this retired process.
+      if (preserveSleepingAgent) {
+        // Keep the sleeping turn or surviving shared conversation through runtime exit reconciliation.
       } else if (opts.preserveAgentSessionOwners) {
         agentHookServer.clearPaneState(paneKey)
       } else {

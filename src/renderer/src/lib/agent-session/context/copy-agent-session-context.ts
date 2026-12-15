@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { buildBoundedSessionTranscript } from './agent-session-fork-context'
+import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
+import { buildBoundedSessionTranscript } from '../../../../../shared/agent-session/conversation-context/agent-session-fork-context'
 
 export async function copyAgentSessionContext(
   capturedText: string,
@@ -25,12 +26,11 @@ export async function copyAgentSessionContext(
     return true
   } catch (error) {
     toast.error(
-      error instanceof Error
-        ? error.message
-        : translate(
-            'auto.components.terminal.pane.terminal.agent.session.fork.3fc568a49d',
-            'Failed to copy context.'
-          )
+      translate(
+        'auto.components.terminal.pane.terminal.agent.session.fork.3fc568a49d',
+        'Failed to copy context.'
+      ),
+      { description: describeClipboardWriteFailure(error) }
     )
     focusSource()
     return false

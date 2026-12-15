@@ -5,10 +5,40 @@ import type { XtermUnicodeServiceCore } from '../../../../src/shared/terminal/ap
 
 export type TerminalOscLinkService = { getLinkData?: (id: number) => { uri?: string } | undefined }
 
+type TerminalRowChange = { index: number; amount: number }
+
 export type TerminalDocumentCore = XtermUnicodeServiceCore & {
   _renderService?: { dimensions?: { css: { cell: { height: number; width: number } } } }
+  _writeBuffer?: { flushSyncAttempt?: () => void }
+  buffers?: {
+    active: {
+      lines: {
+        onTrim: (listener: (count: number) => void) => TerminalDocumentDisposable
+        onInsert: (listener: (rows: TerminalRowChange) => void) => TerminalDocumentDisposable
+        onDelete: (listener: (rows: TerminalRowChange) => void) => TerminalDocumentDisposable
+      }
+    }
+    onBufferActivate: (listener: () => void) => TerminalDocumentDisposable
+  }
   _oscLinkService?: TerminalOscLinkService
   _inputHandler?: { _oscLinkService?: TerminalOscLinkService }
+  coreService?: {
+    decPrivateModes?: {
+      cursorStyle?: 'block' | 'underline' | 'bar'
+    }
+  }
+  _coreBrowserService?: {
+    isFocused?: boolean
+  }
+  _themeService?: {
+    colors?: {
+      foreground?: { css?: string }
+      background?: { css?: string }
+      cursor?: { css?: string }
+      cursorAccent?: { css?: string }
+      ansi?: readonly ({ css?: string } | undefined)[]
+    }
+  }
 }
 
 export type TerminalInitialOscLink = {
@@ -23,12 +53,22 @@ export type TerminalInitialOscLink = {
 export type TerminalDocumentCell = {
   getChars?: () => string
   getWidth?: () => number
+  isFgDefault?: () => boolean
+  isFgRGB?: () => boolean
+  isFgPalette?: () => boolean
+  getFgColor?: () => number
   isBgDefault: () => boolean
   isBgRGB?: () => boolean
+  isBgPalette?: () => boolean
   getBgColor?: () => number
   extended?: { urlId?: number }
   isInverse: () => number
+  isInvisible?: () => number
+  isBold?: () => number
+  isItalic?: () => number
+  isDim?: () => number
   isUnderline?: () => number
+  getUnderlineStyle?: () => number
   isStrikethrough?: () => number
   isOverline?: () => number
 }
@@ -44,6 +84,7 @@ export type TerminalDocumentBuffer = {
   readonly length: number
   readonly viewportY: number
   readonly baseY: number
+  readonly cursorX?: number
   readonly cursorY: number
   readonly type: string
   getNullCell?: () => TerminalDocumentCell
@@ -59,13 +100,18 @@ export type TerminalDocumentTerminalOptions = {
   fontFamily: string
   fontWeight: string
   fontWeightBold: string
+  drawBoldTextInBrightColors?: boolean
+  cursorStyle?: 'block' | 'underline' | 'bar'
+  cursorInactiveStyle?: 'outline' | 'block' | 'bar' | 'underline' | 'none'
+  cursorWidth?: number
   lineHeight: number
+  scrollback: number
 }
 
 export type TerminalDocumentTerminal = {
   readonly cols: number
   readonly rows: number
-  readonly buffer: { readonly active: TerminalDocumentBuffer }
+  readonly buffer: { readonly active: TerminalDocumentBuffer; readonly normal?: { length: number } }
   options: TerminalDocumentTerminalOptions
   write: (data: string, callback?: () => void) => void
   open: (element: HTMLElement) => void
@@ -89,6 +135,9 @@ export type TerminalDocumentTerminal = {
     readOnly: boolean
     tabIndex: number
     setAttribute: (name: string, value: string) => void
+    addEventListener?: (type: string, listener: () => void) => void
+    removeEventListener?: (type: string, listener: () => void) => void
+    ownerDocument?: { defaultView?: Window | null } | null
   }
   readonly element?: HTMLElement
   readonly _core?: TerminalDocumentCore
@@ -96,8 +145,9 @@ export type TerminalDocumentTerminal = {
     bracketedPasteMode?: boolean
     mouseTrackingMode?: string
     applicationCursorKeysMode?: boolean
+    showCursor?: boolean
+    synchronizedOutputMode?: boolean
   }
-  onLineFeed?: (listener: () => void) => TerminalDocumentDisposable
   onScroll?: (listener: () => void) => TerminalDocumentDisposable
   onWriteParsed?: (listener: () => void) => TerminalDocumentDisposable
   onRender?: (listener: () => void) => TerminalDocumentDisposable

@@ -1,5 +1,7 @@
+import type { BrowserLoadStallEvent } from './browser-guest-events'
 export const BROWSER_GUEST_PROTECTION_CHALLENGE = 'browser:guest-protection-challenge'
 export const BROWSER_GUEST_PROTECTION_REPORT = 'browser:guest-protection-report'
+export const BROWSER_GUEST_UNLOAD_TIMEOUT_MS = 5_000
 
 export type BrowserGuestDiscardProtection = {
   webContentsId: number
@@ -35,12 +37,16 @@ export type BrowserGuestDiscardApi = {
     browserPageId: string
     partition: string
     url: string
+    /** Its wait for the profile's extensions already ended; another would outlast its deadline. */
+    waited?: boolean
   }) => Promise<string>
   reserveGuestDiscard: (args: {
     browserPageId: string
     webContentsId: number
     policyToken?: BrowserGuestIdleDiscardToken
-  }) => boolean
+  }) => Promise<boolean>
+  /** Remakes a This-device page Memory Saver freed; false when it was not freed. */
+  wakeClientPage: (args: { browserPageId: string }) => Promise<boolean>
   acknowledgeGuestRemoval: (args: {
     browserPageId: string
     webContentsId: number
@@ -52,11 +58,15 @@ export type BrowserGuestDiscardApi = {
   onGuestDiscardProtectionChanged: (
     callback: (event: BrowserGuestDiscardProtectionChange) => void
   ) => () => void
+  /** A page load that hasn't committed after a few seconds, and when it clears. */
+  onLoadStall: (callback: (event: BrowserLoadStallEvent) => void) => () => void
 }
 
 export type BrowserGuestIdleDiscardToken = {
   rendererId: number
   generation: number
+  /** Which request of this visibility episode; a late acknowledgment must not settle a newer one. */
+  attempt?: number
 }
 export type BrowserGuestVisibilityReport = {
   browserPageId: string

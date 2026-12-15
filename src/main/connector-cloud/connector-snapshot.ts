@@ -3,14 +3,29 @@ import {
   cloudConversation,
   CONNECTOR_CLIENT_LIMITS,
   CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE,
+  CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE,
   type ConnectorEvent,
   type ConnectorPrompt
 } from '../../shared/connectors/connector-cloud-contract'
 import type { ConversationSnapshot } from '../external-conversations/external-conversation-events'
+import { connectorWireId } from '../external-conversations/external-conversation-wire-id'
 
 type Snapshot = Extract<ConnectorEvent, { kind: 'snapshot' }>
 
 export const jsonBytes = (value: unknown): number => Buffer.byteLength(JSON.stringify(value))
+
+/** A prompt and its options by ids the cloud takes; an answer names a digested one back by the
+ *  same digest. */
+export const wirePrompt = (prompt: ConnectorPrompt): ConnectorPrompt => {
+  const promptId = connectorWireId(prompt.promptId)
+  return prompt.kind === 'unsupported'
+    ? { ...prompt, promptId }
+    : {
+        ...prompt,
+        promptId,
+        options: prompt.options.map((option) => ({ ...option, id: connectorWireId(option.id) }))
+      }
+}
 
 /** A prompt too large to carry, offered as one only Orca can answer. Who raised it stays: without it
  *  the cloud would read it as its conversation's. */
@@ -48,23 +63,33 @@ export function connectorSnapshot(
   const recent = event.conversations
     .flatMap((entry) => {
       const conversation = cloudConversation(entry.conversation)
-      const activeAt = entry.working || entry.prompt || entry.workersRunning ? now : entry.activeAt
+      const activeAt =
+        entry.working ||
+        entry.prompt ||
+        entry.workersRunning ||
+        (entry.workers?.open ?? 0) > 0 ||
+        (entry.workers?.tasks ?? 0) > 0
+          ? now
+          : entry.activeAt
       return conversation && activeAt >= since ? [{ ...entry, conversation, activeAt }] : []
     })
     .sort((a, b) => b.activeAt - a.activeAt)
+  const workersStatus = cloudFeatures.has(CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE)
   let conversations: Snapshot['conversations'] = recent
     .slice(0, CONNECTOR_CLIENT_LIMITS.maxSnapshotConversations)
-    .map(({ conversation, paneKey, agent, working, prompt, turnId, workersRunning }) => ({
+    .map(({ conversation, paneKey, agent, working, prompt, turnId, workersRunning, workers }) => ({
       conversation,
       paneKey,
       agent,
       working,
       prompt:
-        prompt?.raisedBy === 'orca' && !cloudFeatures.has(CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE)
+        !prompt ||
+        (prompt.raisedBy === 'orca' && !cloudFeatures.has(CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE))
           ? null
-          : prompt,
+          : wirePrompt(prompt),
       ...(turnId === null ? {} : { turnId }),
-      ...(workersRunning === undefined ? {} : { workersRunning })
+      ...(workersRunning === undefined ? {} : { workersRunning }),
+      ...(workers !== undefined && workersStatus ? { workers } : {})
     }))
   const fits = (): boolean =>
     jsonBytes({ kind: 'snapshot', conversations }) <= CONNECTOR_CLIENT_LIMITS.maxEventBytes
@@ -109,4 +134,52 @@ export function capUtf8(text: string, maxBytes: number): string {
     end--
   }
   return bytes.subarray(0, end).toString('utf8')
+}
+
+export const ANSWER_CUT_NOTE = '_… cut short here. The full answer is in Orca._'
+
+// The longest fence a cut answer is given room to close; a longer opener is rare enough to share it.
+const CLOSING_FENCE_ROOM = '\n```'
+
+/** The fence that closes the code block the text ends inside, or '' when it ends outside one. A
+ *  block closes only on a fence of its own character, at least as long, with nothing after it. */
+function openFence(text: string): string {
+  let open: string | null = null
+  for (const line of text.split('\n')) {
+    const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+    if (!fence) {
+      continue
+    }
+    const [, marks, rest] = fence
+    if (open === null) {
+      // Backticks after a backtick fence make the line inline code, which opens nothing.
+      open = marks![0] === '`' && rest!.includes('`') ? null : marks!
+    } else if (marks![0] === open[0] && marks!.length >= open.length && rest!.trim() === '') {
+      open = null
+    }
+  }
+  return open ?? ''
+}
+
+/**
+ * An answer within the cloud's byte limit that says so when it was cut: ended at a line break where
+ * one is near, an open code block closed, then the note. A reader otherwise takes the cut for the end.
+ */
+export function capAnswer(text: string, maxBytes: number): string {
+  if (Buffer.byteLength(text) <= maxBytes) {
+    return text
+  }
+  const tail = `\n\n${ANSWER_CUT_NOTE}`
+  const room = maxBytes - Buffer.byteLength(tail) - Buffer.byteLength(CLOSING_FENCE_ROOM)
+  const cut = capUtf8(text, room)
+  const lineEnd = cut.lastIndexOf('\n')
+  // A break in the last tenth loses little; any earlier, the words up to the limit are worth more.
+  let kept = (lineEnd > cut.length * 0.9 ? cut.slice(0, lineEnd) : cut).trimEnd()
+  let fence = openFence(kept)
+  // A fence longer than its room takes it from the words.
+  if (fence.length + 1 > CLOSING_FENCE_ROOM.length) {
+    kept = capUtf8(kept, room - (fence.length + 1 - CLOSING_FENCE_ROOM.length)).trimEnd()
+    fence = openFence(kept)
+  }
+  return `${kept}${fence ? `\n${fence}` : ''}${tail}`
 }

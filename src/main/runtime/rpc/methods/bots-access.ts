@@ -7,6 +7,7 @@ import {
   redeemHostAccessRequest
 } from '../../../bots/bot-access-host'
 import { defineMethod } from '../core'
+import { ownerOnly } from './bots-caller-gates'
 
 // Requests to be let onto a bot's Who can ask list.
 export const BOT_ACCESS_METHODS = [
@@ -14,16 +15,22 @@ export const BOT_ACCESS_METHODS = [
   defineMethod({
     name: 'bots.access.list',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     // From the host's store, so every window's and phone's re-read on botsChanged costs no cloud call.
     handler: async (_params, { runtime }) =>
-      runtime.botAccessWatch?.list() ?? listHostAccessRequests(accessHost(runtime))
+      runtime.bots.enabled()
+        ? (runtime.botAccessWatch?.list() ?? listHostAccessRequests(accessHost(runtime)))
+        : { ok: true as const, value: [] }
   }),
   defineMethod({
     name: 'bots.access.decide',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotAccessDecide,
-    handler: async (params, { runtime, pairedDeviceId }) => {
+    handler: async (params, context) => {
+      ownerOnly(context, 'Only your owner answers access requests, in Orca.')
+      const { runtime, pairedDeviceId } = context
       const result = await decideHostAccessRequest(
         accessHost(runtime),
         params,
@@ -39,7 +46,11 @@ export const BOT_ACCESS_METHODS = [
   defineMethod({
     name: 'bots.access.redeem',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotAccessRedeem,
-    handler: async (params, { runtime }) => redeemHostAccessRequest(accessHost(runtime), params)
+    handler: async (params, { runtime }) => {
+      runtime.bots.assertEnabled()
+      return redeemHostAccessRequest(accessHost(runtime), params)
+    }
   })
 ]

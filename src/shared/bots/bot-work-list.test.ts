@@ -1,63 +1,39 @@
 import { describe, expect, it } from 'vitest'
-import { formatBotWorkList, type BotWorkerSummary } from './bot-work-list'
+import { formatBotWorkerSummary, type BotWorkerSummary } from './bot-work-list'
 
-const HOUR = 60 * 60_000
+const now = new Date(2026, 10, 29, 20, 7).getTime()
+const clock = (at: number): string =>
+  new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
 
-const item = (overrides: Partial<BotWorkerSummary> = {}): BotWorkerSummary => ({
-  id: 'row-1',
-  title: 'Fix the login bug',
-  agent: 'codex',
-  state: 'completed',
-  dispatchId: 'd1',
-  workspace: 'fix-login',
-  server: null,
-  pr: {
-    number: 7,
-    url: 'https://github.com/o/r/pull/7',
-    state: 'open',
-    checks: 'failure',
-    review: null,
-    headSha: 'sha-1'
-  },
-  startedAt: 0,
-  source: { source: 'slack', title: 'login is broken' },
-  ...overrides
-})
+function line(progressUpdatedAt: number | null, idle: boolean): string {
+  const item: BotWorkerSummary = {
+    id: 'row_1',
+    title: 'Fix the dock',
+    agent: 'claude',
+    state: 'working',
+    idle,
+    progressNote: 'running checks',
+    progressUpdatedAt,
+    dispatchId: 'ctx_1',
+    workspace: null,
+    server: null,
+    pr: null,
+    startedAt: null,
+    source: { source: 'app', title: null }
+  }
+  return formatBotWorkerSummary(item, now)
+}
 
-describe('formatBotWorkList', () => {
-  it('puts each piece of work on one line', () => {
-    expect(formatBotWorkList({ items: [item()] }, 2 * HOUR)).toBe(
-      'row-1 Fix the login bug (codex) · finished · fix-login · PR #7: CI failing, waiting on review · 2h · from Slack "login is broken" · dispatch:d1'
+describe('bot work list progress note', () => {
+  it('always labels the note with when it was written, so a note from a previous turn never reads as current', () => {
+    // Written by the previous turn a minute ago, while the next turn now works.
+    const previousTurn = now - 60_000
+    expect(line(previousTurn, false)).toContain(
+      ` · running checks (note from ${clock(previousTurn)}, 1m ago) · `
     )
-  })
-
-  it('leaves out what it does not know', () => {
-    expect(
-      formatBotWorkList(
-        {
-          items: [
-            item({
-              agent: null,
-              state: null,
-              workspace: null,
-              server: 'build box',
-              pr: null,
-              startedAt: null,
-              source: { source: 'linear', title: null }
-            })
-          ]
-        },
-        0
-      )
-    ).toBe('row-1 Fix the login bug · state unknown · build box · from Linear · dispatch:d1')
-  })
-
-  it('names a merged PR without its checks', () => {
-    const merged = item({ pr: { ...item().pr!, state: 'merged', review: 'APPROVED' } })
-    expect(formatBotWorkList({ items: [merged] }, 3 * 24 * HOUR)).toContain('PR #7 merged · 3d')
-  })
-
-  it('says when there is nothing', () => {
-    expect(formatBotWorkList({ items: [] }, 0)).toBe('No work started by this bot.')
+    const old = new Date(2026, 10, 29, 8, 13).getTime()
+    expect(line(old, true)).toContain(` · running checks (note from ${clock(old)}, 11h ago) · `)
+    // An older host sent no time.
+    expect(line(null, false)).toContain(' · running checks (earlier note) · ')
   })
 })

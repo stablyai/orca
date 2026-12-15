@@ -1,61 +1,58 @@
 // @vitest-environment happy-dom
 
 import { renderHook } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import { stampBotHostEntries } from '@/lib/bot-catalog-host-entry'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import type { Bot } from '../../../../shared/bot-types'
-
-const state = {
-  workspaceLineageByChildKey: {},
-  worktreeLineageById: {},
-  worktreesByRepo: {},
-  folderWorkspaces: []
-}
-vi.mock('@/store', () => ({
-  useAppStore: (selector: (s: typeof state) => unknown) => selector(state)
-}))
-vi.mock('@/components/sidebar/workspace-card/activity/use-worktree-activity-statuses', () => ({
-  useWorktreeActivityStatuses: () => new Map()
-}))
-// The bot has new Up next suggestions; they must not read as unread.
-vi.mock('@/lib/bot-up-next-unseen', () => ({
-  useBotUpNextUnseen: () => 2,
-  useBotUpNextUnseenCounts: () => ({ b1: 2 })
-}))
-
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
+import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { useBotPreviewFacts } from './BotCollapsedPreview'
+import type { BotHomeWorkersEntry } from './use-bot-sidebar-arrangement'
 
-const bot: Bot = {
-  id: 'b1',
-  name: 'Triage bot',
-  hostId: 'local',
-  folder: 'b1',
-  folderWorkspaceId: 'fw-b1',
-  agent: 'claude',
-  avatar: null,
-  paused: false,
-  notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
-  members: [],
-  slack: null,
-  linear: null,
-  github: null,
-  chatSessionId: 'chat-b1',
-  createdAt: 1,
-  updatedAt: 1
+const hostStates: Record<string, string> = {
+  local: 'live',
+  'runtime:down': 'offline',
+  'runtime:starting': 'connecting'
 }
+vi.mock('@/lib/bot-catalog-snapshot', () => ({
+  readBotHostState: (hostId: string) => hostStates[hostId] ?? null,
+  readBotItemsNeedingOwner: (bot: { id: string }) => (bot.id === 'items' ? 1 : 0),
+  readBotPairedServerAsk: (bot: { id: string }) => bot.id === 'asking',
+  subscribeToBotChanges: () => () => {}
+}))
 
-describe('useBotPreviewFacts', () => {
-  it('does not count new Up next suggestions as unread', () => {
-    const home = makeFolderWorkspace({ id: 'fw-b1', isUnread: false })
-    const rows = [{ bot, home }]
-    const { result } = renderHook(() => useBotPreviewFacts(rows))
-    expect(result.current[0]!.unread).toBe(false)
-  })
+const row = (id: string, hostId: ExecutionHostId, isUnread: boolean) => ({
+  bot: stampBotHostEntries(hostId, [makeTestBot({ id, paused: false })])[0],
+  home: makeFolderWorkspace({ id: `home-${id}`, executionHostId: hostId, isUnread })
+})
 
-  it('still counts the home being unread', () => {
-    const home = makeFolderWorkspace({ id: 'fw-b1', isUnread: true })
-    const rows = [{ bot, home }]
-    const { result } = renderHook(() => useBotPreviewFacts(rows))
-    expect(result.current[0]!.unread).toBe(true)
-  })
+it("ranks a down host's bot as quiet while its folded face keeps the last known marks", () => {
+  const rows = [
+    row('items', 'local', false),
+    row('asking', 'local', false),
+    row('down', 'runtime:down', true),
+    row('starting', 'runtime:starting', false)
+  ]
+  const working: BotHomeWorkersEntry = { own: 'working', workers: [], workerStatuses: [] }
+  const homeWorkers = new Map([
+    [getFolderWorkspaceHostIdentity(rows[2].home), working],
+    [getFolderWorkspaceHostIdentity(rows[3].home), working]
+  ])
+  const { result } = renderHook(() => useBotPreviewFacts(rows, homeWorkers))
+  expect(result.current.map(({ sortSignal }) => sortSignal)).toEqual([
+    'attention',
+    'attention',
+    null,
+    null
+  ])
+  // The folded faces read as they always have: Needs you items only, and a down host's cached state.
+  expect(
+    result.current.map(({ status, attention, unread }) => ({ status, attention, unread }))
+  ).toEqual([
+    { status: 'inactive', attention: true, unread: false },
+    { status: 'inactive', attention: false, unread: false },
+    { status: 'working', attention: false, unread: true },
+    { status: 'working', attention: false, unread: false }
+  ])
 })

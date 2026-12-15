@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import 'katex/dist/katex.min.css'
+import '@/assets/rich-markdown-editor.css'
 import { useEditor, type Editor } from '@tiptap/react'
 
 import Placeholder from '@tiptap/extension-placeholder'
 import { Paperclip } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { createRichMarkdownExtensions } from '@/components/editor/rich-markdown/schema/rich-markdown-extensions'
 import { RichMarkdownToolbar } from '@/components/editor/rich-markdown/commands/RichMarkdownToolbar'
 import {
@@ -18,6 +21,7 @@ import {
   createEditableMarkdownLinkBubble,
   getRichMarkdownSelectionLinkBubble
 } from '@/components/editor/rich-markdown/links/rich-markdown-selected-link-actions'
+import { isLinkEditorShortcut } from '@/components/editor/rich-markdown/links/rich-markdown-link-editor-shortcut'
 import { useLinkBubble } from '@/components/editor/rich-markdown/links/useLinkBubble'
 import { normalizeSoftBreaks } from '@/components/editor/rich-markdown/schema/rich-markdown-normalize'
 import { GitHubMarkdownComposerPreviewPane } from '@/components/github/github-markdown-composer-preview-pane'
@@ -30,7 +34,7 @@ import { GitHubMarkdownImageInput } from './github-markdown-image-input'
 import { useImageInput } from '@/components/github/use-image-input'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getRichMarkdownSpellcheckAttribute,
   useRichMarkdownSpellcheckAttribute
@@ -77,8 +81,11 @@ export function GitHubMarkdownComposer({
   const onSubmitShortcutRef = useRef(onSubmitShortcut)
   const disabledRef = useRef(disabled)
   const isEditingLinkRef = useRef(false)
-  const richMarkdownSpellcheckEnabled = useAppStore(
-    (s) => s.settings?.richMarkdownSpellcheckEnabled ?? true
+  const mirroredMarkdownFocusRef = useRef(false)
+  const imageInputOpenRef = useRef(false)
+  const richMarkdownSpellcheckEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.richMarkdownSpellcheckEnabled ?? true
   )
   const [activeTab, setActiveTab] = useState<ComposerTab>('write')
   const [linkBubble, setLinkBubble] = useState<LinkBubbleState | null>(null)
@@ -108,7 +115,8 @@ export function GitHubMarkdownComposer({
     onSubmitShortcutRef.current = onSubmitShortcut
     disabledRef.current = disabled
     isEditingLinkRef.current = isEditingLink
-  }, [disabled, isEditingLink, onChange, onSubmitShortcut])
+    imageInputOpenRef.current = imageInputOpen
+  }, [disabled, imageInputOpen, isEditingLink, onChange, onSubmitShortcut])
 
   const extensions = useMemo(
     () => [
@@ -151,14 +159,16 @@ export function GitHubMarkdownComposer({
   }, [])
 
   const [linkEvents] = useState(() => createGitHubComposerLinkEventHandlers(closeLinkBubble))
+  // Main resolves Mod+B/K before the renderer and skips them only while it knows a Markdown editor has focus.
+  const mirrorMarkdownEditorFocus = (focused: boolean): void => {
+    mirroredMarkdownFocusRef.current = focused
+    window.api.ui.setMarkdownEditorFocused(focused)
+  }
 
-  const editor = useEditor({
-    immediatelyRender: false,
-    extensions,
-    editable: !disabled,
-    content: encodeRawMarkdownHtmlForRichEditor(value, codec),
-    contentType: 'markdown',
-    editorProps: {
+  // Encode initial markdown once; subsequent external value sync runs in the effect below.
+  const [initialContent] = useState(() => encodeRawMarkdownHtmlForRichEditor(value, codec))
+  const editorProps = useMemo(
+    () => ({
       handleDOMEvents: {
         paste: images.handlePaste,
         ...linkEvents.domEvents
@@ -169,7 +179,7 @@ export function GitHubMarkdownComposer({
         class: cn('rich-markdown-editor github-markdown-composer-editor', minHeightClassName),
         spellcheck: getRichMarkdownSpellcheckAttribute(richMarkdownSpellcheckEnabled)
       },
-      handleKeyDown: (_view, event) => {
+      handleKeyDown: (_view: unknown, event: KeyboardEvent) => {
         if (isScreenSubmitShortcut(event)) {
           const submit = onSubmitShortcutRef.current
           if (submit) {
@@ -181,15 +191,13 @@ export function GitHubMarkdownComposer({
             return true
           }
         }
-        const isMac = navigator.userAgent.includes('Mac')
-        const mod = isMac ? event.metaKey : event.ctrlKey
-        if (mod && event.key.toLowerCase() === 'k') {
+        if (isLinkEditorShortcut(event, getShortcutPlatform())) {
           event.preventDefault()
           event.stopPropagation()
           openLinkEditor()
           return true
         }
-        if (event.key === 'Escape' && imageInputOpen) {
+        if (event.key === 'Escape' && imageInputOpenRef.current) {
           event.preventDefault()
           event.stopPropagation()
           setImageInputOpen(false)
@@ -197,7 +205,27 @@ export function GitHubMarkdownComposer({
         }
         return false
       }
-    },
+    }),
+    [
+      images.handlePaste,
+      images.pending,
+      images.transformPastedHTML,
+      linkEvents.domEvents,
+      linkEvents.handleProseMirrorClick,
+      minHeightClassName,
+      openLinkEditor,
+      richMarkdownSpellcheckEnabled,
+      setImageInputOpen
+    ]
+  )
+
+  const editor = useEditor({
+    immediatelyRender: false,
+    extensions,
+    editable: !disabled,
+    content: initialContent,
+    contentType: 'markdown',
+    editorProps,
     onCreate: ({ editor: nextEditor }) => {
       editorRef.current = nextEditor
       normalizeSoftBreaks(nextEditor)
@@ -206,8 +234,14 @@ export function GitHubMarkdownComposer({
         requestAnimationFrame(() => nextEditor.commands.focus('end'))
       }
     },
+    onFocus: () => mirrorMarkdownEditorFocus(true),
+    onBlur: () => mirrorMarkdownEditorFocus(false),
     onDestroy: () => {
       editorRef.current = null
+      // A composer unmounted while focused must not leave main skipping Mod+B/K app-wide.
+      if (mirroredMarkdownFocusRef.current) {
+        mirrorMarkdownEditorFocus(false)
+      }
     },
     onUpdate: ({ editor: nextEditor }) => {
       if (applyingExternalValueRef.current) {

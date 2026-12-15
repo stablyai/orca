@@ -1,11 +1,10 @@
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-  ORCHESTRATION_CONTRACT_VERSION
+  ORCHESTRATION_CONTRACT_VERSION,
+  ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY
 } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
-import type {
-  RuntimeOrchestrationEnvelope,
-  RuntimeRpcResponse
-} from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { sendResult, sendOnVerifiedFederationRuntime } from './federation-send-interrupt-capability'
+import type { RuntimeOrchestrationEnvelope } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   isOrchestrationMutation,
   orchestrationMigrationData
@@ -17,15 +16,12 @@ import type {
   OrchestrationWorkerServer
 } from './environment-transport'
 import { OrchestrationError } from '../orchestration-error'
+import { UnsentRequestError } from './unsent-request-error'
 import {
   clearFederationAckCheckpoints,
   releaseFederationAckCheckpoint
 } from '../legacy-remote-home/federation-ack-checkpoints'
-import {
-  federatedSyncMovedMail,
-  syncFederatedDispatch,
-  type FederatedSyncResult
-} from '../legacy-remote-home/federation-sync'
+import type { FederatedSyncResult } from '../legacy-remote-home/federation-sync'
 import { FederationAcknowledgmentRecovery } from '../legacy-remote-home/federation-acknowledgment-recovery'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { FederationRuntime } from './federation-runtime'
@@ -53,8 +49,10 @@ export class RuntimeOrchestrationFederation {
   private readonly warnings = new Set<string>()
   private relayGeneration = 0
   private stopVerifiedWatch: (() => void) | null = null
+  private stopRemovedWatch: (() => void) | null = null
   /** Worker server -> runtime incarnation that last proved the orchestration contract. */
   private readonly contractVerifiedRuntimeIds = new Map<string, string>()
+  private readonly verifiedInterruptSupport = new Map<string, boolean>()
 
   constructor(
     private readonly runtime: FederationRuntime,
@@ -62,13 +60,7 @@ export class RuntimeOrchestrationFederation {
   ) {}
 
   resetForDatabaseChange(): void {
-    this.relayGeneration += 1
-    this.unwatchVerifiedEnvironments()
-    this.relays.clear()
-    this.acknowledgmentRecovery.reset()
-    clearFederationAckCheckpoints(this.runtime)
-    this.syncs.clear()
-    this.warnings.clear()
+    this.resetRelayState()
   }
 
   async resolveWorkerServer(selector: string): Promise<OrchestrationWorkerServer> {
@@ -100,49 +92,32 @@ export class RuntimeOrchestrationFederation {
         'Connected-server orchestration is unavailable in this runtime.'
       )
     }
-    const send = (expectedRuntimeId?: string) =>
+    const { expectedEnvironmentPairingRevision, contractVerified, ...sendOptions } = internal ?? {}
+    const send = (expectedRuntimeId?: string, selectedParams: unknown = params) =>
       transport.call(
         selector,
         method,
-        params,
+        selectedParams,
         timeoutMs,
         method.startsWith('orchestration.')
           ? { ...envelope, orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION }
           : envelope,
-        internal?.expectedEnvironmentPairingRevision,
-        {
-          prepareRequest: internal?.prepareRequest,
-          prepareGuard: internal?.prepareGuard,
-          expectedRuntimeId
-        }
+        expectedEnvironmentPairingRevision,
+        { ...sendOptions, expectedRuntimeId }
       )
     const response =
-      isOrchestrationMutation(method, params) && !internal?.contractVerified
-        ? await this.sendOnContractVerifiedRuntime(transport, selector, send, timeoutMs, internal)
+      isOrchestrationMutation(method, params) && !contractVerified
+        ? await sendOnVerifiedFederationRuntime({
+            selector,
+            method,
+            params,
+            verifiedRuntimeIds: this.contractVerifiedRuntimeIds,
+            verifiedInterruptSupport: this.verifiedInterruptSupport,
+            send,
+            verify: () => this.verifyWorkerServerContract(transport, selector, timeoutMs, internal)
+          })
         : await send()
-    if (response.ok === false) {
-      throw new OrchestrationError(response.error.code, response.error.message, response.error.data)
-    }
-    return response.result
-  }
-
-  /** Pins a mutation to the incarnation that proved the contract, so a restarted host refuses it before any effect. */
-  private async sendOnContractVerifiedRuntime(
-    transport: OrchestrationEnvironmentTransport,
-    selector: string,
-    send: (expectedRuntimeId: string) => Promise<RuntimeRpcResponse<unknown>>,
-    timeoutMs: number | undefined,
-    internal: OrchestrationEnvironmentCallOptions | undefined
-  ): Promise<RuntimeRpcResponse<unknown>> {
-    const verifiedRuntimeId = this.contractVerifiedRuntimeIds.get(selector)
-    if (verifiedRuntimeId) {
-      const response = await send(verifiedRuntimeId)
-      if (response.ok || response.error.code !== 'runtime_environment_changed') {
-        return response
-      }
-      this.contractVerifiedRuntimeIds.delete(selector)
-    }
-    return send(await this.verifyWorkerServerContract(transport, selector, timeoutMs, internal))
+    return sendResult(response)
   }
 
   /** Proves the current orchestration contract and returns the incarnation that proved it. */
@@ -151,7 +126,10 @@ export class RuntimeOrchestrationFederation {
     selector: string,
     timeoutMs: number | undefined,
     internal: OrchestrationEnvironmentCallOptions | undefined
-  ): Promise<string> {
+  ): Promise<{ runtimeId: string; supportsSendInterrupt: boolean }> {
+    this.stopRemovedWatch ??=
+      transport.onEnvironmentRemoved?.((id) => this.forgetEnvironment(id)) ?? null
+    const generation = this.relayGeneration
     const statusResponse = await transport.call(
       selector,
       'status.get',
@@ -161,7 +139,7 @@ export class RuntimeOrchestrationFederation {
       internal?.expectedEnvironmentPairingRevision
     )
     if (statusResponse.ok === false) {
-      throw new OrchestrationError(
+      throw new UnsentRequestError(
         statusResponse.error.code,
         statusResponse.error.message,
         statusResponse.error.data
@@ -175,8 +153,15 @@ export class RuntimeOrchestrationFederation {
         orchestrationMigrationData('runtime_capability_missing')
       )
     }
-    this.contractVerifiedRuntimeIds.set(selector, statusResponse._meta.runtimeId)
-    return statusResponse._meta.runtimeId
+    const runtimeId = statusResponse._meta.runtimeId
+    const supportsSendInterrupt =
+      status.capabilities?.includes(ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY) ===
+      true
+    if (generation === this.relayGeneration) {
+      this.contractVerifiedRuntimeIds.set(selector, runtimeId)
+      this.verifiedInterruptSupport.set(selector, supportsSendInterrupt)
+    }
+    return { runtimeId, supportsSendInterrupt }
   }
 
   async sync(runId?: string): Promise<void> {
@@ -196,11 +181,17 @@ export class RuntimeOrchestrationFederation {
     const generation = this.relayGeneration
     const isCurrent = (): boolean =>
       generation === this.relayGeneration && this.runtime.getOrchestrationDb() === db
-    const sync = syncFederatedDispatch(this.runtime, dispatchId, isCurrent)
-      .then((result) => {
+    const sync = import('../legacy-remote-home/federation-sync')
+      .then(({ syncFederatedDispatch, federatedSyncMovedMail }) =>
+        syncFederatedDispatch(this.runtime, dispatchId, isCurrent).then((result) => ({
+          result,
+          movedMail: federatedSyncMovedMail(result)
+        }))
+      )
+      .then(({ result, movedMail }) => {
         if (this.syncs.get(dispatchId)?.promise === sync) {
           this.warnings.delete(dispatchId)
-          this.relays.noteSynced(dispatchId, federatedSyncMovedMail(result))
+          this.relays.noteSynced(dispatchId, movedMail)
         }
         return result
       })
@@ -262,7 +253,10 @@ export class RuntimeOrchestrationFederation {
       return 'ended'
     }
     return this.syncDispatch(dispatchId).then(
-      (result): FederationRelayTickOutcome => (federatedSyncMovedMail(result) ? 'moved' : 'idle'),
+      async (result): Promise<FederationRelayTickOutcome> => {
+        const { federatedSyncMovedMail } = await import('../legacy-remote-home/federation-sync')
+        return federatedSyncMovedMail(result) ? 'moved' : 'idle'
+      },
       async (): Promise<FederationRelayTickOutcome> => {
         if (!(await this.isEnvironmentRemoved(dispatchId))) {
           return 'failed'
@@ -283,24 +277,39 @@ export class RuntimeOrchestrationFederation {
     }
     try {
       // A removed server cannot answer; the next ensureRelay re-arms it if the server is added back.
-      return (await this.transport?.hasEnvironment?.(environmentId)) === false
+      const removed = (await this.transport?.hasEnvironment?.(environmentId)) === false
+      if (removed) {
+        this.contractVerifiedRuntimeIds.delete(environmentId)
+        this.verifiedInterruptSupport.delete(environmentId)
+      }
+      return removed
     } catch {
       return false
     }
   }
 
-  private unwatchVerifiedEnvironments(): void {
-    this.stopVerifiedWatch?.()
-    this.stopVerifiedWatch = null
+  private forgetEnvironment(environmentId: string): void {
+    this.relayGeneration += 1
+    this.contractVerifiedRuntimeIds.delete(environmentId)
+    this.verifiedInterruptSupport.delete(environmentId)
   }
 
-  stopRelay(): void {
+  private resetRelayState(): void {
     this.relayGeneration += 1
-    this.unwatchVerifiedEnvironments()
+    this.stopVerifiedWatch?.()
+    this.stopVerifiedWatch = null
+    this.stopRemovedWatch?.()
+    this.stopRemovedWatch = null
     this.relays.clear()
     this.acknowledgmentRecovery.reset()
     this.warnings.clear()
     this.syncs.clear()
+    this.contractVerifiedRuntimeIds.clear()
+    this.verifiedInterruptSupport.clear()
     clearFederationAckCheckpoints(this.runtime)
+  }
+
+  stopRelay(): void {
+    this.resetRelayState()
   }
 }

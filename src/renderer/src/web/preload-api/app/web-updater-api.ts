@@ -10,9 +10,11 @@ export function createUpdaterApi(): NonNullable<Partial<PreloadApi>['updater']> 
     getStatus: () => Promise.resolve({ state: 'idle' } as never),
     check: () => Promise.resolve(),
     download: () => Promise.resolve(),
-    quitAndInstall: () => Promise.resolve(),
+    quitAndInstall: () => Promise.resolve({ accepted: false, reason: 'unsupported-install' }),
+    getInstallReadiness: () => Promise.resolve({ ok: false, reason: 'unsupported-install' }),
     dismissNudge: () => Promise.resolve(),
     dismissAvailableUpdate: () => Promise.resolve(),
+    snoozeRequiredUpdate: () => Promise.resolve(),
     getLinuxPackageInstallInstructions: () => Promise.reject(new Error(desktopOnlyMessage)),
     showLinuxPackage: () => Promise.reject(new Error(desktopOnlyMessage)),
     // Why: the web client cannot install a desktop build, so channel switching

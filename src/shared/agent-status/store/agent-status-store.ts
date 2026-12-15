@@ -10,7 +10,10 @@ import {
   agentStatusStoreChildrenOf,
   resolveAgentStatusChildBindings
 } from './agent-status-store-child-queries'
-import { commitAgentStatusStoreMutation } from './agent-status-store-commit'
+import {
+  commitAgentStatusStoreMutation,
+  type AgentStatusStoreChildCommit
+} from './agent-status-store-commit'
 import type { AgentStatusStoreSnapshot } from './agent-status-store-contract'
 import {
   isAgentStatusStoreEpoch,
@@ -19,10 +22,7 @@ import {
 } from './agent-status-store-codec'
 import { indexAgentStatusStoreState } from './agent-status-store-indexes'
 import type { AgentStatusRunAliasIndex } from '../contracts/agent-status-run-alias-index'
-import {
-  parseAgentStatusParentRecord,
-  type AgentStatusParentRecord
-} from './agent-status-store-parent'
+import type { AgentStatusParentRecord } from './agent-status-store-parent'
 import {
   agentStatusStoreStateFromSnapshot,
   createEmptyAgentStatusStoreState,
@@ -62,6 +62,8 @@ export type AgentStatusStore = {
 export type CreateAgentStatusStoreOptions = {
   epoch: string
   mode: AgentStatusStoreMode
+  /** Authority only: runs inside each committed mutation, after it lands and before it returns. */
+  onChildrenCommitted?: (changes: readonly AgentStatusStoreChildCommit[]) => void
 }
 
 export function createAgentStatusStore(options: CreateAgentStatusStoreOptions): AgentStatusStore {
@@ -86,8 +88,8 @@ export function createAgentStatusStore(options: CreateAgentStatusStoreOptions): 
       if (!parsed) {
         return null
       }
-      const record = state.parents.get(serializeAgentStatusSubject(parsed))
-      return record ? deepFreezeAgentStatusStoreValue(parseAgentStatusParentRecord(record)) : null
+      // Rows are parsed and frozen on write; re-parsing per read made every status publication allocate per chat.
+      return state.parents.get(serializeAgentStatusSubject(parsed)) ?? null
     },
     getParents() {
       return [...state.parents.values()]
@@ -128,7 +130,15 @@ export function createAgentStatusStore(options: CreateAgentStatusStoreOptions): 
         return null
       }
       const previousRevision = state.revision
-      if (!commitAgentStatusStoreMutation(state, indexes, mutation, previousRevision + 1)) {
+      if (
+        !commitAgentStatusStoreMutation(
+          state,
+          indexes,
+          mutation,
+          previousRevision + 1,
+          options.onChildrenCommitted
+        )
+      ) {
         return null
       }
       return deepFreezeAgentStatusStoreValue({

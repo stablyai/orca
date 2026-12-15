@@ -1,46 +1,25 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import path from 'node:path'
+import { expect, it, vi } from 'vitest'
 import { CrashReportStore } from '../../crash-reporting/reports/crash-report-store'
 import { recordRendererErrorReport } from './crash-reporting-renderer-error-report'
 
-const { recordDurableCrashBreadcrumbMock } = vi.hoisted(() => ({
-  recordDurableCrashBreadcrumbMock: vi.fn()
-}))
-vi.mock('../../crash-reporting/breadcrumbs/durable-crash-breadcrumb', () => ({
-  recordDurableCrashBreadcrumb: recordDurableCrashBreadcrumbMock
-}))
-vi.mock('electron', () => ({ app: { getVersion: () => '1.0.0', getPath: () => '' } }))
+vi.mock('electron', () => ({ app: { getVersion: () => '0.0.0' } }))
 
-describe('recordRendererErrorReport', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'renderer-error-report-'))
-  afterEach(() => rmSync(dir, { recursive: true, force: true }))
+it('caps the error name without splitting an emoji that straddles the limit', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'renderer-error-report-'))
+  try {
+    const store = new CrashReportStore(path.join(dir, 'crash-reports.json'))
 
-  it('writes a contained render crash to the trace', async () => {
-    const store = new CrashReportStore(join(dir, 'crash-reports.json'))
-    await recordRendererErrorReport(
-      store,
-      {
-        boundaryId: 'sidebar.worktrees',
-        surface: 'sidebar',
-        errorName: 'Error',
-        errorMessage: 'Too many re-renders.',
-        componentStack: 'at SidebarBotsSection'
-      },
-      7
-    )
-    expect(recordDurableCrashBreadcrumbMock).toHaveBeenCalledWith(
-      'react_error_boundary_crash',
-      {
-        boundary_id: 'sidebar.worktrees',
-        surface: 'sidebar',
-        error_name: 'Error',
-        error_message: 'Too many re-renders.',
-        component_stack: 'at SidebarBotsSection'
-      },
-      undefined,
-      'renderer:7'
-    )
-  })
+    const result = await recordRendererErrorReport(store, {
+      boundaryId: 'b1',
+      surface: 'app-root',
+      errorName: `${'a'.repeat(119)}\u{1F600}tail`
+    })
+
+    expect(result.ok && result.report?.details.error_name).toBe('a'.repeat(119))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

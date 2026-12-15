@@ -1,257 +1,295 @@
-// @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
-import { agentPickerModels } from '../../../../shared/agent-launch/picker/agent-launch-picker-catalog'
-import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { expect, it } from 'vitest'
 import {
+  demandAgentPickerModelEfforts,
   observeAgentPickerAcquisition,
   retryAgentPickerCatalog
 } from './agent-launch-picker-acquisition'
-import { AGENT_PICKER_CATALOG_RETRY_DELAYS_MS } from './agent-picker-catalog-jobs'
-import { agentPickerModelCatalogReads } from './agent-launch-picker-host-reads'
+import { agentLaunchSetupState } from './agent-launch-setup-state'
+import {
+  agentPickerDraft,
+  type AgentPickerEntry
+} from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
-const mocks = vi.hoisted(() => {
-  const responses: RuntimeRpcResponse<unknown>[] = []
-  const calls: { method: string; params: unknown }[] = []
-  return { responses, calls }
-})
-
-// The remote runtime transport: each call answers with the next wire envelope the host sent.
-vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
-  callRuntimeRpc: async (_target: unknown, method: string, params: unknown) => {
-    mocks.calls.push({ method, params })
-    const response = mocks.responses.shift()
-    if (!response) {
-      throw new Error('unexpected call')
-    }
-    return unwrapRuntimeRpcResult(response)
-  }
-}))
-
-const meta = { runtimeId: 'wsl-runtime' }
-/** What a host before 1.4.248 answers a session-less catalog read before its chat host is built. */
-function refusal(reason: 'hostDisabled' | 'clientCapabilityMissing'): RuntimeRpcResponse<unknown> {
-  return {
-    id: 'r',
-    ok: false,
-    error: {
-      code: 'structured_agent_session_unsupported',
-      message: 'structured_agent_session_unsupported',
-      data: { refusal: { code: 'structured_agent_session_unsupported', details: { reason } } }
-    },
-    _meta: meta
-  }
-}
-function failure(code: string, message: string): RuntimeRpcResponse<unknown> {
-  return { id: 'r', ok: false, error: { code, message }, _meta: meta }
-}
-const piCatalog: RuntimeRpcResponse<unknown> = {
-  id: 'r',
-  ok: true,
-  result: {
-    origin: 'probe',
-    fetchedAt: 1,
-    models: [
-      { id: 'gateway/model-a', label: 'Model A', isDefault: true, efforts: [] },
-      { id: 'gateway/model-b', label: 'Model B', isDefault: false, efforts: [] }
-    ]
-  },
-  _meta: meta
-}
-
-const pi: AgentPickerEntry = {
-  agent: 'pi',
-  label: 'Pi',
-  rows: [],
-  surfaces: ['chat', 'terminal'],
-  defaultSurface: 'chat',
-  terminal: {},
-  structured: {},
-  catalog: { origin: 'unknown' }
-}
-
-function observe(key: string) {
-  let latest: AgentPickerEntry[] = []
-  let invalidate = () => {}
-  const reads = agentPickerModelCatalogReads({
-    target: { kind: 'environment', environmentId: 'wsl-env' },
-    worktree: 'id:repo::/home/me/project'
-  })
-  const stop = observeAgentPickerAcquisition(
-    key,
-    [pi],
-    {
-      catalog: reads.catalog,
-      refreshOnInvalidation: () => true,
-      subscribeInvalidation: (listener) => {
-        invalidate = listener
-        return () => {}
-      },
-      support: async () => undefined
-    },
-    { selected: () => undefined, publish: (entries) => (latest = entries) }
-  )
-  return { stop, entry: () => latest[0], invalidate: () => invalidate() }
-}
-const BACKOFF_TOTAL_MS = AGENT_PICKER_CATALOG_RETRY_DELAYS_MS.reduce((sum, delay) => sum + delay, 0)
-
-describe('agent picker catalog acquisition against a remote runtime', () => {
-  beforeEach(() => {
-    vi.useFakeTimers()
-    mocks.responses.length = 0
-    mocks.calls.length = 0
-  })
-  afterEach(() => {
-    vi.useRealTimers()
-  })
-
-  it('retries an older host that refused the read before its chat host was built', async () => {
-    mocks.responses.push(refusal('hostDisabled'), piCatalog)
-    const picker = observe('host-not-built')
-    await vi.advanceTimersByTimeAsync(0)
-    // Still loading rather than settled on Pi's empty built-in list.
-    expect(picker.entry().catalogRead).toBe('pending')
-
-    await vi.advanceTimersByTimeAsync(AGENT_PICKER_CATALOG_RETRY_DELAYS_MS[0])
-    expect(mocks.calls.map(({ method }) => method)).toEqual([
-      'agentSession.modelCatalog',
-      'agentSession.modelCatalog'
-    ])
-    expect(picker.entry().catalogRead).toBe('settled')
-    expect(agentPickerModels(picker.entry(), 'chat').map(({ id }) => id)).toEqual(
-      expect.arrayContaining(['gateway/model-a', 'gateway/model-b'])
-    )
-    picker.stop()
-  })
-
-  it('gives up after its bounded retries', async () => {
-    mocks.responses.push(...Array.from({ length: 4 }, () => refusal('hostDisabled')))
-    const picker = observe('host-never-built')
-    await vi.advanceTimersByTimeAsync(BACKOFF_TOTAL_MS)
-    expect(mocks.calls).toHaveLength(4)
-    expect(picker.entry().catalogRead).toBe('failed')
-    picker.stop()
-  })
-
-  it('does not retry a client the host will never serve', async () => {
-    mocks.responses.push(refusal('clientCapabilityMissing'))
-    const picker = observe('client-unsupported')
-    await vi.advanceTimersByTimeAsync(20_000)
-    expect(mocks.calls).toHaveLength(1)
-    expect(picker.entry().catalogRead).toBe('unsupported')
-    picker.stop()
-  })
-
-  it('stops retrying once the picker closes', async () => {
-    mocks.responses.push(refusal('hostDisabled'))
-    const picker = observe('closed')
-    await vi.advanceTimersByTimeAsync(0)
-    picker.stop()
-    await vi.advanceTimersByTimeAsync(20_000)
-    expect(mocks.calls).toHaveLength(1)
-  })
-
-  it('retries a read the dropped connection lost', async () => {
-    mocks.responses.push(failure('reconnecting', 'Remote Orca runtime is reconnecting'), piCatalog)
-    const picker = observe('reconnecting')
-    await vi.advanceTimersByTimeAsync(0)
-    expect(picker.entry().catalogRead).toBe('pending')
-    await vi.advanceTimersByTimeAsync(AGENT_PICKER_CATALOG_RETRY_DELAYS_MS[0])
-    expect(mocks.calls).toHaveLength(2)
-    expect(picker.entry().catalogRead).toBe('settled')
-    picker.stop()
-  })
-
-  it.each([
-    ['a generic host error', failure('runtime_error', 'listing crashed')],
-    ['a timeout', failure('runtime_timeout', 'Timed out waiting for the remote Orca runtime')]
-  ])('shows %s at once without retrying', async (_name, response) => {
-    mocks.responses.push(response)
-    const picker = observe(`no-retry-${response.ok ? '' : response.error.code}`)
-    await vi.advanceTimersByTimeAsync(0)
-    expect(picker.entry().catalogRead).toBe('failed')
-    await vi.advanceTimersByTimeAsync(BACKOFF_TOTAL_MS)
-    expect(mocks.calls).toHaveLength(1)
-    picker.stop()
-  })
-
-  it('a refresh during backoff reads at once and drops the pending retry', async () => {
-    mocks.responses.push(refusal('hostDisabled'), piCatalog)
-    const picker = observe('refresh-during-backoff')
-    await vi.advanceTimersByTimeAsync(0)
-    picker.invalidate()
-    await vi.advanceTimersByTimeAsync(0)
-    expect(mocks.calls).toHaveLength(2)
-    expect(picker.entry().catalogRead).toBe('settled')
-    await vi.advanceTimersByTimeAsync(BACKOFF_TOTAL_MS)
-    expect(mocks.calls).toHaveLength(2)
-    expect(picker.entry().catalogRead).toBe('settled')
-    picker.stop()
-  })
-
-  it('a reopen during backoff reads at once and drops the pending retry', async () => {
-    mocks.responses.push(refusal('hostDisabled'), piCatalog)
-    const first = observe('reopen-during-backoff')
-    await vi.advanceTimersByTimeAsync(0)
-    expect(first.entry().catalogRead).toBe('pending')
-    first.stop()
-    const reopened = observe('reopen-during-backoff')
-    await vi.advanceTimersByTimeAsync(0)
-    expect(mocks.calls).toHaveLength(2)
-    expect(reopened.entry().catalogRead).toBe('settled')
-    await vi.advanceTimersByTimeAsync(BACKOFF_TOTAL_MS)
-    expect(mocks.calls).toHaveLength(2)
-    reopened.stop()
-  })
-})
-
-const listed: AgentPickerEntry['catalog'] = {
-  origin: 'probe',
-  fetchedAt: 1,
-  listingNamesConfiguredModel: false,
-  models: [{ id: 'gemini-4-carbon', label: 'Gemini 4 Carbon', isDefault: false, efforts: [] }]
-}
-
-const antigravity: AgentPickerEntry = {
+const ENTRY: AgentPickerEntry = {
   agent: 'antigravity',
   label: 'Antigravity',
-  rows: [{ kind: 'cli', agent: 'antigravity', chat: true }],
-  surfaces: ['chat', 'terminal'],
+  rows: [],
+  surfaces: ['chat'],
   defaultSurface: 'chat',
-  terminal: {},
-  structured: {},
-  catalog: { origin: 'unknown' },
-  ownerKey: 'retry-test'
+  terminal: { options: {} },
+  structured: { options: {} },
+  catalog: { origin: 'unknown' }
 }
+const catalog = (id: string): AgentPickerEntry['catalog'] => ({
+  origin: 'probe',
+  fetchedAt: 0,
+  models: [{ id, label: id, isDefault: false, efforts: [] }]
+})
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-const settleReads = () => new Promise((resolve) => setTimeout(resolve, 0))
-
-it('reads a failed catalog again while the picker stays open', async () => {
-  let reads = 0
-  let latest: AgentPickerEntry[] = []
+it('a Refresh of a settled catalog shows what the listing it started found', async () => {
+  // As the host answers: a read that doesn't wait gets the saved catalog while the relist runs.
+  let listed = catalog('before-refresh')
+  let shown: AgentPickerEntry[] = []
   const stop = observeAgentPickerAcquisition(
-    'retry-test',
-    [antigravity],
+    'refresh-settled',
+    [ENTRY],
     {
-      catalog: async () => {
-        reads += 1
-        if (reads === 1) {
-          throw new Error('agy models timed out')
+      catalog: async (_entry, waitForListing, _signal, relist = false) => {
+        const saved = listed
+        if (relist) {
+          listed = catalog('after-refresh')
         }
-        return listed
+        return waitForListing ? listed : saved
       },
       support: async () => undefined
     },
-    { publish: (entries) => (latest = entries), selected: () => undefined }
+    { publish: (entries) => (shown = entries), selected: () => 'antigravity' }
   )
-  await settleReads()
-  expect(latest[0]?.catalogRead).toBe('failed')
+  await settle()
+  expect(shown[0].catalogRead).toBe('settled')
+  retryAgentPickerCatalog('refresh-settled', 'antigravity', true)
+  await settle()
+  expect(shown[0].catalog.origin !== 'unknown' && shown[0].catalog.models[0].id).toBe(
+    'after-refresh'
+  )
+  expect(shown[0].catalogRead).toBe('settled')
+  stop()
+})
 
-  retryAgentPickerCatalog('retry-test', 'antigravity')
-  await settleReads()
-  expect(reads).toBe(2)
-  expect(latest[0]?.catalogRead).toBe('settled')
-  expect(latest[0]?.catalog).toEqual(listed)
+it('demands efforts on selection sequentially without losing queued models', async () => {
+  const entry: AgentPickerEntry = { ...ENTRY, agent: 'opencode2', label: 'OpenCode 2' }
+  const row = (id: string, unknown = true) => ({
+    id,
+    label: id,
+    isDefault: false,
+    efforts: unknown ? [] : [{ value: 'high', label: 'High' }],
+    ...(unknown ? { effortsKnown: false as const } : {})
+  })
+  const initial: AgentPickerEntry['catalog'] = {
+    origin: 'probe',
+    fetchedAt: 0,
+    models: [row('a', false), row('b'), row('c')]
+  }
+  const demanded: (string | undefined)[] = []
+  let shown: AgentPickerEntry[] = []
+  const known = new Set<string>(['a'])
+  const stop = observeAgentPickerAcquisition(
+    'demand-model-efforts',
+    [entry],
+    {
+      canDiscoverEfforts: true,
+      catalog: async (_e, wait, _s, _r, model) => {
+        demanded.push(model)
+        if (!model || !wait) {
+          return model ? { ...initial, listingInProgress: true } : initial
+        }
+        known.add(model)
+        return {
+          origin: 'probe',
+          fetchedAt: known.size,
+          models: ['a', 'b', 'c'].map((id) => row(id, !known.has(id)))
+        }
+      },
+      support: async () => undefined
+    },
+    { publish: (entries) => (shown = entries), selected: () => 'opencode2' }
+  )
+  await settle()
+  for (const id of ['b', 'c', 'b']) {
+    demandAgentPickerModelEfforts('demand-model-efforts', 'opencode2', id)
+  }
+  for (let i = 0; i < 6; i++) {
+    await settle()
+  }
+  expect(demanded).toEqual([undefined, 'b', 'b', 'c', 'c'])
+  const models = shown[0].catalog.origin !== 'unknown' ? shown[0].catalog.models : []
+  expect(models.map((m) => m.efforts[0]?.value)).toEqual(['high', 'high', 'high'])
+  stop()
+})
+
+it('unlocks Pi model and effort selection once empty launch support settles without injecting defaults', async () => {
+  const piCatalog = catalog('anthropic/claude-sonnet-4-5')
+  const piEntry: AgentPickerEntry = {
+    ...ENTRY,
+    agent: 'pi',
+    label: 'Pi',
+    structuredDefaultsPending: true,
+    catalog: piCatalog,
+    catalogRead: 'settled'
+  }
+  let resolveSupport: ((value: AgentPickerEntry['structured'] | undefined) => void) | undefined
+  let shown: AgentPickerEntry[] = []
+  const stop = observeAgentPickerAcquisition(
+    'pi-empty-support-settled',
+    [piEntry],
+    {
+      catalog: async () => piCatalog,
+      support: () =>
+        new Promise<AgentPickerEntry['structured'] | undefined>((resolve) => {
+          resolveSupport = resolve
+        })
+    },
+    { publish: (entries) => (shown = entries), selected: () => 'pi' }
+  )
+
+  expect(shown[0].structuredDefaultsPending).toBe(true)
+  const pendingState = agentLaunchSetupState(shown[0], agentPickerDraft(shown[0], 'chat'))
+  expect(pendingState.modelDisabled).toBe(true)
+  expect(pendingState.optionRows.find((row) => row.id === 'effort')?.settable).toBe(false)
+
+  resolveSupport?.({ options: {} })
+  await settle()
+
+  expect(shown[0].structuredDefaultsPending).toBe(false)
+  const settledState = agentLaunchSetupState(shown[0], agentPickerDraft(shown[0], 'chat'))
+  expect(settledState.modelDisabled).toBe(false)
+  expect(settledState.currentModel).toBeUndefined()
+  expect(settledState.optionRows.find((row) => row.id === 'effort')?.settable).toBe(true)
+  stop()
+})
+
+const neonCatalog = catalog('gemini-4-neon')
+const listedDefault: AgentPickerEntry['catalog'] = {
+  origin: 'probe',
+  fetchedAt: 0,
+  listingNamesConfiguredModel: true,
+  models: [{ id: 'gemini-4-neon', label: 'gemini-4-neon', isDefault: true, efforts: [] }]
+}
+const settingsLoadedEntry: AgentPickerEntry = {
+  ...ENTRY,
+  defaultsPending: false,
+  structuredDefaultsPending: true,
+  catalog: neonCatalog,
+  catalogRead: 'settled'
+}
+/** Launch support that rejects as an ambiguous selector once, then resolves. */
+function supportFailingOnce() {
+  let calls = 0
+  return {
+    calls: () => calls,
+    support: async () => {
+      calls += 1
+      if (calls === 1) {
+        throw new Error('selector_ambiguous')
+      }
+      return { model: 'gemini-4-neon', options: {} }
+    }
+  }
+}
+
+it('unlocks model and effort selection when launch support fails after host settings load', async () => {
+  let resolveSettings: ((entries: AgentPickerEntry[]) => void) | undefined
+  let resolveCatalog: ((catalog: AgentPickerEntry['catalog']) => void) | undefined
+  let shown: AgentPickerEntry[] = []
+  const supportRead = supportFailingOnce()
+  const reads = {
+    settings: () =>
+      new Promise<AgentPickerEntry[]>((resolve) => {
+        resolveSettings = resolve
+      }),
+    catalog: () =>
+      new Promise<AgentPickerEntry['catalog']>((resolve) => {
+        resolveCatalog = resolve
+      }),
+    support: supportRead.support
+  }
+  const stop = observeAgentPickerAcquisition(
+    'support-rejected-unlocks',
+    [{ ...settingsLoadedEntry, defaultsPending: true }],
+    reads,
+    { publish: (entries) => (shown = entries), selected: () => 'antigravity' }
+  )
+
+  // Support rejects before settings settle: stay pending until host settings arrive.
+  await settle()
+  expect(supportRead.calls()).toBe(1)
+  expect(shown[0].structuredDefaultsPending).toBe(true)
+  expect(agentLaunchSetupState(shown[0], agentPickerDraft(shown[0], 'chat')).modelDisabled).toBe(
+    true
+  )
+
+  resolveSettings?.([settingsLoadedEntry])
+  resolveCatalog?.(neonCatalog)
+  await settle()
+  expect(shown[0].structuredDefaultsPending).toBe(false)
+  const unlockedState = agentLaunchSetupState(shown[0], agentPickerDraft(shown[0], 'chat'))
+  expect(unlockedState.modelDisabled).toBe(false)
+  expect(unlockedState.optionRows.find((row) => row.id === 'effort')?.settable).toBe(true)
+  stop()
+})
+
+it('re-queues failed launch support on reopen while a catalog read keeps the acquisition alive', async () => {
+  let shown: AgentPickerEntry[] = []
+  const supportRead = supportFailingOnce()
+  const reads = {
+    catalog: () => new Promise<AgentPickerEntry['catalog']>(() => {}),
+    support: supportRead.support
+  }
+  const observe = () =>
+    observeAgentPickerAcquisition(
+      'support-rejected-reopen-retained',
+      [{ ...settingsLoadedEntry }],
+      reads,
+      { publish: (entries) => (shown = entries), selected: () => 'antigravity' }
+    )
+
+  const stopFirst = observe()
+  await settle()
+  expect(supportRead.calls()).toBe(1)
+  expect(shown[0].structuredDefaultsPending).toBe(false)
+  stopFirst()
+
+  const stopReopen = observe()
+  await settle()
+  expect(supportRead.calls()).toBe(2)
+  expect(shown[0].structuredDefaultsPending).toBe(false)
+  expect(shown[0].structured.model).toBe('gemini-4-neon')
+  stopReopen()
+})
+
+it('a failed launch support read never reports the listed default as the chat model', async () => {
+  let shown: AgentPickerEntry[] = []
+  const stop = observeAgentPickerAcquisition(
+    'support-rejected-no-listed-default',
+    [{ ...settingsLoadedEntry, catalog: listedDefault }],
+    {
+      catalog: async () => listedDefault,
+      support: async () => {
+        throw new Error('selector_ambiguous')
+      }
+    },
+    { publish: (entries) => (shown = entries), selected: () => 'antigravity' }
+  )
+  await settle()
+  const state = agentLaunchSetupState(shown[0], agentPickerDraft(shown[0], 'chat'))
+  expect(shown[0].structuredDefaultsPending).toBe(false)
+  expect(state.modelDisabled).toBe(false)
+  expect(state.currentModel).toBeUndefined()
+  stop()
+})
+
+it('a failed launch support read keeps the listed default once host settings already know it', async () => {
+  let shown: AgentPickerEntry[] = []
+  const stop = observeAgentPickerAcquisition(
+    'support-rejected-structured-known',
+    [{ ...settingsLoadedEntry, defaultsPending: true, catalog: listedDefault }],
+    {
+      settings: async () => [
+        { ...settingsLoadedEntry, structuredDefaultsPending: false, catalog: listedDefault }
+      ],
+      catalog: async () => listedDefault,
+      support: async () => {
+        throw new Error('selector_ambiguous')
+      }
+    },
+    { publish: (entries) => (shown = entries), selected: () => 'antigravity' }
+  )
+  await settle()
+  const state = agentLaunchSetupState(shown[0], agentPickerDraft(shown[0], 'chat'))
+  expect(shown[0].structuredDefaultsPending).toBe(false)
+  expect(shown[0].structuredDefaultsUnread).toBeUndefined()
+  expect(state.modelDisabled).toBe(false)
+  expect(state.currentModel).toBe('gemini-4-neon')
   stop()
 })

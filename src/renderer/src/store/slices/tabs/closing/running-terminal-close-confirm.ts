@@ -10,24 +10,32 @@ export type RunningTerminalCloseConfirmRequest = {
   worktreeId?: string
   /** Sleeping this workspace keeps the busy agents resumable, so it is offered instead. */
   canSleepInstead?: boolean
+  /** Queued offers must be checked again when this request becomes visible. */
+  checkSleepOffer?: () => Promise<boolean>
   onConfirm: () => void
   onCancel?: () => void
 }
 
+type PendingCloseRequest = RunningTerminalCloseConfirmRequest & {
+  requestId: number
+  sleepOfferCheck?: symbol
+}
+
 export type RunningTerminalCloseConfirmState = {
-  runningTerminalCloseConfirm: RunningTerminalCloseConfirmRequest | null
+  runningTerminalCloseConfirm: PendingCloseRequest | null
   requestRunningTerminalCloseConfirm: (request: RunningTerminalCloseConfirmRequest) => void
   confirmRunningTerminalClose: () => void
   /** Opting out accepts visible and queued requests; no disabled confirmation may remain waiting. */
   confirmAllRunningTerminalCloses: () => void
   dismissRunningTerminalClose: () => boolean
+  recheckRunningTerminalCloseSleepOffer: () => void
 }
 
 /** Merge duplicate tab requests so both initiating surfaces receive callbacks. */
 function mergeRequests(
-  pending: RunningTerminalCloseConfirmRequest,
+  pending: PendingCloseRequest,
   duplicate: RunningTerminalCloseConfirmRequest
-): RunningTerminalCloseConfirmRequest {
+): PendingCloseRequest {
   return {
     ...pending,
     onConfirm: () => {
@@ -46,17 +54,38 @@ export const useRunningTerminalCloseConfirmStore = create<RunningTerminalCloseCo
   set,
   get
 ) => {
-  const queuedRequests: RunningTerminalCloseConfirmRequest[] = []
+  const queuedRequests: PendingCloseRequest[] = []
+  let nextRequestId = 0
   // Guard dialog replacement against held Enter/double-click closing an unseen second tab, like pin confirmation.
   const INTER_REQUEST_ACTION_GUARD_MS = 350
   let nextRequestActionAllowedAt = 0
 
-  /** Reveals the next queued request, and reports whether one took the visible slot. */
-  const advanceRequest = (): boolean => {
-    const next = queuedRequests.shift() ?? null
-    set({ runningTerminalCloseConfirm: next })
+  const showRequest = (next: PendingCloseRequest | null): boolean => {
+    const recheck = next?.checkSleepOffer && (next.canSleepInstead || next.sleepOfferCheck)
+    const visible =
+      recheck && next ? { ...next, canSleepInstead: false, sleepOfferCheck: Symbol() } : next
+    set({ runningTerminalCloseConfirm: visible })
+    if (visible?.sleepOfferCheck && visible.checkSleepOffer) {
+      void Promise.resolve()
+        .then(() => visible.checkSleepOffer!())
+        .catch(() => false)
+        .then((canSleepInstead) => {
+          const current = get().runningTerminalCloseConfirm
+          if (current && current.sleepOfferCheck === visible.sleepOfferCheck) {
+            set({
+              runningTerminalCloseConfirm: {
+                ...current,
+                canSleepInstead,
+                sleepOfferCheck: undefined
+              }
+            })
+          }
+        })
+    }
     return next !== null
   }
+
+  const advanceRequest = (): boolean => showRequest(queuedRequests.shift() ?? null)
 
   const guardNextAction = (revealedNextRequest: boolean): void => {
     nextRequestActionAllowedAt = revealedNextRequest
@@ -66,6 +95,9 @@ export const useRunningTerminalCloseConfirmStore = create<RunningTerminalCloseCo
 
   return {
     runningTerminalCloseConfirm: null,
+    recheckRunningTerminalCloseSleepOffer: () => {
+      showRequest(get().runningTerminalCloseConfirm)
+    },
 
     requestRunningTerminalCloseConfirm: (request) => {
       const visible = get().runningTerminalCloseConfirm
@@ -81,12 +113,13 @@ export const useRunningTerminalCloseConfirmStore = create<RunningTerminalCloseCo
         queuedRequests[queuedIndex] = mergeRequests(queuedRequests[queuedIndex]!, request)
         return
       }
+      const pending = { ...request, requestId: ++nextRequestId }
       if (visible) {
         // Queue rapid busy-tab closes or replacing the request strands its callback.
-        queuedRequests.push(request)
+        queuedRequests.push(pending)
         return
       }
-      set({ runningTerminalCloseConfirm: request })
+      set({ runningTerminalCloseConfirm: pending })
     },
 
     confirmRunningTerminalClose: () => {
@@ -105,6 +138,7 @@ export const useRunningTerminalCloseConfirmStore = create<RunningTerminalCloseCo
       }
       const pending = [get().runningTerminalCloseConfirm, ...queuedRequests.splice(0)]
       set({ runningTerminalCloseConfirm: null })
+      nextRequestActionAllowedAt = 0
       // No guard to arm: the queue is empty, so there is no next prompt to mis-click.
       for (const request of pending) {
         request?.onConfirm()

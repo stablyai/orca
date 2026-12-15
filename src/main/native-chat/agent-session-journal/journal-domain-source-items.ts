@@ -1,9 +1,14 @@
+import { boundedStoredJson, boundedStoredJsonSql } from './journal-stored-json-bounds'
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentJournalLinkageFields } from '../../../shared/agent-session/journal/agent-session-journal-producer'
+import {
+  hydrateJournalItemOwner,
+  hydrateJournalMessageBodyOwner
+} from './journal-item-owner-column'
 import type { JournalSqlScope } from './journal-sql-scope'
 import type { JournalDomainSubmissionStoredFacts } from './journal-domain-submission-records'
 import { journalDomainQueueRow } from './journal-domain-queue-rows'
@@ -139,7 +144,7 @@ export function readJournalDomainSourceBody(
   const row =
     source.attemptSequence === null
       ? scope.db
-          .prepare(`SELECT json_extract(payload_json,'$.body') AS body
+          .prepare(`SELECT json_extract(payload_json,'$.body') AS body, item_owner_json
           FROM journal_queue_cards WHERE session_id=? AND epoch=? AND message_id=?`)
           .get(...scope.prefix, source.id)
       : scope.db
@@ -149,7 +154,11 @@ export function readJournalDomainSourceBody(
   if (!row?.body) {
     throw new Error('retained journal source has no owned body')
   }
-  return { ...source.placement, body: scope.decode<AgentJournalMessageItem>(row.body) }
+  const body = hydrateJournalMessageBodyOwner(
+    scope.decode<AgentJournalMessageItem>(row.body),
+    row.item_owner_json
+  )
+  return { ...source.placement, body }
 }
 
 /** Only the queue publication's reached identities may read an independent admission source. */
@@ -163,11 +172,16 @@ export function readJournalDomainSourceItems(
   return clientMessageIds.flatMap((id) => {
     const itemId = agentJournalSubmissionKey(id)
     const visible = scope.db
-      .prepare(`SELECT payload_json FROM journal_items
+      .prepare(`SELECT ${boundedStoredJsonSql('payload_json', 'payload_json')},item_owner_json FROM journal_items
       WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0`)
       .get(...scope.prefix, itemId)
     if (visible) {
-      return [scope.decode<AgentJournalRenderItem>(visible.payload_json)]
+      return [
+        hydrateJournalItemOwner(
+          scope.decode<AgentJournalRenderItem>(boundedStoredJson(visible, 'payload_json')),
+          visible.item_owner_json
+        )
+      ]
     }
     const owner = scope.db
       .prepare(`SELECT attempt_sequence,attempt_index,facts_json

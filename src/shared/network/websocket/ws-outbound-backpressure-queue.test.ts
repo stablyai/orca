@@ -1,176 +1,78 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createWsOutboundBackpressureQueue } from './ws-outbound-backpressure-queue'
 
-// Inject bufferedAmount and drain scheduling to avoid wall-clock races.
+describe('createWsOutboundBackpressureQueue priority lanes', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
 
-function createHarness(overrides?: {
-  softCapBytes?: number
-  maxQueuedBytes?: number
-  maxQueuedFrames?: number
-  parkAfterSend?: boolean
-  throwOnSend?: boolean
-}) {
-  const sent: string[] = []
-  let bufferedAmount = 0
-  const overflow = vi.fn()
-  let pendingTimer: (() => void) | null = null
-  let pendingTimerDelay: number | null = null
-
-  const softCapBytes = overrides?.softCapBytes ?? 100
-  const queue = createWsOutboundBackpressureQueue<string>({
-    send: (frame) => {
-      sent.push(frame)
-      if (overrides?.throwOnSend) {
-        throw new Error('send failed')
-      }
-      if (overrides?.parkAfterSend) {
-        bufferedAmount = softCapBytes + 1
-      }
-    },
-    byteLengthOf: (frame) => frame.length,
-    getBufferedAmount: () => bufferedAmount,
-    isWritable: () => true,
-    onOverflow: overflow,
-    softCapBytes,
-    maxQueuedBytes: overrides?.maxQueuedBytes ?? 1000,
-    maxQueuedFrames: overrides?.maxQueuedFrames,
-    drainPollMs: 10,
-    setTimer: (cb, delay) => {
-      pendingTimer = cb
-      pendingTimerDelay = delay
-      return 1 as unknown as ReturnType<typeof setTimeout>
-    },
-    clearTimer: () => {
-      pendingTimer = null
-      pendingTimerDelay = null
-    }
-  })
-
-  return {
-    queue,
-    sent,
-    overflow,
-    setBuffered: (value: number) => {
-      bufferedAmount = value
-    },
-    runTimer: () => {
-      const cb = pendingTimer
-      pendingTimer = null
-      pendingTimerDelay = null
-      cb?.()
-    },
-    hasTimer: () => pendingTimer !== null,
-    timerDelay: () => pendingTimerDelay
-  }
-}
-
-describe('ws outbound backpressure queue', () => {
-  it('applies prospective admission to a direct-send frame', () => {
-    const sent = vi.fn()
-    const canSend = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
-    let pendingTimer: (() => void) | null = null
+  it('sends high-priority directly only when the high lane is empty, never overtaking parked high frames', () => {
+    const sent: string[] = []
+    let bufferedAmount = 1024
     const queue = createWsOutboundBackpressureQueue<string>({
-      send: sent,
+      send: (frame) => sent.push(frame),
       byteLengthOf: (frame) => frame.length,
-      getBufferedAmount: () => 0,
+      getBufferedAmount: () => bufferedAmount,
       isWritable: () => true,
-      canSend,
-      onOverflow: vi.fn(),
-      setTimer: (callback) => {
-        pendingTimer = callback
-        return 1 as unknown as ReturnType<typeof setTimeout>
-      },
-      clearTimer: () => {
-        pendingTimer = null
-      }
+      softCapBytes: 512,
+      onOverflow: vi.fn()
     })
 
-    expect(queue.enqueue('frame')).toBe(true)
+    expect(queue.enqueue('bulk-1')).toBe(true)
+    bufferedAmount = 0
+    expect(queue.enqueue('probe-now', { priority: 'high' })).toBe(true)
+    expect(sent).toEqual(['probe-now'])
 
-    expect(canSend).toHaveBeenCalledWith(5, false)
-    expect(sent).not.toHaveBeenCalled()
-    expect(queue.queuedBytes()).toBe(5)
+    // Park a high-priority frame, then clear bufferedAmount: a second high-priority frame must preserve high-lane FIFO.
+    bufferedAmount = 1024
+    expect(queue.enqueue('high-1', { priority: 'high' })).toBe(true)
+    bufferedAmount = 0
+    expect(queue.enqueue('high-2', { priority: 'high' })).toBe(true)
+    expect(sent).toEqual(['probe-now'])
 
-    const scheduled = pendingTimer as (() => void) | null
-    scheduled?.()
-    expect(canSend).toHaveBeenLastCalledWith(5, true)
-    expect(sent).toHaveBeenCalledWith('frame')
-    queue.dispose()
+    vi.runOnlyPendingTimers()
+    expect(sent).toEqual(['probe-now', 'high-1', 'high-2', 'bulk-1'])
   })
 
-  it('parks frames in order while over the cap and drains on recovery without loss', () => {
-    const h = createHarness({ softCapBytes: 100 })
-    h.setBuffered(200)
-    h.queue.enqueue('one')
-    h.queue.enqueue('two')
-    h.queue.enqueue('three')
-    expect(h.sent).toEqual([])
-    expect(h.queue.queuedBytes()).toBe('one'.length + 'two'.length + 'three'.length)
-    expect(h.timerDelay()).toBe(10)
+  it('supports canceling parked entries independently and releases all claimed bytes on shared overflow', () => {
+    const sent: string[] = []
+    let bufferedAmount = 1024
+    let claimed = 0
+    const onOverflow = vi.fn()
+    const queue = createWsOutboundBackpressureQueue<string>({
+      send: (frame) => sent.push(frame),
+      byteLengthOf: (frame) => frame.length,
+      getBufferedAmount: () => bufferedAmount,
+      isWritable: () => true,
+      softCapBytes: 512,
+      maxQueuedBytes: 20,
+      claimQueuedBytes: (bytes) => {
+        claimed += bytes
+        let released = false
+        return () => {
+          if (!released) {
+            released = true
+            claimed -= bytes
+          }
+        }
+      },
+      onOverflow
+    })
 
-    h.setBuffered(0)
-    h.runTimer()
-    expect(h.sent).toEqual(['one', 'two', 'three'])
-    expect(h.queue.queuedBytes()).toBe(0)
-  })
+    const bulk = queue.enqueueCancelable('bulk-1')
+    const probe1 = queue.enqueueCancelable('probe-1', { priority: 'high' })
+    const probe2 = queue.enqueueCancelable('probe-2', { priority: 'high' })
 
-  it('drops a retained backlog and signals once when a drain send throws', () => {
-    const h = createHarness({ softCapBytes: 10, throwOnSend: true })
-    h.setBuffered(100)
-    const first = h.queue.enqueueCancelable('one')
-    h.queue.enqueue('two')
+    expect(probe1.cancel()).toBe(true)
+    expect(probe1.cancel()).toBe(false)
+    expect(bulk.cancel()).toBe(true)
+    expect(queue.evidence().queuedFrames).toBe(1)
+    expect(claimed).toBe('probe-2'.length)
 
-    h.setBuffered(0)
-    expect(() => h.runTimer()).not.toThrow()
-    expect(h.queue.enqueue('later')).toBe(false)
-
-    expect(h.sent).toEqual(['one'])
-    expect(h.overflow).toHaveBeenCalledOnce()
-    expect(h.queue.evidence()).toEqual({ queuedBytes: 0, queuedFrames: 0, storageSlots: 0 })
-    expect(first.cancel()).toBe(false)
-    expect(h.hasTimer()).toBe(false)
-  })
-
-  it('keeps ordering when a frame arrives while a backlog is parked', () => {
-    const h = createHarness({ softCapBytes: 100 })
-    h.setBuffered(200)
-    h.queue.enqueue('first')
-    h.setBuffered(0)
-    // New frames must stay behind existing backlog even when the wire clears.
-    h.queue.enqueue('second')
-    expect(h.sent).toEqual([])
-    h.runTimer()
-    expect(h.sent).toEqual(['first', 'second'])
-  })
-
-  it('cancels a parked frame and releases its queue capacity before drain', () => {
-    const h = createHarness({ softCapBytes: 10, maxQueuedBytes: 8 })
-    h.setBuffered(100)
-    const cancelled = h.queue.enqueueCancelable('first')
-
-    expect(cancelled).toMatchObject({ accepted: true, queued: true })
-    expect(cancelled.cancel()).toBe(true)
-    expect(cancelled.cancel()).toBe(false)
-    expect(h.queue.evidence()).toMatchObject({ queuedBytes: 0, queuedFrames: 0 })
-
-    h.queue.enqueue('12345678')
-    h.setBuffered(0)
-    h.runTimer()
-    expect(h.sent).toEqual(['12345678'])
-  })
-
-  it('signals overflow (and drops backlog) when the hard cap is exceeded', () => {
-    const h = createHarness({ softCapBytes: 10, maxQueuedBytes: 8 })
-    h.setBuffered(100)
-    h.queue.enqueue('12345')
-    expect(h.overflow).not.toHaveBeenCalled()
-    h.queue.enqueue('67890')
-    expect(h.overflow).toHaveBeenCalledTimes(1)
-    // Overflow makes the queue inert, with no repeated notification.
-    h.setBuffered(0)
-    h.runTimer()
-    h.queue.enqueue('later')
-    expect(h.sent).toEqual([])
-    expect(h.overflow).toHaveBeenCalledTimes(1)
+    // Overflow across lanes must release every retained lease and clear both lanes.
+    expect(queue.enqueue('012345678901234')).toBe(false)
+    expect(onOverflow).toHaveBeenCalledWith(expect.objectContaining({ cap: 'maxQueuedBytes' }))
+    expect(claimed).toBe(0)
+    expect(queue.evidence()).toEqual({ queuedBytes: 0, queuedFrames: 0, storageSlots: 0 })
+    expect(probe2.cancel()).toBe(false)
   })
 })

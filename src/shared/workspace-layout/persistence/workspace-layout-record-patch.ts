@@ -1,9 +1,9 @@
 // Isolate command edits by diffing saves before/after the command; patch only those fields onto stored data so unrelated Loader normalizations remain unwritten.
 
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 import { editorFileKey } from '../editor-tabs/workspace-layout-editor-tab-file'
 import { adoptTouchedFoldedRows } from './workspace-layout-folded-rows'
+import { sameJson } from './workspace-layout-load-report'
 
 type Json = Record<string, unknown>
 
@@ -12,9 +12,9 @@ const LIST_FIELDS: Record<string, (record: Json) => unknown> = {
   tabsByWorktree: (record) => record.id,
   unifiedTabs: (record) => record.id,
   tabGroups: (record) => record.id,
-  // Why the switch: a local and a runtime-environment file can share a path in a layout-owner build.
+  // A local and a runtime-environment file can share a path, so key by runtime owner too.
   openFilesByWorktree: (record) =>
-    ORCA_LAYOUT_OWNER_IS_MAIN && typeof record.filePath === 'string'
+    typeof record.filePath === 'string'
       ? editorFileKey({
           filePath: record.filePath,
           runtimeEnvironmentId:
@@ -27,21 +27,40 @@ const LIST_FIELDS: Record<string, (record: Json) => unknown> = {
 // Patch session maps to record depth; changed record fields are replaced whole, matching diffStoredSession.
 const MAP_RECORD_DEPTH = 2
 
-/** Write touched records as after has them, including whole records supplied by load and touched folded legacy rows in loaded form. Preserve untouched stored records and return stored for a no-op. */
+/** Field → the keys of its map the patch wrote; null when it wrote the field whole. */
+export type TouchedSessionRecords = Map<string, Set<string> | null>
+
+const foldedAdoptedSessions = new WeakSet<WorkspaceSessionState>()
+
+/** True when patchStoredSession rewrote folded legacy rows into the returned session. */
+export function wasFoldedRowAdopted(session: WorkspaceSessionState): boolean {
+  return foldedAdoptedSessions.has(session)
+}
+
+/** Write touched records as after has them, including whole records supplied by load and touched folded legacy rows in loaded form. Preserve untouched stored records and return stored for a no-op. `touched` collects what it wrote. */
 export function patchStoredSession(
   stored: WorkspaceSessionState,
   before: WorkspaceSessionState,
-  after: WorkspaceSessionState
+  after: WorkspaceSessionState,
+  touched?: TouchedSessionRecords,
+  /** The only workspaces the edit can touch; absent means any. */
+  workspaces?: readonly string[]
 ): WorkspaceSessionState {
-  const patched = patchRecords(stored, before, after)
-  const adopted = adoptTouchedFoldedRows(stored, patched, before)
-  return adopted === stored ? patched : patchRecords(adopted, before, after)
+  const patched = patchRecords(stored, before, after, touched)
+  const adopted = adoptTouchedFoldedRows(stored, patched, before, workspaces)
+  if (adopted === stored) {
+    return patched
+  }
+  const result = patchRecords(adopted, before, after, touched)
+  foldedAdoptedSessions.add(result)
+  return result
 }
 
 function patchRecords(
   stored: WorkspaceSessionState,
   before: WorkspaceSessionState,
-  after: WorkspaceSessionState
+  after: WorkspaceSessionState,
+  touched: TouchedSessionRecords | undefined
 ): WorkspaceSessionState {
   const beforeFields = toJson(before)
   const afterFields = toJson(after)
@@ -53,22 +72,32 @@ function patchRecords(
   const patched: Json = { ...storedFields }
   for (const field of changed) {
     const idOf = LIST_FIELDS[field]
+    const beforeField = beforeFields[field]
+    const afterField = afterFields[field]
     // The command dropped the field: stored records the load never read go with it.
-    if (afterFields[field] === undefined) {
+    if (afterField === undefined) {
+      touched?.set(field, null)
       delete patched[field]
     } else if (idOf) {
+      const keys = changedKeys(asJson(beforeField), asJson(afterField))
+      touched?.set(field, new Set(keys))
       patched[field] = patchLists(
         asJson(storedFields[field]),
-        asJson(beforeFields[field]),
-        asJson(afterFields[field]),
-        idOf
+        asJson(beforeField),
+        asJson(afterField),
+        idOf,
+        keys
       )
     } else {
+      const keys =
+        isRecord(beforeField) && isRecord(afterField) ? changedKeys(beforeField, afterField) : null
+      touched?.set(field, keys && new Set(keys))
       patched[field] = patchValue(
         storedFields[field],
-        beforeFields[field],
-        afterFields[field],
-        MAP_RECORD_DEPTH
+        beforeField,
+        afterField,
+        MAP_RECORD_DEPTH,
+        keys ?? undefined
       )
     }
   }
@@ -80,10 +109,11 @@ function patchLists(
   stored: Json,
   before: Json,
   after: Json,
-  idOf: (record: Json) => unknown
+  idOf: (record: Json) => unknown,
+  keys: readonly string[]
 ): Json {
   const patched: Json = { ...stored }
-  for (const key of changedKeys(before, after)) {
+  for (const key of keys) {
     const list = patchList(asList(stored[key]), asList(before[key]), asList(after[key]), idOf)
     if (list.length === 0 && (after[key] === undefined || stored[key] === undefined)) {
       delete patched[key]
@@ -165,8 +195,9 @@ function insertionIndex(
   position: number,
   idOf: (record: Json) => unknown
 ): number {
-  for (const preceding of after.slice(0, position).toReversed()) {
-    const index = result.findIndex((record) => idOf(record) === idOf(preceding))
+  for (let i = position - 1; i >= 0; i -= 1) {
+    const precedingId = idOf(after[i])
+    const index = result.findIndex((record) => idOf(record) === precedingId)
     if (index !== -1) {
       return index + 1
     }
@@ -174,7 +205,14 @@ function insertionIndex(
   return position === 0 ? 0 : result.length
 }
 
-function patchValue(stored: unknown, before: unknown, after: unknown, depth: number): unknown {
+/** `keys`: before's and after's differing keys, when the caller already has them. */
+function patchValue(
+  stored: unknown,
+  before: unknown,
+  after: unknown,
+  depth: number,
+  keys?: readonly string[]
+): unknown {
   // A record the stored partition lacks is written whole; a missing map is patched key by key.
   if (
     depth === 0 ||
@@ -184,9 +222,14 @@ function patchValue(stored: unknown, before: unknown, after: unknown, depth: num
   ) {
     return after
   }
+  const diffKeys = keys ?? changedKeys(before, after)
+  if (diffKeys.length === 0 && isRecord(stored)) {
+    return stored
+  }
   const base = asJson(stored)
   const patched: Json = { ...base }
-  for (const key of changedKeys(before, after)) {
+  for (let i = 0; i < diffKeys.length; i++) {
+    const key = diffKeys[i]!
     if (after[key] === undefined) {
       delete patched[key]
     } else {
@@ -197,29 +240,26 @@ function patchValue(stored: unknown, before: unknown, after: unknown, depth: num
 }
 
 function changedKeys(before: Json, after: Json): string[] {
-  return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
-    (key) => !sameJson(before[key], after[key])
-  )
-}
-
-/** Deep equality where key order and undefined-valued keys do not count, as stableJson. */
-function sameJson(left: unknown, right: unknown): boolean {
-  if (left === right) {
-    return true
+  const changed: string[] = []
+  for (const key in before) {
+    if (!Object.hasOwn(before, key)) {
+      continue
+    }
+    const bv = before[key]
+    const av = after[key]
+    if (bv !== av && !sameJson(bv, av)) {
+      changed.push(key)
+    }
   }
-  if (Array.isArray(left) || Array.isArray(right)) {
-    return (
-      Array.isArray(left) &&
-      Array.isArray(right) &&
-      left.length === right.length &&
-      left.every((value, index) => sameJson(value, right[index]))
-    )
+  for (const key in after) {
+    if (!Object.hasOwn(after, key) || Object.hasOwn(before, key)) {
+      continue
+    }
+    if (!sameJson(undefined, after[key])) {
+      changed.push(key)
+    }
   }
-  if (!isRecord(left) || !isRecord(right)) {
-    return false
-  }
-  const keys = new Set([...Object.keys(left), ...Object.keys(right)])
-  return [...keys].every((key) => sameJson(left[key], right[key]))
+  return changed
 }
 
 function isRecord(value: unknown): value is Json {

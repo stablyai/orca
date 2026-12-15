@@ -1,78 +1,74 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ORCA_AGENT_SESSION_ID_ENV } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { describe, expect, it, vi } from 'vitest'
 import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
+import type { HandlerContext } from '../dispatch/dispatch'
 import { BOT_GOOGLE_SETUP_HANDLERS, formatGoogleSetupRun } from './bot-google-setup'
 
-afterEach(() => {
-  vi.unstubAllEnvs()
-  vi.restoreAllMocks()
-})
+describe('orca bot google-setup set --account', () => {
+  it('refuses an empty --account instead of dropping it and saving the other fields', () => {
+    const call = vi.fn()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only flags before it fails.
+    const context = {
+      flags: new Map<string, string | boolean>([
+        ['account', ''],
+        ['kind', 'personal']
+      ]),
+      client: { call },
+      json: true,
+      cwd: process.cwd()
+    } as unknown as HandlerContext
 
-const done = { status: 'done' as const, at: 2, by: 'bot' as const }
-const run = (steps: GoogleSetupRun['steps']): GoogleSetupRun => ({
-  id: 'run-1',
-  botId: 'ivy',
-  state: 'running',
-  mode: 'do-it-for-me',
-  steps,
-  answers: {},
-  startedAt: 1,
-  updatedAt: 1,
-  revision: 1
+    expect(() => BOT_GOOGLE_SETUP_HANDLERS['bot google-setup set']!(context)).toThrow(
+      'Missing value for --account'
+    )
+    expect(call).not.toHaveBeenCalled()
+  })
 })
 
 describe('orca bot google-setup show', () => {
-  it('names the sign-in the owner owes while only connect is left', () => {
-    const shown = formatGoogleSetupRun({
-      run: run({
-        account: done,
-        project: done,
-        apis: done,
-        branding: done,
-        links: done,
-        publish: done,
-        client: done
-      })
-    })
-    expect(shown).toContain('Waiting on your owner: sign in on the Connect Google card.')
-    expect(shown).toContain("Your owner's card shows: Sign in to Google")
+  it('says where the path card is while no path is picked', () => {
+    const run: GoogleSetupRun = {
+      id: 'run-1',
+      botId: 'bot-1',
+      state: 'running',
+      mode: 'unchosen',
+      steps: {},
+      answers: {},
+      startedAt: 1,
+      updatedAt: 1,
+      revision: 1
+    }
+    expect(formatGoogleSetupRun({ run })).toContain(
+      "Waiting on your owner: pick a path on the Google setup card in the Home Chat where the setup's cards are."
+    )
+    expect(formatGoogleSetupRun({ run: { ...run, mode: 'guide-here' } })).toContain('pick a path')
+    expect(formatGoogleSetupRun({ run: { ...run, mode: 'do-it-for-me' } })).not.toContain(
+      'Waiting on your owner'
+    )
+    const onAccount: GoogleSetupRun['steps'] = { account: { status: 'active', at: 2 } }
+    expect(formatGoogleSetupRun({ run: { ...run, steps: onAccount } })).not.toContain('pick a path')
   })
 
-  it('says the key is missing while client is open', () => {
-    const shown = formatGoogleSetupRun({
-      run: run({ client: { status: 'active', at: 2 } }),
-      keyMissing: true
-    })
-    expect(shown).toContain("Key: Orca doesn't have the app's key yet.")
-    expect(shown).not.toContain('Waiting on your owner')
-  })
-})
-
-describe('orca bot google-setup start', () => {
-  const routed = { routed: 'offer', message: 'Your owner now sees a Connect card.' }
-  const start = async (json: boolean): Promise<string> => {
-    vi.stubEnv(ORCA_AGENT_SESSION_ID_ENV, 'bot-chat')
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const call = vi.fn(async () => ({ id: 'r1', ok: true, result: routed }))
-    await BOT_GOOGLE_SETUP_HANDLERS['bot google-setup start']({
-      flags: new Map(),
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler uses only client.call, supplied here.
-      client: { call } as never,
-      cwd: '/',
-      json
-    })
-    expect(call).toHaveBeenCalledWith('bots.googleSetup.write', {
-      callerSessionId: 'bot-chat',
-      change: { action: 'start' }
-    })
-    return String(log.mock.calls[0]?.[0])
-  }
-
-  it('prints the line Orca answered a start with instead of a setup, never "no setup started"', async () => {
-    expect(await start(false)).toBe('Your owner now sees a Connect card.')
-  })
-
-  it('gives the routed answer as JSON', async () => {
-    expect(JSON.parse(await start(true))).toMatchObject({ result: routed })
+  it('asks for no path once the owner imported a setup file', () => {
+    const imported: GoogleSetupRun = {
+      id: 'run-1',
+      botId: 'bot-1',
+      state: 'running',
+      mode: 'unchosen',
+      steps: {
+        account: { status: 'skipped', at: 1 },
+        project: { status: 'skipped', at: 1 },
+        apis: { status: 'skipped', at: 1 },
+        branding: { status: 'skipped', at: 1 },
+        links: { status: 'skipped', at: 1 },
+        publish: { status: 'skipped', at: 1 },
+        client: { status: 'skipped', at: 1 },
+        connect: { status: 'done', by: 'user', at: 2 }
+      },
+      answers: { path: { values: ['import'], at: 1 } },
+      startedAt: 1,
+      updatedAt: 2,
+      revision: 2
+    }
+    expect(formatGoogleSetupRun({ run: imported })).not.toContain('pick a path')
   })
 })

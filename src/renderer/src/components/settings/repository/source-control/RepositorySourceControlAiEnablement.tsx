@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import type React from 'react'
 import type { SourceControlAiSettings } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import { Label } from '../../../ui/label'
@@ -33,13 +34,14 @@ export function RepositorySourceControlAiEnablement({
   onChange
 }: RepositorySourceControlAiEnablementProps): React.JSX.Element {
   const t = useTranslate()
+  const selectId = useId()
   return (
     <div
       data-settings-row=""
       className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
     >
       <div className="min-w-0 space-y-0.5">
-        <Label className="text-xs font-medium">
+        <Label htmlFor={selectId}>
           {t(
             'auto.components.settings.RepositorySourceControlAiEnablement.showActionsLabel',
             'Show Source Control AI actions'
@@ -59,7 +61,11 @@ export function RepositorySourceControlAiEnablement({
           onChange(nextValue === 'inherit' ? undefined : nextValue === 'on')
         }}
       >
-        <SelectTrigger size="sm" className="h-8 w-full text-xs sm:w-[150px]">
+        <SelectTrigger
+          id={selectId}
+          size="sm"
+          className="h-auto! min-h-8 max-w-full text-left whitespace-normal w-full sm:w-fit sm:min-w-[150px] sm:max-w-[45%]"
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

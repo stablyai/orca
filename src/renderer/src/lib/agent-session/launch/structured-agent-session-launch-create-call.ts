@@ -12,6 +12,8 @@ import {
 import { readAgentSessionRefusalReference } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { readAgentSessionErrorRefusal } from '../../../../../shared/agent-session/failures/agent-session-write-failure'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import { useAppStore } from '@/store/index'
+import { isAgentCliUpdateAgent } from '../../../../../shared/agent-launch/installation/agent-cli-update'
 import {
   supportsStructuredAgentSessionCreateOptionsMode,
   structuredAgentSessionHostSupports,
@@ -107,7 +109,7 @@ async function requireHostPermission(intent: StructuredAgentSessionLaunchIntent)
   if (permission.kind === 'allowed') {
     return
   }
-  if (permission.kind === 'unverified') {
+  if (permission.kind === 'unverified' || permission.kind === 'unreachable') {
     throw new StructuredAgentSessionCreateUnknownOutcomeError(
       'The host could not say what access the chat would run with.',
       'runtime_unavailable'
@@ -134,6 +136,7 @@ export async function launchStructuredAgentSession(
   if (intent.createAfter) {
     const go = await intent.createAfter
     if (go instanceof StructuredAgentSessionCreateRefusalError) {
+      abandonStructuredAgentSessionLaunchIntent(intent)
       throw go
     }
     if (!go) {
@@ -193,6 +196,13 @@ export async function launchStructuredAgentSession(
     )
   }
   delete intent.beforeCreate
+  if (isAgentCliUpdateAgent(params.agent)) {
+    // A chat start is when the host's own CLI matters; the check never holds up or fails the start.
+    const { target } = intent
+    void Promise.resolve()
+      .then(() => useAppStore.getState().checkAgentCliUpdates(target))
+      .catch(() => {})
+  }
   try {
     result = await callStructuredAgentSession<AgentSessionMutationResult<AgentSessionAttachResult>>(
       intent.target,

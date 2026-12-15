@@ -1,10 +1,16 @@
 /** What a coordinator is told about a worker's permission prompt: who may answer, and how it closed. */
 import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
+
+/** A helper's prompt is held from the worker's terminal: Claude shows it there only after Orca lets go. */
+export function describeHelperHold(chatCoordinator: boolean | undefined): string {
+  return `${chatCoordinator ? 'The user has been shown it in your chat. ' : ''}A helper agent inside the worker asked, so the worker's terminal shows it only if nobody answers in Orca within 2 minutes.`
+}
 
 /** With the user's setting on: the coordinator may answer too, and the first answer wins. */
 export function describeCoordinatorAnswer(
-  { approvalId, allowedActions, personOnly, worker }: WorkerApprovalPayload,
+  { approvalId, allowedActions, personOnly, worker, fromHelper }: WorkerApprovalPayload,
   { dispatchId, chatCoordinator }: { dispatchId: string; chatCoordinator?: boolean }
 ): string[] {
   const shown = allowedActions.map((action) => (action === 'allow' ? 'Allow' : 'Deny')).join('/')
@@ -16,12 +22,12 @@ export function describeCoordinatorAnswer(
   const commands = [
     ...(approve
       ? [
-          `\`orchestration approve --dispatch ${dispatchId} --prompt ${approvalId} --reason "<reason>"\``
+          `\`orchestration approve --dispatch ${dispatchId} --prompt ${approvalId} --reason '<reason>'\``
         ]
       : []),
     ...(deny
       ? [
-          `\`orchestration deny --dispatch ${dispatchId} --prompt ${approvalId} --reason "<what to do instead>"\``
+          `\`orchestration deny --dispatch ${dispatchId} --prompt ${approvalId} --reason '<what to do instead>'\``
         ]
       : [])
   ]
@@ -31,7 +37,9 @@ export function describeCoordinatorAnswer(
       : 'You can approve it, with a reason:'
     : `${personOnly ? "The worker's agent lets only a person approve this one." : 'Orca cannot approve this one.'}${deny ? ' You can deny it, with a reason:' : ''}`
   return [
-    `The user has been shown ${shown}${chatCoordinator ? '' : where} too; whoever answers first wins. ${how}`,
+    fromHelper
+      ? `${describeHelperHold(chatCoordinator)} ${how}`
+      : `The user has been shown ${shown}${chatCoordinator ? '' : where} too; whoever answers first wins. ${how}`,
     ...commands,
     'Or leave it for the user and carry on with other work.'
   ]
@@ -52,15 +60,19 @@ export function describeApprovalClosed(approval: WorkerApprovalPayload): string 
   const { outcome, approvalId, worker } = approval
   const decision =
     outcome?.decision === 'allow' ? 'Allowed' : outcome?.decision === 'deny' ? 'Denied' : 'Closed'
+  const title = replaceWrappedDispatchCapabilities(approval.summary.title).value
+  const reason = outcome?.reason ? replaceWrappedDispatchCapabilities(outcome.reason).value : null
   return [
-    `${decision} ${CLOSED_BY[outcome?.by ?? 'unknown']}: approval ${approvalId} of worker ${worker.handle} (${approval.summary.title}).`,
-    ...(outcome?.reason
+    `${decision} ${CLOSED_BY[outcome?.by ?? 'unknown']}: approval ${approvalId} of worker ${worker.handle} (${title}).`,
+    ...(reason
       ? [
-          `Reason: ${outcome.reason}`,
-          ...(outcome.reasonDelivered
+          `Reason: ${reason}`,
+          ...(outcome?.reasonDelivered
             ? []
             : [
-                "The agent's answer could not carry the reason, so it was sent to the worker as mail."
+                outcome?.decision === 'allow'
+                  ? "The agent's answer could not carry the reason, so it is only offered to the worker as mail while the dispatch runs."
+                  : "The agent's answer could not carry the reason, so it was sent to the worker as mail."
               ])
         ]
       : []),

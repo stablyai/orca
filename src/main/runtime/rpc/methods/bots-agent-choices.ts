@@ -1,16 +1,27 @@
-// `bots.agentChoices`: the agents this host's New bot offers, for a client that can't read this host's
-// agent menu itself (a phone). Same rows and filter as the desktop's New bot, from this host's own facts.
+// `bots.agentChoices`: the agents this host's New bot offers and the one it picks first, and those its
+// + menu offers for a new chat, for a client that can't read this host's agent menu itself (a phone, a
+// teammate's Orca). Same rows, filters and pick as the desktop's, from this host's own facts.
 import type { AgentSessionAgentAvailability } from '../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
 import {
   buildNewTabAgentMenuRows,
   type HostChatAnswer
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { botAgentChoices } from '../../../../shared/bots/bot-agent-choices'
-import { BOT_AGENTS } from '../../../../shared/bot-types'
-import { hostHasManagedRuntime } from '../../agent-session/installation/structured-agent-runtime-metadata'
+import {
+  botAgentChoices,
+  hostNewChatAgents,
+  botAgentsNotRunnable,
+  newBotAgent,
+  readyBotDefaultAgent,
+  type BotNewChatAgent
+} from '../../../../shared/bots/bot-agent-choices'
+import type { BotAgent } from '../../../../shared/bot-types'
+import { SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
+import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { nativeChatPreferenceFor } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
+import { BotAgentChoices } from '../../../../shared/rpc-contract/bots-lifecycle-params'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import { getActivePolicyRefreshState } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import {
   detectAgentsOnHost,
   HOST_DEFAULT_AGENT_DETECTION
@@ -47,7 +58,16 @@ function availabilitySnapshot(
   })
 }
 
-export async function hostBotAgentChoices(runtime: OrcaRuntimeService) {
+export type HostBotAgentChoices = {
+  agents: BotAgent[]
+  defaultAgent: BotAgent | undefined
+  newChatAgents: BotNewChatAgent[]
+  unavailable: ReturnType<typeof botAgentsNotRunnable>
+}
+
+export async function hostBotAgentChoices(
+  runtime: OrcaRuntimeService
+): Promise<HostBotAgentChoices> {
   const settings = runtime.requireStore().getSettings()
   const [detected, roster] = await Promise.all([
     detectAgentsOnHost(HOST_DEFAULT_AGENT_DETECTION, hostDetectionOptions(runtime)).catch(
@@ -64,6 +84,9 @@ export async function hostBotAgentChoices(runtime: OrcaRuntimeService) {
     const published = roster.get(agent)
     if (published?.state === 'refused' && published.reason === 'windows') {
       return 'windows'
+    }
+    if (published?.state === 'refused' && published.reason === 'too-old') {
+      return 'too-old'
     }
     return !published || published.state === 'refused' ? 'not-on-host' : 'yes'
   }
@@ -86,17 +109,51 @@ export async function hostBotAgentChoices(runtime: OrcaRuntimeService) {
     offerAgentSetup: true,
     hostPlatform: process.platform
   })
-  return botAgentChoices({
-    state: 'settled',
-    rows,
-    detection: { detectedIds },
-    managedRuntimeAgents: BOT_AGENTS.filter(hostHasManagedRuntime)
-  })
+  const model = { state: 'settled' as const, rows, detection: { detectedIds } }
+  const agents = botAgentChoices(model)
+  return {
+    agents,
+    defaultAgent: newBotAgent(agents, readyBotDefaultAgent(model, settings.defaultTuiAgent)),
+    newChatAgents: hostNewChatAgents(model),
+    // Why each bot agent a card asks for can't run here as it is now, for that card; one New bot
+    // only offers to install first counts as not installed. Older hosts omit it.
+    unavailable: botAgentsNotRunnable(model)
+  }
+}
+
+/** Whether this host's + menu offers a new chat on `agent` that can start: the one list a teammate's
+ *  pick is held to. */
+export async function hostOffersNewChatAgent(
+  runtime: OrcaRuntimeService,
+  agent: BotAgent
+): Promise<boolean> {
+  const { newChatAgents } = await hostBotAgentChoices(runtime)
+  return newChatAgents.some((entry) => entry.agent === agent && !entry.unavailable)
 }
 
 export const BOT_AGENT_CHOICES_METHOD = defineMethod({
   name: 'bots.agentChoices',
   permission: 'workspace',
-  params: null,
-  handler: async (_params, { runtime }) => ({ agents: await hostBotAgentChoices(runtime) })
+  share: SHARE_SCOPED,
+  params: BotAgentChoices,
+  handler: async ({ proposedName }, context) => {
+    const share = botShareScopedView(context)?.['bots.agentChoices']
+    if (share) {
+      return share(await hostBotAgentChoices(context.runtime))
+    }
+    const { runtime } = context
+    if (proposedName === undefined) {
+      return hostBotAgentChoices(runtime)
+    }
+    const wanted = proposedName.toLowerCase()
+    const offer = {
+      botsEnabled: runtime.bots.enabled(),
+      nameTaken: runtime.bots.list().some((bot) => bot.name.toLowerCase() === wanted),
+      accountReady: getActivePolicyRefreshState() !== undefined
+    }
+    if (!offer.botsEnabled || offer.nameTaken || !offer.accountReady) {
+      return { agents: [], offer }
+    }
+    return { ...(await hostBotAgentChoices(runtime)), offer }
+  }
 })

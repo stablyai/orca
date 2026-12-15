@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import {
+  orcadUpdateAnywayConfirmation,
   ORCAD_RECOVERY_CHANGED_STATE_CODE,
-  ORCAD_UPDATE_TERMINALS_RUNNING_CODE,
-  type OrcadManagedDeferral,
   type OrcadManagedPastLiveTerminals,
   type OrcadManagedRuntimeStatus
 } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
@@ -11,6 +10,7 @@ import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/rem
 import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { managedServerOutcomeLabel } from './managed-server-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export type ManagedServerAction =
   | 'update'
@@ -30,7 +30,7 @@ export type ManagedServerLifecycle = {
   confirmingStop: boolean
   confirmingForget: boolean
   confirmingRestore: boolean
-  /** An Update deferred only by running terminals, which Update anyway restarts past. */
+  /** An Update deferred only by running or uncounted terminals, which Update anyway restarts past. */
   confirmingForceUpdate: OrcadManagedPastLiveTerminals | null
   setConfirmingForceUpdate: (value: OrcadManagedPastLiveTerminals | null) => void
   setConfirmingStop: (value: boolean) => void
@@ -38,15 +38,6 @@ export type ManagedServerLifecycle = {
   setConfirmingRestore: (value: boolean) => void
   loadStatus: () => Promise<void>
   run: (action: ManagedServerAction) => Promise<void>
-}
-
-function isLiveTerminalsDeferral(result: { outcome: string } | OrcadManagedDeferral): boolean {
-  return (
-    result.outcome === 'deferred' &&
-    'code' in result &&
-    result.forceable === true &&
-    result.code === ORCAD_UPDATE_TERMINALS_RUNNING_CODE
-  )
 }
 
 function outcomeMessage(result: Parameters<typeof managedServerOutcomeLabel>[0]): string | null {
@@ -110,7 +101,7 @@ export function useManagedServerLifecycle({
       }
     } catch (error) {
       if (mountedRef.current) {
-        setStatusError(error instanceof Error ? error.message : String(error))
+        setStatusError(readIpcErrorDetail(error) ?? String(error))
       }
     } finally {
       if (mountedRef.current) {
@@ -148,11 +139,14 @@ export function useManagedServerLifecycle({
                 : action === 'forget'
                   ? await api.forget(selector)
                   : await api.cancelStop(selector)
-      const forceable = action === 'update' && isLiveTerminalsDeferral(result)
+      const forceable = action === 'update' ? orcadUpdateAnywayConfirmation(result) : null
       const message = forceable ? null : outcomeMessage(result)
       if (mountedRef.current) {
         if (forceable) {
-          setConfirmingForceUpdate({ incumbentVersion })
+          setConfirmingForceUpdate({
+            incumbentVersion,
+            ...(forceable === 'uncounted' ? { uncounted: true as const } : {})
+          })
         } else if (action === 'update' || action === 'forceUpdate') {
           setConfirmingForceUpdate(null)
         }
@@ -171,7 +165,7 @@ export function useManagedServerLifecycle({
       }
       onChanged()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(readIpcErrorDetail(error) ?? String(error))
     } finally {
       if (mountedRef.current) {
         setBusy(null)

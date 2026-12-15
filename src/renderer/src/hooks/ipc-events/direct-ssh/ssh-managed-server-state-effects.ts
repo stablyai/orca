@@ -133,7 +133,7 @@ async function loadManagedServerCatalogs(targetId: string, load: CatalogLoad): P
     return
   }
   store.setRuntimeEnvironments(environments)
-  void store.refreshRuntimeEnvironmentStatus(environmentId)
+  void store.refreshRuntimeEnvironmentStatus(environmentId, undefined, { force: true })
   // Refresh local catalogs to remove relay-era rows main now hides.
   for (const runtimeEnvironmentId of [null, environmentId]) {
     const options = { runtimeEnvironmentId, throwOnError: true }
@@ -307,10 +307,7 @@ function rehomeActiveWorkspace(
     return 'pending'
   }
   if (copy.kind === 'found') {
-    // Why a transition: it makes the active repo follow the row, which a linked project renames.
-    state.setActiveWorktree(copy.worktreeId, runtimeHostId, {
-      stateTransition: () => ({ patch: {}, activate: true })
-    })
+    state.setActiveWorktree(copy.worktreeId, runtimeHostId)
     return 'settled'
   }
   state.setActiveWorktree(null, undefined, {

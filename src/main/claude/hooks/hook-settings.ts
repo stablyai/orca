@@ -1,4 +1,3 @@
-import { homedir } from 'node:os'
 import { basename, extname, join, win32 } from 'node:path'
 import {
   buildManagedCommandHook,
@@ -22,7 +21,9 @@ import {
   wrapRuntimeHomePosixHookCommand
 } from '../../agent-hooks/installation/commands/runtime-home-hook-command'
 import { wrapWindowsDirectCmdHookCommand } from '../../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
-import type { ClaudeManagedHookPlan } from './claude-managed-hook-events'
+import { buildWindowsNativeHookGuard } from '../../agent-hooks/installation/commands/windows-native-hook-guard-command'
+import { hookDefaultConfigDir } from './hook-default-config-dir'
+import { withPlannedAsync, type ClaudeManagedHookPlan } from './claude-managed-hook-events'
 import {
   claudeManagedHookForms,
   withClaudeAsyncPermissionRequest
@@ -39,6 +40,8 @@ export type ClaudeCompatibleHookSettings = {
     | 'codebuddy-hook'
   usesWindowsCompatLauncher: boolean
   windowsHookShell?: 'powershell'
+  /** For agents whose CLI relocates its global settings away from ~/<configDirName>. */
+  defaultConfigDir?: () => string
 }
 
 export const CLAUDE_HOOK_SETTINGS: ClaudeCompatibleHookSettings = {
@@ -53,11 +56,11 @@ export const OPENCLAUDE_HOOK_SETTINGS: ClaudeCompatibleHookSettings = {
   usesWindowsCompatLauncher: false
 }
 
-/** Exec form (`args`) is only valid for Claude versions that support it. */
-export type NativeHookFormOptions = { execForm?: boolean }
+/** Exec form (`args`) needs Claude support; `unguarded` names the exec form earlier builds wrote. */
+export type NativeHookFormOptions = { execForm?: boolean; unguarded?: boolean }
 
 export function getConfigPath(settings = CLAUDE_HOOK_SETTINGS, configDir?: string): string {
-  return join(configDir ?? join(homedir(), settings.configDirName), 'settings.json')
+  return join(configDir ?? hookDefaultConfigDir(settings), 'settings.json')
 }
 
 export function getStatusLineScriptBaseName(settings = CLAUDE_HOOK_SETTINGS): string {
@@ -125,23 +128,20 @@ export function getManagedLifecycleHook(
   if (process.platform !== 'win32' || !settings.usesWindowsCompatLauncher) {
     return buildManagedCommandHook(getManagedCommand(scriptPath, { neutralJsonWhenMissing: true }))
   }
-  // Native exe plus agent name launches consistently across Git Bash, PowerShell and CreateProcess.
+  if (nativeHookPath && options.execForm) {
+    const agent = getWindowsNativeHookAgent(scriptPath)
+    // The exe ignores argv[2]; the script path lets builds without exec-form support replace this entry.
+    const unguarded = { command: nativeHookPath, args: [agent, scriptPath] }
+    const guard = options.unguarded ? null : buildWindowsNativeHookGuard(nativeHookPath, agent)
+    const hook = guard ?? unguarded
+    return { type: 'command', ...hook, timeout: MANAGED_HOOK_TIMEOUT_SECONDS }
+  }
+  // Without exec form, a bare exe path launches consistently across Git Bash, PowerShell and CreateProcess.
   const nativeCommand = nativeHookPath ? wrapWindowsDirectCmdHookCommand(nativeHookPath) : null
   if (nativeCommand) {
-    const agent = getWindowsNativeHookAgent(scriptPath)
     return {
       type: 'command',
-      command: `${nativeCommand} ${agent}`,
-      timeout: MANAGED_HOOK_TIMEOUT_SECONDS
-    }
-  }
-  // Git Bash needs a spaced path quoted, which the no-Git-Bash PowerShell host cannot parse.
-  if (nativeHookPath && options.execForm) {
-    return {
-      type: 'command',
-      command: nativeHookPath,
-      // The exe ignores argv[2]; the script path lets builds without exec-form support replace this entry.
-      args: [getWindowsNativeHookAgent(scriptPath), scriptPath],
+      command: `${nativeCommand} ${getWindowsNativeHookAgent(scriptPath)}`,
       timeout: MANAGED_HOOK_TIMEOUT_SECONDS
     }
   }
@@ -236,7 +236,9 @@ export function applyManagedHooks(
     const previous = Array.isArray(current) ? current : []
     const hook = withClaudeAsyncPermissionRequest(
       event.eventName,
-      withPreviousManagedAsync(hookForEvent(event.eventName), previous, isManagedCommand),
+      withPlannedAsync(plan, event.eventName, hookForEvent(event.eventName), (planned) =>
+        withPreviousManagedAsync(planned, previous, isManagedCommand)
+      ),
       posixCommands
     )
     const cleaned = removeManagedCommands(previous, isManagedCommand)

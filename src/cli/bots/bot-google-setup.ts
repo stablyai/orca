@@ -1,7 +1,11 @@
 // `orca bot google-setup …`: the bot moves its Google setup run; Orca draws the cards from it.
-import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import {
+  readInjectedAgentSessionId,
+  readInjectedBotToken
+} from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   currentGoogleSetupStep,
+  googleSetupAwaitsPath,
   GOOGLE_SETUP_STEPS,
   type GoogleSetupRun
 } from '../../shared/google/google-setup-run'
@@ -11,19 +15,25 @@ import {
   type GoogleSetupBlocker
 } from '../../shared/google/google-setup-blocker'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callBots } from './bot'
 
 type Change = Record<string, unknown> & { action: string }
 
-function callerSessionId(): string {
+/** The bot run's token names the bot; its chat id says where it ran. */
+function botCaller(): { botToken?: string; callerSessionId: string } {
   const id = readInjectedAgentSessionId()
   if (!id) {
     throw new RuntimeClientError('invalid_argument', "Run this from a bot's chat.")
   }
-  return id
+  const botToken = readInjectedBotToken()
+  return { ...(botToken ? { botToken } : {}), callerSessionId: id }
 }
 
 type SetupRead = {
@@ -44,6 +54,12 @@ function ownerLines(run: GoogleSetupRun, blocker: GoogleSetupBlocker | null): st
     return [
       'Waiting on your owner: sign in on the Connect Google card.',
       "Your owner's card shows: Sign in to Google"
+    ]
+  }
+  // The bot may be in another of its chats, where the card isn't.
+  if (googleSetupAwaitsPath(run)) {
+    return [
+      "Waiting on your owner: pick a path on the Google setup card in the Home Chat where the setup's cards are. Only they can pick Do it for me."
     ]
   }
   return []
@@ -104,7 +120,7 @@ export function formatGoogleSetupWrite(result: SetupRead | StartRouted): string 
 function write(change: Change): CommandHandler {
   return async ({ client, json }) => {
     const result = await callBots<SetupRead | StartRouted>(client, 'bots.googleSetup.write', {
-      callerSessionId: callerSessionId(),
+      ...botCaller(),
       change
     })
     printResult(result, json, formatGoogleSetupWrite)
@@ -116,9 +132,7 @@ const defined = (fields: Record<string, unknown>) =>
 
 export const BOT_GOOGLE_SETUP_HANDLERS: Record<string, CommandHandler> = {
   'bot google-setup show': async ({ client, json }) => {
-    const result = await callBots<SetupRead>(client, 'bots.googleSetup.read', {
-      callerSessionId: callerSessionId()
-    })
+    const result = await callBots<SetupRead>(client, 'bots.googleSetup.read', botCaller())
     printResult(result, json, formatGoogleSetupRun)
   },
   'bot google-setup start': (context) =>
@@ -126,7 +140,8 @@ export const BOT_GOOGLE_SETUP_HANDLERS: Record<string, CommandHandler> = {
       action: 'start',
       ...defined({
         mode: getOptionalStringFlag(context.flags, 'mode'),
-        browserPageId: getOptionalStringFlag(context.flags, 'page')
+        browserPageId: getOptionalStringFlag(context.flags, 'page'),
+        newApp: context.flags.has('new-app') ? true : undefined
       })
     })(context),
   'bot google-setup step': (context) =>
@@ -144,7 +159,7 @@ export const BOT_GOOGLE_SETUP_HANDLERS: Record<string, CommandHandler> = {
     })(context),
   'bot google-setup set': (context) => {
     const fields = defined({
-      account: getOptionalStringFlag(context.flags, 'account'),
+      account: getPresentStringFlag(context.flags, 'account'),
       accounts: list(getOptionalStringFlag(context.flags, 'accounts')),
       kind: getOptionalStringFlag(context.flags, 'kind'),
       projectId: getOptionalStringFlag(context.flags, 'project'),

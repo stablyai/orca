@@ -27,3 +27,14 @@ export function cancelAgentSessionUsageLimitContinue(
     ? record
     : { ...record, usageLimitContinueCancel: cut, updatedAt: Date.now() }
 }
+
+export function clearAgentSessionUsageLimitContinue(
+  record: AgentSessionRecord,
+  cut: UsageLimitContinueIdentity
+): AgentSessionRecord {
+  if (record.usageLimitContinueCancel?.turnItemId !== cut.turnItemId) {
+    return record
+  }
+  const { usageLimitContinueCancel: _cleared, ...rest } = record
+  return { ...rest, updatedAt: Date.now() }
+}

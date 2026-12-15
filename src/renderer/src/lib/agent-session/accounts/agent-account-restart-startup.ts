@@ -1,3 +1,4 @@
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { useAppStore } from '@/store/index'
 import { buildAgentResumeStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-resume-startup'
@@ -10,7 +11,12 @@ import {
 import type { AgentResumeLaunchTarget } from '@/lib/agent-session/resume/agent-resume-launch-target'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
-import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
+import {
+  createLocalRuntimeProjectLookup,
+  getLocalProjectExecutionRuntimeContext,
+  type LocalRuntimeProjectLookup
+} from '@/runtime/hosts/preflight/local-preflight-context'
+import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { isSessionHeldByAnotherPane } from '@/lib/agent-session/identity/claude-session-pane-holders'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
@@ -22,9 +28,20 @@ import type {
 import { resolveResumeLaunchRecipe } from '../../../../../shared/agent-launch/choices/resume-launch-recipe'
 import { resolveAgentLaunchCommand } from '../../../../../shared/agent-launch/startup/tui-agent-launch-command'
 import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { withPowerShellCallOperator } from '../../../../../shared/agent-launch/startup/powershell-call-operator'
 import type { AppState } from '@/store/types'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
+export {
+  CODEX_WINDOWS_RESTART_KEPT_RUNNING,
+  CODEX_WINDOWS_RESTART_UNAVAILABLE,
+  isWindowsCodexRestartKeptRunning,
+  notifyWindowsCodexRestartKeptOldAccount,
+  readWindowsCodexRestartRefusal,
+  settleKeptWindowsCodexRestartPty,
+  showWindowsCodexRestartRefusal,
+  windowsCodexRestartRefusalText
+} from './windows-codex-restart-refusal'
 
 export type AgentAccountRestartStartup = {
   command: string
@@ -35,11 +52,52 @@ export type AgentAccountRestartStartup = {
   resumeProviderSession?: AgentProviderSessionMetadata
 }
 
+export type AccountRestartStartupLookupCache = {
+  projectLookup: LocalRuntimeProjectLookup
+  projectRuntimeByWorktreeId: Map<string, ProjectExecutionRuntimeResolution | undefined>
+}
+
+export function createAccountRestartStartupLookupCache(
+  state: Pick<AppState, 'projects'>
+): AccountRestartStartupLookupCache {
+  return {
+    projectLookup: createLocalRuntimeProjectLookup(state.projects),
+    projectRuntimeByWorktreeId: new Map()
+  }
+}
+
+function readCachedLocalProjectRuntime(
+  state: AppState,
+  worktreeId: string,
+  lookupCache?: AccountRestartStartupLookupCache
+): ProjectExecutionRuntimeResolution | undefined {
+  if (!lookupCache) {
+    return getLocalProjectExecutionRuntimeContext(state, worktreeId)
+  }
+  if (lookupCache.projectRuntimeByWorktreeId.has(worktreeId)) {
+    return lookupCache.projectRuntimeByWorktreeId.get(worktreeId)
+  }
+  const resolved = getLocalProjectExecutionRuntimeContext(
+    state,
+    worktreeId,
+    undefined,
+    undefined,
+    undefined,
+    lookupCache.projectLookup
+  )
+  lookupCache.projectRuntimeByWorktreeId.set(worktreeId, resolved)
+  return resolved
+}
+
 type AccountRestartPane = {
   tabId: string
   leafId: string
   worktreeId: string
   shellOverride?: string
+  /** Pre-located tab startupCwd (normalized as string | null) to skip per-candidate tabs.find scans. */
+  startupCwd?: string | null
+  /** Optional per-pass index cache for bulk freshness evaluation in O(N + R + P). */
+  lookupCache?: AccountRestartStartupLookupCache
 }
 
 type AccountRestartTarget = Pick<AccountRestartPane, 'worktreeId' | 'shellOverride'>
@@ -66,7 +124,7 @@ export function resolveAgentAccountRestartResumeStartup(
   if (!providerSession) {
     return null
   }
-  const projectRuntime = getLocalProjectExecutionRuntimeContext(state, args.worktreeId)
+  const projectRuntime = readCachedLocalProjectRuntime(state, args.worktreeId, args.lookupCache)
   // Why Codex only: a WSL Claude resume reads the guest's selected-account pointer at launch.
   if (
     agent === 'codex' &&
@@ -82,6 +140,10 @@ export function resolveAgentAccountRestartResumeStartup(
       ? sleeping.launchConfig
       : undefined
   const resumeTarget = resolveAccountRestartLaunchTarget(state, args, projectRuntime)
+  const resolvedTabStartupCwd =
+    args.startupCwd !== undefined
+      ? (args.startupCwd ?? undefined)
+      : state.tabsByWorktree[args.worktreeId]?.find((tab) => tab.id === args.tabId)?.startupCwd
   const startupPlan = buildAgentResumeStartupPlan({
     agent,
     providerSession,
@@ -92,7 +154,7 @@ export function resolveAgentAccountRestartResumeStartup(
     shell: resumeTarget.shell,
     // Both restart executors spawn in the tab's start folder.
     launchCwd:
-      state.tabsByWorktree[args.worktreeId]?.find((tab) => tab.id === args.tabId)?.startupCwd ??
+      resolvedTabStartupCwd ??
       state.getKnownWorktreeById(
         args.worktreeId,
         getExecutionHostIdForWorktree(state, args.worktreeId)
@@ -112,7 +174,7 @@ export function resolveAgentAccountRestartResumeStartup(
   }
 }
 
-/** Account-switch startup: Codex can relaunch fresh; Claude requires its recorded conversation. */
+/** Account-switch startup: Codex and Antigravity can relaunch fresh; Claude requires its recorded conversation. */
 export function buildPaneAccountRestartStartup(
   agent: AccountRestartAgent,
   args: AccountRestartPane
@@ -131,10 +193,35 @@ export function buildPaneAccountRestartStartup(
   ) {
     return null
   }
-  return resume ?? (agent === 'codex' ? buildCodexAccountRestartStartup(args) : null)
+  if (resume || agent === 'claude') {
+    return resume
+  }
+  // Why: a fresh agy replaces whatever runs there, so the pane must still show agy, not another agent or its shell.
+  if (agent === 'antigravity' && !paneStillRunsAgent(agent, args)) {
+    return null
+  }
+  return buildFreshAccountRestartStartup(agent, args)
 }
 
-export function buildCodexAccountRestartStartup(
+function paneStillRunsAgent(agent: AccountRestartAgent, args: AccountRestartPane): boolean {
+  const state = useAppStore.getState()
+  const paneKey = makePaneKey(args.tabId, args.leafId)
+  const entry = state.agentStatusByPaneKey.get(paneKey)
+  const foreground = state.paneForegroundAgentByPaneKey[paneKey]
+  if (foreground?.shellForeground || (foreground?.agent && foreground.agent !== agent)) {
+    return false
+  }
+  if (entry) {
+    return entry.agentType === agent
+  }
+  const tab = state.tabsByWorktree[args.worktreeId]?.find(
+    (candidate) => candidate.id === args.tabId
+  )
+  return foreground?.agent === agent || tab?.launchAgent === agent
+}
+
+export function buildFreshAccountRestartStartup(
+  agent: Exclude<AccountRestartAgent, 'claude'>,
   args: AccountRestartTarget
 ): AgentAccountRestartStartup {
   const state = useAppStore.getState()
@@ -144,7 +231,7 @@ export function buildCodexAccountRestartStartup(
     getLocalProjectExecutionRuntimeContext(state, args.worktreeId)
   )
   const command = resolveAgentLaunchCommand({
-    agent: 'codex',
+    agent,
     cmdOverrides: state.settings?.agentCmdOverrides ?? {},
     platform: target.platform,
     agentHostPlatform: target.agentHostPlatform,
@@ -154,9 +241,9 @@ export function buildCodexAccountRestartStartup(
     throw new Error(command.error)
   }
   return {
-    command: command.command,
+    command: withPowerShellCallOperator(command.command, target.shell),
     startupCommandDelivery: 'shell-ready',
-    launchAgent: 'codex'
+    launchAgent: agent
   }
 }
 
@@ -168,7 +255,9 @@ function resolveAccountRestartLaunchTarget(
   const executionHostId = getExecutionHostIdForWorktree(state, args.worktreeId)
   const worktree = state.getKnownWorktreeById(args.worktreeId, executionHostId)
   const repo = worktree
-    ? state.repos.find((entry) => repoMatchesHostIdentity(entry, worktree.repoId, executionHostId))
+    ? getIndexedReposById(state.repos, worktree.repoId).find((entry) =>
+        repoMatchesHostIdentity(entry, worktree.repoId, executionHostId)
+      )
     : null
   // Why: a folder or nested-SSH workspace on a server runs on its SSH target, not the server.
   const connectionId = repo?.connectionId ?? getConnectionIdFromState(state, args.worktreeId)
@@ -185,7 +274,10 @@ function resolveAccountRestartLaunchTarget(
       runtimeEnvironmentIdUnlessTwin(state, args.worktreeId),
       connectionId
     ),
-    runtimeHostPlatform: resolveRuntimeHostReportedPlatform(state, executionHostId),
-    runtimeHostTerminalWindowsShell: resolveRuntimeHostTerminalWindowsShell(state, executionHostId)
+    runtimeHostPlatform: resolveRuntimeHostReportedPlatform(readRuntimeStatuses(), executionHostId),
+    runtimeHostTerminalWindowsShell: resolveRuntimeHostTerminalWindowsShell(
+      readRuntimeStatuses(),
+      executionHostId
+    )
   })
 }
