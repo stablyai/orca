@@ -3,9 +3,9 @@ import { isNoUpstreamError } from './git-remote-error'
 import type { GitUpstreamStatus } from '../status/git-status-types'
 import {
   getConfiguredBranchRemoteUpstream,
-  hasConfiguredBranchPushTarget,
-  resolveConfiguredPushRemote
+  hasConfiguredBranchPushTarget
 } from './git-configured-branch-target'
+import { resolveConfiguredGitPushTarget } from './git-push-target-resolution'
 import { splitRemoteBranchName } from './git-remote-branch-name'
 import { parseGitRevListAheadBehindCounts } from '../refs/git-rev-list-output'
 import { iterateProcessOutputLines } from '../../process-observation/process-output-field-scanner'
@@ -219,14 +219,18 @@ export async function getEffectiveGitUpstreamStatus(
   )
 }
 
-/** Only `<pushRemote>/<branch>` equal to the upstream counts; unknown or URL-only remotes read as elsewhere. */
+/** Uses the resolver plain Push uses; first-publish, refusals and read errors count as elsewhere. */
 async function pushDestinationIsUpstream(
   runGit: GitCommandRunner,
   branch: string,
   upstreamName: string
 ): Promise<boolean> {
-  const push = await resolveConfiguredPushRemote(runGit, branch).catch(() => null)
-  return push !== null && upstreamName === `${push.remote}/${branch}`
+  const target = await resolveConfiguredGitPushTarget(runGit).catch(() => null)
+  if (target?.kind !== 'target') {
+    return false
+  }
+  const remoteBranch = target.refspec === 'HEAD' ? branch : target.refspec.replace(/^HEAD:/, '')
+  return upstreamName === `${target.remote}/${remoteBranch}`
 }
 
 /** Refresh ahead/behind with one rev-list when branch/config-derived upstream resolution is already cached. */

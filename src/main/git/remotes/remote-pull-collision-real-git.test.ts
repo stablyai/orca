@@ -230,5 +230,13 @@ describe('gitPull patch-id collision safety against real git', () => {
     const fork = await getUpstreamStatus(work, undefined, { divergedProbeMode: 'exact' })
     expect(fork.hasPatchIdCollision).toBe(true)
     expect(fork.pushesToUpstream).toBeUndefined()
+
+    // A recorded base on the upstream makes plain Push refuse, so Force Push alone is not offered either.
+    git(work, ['config', '--unset', 'branch.topic.pushRemote'])
+    git(work, ['config', 'branch.topic.base', 'origin/topic'])
+    invalidateGitUpstreamStatusReads()
+    const refused = await getUpstreamStatus(work, undefined, { divergedProbeMode: 'exact' })
+    expect(refused.hasPatchIdCollision).toBe(true)
+    expect(refused.pushesToUpstream).toBeUndefined()
   })
 })
