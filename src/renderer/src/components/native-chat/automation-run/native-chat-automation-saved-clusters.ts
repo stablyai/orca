@@ -51,7 +51,9 @@ function clusterSlot(
 
 export function nativeChatSavedAutomationClusters(
   slots: readonly NativeChatTranscriptSlot[],
-  typography?: NativeChatRowTypography
+  typography?: NativeChatRowTypography,
+  /** Messages a timed row (such as an approval) draws after. */
+  timedAnchors: ReadonlySet<string | null> = new Set()
 ): NativeChatTranscriptSlot[] {
   const result: NativeChatTranscriptSlot[] = []
   let members: NativeChatMessageSlot[] = []
@@ -72,8 +74,12 @@ export function nativeChatSavedAutomationClusters(
       flush()
     }
     members.push(slot)
-    // Anything drawn below a member (its turn's diff or PR card) ends the receipt.
-    if (slot.turnDiff !== undefined || slot.openedPullRequests !== undefined) {
+    // Anything drawn below a member (its turn's diff or PR card, or a timed row) ends the receipt.
+    if (
+      slot.turnDiff !== undefined ||
+      slot.openedPullRequests !== undefined ||
+      timedAnchors.has(slot.message.id)
+    ) {
       flush()
     }
   }

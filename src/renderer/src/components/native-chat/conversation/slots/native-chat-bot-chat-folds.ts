@@ -113,7 +113,14 @@ export function nativeChatGroupedSlots(
     'botChat' | 'workers' | 'typography' | 'foldedRequestMail' | 'timedRows' | 'unfoldBotUpdates'
   >
 ): NativeChatTranscriptSlot[] {
-  const withQuestions = nativeChatSavedAutomationClusters(slots, input.typography).map((slot) => {
+  const timedAnchors = nativeChatBotTimedAnchors(
+    input.timedRows?.length
+      ? slots.flatMap((slot) => (slot.kind === 'message' ? [slot.message] : []))
+      : [],
+    input.timedRows
+  )
+  const receipts = nativeChatSavedAutomationClusters(slots, input.typography, timedAnchors)
+  const withQuestions = receipts.map((slot) => {
     if (slot.kind !== 'message' || !slot.drawsMessage || !slot.message.botItemNote) {
       return slot
     }

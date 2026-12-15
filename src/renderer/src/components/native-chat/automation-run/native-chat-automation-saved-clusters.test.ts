@@ -40,7 +40,11 @@ const saved = (id: string, extra: Partial<Saved['automation']> = {}): NativeChat
   })
 
 /** Each drawn row's members, a bot chat's update fold marked `fold:`. */
-function drawn(messages: NativeChatMessage[], botChat = false): string[] {
+function drawn(
+  messages: NativeChatMessage[],
+  botChat = false,
+  timedRows?: { key: string; at: number }[]
+): string[] {
   return buildNativeChatTranscriptSlots({
     messages,
     turnKeys: messages.map(() => 'turn-1'),
@@ -51,7 +55,8 @@ function drawn(messages: NativeChatMessage[], botChat = false): string[] {
     expandedTurnKeys: new Set(),
     isWorking: false,
     lifecycleWorking: false,
-    botChat
+    botChat,
+    timedRows
   }).flatMap((slot) => {
     if (slot.kind !== 'message') {
       return []
@@ -87,5 +92,11 @@ describe('nativeChatSavedAutomationClusters', () => {
       'reply',
       'a+b'
     ])
+  })
+
+  it('ends the receipt where a timed row draws between two saves', () => {
+    const a = saved('a')
+    const approval = { key: 'approval', at: (a.timestamp ?? 0) + 0.5 }
+    expect(drawn([a, saved('b'), saved('c')], true, [approval])).toEqual(['a', 'b+c'])
   })
 })
