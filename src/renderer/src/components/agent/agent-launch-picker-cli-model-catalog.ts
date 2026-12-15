@@ -1,5 +1,6 @@
 import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
 import { getAgentSessionOptionCatalog } from '../../../../shared/agent-session/options/agent-session-option-catalog'
+import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentPickerModelFromCatalogModel } from '../../../../shared/agent-launch/picker/agent-launch-picker-catalog'
 import {
@@ -10,10 +11,10 @@ import { isNativeChatAgent } from '../../../../shared/agent-launch/permissions/a
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { discoverRuntimeCommitMessageModels } from '@/runtime/source-control/git/runtime-git-generation-client'
 
-/** Agents with no structured chat have no host model catalog, so they list models through their CLI. */
+/** Agents with no structured chat (Agent Teams counts as Claude) list models through their CLI. */
 export function agentPickerListsCliModels(entry: Pick<AgentPickerEntry, 'agent'>): boolean {
   return (
-    !isNativeChatAgent(entry.agent) &&
+    !isNativeChatAgent(optionCatalogAgent(entry.agent)) &&
     getAgentSessionOptionCatalog(entry.agent)?.listModels !== undefined
   )
 }

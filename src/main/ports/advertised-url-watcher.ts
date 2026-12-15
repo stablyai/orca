@@ -14,10 +14,13 @@ import {
 } from './advertised-url-parsing'
 import { considerAdvertisedUrl } from './advertised-url-cache-update'
 import {
+  collectTrackedAdvertisedUrlWorktreeIds,
   lookupBestAdvertisedUrl,
-  shouldEvictAdvertisedUrlAfterScan
+  shouldEvictAdvertisedUrlAfterScan,
+  updateAdvertisedUrlScanSnapshots
 } from './advertised-url-reconciliation'
 import { ownRetainedString } from '../../shared/text/own-retained-string'
+import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
 
 export const MAX_ADVERTISED_URL_SCAN_SNAPSHOTS = 512
 export type HostKind = 'custom' | 'loopback' | 'private-ip' | 'public-ip'
@@ -106,9 +109,10 @@ export class AdvertisedUrlWatcher {
   }
 
   forgetWorktree(worktreeId: string): void {
-    // Reused worktree IDs must not inherit removed-worktree scan baselines.
+    // Reused worktree IDs must not inherit removed-worktree scan baselines. A teammate's own
+    // terminals (bound under their key) go with the Home they run in.
     for (const [ptyId, boundWorktreeId] of this.ptyToWorktree) {
-      if (boundWorktreeId !== worktreeId) {
+      if (physicalWorkspaceOf(boundWorktreeId) !== worktreeId) {
         continue
       }
       this.ptyToWorktree.delete(ptyId)
@@ -119,13 +123,13 @@ export class AdvertisedUrlWatcher {
     const removedEvents: AdvertisedUrlChangeEvent[] = []
     for (const [key, entry] of this.cache) {
       const entryWorktreeId = worktreeIdFromCacheKey(key, entry.port)
-      if (entryWorktreeId !== worktreeId) {
+      if (physicalWorkspaceOf(entryWorktreeId) !== worktreeId) {
         continue
       }
       this.cache.delete(key)
       this.validationBaselines.delete(key)
       this.startupAbsentAllowances.delete(key)
-      removedEvents.push({ worktreeId, port: entry.port })
+      removedEvents.push({ worktreeId: entryWorktreeId, port: entry.port })
     }
     for (const event of dedupeChangeEvents(removedEvents)) {
       this.emitChange(event)
@@ -278,20 +282,15 @@ export class AdvertisedUrlWatcher {
       }
     }
 
-    for (const [worktreeId, observedByPort] of observations) {
-      this.scanSnapshots.delete(worktreeId)
-      this.scanSnapshots.set(worktreeId, new Map(observedByPort))
-      while (this.scanSnapshots.size > MAX_ADVERTISED_URL_SCAN_SNAPSHOTS) {
-        const oldest = this.scanSnapshots.keys().next()
-        if (oldest.done || oldest.value === worktreeId) {
-          break
-        }
-        this.scanSnapshots.delete(oldest.value)
-      }
-    }
+    const maxSnapshots = MAX_ADVERTISED_URL_SCAN_SNAPSHOTS
+    updateAdvertisedUrlScanSnapshots(this.scanSnapshots, observations, maxSnapshots)
     for (const event of removedEvents) {
       this.emitChange(event)
     }
+  }
+
+  getTrackedWorktreeIds(): Set<string> {
+    return collectTrackedAdvertisedUrlWorktreeIds(this.cache, this.scanSnapshots)
   }
 
   /** SSH scans span workspaces; evict mismatched listener PIDs and pin only the winning URL. */

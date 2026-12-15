@@ -18,10 +18,10 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\"",
-    "lint": "tsc -p tsconfig.json --noEmit",
+    "lint": "node ../../scripts/typecheck.mjs -p tsconfig.json",
     "pretest": "pnpm --filter @orca-cloud/postgres-schema build",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "node ../../scripts/typecheck.mjs -p tsconfig.json"
   },
   "dependencies": {
     "@orca-cloud/postgres-schema": "workspace:*",
@@ -29,9 +29,9 @@
     "pg-connection-string": "2.14.1"
   },
   "devDependencies": {
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
     "typescript": "^7.0.2",
-    "vitest": "^5.0.5"
+    "vitest": "^5.1.2"
   }
 }

@@ -1,4 +1,20 @@
-import { findNodeAtLocation, parseTree, type Node } from 'jsonc-parser'
+import { parseTree, type Node } from 'jsonc-parser'
+
+/** Match JSONC value parsing: the last property with a name is the active one. */
+export function findActiveJsonNode(
+  tree: Node | undefined,
+  path: readonly string[]
+): Node | undefined {
+  let node = tree
+  for (const key of path) {
+    node =
+      node?.type === 'object'
+        ? node.children?.findLast((property) => property.children?.[0]?.value === key)
+            ?.children?.[1]
+        : undefined
+  }
+  return node
+}
 
 /** The offset of the first character after spaces and comments from `index`. */
 export function skipTrivia(text: string, index: number): number {
@@ -48,15 +64,15 @@ export function removeJsonProperties(
     return text
   }
   const tree = parseTree(text, [], { allowTrailingComma: true })
-  const object = tree && path.length > 0 ? findNodeAtLocation(tree, [...path]) : tree
+  const object = findActiveJsonNode(tree, path)
   const siblings = object?.type === 'object' ? object.children : undefined
   if (!siblings) {
     return text
   }
-  // The first property by each name, as a lookup by path would find it.
+  // Keep shadowed user values; only the last property is the one the reader inspected.
   const wanted = new Set(names)
   const removing: number[] = []
-  for (let index = 0; index < siblings.length && wanted.size > 0; index++) {
+  for (let index = siblings.length - 1; index >= 0 && wanted.size > 0; index--) {
     const property = siblings[index]!
     const key = property.children?.length === 2 ? property.children[0]!.value : undefined
     if (typeof key === 'string' && wanted.delete(key)) {
@@ -65,8 +81,8 @@ export function removeJsonProperties(
   }
   // Last first, so every offset still to be used lies before the text already cut.
   let next = text
-  for (const index of removing.toReversed()) {
-    next = removeProperty(next, siblings[index]!, siblings[index - 1])
+  for (const index of removing) {
+    next = removeJsonNode(next, siblings[index]!, siblings[index - 1])
   }
   return next
 }
@@ -74,7 +90,7 @@ export function removeJsonProperties(
 /** Removes the property at `path` only while its value is `{}` with nothing inside, not even a comment. */
 export function removeEmptyJsonObjectProperty(text: string, path: readonly string[]): string {
   const tree = parseTree(text, [], { allowTrailingComma: true })
-  const value = tree && path.length > 0 ? findNodeAtLocation(tree, [...path]) : undefined
+  const value = path.length > 0 ? findActiveJsonNode(tree, path) : undefined
   const property = value?.parent
   const siblings = property?.parent?.children
   if (
@@ -85,21 +101,34 @@ export function removeEmptyJsonObjectProperty(text: string, path: readonly strin
   ) {
     return text
   }
-  return removeProperty(text, property, siblings[siblings.indexOf(property) - 1])
+  return removeJsonNode(text, property, siblings[siblings.indexOf(property) - 1])
 }
 
-function removeProperty(text: string, property: Node, previous: Node | undefined): string {
-  const start = property.offset
-  const end = property.offset + property.length
+/**
+ * Removes `node`, an object property or array element, with one separating comma, keeping the
+ * comments around it. `previous` is its preceding sibling, whose comma goes when `node` is last.
+ */
+export function removeJsonNode(text: string, node: Node, previous: Node | undefined): string {
+  const start = node.offset
+  const end = node.offset + node.length
   const afterValue = skipTrivia(text, end)
   if (text[afterValue] === ',' || !previous) {
-    const [from, lineEnd] = wholeLines(text, start, text[afterValue] === ',' ? afterValue + 1 : end)
+    const comma = text[afterValue] === ',' ? afterValue : -1
+    // A comment between the value and its comma stays; only the comma itself goes.
+    const commentBeforeComma = comma !== -1 && text.slice(end, comma).trim() !== ''
+    const [from, lineEnd] = wholeLines(
+      text,
+      start,
+      comma === -1 || commentBeforeComma ? end : comma + 1
+    )
     let to = lineEnd
     // Inline, the text around it keeps one space, not two.
     while (from === start && (text[to] === ' ' || text[to] === '\t')) {
       to += 1
     }
-    return text.slice(0, from) + text.slice(to)
+    return commentBeforeComma
+      ? text.slice(0, from) + text.slice(to, comma) + text.slice(comma + 1)
+      : text.slice(0, from) + text.slice(to)
   }
   // The last property: its comma is the one after the previous property.
   const comma = skipTrivia(text, previous.offset + previous.length)

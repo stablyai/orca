@@ -1,4 +1,6 @@
-import { BOT_NAME_MAX_LENGTH, botFolderName } from '../bot-types'
+import { BOT_NAME_MAX_LENGTH } from '../bot-types'
+import { botFolderName } from './bot-folder-name'
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 import {
   BOT_CONNECTOR_NAMES,
   BOT_TEMPLATE_CATEGORIES,
@@ -88,7 +90,7 @@ export function freeBotName(name: string, taken: readonly string[]): string {
   }
   for (let index = 2; ; index++) {
     // Kept within the name limit, so a long name still makes a bot.
-    const candidate = `${name.slice(0, BOT_NAME_MAX_LENGTH - ` ${index}`.length)} ${index}`
+    const candidate = `${sliceAtCodeUnitLimit(name, BOT_NAME_MAX_LENGTH - ` ${index}`.length)} ${index}`
     if (!used.has(candidate.toLowerCase())) {
       return candidate
     }

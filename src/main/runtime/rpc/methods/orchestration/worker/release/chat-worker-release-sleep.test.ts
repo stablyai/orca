@@ -379,6 +379,14 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
     expect(mocks.close).toHaveBeenCalledTimes(1)
   })
 
+  it('neither closes nor settles the release when Sleep could not run at all', async () => {
+    sleepWorkspaces.mockRejectedValueOnce(new Error('chunk_load_failed'))
+    const dispatchId = startWorker({ from: BOT_CHAT, worktreeId: 'wt-made', createdIt: true })
+    await expect(release(dispatchId)).rejects.toThrow('chunk_load_failed')
+    expect(mocks.close).not.toHaveBeenCalled()
+    expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe('releasing')
+  })
+
   it('falls back to closing when Sleep does not prove the chat stopped', async () => {
     sleepWorkspaces.mockResolvedValueOnce([
       { worktreeId: 'wt-made', chatFailed: true, receipts: [] }
@@ -407,7 +415,8 @@ describe('reopening a released worker chat', () => {
   }
   const runtime: Parameters<typeof reopenWorkerChat>[0] = {
     ensureStructuredAgentSessionHost: async () => {},
-    publishStructuredAgentSessionTab: async () => {}
+    publishStructuredAgentSessionTab: async () => {},
+    chatTabPersonOf: () => 'owner'
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the identity read that takes it is mocked.
   const db = {} as OrchestrationDb

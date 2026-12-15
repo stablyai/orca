@@ -1,6 +1,7 @@
 import { useEffect, type RefObject } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { matchesPendingEditorFocusRequest } from './pending-editor-focus-request'
+import { appStoreActions } from '@/store/actions'
 
 export type ViewerFocusPane = { file: { id: string; worktreeId: string }; viewStateId: string }
 
@@ -12,17 +13,17 @@ export function useViewerPendingFocus(
   pane: ViewerFocusPane | null,
   targetRef: RefObject<HTMLElement | null>
 ): void {
-  const request = useAppStore((s) =>
+  const request = useAppStoreKey('pendingEditorFocusRequest', (pendingEditorFocusRequest) =>
     pane &&
-    matchesPendingEditorFocusRequest(s.pendingEditorFocusRequest, {
+    matchesPendingEditorFocusRequest(pendingEditorFocusRequest, {
       fileId: pane.file.id,
       worktreeId: pane.file.worktreeId,
       viewStateId: pane.viewStateId
     })
-      ? s.pendingEditorFocusRequest
+      ? pendingEditorFocusRequest
       : null
   )
-  const consumeEditorFocusRequest = useAppStore((s) => s.consumeEditorFocusRequest)
+  const consumeEditorFocusRequest = appStoreActions.consumeEditorFocusRequest
 
   useEffect(() => {
     if (!request) {

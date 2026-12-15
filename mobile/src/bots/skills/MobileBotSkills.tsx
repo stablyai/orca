@@ -4,6 +4,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Folder, Plus, Unlink } from 'lucide-react-native'
 import { BOT_MAX_SKILL_PROJECTS } from '../../../../src/shared/bot-types'
 import { BOT_AGENTS_LISTING_LINKED_SKILLS } from '../../../../src/shared/bots/bot-skill-projects'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../src/shared/quick-open/quick-open-path-search'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../components/list/ListGroup'
@@ -18,11 +22,11 @@ import {
   SettingsNote,
   SettingsSection
 } from '../../settings/settings-screen-frame'
-import { colors, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { spacing, type MobilePalette } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { botAgentLabel } from '../mobile-bot-sheet-copy'
+import { botSkillsListedNote } from '../mobile-bot-sheet-copy'
 import {
   botSkillHostRepos,
   botSkillProjectsScan,
@@ -106,7 +110,7 @@ type SkillSource = {
   skills: readonly { id: string; name: string; description: string | null }[]
 }
 
-const folderIcon = (dim = false) => (
+const folderIcon = (colors: MobilePalette, dim = false) => (
   <Folder size={18} color={dim ? colors.textMuted : colors.textPrimary} strokeWidth={2} />
 )
 
@@ -117,12 +121,13 @@ function ProjectRow(props: {
   guardPress: (onPress: () => void) => () => void
 }) {
   const t = useMobileTranslation()
+  const colors = useMobileColors()
   const { project } = props
   const local = project.status === 'local'
   const count = local && project.skillsDir ? project.skills.length : 0
   return (
     <ListRow
-      leading={folderIcon(!local)}
+      leading={folderIcon(colors, !local)}
       title={project.name}
       subtitle={
         project.status === 'remote'
@@ -170,7 +175,7 @@ export function MobileBotSkillsPage(
     onBack: () => void
   }
 ) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const [linking, setLinking] = useState(false)
   // Which list is open, the bot's own or a project's id, so a re-read scan updates it.
@@ -231,15 +236,7 @@ export function MobileBotSkillsPage(
       />
       {props.banner}
       {listsSkills ? (
-        <SettingsNote>
-          {`${t('bots.skills.listedTitle', '{{agent}} can’t load these skills directly.', {
-            agent: botAgentLabel(bot.agent)
-          })} ${t(
-            'bots.skills.listedBody',
-            '{{bot}} gets a list of them in its instructions and reads one when it fits. They won’t appear in its / menu.',
-            { bot: bot.name }
-          )}`}
-        </SettingsNote>
+        <SettingsNote>{botSkillsListedNote(bot.agent, bot.name, t)}</SettingsNote>
       ) : null}
       {scan === null ? (
         <MobileStateView loading title={t('bots.skills.reading', 'Reading its skills…')} />
@@ -254,7 +251,7 @@ export function MobileBotSkillsPage(
           {own ? (
             <ListRow
               key="own"
-              leading={folderIcon()}
+              leading={folderIcon(colors)}
               title={ownName}
               subtitle={
                 ownSkills.length > 0
@@ -315,6 +312,7 @@ function LinkProjectPage(
     onBack: () => void
   }
 ) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { client, linked } = props
   const [query, setQuery] = useState('')
@@ -351,11 +349,11 @@ function LinkProjectPage(
     props.reads
   )
   const views = new Map(scan?.projects.map((project) => [project.repoId, project]))
-  const needle = query.trim().toLowerCase()
+  const needle = toComposedSearchQuery(query.trim())
   const shown = [
     ...(repos ?? []),
     ...unlisted.map((id) => ({ id, displayName: views.get(id)?.name ?? id }))
-  ].filter((repo) => repo.displayName.toLowerCase().includes(needle))
+  ].filter((repo) => includesComposedSearchText(repo.displayName.toLowerCase(), needle))
   const detail = (view: PhoneSkillProject | undefined) => {
     if (!view) {
       return undefined
@@ -420,6 +418,6 @@ function LinkProjectPage(
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet(() => ({
   search: { marginTop: spacing.sm, marginBottom: spacing.md }
 }))

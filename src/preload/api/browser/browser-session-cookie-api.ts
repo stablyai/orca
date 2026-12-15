@@ -1,4 +1,8 @@
 import type {
+  BrowserCookieRefreshSource,
+  BrowserCookieRefreshTarget
+} from '../../../shared/browser/cookies/browser-cookie-refresh'
+import type {
   GoogleCookieClearLocalTarget,
   GoogleCookieClearResult
 } from '../../../shared/browser/cookies/browser-google-cookie-clear'
@@ -32,4 +36,12 @@ export type BrowserSessionCookieApi = {
     sshTargetId: string
     profileId: string
   }) => Promise<boolean>
+  /** `{ source }` for a jar on this desktop; null when a paired server's jar is the server's own. */
+  sessionCookieRefreshSource: (
+    target: BrowserCookieRefreshTarget
+  ) => Promise<{ source: BrowserCookieRefreshSource | null } | null>
+  /** Null when a paired server's jar is the server's own. */
+  sessionRefreshCookies: (
+    target: BrowserCookieRefreshTarget & { includeChanged?: boolean }
+  ) => Promise<BrowserCookieImportResult | null>
 }

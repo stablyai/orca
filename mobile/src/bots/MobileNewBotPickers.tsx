@@ -4,18 +4,24 @@ import { Shuffle } from 'lucide-react-native'
 import type { BotAgent } from '../../../src/shared/bot-types'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { HostKindIcon } from '../components/icons/HostKindIcon'
-import { COMPOSER_LINE_HEIGHT } from '../components/composer-input/composer-input-styles'
-import { LIST_ROW_PADDING, ListRow } from '../components/list/ListGroup'
+import { ListGroup, ListRow } from '../components/list/ListGroup'
+import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
+import { SettingsNote } from '../settings/settings-screen-frame'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { colors, radii, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { radii, spacing } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { RpcRefusedError } from '../transport/rpc/rpc-refused-error'
+import {
+  refusedForOlderHostPurposeLimit,
+  type BotProposal
+} from '../../../src/shared/bots/bot-proposal'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
 import { botAgentLabel } from './mobile-bot-sheet-copy'
 import { MobileBotAvatar } from './MobileBotAvatar'
-import type { NewBotComputer } from './new-bot-computers'
+import { botComputerUpdateTarget, type NewBotComputer } from './new-bot-computers'
 import {
   readNewBotAgentChoices,
   readSignedInEmail,
@@ -24,7 +30,8 @@ import {
 
 /** New bot's picture, with Another picture's shuffle on its corner. */
 export function NewBotPicture(props: { avatar: MobileBotAvatarSource; onShuffle: () => void }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   return (
     <View>
@@ -42,8 +49,12 @@ export function NewBotPicture(props: { avatar: MobileBotAvatarSource; onShuffle:
   )
 }
 
-/** The chosen computer's agent choices; null until it answers. */
-export function useNewBotAgentChoices(client: RpcClient | null): NewBotAgentChoices | null {
+/** The chosen computer's agent choices; null until it answers. `read` may share one read across
+ *  callers (`readOfferAgentChoices`). */
+export function useNewBotAgentChoices(
+  client: RpcClient | null,
+  read: (client: RpcClient) => Promise<NewBotAgentChoices> = readNewBotAgentChoices
+): NewBotAgentChoices | null {
   const [answer, setAnswer] = useState<{ client: RpcClient; choices: NewBotAgentChoices } | null>(
     null
   )
@@ -52,7 +63,7 @@ export function useNewBotAgentChoices(client: RpcClient | null): NewBotAgentChoi
       return
     }
     let live = true
-    void readNewBotAgentChoices(client).then((choices) => {
+    void read(client).then((choices) => {
       if (live) {
         setAnswer({ client, choices })
       }
@@ -60,7 +71,7 @@ export function useNewBotAgentChoices(client: RpcClient | null): NewBotAgentChoi
     return () => {
       live = false
     }
-  }, [client])
+  }, [client, read])
   return answer && answer.client === client ? answer.choices : null
 }
 
@@ -102,7 +113,7 @@ export function NewBotRunsOnRow(props: {
       title={t('bots.new.runsOn', 'Runs on')}
       value={label}
       valueIcon={<HostKindIcon hostId={props.computer?.hostId} size={14} />}
-      navigates={!props.locked}
+      picker={!props.locked}
       {...(props.locked ? {} : { onPress: props.onPick })}
     />
   )
@@ -115,7 +126,7 @@ export function NewBotAgentRow(props: {
   loading: boolean
   onPick: () => void
 }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { agent } = props
   return (
@@ -126,7 +137,7 @@ export function NewBotAgentRow(props: {
       accessory={
         props.loading ? <ActivityIndicator size="small" color={colors.textMuted} /> : undefined
       }
-      navigates={agent !== null}
+      picker={agent !== null}
       busy={props.loading}
       {...(agent ? { onPress: props.onPick } : {})}
     />
@@ -208,7 +219,7 @@ export function NewBotAgentSheet(props: {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   shuffle: {
     position: 'absolute',
     right: -spacing.sm,
@@ -221,21 +232,124 @@ const styles = themedStyleSheet(() => ({
   pressed: { opacity: 0.7 }
 }))
 
-const ROW_HEIGHT = 48
-// The phone's own text fields drawn as rows of a group: no edge, fill or ring, the text on the row inset.
-const unframed = {
-  borderWidth: 0,
-  borderRadius: 0,
-  backgroundColor: 'transparent',
-  outlineWidth: 0
-} as const
+/** The computer refused a purpose over 200 characters because its Orca is older. */
+export function NewBotPurposeUpdateNotice(props: {
+  computer: NewBotComputer | undefined
+  /** The computer that refused; a later pick of another computer hides the notice. */
+  refusedBy: string | null
+}) {
+  const t = useMobileTranslation()
+  return props.refusedBy === null || props.refusedBy !== props.computer?.id ? null : (
+    <NewBotUpdateNotice
+      computer={props.computer}
+      feature={t(
+        'bots.new.longerPurposeNeedsNewerOrca',
+        'What it’s for is over 200 characters. Shorten it, or update for longer ones.'
+      )}
+    />
+  )
+}
 
-export const groupFieldStyles = themedStyleSheet(() => ({
-  line: { ...unframed, minHeight: ROW_HEIGHT, paddingHorizontal: LIST_ROW_PADDING },
-  // The message text pads itself 6 across and 2 down; its first line sits where a one-line row's does.
-  lines: {
-    ...unframed,
-    paddingHorizontal: LIST_ROW_PADDING - 6,
-    paddingVertical: (ROW_HEIGHT - COMPOSER_LINE_HEIGHT) / 2 - spacing.xxs
+/** The computer's Orca is too old to list other apps' bots to import. */
+export function NewBotImportUpdateNotice(props: { computer: NewBotComputer | undefined }) {
+  const t = useMobileTranslation()
+  return (
+    <NewBotUpdateNotice
+      computer={props.computer}
+      feature={t('bots.import.needsNewerOrca', 'Importing bots needs a newer version.')}
+    />
+  )
+}
+
+// The notice names the computer with its Update, or the server it updates.
+function NewBotUpdateNotice(props: { computer: NewBotComputer | undefined; feature: string }) {
+  return props.computer ? (
+    <ListGroup>
+      <HostUpdateNotice
+        variant="row"
+        feature={props.feature}
+        {...botComputerUpdateTarget(props.computer)}
+      />
+    </ListGroup>
+  ) : null
+}
+
+/** The computer refused the purpose for its length because its Orca is older than the 200-character cap. */
+export function isOlderHostPurposeRefusal(error: unknown, purpose: string): boolean {
+  return (
+    error instanceof RpcRefusedError &&
+    refusedForOlderHostPurposeLimit(error.code, error.message, purpose)
+  )
+}
+
+/** The agent a card asked for, which the computer only offers to install first: not picked at first. */
+export function askedNotRunnable(
+  seed: NewBotSeed | undefined,
+  agent: BotAgent,
+  answer: NewBotAgentChoices | null
+): boolean {
+  return Boolean(
+    seed?.askedBy && seed.agent === agent && answer?.unavailable?.[agent] !== undefined
+  )
+}
+
+/** The owner's pick, else the seed's agent, while the computer offers it; until it answers, kept. A
+ *  card's asked-for agent the computer would only install first isn't picked for the owner. */
+export function keptAgent(
+  picked: BotAgent | undefined,
+  seed: NewBotSeed | undefined,
+  answer: NewBotAgentChoices | null
+): BotAgent | undefined {
+  const wanted = picked ?? seed?.agent
+  const choices = answer?.agents
+  if (!wanted || !choices?.length) {
+    return wanted
   }
-}))
+  return choices.includes(wanted) && (picked || !askedNotRunnable(seed, wanted, answer))
+    ? wanted
+    : undefined
+}
+
+export type NewBotSeed = {
+  proposal: BotProposal
+  /** The card's asked-for agent, else the proposer's; absent when this build doesn't know it. */
+  agent?: BotAgent
+  /** The proposer, when its card asked for `agent`. */
+  askedBy?: string
+  fromOffer?: { botId: string; offerId: string }
+  /** Its first turn is the hand-over, sent once the workspace moved. */
+  takingOver?: true
+  /** "Proposed by …" under the title. */
+  origin: string
+}
+
+/** Under Agent, until the owner picks one (`picked`): the agent a bot's card asked for (`askedBy`), and when
+ *  the computer `on` can't run it, so the form shows the computer's own. */
+export function NewBotAskedAgentNote(props: {
+  seed: NewBotSeed | undefined
+  picked: BotAgent | undefined
+  answer: NewBotAgentChoices | null
+  on: string | undefined
+}) {
+  const t = useMobileTranslation()
+  const { seed, answer } = props
+  if (!seed?.askedBy || !seed.agent || props.picked || !answer?.agents.length) {
+    return null
+  }
+  const values = {
+    bot: seed.askedBy,
+    agent: botAgentLabel(seed.agent),
+    computer: props.on || t('bots.link.computer', 'your computer')
+  }
+  return (
+    <SettingsNote>
+      {answer.agents.includes(seed.agent) && !askedNotRunnable(seed, seed.agent, answer)
+        ? t('bots.new.agentAsked', '{{bot}} asked for {{agent}}.', values)
+        : t(
+            'bots.new.agentAskedUnavailableOn',
+            '{{bot}} asked for {{agent}}, which {{computer}} can’t run.',
+            values
+          )}
+    </SettingsNote>
+  )
+}

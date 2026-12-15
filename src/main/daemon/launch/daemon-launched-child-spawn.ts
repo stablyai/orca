@@ -1,7 +1,27 @@
+import { access } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { forkProcess, type ForkSpec } from '@orca/process-host/fork-process'
 import { spawnProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { resolveRustPtyHostBinary } from '../../pty/rust-pty-host/rust-pty-binary-path'
+import {
+  isBunAotExecutable,
+  isBunCompiledExecutable,
+  isBunStandaloneRuntime
+} from '../../../shared/runtime/bun-compiled-executable'
+import {
+  deleteEnvKeys,
+  ORCA_APP_RESOURCES_PATH_ENV
+} from '../../../shared/runtime/install-sibling-require'
+import {
+  ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV,
+  resolveDesktopBunAotRuntimePath
+} from '../../../shared/runtime/desktop-bun-aot-runtime'
+import {
+  buildOrcaInternalChildArgs,
+  resolveOrcaInternalChildName
+} from '../../../shared/runtime/orcad-internal-child'
 import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
 import { hostMallocTunablesDaemonEnv } from '../../memory/host-malloc-tunables'
 import {
@@ -40,6 +60,10 @@ export type DaemonChildSpawnOptions = {
   startupTimeoutMs?: number
   /** Linux: the helper that execs the outermost command with only stdio and the IPC fd. */
   fdClosingExec?: string
+  /** Resolved `orca-terminal-host` path passed to external Bun AOT daemons (which lack Electron's resourcesPath). */
+  rustPtyHostBin?: string
+  /** Opt out of the desktop Bun AOT binary (used by fail-open fallback when AOT startup fails). */
+  disableDesktopBunAot?: boolean
 }
 
 export function buildDaemonScriptArgs(
@@ -56,6 +80,9 @@ export function buildDaemonScriptArgs(
     extractedGeneration,
     macosLoginSessionWatch
   } = options
+  if (!pidPath.trim() || !launchNonce.trim()) {
+    throw new Error('Daemon launch requires non-empty pidPath and launchNonce')
+  }
   return [
     '--socket',
     socketPath,
@@ -78,6 +105,50 @@ export function buildDaemonScriptArgs(
   ]
 }
 
+export async function resolveAotDaemonRustPtyHostBin(
+  relocatedExecPath?: string
+): Promise<string | undefined> {
+  if (!resolveDesktopBunAotRuntimePath()) {
+    return undefined
+  }
+  if (relocatedExecPath && process.platform === 'win32') {
+    const relocatedBin = join(
+      dirname(relocatedExecPath),
+      'resources',
+      'bin',
+      'orca-terminal-host.exe'
+    )
+    try {
+      await access(relocatedBin)
+      return relocatedBin
+    } catch {
+      // Fall back to the standard install-tree binary lookup.
+    }
+  }
+  return (await resolveRustPtyHostBinary()) ?? undefined
+}
+
+export function usesBunAotForDaemonChild(
+  options: Pick<
+    DaemonChildSpawnOptions,
+    'forkEntryPath' | 'appImage' | 'extractedGeneration' | 'disableDesktopBunAot'
+  >
+): boolean {
+  const desktopAotRuntime =
+    !options.disableDesktopBunAot &&
+    !isBunCompiledExecutable() &&
+    !options.appImage &&
+    !options.extractedGeneration
+      ? resolveDesktopBunAotRuntimePath()
+      : null
+  return (
+    (isBunAotExecutable() || desktopAotRuntime !== null) &&
+    !options.appImage &&
+    !options.extractedGeneration &&
+    resolveOrcaInternalChildName(options.forkEntryPath) !== null
+  )
+}
+
 /** Wrappers inherit readiness IPC; use the daemon's self-reported identity, not the wrapper PID. */
 export function spawnDaemonChildProcess(
   options: DaemonChildSpawnOptions,
@@ -93,13 +164,41 @@ export function spawnDaemonChildProcess(
     fdClosingExec
   } = options
   const scriptArgs = buildDaemonScriptArgs(options)
+  const desktopAotRuntime =
+    !options.disableDesktopBunAot && !isBunCompiledExecutable() && !appImage && !extractedGeneration
+      ? resolveDesktopBunAotRuntimePath()
+      : null
+  const appResourcesPath =
+    desktopAotRuntime !== null
+      ? relocatedExecPath && process.platform === 'win32'
+        ? join(dirname(relocatedExecPath), 'resources')
+        : typeof process.resourcesPath === 'string' && process.resourcesPath.length > 0
+          ? process.resourcesPath
+          : undefined
+      : undefined
+  const internalChild =
+    (isBunAotExecutable() || desktopAotRuntime !== null) && !appImage && !extractedGeneration
+      ? resolveOrcaInternalChildName(forkEntryPath)
+      : null
+  const daemonV8Flags = 'bun' in process.versions ? [] : [...DAEMON_V8_FLAGS]
   // Plain Node avoids Electron display initialization interfering with node-pty spawn-helper.
   const daemonEnv: NodeJS.ProcessEnv = {
     ...process.env,
     ELECTRON_RUN_AS_NODE: '1',
+    ...(isBunCompiledExecutable() && !internalChild ? { BUN_BE_BUN: '1' } : {}),
     ...hostMallocTunablesDaemonEnv(),
     // The detached daemon lacks AppEnvironment; rcfiles must stay outside swept temporary directories.
-    ORCA_USER_DATA_PATH: userDataPath
+    ORCA_USER_DATA_PATH: userDataPath,
+    ...(desktopAotRuntime !== null && options.rustPtyHostBin && !process.env.ORCA_TERMINAL_HOST_BIN
+      ? { ORCA_TERMINAL_HOST_BIN: options.rustPtyHostBin }
+      : {}),
+    ...(appResourcesPath && !process.env[ORCA_APP_RESOURCES_PATH_ENV]
+      ? { [ORCA_APP_RESOURCES_PATH_ENV]: appResourcesPath }
+      : {})
+  }
+  deleteEnvKeys(daemonEnv, [ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV])
+  if (isBunStandaloneRuntime() || desktopAotRuntime !== null) {
+    deleteEnvKeys(daemonEnv, internalChild ? ['BUN_OPTIONS', 'BUN_BE_BUN'] : ['BUN_OPTIONS'])
   }
   // Every PTY inherits this environment (#21119).
   removeChromiumDisabledSessionBus(daemonEnv)
@@ -111,14 +210,14 @@ export function spawnDaemonChildProcess(
     stdio: ['ignore', 'ignore', 'pipe', 'ipc']
   }
   const unwrapped = !useDurableScope && !appImage && !extractedGeneration
-  if (unwrapped && !fdClosingExec) {
+  if (unwrapped && !fdClosingExec && !internalChild) {
     return forkProcess({
       ...childOptions,
       modulePath: forkEntryPath,
       args: scriptArgs,
       // Keep the byte-identical Orca.exe outside the updater's kill zone.
       ...(relocatedExecPath ? { execPath: relocatedExecPath } : {}),
-      execArgv: [...process.execArgv, ...DAEMON_V8_FLAGS],
+      execArgv: [...process.execArgv, ...daemonV8Flags],
       env: daemonEnv
     })
   }
@@ -133,18 +232,24 @@ export function spawnDaemonChildProcess(
       )
     : appImage
       ? buildAppImageDaemonCommand(appImage, [...scriptArgs, ...scopeArgs], daemonEnv)
-      : {
-          command: relocatedExecPath ?? process.execPath,
-          args: [
-            // The fork this replaces passed main's execArgv.
-            ...(unwrapped ? process.execArgv : []),
-            ...DAEMON_V8_FLAGS,
-            forkEntryPath,
-            ...scriptArgs,
-            ...scopeArgs
-          ],
-          env: daemonEnv
-        }
+      : internalChild
+        ? {
+            command: desktopAotRuntime ?? relocatedExecPath ?? process.execPath,
+            args: buildOrcaInternalChildArgs(internalChild, [...scriptArgs, ...scopeArgs]),
+            env: daemonEnv
+          }
+        : {
+            command: relocatedExecPath ?? process.execPath,
+            args: [
+              // The fork this replaces passed main's execArgv.
+              ...(unwrapped ? process.execArgv : []),
+              ...daemonV8Flags,
+              forkEntryPath,
+              ...scriptArgs,
+              ...scopeArgs
+            ],
+            env: daemonEnv
+          }
   const scoped = useDurableScope
     ? buildDurableDaemonScopeCommand(direct.command, direct.args, launchNonce, direct.env)
     : direct

@@ -39,7 +39,10 @@ import {
 import { notifyBrowserExtensionListChanged } from './installation/browser-extension-list-changes'
 import { reviewHeldBrowserExtensionUpdate } from './web-store/browser-extension-webstore-updater'
 import { withBrowserExtensionLock } from './installation/browser-extension-mutation-lock'
-import { isBrowserExtensionSupportEnabled } from './browser-extension-support'
+import {
+  BROWSER_EXTENSION_SUPPORT_DISABLED_ERROR,
+  isBrowserExtensionSupportEnabled
+} from './browser-extension-support'
 import {
   withExtensionEnabled,
   withoutExtension
@@ -60,7 +63,11 @@ import {
 
 async function settle(action: () => Promise<void>): Promise<BrowserExtensionActionResult> {
   if (!isBrowserExtensionSupportEnabled()) {
-    return { ok: false, error: 'Turn on browser extensions in Settings › Browser › Extensions' }
+    return {
+      ok: false,
+      error: BROWSER_EXTENSION_SUPPORT_DISABLED_ERROR,
+      failure: { reason: 'support-disabled' }
+    }
   }
   try {
     await action()
@@ -119,7 +126,7 @@ export function setBrowserExtensionEnabled(
       return
     }
     await withBrowserExtensionLock(extensionId, async () => {
-      const installed = getBrowserExtensionInstallStore().get(extensionId)
+      const installed = getBrowserExtensionInstallStore().getForWrite(extensionId)
       if (!installed) {
         throw new Error('Extension is not installed')
       }
@@ -150,6 +157,9 @@ export function removeBrowserExtension(extensionId: string): Promise<BrowserExte
   // Why the lock: an update committing mid-removal would reinstall the extension.
   return settle(() =>
     withBrowserExtensionLock(extensionId, async () => {
+      const store = getBrowserExtensionInstallStore()
+      // Why first: refuse before clearing storage or unloading if installed.json cannot be read.
+      store.getForWrite(extensionId)
       // Why first: chrome.storage can only be cleared through the still-loaded extension.
       await clearBrowserExtensionDataEverywhere(extensionId)
       // Why awaited: a load still in flight would write state the lines below forget.
@@ -167,7 +177,7 @@ export function removeBrowserExtension(extensionId: string): Promise<BrowserExte
       forgetBrowserExtensionLoadFailures({ extensionId })
       forgetHeldBrowserExtensionUpdate(extensionId)
       dropBrowserExtensionIdleState({ extensionId })
-      const removed = await getBrowserExtensionInstallStore().remove(extensionId)
+      const removed = await store.remove(extensionId)
       if (removed) {
         forgetPreparedBrowserExtensionDirectory(removed.path)
       }
@@ -193,7 +203,7 @@ export function reloadUnpackedBrowserExtension(
   return settle(() =>
     withBrowserExtensionLock(extensionId, async () => {
       const store = getBrowserExtensionInstallStore()
-      const installed = store.get(extensionId)
+      const installed = store.getForWrite(extensionId)
       if (installed?.source !== 'unpacked') {
         throw new Error('Only unpacked extensions can be reloaded')
       }
@@ -230,7 +240,7 @@ export function addUnpackedBrowserExtension(
     await withBrowserExtensionLock(extensionId, async () => {
       const store = getBrowserExtensionInstallStore()
       // Why before loading: a refused folder must leave no loaded copy and no rewritten profile records.
-      const existing = store.get(extensionId)
+      const existing = store.getForWrite(extensionId)
       if (existing?.source === 'webstore') {
         throw new Error(`${existing.name} is already installed from the Chrome Web Store`)
       }

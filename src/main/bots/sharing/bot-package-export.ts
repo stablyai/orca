@@ -27,13 +27,14 @@ import {
 import {
   rewrittenPaths,
   sharerRawFiles,
-  withoutRefusedSkills,
+  withoutRefusedParts,
   writeContentFolder
 } from './bot-package-content-files'
 import { BOT_DISPLAY_NAME_MAX, isLandingText, landingLine } from './bot-package-transport'
 import { availableParts, picked, sharedAutomationIds } from './bot-share-available'
 import { claimNewest } from './bot-share-skill-reads'
 import { deriveConnectors, type BotShareable } from './bot-share-sources'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 
 /** The owner's picks: absent lists share everything but memory, which is off unless named. */
 export type BotShareSelection = {
@@ -83,7 +84,7 @@ export function botPackageFor(
 
 /** The note as a link carries it. */
 function cleanNote(note: string): string {
-  return withoutHiddenCharacters(note.trim()).slice(0, BOT_PACKAGE_SETUP_NOTE_MAX)
+  return sliceAtCodeUnitLimit(withoutHiddenCharacters(note.trim()), BOT_PACKAGE_SETUP_NOTE_MAX)
 }
 
 const CANDIDATE_TTL_MS = 30 * 60 * 1000
@@ -154,13 +155,14 @@ export class BotShareCandidates {
       input.shareable,
       withNote(botPackageFor(input.bot, input.shareable, input.selection))
     )
-    // A picked skill that couldn't be read goes out of the manifest and the choices, with why; the
-    // candidate keeps the bot's own view of its parts for opening them.
-    const packed = withoutRefusedSkills(input.shareable, refused)
+    // A picked skill or note that couldn't be read goes out of the manifest and the choices, with
+    // why; the candidate keeps the bot's own view of its parts for opening them.
+    const packed = withoutRefusedParts(input.shareable, refused)
     const declared = withNote(botPackageFor(input.bot, packed, input.selection))
     const content = buildBotPackageContent({ bot: declared, files: raw })
-    if (this.candidates.size >= MAX_CANDIDATES) {
-      throw new Error('bot-share-candidate-limit')
+    const overflowCount = Math.max(0, this.candidates.size - MAX_CANDIDATES + 1)
+    for (const oldest of [...this.candidates.keys()].slice(0, overflowCount)) {
+      await this.remove(oldest)
     }
     const candidateId = randomUUID()
     const candidate = await this.pack(

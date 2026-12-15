@@ -233,7 +233,7 @@ export function revealActivationDeferredTabs(opts: {
 }): void {
   const { restrictions, deferredMountTabIdsByWorktree, worktreeId, allTabIds, immediateTabIds } =
     opts
-  // Only activation deferral may expand eager watcher coverage; targeted mounts share restrictions but stay bounded.
+  // Targeted mounts share the restriction map; only an activation deferral is revealed and released here.
   if (!deferredMountTabIdsByWorktree.has(worktreeId)) {
     return
   }
@@ -268,61 +268,34 @@ export function collectDeferredMountTabIds(
   tabIds: readonly string[]
 ): Set<string> {
   const deferred = new Set<string>()
-  if (restrictedTabIds === null) {
-    return deferred
-  }
   for (const tabId of tabIds) {
-    if (!restrictedTabIds.has(tabId)) {
+    if (!shouldMountBackgroundWorktreeTab(restrictedTabIds, tabId)) {
       deferred.add(tabId)
     }
   }
   return deferred
 }
 
-/** Prune closed tabs without dropping whole-worktree or unrestricted mounts. */
-export function pruneClosedBackgroundMountTabs(
-  restrictions: Map<string, ReadonlySet<string>>,
-  mountedWorktreeIds: Set<string>,
-  tabsByWorktree: Record<string, readonly { id: string }[]>,
-  deferredMountTabIdsByWorktree?: Map<string, ReadonlySet<string>>
-): boolean {
-  let changed = false
-  for (const [worktreeId, tabIds] of restrictions) {
-    const liveTabIds = new Set((tabsByWorktree[worktreeId] ?? []).map((tab) => tab.id))
-    const retained = new Set([...tabIds].filter((tabId) => liveTabIds.has(tabId)))
-    const deferred = deferredMountTabIdsByWorktree?.get(worktreeId)
-    const retainedDeferred = deferred
-      ? new Set([...deferred].filter((tabId) => liveTabIds.has(tabId)))
-      : null
-    const deferredChanged = deferred !== undefined && retainedDeferred?.size !== deferred.size
-    if (deferredChanged) {
-      changed = true
-      if (retainedDeferred && retainedDeferred.size > 0) {
-        deferredMountTabIdsByWorktree?.set(worktreeId, retainedDeferred)
-      } else {
-        deferredMountTabIdsByWorktree?.delete(worktreeId)
-        // No deferred tabs remain, so release the redundant activation restriction.
-        restrictions.delete(worktreeId)
-        continue
-      }
-    }
-    if (retained.size === tabIds.size) {
-      continue
-    }
-    changed = true
-    if (retained.size === 0) {
-      // Keep an empty-allowed activation mounted while deferred tabs still exist.
-      if (retainedDeferred && retainedDeferred.size > 0) {
-        restrictions.set(worktreeId, retained)
-        carryActivationAdmissionDrained(tabIds, retained)
-      } else {
-        restrictions.delete(worktreeId)
-        mountedWorktreeIds.delete(worktreeId)
-      }
-    } else {
-      restrictions.set(worktreeId, retained)
-      carryActivationAdmissionDrained(tabIds, retained)
+/** Tabs a restricted mount did not admit have no pane, so parked watchers observe them. */
+export function withUnadmittedMountTabIds(
+  parkedEquivalentTabIds: ReadonlySet<string> | null,
+  restrictedTabIds: ReadonlySet<string> | null,
+  tabs: readonly { id: string }[]
+): ReadonlySet<string> | null {
+  let merged: Set<string> | null = null
+  for (const { id } of tabs) {
+    if (
+      !shouldMountBackgroundWorktreeTab(restrictedTabIds, id) &&
+      !parkedEquivalentTabIds?.has(id)
+    ) {
+      merged ??= new Set(parkedEquivalentTabIds)
+      merged.add(id)
     }
   }
-  return changed
+  return merged ?? parkedEquivalentTabIds
 }
+
+export {
+  BackgroundMountTabOwners,
+  pruneClosedBackgroundMountTabs
+} from './prune-background-mount-tabs'

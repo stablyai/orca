@@ -61,6 +61,7 @@ export function GHEditSectionStatusPopover({
 }): React.JSX.Element {
   const t = useTranslate()
   const isSidebar = variant === 'sidebar'
+  const searchPlaceholder = t('auto.components.TaskPage.searchIssues', 'Search issues')
   return (
     <Popover open={statusPopoverOpen} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
@@ -120,7 +121,8 @@ export function GHEditSectionStatusPopover({
                     onDuplicateSearchSubmit()
                   }
                 }}
-                placeholder={t('auto.components.TaskPage.searchIssues', 'Search issues')}
+                aria-label={searchPlaceholder}
+                placeholder={searchPlaceholder}
                 className="h-9 pl-8 text-[12px]"
                 aria-invalid={duplicateError ? true : undefined}
               />

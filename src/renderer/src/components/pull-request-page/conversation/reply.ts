@@ -3,7 +3,7 @@ import {
   attachPRReviewReplyParent,
   canPostPRReviewThreadReply
 } from '@/components/right-sidebar/checks-panel/comments/pr-comments-ai-launch-ack'
-import { buildPRCommentConversationReplyBody } from '@/components/right-sidebar/checks-panel/comments/pr-comment-fixing-reply-body'
+import { buildPRCommentConversationReplyBody } from '@/components/right-sidebar/checks-panel/comments/pr-comment-conversation-reply-body'
 import {
   addIssueCommentForRepo,
   addPRReviewCommentReplyForRepo
@@ -24,7 +24,6 @@ export async function postConversationReply(args: {
   comment: PRComment
   replyBody: string
   onCommentAdded: (comment: PRComment) => void
-  onReplied: () => void
 }): Promise<boolean> {
   if (!args.canUseRepoMutationContext) {
     toast.error(
@@ -71,7 +70,6 @@ export async function postConversationReply(args: {
   args.onCommentAdded(
     isReviewThreadReply ? attachPRReviewReplyParent(result.comment, args.comment) : result.comment
   )
-  args.onReplied()
   toast.success(translate('auto.components.PullRequestPage.11505c7a71', 'Reply posted.'))
   return true
 }

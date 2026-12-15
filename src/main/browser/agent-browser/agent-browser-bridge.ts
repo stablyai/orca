@@ -3,6 +3,7 @@ import type {
   BrowserCookieSetResult,
   BrowserCookieDeleteResult,
   BrowserCookie,
+  BrowserViewportResetResult,
   BrowserViewportResult,
   BrowserGeolocationResult,
   BrowserInterceptEnableResult,
@@ -22,14 +23,14 @@ import {
 import { agentBrowserCookieSetArguments } from './protocol/agent-browser-cookie-set-arguments'
 import { AgentBrowserBridgeInteractionCommands } from './commands/agent-browser-bridge-interaction-commands'
 import { sendGuestCdpCommand } from '../cdp/debugger/guest-cdp-command'
-import { deleteCookieByName } from '../cookies/browser-cookie-delete-by-name'
 import {
   toBrowserConsoleResult,
   toBrowserNetworkLogResult,
   type AgentBrowserConsoleOutput,
   type AgentBrowserNetworkOutput
 } from './observation/agent-browser-log-entries'
-import { touchEmulationParams } from '../cdp/input/guest-touch-emulation'
+import { BrowserWindow } from 'electron'
+import { applyAgentViewport } from './commands/agent-browser-viewport'
 
 export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
   async cookieGet(
@@ -66,6 +67,7 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (_sessionName, target) => {
       const wc = this.requireTargetWebContents(target)
       // agent-browser's `cookies clear` ignores filters and wipes the profile's whole cookie jar.
+      const { deleteCookieByName } = await import('../cookies/browser-cookie-delete-by-name')
       return deleteCookieByName((method, params) => sendGuestCdpCommand(wc, method, params), name, {
         domain,
         url,
@@ -80,45 +82,42 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     scale = 1,
     mobile = false,
     worktreeId?: string,
-    browserPageId?: string
+    browserPageId?: string,
+    hold = false
   ): Promise<BrowserViewportResult> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (_sessionName, target) => {
       const wc = this.getWebContents(target.webContentsId)
       if (!wc) {
         throw new BrowserError('browser_tab_not_found', 'Tab is no longer available')
       }
-      const dbg = wc.debugger
-      if (!dbg.isAttached()) {
-        throw new BrowserError('browser_error', 'Debugger not attached')
-      }
-
-      // agent-browser lacks a mobile viewport flag; apply Orca's emulation through CDP.
-      await sendGuestCdpCommand(wc, 'Emulation.setDeviceMetricsOverride', {
-        width,
-        height,
-        deviceScaleFactor: scale,
-        mobile
-      })
-      await sendGuestCdpCommand(
-        wc,
-        'Emulation.setTouchEmulationEnabled',
-        touchEmulationParams(mobile)
-      )
+      const override = { width, height, deviceScaleFactor: scale, mobile }
+      // The preset path: metrics, touch and the matching user agent, queued with the pane's own writes.
+      await applyAgentViewport(this.browserManager, wc, target, override, { hold })
       // Metrics-only resize can leave the compositor at its old size and crop remote screencasts.
       await sendGuestCdpCommand(wc, 'Emulation.setVisibleSize', { width, height }).catch(() => {})
-      this.browserManager.showAgentViewportInPane(target.webContentsId, {
-        width,
-        height,
-        deviceScaleFactor: scale,
-        mobile
-      })
+      return override
+    })
+  }
 
-      return {
-        width,
-        height,
-        deviceScaleFactor: scale,
-        mobile
+  /** Drops the agent's viewport; the page goes back to the user's preset, or to the pane's size. */
+  async resetViewport(
+    worktreeId?: string,
+    browserPageId?: string
+  ): Promise<BrowserViewportResetResult> {
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (_sessionName, target) => {
+      const wc = this.getWebContents(target.webContentsId)
+      if (!wc) {
+        throw new BrowserError('browser_tab_not_found', 'Tab is no longer available')
       }
+      await applyAgentViewport(this.browserManager, wc, target, null, { hold: true })
+      // No pane box resizes an offscreen page back, so undo setViewport's visible size here.
+      const [width, height] = wc.isOffscreen()
+        ? (BrowserWindow.fromWebContents(wc)?.getContentSize() ?? [])
+        : []
+      if (width && height) {
+        await sendGuestCdpCommand(wc, 'Emulation.setVisibleSize', { width, height }).catch(() => {})
+      }
+      return { reset: true }
     })
   }
 
@@ -268,9 +267,18 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     return this.enqueueTargetedCommand(
       worktreeId,
       browserPageId,
-      async (sessionName) => await this.execAgentBrowser(sessionName, args, { cliArgv: true }),
+      async (sessionName, target) => {
+        try {
+          const result = await this.execAgentBrowser(sessionName, args, { cliArgv: true })
+          this.notePassthroughFrameScope(sessionName, target.webContentsId, args, result)
+          return result
+        } catch (error) {
+          this.notePassthroughFrameScope(sessionName, target.webContentsId, args, undefined, true)
+          throw error
+        }
+      },
       // Raw commands and batches can click or press keys too.
-      { elements: passthroughElementArgs(args), blockFileChooser: true }
+      { elements: passthroughElementArgs(args), allowFlagElements: true, blockFileChooser: true }
     )
   }
 }
@@ -296,7 +304,8 @@ const ELEMENT_FIRST_COMMANDS = new Set([
 // Free text such as `keyboard type e2` is not a ref; explicit `@e2`/`ref=e2` are refs anywhere.
 function passthroughElementArgs([command, ...operands]: string[]): string[] {
   const explicit = operands.filter((arg) => arg.startsWith('@') || arg.startsWith('ref='))
-  return command && ELEMENT_FIRST_COMMANDS.has(command) && operands[0]
-    ? [operands[0], ...explicit]
+  const firstPositional = operands.find((arg) => !arg.startsWith('-'))
+  return command && ELEMENT_FIRST_COMMANDS.has(command) && firstPositional
+    ? [firstPositional, ...explicit]
     : explicit
 }

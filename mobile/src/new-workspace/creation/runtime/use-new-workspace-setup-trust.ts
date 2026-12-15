@@ -1,4 +1,6 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { translate } from '../../../i18n/mobile-i18n'
+import type { CreatedWorkspaceWarning } from '../../../host-new-worktree-session-route'
 import type { PersistedTrustedOrcaHooks } from '../../../../../src/shared/workspace-setup/orca-yaml-hook-types'
 import type { SetupDecision } from '../../../../../src/shared/worktree/create-types'
 import type { OrcaHookTrustPrompt } from '../../../components/hook-trust/OrcaHookTrustDrawer'
@@ -37,7 +39,7 @@ export function useNewWorkspaceSetupTrust(args: {
   createInFlight: () => boolean
   setCreating: (creating: boolean) => void
   create: (options: CreateOptions) => Promise<void>
-  finishCreated: (created: CreatedWorkspace, notice?: string) => void
+  finishCreated: (created: CreatedWorkspace, notice?: CreatedWorkspaceWarning) => void
 }) {
   const inFlightRef = useRef(false)
   const [prompt, setPrompt] = useState<SheetSetupTrustPrompt | null>(null)
@@ -86,7 +88,11 @@ export function useNewWorkspaceSetupTrust(args: {
         args.finishCreated(prompt.created, createdSetupRunFailed())
         return
       }
-      args.setError(error instanceof Error ? error.message : 'Failed to trust setup script.')
+      args.setError(
+        error instanceof Error
+          ? error.message
+          : translate('tasks.workspaceTrustDrawers.trustFailed', 'Failed to trust setup script.')
+      )
     } finally {
       inFlightRef.current = false
       if (!args.createInFlight()) {

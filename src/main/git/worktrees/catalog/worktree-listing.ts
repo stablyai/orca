@@ -15,8 +15,7 @@ import {
   readRepoCommonDirFromGit,
   readRepoLocation,
   readTranslatedWorktreeGraph,
-  readWorktreeHeadOid,
-  readWorktreeList
+  readWorktreeHeadOid
 } from './worktree-list-reader'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
 import {
@@ -31,8 +30,10 @@ import {
   translateWorktreePath
 } from './worktree-path-comparison'
 import { detectSparseCheckoutCached } from '../sparse-checkout/worktree-sparse-checkout-cache'
+import { isRepoSparseCheckoutDisabled } from '../sparse-checkout/worktree-sparse-state'
+import { BACKGROUND_WORKTREE_FS_CONCURRENCY } from '../../../lib/worktree-background-fs-semaphore'
 
-const SPARSE_CHECKOUT_DETECTION_CONCURRENCY = 8
+const SPARSE_CHECKOUT_DETECTION_CONCURRENCY = BACKGROUND_WORKTREE_FS_CONCURRENCY
 
 export async function listWorktreeGraph(
   repoPath: string,
@@ -86,18 +87,15 @@ export async function isTrueEmptyWorktreeListing(repoPath: string, err: unknown)
   return isNotGitRepositoryError(err)
 }
 
+/** Fresh, uncoalesced strict listing of the visible worktree graph without sparse-checkout probes. */
 export async function listWorktreesStrict(
   repoPath: string,
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo[]> {
-  const worktrees = (await readWorktreeList(repoPath, options)).map((worktree) => {
-    const translatedPath = translateWorktreePath(worktree.path, repoPath, options)
-    return translatedPath === worktree.path ? worktree : { ...worktree, path: translatedPath }
-  })
-  const visibleWorktrees = options.includeCreatePreparations
+  const worktrees = await readTranslatedWorktreeGraph(repoPath, options)
+  return options.includeCreatePreparations
     ? worktrees
     : worktrees.filter((worktree) => !isWorktreeCreatePreparation(worktree))
-  return annotateSparseCheckoutStatus(repoPath, visibleWorktrees, options)
 }
 
 export async function annotateSparseCheckoutStatus(
@@ -105,6 +103,20 @@ export async function annotateSparseCheckoutStatus(
   worktrees: GitWorktreeInfo[],
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo[]> {
+  if (worktrees.length === 0) {
+    return []
+  }
+  throwIfSignalAborted(options.signal)
+  if (
+    worktrees.length > 1 &&
+    (await waitForPromiseWithSignal(
+      isRepoSparseCheckoutDisabled(repoPath, options),
+      options.signal
+    ))
+  ) {
+    throwIfSignalAborted(options.signal)
+    return [...worktrees]
+  }
   const annotated = [...worktrees]
   let nextIndex = 0
 

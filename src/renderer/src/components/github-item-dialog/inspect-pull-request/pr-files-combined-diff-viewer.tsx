@@ -15,6 +15,7 @@ import {
   PR_DIFF_OVERSCAN,
   getPRFileSectionKey,
   gitHubPRFileToBranchEntry,
+  indexPRFiles,
   type PRFilesCombinedDiffViewerProps
 } from '@/components/github/pr-file-diff-mapping'
 import { buildInlineReviewComments } from '@/components/pull-request-page/files/inline-comments'
@@ -114,7 +115,7 @@ function PRFilesCombinedDiffSections({
       largeDiffRenderLimit: null
     }))
   )
-  const fileByPath = useMemo(() => new Map(files.map((file) => [file.path, file])), [files])
+  const { fileByPath, viewedSectionKeys } = useMemo(() => indexPRFiles(files), [files])
   // Why: an inline arrow here re-keys every mounted row's comment decorator on every render.
   const getCommentableLineNumbers = useCallback(
     (section: DiffSection): readonly number[] | undefined =>
@@ -200,9 +201,13 @@ function PRFilesCombinedDiffSections({
 
   const allSectionsCollapsed = sections.length > 0 && sections.every((section) => section.collapsed)
   const sectionIndexByKey = useCombinedDiffSectionIndexMap({ entrySignature: signature, sections })
-  const viewedSectionKeys = useMemo(
-    () => new Set(files.filter(isPRFileViewed).map((file) => getPRFileSectionKey(file.path))),
-    [files]
+
+  const getItemKey = useCallback(
+    (index: number) => {
+      const section = sections[index]
+      return section ? `${section.key}:${section.collapsed ? 'collapsed' : 'expanded'}` : `${index}`
+    },
+    [sections]
   )
 
   const virtualizer = useVirtualizer({
@@ -216,10 +221,7 @@ function PRFilesCombinedDiffSections({
       return getDiffSectionRowEstimatedHeight(section, sectionHeights[index])
     },
     overscan: PR_DIFF_OVERSCAN,
-    getItemKey: (index) => {
-      const section = sections[index]
-      return section ? `${section.key}:${section.collapsed ? 'collapsed' : 'expanded'}` : `${index}`
-    }
+    getItemKey
   })
 
   useLayoutEffect(() => {
@@ -300,11 +302,14 @@ function PRFilesCombinedDiffSections({
     [fileByPath, onViewedChange, pendingViewedPaths]
   )
 
+  const imageUploadAddress = useCallback(
+    () => githubCommentImageUploadAddress({ repoPath, repoId, sourceContext, type: 'pr', prRepo }),
+    [prRepo, repoId, repoPath, sourceContext]
+  )
+
   return (
     <PRFilesCombinedDiffBody
-      imageUploadAddress={() =>
-        githubCommentImageUploadAddress({ repoPath, repoId, sourceContext, type: 'pr', prRepo })
-      }
+      imageUploadAddress={imageUploadAddress}
       files={files}
       repoPath={repoPath}
       repoId={repoId}

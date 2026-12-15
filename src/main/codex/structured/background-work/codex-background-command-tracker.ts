@@ -10,16 +10,27 @@ import { readCodexThreadItem } from '../items/codex-thread-item-identity'
 import type { CodexAbandonedCommand } from '../prompts/codex-prompt-registry'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { codexPrimaryCommandTaskId } from '../../../../shared/agent-session/view/structured-session-foreground-commands'
+import { codexCommandOutlivesTurn } from '../items/codex-command-lifecycle'
+import { codexExactCommandDisplay } from './codex-command-exact-display'
+import {
+  createStructuredCommandOccurrence,
+  endStructuredCommandOccurrence,
+  type StructuredCommandOccurrence
+} from '../../../native-chat/agent-session-wire/command-details/structured-command-occurrence'
 
 const MAX_SETTLED_COMMANDS = 128
+const NO_UNPROVEN: ReadonlyMap<string, readonly string[]> = new Map()
 
 type Command = {
   threadId: string
+  itemId: string
   turnId: string | null
   backgrounded: boolean
   task: AgentSessionBackgroundTask
   /** Codex's id for the command's process, which a background-terminal stop names. */
   processId?: string
+  /** This accepted start; every restatement of the command carries the same one. */
+  occurrence: StructuredCommandOccurrence
 }
 
 export type CodexBackgroundCommandChange =
@@ -30,6 +41,8 @@ export type CodexBackgroundCommandChange =
       backgrounded: boolean
       task: AgentSessionBackgroundTask
       processId?: string
+      /** Weak, so a queued edge never keeps the command or its text alive. */
+      occurrence?: WeakRef<StructuredCommandOccurrence>
     }
   | { type: 'ended'; threadId: string; taskId: string }
 
@@ -37,6 +50,10 @@ export class CodexBackgroundCommandTracker {
   private readonly commands = new Map<string, Command>()
   private readonly byThread = new Map<string, Set<string>>()
   private readonly settled = new Set<string>()
+  /** Commands without a process ID that outlived their turn, which only Codex's terminal list
+   *  proves live. A start arriving after its turn ended is never marked: it can be a yielded
+   *  code-mode cell's approval still pending, which no list names yet. */
+  private readonly unproven = new Set<string>()
 
   constructor(private readonly primaryThreadId: string) {}
 
@@ -49,9 +66,11 @@ export class CodexBackgroundCommandTracker {
     if (completed) {
       return this.end(key)
     }
+    // A duplicate start leaves the first occurrence and its text untouched.
     if (this.commands.has(key)) {
       return null
     }
+    command.occurrence = createStructuredCommandOccurrence(parsed.exact)
     this.commands.set(key, command)
     const thread = this.byThread.get(command.threadId) ?? new Set<string>()
     thread.add(key)
@@ -73,11 +92,52 @@ export class CodexBackgroundCommandTracker {
         !command.backgrounded
       ) {
         command.backgrounded = true
+        if (command.processId === undefined) {
+          this.unproven.add(key)
+        }
         backgrounded.push(this.liveChange(command))
       }
     }
     this.rememberSettled(this.turnKey(threadId, turnId))
     return backgrounded
+  }
+
+  /** Item IDs of the unproven commands, by thread; each is handed out once until marked again. */
+  takeUnproven(): ReadonlyMap<string, readonly string[]> {
+    if (this.unproven.size === 0) {
+      return NO_UNPROVEN
+    }
+    const byThread = new Map<string, string[]>()
+    for (const key of this.unproven) {
+      const command = this.commands.get(key)
+      if (command) {
+        const itemIds = byThread.get(command.threadId) ?? []
+        itemIds.push(command.itemId)
+        byThread.set(command.threadId, itemIds)
+      }
+    }
+    this.unproven.clear()
+    return byThread
+  }
+
+  markUnproven(threadId: string, itemIds: readonly string[]): void {
+    for (const itemId of itemIds) {
+      const key = this.commandKey(threadId, itemId)
+      if (this.commands.has(key)) {
+        this.unproven.add(key)
+      }
+    }
+  }
+
+  /** Only the items the list was asked about; a command backgrounded since then is unchecked. */
+  endUnlisted(
+    threadId: string,
+    itemIds: readonly string[],
+    listedItems: ReadonlySet<string>
+  ): CodexBackgroundCommandChange[] {
+    return itemIds.flatMap((itemId) =>
+      listedItems.has(itemId) ? [] : (this.end(this.commandKey(threadId, itemId)) ?? [])
+    )
   }
 
   private liveChange(command: Command): Extract<CodexBackgroundCommandChange, { type: 'started' }> {
@@ -88,7 +148,8 @@ export class CodexBackgroundCommandTracker {
       turnId,
       backgrounded,
       task,
-      ...(processId !== undefined ? { processId } : {})
+      ...(processId !== undefined ? { processId } : {}),
+      occurrence: new WeakRef(command.occurrence)
     }
   }
 
@@ -99,7 +160,7 @@ export class CodexBackgroundCommandTracker {
 
   /** Its approval went unanswered until its turn ended, so its process never started. */
   endUnapproved(command: CodexAbandonedCommand): CodexBackgroundCommandChange | null {
-    return this.end(JSON.stringify([command.threadId, command.itemId]))
+    return this.end(this.commandKey(command.threadId, command.itemId))
   }
 
   tasks(
@@ -115,6 +176,11 @@ export class CodexBackgroundCommandTracker {
           ? { ...task, description: codexChildCommandDescription(label, task.description) }
           : task
       })
+  }
+
+  /** [threadId, itemId] of every live command, as the relay's work markers key them. */
+  openKeys(): string[][] {
+    return [...this.commands.keys()].map((key): string[] => JSON.parse(key))
   }
 
   get holdsProcess(): boolean {
@@ -143,15 +209,15 @@ export class CodexBackgroundCommandTracker {
 
   clear(): CodexBackgroundCommandChange[] {
     const ended = [...this.commands.values()].map(
-      ({ threadId, task }): CodexBackgroundCommandChange => ({
-        type: 'ended',
-        threadId,
-        taskId: task.id
-      })
+      ({ threadId, task, occurrence }): CodexBackgroundCommandChange => {
+        endStructuredCommandOccurrence(occurrence)
+        return { type: 'ended', threadId, taskId: task.id }
+      }
     )
     this.commands.clear()
     this.byThread.clear()
     this.settled.clear()
+    this.unproven.clear()
     return ended
   }
 
@@ -159,7 +225,9 @@ export class CodexBackgroundCommandTracker {
   private end(key: string): CodexBackgroundCommandChange | null {
     const existing = this.commands.get(key)
     if (existing) {
+      endStructuredCommandOccurrence(existing.occurrence)
       this.commands.delete(key)
+      this.unproven.delete(key)
       const thread = this.byThread.get(existing.threadId)
       thread?.delete(key)
       if (thread?.size === 0) {
@@ -170,6 +238,10 @@ export class CodexBackgroundCommandTracker {
     return existing
       ? { type: 'ended', threadId: existing.threadId, taskId: existing.task.id }
       : null
+  }
+
+  private commandKey(threadId: string, itemId: string): string {
+    return JSON.stringify([threadId, itemId])
   }
 
   private turnKey(threadId: string, turnId: string): string {
@@ -188,7 +260,7 @@ export class CodexBackgroundCommandTracker {
 
   private parse(
     event: CodexBackgroundTaskEvent
-  ): { key: string; command: Command; completed: boolean } | null {
+  ): { key: string; command: Command; completed: boolean; exact: string | null } | null {
     if (event.method !== 'item/started' && event.method !== 'item/completed') {
       return null
     }
@@ -197,15 +269,28 @@ export class CodexBackgroundCommandTracker {
     if (item?.type !== 'commandExecution' || item.source === 'unifiedExecInteraction') {
       return null
     }
-    const key = JSON.stringify([event.threadId, item.id])
+    const key = this.commandKey(event.threadId, item.id)
     const completed = event.method === 'item/completed' || item.status !== 'inProgress'
     const description = boundCodexCommandDescription(readString(item, 'command') ?? '')
       .replace(/\s+/g, ' ')
       .trim()
     const turnId = readCodexTurnId(event.params)
     const processId = readString(item, 'processId') ?? undefined
-    const command = {
+    // Only a live persistent-exec start with its process proves the presentation it carries;
+    // placeholders, approvals, interaction, imports and completion-only items never do.
+    const raw = item.command
+    const exact =
+      !completed &&
+      event.method === 'item/started' &&
+      item.status === 'inProgress' &&
+      codexCommandOutlivesTurn(item) &&
+      processId !== undefined &&
+      typeof raw === 'string'
+        ? codexExactCommandDisplay(raw)
+        : null
+    const command: Command = {
       threadId: event.threadId,
+      itemId: item.id,
       turnId,
       backgrounded: turnId !== null && this.settled.has(this.turnKey(event.threadId, turnId)),
       task: {
@@ -216,8 +301,10 @@ export class CodexBackgroundCommandTracker {
         kind: 'command' as const,
         ...(description ? { description } : {})
       },
-      ...(processId !== undefined ? { processId } : {})
+      ...(processId !== undefined ? { processId } : {}),
+      // Replaced by the tracker only when it accepts this start.
+      occurrence: createStructuredCommandOccurrence(null)
     }
-    return { key, completed, command }
+    return { key, completed, command, exact }
   }
 }

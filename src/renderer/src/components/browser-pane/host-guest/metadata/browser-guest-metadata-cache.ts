@@ -1,15 +1,18 @@
+import { readBrowserGuestId } from './browser-guest-id'
+export { readBrowserGuestId } from './browser-guest-id'
+import { redactBrowserMetadata } from '../../../../../../shared/browser/browser-metadata-redaction'
 import type { BrowserGuestMetadata } from '../../../../../../shared/browser/guest-lifecycle/browser-guest-metadata'
 import {
-  normalizeBrowserNavigationUrl,
-  redactKagiSessionToken
-} from '../../../../../../shared/browser/navigation/browser-url'
+  WAKE_PRESENTATION_HOLD_MS,
+  isGuestPresentationPreserved,
+  syncPresentationOnEvent,
+  syncPresentationOnRefresh,
+  type PresentationState
+} from './browser-guest-metadata-url'
 
 type Listener = (state: BrowserGuestMetadata | null) => void
-type GuestMetadataEntry = {
+type GuestMetadataEntry = PresentationState & {
   browserPageId?: string
-  state?: BrowserGuestMetadata
-  applicable: boolean
-  presentationRequest?: object
   stopObserving?: () => void
 }
 const guests = new Map<number, GuestMetadataEntry>()
@@ -84,7 +87,8 @@ function refreshGuest(id: number, browserPageId: string): void {
   }
   const request = Promise.resolve()
     .then(() => window.api.browser.getGuestMetadata({ browserPageId, webContentsId: id }))
-    .then((state) => {
+    .then((received) => {
+      const state = received ? redactBrowserMetadata(received) : received
       if (initialReads.get(id) !== request) {
         return
       }
@@ -105,14 +109,7 @@ function refreshGuest(id: number, browserPageId: string): void {
       const selected = entry.state ?? state
       entry.browserPageId = browserPageId
       entry.applicable = true
-      if (
-        !selected.loading ||
-        selected.loadError ||
-        selected.hasCertificateFailure ||
-        selected.errorPage
-      ) {
-        delete entry.presentationRequest
-      }
+      syncPresentationOnRefresh(entry, selected)
       guests.set(id, entry)
       if (!wasApplicable || !previous || previous.revision < state.revision) {
         notifyGuest(id, entry, { ...selected, kind: 'snapshot' })
@@ -143,6 +140,7 @@ export function refreshBrowserGuestMetadata(
 }
 
 export function acceptBrowserGuestMetadata(state: BrowserGuestMetadata): void {
+  state = redactBrowserMetadata(state)
   const id = state.webContentsId
   const entry = guests.get(id) ?? { browserPageId: state.browserPageId, applicable: true }
   if (entry.state && entry.state.revision >= state.revision) {
@@ -154,13 +152,7 @@ export function acceptBrowserGuestMetadata(state: BrowserGuestMetadata): void {
   }
   entry.state = state
   entry.browserPageId = state.browserPageId
-  if (
-    state.kind === 'navigation' ||
-    state.kind === 'in-page' ||
-    (entry.applicable && (state.kind === 'stop' || state.kind === 'failure'))
-  ) {
-    delete entry.presentationRequest
-  }
+  syncPresentationOnEvent(entry, state)
   guests.set(id, entry)
   if (entry.applicable) {
     notifyGuest(id, entry, state)
@@ -169,11 +161,26 @@ export function acceptBrowserGuestMetadata(state: BrowserGuestMetadata): void {
   }
 }
 
+function armPresentationRequest(webview: Electron.WebviewTag, id: number, wakeHoldMs?: number) {
+  const receipt = {}
+  const entry = guests.get(id) ?? { applicable: false }
+  entry.applicable = false
+  entry.presentationRequest = receipt
+  if (wakeHoldMs !== undefined) {
+    entry.wakeHoldUntil = performance.now() + wakeHoldMs
+  } else {
+    delete entry.wakeHoldUntil
+  }
+  guests.set(id, entry)
+  observeGuestDeath(id, webview, entry)
+  initialReads.delete(id)
+  return receipt
+}
+
 export function issueBrowserGuestNavigation<T>(
   webview: Electron.WebviewTag | null | undefined,
   issue: (guest: Electron.WebviewTag) => T
 ): T | undefined {
-  // Still waiting for its profile's extensions: no guest yet, and the attach loads the latest URL.
   if (!webview || webview.dataset.orcaAttachWaiting) {
     return undefined
   }
@@ -182,26 +189,28 @@ export function issueBrowserGuestNavigation<T>(
   if (id === null) {
     return result
   }
-  const receipt = {}
-  const entry = guests.get(id) ?? { applicable: false }
-  entry.applicable = false
-  entry.presentationRequest = receipt
-  guests.set(id, entry)
-  observeGuestDeath(id, webview, entry)
-  initialReads.delete(id)
-  if (entry.browserPageId) {
-    refreshGuest(id, entry.browserPageId)
+  const receipt = armPresentationRequest(webview, id)
+  const pageId = guests.get(id)?.browserPageId
+  if (pageId) {
+    refreshGuest(id, pageId)
   }
-  // A rejected command ends its presentation claim, never the native observation or a successor's claim.
   if (result instanceof Promise) {
     void result.catch(() => {
       const current = guests.get(id)
       if (current?.presentationRequest === receipt) {
         delete current.presentationRequest
+        delete current.wakeHoldUntil
       }
     })
   }
   return result
+}
+
+export function preserveBrowserGuestRequestedDocument(webview: Electron.WebviewTag): void {
+  const id = readBrowserGuestId(webview)
+  if (id !== null) {
+    armPresentationRequest(webview, id, WAKE_PRESENTATION_HOLD_MS)
+  }
 }
 
 export function browserGuestPreservesRequestedDocument(
@@ -210,14 +219,11 @@ export function browserGuestPreservesRequestedDocument(
   requestedUrl: string
 ): boolean {
   const id = readBrowserGuestId(webview)
-  if (id === null || !guests.get(id)?.presentationRequest) {
-    return false
-  }
-  const normalized = (url: string): string => {
-    const redacted = redactKagiSessionToken(url)
-    return normalizeBrowserNavigationUrl(redacted) ?? redacted
-  }
-  return normalized(observedUrl) !== normalized(requestedUrl)
+  return isGuestPresentationPreserved(
+    id === null ? undefined : guests.get(id),
+    observedUrl,
+    requestedUrl
+  )
 }
 
 export function clearBrowserGuestMetadata(): void {
@@ -226,14 +232,6 @@ export function clearBrowserGuestMetadata(): void {
     retireGuest(id)
   }
   initialReads.clear()
-}
-
-export function readBrowserGuestId(webview: Electron.WebviewTag): number | null {
-  try {
-    return webview.getWebContentsId()
-  } catch {
-    return null
-  }
 }
 
 export function cachedBrowserGuestMetadata(

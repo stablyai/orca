@@ -1,25 +1,41 @@
 import { Fragment, type ReactElement } from 'react'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { tuiAgentDisplayName } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import type { MobileNativeChatLiveLine as LiveLine } from '../turn-state/use-mobile-native-chat-turn-disclosure'
+import { MobileNativeChatAwaitingInputRow } from '../messages/MobileNativeChatAwaitingInputRow'
+import { MobileNativeChatLiveLine } from '../messages/MobileNativeChatLiveLine'
 
 type MobileNativeChatListRow = { item: NativeChatMessage; index: number }
 
-export function mobileNativeChatListFooter(
-  liveStatus: ReactElement | null,
-  waitingRows: readonly MobileNativeChatListRow[],
-  renderRow: (row: MobileNativeChatListRow) => ReactElement,
-  /** Other agents' waiting mail, last: it is not part of the turn (it draws nothing when none waits). */
-  agentMail?: ReactElement | null
-): ReactElement | null {
-  if (waitingRows.length === 0 && !agentMail) {
+export function mobileNativeChatListFooter(args: {
+  awaitingInput: 'shown' | 'unshown' | null
+  liveLine: LiveLine | null
+  agent: string | null | undefined
+  onToggleReasoning: (key: string) => void
+  fontScale: number
+  waitingRows: readonly MobileNativeChatListRow[]
+  renderRow: (row: MobileNativeChatListRow) => ReactElement
+}): ReactElement | null {
+  const liveStatus =
+    args.awaitingInput === 'unshown' ? (
+      <MobileNativeChatAwaitingInputRow subject={null} pending fontScale={args.fontScale} />
+    ) : args.liveLine ? (
+      <MobileNativeChatLiveLine
+        line={args.liveLine}
+        waitingOn={args.agent ? (tuiAgentDisplayName(args.agent) ?? args.agent) : null}
+        onToggleReasoning={args.onToggleReasoning}
+        fontScale={args.fontScale}
+      />
+    ) : null
+  if (args.waitingRows.length === 0) {
     return liveStatus
   }
   return (
     <>
       {liveStatus}
-      {waitingRows.map((row) => (
-        <Fragment key={row.item.id}>{renderRow(row)}</Fragment>
+      {args.waitingRows.map((row) => (
+        <Fragment key={row.item.id}>{args.renderRow(row)}</Fragment>
       ))}
-      {agentMail}
     </>
   )
 }

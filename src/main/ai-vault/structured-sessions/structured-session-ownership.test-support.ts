@@ -76,6 +76,7 @@ export function installOwnership(
       store: {
         hostId: record.lease.ownerProcess?.hostId ?? 'local',
         getRecord: (sessionId: string) => (sessionId === record.sessionId ? record : null),
+        getConversation: (sessionId: string) => (sessionId === view.sessionId ? view : null),
         listConversations: () => [view],
         conversationsKeyedBy: (keys: AgentSessionConversationKeys, key: string) =>
           keys(view).includes(key) ? [view] : []
@@ -141,9 +142,16 @@ export function installChats(records: AgentSessionRecord[]) {
   const store = {
     hostId: 'local',
     getRecord: vi.fn((sessionId: string) => byId.get(sessionId) ?? null),
-    listConversations: vi.fn(() => records.map(agentSessionConversationView))
+    getConversation: vi.fn((sessionId: string) => {
+      const record = byId.get(sessionId)
+      return record ? agentSessionConversationView(record) : null
+    }),
+    listConversations: vi.fn(() => records.map(agentSessionConversationView)),
+    conversationsKeyedBy: vi.fn((keys: AgentSessionConversationKeys, key: string) =>
+      records.map(agentSessionConversationView).filter((view) => keys(view).includes(key))
+    )
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the ownership read touches only `deps.store.listConversations`, `getRecord` and `hostId`; the rest of the host is never reached.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the ownership read touches only `deps.store.listConversations`, `conversationsKeyedBy`, `getRecord` and `hostId`; the rest of the host is never reached.
   setStructuredAgentSessionHost({ deps: { store } } as never)
   return store
 }
