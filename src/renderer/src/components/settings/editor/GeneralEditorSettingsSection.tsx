@@ -113,9 +113,9 @@ export function GeneralEditorSettingsSection({
             'How long Orca waits after your last edit before saving automatically.'
           )}
           keywords={getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.autoSaveDelay)}
-          className="flex items-center justify-between gap-4 py-3"
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
         >
-          <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="min-w-0 grow basis-44 space-y-0.5">
             <Label>
               {t(
                 'auto.components.settings.GeneralEditorSettingsSection.89ba15b474',
@@ -221,9 +221,9 @@ export function GeneralEditorSettingsSection({
             'Preferred presentation format for showing git diffs by default.'
           )}
           keywords={getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.diffView)}
-          className="flex items-center justify-between gap-4 py-3"
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
         >
-          <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="min-w-0 grow basis-44 space-y-0.5">
             <Label>
               {t(
                 'auto.components.settings.GeneralEditorSettingsSection.b11d620d45',
@@ -276,9 +276,9 @@ export function GeneralEditorSettingsSection({
             'Wrap long lines in diff editors instead of requiring horizontal scrolling.'
           )}
           keywords={getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.diffWrap)}
-          className="flex items-center justify-between gap-4 py-3"
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
         >
-          <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="min-w-0 grow basis-44 space-y-0.5">
             <Label>
               {t(
                 'auto.components.settings.GeneralEditorSettingsSection.6f33c2a32f',
@@ -322,9 +322,9 @@ export function GeneralEditorSettingsSection({
             'Show or hide the file tree when opening combined diff views.'
           )}
           keywords={getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.diffTree)}
-          className="flex items-center justify-between gap-4 py-3"
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
         >
-          <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="min-w-0 grow basis-44 space-y-0.5">
             <Label>
               {t(
                 'auto.components.settings.GeneralEditorSettingsSection.3f63d16992',

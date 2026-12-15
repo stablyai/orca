@@ -1,55 +1,39 @@
-import type { ManagedPane, ManagedPaneInternal } from '../pane-manager-types'
+import type { ManagedPaneInternal } from '../pane-manager-types'
 import {
   resumeTerminalCursorBlink,
   suspendTerminalCursorBlink
 } from '../pane-focus/pane-cursor-blink-suspension'
 import '../pane-layout/pane-tree-ops'
-import { isManagedPaneDisplayNone } from '../terminal-fit/pane-display-visibility'
 import { safeFit } from '../terminal-fit/pane-fit'
-import { flushDeferredPaneMetricOptionsIfMeasurable } from '../terminal-fit/pane-fit-measurability'
 import {
   attachWebgl,
-  clearTerminalWebglAttachBackoff,
   disposeWebgl,
   isPaneWebglContextLost,
   markComplexScriptOutput,
   clearWebglTextureAtlas,
-  resetWebglTextureAtlas
+  resetWebglTextureAtlas,
+  shouldUseTerminalWebgl
 } from './pane-webgl-renderer'
-import {
-  getTerminalWebglAutoDecision,
-  isWindowsRendererHost,
-  noteWindowsWebglContextLoss
-} from './terminal-webgl-auto-policy'
 import { presentPaneViewport } from './pane-viewport-present'
 import {
-  clearPaneWebglContextLossForRetry,
-  rebuildAttachedWebgl,
-  reattachWebglIfNeeded
-} from './pane-webgl-reattach'
-import {
+  createSyncFramePredicate,
+  maxRetainedHiddenWebglContexts,
   releaseHiddenWebglRetention,
   tryRetainHiddenPanesWebgl,
   type HiddenWebglRetentionOwner
 } from './terminal-webgl-hidden-retention'
-import { paneIsCoveredByNativeChat } from '@/components/terminal-pane/chat/native-chat-covered-pane'
-import { isElementInVisiblePaneManager } from '../pane-manager-registry'
-import { isXtermInstanceDisposed } from '../terminal-output/xterm-instance-disposed'
-import { getWindowParkVisible } from '../../window-activity/window-park-visibility'
-import { takeCoveredDetachedPane } from './terminal-webgl-atlas-memory-rebuild'
-import { repairPaneWebglCanvasDpr } from './terminal-canvas-dpr-repair'
-import { restoreDomRendererIfMissing } from './terminal-hidden-dom-renderer'
+import {
+  isHiddenDomRendererDetached,
+  setPaneHiddenDomPreserved
+} from './terminal-hidden-dom-renderer'
+import { setWebglPaneSuspended } from './terminal-webgl-hidden-canvas-release'
+import {
+  forgetChatCoverDeferral,
+  hasChatCoverDeferral,
+  resumeOrDeferPaneRendering
+} from './pane-chat-cover-resume'
 
-const coveredDeferredPanes = new WeakMap<ManagedPaneInternal['terminal'], ManagedPaneInternal>()
-
-function isDeferredPaneShown(pane: ManagedPaneInternal): boolean {
-  return (
-    getWindowParkVisible() &&
-    isElementInVisiblePaneManager(pane.container) &&
-    !isManagedPaneDisplayNone(pane) &&
-    pane.container.getClientRects().length > 0
-  )
-}
+export { fitRevealedLayoutPane, restoreWebglAfterChatCover } from './pane-chat-cover-resume'
 
 export function setPaneGpuRenderingState(
   panes: Map<number, ManagedPaneInternal>,
@@ -85,70 +69,183 @@ export function markPaneComplexScriptOutput(
   }
 }
 
+export type SuspendRenderingOptions =
+  | 'full'
+  | 'tab'
+  | { mode?: 'full' | 'tab'; preserveOrderIfRetained?: boolean }
+
+export function suspendPaneManagerRendering(
+  owner: HiddenWebglRetentionOwner,
+  livePanes: () => Iterable<ManagedPaneInternal>,
+  retainHiddenWebglOnSurfaceHide: boolean | undefined,
+  options?: SuspendRenderingOptions
+): boolean {
+  const mode = typeof options === 'string' ? options : (options?.mode ?? 'full')
+  const preserveOrderIfRetained =
+    typeof options === 'object' ? options.preserveOrderIfRetained : undefined
+  // Floating panel disables surface-minimize retention to rebuild atlases on reopen, but keeps fast tab switching while open.
+  const allowRetention = mode === 'tab' || retainHiddenWebglOnSurfaceHide !== false
+  if (!allowRetention) {
+    // Drop any tab-switch retention entry so minimized owners cannot linger in the LRU.
+    releaseHiddenWebglRetention(owner)
+  }
+  return suspendPaneRendering(
+    livePanes(),
+    allowRetention ? { owner, livePanes, preserveOrderIfRetained } : undefined,
+    mode
+  )
+}
+
+export function resumePaneManagerRendering(
+  panes: Iterable<ManagedPaneInternal>,
+  owner: HiddenWebglRetentionOwner,
+  mode: 'full' | 'light' = 'full'
+): void {
+  if (mode === 'light') {
+    resumeLightTabPaneRendering(panes, owner)
+    return
+  }
+  resumePaneRendering(panes, owner)
+}
+
 export function suspendPaneRendering(
   panes: Iterable<ManagedPaneInternal>,
   retention?: {
     owner: HiddenWebglRetentionOwner
     livePanes: () => Iterable<ManagedPaneInternal>
-  }
-): void {
+    preserveOrderIfRetained?: boolean
+  },
+  mode: 'full' | 'tab' = 'full'
+): boolean {
   const suspended = Array.from(panes)
+  const hasWebgl = suspended.some((pane) => Boolean(pane.webglAddon))
   // Blur both suspension branches: opacity:0 startup probes can retain focus even though display:none/inert normally blur and disposal stops blink.
   for (const pane of suspended) {
     pane.webglAttachmentDeferred = true
-    pane.terminal.blur()
-    pane.ligaturesAddon?.clearCache?.()
-    // Live WebGL needs blink suspension; DOM blink stops on blur without rewriting xterm's stylesheet.
-    if (pane.webglAddon) {
-      suspendTerminalCursorBlink(pane.terminal, 'visibility')
+    if (mode === 'full') {
+      setPaneHiddenDomPreserved(pane, false)
+      pane.ligaturesAddon?.clearCache?.()
     }
+    if (mode === 'tab' && !pane.webglAddon) {
+      // Preserve DOM panes across tab switches: display:none/inert handles blur without triggering DomRenderer.handleBlur() over DEC-2026 frames.
+      setPaneHiddenDomPreserved(pane, true)
+      continue
+    }
+    setPaneHiddenDomPreserved(pane, false)
+    pane.terminal.blur()
+    setWebglPaneSuspended(pane.terminal, true)
+    // Full hide parks cursorBlink for opacity:0 probes; tab switches rely on blur() so WebGL avoids an option-change cell-model rebuild.
+    if (mode === 'full' && pane.webglAddon) {
+      suspendTerminalCursorBlink(pane.terminal)
+    }
+  }
+  if (mode === 'tab' && !hasWebgl) {
+    return false
   }
   // Retain recent hidden WebGL for immediate switch-back; evicted/over-cap owners dispose.
-  if (retention && tryRetainHiddenPanesWebgl(retention.owner, retention.livePanes)) {
-    return
+  const isSync = createSyncFramePredicate()
+  const detachDomRenderer = mode === 'full'
+  const retentionOptions = {
+    preserveOrderIfRetained: retention?.preserveOrderIfRetained,
+    detachDomOnEvict: detachDomRenderer,
+    isSync
+  }
+  if (
+    retention &&
+    tryRetainHiddenPanesWebgl(retention.owner, retention.livePanes, retentionOptions)
+  ) {
+    return false
+  }
+  // For oversized/rejected owners, dispose ordinary panes (and only excess sync panes above cap) so synchronized frames retain within budget.
+  // Existing DOM siblings are skipped in tab mode above, so every pane disposed below either had WebGL (whose disposal spawns a fallback DOM renderer) or is a full hide; detach DOM in all cases.
+  const disposeRejectedPane = (pane: ManagedPaneInternal): void => {
+    pane.ligaturesAddon?.clearCache?.()
+    disposeWebgl(pane, { detachDomRenderer: true })
+  }
+  if (retention && suspended.some((pane) => isSync(pane))) {
+    let remainingWebgl = 0
+    for (const pane of suspended) {
+      if (isSync(pane)) {
+        if (pane.webglAddon) {
+          remainingWebgl += 1
+        }
+        continue
+      }
+      if (mode === 'tab' && !pane.webglAddon) {
+        continue
+      }
+      disposeRejectedPane(pane)
+    }
+    const maxContexts = maxRetainedHiddenWebglContexts()
+    if (remainingWebgl > maxContexts) {
+      let excess = remainingWebgl - maxContexts
+      for (const pane of suspended) {
+        if (excess <= 0) {
+          break
+        }
+        if (pane.webglAddon) {
+          disposeRejectedPane(pane)
+          excess -= 1
+        }
+      }
+    }
+    if (tryRetainHiddenPanesWebgl(retention.owner, retention.livePanes, retentionOptions)) {
+      return false
+    }
   }
   for (const pane of suspended) {
-    disposeWebgl(pane)
+    if (mode === 'tab' && !pane.webglAddon) {
+      continue
+    }
+    disposeRejectedPane(pane)
   }
+  return true
 }
 
-function resumeSinglePaneRendering(pane: ManagedPaneInternal): void {
-  coveredDeferredPanes.delete(pane.terminal)
-  clearTerminalWebglAttachBackoff(pane)
-  // Restore blink before constructing WebGL so its first frame samples the right option.
-  resumeTerminalCursorBlink(pane.terminal, 'visibility')
-  const rebuildDeferred = pane.webglRebuildDeferred === true
-  pane.webglAttachmentDeferred = false
-  // Reveal can retry before the next resume, so both paths share the bounded loss policy.
-  clearPaneWebglContextLossForRetry(pane)
-  pane.webglRebuildDeferred = false
-  if (pane.webglAddon) {
-    const contextLost = isPaneWebglContextLost(pane)
-    if (contextLost) {
-      noteWindowsWebglContextLoss()
+/** Pre-paint layout hook: remove newly visible owner from LRU before hide effects run and clear suspension before ResizeObserver restores canvases. */
+export function preparePanesForVisibleLayout(
+  forEachPane: (visit: (pane: ManagedPaneInternal) => boolean | void) => boolean,
+  retentionOwner: HiddenWebglRetentionOwner
+): void {
+  releaseHiddenWebglRetention(retentionOwner)
+  forEachPane((pane) => {
+    setWebglPaneSuspended(pane.terminal, false)
+  })
+}
+
+export function canLightResumePaneRendering(
+  forEachPane: (visit: (pane: ManagedPaneInternal) => boolean | void) => boolean
+): boolean {
+  return !forEachPane((pane) => {
+    if (pane.webglRebuildDeferred || hasChatCoverDeferral(pane.terminal)) {
+      return true
     }
-    if (
-      pane.terminalGpuAcceleration === 'auto' &&
-      isWindowsRendererHost() &&
-      !getTerminalWebglAutoDecision().allowWebgl
-    ) {
-      disposeWebgl(pane, { refreshDimensions: true })
-      if (!pane.webglAddon) {
-        restoreDomRendererIfMissing(pane.terminal)
-      }
-      return
+    if (pane.webglAddon) {
+      return isPaneWebglContextLost(pane)
     }
-    if (contextLost) {
-      disposeWebgl(pane)
+    if (isHiddenDomRendererDetached(pane.terminal)) {
+      return true
     }
-  }
-  if (rebuildDeferred && pane.webglAddon) {
-    rebuildAttachedWebgl(pane)
-    return
-  }
-  reattachWebglIfNeeded(pane)
-  if (!pane.webglAddon) {
-    restoreDomRendererIfMissing(pane.terminal)
+    return (
+      pane.gpuRenderingEnabled &&
+      !pane.webglDisabledAfterContextLoss &&
+      !pane.webglAttachFailedSinceRecovery &&
+      shouldUseTerminalWebgl(pane)
+    )
+  })
+}
+
+export function resumeLightTabPaneRendering(
+  panes: Iterable<ManagedPaneInternal>,
+  retentionOwner: HiddenWebglRetentionOwner
+): void {
+  releaseHiddenWebglRetention(retentionOwner)
+  for (const pane of panes) {
+    forgetChatCoverDeferral(pane.terminal)
+    setPaneHiddenDomPreserved(pane, false)
+    pane.webglAttachmentDeferred = false
+    setWebglPaneSuspended(pane.terminal, false)
+    resumeTerminalCursorBlink(pane.terminal)
   }
 }
 
@@ -160,53 +257,7 @@ export function resumePaneRendering(
     releaseHiddenWebglRetention(retentionOwner)
   }
   for (const pane of panes) {
-    if (paneIsCoveredByNativeChat(pane)) {
-      coveredDeferredPanes.set(pane.terminal, pane)
-      continue
-    }
-    resumeSinglePaneRendering(pane)
-  }
-}
-
-/** Resumes rendering for a pane deferred or detached under a chat cover once the cover closes while shown. */
-export function restoreWebglAfterChatCover(terminal: ManagedPaneInternal['terminal']): void {
-  const deferredPane = coveredDeferredPanes.get(terminal)
-  // Always drain atlas-rebuild cover tracking so a concurrent worktree deferral cannot leave a stale entry.
-  const detachedPane = takeCoveredDetachedPane(terminal)
-  const targetPane = deferredPane ?? detachedPane
-  if (!targetPane) {
-    return
-  }
-  if (isXtermInstanceDisposed(targetPane.terminal) || !targetPane.container.isConnected) {
-    coveredDeferredPanes.delete(terminal)
-    return
-  }
-  if (!isDeferredPaneShown(targetPane)) {
-    coveredDeferredPanes.set(terminal, targetPane)
-    return
-  }
-  resumeSinglePaneRendering(targetPane)
-}
-
-/** Fits a pane after layout reveal, resuming first if a chat-cover deferral was parked while hidden. */
-export function fitRevealedLayoutPane(pane: ManagedPane): void {
-  const deferred = coveredDeferredPanes.get(pane.terminal)
-  if (!deferred) {
-    safeFit(pane)
-    return
-  }
-  if (isXtermInstanceDisposed(deferred.terminal) || !deferred.container.isConnected) {
-    coveredDeferredPanes.delete(pane.terminal)
-    return
-  }
-  if (paneIsCoveredByNativeChat(deferred) || !isDeferredPaneShown(deferred)) {
-    return
-  }
-  resumeSinglePaneRendering(deferred)
-  safeFit(deferred)
-  flushDeferredPaneMetricOptionsIfMeasurable(deferred)
-  if (repairPaneWebglCanvasDpr(deferred) !== 'released') {
-    presentPaneViewport(deferred)
+    resumeOrDeferPaneRendering(pane)
   }
 }
 

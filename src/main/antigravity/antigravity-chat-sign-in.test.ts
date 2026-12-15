@@ -1,14 +1,34 @@
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { afterEach, expect, it, vi } from 'vitest'
+import { isUnsupportedAgyLoginCommand } from './antigravity-sign-in-failure'
 import {
+  antigravitySignInHoldsNativeLogin,
+  cancelAntigravityChatSignIn,
   completeAntigravityChatSignIn,
   readAntigravityChatSignInStatus,
   startAntigravityChatSignIn
 } from './antigravity-chat-sign-in'
 
-const agy = vi.hoisted((): { spawned: unknown } => ({ spawned: undefined }))
-vi.mock('@orca/process-host', () => ({ spawnProcess: () => agy.spawned }))
+const agy = vi.hoisted((): { spawned: unknown; queue: unknown[]; args: string[][] } => ({
+  spawned: undefined,
+  queue: [],
+  args: []
+}))
+vi.mock('@orca/process-host', () => ({
+  spawnProcess: (spec: { args: string[] }) => {
+    agy.args.push(spec.args)
+    return agy.queue.shift() ?? agy.spawned
+  }
+}))
+
+const fakeAgy = () =>
+  Object.assign(new EventEmitter(), {
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+    stdin: new PassThrough(),
+    kill: vi.fn()
+  })
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -52,7 +72,101 @@ it('logs and shows why agy failed after the sign-in link', async () => {
   })
   expect(warn).toHaveBeenCalledOnce()
   const logged = String(warn.mock.calls[0]![0])
-  expect(logged).toMatch(/^\[antigravity\] agy acp --login exited after sign-in link \(code 1\): /)
+  expect(logged).toMatch(
+    /^\[antigravity\] agy login --no-browser exited after sign-in link \(code 1\): /
+  )
   expect(logged).toContain('no such host')
   expect(logged).not.toContain('stateVal99')
+})
+
+it('falls back to agy acp --login once, only when agy predates agy login and the flow still runs', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const owner = 'client'
+  const host = { agy: vi.fn(async () => ({ command: 'agy', env: {} })), signedIn: vi.fn() }
+  const start = async (children: ReturnType<typeof fakeAgy>[]) => {
+    await vi.waitFor(() => expect(antigravitySignInHoldsNativeLogin()).toBe(false))
+    agy.queue = children
+    agy.args = []
+    host.agy.mockClear()
+    return startAntigravityChatSignIn(host, owner).flowId
+  }
+
+  const [modern, legacy] = [fakeAgy(), fakeAgy()]
+  await start([modern, legacy])
+  await vi.waitFor(() => expect(agy.args).toHaveLength(1))
+  modern.stderr.write('Error: unknown command "login" for "agy"\n')
+  modern.emit('close', 1, null)
+  await vi.waitFor(() => expect(agy.args).toHaveLength(2))
+  legacy.emit('close', 0, null)
+  await vi.waitFor(() => expect(host.signedIn).toHaveBeenCalledOnce())
+  expect(agy.args).toEqual([
+    ['login', '--no-browser'],
+    ['acp', '--login']
+  ])
+  expect(host.agy).toHaveBeenCalledOnce()
+
+  // A killed agy is no proof it predates `agy login`, whatever it printed.
+  const killed = fakeAgy()
+  await start([killed, fakeAgy()])
+  await vi.waitFor(() => expect(agy.args).toHaveLength(1))
+  killed.stderr.write('Error: unknown flag: --no-browser\n')
+  killed.emit('close', null, 'SIGTERM')
+  await vi.waitFor(() => expect(readAntigravityChatSignInStatus(owner).flow?.phase).toBe('failed'))
+  expect(agy.args).toEqual([['login', '--no-browser']])
+
+  // A real failure of `agy login` is shown, never retried through the legacy command.
+  const refused = fakeAgy()
+  await start([refused, fakeAgy()])
+  await vi.waitFor(() => expect(agy.args).toHaveLength(1))
+  refused.stderr.write('Error: billing plan selection is required\n')
+  refused.emit('close', 1, null)
+  await vi.waitFor(() => expect(readAntigravityChatSignInStatus(owner).flow?.phase).toBe('failed'))
+  expect(readAntigravityChatSignInStatus(owner).flow?.error).toContain('billing plan')
+  expect(agy.args).toEqual([['login', '--no-browser']])
+
+  // Interactive multi-plan Enterprise accounts print a plan prompt then exit "login cancelled" on EOF.
+  const multiPlan = fakeAgy()
+  const multiPlanFlowId = await start([multiPlan])
+  await vi.waitFor(() => expect(agy.args).toHaveLength(1))
+  multiPlan.stdout.write(`Open this link in a browser to log in with Google:\n${LINK}\n`)
+  await vi.waitFor(() => expect(readAntigravityChatSignInStatus(owner).flow?.phase).toBe('waiting'))
+  await completeAntigravityChatSignIn(owner, multiPlanFlowId, '4/0AeanS0secretCode12345')
+  multiPlan.stdout.write(
+    'Select a plan for user@corp.com:\n  1. Personal\n  2. Gemini Enterprise\nEnter plan number (1-2, or q to cancel): '
+  )
+  multiPlan.stderr.write('Error: login cancelled\n')
+  multiPlan.emit('close', 1, null)
+  await vi.waitFor(() => expect(readAntigravityChatSignInStatus(owner).flow?.phase).toBe('failed'))
+  expect(readAntigravityChatSignInStatus(owner).flow?.error).toContain('billing plan')
+
+  // Cancelling stops the flow even when agy's last words look like an older CLI.
+  const cancelled = fakeAgy()
+  const flowId = await start([cancelled, fakeAgy()])
+  await vi.waitFor(() => expect(agy.args).toHaveLength(1))
+  const stopping = cancelAntigravityChatSignIn(owner, flowId)
+  cancelled.stderr.write('Error: unknown command "login" for "agy"\n')
+  cancelled.emit('close', 1, null)
+  await stopping
+  expect(agy.args).toEqual([['login', '--no-browser']])
+})
+
+it('takes only a refusal of agy login itself as an older agy', () => {
+  const refusals = [
+    'Error: unknown command "login" for "agy"',
+    'Error: unknown flag: --no-browser',
+    'flag provided but not defined: -no-browser'
+  ]
+  const others = [
+    'Error: unknown flag: --no-browser-extra',
+    'flag provided but not defined: -other',
+    'Error: billing plan selection is required'
+  ]
+  expect([...refusals, ...others].map(isUnsupportedAgyLoginCommand)).toEqual([
+    true,
+    true,
+    true,
+    false,
+    false,
+    false
+  ])
 })

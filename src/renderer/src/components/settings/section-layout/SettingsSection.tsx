@@ -2,7 +2,7 @@ import { SettingsBackButton } from '../navigation/SettingsBackButton'
 import type React from 'react'
 import { createContext, useContext } from 'react'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { SettingsSectionSearchProvider } from './settings-section-search-context'
@@ -54,7 +54,7 @@ export function SettingsSection({
   hideHeader = false,
   onTitleClick
 }: SettingsSectionProps): React.JSX.Element | null {
-  const query = useAppStore((state) => state.settingsSearchQuery)
+  const query = useAppStoreKey('settingsSearchQuery')
   const activeFromContext = useContext(ActiveSettingsSectionContext)
   const sectionIsActive = isActive ?? activeFromContext === id
   const hasQuery = query.trim() !== ''
@@ -124,7 +124,7 @@ export function SettingsSection({
               className={cn(
                 'max-w-3xl text-sm leading-5 wrap-anywhere text-muted-foreground',
                 fullWidthDescriptionOnNarrow &&
-                  '@max-lg/settings-section:col-span-2 @max-lg/settings-section:row-start-2 @max-xs/settings-section:truncate @max-xs/settings-section:text-settings-detail'
+                  '@max-lg/settings-section:col-span-2 @max-lg/settings-section:row-start-2 @max-xs/settings-section:text-settings-detail'
               )}
             >
               {description}

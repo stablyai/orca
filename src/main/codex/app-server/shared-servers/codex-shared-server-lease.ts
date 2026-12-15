@@ -146,7 +146,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     }
     // The server was initialized once when it started; Codex refuses a second initialize.
     if (method === 'initialize') {
-      return Promise.resolve({})
+      return Promise.resolve(this.host.initializeResult ?? {})
     }
     return sendCodexLeaseRequest(this, method, params, options)
   }
@@ -250,6 +250,10 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     if (pid !== undefined) {
       await this.handlers.onSpawned?.(pid)
     }
+  }
+
+  markOutdated = (): void => {
+    this.host.draining = true
   }
 
   close(): Promise<boolean> {
