@@ -646,19 +646,19 @@ describe.skipIf(process.platform === 'win32')('idle managed daemon lifetime', ()
     30000
   )
 
+  // The fixture launches and reaps a real daemon before simulating the Windows snapshot.
   it('requires fresh Windows identity evidence even when command lines are unavailable', async () => {
     const { kill, identity } = await idleHost(cleanups)
     await kill()
     vi.spyOn(endpoint, 'probeSocketConnect').mockResolvedValue('refused')
     vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    vi.spyOn(windows, 'isWindowsProcessTableAvailable')
-      .mockReturnValueOnce(false)
-      .mockReturnValue(true)
     vi.spyOn(windows, 'readWindowsProcessTableFresh').mockRejectedValue(
       new Error('command lines unavailable')
     )
     const self = { pid: process.pid, ppid: process.ppid, name: 'host' }
-    vi.spyOn(windows, 'readWindowsProcessIdentityTableFresh')
+    await expect(windows.readNativeWindowsProcessIdentityTableFresh()).rejects.toThrow()
+    vi.spyOn(windows, 'readNativeWindowsProcessIdentityTableFresh')
+      .mockRejectedValueOnce(new Error('missing binding'))
       .mockRejectedValueOnce(new Error('incomplete snapshot'))
       .mockResolvedValueOnce([self, { ...self, pid: identity.pid }])
       .mockResolvedValueOnce([self])
@@ -668,6 +668,7 @@ describe.skipIf(process.platform === 'win32')('idle managed daemon lifetime', ()
     expect(await readDaemonProviderLifecycle()).toMatchObject({ kind: 'exited', pid: identity.pid })
   }, 30000)
 
+  // Two independent daemon processes must complete their authenticated handshakes.
   it('discards cancelled and outdated exit reads across a successor hello', async () => {
     const { kill, adapter, successor, spawner } = await idleHost(cleanups)
     await kill()
@@ -703,6 +704,7 @@ describe.skipIf(process.platform === 'win32')('idle managed daemon lifetime', ()
     expect(await collectOrcadTerminalCensus(0)).toMatchObject({ liveSessions: 0, liveRelays: 0 })
   }, 30000)
 
+  // This exercises process teardown and a replacement daemon launch under CI load.
   it('withholds absence while the process, endpoint, ownership or replacement is uncertain', async () => {
     const { adapter, identity, client, spawner, pidPath, socketPath, kill } =
       await idleHost(cleanups)

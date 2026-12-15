@@ -14,10 +14,7 @@ import {
   hasErrorCode,
   inspectProcessSignal
 } from '../../endpoint/identity/daemon-process-inspection'
-import {
-  isWindowsProcessTableAvailable,
-  readWindowsProcessIdentityTableFresh
-} from '../../../windows/windows-process-table'
+import { readNativeWindowsProcessIdentityTableFresh } from '../../../windows/windows-process-table'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import {
   providerRelaySpawnRevision,
@@ -52,13 +49,7 @@ async function inspectPid(pid: number, signal?: AbortSignal) {
   if (process.platform !== 'win32') {
     return inspectProcessSignal(pid)
   }
-  if (!isWindowsProcessTableAvailable()) {
-    return 'unavailable'
-  }
-  const rows = await waitForPromiseWithSignal(
-    readWindowsProcessIdentityTableFresh(undefined, signal),
-    signal
-  )
+  const rows = await waitForPromiseWithSignal(readNativeWindowsProcessIdentityTableFresh(), signal)
   return rows.some((row) => row.pid === pid) ? 'occupied' : 'missing'
 }
 
