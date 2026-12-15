@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { Suspense, useMemo, useRef, useState } from 'react'
 import {
   Clipboard,
   Copy,
@@ -9,7 +9,6 @@ import {
   Minimize2,
   PanelBottomClose,
   PanelsTopLeft,
-  Quote,
   PanelRightClose,
   Pencil,
   RotateCcw,
@@ -39,9 +38,13 @@ import { AgentSessionContextCopyMenuItem } from '../clipboard/AgentSessionContex
 import { ClearPaneTitleMenuItem } from '../titles/ClearPaneTitleMenuItem'
 import type { TerminalQuickCommandMenuHost } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
 import { TerminalQuickCommandsSubmenu } from '../quick-commands/TerminalQuickCommandsSubmenu'
-import { AddToChatSubmenu } from '../../native-chat/selection-quotes/AddToChatMenu'
+import { TerminalSelectionMenuItems } from './TerminalSelectionMenuItems'
 import type { TerminalPaneAgentIdCopy } from './terminal-pane-context-menu-types'
 import { CopyOrcaIdMenuItem } from '../../native-chat/pane/actions/NativeChatCopyOrcaSessionIdMenuItem'
+import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import type { TerminalMenuSelection } from '../clipboard/terminal-pane-menu-copy-actions'
+
+const TerminalMermaidPreview = lazy(() => import('./TerminalMermaidPreview'))
 
 type TerminalContextMenuProps = {
   open: boolean
@@ -53,8 +56,7 @@ type TerminalContextMenuProps = {
   canExpandPane: boolean
   menuPaneIsExpanded: boolean
   onCopy: () => void
-  /** The selection to add and the workspace whose chats can take it; null with no selection. */
-  addToChat: { worktreeId: string; quote: string } | null
+  selection: TerminalMenuSelection | null
   onSelectAll: () => void
   onPaste: () => void
   onSplitRight: () => void
@@ -98,6 +100,7 @@ type TerminalContextMenuProps = {
 
 export default function TerminalContextMenu(props: TerminalContextMenuProps): React.JSX.Element {
   const { open, onOpenChange, menuPoint, menuOpenedAtRef, onRestoreTerminalFocus } = props
+  const [preview, setPreview] = useState<string | null>(null)
   const outsideDismissAtRef = useRef(0)
   return (
     <DropdownMenu
@@ -147,8 +150,17 @@ export default function TerminalContextMenu(props: TerminalContextMenuProps): Re
           outsideDismissAtRef.current = Date.now()
         }}
       >
-        <TerminalContextMenuItems {...props} />
+        <TerminalContextMenuItems {...props} onPreview={setPreview} />
       </DropdownMenuContent>
+      {preview && (
+        <Suspense fallback={null}>
+          <TerminalMermaidPreview
+            content={preview}
+            onRestoreTerminalFocus={onRestoreTerminalFocus}
+            onClose={() => setPreview(null)}
+          />
+        </Suspense>
+      )}
     </DropdownMenu>
   )
 }
@@ -161,7 +173,8 @@ function TerminalContextMenuItems({
   canExpandPane,
   menuPaneIsExpanded,
   onCopy,
-  addToChat,
+  selection,
+  onPreview,
   onSelectAll,
   onPaste,
   onSplitRight,
@@ -196,7 +209,7 @@ function TerminalContextMenuItems({
   canCopyAgentSessionId,
   onCopyAgentSessionId,
   agentIdCopy
-}: TerminalContextMenuProps): React.JSX.Element {
+}: TerminalContextMenuProps & { onPreview: (source: string) => void }): React.JSX.Element {
   const t = useTranslate()
   // Why: one primary binding prevents Windows/Linux shortcut labels from forcing row wraps.
   const shortcuts = useMemo(
@@ -226,14 +239,14 @@ function TerminalContextMenuItems({
         {t('auto.components.terminal.pane.TerminalContextMenu.f3eeb1de13', 'Copy')}
         <DropdownMenuShortcut>{shortcuts.copy}</DropdownMenuShortcut>
       </DropdownMenuItem>
-      {addToChat ? (
-        <AddToChatSubmenu {...addToChat} launchSource="terminal_context_menu" />
-      ) : (
-        <DropdownMenuItem disabled>
-          <Quote />
-          {t('components.native-chat.addSelectionToChat', 'Add to chat')}
-        </DropdownMenuItem>
-      )}
+      <TerminalSelectionMenuItems
+        selection={selection}
+        isNativeChatView={isNativeChatView}
+        onPreview={(source) => {
+          onOpenChange(false)
+          onPreview(source)
+        }}
+      />
       <DropdownMenuItem onSelect={onSelectAll}>
         <TextSelect />
         {t('auto.components.terminal.pane.TerminalContextMenu.selectAll', 'Select All')}
