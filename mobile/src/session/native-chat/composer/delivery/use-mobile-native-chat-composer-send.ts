@@ -1,7 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Keyboard } from 'react-native'
 import { triggerSelection } from '../../../../platform/haptics/haptics'
-import type { MobileNativeChatComposerFieldHandle } from '../field/mobile-native-chat-composer-field-skill'
+import {
+  resolveMobileNativeChatLiveSendText,
+  type MobileNativeChatComposerFieldHandle
+} from '../field/mobile-native-chat-composer-field-skill'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 
 /**
@@ -136,10 +139,12 @@ export function useMobileNativeChatComposerSubmit({
     if (blocked || delivery.inFlight()) {
       return
     }
-    const liveShown = fieldHandleRef.current?.readLiveValue() ?? null
-    const sendShown = liveShown ?? displayText
-    const sendText =
-      liveShown !== null && liveShown !== displayText ? reconcileFieldText(liveShown) : value
+    const { sendShown, sendText } = resolveMobileNativeChatLiveSendText({
+      fieldHandleRef,
+      value,
+      displayText,
+      reconcileFieldText
+    })
     if (
       (sendText.trim().length === 0 && attachmentCount === 0) ||
       // Before goal mode too, so an Orca command never becomes an objective.

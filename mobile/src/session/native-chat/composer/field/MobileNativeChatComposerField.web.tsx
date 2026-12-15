@@ -70,6 +70,7 @@ function imeComposedSegment(base: string, settled: string): string {
 export function MobileNativeChatComposerField({
   value,
   skillToken,
+  scopeKey,
   fieldHandleRef,
   dictationPreview,
   placeholder,
@@ -113,6 +114,7 @@ export function MobileNativeChatComposerField({
   const compositionBase = useRef('')
   const droppedDraftClear = useRef(false)
   const sentShown = useRef<string | null>(null)
+  const lastScopeKey = useRef(scopeKey)
   const lastSyncedValue = useRef(value)
   const lastReportedValue = useRef(value)
   useImperativeHandle(
@@ -155,9 +157,19 @@ export function MobileNativeChatComposerField({
       return
     }
     sentShown.current = null
-    if (field.value !== value && field.value !== lastReportedValue.current) {
-      // Reconcile a DOM-only IME commit or blur through the same change handler as typing.
-      field.dispatchEvent(new Event('input', { bubbles: true }))
+    if (field.value !== value) {
+      if (field.value !== lastReportedValue.current) {
+        const before = lastReportedValue.current
+        // Reconcile a DOM-only IME commit or blur through the same change handler as typing.
+        field.dispatchEvent(new Event('input', { bubbles: true }))
+        // Fallback when React's _valueTracker already matches field.value and swallows the synthetic input.
+        if (lastReportedValue.current === before && field.value !== value) {
+          lastReportedValue.current = field.value
+          onChangeText?.(field.value)
+        }
+      } else {
+        setSyncTick((tick) => tick + 1)
+      }
     }
   })
   const startComposition = useEffectEvent((field: HTMLTextAreaElement) => {
@@ -195,6 +207,15 @@ export function MobileNativeChatComposerField({
     if (!(field instanceof HTMLTextAreaElement)) {
       return
     }
+    const scopeChanged = scopeKey !== lastScopeKey.current
+    if (scopeChanged) {
+      lastScopeKey.current = scopeKey
+      composingText.current = ''
+      isComposing.current = false
+      compositionBase.current = ''
+      droppedDraftClear.current = false
+      sentShown.current = null
+    }
     const valueChanged = value !== lastSyncedValue.current
     const rejectedEdit = value !== lastReportedValue.current
     if (isComposing.current) {
@@ -215,6 +236,10 @@ export function MobileNativeChatComposerField({
           }
           droppedDraftClear.current = true
         }
+      } else if (value !== '' && droppedDraftClear.current) {
+        // A restored non-empty draft (e.g. rejected send) supersedes the deferred clear.
+        droppedDraftClear.current = false
+        lastReportedValue.current = value
       }
       return
     }
@@ -222,7 +247,10 @@ export function MobileNativeChatComposerField({
     if (value !== '') {
       sentShown.current = null
     }
-    if (field.value !== value && (valueChanged || rejectedEdit || sentShown.current !== null)) {
+    if (
+      field.value !== value &&
+      (scopeChanged || valueChanged || rejectedEdit || sentShown.current !== null)
+    ) {
       field.value = value
     }
     if (value === '') {

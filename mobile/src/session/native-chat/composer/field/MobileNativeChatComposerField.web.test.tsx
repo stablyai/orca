@@ -264,4 +264,119 @@ describe('MobileNativeChatComposerField.web IME and pre-send preservation', () =
     expect(readMobileNativeChatDraftText(scope)).toBe('')
     expect(el.value).toBe('')
   })
+
+  it('resets active IME composition and syncs DOM immediately when scopeKey changes', () => {
+    const container = createContainer()
+    const { root, render, textarea } = mountField(container)
+    roots.push(root)
+    const handleRef = createRef<MobileNativeChatComposerFieldHandle | null>()
+    const reported: string[] = []
+    const onChangeText = (next: string) => reported.push(next)
+
+    render({
+      scopeKey: 'chat-a',
+      value: 'Chat A ',
+      skillToken: null,
+      fieldHandleRef: handleRef,
+      onChangeText
+    })
+    const el = textarea()
+    act(() => {
+      el.focus()
+      el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }))
+      setTextareaValueSilently(el, 'Chat A 正在输入')
+    })
+
+    // Switching chats mid-composition must drop chat-a's DOM text without unmounting the field.
+    render({
+      scopeKey: 'chat-b',
+      value: 'Chat B draft',
+      skillToken: null,
+      fieldHandleRef: handleRef,
+      onChangeText
+    })
+    expect(textarea()).toBe(el)
+    expect(el.value).toBe('Chat B draft')
+    expect(handleRef.current?.readLiveValue()).toBe('Chat B draft')
+
+    act(() => {
+      el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '正在输入' }))
+    })
+    expect(reported).toEqual([])
+    expect(el.value).toBe('Chat B draft')
+
+    // Even when both old and new chats have empty React values, switching scope clears DOM-only IME text.
+    render({
+      scopeKey: 'chat-b',
+      value: '',
+      skillToken: null,
+      fieldHandleRef: handleRef,
+      onChangeText
+    })
+    act(() => {
+      el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }))
+      setTextareaValueSilently(el, '旧草稿')
+    })
+    render({
+      scopeKey: 'chat-c',
+      value: '',
+      skillToken: null,
+      fieldHandleRef: handleRef,
+      onChangeText
+    })
+    expect(textarea()).toBe(el)
+    expect(el.value).toBe('')
+    expect(reported).toEqual([])
+  })
+
+  it('preserves rejected send draft plus trailing composition when non-empty value is restored mid-composition', () => {
+    const container = createContainer()
+    const { root, render, textarea } = mountField(container)
+    roots.push(root)
+    const handleRef = createRef<MobileNativeChatComposerFieldHandle | null>()
+    const reported: string[] = []
+    const onChangeText = (next: string) => reported.push(next)
+
+    render({
+      scopeKey: 'chat-a',
+      value: '前半段',
+      skillToken: null,
+      fieldHandleRef: handleRef,
+      onChangeText
+    })
+    const el = textarea()
+
+    act(() => {
+      el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }))
+      setTextareaValueSilently(el, '前半段后半段')
+      handleRef.current?.markSent('前半段后半段')
+      setTextareaValueSilently(el, '前半段后半段新词')
+    })
+
+    // Optimistic clear runs while DOM already moved past the sent text -> arms deferred clear.
+    render({
+      scopeKey: 'chat-a',
+      value: '',
+      skillToken: null,
+      fieldHandleRef: handleRef,
+      onChangeText
+    })
+    expect(el.value).toBe('前半段后半段新词')
+
+    // Delivery is rejected while composition stays open, restoring the non-empty sent draft.
+    render({
+      scopeKey: 'chat-a',
+      value: '前半段后半段',
+      skillToken: null,
+      fieldHandleRef: handleRef,
+      onChangeText
+    })
+    expect(el.value).toBe('前半段后半段新词')
+
+    act(() => {
+      el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '新词' }))
+    })
+    expect(el.value).toBe('前半段后半段新词')
+    expect(reported).toEqual(['前半段后半段新词'])
+  })
 })

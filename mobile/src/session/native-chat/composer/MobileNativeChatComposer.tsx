@@ -288,6 +288,7 @@ export function MobileNativeChatComposer({
             <Animated.View style={[collapse.field, collapse.fade]}>
               <MobileNativeChatComposerPromptSuggestionSurface
                 ref={fieldRef}
+                scopeKey={draftScopeKey ?? sendSurfaceId}
                 fieldHandleRef={fieldHandleRef}
                 collapsed={collapsed}
                 fieldPlaceholder={fieldPlaceholder}

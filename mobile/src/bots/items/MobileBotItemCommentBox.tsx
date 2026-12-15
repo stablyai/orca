@@ -22,10 +22,8 @@ import type { BotItem, BotItemCommentSkill } from '../../../../src/shared/bots/b
 import type { BotItemWaitingLine } from '../../../../src/shared/bots/bot-item-question-answers'
 import type { BotItemReplyMarkState } from '../../../../src/shared/bots/bot-item-reply-target'
 import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
-import { SkillRefLimitError } from '../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
-import { sentBotItemCommentSkills } from '../../../../src/shared/bots/bot-item-comment-skills'
 import type { BotItemHeldAnswersLimit } from '../../../../src/shared/bots/bot-item-held-answers'
-import { MAX_SKILL_REFS } from '../../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import { submitBotItemComment } from './bot-item-comment-submit'
 import {
   SKILL_DISCOVER_COMPACT_CAPABILITY,
   SKILL_DISCOVER_WORKSPACE_CAPABILITY
@@ -44,9 +42,9 @@ import {
   COMPOSER_PILL_GAP,
   mobileNativeChatComposerStylesSheet as chatStylesSheet
 } from '../../session/native-chat/composer/field/mobile-native-chat-composer-styles'
-import { triggerSelection } from '../../platform/haptics/haptics'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { MobileNativeChatComposerField } from '../../session/native-chat/composer/field/MobileNativeChatComposerField'
+import type { MobileNativeChatComposerFieldHandle } from '../../session/native-chat/composer/field/mobile-native-chat-composer-field-skill'
 import { MobileNativeChatComposerPillPlaceholder } from '../../session/native-chat/composer/field/MobileNativeChatComposerPillPlaceholder'
 import { useMobileNativeChatComposerCollapse } from '../../session/native-chat/composer/field/use-mobile-native-chat-composer-collapse'
 import { MobileNativeChatComposerMic } from '../../session/native-chat/composer/dictation/MobileNativeChatComposerMic'
@@ -69,7 +67,6 @@ import {
   writeBotItemCommentDraft,
   shownBotItemCommentDrafts as shownDrafts
 } from './bot-item-comment-drafts'
-import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers-notice'
 import { useMobileNativeChatHiddenCharacters } from '../../session/native-chat/composer/hidden-characters/use-mobile-native-chat-hidden-characters'
 import { hiddenCharacterRemovalNotice } from '../../../../src/shared/text/prompt-hidden-characters'
 
@@ -134,6 +131,7 @@ export function MobileBotItemCommentBox({
   const [text, setTextState] = useState(() => drafts.get(key) ?? '')
   const quote = question && !replyMark.hidden ? question : null
   const [error, setError] = useState<string | null>(null)
+  const fieldHandleRef = useRef<MobileNativeChatComposerFieldHandle | null>(null)
   const cancelRef = useRef<HostInstance>(null)
   const { uid } = item
   const setText = useCallback(
@@ -231,41 +229,28 @@ export function MobileBotItemCommentBox({
   // still in flight: the store posts them in order.
   const canSend =
     online && (text.trim().length > 0 || photos.images.length > 0) && !photos.uploading && !micLive
-  const send = () => {
-    if (canSend) {
-      let skills: BotItemCommentSkill[]
-      try {
-        skills = sentBotItemCommentSkills(text, pickedSkills.get(key) ?? NO_SKILLS, bot.agent)
-      } catch (error) {
-        if (!(error instanceof SkillRefLimitError)) {
-          throw error
-        }
-        // The phone chat's words for the same refusal.
-        setError(
-          t(
-            'bots.items.skillLimit',
-            'Message not sent. Keep at most {{limit}} selected skill files and try again.',
-            { limit: MAX_SKILL_REFS }
-          )
-        )
-        return
+  const send = () =>
+    submitBotItemComment({
+      online,
+      photosUploading: photos.uploading,
+      micLive,
+      fieldHandleRef,
+      text,
+      displayText: displayedText,
+      reconcileFieldText: menu.reconcileFieldText,
+      pickedSkills: pickedSkills.get(key) ?? NO_SKILLS,
+      agent: bot.agent,
+      imagePaths: photos.images.map((image) => image.path),
+      replyingTo: quote?.id ?? null,
+      onSend,
+      t,
+      setError,
+      clearDraft: () => {
+        pickedSkills.delete(key)
+        setText('')
+        photos.clearSent(photos.images.map((image) => image.id))
       }
-      const limit = onSend(
-        text.trim(),
-        photos.images.map((image) => image.path),
-        quote?.id ?? null,
-        skills
-      )
-      // Refused, the comment stays in the box, saying why.
-      if (limit) {
-        return setError(botItemHeldAnswersLimitNotice(t, limit))
-      }
-      triggerSelection()
-      pickedSkills.delete(key)
-      setText('')
-      photos.clearSent(photos.images.map((image) => image.id))
-    }
-  }
+    })
   const notice = !online
     ? t(
         'bots.items.comment.offline',
@@ -334,6 +319,8 @@ export function MobileBotItemCommentBox({
           >
             <MobileNativeChatComposerField
               ref={input}
+              scopeKey={key}
+              fieldHandleRef={fieldHandleRef}
               value={displayedText}
               skillToken={menu.skillToken}
               dictationPreview={dictationPreview}
