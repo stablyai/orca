@@ -4,7 +4,7 @@ import {
   explorerStatusEntries,
   hasGitMarker,
   type CheckoutRows,
-  type CheckoutPlan
+  parseCheckoutPlan
 } from '../../../../src/shared/git/status/explorer-checkout-status'
 import { gitStatusHostPayloadSchema } from '../../source-control/git/git-status-reply-schema'
 import { useCallback, useMemo } from 'react'
@@ -112,7 +112,7 @@ const checkoutQuery = defineHostQuery({
     }
     const signal = read.abortSignal
     return readCheckoutRows(
-      JSON.parse(input.plan) as CheckoutPlan,
+      parseCheckoutPlan(input.plan),
       async (childPath) => {
         const outcome = await childStatus.request(
           client,

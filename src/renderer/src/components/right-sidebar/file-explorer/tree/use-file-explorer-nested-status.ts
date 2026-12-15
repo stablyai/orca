@@ -20,7 +20,7 @@ import {
   readCheckoutRows,
   explorerStatusEntries,
   type CheckoutRows,
-  type CheckoutPlan
+  parseCheckoutPlan
 } from '../../../../../../shared/git/status/explorer-checkout-status'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { DirCache } from './file-explorer-types'
@@ -87,7 +87,7 @@ export function useFileExplorerNestedStatus({
     () =>
       key && id && worktreePath && target && connectionId !== undefined
         ? {
-            plan: JSON.parse(key) as CheckoutPlan,
+            plan: parseCheckoutPlan(key),
             context: {
               target,
               worktreeId: id,

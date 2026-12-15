@@ -13,6 +13,11 @@ type Batch = { expanded: string[]; collapsed: string[] }
 export type CheckoutPlan = Batch & { folders: string[] }
 export type CheckoutRows = { path: string; entries: Entry[] }[]
 
+export function parseCheckoutPlan(key: string): CheckoutPlan {
+  const plan: CheckoutPlan = JSON.parse(key)
+  return plan
+}
+
 export function hasGitMarker(entries: readonly { name: string; isSymlink?: boolean }[]): boolean {
   return entries.some((entry) => entry.name === '.git' && !entry.isSymlink)
 }
