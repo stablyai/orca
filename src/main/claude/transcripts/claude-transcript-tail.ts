@@ -1,3 +1,4 @@
+import { createClaudeReusedMessageIdObserver } from './claude-reused-message-ids'
 import { isClaudeConversationEntry } from './claude-conversation-fork-boundary'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { open } from 'node:fs/promises'
@@ -58,9 +59,21 @@ export async function readClaudeTranscriptTail(input: {
     /** The tail once `row` ends it; null to read on (`row` is then part of it). */
     const ends = (row: Record<string, unknown>): ClaudeTranscriptTail | null => {
       if (input.throughMessage === undefined) {
-        return row.uuid === input.leafUuid
-          ? mainChain(newestFirst.toReversed(), input.leafUuid)
-          : null
+        if (row.uuid !== input.leafUuid) {
+          return null
+        }
+        const tail = mainChain(newestFirst.toReversed(), input.leafUuid)
+        if (strictSuffix) {
+          const ids = createClaudeReusedMessageIdObserver()
+          ids.observe(row)
+          for (const entry of tail.rows) {
+            ids.observe(entry)
+            if (ids.has(String(claudeRecord(entry.message)?.id))) {
+              delete entry.apiBlockIndex
+            }
+          }
+        }
+        return tail
       }
       if (claudeRecord(row.message)?.id === input.throughMessage) {
         seen.through = row

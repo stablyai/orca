@@ -73,9 +73,13 @@ it('detaches an aborted Claude open and closes the late handle', async () => {
 it('charges pending step keys once across checkpoint resume until resolved', () => {
   const state = overlay.createTranscriptOverlay()
   const start = state.heapBytes
+  overlay.observeTail(state, { step_index: 0 }, 'assistant')
+  expect(state.tailSettled).toBe(false)
+  overlay.observeTail(state, { step_index: 1, status: 'DONE' }, 'assistant')
+  expect(state.tailSettled).toBe(true)
   const step = { step_index: '1'.repeat(100), status: 'RUNNING' }
   overlay.observeTail(state, step)
-  expect(state.heapBytes - start).toBeGreaterThan(200)
+  expect(state.heapBytes - start).toBe(360)
   const next = overlay.createTranscriptOverlay(overlay.commitTranscriptOverlay(state))
   overlay.observeTail(next, step)
   expect(next.heapBytes).toBe(state.heapBytes)
@@ -192,15 +196,10 @@ it('Antigravity proveAdvance: unchanged warm reopen = 1 stat & 0 parses; rejects
 
   const opened = await harness.openForWrite()
   try {
-    const view = harness.view
+    const input = { record: harness.view, journal: opened, logger: harness.logger }
     const appendSpy = vi.spyOn(opened, 'appendSteps')
     const prove = (at = committedAt) =>
-      cache.proveExternalHistoryAdvance({
-        record: view,
-        journal: opened,
-        logger: harness.logger,
-        committedAt: at
-      })
+      cache.proveExternalHistoryAdvance({ ...input, committedAt: at })
     const expectOneStatFalse = async () => {
       resetCounts()
       expect(await prove()).toBe(false)
@@ -264,11 +263,7 @@ it('Antigravity proveAdvance: unchanged warm reopen = 1 stat & 0 parses; rejects
     cache.forgetAtRestHistory(sessionId)
     expect(await prove()).toBe(true)
     expect(appendSpy).not.toHaveBeenCalled()
-    await reconcileAntigravityTranscriptHistory({
-      record: view,
-      journal: opened,
-      logger: harness.logger
-    })
+    await reconcileAntigravityTranscriptHistory(input)
     expect(appendSpy).toHaveBeenCalled()
   } finally {
     await opened.close()

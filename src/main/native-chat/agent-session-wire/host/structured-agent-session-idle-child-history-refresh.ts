@@ -49,8 +49,7 @@ export async function refreshIdleChildStructuredAgentSessionAtRestHistory(
   const adapter = deps.agents?.registration(record.provider)?.adapter
   const reconcile = adapter?.reconcileAtRestHistory
   const prove = adapter?.proveExternalHistoryAdvance
-  const child = session.child
-  const commit = session.lastProviderTurnCommit
+  const { child, lastProviderTurnCommit: commit } = session
   const okCommit =
     commit?.fence === child?.fence &&
     commit?.generation === child?.generation &&
@@ -119,13 +118,9 @@ export async function refreshIdleChildStructuredAgentSessionAtRestHistory(
     return
   }
   try {
+    const owner = { store: deps.store, sessions }
     const [work, queued] = await Promise.all([
-      readHostStructuredAgentSessionWork(
-        { store: deps.store, sessions },
-        id,
-        { kind: 'child-work' },
-        signal
-      ),
+      readHostStructuredAgentSessionWork(owner, id, { kind: 'child-work' }, signal),
       hasQueuedSend(session, signal)
     ])
     let revalidate: (() => Promise<boolean>) | undefined

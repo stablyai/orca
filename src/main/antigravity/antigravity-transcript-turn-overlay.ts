@@ -90,9 +90,12 @@ export function observeTail(
   r: Record<string, unknown>,
   role?: string
 ): void {
+  if (o.heapBytes > MAX_PROOF_BYTES) {
+    return
+  }
   const { step_index: index, status, tool_calls: calls } = r
   const key = typeof index === 'number' || typeof index === 'string' ? String(index) : null
-  const pending = status !== 'DONE' && (status !== undefined || role === 'assistant')
+  const pending = status !== undefined && status !== 'DONE'
   const before = o.pendingSteps.size
   if (pending) {
     o.pendingSteps.add(key)

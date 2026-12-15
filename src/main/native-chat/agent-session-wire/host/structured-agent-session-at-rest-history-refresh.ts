@@ -93,16 +93,12 @@ export async function withAtRestProofSignal<T>(
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(new Error('at-rest-deadline')), timeoutMs)
   timer.unref?.()
-  const onAbort = () => ctrl.abort(outer?.reason)
-  outer?.addEventListener('abort', onAbort, { once: true })
-  if (outer?.aborted) {
-    onAbort()
-  }
+  const signal = outer ? AbortSignal.any([outer, ctrl.signal]) : ctrl.signal
   try {
-    return await waitForPromiseWithSignal(run(ctrl.signal), ctrl.signal)
+    signal.throwIfAborted()
+    return await waitForPromiseWithSignal(run(signal), signal)
   } finally {
     clearTimeout(timer)
-    outer?.removeEventListener('abort', onAbort)
   }
 }
 

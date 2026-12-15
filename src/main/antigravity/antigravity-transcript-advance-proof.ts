@@ -26,10 +26,7 @@ export function createAntigravityAdvanceProof() {
   }
 }
 
-async function proveAdvance(
-  input: AdvanceInput,
-  cache: BoundedMap<string, Entry>
-): Promise<boolean> {
+async function proveAdvance(input: AdvanceInput, cache: BoundedMap<string, Entry>) {
   const { record, journal, committedAt } = input
   const { head, handleChain } = activeProviderContext(record)
   const h = head?.handle
@@ -100,8 +97,7 @@ async function proveAdvance(
       prior.files.every((path, i) => source.files[i] === path)
     const prev = sameSrc ? c?.cleanSize : undefined
     if (sameSrc && prior.stamp === source.stamp) {
-      saveSrc(source, false, prev)
-      return false
+      return (saveSrc(source, false, prev), false)
     }
     if (skipByStat(source, prev)) {
       return false
@@ -121,12 +117,8 @@ async function proveAdvance(
     if (!base || base.hasActiveWork || base.tooLarge) {
       return (base?.tooLarge && saveSrc(source, false, prev), false)
     }
-    const read = await readAntigravityTranscriptTurns({
-      source,
-      signal,
-      check,
-      yieldTurn: () => setImmediate()
-    })
+    const yieldTurn = () => setImmediate()
+    const read = await readAntigravityTranscriptTurns({ source, signal, check, yieldTurn })
     check()
     if (!read.ok || read.turns.length === 0) {
       return ((read.ok || read.reason !== 'file-changed') && saveSrc(source, false, prev), false)
