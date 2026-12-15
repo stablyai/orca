@@ -82,7 +82,7 @@ export function useDocPreviewGuestFocus({
     let offerOnRelease = false
     // Window focus returns to the embedder after app switching; offer unclaimed focus back to the guest.
     const reofferFocus = (): void => {
-      if (pressed) {
+      if (pressed || isTabStripPointerGestureActive()) {
         offerOnRelease = true
         return
       }

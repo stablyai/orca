@@ -228,4 +228,31 @@ describe('useDocPreviewGuestFocus drag and tab-strip guards', () => {
     vi.advanceTimersToNextFrame()
     expect(document.activeElement).toBe(guest)
   })
+
+  it('defers window focus reoffer while a tab-strip pointer gesture is open even if the effect mounted after pointerdown', () => {
+    const releaseGesture = beginTabStripPointerGesture()
+    try {
+      renderHook(() =>
+        useDocPreviewGuestFocus({
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook only focuses the element and compares it with document.activeElement.
+          webviewRef: { current: guest as unknown as Electron.WebviewTag },
+          holdsGuestFocus: true,
+          ready: true,
+          previewId: 'preview-reoffer-gesture',
+          remintCount: 0
+        })
+      )
+
+      window.dispatchEvent(new Event('focus'))
+      vi.advanceTimersToNextFrame()
+      expect(focusGuest).not.toHaveBeenCalled()
+
+      releaseGesture()
+      window.dispatchEvent(new Event('pointerup'))
+      vi.advanceTimersToNextFrame()
+      expect(document.activeElement).toBe(guest)
+    } finally {
+      releaseGesture()
+    }
+  })
 })
