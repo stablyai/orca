@@ -21,6 +21,7 @@ import type { GitHubWorkItemDetails } from '../../../../../../shared/github/work
 import { buildMergeabilityRecalculationCommands } from './conflict-summary'
 import { ChecksPropertyRow, PropertyRowShell } from './pull-request-checks-property-row'
 import { copyText } from '../review-data/use-pull-request-sidebar-details'
+import type { PullRequestPrimaryAiAction } from '../../hosted-review/provider-actions/HostedReviewStateActions'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 
 type Model = Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
@@ -31,6 +32,7 @@ type Props = {
   coldChecks: boolean
   unresolvedCommentCount: number
   onReviewersChanged: () => void
+  fixChecksAction?: PullRequestPrimaryAiAction | null
 }
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
 const BRANCH_BTN = `flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded text-left font-mono text-[11.5px] text-foreground/90 hover:text-foreground ${FOCUS}`
@@ -235,9 +237,9 @@ function ReviewersPropertyRow(props: Props) {
   )
 }
 
-export function PullRequestProperties(props: Props): React.JSX.Element {
+export function PullRequestProperties(p: Props): React.JSX.Element {
   const t = useTranslate()
-  const { model, details } = props
+  const { model, details, coldChecks, fixChecksAction } = p
   const head = details?.item.branchName ?? model.pr?.headRefName ?? model.branch
   const base =
     details?.item.baseRefName ?? model.pr?.baseRefName ?? model.activeReview?.baseRefName ?? null
@@ -249,13 +251,13 @@ export function PullRequestProperties(props: Props): React.JSX.Element {
     !model.activeConflictReview ||
     model.checks.length > 0 ||
     Boolean(model.gitLabPipelineCheck) ||
-    props.coldChecks ||
+    coldChecks ||
     Boolean(model.checksError && !model.manualRefreshError)
   return (
     <div className="@container flex flex-col gap-px px-2 py-1.5">
       {model.activeConflictReview && <ConflictPropertyRow model={model} />}
-      {showChecks && <ChecksPropertyRow model={model} coldChecks={props.coldChecks} />}
-      <ReviewersPropertyRow {...props} />
+      {showChecks && <ChecksPropertyRow {...{ model, coldChecks, fixChecksAction }} />}
+      <ReviewersPropertyRow {...p} />
       {head && (
         <div className="flex min-h-[34px] items-center gap-2.5 px-2 py-1 text-[12px]">
           <span className={ICON_SLOT}>

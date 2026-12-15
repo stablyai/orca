@@ -171,7 +171,7 @@ export function ChecksPanelActiveContent({
     !hasBrokenChecks &&
     (checks.some((c) => classifyCheckOutcome(c) === 'pending') ||
       (checks.length === 0 && activeReview.status === 'pending'))
-  const { primary: aiBlocker } = sourceControlAiActionsVisible
+  const { primary: aiBlocker, secondaryFix } = sourceControlAiActionsVisible
     ? selectPullRequestAiActions(
         activeConflictReview && {
           label: t('pullRequestSidebar.resolveWithAi', 'Resolve with AI'),
@@ -247,6 +247,7 @@ export function ChecksPanelActiveContent({
         coldChecks={coldChecks}
         unresolvedCommentCount={unresolvedCommentGroups.length}
         onReviewersChanged={reloadDetails}
+        fixChecksAction={secondaryFix}
       />
       <PullRequestDescriptionSection
         key={`desc:${stableReviewKey}`}
