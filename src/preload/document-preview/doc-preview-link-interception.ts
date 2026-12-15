@@ -114,6 +114,11 @@ export function handleDocPreviewLinkClick(
   }
   // Let the guest navigate sibling preview documents to preserve its history.
   if (isSameSchemeAsDocument(anchor.href)) {
+    // The guest policy denies every new window, so a sibling meant for a new tab opens here instead.
+    if (readAttribute(anchor.element, 'target')?.trim().toLowerCase() === '_blank') {
+      event.preventDefault()
+      window.location.assign(anchor.href)
+    }
     return
   }
   event.preventDefault()
