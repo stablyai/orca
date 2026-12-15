@@ -47,6 +47,7 @@ import {
 import type { MobileNativeChatSessionOptionsController } from './use-mobile-native-chat-session-options'
 import { sessionOptionPickerStylesSheet as stylesSheet } from './mobile-native-chat-session-option-picker-styles'
 import {
+  MobileNativeChatContextRingButton,
   MobileNativeChatContextSection,
   type MobileNativeChatContext
 } from '../../composer/commands/MobileNativeChatContextUsage'
@@ -62,6 +63,7 @@ export type MobileNativeChatPickerPresentation = { page: string | null; refocus:
 
 /** The sheet's first page: every option at a glance. Other pages are a descriptor's id. */
 const SESSION_OPTIONS_HOME = '\u0000options'
+const SESSION_OPTIONS_CONTEXT = '\u0000context'
 
 export type MobileNativeChatSessionOptionPickersProps = {
   controller: MobileNativeChatSessionOptionsController
@@ -122,9 +124,12 @@ export function MobileNativeChatSessionOptionPickers({
     (descriptor) => descriptor.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID
   )
   const homeView = hasControls && presentation?.page === SESSION_OPTIONS_HOME
+  const usage = context?.usage ?? null
+  const contextView = usage !== null && presentation?.page === SESSION_OPTIONS_CONTEXT
   const activeDescriptor = hasControls
     ? snapshot.find((descriptor) => descriptor.id === presentation?.page)
     : undefined
+  const sheetVisible = homeView || contextView || activeDescriptor !== undefined
   const permissionView = activeDescriptor !== undefined && activeDescriptor === permission
   // Decided on arriving at a page and kept through the close, so a listing landing mid-visit never swaps the sheet's layout.
   const page = presentation?.page ?? null
@@ -132,7 +137,7 @@ export function MobileNativeChatSessionOptionPickers({
     page: null,
     search: false
   })
-  if (page !== null && page !== searchLayout.page && (homeView || activeDescriptor !== undefined)) {
+  if (page !== null && page !== searchLayout.page && sheetVisible) {
     setSearchLayout({
       page,
       search:
@@ -220,7 +225,6 @@ export function MobileNativeChatSessionOptionPickers({
       }
     })
   }
-  const compact = context?.onCompact
 
   return (
     <View style={styles.pillSlot}>
@@ -254,7 +258,7 @@ export function MobileNativeChatSessionOptionPickers({
         }}
       />
       <BottomDrawer
-        visible={homeView || activeDescriptor !== undefined}
+        visible={sheetVisible}
         // Each page opens at its top, not at the last page's scroll.
         scrollResetKey={presentation?.page ?? null}
         // A searchable list holds its own scroll and keeps a fixed height, so the keyboard and filtering never resize it.
@@ -267,14 +271,16 @@ export function MobileNativeChatSessionOptionPickers({
           onDrawerAfterClose?.()
         }}
       >
-        {homeView || activeDescriptor ? (
+        {sheetVisible ? (
           <View style={[styles.sheet, searchSheet && styles.sheetFill]}>
             <View style={styles.header}>
               <SheetHeader
                 title={
-                  activeDescriptor
-                    ? nativeChatSessionOptionLabel(activeDescriptor, say)
-                    : (title ?? t('chat.sessionOptionPickers.title', 'Chat options'))
+                  contextView
+                    ? t('chat.contextUsage.title', 'Context')
+                    : activeDescriptor
+                      ? nativeChatSessionOptionLabel(activeDescriptor, say)
+                      : (title ?? t('chat.sessionOptionPickers.title', 'Chat options'))
                 }
                 subtitle={
                   pendingId !== null
@@ -283,14 +289,28 @@ export function MobileNativeChatSessionOptionPickers({
                       ? t('chat.sessionOptionPickers.onAttach', 'Applies when the chat attaches')
                       : undefined
                 }
-                {...(activeDescriptor
+                {...(contextView || activeDescriptor
                   ? { onBack: { label: t('common.back', 'Back'), onPress: goHome } }
                   : {})}
+                leadingButton={
+                  homeView && usage ? (
+                    <MobileNativeChatContextRingButton
+                      usage={usage}
+                      onPress={() => onNavigate(SESSION_OPTIONS_CONTEXT)}
+                    />
+                  ) : undefined
+                }
                 trailing={{ label: t('common.done', 'Done'), onPress: closePicker }}
               />
             </View>
             <View style={styles.pageTop} />
-            {activeDescriptor ? (
+            {contextView ? (
+              <MobileNativeChatContextSection
+                usage={usage}
+                onCompact={context?.onCompact}
+                onClose={closePicker}
+              />
+            ) : activeDescriptor ? (
               <>
                 {modelSearchView ? (
                   <MobileNativeChatModelSearchList
@@ -357,17 +377,6 @@ export function MobileNativeChatSessionOptionPickers({
                   </ListGroup>
                 ) : null}
                 {showWorkingNotice ? <SessionOptionLockCaption /> : null}
-                <MobileNativeChatContextSection
-                  usage={context?.usage ?? null}
-                  {...(compact
-                    ? {
-                        onCompact: () => {
-                          closePicker()
-                          compact()
-                        }
-                      }
-                    : {})}
-                />
               </>
             )}
           </View>
