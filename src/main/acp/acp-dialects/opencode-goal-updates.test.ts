@@ -114,6 +114,22 @@ describe('opencode goal notifications', () => {
     expect(body?.threadGoal).not.toHaveProperty('continuedAt')
   })
 
+  it('omits the continuation anchor when the report time is unknown', () => {
+    const lane = new AcpTimelineTranslator({
+      sessionId: 'ses_1',
+      dialect: OPENCODE_ACP_DIALECT
+    })
+    const events = lane.notification('session/update', info(goal('active')), 0)
+    const row = events.find((event) => event.type === 'item.update')
+    const body = row?.type === 'item.update' && row.body.kind === 'status' ? row.body : undefined
+    expect(body?.threadGoal).toMatchObject({
+      state: 'set',
+      goal: { status: 'active' },
+      continues: true
+    })
+    expect(body?.threadGoal).not.toHaveProperty('continuedAt')
+  })
+
   it('starts a fresh host anchor when an active goal resumes', () => {
     const lane = new AcpTimelineTranslator({
       sessionId: 'ses_1',

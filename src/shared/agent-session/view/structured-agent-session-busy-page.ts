@@ -24,7 +24,7 @@ export function structuredAgentSessionHistoryPageBusy(page: BusyPage): boolean {
   }
   return (
     page.working !== false ||
-    page.goalContinues !== false ||
+    page.goalContinues === true ||
     page.actionablePromptIds?.length !== 0 ||
     page.latestTurn === undefined ||
     page.nextQueuedMessageId === undefined ||

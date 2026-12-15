@@ -18,5 +18,5 @@ const idle = {
 it('treats a live provider-continued goal as busy even after its command turn ends', () => {
   expect(structuredAgentSessionHistoryPageBusy(idle)).toBe(false)
   expect(structuredAgentSessionHistoryPageBusy({ ...idle, goalContinues: true })).toBe(true)
-  expect(structuredAgentSessionHistoryPageBusy({ ...idle, goalContinues: undefined })).toBe(true)
+  expect(structuredAgentSessionHistoryPageBusy({ ...idle, goalContinues: undefined })).toBe(false)
 })

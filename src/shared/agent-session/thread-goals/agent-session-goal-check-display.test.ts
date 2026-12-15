@@ -74,6 +74,10 @@ it('shows when a goal keeps running after its command turn ends', () => {
   expect(
     agentSessionGoalCheckDisplay(null, [goalRow(2, { ...GOAL, status: 'complete' }, true)])
   ).toEqual({ ...GOAL, status: 'complete' })
+  expect(agentSessionGoalCheckDisplay(null, [goalRow(1, GOAL, true, 0)])).toEqual({
+    ...GOAL,
+    continues: true
+  })
 })
 
 it('keeps whole-journal continuation evidence when its goal row is outside the loaded page', () => {

@@ -5,6 +5,7 @@ import type { Subscriber } from './agent-session-subscribe-input'
 import type { SubscriberDeliveryPort } from './agent-session-subscriber-catch-up'
 import { subscriberHistoryReader } from '../history/agent-session-bounded-frames'
 import { emptyAgentSessionBatch } from './agent-session-empty-batch'
+import { hostWorkFields } from './agent-session-subscriber-host-work'
 
 export function watchForkSourceNames(refresh: (sources?: readonly string[]) => void): () => void {
   return sessionCrewChanges.subscribe((change) => {
@@ -125,6 +126,7 @@ export class ForkMarkerSubscriptions {
         type: 'batch',
         sessionId: subscriber.sessionId,
         batch: { ...emptyAgentSessionBatch(subscriber.cursor), items, removedItemIds },
+        ...hostWorkFields(subscriber),
         fence: subscriber.fence,
         hostNow: this.now()
       },

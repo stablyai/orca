@@ -4,6 +4,7 @@ import { codexProviderHandle } from '../../../../../../shared/agent-session/life
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSubscribeEvent } from '../../../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionObservedWork } from '../../../observations/structured-agent-session-observed-work'
+import { ForkMarkerSubscriptions } from '../agent-session-fork-marker-delivery'
 import {
   deliverToSubscriber,
   type SubscriberDeliveryPort
@@ -75,6 +76,62 @@ it('carries live goal continuation through a catch-up batch', async () => {
     hostNow: 1_000,
     emitCheckpoint: false
   })
+
+  expect(events.find((event) => event.type === 'batch')).toMatchObject({
+    type: 'batch',
+    goalContinues: true
+  })
+})
+
+it('restates goal continuation when a fork marker refresh emits a row batch', async () => {
+  const journal = await journals.open({
+    identity: {
+      sessionId: SESSION,
+      workspaceId: 'workspace-1',
+      hostId: 'local',
+      agent: 'codex',
+      providerHandle: codexProviderHandle('thread-1')
+    },
+    stateDirectory: join(fixture.root, `${SESSION}-fork`)
+  })
+  const marker = {
+    forkedFrom: {
+      sessionId: 'source',
+      itemId: 'source-item',
+      childBoundary: { kind: 'start' as const }
+    },
+    sourceName: 'Source',
+    sourceForked: false,
+    sourceMissing: false
+  }
+  const events: AgentSessionSubscribeEvent[] = []
+  const port: SubscriberDeliveryPort = {
+    hooks: {},
+    emit: async (_subscriber, event) => {
+      events.push(event)
+    },
+    isActive: () => true,
+    activity: () => null
+  }
+  const subscriber: Subscriber = {
+    id: 'fork-sub',
+    sessionId: SESSION,
+    cursor: { epoch: journal.cursor().epoch, sequence: 0 },
+    fence: 1,
+    boundedFrames: false,
+    hostWork: { goalContinues: true },
+    readForkMarker: () => marker,
+    emit: () => {}
+  }
+  const subscriptions = new ForkMarkerSubscriptions(
+    () => port,
+    () => [],
+    () => 1_000,
+    () => journal,
+    () => {}
+  )
+
+  await subscriptions.refresh(subscriber, journal)
 
   expect(events.find((event) => event.type === 'batch')).toMatchObject({
     type: 'batch',

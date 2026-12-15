@@ -72,7 +72,9 @@ export function agentSessionThreadGoalContinuation(
   const continuedAt = body.threadGoal.continuedAt
   return {
     continues: true,
-    ...(typeof continuedAt === 'number' && Number.isFinite(continuedAt) ? { continuedAt } : {})
+    ...(typeof continuedAt === 'number' && Number.isFinite(continuedAt) && continuedAt > 0
+      ? { continuedAt }
+      : {})
   }
 }
 

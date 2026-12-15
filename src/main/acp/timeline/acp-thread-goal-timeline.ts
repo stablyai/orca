@@ -76,7 +76,10 @@ export class AcpThreadGoalTimeline {
             state: 'set',
             goal,
             ...(dialect?.goalContinues === true && reported.status === 'active'
-              ? { continues: true as const, continuedAt: at }
+              ? {
+                  continues: true as const,
+                  ...(at > 0 ? { continuedAt: at } : {})
+                }
               : {})
           }
         },
