@@ -16,10 +16,15 @@ import {
 import { presentPaneViewport } from './pane-viewport-present'
 import { presentEmptiedCanvas } from './terminal-render-pause-release'
 import {
+  createHiddenWebglReleaseHooks,
+  getXtermWebglCanvas,
+  releaseXtermWebglContext
+} from './terminal-webgl-atlas-shrink'
+import {
   releaseWebglCanvasBackingWhileHidden,
-  shrinkHiddenWebglAtlasTextures,
   stopReleasingWebglCanvasBacking
 } from './terminal-webgl-hidden-canvas-release'
+import { isPaneHoldingSynchronizedFrame } from './terminal-webgl-sync-frame-scan'
 import {
   canReleaseHiddenWorktreeWebglBacking,
   subscribeHiddenWorktreeSurfaceReleasable
@@ -40,7 +45,11 @@ import {
 } from './terminal-webgl-atlas-memory-rebuild'
 import { requestAtlasChangeIntegrityCheck } from './terminal-webgl-atlas-change-hints'
 import { verifyPaneWebglAtlasIntegrity } from './terminal-webgl-atlas-integrity'
-import { detachHiddenDomRenderer } from './terminal-hidden-dom-renderer'
+import {
+  detachHiddenDomRenderer,
+  isPaneHiddenDomPreserved,
+  setPaneHiddenDomPreserved
+} from './terminal-hidden-dom-renderer'
 
 export { primeTerminalWebglAddon }
 
@@ -130,63 +139,43 @@ export function isPaneWebglContextLost(pane: ManagedPaneInternal): boolean {
 
 export function disposeWebgl(
   pane: ManagedPaneInternal,
-  options?: { refreshDimensions?: boolean }
+  options?: { refreshDimensions?: boolean; detachDomRenderer?: boolean }
 ): void {
   cancelPendingWebglRefresh(pane)
   panesAwaitingWebglAddon.delete(pane)
   untrackTerminalWebglAtlasPane(pane)
   const hadWebgl = Boolean(pane.webglAddon)
   if (pane.webglAddon) {
-    releaseXtermWebglContext(pane.webglAddon)
+    setPaneHiddenDomPreserved(pane, false)
+    releaseXtermWebglContext(pane.webglAddon, stopReleasingWebglCanvasBacking)
     try {
       pane.webglAddon.dispose()
     } catch {}
     pane.webglAddon = null
   }
   if (pane.webglAttachmentDeferred) {
-    // Disposing WebGL falls xterm back to DomRenderer (793 CSS rules per hidden pane); detach while hidden.
-    detachHiddenDomRenderer(pane.terminal)
+    const shouldDetach =
+      options?.detachDomRenderer === true ||
+      (options?.detachDomRenderer !== false && (hadWebgl || !isPaneHiddenDomPreserved(pane)))
+    if (shouldDetach) {
+      setPaneHiddenDomPreserved(pane, false)
+      detachHiddenDomRenderer(pane.terminal)
+    }
     return
   }
-  if (!hadWebgl) {
+  if (!hadWebgl || !options?.refreshDimensions) {
     return
   }
-  if (options?.refreshDimensions) {
-    // Refit after teardown because DOM/WebGL cell metrics differ; otherwise Linux scrollbars desync and reflow jitters.
-    pane.pendingWebglRefreshRafId = requestAnimationFrame(() => {
-      pane.pendingWebglRefreshRafId = null
-      try {
-        // Context loss can overlap snapshot parsing; refresh after replay-aware fit makes dimensions authoritative.
-        safeFitAndThen(pane, 'webgl-fallback-refresh', () => {
-          pane.terminal.refresh(0, pane.terminal.rows - 1)
-        })
-      } catch {}
-    })
-  }
-}
-
-function getXtermWebglCanvas(webglAddon: WebglAddon): HTMLCanvasElement | undefined {
-  const renderer = '_renderer' in webglAddon ? webglAddon._renderer : null
-  const canvas =
-    renderer && typeof renderer === 'object' && '_canvas' in renderer ? renderer._canvas : null
-  return typeof HTMLCanvasElement !== 'undefined' && canvas instanceof HTMLCanvasElement
-    ? canvas
-    : undefined
-}
-
-function releaseXtermWebglContext(webglAddon: ManagedPaneInternal['webglAddon']): void {
-  try {
-    // Windows/ANGLE may retain driver contexts after canvas removal; explicitly lose them to avoid Chromium’s active-context budget on rapid activation (#6874).
-    const renderer = (webglAddon as unknown as XtermWebglAddonInternals | null)?._renderer
-    if (renderer?._canvas) {
-      stopReleasingWebglCanvasBacking(renderer._canvas)
-    }
-    renderer?._gl?.getExtension('WEBGL_lose_context')?.loseContext()
-    if (renderer?._canvas) {
-      renderer._canvas.width = 0
-      renderer._canvas.height = 0
-    }
-  } catch {}
+  // Refit after teardown because DOM/WebGL cell metrics differ; otherwise Linux scrollbars desync and reflow jitters.
+  pane.pendingWebglRefreshRafId = requestAnimationFrame(() => {
+    pane.pendingWebglRefreshRafId = null
+    try {
+      // Context loss can overlap snapshot parsing; refresh after replay-aware fit makes dimensions authoritative.
+      safeFitAndThen(pane, 'webgl-fallback-refresh', () => {
+        pane.terminal.refresh(0, pane.terminal.rows - 1)
+      })
+    } catch {}
+  })
 }
 
 export function markComplexScriptOutput(pane: ManagedPaneInternal): void {
@@ -315,7 +304,10 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
           return hiddenSurface === null || canReleaseHiddenWorktreeWebglBacking(hiddenSurface)
         },
         (devicePixelSize) => restoreReleasedPaneWebglCanvas(pane, devicePixelSize),
-        () => shrinkHiddenWebglAtlasTextures(addon),
+        {
+          ...createHiddenWebglReleaseHooks(addon),
+          isSynchronizedFrameActive: () => isPaneHoldingSynchronizedFrame(pane)
+        },
         pane.terminal,
         (onReleasable) => {
           const hiddenSurface = pane.container.closest('[data-worktree-surface-hidden]')
@@ -334,7 +326,7 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
     pane.webglAttachFailedSinceRecovery = true
     console.warn('[terminal] WebGL unavailable for pane', pane.id, '— using DOM renderer:', err)
     untrackTerminalWebglAtlasPane(pane)
-    releaseXtermWebglContext(webglAddon)
+    releaseXtermWebglContext(webglAddon, stopReleasingWebglCanvasBacking)
     try {
       webglAddon?.dispose()
     } catch {}

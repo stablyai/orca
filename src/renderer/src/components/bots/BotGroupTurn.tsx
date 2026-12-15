@@ -25,6 +25,7 @@ import {
   botGroupSavedTurnNoReplyKind,
   botGroupSavedTurnStatus,
   botGroupTurnHasSavedEnd,
+  readBotGroupDisplayTurn,
   type BotGroupMessage,
   type BotGroupTurn as Turn,
   withBotGroupTurnAnswer
@@ -53,7 +54,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   hostId,
   groupId,
   threadId,
-  turn,
+  turn: savedTurn,
   line,
   detached,
   session,
@@ -87,6 +88,11 @@ export const BotGroupTurn = memo(function BotGroupTurn({
 }): React.JSX.Element | null {
   const t = useTranslate()
   useUiLanguageRevision()
+  const readTurn = session?.groupTurnItems
+  const { turn, journalItems } = useMemo(
+    () => readBotGroupDisplayTurn(savedTurn, readTurn),
+    [savedTurn, readTurn]
+  )
   const bot = useMemo(
     () => ({
       hostId,
@@ -104,11 +110,6 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     [turn.botId, turn.botName]
   )
   const submissions = session?.submissions ?? noItems
-  const readTurn = session?.groupTurnItems
-  const journalItems = useMemo(
-    () => turn.frozenItems ?? readTurn?.(turn.operationId, turn.workerDispatchIds) ?? noItems,
-    [turn.frozenItems, turn.operationId, turn.workerDispatchIds, readTurn]
-  )
   const { items, expanded, toggleExpanded } = useBotGroupTurnRows({
     hostId,
     groupId,
@@ -291,7 +292,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
           ? t('components.agentChildRow.ended', 'Ended')
           : undefined
   const noReplyKind =
-    !settledLifecycle && !rejection && messages.length === 0
+    (!settledLifecycle || turn.continuedBy !== undefined) && !rejection && messages.length === 0
       ? botGroupSavedTurnNoReplyKind(turn)
       : null
   const noReplyLabel =
@@ -299,7 +300,9 @@ export const BotGroupTurn = memo(function BotGroupTurn({
       ? t('components.native-chat.subagents.stoppedBeforeReply', 'Stopped before replying')
       : noReplyKind === 'no-reply'
         ? t('components.native-chat.subagents.noReply', 'Ended without a reply')
-        : null
+        : noReplyKind === 'continued'
+          ? t('bots.groups.continuedInNextMessage', 'Continued with your next message')
+          : null
   if (quiet) {
     return null
   }

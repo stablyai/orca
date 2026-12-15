@@ -18,8 +18,7 @@ import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/
 import { getSettingsFocusedExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { normalizeDefaultWorktreeHostId } from '../../../../shared/execution-host/default-worktree-host'
 import { getDefaultWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import { nativeChatQueueFollowUps } from '../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
-import { nativeChatShowsCiResultLines } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { projectChatPreferences } from '../../agent-session/launch/runtime-native-chat-preference-events'
 import { normalizeDesktopTerminalScrollbackRows } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
 import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../shared/terminal/input/terminal-word-separator'
 import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
@@ -151,10 +150,7 @@ export class RuntimeClientSettingsController {
         sttModel: settings.voice?.sttModel ?? ''
       },
       nativeChatPermissionMode: publishedLegacyChatPermissionMode(settings),
-      // Mirror the host preference; delivery still depends on queue capability.
-      nativeChatQueueFollowUps: nativeChatQueueFollowUps(settings),
-      // Resolved, so a phone can tell a reported value from an older host's absence.
-      nativeChatCiResultLines: nativeChatShowsCiResultLines(settings),
+      ...projectChatPreferences(settings),
       hostNotifications: projectHostNotificationSettings(settings.notifications),
       trackerAccountHost: getSettingsFocusedExecutionHostId(settings),
       // Why projected: a paired client's AI buttons start these actions' agents, and must honour

@@ -7383,7 +7383,8 @@
       "action": "Nouveau chat principal",
       "hint": "repart de zéro",
       "title": "Démarrer un nouveau chat principal ?",
-      "description": "{{name}} garde son âme et sa mémoire, mais pas cette conversation."
+      "description": "{{name}} garde son âme et sa mémoire, mais pas cette conversation.",
+      "sheetLabel": "Chat principal"
     },
     "sideChatsWith": "Chats annexes avec {{name}}",
     "newAgentChat": "Nouveau chat {{agent}}",
@@ -7534,7 +7535,8 @@
       "stopValue": "Arrêter {{value0}}",
       "peerNeedsNewerOrca": "Ajouter ses bots à un groupe nécessite une version plus récente.",
       "stoppedBeforeReply": "Arrêté avant de répondre",
-      "noReply": "Terminé sans réponse"
+      "noReply": "Terminé sans réponse",
+      "continuedInNextMessage": "Poursuivi avec votre message suivant"
     },
     "templates": {
       "title": "Modèles de bots",
@@ -8609,7 +8611,13 @@
     },
     "agentSwitch": {
       "title": "Passer {{name}} à {{agent}} ?",
-      "action": "Passer à {{agent}}"
+      "action": "Passer à {{agent}}",
+      "changesHeading": "Changements",
+      "homeChatContinuesOn": "Le chat principal continue sur {{agent}}",
+      "newChatsUse": "Les nouveaux chats et automatisations utilisent {{agent}}",
+      "staysSameHeading": "Inchangé",
+      "keptItems": "Historique du chat principal, mémoire, compétences et outils",
+      "otherChatsKeep": "Les autres chats conservent leur agent"
     },
     "tools": {
       "add": "Ajouter un outil",
