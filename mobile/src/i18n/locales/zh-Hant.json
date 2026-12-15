@@ -588,7 +588,8 @@
       "permissionOwnNextMessage": "{{agent}} 設定將從你的下一則訊息開始套用。停止目前回覆即可立即套用。",
       "codexModelRerouted": "Codex 已切換模型：{{from}} → {{to}}。",
       "verifyGoogleAccount": "驗證 Google 帳戶",
-      "googleVerificationHelp": "Google 驗證說明"
+      "googleVerificationHelp": "Google 驗證說明",
+      "harnessSwitched": "已從 {{from}} 切換為 {{to}}"
     },
     "ciResultLine": {
       "failingLead": "CI 失敗於",
@@ -761,7 +762,9 @@
       "permissionsLabel": "權限，{{value}}",
       "settingsLocked": "本回合結束後即可變更模型設定。",
       "workingAnnouncement": "代理程式正在執行。本回合結束後即可變更模型設定。",
-      "title": "聊天選項"
+      "title": "聊天選項",
+      "agent": "代理",
+      "agentLabel": "代理，{{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "預設",
@@ -1579,6 +1582,17 @@
       "runCommandTitle": "要執行命令嗎？",
       "approveActionTitle": "要核准此動作嗎？",
       "allowToolCallTitle": "要允許此工具呼叫嗎？"
+    },
+    "harnessSwitch": {
+      "pendingNextTurn": "下一則訊息將使用 {{agent}}",
+      "queuedMessageSwitchesTo": "佇列中的訊息會切換至 {{agent}}",
+      "currentAgent": "目前",
+      "pillLabelWithModel": "下一則訊息將切換至 {{agent}}，{{model}}",
+      "hostOutdated": "需要更新 {{host}} 上的 Orca 才能切換",
+      "hostUnsupported": "{{host}} 目前尚無法切換代理程式",
+      "serverUnsupported": "此伺服器目前尚無法切換代理程式",
+      "hostUnreachable": "無法連線至 {{host}}",
+      "loadFailed": "無法載入代理"
     }
   },
   "common": {
@@ -7193,7 +7207,8 @@
       "action": "新的主聊天",
       "hint": "重新開始",
       "title": "要開始新的主聊天嗎？",
-      "description": "{{name}} 會保留靈魂和記憶，但不會保留這段對話。"
+      "description": "{{name}} 會保留靈魂和記憶，但不會保留這段對話。",
+      "sheetLabel": "主聊天"
     },
     "sideChatsWith": "與 {{name}} 的旁聊",
     "newAgentChat": "新的 {{agent}} 聊天",
@@ -8475,8 +8490,12 @@
     "agentSwitch": {
       "title": "要將 {{name}} 切換到 {{agent}} 嗎？",
       "action": "切換到 {{agent}}",
-      "continueDescription": "{{name}} 的 Home Chat 將在 {{agent}} 上繼續。{{agent}} 也會成為自動化、新 Slack 討論串、四處檢視、記憶維護和新旁支聊天的預設代理程式。",
-      "staysSame": "保持不變：目前的對話、記憶、技能、工具和項目。其他聊天和 Slack 討論串會保留原本的代理程式。"
+      "changesHeading": "變更內容",
+      "homeChatContinuesOn": "主聊天將繼續使用 {{agent}}",
+      "newChatsUse": "新聊天和自動化將使用 {{agent}}",
+      "staysSameHeading": "保持不變",
+      "keptItems": "主聊天紀錄、記憶、技能和工具",
+      "otherChatsKeep": "其他聊天保留各自原有的代理程式"
     },
     "tools": {
       "add": "新增工具",

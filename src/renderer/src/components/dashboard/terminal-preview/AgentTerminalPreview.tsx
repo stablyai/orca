@@ -18,7 +18,7 @@ import {
 } from '@/lib/terminal/appearance/terminal-theme'
 import { useForcedColorsPalette } from '@/hooks/theme/use-forced-colors-palette'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { usePluginFontLoadKey } from '@/store/plugins/appearance/plugin-fonts'
 import { createPreviewGridClaim } from './geometry/preview-grid-claim'
 import { createPreviewBoxFit } from './geometry/preview-terminal-box-fit'
@@ -70,7 +70,7 @@ export function AgentTerminalPreview({
   const [linkRequest, setLinkRequest] = useState<LinkActionRequest | null>(null)
   const linkSourceRef = useRef(linkSource)
   const browserForegroundRef = useRef(onBrowserForeground)
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   const terminalFontLoadKey = usePluginFontLoadKey(settings?.terminalFontFamily)
   const systemPrefersDark = useSystemPrefersDark()
   const macOptionAsAlt = useEffectiveMacOptionAsAlt(settings?.terminalMacOptionAsAlt)

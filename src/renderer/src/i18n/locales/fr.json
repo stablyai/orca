@@ -292,7 +292,7 @@
         "reload": "Recharger"
       },
       "sshPage": {
-        "stored": "Enregistré dans le navigateur de {{host}}.",
+        "stored": "Enregistré pour {{host}}.",
         "googleCookiesSkipped": "Les cookies Google n’ont pas été importés. Ouvrez une page qui navigue via {{host}}, puis connectez-vous à Google."
       },
       "agentPrompt": {
@@ -3856,8 +3856,8 @@
               "cookiesSkipped": "{{value0}} cookies ignorés.",
               "partitionSkippedCounts": "Cookies dont la partition de site est illisible : {{value0}}. Cookies associés également ignorés : {{value1}}. Vérifiez ces sites dans ce profil avant de vous reconnecter.",
               "partitionSkipped": "{{value0}} cookies n'ont pas été importés car leur partition de site n'a pas pu être lue. Connectez-vous à nouveau à ces sites dans Orca.",
-              "locationClientHosted": "Lire à partir de cet appareil et stocké ici pour l'espace de travail {{value0}}.",
-              "locationRemoteHost": "Lire à partir des navigateurs sur {{value0}} et y être stockée.",
+              "locationClientHosted": "Enregistré sur cet appareil pour {{value0}}.",
+              "locationRemoteHost": "Lu et enregistré sur {{value0}}.",
               "googleCookiesSkippedLocal": "Les cookies de Google n'ont pas été importés. Ouvrez un navigateur dans Orca avec ce profil, puis connectez-vous à Google.",
               "googleCookiesSkippedClientHosted": "Les cookies de Google n'ont pas été importés. Ouvrez un onglet de navigateur dans l'espace de travail {{value0}} avec ce profil (il s'ouvre sur cet appareil), puis connectez-vous à Google.",
               "googleCookiesSkippedRemoteWorkspace": "Les cookies de Google n'ont pas été importés. Ouvrez un onglet de navigateur dans l'espace de travail {{value0}} avec ce profil, puis connectez-vous à Google.",
@@ -4999,7 +4999,6 @@
         "setupFailedShort": "Échec",
         "setupExitCode": "Code de sortie {{code}}",
         "localOnly": "Local uniquement",
-        "needsGitRepo": "Nécessite un dépôt Git",
         "editingPreset": "Modification du préréglage",
         "unsavedChanges": "Modifications non enregistrées",
         "unsavedPresetCreateHint": "Modifications de préréglage non enregistrées. Enregistrez ou annulez dans Avancé pour créer."
@@ -9037,9 +9036,6 @@
           "ca4d3c522e": "Ticket Linear",
           "jiraIssue": "Ticket Jira",
           "91dfc653e8": "Ticket GitHub",
-          "bdd23b4e07": "Issues GitHub",
-          "44713a5d04": "Issues Linear",
-          "jiraIssues": "Tickets Jira",
           "host": "Hôte",
           "cc17bd443b": "Détaillé",
           "0f9b959b31": "PR",
@@ -9047,8 +9043,6 @@
           "c2c7a45cda": "Aucun",
           "8d62c68b35": "Notes",
           "2d74665a56": "Ports",
-          "65a9820bd1": "Statuts des agents",
-          "219ebf1961": "Nom de branche",
           "folderPathIdentity": "Branche / chemin de dossier",
           "cli": "Orca CLI",
           "optionsActiveFilters_one": "Options de l’espace de travail ({{count}} filtre actif)",
@@ -10229,7 +10223,6 @@
           "9fec52de4b": "Comment copier le cookie",
           "remoteServerFallback": "le serveur distant",
           "loadAccountsFailed": "Impossible de charger les comptes du fournisseur.",
-          "accountScopePrefix": "Portée des comptes",
           "accountScopeRemoteServerUnnamed": "Serveur distant",
           "remoteEmptyClaudeAccounts": "Aucun compte Claude géré sur {{value0}}. Il utilise sa connexion Claude par défaut du système ; ajoutez des comptes sur ce serveur.",
           "remoteEmptyCodexAccounts": "Aucun compte Codex géré sur {{value0}}. Il utilise sa connexion Codex par défaut du système ; ajoutez des comptes sur ce serveur.",
@@ -10277,7 +10270,6 @@
               "9447604f08": "Clé API OpenCode Go"
             }
           },
-          "remoteScopeLocalAccountsKeptHostPicker": "Les comptes gérés sur ce bureau sont inchangés. Choisissez cet ordinateur dans le menu Hôte en haut des Paramètres pour les afficher.",
           "apiKeyUpdateFailed": "Échec de la mise à jour de la clé API MiniMax.",
           "91a1b78e67": "Emplacement des comptes",
           "699680a328": "Supprimer le compte",
@@ -14162,17 +14154,13 @@
                   "d5b3be8ecd": "Revérifier",
                   "8cbc39f862": "En savoir plus",
                   "707180d09c": "glab auth login",
-                  "4be0616873": "La CLI GitLab est installée mais non authentifiée. Exécutez cette commande dans un terminal :",
                   "54a640af7a": "Installer la CLI GitLab",
-                  "b56fd5676a": "Installez la CLI GitLab pour activer les merge requests, les issues et les pipelines.",
                   "faddeb763d": "Le statut de GitLab CLI n'est pas encore disponible dans ce runtime.",
                   "a47f71e357": "CLI.",
                   "2a6b359e75": "glab",
                   "1f2b347bd3": "Merge requests, issues, todos et pipelines via la",
                   "8d90249d22": "gh auth login",
-                  "2e44dda68a": "La CLI GitHub est installée mais non authentifiée. Exécutez cette commande dans un terminal :",
                   "7755c28af5": "Installer la CLI GitHub",
-                  "23cb5a0dee": "Installez la CLI GitHub pour activer les pull requests, les issues et les vérifications.",
                   "6f30fc4216": "Le statut de GitHub CLI n'est pas encore disponible dans ce runtime.",
                   "6b2cfb52b4": "gh",
                   "b4d900e7f1": "Pull requests, issues et vérifications via la",
@@ -15331,15 +15319,11 @@
               "authModeToken": "Token d'accès",
               "authModeBasic": "E-mail & token API",
               "disconnect": "Déconnecter Bitbucket",
-              "envManaged": "Configuré via des variables d'environnement. Désactivez les variables ORCA_BITBUCKET_* pour gérer cet identifiant dans Orca.",
               "storedAuthFailed": "L'identifiant Bitbucket enregistré n'a pas réussi à s'authentifier. Modifiez-le ou vérifiez que le token garde l'accès aux pull requests.",
-              "storedCredential": "Enregistré dans Orca sur cette machine. Les variables d'environnement ORCA_BITBUCKET_* ont priorité quand elles sont définies.",
-              "notConfigured": "Connectez un compte Bitbucket Cloud avec un token API Atlassian ou un token d'accès. Les variables d'environnement ORCA_BITBUCKET_* marchent aussi et ont priorité.",
               "disconnectFailed": "Impossible de supprimer l'identifiant Bitbucket enregistré.",
               "statusLoadFailed": "Impossible de rechercher un identifiant Bitbucket enregistré.",
               "replaceCredentials": "Gérer les identifiants",
               "credentialName": "Votre identifiant Bitbucket",
-              "storedCredentialRemote": "Enregistré dans Orca sur le serveur sélectionné. Les variables d'environnement ORCA_BITBUCKET_* de ce serveur ont priorité quand elles sont définies.",
               "account_scope_prefix": "Portée des comptes",
               "scopeFollowsWorkspace": "Vérifié sur l'hôte qui exécute l'espace de travail ouvert. Les identifiants enregistrés ici sont stockés sur cet hôte."
             }
@@ -15778,7 +15762,8 @@
           "submit": "Réappairer",
           "success": "Réappairé avec {{name}}",
           "failed": "Échec du réappairage",
-          "descriptionShareComputer": "{{name}} n’accepte plus cet ordinateur. Sur {{name}}, ouvrez Réglages → Serveurs Orca distants → Partager cet ordinateur, créez un lien pour un autre Orca, puis collez-le ici."
+          "descriptionShareComputer": "{{name}} n’accepte plus cet ordinateur. Sur {{name}}, ouvrez Réglages → Serveurs Orca distants → Partager cet ordinateur, créez un lien pour un autre Orca, puis collez-le ici.",
+          "accessLinkHelp": "Sur un serveur sans écran, exécutez `orca pair` sur place pour obtenir un lien."
         },
         "usageCredentialHost": {
           "outdated": "Mettez à jour Orca sur {{host}} pour y enregistrer cette clé.",
@@ -17719,7 +17704,8 @@
                   "titleContinueRebase": "Continuer le rebase en pause",
                   "rebaseFromNamedBase": "Rebaser depuis {{baseRef}}",
                   "rebaseDirtyHint": "Tentez un rebase ; git peut exiger de committer ou de stasher les modifications locales d'abord",
-                  "statusStashFirst": "Remisez d'abord"
+                  "statusStashFirst": "Remisez d'abord",
+                  "statusPullFirst": "Pull d’abord"
                 }
               },
               "primary": {
@@ -22567,7 +22553,10 @@
         "groupResuming_other": "Reprise en cours · {{count}}",
         "groupStopped_one": "Arrêté · {{count}}",
         "groupStopped_many": "Arrêtés · {{count}}",
-        "groupStopped_other": "Arrêtés · {{count}}"
+        "groupStopped_other": "Arrêtés · {{count}}",
+        "didntResumeOn_one": "{{count}} agent n’a pas repris sur {{machine}}.",
+        "didntResumeOn_many": "{{count}} agents n’ont pas repris sur {{machine}}.",
+        "didntResumeOn_other": "{{count}} agents n’ont pas repris sur {{machine}}."
       },
       "RunTargetCombobox": {
         "noWslDistros": "Aucune distro WSL trouvée",
@@ -22615,6 +22604,12 @@
         "statusErrorTitle": "Impossible de vérifier l’accès à l’organisation",
         "statusErrorDescription": "Orca n’a pas pu vérifier l’état de connexion à votre organisation. Réessayez pour continuer.",
         "retryStatusCheck": "Réessayer"
+      },
+      "runtimeAccess": {
+        "rejectedHost": {
+          "message": "{{name}} n’accepte plus cet ordinateur. Réappairez-le pour continuer.",
+          "repaired": "Réappairé avec {{name}}."
+        }
       }
     },
     "i18n": {
@@ -24309,7 +24304,10 @@
         "hostUpdate": "Cet hôte ne peut pas encore ouvrir les pièces jointes texte. Mettez Orca à jour sur cet hôte, puis réessayez.",
         "hostUnavailable": "L’hôte de la pièce jointe est indisponible. Reconnectez-vous et réessayez.",
         "connectionChanged": "La connexion a changé. Fermez cette pièce jointe et rouvrez-la.",
-        "readFailed": "Impossible de lire cette pièce jointe sur son hôte. Reconnectez-vous et réessayez. Le fichier a peut-être été supprimé ou modifié."
+        "readFailed": "Impossible de lire cette pièce jointe sur son hôte. Reconnectez-vous et réessayez. Le fichier a peut-être été supprimé ou modifié.",
+        "stagedExpired": "Ce fichier n’est plus disponible ici. Joignez-le à nouveau.",
+        "stagedChanged": "Ce fichier a changé pendant son chargement. Ouvrez-le à nouveau.",
+        "stagedReadFailed": "Orca ne peut pas lire ce fichier. Il a peut-être été déplacé ou modifié. Joignez-le à nouveau."
       },
       "composerWorkspace": {
         "copyFailed": "Échec de la copie",
@@ -26292,7 +26290,8 @@
         "loadFailed": "Impossible de charger les paramètres de cet hôte.",
         "updateHostToChange": "Mettez à jour Orca sur {{host}} pour y modifier ce paramètre.",
         "updateFailed": "Impossible de mettre à jour le paramètre sur {{host}}.",
-        "thisComputer": "Cet ordinateur"
+        "thisComputer": "Cet ordinateur",
+        "aRemoteServer": "un serveur distant"
       },
       "git": {
         "branchPrefixHostGitUsername": "Nom d'utilisateur Git sur {{host}}"
@@ -26362,6 +26361,14 @@
         "styleUnderline": "Souligné",
         "styleDim": "Atténué",
         "styleNone": "Aucun"
+      },
+      "accounts": {
+        "hostBadgeShowing": "Affichage des comptes depuis {{value0}}.",
+        "hostBadgeLocalUnchanged": "Les comptes sur cet ordinateur restent inchangés."
+      },
+      "integrations": {
+        "hostBadgeShowing": "Affichage des intégrations depuis {{value0}}.",
+        "hostBadgeLocalUnchanged": "Les connexions sur cet ordinateur restent inchangées."
       }
     },
     "agentChildRow": {
@@ -26751,7 +26758,12 @@
         "updateHostToChange": "Mettez Orca à jour sur {{host}} pour modifier son accès Jira depuis ici.",
         "hostUnreachable": "Impossible de lire l’accès Jira depuis {{host}}. Aucune donnée de cet ordinateur n’est affichée à sa place."
       },
-      "statusUnavailable": "Indisponible"
+      "statusUnavailable": "Indisponible",
+      "bitbucket": {
+        "updateHostToChange": "Mettez à jour Orca sur {{host}} pour modifier ses identifiants Bitbucket d’ici.",
+        "envSource": "Variables d’environnement"
+      },
+      "hostUnreachable": "Impossible de joindre {{host}}."
     },
     "mobile": {
       "web": {
@@ -27312,7 +27324,22 @@
       "showIdleChildren": "Afficher les agents enfants inactifs ({{count}})"
     },
     "cardProperties": {
-      "agentModel": "Modèle de l’agent"
+      "agentModel": "Modèle de l’agent",
+      "projectName": "Nom du projet"
+    },
+    "cardDisplay": {
+      "workspace": "Espace de travail",
+      "links": "Liens",
+      "agents": "Agents",
+      "more": "Plus",
+      "trackers": "Outils de suivi",
+      "details": "Détails",
+      "issues": "Tickets",
+      "projectIcon": "Icône du projet",
+      "branch": "Branche",
+      "status": "Statut",
+      "model": "Modèle",
+      "pr": "PR/MR"
     },
     "wslHostOffer": {
       "title": "Exécuter {{distro}} comme hôte (recommandé)",
@@ -27497,6 +27524,14 @@
       "title": "Demande de tirage non liée",
       "description": "PR #{{number}} est masqué pour cet espace de travail. Liez-le à nouveau pour restaurer les vérifications et examiner les détails.",
       "relink": "Lien PR #{{number}}"
+    },
+    "diverged": {
+      "title": "La branche a divergé",
+      "body": "{{upstream}} contient une autre version de votre commit. Faites Pull pour fusionner les deux, ou Force Push pour garder la vôtre.",
+      "afterRebase": "Faites Force Push pour mettre à jour {{upstream}} après le rebase."
+    },
+    "pull": {
+      "pending": "Pull en cours…"
     }
   },
   "sourceControl": {
@@ -27826,7 +27861,9 @@
         "fastForward": "Fast-forward bloqué — déplacez, supprimez ou ajoutez d'abord les fichiers non suivis.",
         "pull": "Pull bloqué — déplacez, supprimez ou ajoutez d'abord les fichiers non suivis."
       },
-      "authenticationFailed": "Échec de l'authentification. Vérifiez vos identifiants d'accès au dépôt distant."
+      "authenticationFailed": "Échec de l'authentification. Vérifiez vos identifiants d'accès au dépôt distant.",
+      "divergedTwinsPull": "{{upstream}} contient une autre version de votre commit. Faites un Pull pour fusionner les deux, ou un Force Push pour garder la vôtre.",
+      "divergedTwinsForcePush": "Faites un Force Push pour mettre à jour {{upstream}} après le rebase."
     },
     "submodule": {
       "worktreeOnlyLabel": "Indexer dans le sous-module",
@@ -28831,7 +28868,14 @@
       "tab": "Nettoyage",
       "workspacesSub": "Supprimer les worktrees fusionnés ou obsolètes",
       "workspacesTitle": "Espaces de travail"
-    }
+    },
+    "serverNeedsUpdateTitle": "{{host}} nécessite une mise à jour",
+    "serverNeedsUpdateBody": "Mettez à jour Orca sur {{host}} pour voir ses ressources.",
+    "ptysLocalOnly": "PTY affiche uniquement {{host}}",
+    "cleanupLocalOnly": "Nettoyage affiche uniquement {{host}}",
+    "showMachine": "Afficher {{host}}",
+    "killAllLocalSessionsMenu": "Forcer l’arrêt de toutes les sessions locales…",
+    "unknownValue": "Inconnu"
   },
   "csv": {
     "detectingDelimiter": "Détection du délimiteur…",
@@ -32590,7 +32634,8 @@
         "serverPr": "PR pas encore affichée pour le travail sur serveur",
         "automation": "Automatisation",
         "automationOn": "Réveillera l’agent pour cet élément",
-        "watchingPr": "Surveille la PR #{{number}}"
+        "watchingPr": "Surveille la PR #{{number}}",
+        "fileOpenFailed": "Impossible d’ouvrir {{file}}"
       },
       "menu": {
         "waiting": "En attente…"

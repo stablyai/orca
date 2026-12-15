@@ -265,7 +265,22 @@
       "showIdleChildren": "{{count}} inaktive untergeordnete Agenten anzeigen"
     },
     "cardProperties": {
-      "agentModel": "Agentenmodell"
+      "agentModel": "Agentenmodell",
+      "projectName": "Projektname"
+    },
+    "cardDisplay": {
+      "workspace": "Arbeitsbereich",
+      "links": "Links",
+      "agents": "Agenten",
+      "more": "Mehr",
+      "trackers": "Tracker",
+      "details": "Details",
+      "issues": "Issues",
+      "projectIcon": "Projektsymbol",
+      "branch": "Branch",
+      "status": "Status",
+      "model": "Modell",
+      "pr": "PR/MR"
     },
     "wslHostOffer": {
       "title": "{{distro}} als Host ausführen (empfohlen)",
@@ -642,7 +657,7 @@
         "reload": "Neu laden"
       },
       "sshPage": {
-        "stored": "Im Browser für {{host}} gespeichert.",
+        "stored": "Für {{host}} gespeichert.",
         "googleCookiesSkipped": "Google-Cookies wurden nicht importiert. Öffne eine Seite, die über {{host}} surft, und melde dich dann bei Google an."
       },
       "agentPrompt": {
@@ -4212,8 +4227,8 @@
               "cookiesSkipped": "{{value0}} Cookies übersprungen.",
               "partitionSkippedCounts": "Cookies mit unlesbaren Website-Partitionen: {{value0}}. Ebenfalls übersprungene zugehörige Cookies: {{value1}}. Diese Websites in diesem Profil vor der erneuten Anmeldung prüfen.",
               "partitionSkipped": "{{value0}} Cookies wurden nicht importiert, da ihre Website-Partition nicht gelesen werden konnte. Bei diesen Websites erneut in Orca anmelden.",
-              "locationClientHosted": "Von diesem Gerät gelesen und hier für den Arbeitsbereich {{value0}} gespeichert.",
-              "locationRemoteHost": "Aus Browsern auf {{value0}} gelesen und dort gespeichert.",
+              "locationClientHosted": "Auf diesem Gerät für {{value0}} gespeichert.",
+              "locationRemoteHost": "Auf {{value0}} gelesen und gespeichert.",
               "googleCookiesSkippedLocal": "Google-Cookies wurden nicht importiert. Einen Browser in Orca mit diesem Profil öffnen und anschließend bei Google anmelden.",
               "googleCookiesSkippedClientHosted": "Google-Cookies wurden nicht importiert. Einen Browser-Tab im Arbeitsbereich {{value0}} mit diesem Profil öffnen — er wird auf diesem Gerät geöffnet — und anschließend bei Google anmelden.",
               "googleCookiesSkippedRemoteWorkspace": "Google-Cookies wurden nicht importiert. Einen Browser-Tab im Arbeitsbereich {{value0}} mit diesem Profil öffnen und anschließend bei Google anmelden."
@@ -5328,7 +5343,6 @@
         "setupFailedShort": "Fehlgeschlagen",
         "setupExitCode": "Exit-Code {{code}}",
         "localOnly": "Nur lokal",
-        "needsGitRepo": "Erfordert ein Git-Repo",
         "editingPreset": "Vorlage wird bearbeitet",
         "unsavedChanges": "Ungespeicherte Änderungen",
         "unsavedPresetCreateHint": "Ungespeicherte Änderungen an der Vorlage. Zum Erstellen unter „Erweitert“ speichern oder abbrechen."
@@ -9271,9 +9285,6 @@
           "ca4d3c522e": "Linear-Issue",
           "jiraIssue": "Jira-Issue",
           "91dfc653e8": "GitHub-Ticket",
-          "bdd23b4e07": "GitHub-Issues",
-          "44713a5d04": "Linear-Issues",
-          "jiraIssues": "Jira-Issues",
           "host": "Host",
           "cc17bd443b": "Detailliert",
           "0f9b959b31": "PR",
@@ -9281,8 +9292,6 @@
           "c2c7a45cda": "Keine",
           "8d62c68b35": "Notizen",
           "2d74665a56": "Ports",
-          "65a9820bd1": "Agentenstatus",
-          "219ebf1961": "Branch-Name",
           "folderPathIdentity": "Branch / Ordnerpfad",
           "cli": "Orca CLI",
           "optionsActiveFilters_one": "Arbeitsbereichsoptionen ({{count}} Filter aktiv)",
@@ -10444,7 +10453,6 @@
           "9fec52de4b": "Anleitung zum Kopieren des Cookies",
           "remoteServerFallback": "den entfernten Server",
           "loadAccountsFailed": "Anbieterkonten konnten nicht geladen werden.",
-          "accountScopePrefix": "Kontogeltungsbereich",
           "accountScopeRemoteServerUnnamed": "Remote-Server",
           "remoteEmptyClaudeAccounts": "Keine verwalteten Claude-Konten auf {{value0}}. Der Server verwendet seine systemweite Standardanmeldung für Claude; Konten auf diesem Server hinzufügen.",
           "remoteEmptyCodexAccounts": "Keine verwalteten Codex-Konten auf {{value0}}. Der Server verwendet seine systemweite Standardanmeldung für Codex; Konten auf diesem Server hinzufügen.",
@@ -10488,7 +10496,6 @@
               "9447604f08": "API-Schlüssel für OpenCode Go"
             }
           },
-          "remoteScopeLocalAccountsKeptHostPicker": "Auf diesem Desktop verwaltete Konten bleiben unverändert. Um sie anzuzeigen, oben in den Einstellungen im Menü „Host“ diesen Computer auswählen.",
           "apiKeyUpdateFailed": "MiniMax-API-Schlüssel konnte nicht aktualisiert werden.",
           "91a1b78e67": "Kontospeicherort",
           "699680a328": "Konto entfernen",
@@ -14372,17 +14379,13 @@
                   "d5b3be8ecd": "Erneut prüfen",
                   "8cbc39f862": "Mehr erfahren",
                   "707180d09c": "glab auth login",
-                  "4be0616873": "Die GitLab CLI ist installiert, aber nicht authentifiziert. Diesen Befehl in einem Terminal ausführen:",
                   "54a640af7a": "GitLab CLI installieren",
-                  "b56fd5676a": "Die GitLab CLI installieren, um Merge Requests, Issues und Pipelines zu aktivieren.",
                   "faddeb763d": "Der Status der GitLab CLI ist in dieser Laufzeitumgebung noch nicht verfügbar.",
                   "a47f71e357": "CLI.",
                   "2a6b359e75": "glab",
                   "1f2b347bd3": "Merge Requests, Issues, To-dos und Pipelines über die",
                   "8d90249d22": "gh auth login",
-                  "2e44dda68a": "Die GitHub CLI ist installiert, aber nicht authentifiziert. Diesen Befehl in einem Terminal ausführen:",
                   "7755c28af5": "GitHub CLI installieren",
-                  "23cb5a0dee": "Die GitHub CLI installieren, um Pull Requests, Issues und Checks zu aktivieren.",
                   "6f30fc4216": "Der Status der GitHub CLI ist in dieser Laufzeitumgebung noch nicht verfügbar.",
                   "6b2cfb52b4": "gh",
                   "b4d900e7f1": "Pull Requests, Issues und Checks über die",
@@ -15505,15 +15508,11 @@
               "authModeToken": "Zugriffstoken",
               "authModeBasic": "E-Mail & API-Token",
               "disconnect": "Bitbucket-Verbindung trennen",
-              "envManaged": "Über Umgebungsvariablen konfiguriert. Die ORCA_BITBUCKET_*-Variablen entfernen, um diese Zugangsdaten in Orca zu verwalten.",
               "storedAuthFailed": "Die Authentifizierung mit den gespeicherten Bitbucket-Zugangsdaten ist fehlgeschlagen. Die Zugangsdaten bearbeiten oder prüfen, ob der Token weiterhin Zugriff auf Pull Requests hat.",
-              "storedCredential": "In Orca auf diesem Computer gespeichert. ORCA_BITBUCKET_*-Umgebungsvariablen haben Vorrang, wenn sie gesetzt sind.",
-              "notConfigured": "Ein Bitbucket-Cloud-Konto mit einem Atlassian-API-Token oder einem Zugriffstoken verbinden. ORCA_BITBUCKET_*-Umgebungsvariablen funktionieren ebenfalls und haben Vorrang.",
               "disconnectFailed": "Die gespeicherten Bitbucket-Zugangsdaten konnten nicht entfernt werden.",
               "statusLoadFailed": "Es konnte nicht geprüft werden, ob Bitbucket-Zugangsdaten gespeichert sind.",
               "replaceCredentials": "Zugangsdaten verwalten",
               "credentialName": "Bitbucket-Zugangsdaten",
-              "storedCredentialRemote": "In Orca auf dem ausgewählten Server gespeichert. Die dortigen ORCA_BITBUCKET_*-Umgebungsvariablen haben Vorrang, wenn sie gesetzt sind.",
               "account_scope_prefix": "Kontogeltungsbereich",
               "scopeFollowsWorkspace": "Wird auf dem Host geprüft, auf dem der geöffnete Arbeitsbereich läuft. Hier gespeicherte Zugangsdaten werden auf diesem Host abgelegt."
             }
@@ -15937,7 +15936,8 @@
           "submit": "Erneut koppeln",
           "success": "Erneut mit {{name}} gekoppelt",
           "failed": "Erneute Kopplung fehlgeschlagen",
-          "descriptionShareComputer": "{{name}} akzeptiert diesen Computer nicht mehr. Auf {{name}} „Einstellungen → Entfernte Orca-Server → Diesen Computer freigeben“ öffnen, einen Link für eine weitere Orca-Instanz erstellen und hier einfügen."
+          "descriptionShareComputer": "{{name}} akzeptiert diesen Computer nicht mehr. Auf {{name}} „Einstellungen → Entfernte Orca-Server → Diesen Computer freigeben“ öffnen, einen Link für eine weitere Orca-Instanz erstellen und hier einfügen.",
+          "accessLinkHelp": "Führe auf einem Server ohne Bildschirm dort `orca pair` aus, um einen Link zu erhalten."
         },
         "usageCredentialHost": {
           "outdated": "Orca auf {{host}} aktualisieren, um diesen Schlüssel dort zu speichern.",
@@ -17864,7 +17864,8 @@
                   "statusForcePushFirst": "Zuerst Push erzwingen",
                   "statusSyncFirst": "Zuerst synchronisieren",
                   "statusUnsupported": "Nicht unterstützt",
-                  "statusStashFirst": "Zuerst stashen"
+                  "statusStashFirst": "Zuerst stashen",
+                  "statusPullFirst": "Zuerst pullen"
                 }
               },
               "primary": {
@@ -22639,7 +22640,9 @@
         "groupResuming_one": "Wird fortgesetzt · {{count}}",
         "groupResuming_other": "Werden fortgesetzt · {{count}}",
         "groupStopped_one": "Angehalten · {{count}}",
-        "groupStopped_other": "Angehalten · {{count}}"
+        "groupStopped_other": "Angehalten · {{count}}",
+        "didntResumeOn_one": "{{count}} Agent wurde auf {{machine}} nicht fortgesetzt.",
+        "didntResumeOn_other": "{{count}} Agenten wurden auf {{machine}} nicht fortgesetzt."
       },
       "RunTargetCombobox": {
         "noWslDistros": "Keine WSL-Distributionen gefunden",
@@ -22687,6 +22690,12 @@
         "statusErrorTitle": "Organisationszugriff konnte nicht geprüft werden",
         "statusErrorDescription": "Orca konnte deinen Organisations-Anmeldestatus nicht prüfen. Versuche es erneut, um fortzufahren.",
         "retryStatusCheck": "Erneut versuchen"
+      },
+      "runtimeAccess": {
+        "rejectedHost": {
+          "message": "{{name}} akzeptiert diesen Computer nicht mehr. Erneut koppeln, um fortzufahren.",
+          "repaired": "Erneut mit {{name}} gekoppelt."
+        }
       }
     },
     "i18n": {
@@ -24398,7 +24407,10 @@
         "hostUpdate": "Dieser Host kann Textanhänge noch nicht öffnen. Aktualisiere Orca auf diesem Host und versuche es erneut.",
         "hostUnavailable": "Der Host des Anhangs ist nicht verfügbar. Stelle die Verbindung erneut her und versuche es erneut.",
         "connectionChanged": "Die Verbindung hat sich geändert. Schließe diesen Anhang und öffne ihn erneut.",
-        "readFailed": "Dieser Anhang konnte auf seinem Host nicht gelesen werden. Stelle die Verbindung erneut her und versuche es erneut. Die Datei wurde möglicherweise entfernt oder geändert."
+        "readFailed": "Dieser Anhang konnte auf seinem Host nicht gelesen werden. Stelle die Verbindung erneut her und versuche es erneut. Die Datei wurde möglicherweise entfernt oder geändert.",
+        "stagedExpired": "Diese Datei ist hier nicht mehr verfügbar. Hänge sie erneut an.",
+        "stagedChanged": "Diese Datei wurde während des Ladens geändert. Öffne sie erneut.",
+        "stagedReadFailed": "Orca kann diese Datei nicht lesen. Sie wurde möglicherweise verschoben oder geändert. Hänge sie erneut an."
       },
       "composerWorkspace": {
         "copyFailed": "Kopieren fehlgeschlagen",
@@ -26261,7 +26273,8 @@
         "loadFailed": "Die Einstellungen für diesen Host konnten nicht geladen werden.",
         "updateHostToChange": "Aktualisiere Orca auf {{host}}, um diese Einstellung dort zu ändern.",
         "updateFailed": "Die Einstellung konnte auf {{host}} nicht aktualisiert werden.",
-        "thisComputer": "Dieser Computer"
+        "thisComputer": "Dieser Computer",
+        "aRemoteServer": "einem Remote-Server"
       },
       "git": {
         "branchPrefixHostGitUsername": "Git-Benutzername auf {{host}}"
@@ -26331,6 +26344,14 @@
         "styleUnderline": "Unterstrichen",
         "styleDim": "Abgedunkelt",
         "styleNone": "Keine"
+      },
+      "accounts": {
+        "hostBadgeShowing": "Konten von {{value0}} werden angezeigt.",
+        "hostBadgeLocalUnchanged": "Konten auf diesem Computer bleiben unverändert."
+      },
+      "integrations": {
+        "hostBadgeShowing": "Integrationen von {{value0}} werden angezeigt.",
+        "hostBadgeLocalUnchanged": "Anmeldungen auf diesem Computer bleiben unverändert."
       }
     },
     "agentChildRow": {
@@ -26710,7 +26731,12 @@
         "updateHostToChange": "Aktualisiere Orca auf {{host}}, um den Jira-Zugriff von hier aus zu ändern.",
         "hostUnreachable": "Jira-Zugriff konnte von {{host}} nicht gelesen werden. Stattdessen wird nichts von diesem Computer angezeigt."
       },
-      "statusUnavailable": "Nicht verfügbar"
+      "statusUnavailable": "Nicht verfügbar",
+      "bitbucket": {
+        "updateHostToChange": "Aktualisiere Orca auf {{host}}, um die Bitbucket-Anmeldedaten von hier aus zu ändern.",
+        "envSource": "Umgebungsvariablen"
+      },
+      "hostUnreachable": "{{host}} ist nicht erreichbar."
     },
     "mobile": {
       "web": {
@@ -27027,7 +27053,15 @@
     },
     "commentsUnavailable": "Kommentare konnten nicht geladen werden.",
     "linkedReviewUnavailable": "Der verknüpfte Pull Request konnte nicht geladen werden.",
-    "loadingReviewDetails": "Review-Details werden geladen…"
+    "loadingReviewDetails": "Review-Details werden geladen…",
+    "diverged": {
+      "title": "Branch ist auseinandergelaufen",
+      "body": "{{upstream}} enthält eine andere Version deines Commits. Pullen, um beide zusammenzuführen, oder Push erzwingen, um deine zu behalten.",
+      "afterRebase": "Push erzwingen, um {{upstream}} nach dem Rebase zu aktualisieren."
+    },
+    "pull": {
+      "pending": "Wird gepullt…"
+    }
   },
   "sourceControl": {
     "multiRepo": {
@@ -27352,7 +27386,9 @@
         "fastForward": "Fast-Forward blockiert — nicht versionierte Dateien zuerst verschieben, entfernen oder hinzufügen.",
         "pull": "Pull blockiert — nicht versionierte Dateien zuerst verschieben, entfernen oder hinzufügen."
       },
-      "authenticationFailed": "Authentifizierung fehlgeschlagen. Die Zugangsdaten für das Remote prüfen."
+      "authenticationFailed": "Authentifizierung fehlgeschlagen. Die Zugangsdaten für das Remote prüfen.",
+      "divergedTwinsPull": "{{upstream}} hat eine andere Version deines Commits. Pulle, um beide zusammenzuführen, oder nutze „Push erzwingen“, um deine zu behalten.",
+      "divergedTwinsForcePush": "Nutze „Push erzwingen“, um {{upstream}} nach dem Rebase zu aktualisieren."
     },
     "submodule": {
       "worktreeOnlyLabel": "Im Submodul vormerken",
@@ -29302,7 +29338,14 @@
       "tab": "Bereinigung",
       "workspacesSub": "Zusammengeführte oder veraltete Worktrees entfernen",
       "workspacesTitle": "Arbeitsbereiche"
-    }
+    },
+    "serverNeedsUpdateTitle": "{{host}} benötigt ein Update",
+    "serverNeedsUpdateBody": "Aktualisiere Orca auf {{host}}, um die Ressourcen anzuzeigen.",
+    "ptysLocalOnly": "PTYs zeigt nur {{host}}",
+    "cleanupLocalOnly": "Bereinigung zeigt nur {{host}}",
+    "showMachine": "{{host}} anzeigen",
+    "killAllLocalSessionsMenu": "Alle lokalen Sitzungen beenden…",
+    "unknownValue": "Unbekannt"
   },
   "browserExtensions": {
     "permission": {
@@ -31892,7 +31935,8 @@
         "serverPr": "PR für Serverarbeit noch nicht sichtbar",
         "automation": "Automatisierung",
         "automationOn": "Weckt den Agenten für dieses Element",
-        "watchingPr": "Beobachtet PR #{{number}}"
+        "watchingPr": "Beobachtet PR #{{number}}",
+        "fileOpenFailed": "{{file}} konnte nicht geöffnet werden"
       },
       "menu": {
         "waiting": "Wartet…"

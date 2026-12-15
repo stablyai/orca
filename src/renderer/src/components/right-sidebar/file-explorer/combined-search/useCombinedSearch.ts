@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useCallback, useId, useMemo, useRef } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   COMBINED_SEARCH_LISTBOX_ID,
   createCombinedSearchRows,
@@ -71,7 +71,9 @@ export function useCombinedSearch({
   const stateKey = searchStateKey ?? activeWorktreeId
   // Sidebar and floating explorers can both show results; option ids must not collide.
   const listboxId = `${COMBINED_SEARCH_LISTBOX_ID}-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
-  const searchState = useAppStore((s) => (stateKey ? s.fileSearchStateByWorktree[stateKey] : null))
+  const searchState = useAppStoreKey('fileSearchStateByWorktree', (fileSearchStateByWorktree) =>
+    stateKey ? fileSearchStateByWorktree[stateKey] : null
+  )
   const caseSensitive = searchState?.caseSensitive ?? false
   const wholeWord = searchState?.wholeWord ?? false
   const useRegex = searchState?.useRegex ?? false
