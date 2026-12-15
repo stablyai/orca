@@ -7,6 +7,7 @@ import type {
   GitForkSyncResult
 } from '../../../shared/git/remotes/git-fork-sync'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import type { DiscardStagedReceipt } from '../../../shared/source-control/listing/source-control-discard-all-sequence'
 import type {
   GitAbortOperationRequest,
   ContinueRebaseAction,
@@ -188,5 +189,6 @@ export type GitOperationApi = {
     worktreePath: string
     filePaths: string[]
     connectionId?: string
-  }) => Promise<void>
+    stagedPaths?: string[]
+  }) => Promise<void | DiscardStagedReceipt>
 }

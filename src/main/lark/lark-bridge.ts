@@ -11,10 +11,10 @@ import {
   deliverLarkAnswer,
   notifyLarkDispatchFailed,
   openLarkGroupThread,
-  postLarkPromptCard,
   type ActiveLarkTurnUi
 } from './lark-bridge-delivery'
-import { buildResolvedPromptCard, buildStatusCard } from './lark-cards'
+import { patchResolvedLarkPromptCard, postLarkPromptCard } from './lark-prompt-delivery'
+import { buildStatusCard } from './lark-cards'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { LarkReplyDrainer, larkReplyAccount } from './lark-reply-drainer'
 import type { LarkRestClient } from './lark-rest-client'
@@ -40,6 +40,7 @@ export type LarkBridgeDeps = {
   getClient: (appId: string) => LarkRestClient | null
   listConnectedAppIds: () => string[]
   getBotNameForApp: (appId: string) => string
+  resolveActorName?: (appId: string, openId: string) => string
   getRouter: () => LarkRouter
   replyJournal?: () => ConnectorReplyJournal | null
   now?: () => number
@@ -223,14 +224,13 @@ export class LarkBridge {
     if (delivery?.outcome !== 'accepted') {
       return false
     }
-    const resolved = buildResolvedPromptCard({
-      title: prompt.title,
-      resolutionText: `Answered by ${actorOpenId}: **${optionId}**`
-    })
-    void this.deps
-      .getClient(prompt.appId)
-      ?.patchCardMessage(prompt.openMessageId, resolved)
-      .catch(() => undefined)
+    void patchResolvedLarkPromptCard(
+      this.deps.getClient(prompt.appId),
+      prompt,
+      optionId,
+      actorOpenId,
+      this.deps.resolveActorName
+    )
     return true
   }
 

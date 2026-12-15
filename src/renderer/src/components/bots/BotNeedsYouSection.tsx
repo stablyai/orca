@@ -27,7 +27,8 @@ import type { BotNeedView } from './use-bot-now'
 import { NEEDS_YOU_CAP, needsYouFold } from '../../../../shared/bots/needs-you-fold'
 import { useApprovalReports } from './use-approval-reports'
 import { NeedsYouRowCommit, useNeedsYouFocus, useNeedsYouRefocus } from './use-needs-you-focus'
-import { NeedRow, NeedRowBot, StoppedForSignInRow, type StoppedForSignIn } from './BotNeedRow'
+import { NeedRow, NeedRowBot, NeedRowPlace, StoppedForSignInRow } from './BotNeedRow'
+import type { StoppedForSignIn } from './BotNeedRow'
 import { PairedAskNeedRow } from './BotPairedAskNeedRow'
 import { connectorNeed } from './bot-connector-need'
 import { BotGroupFacePicturesContext, BotItemFaceFolded } from './items/bot-group-face-pictures'
@@ -43,6 +44,10 @@ export type BotNeedsYouAsks = {
   stoppedForSignIn: readonly StoppedForSignIn[]
   /** The item a worker's Dispatch is linked to, whose title its ask takes. */
   itemOf: (dispatchId: string) => BotItem | null
+  /** Outside source label for an ask in a group's Everything view; null for this group's own asks. */
+  placeOf?: ((need: BotNeedView) => string | null) | null
+  /** Source label for stopped-for-sign-in rows under a group's Everything view. */
+  stoppedPlace?: string | null
 }
 
 /** A chat waiting on the owner, said as its prompt reads: an approval, a question, else waiting. */
@@ -279,10 +284,14 @@ const NeedItem = memo(function NeedItem({
 })
 
 /** A group member's ask: its rows show the member's face. */
-function MemberNeedItem(props: React.ComponentProps<typeof NeedItem>): React.JSX.Element {
+function MemberNeedItem(
+  props: React.ComponentProps<typeof NeedItem> & { place: string | null }
+): React.JSX.Element {
   return (
     <NeedRowBot.Provider value={props.bot}>
-      <NeedItem {...props} />
+      <NeedRowPlace.Provider value={props.place}>
+        <NeedItem {...props} />
+      </NeedRowPlace.Provider>
     </NeedRowBot.Provider>
   )
 }
@@ -300,7 +309,6 @@ function knownApproval(need: BotNeedView): boolean {
     (need.kind === 'session' && need.row.kind === 'worker' && need.row.dot === 'permission')
   )
 }
-
 const itemKey = (item: BotItem): string => `item:${item.uid}`
 const NO_ITEMS: readonly BotItem[] = []
 
@@ -330,7 +338,7 @@ export function BotNeedsYouSection({
   backRow?: { uid: string; ref: (node: HTMLElement | null) => void } | null
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const { needs, stoppedForSignIn, itemOf } = asks
+  const { needs, stoppedForSignIn, itemOf, placeOf, stoppedPlace = null } = asks
   const [expanded, setExpanded] = useState(() => {
     const at = revealUid ? items.findIndex((item) => item.uid === revealUid) : -1
     return at >= 0 && needs.length + stoppedForSignIn.length + at >= NEEDS_YOU_CAP
@@ -385,12 +393,15 @@ export function BotNeedsYouSection({
                     need={row.need}
                     itemOf={itemOf}
                     onApproval={onApproval}
+                    place={placeOf?.(row.need) ?? null}
                   />
                 ) : (
                   <NeedItem bot={bot} need={row.need} itemOf={itemOf} onApproval={onApproval} />
                 )
               ) : 'stopped' in row ? (
-                <StoppedForSignInRow row={row.stopped} />
+                <NeedRowPlace.Provider value={stoppedPlace}>
+                  <StoppedForSignInRow row={row.stopped} />
+                </NeedRowPlace.Provider>
               ) : (
                 renderItem?.(row.item)
               )

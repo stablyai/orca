@@ -2,10 +2,16 @@
 // already settled elsewhere, whoever asked there.
 
 import { quietBotResultText } from '../../shared/bot-quiet-result'
+import type { BotAgent } from '../../shared/bot-types'
 import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
 import { botAddressArgument } from '../../shared/bot-roster'
+<<<<<<< HEAD
 import { fenceQuotedText, inlineUntrusted } from '../../shared/quoted-text-fence'
 import type { TopoRuntimeService } from '../runtime/topo-runtime'
+=======
+import { fenceQuotedText, inlineUntrusted, quotedFor } from '../../shared/quoted-text-fence'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import { readBotChats } from '../runtime/rpc/methods/bots-chats'
 import { readSharedBotChatTreeParts } from './bot-chat-tree-host'
 import { BOT_TOPO_CLI } from './bot-preamble'
@@ -52,7 +58,8 @@ export type BotRecentChatsSection = { text: string; key: string }
 export function botRecentChatsSection(
   botName: string,
   chats: readonly BotRecentChat[],
-  now: number
+  now: number,
+  agent?: BotAgent
 ): BotRecentChatsSection | null {
   if (chats.length === 0) {
     return null
@@ -64,11 +71,11 @@ export function botRecentChatsSection(
     const said = words ? inlineUntrusted(words, BOT_RECENT_CHATS.replyChars) : ''
     return [
       `${BOT_CHAT_ID_PREFIX}${chat.id}`,
-      title ? JSON.stringify(title) : '(untitled)',
+      title ? quotedFor(agent, title) : '(untitled)',
       ago(chat.lastActivityAt, now),
-      ...(said ? [`last reply: ${JSON.stringify(said)}`] : []),
+      ...(said ? [`last reply: ${quotedFor(agent, said)}`] : []),
       ...chat.workers.map(
-        (worker) => `worker running: ${JSON.stringify(inlineUntrusted(worker, 80))}`
+        (worker) => `worker running: ${quotedFor(agent, inlineUntrusted(worker, 80))}`
       )
     ].join('  ')
   })
@@ -87,6 +94,7 @@ export async function readBotRecentChats(
   runtime: TopoRuntimeService,
   botId: string,
   sessionId: string,
+  agent: BotAgent | undefined,
   now = Date.now()
 ): Promise<BotRecentChatsSection | null> {
   const bot = runtime.bots.list().find((entry) => entry.id === botId)
@@ -116,6 +124,7 @@ export async function readBotRecentChats(
   return botRecentChatsSection(
     bot.name,
     shown.map((chat) => ({ ...chat, workers: running.get(chat.id) ?? [] })),
-    now
+    now,
+    agent
   )
 }

@@ -1,4 +1,5 @@
 import { BrowserError } from '../../browser/browser-error'
+import { BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY } from '../../../shared/browser/runtime/browser-runtime-capabilities'
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeBrowserCommands } from '../../runtime/browser/commands/browser-commands'
 import {
@@ -23,6 +24,10 @@ export function startTopodBrowserProvider(options: TopodBrowserProviderOptions):
   let startupError: unknown
   let stopping: Promise<void> | undefined
   const engineAvailable = (): boolean => !controller.signal.aborted && !!provider?.isAvailable()
+  const engineCanStream = (): boolean =>
+    engineAvailable() &&
+    provider?.supportsEngineCapability?.(BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY) ===
+      true
   setRuntimeBrowserCommandsFactory(
     (host) => {
       let commands: RuntimeBrowserCommands | undefined
@@ -40,7 +45,11 @@ export function startTopodBrowserProvider(options: TopodBrowserProviderOptions):
             return explainMissingEngineTab(host, () => callBrowserCommand(engine, name, args))
           }
           return (
+<<<<<<< HEAD:src/main/topod/browser-providers/topod-browser-startup.ts
             topodClientPageCommand(host, property, forward, engineAvailable) ??
+=======
+            orcadClientPageCommand(host, property, forward, engineAvailable, engineCanStream) ??
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/orcad/browser-providers/orcad-browser-startup.ts
             ((...args: unknown[]) => forward(args))
           )
         }
@@ -49,6 +58,7 @@ export function startTopodBrowserProvider(options: TopodBrowserProviderOptions):
     {
       supportsEngineCapability: (capability) =>
         provider?.supportsEngineCapability?.(capability) === true,
+      listEngineSessionTabs: (worktreeId) => provider?.listEngineSessionTabs?.(worktreeId) ?? [],
       identity: () => provider?.identity?.() ?? null,
       headless: true,
       clientHostingWithoutEngine: true,

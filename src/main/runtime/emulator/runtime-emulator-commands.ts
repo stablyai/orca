@@ -1,5 +1,5 @@
 import { getRuntimeDesktopSurface } from '../construction/runtime-desktop-surface'
-import type { EmulatorBridge } from '../../emulator/emulator-bridge'
+import type { EmulatorBridge, EmulatorEndedSession } from '../../emulator/emulator-bridge'
 import { EmulatorError } from '../../emulator/emulator-errors'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
 import type { EmulatorAvailability } from '../../emulator/emulator-availability'
@@ -271,8 +271,9 @@ export class RuntimeEmulatorCommands {
   }): Promise<{ ok: true; deviceUdid: string }> {
     const bridge = this.requireEmulatorBridge()
     const worktreeId = await this.resolveCleanupWorktreeId(params.worktree)
-    const killedUdid = await bridge.kill(params.device ?? params.emulator, worktreeId)
-    return { ok: true, deviceUdid: killedUdid }
+    const ended = await bridge.kill(params.device ?? params.emulator, worktreeId)
+    this.notifyRendererEmulatorSessionEnded(ended, false)
+    return { ok: true, deviceUdid: ended.deviceUdid }
   }
 
   async emulatorShutdown(params: {
@@ -292,8 +293,9 @@ export class RuntimeEmulatorCommands {
       const shutdownUdid = await bridge.shutdownActiveManagedForWorktree(worktreeId)
       return { ok: true, deviceUdid: shutdownUdid ?? undefined }
     }
-    const shutdownUdid = await bridge.shutdown(params.device ?? params.emulator, worktreeId)
-    return { ok: true, deviceUdid: shutdownUdid }
+    const ended = await bridge.shutdown(params.device ?? params.emulator, worktreeId)
+    this.notifyRendererEmulatorSessionEnded(ended, true)
+    return { ok: true, deviceUdid: ended.deviceUdid }
   }
 
   // Shutdown may already have destroyed the window; send best-effort.
@@ -305,6 +307,16 @@ export class RuntimeEmulatorCommands {
         payload
       )
     } catch {}
+  }
+
+  // A pane hears only its own Shut down; a CLI shutdown or kill must tell it too.
+  private notifyRendererEmulatorSessionEnded(
+    { deviceUdid, worktreeIds }: EmulatorEndedSession,
+    deviceStopped: boolean
+  ): void {
+    for (const worktreeId of worktreeIds) {
+      this.sendToRenderer('emulator:session-ended', { worktreeId, deviceUdid, deviceStopped })
+    }
   }
 
   // Match browser pane focus: never navigate to a different workspace.

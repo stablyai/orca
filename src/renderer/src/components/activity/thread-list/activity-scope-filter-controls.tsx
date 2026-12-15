@@ -9,22 +9,21 @@ import {
   shouldShowHostScopeControls
 } from '@/components/sidebar/worktree-list/controls/sidebar-host-options'
 import { useSidebarHostScopeOptions } from '@/components/sidebar/worktree-list/controls/use-sidebar-host-scope-options'
+import { appStoreActions } from '@/store/actions'
 
 /** Persisted Agents scope is separate from workspace navigation filters; the parent owns the Filters label/separator. */
 export function ActivityScopeFilterMenuItems(): React.JSX.Element {
   const t = useTranslate()
   const agentsVisibleHostIds = useAppStore((s) => s.agentsVisibleHostIds)
-  const setAgentsVisibleHostIds = useAppStore((s) => s.setAgentsVisibleHostIds)
+  const setAgentsVisibleHostIds = appStoreActions.setAgentsVisibleHostIds
   const agentsFilterRepoIds = useAppStore((s) => s.agentsFilterRepoIds)
-  const setAgentsFilterRepoIds = useAppStore((s) => s.setAgentsFilterRepoIds)
+  const setAgentsFilterRepoIds = appStoreActions.setAgentsFilterRepoIds
   const hideAutomationGenerated = useAppStore((s) => s.agentsHideAutomationGeneratedWorkspaces)
-  const setHideAutomationGenerated = useAppStore(
-    (s) => s.setAgentsHideAutomationGeneratedWorkspaces
-  )
+  const setHideAutomationGenerated = appStoreActions.setAgentsHideAutomationGeneratedWorkspaces
   const hideCliCreated = useAppStore((s) => s.agentsHideCliCreatedWorkspaces)
-  const setHideCliCreated = useAppStore((s) => s.setAgentsHideCliCreatedWorkspaces)
+  const setHideCliCreated = appStoreActions.setAgentsHideCliCreatedWorkspaces
   const hideFromOtherDevices = useAppStore((s) => s.agentsHideWorkspacesFromOtherDevices)
-  const setHideFromOtherDevices = useAppStore((s) => s.setAgentsHideWorkspacesFromOtherDevices)
+  const setHideFromOtherDevices = appStoreActions.setAgentsHideWorkspacesFromOtherDevices
   // Same gate as the workspace menu: other-client provenance only exists with paired runtimes.
   const showOtherClientFilter = useAppStore(
     (s) =>

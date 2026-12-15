@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto'
+<<<<<<< HEAD
 import { TOPO_SCRUB_SAFE_PANE_ENV } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+=======
+import { readCallerPaneKey } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { hasHtmlFenceCandidate } from '../../shared/markdown/html-document-fences'
 import {
@@ -57,8 +61,12 @@ const REPLY_REFUSALS: Readonly<Record<string, string>> = {
 type ReplyCaller = { paneKey: string } | { sessionId: string }
 
 function replyCaller(): ReplyCaller {
+<<<<<<< HEAD
   // Claude can scrub names containing KEY from its tools' environment; the alias survives.
   const paneKey = process.env.TOPO_PANE_KEY || process.env[TOPO_SCRUB_SAFE_PANE_ENV]
+=======
+  const paneKey = readCallerPaneKey(process.env)
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   // A native chat's agent has no pane; its session id names the chat.
   const sessionId = readInjectedAgentSessionId()
   if (paneKey) {

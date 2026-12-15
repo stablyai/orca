@@ -23,8 +23,10 @@ describe('readLocalFileContent size limits', () => {
     const opted = { notebookLimit: true }
     expect((await readLocalFileContent(notebook, opted)).content).toHaveLength(text.length)
     // A plain read (every other fs:readFile caller) and any other text file keep 50 MB.
-    await expect(readLocalFileContent(notebook)).rejects.toThrow(/File too large.*50MB limit/)
-    await expect(readLocalFileContent(json, opted)).rejects.toThrow(/File too large.*50MB limit/)
+    await expect(readLocalFileContent(notebook)).rejects.toThrow(/File too large.*50\.0 MB limit/)
+    await expect(readLocalFileContent(json, opted)).rejects.toThrow(
+      /File too large.*50\.0 MB limit/
+    )
   })
 
   it('refuses a notebook past the notebook limit', async () => {
@@ -32,7 +34,7 @@ describe('readLocalFileContent size limits', () => {
     await writeFile(notebook, '')
     await truncate(notebook, MAX_NOTEBOOK_FILE_BYTES + 1)
     await expect(readLocalFileContent(notebook, { notebookLimit: true })).rejects.toThrow(
-      /File too large.*128MB limit/
+      /File too large.*128\.0 MB limit/
     )
   })
 })

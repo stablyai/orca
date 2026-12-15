@@ -4,7 +4,8 @@
  * cold-restores the checkpoint once (history, screen and cwd); the daemon's own checkpoints take over.
  */
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
+import { access, mkdir, readFile, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { TopodMigrationManifest } from '../../../../shared/topod-migration/topod-migration-manifest'
 import {
@@ -17,7 +18,11 @@ import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id
 import { getHistorySessionDirName } from '../../../daemon/history/storage/history-paths'
 import { isTerminalCheckpointFile } from '../../../daemon/history/restoration/terminal-history-checkpoint-reader'
 import type { SessionMeta } from '../../../daemon/history/storage/terminal-history-metadata'
-import { syncDirectoryDurablySync } from '../../../filesystem/durable-file-write'
+import {
+  durableWriteTempPath,
+  syncDirectory,
+  writeFileDurable
+} from '../../../filesystem/durable-file-write'
 import {
   getTopodMigrationReceivedBlobPath,
   listTopodMigrationReceivedBlobNames
@@ -41,9 +46,15 @@ export function assertTopodMigrationTerminalHistoryValid(
   path: string,
   manifest: TopodMigrationManifest
 ): void {
+<<<<<<< HEAD:src/main/persistence/migrating-topod-catalog/terminal-history/topod-terminal-history-installer.ts
   const document = readDocument(path)
   if (topodMigrationTerminalHistoryKey(document.paneKey) !== key) {
     throw new Error('topod_migration_terminal_history_key_mismatch')
+=======
+  const document = decodeDocument(readFileSync(path))
+  if (orcadMigrationTerminalHistoryKey(document.paneKey) !== key) {
+    throw new Error('orcad_migration_terminal_history_key_mismatch')
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer.ts
   }
   if (!isTerminalCheckpointFile(document.checkpoint)) {
     throw new Error('topod_migration_terminal_history_checkpoint_invalid')
@@ -67,8 +78,9 @@ export type TopodMigrationTerminalHistoryInstall = {
 
 /**
  * Idempotent: a session folder that already holds `meta.json` is the pane's own by now (restored,
- * or written since), so the blob is only deleted. A write failure keeps the blob for the retry.
+ * or written since), so the blob is only deleted. A write failure keeps every blob for the retry.
  */
+<<<<<<< HEAD:src/main/persistence/migrating-topod-catalog/terminal-history/topod-terminal-history-installer.ts
 export function installTopodMigrationTerminalHistory(
   install: TopodMigrationTerminalHistoryInstall
 ): void {
@@ -82,8 +94,28 @@ export function installTopodMigrationTerminalHistory(
       key
     })
     let document: TopodMigrationTerminalHistoryDocument | null = null
+=======
+export async function installOrcadMigrationTerminalHistory(
+  install: OrcadMigrationTerminalHistoryInstall
+): Promise<void> {
+  const blobs = listOrcadMigrationReceivedBlobNames(
+    install.root,
+    install.migration,
+    'terminal-history'
+  ).map((key) =>
+    getOrcadMigrationReceivedBlobPath(install.root, install.migration, {
+      blobKind: 'terminal-history',
+      key
+    })
+  )
+  if (blobs.length === 0) {
+    return
+  }
+  for (const path of blobs) {
+    let document: OrcadMigrationTerminalHistoryDocument | null = null
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer.ts
     try {
-      document = readDocument(path)
+      document = decodeDocument(await readFile(path))
     } catch (error) {
       // The pre-commit check passed these bytes, so only a damaged file lands here; the pane
       // starts fresh rather than holding back the rest of the move.
@@ -95,35 +127,43 @@ export function installTopodMigrationTerminalHistory(
     const worktreeId = document ? install.paneWorktreeId(document.paneKey) : null
     const cwd = worktreeId ? (document?.cwd ?? install.workspacePath(worktreeId)) : null
     if (document && worktreeId && cwd) {
-      writeSessionFolder(
+      await writeSessionFolder(
         install.historyRoot,
         movedPaneHistorySessionId(worktreeId, document.paneKey),
         { ...document, cwd },
         install.now
       )
     }
-    rmSync(path, { force: true })
-    syncDirectoryDurablySync(dirname(path))
   }
+  // Why: each session folder's own entry must reach disk before its only other copy is deleted.
+  await syncDirectory(install.historyRoot)
+  for (const path of blobs) {
+    await rm(path, { force: true })
+  }
+  await syncDirectory(dirname(blobs[0]))
 }
 
-function writeSessionFolder(
+async function writeSessionFolder(
   historyRoot: string,
   sessionId: string,
   document: TopodMigrationTerminalHistoryDocument & { cwd: string },
   now: number
-): void {
+): Promise<void> {
   const dir = join(historyRoot, getHistorySessionDirName(sessionId))
   const metaPath = join(dir, 'meta.json')
-  if (existsSync(metaPath)) {
+  if (await pathExists(metaPath)) {
     return
   }
   // A crash before meta.json left no session yet; redo the folder whole.
-  rmSync(dir, { recursive: true, force: true })
-  mkdirSync(dir, { recursive: true, mode: 0o700 })
-  writeAtomically(
-    join(dir, 'checkpoint.json'),
-    JSON.stringify({ ...document.checkpoint, cwd: document.cwd })
+  await rm(dir, { recursive: true, force: true })
+  await mkdir(dir, { recursive: true, mode: 0o700 })
+  // Each write syncs the folder after its rename, so checkpoint.json is durable before meta.json names the session.
+  const checkpointPath = join(dir, 'checkpoint.json')
+  await writeFileDurable(
+    durableWriteTempPath(checkpointPath),
+    checkpointPath,
+    JSON.stringify({ ...document.checkpoint, cwd: document.cwd }),
+    0o600
   )
   const meta: SessionMeta = {
     cwd: document.cwd,
@@ -135,19 +175,24 @@ function writeSessionFolder(
     exitCode: null
   }
   // Why last: meta.json is what makes the folder a session.
-  writeAtomically(metaPath, JSON.stringify(meta))
-  syncDirectoryDurablySync(dir)
+  await writeFileDurable(durableWriteTempPath(metaPath), metaPath, JSON.stringify(meta), 0o600)
 }
 
-function writeAtomically(path: string, text: string): void {
-  writeFileSync(`${path}.tmp`, text, { mode: 0o600 })
-  renameSync(`${path}.tmp`, path)
+function pathExists(path: string): Promise<boolean> {
+  return access(path).then(
+    () => true,
+    () => false
+  )
 }
 
+<<<<<<< HEAD:src/main/persistence/migrating-topod-catalog/terminal-history/topod-terminal-history-installer.ts
 function readDocument(path: string): TopodMigrationTerminalHistoryDocument {
+=======
+function decodeDocument(bytes: Uint8Array): OrcadMigrationTerminalHistoryDocument {
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer.ts
   let text: string
   try {
-    text = UTF8.decode(readFileSync(path))
+    text = UTF8.decode(bytes)
   } catch {
     throw new Error('topod_migration_terminal_history_not_utf8')
   }

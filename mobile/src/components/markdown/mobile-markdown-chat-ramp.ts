@@ -3,10 +3,10 @@ import { themedStyles } from '../../theme/themed-styles'
 import { stylesSheet } from './mobile-markdown-styles'
 
 // One reading size for replies and your messages; headings step up from it, not from a separate role.
-const CHAT_BODY = 17
-const chatText = { fontSize: CHAT_BODY, lineHeight: 24 }
+const CHAT_BODY = 16
+const chatText = { fontSize: CHAT_BODY, lineHeight: 22 }
 
-/** The chat's ramp on the same styles: prose at 17/24, a `##` two over it and a `###` at it in bold,
+/** The chat's ramp on the same styles: prose at 16/22, a `##` two over it and a `###` at it in bold,
  *  code and tables a step under it. The text size setting multiplies it; at the default size it draws
  *  these sizes exactly. */
 export const chatStylesSheet = themedStyles((_colors, scheme) => {
@@ -24,11 +24,11 @@ export const chatStylesSheet = themedStyles((_colors, scheme) => {
     sup: { ...base.sup, fontSize: type.chatMeta.fontSize },
     sub: { ...base.sub, fontSize: type.chatMeta.fontSize },
     quoteText: { ...base.quoteText, ...chatText },
-    codeText: { ...base.codeText, fontSize: 15, lineHeight: 22 },
+    codeText: { ...base.codeText, fontSize: 14, lineHeight: 20 },
     tableCell: {
       ...base.tableCell,
-      fontSize: 16,
-      lineHeight: 22,
+      fontSize: 15,
+      lineHeight: 20,
       paddingHorizontal: spacing.md,
       paddingVertical: spacing.sm
     },

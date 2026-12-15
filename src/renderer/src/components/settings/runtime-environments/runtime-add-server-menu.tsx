@@ -1,6 +1,5 @@
 import { ArrowUpRight, Cloud, Link2, Plus, TerminalSquare } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
 import { Button } from '../../ui/button'
 import {
   DropdownMenu,
@@ -10,14 +9,24 @@ import {
 } from '../../ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { useRuntimeServersPage } from './runtime-servers-page-context'
+<<<<<<< HEAD
 import { getManagedTopodApi } from '../../../runtime/hosts/installation/managed-topod-api-availability'
+=======
+import { getManagedOrcadApi } from '../../../runtime/hosts/installation/managed-orcad-api-availability'
+import { appStoreActions } from '@/store/actions'
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 
 /** Add server on the Servers row: one button whose menu holds every way to add a server. */
 export function RuntimeAddServerMenu(): React.JSX.Element {
   const t = useTranslate()
   const { setDialog, addButtonRef } = useRuntimeServersPage()
+<<<<<<< HEAD
   const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
   const canInstall = getManagedTopodApi() !== undefined
+=======
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const canInstall = getManagedOrcadApi() !== undefined
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   const label = t('auto.components.settings.serverList.addServer', 'Add server')
 
   return (

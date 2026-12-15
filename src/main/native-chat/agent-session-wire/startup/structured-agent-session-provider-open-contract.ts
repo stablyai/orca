@@ -10,6 +10,8 @@ export type StructuredAgentSessionProviderOpenInput = {
   signal: AbortSignal
   /** The chat's saved permission pick now, which may be newer than the one this child launched with. */
   permissionMode?: () => AgentChatPermissionChoice | null
+  /** True when a first-start Auto may fall back to Ask in place if the agent omits Auto. */
+  allowAutoFallback?: boolean
 }
 
 export type StructuredAgentSessionProviderOpenResult = {
@@ -18,6 +20,8 @@ export type StructuredAgentSessionProviderOpenResult = {
   link?: AgentSessionProviderHandleLink
   reportedOptions: AgentSessionOptionsResult['current']
   catalogListing?: AgentModelCatalogLiveListing
+  /** Set when an unavailable first-start Auto fell back to Ask during handshake. */
+  permissionFallback?: 'ask'
 }
 
 export type StructuredAgentSessionProviderOpen = (

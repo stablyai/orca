@@ -21,9 +21,21 @@ export type TopoJournalDiscoverValue = {
   issues: AiVaultScanIssue[]
 }
 
+<<<<<<< HEAD:src/main/ai-vault/scanners/topo-journal/topo-journal-sqlite-protocol.ts
 export type TopoJournalCaptureValue = {
+=======
+export type OrcaJournalCaptureResume = {
+  afterSequence: number
+  prefixHash: string
+}
+
+export type OrcaJournalCaptureValue = {
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/ai-vault/scanners/orca-journal/orca-journal-sqlite-protocol.ts
   session: AiVaultSession | null
   messages: TranscriptMessage[]
+  mode: 'append' | 'replace'
+  committedSequence: number
+  prefixHash?: string
 }
 
 export type TopoJournalDiscoverRequest = {
@@ -50,6 +62,7 @@ export type TopoJournalCaptureRequest = {
   topoSessionId: string
   platform: NodeJS.Platform
   folderWorkspacePathsById?: Readonly<Record<string, string>>
+  resume?: OrcaJournalCaptureResume
 }
 
 export type TopoJournalSqliteRequest =

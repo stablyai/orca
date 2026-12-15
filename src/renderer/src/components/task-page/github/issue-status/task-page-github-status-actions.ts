@@ -3,6 +3,10 @@ import type {
   GitHubIssueCloseReason,
   GitHubIssueUpdate
 } from '../../../../../../shared/work-items/issue-mutation-types'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../../shared/quick-open/quick-open-path-search'
 
 export type TaskPageGitHubCloseAction =
   | { stateReason: Exclude<GitHubIssueCloseReason, 'duplicate'> }
@@ -86,17 +90,18 @@ export function getTaskPageGitHubDuplicateCandidates(
   currentIssueNumber: number,
   query: string
 ): GitHubWorkItem[] {
-  const normalizedQuery = query.trim().toLowerCase()
+  const trimmed = query.trim()
+  const searchQuery = trimmed ? toComposedSearchQuery(trimmed) : null
   return items.filter((candidate) => {
     if (candidate.type !== 'issue' || candidate.number === currentIssueNumber) {
       return false
     }
-    if (!normalizedQuery) {
+    if (!searchQuery) {
       return true
     }
     return (
-      candidate.title.toLowerCase().includes(normalizedQuery) ||
-      String(candidate.number).includes(normalizedQuery)
+      includesComposedSearchText(candidate.title.toLowerCase(), searchQuery) ||
+      String(candidate.number).includes(searchQuery.lower)
     )
   })
 }

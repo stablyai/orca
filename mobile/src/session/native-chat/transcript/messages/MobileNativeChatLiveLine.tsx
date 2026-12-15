@@ -8,10 +8,13 @@ import { describeNativeChatActiveTurnLabel } from '../../../../../../src/shared/
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
-import { feedback, layout, spacing, type } from '../../../../theme/mobile-theme'
+import { feedback, layout, spacing } from '../../../../theme/mobile-theme'
 import {
+  chatRowType,
   HALF_RULE_GAP,
+  scaledTranscriptGlyphSize,
   TRANSCRIPT_GLYPH_SLOT,
+  TRANSCRIPT_TEXT_INDENT,
   TURN_LINE_HEIGHT,
   turnLineHit
 } from './mobile-native-chat-message-styles'
@@ -21,7 +24,6 @@ import { MobileNativeChatReasoningBody } from '../message-content/MobileNativeCh
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import type { MobileNativeChatLiveLine as LiveLine } from '../turn-state/use-mobile-native-chat-turn-disclosure'
 import { useMobileRetryCountdownSeconds } from './use-mobile-retry-countdown-seconds'
-import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 
 // Keep the clock in the turn bar; the live line may disclose reasoning whose standalone row is hidden.
 export function MobileNativeChatLiveLine({
@@ -52,17 +54,27 @@ export function MobileNativeChatLiveLine({
   )
   // Android has no inline selection; the finished row's long-press sheet copies the live text too.
   const { openActions } = useContext(MobileNativeChatRowOverlaysContext)
-  const bot = useContext(MobileNativeChatBotIdentityContext)
   const { hidden, underTurnBar } = line
+  const labelType = chatRowType(fontScale)
+  const glyphSize = scaledTranscriptGlyphSize(fontScale, 14)
+  // Keeps the 10 pt gap from the turn line to the live label text across text zoom levels.
+  const underTurnBarStyle = underTurnBar
+    ? {
+        marginTop: Math.max(
+          0,
+          HALF_RULE_GAP - Math.max(0, TURN_LINE_HEIGHT - labelType.lineHeight) / 2
+        )
+      }
+    : undefined
   if (resolved.source === 'compacting') {
     return (
-      <View style={[styles.body, underTurnBar && styles.underTurnBar]}>
+      <View style={[styles.body, underTurnBarStyle]}>
         <MobileNativeChatDivider label={label} state="running" />
       </View>
     )
   }
   return (
-    <View style={underTurnBar && !hidden ? styles.underTurnBar : undefined}>
+    <View style={!hidden ? (underTurnBarStyle ?? styles.apart) : undefined}>
       {/* One element for every state of the line, so TalkBack hears each new label; the body
           sits outside it. Hidden, it stays mounted and empty, so the first step it fills is heard. */}
       <Pressable
@@ -81,16 +93,15 @@ export function MobileNativeChatLiveLine({
       >
         {hidden ? null : (
           <>
-            {/* Under the turn line of a chat with no face, the spinner starts on the text edge. */}
-            <View style={[styles.glyph, underTurnBar && !bot && styles.glyphOnEdge]}>
-              <LoadingSpinner size={14} color={colors.textMuted} />
+            <View style={styles.glyph}>
+              <LoadingSpinner size={glyphSize} color={colors.textMuted} />
             </View>
-            <Text style={styles.label} numberOfLines={1}>
+            <Text style={[styles.label, labelType]} numberOfLines={1}>
               {label}
             </Text>
             {reasoning ? (
               <View style={open ? styles.caretOpen : undefined}>
-                <ChevronRight size={14} color={colors.textMuted} strokeWidth={2} />
+                <ChevronRight size={16 * fontScale} color={colors.textMuted} strokeWidth={2} />
               </View>
             ) : null}
           </>
@@ -113,22 +124,18 @@ export function MobileNativeChatLiveLine({
 
 // Match the finished reasoning row's geometry so its takeover cannot shift the text.
 const stylesSheet = themedStyleSheet((colors) => ({
-  // The other half of the 20 pt gap the turn line's hairline centres in, measured to the text, as
-  // under a finished turn line: the 32 pt line's own space above the text counts toward it.
-  underTurnBar: {
-    marginTop: HALF_RULE_GAP - (TURN_LINE_HEIGHT - type.footnote.lineHeight) / 2
-  },
   hidden: {
     height: 0,
     overflow: 'hidden'
   },
-  glyphOnEdge: {
-    alignItems: 'flex-start'
+  // 16 pt under the row before it, which pads the other 8.
+  apart: {
+    marginTop: spacing.sm
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT,
     paddingHorizontal: layout.screenInset,
     ...turnLineHit
   },
@@ -141,7 +148,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     opacity: feedback.pressedOpacity
   },
   label: {
-    ...type.footnote,
     color: colors.textMuted,
     flexShrink: 1
   },

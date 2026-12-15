@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isAntigravityStatusBarItemAvailable } from './status-bar-agent-gating'
+import { needsUsageRefresh } from '../usage/usage-row-actions'
 import {
   getVisibleUsageProvider,
   isAntigravityUsageConfigured,
@@ -33,6 +34,22 @@ const UNAVAILABLE = (provider: ProviderRateLimits['provider']): ProviderRateLimi
   updatedAt: 1,
   error: null,
   status: 'unavailable'
+})
+
+it('keeps the Cursor refresh action reachable after key rotation but hides a signed-out IDE', () => {
+  const settings = { cursorAuthConfigured: false }
+  const row = getVisibleUsageProvider(
+    'cursor',
+    {
+      ...UNAVAILABLE('cursor'),
+      status: 'error',
+      error: 'Login unreadable',
+      usageMetadata: { failureKind: 'keychain-unavailable' }
+    },
+    settings
+  )
+  expect(row && needsUsageRefresh(row, 0)).toBe(true)
+  expect(getVisibleUsageProvider('cursor', UNAVAILABLE('cursor'), settings)).toBeNull()
 })
 
 describe('Antigravity status-bar visibility', () => {

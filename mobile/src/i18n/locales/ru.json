@@ -2513,7 +2513,12 @@
     "setup": {
       "alreadyActive": "Диктовка уже используется на компьютере или другом телефоне. Обновите Topo на компьютере, чтобы диктовать с нескольких устройств одновременно.",
       "cloudModelNeedsKey": "Нужен ключ OpenAI",
+<<<<<<< HEAD
       "inUseNeedsUpdate": "Диктовка уже используется на другом устройстве. Чтобы диктовать с обоих, обновите Topo ({{update}}).",
+=======
+      "openAiCompatibleLabel": "Совместимо с OpenAI",
+      "inUseNeedsUpdate": "Диктовка уже используется на другом устройстве. Чтобы диктовать с обоих, обновите Orca ({{update}}).",
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       "deleteFailed": "Не удалось удалить модель",
       "desktopUpdateRequired": "Чтобы использовать настройки диктовки на телефоне, обновите Topo на сопряжённом компьютере.",
       "downloadFailed": "Не удалось начать загрузку",
@@ -4150,6 +4155,7 @@
     "queuedMessageCardRow": {
       "images_few": "{{count}} изображения",
       "images_many": "{{count}} изображений",
+      "automation": "Автоматизация",
       "images_one": "{{count}} изображение",
       "images_other": "{{count}} изображения",
       "moreActions": "Другие действия",
@@ -6532,9 +6538,16 @@
       "botsOff": "Боты выключены в настройках, поэтому Topo пропустил этот запуск.",
       "botMissing": "Бот, от имени которого работает эта автоматизация, больше не существует.",
       "botFolderMissing": "Папка бота больше недоступна.",
+<<<<<<< HEAD
       "runCancelled": "Отменено до того, как Topo увидела завершение.",
       "botPaused": "{{bot}} приостановлен, поэтому Topo пропустил этот запуск.",
       "earlierRunQueued": "Предыдущий запланированный запуск ещё ждал старта, поэтому Topo пропустила этот.",
+=======
+      "sessionBusy": "Сеанс занят",
+      "runCancelled": "Отменено до того, как Orca увидела завершение.",
+      "botPaused": "{{bot}} приостановлен, поэтому Orca пропустил этот запуск.",
+      "earlierRunQueued": "Предыдущий запланированный запуск ещё ждал старта, поэтому Orca пропустила этот.",
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       "precheckDidNotExit": "Предварительная проверка не завершилась за {{seconds}} с.",
       "newWorkspaceDidNotStart": "Новое рабочее пространство и его агент не запустились за {{seconds}} с.",
       "chatDidNotTakeRun": "Чат агента не принял этот запуск за {{seconds}} с.",
@@ -6663,7 +6676,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "Нет данных об использовании с {{server}}",
-            "remoteOwnerNotConfigured": "Не настроено на {{server}}",
+            "remoteOwnerNotConfigured": "Не настроено",
             "claudeUnknownOnHost": "Данные об использовании Claude недоступны с {{server}}. Возможно, там не выполнен вход или используется оплата по API-ключу.",
             "remoteOwnerSignInSavedHere": "Данные входа сохранены только на этом компьютере.",
             "f8b8dbed85": "Данные об использовании недоступны",
@@ -6990,7 +7003,12 @@
         "needsYouCount_few": "{{count}} ждут вас",
         "needsYouCount_many": "{{count}} ждут вас",
         "workingCount_few": "{{count}} в работе",
-        "workingCount_many": "{{count}} в работе"
+        "workingCount_many": "{{count}} в работе",
+        "filterShow": "Показывать элементы из",
+        "filterEverywhere": "Везде",
+        "allClearInGroup": "В {{group}} ничто не требует вашего внимания",
+        "showEverywhere": "Показать везде",
+        "sourceBotSettings": "Настройки бота"
       },
       "closeThread": "Закрыть ветку",
       "closedThreads": "Закрытые ветки",

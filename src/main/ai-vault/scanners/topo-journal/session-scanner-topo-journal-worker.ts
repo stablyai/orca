@@ -12,13 +12,23 @@ import {
 import { WorkerThreadRequestQueue } from '../../../worker-threads/worker-thread-request-queue'
 import { spawnWorkerThread } from '../../../worker-threads/worker-thread-spawn'
 import type { WorkerThreadFactory } from '../../../worker-threads/worker-thread-transport'
+import { asRecord } from '../../parsing/session-record-fields'
 import { parseOpenCodeSqliteCaptureValue } from '../opencode/reader-transport/session-scanner-opencode-sqlite-worker-response'
 import type {
+<<<<<<< HEAD:src/main/ai-vault/scanners/topo-journal/session-scanner-topo-journal-worker.ts
   TopoJournalCaptureValue,
   TopoJournalDiscoveryRow,
   TopoJournalSqliteRequest,
   TopoJournalSqliteResponse
 } from './topo-journal-sqlite-protocol'
+=======
+  OrcaJournalCaptureResume,
+  OrcaJournalCaptureValue,
+  OrcaJournalDiscoveryRow,
+  OrcaJournalSqliteRequest,
+  OrcaJournalSqliteResponse
+} from './orca-journal-sqlite-protocol'
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/ai-vault/scanners/orca-journal/session-scanner-orca-journal-worker.ts
 
 const DISCOVER_TIMEOUT_MS = 30_000
 const PARSE_TIMEOUT_MS = 15_000
@@ -134,6 +144,7 @@ export class TopoJournalSqliteWorkerClient {
     topoSessionId: string
     platform: NodeJS.Platform
     folderWorkspacePathsById?: Readonly<Record<string, string>>
+    resume?: OrcaJournalCaptureResume
     signal?: AbortSignal
   }): Promise<TopoJournalCaptureValue> {
     const response = await this.dispatch(
@@ -145,7 +156,8 @@ export class TopoJournalSqliteWorkerClient {
         platform: args.platform,
         ...(args.folderWorkspacePathsById
           ? { folderWorkspacePathsById: args.folderWorkspacePathsById }
-          : {})
+          : {}),
+        ...(args.resume ? { resume: args.resume } : {})
       }),
       CAPTURE_TIMEOUT_MS,
       args.signal
@@ -153,7 +165,7 @@ export class TopoJournalSqliteWorkerClient {
     if (response.kind !== 'topoJournalCapture') {
       throw new Error('Unexpected Topo journal capture response.')
     }
-    return parseOpenCodeSqliteCaptureValue(response.value)
+    return parseOrcaJournalCaptureValue(response.value)
   }
 
   dispose(): void {
@@ -251,7 +263,22 @@ export async function captureTopoJournalSessionViaWorker(args: {
   topoSessionId: string
   platform: NodeJS.Platform
   folderWorkspacePathsById?: Readonly<Record<string, string>>
+  resume?: OrcaJournalCaptureResume
   signal?: AbortSignal
 }): Promise<TopoJournalCaptureValue> {
   return (await getTopoJournalSqliteClient()).capture(args)
+}
+
+function parseOrcaJournalCaptureValue(value: unknown): OrcaJournalCaptureValue {
+  const { session, messages } = parseOpenCodeSqliteCaptureValue(value)
+  const record = asRecord(value)
+  return {
+    session,
+    messages,
+    mode: record?.mode === 'append' ? 'append' : 'replace',
+    committedSequence: typeof record?.committedSequence === 'number' ? record.committedSequence : 0,
+    ...(typeof record?.prefixHash === 'string' && record.prefixHash.length > 0
+      ? { prefixHash: record.prefixHash }
+      : {})
+  }
 }

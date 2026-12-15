@@ -47,7 +47,11 @@ import {
 type RuntimeProjectHostSetupDependencies = RepositoryMetadataOwner & {
   getStore: () => RuntimeStore | null
   listRepos: () => Repo[]
-  addRepo: (path: string, kind: 'folder' | 'git', hostId: ExecutionHostId) => Promise<Repo>
+  addRepo: (
+    path: string,
+    kind: 'folder' | 'git',
+    hostId: ExecutionHostId
+  ) => Promise<{ repo: Repo; created: boolean }>
   cloneRepo: (args: ProjectHostSetupCloneArgs) => Promise<Repo>
   invalidateResolvedWorktrees: () => void
   invalidateWorktreeScan: (repoId: string) => void
@@ -122,13 +126,11 @@ export class RuntimeProjectHostSetupController {
       throw new Error('runtime_unavailable')
     }
     const kind = args.kind === 'folder' ? 'folder' : 'git'
-    const knownRepoIds = new Set(this.deps.listRepos().map((repo) => repo.id))
     const sshTargetId = getSshTargetIdForExecutionHost(args.hostId)
     if (sshTargetId) {
       throw sshTargetNotServedError(sshTargetId)
     }
-    const repo = await this.deps.addRepo(args.path, kind, args.hostId)
-    const repoWasCreated = !knownRepoIds.has(repo.id)
+    const { repo, created: repoWasCreated } = await this.deps.addRepo(args.path, kind, args.hostId)
     // Stored remotes may predate user-added ones; probe current Git state.
     const folderRemote =
       repoWasCreated && repo.gitRemoteIdentity !== undefined
@@ -136,7 +138,21 @@ export class RuntimeProjectHostSetupController {
         : await (
             await import('../../workspaces/catalog/repo-git-remote-identity')
           ).readCurrentGitRemoteIdentity(repo)
-    return this.completeSetup(args, repo, repoWasCreated, folderRemote)
+    const result = await this.completeSetup(args, repo, repoWasCreated, folderRemote)
+    // Only now: a failed link deletes the new row without a removal tombstone.
+    if (repoWasCreated) {
+      void this.restoreOrphanedChats(result.repo)
+    }
+    return result
+  }
+
+  /** Moves a removed copy's saved chats onto a project whose whole add flow has committed. */
+  async restoreOrphanedChats(repo: Repo): Promise<void> {
+    const store = this.deps.getStore()
+    if (store) {
+      const { restoreOrphanedChats } = await import('./orphaned-chat-restore')
+      await restoreOrphanedChats(store, repo)
+    }
   }
 
   /** Keep repo.addRemote registered for older clients, but refuse unserved SSH targets with guidance for adding them on the right host. */

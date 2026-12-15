@@ -8,7 +8,7 @@ import {
   PLUGIN_HOST_METHOD_NAMES
 } from '../workers/plugin-host-api'
 import { PLUGIN_HOST_HAS_SINCE, pluginHostMethodRelease } from '../workers/plugin-host-api-releases'
-import { stripScriptComments } from './plugin-script-comment-stripping'
+import { stripScriptComments } from '../../text/script-comment-stripping'
 
 /** What reading one plugin file gave: its text, why it was not read, or null when absent. */
 export type PluginCodeRead = { text: string } | { skipped: string } | null

@@ -8,7 +8,12 @@ import {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { followProviderReturn } from './browser-return-watch'
+<<<<<<< HEAD
 import { hostConnectorAccount, signedInTopoAccount } from './signed-in-topo-account'
+=======
+import { onBotsChanged } from './bots-changed-window-event'
+import { hostConnectorAccount, signedInOrcaAccount } from './signed-in-orca-account'
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 
 /** `unchanged`: the last wait ran out with nothing new from the provider. */
 export type ConnectorAwait = 'checking' | 'unchanged' | null
@@ -41,7 +46,8 @@ export function createConnectorHostState<View>({
   loading,
   ask,
   shape,
-  returnUrl
+  returnUrl,
+  followBotsSettings
 }: {
   /** Before any answer, and after this window's Topo account changes. */
   loading: View
@@ -51,9 +57,12 @@ export function createConnectorHostState<View>({
   shape: (view: View) => string | null
   /** Where the provider's page sends the browser back, read from an answer. */
   returnUrl: (view: View) => string | null
+  /** Re-read when the host broadcasts a bot settings change while this returns true. */
+  followBotsSettings?: (view: View) => boolean
 }) {
   const hosts = new Map<ExecutionHostId, Host<View>>()
   const listeners = new Set<() => void>()
+  const following = new Map<ExecutionHostId, { count: number; stop: () => void }>()
   let waitsStarted = 0
 
   const hostOf = (hostId: ExecutionHostId): Host<View> => {
@@ -247,6 +256,30 @@ export function createConnectorHostState<View>({
     })
   }
 
+  function followHost(hostId: ExecutionHostId): () => void {
+    const entry = following.get(hostId) ?? {
+      count: 0,
+      stop: onBotsChanged(
+        () => {
+          if (followBotsSettings?.(read(hostId))) {
+            void refresh(hostId)
+          }
+        },
+        hostId,
+        { kinds: ['settings'] }
+      )
+    }
+    entry.count += 1
+    following.set(hostId, entry)
+    return () => {
+      entry.count -= 1
+      if (entry.count === 0) {
+        entry.stop()
+        following.delete(hostId)
+      }
+    }
+  }
+
   return {
     read,
     refresh,
@@ -265,6 +298,10 @@ export function createConnectorHostState<View>({
           void readOnShow(hostId)
         }
       }, [hostId, shown])
+      useEffect(
+        () => (shown && followBotsSettings ? followHost(hostId) : undefined),
+        [hostId, shown]
+      )
       return current
     },
     /** Whether a change is being waited for on the host, or its last wait found nothing new. */

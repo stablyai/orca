@@ -1,8 +1,14 @@
 // Connector tokens for the desktop's signed-in Topo account, fetched the way relay tokens are.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+<<<<<<< HEAD
 import type { TopoCloudAuthConfig } from '../topo-profiles/cloud-auth/profile-cloud-auth-config'
 import type { TopoCloudSession } from '../topo-profiles/cloud-session/profile-cloud-session-store'
+=======
+import { mainSessionFetch } from '../network/main-session-fetch'
+import type { OrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
+import type { OrcaCloudSession } from '../orca-profiles/cloud-session/profile-cloud-session-store'
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import {
   readFreshTopoCloudSession,
   refreshAfterRejectedAccessToken,
@@ -171,7 +177,7 @@ export function desktopConnectorTokenMint(
   authConfig: TopoCloudAuthConfig,
   userDataPath: string,
   account: string,
-  fetchImpl: typeof globalThis.fetch = globalThis.fetch
+  fetchImpl: typeof globalThis.fetch = mainSessionFetch
 ): ConnectorTokenMint {
   return async () => {
     const active = ensureActiveTopoProfile(userDataPath)

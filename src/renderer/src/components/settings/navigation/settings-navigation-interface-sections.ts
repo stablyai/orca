@@ -108,6 +108,7 @@ export function buildInterfaceSettingsSections(
         'Keyboard shortcuts for common actions.'
       ),
       icon: Keyboard,
+      searchKeywords: ['hotkeys', 'keybinds', 'keybindings', 'keymaps'],
       searchEntries: getShortcutsPaneSearchEntries({
         includeManagedBrowser: managedBrowserCreationEnabled,
         includeMobileEmulator: mobileEmulatorCreationEnabled,

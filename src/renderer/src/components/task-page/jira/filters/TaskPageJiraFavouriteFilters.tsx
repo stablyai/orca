@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Check, Star } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { composedCommandFilter } from '@/components/ui/command-composed-filter'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
@@ -128,7 +129,10 @@ export function TaskPageJiraFavouriteFilters({
                 {t('jira.favourites.loading', 'Loading favourites…')}
               </p>
             ) : (
-              <Command label={t('jira.favourites.label', 'Jira favourites')}>
+              <Command
+                label={t('jira.favourites.label', 'Jira favourites')}
+                filter={composedCommandFilter}
+              >
                 <CommandInput placeholder={t('jira.favourites.find', 'Find a Jira favourite')} />
                 <CommandList
                   label={t('jira.favourites.label', 'Jira favourites')}

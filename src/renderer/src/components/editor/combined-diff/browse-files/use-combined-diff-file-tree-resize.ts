@@ -6,6 +6,7 @@ import {
 } from '../../../../../../shared/source-control/diff/combined-diff-file-tree-width'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 
 export function useCombinedDiffFileTreeResize(collapsed: boolean): {
   handleResizeKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => void
@@ -16,7 +17,7 @@ export function useCombinedDiffFileTreeResize(collapsed: boolean): {
   width: number
 } {
   const storedWidth = useAppStore((s) => s.combinedDiffFileTreeWidth)
-  const setStoredWidth = useAppStore((s) => s.setCombinedDiffFileTreeWidth)
+  const setStoredWidth = appStoreActions.setCombinedDiffFileTreeWidth
   const [containerWidth, setContainerWidth] = useState<number | null>(null)
   const { maxWidth, minWidth } = computeCombinedDiffFileTreeWidthBounds(containerWidth ?? 0)
   // Clamp only rendered width; hidden or narrowed panes must not overwrite the user’s stored choice.

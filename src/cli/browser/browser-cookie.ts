@@ -7,6 +7,7 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import {
   getOptionalStringFlag,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag,
   getRequiredStringFlagAllowingEmpty
@@ -52,8 +53,8 @@ export const BROWSER_COOKIE_HANDLERS: Record<string, CommandHandler> = {
     const value = getRequiredStringFlagAllowingEmpty(flags, 'value')
     const params: Record<string, unknown> = { name, value }
     const domain = getPresentStringFlag(flags, 'domain')
-    const path = getOptionalStringFlag(flags, 'path')
-    const sameSite = getOptionalStringFlag(flags, 'sameSite')
+    const path = getPresentNonBlankStringFlag(flags, 'path')
+    const sameSite = getPresentNonBlankStringFlag(flags, 'sameSite')
     const expires = getOptionalCookieExpiry(flags)
     if (domain) {
       params.domain = domain

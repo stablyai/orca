@@ -20,6 +20,7 @@ import {
   type ManagedRuntimeCallPreparation
 } from '../managed-topod/runtime-environment-managed-tunnel'
 import type { WslHostPhoneReach } from '../../../wsl/host-lifecycle/wsl-host-phone-reach'
+import { isWslHostIdleStopped } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
 import {
   getWslHostService,
   onWslHostStatusesChanged
@@ -121,7 +122,15 @@ export function createRuntimeEnvironmentMobileRelayHosts(
           source: environment.source,
           topodDeployment: environment.topodDeployment,
           ...(isWslHostRuntimeEnvironment(environment)
+<<<<<<< HEAD
             ? { wslDistro: environment.topodDeployment.distro }
+=======
+            ? {
+                wslDistro: environment.orcadDeployment.distro,
+                // Listed ready, as a phone's own call may wake it; clients follow it only awake.
+                ...(isWslHostIdleStopped(environment.id) ? { idleOnDesktop: true as const } : {})
+              }
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
             : {}),
           pairingRevision: pairingRevision(environment),
           runtimeId: environment.runtimeId,

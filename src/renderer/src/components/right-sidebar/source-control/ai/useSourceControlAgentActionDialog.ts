@@ -145,9 +145,12 @@ export function useSourceControlAgentActionDialog({
     initialCwd,
     promptDelivery,
     launchPlatform,
+<<<<<<< HEAD
     // Why: an SSH host runs the plain `orca` shim; keep the previewed command
     // label aligned with the real remote launch (no `topo-ide` rename).
     isRemote: typeof connectionId === 'string',
+=======
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
     launchSource,
     recoveryContext,
     connectionUnavailable,

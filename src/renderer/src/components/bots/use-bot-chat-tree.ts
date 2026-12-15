@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { BOT_WORK_KINDS } from '../../../../shared/bots/bot-change-scope'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'

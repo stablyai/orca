@@ -1,4 +1,4 @@
-import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../shared/browser/runtime/browser-runtime-capabilities'
+import { withRelayedHostedPageCapabilities } from '../../../shared/browser/runtime/page-hosting-runtime-capabilities'
 import {
   readTerminalStreamFrameId,
   writeTerminalStreamFrameId
@@ -186,11 +186,14 @@ export class RelayedPhoneReplies {
       open.browserScreencast?.() &&
       parsed.ok === true &&
       isRecord(result) &&
-      Array.isArray(result.capabilities) &&
-      !result.capabilities.includes(BROWSER_SCREENCAST_RUNTIME_CAPABILITY)
+      Array.isArray(result.capabilities)
     ) {
-      result.capabilities = [...result.capabilities, BROWSER_SCREENCAST_RUNTIME_CAPABILITY]
-      rewritten = true
+      // This desktop renders the host's pages and serves their screencast and page controls itself.
+      const capabilities = withRelayedHostedPageCapabilities(result.capabilities)
+      if (capabilities) {
+        result.capabilities = capabilities
+        rewritten = true
+      }
     }
     if (parsed.ok === true && isRecord(result) && open.rewriteStatusResult?.(result)) {
       rewritten = true

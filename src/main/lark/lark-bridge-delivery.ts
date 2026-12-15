@@ -1,13 +1,10 @@
 // Outbound Card JSON 2.0 and file delivery helpers for LarkBridge.
-import type {
-  ConnectorAsker,
-  ConnectorPrompt
-} from '../../shared/connectors/connector-cloud-contract'
-import { buildPromptCard, buildStatusCard, prepareAnswerDelivery } from './lark-cards'
+import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
+import { buildStatusCard, prepareAnswerDelivery } from './lark-cards'
 import { LarkApiError } from './lark-http-transport'
 import { larkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
-import type { LarkPendingPrompt, LarkRoutedMessage } from './lark-router'
+import type { LarkRoutedMessage } from './lark-router'
 
 export type LarkDeliveryTarget = {
   appId: string
@@ -83,7 +80,7 @@ async function replyPreferringThread<T>(
 export async function deliverLarkMessage(
   client: LarkRestClient,
   target: LarkDeliveryTarget,
-  msgType: 'interactive' | 'file',
+  msgType: 'interactive' | 'file' | 'text',
   content: Record<string, unknown>,
   options: { replyInThreadDisabled?: Set<string>; uuid?: string } = {}
 ): Promise<{ messageId: string }> {
@@ -149,6 +146,7 @@ export async function openLarkGroupThread(
   return { threadId, statusMessageId }
 }
 
+<<<<<<< HEAD
 export async function postLarkPromptCard(
   client: LarkRestClient,
   turn: ActiveLarkTurnUi,
@@ -191,6 +189,8 @@ export async function postLarkPromptCard(
     : null
 }
 
+=======
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 /** Delivers a final answer card (or >24KB summary + reply.md); throws on failure so the outbox retries. */
 export async function deliverLarkAnswer(
   client: LarkRestClient,

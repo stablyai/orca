@@ -27,6 +27,7 @@ export type LarkPendingPrompt = {
   title: string
   openMessageId: string
   ownerOnly: boolean
+  options?: readonly { id: string; label: string }[]
 }
 
 export type LarkRouterDeps = {

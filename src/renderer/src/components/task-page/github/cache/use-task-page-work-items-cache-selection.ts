@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
 import {
   getTaskPageRepoCacheRows,

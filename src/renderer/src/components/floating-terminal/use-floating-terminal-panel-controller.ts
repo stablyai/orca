@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { toVisibleTabType } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { createFloatingTerminalPanelFocusSelector } from './state/floating-terminal-panel-inputs'
 import { resolveFloatingWorkspaceSurfaceModel } from './workspace/floating-workspace-surface-model'

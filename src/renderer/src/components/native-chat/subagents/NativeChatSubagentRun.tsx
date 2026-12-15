@@ -139,7 +139,13 @@ export function NativeChatSubagentRun({
     )
   }
   const { working, headline, verdict, alertState, alert, clockStartedAt } = header
-  const summary = alert === null ? verdict : `${verdict} +${alert}`
+  const summary =
+    alert === null
+      ? verdict
+      : t('components.native-chat.subagents.summaryWithAlert', '{{verdict}} +{{alert}}', {
+          verdict,
+          alert
+        })
   return (
     // Closed until the reader opens it: a turn can start many subagents, and the reply matters more.
     <NativeChatEventRow
@@ -157,20 +163,22 @@ export function NativeChatSubagentRun({
         <NativeChatSubagentRows block={block} disclosureId={disclosureId} onOpen={onOpenSubagent} />
       }
     >
-      <span className="text-chat-foreground">{headline}</span>
-      <span className="tabular-nums">
-        {` · ${summary}`}
+      <span className="whitespace-normal [overflow-wrap:anywhere]">
+        <span className="text-chat-foreground">{headline}</span>{' '}
+        <span className="inline-block max-w-full align-top tabular-nums">{`· ${summary}`}</span>
         {clockStartedAt !== null ? (
-          <>
+          <span className="hidden tabular-nums @sm/event-row:inline">
             {' · '}
             <SubagentElapsed
               startedAt={clockStartedAt}
               settledAt={header.settledAt}
               counting={working}
             />
-          </>
+          </span>
         ) : null}
-        {header.tokens !== null ? ` · ${header.tokens}` : null}
+        {header.tokens !== null ? (
+          <span className="hidden tabular-nums @md/event-row:inline">{` · ${header.tokens}`}</span>
+        ) : null}
       </span>
     </NativeChatEventRow>
   )

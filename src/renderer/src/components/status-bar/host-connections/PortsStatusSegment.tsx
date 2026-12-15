@@ -20,6 +20,7 @@ import { SelectedTextCopyMenu } from '@/components/clipboard/SelectedTextCopyMen
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { PortRow, WorkspaceGroupRows } from './ports-status-popover-rows'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 export const PortsStatusSegment = React.memo(function PortsStatusSegment(): React.JSX.Element {
   const t = useTranslate()
@@ -30,7 +31,7 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
   const activeWorktreeId = useAppStore((s) => (hasOpened ? s.activeWorktreeId : null))
   const scansByKey = useAppStore((s) => s.workspacePortScansByKey)
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [externalOpen, setExternalOpen] = useState(false)
   const { pending: openScanPending, scan: scanOnOpen } = useQuietPortScan()
 

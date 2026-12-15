@@ -37,6 +37,7 @@ import {
   listBrowserHistoryRows,
   type BrowserHistoryClearRange
 } from './browser-history-view-rows'
+import { appStoreActions } from '@/store/actions'
 
 type BrowserHistoryDialogProps = {
   pageId: string
@@ -111,9 +112,9 @@ function BrowserHistoryDialogContent({
   const intlLocale = useIntlLocale()
   const browserUrlHistory = useAppStore((s) => s.browserUrlHistory)
   const workspaceDocHistory = useAppStore((s) => s.workspaceDocHistory)
-  const setBrowserHistoryPageId = useAppStore((s) => s.setBrowserHistoryPageId)
-  const clearBrowserHistory = useAppStore((s) => s.clearBrowserHistory)
-  const restoreBrowserHistory = useAppStore((s) => s.restoreBrowserHistory)
+  const setBrowserHistoryPageId = appStoreActions.setBrowserHistoryPageId
+  const clearBrowserHistory = appStoreActions.clearBrowserHistory
+  const restoreBrowserHistory = appStoreActions.restoreBrowserHistory
   const removeHistoryRow = useRemoveHistoryRow()
   const [query, setQuery] = useState('')
   const [visibleLimit, setVisibleLimit] = useState(INITIAL_VISIBLE_HISTORY_ROWS)

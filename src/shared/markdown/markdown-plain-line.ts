@@ -11,19 +11,28 @@ const SINGLE_STAR_EMPHASIS = new RegExp(
   String.raw`(^|[^\w*/\\]|${SEPARATOR_BESIDE_NON_GLOB})\*((?:[^\s*][^*]*?)?(?:[^\s*/\\]|${SEPARATOR_BESIDE_NON_GLOB}))\*(?=[^\w*]|$)`,
   'g'
 )
-const SINGLE_UNDERSCORE_EMPHASIS = /(^|[^\w_])_([^\s_](?:[^_]*?[^\s_])?)_(?=[^\w_]|$)/g
+// A word in any script (設定_名_を確認, файл_конфиг) keeps its `_`.
+const SINGLE_UNDERSCORE_EMPHASIS =
+  /(?<![\p{L}\p{M}\p{N}_])_([^\s_](?:[^_]*?[^\s_])?)_(?![\p{L}\p{M}\p{N}_])/gu
+// `__` inside a word (APP__DATABASE__URL, main__init__) is not a mark; the body never spans another `__`.
+const DOUBLE_UNDERSCORE_EMPHASIS =
+  /(?<![\p{L}\p{N}_])__(?=\S)((?:(?!__).)+?)(?<=\S)__(?!_*[\p{L}\p{N}])/gu
 
-function plainSingleEmphasis(line: string): string {
-  return line.replace(SINGLE_UNDERSCORE_EMPHASIS, '$1$2').replace(SINGLE_STAR_EMPHASIS, '$1$2')
+function plainEmphasis(line: string): string {
+  return line
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(DOUBLE_UNDERSCORE_EMPHASIS, '$1')
+    .replace(SINGLE_UNDERSCORE_EMPHASIS, '$1')
+    .replace(SINGLE_STAR_EMPHASIS, '$1$2')
 }
 
 /** One line of Markdown as plain words: no `**`, `#`, list marks, code ticks or link syntax. Code
  *  spans keep their contents as written. */
 export function markdownPlainLine(line: string): string {
-  return plainLine(line, plainSingleEmphasis)
+  return plainLine(line, plainEmphasis)
 }
 
-function plainLine(line: string, singleEmphasis: (line: string) => string): string {
+function plainLine(line: string, emphasis: (line: string) => string): string {
   const spans: string[] = []
   // The delimiters are dropped from the input first, so only real code spans become placeholders.
   const unmarked = line
@@ -32,26 +41,25 @@ function plainLine(line: string, singleEmphasis: (line: string) => string): stri
     .trim()
     .replace(/^(#{1,6}|>|[-*+]|\d+[.)])(?:\s+|$)/, '')
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/(\*\*|__)(.+?)\1/g, '$2')
-  return singleEmphasis(unmarked)
+  return emphasis(unmarked)
     .replace(PLACEHOLDER, (_, index: string) => spans[Number(index)] ?? '')
     .trim()
 }
 
 /** The first line of `text` with words, as plain words, or ''. `lineLimit` bounds the Markdown pass on one
- *  huge line; `skipLine` passes over lines that hold only structure; `singleEmphasis` replaces the single
- *  `*` and `_` pass. */
+ *  huge line; `skipLine` passes over lines that hold only structure; `emphasis` replaces the `**`, `__`,
+ *  single `*` and `_` pass. */
 export function firstMarkdownPlainLine(
   text: string,
   {
     lineLimit,
     skipLine,
-    singleEmphasis = plainSingleEmphasis
-  }: { lineLimit?: number; skipLine?: RegExp; singleEmphasis?: (line: string) => string } = {}
+    emphasis = plainEmphasis
+  }: { lineLimit?: number; skipLine?: RegExp; emphasis?: (line: string) => string } = {}
 ): string {
   // plainLine trims a CRLF's '\r'.
   for (const line of text.split('\n')) {
-    const plain = skipLine?.test(line) ? '' : plainLine(line.slice(0, lineLimit), singleEmphasis)
+    const plain = skipLine?.test(line) ? '' : plainLine(line.slice(0, lineLimit), emphasis)
     if (plain) {
       return plain
     }

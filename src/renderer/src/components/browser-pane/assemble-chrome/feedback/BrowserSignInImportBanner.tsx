@@ -54,7 +54,7 @@ export function BrowserSignInImportBanner({
               {title}
             </div>
             <div
-              className={`mt-0.5 text-xs leading-4 ${
+              className={`mt-0.5 text-xs leading-4 wrap-anywhere ${
                 phase.kind === 'failed' ? 'text-destructive' : 'text-muted-foreground'
               }`}
             >

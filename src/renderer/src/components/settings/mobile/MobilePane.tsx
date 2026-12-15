@@ -32,11 +32,12 @@ import { useMobileRelayMintRecovery } from '../../mobile/use-mobile-relay-status
 import { MOBILE_SETTING_ANCHORS, shouldOpenMobilePairingAddress } from './mobile-pane-search'
 import { copyMobileRelayDiagnostics } from './mobile-relay-diagnostics'
 import { useAutoGenerateMobileQr } from './pairing/mobile-qr-auto-generate'
+import { appStoreActions } from '@/store/actions'
 
 export function MobilePane(): React.JSX.Element {
   const t = useTranslate()
   const autoRestoreFitMs = useAppStore((s) => s.settings?.mobileAutoRestoreFitMs ?? null)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
   const [qrSize, setQrSize] = useState<number | null>(null)
   const [pairingUrl, setPairingUrl] = useState<string | null>(null)

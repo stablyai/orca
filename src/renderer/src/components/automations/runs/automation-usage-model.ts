@@ -1,5 +1,6 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { formatCompactThousandsOrMillions } from '@/lib/compact-count-format'
 import type { AutomationUsageSummary } from '../../../../../shared/automations/history/automation-usage-summary'
 import type { AutomationRunUsage } from '../../../../../shared/automations/history/automation-run'
 
@@ -12,12 +13,8 @@ export function formatAutomationTokens(
   if (!value) {
     return '0'
   }
-  // Pick unit and precision after rounding, so 999,500 reads 1.0M and 9,950 reads 10k.
-  if (Math.round(value / 1_000) >= 1_000) {
-    return `${(value / 1_000_000).toFixed(Math.round(value / 100_000) >= 100 ? 0 : 1)}M`
-  }
   if (value >= 1_000) {
-    return `${(value / 1_000).toFixed(Math.round(value / 100) >= 100 ? 0 : 1)}k`
+    return formatCompactThousandsOrMillions(value, 'M')
   }
   return value.toLocaleString(intlLocale)
 }

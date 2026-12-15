@@ -6,7 +6,7 @@ import { absolutePathToFileUri } from '@/components/editor/markdown/link-routing
 import { getWorkspaceClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { webClientDocPreviewRefusal } from '@/lib/browser/documents/doc-preview-web-client'
 import { useCallback } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { basename } from '@/lib/path'
 import {
   getConnectionIdForFileFromState,

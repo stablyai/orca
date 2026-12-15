@@ -16,6 +16,7 @@ import { ClaudeSwitcherMenu } from './accounts/ClaudeSwitcherMenu'
 import { CodexSwitcherMenu } from './accounts/CodexSwitcherMenu'
 import { AntigravitySwitcherMenu } from './accounts/AntigravitySwitcherMenu'
 import { isUsageDialogTarget, ProviderDetailsMenu } from './usage/ProviderDetailsMenu'
+import { isUsageOptionsMenuTarget } from './usage/UsageOptionsMenu'
 import {
   ClippedRowProviderSegment,
   ProviderSegment,
@@ -64,6 +65,8 @@ export function StatusBarUsageArea({
     setStatusBarUsageMode,
     showEmptyUsageCta,
     statusBarUsageMode,
+    usageMachine,
+    usageSurface,
     usageMenuFocusHandoff,
     usageMenuOpen,
     usagePercentageDisplay
@@ -112,7 +115,7 @@ export function StatusBarUsageArea({
           showEmptyUsageCta ? (
             <StatusBarUsageEmptyCta remoteOwner={remoteOwner} />
           ) : null
-        ) : hasVisibleUsageMeters ? (
+        ) : usageSurface === 'menu' ? (
           <StatusBarUsageChangeNotices hasVisibleUsageMeters={hasVisibleUsageMeters}>
             <DropdownMenu
               open={usageMenuOpen}
@@ -137,6 +140,12 @@ export function StatusBarUsageArea({
                     </span>
                   ) : null}
                   {showUnitLabel ? <UsageUnitLabel display={usagePercentageDisplay} /> : null}
+                  {/* A picked machine with no usage still needs something to click. */}
+                  {rosterProviders.length === 0 ? (
+                    <span className="text-muted-foreground">
+                      {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
+                    </span>
+                  ) : null}
                   {shownProviders.map((p) => (
                     <ClippedRowProviderSegment
                       key={p.provider}
@@ -168,12 +177,12 @@ export function StatusBarUsageArea({
                 variant="picker"
                 className="w-[440px] max-w-[calc(100vw-1rem)]"
                 onInteractOutside={(event) => {
-                  if (isUsageDialogTarget(event.target)) {
+                  if (isUsageDialogTarget(event.target) || isUsageOptionsMenuTarget(event.target)) {
                     event.preventDefault()
                   }
                 }}
                 onPointerDownOutside={(event) => {
-                  if (isUsageDialogTarget(event.target)) {
+                  if (isUsageDialogTarget(event.target) || isUsageOptionsMenuTarget(event.target)) {
                     event.preventDefault()
                     return
                   }
@@ -190,6 +199,7 @@ export function StatusBarUsageArea({
                   }
                   providers={rosterProviders}
                   display={usagePercentageDisplay}
+                  machine={usageMachine}
                   statusBarUsageMode={statusBarUsageMode}
                   onStatusBarUsageModeChange={setStatusBarUsageMode}
                   isRefreshing={isRefreshing || anyFetching}

@@ -1,3 +1,4 @@
+import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import { agentSessionLeaseOwnerVerdict } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { holdStructuredMailSources } from '../observations/structured-agent-session-mail-sources'
 import {
@@ -243,6 +244,19 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     agentStarting: (id: string): boolean => {
       const { runtimeState, sessions } = context()
       return runtimeState.startFlights.has(id) || sessions.get(id)?.child?.phase === 'starting'
+    },
+    hasRunningAgent: (agent: string): boolean => {
+      const { runtimeState, sessions, deps } = context()
+      const matches = (id: string) => {
+        const provider = deps.store.getConversation(id)?.provider
+        return !provider || optionCatalogAgent(provider) === optionCatalogAgent(agent)
+      }
+      for (const [id, session] of sessions) {
+        if (session.child && matches(id)) {
+          return true
+        }
+      }
+      return runtimeState.startFlights.startingSessionIds().some(matches)
     },
     /** Its agent is attached, or a start is under way. */
     agentRunning: (id: string): boolean => {

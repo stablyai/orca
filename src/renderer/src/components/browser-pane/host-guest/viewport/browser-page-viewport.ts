@@ -12,6 +12,10 @@ import {
   updateBrowserPageBoxSizeMap,
   type BrowserPageBoxSize
 } from './browser-page-viewport-box-sizing'
+import {
+  getBrowserPageAgentViewport,
+  subscribeBrowserPageAgentViewports
+} from './browser-page-agent-viewport'
 
 export { applyViewportPresetSizeStyles, BROWSER_PAGE_PRESET_VIEWPORT_CLASS_NAME }
 
@@ -44,8 +48,6 @@ export type BrowserPageViewportScrollState = {
 const browserPageViewports = new Map<string, BrowserPageViewport>()
 
 const browserPageViewportPresetSizes = new Map<string, BrowserPageBoxSize>()
-// An agent's size outlives pane remounts until the page's next load or a user preset clears it.
-const browserPageAgentViewportSizes = new Map<string, BrowserPageBoxSize>()
 // An active screencast's size outlives dom-ready navigations until the stream releases or stops.
 const browserPageScreencastViewportSizes = new Map<string, BrowserPageBoxSize>()
 
@@ -184,8 +186,9 @@ function syncBrowserPageBoxStyles(
   viewport: Pick<BrowserPageViewport, 'content' | 'scroller'>,
   flushLayout = false
 ): void {
+  // An agent's size outranks the preset; main holds it until the user picks one.
   const fallbackSize =
-    browserPageAgentViewportSizes.get(browserPageId) ??
+    getBrowserPageAgentViewport(browserPageId) ??
     browserPageViewportPresetSizes.get(browserPageId) ??
     null
   syncBrowserPageBoxSizeStyles(
@@ -201,6 +204,11 @@ function syncBrowserPageBoxStyles(
     }
   )
 }
+
+subscribeBrowserPageAgentViewports((browserPageId) => {
+  const viewport = browserPageViewports.get(browserPageId)
+  return viewport && syncBrowserPageBoxStyles(browserPageId, viewport)
+})
 
 function rememberSize(
   sizes: Map<string, BrowserPageBoxSize>,
@@ -224,14 +232,6 @@ export function setBrowserPageViewportPresetSize(
   rememberSize(browserPageViewportPresetSizes, browserPageId, size)
 }
 
-/** An agent's viewport sizes the box ahead of the user's preset until cleared. */
-export function setBrowserPageAgentViewportSize(
-  browserPageId: string,
-  size: { width: number; height: number } | null
-): void {
-  rememberSize(browserPageAgentViewportSizes, browserPageId, size)
-}
-
 /** A remote screencast's viewport sizes the webview box ahead of agent/user presets until cleared. */
 export function setBrowserPageScreencastViewportSize(
   browserPageId: string,
@@ -241,9 +241,8 @@ export function setBrowserPageScreencastViewportSize(
 }
 
 export function clearBrowserPageViewportPresetSize(browserPageId: string): void {
-  const hadAgent = updateBrowserPageBoxSizeMap(browserPageAgentViewportSizes, browserPageId, null)
   const hadPreset = updateBrowserPageBoxSizeMap(browserPageViewportPresetSizes, browserPageId, null)
-  const viewport = hadAgent || hadPreset ? browserPageViewports.get(browserPageId) : undefined
+  const viewport = hadPreset ? browserPageViewports.get(browserPageId) : undefined
   if (viewport) {
     syncBrowserPageBoxStyles(browserPageId, viewport)
   }

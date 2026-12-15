@@ -54,7 +54,9 @@ export const LOCALE_PHRASE_FIXES = {
     { pattern: /합격/g, replacement: '통과', whenEnIncludes: 'passing' },
     { pattern: /작업공간/g, replacement: '워크스페이스', whenEnIncludes: 'workspace' },
     { pattern: /작업 공간/g, replacement: '워크스페이스', whenEnIncludes: 'workspace' },
-    { pattern: /보다/g, replacement: '보기', whenEnIncludes: 'View' },
+    { pattern: /작업 영역/g, replacement: '워크스페이스', whenEnIncludes: 'workspace' },
+    // Glued to a noun, 보다 is the particle "than"; only the verb that ends a label means "View".
+    { pattern: /(?<=^|\s)보다(?!\s*[가-힣])/g, replacement: '보기', whenEnIncludes: 'View' },
     { pattern: /다시 해 보다/g, replacement: '다시 시도', whenEnIncludes: 'Retry' },
     { pattern: /버리다/g, replacement: '버리기', whenEnIncludes: 'Discard' },
     { pattern: /일반적인/g, replacement: '일반', whenEnIncludes: 'General' },
@@ -64,11 +66,19 @@ export const LOCALE_PHRASE_FIXES = {
     { pattern: /충돌 신고/g, replacement: '크래시 신고', whenEnIncludes: 'Crash' },
     { pattern: /충돌 보고서/g, replacement: '크래시 보고서', whenEnIncludes: 'crash report' },
     { pattern: /충돌 세부/g, replacement: '크래시 세부', whenEnIncludes: 'crash' },
-    { pattern: /워크스페이스이/g, replacement: '워크스페이스가', whenEnIncludes: 'workspace' },
+    {
+      pattern: /워크스페이스이(?![가-힣])/g,
+      replacement: '워크스페이스가',
+      whenEnIncludes: 'workspace'
+    },
     { pattern: /워크스페이스을/g, replacement: '워크스페이스를', whenEnIncludes: 'workspace' },
     { pattern: /워크스페이스은/g, replacement: '워크스페이스는', whenEnIncludes: 'workspace' },
     { pattern: /워크스페이스으로/g, replacement: '워크스페이스로', whenEnIncludes: 'workspace' },
-    { pattern: /작업 영역/g, replacement: '워크스페이스', whenEnIncludes: 'workspace' },
+    {
+      pattern: /워크스페이스과(?![가-힣])/g,
+      replacement: '워크스페이스와',
+      whenEnIncludes: 'workspace'
+    },
     { pattern: /새로 고치는 중/g, replacement: '새로고침 중', whenEnIncludes: 'refresh' },
     { pattern: /새로 고치지/g, replacement: '새로고침하지', whenEnIncludes: 'refresh' },
     { pattern: /새로 고치는/g, replacement: '새로고침', whenEnIncludes: 'Refreshing' },
@@ -79,6 +89,11 @@ export const LOCALE_PHRASE_FIXES = {
     { pattern: /풀 리퀘스트/g, replacement: 'PR', whenEnIncludes: 'pull request' },
     { pattern: /풀 요청/g, replacement: 'PR', whenEnIncludes: 'pull request' },
     { pattern: /풀 요청/g, replacement: 'PR', whenEnIncludes: 'pull-request' },
+    // PR is read 피알, which ends in a consonant, so the swapped-in noun needs the other particle.
+    { pattern: /PR를(?![가-힣])/g, replacement: 'PR을', whenEnMatches: /pull[ -]request/i },
+    { pattern: /PR가(?![가-힣])/g, replacement: 'PR이', whenEnMatches: /pull[ -]request/i },
+    { pattern: /PR는(?![가-힣])/g, replacement: 'PR은', whenEnMatches: /pull[ -]request/i },
+    { pattern: /PR와(?![가-힣])/g, replacement: 'PR과', whenEnMatches: /pull[ -]request/i },
     { pattern: /하위 문제/g, replacement: '하위 이슈', whenEnIncludes: 'sub-issue' },
     { pattern: /어린이들/g, replacement: '하위', whenEnIncludes: 'children' },
     { pattern: /어린이/g, replacement: '하위', whenEnIncludes: 'child' },

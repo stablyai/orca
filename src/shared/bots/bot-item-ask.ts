@@ -67,17 +67,18 @@ export const BotItemAskSchema = lazyZodSchema(() =>
 
 export type BotItemAsk = z.infer<typeof BotItemAskSchema>
 
-// Older builds pair answers by the head this writes, so it keeps the single `*`/`_` pass from before #63060.
+// Older builds pair answers by the head this writes, so it keeps the `**`/`__` pass and the single
+// `*`/`_` pass from before #63060.
 const HEAD_SINGLE_EMPHASIS = /(^|[^\w*])[*_]([^*_\s][^*_]*?)[*_](?=[^\w*]|$)/g
 
-function headSingleEmphasis(line: string): string {
-  return line.replace(HEAD_SINGLE_EMPHASIS, '$1$2')
+function headEmphasis(line: string): string {
+  return line.replace(/(\*\*|__)(.+?)\1/g, '$2').replace(HEAD_SINGLE_EMPHASIS, '$1$2')
 }
 
 /** A question's first line with words, as plain words, for a one-line row and as the head of its
  *  "Question → answer" lines, so a question the agent wrote in Markdown reads cleanly there. */
 export function botItemQuestionLine(text: string): string {
-  return firstMarkdownPlainLine(text, { singleEmphasis: headSingleEmphasis })
+  return firstMarkdownPlainLine(text, { emphasis: headEmphasis })
 }
 
 /** Every way a question's first line has been written in "Question → answer" lines: this build's, then

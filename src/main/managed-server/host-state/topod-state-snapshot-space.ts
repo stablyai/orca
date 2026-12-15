@@ -39,8 +39,15 @@ export function topodSnapshotSpaceCommand(
     return null
   }
   const root = quotePosixShell(userDataDir)
+<<<<<<< HEAD:src/main/managed-server/host-state/topod-state-snapshot-space.ts
   const members = TOPOD_SNAPSHOT_MEMBERS.map((member) => `${root}/${quotePosixShell(member)}`)
   const sum = `awk '{ total += $1 } END { print total + 0 }'`
+=======
+  const members = ORCAD_SNAPSHOT_MEMBERS.map((member) => `${root}/${quotePosixShell(member)}`)
+  // Shell arithmetic, not awk: minimal distros ship none (#65477). du -sk prints whole KiB.
+  const sum =
+    'total=0; while read -r kb rest; do case "$kb" in ("" | *[!0-9]*) ;; (*) total=$((total + kb));; esac; done; echo "$total"'
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/managed-server/host-state/orcad-state-snapshot-space.ts
   return [
     // Bound both scans within the exec timeout; older BusyBox requires timeout -t SECS.
     `deadline=; if timeout 1 true 2>/dev/null; then deadline="timeout ${SPACE_SCAN_DEADLINE_SECONDS}";`,
@@ -50,7 +57,7 @@ export function topodSnapshotSpaceCommand(
     `need=$($deadline du -sk ${members.join(' ')} 2>/dev/null); need_status=$?;`,
     'reclaim=; reclaim_status=0; if [ $# -gt 0 ]; then reclaim=$($deadline du -sk "$@" 2>/dev/null); reclaim_status=$?; fi;',
     `if [ "$need_status" -ge 124 ] || [ "$reclaim_status" -ge 124 ]; then echo "${SPACE_MARKER} UNMEASURED"; else`,
-    `echo "${SPACE_MARKER} $(printf '%s\\n' "$need" | ${sum}) $(printf '%s\\n' "$reclaim" | ${sum})`,
+    `echo "${SPACE_MARKER} $(printf '%s\\n' "$need" | { ${sum}; }) $(printf '%s\\n' "$reclaim" | { ${sum}; })`,
     `$(df -Pk ${quotePosixShell(baseDir)} 2>/dev/null | tail -n 1)"; fi`
   ].join(' ')
 }

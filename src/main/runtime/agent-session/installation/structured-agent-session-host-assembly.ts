@@ -1,7 +1,12 @@
 // Loaded on first host install: the host, router and every provider adapter stay out of startup.
 
+<<<<<<< HEAD
 import { writeStructuredAgentSessionTopoNote } from '../../../native-chat/agent-session-wire/structured-agent-session-topo-note'
 import { readTurnEndedItems } from '../../../native-chat/agent-session-wire/structured-agent-session-turn-context'
+=======
+import { writeStructuredAgentSessionOrcaNote } from '../../../native-chat/agent-session-wire/structured-agent-session-orca-note'
+import { subscribeTurnContextFeeds } from './structured-agent-session-turn-context-feeds'
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import { bindAtRestCommandContexts } from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { StructuredAgentSessionAdapterRouter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
@@ -138,7 +143,6 @@ export async function installOnJournal(
       : {}),
     ...(deps.turnContext ? { turnContext: deps.turnContext } : {}),
     ...(deps.hasOpenDispatch ? { hasOpenDispatch: deps.hasOpenDispatch } : {}),
-    ...(deps.autoFallsBackToAsk ? { autoFallsBackToAsk: deps.autoFallsBackToAsk } : {}),
     ...(deps.autoVersionFallback ? { autoVersionFallback: deps.autoVersionFallback } : {}),
     ...(deps.quietTurnEnd ? { quietTurnEnd: deps.quietTurnEnd } : {}),
     ...(deps.isBotHome ? { isBotHome: deps.isBotHome } : {}),
@@ -147,6 +151,7 @@ export async function installOnJournal(
     ...(deps.startupLimits ? { startupLimits: deps.startupLimits } : {}),
     ...(deps.onSessionTabHidden ? { onSessionTabHidden: deps.onSessionTabHidden } : {}),
     ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
+    ...(deps.onPermissionPicked ? { onPermissionPicked: deps.onPermissionPicked } : {}),
     ...(deps.launchAccountHome ? { launchAccountHome: deps.launchAccountHome } : {}),
     ...(deps.launchTools ? { launchTools: deps.launchTools } : {}),
     toolFreeSession: isToolFree,
@@ -182,6 +187,7 @@ export async function installOnJournal(
       onState: delivery.reconcile
     })
   }
+<<<<<<< HEAD
   const turnEnded = deps.turnContext?.turnEnded
   if (turnEnded) {
     const installed = host
@@ -216,6 +222,12 @@ export async function installOnJournal(
       }
     })
   }
+=======
+  const turnContextHost = host
+  subscribeTurnContextFeeds(turnContextHost, deps.turnContext, (sessionId, clientMessageId, body) =>
+    writeStructuredAgentSessionOrcaNote(turnContextHost, sessionId, clientMessageId, body)
+  )
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   let turnAttention:
     | ReturnType<NonNullable<StructuredAgentSessionRuntimeDeps['createTurnAttention']>>
     | undefined

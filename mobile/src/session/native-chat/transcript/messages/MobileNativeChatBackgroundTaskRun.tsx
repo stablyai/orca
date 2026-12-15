@@ -10,15 +10,12 @@ import { mobileBackgroundTaskSay } from '../../input/tasks/mobile-background-tas
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { BackgroundTaskKindIcon } from '../../input/tasks/MobileNativeChatBackgroundTasks'
 import {
-  scaledType,
+  chatMetaType,
+  chatRowType,
   TRANSCRIPT_GLYPH_SLOT,
   TRANSCRIPT_TEXT_INDENT
 } from './mobile-native-chat-message-styles'
 import { EVENT_GLYPH_SIZE } from './MobileNativeChatEventRow'
-
-// The title reads as an update row; its status and details as the row's times.
-const TITLE_SIZE = 17
-const DETAIL_SIZE = 15
 
 export function MobileNativeChatBackgroundTaskRun({
   block,
@@ -31,7 +28,7 @@ export function MobileNativeChatBackgroundTaskRun({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const row = nativeChatBackgroundTaskRun(block, mobileBackgroundTaskSay(t))
-  const meta = scaledType(DETAIL_SIZE, fontScale, 5)
+  const meta = chatMetaType(fontScale)
   return (
     <View testID="background-task-run" style={styles.run}>
       <View style={styles.header}>
@@ -47,7 +44,7 @@ export function MobileNativeChatBackgroundTaskRun({
         <AgentStateDot state={row.dotState} />
         <Text
           selectable={INLINE_TEXT_SELECTION}
-          style={[styles.label, scaledType(TITLE_SIZE, fontScale, 5)]}
+          style={[styles.label, chatRowType(fontScale)]}
           numberOfLines={1}
         >
           {row.label}

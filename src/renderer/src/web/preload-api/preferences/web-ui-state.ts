@@ -96,7 +96,8 @@ export function mergeHostWebUIState(
     manuallyUnreadTurnsByPaneKey: local.manuallyUnreadTurnsByPaneKey,
     teammateActivityMarks: local.teammateActivityMarks,
     wslMovedSectionCollapsed: local.wslMovedSectionCollapsed,
-    hiddenWslMovedProjectKeys: local.hiddenWslMovedProjectKeys
+    hiddenWslMovedProjectKeys: local.hiddenWslMovedProjectKeys,
+    usageMachine: local.usageMachine
   } satisfies Record<PairingLocalUiField, unknown> & Partial<PersistedUIState>
   return {
     ...mergeWebUIState(local, incoming),

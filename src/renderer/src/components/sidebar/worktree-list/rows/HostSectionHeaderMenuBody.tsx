@@ -42,6 +42,8 @@ import { RuntimeRepairDialog } from '../../../runtime-access/RuntimeRepairDialog
 import { resolveHostRemoval } from '../../host-lifecycle/host-rename-remove'
 import { translateHostDisplayLabel } from '../../../../runtime/hosts/display/execution-host-label'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { relayedWslHostOf } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { wakeRelayedWslHost } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-wake'
 
 function blockedTitle(
   reason: 'client-too-old' | 'server-too-old',
@@ -111,6 +113,8 @@ export function HostSectionHeaderMenuBody({
     remoteDesktopSupported: window.api.remoteDesktop !== undefined
   })
   const removalTarget = resolveHostRemoval(row.hostId)
+  // Asleep on its paired machine: nothing automatic wakes it, so the person's Wake is here.
+  const asleep = row.health === 'suspended' ? relayedWslHostOf(row.hostId) : null
 
   const handleManage = useCallback(() => {
     openManageHost(row)
@@ -232,6 +236,15 @@ export function HostSectionHeaderMenuBody({
               {t('components.native-chat.hostOutage.startDistro', 'Start {{distro}}', {
                 distro: stoppedWslDistro
               })}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        {asleep?.idle && (
+          <>
+            <DropdownMenuItem onSelect={() => void wakeRelayedWslHost(asleep)}>
+              <Play className="size-3.5" />
+              {t('hosts.relayedWsl.wake', 'Wake')}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
           </>

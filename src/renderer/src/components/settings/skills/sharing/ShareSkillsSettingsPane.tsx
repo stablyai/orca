@@ -15,6 +15,7 @@ import {
 } from '../../host-scope/use-host-setting'
 import { usePickedSettingsHostName } from '../../host-scope/setting-scope-label'
 import { getLocalExecutionHostLabel } from '../../../../../../shared/execution-host/execution-host'
+import { appStoreActions } from '@/store/actions'
 
 type HowToStep = { key: string; title: string; description: string }
 
@@ -24,11 +25,16 @@ export function ShareSkillsSettingsPane({
   hostScope: SettingsHostScope
 }): React.JSX.Element {
   const t = useTranslate()
-  const openSkillsPage = useAppStore((state) => state.openSkillsPage)
-  const openSkillsSharedLinks = useAppStore((state) => state.openSkillsSharedLinks)
+  const openSkillsPage = appStoreActions.openSkillsPage
+  const openSkillsSharedLinks = appStoreActions.openSkillsSharedLinks
   const settings = useAppStore((state) => state.settings)
+<<<<<<< HEAD
   const updateSettings = useAppStore((state) => state.updateSettings)
   const authStatus = useAppStore((state) => state.topoProfileAuthStatus)
+=======
+  const updateSettings = appStoreActions.updateSettings
+  const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   const signedIn = authStatus?.state === 'connected'
   const isWebClient = isWebClientLocation()
   const hostLabel = usePickedSettingsHostName() ?? getLocalExecutionHostLabel()

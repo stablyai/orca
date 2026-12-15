@@ -1,4 +1,3 @@
-import { relayedWslHostOf } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import React, { useMemo } from 'react'
 import {
   DropdownMenuCheckboxItem,
@@ -18,6 +17,7 @@ import {
   toggleVisibleHostRow
 } from '../../../../../../shared/workspace-view/workspace-host-visibility'
 import { getSidebarHostHealthLabel, type SidebarHostOption } from './sidebar-host-options'
+import { relayedWslHostMetadata } from './sidebar-relayed-wsl-host-metadata'
 import { useBoundedHostRows } from '../../../host-picker/use-bounded-host-rows'
 import { HostListSearchField } from '../../../host-picker/HostListSearchField'
 import { HostListOverflowNote } from '../../../host-picker/HostListOverflowNote'
@@ -52,6 +52,7 @@ function getHostMetadata(host: SidebarHostOption, t: Translate = translate): str
         : t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.projectSshHost', 'Project SSH')
     return `${presenceLabel} · ${healthLabel}`
   }
+<<<<<<< HEAD
   const relayed = relayedWslHostOf(host.id)
   if (relayed?.needsUpdate) {
     // The only fix is on the machine that runs it: say so instead of showing no projects.
@@ -60,6 +61,11 @@ function getHostMetadata(host: SidebarHostOption, t: Translate = translate): str
       'Update Topo on {{distro}} to open its projects here',
       { distro: relayed.distro }
     )
+=======
+  const relayed = relayedWslHostMetadata(host, t)
+  if (relayed !== null) {
+    return relayed
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   }
   const presenceLabel =
     host.presence === 'active'

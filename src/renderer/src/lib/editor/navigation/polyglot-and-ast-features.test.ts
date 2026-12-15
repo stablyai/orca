@@ -9,7 +9,8 @@ import { clearJavaSiblingDirCache } from './package-sibling-resolver'
 import {
   findCppLocalSymbolCandidates,
   findJavaLocalSymbolImport,
-  findPythonAbsoluteSymbolImport
+  findPythonAbsoluteSymbolImport,
+  stripPythonTripleQuotedStrings
 } from './polyglot-import-resolvers'
 import {
   clearDefinitionResolutionCache,
@@ -397,14 +398,17 @@ describe('Co-worker review regression invariants', () => {
 
     // Python docstring `from wrong import charge` is ignored; `pkg/__init__.py` precedes submodule; `import app.billing` binds `app`.
     const pyDoc = findPythonAbsoluteSymbolImport(
-      `"""\nfrom wrong import charge\n"""\nfrom pkg import thing\n`,
+      stripPythonTripleQuotedStrings(`"""\nfrom wrong import charge\n"""\nfrom pkg import thing\n`),
       'thing'
     )
     expect(pyDoc?.candidates.indexOf('pkg/__init__.py')).toBeLessThan(
       pyDoc?.candidates.indexOf('pkg/thing.py') ?? -1
     )
     expect(
-      findPythonAbsoluteSymbolImport(`"""\nfrom wrong import charge\n"""\n`, 'charge')
+      findPythonAbsoluteSymbolImport(
+        stripPythonTripleQuotedStrings(`"""\nfrom wrong import charge\n"""\n`),
+        'charge'
+      )
     ).toBeNull()
     const pyDotted = findPythonAbsoluteSymbolImport(`import app.billing\n`, 'app')
     expect(pyDotted?.candidates).toContain('app/__init__.py')

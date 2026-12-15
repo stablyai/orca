@@ -255,6 +255,16 @@ export function agentSessionRefusalReasonWords(
   return reason === undefined ? undefined : byReason?.[reason]
 }
 
+/** Enriches failure wording context with the display name of the refusal's named agent. */
+export function agentSessionRefusalAgentContext(
+  failure: AgentSessionWriteRefusal,
+  context: AgentSessionFailureWordsContext
+): AgentSessionFailureWordsContext {
+  const agent =
+    failure.code === 'agent_session_operation_invalid' ? failure.details?.agent : undefined
+  return agent ? { ...context, agentName: TUI_AGENT_DISPLAY_NAMES[agent] } : context
+}
+
 /** Named switch-unavailability failure part when refusal details identify target and current agents. */
 export function agentSessionPickUnavailablePart(
   failure: AgentSessionWriteRefusal,

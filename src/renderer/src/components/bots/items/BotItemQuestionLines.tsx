@@ -15,7 +15,10 @@ import {
   botItemAnswer,
   botItemUnsentAnswers
 } from '../../../../../shared/bots/bot-item-answer-lines'
-import { botItemHeldAnswersComment } from '../../../../../shared/bots/bot-item-held-answers'
+import {
+  botItemHeldAnswer,
+  botItemHeldAnswersComment
+} from '../../../../../shared/bots/bot-item-held-answers'
 import {
   botItemShownAskEnd,
   type BotItemAskEnd
@@ -30,10 +33,17 @@ import {
 } from './BotItemQuickReplyRows'
 import { BotItemHeldAnswerAttachments, botItemShownAnswer } from './BotItemFoldedAnswer'
 import { botItemHeldAnswersLimitNotice, useBotItemHeldAnswers } from './bot-item-held-answers'
+import {
+  botItemOtherDraftEdit,
+  botItemOtherSeed,
+  useBotItemOtherDrafts
+} from './bot-item-other-drafts'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
 const NO_ANSWERS: readonly (BotItemEvent | null)[] = []
 const NO_HELD_SCOPE = 'bot-item-answers:none'
+// Without actions no line takes or shows Other… words.
+const NO_DRAFTS_SCOPE = 'bot-item-other:none'
 
 export function BotItemQuestionLines({
   shape,
@@ -76,6 +86,11 @@ export function BotItemQuestionLines({
     shape,
     heldScope ? boxScope : undefined
   )
+  // Its Other… words typed and not sent, per question line, kept by its draft store past a remount.
+  const typed = useBotItemOtherDrafts(
+    actions ? actions.otherDraftsScope(askId) : NO_DRAFTS_SCOPE,
+    shape
+  )
   // Its sends on their way: shown on their lines until the host's read has them.
   const sent = actions?.sent?.get(askId) ?? null
   const lines = shape.decisions.map((_, index) => {
@@ -109,6 +124,8 @@ export function BotItemQuestionLines({
           answered={answered}
           steps={steps}
           actions={actions}
+          drafts={typed.drafts}
+          onDraftChange={typed.setDraft}
         />
       </div>
     )
@@ -116,6 +133,23 @@ export function BotItemQuestionLines({
   // A line answered meanwhile shows its answer; its held one is not put back in the box.
   const unsentHeld = botItemUnsentAnswers(stored.held, answered)
   const unsent = !waiting && heldScope && unsentHeld.some(Boolean) ? unsentHeld : null
+  // Per held line, what its row hands the box: Other… words edited since Change are the newer answer,
+  // in the held one's place. Their draft goes with it, as does Change's copy of the held answer.
+  const handoff = (unsent ?? []).map((entry, index) => {
+    if (!entry) {
+      return null
+    }
+    const decision = shape.decisions[index]!
+    const words = typed.drafts[index] ?? ''
+    const edit = botItemOtherDraftEdit(decision, entry, words)
+    return {
+      answer: edit ? botItemHeldAnswer(edit) : entry,
+      draft: edit || words === botItemOtherSeed(decision, entry) ? words : null
+    }
+  })
+  const handed = handoff.map((line) => line?.answer ?? null)
+  // Typed words left on a line whose ask the agent no longer waits on: shown, never dropped silently.
+  const unsentTyped = !waiting ? botItemUnsentAnswers(typed.drafts, answered) : null
   const shownEnd = botItemShownAskEnd(ended, answered)
   return (
     <div data-bot-item-question={waiting ? 'waiting' : 'closed'} className={spacing}>
@@ -124,7 +158,7 @@ export function BotItemQuestionLines({
           const words = answered[index]
           // Each line waits until its own reply; the agent stops waiting when it asks again or the item closes.
           const open = waiting && !answers[index] && !words
-          const held = unsent?.[index]
+          const held = handed[index]
           if (words) {
             return (
               <BotItemAnswerLine
@@ -135,7 +169,7 @@ export function BotItemQuestionLines({
               />
             )
           }
-          if (held && actions && unsent) {
+          if (held && actions) {
             const shown = botItemShownAnswer(held)
             return (
               <div key={decision.question}>
@@ -144,14 +178,32 @@ export function BotItemQuestionLines({
                   words={shown.words}
                   // Not sent: into the box, its files and skills too, to send as a comment.
                   onClick={() => {
-                    const { text, paths, skills } = botItemHeldAnswersComment(shape, unsent)
+                    const { text, paths, skills } = botItemHeldAnswersComment(shape, handed)
                     // Held until the box's draft is saved, so a reload can't lose them.
                     if (actions.restore({ words: text, images: paths, skills }, true)) {
                       stored.hold(stored.held.map((entry, index) => (sent?.[index] ? entry : null)))
+                      typed.clear(handoff.map((line) => line?.draft ?? null))
                     }
                   }}
                 />
                 <BotItemHeldAnswerAttachments images={shown.images} files={shown.files} />
+              </div>
+            )
+          }
+          const typedWords = unsentTyped?.[index]?.trim() ?? ''
+          if (typedWords && actions) {
+            return (
+              <div key={decision.question}>
+                <BotItemAnswerLine
+                  question={decision.question}
+                  words={typedWords}
+                  // Not sent: into the box as a comment of its own, then its draft goes.
+                  onClick={() => {
+                    if (actions.restore({ words: typedWords, images: [], skills: [] }, true)) {
+                      typed.setDraft(index, '')
+                    }
+                  }}
+                />
               </div>
             )
           }
@@ -180,12 +232,23 @@ export function BotItemQuestionLines({
                       const text = botItemQuickReplyText(shape, decision, reply)
                       if (edit) {
                         actions.edit(text)
-                      } else {
-                        sendQuick(text)
+                      } else if (sendQuick(text)) {
+                        typed.setDraft(index, '')
                       }
                     }}
-                    onOther={sendQuick}
-                    onAnswerInBox={(words) => actions.type(words)}
+                    onOther={(words) => {
+                      const accepted = sendQuick(words)
+                      if (accepted) {
+                        typed.setDraft(index, '')
+                      }
+                      return accepted
+                    }}
+                    onAnswerInBox={(words) => {
+                      typed.setDraft(index, '')
+                      actions.type(words)
+                    }}
+                    other={typed.drafts[index] ?? ''}
+                    onOtherChange={(words) => typed.setDraft(index, words)}
                   />
                 </div>
               ) : null}

@@ -223,6 +223,7 @@ export function MobileBrowserPane({
 
   const navigateTo = useCallback(
     async (url: string) => {
+      cancelGestureRef.current()
       const settled = await sendBrowserRequest(
         async (rpc, page, options) =>
           browserNavigate.interpret(await browserNavigate.request(rpc, { ...page, url }, options)),
@@ -270,7 +271,14 @@ export function MobileBrowserPane({
   // Waits for anything still being typed, so it lands on the page it was typed into.
   const runPageCommand = useCallback(
     (send: BrowserPageCommandSend) => {
-      void pageInput.queue([{ run: () => sendBrowserRequest(send, { suppressError: true }) }])
+      void pageInput.queue([
+        {
+          run: () => {
+            cancelGestureRef.current()
+            return sendBrowserRequest(send, { suppressError: true })
+          }
+        }
+      ])
     },
     [pageInput, sendBrowserRequest]
   )

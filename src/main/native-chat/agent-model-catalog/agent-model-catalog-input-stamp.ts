@@ -63,6 +63,7 @@ export async function agentModelCatalogInputStamp(input: {
   cwd: string
   env: NodeJS.ProcessEnv
   configFiles?: readonly string[]
+  referencedFileFor?: (bytes: Buffer) => string | undefined
   credentialFiles?: readonly string[]
   onConfigFileRead?: (file: string, bytes: Buffer) => void
 }): Promise<string> {
@@ -96,13 +97,14 @@ export async function agentModelCatalogInputStamp(input: {
         input.prefixArgs ?? [],
         env,
         await Promise.all(
-          (input.configFiles ?? []).map((file) =>
-            fileStamp(
-              resolve(input.cwd, file),
-              true,
-              input.onConfigFileRead ? (bytes) => input.onConfigFileRead!(file, bytes) : undefined
-            )
-          )
+          (input.configFiles ?? []).map(async (file) => {
+            let referenced: string | undefined
+            const stamp = await fileStamp(resolve(input.cwd, file), true, (bytes) => {
+              input.onConfigFileRead?.(file, bytes)
+              referenced = input.referencedFileFor?.(bytes)
+            })
+            return referenced ? [stamp, await fileStamp(referenced, true)] : stamp
+          })
         ),
         await Promise.all(
           (input.credentialFiles ?? []).map((file) => fileStamp(resolve(input.cwd, file)))

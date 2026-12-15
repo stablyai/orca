@@ -54,40 +54,157 @@ function acquireTokenizer(runtime: PierreRuntime, session: PierreLineSession): L
   const tokenizer = new runtime.LiveTokenizer({
     lang: session.lang,
     theme: MINIMAL_THEME,
-    code: session.lines.join('\n'),
+    code: session.lines.map((line) => line.text).join('\n'),
     tokenizeMaxLineLength: MAX_TOKENIZED_LINE_LENGTH
   })
   activeTokenizers.set(session, tokenizer)
   return tokenizer
 }
 
-/** Per-model line buffer and outgoing-state epochs backing Monaco's stateless TokensProvider API. */
-class PierreLineSession {
-  readonly lines: string[] = []
-  readonly stateEpochs: number[] = []
+type Line = { text: string; index: number; epoch: number }
+// Replaces pre-edit lines first..last with text; Monaco keeps line last's end state for the final line.
+type LineReplacement = { first: number; last: number; text: string[] }
 
-  constructor(readonly lang: Lang) {}
+function sanitize(line: string): string {
+  // Monaco has already split lines, but Pierre also treats lone CRs as breaks.
+  return line.length > MAX_TOKENIZED_LINE_LENGTH ? '' : line.replaceAll('\r', ' ')
+}
+
+class PierreLineSession {
+  lines: Line[] = []
+  readonly start: Line = { text: '', index: -1, epoch: 0 }
+
+  constructor(
+    readonly lang: Lang,
+    readonly runtime: PierreRuntime
+  ) {}
+
+  // Replacements must be disjoint and top to bottom; one tokenizer update and one line rebuild per batch.
+  replace(replacements: readonly LineReplacement[]): LiveTokenizer {
+    const tokenizer = acquireTokenizer(this.runtime, this)
+    const update = tokenizer.applyEdits(
+      replacements.map(({ first, last, text }) => ({
+        range: {
+          start: { line: first, character: 0 },
+          end: { line: last, character: this.lines[last].text.length }
+        },
+        newText: text.join('\n')
+      }))
+    )
+
+    // Monaco retains each range's last end state and shifts the untouched lines between ranges.
+    const old = this.lines
+    const shifted = replacements.some(({ first, last, text }) => first !== last || text.length > 1)
+    const lines = shifted ? old.slice(0, replacements[0].first) : old
+    const keep = (line: Line): void => {
+      line.index = lines.length
+      lines.push(line)
+    }
+    let copied = replacements[0].first
+    for (const { first, last, text } of replacements) {
+      const retained = old[last]
+      retained.text = text.at(-1)!
+      if (shifted) {
+        while (copied < first) {
+          keep(old[copied++])
+        }
+        for (let i = 0; i < text.length - 1; i++) {
+          keep({ text: text[i], index: 0, epoch: 0 })
+        }
+        keep(retained)
+        copied = last + 1
+      }
+    }
+    if (shifted) {
+      while (copied < old.length) {
+        keep(old[copied++])
+      }
+      this.lines = lines
+    }
+
+    for (const change of update.lineChanges) {
+      // Pierre scans through the first line whose outgoing state converged.
+      const end = change.newEndLine === update.lineCount ? update.lineCount : change.newEndLine - 1
+      for (let i = change.newStartLine; i < end; i++) {
+        this.lines[i].epoch++
+      }
+    }
+    return tokenizer
+  }
+
+  // Monaco sends one event's changes bottom to top in pre-edit coordinates.
+  spliceLines(changes: readonly Monaco.editor.IModelContentChange[]): void {
+    const replacements: LineReplacement[] = []
+    // A group's text is lines[first] up to column, then parts in reverse; each line is split once.
+    let parts: string[] = []
+    let group: { first: number; last: number; column: number } | undefined
+    const flush = (): void => {
+      if (group) {
+        const text =
+          this.lines[group.first].text.slice(0, group.column) + parts.toReversed().join('')
+        replacements.push({ ...group, text: text.split(/\r\n|\r|\n/).map(sanitize) })
+      }
+      parts = []
+    }
+    for (const { range, text } of changes) {
+      const first = range.startLineNumber - 1
+      if (first >= this.lines.length) {
+        continue
+      }
+      const end = range.endLineNumber - 1
+      const column = range.startColumn - 1
+      if (group?.first === end) {
+        parts.push(this.lines[end].text.slice(range.endColumn - 1, group.column), text)
+        group = { first, last: group.last, column }
+      } else if (end >= this.lines.length) {
+        // The rest has not been tokenized yet. Drop it and resume at the first changed line.
+        flush()
+        group = { first, last: this.lines.length - 1, column }
+      } else {
+        flush()
+        parts.push(this.lines[end].text.slice(range.endColumn - 1), text)
+        group = { first, last: end, column }
+      }
+    }
+    flush()
+    if (replacements.length > 0) {
+      this.replace(replacements.toReversed())
+    }
+  }
 }
 
 class PierreTokenizerState implements Monaco.languages.IState {
   constructor(
     readonly session: PierreLineSession,
-    readonly lineIndex: number,
-    readonly stateEpoch: number
+    readonly line: Line = session.start,
+    readonly epoch: number = line.epoch
   ) {}
 
+  orcaSpliceLines(changes: readonly Monaco.editor.IModelContentChange[]): void {
+    try {
+      this.session.spliceLines(changes)
+    } catch {
+      // An edit must survive a lexer failure. Rebuild the invalid suffix on demand.
+      for (const change of changes) {
+        this.session.lines.length = Math.min(
+          this.session.lines.length,
+          change.range.startLineNumber - 1
+        )
+      }
+      activeTokenizers.get(this.session)?.dispose()
+      activeTokenizers.delete(this.session)
+    }
+  }
+
   clone(): PierreTokenizerState {
-    return new PierreTokenizerState(this.session, this.lineIndex, this.stateEpoch)
+    return new PierreTokenizerState(this.session, this.line, this.epoch)
   }
 
   equals(other: Monaco.languages.IState): boolean {
-    if (!(other instanceof PierreTokenizerState)) {
-      return false
-    }
     return (
-      this.session === other.session &&
-      this.lineIndex === other.lineIndex &&
-      this.stateEpoch === other.stateEpoch
+      other instanceof PierreTokenizerState &&
+      this.line === other.line &&
+      this.epoch === other.epoch
     )
   }
 }
@@ -98,57 +215,19 @@ function syncLine(
   lineIndex: number,
   sanitizedLine: string
 ): LiveTokenizer {
-  const isNewSession = session.lines.length === 0
   if (lineIndex === session.lines.length) {
-    session.lines.push(sanitizedLine)
-    session.stateEpochs.push(0)
+    session.lines.push({ text: sanitizedLine, index: lineIndex, epoch: 0 })
     const tokenizer = acquireTokenizer(runtime, session)
-    if (!isNewSession && tokenizer.lineCount === lineIndex) {
+    if (tokenizer.lineCount === lineIndex) {
       const prevLine = lineIndex - 1
-      const prevCol = tokenizer.getLineLength(prevLine)
-      tokenizer.applyEdits([
-        {
-          range: {
-            start: { line: prevLine, character: prevCol },
-            end: { line: prevLine, character: prevCol }
-          },
-          newText: `\n${sanitizedLine}`
-        }
-      ])
+      const end = { line: prevLine, character: tokenizer.getLineLength(prevLine) }
+      tokenizer.applyEdits([{ range: { start: end, end }, newText: `\n${sanitizedLine}` }])
     }
     return tokenizer
   }
-
-  const tokenizer = acquireTokenizer(runtime, session)
-  const previousLine = session.lines[lineIndex]
-  if (previousLine === sanitizedLine) {
-    return tokenizer
-  }
-  session.lines[lineIndex] = sanitizedLine
-  const update = tokenizer.applyEdits([
-    {
-      range: {
-        start: { line: lineIndex, character: 0 },
-        end: { line: lineIndex, character: previousLine.length }
-      },
-      newText: sanitizedLine
-    }
-  ])
-
-  let maxEndLine = lineIndex + 1
-  for (const change of update.lineChanges) {
-    if (change.newEndLine > maxEndLine) {
-      maxEndLine = change.newEndLine
-    }
-  }
-  // When LiveTokenizer re-tokenized past this line, its outgoing state changed; bump epochs until convergence.
-  if (maxEndLine > lineIndex + 1) {
-    const lastChangedOutgoing = maxEndLine >= tokenizer.lineCount ? maxEndLine - 1 : maxEndLine - 2
-    for (let index = lineIndex; index <= lastChangedOutgoing; index += 1) {
-      session.stateEpochs[index] = (session.stateEpochs[index] ?? 0) + 1
-    }
-  }
-  return tokenizer
+  return session.lines[lineIndex].text === sanitizedLine
+    ? acquireTokenizer(runtime, session)
+    : session.replace([{ first: lineIndex, last: lineIndex, text: [sanitizedLine] }])
 }
 
 export function forEachPierreToken(
@@ -196,42 +275,27 @@ export function createPierreTokensProviderFromRuntime(
   const fallbackScope = mapTokenName('none')
   return {
     getInitialState() {
-      return new PierreTokenizerState(new PierreLineSession(lang), -1, 0)
+      return new PierreTokenizerState(new PierreLineSession(lang, runtime))
     },
     tokenize(line, state) {
       const prev =
         state instanceof PierreTokenizerState
           ? state
-          : new PierreTokenizerState(new PierreLineSession(lang), -1, 0)
-      const lineIndex = prev.lineIndex + 1
+          : new PierreTokenizerState(new PierreLineSession(lang, runtime))
+      const lineIndex = prev.line.index + 1
       if (lineIndex > prev.session.lines.length) {
         return {
           endState: prev,
           tokens: line ? [{ startIndex: 0, scopes: fallbackScope }] : []
         }
       }
-      if (line.length > MAX_TOKENIZED_LINE_LENGTH) {
-        // Keep lexer state intact without feeding huge minified lines into WASM.
-        syncLine(runtime, prev.session, lineIndex, '')
-        return {
-          endState: new PierreTokenizerState(
-            prev.session,
-            lineIndex,
-            prev.session.stateEpochs[lineIndex] ?? 0
-          ),
-          tokens: [{ startIndex: 0, scopes: fallbackScope }]
-        }
-      }
-      // LiveTokenizer treats lone \r as a line break while Monaco already split the line.
-      const sanitizedLine = line.includes('\r') ? line.replace(/\r/g, ' ') : line
-      const tokenizer = syncLine(runtime, prev.session, lineIndex, sanitizedLine)
-      const tokens = readLineTokens(tokenizer, lineIndex, runtime.tokenNames, mapTokenName)
+      const tokenizer = syncLine(runtime, prev.session, lineIndex, sanitize(line))
+      const tokens =
+        line.length > MAX_TOKENIZED_LINE_LENGTH
+          ? [{ startIndex: 0, scopes: fallbackScope }]
+          : readLineTokens(tokenizer, lineIndex, runtime.tokenNames, mapTokenName)
       return {
-        endState: new PierreTokenizerState(
-          prev.session,
-          lineIndex,
-          prev.session.stateEpochs[lineIndex] ?? 0
-        ),
+        endState: new PierreTokenizerState(prev.session, prev.session.lines[lineIndex]),
         tokens
       }
     }

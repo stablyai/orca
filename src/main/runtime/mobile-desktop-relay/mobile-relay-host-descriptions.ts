@@ -71,19 +71,34 @@ export function describeRelayHostListing(
         ...(identity.stoppedOnDesktop ? { stoppedOnDesktop: true as const } : {}),
         ...(identity.unavailableOnDesktop ? { unavailableOnDesktop: true as const } : {}),
         ...(publishesRowChanges(answer) ? { rowChanges: true as const } : {}),
+<<<<<<< HEAD
         ...(getManagedTopodSshTargetId(identity) ? { managedOverSsh: true as const } : {}),
         ...(identity.wslDistro ? { wsl: relayedWslHostOf(identity.wslDistro, answer) } : {})
+=======
+        ...(getManagedOrcadSshTargetId(identity) ? { managedOverSsh: true as const } : {}),
+        ...(identity.wslDistro
+          ? { wsl: relayedWslHostOf(identity.wslDistro, answer, identity.idleOnDesktop) }
+          : {})
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       }
     ]
   })
 }
 
 // Only a known older host needs an update; an unanswered one is just not reachable yet.
-function relayedWslHostOf(distro: string, answer: RuntimeStatus | null): MobileRelayHost['wsl'] {
+function relayedWslHostOf(
+  distro: string,
+  answer: RuntimeStatus | null,
+  idle: true | undefined
+): MobileRelayHost['wsl'] {
   const outdated =
     answer !== null &&
     !(answer.capabilities ?? []).includes(DELEGATED_RUNTIME_DEVICES_RUNTIME_CAPABILITY)
-  return { distro, ...(outdated ? { clientsNeedUpdate: true as const } : {}) }
+  return {
+    distro,
+    ...(outdated ? { clientsNeedUpdate: true as const } : {}),
+    ...(idle ? { idle } : {})
+  }
 }
 
 export function relayHostFence(identity: DescribedRelayHost['identity']): string {

@@ -4,10 +4,14 @@ import type { BotLarkView } from '@/lib/bot-lark-state'
 import type { BotLarkApp } from '../../../../../shared/bot-types'
 import type { ConnectorLarkAppStatus } from '../../../../../shared/connector-bot-lark-contract'
 import type { BotConnectorStatus } from '../bot-connector-row-parts'
+import { connectorReconnectingStatus } from '../bot-connector-status'
 
 export type LarkCardKind =
   | 'connected'
+  | 'reconnecting'
   | 'pending-admin'
+  | 'auth-error'
+  | 'failed-retrying'
   | 'disconnected'
   | 'pairing-needed'
   | 'loading'
@@ -20,12 +24,12 @@ export type LarkCardFace = {
 }
 
 export function larkCardFace(app: BotLarkApp, view: BotLarkView): LarkCardFace {
-  const place = app.tenantName || app.botName || app.appId
+  const fallbackDesc = app.botName || app.tenantName || app.appId
   const installedBy = app.ownerName
     ? translate('bots.lark.connection.installedBy', 'installed by {{name}}', {
         name: app.ownerName
       })
-    : place
+    : fallbackDesc
 
   if (view.status === 'loading') {
     return {
@@ -61,11 +65,53 @@ export function larkCardFace(app: BotLarkApp, view: BotLarkView): LarkCardFace {
       live: null
     }
   }
-  const desc = live.ownerName
+  const ownerName = live.ownerName || app.ownerName
+  const desc = ownerName
     ? translate('bots.lark.connection.installedBy', 'installed by {{name}}', {
-        name: live.ownerName
+        name: ownerName
       })
-    : installedBy
+    : live.botName || app.botName || live.tenantName || app.tenantName || app.appId
+  if (live.wsState === 'failed') {
+    if (live.wsFailureReason === 'auth_error') {
+      return {
+        kind: 'auth-error',
+        description: desc,
+        status: {
+          label: translate('bots.lark.connection.disconnected', 'Disconnected'),
+          tone: 'attention'
+        },
+        live
+      }
+    }
+    return {
+      kind: 'failed-retrying',
+      description: desc,
+      status: {
+        label: translate('bots.lark.connection.disconnectedRetrying', 'Disconnected, retrying'),
+        tone: 'neutral'
+      },
+      live
+    }
+  }
+  if (live.wsState === 'disconnected') {
+    return {
+      kind: 'disconnected',
+      description: desc,
+      status: {
+        label: translate('bots.lark.connection.disconnected', 'Disconnected'),
+        tone: 'attention'
+      },
+      live
+    }
+  }
+  if (live.wsState === 'reconnecting') {
+    return {
+      kind: 'reconnecting',
+      description: desc,
+      status: connectorReconnectingStatus(),
+      live
+    }
+  }
   if (!live.ownerOpenId) {
     return {
       kind: 'pairing-needed',
@@ -85,17 +131,6 @@ export function larkCardFace(app: BotLarkApp, view: BotLarkView): LarkCardFace {
         label: translate('bots.lark.connection.pendingAdmin', 'Pending admin approval'),
         tone: 'warning',
         listOnly: true
-      },
-      live
-    }
-  }
-  if (live.wsState === 'disconnected' || live.wsState === 'failed') {
-    return {
-      kind: 'disconnected',
-      description: desc,
-      status: {
-        label: translate('bots.lark.connection.disconnected', 'Disconnected'),
-        tone: 'attention'
       },
       live
     }

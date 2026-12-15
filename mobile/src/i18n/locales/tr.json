@@ -2391,6 +2391,7 @@
     "setup": {
       "alreadyActive": "Dikte şu anda bilgisayarda veya başka bir telefonda kullanılıyor. Aynı anda birden fazla cihazdan dikte etmek için bilgisayardaki Topo'yı güncelleyin.",
       "cloudModelNeedsKey": "OpenAI anahtarı gerekli",
+      "openAiCompatibleLabel": "OpenAI uyumlu",
       "inUseNeedsUpdate": "Dikte şu anda başka bir cihazda kullanılıyor. Her iki cihazdan da dikte etmek için {{update}}.",
       "deleteFailed": "Model silinemedi",
       "desktopUpdateRequired": "Mobil ses ayarlarını kullanmak için eşleştirilmiş bilgisayardaki Topo uygulamasını güncelleyin.",
@@ -3906,6 +3907,7 @@
       "showMoreHint": "Mesajın tamamını gösterir"
     },
     "queuedMessageCardRow": {
+      "automation": "Otomasyon",
       "images_one": "{{count}} görsel",
       "images_other": "{{count}} görsel",
       "moreActions": "Diğer işlemler",
@@ -6209,9 +6211,16 @@
       "botsOffByTeam": "Botlar ekibiniz tarafından kapatıldığı için Topo bu çalıştırmayı atladı.",
       "botMissing": "Bu otomasyonun adına çalıştığı bot artık yok.",
       "botFolderMissing": "Botun klasörü artık kullanılamıyor.",
+<<<<<<< HEAD
       "runCancelled": "Topo bitişini görmeden önce iptal edildi.",
       "botPaused": "{{bot}} duraklatıldığı için Topo bu çalıştırmayı atladı.",
       "earlierRunQueued": "Önceki zamanlanmış bir çalıştırma hâlâ başlamayı beklediğinden Topo bunu atladı.",
+=======
+      "sessionBusy": "Oturum meşgul",
+      "runCancelled": "Orca bitişini görmeden önce iptal edildi.",
+      "botPaused": "{{bot}} duraklatıldığı için Orca bu çalıştırmayı atladı.",
+      "earlierRunQueued": "Önceki zamanlanmış bir çalıştırma hâlâ başlamayı beklediğinden Orca bunu atladı.",
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       "precheckDidNotExit": "Ön kontrol {{seconds}} sn içinde bitmedi.",
       "newWorkspaceDidNotStart": "Yeni çalışma alanı ve ajanı {{seconds}} sn içinde başlamadı.",
       "chatDidNotTakeRun": "Ajanın sohbeti bu çalıştırmayı {{seconds}} sn içinde almadı.",
@@ -6339,7 +6348,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "{{server}} sunucusundan kullanım bilgisi yok",
-            "remoteOwnerNotConfigured": "{{server}} üzerinde yapılandırılmadı",
+            "remoteOwnerNotConfigured": "Yapılandırılmadı",
             "claudeUnknownOnHost": "{{server}} sunucusundan Claude kullanım bilgisi alınamıyor. Orada oturum açılmamış olabilir veya API anahtarıyla faturalandırma kullanılıyor olabilir.",
             "remoteOwnerSignInSavedHere": "Oturum açma bilgileri yalnızca bu bilgisayarda kayıtlı.",
             "f8b8dbed85": "Kullanım bilgisi yok",
@@ -7261,7 +7270,12 @@
         "workingCount_other": "{{count}} çalışıyor",
         "filterBot": "Bot",
         "needsYouCount": "{{count}} sizi bekliyor",
-        "workingCount": "{{count}} çalışıyor"
+        "workingCount": "{{count}} çalışıyor",
+        "filterShow": "Öğeleri şuradan göster",
+        "filterEverywhere": "Her yerde",
+        "allClearInGroup": "{{group}} grubunda sizi bekleyen bir şey yok",
+        "showEverywhere": "Her yerde göster",
+        "sourceBotSettings": "Bot ayarları"
       },
       "closeThread": "İleti dizisini kapat",
       "closedThreads": "Kapatılan ileti dizileri",

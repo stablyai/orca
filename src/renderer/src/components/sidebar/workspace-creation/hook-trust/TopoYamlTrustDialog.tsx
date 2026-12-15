@@ -22,7 +22,12 @@ import {
   getTitle,
   getDescription,
   getScriptHeading
+<<<<<<< HEAD:src/renderer/src/components/sidebar/workspace-creation/hook-trust/TopoYamlTrustDialog.tsx
 } from './topo-yaml-trust-copy'
+=======
+} from './orca-yaml-trust-copy'
+import { appStoreActions } from '@/store/actions'
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/renderer/src/components/sidebar/workspace-creation/hook-trust/OrcaYamlTrustDialog.tsx
 
 type ScriptKind = TopoHookTrustKind
 
@@ -31,9 +36,15 @@ const TopoYamlTrustDialog = React.memo(function TopoYamlTrustDialog() {
   useUiLanguageRevision()
   const activeModal = useAppStore((s) => s.activeModal)
   const modalData = useAppStore((s) => s.modalData)
+<<<<<<< HEAD:src/renderer/src/components/sidebar/workspace-creation/hook-trust/TopoYamlTrustDialog.tsx
   const closeModal = useAppStore((s) => s.closeModal)
   const markTopoHookScriptConfirmed = useAppStore((s) => s.markTopoHookScriptConfirmed)
   const markTopoHookRepoAlwaysTrusted = useAppStore((s) => s.markTopoHookRepoAlwaysTrusted)
+=======
+  const closeModal = appStoreActions.closeModal
+  const markOrcaHookScriptConfirmed = appStoreActions.markOrcaHookScriptConfirmed
+  const markOrcaHookRepoAlwaysTrusted = appStoreActions.markOrcaHookRepoAlwaysTrusted
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/renderer/src/components/sidebar/workspace-creation/hook-trust/OrcaYamlTrustDialog.tsx
 
   const isOpen = activeModal === 'confirm-topo-yaml-hooks'
   const repoId = typeof modalData.repoId === 'string' ? modalData.repoId : ''

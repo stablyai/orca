@@ -7,6 +7,7 @@ import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
+import { formatCompactThousandsOrMillions } from '@/lib/compact-count-format'
 
 const FULL_DATE_TIME_OPTIONS: Intl.DateTimeFormatOptions = {
   dateStyle: 'medium',
@@ -20,10 +21,7 @@ export function formatCompactCount(count: number): string {
   if (count < 1000) {
     return String(count)
   }
-  if (count < 1_000_000) {
-    return `${(count / 1000).toFixed(count >= 10_000 ? 0 : 1)}k`
-  }
-  return `${(count / 1_000_000).toFixed(count >= 10_000_000 ? 0 : 1)}m`
+  return formatCompactThousandsOrMillions(count, 'm')
 }
 
 export function getWorkspaceSpaceScanTimeLabel(

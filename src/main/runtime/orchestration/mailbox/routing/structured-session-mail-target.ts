@@ -1,6 +1,7 @@
 /** Resolve structured-owned mail to a session turn, covering Run, session, Dispatch and worker-handle addresses. */
 
 import {
+<<<<<<< HEAD
   formatTopoSessionAddress,
   isTopoSessionId,
   parseTopoSessionAddress
@@ -8,6 +9,15 @@ import {
 import { TOPO_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/topo-session-address-prefix'
 
 import type { TopoSessionId } from '../../../../../shared/agent-session/identity/topo-session-address'
+=======
+  formatOrcaSessionAddress,
+  isOrcaSessionId,
+  parseOrcaSessionAddress
+} from '../../../../../shared/agent-session/identity/orca-session-address'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
+
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { currentRunCoordinatorTopoSessionId } from '../../db/runs/run-coordinator-topo-session'
 import type { StructuredPointerTarget } from '../structured-pointer/structured-mailbox-pointer-delivery'
@@ -20,10 +30,10 @@ import {
   resolveLineageRunningSession,
   type AgentSessionRecordReader
 } from '../../addressing/session-lineage/structured-session-lineage'
-import type { RunRow } from '../../db/orchestration-records'
 import { chatAssigneeSessionId } from '../../workers/lifecycle/chat-assignee'
 import { structuredWorkerCustody } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 
+<<<<<<< HEAD
 /** A handle-less coordinator uses its generation-current session id; structured workers resolve by handle. */
 export function handleLessCoordinatorSessionId(
   run: Pick<
@@ -40,6 +50,8 @@ export function handleLessCoordinatorSessionId(
   return currentRunCoordinatorTopoSessionId(run)
 }
 
+=======
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 /** Who holds a mailbox: the chat session its mail reaches; someone else (a terminal, a released worker,
  *  another host, an ended conversation); or a fact needed to decide that cannot be read now. */
 export type StructuredMailboxCustody = StructuredPointerTarget | 'elsewhere' | 'unverifiable'
@@ -96,6 +108,17 @@ function workerMailCustody(
   return { sessionId: worker.running.sessionId, dispatchId: active }
 }
 
+/** Read off the durable row: released workers stay out of the identity registry. */
+function isReleasedStructuredWorker(
+  handle: string,
+  db: OrchestrationDb | null | undefined
+): boolean {
+  return (
+    isStructuredWorkerHandle(handle) &&
+    db?.getWorkerTerminalResourceByHandle?.(handle)?.release_state === 'released'
+  )
+}
+
 /** Every structured-owned mailbox: Run, session address, Dispatch and direct worker handle. Only a
  *  readable fact naming someone else is `elsewhere`; a fact that cannot be read is `unverifiable`. */
 export function structuredMailboxCustody(
@@ -104,14 +127,20 @@ export function structuredMailboxCustody(
 ): StructuredMailboxCustody {
   if (mailboxHandle.startsWith('run:')) {
     const run = db?.getRun?.(mailboxHandle.slice('run:'.length))
-    const sessionId = run ? handleLessCoordinatorSessionId(run) : null
-    if (sessionId) {
-      return structuredSessionMailCustody(sessionId, db)
+    if (!run) {
+      return 'elsewhere'
     }
     // Coordinators need Run nudges after turns end; no blocking check waiter or Dispatch is required.
-    return run?.coordinator_handle
-      ? workerMailCustody(run.coordinator_handle, db, null)
-      : 'elsewhere'
+    const handle = run.coordinator_handle
+    if (handle) {
+      const custody = workerMailCustody(handle, db, null)
+      if (custody !== 'elsewhere' || !isReleasedStructuredWorker(handle, db)) {
+        return custody
+      }
+    }
+    // No coordinator handle, or orchestration released it: the chat coordinates as its current session.
+    const sessionId = currentRunCoordinatorOrcaSessionId(run)
+    return sessionId ? structuredSessionMailCustody(sessionId, db) : 'elsewhere'
   }
   if (mailboxHandle.startsWith(TOPO_SESSION_ADDRESS_PREFIX)) {
     const sessionId = parseTopoSessionAddress(mailboxHandle)

@@ -2,6 +2,7 @@ import { Suspense, useEffect, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '../../store/index'
 import { shouldShowUnexpectedSignoutCard } from './unexpected-signout-visibility'
+import { appStoreActions } from '@/store/actions'
 
 const LazyUnexpectedSignoutCardBody = lazyWithRetry(
   () =>
@@ -30,7 +31,7 @@ export function UnexpectedSignoutCard(): React.JSX.Element | null {
   const persistedUIReady = useAppStore((s) => s.persistedUIReady)
   const persistedDismissedVersion = useAppStore((s) => s.dismissedUnexpectedSignoutVersion)
   const dismissedVersions = useAppStore((s) => s.unexpectedSignoutDismissedVersions)
-  const dismissForVersion = useAppStore((s) => s.dismissUnexpectedSignoutCard)
+  const dismissForVersion = appStoreActions.dismissUnexpectedSignoutCard
   const [appVersion, setAppVersion] = useState<string | null>(null)
   const [authRefreshReady, setAuthRefreshReady] = useState(false)
   const [preview] = useState(readPreviewFlag)

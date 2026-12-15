@@ -1,0 +1,44 @@
+import type { BrowserViewportOverride } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import { BrowserError } from '../../browser-error'
+import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
+import { touchEmulationParams } from '../../cdp/input/guest-touch-emulation'
+import type { BrowserManager } from '../../guest-lifecycle/manager/browser-manager'
+
+/** Sets (null resets) an agent's viewport; only `hold` callers keep it, as old viewers resend sizes on resize. */
+export async function applyAgentViewport(
+  browserManager: BrowserManager,
+  guest: Electron.WebContents,
+  target: { browserPageId: string; webContentsId: number },
+  override: BrowserViewportOverride | null,
+  options: { hold: boolean; keepUserAgent?: boolean }
+): Promise<void> {
+  const registered =
+    browserManager.getGuestWebContentsId(target.browserPageId) === target.webContentsId
+  if (!registered || !options.hold) {
+    await sendGuestCdpCommand(
+      guest,
+      override ? 'Emulation.setDeviceMetricsOverride' : 'Emulation.clearDeviceMetricsOverride',
+      override ? { ...override } : {}
+    )
+    await sendGuestCdpCommand(
+      guest,
+      'Emulation.setTouchEmulationEnabled',
+      touchEmulationParams(override?.mobile === true)
+    )
+    if (registered && override) {
+      browserManager.showAgentViewportInPane(target.webContentsId, override)
+    }
+    return
+  }
+  const errors: string[] = []
+  const applied = override
+    ? await browserManager.setViewportOverride(target.browserPageId, override, {
+        source: 'agent',
+        errors,
+        keepUserAgent: options.keepUserAgent
+      })
+    : await browserManager.resetAgentViewport(target.browserPageId, errors)
+  if (!applied) {
+    throw new BrowserError('browser_error', errors[0] ?? 'Could not change the page viewport')
+  }
+}

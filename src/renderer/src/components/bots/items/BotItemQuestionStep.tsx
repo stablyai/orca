@@ -22,6 +22,7 @@ import {
   type BotItemHeldAnswer
 } from '../../../../../shared/bots/bot-item-held-answers'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers'
+import { botItemOtherSeed } from './bot-item-other-drafts'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import { BotItemFoldedLine, botItemShownAnswer } from './BotItemFoldedAnswer'
 import {
@@ -91,21 +92,24 @@ export function BotItemQuestionStep({
   shape,
   answered,
   steps,
-  actions
+  actions,
+  drafts,
+  onDraftChange
 }: {
   shape: BotItemQuestionShape
   /** Per line, the words a posted comment, or a send on its way, answered it with. */
   answered: readonly (string | null)[]
   steps: BotItemQuestionSteps
   actions: BotItemQuickReplyActions
+  /** Per line, words typed in Other… and not held yet: kept by the ask's store, past a remount. */
+  drafts: readonly string[]
+  onDraftChange: (index: number, words: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const rows = useRef<HTMLDivElement | null>(null)
   const sendButton = useRef<HTMLButtonElement | null>(null)
   // After a pick, focus moves on: to the next open line's first control, else to Send.
   const moveFocus = useRef(false)
-  // Per line, words typed in Other… and not held yet: kept while another line shows.
-  const [drafts, setDrafts] = useState<Readonly<Record<number, string>>>({})
   // Per line, checked rows on a pick-several question before Next or Send commits them.
   const [checks, setChecks] = useState<Readonly<Record<number, ReadonlySet<string> | undefined>>>(
     {}
@@ -147,8 +151,6 @@ export function BotItemQuestionStep({
         sendButton.current
     )
   })
-  const setDraft = (index: number, words: string): void =>
-    setDrafts((previous) => ({ ...previous, [index]: words }))
   const setCheck = (index: number, next: ReadonlySet<string> | undefined): void =>
     setChecks((previous) => ({ ...previous, [index]: next }))
   // The line's pick again keeps it and folds the line, as a new pick does.
@@ -159,7 +161,7 @@ export function BotItemQuestionStep({
       toast.error(botItemHeldAnswersLimitNotice(t, over))
       return
     }
-    setDraft(index, '')
+    onDraftChange(index, '')
     setCheck(index, undefined)
     moveFocus.current = true
   }
@@ -176,7 +178,7 @@ export function BotItemQuestionStep({
       }
       return false
     }
-    setDraft(shown, '')
+    onDraftChange(shown, '')
     setCheck(shown, undefined)
     if (botItemHeldAnswerIsReply(picks[shown], shownWords)) {
       return false
@@ -204,11 +206,12 @@ export function BotItemQuestionStep({
     }
     holdShown()
     if (decision.multi) {
-      const restored = botItemSplitMultiAnswer(decision.replies, pick.words)
-      setCheck(index, restored.labels)
-      setDraft(index, restored.other)
-    } else if (!reply) {
-      setDraft(index, pick.words)
+      setCheck(index, botItemSplitMultiAnswer(decision.replies, pick.words).labels)
+    }
+    // Words edited after an earlier Change are newer than the pick: they stay.
+    const seed = botItemOtherSeed(decision, pick)
+    if (!drafts[index] && seed) {
+      onDraftChange(index, seed)
     }
     steps.reopen(index)
     moveFocus.current = true
@@ -222,7 +225,7 @@ export function BotItemQuestionStep({
     if (typeof outcome === 'object') {
       toast.error(botItemHeldAnswersLimitNotice(t, outcome))
     } else if (outcome === 'sent' && shown !== undefined) {
-      setDraft(shown, '')
+      onDraftChange(shown, '')
       setCheck(shown, undefined)
     }
   }
@@ -342,13 +345,13 @@ export function BotItemQuestionStep({
               onOther={(words) => hold(shown, words)}
               onAnswerInBox={(words) => {
                 steps.bind(shown)
-                setDraft(shown, '')
+                onDraftChange(shown, '')
                 setCheck(shown, undefined)
                 actions.type(words)
               }}
               current={picks[shown]?.words}
               other={drafts[shown] ?? ''}
-              onOtherChange={(words) => setDraft(shown, words)}
+              onOtherChange={(words) => onDraftChange(shown, words)}
             />
           </div>
         </div>

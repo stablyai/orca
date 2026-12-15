@@ -67,7 +67,7 @@ function runtimeStatusTone(state: RuntimeHostConnectionState): string {
     state === 'workspace-window-closed' ||
     state === 'runtime-unavailable'
   ) {
-    return 'text-yellow-500'
+    return 'text-status-warning-text'
   }
   return 'text-muted-foreground'
 }

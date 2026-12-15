@@ -117,6 +117,10 @@ const FILES_REPAIR_SQL =
   filesRepairSql('opencode_json_parts_files_version', 'opencode', '*.json') +
   // Copilot transcripts indexed before synthetic memory/autopilot turns were skipped.
   filesRepairSql('copilot_synthetic_turn_files_version', 'copilot') +
+  // Copilot transcripts indexed before subagent turns were skipped.
+  filesRepairSql('copilot_subagent_files_version', 'copilot') +
+  // Droid transcripts indexed before user_only/llm_only messages were skipped.
+  filesRepairSql('droid_visibility_files_version', 'droid') +
   // Cursor transcripts whose title retained injected <timestamp>/<user_query> wrappers.
   sessionFilesRepairSql(
     'cursor_metadata_title_files_version',
@@ -134,6 +138,11 @@ const FILES_REPAIR_SQL =
   sessionFilesRepairSql(
     'codex_request_context_files_version',
     `sessions.agent = 'codex' AND (sessions.title LIKE '#%' OR sessions.title LIKE '<%')`
+  ) +
+  // Untitled Kiro CLI transcripts indexed with the generated title before the first-Prompt fallback.
+  sessionFilesRepairSql(
+    'kiro_cli_prompt_title_files_version',
+    `sessions.agent = 'kiro' AND sessions.title LIKE 'Kiro %'`
   ) +
   // One-shot text task runs indexed before search skipped them; the reread drops them. Match the
   // first user message, not the title: agents such as OpenCode store a generated title.

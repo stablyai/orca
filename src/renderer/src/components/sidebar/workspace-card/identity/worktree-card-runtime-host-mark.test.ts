@@ -12,7 +12,10 @@ type MockState = {
 const state = vi.hoisted((): MockState => ({ runtimeEnvironments: [], wslHostStatuses: {} }))
 
 vi.mock('@/store/index', () => ({
-  useAppStore: (select: (s: MockState) => unknown) => select(state)
+  useAppStore: Object.assign((select: (s: MockState) => unknown) => select(state), {
+    getState: () => state,
+    subscribe: () => () => {}
+  })
 }))
 vi.mock('@/store/slices/runtime-status/views/use-runtime-status-view', () => ({
   useRuntimeHostStatusSelector: () => false

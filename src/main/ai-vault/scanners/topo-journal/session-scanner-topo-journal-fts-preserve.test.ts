@@ -1,8 +1,8 @@
-import { createRequire } from 'node:module'
 import { chmod, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+<<<<<<< HEAD:src/main/ai-vault/scanners/topo-journal/session-scanner-topo-journal-fts-preserve.test.ts
 import { spawnWorkerThread } from '../../../worker-threads/worker-thread-spawn'
 import type * as TopoJournalWorker from './session-scanner-topo-journal-worker'
 
@@ -40,6 +40,15 @@ vi.mock('./session-scanner-topo-journal-worker', async (importOriginal) => {
     ) => client().capture(args)
   }
 })
+=======
+
+vi.mock('./session-scanner-orca-journal-worker', async (importOriginal) =>
+  (await import('./session-scanner-orca-journal-worker.test-fixture')).realOrcaJournalWorker(
+    await importOriginal()
+  )
+)
+import { disposeRealOrcaJournalWorker } from './session-scanner-orca-journal-worker.test-fixture'
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/ai-vault/scanners/orca-journal/session-scanner-orca-journal-fts-preserve.test.ts
 
 import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
@@ -133,10 +142,7 @@ describe('Topo journal FTS preservation on skipped or non-ENOENT discovery failu
     await rm(root, { recursive: true, force: true })
   })
 
-  afterAll(() => {
-    workerClientHolder.current?.dispose()
-    workerClientHolder.current = null
-  })
+  afterAll(disposeRealOrcaJournalWorker)
 
   it('preserves indexed journal FTS rows when journal discovery is skipped or hits a non-ENOENT probe error', async () => {
     const roots = isolatedScanRoots(root)

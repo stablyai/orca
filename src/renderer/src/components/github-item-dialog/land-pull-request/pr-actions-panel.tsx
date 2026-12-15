@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { CircleDot, GitPullRequest, GitPullRequestClosed, LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -30,6 +30,7 @@ import type { GitHubItemDialogProjectOrigin } from '../load-item-details/github-
 import { PRActionsMergeMenu } from './pr-actions-merge-menu'
 import { WorkItemStateBadge } from '../load-item-details/work-item-state-badge'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { appStoreActions } from '@/store/actions'
 
 export function PRActionsPanel({
   item,
@@ -56,8 +57,8 @@ export function PRActionsPanel({
   const t = useTranslate()
   const [statePending, setStatePending] = useState(false)
   const [mergePending, setMergePending] = useState(false)
-  const patchWorkItem = useAppStore((s) => s.patchWorkItem)
-  const patchProjectRowContent = useAppStore((s) => s.patchProjectRowContent)
+  const patchWorkItem = appStoreActions.patchWorkItem
+  const patchProjectRowContent = appStoreActions.patchProjectRowContent
   const confirm = useConfirmationDialog()
   const actionItem = { ...item, state: localState }
   const mergePresentation = presentGitHubPRMergeState(actionItem, t)

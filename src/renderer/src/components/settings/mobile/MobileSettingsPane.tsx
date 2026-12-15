@@ -18,8 +18,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { MobileRelayBetaNotice } from '../../mobile/pairing/MobileRelayBetaNotice'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+<<<<<<< HEAD
 import { DeviceApprovalsSection } from '../runtime-environments/pairing/device-approvals-section'
 import { TOPO_RELEASES_URL } from '../../../../../shared/topo-project-links'
+=======
+import { appStoreActions } from '@/store/actions'
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 
 const TOPO_IOS_APP_STORE_URL = 'https://apps.apple.com/app/topo-ide/id6766130217'
 const TOPO_ANDROID_APK_URL = TOPO_RELEASES_URL
@@ -31,7 +35,7 @@ export function MobileSettingsPane({
 }): React.JSX.Element {
   const t = useTranslate()
   const showMobileButton = useAppStore((s) => s.settings?.showMobileButton === true)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const remoteEnvironmentId =
     hostScope.target.kind === 'environment' && !isPairedWebClientWindow()
       ? hostScope.target.environmentId

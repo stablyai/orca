@@ -2452,7 +2452,12 @@
     "setup": {
       "alreadyActive": "La dictée est déjà utilisée sur l'ordinateur ou un autre téléphone. Mettez à jour Topo sur l'ordinateur pour dicter depuis plusieurs appareils à la fois.",
       "cloudModelNeedsKey": "Nécessite une clé OpenAI",
+<<<<<<< HEAD
       "inUseNeedsUpdate": "La dictée est déjà utilisée sur un autre appareil. Pour dicter depuis les deux, mettez à jour Topo ({{update}}).",
+=======
+      "openAiCompatibleLabel": "Compatible OpenAI",
+      "inUseNeedsUpdate": "La dictée est déjà utilisée sur un autre appareil. Pour dicter depuis les deux, mettez à jour Orca ({{update}}).",
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       "deleteFailed": "Impossible de supprimer le modèle",
       "desktopUpdateRequired": "Mettez à jour l'application Topo sur l'ordinateur appairé pour utiliser les paramètres vocaux du mobile.",
       "downloadFailed": "Impossible de démarrer le téléchargement",
@@ -4031,6 +4036,7 @@
     },
     "queuedMessageCardRow": {
       "images_many": "{{count}} images",
+      "automation": "Automatisation",
       "images_one": "{{count}} image",
       "images_other": "{{count}} images",
       "moreActions": "Plus d'actions",
@@ -6372,8 +6378,14 @@
       "botsOffByTeam": "Les bots sont désactivés par votre équipe ; Topo a donc ignoré cette exécution.",
       "botMissing": "Le bot sous lequel cette automatisation s’exécute n’existe plus.",
       "botFolderMissing": "Le dossier du bot n’est plus disponible.",
+<<<<<<< HEAD
       "botPaused": "{{bot}} est en pause, donc Topo a ignoré cette exécution.",
       "earlierRunQueued": "Une exécution planifiée précédente attendait encore de démarrer, Topo a donc ignoré celle-ci.",
+=======
+      "botPaused": "{{bot}} est en pause, donc Orca a ignoré cette exécution.",
+      "earlierRunQueued": "Une exécution planifiée précédente attendait encore de démarrer, Orca a donc ignoré celle-ci.",
+      "sessionBusy": "Session occupée",
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       "precheckDidNotExit": "La vérification préalable ne s'est pas terminée en {{seconds}} s.",
       "newWorkspaceDidNotStart": "Le nouvel espace de travail et son agent n'ont pas démarré en {{seconds}} s.",
       "chatDidNotTakeRun": "Le chat de l'agent n'a pas pris cette exécution en {{seconds}} s.",
@@ -6501,7 +6513,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "Aucun usage depuis {{server}}",
-            "remoteOwnerNotConfigured": "Non configuré sur {{server}}",
+            "remoteOwnerNotConfigured": "Non configuré",
             "claudeUnknownOnHost": "L’usage de Claude n’est pas disponible depuis {{server}}. Il n’y est peut-être pas connecté, ou il utilise peut-être la facturation par clé API.",
             "remoteOwnerSignInSavedHere": "Sa connexion est enregistrée uniquement sur cet ordinateur.",
             "f8b8dbed85": "Utilisation indisponible",
@@ -6941,7 +6953,12 @@
         "needsYouCount": "{{count}} ont besoin de vous",
         "workingCount": "{{count}} en cours",
         "needsYouCount_many": "{{count}} ont besoin de vous",
-        "workingCount_many": "{{count}} en cours"
+        "workingCount_many": "{{count}} en cours",
+        "filterShow": "Afficher les éléments de",
+        "filterEverywhere": "Partout",
+        "allClearInGroup": "Rien à traiter dans {{group}}",
+        "showEverywhere": "Afficher partout",
+        "sourceBotSettings": "Paramètres du bot"
       },
       "closeThread": "Fermer le fil",
       "closedThreads": "Fils fermés",

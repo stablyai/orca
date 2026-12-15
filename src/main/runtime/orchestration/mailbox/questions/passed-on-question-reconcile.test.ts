@@ -184,12 +184,6 @@ class Harness {
       ...linked
     }
     const forwardId = `msg_pass_${questionId}`
-    const passedId =
-      purpose === 'handoff' &&
-      linked.answersRequest &&
-      this.db.getBotRequest(linked.answersRequest)?.purpose === 'question'
-        ? linked.answersRequest
-        : undefined
     const admitted = this.db.admitBotRequest({
       rootKey: `root:${questionId}`,
       fromBotId: 'agent_bravo',
@@ -205,8 +199,13 @@ class Harness {
         body: 'Handle this in the dedicated chat.',
         type: purpose,
         ...(from === this.homeRunMailbox ? { runId: this.homeRunId } : {}),
+<<<<<<< HEAD
         payload: botRequestPayload(record, forwardId, from, [], passedId),
         topoAuthored: 'bot-request' as const
+=======
+        payload: botRequestPayload(record, forwardId, from),
+        orcaAuthored: 'bot-request' as const
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       }
     })
     if (admitted.kind !== 'sent') {
@@ -257,7 +256,7 @@ describe('question passed to another chat of the same agent', () => {
     harness.dispose()
   })
 
-  it('holds the question when Home passes it on and ends its turn, and shows Q in the reply hint', async () => {
+  it('holds the question when Home ends its turn and directs replies to the handoff', async () => {
     const questionId = harness.askQuestion()
     const forwardId = await harness.passOnAndEndHome(questionId)
 
@@ -267,6 +266,7 @@ describe('question passed to another chat of the same agent', () => {
     const forward = harness.db.getMessageById(forwardId)!
     const banner = formatMessageBanner(forward, { peerMail: harness.db })
     expect(banner).toContain(
+<<<<<<< HEAD
       `[Reply: topo orchestration reply --id ${questionId} --from ${OTHER_MAILBOX} --body '...']`
     )
     expect(forward.payload).toContain(
@@ -276,6 +276,11 @@ describe('question passed to another chat of the same agent', () => {
       "the asking agent's conversation, waking it to finish the job"
     )
     expect(forward.payload).not.toContain("Bravo's conversation")
+=======
+      `[Reply: orca orchestration reply --id ${forwardId} --from ${OTHER_MAILBOX} --body '...']`
+    )
+    expect(forward.payload).toContain(`orca orchestration reply --id ${forwardId}`)
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   })
 
   it('keeps the reply hint on the forwarded mail for side questions and original handoffs', async () => {

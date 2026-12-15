@@ -10,6 +10,7 @@ import {
 import { useAppStore } from '@/store/index'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { appStoreActions } from '@/store/actions'
 
 type TopoYamlApprovalRowProps = {
   repoId: string
@@ -86,7 +87,11 @@ export function TopoYamlApprovalRow({
       ),
     [repos, projectGroups, repoTrust, repoId, hostId]
   )
+<<<<<<< HEAD:src/renderer/src/components/settings/repository/hooks/TopoYamlApprovalRow.tsx
   const clearTopoHookTrustForRepo = useAppStore((state) => state.clearTopoHookTrustForRepo)
+=======
+  const clearOrcaHookTrustForRepo = appStoreActions.clearOrcaHookTrustForRepo
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/renderer/src/components/settings/repository/hooks/OrcaYamlApprovalRow.tsx
 
   const title = t(
     'components.settings.RepositoryHooksSection.topoYamlApprovalTitle',

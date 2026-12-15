@@ -191,7 +191,7 @@ function GitGraphFilterForOwner({
               onChange={(event) => setQuery(event.target.value)}
               placeholder={t('gitGraph.searchRefs', 'Search branches and tags')}
             />
-            {error && <p className="text-xs text-destructive">{error}</p>}
+            {error && <p className="text-xs text-destructive [overflow-wrap:anywhere]">{error}</p>}
             <div className="max-h-72 overflow-auto scrollbar-sleek">
               {refs.map((ref) => (
                 <label

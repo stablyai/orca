@@ -1,9 +1,10 @@
 import type React from 'react'
-import { AlertCircle, CheckCircle2, Download, Loader2, ServerOff, Wrench } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Download, Info, Loader2, ServerOff, Wrench } from 'lucide-react'
 import type {
   RemoteServerUpdateEntry,
   RemoteServerUpdatePhase
 } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import { isRemoteServerCurrentButOlderThanClient } from '../../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
 import { Badge } from '@/components/ui/badge'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -40,6 +41,16 @@ export function getRemoteServerUpdatePhaseLabel(
     case 'failed':
       return t('auto.components.settings.RemoteServerUpdateStatus.failed', 'Update failed')
   }
+}
+
+/** The row's status text; a server at rest that is behind this app is never called "Up to date". */
+export function getRemoteServerUpdateEntryLabel(
+  entry: RemoteServerUpdateEntry,
+  t: Translate = translate
+): string {
+  return isRemoteServerCurrentButOlderThanClient(entry)
+    ? t('auto.components.settings.RemoteServerUpdateStatus.olderThanClient', 'Older than this app')
+    : getRemoteServerUpdatePhaseLabel(entry.phase, t)
 }
 
 function phaseIcon(phase: RemoteServerUpdatePhase): React.JSX.Element {
@@ -83,8 +94,8 @@ export function RemoteServerUpdateStatus({
       variant={entry.phase === 'failed' ? 'destructive' : 'outline'}
       className={compact ? 'px-1.5 text-[11px]' : undefined}
     >
-      {phaseIcon(entry.phase)}
-      {getRemoteServerUpdatePhaseLabel(entry.phase, t)}
+      {isRemoteServerCurrentButOlderThanClient(entry) ? <Info /> : phaseIcon(entry.phase)}
+      {getRemoteServerUpdateEntryLabel(entry, t)}
       {progress}
     </Badge>
   )

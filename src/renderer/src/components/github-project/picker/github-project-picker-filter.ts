@@ -1,4 +1,8 @@
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../shared/quick-open/quick-open-path-search'
 import type {
   GitHubProjectSettings,
   GitHubProjectSummary
@@ -38,20 +42,20 @@ export function filterGitHubProjectPickerProjects({
 
   const pinnedKeys = new Set(pinned.map(getProjectKey))
   const recentKeys = new Set(recent.map(getProjectKey))
-  const normalizedQuery = trimmedQuery.toLowerCase()
+  const composedQuery = toComposedSearchQuery(trimmedQuery)
 
   return projects.filter((project) => {
     const key = getProjectKey(project)
     if (pinnedKeys.has(key) || recentKeys.has(key)) {
       return false
     }
-    if (!normalizedQuery) {
+    if (!trimmedQuery) {
       return true
     }
     return (
-      project.title.toLowerCase().includes(normalizedQuery) ||
-      project.owner.toLowerCase().includes(normalizedQuery) ||
-      String(project.number).includes(normalizedQuery)
+      includesComposedSearchText(project.title.toLowerCase(), composedQuery) ||
+      includesComposedSearchText(project.owner.toLowerCase(), composedQuery) ||
+      String(project.number).includes(composedQuery.lower)
     )
   })
 }

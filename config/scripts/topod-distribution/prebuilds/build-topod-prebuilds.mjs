@@ -17,7 +17,15 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { NODE_RUNTIME_PIN } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
+<<<<<<< HEAD:config/scripts/topod-distribution/prebuilds/build-topod-prebuilds.mjs
 import { TOPOD_PROVIDER_EXEC_SLOT_FILE } from '../../../../src/shared/remote-runtime/topod-distribution/topod-artifacts.ts'
+=======
+import {
+  ORCAD_PROVIDER_EXEC_SLOT_FILE,
+  ORCAD_TERMINAL_HOST_SLOT_FILE
+} from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
+import { buildOrcaTerminalHost } from '../../native-build/build-orca-terminal-host.mjs'
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs
 import { buildProviderExec } from '../../native-build/posix/build-provider-exec.mjs'
 import {
   assertCompatSlotHost,
@@ -31,6 +39,7 @@ import {
   sha256Of,
   slotGlibcFloor,
   slotNeedsProviderExec,
+  slotNeedsTerminalHost,
   slotSourceFiles,
   SLOT_NAPI_VERSION
 } from './topod-prebuild-slot-contents.mjs'
@@ -269,6 +278,18 @@ async function build() {
   const providerExec = slotNeedsProviderExec(slot)
     ? [[TOPOD_PROVIDER_EXEC_SLOT_FILE, buildProviderExec({ target: slot })]]
     : []
+  const terminalHost = slotNeedsTerminalHost(slot)
+    ? [
+        [
+          ORCAD_TERMINAL_HOST_SLOT_FILE,
+          buildOrcaTerminalHost(
+            join(ROOT, 'native', 'orca-terminal-host', '.build', slot, 'orca-terminal-host'),
+            process.arch,
+            { glibcFloor: 'server' }
+          )
+        ]
+      ]
+    : []
 
   buildJournalFileLock(
     join(buildDir, process.platform === 'win32' ? 'journal-file-lock.exe' : 'journal-file-lock')
@@ -283,7 +304,8 @@ async function build() {
       nodePtyDir: sourceDir
     }),
     ...compatAddons,
-    ...providerExec
+    ...providerExec,
+    ...terminalHost
   ]) {
     if (!existsSync(source)) {
       throw new Error(`[topod-prebuilds] ${slot} needs ${relative}, but ${source} is missing`)

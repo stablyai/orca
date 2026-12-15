@@ -4,7 +4,7 @@ import { readActionRecipeTextDraft } from './repository-source-control-ai-recipe
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 
 import { useRepositoryActionPickerInputs } from './use-repository-action-picker-inputs'
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { sameAgentLaunchPickerModel } from '../../../agent/launch-menu/new-tab-agent-menu-model'
 import { selectSourceControlActionRecipe } from '../../../../../../shared/source-control/ai/recipes/source-control-action-selection'
 import type { RepositorySourceControlAiActionRowsProps } from './repository-source-control-ai-action-rows-props'

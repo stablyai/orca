@@ -14,7 +14,10 @@ import { translateMain } from '../i18n/main-i18n'
 import { reserveNotificationCooldown } from '../../shared/notifications/notification-burst-cooldown'
 import { toHostSessionPaneKey } from '../../shared/workspace-layout/terminal-surface-id'
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
-import { isNotificationSourceEnabled } from '../../shared/notifications/notification-source-gate'
+import {
+  alertsOnViewedPrompts,
+  isNotificationSourceEnabled
+} from '../../shared/notifications/notification-source-gate'
 import { notificationDeliveryId } from '../../shared/notifications/notification-delivery-id'
 import { unscopeSharedFolderWorkspaceKey } from '../../shared/workspace/identity/shared-folder-workspace-id'
 
@@ -46,6 +49,8 @@ export type NotificationDeliveryDependencies = {
     request: NotificationDispatchRequest
   ) => NativeNotificationReservation | undefined
   wasRead?: (request: NotificationDispatchRequest) => boolean
+  /** The prompt was answered before its dispatch arrived, so a viewer has no banner to keep. */
+  promptWasSettled?: (request: NotificationDispatchRequest) => boolean
   /** Called for each actual desktop banner or mobile alert. */
   recordAnnounced?: (request: NotificationDispatchRequest) => void
   /** Sole owner of the Dock bounce / taskbar flash for an alert that passed every gate. */
@@ -107,7 +112,17 @@ export function createNotificationDeliveryService(
           notificationId: notificationDeliveryId(request.notificationId, request.executionHost)
         }
       }
-      if (deps.wasRead?.(request)) {
+      const settings = deps.readNotificationSettings()
+      if (
+        request.viewedPrompt &&
+        (!alertsOnViewedPrompts(settings) ||
+          request.structuredOrigin?.cause.kind !== 'prompt' ||
+          deps.promptWasSettled?.(request))
+      ) {
+        request = { ...request, viewedPrompt: undefined }
+      }
+      const alreadyRead = deps.wasRead?.(request) === true
+      if (alreadyRead && !request.viewedPrompt) {
         return { delivered: false, reason: 'already-read' }
       }
       const isBotSession =
@@ -129,7 +144,6 @@ export function createNotificationDeliveryService(
         }
       }
 
-      const settings = deps.readNotificationSettings()
       const hostMuted =
         request.notificationSourceId !== undefined &&
         settings.mutedNotificationSourceIds.includes(request.notificationSourceId)
@@ -165,8 +179,10 @@ export function createNotificationDeliveryService(
       }
 
       // Desktop focus need not silence phones; execution hosts retire their own delivered alerts.
+      // A viewed prompt the user already read alerts only this desktop, never phones.
       if (
         !request.mobileDeliveredByHost &&
+        !alreadyRead &&
         deps.dispatchMobileNotification &&
         request.source !== 'test'
       ) {
@@ -278,9 +294,18 @@ export function createNotificationDeliveryService(
         // macOS swallows denied/undecided notifications; allow the renderer fallback instead.
         const result =
           deps.platform !== 'darwin'
+<<<<<<< HEAD
             ? deliverNative(true)
             : deps.readAuthorizationStatus().then(async (authorization) => {
                 if (deps.wasRead?.(request) || reservation?.isCurrent() === false) {
+=======
+            ? deliverNative()
+            : deps.readAuthorizationStatus().then((authorization) => {
+                if (
+                  (!request.viewedPrompt && deps.wasRead?.(request)) ||
+                  reservation?.isCurrent() === false
+                ) {
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
                   return { delivered: false, reason: 'already-read' } as const
                 }
                 if (authorization === 'denied' || authorization === 'not-determined') {

@@ -198,7 +198,15 @@ function earlierOwnParts(earlier: ConnectorEarlierOwn): string[] {
 const THREAD_READ_LIMIT = 100
 const THREAD_READS = 3
 
+<<<<<<< HEAD
 /** Topo's note on a chat's first message when it was a reply partway through a Slack thread: where
+=======
+export function isThreadPost(item: ConnectorContextItem): boolean {
+  return item.kind === 'earlier' || item.kind === 'no_access' || item.kind === 'bot'
+}
+
+/** Orca's note on a chat's first message when it was a reply partway through a Slack thread: where
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
  *  the thread is, and a bounded way to read it. What the cloud read of the thread can be partial or
  *  empty, and without this the bot can't tell it is in one. Where the `more` line already names the
  *  read, the note only bounds it. Null for a top-level post, a DM, or any other source. */
@@ -212,11 +220,16 @@ export function connectorThreadNote(source: ConnectorSource, asker: ConnectorAsk
   if (asker.context.some((item) => item.kind === 'more')) {
     return `For the rest of the thread, add --limit ${THREAD_READ_LIMIT} to the read named above. ${bound}`
   }
+<<<<<<< HEAD
   const given = asker.context.some(
     (item) => item.kind === 'earlier' || item.kind === 'no_access' || item.kind === 'bot'
   )
   return given
     ? `They wrote this in a thread. What's above is what Topo read of it, and it can leave posts out. If you need more of it, use ${read}. ${bound}`
+=======
+  return asker.context.some(isThreadPost)
+    ? `They wrote this in a thread. What's above is what Orca read of it, and it can leave posts out. If you need more of it, use ${read}. ${bound}`
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
     : `They wrote this in a thread, and nothing of the thread before it reached you. Read it before you act, with ${read}. ${bound}`
 }
 

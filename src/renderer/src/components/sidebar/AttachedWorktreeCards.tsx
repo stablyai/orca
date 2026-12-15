@@ -14,12 +14,16 @@ import type { WorktreeRow } from '../../../../shared/sidebar-list/row-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { isActiveSidebarWorkspace } from '../../../../shared/sidebar-list/selection/active-workspace'
 import { getWorktreeLineageGroupKey } from '../../../../shared/sidebar-list/sections/group-keys'
-import { getActiveSidebarWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  selectSidebarCycleOrigin,
+  useSidebarKeyboardPreview
+} from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { botWorkerLineRowKey } from '../../../../shared/sidebar-list/sidebar-reveal-target'
 import { botLineLanes, lanesNeedingYouFirst } from '../../../../shared/bots/bot-line-lanes'
 import { useWorktreeActivityStatuses } from './workspace-card/activity/use-worktree-activity-statuses'
 import { lineageChildRef } from '../../../../shared/sidebar-list/sections/row-builders'
+import { appStoreActions } from '@/store/actions'
 
 const COMPACT_LINES = { compactLine: true }
 const CHILDREN_INLINE_STYLE = getLineageChildrenInlineStyle(LINEAGE_CHILDREN_INLINE_OFFSET)
@@ -51,15 +55,17 @@ export function AttachedWorktreeCards({
   onOpen?: () => void
 }): React.JSX.Element {
   // Full-page Tasks/Activity views have no selected workspace card, as in the workspace list.
-  const activeWorktreeId = useAppStore((s) =>
-    s.activeView === 'tasks' || s.activeView === 'activity'
-      ? null
-      : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
-  )
-  const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
+  const openWorktreeId = useAppStore(selectSidebarCycleOrigin)
+  const openHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
+  // A held Previous/Next key's preview stands for the open workspace, as in Projects: the open line
+  // under a bot goes dark while the hold previews another row, so only one row is lit.
+  const keyboardPreview = useSidebarKeyboardPreview()
+  const preview = compactLine ? keyboardPreview : null
+  const activeWorktreeId = preview ? preview.worktreeId : openWorktreeId
+  const activeHostId = preview ? preview.executionHostId : openHostId
   const repos = useAppStore((s) => s.repos)
   const collapsedGroups = useAppStore((s) => s.collapsedGroups)
-  const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
+  const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const stableRoots = useSameItems(roots)
   const { lanes, childLaneIds } = useMemo(() => {
     const found: Worktree[] = []

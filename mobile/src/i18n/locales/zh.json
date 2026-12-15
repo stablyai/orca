@@ -2387,6 +2387,7 @@
     "setup": {
       "alreadyActive": "电脑或另一部手机正在使用听写。请更新电脑上的 Topo，以便在多台设备上同时听写",
       "cloudModelNeedsKey": "需要 OpenAI 密钥",
+      "openAiCompatibleLabel": "OpenAI 兼容",
       "inUseNeedsUpdate": "另一台设备正在使用听写。{{update}}，即可在两台设备上同时听写。",
       "deleteFailed": "删除模型失败",
       "desktopUpdateRequired": "请更新已配对的 Topo 桌面应用，以使用移动端语音设置",
@@ -3908,6 +3909,7 @@
       "showMoreHint": "显示完整消息"
     },
     "queuedMessageCardRow": {
+      "automation": "自动化",
       "images_one": "{{count}} 张图片",
       "images_other": "{{count}} 张图片",
       "moreActions": "更多操作",
@@ -6206,8 +6208,14 @@
       "botsOffByTeam": "你的团队已关闭 Bots，因此 Topo 跳过了此次运行",
       "botMissing": "运行这个自动化的机器人已不存在",
       "botFolderMissing": "机器人的文件夹已不可用",
+<<<<<<< HEAD
       "botPaused": "{{bot}} 已暂停，因此 Topo 跳过了这次运行",
       "earlierRunQueued": "之前的计划运行仍在等待启动，因此 Topo 跳过了这次运行。",
+=======
+      "botPaused": "{{bot}} 已暂停，因此 Orca 跳过了这次运行",
+      "earlierRunQueued": "之前的计划运行仍在等待启动，因此 Orca 跳过了这次运行。",
+      "sessionBusy": "会话繁忙",
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       "precheckDidNotExit": "预检未在 {{seconds}} 秒内退出。",
       "newWorkspaceDidNotStart": "新工作区及其智能体未在 {{seconds}} 秒内启动。",
       "chatDidNotTakeRun": "智能体的聊天未在 {{seconds}} 秒内接收此运行。",
@@ -6335,7 +6343,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "{{server}} 无用量数据",
-            "remoteOwnerNotConfigured": "未在 {{server}} 上配置",
+            "remoteOwnerNotConfigured": "未配置",
             "claudeUnknownOnHost": "无法从 {{server}} 获取 Claude 用量，可能未在那里登录，或使用的是 API 密钥计费",
             "remoteOwnerSignInSavedHere": "其登录信息仅保存在此电脑上",
             "f8b8dbed85": "用量不可用",
@@ -6737,7 +6745,12 @@
         "workingCount_other": "{{count}} 个进行中",
         "filterBot": "Bot",
         "needsYouCount": "{{count}} 项需要你",
-        "workingCount": "{{count}} 个进行中"
+        "workingCount": "{{count}} 个进行中",
+        "filterShow": "显示来自以下位置的项目",
+        "filterEverywhere": "所有位置",
+        "allClearInGroup": "{{group}} 中暂无事项需要你",
+        "showEverywhere": "显示所有位置",
+        "sourceBotSettings": "Bot 设置"
       },
       "closeThread": "关闭话题",
       "closedThreads": "已关闭的话题",

@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { quoteCliCommandArgument } from '../../arguments/shell-command-quote'
 import type { HandlerContext } from '../../dispatch/dispatch'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-entry'
@@ -64,7 +65,11 @@ async function readManifest(dir: string): Promise<PluginManifest> {
   const parsed = parsePluginManifest(raw)
   if (!parsed.ok) {
     throw refuse('plugin_invalid', `${dir}: ${parsed.error}`, [
+<<<<<<< HEAD
       `\`topo plugin validate ${dir}\` lists every problem.`
+=======
+      `\`orca plugin validate ${quoteCliCommandArgument(dir)}\` lists every problem.`
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
     ])
   }
   return parsed.manifest

@@ -14,6 +14,7 @@ import {
   readOpenCodeDatabase
 } from '../opencode/sqlite/session-scanner-opencode-sqlite-open'
 import {
+<<<<<<< HEAD:src/main/ai-vault/scanners/topo-journal/session-scanner-topo-journal-sqlite-dispatch.ts
   resolveTopoJournalRecordCwd,
   type TopoJournalDiscoveryRow,
   type TopoJournalDiscoverValue,
@@ -24,6 +25,16 @@ import {
   captureTopoJournalSqliteSession,
   parseTopoJournalSqliteSession
 } from './session-scanner-topo-journal-sqlite-read'
+=======
+  resolveOrcaJournalRecordCwd,
+  type OrcaJournalDiscoveryRow,
+  type OrcaJournalDiscoverValue,
+  type OrcaJournalSqliteRequest,
+  type OrcaJournalSqliteResponse
+} from './orca-journal-sqlite-protocol'
+import { captureOrcaJournalSqliteSession } from './session-scanner-orca-journal-sqlite-capture'
+import { parseOrcaJournalSqliteSession } from './session-scanner-orca-journal-sqlite-read'
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/ai-vault/scanners/orca-journal/session-scanner-orca-journal-sqlite-dispatch.ts
 
 const FORGOTTEN_CHAT_PREFIX = 'journal.forgotten-chat:'
 export const TOPO_JOURNAL_DISCOVERY_PAGE_SIZE = 256
@@ -219,6 +230,7 @@ export function handleTopoJournalSqliteRequest(
           topoSessionId: request.topoSessionId,
           platform: request.platform,
           folderWorkspacePathsById: request.folderWorkspacePathsById,
+          resume: request.resume,
           onSnapshot
         })
         return {

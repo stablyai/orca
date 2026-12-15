@@ -44,8 +44,11 @@ type UseSourceControlAgentActionStartArgs = {
   initialCwd?: string
   promptDelivery: 'auto-submit' | 'draft' | 'submit-after-ready'
   launchPlatform?: NodeJS.Platform
+<<<<<<< HEAD
   /** SSH uses plain topo; omit the local Linux topo-ide rename in its preview. */
   isRemote?: boolean
+=======
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   launchSource: LaunchSource
   recoveryContext?: RuntimeGitContext | null
   connectionUnavailable: boolean
@@ -102,7 +105,6 @@ export function useSourceControlAgentActionStart({
   initialCwd,
   promptDelivery,
   launchPlatform,
-  isRemote,
   launchSource,
   recoveryContext,
   connectionUnavailable,
@@ -141,7 +143,6 @@ export function useSourceControlAgentActionStart({
       submitted: SelectedSourceControlActionRecipe
     ): SourceControlAgentActionDeliveryPlanState =>
       buildSourceControlAgentDeliveryPlan({
-        settings: useAppStore.getState().settings,
         agentLaunchPreferences,
         selectedAgent,
         commandInput,
@@ -155,8 +156,9 @@ export function useSourceControlAgentActionStart({
             : undefined,
         detectedAgents: currentDetectedAgents,
         connectionUnavailable,
-        launchPlatform,
-        isRemote
+        worktreeId,
+        repoId,
+        launchPlatform
       }),
     [
       agentLaunchPreferences,
@@ -164,8 +166,9 @@ export function useSourceControlAgentActionStart({
       commandInput,
       connectionUnavailable,
       selectedAgent,
-      launchPlatform,
-      isRemote
+      worktreeId,
+      repoId,
+      launchPlatform
     ]
   )
 

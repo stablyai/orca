@@ -5,8 +5,12 @@ import type { AgentStatusOrchestrationContext } from '../../shared/agent-status/
 import type { BotAccessRequestWatch } from '../bots/bot-access-request-watch'
 import type { ConnectorGitHubInstallations } from '../connector-cloud/connector-github-installations'
 import type { TelegramHostService } from '../telegram/telegram-host-service'
+<<<<<<< HEAD:src/main/runtime/topo-runtime-bots.ts
 import { botItemDispatchHoldsReader } from '../bots/bot-item-dispatch-holds'
 import type { LarkHostService } from '../lark/lark-host-service'
+=======
+import type { InstalledLarkHost, LarkHostService } from '../lark/lark-host-install'
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/runtime/orca-runtime-bots.ts
 import { BotChangeNotices } from '../bots/bot-change-notices'
 import { deleteAutomationsOfBot } from '../bots/bot-automations-removal'
 import { syncBotAutomationAgents } from '../bots/bot-automation-agent-sync'
@@ -61,8 +65,10 @@ export abstract class TopoRuntimeWithBots extends TopoRuntimeWithBotTeamShare {
   telegramHost: TelegramHostService | null = null
   /** Lazily boots telegramHost on demand when setup or a bot action runs. */
   ensureTelegramHost: (() => Promise<TelegramHostService | null>) | null = null
-  /** Local Feishu/Lark host lifecycle manager; dark until the cloud allowlist flag is on. */
+  /** Local Feishu/Lark host lifecycle manager; lazily initialized once a bot has a Lark app or setup starts. */
   larkHost: LarkHostService | null = null
+  /** Lazily boots larkHost on demand when setup or an app action runs without any previously configured app. */
+  ensureLarkHost: InstalledLarkHost['ensureStarted'] | null = null
 
   private readonly botWriteListeners = new Set<() => void>()
   private lastProjectBoundBotMcpScopes: botProjectSessionContext.ProjectBoundBotMcpScopesSnapshot | null =

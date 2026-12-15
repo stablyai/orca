@@ -10,6 +10,7 @@ import {
 import { isGoogleTrigger } from './automation-google-triggers'
 import type { Automation } from './automations/automation-definition'
 import type { Bot } from './bot-types'
+import { quotePosixDoubleQuotedUnlessPlain } from './shell/launch/shell-argument-quoting'
 import { CONNECTOR_SOURCE_NAMES } from './connectors/external-conversation-link'
 import {
   hostNotSignedIn,
@@ -70,7 +71,11 @@ export function unheardEventTriggers<Rule extends EventRule>(
 }
 
 const googleOff = (bot: BotConnectors) =>
+<<<<<<< HEAD
   `Google is off for ${bot.name}; its owner can turn it on with \`topo google bot "${bot.name}" --on\``
+=======
+  `Google is off for ${bot.name}; its owner can turn it on with \`orca google bot ${quotePosixDoubleQuotedUnlessPlain(bot.name)} --on\``
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 
 // "Slack", "Slack or GitHub", "Slack, GitHub or Linear".
 function connectorNames(
@@ -166,7 +171,11 @@ export function botEventTriggerRefusal(
       'or'
     )} connector, so ${events.join(', ')} would never start it.`,
     heard.length > 0
+<<<<<<< HEAD
       ? `It can start on ${connectorNames(heard, 'and')} events, on a schedule, or once at a time (\`--once --by\`); \`topo automations trigger-options --bot "${bot.name}"\` lists them.`
+=======
+      ? `It can start on ${connectorNames(heard, 'and')} events, on a schedule, or once at a time (\`--once --by\`); \`orca automations trigger-options --bot ${quotePosixDoubleQuotedUnlessPlain(bot.name)}\` lists them.`
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
       : 'It has no connectors, so it can start only on a schedule or once at a time (`--once --by`).',
     "Its owner can add a connector in the bot's settings."
   ].join(' ')

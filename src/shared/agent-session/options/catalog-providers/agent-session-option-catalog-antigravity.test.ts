@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { analyzeAgentChoiceArgs } from '../../../agent-launch/choices/agent-choice-args'
+import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
+import {
+  resolveAgentStartupPlanInputs,
+  type AgentStartupSettings
+} from '../../../agent-launch/startup/agent-startup-plan-inputs'
 import {
   getExtraAgentArgsPlaceholder,
   mergeExtraAgentArgs,
@@ -152,5 +157,75 @@ describe('Antigravity Go flags accept one dash like two', () => {
       agentArgs: '-model gemini-3-pro',
       unrecognized: false
     })
+  })
+})
+
+function terminalLaunch(
+  agent: TuiAgent,
+  settings: AgentStartupSettings,
+  sessionOptions?: Record<string, string>
+): string {
+  const resolved = resolveAgentLaunchCommand({
+    ...resolveAgentStartupPlanInputs({
+      agent,
+      settings: { agentDefaultArgs: { [agent]: '' }, ...settings },
+      platform: 'linux',
+      isRemote: false,
+      shell: 'posix',
+      sessionOptions
+    }),
+    shell: 'posix'
+  })
+  expect(resolved.ok).toBe(true)
+  return resolved.ok ? resolved.command : ''
+}
+
+describe('a requested leveled Antigravity model id keeps its own level (#66043)', () => {
+  const leveled = { model: 'gemini-4-neon-xhigh' }
+
+  it('ignores a saved effort for the same model in a terminal launch', () => {
+    const saved = {
+      agentLaunchChoices: { antigravity: { ...leveled, options: { effort: 'high' } } }
+    }
+    expect(terminalLaunch('antigravity', saved, leveled)).toBe(
+      "agy '--model' 'gemini-4-neon-xhigh'"
+    )
+  })
+
+  it('still runs the saved effort when the launch requests no model', () => {
+    const saved = {
+      agentLaunchChoices: { antigravity: { ...leveled, options: { effort: 'high' } } }
+    }
+    expect(terminalLaunch('antigravity', saved)).toBe(
+      "agy '--model' 'gemini-4-neon' '--effort' 'high'"
+    )
+  })
+
+  it('lets an effort named for this launch replace the level in the model id (#39556)', () => {
+    const saved = {
+      agentLaunchChoices: { antigravity: { ...leveled, options: { effort: 'high' } } }
+    }
+    const launched = "agy '--model' 'gemini-4-neon' '--effort' 'low'"
+    expect(terminalLaunch('antigravity', {}, { ...leveled, effort: 'low' })).toBe(launched)
+    expect(terminalLaunch('antigravity', saved, { ...leveled, effort: 'low' })).toBe(launched)
+  })
+
+  it("keeps a gateway's :<level> id beside a saved effort, which never relevels it", () => {
+    const gateway = { model: 'gateway-model:xhigh' }
+    const saved = {
+      agentLaunchChoices: { antigravity: { ...gateway, options: { effort: 'low' } } }
+    }
+    expect(terminalLaunch('antigravity', saved, gateway)).toBe(
+      "agy '--model' 'gateway-model:xhigh' '--effort' 'low'"
+    )
+  })
+
+  it("keeps carrying another agent's saved effort for an unchanged model", () => {
+    const saved = {
+      agentLaunchChoices: { codex: { model: 'gpt-5-high', options: { effort: 'low' } } }
+    }
+    expect(terminalLaunch('codex', saved, { model: 'gpt-5-high' })).toBe(
+      terminalLaunch('codex', saved)
+    )
   })
 })

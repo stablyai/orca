@@ -4,9 +4,17 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import {
+<<<<<<< HEAD:config/scripts/topod-distribution/prebuilds/topod-prebuild-slot-contents.mjs
   TOPOD_PROVIDER_EXEC_FILENAME,
   TOPOD_PROVIDER_EXEC_SLOT_FILE
 } from '../../../../src/shared/remote-runtime/topod-distribution/topod-artifacts.ts'
+=======
+  ORCAD_PROVIDER_EXEC_FILENAME,
+  ORCAD_PROVIDER_EXEC_SLOT_FILE,
+  ORCAD_TERMINAL_HOST_SLOT_FILE,
+  orcadTargetShipsTerminalHost
+} from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:config/scripts/orcad-distribution/prebuilds/orcad-prebuild-slot-contents.mjs
 
 const require = createRequire(import.meta.url)
 
@@ -39,6 +47,11 @@ export function findCompatAddonGaps(targetFilenames, compatSources) {
 /** Every POSIX slot carries the provider exec helper its server launches agent CLIs through. */
 export function slotNeedsProviderExec(slot) {
   return !slot.startsWith('win32-')
+}
+
+/** Non-compat Linux glibc slots ship the Rust PTY host alongside node-pty. */
+export function slotNeedsTerminalHost(slot) {
+  return orcadTargetShipsTerminalHost(slot) && !isCompatSlot(slot)
 }
 
 export function isCompatSlot(slot) {
@@ -210,7 +223,12 @@ export function findSlotProblems(manifest, prebuildsDir, requiredSlots) {
     }
     const required = [
       ...(isCompatSlot(slot) ? Object.keys(COMPAT_SLOT_ADDONS) : []),
+<<<<<<< HEAD:config/scripts/topod-distribution/prebuilds/topod-prebuild-slot-contents.mjs
       ...(slotNeedsProviderExec(slot) ? [TOPOD_PROVIDER_EXEC_SLOT_FILE] : [])
+=======
+      ...(slotNeedsProviderExec(slot) ? [ORCAD_PROVIDER_EXEC_SLOT_FILE] : []),
+      ...(slotNeedsTerminalHost(slot) ? [ORCAD_TERMINAL_HOST_SLOT_FILE] : [])
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:config/scripts/orcad-distribution/prebuilds/orcad-prebuild-slot-contents.mjs
     ]
     for (const file of required) {
       if (!Object.hasOwn(entry.files ?? {}, file)) {

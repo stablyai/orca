@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react'
-import { useAppStore } from '@/store/index'
 import { Button } from '../../ui/button'
 import { MobileEmulatorAgentSetupGuideSteps } from './MobileEmulatorAgentSetupGuideSteps'
 import type { useMobileEmulatorAgentSetupState } from './use-mobile-emulator-agent-setup-state'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 type MobileEmulatorAgentSetupGuideProps = {
   setup: ReturnType<typeof useMobileEmulatorAgentSetupState>
@@ -14,10 +14,10 @@ export function MobileEmulatorAgentSetupGuide({
   setup
 }: MobileEmulatorAgentSetupGuideProps): React.JSX.Element {
   const t = useTranslate()
-  const dismissMobileEmulatorAgentSetup = useAppStore((s) => s.dismissMobileEmulatorAgentSetup)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const dismissMobileEmulatorAgentSetup = appStoreActions.dismissMobileEmulatorAgentSetup
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [expanded, setExpanded] = useState(false)
 
   const dismiss = (): void => {

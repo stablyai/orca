@@ -31,6 +31,7 @@ import {
 } from './monaco-navigation-preview-models'
 import { registerAstEditorFeatures } from './monaco-ast-editor-features'
 import {
+  readCachedSymbols,
   registerExtraNavigationProviders,
   STANDALONE_FILE_HOST
 } from './monaco-navigation-providers'
@@ -38,6 +39,20 @@ import { resolveSymbolDefinitions } from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
 
 export { getNavigationModelContext, registerNavigationModelContext, type NavigationModelContext }
+
+function cachedDefinitionPreview(
+  model: Monaco.editor.ITextModel,
+  position: Monaco.IPosition
+): Monaco.languages.Location[] {
+  const symbols = readCachedSymbols(model)
+  const word = symbols && model.getWordAtPosition(position)
+  if (!symbols || !word) {
+    return []
+  }
+  return symbols
+    .filter((symbol) => symbol.name === word.word)
+    .map((symbol) => ({ uri: model.uri, range: symbol.selectionRange }))
+}
 
 function openCrossFileDefinition(
   source: Monaco.editor.ICodeEditor,
@@ -106,9 +121,13 @@ export function installMonacoCodeNavigation(monaco: typeof Monaco): () => void {
   const definitionDisposable = monaco.languages.registerDefinitionProvider(
     [...SUPPORTED_NAVIGATION_MONACO_LANGUAGES],
     {
-      async provideDefinition(model, position, token) {
-        if (model.getValueLength() > MAX_PARSE_BYTES) {
+      async provideDefinition(model, position, token, context?: { isPreview: boolean }) {
+        if (token.isCancellationRequested || model.getValueLength() > MAX_PARSE_BYTES) {
           return null
+        }
+        // Our Monaco patch distinguishes passive modifier gestures from click, F12 and Peek.
+        if (context?.isPreview) {
+          return cachedDefinitionPreview(model, position)
         }
         const ctx = resolveModelNavContext(model)
         const filePath = ctx?.filePath ?? model.uri.path
@@ -198,7 +217,7 @@ export function installMonacoCodeNavigation(monaco: typeof Monaco): () => void {
                 matchLength:
                   target.line === target.endLine ? Math.max(0, target.endColumn - target.column) : 0
               })
-              // Hydrate cross-file definitions that do not yet have a Monaco model so Ctrl+Hover previews never throw Model not found.
+              // Peek resolves locations through Monaco's model registry.
               if (!monaco.editor.getModel(targetUri)) {
                 crossFilePreviewTargets.push({
                   filePath: target.filePath,

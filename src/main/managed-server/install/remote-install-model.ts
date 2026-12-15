@@ -27,7 +27,7 @@ export type RemoteInstallModel = {
   readonly versionFilename: string
   readonly installCompleteFilename: string
   /** Files whose absence means a torn install, so the probe forces a re-deploy. */
-  requiredArtifacts(host: RemoteHostPlatform): string[]
+  requiredArtifacts(host: RemoteHostPlatform, target?: string): string[]
 }
 
 export const RELAY_INSTALL_MODEL: RemoteInstallModel = {
@@ -39,6 +39,7 @@ export const RELAY_INSTALL_MODEL: RemoteInstallModel = {
   requiredArtifacts: (host) => relayArtifactFilenames(isWindowsRemoteHost(host))
 }
 
+<<<<<<< HEAD
 export const TOPOD_INSTALL_MODEL: RemoteInstallModel = {
   id: 'topod',
   dirPrefix: 'topod',
@@ -52,6 +53,23 @@ export const TOPOD_INSTALL_MODEL: RemoteInstallModel = {
 export const TOPOD_STANDALONE_INSTALL_MODEL: RemoteInstallModel = {
   ...TOPOD_INSTALL_MODEL,
   requiredArtifacts: (host) => topodStandaloneArtifactFilenames(`${host.os}-${host.arch}`, [])
+=======
+export const ORCAD_INSTALL_MODEL: RemoteInstallModel = {
+  id: 'orcad',
+  dirPrefix: 'orcad',
+  nativeDepsPackageName: 'orca-orcad',
+  versionFilename: ORCAD_VERSION_FILENAME,
+  installCompleteFilename: ORCAD_INSTALL_COMPLETE_FILENAME,
+  // Pass the full target when known so non-compat Linux glibc slots require bin/orca-terminal-host.
+  requiredArtifacts: (host, target) =>
+    orcadArtifactFilenames(target ?? `${host.os}-${host.arch}`, [])
+}
+
+export const ORCAD_STANDALONE_INSTALL_MODEL: RemoteInstallModel = {
+  ...ORCAD_INSTALL_MODEL,
+  requiredArtifacts: (host, target) =>
+    orcadStandaloneArtifactFilenames(target ?? `${host.os}-${host.arch}`, [])
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 }
 
 export const REMOTE_INSTALL_MODELS: readonly RemoteInstallModel[] = [

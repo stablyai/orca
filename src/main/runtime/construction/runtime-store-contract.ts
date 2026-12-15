@@ -79,6 +79,7 @@ export type RuntimeStore = {
   runDurableMutation?: Store['runDurableMutation']
   flushOrThrow?: Store['flushOrThrow']
   flushPendingOrThrowAsync?: Store['flushPendingOrThrowAsync']
+<<<<<<< HEAD
   stageTopodMigrationCatalog?: Store['stageTopodMigrationCatalog']
   commitStagedTopodMigrationCatalog?: Store['commitStagedTopodMigrationCatalog']
   stageTopodMigrationSnapshotChunk?: Store['stageTopodMigrationSnapshotChunk']
@@ -92,6 +93,22 @@ export type RuntimeStore = {
   hasPendingTopodMigrationShellHistory?: Store['hasPendingTopodMigrationShellHistory']
   peekTopodMigrationTerminalRestoreHint?: Store['peekTopodMigrationTerminalRestoreHint']
   consumeTopodMigrationTerminalRestoreHint?: Store['consumeTopodMigrationTerminalRestoreHint']
+=======
+  stageOrcadMigrationCatalog?: Store['stageOrcadMigrationCatalog']
+  commitStagedOrcadMigrationCatalog?: Store['commitStagedOrcadMigrationCatalog']
+  stageOrcadMigrationSnapshotChunk?: Store['stageOrcadMigrationSnapshotChunk']
+  stageOrcadMigrationBlobChunk?: Store['stageOrcadMigrationBlobChunk']
+  abortStagedOrcadMigrationCatalog?: Store['abortStagedOrcadMigrationCatalog']
+  abortStagedOrcadMigrationCatalogByReference?: Store['abortStagedOrcadMigrationCatalogByReference']
+  getOrcadMigrationCatalogState?: Store['getOrcadMigrationCatalogState']
+  installOrcadMigrationReceivedBlobs?: Store['installOrcadMigrationReceivedBlobs']
+  installPendingOrcadMigrationReceivedBlobs?: Store['installPendingOrcadMigrationReceivedBlobs']
+  installDeferredOrcadMigrationShellHistory?: Store['installDeferredOrcadMigrationShellHistory']
+  hasPendingOrcadMigrationShellHistory?: Store['hasPendingOrcadMigrationShellHistory']
+  whenOrcadMigrationTerminalHistoryInstalled?: Store['whenOrcadMigrationTerminalHistoryInstalled']
+  peekOrcadMigrationTerminalRestoreHint?: Store['peekOrcadMigrationTerminalRestoreHint']
+  consumeOrcadMigrationTerminalRestoreHint?: Store['consumeOrcadMigrationTerminalRestoreHint']
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   persistPtyBinding?: Store['persistPtyBinding']
   retirePtyBinding?: Store['retirePtyBinding']
   getPtyBindingGeneration?: Store['getPtyBindingGeneration']
@@ -135,6 +152,9 @@ export type RuntimeStore = {
   getMobileClientTabSelections?: Store['getMobileClientTabSelections']
   setMobileClientTabSelections?: Store['setMobileClientTabSelections']
   getSettings(): {
+    agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
+    checkAgentCliUpdates?: boolean
+    agentCliAutoUpdatePromptSeen?: boolean
     telemetry?: GlobalSettings['telemetry']
     browserClientHostedRemoteEnabled?: GlobalSettings['browserClientHostedRemoteEnabled']
     autoRenameBranchFromWork?: GlobalSettings['autoRenameBranchFromWork']

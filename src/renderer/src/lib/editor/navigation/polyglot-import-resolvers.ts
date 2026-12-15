@@ -32,7 +32,16 @@ function pushUniqueCandidate(out: string[], seen: Set<string>, rawPath: string):
   }
 }
 
-function stripPythonTripleQuotedStrings(sourceText: string): string {
+export function isPythonSubmodulePath(relPath: string, name: string): boolean {
+  return (
+    relPath === `${name}.py` ||
+    relPath.endsWith(`/${name}.py`) ||
+    relPath === `${name}/__init__.py` ||
+    relPath.endsWith(`/${name}/__init__.py`)
+  )
+}
+
+export function stripPythonTripleQuotedStrings(sourceText: string): string {
   if (!sourceText.includes('"""') && !sourceText.includes("'''")) {
     return sourceText
   }
@@ -41,15 +50,15 @@ function stripPythonTripleQuotedStrings(sourceText: string): string {
   )
 }
 
-/** Resolves repo-local Python absolute imports (`from app.billing import charge`, `import app.billing as b`). */
+/** Resolves repo-local Python absolute imports (`from app.billing import charge`, `import app.billing as b`).
+ * `importText` must already exclude docstrings (see `stripPythonTripleQuotedStrings`). */
 export function findPythonAbsoluteSymbolImport(
-  sourceText: string,
+  importText: string,
   symbolName: string
 ): PolyglotImportMatch | null {
-  if (!symbolName || !sourceText.includes(symbolName)) {
+  if (!symbolName || !importText.includes(symbolName)) {
     return null
   }
-  const cleanText = stripPythonTripleQuotedStrings(sourceText)
   const addModulePaths = (out: string[], seen: Set<string>, dotted: string): void => {
     const slashPath = dotted.replace(/\./g, '/')
     pushUniqueCandidate(out, seen, `${slashPath}.py`)
@@ -58,7 +67,7 @@ export function findPythonAbsoluteSymbolImport(
     pushUniqueCandidate(out, seen, `src/${slashPath}/__init__.py`)
   }
 
-  for (const match of cleanText.matchAll(PY_ABS_FROM_IMPORT)) {
+  for (const match of importText.matchAll(PY_ABS_FROM_IMPORT)) {
     const modPath = match[1]
     const rawList = (match[2] ?? match[3] ?? '').replace(/#[^\n]*/g, '')
     for (const part of rawList.split(',')) {
@@ -87,7 +96,7 @@ export function findPythonAbsoluteSymbolImport(
     }
   }
 
-  for (const match of cleanText.matchAll(PY_ABS_IMPORT)) {
+  for (const match of importText.matchAll(PY_ABS_IMPORT)) {
     for (const rawItem of match[1].split(',')) {
       const item = rawItem.trim()
       const alias = /^([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+as\s+([A-Za-z_]\w*)$/.exec(item)

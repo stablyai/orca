@@ -43,13 +43,19 @@ export type ManagedRuntimeInstallationDeps = {
 type Run = { id: string; controller: AbortController; committed: boolean } & AutomaticRunFlags
 
 let releasesRevision = 0
+<<<<<<< HEAD
 /** Rises whenever an install or removal settles, so answers that read Topo's copies retire. */
 export function managedRuntimeReleasesRevision(): number {
   return releasesRevision
 }
+=======
+/** Rises whenever an install or removal settles, so answers that read Orca's copies retire. */
+export const managedRuntimeReleasesRevision = (): number => releasesRevision
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 
-const releaseChangeListeners = new Set<() => void>()
-export function onManagedRuntimeReleasesChanged(listener: () => void): () => void {
+type ReleaseChangeListener = (agent: string, releaseChanged: boolean) => void
+const releaseChangeListeners = new Set<ReleaseChangeListener>()
+export function onManagedRuntimeReleasesChanged(listener: ReleaseChangeListener): () => void {
   releaseChangeListeners.add(listener)
   return () => releaseChangeListeners.delete(listener)
 }
@@ -251,7 +257,8 @@ export class ManagedRuntimeInstallation {
         // Reread the disk now so onRelease learns the outcome even when no client is watching.
         void this.status(false).catch(() => {})
         releasesRevision += 1
-        releaseChangeListeners.forEach((listener) => listener())
+        const releaseChanged = patch.phase === 'succeeded' || operation.kind === 'remove'
+        releaseChangeListeners.forEach((listener) => listener(this.agent, releaseChanged))
       }
     }
   }

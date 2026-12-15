@@ -1,7 +1,20 @@
-import { TRANSCRIPT_GLYPH_SLOT, TRANSCRIPT_TEXT_INDENT } from './mobile-native-chat-message-styles'
+import {
+  chatMetaType,
+  scaledType,
+  TRANSCRIPT_GLYPH_SLOT,
+  TRANSCRIPT_TEXT_INDENT
+} from './mobile-native-chat-message-styles'
 import { radii, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 import { MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP } from './mobile-native-chat-activity-join'
+
+/** A question's chips keep their larger type. */
+export function chipLook(fontScale: number, ask: boolean) {
+  return {
+    minHeight: (ask ? 22 : 20) * fontScale,
+    type: ask ? scaledType(15, fontScale, 4) : chatMetaType(fontScale)
+  }
+}
 
 export const mobileNativeChatBotItemNoteStyles = themedStyleSheet((colors) => ({
   row: {
@@ -16,6 +29,7 @@ export const mobileNativeChatBotItemNoteStyles = themedStyleSheet((colors) => ({
     gap: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT
   },
   icon: { width: TRANSCRIPT_GLYPH_SLOT, alignItems: 'center', justifyContent: 'center' },
+  askIcon: { width: spacing.xl, alignItems: 'center', justifyContent: 'center' },
   lineColumn: { flex: 1, minWidth: 0, gap: spacing.xs },
   // Multi-item horizontal lead: flexes beside the chips column so long leads wrap rather than squeeze chips.
   flow: {

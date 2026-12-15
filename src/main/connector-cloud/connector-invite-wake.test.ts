@@ -7,10 +7,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { CONNECTOR_PATHS } from '../../shared/connectors/connector-cloud-contract'
+<<<<<<< HEAD
 import type { TopoCloudAuthConfig } from '../topo-profiles/cloud-auth/profile-cloud-auth-config'
 import { linkTopoProfileToCloud } from '../topo-profiles/cloud-auth/profile-cloud-index'
 import { signInCloudSession } from '../topo-profiles/cloud-session/profile-cloud-session-owner'
 import { ensureActiveTopoProfile } from '../topo-profiles/profile-index-store'
+=======
+import { setMainHttpClient } from '../network/http-client'
+import type { OrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
+import { linkOrcaProfileToCloud } from '../orca-profiles/cloud-auth/profile-cloud-index'
+import { signInCloudSession } from '../orca-profiles/cloud-session/profile-cloud-session-owner'
+import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import {
   knownHostInstallationId,
   loadOrCreateHostInstallationId
@@ -134,7 +142,6 @@ function setUp(options: { connector: boolean; connectNow?: boolean }) {
     account: () => 'ada',
     isFenced: () => quit.fenced,
     mintFor: (account) => fake.mintFor(account),
-    fetchImpl,
     signIn: desktopConnectorCredentials(config, userDataPath).signIn,
     wakeSocketFactory: wake.factory
   })
@@ -160,8 +167,13 @@ beforeEach(() => {
     toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
     now: NOW
   })
+<<<<<<< HEAD
   vi.stubGlobal('fetch', fetchImpl)
   userDataPath = mkdtempSync(join(tmpdir(), 'topo-invite-wake-'))
+=======
+  setMainHttpClient({ fetch: fetchImpl, proxySession: () => null })
+  userDataPath = mkdtempSync(join(tmpdir(), 'orca-invite-wake-'))
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   setSecretStore({
     isEncryptionAvailable: () => true,
     encryptString: (value) => Buffer.from(`sealed:${value}`),
@@ -186,7 +198,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
-  vi.unstubAllGlobals()
+  setMainHttpClient(null)
   rmSync(userDataPath, { recursive: true, force: true })
 })
 

@@ -23,6 +23,7 @@ import type {
 } from '../../../../../../shared/linear/issue-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
+import { appStoreActions } from '@/store/actions'
 
 function mergeLinearSubIssues(
   serverSubIssues: LinearIssueChildSummary[] | undefined,
@@ -48,7 +49,7 @@ export function LinearIssueSubIssues({
   const t = useTranslate()
   const settings = useAppStore((state) => state.settings)
   const providerSettings = sourceContext ?? defaultScopeSource(settings)
-  const fetchLinearIssue = useAppStore((state) => state.fetchLinearIssue)
+  const fetchLinearIssue = appStoreActions.fetchLinearIssue
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [createdSubIssues, setCreatedSubIssues] = useState<LinearIssueChildSummary[]>([])

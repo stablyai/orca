@@ -6,6 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '../../store/index'
+import { appStoreActions } from '@/store/actions'
 
 async function copySignInLink(link: string): Promise<void> {
   try {
@@ -28,8 +29,13 @@ export function TopoSignInButton({
   onConnected?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+<<<<<<< HEAD:src/renderer/src/components/topo-profiles/TopoSignInProgress.tsx
   const connect = useAppStore((state) => state.connectCurrentTopoProfile)
   const signingIn = useAppStore((state) => Boolean(state.topoProfileSignInProgress))
+=======
+  const connect = appStoreActions.connectCurrentOrcaProfile
+  const signingIn = useAppStore((state) => Boolean(state.orcaProfileSignInProgress))
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/renderer/src/components/orca-profiles/OrcaSignInProgress.tsx
   const mountedRef = useMountedRef()
   return (
     <Button

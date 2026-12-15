@@ -50,6 +50,7 @@ import {
   saveLateAgyCooldowns,
   withQueuedAgyCuts
 } from './automatic-antigravity-quota-cuts'
+import { openAgyAttempt } from './automatic-antigravity-switch-deferral'
 import type {
   AutomaticAccountSwitchResult,
   AutomaticAccountSwitchSkip,
@@ -88,8 +89,9 @@ export async function switchAntigravityAfterLimit(
       latest.antigravityChatAuth === settings.antigravityChatAuth &&
       latest.nativeChatInheritShellEnvironment === settings.nativeChatInheritShellEnvironment &&
       latest.nativeChatShellEnvironmentVariables === settings.nativeChatShellEnvironmentVariables
-    if (!eligibleCuts.length || !(await service.automaticSelectionReady()) || !sameSettings()) {
-      return undefined
+    const run = await openAgyAttempt(service, input.isCurrent, eligibleCuts, deps.now, sameSettings)
+    if ('result' in run) {
+      return run.result
     }
     const signIn = antigravityChatSignIn.get().revision
     const envRev = hostShellEnvironmentRevision()
@@ -110,7 +112,7 @@ export async function switchAntigravityAfterLimit(
     )
     const env = snapshot && stillValid() ? await deps.launchEnvironment(settings) : undefined
     if (!snapshot || !env || !stillValid()) {
-      return undefined
+      return run.settle()
     }
     const homePath = resolveAntigravityHostHome(env, process.platform)
     const pickCandidate = createAgyCandidatePicker(
@@ -124,7 +126,8 @@ export async function switchAntigravityAfterLimit(
     )
     const reasons: AutomaticAccountSwitchSkip[] = []
     const rejected: { id: string; signedOutAt: number }[] = []
-    for (const { trigger, cutId, source, handle, group } of eligibleCuts) {
+    for (const entry of run.due) {
+      const { trigger, cutId, source, handle, group } = entry
       const { cut, home, onward } = trigger
       if (
         source !== snapshot.selectedAccountId ||
@@ -142,17 +145,20 @@ export async function switchAntigravityAfterLimit(
       if (onwardState.skip) {
         continue
       }
+      const peek = run.cacheOnly(entry)
       const resolution = snapshot.backups.length
-        ? await pickCandidate(group)
+        ? await pickCandidate(group, peek)
         : { reason: snapshot.noBackupReason }
       if (!resolution || !stillValid()) {
-        return undefined
+        return run.settle()
       }
       if ('rejected' in resolution && resolution.rejected?.length) {
         rejected.push(...resolution.rejected)
       }
       if ('reason' in resolution) {
-        if (!onward && (resolution.reason === 'could-not-check' || resolution.couldNotCheck)) {
+        // A cache-only retry didn't read the accounts, so the cut stays open for a later sweep.
+        const final = !onward && !peek
+        if (final && (resolution.reason === 'could-not-check' || resolution.couldNotCheck)) {
           deps.saveState(recordHandledSwitchCuts(deps.settings(), 'antigravity', [cutId]))
           settings = deps.settings()
           await deps.flushState()
@@ -170,7 +176,7 @@ export async function switchAntigravityAfterLimit(
           launchEnv: env
         })
         if (!stillValid()) {
-          return undefined
+          return run.settle()
         }
         if (
           !input.isCurrent(trigger) ||
@@ -263,7 +269,7 @@ export async function switchAntigravityAfterLimit(
           }
         } catch (error) {
           definiteUnpublished = isDefinitePrePublishFailure(error)
-          if (!(error instanceof AntigravitySelectionSuperseded)) {
+          if (!run.swallows(error, definiteUnpublished && !releaseWrite)) {
             throw error
           }
           return undefined
@@ -292,9 +298,9 @@ export async function switchAntigravityAfterLimit(
         })
       }
       await persistAgyRejectedAccounts(service, rejected)
-      return outcome
+      return run.end(outcome, entry, reasons)
     }
     await persistAgyRejectedAccounts(service, rejected)
-    return reasons.length && stillValid() ? { reasons } : undefined
+    return run.settle(reasons.length && stillValid() ? { reasons } : undefined)
   })
 }

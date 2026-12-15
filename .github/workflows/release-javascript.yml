@@ -133,4 +133,11 @@ jobs:
       - uses: ./.github/actions/check-mobile-web-session
         if: steps.source.outputs.supported == 'true' && !inputs.dev_build && hashFiles('.github/actions/check-mobile-web-session/action.yml') != ''
         env:
+<<<<<<< HEAD
           TOPO_SKIP_WEBKIT_INSTALL: '1'
+=======
+          ORCA_SKIP_WEBKIT_INSTALL: '1'
+
+      - uses: ./.github/actions/check-windows-titlebar
+        if: steps.source.outputs.supported == 'true' && !inputs.dev_build && hashFiles('.github/actions/check-windows-titlebar/action.yml') != ''
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32

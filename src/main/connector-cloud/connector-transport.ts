@@ -2,7 +2,12 @@ import type { z } from 'zod'
 import { CONNECT_ACCOUNT_CHANGED } from '../../shared/connectors/connector-cloud-contract'
 import { RemoteRuntimeClientError } from '../../shared/remote-runtime/remote-runtime-client-error'
 import type { RuntimeRequestGuard } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+<<<<<<< HEAD
 import { getActiveTopoSessionAccount } from '../topo-profiles/cloud-auth/active-team-capabilities'
+=======
+import { mainSessionFetch } from '../network/main-session-fetch'
+import { getActiveOrcaSessionAccount } from '../orca-profiles/cloud-auth/active-team-capabilities'
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import {
   requestConnector,
   UNREADABLE_ANSWER,
@@ -80,7 +85,7 @@ export class ConnectorAccountTransport {
   constructor(
     private readonly origin: string,
     private readonly mint: ConnectorTokenMint,
-    private readonly fetchImpl: typeof globalThis.fetch = globalThis.fetch,
+    private readonly fetchImpl: typeof globalThis.fetch = mainSessionFetch,
     private readonly now: () => number = Date.now,
     // Every body as it leaves, whichever path sends it (connector-item-links.ts).
     private readonly outbound?: (path: string, body: unknown) => Promise<unknown>

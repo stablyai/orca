@@ -45,9 +45,15 @@ Use the lowest `execution` profile that covers the request; it decides what the 
 | Changing or refusing terminal text, workspace creates or agent launches and prompts | `trusted-worker`; `main`, `contributes.hooks`                       | `--template hook`; `references/recipes.md`       |
 | A virtual machine environment recipe                                                | `declarative`; `contributes.vmRecipes`                              | hand-written; fields in `references/manifest.md` |
 | A status bar item (a worker can update it)                                          | `declarative`; `contributes.statusBarItems`                         | `references/recipes.md`                          |
+| An MCP server for agents Orca launches                                              | `declarative`; `contributes.mcpServers`                             | hand-written; fields in `references/manifest.md` |
 
+<<<<<<< HEAD:src/cli/skills/guides/topo-plugin-authoring.md
 Examples are in `examples/plugins/` of github.com/brandonhsz/Topoductor. Sidebar cards, task sources,
 connections, MCP servers and skills are reserved and not buildable yet: say so instead of faking
+=======
+Examples are in `examples/plugins/` of github.com/stablyai/orca. Sidebar cards, task sources,
+connections and skills are reserved and not buildable yet: say so instead of faking
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/cli/skills/guides/orca-plugin-authoring.md
 them. A panel cannot type into a terminal; only a worker
 with `terminal:send` can.
 

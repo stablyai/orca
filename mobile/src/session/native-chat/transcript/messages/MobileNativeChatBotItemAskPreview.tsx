@@ -10,7 +10,10 @@ import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styl
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import { useMobileNativeChatRowVisible } from '../viewport/mobile-native-chat-row-visibility'
 import { MobileBotItemStatusIcon } from '../../../../bots/items/MobileBotItemStatusIcon'
-import { scaledType, TEXT_SIZE } from './mobile-native-chat-message-styles'
+import { scaledType } from './mobile-native-chat-message-styles'
+
+/** A question's own size, a step over the chat's text. */
+export const ASK_TEXT_SIZE = 17
 
 export function MobileNativeChatBotItemAskPreview({
   item,
@@ -47,7 +50,7 @@ export function MobileNativeChatBotItemAskPreview({
         ) : null}
         {questionText ? (
           <Text
-            style={[styles.question, scaledType(TEXT_SIZE, fontScale, 7)]}
+            style={[styles.question, scaledType(ASK_TEXT_SIZE, fontScale, 7)]}
             numberOfLines={open ? 4 : undefined}
             ellipsizeMode="tail"
           >

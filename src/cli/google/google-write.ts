@@ -30,7 +30,7 @@ import {
   formatGmailSend
 } from './google-write-format'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { callGoogle, googleCallParams } from './google-call'
+import { calendarTarget, callGoogle, googleCallParams } from './google-call'
 import { attachedFile } from '../slack/slack-action-files'
 
 type Flags = HandlerContext['flags']
@@ -79,12 +79,6 @@ function optional(
       return value === undefined ? [] : [[name, value]]
     })
   )
-}
-
-/** A blank --calendar must fail: the host reads a missing one as the owner's primary calendar. */
-function calendarTarget(flags: Flags): { calendar?: string } {
-  const calendar = getPresentNonBlankStringFlag(flags, 'calendar')
-  return calendar === undefined ? {} : { calendar }
 }
 
 const on = (flags: Flags, name: string) => flags.get(name) === true

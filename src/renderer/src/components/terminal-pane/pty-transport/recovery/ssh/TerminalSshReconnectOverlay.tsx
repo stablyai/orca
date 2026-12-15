@@ -26,6 +26,7 @@ import {
   trackSshConnect,
   useSshConnectInFlight
 } from '@/ssh/ssh-connect-in-flight'
+import { appStoreActions } from '@/store/actions'
 
 type TerminalSshReconnectOverlayProps = {
   targetId: string
@@ -91,7 +92,7 @@ export function TerminalSshReconnectOverlay({
   sshOwnerEnvironmentId = null
 }: TerminalSshReconnectOverlayProps): React.JSX.Element {
   const t = useTranslate()
-  const setSshConnectionState = useAppStore((store) => store.setSshConnectionState)
+  const setSshConnectionState = appStoreActions.setSshConnectionState
   const managedServer = useAppStore(
     (store) => store.sshConnectionStates.get(targetId)?.managedServer
   )
@@ -194,7 +195,7 @@ export function TerminalSshReconnectOverlay({
           </div>
           {/* Keep the full host-key remedy visible; removed targets already have their own explanation. */}
           {!targetRemoved && error ? (
-            <div className="mt-1 text-xs leading-5 text-red-400 [overflow-wrap:anywhere]">
+            <div className="mt-1 text-xs leading-5 text-destructive [overflow-wrap:anywhere]">
               {error}
             </div>
           ) : null}

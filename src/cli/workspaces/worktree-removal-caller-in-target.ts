@@ -2,7 +2,12 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
+<<<<<<< HEAD
 import { TOPO_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/topo-session-address-prefix'
+=======
+import { readCallerPaneKey } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES } from '../../shared/orchestration/orchestration-session-caller-codes'
 import type { OrchestrationPartyLocationResult } from '../../shared/orchestration/orchestration-caller-status'
 import type {
@@ -149,7 +154,11 @@ async function resolveCallerTerminal(
       return shown
     }
   }
+<<<<<<< HEAD
   const paneKey = env.TOPO_PANE_KEY?.trim()
+=======
+  const paneKey = readCallerPaneKey(env)?.trim()
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   if (!paneKey) {
     return undefined
   }

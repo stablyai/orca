@@ -14,10 +14,18 @@ import { publishSettingsChanges } from './client/settings/runtime-settings-chang
 import { publishWorkspaceViewChanges } from './client/settings/runtime-workspace-view-change-events'
 import { publishBotViewChanges } from '../bots/bot-view-change-publication'
 import { syncPRAutoRefreshCadence } from '../github/pull-requests/refresh/pr-auto-refresh-cadence-sync'
+<<<<<<< HEAD:src/main/runtime/topo-runtime.ts
 import { sidebarFactsRuntime } from './sidebar-inputs/topo-runtime-sidebar-temporal'
 import { TopoRuntimeWithClosedTabReopen } from './session-tabs/reopen/closed-tab-reopen-runtime'
 import { TOPO_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { TOPO_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
+=======
+import { followBotPermissionDefault } from '../bots/bot-home-permission-sync'
+import { sidebarFactsRuntime } from './sidebar-inputs/orca-runtime-sidebar-temporal'
+import { OrcaRuntimeWithClosedTabReopen } from './session-tabs/reopen/closed-tab-reopen-runtime'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-list/feed/sidebar-inputs-switch'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/runtime/orca-runtime.ts
 import type { RuntimeCommandSurfaceHost } from './construction/runtime-installed-command-surfaces'
 import type {
   AgentLaunchTabPublished,
@@ -46,7 +54,7 @@ import type { StructuredAgentAvailabilityReader as AvailabilityReader } from './
 import { LazyStructuredAgentAvailability } from './agent-session/launch/lazy-structured-agent-availability'
 import { PairedServerRowsProducer } from './sidebar-inputs/workspace-rows/paired-server-rows-producer'
 import { RepoIconDataUrls } from './sidebar-inputs/repo-icons/repo-icon-data-urls'
-import { runtimeIconFetch } from './sidebar-inputs/repo-icons/repo-icon-remote-fetch'
+import { getMainHttpClient } from '../network/http-client'
 import { WorkspaceRowsProducer } from './sidebar-inputs/workspace-rows/workspace-rows-producer'
 import { getRuntimeDesktopSurface } from './construction/runtime-desktop-surface'
 import { CollapseWriteOrder } from './client/settings/workspace-view-collapse-writes'
@@ -149,7 +157,7 @@ class TopoRuntimeService extends TopoRuntimeWithClosedTabReopen {
   // The phone's page shell loads no https image, so it draws repo icons from these.
   readonly repoIconDataUrls = new RepoIconDataUrls({
     repos: () => this.store?.getRepos() ?? [],
-    fetch: runtimeIconFetch,
+    fetch: (url, init) => getMainHttpClient().fetch(url, init),
     encoder: () => getRuntimeDesktopSurface().encodeRepoIconPng
   })
   readonly collapseWriteOrder = TOPO_SIDEBAR_INPUTS_IS_MAIN ? new CollapseWriteOrder() : null
@@ -217,7 +225,11 @@ class TopoRuntimeService extends TopoRuntimeWithClosedTabReopen {
     watchPairedServerAskListening(this, this.store?.onSettingsChanged?.bind(this.store))
     this.automation.botChat = botGroups.withGroupRoomChats(this, this.automation.botChat)
     syncPRAutoRefreshCadence(this.store)
+<<<<<<< HEAD:src/main/runtime/topo-runtime.ts
     setBrainLaunchAccess(() => this.brain())
+=======
+    followBotPermissionDefault(this, this.store?.onSettingsChanged?.bind(this.store))
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/runtime/orca-runtime.ts
   }
 
   private readonly structuredAgentAvailability = new LazyStructuredAgentAvailability(

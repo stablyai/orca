@@ -22,6 +22,7 @@ import {
   LandingShortcutList,
   type LandingShortcutItem
 } from './landing-layout'
+import { appStoreActions } from '@/store/actions'
 
 // Do not deep-link to /stargazers: GitHub 404s that page for users without repo write access.
 const TOPO_GITHUB_URL = 'https://github.com/brandonhsz/Topoductor'
@@ -216,7 +217,7 @@ function PreflightBanner({
 export default function Landing(): React.JSX.Element {
   const t = useTranslate()
   const repos = useAppStore((s) => s.repos)
-  const openModal = useAppStore((s) => s.openModal)
+  const openModal = appStoreActions.openModal
 
   const createActionLabel =
     repos.length > 0 && repos.every((repo) => isGitRepoKind(repo))

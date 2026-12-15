@@ -8,12 +8,12 @@ import type {
   BrowserTabSwitchResult
 } from '../../../shared/browser/runtime/runtime-browser-contracts'
 import { browserUnavailableError } from '../../runtime/browser/installation/runtime-browser-commands-factory'
-import { browserTabCreateClientPageStartsActive } from '../../runtime/browser/tabs/browser-tab-create-publication'
 import {
   closeBrowserPageWithoutEngine,
   resolveClientPageToClose,
   retireRuntimeBrowserClientPage
 } from '../../runtime/browser/client-pages/browser-client-page-close'
+<<<<<<< HEAD:src/main/topod/browser-providers/topod-client-page-commands.ts
 import {
   canPlacePairedPage,
   createBrowserClientPage,
@@ -27,7 +27,12 @@ import {
   pairedDesktopTabMismatch
 } from '../../runtime/browser/client-pages/server-agent-tab-placement'
 import { hiddenEngineTabRefusal } from './topod-hidden-engine-refusal'
+=======
+import { canPlacePairedPage } from '../../runtime/browser/client-pages/browser-client-page-opening'
+import { openBrowserUrlOnClient } from '../../runtime/browser/client-pages/server-agent-tab-placement'
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/orcad/browser-providers/orcad-client-page-commands.ts
 import { cloneBrowserClientPage } from '../../runtime/browser/client-pages/browser-client-page-clone'
+import { createOrcadClientTab } from './orcad-client-page-create'
 import {
   topodBrowserProfileId,
   topodProfileLabel,
@@ -35,7 +40,6 @@ import {
 } from './topod-client-page-profiles'
 import {
   BrowserClientPageQueries,
-  yieldClientPageSelection,
   type BrowserEngineTabs
 } from '../../runtime/browser/client-pages/browser-client-page-queries'
 
@@ -63,19 +67,22 @@ export function topodClientPageCommand<
   host: RuntimeBrowserCommandHost,
   name: K,
   forward: Forward,
-  engineAvailable: () => boolean
+  engineAvailable: () => boolean,
+  engineCanStream?: () => boolean
 ): RuntimeBrowserCommands[K] | undefined
 export function topodClientPageCommand(
   host: RuntimeBrowserCommandHost,
   name: string,
   forward: Forward,
-  engineAvailable: () => boolean
+  engineAvailable: () => boolean,
+  engineCanStream?: () => boolean
 ): ((...args: never[]) => unknown) | undefined
 export function topodClientPageCommand(
   host: RuntimeBrowserCommandHost,
   name: string,
   forward: Forward,
-  engineAvailable: () => boolean
+  engineAvailable: () => boolean,
+  engineCanStream: () => boolean = () => false
 ): ((...args: never[]) => unknown) | undefined {
   const logicalTabs = (): BrowserClientPageQueries =>
     new BrowserClientPageQueries(
@@ -94,7 +101,26 @@ export function topodClientPageCommand(
   }
   if (name === 'browserTabCreate') {
     return (...args: Parameters<RuntimeBrowserCommands['browserTabCreate']>) =>
-      createTab(host, args, forward, engineAvailable)
+      createOrcadClientTab(
+        host,
+        args,
+        forward,
+        engineAvailable,
+        engineCanStream,
+        requireCreatedPage
+      )
+  }
+  if (name === 'browserScreencast') {
+    return async (...args: Parameters<RuntimeBrowserCommands['browserScreencast']>) => {
+      const page = await resolveTargetClientPage(host, args[0] ?? {})
+      if (page) {
+        throw new BrowserError(
+          'browser_error',
+          'Client-hosted browser pages do not support server screencast.'
+        )
+      }
+      return forward(args)
+    }
   }
   if (name === 'browserTabClose') {
     return async (...args: Parameters<RuntimeBrowserCommands['browserTabClose']>) => {
@@ -191,6 +217,7 @@ export function topodClientPageCommand(
   return undefined
 }
 
+<<<<<<< HEAD:src/main/topod/browser-providers/topod-client-page-commands.ts
 function createTab(
   host: RuntimeBrowserCommandHost,
   [params, caller]: Parameters<RuntimeBrowserCommands['browserTabCreate']>,
@@ -247,6 +274,8 @@ function createTab(
   return engineOr(mismatch)()
 }
 
+=======
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/orcad/browser-providers/orcad-client-page-commands.ts
 function requireCreatedPage(value: unknown): { browserPageId: string } {
   return requireTabResult(value, isTabSwitchResult)
 }

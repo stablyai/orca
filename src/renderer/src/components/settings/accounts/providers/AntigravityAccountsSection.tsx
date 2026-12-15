@@ -46,6 +46,7 @@ import {
   type AntigravityAccountError
 } from './AntigravityAgyAccountRows'
 import { AntigravityAgyCliRow } from './AntigravityAgyCliRow'
+import { appStoreActions } from '@/store/actions'
 
 export function AntigravityAccountsSection({
   owner,
@@ -68,7 +69,7 @@ export function AntigravityAccountsSection({
   const runningSessionsPolicy = useAppStore(
     (s) => s.settings?.antigravityAccountSwitchRunningSessions
   )
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const [actionError, setActionError] = useState<AntigravityAccountError | null>(null)
   const [renameTarget, setRenameTarget] = useState<AntigravityAccountSummary | null>(null)
   const [renamingAccountIds, setRenamingAccountIds] = useState<ReadonlySet<string>>(() => new Set())

@@ -125,6 +125,12 @@ export const GitBulkStage = lazyZodSchema(() =>
   })
 )
 
+export const GitBulkDiscard = lazyZodSchema(() =>
+  GitBulkPaths.extend({
+    stagedPaths: z.array(z.string().min(1, 'Missing file path')).optional()
+  })
+)
+
 export const GitPushTargetParam = lazyZodSchema(() =>
   z.object({
     remoteName: z.string(),

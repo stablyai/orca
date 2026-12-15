@@ -34,6 +34,7 @@ import {
   getWorkspaceCleanupFailureIdentity
 } from './run/workspace-cleanup-run-reporter'
 import { useWorkspaceCleanupAgentStopGate } from './agent-consent/use-workspace-cleanup-agent-stop-gate'
+import { appStoreActions } from '@/store/actions'
 
 type ConfirmationCandidates = readonly WorkspaceCleanupCandidate[]
 
@@ -48,9 +49,9 @@ export function useWorkspaceCleanupRemoval({
   onBatchComplete?: () => void
   closeModal: () => void
 }): WorkspaceCleanupRemovalController {
-  const removeCandidates = useAppStore((s) => s.removeWorkspaceCleanupCandidates)
-  const markWorktreesQueuedForDeletion = useAppStore((s) => s.markWorktreesQueuedForDeletion)
-  const clearWorktreeDeleteState = useAppStore((s) => s.clearWorktreeDeleteState)
+  const removeCandidates = appStoreActions.removeWorkspaceCleanupCandidates
+  const markWorktreesQueuedForDeletion = appStoreActions.markWorktreesQueuedForDeletion
+  const clearWorktreeDeleteState = appStoreActions.clearWorktreeDeleteState
   const mountedRef = useMountedRef()
 
   const [confirming, setConfirming] = useState(false)

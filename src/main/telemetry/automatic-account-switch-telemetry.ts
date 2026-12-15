@@ -137,6 +137,10 @@ export function trackChatAccountSwitchAttempt(
   result: AutomaticAccountSwitchResult | undefined,
   failed: boolean
 ): void {
+  // Every cut waiting on a busy account service: nothing was decided to report yet.
+  if (!candidates.length) {
+    return
+  }
   trackAutomaticAccountSwitchAttemptResult({
     provider,
     surface: 'chat',

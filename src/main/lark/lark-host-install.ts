@@ -1,5 +1,8 @@
-// Lazy host installer for Feishu/Lark: imports zero SDK modules and opens zero SQLite files while OFF.
+// Lazy host installer for Feishu/Lark: loads zero service/WS modules and opens zero files until a Lark app is configured or setup starts.
+import { credentialFileExists } from '../credentials/credential-file-io'
+import { defaultLarkCredentialStorePath } from './lark-credential-store'
 import type { LarkHostService, LarkHostServiceDeps } from './lark-host-service'
+export type { LarkHostService } from './lark-host-service'
 import { larkConnectorOn, onLarkConnectorSwitched } from './lark-switch'
 
 export type InstallLarkHostOptions = {
@@ -13,7 +16,7 @@ export type InstallLarkHostOptions = {
 
 export type InstalledLarkHost = {
   stop: () => void
-  ensureStarted: () => Promise<LarkHostService | null>
+  ensureStarted: (options?: { ifConfigured?: boolean }) => Promise<LarkHostService | null>
 }
 
 export function installLarkHost(options: InstallLarkHostOptions): InstalledLarkHost {
@@ -51,7 +54,7 @@ export function installLarkHost(options: InstallLarkHostOptions): InstalledLarkH
           created.stop()
           throw error
         }
-        return created
+        return instance === created ? created : null
       })
       .catch((error: unknown) => {
         console.warn('[lark] failed to initialize host service', error)
@@ -63,32 +66,53 @@ export function installLarkHost(options: InstallLarkHostOptions): InstalledLarkH
     return activating
   }
 
-  const unwatch = onLarkConnectorSwitched((on) => {
-    if (on) {
-      void activate()
-    } else if (instance) {
-      const current = instance
-      instance = null
+  const hasConfiguredApps = async (): Promise<boolean> =>
+    options.deps.getBots().some((b) => (b.larkApps?.length ?? 0) > 0) ||
+    credentialFileExists(
+      options.deps.credentialStore?.path ??
+        defaultLarkCredentialStorePath(options.deps.userDataPath)
+    )
+  const ensureStarted = async (opts?: {
+    ifConfigured?: boolean
+  }): Promise<LarkHostService | null> => {
+    if (stopped || !isEnabled()) {
+      return null
+    }
+    if (instance) {
+      return instance
+    }
+    if (opts?.ifConfigured && !(await hasConfiguredApps())) {
+      return null
+    }
+    return activate()
+  }
+  const stopInstance = (): void => {
+    const current = instance
+    instance = null
+    if (current) {
       options.onInstance(null)
       current.stop()
+    }
+  }
+  // The off switch: sockets close when it flips off and come back when it flips on.
+  const unwatch = onLarkConnectorSwitched((on) => {
+    if (!on) {
+      stopInstance()
+    } else {
+      void ensureStarted({ ifConfigured: true })
     }
   })
 
   if (isEnabled()) {
-    void activate()
+    void ensureStarted({ ifConfigured: true })
   }
 
   return {
-    ensureStarted: activate,
+    ensureStarted,
     stop: () => {
       stopped = true
       unwatch()
-      if (instance) {
-        const current = instance
-        instance = null
-        options.onInstance(null)
-        current.stop()
-      }
+      stopInstance()
     }
   }
 }

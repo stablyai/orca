@@ -27,6 +27,7 @@ import {
   getLatestMarkdownMembershipChangeAt,
   useMarkdownDocumentWatchRefresh
 } from './use-markdown-document-watch-refresh'
+import { appStoreActions } from '@/store/actions'
 
 type OpenMarkdownDocumentOptions = {
   anchor?: string | null
@@ -71,8 +72,8 @@ export function useMarkdownDocuments(
   const worktreeId = activeFile.worktreeId
   // PTY metadata churn must not wake every document-link controller unless the routing path changed.
   const worktreePath = useAppStore((s) => selectMarkdownDocumentWorktreePath(s, worktreeId))
-  const openFile = useAppStore((s) => s.openFile)
-  const openMarkdownPreview = useAppStore((s) => s.openMarkdownPreview)
+  const openFile = appStoreActions.openFile
+  const openMarkdownPreview = appStoreActions.openMarkdownPreview
   const connectionId = useAppStore((state) => getConnectionIdFromState(state, worktreeId))
   const scopeKey = JSON.stringify([
     activeFile.runtimeEnvironmentId,

@@ -1,5 +1,4 @@
 import type * as Monaco from 'monaco-editor'
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { areSameFilePaths, createTimedLruCache } from './definition-candidate-ranking'
 import {
   resolveGrammarForFile,
@@ -11,13 +10,10 @@ import {
   hydrateCrossFilePreviewModels
 } from './monaco-navigation-preview-models'
 import type { DefinitionSearchHost } from './symbol-definition-resolver'
-import { formatHoverMarkdownBlocks, resolveSymbolHoverPreview } from './symbol-hover-resolver'
+import { registerNavigationHover } from './monaco-navigation-hover'
 import { resolveSymbolReferences } from './symbol-references-resolver'
-import {
-  findAllDefinitionsInText,
-  isIdentifierAtPosition,
-  type DocumentSymbolKindName
-} from './tree-sitter-document-queries'
+import { findAllDefinitionsInText, isIdentifierAtPosition } from './navigation-worker-client'
+import type { DocumentSymbolKindName } from './tree-sitter-document-queries'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
 
 export type ResolvedEditorNavContext = {
@@ -48,6 +44,14 @@ export type RegisterExtraProvidersDeps = {
 }
 
 const docSymbolCache = createTimedLruCache<Monaco.languages.DocumentSymbol[]>(16, 60_000)
+
+function documentSymbolKey(model: Monaco.editor.ITextModel): string {
+  return `${getNavigationModelInstanceId(model)}:${model.getVersionId()}:${model.getLanguageId()}`
+}
+
+export function readCachedSymbols(model: Monaco.editor.ITextModel) {
+  return docSymbolCache.get(documentSymbolKey(model))
+}
 
 export const STANDALONE_FILE_HOST: DefinitionSearchHost = {
   searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),
@@ -91,7 +95,7 @@ export function registerExtraNavigationProviders(
       if (!grammar || token.isCancellationRequested) {
         return []
       }
-      const cacheKey = `${getNavigationModelInstanceId(model)}:${model.getVersionId()}`
+      const cacheKey = documentSymbolKey(model)
       const cached = docSymbolCache.get(cacheKey)
       if (cached) {
         return cached
@@ -247,62 +251,9 @@ export function registerExtraNavigationProviders(
     }
   })
 
-  const hoverDisposable = monaco.languages.registerHoverProvider(languages, {
-    async provideHover(model, position, token) {
-      if (model.getValueLength() > MAX_PARSE_BYTES) {
-        return null
-      }
-      const word = model.getWordAtPosition(position)
-      if (!word?.word) {
-        return null
-      }
-      const ctx = deps.resolveModelNavContext(model)
-      const controller = new AbortController()
-      const cancelSub = token.onCancellationRequested(() => controller.abort())
-      try {
-        const preview = await resolveSymbolHoverPreview(
-          {
-            worktreePath: ctx?.worktreePath ?? '',
-            worktreeId: ctx?.worktreeId,
-            runtimeEnvironmentId: ctx?.runtimeEnvironmentId,
-            filePath: ctx?.filePath ?? model.uri.path,
-            relativePath: ctx?.relativePath ?? model.uri.path,
-            languageId: model.getLanguageId(),
-            sourceText: model.getValue(),
-            lineText: model.getLineContent(position.lineNumber),
-            lineNumber: position.lineNumber,
-            column: position.column,
-            symbolName: word.word,
-            modelInstanceId: getNavigationModelInstanceId(model),
-            contentVersion: model.getVersionId(),
-            signal: controller.signal
-          },
-          ctx?.host ?? STANDALONE_FILE_HOST,
-          detectLanguage,
-          ctx?.readCache
-        )
-        if (token.isCancellationRequested || !preview) {
-          return null
-        }
-
-        const contents: Monaco.IMarkdownString[] = formatHoverMarkdownBlocks(preview).map(
-          (value) => ({ value })
-        )
-
-        return {
-          range: {
-            startLineNumber: position.lineNumber,
-            startColumn: word.startColumn,
-            endLineNumber: position.lineNumber,
-            endColumn: word.endColumn
-          },
-          contents
-        }
-      } finally {
-        cancelSub.dispose()
-      }
-    }
-  })
-
-  return [docSymbolDisposable, referenceDisposable, hoverDisposable]
+  return [
+    docSymbolDisposable,
+    referenceDisposable,
+    registerNavigationHover(monaco, deps, STANDALONE_FILE_HOST)
+  ]
 }

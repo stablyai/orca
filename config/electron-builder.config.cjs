@@ -148,6 +148,9 @@ const {
 } = require('./scripts/desktop-distribution/macos/thin-macos-fat-binaries.cjs')
 const { generateNodeCompileCache } = require('./scripts/generate-node-compile-cache.cjs')
 
+// Accept both the current SignPath certificate and Azure Artifact Signing so every release is a valid bridge.
+const WINDOWS_RELEASE_PUBLISHER_NAMES = ['SignPath Foundation', 'Lovecast Inc. d/b/a Stably AI']
+
 // Dev channels need release bundle ID/signature/notarization so Squirrel.Mac accepts updates and macOS retains app identity.
 const isMacHourly = process.env.TOPO_MAC_HOURLY === '1'
 const isMacAdhoc = process.env.TOPO_MAC_ADHOC === '1'
@@ -870,7 +873,11 @@ module.exports = {
     // Sign hook signs nothing: it relays transient NSIS uninstaller files to CI SignPath; unset relay env leaves local/dev builds inert.
     signtoolOptions: {
       sign: signWindowsUninstallerViaSignPath,
+<<<<<<< HEAD
       ...(isWinUnsigned ? {} : { publisherName: 'SignPath Foundation' })
+=======
+      ...(isWinDevChannel ? {} : { publisherName: WINDOWS_RELEASE_PUBLISHER_NAMES })
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
     },
     ...(isWinUnsigned ? { verifyUpdateCodeSignature: false } : {}),
     extraResources: [

@@ -18,6 +18,7 @@ import { MANAGE_SESSIONS_SECTION_ID } from './open-terminal-manage-sessions'
 import { TerminalTccAttributionNotice } from '../../developer-permissions/TerminalTccAttributionNotice'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 type ConfirmKind = 'killOne'
 
@@ -36,8 +37,8 @@ export function ManageSessionsSection(): React.JSX.Element {
 
   const tabsByWorktree = useAppStore((s) => s.tabsByWorktree)
   const ptyIdsByTabId = useAppStore((s) => s.ptyIdsByTabId)
-  const setActiveView = useAppStore((s) => s.setActiveView)
-  const closeSettingsPage = useAppStore((s) => s.closeSettingsPage)
+  const setActiveView = appStoreActions.setActiveView
+  const closeSettingsPage = appStoreActions.closeSettingsPage
 
   const ptyIdToTabId = useMemo(() => {
     const map = new Map<string, string>()

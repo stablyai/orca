@@ -19,6 +19,7 @@ import { registerGroovyLanguage } from '../../monaco-languages/register-groovy'
 import { registerJinjaLanguages } from '../../monaco-languages/register-jinja'
 import { registerJsonlLanguage } from '../../monaco-languages/register-jsonl'
 import { registerLeanLanguage } from '../../monaco-languages/register-lean'
+import { registerMakeLanguage } from '../../monaco-languages/register-make'
 import { registerMarkdownLanguage } from '../../monaco-languages/register-markdown'
 import { registerNimLanguage } from '../../monaco-languages/register-nim'
 import { registerOdinLanguage } from '../../monaco-languages/register-odin'
@@ -120,6 +121,7 @@ runMonacoSetupSteps([
   ['Zig language registration', () => registerZigLanguage(monaco)],
   ['Groovy language registration', () => registerGroovyLanguage(monaco)],
   ['CMake language registration', () => registerCMakeLanguage(monaco)],
+  ['Make language registration', () => registerMakeLanguage(monaco)],
   ['Python language registration', () => registerPythonLanguage(monaco)],
   ['Swift language registration', () => registerSwiftLanguage(monaco)],
   ['JSONL language registration', () => registerJsonlLanguage(monaco)],

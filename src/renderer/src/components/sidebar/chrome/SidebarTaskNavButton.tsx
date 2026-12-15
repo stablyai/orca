@@ -23,6 +23,7 @@ import {
   resolveVisibleTaskProvider
 } from '../../../../../shared/work-items/task-providers'
 import { localPreflightContextKey } from '../../../runtime/hosts/preflight/local-preflight-context-key'
+import { appStoreActions } from '@/store/actions'
 
 function HideTaskSidebarMenu({ onHide }: { onHide: () => void }): React.JSX.Element {
   const t = useTranslate()
@@ -59,8 +60,8 @@ function TaskProviderShortcut({
 
 export function SidebarTaskNavButton(): React.JSX.Element | null {
   const t = useTranslate()
-  const openTaskPage = useAppStore((s) => s.openTaskPage)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const openTaskPage = appStoreActions.openTaskPage
+  const updateSettings = appStoreActions.updateSettings
   const activeView = useAppStore((s) => s.activeView)
   const repos = useAppStore((s) => s.repos)
   const repoMap = useRepoMap()
@@ -70,14 +71,14 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
   const preflightStatus = useAppStore((s) => s.preflightStatus)
   const preflightStatusChecked = useAppStore((s) => s.preflightStatusChecked)
   const preflightStatusContextKey = useAppStore((s) => s.preflightStatusContextKey)
-  const refreshPreflightStatus = useAppStore((s) => s.refreshPreflightStatus)
+  const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
   const expectedPreflightContextKey = useAppStore((s) =>
     localPreflightContextKey(getLocalPreflightContext(s))
   )
   const linearStatus = useAppStore((s) => s.linearStatus)
   const linearStatusChecked = useAppStore((s) => s.linearStatusChecked)
-  const checkLinearConnection = useAppStore((s) => s.checkLinearConnection)
-  const prefetchWorkItems = useAppStore((s) => s.prefetchWorkItems)
+  const checkLinearConnection = appStoreActions.checkLinearConnection
+  const prefetchWorkItems = appStoreActions.prefetchWorkItems
   const activeRepoId = useAppStore((s) => s.activeRepoId)
   const landingTaskQuery = useAppStore((s) =>
     getGitHubLandingQuery(s.taskResumeState, s.settings?.defaultTaskViewPreset)

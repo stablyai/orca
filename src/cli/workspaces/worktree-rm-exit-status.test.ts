@@ -10,10 +10,18 @@ afterEach(() => {
 })
 
 async function runRmAgainstKeptHost(kept: RuntimeWorktreeRemoveResult, json: boolean) {
+<<<<<<< HEAD
   // Run outside any Topo terminal or chat so the caller lookup makes no requests.
   vi.stubEnv('TOPO_TERMINAL_HANDLE', '')
   vi.stubEnv('TOPO_PANE_KEY', '')
   vi.stubEnv('TOPO_AGENT_SESSION_ID', '')
+=======
+  // Run outside any Orca terminal or chat so the caller lookup makes no requests.
+  vi.stubEnv('ORCA_TERMINAL_HANDLE', '')
+  vi.stubEnv('ORCA_PANE_KEY', '')
+  vi.stubEnv('ORCA_AGENT_PANE', '')
+  vi.stubEnv('ORCA_AGENT_SESSION_ID', '')
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   vi.spyOn(RuntimeClient.prototype, 'call').mockImplementation(async (method) => {
     const result =
       method === 'worktree.show'

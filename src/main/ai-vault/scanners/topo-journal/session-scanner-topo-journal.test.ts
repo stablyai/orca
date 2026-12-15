@@ -1,8 +1,8 @@
-import { createRequire } from 'node:module'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+<<<<<<< HEAD:src/main/ai-vault/scanners/topo-journal/session-scanner-topo-journal.test.ts
 import { spawnWorkerThread } from '../../../worker-threads/worker-thread-spawn'
 import type * as TopoJournalWorker from './session-scanner-topo-journal-worker'
 
@@ -40,6 +40,15 @@ vi.mock('./session-scanner-topo-journal-worker', async (importOriginal) => {
     ) => client().capture(args)
   }
 })
+=======
+
+vi.mock('./session-scanner-orca-journal-worker', async (importOriginal) =>
+  (await import('./session-scanner-orca-journal-worker.test-fixture')).realOrcaJournalWorker(
+    await importOriginal()
+  )
+)
+import { disposeRealOrcaJournalWorker } from './session-scanner-orca-journal-worker.test-fixture'
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/ai-vault/scanners/orca-journal/session-scanner-orca-journal.test.ts
 import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -211,10 +220,7 @@ describe('Topo journal session scanner & search indexing', () => {
     await rm(root, { recursive: true, force: true })
   })
 
-  afterAll(() => {
-    workerClientHolder.current?.dispose()
-    workerClientHolder.current = null
-  })
+  afterAll(disposeRealOrcaJournalWorker)
 
   it('recovers tabless embedded Devin ACP chats across worktree and folder scopes while filtering empty/forgotten chats', async () => {
     const roots = isolatedScanRoots(root)
@@ -818,7 +824,8 @@ describe('Topo journal session scanner & search indexing', () => {
       const unredacted = searchSessionService({ query: 'snippet' }, 'relay', undefined, {
         redact: false
       })
-      const mobileProjected = await searchWithStructuredOwners(unredacted, {
+      const mobileProjected = await searchWithStructuredOwners(() => unredacted, {
+        query: 'snippet',
         transport: 'relay',
         opensChat: OPENS_EVERY_STRUCTURED_CHAT
       })
@@ -831,8 +838,9 @@ describe('Topo journal session scanner & search indexing', () => {
 
       // When ownership host installation fails or a client skips projection, journal hits stay hidden.
       const hostFailed = await searchWithStructuredOwners(
-        searchSessionService({ query: 'snippet' }, 'relay', undefined, { redact: false }),
+        () => searchSessionService({ query: 'snippet' }, 'relay', undefined, { redact: false }),
         {
+          query: 'snippet',
           ensureHost: async () => {
             throw new Error('host unavailable')
           },

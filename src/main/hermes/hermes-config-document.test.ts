@@ -3,11 +3,16 @@ import { parse } from 'yaml'
 import {
   disablePlugin,
   enablePlugin,
+<<<<<<< HEAD
   installTopoStatusConfig,
   removeTopoStatusConfig,
+=======
+  HERMES_CLIENT_ENV_PASSTHROUGH,
+  installOrcaStatusConfig,
+  removeOrcaStatusConfig,
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   updateConfigContent
 } from './hermes-config-yaml'
-import { HERMES_CLIENT_ENV_PASSTHROUGH } from './hermes-managed-plugin-source'
 
 const fixture = [
   '# Operator documentation',

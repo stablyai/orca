@@ -17,6 +17,7 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useBotsEnabled } from '@/lib/bot-catalog'
 import { selectAppRailVisible } from '../../app-rail/app-rail-layout'
+import { appStoreActions } from '@/store/actions'
 
 export function shouldShowMobileButton(
   settings: Partial<Pick<GlobalSettings, 'showMobileButton'>> | null | undefined
@@ -66,6 +67,7 @@ const SidebarNav = React.memo(function SidebarNav() {
   // Subscribe across this memo boundary; translate still handles pseudo-localization.
   useTranslation()
   const worktreePaletteShortcutCombos = useShortcutKeyComboDetails('worktree.palette')
+<<<<<<< HEAD
   const openAutomationsPage = useAppStore((s) => s.openAutomationsPage)
   const openMobilePage = useAppStore((s) => s.openMobilePage)
   const openHarnessPage = useAppStore((s) => s.openHarnessPage)
@@ -73,6 +75,14 @@ const SidebarNav = React.memo(function SidebarNav() {
   const openSkillsPage = useAppStore((s) => s.openSkillsPage)
   const openModal = useAppStore((s) => s.openModal)
   const updateSettings = useAppStore((s) => s.updateSettings)
+=======
+  const openAutomationsPage = appStoreActions.openAutomationsPage
+  const openMobilePage = appStoreActions.openMobilePage
+  const openArtifactsPage = appStoreActions.openArtifactsPage
+  const openSkillsPage = appStoreActions.openSkillsPage
+  const openModal = appStoreActions.openModal
+  const updateSettings = appStoreActions.updateSettings
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   const activeView = useAppStore((s) => s.activeView)
   const showAgentDashboardButton = useAppStore((s) => shouldShowAgentDashboardButton(s.settings))
   const showAutomationsButton = useAppStore((s) => shouldShowAutomationsButton(s.settings))

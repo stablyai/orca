@@ -17,7 +17,12 @@ import {
 } from '../../../../../../shared/topo-profiles/topo-cloud-team-policy'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { LinkedAccountsSettings } from './LinkedAccountsSettings'
+<<<<<<< HEAD:src/renderer/src/components/settings/accounts/topo/TopoAccountSettingsPane.tsx
 import { TopoConsoleRow } from './TopoConsoleRow'
+=======
+import { OrcaConsoleRow } from './OrcaConsoleRow'
+import { appStoreActions } from '@/store/actions'
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/renderer/src/components/settings/accounts/orca/OrcaAccountSettingsPane.tsx
 
 export function accountStatusCopy(
   state: 'local' | 'unconfigured' | 'connected' | 'reconnect-required' | undefined,
@@ -110,8 +115,13 @@ export function TopoAccountHeader({
 export function TopoAccountSettingsPane(): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
+<<<<<<< HEAD:src/renderer/src/components/settings/accounts/topo/TopoAccountSettingsPane.tsx
   const authStatus = useAppStore((state) => state.topoProfileAuthStatus)
   const signOut = useAppStore((state) => state.signOutCurrentTopoProfile)
+=======
+  const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
+  const signOut = appStoreActions.signOutCurrentOrcaProfile
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/renderer/src/components/settings/accounts/orca/OrcaAccountSettingsPane.tsx
   const [signOutOpen, setSignOutOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const connected = authStatus?.state === 'connected'

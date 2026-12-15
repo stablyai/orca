@@ -30,6 +30,7 @@ import {
 } from './usage-credential-host'
 import type { UsageHostSettingsModel } from './use-usage-host-settings'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { appStoreActions } from '@/store/actions'
 
 const SEARCH_KEYWORDS = [
   'glm',
@@ -61,7 +62,7 @@ export function ZcodePlanAccountsSection({
   usageSettings: UsageHostSettingsModel
 }): React.JSX.Element {
   const t = useTranslate()
-  const refreshZcodeRateLimits = useAppStore((s) => s.refreshZcodeRateLimits)
+  const refreshZcodeRateLimits = appStoreActions.refreshZcodeRateLimits
   const storeZcodeUsage = useAppStore((s) => s.rateLimits.zcode)
   const hostLabel = host.label
   // This computer’s usage poll cannot describe another host’s plan.

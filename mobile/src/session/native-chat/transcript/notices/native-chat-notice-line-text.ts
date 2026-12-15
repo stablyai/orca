@@ -71,6 +71,7 @@ export function noticeLineText(
     failure &&
     [
       'savedConversationMissing',
+      'autoPermissionUnavailable',
       'claudeBackgroundSessionOwned',
       'pluginInputRequired',
       'modelUnavailable',

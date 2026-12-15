@@ -137,6 +137,18 @@ describe('R38 Move to a replaced distro’s host, through the real plan and regi
     expect(ports.preview).not.toHaveBeenCalled()
   })
 
+  it('keeps a long connect error whole where the offer truncates it', async () => {
+    seedWslMoveCutover(rig.userDataPath, movedUnderOldGuid('m0', ['repo-1']))
+    // The 2,000-unit cap lands inside this emoji, so a bare slice would leave half of it.
+    const refusal = new Error(`${'x'.repeat(1_999)}😀 tail`)
+    const { orchestrator } = start({ host: refusal })
+    await moveToHost(orchestrator)
+    expect(stateOf(orchestrator, 'Ubuntu')).toEqual({
+      kind: 'distro-replaced',
+      error: 'x'.repeat(1_999)
+    })
+  })
+
   it('keeps a moved project with no row here journaled, so its moved chats stay recorded', async () => {
     seedWslMoveCutover(rig.userDataPath, movedUnderOldGuid('m0', ['repo-1']))
     loadWslMoveFence(rig.userDataPath)

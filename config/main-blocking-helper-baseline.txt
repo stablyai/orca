@@ -13,7 +13,8 @@
 1 src/main/acp/text-task/acp-text-task.ts
 1 src/main/agent-hooks/first-work/first-work-generation-target.ts
 1 src/main/agent-hooks/installation/bare-shell-plugin-agent-presence.ts
-2 src/main/agent-hooks/installation/configuration/hooks-json-read.ts
+2 src/main/agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup.ts # one-shot hook install/status read; the .bak is read only when a crash NUL-filled the hook config (#53927)
+3 src/main/agent-hooks/installation/configuration/hooks-json-read.ts # readCrashNulFilledHookConfigBackup: the .bak is read only when a crash NUL-filled the hook config (#53927)
 8 src/main/agent-hooks/installation/configuration/hooks-json-write.ts # renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 5)
 2 src/main/agent-hooks/installation/local-agent-cli-presence.ts
 1 src/main/agent-hooks/installation/managed-agent-hook-controls.ts
@@ -445,6 +446,7 @@
 1 src/main/daemon/transport/stream/daemon-stream-data-batcher.ts
 2 src/main/daemon/transport/stream/daemon-stream-droppable-membership.ts
 1 src/main/daemon/transport/stream/daemon-stream-keep-tail-drop.ts
+2 src/main/devin/hook-config-json.ts # readDevinHooksConfig delegates to readDevinHooksSource (main-sync-fs 4 -> 2); the .bak is read only when a crash NUL-filled the hook config (#53927)
 6 src/main/devin/hook-service.ts
 2 src/main/diagnostics/main-thread-churn-probe.ts
 2 src/main/droid/droid-hook-config-files.ts # hooks.json, or legacy hooks/hooks.json while it is absent, is read on the same one-shot startup install, toggle, status and uninstall paths as settings.json
@@ -556,17 +558,15 @@
 7 src/main/ipc/ephemeral-vm/ephemeral-vm-runtime-handlers.ts
 4 src/main/ipc/ephemeral-vm/ephemeral-vm.ts
 2 src/main/ipc/ephemeral-vm/lazy-ephemeral-vm-handlers.ts # one-shot startup reconcile (only when VM state files exist) and first-invoke handler load; nothing blocks an empty boot
-15 src/main/ipc/filesystem/access/filesystem-auth.ts
-20 src/main/ipc/filesystem/access/local-file-access-resolution.ts
+13 src/main/ipc/filesystem/access/local-file-access-resolution.ts
 3 src/main/ipc/filesystem/filesystem.ts
-6 src/main/ipc/filesystem/mutations/filesystem-mutations.ts
-3 src/main/ipc/filesystem/mutations/filesystem-write-handlers.ts
+2 src/main/ipc/filesystem/mutations/filesystem-mutations.ts
+2 src/main/ipc/filesystem/mutations/filesystem-write-handlers.ts
 1 src/main/ipc/filesystem/reads/filesystem-chunk-read-handler.ts
-8 src/main/ipc/filesystem/reads/filesystem-read-handlers.ts
+5 src/main/ipc/filesystem/reads/filesystem-read-handlers.ts
 2 src/main/ipc/filesystem/reads/local-log-tail.ts
-1 src/main/ipc/filesystem/search/filesystem-content-search-handler.ts
-2 src/main/ipc/filesystem/search/filesystem-list-files.ts
-2 src/main/ipc/filesystem/search/filesystem-search-file-paths.ts
+1 src/main/ipc/filesystem/search/filesystem-list-files.ts
+1 src/main/ipc/filesystem/search/filesystem-search-file-paths.ts
 1 src/main/ipc/filesystem/search/markdown-documents.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-commit-generation-handlers.ts
 4 src/main/ipc/filesystem/source-control/filesystem-git-diff-handlers.ts
@@ -575,7 +575,7 @@
 1 src/main/ipc/filesystem/source-control/filesystem-git-model-discovery-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-pull-request-generation-handlers.ts
 4 src/main/ipc/filesystem/source-control/filesystem-git-status-handlers.ts
-2 src/main/ipc/filesystem/source-control/filesystem-source-control-ai-targets.ts
+1 src/main/ipc/filesystem/source-control/filesystem-source-control-ai-targets.ts
 2 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch.ts
 1 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-slot.ts
 3 src/main/ipc/filesystem/watcher-process/parcel-watcher-entry-path.ts
@@ -587,8 +587,13 @@
 6 src/main/ipc/harness/register-harness-handlers.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
 1 src/main/ipc/hooks/register-worktree-hook-file-handlers.ts
 1 src/main/ipc/linear/register-handlers.ts
+<<<<<<< HEAD
 2 src/main/ipc/mcp/register-topo-mcp-handlers.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
 7 src/main/ipc/notebook.ts
+=======
+6 src/main/ipc/notebook.ts
+4 src/main/ipc/orca-uninstall.ts
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 3 src/main/ipc/plugins/plugin-management-ipc.ts # moved from plugins.ts for lazy IPC loading
 1 src/main/ipc/plugins/plugins.ts # lazy loader references registerPluginManagementHandlers
 3 src/main/ipc/preflight/preflight-command-exec.ts
@@ -617,7 +622,7 @@
 1 src/main/ipc/register-core-handlers/lazy-account-and-diagnostic-ipc-handlers.ts # diagnostics charge moved from direct registration; the module imports on first invoke, so mkdirSync never runs at boot
 2 src/main/ipc/register-core-handlers/lazy-rare-ipc-handlers.ts # charges moved from register-core-handlers; handlers import on first invoke, so the blocking helpers never run at boot
 2 src/main/ipc/register-core-handlers/lazy-setup-ipc-handlers.ts # cli and shell handler charges moved from register-core-handlers; modules import on first invoke, never at boot
-5 src/main/ipc/register-core-handlers/register-core-handlers.ts # clipboard path authorization moved here from window/clipboard/clipboard-ipc-handlers.ts
+4 src/main/ipc/register-core-handlers/register-core-handlers.ts # clipboard path authorization moved here from window/clipboard/clipboard-ipc-handlers.ts
 5 src/main/ipc/repos.ts
 1 src/main/ipc/repos/local-repo-registration.ts
 1 src/main/ipc/repos/nested-repo-import-handler.ts
@@ -646,14 +651,11 @@
 1 src/main/ipc/workspace-cleanup/workspace-cleanup-worktree-listing.ts
 1 src/main/ipc/worktrees.ts
 2 src/main/ipc/worktrees/create/register-worktree-create-handlers.ts
-3 src/main/ipc/worktrees/floating-workspace-directory.ts
 1 src/main/ipc/worktrees/listing/detected-provider-listing.ts
 3 src/main/ipc/worktrees/listing/detected-worktree-scan-cache.ts
 11 src/main/ipc/worktrees/listing/folder-repo-git-upgrade.ts
 1 src/main/ipc/worktrees/listing/ssh-worktree-fallback.ts
-1 src/main/ipc/worktrees/removal/registered-worktree-root-match.ts
 1 src/main/ipc/worktrees/removal/registered-worktree-root-probes.ts
-3 src/main/ipc/worktrees/removal/registered-worktree-roots-cache.ts
 1 src/main/ipc/worktrees/removal/worktree-removal-ownership.ts
 2 src/main/ipc/worktrees/worktree-remote.ts
 1 src/main/ipc/wsl/wsl-drive-project-handlers.ts
@@ -735,6 +737,7 @@
 13 src/main/mimo/hook-service.ts
 1 src/main/muse-usage/muse-usage-provider.ts
 1 src/main/muse-usage/store.ts
+1 src/main/muse/hook-config-json.ts # the .bak is read only when a crash NUL-filled the hook config (#53927)
 8 src/main/muse/hook-service.ts
 4 src/main/native-chat/agent-launch/structured-agent-command-resolution.ts
 1 src/main/native-chat/agent-model-catalog/agent-model-catalog-probe-runner.ts
@@ -796,8 +799,106 @@
 1 src/main/opencode/text-tasks/wsl/opencode-wsl-text-task-entry.ts
 4 src/main/opencode/text-tasks/wsl/opencode-wsl-text-task.ts
 2 src/main/opencode/transcripts/opencode-transcript-import.ts
+<<<<<<< HEAD
 8 src/main/persistence/importing-orca-user-data/orca-database-snapshot.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
 5 src/main/persistence/importing-orca-user-data/orca-user-data-import.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
+=======
+7 src/main/orca-profiles/catalog/other-profile-workspace-catalog.ts
+2 src/main/orca-profiles/catalog/profile-project-presence.ts
+3 src/main/orca-profiles/cloud-auth/account-deletion-service.ts # click-time account deletion reads the profile index once
+11 src/main/orca-profiles/cloud-auth/profile-artifact-cloud-cleanup.ts
+1 src/main/orca-profiles/cloud-auth/profile-cloud-auth-status.ts
+3 src/main/orca-profiles/cloud-auth/profile-cloud-capability-refresh.ts
+3 src/main/orca-profiles/cloud-auth/profile-cloud-code-sign-in.ts
+11 src/main/orca-profiles/cloud-auth/profile-cloud-dev-service.ts
+19 src/main/orca-profiles/cloud-auth/profile-cloud-index.ts
+30 src/main/orca-profiles/cloud-auth/profile-cloud-service.ts
+1 src/main/orca-profiles/cloud-console/cloud-console-link.ts # click-time console link reads the profile index once
+2 src/main/orca-profiles/cloud-org/profile-cloud-org-selection.ts
+9 src/main/orca-profiles/cloud-session/profile-cloud-session-commit.ts
+21 src/main/orca-profiles/cloud-session/profile-cloud-session-owner.ts
+6 src/main/orca-profiles/cloud-session/profile-cloud-session-refresh.ts
+6 src/main/orca-profiles/cloud-session/profile-cloud-session-store.ts
+10 src/main/orca-profiles/orca-account-service.ts # +1 openConsole, +2 accountDeletionPreview/Start: click-time actions read the profile index once
+1 src/main/orca-profiles/profile-account-user-id.ts
+21 src/main/orca-profiles/profile-index-store.ts # writeRollingFileBackup replaces copyFileSync (main-sync-fs 12 -> 11)
+1 src/main/orca-profiles/profile-storage-paths.ts
+6 src/main/orca-profiles/project-transfer/profile-active-transfer.ts
+2 src/main/orca-profiles/project-transfer/profile-project-domain-move-intent.ts
+10 src/main/orca-profiles/project-transfer/profile-project-domain-state.ts
+13 src/main/orca-profiles/project-transfer/profile-project-move-intent.ts
+2 src/main/orca-profiles/project-transfer/profile-project-move-record.ts
+15 src/main/orca-profiles/project-transfer/profile-project-state-file.ts
+2 src/main/orca-profiles/project-transfer/profile-project-transfer-migration.ts
+13 src/main/orca-profiles/project-transfer/profile-project-transfer.ts
+2 src/main/orca-profiles/storage/new-profile-state.ts
+3 src/main/orca-profiles/storage/profile-legacy-state-import.ts
+3 src/main/orcad/account-launch/orcad-account-services.ts
+4 src/main/orcad/account-launch/orcad-codex-account-homes.ts
+4 src/main/orcad/account-launch/orcad-host-account-launch-env-store.ts
+2 src/main/orcad/account-launch/orcad-wsl-host-claude-profile-refresh.ts
+3 src/main/orcad/artifact-slots/orcad-artifact-cache-retention.ts
+1 src/main/orcad/artifact-slots/orcad-artifact-identity.ts
+1 src/main/orcad/artifact-slots/orcad-artifact-materializer.ts
+3 src/main/orcad/artifact-slots/orcad-daemon-slot-pins.ts
+3 src/main/orcad/browser-providers/orcad-browser-provider.ts
+1 src/main/orcad/browser-providers/orcad-browser-startup.ts
+7 src/main/orcad/credentials/orcad-plaintext-credential-migration.ts
+7 src/main/orcad/credentials/orcad-secret-key-record.ts
+13 src/main/orcad/credentials/orcad-secret-key-resolution.ts # one-shot orcad startup: adopts the pre-machine-id key record once
+2 src/main/orcad/credentials/orcad-secret-store-startup.ts
+3 src/main/orcad/credentials/orcad-secret-store.ts
+3 src/main/orcad/daemon/orcad-daemon-supervision.ts
+7 src/main/orcad/diagnostics/orcad-health.ts
+1 src/main/orcad/diagnostics/orcad-observability.ts
+2 src/main/orcad/host-lifecycle/idle-exit/orcad-idle-stop-record.ts
+10 src/main/orcad/host-lifecycle/idle-exit/orcad-managed-idle-exit-host.ts
+8 src/main/orcad/host-lifecycle/managed-stop/orcad-completed-stop-receipt.ts
+1 src/main/orcad/host-lifecycle/managed-stop/orcad-managed-stop-admission.ts
+3 src/main/orcad/host-lifecycle/managed-stop/orcad-managed-stop-cancellation.ts
+8 src/main/orcad/host-lifecycle/managed-stop/orcad-managed-stop-command.ts
+14 src/main/orcad/host-lifecycle/managed-stop/orcad-managed-stop-completion.ts
+3 src/main/orcad/host-lifecycle/managed-stop/orcad-managed-stop-decision.ts
+4 src/main/orcad/host-lifecycle/managed-stop/orcad-managed-stop-request.ts
+3 src/main/orcad/host-lifecycle/managed-stop/orcad-stop-request-listener.ts
+5 src/main/orcad/host-lifecycle/orcad-lifecycle.ts
+3 src/main/orcad/host-runtime/orcad-entry.ts
+5 src/main/orcad/host-runtime/orcad-host-adapters.ts
+2 src/main/orcad/host-runtime/orcad-runtime-rpc.ts
+2 src/main/orcad/host-runtime/orcad-session-scanner-idle.ts
+1 src/main/orcad/host-runtime/orcad-speech-services.ts
+2 src/main/orcad/host-runtime/orcad-wsl-host-login-environment.ts
+1 src/main/orcad/instance-lock/orcad-data-root-privacy.ts
+2 src/main/orcad/instance-lock/orcad-instance-lock-hold.ts # journal legacy retirement: <=2 reads of the small (64 KiB-capped) profile lock file per attempt; attempts back off 1m->1h and stop once retired or refused
+14 src/main/orcad/instance-lock/orcad-instance-lock-reclaim.ts
+1 src/main/orcad/instance-lock/orcad-instance-lock-record.ts
+20 src/main/orcad/instance-lock/orcad-instance-lock.ts
+1 src/main/orcad/instance-lock/orcad-lock-clone-machine.ts
+2 src/main/orcad/instance-lock/orcad-lock-holder-locality.ts
+7 src/main/orcad/instance-lock/orcad-process-start-time.ts
+14 src/main/orcad/instance-lock/orcad-stale-lock-reclaim.ts
+1 src/main/orcad/instance-lock/orcad-wsl-holder-release.ts
+2 src/main/orcad/launcher.ts
+10 src/main/orcad/main.ts # +1 one-shot: `--orcad-native-preflight` prints one report and exits; the same node-pty check ran before behind a dynamic import this ratchet could not see
+1 src/main/orcad/migration/orcad-migration-destination-capabilities.ts
+3 src/main/orcad/migration/orcad-migration-wsl-destination.ts
+2 src/main/orcad/native-runtime/node-pty-prebuilt-slot.ts
+2 src/main/orcad/native-runtime/node-pty-precondition.ts
+4 src/main/orcad/native-runtime/orcad-native-preflight.ts # +1 one-shot: evaluateOrcadNativePreflightReport is the `--orcad-native-preflight` probe process's node-pty fallback, moved here from main.ts
+9 src/main/orcad/native-runtime/orcad-runtime-native-preflight.ts
+1 src/main/orcad/orcad-connector.ts
+2 src/main/orcad/profile-state/orcad-host-identity-reset.ts
+3 src/main/orcad/profile-state/orcad-profile-state-startup.ts
+6 src/main/orcad/runtime-launch/orcad-bundled-runtime.ts
+10 src/main/orcad/runtime-launch/orcad-profile-preflight.ts # disposable preflight child only: a staging preflight records the startup qualification around its full check
+2 src/main/orcad/runtime-launch/orcad-startup-qualification.ts # disposable preflight child only: the key is taken before and after the full check
+3 src/main/orcad/runtime-launch/windows-breakaway-launcher.ts
+6 src/main/orcad/serve-startup/orcad-cli-launcher.ts
+3 src/main/orcad/serve-startup/orcad-command-startup.ts
+2 src/main/orcad/serve-startup/orcad-ws-port-policy.ts
+4 src/main/orcad/updates/orcad-remote-updater-staging.ts # user-started update staging and its collector only, never startup or a poll: charged for installOrcadBundle (held-fence token file) and the per-generation daemon probes
+1 src/main/orcad/updates/orcad-terminal-restart-safety.ts # user-started update install only, never startup or a poll: the per-generation daemon probe before the server stops
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 1 src/main/persistence/atomic-snapshot-writer.ts # quit-time writeSync: renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 5)
 8 src/main/persistence/loading-store/profile-loading/loaded-state-parsing.ts
 2 src/main/persistence/loading-store/profile-loading/prepare-loaded-terminal-settings.ts
@@ -807,6 +908,7 @@
 2 src/main/persistence/loading-store/workspace-sessions/session-snapshot-operations.ts
 1 src/main/persistence/loading-store/workspace-sessions/terminal-session-cleanup.ts
 2 src/main/persistence/loading-store/workspace-sessions/workspace-session-snapshot-publication.ts
+<<<<<<< HEAD
 5 src/main/persistence/migrating-topod-catalog/blob-transfer/topod-migration-blob-install-persistence.ts
 11 src/main/persistence/migrating-topod-catalog/blob-transfer/topod-migration-blob-installers.ts
 26 src/main/persistence/migrating-topod-catalog/blob-transfer/topod-migration-blob-staging.ts
@@ -824,6 +926,25 @@
 8 src/main/persistence/migrating-topod-catalog/terminal-history/topod-terminal-history-installer.ts
 3 src/main/persistence/migrating-topod-catalog/terminal-history/topod-terminal-restore-hint-store.ts
 21 src/main/persistence/migrating-topod-catalog/topod-catalog-import.ts
+=======
+5 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-install-persistence.ts
+10 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-installers.ts
+26 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-staging.ts
+6 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-staged-file.ts
+1 src/main/persistence/migrating-orcad-catalog/catalog-commit/orcad-staged-automation-run-history.ts
+6 src/main/persistence/migrating-orcad-catalog/cutover-journals/migration-journal-directory.ts
+1 src/main/persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal.ts
+21 src/main/persistence/migrating-orcad-catalog/orcad-catalog-import.ts
+2 src/main/persistence/migrating-orcad-catalog/source/catalog/orcad-source-export.ts
+1 src/main/persistence/migrating-orcad-catalog/source/scrollback/orcad-source-scrollback-cleanup.ts
+5 src/main/persistence/migrating-orcad-catalog/source/scrollback/orcad-source-scrollback-retention.ts
+4 src/main/persistence/migrating-orcad-catalog/source/scrollback/orcad-source-scrollback-state.ts
+1 src/main/persistence/migrating-orcad-catalog/source/sessions/orcad-source-workspace-session.ts
+14 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-scrollback-snapshot-transfer.ts
+16 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-shell-history-installer.ts
+1 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer.ts
+3 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store.ts
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 1 src/main/persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal.ts
 1 src/main/persistence/moving-wsl-projects/cutover-recovery/wsl-move-owed-host-aborts.ts
 1 src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite-registry.ts
@@ -989,14 +1110,18 @@
 1 src/main/runtime/browser/commands/browser-profiles.ts
 1 src/main/runtime/client/settings/runtime-client-settings.ts
 3 src/main/runtime/construction/desktop-workspace-services.ts
+<<<<<<< HEAD
 2 src/main/runtime/files/chat-scratch-file-root.ts
 4 src/main/runtime/files/file-mutations.ts
 4 src/main/runtime/files/file-reads.ts
 1 src/main/runtime/files/file-target.ts
 1 src/main/runtime/files/paths/topo-runtime-read-kitty-file.ts
 1 src/main/runtime/files/staged-file-save-commands.ts
+=======
+1 src/main/runtime/files/file-reads.ts
+1 src/main/runtime/files/paths/orca-runtime-read-kitty-file.ts
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 1 src/main/runtime/files/staged-file-saves.ts
-2 src/main/runtime/files/watch/file-watches.ts
 16 src/main/runtime/host-instance-identity.ts
 1 src/main/runtime/hosts/platform-probe/host-descriptor.ts
 3 src/main/runtime/hosts/runtime-status.ts
@@ -1461,6 +1586,7 @@
 2 src/main/wsl/host-lifecycle/wsl-host-removal.ts
 1 src/main/wsl/host-lifecycle/wsl-host-uninstall-server-stop.ts
 1 src/main/wsl/host-lifecycle/wsl-hosts-policy-live-update.ts
+<<<<<<< HEAD
 1 src/main/wsl/topod/wsl-topod-account-facts.ts # per connect of a pinned host: one default-user wsl.exe transport; its only sync step is the cached wsl.exe existsSync
 1 src/main/wsl/topod/wsl-topod-active-probe.ts
 2 src/main/wsl/topod/wsl-topod-connection.ts
@@ -1470,6 +1596,18 @@
 5 src/main/wsl/topod/wsl-topod-instance-adoption.ts
 1 src/main/wsl/topod/wsl-topod-liveness-wiring.ts
 1 src/main/wsl/topod/wsl-topod-pairing-repair.ts
+=======
+1 src/main/wsl/orcad/wsl-orcad-account-facts.ts # per connect of a pinned host: one default-user wsl.exe transport; its only sync step is the cached wsl.exe existsSync
+1 src/main/wsl/orcad/wsl-orcad-active-probe.ts
+2 src/main/wsl/orcad/wsl-orcad-connection.ts
+6 src/main/wsl/orcad/wsl-orcad-deploy.ts
+1 src/main/wsl/orcad/wsl-orcad-failed-install-removal.ts
+2 src/main/wsl/orcad/wsl-orcad-host-transport.ts
+5 src/main/wsl/orcad/wsl-orcad-instance-adoption.ts
+1 src/main/wsl/orcad/wsl-orcad-liveness-wiring.ts
+1 src/main/wsl/orcad/wsl-orcad-pairing-repair.ts
+1 src/main/zcode/hook-config-json.ts # the .bak is read only when a crash NUL-filled the hook config (#53927)
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 7 src/main/zcode/hook-service.ts # zcode-app-cli setting.json is read on the same one-shot startup, toggle and uninstall paths as config.json
 3 src/main/zcode/zcode-plan-credential-commands.ts
 3 src/main/zcode/zcode-v2-plan-credentials.ts

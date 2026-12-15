@@ -9,6 +9,7 @@ import { automaticSwitchCutIdentity } from '../../../providers/accounts/automati
 import { buildOnwardSwitchCut } from '../../../providers/accounts/automatic-switch-onward-cuts'
 import type {
   AutomaticAccountSwitchCut,
+  AutomaticAccountSwitchResult,
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
 
@@ -72,4 +73,20 @@ export function eligibleAccountSwitchCut(
     return null
   }
   return entry
+}
+
+/** The cuts a switch decided; those it deferred join `deferredKeys`, with no verdict yet. */
+export function takeDeferredSwitchCuts(
+  result: AutomaticAccountSwitchResult | undefined,
+  candidates: readonly AutomaticAccountSwitchCut[],
+  candidateKeys: readonly string[],
+  deferredKeys: Set<string>
+): readonly AutomaticAccountSwitchCut[] {
+  const deferred = new Set(
+    (result && 'reasons' in result ? (result.deferred ?? []) : []).map((c) =>
+      automaticSwitchCutIdentity(c.id, c.cut)
+    )
+  )
+  deferred.forEach((key) => deferredKeys.add(key))
+  return candidates.filter((_, i) => !deferred.has(candidateKeys[i]))
 }

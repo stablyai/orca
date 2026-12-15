@@ -90,6 +90,7 @@ export async function listJavaPackageSiblingFiles(
 /** Resolves same-package Go (`.go`) or Java (`.java`) sibling definitions without ripgrep. */
 export async function resolvePackageSiblingDefinitions(params: {
   family: 'go' | 'java'
+  passive?: boolean
   worktreePath: string
   relativePath: string
   sourceText: string
@@ -118,7 +119,7 @@ export async function resolvePackageSiblingDefinitions(params: {
   }
   const extractPkg = family === 'go' ? extractGoPackageName : extractJavaPackageName
   const callerPackage = extractPkg(sourceText)
-  const siblings =
+  const candidates =
     family === 'go'
       ? await listGoPackageSiblingFiles(
           worktreePath,
@@ -134,6 +135,17 @@ export async function resolvePackageSiblingDefinitions(params: {
           host.listDir,
           cacheScopeKey
         )
+  // On hover, only try a likely filename. Explicit navigation can scan the package.
+  const siblings = params.passive
+    ? candidates
+        .filter(({ relativePath: path }) => {
+          const stem = path.slice(path.lastIndexOf('/') + 1, path.lastIndexOf('.'))
+          return family === 'java'
+            ? stem === symbolName
+            : stem.length > 0 && symbolName.toLowerCase().includes(stem.toLowerCase())
+        })
+        .slice(0, 1)
+    : candidates
   if (signal?.aborted || siblings.length === 0) {
     return []
   }

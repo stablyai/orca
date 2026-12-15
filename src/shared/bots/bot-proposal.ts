@@ -19,6 +19,7 @@ import {
 } from './bot-templates'
 import { HANDED_WORKSPACES_MAX, HandedWorkspaceSchema } from './bot-made-for-workspaces'
 import { RuntimeHostDescriptorSchema } from '../remote-runtime/host-status/runtime-host-descriptor'
+import { escapeRegex } from '../text/regex-escaping'
 
 const line = (max: number) => z.string().trim().min(1).max(max)
 
@@ -205,7 +206,21 @@ export function proposalSoul(name: string, seed: BotProposalSeed): string {
   ].join('\n\n')}\n`
 }
 
+<<<<<<< HEAD
 // ---- The card a bot shows with `topo bot create --offer` ----
+=======
+const NL = '\\r?\\n'
+const PROPOSAL_SOUL = new RegExp(
+  `^# .+${NL}${NL}.+${NL}${NL}(?:## How I work${NL}${NL}(?:- (?:Watches|Does|Reports|Automations to set up once my owner agrees): .+${NL}|- Started from the .+ template\\.${NL})+${NL})?## Never${NL}${NL}${escapeRegex(READ_ONLY_START)}$`
+)
+
+/** SOUL.md still in the shape proposalSoul wrote: no section or line added, moved or dropped since. */
+export function isProposalSoul(soul: string): boolean {
+  return PROPOSAL_SOUL.test(soul.trim())
+}
+
+// ---- The card a bot shows with `orca bot create --offer` ----
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 
 export const BOT_CREATE_OFFER_PRESENTATION = 'bot-create-offer'
 export const BOT_CREATE_OFFER_DESTINATION_FRAME_KIND = 'bot-create-offer:destination.v1'

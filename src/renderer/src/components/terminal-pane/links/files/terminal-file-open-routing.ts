@@ -39,7 +39,9 @@ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client
 import { httpLinkDirectClickDestination } from '@/lib/browser/navigation/http-link-destinations'
 import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
 import { openDetectedFolder } from './terminal-folder-open'
+import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import {
+  refuseUnresolvedTerminalHost,
   reportTerminalFileOpenError,
   statConfinedFile,
   type TerminalFileOpenDeps
@@ -94,15 +96,7 @@ export function openDetectedFilePath(
     let hostWorkspaceFile: HostWorkspaceFile | null = null
     let hostGrant: ReturnType<typeof hostGrantedEditorFields> | null = null
     let clientLocal = false
-    if (!fileContext.sourceHostResolved) {
-      if (refuseExplicitNonEditorRoute()) {
-        return
-      }
-      // Why: with no owner the host is unknown — refuse rather than touch this machine's files.
-      deps.onOpenFailure?.({
-        verdict: 'unverifiable',
-        error: new Error('The terminal workspace host could not be determined')
-      })
+    if (refuseUnresolvedTerminalHost(fileContext, deps, refuseExplicitNonEditorRoute)) {
       return
     }
     if (!openWithSystemDefault && !deps.confineToWorktree) {
@@ -127,6 +121,11 @@ export function openDetectedFilePath(
       }
     }
 
+    // Every route below asks the link's host; a distro last seen stopped is not asked (E9). Only a
+    // click that reports failures says so: a bare dotted word (`console.log`) claims no file.
+    if (refuseStoppedWslHostFile(fileContext, mappedFilePath, Boolean(deps.onOpenFailure))) {
+      return
+    }
     if (deps.confineToWorktree) {
       statResult = await statConfinedFile(fileContext, mappedFilePath, isCurrentRequest, deps)
       if (!statResult) {
@@ -160,7 +159,7 @@ export function openDetectedFilePath(
           statResult = await statUserOpenedPath(fileContext, mappedFilePath)
         }
       } catch (error) {
-        reportTerminalFileOpenError(error, isCurrentRequest, deps)
+        reportTerminalFileOpenError(error, isCurrentRequest, deps, fileContext, mappedFilePath)
         return
       }
     }

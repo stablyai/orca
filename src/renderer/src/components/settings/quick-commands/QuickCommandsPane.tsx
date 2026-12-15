@@ -27,6 +27,7 @@ import {
   getTerminalQuickCommandHostOptions,
   shouldShowTerminalQuickCommandHostOwnership
 } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
+import { appStoreActions } from '@/store/actions'
 
 type QuickCommandsPaneProps = {
   settings: GlobalSettings
@@ -95,7 +96,7 @@ export function QuickCommandsPane({
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const runtimeStatuses = useRuntimeStatusByEnvironmentId()
   const runtimeCommands = useAppStore((s) => s.runtimeTerminalQuickCommands)
-  const loadRuntimeCommands = useAppStore((s) => s.loadRuntimeTerminalQuickCommands)
+  const loadRuntimeCommands = appStoreActions.loadRuntimeTerminalQuickCommands
   const ownership = getSettingOwnershipSummary('terminalQuickCommands', t)
   const confirm = useConfirmationDialog()
   const [selectedHostId, setSelectedHostId] = useState<ExecutionHostId>(LOCAL_EXECUTION_HOST_ID)

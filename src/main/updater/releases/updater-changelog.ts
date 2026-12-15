@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 import { app, net } from 'electron'
+=======
+import { mainSessionFetch } from '../../network/main-session-fetch'
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import type { ChangelogData } from '../../../shared/updater/update-status-types'
 import { compareVersions } from './updater-fallback'
 import { resolveTopoCloudOrigin } from '../../../shared/network/topo-cloud-build-urls'
@@ -26,17 +30,22 @@ function hasRichContent(entry: ChangelogEntry): boolean {
   return Boolean(entry.mediaUrl)
 }
 
-// Electron net.fetch honors app proxy/certificate settings and avoids renderer CORS.
 export async function fetchChangelog(
   incomingVersion: string,
   localVersion: string
 ): Promise<ChangelogData | null> {
+<<<<<<< HEAD
   const res = await net.fetch(
     `${resolveTopoCloudOrigin(process.env, app.isPackaged)}/whats-new/changelog.json`,
     {
       signal: AbortSignal.timeout(5000)
     }
   )
+=======
+  const res = await mainSessionFetch('https://orca.dev/whats-new/changelog.json', {
+    signal: AbortSignal.timeout(5000)
+  })
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   if (!res.ok) {
     return null
   }

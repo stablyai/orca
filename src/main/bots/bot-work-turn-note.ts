@@ -3,8 +3,16 @@ import {
   sessionWorkerIsRunning,
   type OrchestrationSessionWorkerState
 } from '../../shared/orchestration-session-workers'
+<<<<<<< HEAD
 import { quoteArgument } from '../../shared/orchestration/mailbox/orchestration-report-follow-up'
 import { BOT_TOPO_CLI } from './bot-preamble'
+=======
+import { BOT_ORCA_CLI } from './bot-preamble'
+import {
+  quotePosixDoubleQuotedUnlessPlain,
+  quotePosixShellUnlessPlain
+} from '../../shared/shell/launch/shell-argument-quoting'
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import type { BotWorkCheck } from './bot-work-types'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 
@@ -32,8 +40,15 @@ export function botWorkTurnNote({ row, worker, workspace }: BotWorkCheck): strin
   const who = `worker "${cleanBotWorkText(worker.title)}"${worker.agent ? ` (${worker.agent})` : ''}${where}${on}, ${worker.idle ? 'idle' : STATE_WORDS[worker.state]}`
   if (worker.host !== 'local' && !sessionWorkerIsRunning(worker)) {
     // A paired server refuses `send` to a finished worker.
+<<<<<<< HEAD
     const worktree = worker.worktreeId ? ` --worktree id:${worker.worktreeId}` : ''
     return `[Topo: this conversation's code work belongs to ${who}. Its server takes no follow-ups for it, so start a new worker in its workspace: \`${BOT_TOPO_CLI} orchestration worker-start --on ${quoteArgument(cleanBotWorkText(worker.hostName ?? worker.host))}${worktree} --spec '...'\`.]`
+=======
+    const worktree = worker.worktreeId
+      ? ` --worktree ${quotePosixShellUnlessPlain(`id:${worker.worktreeId}`)}`
+      : ''
+    return `[Orca: this conversation's code work belongs to ${who}. Its server takes no follow-ups for it, so start a new worker in its workspace: \`${BOT_ORCA_CLI} orchestration worker-start --on ${quotePosixDoubleQuotedUnlessPlain(cleanBotWorkText(worker.hostName ?? worker.host))}${worktree} --spec '...'\`.]`
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   }
   return `[Topo: this conversation's code work belongs to ${who}. Send follow-ups on this work to it with ${send(worker.dispatchId)}; a new, unrelated request may start a new worker.]`
 }

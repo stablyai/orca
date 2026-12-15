@@ -30,6 +30,7 @@ import {
   type AccountDeletionPreviewErrorReason,
   type AccountDeletionSubmitFailure
 } from './DeleteAccountErrorNotices'
+import { appStoreActions } from '@/store/actions'
 
 type PreviewPhase =
   | { kind: 'loading' }
@@ -71,8 +72,13 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
   const t = useTranslate()
   const mountedRef = useMountedRef()
   const emailInputId = useId()
+<<<<<<< HEAD
   const authStatus = useAppStore((state) => state.topoProfileAuthStatus)
   const signOutCurrentTopoProfile = useAppStore((state) => state.signOutCurrentTopoProfile)
+=======
+  const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
+  const signOutCurrentOrcaProfile = appStoreActions.signOutCurrentOrcaProfile
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
   const fallbackEmail = authStatus?.cloud?.email ?? ''
   const consoleOrigin = authStatus?.capabilities?.consoleOrigin
 

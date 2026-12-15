@@ -7,11 +7,17 @@ import Database from '../../../sqlite/sync-database'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from '../../../native-chat/agent-session-journal/database/journal-domain-schema-001'
 import { openSessionSearchDatabase } from '../../../ai-vault-search/storage/session-search-schema'
 import { SessionParseCacheDatabase } from '../../parse-cache/session-parse-cache-database'
+<<<<<<< HEAD:src/main/ai-vault/scanners/topo-journal/session-scanner-topo-journal-context-clear.test.ts
 import { readTopoJournalDiscoveryRows } from './session-scanner-topo-journal-sqlite-dispatch'
 import {
   captureTopoJournalSqliteSession,
   parseTopoJournalSqliteSession
 } from './session-scanner-topo-journal-sqlite-read'
+=======
+import { readOrcaJournalDiscoveryRows } from './session-scanner-orca-journal-sqlite-dispatch'
+import { captureOrcaJournalSqliteSession } from './session-scanner-orca-journal-sqlite-capture'
+import { parseOrcaJournalSqliteSession } from './session-scanner-orca-journal-sqlite-read'
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:src/main/ai-vault/scanners/orca-journal/session-scanner-orca-journal-context-clear.test.ts
 
 // What /resume lists for a chat cleared with /new: only turns after the divider, none while none followed it.
 

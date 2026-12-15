@@ -234,7 +234,11 @@ function verifyTarget(resourcesDir, templateDir, target, value, schemaVersion, s
       requireSha256(files[filename], `${target} ${filename} checksum`),
       `${target} ${filename}`
     )
+<<<<<<< HEAD:config/scripts/topod-distribution/template/verify-packaged-topod-template.cjs
     if (standalone && isTopodNativeBinaryArtifact(filename)) {
+=======
+    if (isOrcadNativeBinaryArtifact(filename)) {
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32:config/scripts/orcad-distribution/template/verify-packaged-orcad-template.cjs
       verifyNativeBinaryFormat(filePath, targetPlatform, targetArch, formatOptions)
     }
   }

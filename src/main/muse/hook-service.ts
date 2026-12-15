@@ -217,10 +217,9 @@ export class MuseHookService {
         serialized: buildMuseManagedHooksFile(command)
       }
     )
-    const nextText = serializeMuseSettings(source.text, managedHooksPath)
-    if (source.text !== nextText) {
-      writeHooksJson(configPath, source.config, { serialized: nextText })
-    }
+    writeHooksJson(configPath, source.config, {
+      serialized: serializeMuseSettings(source.text, managedHooksPath)
+    })
     return this.getStatus()
   }
 
@@ -297,11 +296,18 @@ export class MuseHookService {
     }
     // Builds before the env-var cleanup dropped only the pointer; finish those too.
     const pointer = source.config.managed_hooks_path
+<<<<<<< HEAD
     if (pointer === managedHooksPath || (pointer === undefined && hasTopoEnvVars(source.config))) {
       const nextText = serializeMuseSettings(source.text, undefined)
       if (source.text !== nextText) {
         writeHooksJson(configPath, source.config, { serialized: nextText })
       }
+=======
+    if (pointer === managedHooksPath || (pointer === undefined && hasOrcaEnvVars(source.config))) {
+      writeHooksJson(configPath, source.config, {
+        serialized: serializeMuseSettings(source.text, undefined)
+      })
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
     }
     try {
       if (existsSync(managedHooksPath)) {

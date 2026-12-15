@@ -40,6 +40,7 @@ import { recomputeOn } from '@/lib/recompute-on'
 import { useTranslate } from '@/i18n/use-translate'
 
 import { getLocalizedFeatureWallSetupChecklistCopy } from './feature-wall-setup-checklist-localized-copy'
+import { appStoreActions } from '@/store/actions'
 
 type FeatureWallSetupChecklistLayout = 'modal' | 'embedded'
 
@@ -199,7 +200,7 @@ function SelectedStepVisual(props: { stepId: FeatureWallSetupStepId }): React.JS
 
 function DefaultAgentAction(): React.JSX.Element {
   const settings = useAppStore((s) => s.settings)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const detectedAgentIds = useAppStore((s) => s.detectedAgentIds)
   const isDetectingAgents = useAppStore((s) => s.isDetectingAgents || s.isRefreshingAgents)
   const { chatAgents, chatDetected, refreshDetectedAgents } = useChatAgentDetection()
@@ -258,7 +259,7 @@ function DefaultAgentAction(): React.JSX.Element {
 
 function NotificationAction(): React.JSX.Element {
   const settings = useAppStore((s) => s.settings)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   return (
     <div className="max-w-3xl">
       <NotificationStep settings={settings} updateSettings={updateSettings} />
@@ -267,9 +268,9 @@ function NotificationAction(): React.JSX.Element {
 }
 
 function TaskSourcesAction(): React.JSX.Element {
-  const refreshPreflightStatus = useAppStore((s) => s.refreshPreflightStatus)
-  const checkJiraConnection = useAppStore((s) => s.checkJiraConnection)
-  const checkLinearConnection = useAppStore((s) => s.checkLinearConnection)
+  const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
+  const checkJiraConnection = appStoreActions.checkJiraConnection
+  const checkLinearConnection = appStoreActions.checkLinearConnection
   const settings = useAppStore((s) => s.settings)
   const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
   const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>

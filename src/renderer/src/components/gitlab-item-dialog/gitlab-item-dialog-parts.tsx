@@ -280,7 +280,9 @@ export function PipelineJobRow({
               {t('auto.components.GitLabItemDialog.d600c2619a', 'Loading log')}
             </div>
           ) : traceState?.error ? (
-            <div className="px-2.5 py-3 text-xs text-destructive">{traceState.error}</div>
+            <div className="px-2.5 py-3 text-xs text-destructive wrap-anywhere">
+              {traceState.error}
+            </div>
           ) : (
             <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words px-2.5 py-2 font-mono text-[11px] leading-4 text-foreground scrollbar-sleek">
               {traceState?.trace?.trim()

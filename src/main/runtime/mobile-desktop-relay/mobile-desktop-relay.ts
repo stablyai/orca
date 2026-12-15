@@ -183,7 +183,8 @@ export class MobileDesktopRelay {
             this.isCurrent(link) &&
             !socket.send(
               declareRelayedPhoneCapabilities(
-                rewriteRelayedPhoneRequest(frame, link.phone.deviceToken, hostToken, id)
+                rewriteRelayedPhoneRequest(frame, link.phone.deviceToken, hostToken, id),
+                link.phone.delegatedScope
               )
             )
           ) {

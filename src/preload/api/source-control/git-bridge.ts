@@ -1,4 +1,5 @@
 import type { GitBlameResult } from '../../../shared/git/blame/git-blame-types'
+import type { DiscardStagedReceipt } from '../../../shared/source-control/listing/source-control-discard-all-sequence'
 import type { GitInspectionApi } from './git-inspection-api'
 import type {
   GitCommitAction,
@@ -259,7 +260,8 @@ export const gitApi = {
     worktreePath: string
     filePaths: string[]
     connectionId?: string
-  }): Promise<void> => ipcRenderer.invoke('git:bulkDiscard', args),
+    stagedPaths?: string[]
+  }): Promise<void | DiscardStagedReceipt> => ipcRenderer.invoke('git:bulkDiscard', args),
   remoteFileUrl: (args: {
     worktreePath: string
     relativePath: string

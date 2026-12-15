@@ -13,6 +13,7 @@ import { Switch } from '@/components/ui/switch'
 import type { AgentDashboardMode } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { canOpenAgentDashboardPopout } from './agent-dashboard-open-mode'
+import { appStoreActions } from '@/store/actions'
 
 type AgentDashboardSettingsMenuProps = {
   /** Hand off to the pop-out after switching modes; omitted by the pop-out itself, which hides the mode picker. */
@@ -29,7 +30,7 @@ export function AgentDashboardSettingsMenu({
   const t = useTranslate()
   const mode = useAppStore((s) => s.settings?.experimentalAgentDashboardMode ?? 'in-window')
   const showIdle = useAppStore((s) => s.settings?.experimentalAgentDashboardShowIdle === true)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
 
   const handleModeChange = (next: AgentDashboardMode): void => {
     if (next === mode) {

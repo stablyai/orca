@@ -1,7 +1,11 @@
 import type { GlobalSettings } from './global-settings-types'
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from './default-experimental-settings'
+<<<<<<< HEAD
 import { DEFAULT_NATIVE_CHAT_SETTINGS } from './default-native-chat-settings'
 import { DEFAULT_TOPO_SETTINGS } from './default-topo-settings'
+=======
+import { DEFAULT_LINK_OPENING_SETTINGS } from './default-link-opening-settings'
+>>>>>>> f3ba9f737172b9425c9da3a11b6c4c86387aad32
 import type { NotificationSettings } from '../notifications/notification-settings-types'
 import type { VoiceSettings } from '../speech/speech-types'
 import { DEFAULT_TERMINAL_FONT_WEIGHT_BOLD } from '../terminal/appearance/terminal-fonts'
@@ -149,14 +153,7 @@ export function buildDefaultSettings(args: {
     httpProxyBypassRules: '',
     nodeDistMirrorUrl: '',
     electronHttp1CompatibilityMode: false,
-    openLinksInApp: false,
-    localhostWorktreeLabelsEnabled: false,
-    openLinksInAppPreferencePrompted: false,
-    openLinksInAppModifierInverts: false,
-    openLinksInAppInBackground: false,
-    terminalLinkActionPopoverEnabled: true,
-    terminalLinkClickBehavior: 'actions',
-    terminalUrlMiddleClickBehavior: 'open',
+    ...DEFAULT_LINK_OPENING_SETTINGS,
     browserExtensionsEnabled: true,
     agentDefaultSurface: 'terminal',
     ...DEFAULT_NATIVE_CHAT_SETTINGS,

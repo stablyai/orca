@@ -85,6 +85,10 @@ export const BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY = 'browser.page-prompts.v1'
 export const BROWSER_COOKIE_AGENT_APPROVAL_RUNTIME_CAPABILITY =
   'browser.cookie-agent-approval.v1' as const
 
+// Older sidecars reject streaming on the local Unix socket; orcad checks this before proxying browser.screencast.
+export const BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY =
+  'browser.screencast.local-stream.v1' as const
+
 // Headless, identity, certificate trust, page zoom, site display, stop/hard reload, find in page, profile switch, audio mute and page prompts are host-conditional, so getStatus adds them itself.
 export const BROWSER_RUNTIME_CAPABILITIES = [
   BROWSER_EXPECT_URL_RUNTIME_CAPABILITY,

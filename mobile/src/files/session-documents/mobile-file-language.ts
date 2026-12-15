@@ -34,7 +34,18 @@ const LANGUAGE_ALIASES = new Map([
   // lowlight has no dotenv grammar; ini covers KEY=value and # comments.
   ['dotenv', 'ini'],
   // HCL assignments, strings and comments use the bundled ini grammar on mobile.
-  ['hcl', 'ini']
+  ['hcl', 'ini'],
+  ['objective-c', 'objectivec'],
+  // HTML component and template files use the bundled xml grammar, like jinja.
+  ['vue', 'xml'],
+  ['svelte', 'xml'],
+  ['astro', 'xml'],
+  ['razor', 'xml'],
+  ['handlebars', 'xml'],
+  ['liquid', 'xml'],
+  ['twig', 'xml'],
+  // lowlight common has no dockerfile grammar; bash covers comments, strings and RUN lines.
+  ['dockerfile', 'bash']
 ])
 
 export function mobileSyntaxAlias(language: string): string {

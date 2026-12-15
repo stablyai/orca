@@ -11,7 +11,8 @@ import { ProjectSettingsHub } from './ProjectSettingsHub'
 import { ProjectSettingsSubpageView } from './ProjectSettingsSubpageView'
 
 vi.mock('../../../wsl-move/wsl-move-entry', () => ({ useWslMoveTargetForRepo: () => null }))
-vi.mock('../../../../runtime/hosts/wsl/use-wsl-hosts-enabled', () => ({
+vi.mock('../../../../runtime/hosts/wsl/use-wsl-hosts-enabled', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   useWslHostsAcceptNewWork: () => false
 }))
 
