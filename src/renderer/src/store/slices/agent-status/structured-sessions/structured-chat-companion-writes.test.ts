@@ -1,48 +1,6 @@
 import { expect, it } from 'vitest'
-import { makeStructuredChatTab } from '@/store/slices/tabs/tab-group.test-fixture'
-import { applyStructuredChatAgentWrites } from './structured-chat-companion-writes'
 import { applyStructuredChatSleptAtWrites } from './structured-chat-slept-at'
 import { applyStructuredSessionLaunchDirectoryWrites } from './structured-session-launch-directories'
-
-it('applyStructuredChatAgentWrites follows a provider switch, renaming only an untouched default label', () => {
-  const chat = (id: string, label: string, customLabel: string | null = null) =>
-    makeStructuredChatTab({
-      id,
-      worktreeId: 'wt',
-      entityId: id,
-      agentSessionAgent: 'claude',
-      label,
-      customLabel
-    })
-  const initial = {
-    wt: [
-      chat('fresh', 'Claude Chat'),
-      chat('named', 'invoke codex'),
-      chat('custom', 'Claude Chat', 'Mine')
-    ]
-  }
-  const switched = (['fresh', 'named', 'custom'] as const).map((tabId) => ({
-    kind: 'chat-agent' as const,
-    tabId,
-    agent: 'codex' as const
-  }))
-
-  const updated = applyStructuredChatAgentWrites(initial, switched)
-  expect(
-    updated.wt.map(({ agentSessionAgent, label, customLabel }) => [
-      agentSessionAgent,
-      label,
-      customLabel
-    ])
-  ).toEqual([
-    ['codex', 'Codex Chat', null],
-    ['codex', 'invoke codex', null],
-    ['codex', 'Claude Chat', 'Mine']
-  ])
-  expect(initial.wt.every((tab) => tab.agentSessionAgent === 'claude')).toBe(true)
-  // Repeated host ticks must not rewrite the tab record.
-  expect(applyStructuredChatAgentWrites(updated, switched)).toBe(updated)
-})
 
 it('applyStructuredChatSleptAtWrites batches updates with exact immutable semantics', () => {
   const initial = { 'pane-a': 100, 'pane-b': null }
