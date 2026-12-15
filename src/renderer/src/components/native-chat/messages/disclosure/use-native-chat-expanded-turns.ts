@@ -4,31 +4,47 @@ import {
   KEPT_TRANSCRIPTS_PER_TAB,
   useNativeChatViewState
 } from '../../pane/ownership/native-chat-view-memory'
-import { toggleNativeChatExpandedKey } from './native-chat-expanded-keys'
+import { chooseNativeChatExpanded } from './native-chat-expanded-keys'
 import { useNativeChatTurnDetailsOpen } from './use-native-chat-turn-details-open'
 
-const NO_TOGGLED_TURNS: ReadonlySet<string> = new Set()
+const NO_TURN_CHOICES: ReadonlyMap<string, boolean> = new Map()
 
-/** A transcript's expanded turns, kept with its chat tab so a released view returns with them open. */
+/** The reader's open/closed choice wins; the setting only decides turns the reader never touched. */
+export function nativeChatExpandedTurnKeys(
+  choices: ReadonlyMap<string, boolean>,
+  openByDefault: boolean
+): NativeChatExpandedTurnKeys {
+  return { has: (turnKey) => choices.get(turnKey) ?? openByDefault }
+}
+
+export function toggleNativeChatTurn(
+  choices: ReadonlyMap<string, boolean>,
+  turnKey: string,
+  openByDefault: boolean
+): ReadonlyMap<string, boolean> {
+  const open = !(choices.get(turnKey) ?? openByDefault)
+  // Why: with turns open by default, dropping a folded turn's choice would reopen it.
+  return chooseNativeChatExpanded(choices, turnKey, open, !openByDefault)
+}
+
+/** A transcript's turn choices, kept with its chat tab so a released view returns with them. */
 export function useNativeChatExpandedTurns(
   transcriptKey: string
 ): [NativeChatExpandedTurnKeys, (turnKey: string) => void] {
   const openByDefault = useNativeChatTurnDetailsOpen()
-  // Why: the reader's toggles, which open folded turns by default and fold open ones when turns start expanded.
-  const [toggled, setToggled] = useNativeChatViewState(
-    `expanded-turns:${transcriptKey}`,
-    NO_TOGGLED_TURNS,
+  const [choices, setChoices] = useNativeChatViewState(
+    `turn-choices:${transcriptKey}`,
+    NO_TURN_CHOICES,
     KEPT_TRANSCRIPTS_PER_TAB
   )
-  const expanded = useMemo<NativeChatExpandedTurnKeys>(
-    () => (openByDefault ? { has: (turnKey) => !toggled.has(turnKey) } : toggled),
-    [openByDefault, toggled]
+  const expanded = useMemo(
+    () => nativeChatExpandedTurnKeys(choices, openByDefault),
+    [choices, openByDefault]
   )
   const toggle = useCallback(
     (turnKey: string) =>
-      // Why: with turns open by default the set holds folded turns; evicting one would reopen it.
-      setToggled((current) => toggleNativeChatExpandedKey(current, turnKey, !openByDefault)),
-    [openByDefault, setToggled]
+      setChoices((current) => toggleNativeChatTurn(current, turnKey, openByDefault)),
+    [openByDefault, setChoices]
   )
   return [expanded, toggle]
 }
