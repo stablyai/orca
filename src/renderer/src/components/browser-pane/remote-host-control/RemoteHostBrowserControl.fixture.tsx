@@ -112,14 +112,14 @@ async function toastMounted(): Promise<void> {
   }
 }
 
-/** The first time a host drives a tab: non-blocking, with Stop and Don't allow. */
+/** The first time a host drives a tab: non-blocking, with Stop, Don't allow and Got it. */
 export const firstUseNotice = defineFixture({
   width: 520,
   render: () => <Notice canDisallow />,
   interact: toastMounted
 })
 
-/** Hosts Orca created itself keep their setting; only Stop is offered. */
+/** Hosts Orca created itself keep their setting; only Stop and Got it are offered. */
 export const firstUseNoticeOrcaOwnedHost = defineFixture({
   width: 520,
   render: () => <Notice canDisallow={false} />,
