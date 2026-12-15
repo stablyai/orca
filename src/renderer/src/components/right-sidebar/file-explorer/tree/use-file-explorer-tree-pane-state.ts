@@ -1,7 +1,8 @@
+import { useFileExplorerNestedStatus } from './use-file-explorer-nested-status'
 import type { RefObject } from 'react'
 import { useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { useWorkspaceFileBrowserActionPredicate } from '@/lib/browser/documents/file-preview'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
@@ -130,12 +131,9 @@ export function useFileExplorerTreePaneState({
   const toggleDir = appStoreActions.toggleDir
   const openFile = appStoreActions.openFile
   const makePreviewFilePermanent = appStoreActions.makePreviewFilePermanent
-  const showGitDecorations = !activeRepo || !isFolderRepo(activeRepo)
-  const entries = useAppStoreKey('gitStatusByWorktree', (gitStatusByWorktree) =>
-    activeWorktreeId && showGitDecorations
-      ? (gitStatusByWorktree[activeWorktreeId] ?? NO_GIT_STATUS_ENTRIES)
-      : NO_GIT_STATUS_ENTRIES
-  )
+  const gitWorktreeId = !activeRepo || !isFolderRepo(activeRepo) ? activeWorktreeId : null
+  const rootEntries =
+    useAppStoreEntry('gitStatusByWorktree', gitWorktreeId) ?? NO_GIT_STATUS_ENTRIES
   const closeFile = appStoreActions.closeFile
 
   const runtimeDownloadContext = useMemo(
@@ -152,6 +150,14 @@ export function useFileExplorerTreePaneState({
   )
   const isWindows = useMemo(() => navigator.userAgent.includes('Windows'), [])
 
+  const entries = useFileExplorerNestedStatus({
+    worktreeId: visibleFilesWorktreePath ? gitWorktreeId : null,
+    worktreePath,
+    rootEntries,
+    effectiveExpanded,
+    rowProjection,
+    dirCache
+  })
   const statusByRelativePath = useMemo(() => buildStatusMap(entries), [entries])
   const folderStatusByRelativePath = useMemo(() => buildFolderStatusMap(entries), [entries])
 

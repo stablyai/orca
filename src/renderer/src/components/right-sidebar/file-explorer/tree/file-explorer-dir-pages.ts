@@ -1,3 +1,4 @@
+import { hasGitMarker } from '../../../../../../shared/git/status/explorer-checkout-status'
 import type { Dispatch, SetStateAction } from 'react'
 import { sortDirEntries } from '../../../../../../shared/file-listing/file-name-sort'
 import type { DirCache } from './file-explorer-types'
@@ -30,6 +31,11 @@ export function fileExplorerListingToDirCache(
   worktreePath: string | null
 ): DirCache {
   return {
+    hasGitMarker:
+      !!worktreePath &&
+      dirPath !== worktreePath &&
+      !listing.outsideProject &&
+      hasGitMarker(listing.entries),
     children: fileExplorerEntriesToTreeNodes(
       listing.entries,
       dirPath,
@@ -59,11 +65,11 @@ export function appendFileExplorerDirPage(
     return listed
   }
   const known = new Set(cache.children.map((child) => child.path))
-  const added = fileExplorerListingToDirCache(page, dirPath, depth, worktreePath).children.filter(
-    (child) => !known.has(child.path)
-  )
+  const next = fileExplorerListingToDirCache(page, dirPath, depth, worktreePath)
+  const added = next.children.filter((child) => !known.has(child.path))
   return {
     ...listed,
+    hasGitMarker: listed.hasGitMarker || next.hasGitMarker,
     children: sortDirEntries([...cache.children, ...added]),
     ...(page.more ? { more: page.more } : {})
   }

@@ -64,7 +64,12 @@ type HostQueryFetch<TInput extends HostQueryParams, TData> = (
 // `live` marks an action's read (readHostQueryLive), which must not be served from a host-side cache.
 // `previousFromStore` says `previous` is an earlier launch's copy that no read in this document confirmed.
 // `hostId` names the paired host, for a fetch that shares another family's per-host single-flight.
-export type HostQueryRead = { live: boolean; previousFromStore: boolean; hostId: string }
+export type HostQueryRead = {
+  live: boolean
+  previousFromStore: boolean
+  hostId: string
+  abortSignal?: AbortSignal
+}
 
 export function defineHostQuery<TInput extends HostQueryParams, TData>(
   query: HostQuery<TInput, TData> & { fetch: HostQueryFetch<TInput, TData> }
@@ -90,14 +95,23 @@ export function hostQueryOptions<TInput extends HostQueryParams, TData>(
   return queryOptions({
     ...freshness,
     queryKey,
-    // No abort signal: the host has no cancel, and a screen that unmounts still wants the answer cached.
+    // Only batch readers opt into cancellation. Single reads keep warming the cache on unmount.
     queryFn: fetch
-      ? ({ client: queryClient }) =>
-          fetch(hostReadClient(client), target, input, queryClient.getQueryData<TData>(queryKey), {
-            live: false,
-            previousFromStore: holdsRestoredHostQueryData(queryClient, hashKey(queryKey)),
-            hostId
-          })
+      ? (context) =>
+          fetch(
+            hostReadClient(client),
+            target,
+            input,
+            context.client.getQueryData<TData>(queryKey),
+            {
+              get abortSignal() {
+                return context.signal
+              },
+              live: false,
+              previousFromStore: holdsRestoredHostQueryData(context.client, hashKey(queryKey)),
+              hostId
+            }
+          )
       : skipToken,
     meta: { streamBacked, signal, persist }
   })

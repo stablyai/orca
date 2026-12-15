@@ -217,6 +217,7 @@ export function MobileFileExplorerPanel(props: {
     host,
     target,
     enabled: rootRead?.kind === 'directory',
+    expanded,
     directoryCache,
     rows
   })
