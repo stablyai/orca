@@ -64,22 +64,22 @@ export function WebhookRecentCalls({
           {t('bots.webhooks.noCalls', 'No calls yet.')}
         </p>
       ) : (
-        <ul className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-1 @min-[28rem]/calls:grid-cols-[auto_auto_minmax(0,1fr)] @min-[28rem]/calls:gap-x-3">
+        <ul className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-2 @min-[28rem]/calls:grid-cols-[auto_auto_minmax(0,1fr)] @min-[28rem]/calls:gap-x-3">
           {shown.map((row) => {
             const line = webhookCallLine(row, botName, resultsTo)
             return (
               <li
                 key={rowKey(row)}
-                className="col-span-full grid grid-cols-subgrid items-center text-xs"
+                className="col-span-full grid grid-cols-subgrid items-baseline gap-y-0.5 text-xs"
               >
                 <NativeChatMessageTimestamp
                   timestamp={callTime(row)}
-                  className="whitespace-normal text-muted-foreground"
+                  className="text-balance whitespace-normal text-muted-foreground"
                 />
-                <span className="text-right text-foreground @min-[28rem]/calls:text-left">
+                <span className="text-right font-medium text-foreground @min-[28rem]/calls:text-left">
                   {line.label}
                 </span>
-                <span className="col-span-full text-muted-foreground [overflow-wrap:anywhere] empty:hidden @min-[28rem]/calls:col-auto">
+                <span className="col-span-full text-pretty text-muted-foreground [overflow-wrap:anywhere] empty:hidden @min-[28rem]/calls:col-auto">
                   {line.detail}
                 </span>
               </li>

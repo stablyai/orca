@@ -2,7 +2,8 @@
 // the full catalog behind Browse all (read with the owner's key), and the With Composio search group.
 import React from 'react'
 import type { BotRef } from '@/lib/bot-hosts'
-import { ArrowRight, LoaderCircle } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Button } from '@/components/ui/button'
 import { DialogError } from '@/components/ui/dialog-parts'
 import { useTranslate } from '@/i18n/use-translate'
@@ -80,7 +81,7 @@ function ComposioAppItem({
   } else if (pending) {
     action = (
       <BotAppRowButton variant="ghost" onClick={() => actions.resume(app)}>
-        <LoaderCircle className="animate-spin" />
+        <LoadingSpinner className="size-3.5" />
         {t('bots.apps.signingIn', 'Signing in')}
       </BotAppRowButton>
     )

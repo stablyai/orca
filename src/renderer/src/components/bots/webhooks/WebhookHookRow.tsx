@@ -75,7 +75,7 @@ export function WebhookHookRow({
           className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/hook:rotate-180 motion-reduce:transition-none"
           aria-hidden
         />
-        <p className="col-span-full text-xs text-muted-foreground [overflow-wrap:anywhere]">
+        <p className="col-span-full text-xs text-pretty text-muted-foreground [overflow-wrap:anywhere]">
           {hookCaption(summary, now)}
         </p>
       </div>

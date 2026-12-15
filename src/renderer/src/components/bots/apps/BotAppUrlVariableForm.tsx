@@ -1,7 +1,6 @@
 // An app whose URL has a blank: its site picked from a list, or its host typed behind Advanced,
 // before the app is added.
 import React, { useId, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -21,6 +20,7 @@ import {
   type BotMcpAppUrlVariable
 } from '../../../../../shared/bots/bot-mcp-apps'
 import { BotAppStepHeading } from './BotAppStepParts'
+import { BotFoldChevron } from '../BotFoldChevron'
 import { sitePlace, urlVariableHint, urlVariableLabel } from './bot-app-url-variable-copy'
 import type { BotMcpAppPreset } from './BotAppUrlStep'
 
@@ -79,10 +79,10 @@ export function BotAppUrlVariableForm({
             aria-expanded={expanded}
             aria-controls={expanded ? advancedId : undefined}
             onClick={() => setExpanded(!expanded)}
-            className="-ml-2"
+            className="-ml-2.5"
           >
+            <BotFoldChevron open={expanded} className="size-3.5" />
             {t('bots.apps.mcp.advanced', 'Advanced')}
-            <ChevronDown className={cn('size-4 transition-transform', expanded && 'rotate-180')} />
           </Button>
           {expanded ? (
             <div id={advancedId} className="mt-3">

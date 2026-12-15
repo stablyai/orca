@@ -146,7 +146,7 @@ export function BotToolSecretRows({
             </div>
             <Button
               type="button"
-              variant="ghost"
+              variant="ghost-muted-destructive"
               className="justify-self-end"
               size={dense ? 'xs' : 'sm'}
               aria-label={

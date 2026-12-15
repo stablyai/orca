@@ -157,7 +157,8 @@ function BotSlackSetupFlow({
   // A lapsed token: this desktop's own one first, for the one workspace it lapsed in.
   const reconnecting = step.kind === 'token' && step.reconnect
   const reconnectOffer = reconnecting ? slackReconnectOffer(offer, hostName) : null
-  const intro = installed ? '' : connectorSetupFor(bot, hostName)
+  const hostInTitle = reconnecting && reconnectOffer && step.unsure !== true
+  const intro = installed ? '' : connectorSetupFor(bot, hostInTitle ? null : hostName)
   // Never a raw Slack user ID: with no installer name, the header simply has no installed-by line.
   const installerName =
     installedState?.state === 'installed' ? installedState.installerName?.trim() : undefined

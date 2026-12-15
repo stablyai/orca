@@ -279,7 +279,7 @@ function LineWithWhy({
 }): React.JSX.Element {
   return (
     <div className="flex min-w-0 items-center gap-0.5">
-      <p className="min-w-0 text-sm">{children}</p>
+      <p className="min-w-0 text-sm text-pretty">{children}</p>
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
