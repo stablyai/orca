@@ -9,6 +9,18 @@ import { toolFreeSession } from './bot-look-around-policy'
 import type { AgentJournalSnapshot } from '../../shared/agent-session/journal/agent-session-journal-types'
 
 const mocks = vi.hoisted(() => {
+  const ownerSend = (id: string) => ({
+    fence: 1,
+    payloadFingerprint: 'f'.repeat(64),
+    dispatchState: 'accepted' as const,
+    providerItemId: id,
+    reason: null,
+    submittedAt: 1,
+    resolvedAt: 1,
+    clientMessageId: id,
+    origin: 'client' as const,
+    source: { kind: 'user' as const }
+  })
   let reviewGate: Promise<{ outcome: 'success'; message: string }> | null = null
   const journal: Pick<AgentJournalSnapshot, 'cursor' | 'items' | 'submissions'> = {
     cursor: { epoch: 'source-epoch', sequence: 1 },
@@ -21,13 +33,15 @@ const mocks = vi.hoisted(() => {
         body: {
           kind: 'message',
           role: 'user',
+          typedBy: { by: 'host' },
           blocks: [{ type: 'text', text: 'Please keep replies concise.' }]
         }
       }
     ],
-    submissions: []
+    submissions: [ownerSend('owner-message-1')]
   }
   return {
+    ownerSend,
     home: '',
     startConversation: vi.fn(),
     ownerLines: [{ by: 'owner' as const, text: 'Please keep replies concise.' }],
@@ -56,6 +70,7 @@ vi.mock('./bot-home', async () => ({
 vi.mock('./bot-chat-reads', () => ({
   botChatReads: () => ({ messagesSince: mocks.messagesSince })
 }))
+vi.mock('./bot-conversation-acts-for', () => ({ botHomeOfChat: () => 'owner' }))
 vi.mock('./bot-memory-tidy-up', () => ({
   ownerChatLines: () => mocks.ownerLines
 }))
@@ -133,13 +148,14 @@ it('reviews only the owner chat, applies guidance, and does not rerun on duplica
     body: {
       kind: 'message',
       role: 'user',
+      typedBy: { by: 'host' },
       blocks: [{ type: 'text', text: 'Always include one concrete example.' }]
     }
   }
   mocks.journal = {
     cursor: { epoch: 'source-epoch', sequence: 2 },
     items: [...mocks.journal.items, secondOwnerMessage],
-    submissions: []
+    submissions: [...mocks.journal.submissions, mocks.ownerSend('owner-message-2')]
   }
   mocks.ownerLines = [
     { by: 'owner', text: 'Please keep replies concise.' },

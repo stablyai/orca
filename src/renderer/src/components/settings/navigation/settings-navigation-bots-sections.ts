@@ -41,6 +41,13 @@ export function buildBotsPageSettingsSections({
             'Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected.'
           )
         },
+        {
+          title: translate('settings.bots.learnClosedChats', 'Learn from closed bot chats'),
+          description: translate(
+            'settings.bots.learnClosedChatsDescription',
+            'On explicit close, review owner-authored messages and add durable preferences or corrections to the bot’s SOUL.md.'
+          )
+        },
         getWorkspaceCleanupSettingsSearchParts().botWorkspaces
       ],
       group: 'setup'
