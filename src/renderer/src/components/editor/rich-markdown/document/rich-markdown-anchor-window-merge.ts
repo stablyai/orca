@@ -72,6 +72,7 @@ export function mergeLargeHunkWithAnchors(
 
   const out: string[] = []
   let oursCursor = 0
+  let prevRightBaseIdx = 0
   let drift = 0
   let i = 0
 
@@ -89,7 +90,7 @@ export function mergeLargeHunkWithAnchors(
             ours.length,
             first.start + drift
           )
-    if (!leftAnchor || leftAnchor.oursIdx < oursCursor) {
+    if (!leftAnchor || leftAnchor.oursIdx < oursCursor || leftAnchor.baseIdx < prevRightBaseIdx) {
       return null
     }
 
@@ -116,6 +117,13 @@ export function mergeLargeHunkWithAnchors(
         cur.end + drift
       )
       if (rightAnchor) {
+        while (j + 1 < theirsEdits.length && theirsEdits[j + 1].start < rightAnchor.baseIdx) {
+          j += 1
+        }
+        if (theirsEdits[j].end > rightAnchor.baseIdx) {
+          rightAnchor = null
+          continue
+        }
         break
       }
       j += 1
@@ -134,6 +142,7 @@ export function mergeLargeHunkWithAnchors(
 
     out.push(ours.slice(oursCursor, leftAnchor.oursIdx), mergedWin)
     oursCursor = rightAnchor.oursIdx
+    prevRightBaseIdx = rightAnchor.baseIdx
     drift = rightAnchor.oursIdx - rightAnchor.baseIdx
     i = j + 1
   }
