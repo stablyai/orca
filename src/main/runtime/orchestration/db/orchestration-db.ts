@@ -42,8 +42,8 @@ import { WorkerDockSourcePresence } from './worker-dock-source-presence'
 class OrchestrationDbCore {
   readonly crewChanges = new CrewChanges()
   db!: Database.Database
-  // Keep the 32 MiB page cache warm across active read-heavy periods; shrink after 5m of write idleness.
-  private readonly idleShrink = new SqliteIdleShrinkTimer(5 * 60_000)
+  // Keep the 32 MiB page cache warm across active read-heavy periods; shrink after 60s of write idleness.
+  private readonly idleShrink = new SqliteIdleShrinkTimer(60_000)
   private readonly getShrinkableDb = (): Database.Database | null => (this.closed ? null : this.db)
   workerDockSources!: WorkerDockSourcePresence
 
@@ -115,7 +115,7 @@ class OrchestrationDbCore {
   }
 
   private open(dbPath: string): void {
-    this.db = new Database(dbPath)
+    this.db = new Database(dbPath, { timeout: 5000 })
     // First, so opening beside another connection's checkpoint waits rather than failing.
     // auto_vacuum before WAL and any table so a new file returns free pages in bounded steps.
     // Truncate WAL back to 8 MiB after checkpoint; temp_store=MEMORY avoids temp-dir failures (#38123).
@@ -129,6 +129,8 @@ class OrchestrationDbCore {
       PRAGMA journal_size_limit = 8388608;
       PRAGMA temp_store = MEMORY;
       PRAGMA cache_size = -32768;
+      PRAGMA analysis_limit = 400;
+      PRAGMA optimize = 0x10002;
     `)
     createTables.call(this as unknown as OrchestrationDb)
     // Read before migrate, which drops the capture triggers it may need to rebuild around.

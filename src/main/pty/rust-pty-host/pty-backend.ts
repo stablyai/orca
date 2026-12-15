@@ -83,8 +83,7 @@ export const isDetachedRustPtyHostOwnedByAnotherDaemon = async (): Promise<boole
   (await detachedHostOptions.isOwnedByAnotherDaemon?.()) ?? false
 export const getActiveRustPtyHostClient = (): RustPtyHostClient | null =>
   sharedClient && !sharedClient.isClosed ? sharedClient : null
-export const hasActiveRustPtyHostClient = (): boolean =>
-  sharedClient !== null && !sharedClient.isClosed
+export const hasActiveRustPtyHostClient = () => sharedClient !== null && !sharedClient.isClosed
 export const hasPendingRustPtyHostInit = (): boolean =>
   sharedClientInit !== null && sharedClientInitCanFallbackPrivate
 
@@ -140,6 +139,7 @@ export async function getSharedRustPtyHostClient(options?: {
           binaryPath,
           detachedRuntimeDir,
           wrapLaunch: detachedHostOptions.wrapLaunch,
+          retireOrphanedHost: detachedHostOptions.retireOrphanedHost,
           skipPrivateFallback: options?.skipPrivateFallback === true,
           onClosed: clearSharedClient
         })

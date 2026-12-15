@@ -117,6 +117,11 @@ class ScrcpyVideoRegistry {
   has(deviceId: string): boolean {
     return this.entries.has(deviceId)
   }
+
+  /** True while a pane is showing the device's video. */
+  isWatched(deviceId: string): boolean {
+    return (this.entries.get(deviceId)?.subscribers.size ?? 0) > 0
+  }
 }
 
 export const scrcpyVideoRegistry = new ScrcpyVideoRegistry()
