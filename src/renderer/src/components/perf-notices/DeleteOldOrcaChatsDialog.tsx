@@ -25,6 +25,7 @@ import {
 import { getDeleteOrcaChatsSearchEntry } from '../settings/agents/behavior/delete-agent-history-search'
 import { getSettingsTitleTargetId } from '../settings/section-layout/settings-target-highlight'
 import { perfNoticeToastId } from './perf-notice-toast'
+import { appStoreActions } from '@/store/actions'
 
 function openCleanupSetting(): void {
   const { openSettingsTarget, openSettingsPage } = useAppStore.getState()
@@ -178,7 +179,7 @@ async function deleteOldChats(previewId: string): Promise<void> {
 export default function DeleteOldOrcaChatsDialog(): React.JSX.Element | null {
   const t = useTranslate()
   const { previewId, chats, bytes } = useAppStore((state) => state.modalData)
-  const closeModal = useAppStore((state) => state.closeModal)
+  const closeModal = appStoreActions.closeModal
   if (typeof previewId !== 'string' || typeof chats !== 'number' || typeof bytes !== 'number') {
     return null
   }

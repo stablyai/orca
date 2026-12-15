@@ -8,7 +8,6 @@ import type {
 } from '../../terminal/launch/mobile-terminal-startup'
 import { OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs } from './build-headless-mobile-session-browser-tabs'
 import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { markResumedRecordLive } from './sleep-record-pane-claim'
 import { isWorktreeTerminalsSleepingError } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { mainHoldsSleptPane, workspaceWakePanes } from './slept-workspace-wake'
@@ -127,7 +126,9 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
       ? buildHeadlessMobileSessionTerminalTabs(
           target.worktreeId,
           session.tabsByWorktree?.[target.worktreeId] ?? [],
-          session
+          session,
+          false,
+          this.store?.getWorkspaceSession?.()
         ).find(
           (candidate) =>
             candidate.parentTabId === target.tabId && candidate.leafId === target.leafId
@@ -140,7 +141,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
       ...startTrigger,
       sessionId: plan.sessionId,
       // Main's frames draw its pane; a reveal could reach the window after the user closed the tab.
-      ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { presentation: 'background' as const } : {})
+      presentation: 'background' as const
     })
     // Use the registered start id; its durable bind may still be in flight, but delivery must already resolve its handle.
     if (!started.tab.ptyId || !this.ptysById.has(started.tab.ptyId)) {
@@ -207,7 +208,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     const results = await Promise.allSettled(
       panes.map((pane) => this.ensureRestoredPaneStarted(pane, { wslUserAct: true }))
     )
-    return { started: results.every((result) => result.status === 'fulfilled' && result.value) }
+    return { started: results.every((r) => r.status === 'fulfilled' && r.value) }
   }
 
   /** Starts a pending terminal row in its own pane, resuming the agent the host recorded there. */
@@ -221,21 +222,21 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     const resumeStartup = await this.resolvePaneOwnedResumeStartup(worktreeId, tab, resumeHint)
     // After a claimed-record resume starts, mark that record live.
     const paneKey = `${tab.parentTabId}:${tab.leafId}`
+    const session = this.getWorkspaceSessionForWorktree(worktreeId)
     const resumedRecord =
-      ORCA_LAYOUT_OWNER_IS_MAIN && resumeStartup && 'resumeProviderSession' in resumeStartup
-        ? this.getWorkspaceSessionForWorktree(worktreeId)?.sleepingAgentSessionsByPaneKey?.[paneKey]
+      resumeStartup && 'resumeProviderSession' in resumeStartup
+        ? session?.sleepingAgentSessionsByPaneKey?.[paneKey]
         : undefined
     let agentStartup: MobileTerminalCommand | MobileTerminalResumeCommand = resumeStartup ?? {}
     const resumeClaim =
       resumeStartup && 'resumeClaim' in resumeStartup ? resumeStartup.resumeClaim : null
+    const home = `id:${holderOfTabList(worktreeId).home}`
+    const resolveLaunchScope = () =>
+      this.resolveTerminalWorkspaceLaunchScope(home, undefined, { wslUserAct })
     if (resumeStartup === undefined && tab.launchAgent) {
       let workspace
       try {
-        workspace = await this.resolveTerminalWorkspaceLaunchScope(
-          `id:${holderOfTabList(worktreeId).home}`,
-          undefined,
-          { wslUserAct: wslUserAct === true }
-        )
+        workspace = await resolveLaunchScope()
         agentStartup = await this.resolveMobileSessionTerminalCommand(workspace, {
           agent: tab.launchAgent
         })
@@ -246,24 +247,24 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
         }
       }
     }
+    const hostId = this.getWorkspaceSessionHostIdForWorktree(worktreeId)
     let dispatched = false
     try {
-      const startSessionId =
-        sessionId ??
-        (await claimMovedPaneHistorySession(
-          (selector) => this.resolveTerminalWorkspaceLaunchScope(selector),
-          { worktreeId, tabId: tab.parentTabId, leafId: tab.leafId }
-        ))
+      const claim = await claimMovedPaneHistorySession({
+        worktreeId,
+        tab,
+        session,
+        resolveLaunchScope,
+        commitSessionEdit: (e) => this.commitWorkspaceSessionEdit(hostId, e),
+        store: this.store,
+        storedSessionId: sessionId
+      })
       const created = await this.createRuntimeOwnedMobileSessionTerminal(
         worktreeId,
         targetsHost,
         undefined,
         {
-          identity: {
-            tabId: tab.parentTabId,
-            leafId: tab.leafId,
-            sessionId: startSessionId
-          },
+          identity: { tabId: tab.parentTabId, leafId: tab.leafId, sessionId: claim.sessionId },
           cwd: tab.startupCwd,
           command: agentStartup.command,
           env: agentStartup.env,
@@ -317,16 +318,17 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
           ...(resumedRecord ? { resumesSleepingRecord: true as const } : {})
         }
       )
-      if (created.tab.ptyId && resumedRecord) {
-        void markResumedRecordLive(
-          (edit) =>
-            this.commitWorkspaceSessionEdit(
-              this.getWorkspaceSessionHostIdForWorktree(worktreeId),
-              edit
-            ),
-          paneKey,
-          resumedRecord
-        ).catch((err: unknown) => console.warn('[layout] could not mark a resumed pane live', err))
+      if (created.tab.ptyId) {
+        await claim.persistSiblingRestoreBindings()
+        if (resumedRecord) {
+          void markResumedRecordLive(
+            (e) => this.commitWorkspaceSessionEdit(hostId, e),
+            paneKey,
+            resumedRecord
+          ).catch((err: unknown) =>
+            console.warn('[layout] could not mark a resumed pane live', err)
+          )
+        }
       }
       return created
     } catch (err) {

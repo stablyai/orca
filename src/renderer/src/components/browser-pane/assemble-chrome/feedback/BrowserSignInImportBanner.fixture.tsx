@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import BrowserAddressBar from '../address-bar/BrowserAddressBar'
 import { BrowserChromeToolbar } from '../toolbar/browser-chrome-toolbar'
@@ -15,7 +16,7 @@ const OFFER = {
   site: 'github.com',
   source: {
     browserFamily: 'chrome',
-    browserLabel: 'Chrome',
+    browserLabel: 'Google Chrome',
     profileDirectory: 'Profile 1',
     profileName: 'Work'
   }
@@ -81,6 +82,11 @@ export const offer = defineFixture({
   render: () => <Offer phase={{ kind: 'offer' }} />
 })
 
+export const compact = defineFixture({
+  width: 480,
+  render: () => <Offer phase={{ kind: 'offer' }} />
+})
+
 export const importing = defineFixture({
   width: 760,
   render: () => <Offer phase={{ kind: 'importing', showSpinner: true }} />
@@ -100,8 +106,23 @@ export const failed = defineFixture({
 })
 
 export const narrow = defineFixture({
-  width: 400,
+  width: 360,
   render: () => <Offer phase={{ kind: 'offer' }} />
+})
+
+// A failed import quotes the profile database or diagnostic log path; it must wrap inside the banner.
+export const failedLongPath = defineFixture({
+  width: 420,
+  store: { settings: { ...getDefaultSettings('/home/fixture'), uiLanguage: 'en' } },
+  render: () => (
+    <Offer
+      phase={{
+        kind: 'failed',
+        reason:
+          'Could not read the browser profile: ENOENT: no such file or directory, open /home/alex/.config/google-chrome/Default/LoginDataForProfileBackupDiagnosticsAndRecoverySnapshot.sqlite'
+      }}
+    />
+  )
 })
 
 export const done = defineFixture({

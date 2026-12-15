@@ -31,11 +31,7 @@ import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { MobileHomeAutomationRow, MobileHomeAutomationRunRow } from './MobileHomeAutomationRows'
 import { useHomeTabComputer } from './MobileHomeTabComputer'
 import { useHomeTabHost } from './home-tab-host'
-import {
-  MobileHomeTabHeader,
-  MobileHomeTabTitle,
-  useMobileHomeTabTitle
-} from './MobileHomeTabHeader'
+import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 
 const RECENT_RUN_LIMIT = 5
@@ -101,7 +97,6 @@ export function MobileHomeAutomationsTab(props: {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <MobileHomeTabTitle title={title} tabTitle={tabTitle} computer={host ? computer : null} />
         <View style={styles.content}>
           {loading ? (
             <MobileStateView

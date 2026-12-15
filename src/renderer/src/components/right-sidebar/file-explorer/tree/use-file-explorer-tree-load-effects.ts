@@ -8,7 +8,7 @@ import {
 import { decideExpandedDirLoad } from '../watching/file-explorer-stale-dir-cache'
 import { clearFileExplorerUndoHistory } from '../mutations/fileExplorerUndoRedo'
 import type { DirCache } from './file-explorer-types'
-import { splitPathSegments } from '../../../../../../shared/file-access/cross-platform-path'
+import { fileExplorerDirDepth } from './file-explorer-dir-pages'
 import { takeRecentWorkspaceSwitchWake } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
@@ -175,9 +175,7 @@ export function useFileExplorerTreeLoadEffects({
     ) {
       return
     }
-    const depth =
-      splitPathSegments(displayRootPath.slice(visibleFilesWorktreePath.length + 1)).length - 1
-    void loadDir(displayRootPath, depth)
+    void loadDir(displayRootPath, fileExplorerDirDepth(visibleFilesWorktreePath, displayRootPath))
   }, [visibleFilesWorktreePath, displayRootPath, dirCache, loadingDirPaths, loadDir])
 
   // Only a folder expanded since the last run of this mount is the user acting (E9): a mount, a
@@ -206,8 +204,7 @@ export function useFileExplorerTreeLoadEffects({
       if (decision === 'skip') {
         continue
       }
-      const depth = splitPathSegments(dirPath.slice(visibleFilesWorktreePath.length + 1)).length - 1
-      void loadDir(dirPath, depth, {
+      void loadDir(dirPath, fileExplorerDirDepth(visibleFilesWorktreePath, dirPath), {
         ...(sameWorkspace && !seen.dirs.has(dirPath) ? { wakeWslDistro: true } : {}),
         ...(decision === 'reload' ? { force: true } : {})
       })

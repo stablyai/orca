@@ -119,7 +119,11 @@ export async function addLockedWorktreePreparation(
             operation.setDiscard((cleanupOptions) =>
               discardPreparedWorktree(repoPath, worktreePath, cleanupOptions, lockReason, lockPath)
             )
-            await writePreparationCheckoutIdentity(lockPath, identity, operation)
+            await writePreparationCheckoutIdentity(lockPath, identity, operation, {
+              worktreePath,
+              lockReason,
+              options
+            })
             return lockPath
           } catch (error) {
             if (!issued) {

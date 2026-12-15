@@ -1,9 +1,13 @@
 import { ipcMain } from 'electron'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import { logStartupMilestone } from './diagnostics/startup-diagnostics'
 import { mainProcessState as state } from './main-process-state'
+import { parseOpenInMainWindowRequest } from '../../shared/window-ownership/main-window-view-request'
+import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-renderer-sender-trust'
+import { sendToAllFullWindows } from '../window/app-window-routing'
 import {
+  consumePendingOpenMainView,
   consumeQuitAndStopAllSessionsRequest,
+  openAppViewInMainWindow,
   quitAfterRendererStoppedAllSessions
 } from './main-window/main-window-actions'
 import { areHostBotsEnabled } from '../bots/bot-team-policy'
@@ -34,17 +38,11 @@ export function registerMainProcessIpcHandlers(): void {
   // Only hosts holding a saved/new structured chat have local rows for the renderer to mirror.
   ipcMain.handle('app:holdsStructuredAgentSessions', () => structuredAgentSessionsHeld())
   onStructuredAgentSessionsHeldChanged((held) => {
-    const window = state.mainWindow
-    if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
-      window.webContents.send('app:structuredAgentSessionsHeldChanged', held)
-    }
+    sendToAllFullWindows('app:structuredAgentSessionsHeldChanged', held)
   })
   // Draft restore checks pastes only once; notify when a later sweep removes them.
   subscribeAgentSessionUploadRemoval((uploadDir) => {
-    const window = state.mainWindow
-    if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
-      window.webContents.send('app:agentSessionUploadRemoved', uploadDir)
-    }
+    sendToAllFullWindows('app:agentSessionUploadRemoved', uploadDir)
   })
   ipcMain.handle('app:recoverLegacyWorkerTerminalsForRendererStartup', async (_event, options) => {
     const { recoverLegacyWorkerTerminalsForRendererStartup } =
@@ -61,11 +59,10 @@ export function registerMainProcessIpcHandlers(): void {
           })
         } finally {
           // Main adopts unshown terminals after worker recovery attempts, even failures; the window no longer does.
-          if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-            const { placeUnshownLiveTerminalsBestEffort } =
-              await import('../runtime/terminal/adoption/unshown-live-terminal-placement')
-            await placeUnshownLiveTerminalsBestEffort(state.core.runtime)
-          }
+
+          const { placeUnshownLiveTerminalsBestEffort } =
+            await import('../runtime/terminal/adoption/unshown-live-terminal-placement')
+          await placeUnshownLiveTerminalsBestEffort(state.core.runtime)
         }
       },
       onDeferredRecoveryError: (error) => {
@@ -79,10 +76,24 @@ export function registerMainProcessIpcHandlers(): void {
       }
     })
   })
-  // Renderer pulls after listener mount so early Settings requests survive.
-  ipcMain.handle('ui:consumePendingOpenSettings', (event) =>
-    state.pendingOpenSettings.matches(event.sender.id, { consume: true })
-  )
+  // Legacy Settings pull now rides the unified pendingOpenMainView queue.
+  ipcMain.handle('ui:consumePendingOpenSettings', () => false)
+  ipcMain.handle('ui:openInMainWindow', async (event, rawRequest: unknown) => {
+    if (!isFullTrustRendererSender(event.sender)) {
+      throw new Error('Unauthorized ui:openInMainWindow sender')
+    }
+    const request = parseOpenInMainWindowRequest(rawRequest)
+    if (!request) {
+      return { ok: false }
+    }
+    return { ok: await openAppViewInMainWindow(request) }
+  })
+  ipcMain.handle('ui:consumePendingOpenMainView', (event) => {
+    if (!isFullTrustRendererSender(event.sender)) {
+      throw new Error('Unauthorized ui:consumePendingOpenMainView sender')
+    }
+    return consumePendingOpenMainView(event.sender.id)
+  })
   ipcMain.handle('ui:consumePendingSkillShare', () => state.deepLinks.consumeSkillShare())
   ipcMain.handle('ui:consumePendingBotLink', async () => {
     // Bots off: the link only brings Orca forward.

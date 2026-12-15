@@ -16,6 +16,7 @@ import {
   getWorktreeBaseFallbackNotice,
   subscribeWorktreeBaseFallbackNotice
 } from './worktree-base-fallback-notice'
+import { appStoreActions } from '@/store/actions'
 
 export default function WorktreeBaseFallbackDialogSurface(): React.JSX.Element {
   const t = useTranslate()
@@ -25,9 +26,8 @@ export default function WorktreeBaseFallbackDialogSurface(): React.JSX.Element {
     getWorktreeBaseFallbackNotice
   )
   const activeModal = useAppStore((state) => state.activeModal)
-  const setContextualToursBlockingSurfaceVisible = useAppStore(
-    (state) => state.setContextualToursBlockingSurfaceVisible
-  )
+  const setContextualToursBlockingSurfaceVisible =
+    appStoreActions.setContextualToursBlockingSurfaceVisible
   const [lastNotice, setLastNotice] = useState(notice)
   if (notice && notice !== lastNotice) {
     setLastNotice(notice)

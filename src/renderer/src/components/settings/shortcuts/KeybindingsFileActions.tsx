@@ -16,6 +16,7 @@ import {
 } from '../../ui/dropdown-menu'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { floatingWorkspaceUnavailableReason } from '@/components/floating-terminal/workspace/floating-workspace-availability'
+import { appStoreActions } from '@/store/actions'
 
 function openFailureMessage(reason: string, t: Translate): string {
   switch (reason) {
@@ -45,14 +46,14 @@ function openFailureMessage(reason: string, t: Translate): string {
 export function KeybindingsFileActions(): React.JSX.Element {
   const t = useTranslate()
   const keybindingSnapshot = useAppStore((state) => state.keybindingSnapshot)
-  const ensureKeybindingsFile = useAppStore((state) => state.ensureKeybindingsFile)
-  const openKeybindingsFile = useAppStore((state) => state.openKeybindingsFile)
-  const revealKeybindingsFile = useAppStore((state) => state.revealKeybindingsFile)
-  const reloadKeybindings = useAppStore((state) => state.reloadKeybindings)
+  const ensureKeybindingsFile = appStoreActions.ensureKeybindingsFile
+  const openKeybindingsFile = appStoreActions.openKeybindingsFile
+  const revealKeybindingsFile = appStoreActions.revealKeybindingsFile
+  const reloadKeybindings = appStoreActions.reloadKeybindings
   const openFiles = useAppStore((state) => state.openFiles)
-  const openFile = useAppStore((state) => state.openFile)
-  const closeFile = useAppStore((state) => state.closeFile)
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const openFile = appStoreActions.openFile
+  const closeFile = appStoreActions.closeFile
+  const updateSettings = appStoreActions.updateSettings
   const floatingTerminalEnabled = useAppStore(
     (state) => state.settings?.floatingTerminalEnabled === true
   )

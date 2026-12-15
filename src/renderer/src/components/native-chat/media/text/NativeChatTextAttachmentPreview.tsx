@@ -82,19 +82,24 @@ async function exportTextAttachment({
 export function NativeChatTextAttachmentPreview({
   path,
   text,
+  stagedScope,
   target,
   runtimeContext,
   onClose
 }: {
   path: string
   text?: string
+  stagedScope?: string
   target: RuntimeClientTarget | null
   runtimeContext?: RuntimeFileOperationArgs | null
   onClose: () => void
 }) {
   const t = useTranslate()
   useUiLanguageRevision()
-  const read = useMemo(() => createChatAttachmentReader(target, text), [target, text])
+  const read = useMemo(
+    () => createChatAttachmentReader(target, text, stagedScope),
+    [stagedScope, target, text]
+  )
   const { source, revision, busy, error, setError, setBusy, demand, retry } =
     useAttachmentTextPreview(path, read)
   const [busyAction, setBusyAction] = useState<'copy' | 'save' | null>(null)
@@ -149,6 +154,7 @@ export function NativeChatTextAttachmentPreview({
   const menu = useNativeChatAttachmentPreviewActions({
     path,
     isUnsavedPaste: text !== undefined,
+    isClientFile: Boolean(stagedScope),
     target,
     runtimeContext,
     onOpened: close
@@ -197,9 +203,11 @@ export function NativeChatTextAttachmentPreview({
             className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-muted/30 px-4 py-2.5 text-sm"
           >
             <p className="min-w-0">{formatAttachmentPreviewError(error, t)}</p>
-            <Button variant="outline" size="sm" disabled={busy} onClick={retry}>
-              {t('common.retry', 'Retry')}
-            </Button>
+            {error === 'This file is too large to preview.' ? null : (
+              <Button variant="outline" size="sm" disabled={busy} onClick={retry}>
+                {t('common.retry', 'Retry')}
+              </Button>
+            )}
           </div>
         ) : null}
         <div className="flex min-h-0 flex-1 flex-col bg-editor-surface pt-2">

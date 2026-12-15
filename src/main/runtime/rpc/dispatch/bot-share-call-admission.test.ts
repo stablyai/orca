@@ -798,6 +798,7 @@ describe('the share guard', () => {
         'agentSession.respondToQuestion',
         'agentSession.send',
         'agentSession.setOption',
+        'agentSession.setTargetSelection',
         'agentSession.subscribe',
         'agentSession.subscribeStatus',
         'agentSession.unsubscribe',

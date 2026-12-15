@@ -16,6 +16,7 @@ import {
 import { RustPtyHostClient } from '../../pty/rust-pty-host/rust-pty-host-client'
 import { createPtySubprocess } from '../pty-subprocess/pty-subprocess'
 import { DaemonServer } from '../server/daemon-server'
+import { DaemonProtocolError } from '../protocol/daemon-errors'
 import { DaemonClient } from '../transport/client/daemon-client'
 import * as rustDaemonTelemetry from '../../telemetry/rust-native-daemon-telemetry'
 import {
@@ -487,6 +488,64 @@ describe.skipIf(process.platform === 'win32')(
             expect(trackSpy).not.toHaveBeenCalled()
           } finally {
             reqSpy.mockRestore()
+          }
+
+          // Older adopted targets lacking canImportHandover still decline cleanly on pre-claim private_host_active without handover_failed telemetry.
+          const sock69Legacy = join(dir, 'daemon-v69-legacy.sock')
+          const tok69Legacy = join(dir, 'daemon-v69-legacy.token')
+          const legacy2 = new DaemonServer({
+            socketPath: sock69Legacy,
+            tokenPath: tok69Legacy,
+            protocolVersion: 69,
+            spawnSubprocess: (opts) => createPtySubprocess(opts)
+          })
+          await legacy2.start()
+          const staleBundlePath = join(dir, '.ho-bundle-private-host.json')
+          await writeFile(
+            staleBundlePath,
+            `${JSON.stringify({ version: 2, killedTombstones: [], automaticSessionIds: [] })}\n${JSON.stringify({ sessionId: 'sess-legacy-1', incarnationId: 'inc-1', cols: 80, rows: 24, rustPty: { ptyId: 1, pid: 1, shellPath: '/bin/sh', shellCwd: '/' } })}\n`
+          )
+          const origRequest = DaemonClient.prototype.request
+          const legacyTargetSpy = vi
+            .spyOn(DaemonClient.prototype, 'request')
+            .mockImplementation(async function (this: DaemonClient, type, payload, timeoutMs) {
+              if (type === 'canImportHandover') {
+                throw new DaemonProtocolError('Unknown request type: canImportHandover')
+              }
+              if (type === 'exportHandoverState') {
+                return JSON.parse(
+                  JSON.stringify({
+                    ok: true,
+                    bundlePath: staleBundlePath,
+                    exportedCount: 1,
+                    rustHostEndpoint: endpoint
+                  })
+                )
+              }
+              return await origRequest.call(this, type, payload, timeoutMs)
+            })
+          try {
+            const migrated = await tryCrossProtocolDaemonHandover({
+              legacy: {
+                protocolVersion: 69,
+                socketPath: sock69Legacy,
+                tokenPath: tok69Legacy,
+                pidPath: pid69
+              },
+              current: { protocolVersion: 70, socketPath: sock70, tokenPath: tok70 }
+            })
+            expect(migrated).toBe(false)
+            expect(
+              legacyTargetSpy.mock.calls.some(([type]) => type === 'importHandoverState')
+            ).toBe(true)
+            expect(legacyTargetSpy.mock.calls.some(([type]) => type === 'abortHandoverState')).toBe(
+              true
+            )
+            await expect(access(staleBundlePath)).rejects.toThrow()
+            expect(trackSpy).not.toHaveBeenCalled()
+          } finally {
+            legacyTargetSpy.mockRestore()
+            await legacy2.shutdown().catch(() => {})
           }
           await curClient.request('kill', { sessionId: 'sess-private-1' })
         } finally {

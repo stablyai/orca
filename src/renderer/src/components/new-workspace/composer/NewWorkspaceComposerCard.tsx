@@ -37,6 +37,7 @@ import { getSshStatusLabel } from './new-workspace-composer-ssh-status'
 import { useNewWorkspaceComposerFileDrop } from './use-new-workspace-composer-file-drop'
 import { useComposerFileDragOver } from './use-composer-file-drag-over'
 import { buildDefaultAgentSettingsUpdate } from '../../../../../shared/agent-launch/choices/default-agent-settings'
+import { appStoreActions } from '@/store/actions'
 
 // Lazy-load the project-location browser outside boot; warming shares this module entry with the click.
 const loadSetProjectLocationDialog = (): Promise<typeof SetProjectLocationDialogModule> =>
@@ -89,10 +90,10 @@ export default function NewWorkspaceComposerCard(
     connectionId: props.selectedRepoConnectionId,
     applyDrop: props.onNativeFileDrop
   })
-  const openModal = useAppStore((state) => state.openModal)
+  const openModal = appStoreActions.openModal
   const activeModal = useAppStore((state) => state.activeModal)
   const defaultTuiAgent = useAppStore((state) => state.settings?.defaultTuiAgent ?? null)
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const projects = useAppStore((state) => state.projects)
   const repos = useAppStore((state) => state.repos)
   const nameInputFocusFrameRef = React.useRef<number | null>(null)
@@ -291,6 +292,7 @@ export default function NewWorkspaceComposerCard(
         <NewWorkspaceComposerProjectSection
           {...props}
           disabled={sparseHasUnsavedChanges}
+          projectLocked={props.projectLocked === true}
           projectOptions={projectOptions}
           projectHostSetupOptions={projectHostSetupOptions}
           ephemeralVmRecipes={ephemeralVmRecipes}
@@ -299,7 +301,7 @@ export default function NewWorkspaceComposerCard(
           onAddProjectEntryRequest={handleAddProjectEntryRequest}
           handleOpenRemoteHostDialog={handleRemoteHostModeChange}
           focusNameInput={focusNameInput}
-          shouldShowRunTargetPicker={shouldShowRunTargetPicker}
+          shouldShowRunTargetPicker={shouldShowRunTargetPicker && props.projectLocked !== true}
           handleProjectHostSetupChange={(setupId) => onProjectHostSetupChange?.(setupId)}
           handleAddSshHost={() => handleRemoteHostModeChange('ssh')}
           handleAddRemoteServer={() => handleRemoteHostModeChange('server')}
@@ -315,7 +317,13 @@ export default function NewWorkspaceComposerCard(
         />
         <NewWorkspaceComposerNameSection {...props} onNamePlainEnter={handleNamePlainEnter} />
         <ComposerMemberBaseBranchesSection
-          key={selectedProjectId ?? selectedRepoProjectId ?? repoId}
+          key={JSON.stringify([
+            selectedProjectId ?? selectedRepoProjectId,
+            repoId,
+            selectedRepoExecutionHostId,
+            props.selectedEphemeralVmRecipeId
+          ])}
+          isVm={Boolean(props.selectedEphemeralVmRecipeId)}
           projectId={selectedProjectId ?? selectedRepoProjectId}
           repoId={repoId}
           executionHostId={selectedRepoExecutionHostId}

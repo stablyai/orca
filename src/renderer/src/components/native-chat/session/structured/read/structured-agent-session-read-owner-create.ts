@@ -31,6 +31,7 @@ export function createReadOwner(
   const commandListeners = new Set<() => void>()
   const historyReaders = new Set<symbol>()
   let disposed = false
+  let parked = false
   // Only a chat a transcript showed is worth keeping for a fast reopen; prompt and tool-step readers aren't.
   let shownAsTranscript = false
   const emit = (): void => {
@@ -41,7 +42,7 @@ export function createReadOwner(
   const store = createStructuredAgentSessionReadSnapshotStore({
     emit,
     observeActivity: (state) => activity.observe(state),
-    canTrim: () => !disposed && historyReaders.size === 0
+    canTrim: () => !disposed && !parked && historyReaders.size === 0
   })
   const {
     getSnapshot,
@@ -120,6 +121,7 @@ export function createReadOwner(
     if (disposed) {
       return
     }
+    parked = false
     const current = getWorkingSnapshot()
     if (current.initialHistoryAutoLoad) {
       setSnapshot({ ...current, initialHistoryAutoLoad: false })
@@ -262,10 +264,15 @@ export function createReadOwner(
     getSnapshot,
     trimHistory,
     retainHistory: () => {
+      parked = false
       const reader = Symbol('history-reader')
       historyReaders.add(reader)
-      return () => {
+      return (keepLoaded?: boolean) => {
         if (!historyReaders.delete(reader)) {
+          return
+        }
+        if (keepLoaded) {
+          parked = true
           return
         }
         if (isUnused()) {

@@ -137,7 +137,9 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
         </Tooltip>
       </div>
       {history.error && (
-        <div className="shrink-0 px-3 py-2 text-xs text-destructive">{history.error}</div>
+        <div className="shrink-0 px-3 py-2 text-xs text-destructive [overflow-wrap:anywhere]">
+          {history.error}
+        </div>
       )}
       <div className="flex min-h-0 flex-1">
         <div

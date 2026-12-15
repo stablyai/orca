@@ -14,6 +14,8 @@ import {
   UPDATE_DELAY_DAY_OPTIONS
 } from '../../../../../shared/updater/update-delay'
 import { getUpdateDelayDescription, getUpdateDelayTitle } from './update-delay-copy'
+import { getUpdateDelaySearchEntry } from './updates-search'
+import { appStoreActions } from '@/store/actions'
 
 // Intl formatter caches key on option identity, so this must be a module constant.
 const DAY_UNIT_FORMAT: Intl.NumberFormatOptions = {
@@ -50,7 +52,7 @@ export function UpdateDelaySetting({
   const teamDelayDays = useAppStore(
     (s) => getOrcaCloudTeamCapabilities(s.orcaProfileAuthStatus)?.teamPolicy?.updateDelayDays
   )
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const updateStatus = useAppStore((s) => s.updateStatus)
   const labelId = useId()
   const descriptionId = useId()
@@ -76,16 +78,7 @@ export function UpdateDelaySetting({
     <SearchableSetting
       title={title}
       description={description}
-      keywords={[
-        'update',
-        'delay',
-        'cooldown',
-        'defer',
-        'wait',
-        'stable',
-        'security',
-        'supply chain'
-      ]}
+      keywords={getUpdateDelaySearchEntry().keywords}
       forceVisible={forceVisible}
     >
       <SettingsRow

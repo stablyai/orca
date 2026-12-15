@@ -24,18 +24,19 @@ import { useAddRepoEntryStepState, useApplyEntryRequest } from './use-add-repo-e
 import { useAddRepoWindowsDriveRefusal } from '../host-selection/use-add-repo-windows-drive-refusal'
 import { useAddRepoWslHostOffer } from '../host-selection/use-add-repo-wsl-host-offer'
 import { useManageHostsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
+import { appStoreActions } from '@/store/actions'
 
 export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps) {
   const isOpen = useAppStore((s) => (hosted ? hosted.open : s.activeModal === 'add-repo'))
   const modalPaths = useAddRepoDialogModalPaths(Boolean(hosted), hosted?.entryRequest)
-  const addRepoPath = useAppStore((s) => s.addRepoPath)
-  const addNonGitFolder = useAppStore((s) => s.addNonGitFolder)
-  const openModal = useAppStore((s) => s.openModal)
-  const scanNestedRepos = useAppStore((s) => s.scanNestedRepos)
-  const cancelNestedRepoScan = useAppStore((s) => s.cancelNestedRepoScan)
-  const importNestedRepos = useAppStore((s) => s.importNestedRepos)
+  const addRepoPath = appStoreActions.addRepoPath
+  const addNonGitFolder = appStoreActions.addNonGitFolder
+  const openModal = appStoreActions.openModal
+  const scanNestedRepos = appStoreActions.scanNestedRepos
+  const cancelNestedRepoScan = appStoreActions.cancelNestedRepoScan
+  const importNestedRepos = appStoreActions.importNestedRepos
   const repos = useAppStore((s) => s.repos)
-  const fetchWorktrees = useAppStore((s) => s.fetchWorktrees)
+  const fetchWorktrees = appStoreActions.fetchWorktrees
   const settings = useAppStore((s) => s.settings)
   const { closeModal, closeForFolderHandoff, finishProjectAdd } = useAddRepoHostedController(hosted)
   const [step, setStep] = useAddRepoEntryStepState(isOpen, modalPaths.entryRequest)

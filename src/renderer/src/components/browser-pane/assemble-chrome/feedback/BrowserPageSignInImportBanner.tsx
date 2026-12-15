@@ -11,6 +11,7 @@ import { useBrowserAgentDrivesAnyPage } from '../../agent-cursor/browser-agent-a
 import { useBrowserPageCookieImport } from '../profile-routing/use-browser-page-cookie-import'
 import {
   BrowserSignInImportBanner,
+  shortBrowserLabel,
   type BrowserSignInImportBannerPhase
 } from './BrowserSignInImportBanner'
 import {
@@ -18,6 +19,7 @@ import {
   runBrowserSignInImport,
   useBrowserSignInImportOffer
 } from './browser-sign-in-import-offer-state'
+import { appStoreActions } from '@/store/actions'
 
 // Under this an import reads as instant; past it the button shows it's working.
 const SPINNER_DELAY_MS = 200
@@ -77,7 +79,7 @@ function SignInImportOfferBanner({
     worktreeId,
     clientHostEnvironmentId ? { environmentId: clientHostEnvironmentId, browserPageId } : null
   )
-  const importCookiesFromBrowser = useAppStore((s) => s.importCookiesFromBrowser)
+  const importCookiesFromBrowser = appStoreActions.importCookiesFromBrowser
   const { site, source } = offer
 
   const respond = (action: 'not-now' | 'never' | 'imported'): Promise<boolean> =>
@@ -138,7 +140,7 @@ function SignInImportOfferBanner({
       t('browser.signInImport.imported', 'Imported {{count}} {{site}} cookies from {{browser}}', {
         count: result.summary.importedCookies,
         site,
-        browser: source.browserLabel,
+        browser: shortBrowserLabel(source.browserLabel),
         defaultValue_one: 'Imported {{count}} {{site}} cookie from {{browser}}'
       }),
       result

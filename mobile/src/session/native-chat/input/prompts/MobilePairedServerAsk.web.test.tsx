@@ -6,15 +6,18 @@ import { PairedServerAskList } from '../../../../../../src/shared/rpc-contract/p
 import { translate } from '../../../../i18n/mobile-i18n'
 
 vi.mock('react-native', () => vi.importActual('react-native-web'))
+vi.mock('../../../../components/nav-bar/PullDownMenu', () => ({ PullDownMenu: () => null }))
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() }
 }))
 vi.mock('lucide-react-native', () => {
   const Icon = () => null
   return {
+    AlertTriangle: Icon,
+    Check: Icon,
     ChevronDown: Icon,
     ChevronUp: Icon,
-    ShieldQuestion: Icon,
+    Ellipsis: Icon,
     Square: Icon
   }
 })

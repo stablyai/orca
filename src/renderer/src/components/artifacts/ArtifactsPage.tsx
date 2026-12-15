@@ -16,6 +16,7 @@ import {
 import { useArtifactPagination } from './useArtifactPagination'
 import { useArtifactDeletion } from './use-artifact-deletion'
 import { ArtifactLiveRegion } from './ArtifactLiveRegion'
+import { appStoreActions } from '@/store/actions'
 
 /** Why after a frame: the pressed control (pill ×, Clear, Delete, a deleted row) unmounts on commit and
  * drops focus to body. Only then does focus move: to the Filters button, or to the page itself once the
@@ -37,11 +38,11 @@ function focusIfDropped(
 
 export default function ArtifactsPage(): React.JSX.Element {
   const t = useTranslate()
-  const closePage = useAppStore((state) => state.closeArtifactsPage)
+  const closePage = appStoreActions.closeArtifactsPage
   const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
-  const refreshAuth = useAppStore((state) => state.refreshCurrentOrcaProfileAuth)
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
+  const refreshAuth = appStoreActions.refreshCurrentOrcaProfileAuth
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   // Claim publishing is blocked only after settings load; sharing requires explicit capability opt-in.
   const publishingBlockedByTeam = useOrcaTeamFeatureBlocked(
     ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing

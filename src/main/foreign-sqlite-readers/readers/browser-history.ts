@@ -2,6 +2,7 @@ import { statSync } from 'node:fs'
 import type { BrowserHistoryEntry } from '../../../shared/browser/workspaces/browser-workspace-types'
 import { redactBrowserMetadata } from '../../../shared/browser/browser-metadata-redaction'
 import { redactKagiSessionToken } from '../../../shared/browser/navigation/browser-url'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import {
   MAX_BROWSER_HISTORY_ENTRIES,
   normalizeBrowserHistoryUrl
@@ -117,7 +118,9 @@ function normalizeImportedHistoryRows(rows: readonly RawHistoryRow[]): {
     }
     seen.add(normalizedUrl)
     const rawTitle =
-      typeof row.title === 'string' ? row.title.trim().slice(0, MAX_IMPORTED_TITLE_CHARS) : ''
+      typeof row.title === 'string'
+        ? sliceAtCodeUnitLimit(row.title.trim(), MAX_IMPORTED_TITLE_CHARS)
+        : ''
     const safeMetadata = redactBrowserMetadata({ title: rawTitle })
     const rawCount =
       typeof row.visitCount === 'bigint'

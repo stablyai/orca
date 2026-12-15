@@ -4,6 +4,7 @@ import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
 import { resolveDesktopBunAotRuntimePath } from '../../../shared/runtime/desktop-bun-aot-runtime'
 import { buildOrcaInternalChildArgs } from '../../../shared/runtime/orcad-internal-child'
+import { startBunAotHelperHealthProbe } from '../../runtime/bun-aot-runtime-health'
 import { existsSync } from 'node:fs'
 import { totalmem } from 'node:os'
 import { dirname } from 'node:path'
@@ -81,6 +82,7 @@ export function spawnAiVaultServiceProcess(
   const internalRuntimeExec = isBunAotExecutable()
     ? process.execPath
     : resolveDesktopBunAotRuntimePath()
+  const healthProbe = startBunAotHelperHealthProbe('scanner', internalRuntimeExec !== null)
   const child = internalRuntimeExec
     ? spawn(internalRuntimeExec, buildOrcaInternalChildArgs('session-scanner-service-entry'), {
         cwd: dirname(internalRuntimeExec),
@@ -101,6 +103,19 @@ export function spawnAiVaultServiceProcess(
           ...(process.platform === 'win32' ? { windowsHide: true } : {})
         })
       })()
+  const onScannerReadyMessage = (message: unknown): void => {
+    if (
+      typeof message === 'object' &&
+      message !== null &&
+      'type' in message &&
+      message.type === 'ready'
+    ) {
+      child.off('message', onScannerReadyMessage)
+      healthProbe.markReady(child.pid)
+    }
+  }
+  child.on('message', onScannerReadyMessage)
+  child.once('exit', () => child.off('message', onScannerReadyMessage))
   lowerAiVaultServicePriority(child.pid)
   child.unref()
   return child

@@ -129,3 +129,35 @@ describe('openDetectedFilePath confineToWorktree invariants', () => {
     expect(openLinkedFileInEditor).not.toHaveBeenCalled()
   })
 })
+
+describe('openDetectedFilePath cross-workspace HTML preview placement', () => {
+  it('passes placementWorkspaceId as the clicked workspace when a remote HTML link lives in another workspace', async () => {
+    vi.mocked(resolveHostWorkspaceFile).mockResolvedValueOnce({
+      kind: 'host',
+      absolutePath: '/srv/repo-b/report.html',
+      worktreeId: 'wt-repo-b',
+      worktreePath: '/srv/repo-b',
+      executionHostId: 'runtime:paired-studio',
+      isDirectory: false
+    })
+
+    openDetectedFilePath('/srv/repo-b/report.html', null, null, {
+      worktreeId: 'folder:fw-remote',
+      worktreePath: '/srv/bots/cos',
+      runtimeEnvironmentId: 'paired-studio',
+      sourceTabId: 'tab-chat'
+    })
+    await flush()
+
+    expect(openTerminalHtmlFileInBrowser).toHaveBeenCalledWith(
+      expect.objectContaining({
+        filePath: '/srv/repo-b/report.html',
+        worktreeId: 'wt-repo-b',
+        placementWorkspaceId: 'folder:fw-remote',
+        fileExecutionHostId: 'runtime:paired-studio',
+        clientLocal: false
+      })
+    )
+    expect(openLinkedFileInEditor).not.toHaveBeenCalled()
+  })
+})

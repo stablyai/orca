@@ -37,3 +37,26 @@ it("fails the turn on cursor-agent's billing notices, and only on them", () => {
     status: undefined
   })
 })
+
+it('resolves legacy version-first Claude ids with effort, thinking, and fast suffixes', () => {
+  const models = [{ id: 'claude-opus-4-6', label: 'Claude Opus 4.6' }]
+  const resolve = (id: string) => CURSOR_ACP_DIALECT.unlistedChatModel?.(id, models)
+  expect(resolve('claude-4.6-opus-high-thinking-fast')).toEqual({
+    model: 'claude-opus-4-6',
+    effort: 'high',
+    fastMode: 'true',
+    thinking: 'true'
+  })
+  expect(resolve('claude-4.6-opus-max-thinking-fast')).toEqual({
+    model: 'claude-opus-4-6',
+    effort: 'max',
+    fastMode: 'true',
+    thinking: 'true'
+  })
+  expect(resolve('claude-4.6-opus-high-thinking')).toEqual({
+    model: 'claude-opus-4-6',
+    effort: 'high',
+    fastMode: 'false',
+    thinking: 'true'
+  })
+})

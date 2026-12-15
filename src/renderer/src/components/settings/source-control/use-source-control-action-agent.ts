@@ -6,11 +6,12 @@ import type { SourceControlActionRecipe } from '../../../../../shared/source-con
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { readNativeDetectedAgents } from '@/store/slices/agent-inventory/local-detected-agent-store-state'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 
 type ActionAgent = { status: 'pending' } | { status: 'ready'; agent: TuiAgent | null }
 
 export function useSourceControlActionAgentInventory(enabled = true): void {
-  const ensure = useAppStore((state) => state.ensureNativeDetectedAgents)
+  const ensure = appStoreActions.ensureNativeDetectedAgents
   useEffect(() => {
     if (enabled) {
       void ensure()

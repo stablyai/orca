@@ -1,12 +1,16 @@
 import { useMemo } from 'react'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { getNewWorkspaceDialogEligibleRepos } from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
 import { resolveComposerSeedRepoId } from '@/lib/workspace/creation/new-workspace-composer-repo'
+import { findProjectWindowRepo } from '@/lib/workspace/creation/project-window-create-target'
+import { useCurrentWindowProjectClaim } from '@/lib/workspace/ownership/window-ownership-client'
+import { getHeaderCreateWorkspaceTarget } from '@/components/sidebar/worktree-list/rows/header-create-workspace-target'
 import { buildExecutionHostRegistry } from '../../../../../shared/execution-host/execution-host-registry'
 import { normalizeDefaultWorktreeHostId } from '../../../../../shared/execution-host/default-worktree-host'
 import { indexExecutionHostsById } from '../../../../../shared/execution-host/managed-orcad-execution-host'
+import { executionHostRouteId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-direct-copies'
 import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
@@ -17,6 +21,7 @@ import type { ComposerDecisions } from '../composer-decisions'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectAllKnownWorkspaceStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
+import { appStoreActions } from '@/store/actions'
 
 export type ComposerStateInput = {
   initialRepoId?: string
@@ -43,6 +48,20 @@ export type ComposerStateInput = {
 
 const NEVER_CANCEL_COMPOSER_SUBMIT = (): boolean => false
 
+const COMPOSER_TARGET_ACTIONS = {
+  setNewWorkspaceDraft: appStoreActions.setNewWorkspaceDraft,
+  clearNewWorkspaceDraft: appStoreActions.clearNewWorkspaceDraft,
+  updateRepo: appStoreActions.updateRepo,
+  createFolderWorkspace: appStoreActions.createFolderWorkspace,
+  closeModal: appStoreActions.closeModal,
+  openSettingsPage: appStoreActions.openSettingsPage,
+  openSettingsTarget: appStoreActions.openSettingsTarget,
+  setActiveRuntimeEnvironmentPreference: appStoreActions.setActiveRuntimeEnvironmentPreference,
+  prefetchWorktreeCreateBase: appStoreActions.prefetchWorktreeCreateBase,
+  prefetchWorkItems: appStoreActions.prefetchWorkItems,
+  fetchSparsePresets: appStoreActions.fetchSparsePresets
+}
+
 export function useComposerTargetStore(options: ComposerStateInput, decisions: ComposerDecisions) {
   const {
     initialRepoId,
@@ -67,21 +86,7 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     initialProjectGroupId
   } = options
 
-  const actions = useAppStore(
-    useShallow((s) => ({
-      setNewWorkspaceDraft: s.setNewWorkspaceDraft,
-      clearNewWorkspaceDraft: s.clearNewWorkspaceDraft,
-      updateRepo: s.updateRepo,
-      createFolderWorkspace: s.createFolderWorkspace,
-      closeModal: s.closeModal,
-      openSettingsPage: s.openSettingsPage,
-      openSettingsTarget: s.openSettingsTarget,
-      setActiveRuntimeEnvironmentPreference: s.setActiveRuntimeEnvironmentPreference,
-      prefetchWorktreeCreateBase: s.prefetchWorktreeCreateBase,
-      prefetchWorkItems: s.prefetchWorkItems,
-      fetchSparsePresets: s.fetchSparsePresets
-    }))
-  )
+  const actions = COMPOSER_TARGET_ACTIONS
 
   const {
     setNewWorkspaceDraft,
@@ -167,15 +172,33 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     if (initialEphemeralVmRecipeId || !rawDefaultWorktreeHostId) {
       return null
     }
-    // Resolve managed-server aliases so a saved SSH or server id follows the machine's active route.
-    const hostById = indexExecutionHostsById(hostOptions)
-    return hostById.get(rawDefaultWorktreeHostId)?.id ?? rawDefaultWorktreeHostId
+    // Resolve managed-server aliases so a saved SSH or server id follows the machine's active route;
+    // a relayed WSL id keeps its own route (see executionHostRouteId).
+    return executionHostRouteId(indexExecutionHostsById(hostOptions), rawDefaultWorktreeHostId)
   }, [hostOptions, initialEphemeralVmRecipeId, rawDefaultWorktreeHostId])
 
+  const projectWindowClaim = useCurrentWindowProjectClaim()
+  const effectiveActiveRepoId = projectWindowClaim?.repoId ?? activeRepoId
+
   const seedActiveRepoId = useMemo(
-    () => resolveComposerSeedRepoId(repos, eligibleRepos, activeRepoId, runtimeEnvironments),
-    [repos, eligibleRepos, activeRepoId, runtimeEnvironments]
+    () =>
+      resolveComposerSeedRepoId(repos, eligibleRepos, effectiveActiveRepoId, runtimeEnvironments),
+    [repos, eligibleRepos, effectiveActiveRepoId, runtimeEnvironments]
   )
+
+  const resolvedInitialWorkspaceTarget = useMemo(() => {
+    if (initialWorkspaceTarget || initialRepoId || !projectWindowClaim) {
+      return initialWorkspaceTarget
+    }
+    const repo = findProjectWindowRepo(repos, projectWindowClaim)
+    if (!repo) {
+      return initialWorkspaceTarget
+    }
+    return (
+      getHeaderCreateWorkspaceTarget(repo, repos, projectHostSetups).initialWorkspaceTarget ??
+      initialWorkspaceTarget
+    )
+  }, [initialWorkspaceTarget, initialRepoId, projectWindowClaim, repos, projectHostSetups])
 
   return {
     initialRepoId,
@@ -186,7 +209,7 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     initialLinkedWorkItem,
     initialGitHubWorkItem,
     initialTaskSourceContext,
-    initialWorkspaceTarget,
+    initialWorkspaceTarget: resolvedInitialWorkspaceTarget,
     initialWorkspaceStatus,
     initialBaseBranch,
     initialParentWorktreeId,

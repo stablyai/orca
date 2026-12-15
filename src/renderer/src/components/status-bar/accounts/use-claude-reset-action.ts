@@ -18,6 +18,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '../../../store/index'
 import { formatResetCreditExpiry } from '../usage/provider-usage-panel'
+import { appStoreActions } from '@/store/actions'
 const AUTH_BLOCKED: ReadonlySet<string> = new Set([
   'missing-credentials',
   'missing-scope',
@@ -63,8 +64,8 @@ export function useClaudeResetAction(
       s.settings?.activeClaudeManagedAccountId ??
       null
   )
-  const updateSettings = useAppStore((s) => s.updateSettings)
-  const redeemLocalResetGrant = useAppStore((s) => s.redeemClaudeResetGrant)
+  const updateSettings = appStoreActions.updateSettings
+  const redeemLocalResetGrant = appStoreActions.redeemClaudeResetGrant
   const offers = useMemo(() => (claude ? getClaudeResetOffers(claude) : []), [claude])
   const failureKind = claude?.usageMetadata?.failureKind
   const resetBlocked =
