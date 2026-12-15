@@ -60,6 +60,7 @@ const ExternalConversationLinkSchema = lazyZodSchema(() =>
       .catch(undefined),
     muted: z.literal(true).optional().catch(undefined),
     leaveLine: z.number().optional().catch(undefined),
+    slackThread: z.string().optional().catch(undefined),
     createdAt: z.number()
   })
 )
