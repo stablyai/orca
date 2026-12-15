@@ -27,7 +27,10 @@ import {
 } from '../../../shared/plugins/approval/plugin-consent-fingerprint'
 import { validateDeclaredPluginArtifacts } from '../artifacts/plugin-artifact-validation'
 import { validatePluginFontArtifacts } from '../media/plugin-font-files'
-import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
+import {
+  readPluginManifestText,
+  unreadablePluginManifestError
+} from '../artifacts/plugin-manifest-file'
 import { readPluginCurrentPointer } from '../installation/plugin-current-pointer'
 import { readPluginLockfile } from '../installation/plugin-install-lockfile-store'
 import { hashPluginTree } from '../artifacts/plugin-content-hash'
@@ -99,14 +102,7 @@ async function readManifestDir(
   try {
     rawText = await readPluginManifestText(rootDir)
   } catch (error) {
-    return {
-      rootDir,
-      error:
-        error instanceof Error && error.message.includes('exceeds')
-          ? error.message
-          : `missing ${PLUGIN_MANIFEST_FILENAME}`,
-      isDev
-    }
+    return { rootDir, error: await unreadablePluginManifestError(rootDir, isDev, error), isDev }
   }
   let raw: unknown
   try {

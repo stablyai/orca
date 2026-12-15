@@ -1,3 +1,4 @@
+import { PLUGIN_DEV_FOLDER_MISSING_ERROR } from '../../../../../shared/plugins/plugin-list-entry'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
@@ -76,6 +77,12 @@ export function invalidPluginErrorMessage(
     return t(
       'auto.components.settings.pluginError.installedManifestUnloadable',
       "This version can't load in this Orca. Update or reinstall it."
+    )
+  }
+  if (detail === PLUGIN_DEV_FOLDER_MISSING_ERROR) {
+    return t(
+      'auto.components.settings.pluginError.devFolderMissing',
+      'This development folder no longer exists. Restore it, or remove it under Plugin settings → Development folders.'
     )
   }
   if (detail.includes('missing orca-plugin.json')) {
