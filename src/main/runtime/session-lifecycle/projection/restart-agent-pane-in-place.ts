@@ -64,14 +64,12 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
     try {
       // Resolved before the stop, so nothing after it can leave the pane without its agent.
       const { providerSession, agent, followupPrompt } = session
-      const carried = providerSession && agent === 'opencode2' ? followupPrompt : undefined
       const workspaceId = physicalWorkspaceOf(pty.worktreeId)
       const resume = await this.resolveTerminalWorkspaceLaunchScope(`id:${workspaceId}`)
         .then((workspace) =>
           providerSession
             ? this.resolveMobileSessionResumeCommand(workspace, {
                 ...session,
-                openCodeResumePrompt: carried,
                 providerSession,
                 launchConfig: pty.launchConfig ?? undefined
               })
@@ -193,7 +191,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
           // Another terminal or a close took the pane meanwhile: nothing is left to resume.
           return refuse('create_failed')
         }
-        const prompt = stopResult.keptOldAccount || carried ? undefined : followupPrompt
+        const prompt = stopResult.keptOldAccount ? undefined : followupPrompt
         const followup = prompt ? Promise.withResolvers<boolean>() : undefined
         const launchedAt = Date.now()
         const created = await this.createRuntimeOwnedMobileSessionTerminal(
@@ -228,12 +226,15 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             onPtyCreated: claim.bind
           }
         )
-        const sessionId = providerSession?.id
+        const id = providerSession?.id
         const next = created.tab.ptyId
         if (created.tab.status === 'ready' && next) {
           const followupAccepted =
-            carried && sessionId && dispatched
-              ? this.waitForOpenCodeResume(ownPaneKey, next, sessionId, carried, launchedAt)
+            agent === 'opencode2' && id && prompt && followup
+              ? followup.promise.then(
+                  (sent) =>
+                    sent && this.confirmOpenCodeTurn(ownPaneKey, next, id, prompt, launchedAt)
+                )
               : followup?.promise
           return {
             ok: true,

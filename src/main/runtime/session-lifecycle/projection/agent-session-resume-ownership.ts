@@ -51,8 +51,8 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
       this.subscribeAgentProviderSessionChangesFn?.(onChange) ?? (() => {})
   })
 
-  /** The launch line carries the prompt. Only a new matching turn acknowledges it. */
-  protected waitForOpenCodeResume(
+  /** A written Enter can leave the prompt in the composer. Only a matching turn acknowledges it. */
+  protected confirmOpenCodeTurn(
     paneKey: string,
     ptyId: string,
     sessionId: string,

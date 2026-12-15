@@ -359,24 +359,3 @@ describe('quoted executable override head (#62791)', () => {
     }
   )
 })
-
-it('submits an OpenCode 2 continuation once without saving it for later resumes', () => {
-  const plan = buildAgentResumeStartupPlan({
-    agent: 'opencode2',
-    providerSession: { key: 'session_id', id: 'ses_resume' },
-    cmdOverrides: {},
-    platform: 'linux',
-    openCodeResumePrompt: 'Continue where you left off.'
-  })!
-  expect(tokenizeStartupCommand(plan.launchCommand, 'posix')).toMatchObject({
-    tokens: [
-      'opencode2',
-      '--standalone',
-      '--session',
-      'ses_resume',
-      '--prompt',
-      'Continue where you left off.'
-    ]
-  })
-  expect(plan.launchConfig.agentCommand).not.toContain('--prompt')
-})

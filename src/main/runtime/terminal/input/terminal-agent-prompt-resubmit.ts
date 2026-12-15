@@ -42,11 +42,9 @@ function armsOpenCodePasteRetry(held: HeldAgentPrompt): boolean {
   return held.prompt !== undefined && openCodeCollapsesPaste(held.prompt)
 }
 
-/** Whether an OMP send keeps retrying past its resolution: a starting OMP takes a launch prompt's
- *  paste but drops the Enter written with it until it lifts its submit gate, after it already
- *  reports idle (#65585). Only launch sends arm it, since a running OMP hands back some prompts on
- *  purpose (a bare slash, `!cmd` while busy) that must not be resent. */
-function armsOmpLaunchSubmitRetry(options: RuntimeAgentPromptWriteOptions): boolean {
+/** OMP and OpenCode 2 can paint a launch paste before they accept Enter. Running agents can
+ *  hand prompts back on purpose (#65585), so only arm this check at startup. */
+function armsLaunchSubmitRetry(options: RuntimeAgentPromptWriteOptions): boolean {
   return options.inputKind === 'launch' && options.composerReady === true
 }
 
@@ -67,7 +65,8 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     if (!retriesAfterSend) {
       return this.resubmitHeldAgentPrompt(ptyId, generation, agent, options, held)
     }
-    if (agent === 'omp' ? armsOmpLaunchSubmitRetry(options) : armsOpenCodePasteRetry(held)) {
+    const launch = (agent === 'opencode2' || agent === 'omp') && armsLaunchSubmitRetry(options)
+    if (launch || (agent !== 'omp' && armsOpenCodePasteRetry(held))) {
       // Why: its first recheck is a second away, so it must not delay the send's acceptance.
       const retry = this.resubmitHeldAgentPrompt(ptyId, generation, agent, options, held).then(
         () => undefined,
@@ -196,13 +195,17 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
         }
         this.assertAgentPromptGeneration(ptyId, generation)
         // Retry only our prompt: Enter could submit user text or answer an overlay.
-        const holdsPrompt = async (): Promise<boolean> =>
-          prompt !== undefined &&
-          isHeldAgentPromptDraft(
-            (await this.readHeldPromptDraft(ptyId, agent)) ?? undefined,
-            prompt,
-            1 + resubmits
-          )
+        const holdsPrompt = async (): Promise<boolean> => {
+          if (prompt === undefined) {
+            return false
+          }
+          const draft = await this.readHeldPromptDraft(ptyId, agent)
+          return agent === 'opencode2' &&
+            armsLaunchSubmitRetry(options) &&
+            !openCodeCollapsesPaste(prompt)
+            ? draft === prompt
+            : isHeldAgentPromptDraft(draft ?? undefined, prompt, 1 + resubmits)
+        }
         if (!blind && !(await holdsPrompt())) {
           // Gone after a gated retry means it was taken; before one, the burst may still be read.
           // dsh and Pi paint their draft at once and OpenCode once a file stat resolves; gated retries
