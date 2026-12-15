@@ -604,7 +604,8 @@
       "permissionOwnNextMessage": "Настройки агента {{agent}} вступят в силу со следующего сообщения. Чтобы применить их сейчас, остановите текущий ответ.",
       "codexModelRerouted": "Codex сменил модель: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Подтвердить учётную запись Google",
-      "googleVerificationHelp": "Справка по подтверждению Google"
+      "googleVerificationHelp": "Справка по подтверждению Google",
+      "harnessSwitched": "Сменился агент: {{from}} → {{to}}"
     },
     "ciResultLine": {
       "failingLead": "CI с ошибками в",
@@ -764,7 +765,9 @@
       "onAttach": "Применится при подключении к чату",
       "heldPickRefused": "{{picked}} недоступно в этом чате. Оставлено: {{kept}}.",
       "searchModels": "Поиск моделей",
-      "noModelsMatch": "Нет моделей по запросу «{{query}}»"
+      "noModelsMatch": "Нет моделей по запросу «{{query}}»",
+      "agent": "Агент",
+      "agentLabel": "Агент, {{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "По умолчанию",
@@ -1675,6 +1678,17 @@
       "runCommandTitle": "Выполнить команду?",
       "approveActionTitle": "Одобрить это действие?",
       "allowToolCallTitle": "Разрешить этот вызов инструмента?"
+    },
+    "harnessSwitch": {
+      "pendingNextTurn": "Следующее сообщение получит агент {{agent}}",
+      "queuedMessageSwitchesTo": "Сообщение в очереди переключит чат на агента {{agent}}",
+      "currentAgent": "Текущий",
+      "pillLabelWithModel": "Переключится на {{agent}} в следующем сообщении, {{model}}",
+      "hostOutdated": "Для смены агента нужна более новая версия на сервере {{host}}",
+      "hostUnsupported": "Смена агента пока недоступна (сервер: {{host}})",
+      "serverUnsupported": "Этот сервер пока не поддерживает смену агента",
+      "hostUnreachable": "Не удаётся связаться с {{host}}",
+      "loadFailed": "Не удалось загрузить агентов"
     }
   },
   "common": {
@@ -2263,7 +2277,13 @@
         "permissionFromAgentSettings": "{{mode}}, из настроек {{agent}}",
         "mcpSkillConnecting": "Подключение… Навыки появятся, когда сервер будет готов.",
         "mcpSkillNeedsSignIn": "Требуется вход. Войдите через /mcp, чтобы использовать навыки этого сервера.",
-        "mcpSkillSignInNotShared": "Чат не может проверить навыки этого сервера: вход выполнен только в Claude Code."
+        "mcpSkillSignInNotShared": "Чат не может проверить навыки этого сервера: вход выполнен только в Claude Code.",
+        "commands": "Команды",
+        "skills": "Навыки",
+        "agents": "Агенты",
+        "recent": "Недавние",
+        "bots": "Боты",
+        "files": "Файлы"
       },
       "goal": {
         "sentAsGoal": "Отправлено как цель"
@@ -4263,7 +4283,8 @@
       "mcpServerFailed": "Не удалось подключиться к MCP-серверу {{server}}. Подключите его снова или удалите.",
       "codexSystemHomeMissing": "Папка «Системная по умолчанию» для Codex отсутствовала при попытке запуска этого чата. На компьютере, где работает чат, откройте терминал с тем же значением HOME и выполните `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` с той же поддерживаемой установкой Codex. Когда Codex создаст ~/.codex, остановите команду и повторите попытку в чате.",
       "conversationOpenElsewhere": "Этот разговор открыт в другом окне, терминале или чате Codex. Закройте его там и повторите попытку.",
-      "permissionCheckUnavailable": "Агент {{agent}} не смог проверить разрешения для инструментов. Некоторые действия не выполнены. Вы можете продолжить в этом чате."
+      "permissionCheckUnavailable": "Агент {{agent}} не смог проверить разрешения для инструментов. Некоторые действия не выполнены. Вы можете продолжить в этом чате.",
+      "antigravityAuthUnreachable": "Antigravity не удалось связаться с Google, чтобы подтвердить ваш вход."
     },
     "fileReader": {
       "copyReviewNotes": "Копировать заметки по проверке",
@@ -4489,6 +4510,7 @@
       "renameChatFailed": "Не удалось переименовать чат. {{reason}}",
       "cli": "CLI",
       "cliOnly": "Только CLI",
+      "chatOnly": "Только чат",
       "saveChangesTo": "Сохранить изменения в заметке «{{name}}»?",
       "saveChangesToNotes": "Сохранить изменения в заметках ({{count}})?",
       "editsOnPhone": "Ваши правки есть только на этом телефоне.",
@@ -7435,7 +7457,8 @@
       "action": "Новый главный чат",
       "hint": "начинает заново",
       "title": "Начать новый главный чат?",
-      "description": "{{name}} сохранит душу и память, но не этот разговор."
+      "description": "{{name}} сохранит душу и память, но не этот разговор.",
+      "sheetLabel": "Главный чат"
     },
     "sideChatsWith": "Побочные чаты с {{name}}",
     "newAgentChat": "Новый чат {{agent}}",
@@ -7577,7 +7600,8 @@
       "membersHere_other": "{{names}} здесь.",
       "peerNeedsNewerOrca": "Чтобы добавить его ботов в группу, нужна более новая версия.",
       "stoppedBeforeReply": "Остановлен до ответа",
-      "noReply": "Завершён без ответа"
+      "noReply": "Завершён без ответа",
+      "continuedInNextMessage": "Продолжено в вашем следующем сообщении"
     },
     "templates": {
       "title": "Шаблоны ботов",
@@ -8572,11 +8596,13 @@
     },
     "agentSwitch": {
       "title": "Переключить {{name}} на {{agent}}?",
-      "kept": "Сохраняется: душа, память, автоматизации, коннекторы",
-      "notKept": "Не сохраняется: текущий разговор",
-      "threads": "Уже идущие ветки Slack остаются на {{agent}} до завершения",
       "action": "Переключить на {{agent}}",
-      "description": "Главный чат {{name}} начнётся заново на {{agent}}. Текущий разговор останется в истории."
+      "changesHeading": "Изменится",
+      "homeChatContinuesOn": "Главный чат продолжится в {{agent}}",
+      "newChatsUse": "Новые чаты и автоматизации будут использовать {{agent}}",
+      "staysSameHeading": "Останется без изменений",
+      "keptItems": "История главного чата, память, навыки и инструменты",
+      "otherChatsKeep": "Другие чаты сохранят своего агента"
     },
     "tools": {
       "add": "Добавить инструмент",

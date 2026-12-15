@@ -588,7 +588,8 @@
       "permissionOwnNextMessage": "Die Einstellungen von {{agent}} gelten ab deiner nächsten Nachricht. Stoppe diese Antwort, um sie sofort anzuwenden.",
       "codexModelRerouted": "Codex hat das Modell gewechselt: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Google-Konto bestätigen",
-      "googleVerificationHelp": "Hilfe zur Google-Bestätigung"
+      "googleVerificationHelp": "Hilfe zur Google-Bestätigung",
+      "harnessSwitched": "Von {{from}} zu {{to}} gewechselt"
     },
     "ciResultLine": {
       "failingLead": "CI fehlgeschlagen bei",
@@ -761,7 +762,9 @@
       "permissionsLabel": "Berechtigungen, {{value}}",
       "settingsLocked": "Die Modelleinstellungen werden nach diesem Durchgang freigegeben.",
       "workingAnnouncement": "Der Agent arbeitet. Die Modelleinstellungen werden nach diesem Durchgang freigegeben.",
-      "title": "Chat-Optionen"
+      "title": "Chat-Optionen",
+      "agent": "Agent",
+      "agentLabel": "Agent, {{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "Standard",
@@ -1583,6 +1586,17 @@
       "runCommandTitle": "Befehl ausführen?",
       "approveActionTitle": "Diese Aktion genehmigen?",
       "allowToolCallTitle": "Diesen Tool-Aufruf zulassen?"
+    },
+    "harnessSwitch": {
+      "pendingNextTurn": "Wechselt für deine nächste Nachricht zu {{agent}}",
+      "queuedMessageSwitchesTo": "Die Nachricht in der Warteschlange wechselt zu {{agent}}",
+      "currentAgent": "Aktuell",
+      "pillLabelWithModel": "Wechselt bei der nächsten Nachricht zu {{agent}}, {{model}}",
+      "hostOutdated": "Zum Wechseln ist eine neuere Version auf {{host}} erforderlich",
+      "hostUnsupported": "Auf {{host}} kann der Agent noch nicht gewechselt werden",
+      "serverUnsupported": "Auf diesem Server kann der Agent noch nicht gewechselt werden",
+      "hostUnreachable": "{{host}} nicht erreichbar",
+      "loadFailed": "Agenten konnten nicht geladen werden"
     }
   },
   "common": {
@@ -2185,7 +2199,13 @@
         "permissionFromAgentSettings": "{{mode}}, aus den {{agent}}-Einstellungen",
         "mcpSkillConnecting": "Verbindung wird hergestellt… Skills erscheinen, sobald der Server bereit ist.",
         "mcpSkillNeedsSignIn": "Anmeldung erforderlich. Melde dich über /mcp an, um diese Skills zu nutzen.",
-        "mcpSkillSignInNotShared": "Der Chat kann diesen Server nicht nach Skills durchsuchen: Die Anmeldung liegt bei Claude Code."
+        "mcpSkillSignInNotShared": "Der Chat kann diesen Server nicht nach Skills durchsuchen: Die Anmeldung liegt bei Claude Code.",
+        "commands": "Befehle",
+        "skills": "Skills",
+        "agents": "Agenten",
+        "recent": "Zuletzt verwendet",
+        "bots": "Bots",
+        "files": "Dateien"
       },
       "goal": {
         "sentAsGoal": "Als Ziel gesendet"
@@ -4019,7 +4039,8 @@
       "mcpServerFailed": "Der MCP-Server {{server}} konnte nicht verbunden werden. Verbinde ihn erneut oder entferne ihn.",
       "codexSystemHomeMissing": "Der System-Standardordner von Codex fehlte, als dieser Chat gestartet werden sollte. Öffne auf dem Computer, auf dem dieser Chat läuft, ein Terminal mit demselben HOME wie dieser Chat und führe `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` mit derselben unterstützten Codex-Installation aus. Sobald Codex ~/.codex erstellt hat, beende diesen Befehl und versuche den Chat erneut.",
       "conversationOpenElsewhere": "Ein anderes Codex-Fenster, ein Terminal oder ein Chat hält diese Unterhaltung geöffnet. Schließe sie dort und versuche es erneut.",
-      "permissionCheckUnavailable": "{{agent}} konnte die Tool-Berechtigungen nicht prüfen. Einige Aktionen wurden nicht ausgeführt. Du kannst in diesem Chat fortfahren."
+      "permissionCheckUnavailable": "{{agent}} konnte die Tool-Berechtigungen nicht prüfen. Einige Aktionen wurden nicht ausgeführt. Du kannst in diesem Chat fortfahren.",
+      "antigravityAuthUnreachable": "Antigravity konnte Google nicht erreichen, um deine Anmeldung zu überprüfen."
     },
     "fileReader": {
       "copyReviewNotes": "Review-Notizen kopieren",
@@ -4214,6 +4235,7 @@
       "chat": "Chat",
       "cli": "CLI",
       "cliOnly": "Nur CLI",
+      "chatOnly": "Nur Chat",
       "saveChangesTo": "Änderungen an {{name}} speichern?",
       "saveChangesToNotes": "Änderungen an {{count}} Notizen speichern?",
       "editsOnPhone": "Deine Änderungen sind nur auf diesem Smartphone vorhanden.",
@@ -7185,7 +7207,8 @@
       "action": "Neuer Home-Chat",
       "hint": "beginnt neu",
       "title": "Neuen Home-Chat starten?",
-      "description": "{{name}} behält Seele und Gedächtnis, aber nicht diese Unterhaltung."
+      "description": "{{name}} behält Seele und Gedächtnis, aber nicht diese Unterhaltung.",
+      "sheetLabel": "Home-Chat"
     },
     "sideChatsWith": "Neben-Chats mit {{name}}",
     "newAgentChat": "Neuer {{agent}}-Chat",
@@ -7329,7 +7352,8 @@
       "stopValue": "{{value0}} stoppen",
       "peerNeedsNewerOrca": "Um seine Bots einer Gruppe hinzuzufügen, ist eine neuere Version nötig.",
       "stoppedBeforeReply": "Vor der Antwort gestoppt",
-      "noReply": "Ohne Antwort beendet"
+      "noReply": "Ohne Antwort beendet",
+      "continuedInNextMessage": "Mit deiner nächsten Nachricht fortgesetzt"
     },
     "templates": {
       "title": "Bot-Vorlagen",
@@ -8394,11 +8418,13 @@
     },
     "agentSwitch": {
       "title": "{{name}} zu {{agent}} wechseln?",
-      "kept": "Bleibt erhalten: Seele, Gedächtnis, Automatisierungen, Konnektoren",
-      "notKept": "Bleibt nicht erhalten: die aktuelle Unterhaltung",
-      "threads": "Bereits laufende Slack-Threads bleiben bis zu ihrem Ende bei {{agent}}",
       "action": "Zu {{agent}} wechseln",
-      "description": "Der Home-Chat von {{name}} beginnt neu mit {{agent}}. Die aktuelle Unterhaltung bleibt im Verlauf."
+      "changesHeading": "Änderungen",
+      "homeChatContinuesOn": "Home-Chat läuft mit {{agent}} weiter",
+      "newChatsUse": "Neue Chats und Automatisierungen nutzen {{agent}}",
+      "staysSameHeading": "Bleibt gleich",
+      "keptItems": "Home-Chat-Verlauf, Gedächtnis, Skills und Tools",
+      "otherChatsKeep": "Andere Chats behalten ihren Agenten"
     },
     "tools": {
       "add": "Werkzeug hinzufügen",

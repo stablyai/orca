@@ -15,6 +15,7 @@ import {
   type LinkedConversation
 } from './external-conversation-links'
 import type { ConversationKey } from './external-conversation-types'
+import { slackThreadOfLink } from './external-conversation-leave-eligibility'
 
 /** Keeps a fact on the conversation's link; false when it is gone or already says so. A known
  *  workspace is read alone, never the whole inventory. */
@@ -28,7 +29,8 @@ export function writeLinkFact(
     | Pick<ExternalConversationLink, 'lastTurn'>
     | Pick<ExternalConversationLink, 'adoptedTurn'>
     | Pick<ExternalConversationLink, 'muted' | 'leaveLine'>
-    | Pick<ExternalConversationLink, 'leaveLine'>,
+    | Pick<ExternalConversationLink, 'leaveLine'>
+    | Pick<ExternalConversationLink, 'slackThread'>,
   workspace?: AgentPaneWorkspace
 ): boolean {
   const kept = workspace && readLinks(store, workspace).find((link) => sameConversation(link, key))
@@ -44,7 +46,8 @@ export function writeLinkFact(
       next.lastTurn === linked.link.lastTurn &&
       next.adoptedTurn === linked.link.adoptedTurn &&
       next.muted === linked.link.muted &&
-      next.leaveLine === linked.link.leaveLine)
+      next.leaveLine === linked.link.leaveLine &&
+      next.slackThread === linked.link.slackThread)
   ) {
     return false
   }
@@ -84,6 +87,15 @@ export function readThreadMute(
         ...(link.leaveLine !== undefined ? { leaveLine: link.leaveLine } : {})
       }
     : 'not_bot'
+}
+
+/** The Slack channel thread (`T:C:ts`) a conversation's link answers; null for none or no link. */
+export function linkedSlackThread(
+  store: ExternalConversationLinkStore,
+  key: ConversationKey
+): string | null {
+  const link = findLink(store, key)?.link
+  return link ? slackThreadOfLink(link) : null
 }
 
 /** Marks a bot thread seen at its chat's first open, wherever it is opened; false when no unseen
@@ -154,6 +166,7 @@ export function writeChatLink(
     ...(kept?.mirrorHeld ? { mirrorHeld: kept.mirrorHeld } : {}),
     ...(kept?.muted ? { muted: kept.muted } : {}),
     ...(kept?.leaveLine !== undefined ? { leaveLine: kept.leaveLine } : {}),
+    ...(kept?.slackThread ? { slackThread: kept.slackThread } : {}),
     ...(title ? { title } : {}),
     ...(seenAt !== undefined ? { seenAt } : {})
   }

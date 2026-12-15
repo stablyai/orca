@@ -596,7 +596,8 @@
       "permissionOwnNextMessage": "As configurações de {{agent}} se aplicam a partir da sua próxima mensagem. Interrompa esta resposta para aplicá-las agora.",
       "codexModelRerouted": "O Codex trocou de modelo: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Verificar conta do Google",
-      "googleVerificationHelp": "Ajuda com a verificação do Google"
+      "googleVerificationHelp": "Ajuda com a verificação do Google",
+      "harnessSwitched": "Mudou de {{from}} para {{to}}"
     },
     "ciResultLine": {
       "failingLead": "CI falhando em",
@@ -771,7 +772,9 @@
       "onAttach": "Aplica-se quando o chat se conectar",
       "heldPickRefused": "{{picked}} não está disponível neste chat. {{kept}} foi mantido.",
       "searchModels": "Buscar modelos",
-      "noModelsMatch": "Nenhum modelo corresponde a “{{query}}”"
+      "noModelsMatch": "Nenhum modelo corresponde a “{{query}}”",
+      "agent": "Agente",
+      "agentLabel": "Agente, {{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "Padrão",
@@ -1629,6 +1632,17 @@
       "runCommandTitle": "Executar um comando?",
       "approveActionTitle": "Aprovar esta ação?",
       "allowToolCallTitle": "Permitir esta chamada de ferramenta?"
+    },
+    "harnessSwitch": {
+      "pendingNextTurn": "Muda para {{agent}} na sua próxima mensagem",
+      "queuedMessageSwitchesTo": "A mensagem na fila muda para {{agent}}",
+      "currentAgent": "Atual",
+      "pillLabelWithModel": "Muda para {{agent}} na sua próxima mensagem, {{model}}",
+      "hostOutdated": "Trocar de agente requer uma versão mais recente em {{host}}",
+      "hostUnsupported": "{{host}} ainda não pode trocar de agente",
+      "serverUnsupported": "Este servidor ainda não pode trocar de agente",
+      "hostUnreachable": "Não é possível alcançar {{host}}",
+      "loadFailed": "Não foi possível carregar os agentes"
     }
   },
   "common": {
@@ -2209,7 +2223,13 @@
         "permissionFromAgentSettings": "{{mode}}, conforme as configurações do {{agent}}",
         "mcpSkillConnecting": "Conectando… as skills aparecem assim que estiver pronto.",
         "mcpSkillNeedsSignIn": "Requer login. Faça login em /mcp para usar suas skills.",
-        "mcpSkillSignInNotShared": "O chat não pode verificar skills neste servidor: o Claude Code mantém o login dele."
+        "mcpSkillSignInNotShared": "O chat não pode verificar skills neste servidor: o Claude Code mantém o login dele.",
+        "commands": "Comandos",
+        "skills": "Skills",
+        "agents": "Agentes",
+        "recent": "Recentes",
+        "bots": "Bots",
+        "files": "Arquivos"
       },
       "turnDiff": {
         "partial": "Diff parcial",
@@ -4141,7 +4161,8 @@
       "mcpServerFailed": "O servidor MCP {{server}} falhou ao conectar. Reconecte-o ou remova-o.",
       "codexSystemHomeMissing": "A pasta padrão do sistema do Codex estava ausente quando este chat tentou iniciar. No computador que executa este chat, use um terminal com o mesmo HOME deste chat e execute `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` com a mesma instalação compatível do Codex. Quando o Codex tiver criado ~/.codex, pare esse comando e tente o chat novamente.",
       "conversationOpenElsewhere": "Outra janela, terminal ou chat do Codex está com esta conversa aberta. Feche-a lá e tente novamente.",
-      "permissionCheckUnavailable": "{{agent}} não conseguiu verificar as permissões de ferramentas. Algumas ações não foram executadas. Você pode continuar neste chat."
+      "permissionCheckUnavailable": "{{agent}} não conseguiu verificar as permissões de ferramentas. Algumas ações não foram executadas. Você pode continuar neste chat.",
+      "antigravityAuthUnreachable": "O Antigravity não conseguiu acessar o Google para verificar seu login."
     },
     "fileReader": {
       "copyReviewNotes": "Copiar notas de revisão",
@@ -4338,6 +4359,7 @@
       "chat": "Chat",
       "cli": "CLI",
       "cliOnly": "Somente CLI",
+      "chatOnly": "Somente chat",
       "saveChangesTo": "Salvar alterações em {{name}}?",
       "saveChangesToNotes": "Salvar alterações em {{count}} notas?",
       "editsOnPhone": "Suas edições estão somente neste celular.",
@@ -7362,7 +7384,8 @@
       "action": "Novo chat principal",
       "hint": "recomeça do zero",
       "title": "Iniciar um novo chat principal?",
-      "description": "{{name}} mantém a alma e a memória, mas não esta conversa."
+      "description": "{{name}} mantém a alma e a memória, mas não esta conversa.",
+      "sheetLabel": "Chat principal"
     },
     "sideChatsWith": "Chats paralelos com {{name}}",
     "newAgentChat": "Novo chat do {{agent}}",
@@ -7513,7 +7536,8 @@
       "stopValue": "Parar {{value0}}",
       "peerNeedsNewerOrca": "Adicionar os bots dele a um grupo requer uma versão mais recente.",
       "stoppedBeforeReply": "Interrompido antes de responder",
-      "noReply": "Encerrado sem resposta"
+      "noReply": "Encerrado sem resposta",
+      "continuedInNextMessage": "Continuou com a sua próxima mensagem"
     },
     "templates": {
       "title": "Modelos de bots",
@@ -8588,11 +8612,13 @@
     },
     "agentSwitch": {
       "title": "Mudar {{name}} para {{agent}}?",
-      "kept": "Mantidos: alma, memória, automações, conectores",
-      "notKept": "Não mantida: a conversa atual",
-      "threads": "Threads do Slack já em andamento continuam no {{agent}} até terminarem",
       "action": "Mudar para {{agent}}",
-      "description": "O chat principal de {{name}} recomeça do zero no {{agent}}. A conversa atual fica no histórico."
+      "changesHeading": "Alterações",
+      "homeChatContinuesOn": "O chat principal continua em {{agent}}",
+      "newChatsUse": "Novos chats e automações usam {{agent}}",
+      "staysSameHeading": "Permanece igual",
+      "keptItems": "Histórico do chat principal, memória, habilidades e ferramentas",
+      "otherChatsKeep": "Outros chats mantêm seu agente"
     },
     "tools": {
       "add": "Adicionar uma ferramenta",

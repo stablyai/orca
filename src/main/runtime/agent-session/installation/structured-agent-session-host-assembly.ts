@@ -40,7 +40,6 @@ import type { CatalogOwner } from '../model-catalog/structured-agent-model-catal
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { observePRWatchCommittedRows } from '../lifecycle/pr-watch-runtime'
-import { toolFreeSession } from '../../../bots/bot-look-around-policy'
 
 export async function installOnJournal(
   deps: StructuredAgentSessionRuntimeDeps,
@@ -86,8 +85,6 @@ export async function installOnJournal(
   })
   const isReadOnly = (sessionId: string): boolean =>
     (deps.readOnlySession?.(sessionId) ?? null) !== null
-  const isToolFree = (sessionId: string): boolean =>
-    toolFreeSession(deps.readOnlySession?.(sessionId) ?? null)
   const nameProvider = (record: AgentSessionRecord): void => {
     if (!isReadOnly(record.sessionId)) {
       void providerNaming.push(record)
@@ -125,6 +122,9 @@ export async function installOnJournal(
     ...(deps.onIdleProviderDeath ? { onIdleProviderDeath: deps.onIdleProviderDeath } : {}),
     ...(deps.onUserClosedProvider ? { onUserClosedProvider: deps.onUserClosedProvider } : {}),
     ...(deps.onProviderSwitched ? { onProviderSwitched: deps.onProviderSwitched } : {}),
+    ...(deps.resolveDefaultTargetSelection
+      ? { resolveDefaultTargetSelection: deps.resolveDefaultTargetSelection }
+      : {}),
     onChildEnded: (sessionId) => {
       const record = store.getRecord(sessionId)
       return record && chatFileCleanup ? chatFileCleanup.chatAgentEnded(record) : Promise.resolve()
@@ -153,7 +153,7 @@ export async function installOnJournal(
     ...(deps.onPermissionPicked ? { onPermissionPicked: deps.onPermissionPicked } : {}),
     ...(deps.launchAccountHome ? { launchAccountHome: deps.launchAccountHome } : {}),
     ...(deps.launchTools ? { launchTools: deps.launchTools } : {}),
-    toolFreeSession: isToolFree,
+    isReadOnlySession: isReadOnly,
     ephemeralSession: isReadOnly,
     ...(deps.assertNoTerminalWriter ? { assertNoTerminalWriter: deps.assertNoTerminalWriter } : {}),
     ...(catalogOwner.modelCatalog ? { modelCatalog: catalogOwner.modelCatalog } : {})

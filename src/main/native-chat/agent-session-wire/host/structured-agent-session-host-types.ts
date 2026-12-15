@@ -72,6 +72,7 @@ import type { StructuredAgentRegistry } from '../providers/structured-agent-regi
 import type { StructuredAgentSessionStartupLimits } from '../startup/structured-agent-session-startup-attempt-contract'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionSwitchResult } from '../../../../shared/agent-session/requests/agent-session-switch-execution'
+import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { StructuredAgentSessionTurnContext } from '../structured-agent-session-turn-context'
 import type { StructuredAgentSessionRewindCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 
@@ -289,6 +290,10 @@ export type StructuredAgentSessionHostDeps = {
   onUserClosedProvider?: (closed: { sessionId: string; fence: number }) => void
   /** A chat's provider switched on disk; failures are caught and logged so switching never breaks. */
   onProviderSwitched?: ProviderSwitchedHook
+  /** Derives an effective target pick for targetless independent turns (e.g. owner bot Home following a saved default change). */
+  resolveDefaultTargetSelection?: (
+    record: AgentSessionRecord
+  ) => StructuredAgentSessionTargetSelection | undefined
   onChildEnded?: (sessionId: string) => Promise<void>
   /** Every committed journal batch, after request-failure observation; must not throw. */
   observeCommittedRows?: (
@@ -305,8 +310,8 @@ export type StructuredAgentSessionHostDeps = {
   statusSink?: StructuredAgentSessionStatusSink
   /** Absent catalog reads return unknown. */
   modelCatalog?: AgentModelCatalogService
-  /** A tool-free run (`toolFreeSession`) launches asking, whatever its chat chose. */
-  toolFreeSession?: (sessionId: string) => boolean
+  /** A bot's look-around or tidy-up launches and runs its turns asking, whatever its chat chose. */
+  isReadOnlySession?: (sessionId: string) => boolean
   /** An ephemeral session saves no provider history on disk, so usage-limit auto-continue skips it. */
   ephemeralSession?: (sessionId: string) => boolean
   /** True when the session may fall back to Ask after failing only Auto's CLI version gate. */

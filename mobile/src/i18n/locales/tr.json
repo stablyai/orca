@@ -588,7 +588,8 @@
       "permissionOwnNextMessage": "{{agent}} ayarları sonraki mesajınızdan itibaren geçerli olur. Şimdi uygulamak için bu yanıtı durdurun.",
       "codexModelRerouted": "Codex model değiştirdi: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Google hesabını doğrula",
-      "googleVerificationHelp": "Google doğrulama yardımı"
+      "googleVerificationHelp": "Google doğrulama yardımı",
+      "harnessSwitched": "{{from}} ajanından {{to}} ajanına geçildi"
     },
     "ciResultLine": {
       "failingLead": "CI başarısız:",
@@ -755,7 +756,9 @@
       "onAttach": "Sohbet bağlandığında uygulanır",
       "heldPickRefused": "{{picked}} bu sohbette kullanılamıyor. {{kept}} korundu.",
       "searchModels": "Modelleri ara",
-      "noModelsMatch": "“{{query}}” ile eşleşen model yok"
+      "noModelsMatch": "“{{query}}” ile eşleşen model yok",
+      "agent": "Ajan",
+      "agentLabel": "Ajan, {{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "Varsayılan",
@@ -1583,6 +1586,17 @@
       "runCommandTitle": "Bir komut çalıştırılsın mı?",
       "approveActionTitle": "Bu işlem onaylansın mı?",
       "allowToolCallTitle": "Bu araç çağrısına izin verilsin mi?"
+    },
+    "harnessSwitch": {
+      "pendingNextTurn": "Sonraki mesajınızda {{agent}} ajanına geçilecek",
+      "queuedMessageSwitchesTo": "Sıradaki mesajla {{agent}} ajanına geçilir",
+      "currentAgent": "Mevcut",
+      "pillLabelWithModel": "Bir sonraki mesajınızda {{agent}} ajanına geçilir, {{model}}",
+      "hostOutdated": "Geçiş yapmak için {{host}} üzerinde daha yeni bir sürüm gerekiyor",
+      "hostUnsupported": "{{host}} üzerinde henüz ajan değiştirilemiyor",
+      "serverUnsupported": "Bu sunucuda henüz ajan değiştirilemiyor",
+      "hostUnreachable": "{{host}} sunucusuna ulaşılamıyor",
+      "loadFailed": "Ajanlar yüklenemedi"
     }
   },
   "common": {
@@ -2155,7 +2169,13 @@
         "permissionFromAgentSettings": "{{mode}}, {{agent}} ayarlarından",
         "mcpSkillConnecting": "Bağlanıyor… Hazır olduğunda becerileri görünür.",
         "mcpSkillNeedsSignIn": "Oturum açmanız gerekiyor. Becerilerini kullanmak için /mcp üzerinden oturum açın.",
-        "mcpSkillSignInNotShared": "Sohbet bu sunucudaki becerileri kontrol edemiyor: oturum bilgisi Claude Code'da."
+        "mcpSkillSignInNotShared": "Sohbet bu sunucudaki becerileri kontrol edemiyor: oturum bilgisi Claude Code'da.",
+        "commands": "Komutlar",
+        "skills": "Beceriler",
+        "agents": "Ajanlar",
+        "recent": "Son kullanılanlar",
+        "bots": "Botlar",
+        "files": "Dosyalar"
       },
       "goal": {
         "sentAsGoal": "Hedef olarak gönderildi"
@@ -4013,7 +4033,8 @@
       "mcpServerFailed": "{{server}} MCP sunucusuna bağlanılamadı. Yeniden bağlayın veya kaldırın.",
       "codexSystemHomeMissing": "Bu sohbet başlatılmaya çalışıldığında Codex'in System Default klasörü yoktu. Bu sohbeti çalıştıran bilgisayarda aynı HOME değerine sahip bir terminal açıp aynı desteklenen Codex kurulumuyla `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` komutunu çalıştırın. Codex ~/.codex klasörünü oluşturduktan sonra bu komutu durdurup sohbeti yeniden deneyin.",
       "conversationOpenElsewhere": "Bu konuşma başka bir Codex penceresinde, terminalde veya sohbette açık. Orada kapatıp yeniden deneyin.",
-      "permissionCheckUnavailable": "{{agent}} araç izinlerini kontrol edemedi. Bazı işlemler çalıştırılmadı. Bu sohbette devam edebilirsiniz."
+      "permissionCheckUnavailable": "{{agent}} araç izinlerini kontrol edemedi. Bazı işlemler çalıştırılmadı. Bu sohbette devam edebilirsiniz.",
+      "antigravityAuthUnreachable": "Antigravity, oturumunuzu doğrulamak için Google'a ulaşamadı."
     },
     "fileReader": {
       "copyReviewNotes": "İnceleme notlarını kopyala",
@@ -4238,6 +4259,7 @@
       "renameChatFailed": "Sohbet yeniden adlandırılamadı. {{reason}}",
       "cli": "CLI",
       "cliOnly": "Yalnızca CLI",
+      "chatOnly": "Yalnızca sohbet",
       "saveChangesTo": "{{name}} üzerindeki değişiklikler kaydedilsin mi?",
       "saveChangesToNotes": "{{count}} nottaki değişiklikler kaydedilsin mi?",
       "editsOnPhone": "Düzenlemeleriniz yalnızca bu telefonda.",
@@ -7696,7 +7718,8 @@
       "action": "Yeni Ana sohbet",
       "hint": "sıfırdan başlar",
       "title": "Yeni bir Ana sohbet başlatılsın mı?",
-      "description": "{{name}} ruhunu ve belleğini korur ama bu konuşmayı korumaz."
+      "description": "{{name}} ruhunu ve belleğini korur ama bu konuşmayı korumaz.",
+      "sheetLabel": "Ana sohbet"
     },
     "sideChatsWith": "{{name}} ile yan sohbetler",
     "newAgentChat": "Yeni {{agent}} sohbeti",
@@ -7824,7 +7847,8 @@
       "remoteOnComputer": "Başka bilgisayarlardaki botları eklemek veya kaldırmak için {{host}} üzerinde Orca’yı açın.",
       "peerNeedsNewerOrca": "Botlarını bir gruba eklemek için daha yeni bir sürüm gerekiyor.",
       "stoppedBeforeReply": "Yanıt vermeden önce durduruldu",
-      "noReply": "Yanıt vermeden sona erdi"
+      "noReply": "Yanıt vermeden sona erdi",
+      "continuedInNextMessage": "Sonraki mesajınızla devam etti"
     },
     "templates": {
       "title": "Bot şablonları",
@@ -8804,11 +8828,13 @@
     },
     "agentSwitch": {
       "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
-      "kept": "Korunanlar: ruh, bellek, otomasyonlar, bağlayıcılar",
-      "notKept": "Korunmayan: mevcut konuşma",
-      "threads": "Zaten çalışan Slack ileti dizileri bitene kadar {{agent}} üzerinde kalır",
       "action": "{{agent}} ajanına geç",
-      "description": "{{name}} botunun Ana sohbeti {{agent}} ile yeniden başlar. Mevcut konuşma geçmişte kalır."
+      "changesHeading": "Değişiklikler",
+      "homeChatContinuesOn": "Ana sohbet {{agent}} ile devam eder",
+      "newChatsUse": "Yeni sohbetler ve otomasyonlar {{agent}} kullanır",
+      "staysSameHeading": "Aynı kalır",
+      "keptItems": "Ana sohbet geçmişi, bellek, beceriler ve araçlar",
+      "otherChatsKeep": "Diğer sohbetler kendi ajanını korur"
     },
     "tools": {
       "add": "Araç ekle",

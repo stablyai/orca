@@ -165,6 +165,10 @@ function codeBlock(text: string, chunk: MarkdownChunk): CodeBlock {
 
 function parseBlock(source: string): Omit<MarkdownSyntax, 'code'> {
   const block: Omit<MarkdownSyntax, 'code'> = { marks: [], lines: [], bullets: [], tasks: [] }
+  // Every style collected below needs a literal marker, including the brackets on numbered tasks.
+  if (!/[-+*_~`#>[\]]/.test(source)) {
+    return block
+  }
   const lineStarts = [0]
   for (let index = source.indexOf('\n'); index !== -1; index = source.indexOf('\n', index + 1)) {
     lineStarts.push(index + 1)

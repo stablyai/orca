@@ -588,7 +588,8 @@
       "permissionOwnNextMessage": "{{agent}} 设置将从你的下一条消息开始生效。停止当前回复即可立即应用。",
       "codexModelRerouted": "Codex 已切换模型：{{from}} → {{to}}。",
       "verifyGoogleAccount": "验证 Google 账户",
-      "googleVerificationHelp": "Google 验证帮助"
+      "googleVerificationHelp": "Google 验证帮助",
+      "harnessSwitched": "已从 {{from}} 切换到 {{to}}"
     },
     "ciResultLine": {
       "failingLead": "CI 失败:",
@@ -761,7 +762,9 @@
       "permissionsLabel": "权限，{{value}}",
       "settingsLocked": "本轮结束后将解锁模型设置",
       "workingAnnouncement": "智能体正在工作。本轮结束后将解锁模型设置",
-      "title": "聊天选项"
+      "title": "聊天选项",
+      "agent": "代理",
+      "agentLabel": "代理，{{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "默认",
@@ -1579,6 +1582,17 @@
       "runCommandTitle": "运行命令？",
       "approveActionTitle": "批准此操作？",
       "allowToolCallTitle": "允许此工具调用？"
+    },
+    "harnessSwitch": {
+      "pendingNextTurn": "发送下一条消息时将切换到 {{agent}}",
+      "queuedMessageSwitchesTo": "排队的消息将切换到 {{agent}}",
+      "currentAgent": "当前",
+      "pillLabelWithModel": "下一条消息将切换至 {{agent}}，{{model}}",
+      "hostOutdated": "切换智能体需要 {{host}} 更新到更高版本",
+      "hostUnsupported": "{{host}} 暂不支持切换智能体",
+      "serverUnsupported": "此服务器暂不支持切换智能体",
+      "hostUnreachable": "无法连接到 {{host}}",
+      "loadFailed": "无法加载代理"
     }
   },
   "common": {
@@ -2181,7 +2195,13 @@
         "permissionFromAgentSettings": "{{mode}}，来自 {{agent}} 设置",
         "mcpSkillConnecting": "正在连接… 就绪后将显示其技能。",
         "mcpSkillNeedsSignIn": "需要登录。请从 /mcp 登录以使用其技能。",
-        "mcpSkillSignInNotShared": "聊天无法检查此服务器的技能：登录状态由 Claude Code 持有。"
+        "mcpSkillSignInNotShared": "聊天无法检查此服务器的技能：登录状态由 Claude Code 持有。",
+        "commands": "命令",
+        "skills": "技能",
+        "agents": "智能体",
+        "recent": "最近",
+        "bots": "Bots",
+        "files": "文件"
       },
       "goal": {
         "sentAsGoal": "作为目标发送"
@@ -4015,7 +4035,8 @@
       "mcpServerFailed": "无法连接到 {{server}} MCP 服务器。请重新连接或将其移除。",
       "codexSystemHomeMissing": "启动此聊天时，找不到 Codex 的系统默认文件夹。请在运行此聊天的电脑上打开终端，确保 HOME 与此聊天一致，并使用同一个受支持的 Codex 安装运行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。等 Codex 创建 ~/.codex 后，停止该命令并重试聊天。",
       "conversationOpenElsewhere": "另一个 Codex 窗口、终端或聊天正在打开此对话。请先在那里关闭后再重试。",
-      "permissionCheckUnavailable": "{{agent}} 无法检查工具权限。部分操作未运行。你可以在此聊天中继续。"
+      "permissionCheckUnavailable": "{{agent}} 无法检查工具权限。部分操作未运行。你可以在此聊天中继续。",
+      "antigravityAuthUnreachable": "Antigravity 无法连接到 Google 以验证你的登录状态。"
     },
     "fileReader": {
       "copyReviewNotes": "复制评审备注",
@@ -4210,6 +4231,7 @@
       "chat": "聊天",
       "cli": "CLI",
       "cliOnly": "仅限 CLI",
+      "chatOnly": "仅限聊天",
       "saveChangesTo": "要保存对 {{name}} 的更改吗？",
       "saveChangesToNotes": "要保存对 {{count}} 份笔记的更改吗？",
       "editsOnPhone": "你的编辑仅保存在此手机上",
@@ -7100,7 +7122,8 @@
       "action": "新的主聊天",
       "hint": "重新开始",
       "title": "开始新的主聊天？",
-      "description": "{{name}} 会保留其灵魂与记忆，但不会保留此对话"
+      "description": "{{name}} 会保留其灵魂与记忆，但不会保留此对话",
+      "sheetLabel": "主聊天"
     },
     "sideChatsWith": "与 {{name}} 的支线聊天",
     "newAgentChat": "新的 {{agent}} 聊天",
@@ -7278,7 +7301,8 @@
       "peerNeedsNewerOrca": "将其机器人加入群组需要更新的版本。",
       "memberAgents_one": "{{count}} 个智能体",
       "stoppedBeforeReply": "回复前已停止",
-      "noReply": "已结束，没有回复"
+      "noReply": "已结束，没有回复",
+      "continuedInNextMessage": "已在你的下一条消息中继续"
     },
     "templates": {
       "title": "Bot 模板",
@@ -8408,11 +8432,13 @@
     },
     "agentSwitch": {
       "title": "将 {{name}} 切换到 {{agent}}？",
-      "kept": "保留：灵魂、记忆、自动化、连接器",
-      "notKept": "不保留：当前对话",
-      "threads": "已在运行的 Slack 话题会继续使用 {{agent}}，直到完成",
       "action": "切换到 {{agent}}",
-      "description": "{{name}} 的主聊天会在 {{agent}} 上重新开始。当前对话会保留在历史记录中"
+      "changesHeading": "变更内容",
+      "homeChatContinuesOn": "主聊天将继续使用 {{agent}}",
+      "newChatsUse": "新聊天和自动化将使用 {{agent}}",
+      "staysSameHeading": "保持不变",
+      "keptItems": "主聊天记录、记忆、技能和工具",
+      "otherChatsKeep": "其他聊天保留各自原有的智能体"
     },
     "tools": {
       "add": "添加工具",
