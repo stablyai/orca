@@ -1,6 +1,8 @@
 import type { InflatedFrame } from '../../e2ee/paired-e2ee-compressed-frame'
 import type { PairedE2EEPrimitives } from '../../e2ee/paired-e2ee-primitives'
 
+import type { MobileAccessVerifier } from './paired-e2ee-v2-physical-channel'
+
 export type RelayClientSocket = {
   readonly OPEN: number
   readonly readyState: number
@@ -20,6 +22,7 @@ export type RelayClientSocketEvents = {
 /** What differs between the phone (Hermes) and desktop (Node) relay clients. */
 export type RelayClientPlatform = {
   primitives: PairedE2EEPrimitives
+  mobileAccess?: MobileAccessVerifier
   // Events must start only after createSocket returns, as WebSocket's do.
   createSocket: (
     url: string,

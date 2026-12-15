@@ -121,7 +121,7 @@ export function writeProfileIndex(indexPath: string, index: OrcaProfileIndex): v
   }
   const active = index.profiles.find((profile) => profile.id === index.activeProfileId)
   if (active) {
-    observeActiveTeamProfile(dirname(indexPath), active)
+    observeActiveTeamProfile(dirname(indexPath), active, index.profiles)
   }
   bestEffortFsyncDirectorySync(dirname(indexPath))
 }

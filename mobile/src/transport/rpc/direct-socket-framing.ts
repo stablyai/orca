@@ -1,8 +1,10 @@
+import { authRejectionError } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-auth-reply'
 import {
   createPairedE2EEClientHandshake,
   PairedE2EEDowngradeError,
   type PairedE2EEFraming
 } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
+import { mobileEnterpriseAccess } from '../encryption/mobile-enterprise-access'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES } from '../encryption/mobile-paired-e2ee-primitives'
 import {
   PairedE2EEAuthenticationError,
@@ -51,24 +53,24 @@ export function createDirectSocketFraming(args: {
 
 function createV2Framing(args: Parameters<typeof createDirectSocketFraming>[0]) {
   const { events } = args
-  let readyAccepted = false
   const authCredential: PairedE2EEClientCredential = args.authCredential ?? {
     kind: 'token',
     deviceToken: args.deviceToken
   }
+  const handshake = createPairedE2EEClientHandshake({
+    primitives: MOBILE_PAIRED_E2EE_PRIMITIVES,
+    hostPublicKeyB64: args.serverPublicKeyB64,
+    framing: 'v2',
+    transport: 'direct'
+  })
   const channel = new PairedE2EEV2PhysicalChannel({
-    handshake: createPairedE2EEClientHandshake({
-      primitives: MOBILE_PAIRED_E2EE_PRIMITIVES,
-      hostPublicKeyB64: args.serverPublicKeyB64,
-      framing: 'v2',
-      transport: 'direct'
-    }),
+    handshake,
     socket: args.socket,
     credential: authCredential,
+    mobileAccess: mobileEnterpriseAccess,
     decodeBinary: websocketPayloadToUint8SyncOrAsync,
     inflateFrame: inflateMobileCompressedFrame,
     onReadyAccepted: () => {
-      readyAccepted = true
       args.emitLog(
         'success',
         'Received e2ee_ready (v2)',
@@ -83,7 +85,7 @@ function createV2Framing(args: Parameters<typeof createDirectSocketFraming>[0]) 
     onError: (error) => {
       if (error instanceof PairedE2EEAuthenticationError) {
         events.onAuthRejected(error)
-      } else if (!readyAccepted) {
+      } else if (!handshake.transcriptHashB64()) {
         events.onAuthRejected()
       } else {
         events.onProtocolError(error)
@@ -105,11 +107,12 @@ function createV2Framing(args: Parameters<typeof createDirectSocketFraming>[0]) 
 
 function createLegacyFraming(args: Parameters<typeof createDirectSocketFraming>[0]) {
   const { events, socket } = args
+  const mayUseLegacy = () => !mobileEnterpriseAccess.requiresProof() && args.mayUseLegacy()
   const handshake = createPairedE2EEClientHandshake({
     primitives: MOBILE_PAIRED_E2EE_PRIMITIVES,
     hostPublicKeyB64: args.serverPublicKeyB64,
     framing: 'legacy',
-    legacyGate: { mayUseLegacy: args.mayUseLegacy }
+    legacyGate: { mayUseLegacy }
   })
   let keyed = false
   let authenticated = false
@@ -130,7 +133,7 @@ function createLegacyFraming(args: Parameters<typeof createDirectSocketFraming>[
         return
       }
       // Why: another socket may have latched this host to v2 while the auth step ran.
-      if (!args.mayUseLegacy()) {
+      if (!mayUseLegacy()) {
         throw new PairedE2EEDowngradeError('auth')
       }
       socket.send(frame)
@@ -159,12 +162,21 @@ function createLegacyFraming(args: Parameters<typeof createDirectSocketFraming>[
     }
     const reply = handshake.classifyAuthReply(plaintext)
     if (reply.kind === 'authenticated') {
+      if (!mayUseLegacy()) {
+        events.onProtocolError(new PairedE2EEDowngradeError('auth'))
+        return
+      }
       authenticated = true
       events.onAuthenticated()
     } else if (
       reply.kind === 'rejected' &&
       (reply.type === 'e2ee_error' || reply.errorCode === 'unauthorized')
     ) {
+      const error = authRejectionError(reply, mobileEnterpriseAccess, false)
+      if (!(error instanceof PairedE2EEAuthenticationError)) {
+        events.onProtocolError(error)
+        return
+      }
       console.log('[net] e2ee auth FAILED', { msgType: reply.type, code: reply.errorCode })
       events.onAuthRejected()
     }

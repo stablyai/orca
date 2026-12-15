@@ -1,15 +1,15 @@
 ---
 title: Managed Configuration (MDM)
-description: Configure Orca Desktop, orcad, and the Orca CLI via OS-level managed policies on macOS, Windows, and Linux.
+description: Configure Orca Desktop, orcad, the Orca CLI and Orca Mobile with managed device policies.
 ---
 
 By default, Orca is local-first and sign-in is optional. Administrators can optionally deploy a read-only OS-level managed configuration via MDM (Jamf Pro, Kandji, Microsoft Intune, Fleet, Group Policy, or Linux `/etc`) to disable telemetry or require signing in with an approved organization.
 
-Unmanaged machines are unaffected and keep Orca's default local-first behavior.
+On unmanaged machines, sign-in remains optional unless you connect to a service or host that requires it.
 
 For enterprise control over plugin sources, see [Centrally managed catalogs](/docs/plugins/catalogs#centrally-managed-catalogs).
 
-## Policy locations
+## Desktop policy locations
 
 | Platform    | Location                                                                                       |
 | ----------- | ---------------------------------------------------------------------------------------------- |
@@ -17,7 +17,7 @@ For enterprise control over plugin sources, see [Centrally managed catalogs](/do
 | **Windows** | `HKEY_LOCAL_MACHINE\SOFTWARE\Policies\StablyAI\Orca`                                           |
 | **Linux**   | `/etc/orca/managed-policy.json` (owned by `root:root`, mode `0644`, no symlinks)               |
 
-## Configuration keys
+## Desktop configuration keys
 
 | Key                 | Type                                 | Default                            | Behavior                                                                                                  |
 | ------------------- | ------------------------------------ | ---------------------------------- | --------------------------------------------------------------------------------------------------------- |
@@ -29,7 +29,7 @@ For enterprise control over plugin sources, see [Centrally managed catalogs](/do
 
 Key names are matched case-insensitively (`RequireSignIn` and `requireSignIn` are both accepted).
 
-## Security model
+## Desktop security model
 
 - **Fail-closed:** If an OS managed policy exists but is malformed, symlinked, or unreadable, Orca locks with a policy error rather than falling back to unmanaged mode.
 - **Endpoint pinning:** On packaged builds with an active managed policy, `ORCA_CLOUD_*` environment overrides are ignored.
@@ -38,3 +38,49 @@ Key names are matched case-insensitively (`RequireSignIn` and `requireSignIn` ar
 ## Deploying with Orca Cloud
 
 Teams using Orca Cloud can download pre-filled macOS `.mobileconfig` profiles, Windows `Orca.admx` / `Orca.adml` templates, `.reg` files, and Linux `managed-policy.json` configs—along with step-by-step Jamf, Kandji, Intune, Group Policy, and verification instructions—from **Orca Cloud Console → Settings → Enterprise → Device management (MDM)**.
+
+## Mobile access
+
+Use the **Mobile access** setting in your team policy to control which phones a signed-in desktop or `orca serve` host accepts. This setting covers mobile credentials on both direct connections and Orca Relay. The separate **Mobile Relay** switch only controls Relay.
+
+| Mobile access          | What the host requires                                             |
+| ---------------------- | ------------------------------------------------------------------ |
+| Unrestricted (default) | Normal device pairing. No additional organization check.           |
+| Require sign-in        | Pairing plus an active Orca sign-in for the required organization. |
+| Disabled               | Reject mobile connections, including previously paired devices.    |
+
+**Update hosts first.** Older hosts ignore the new setting. Deploy desktop managed configuration with `requireSignIn` and `allowedOrgIds` on company machines so they use your organization's policy. Check each host has refreshed its policy before relying on it. A user with a separate desktop credential still has that credential's access. Treat desktop pairing links as secrets.
+
+A phone connecting to a restricted host needs a compatible Orca Mobile build. Sign in through your organization's identity provider, then pair the phone or reconnect. A sign-in doesn't replace a pairing code. When a second server requires its own sign-in, pair directly with that server instead of routing through a desktop. A disabled policy takes precedence across teams. A phone signs in to one team at a time. If multiple teams independently require sign-in on the same host, that host declines mobile access.
+
+A signed-in phone checks its host's membership even when the host allows normal pairing. To connect to personal hosts, sign out in Settings if your device policy allows it. If your team uses SSO and the host was signed in before this feature was installed, sign in to the host again through SSO.
+
+The host renews access about once a minute. Verification failures or an expired 90-second lease close the connection. Changes to a host's team policy apply when it refreshes. Hosts with a restrictive policy suppress mobile push notifications because an offline push registration can't prove current membership.
+
+Signing out closes the phone's sessions. Pairing credentials and local app data remain on the device. Revoke pairings for lost devices and use your device management system to clear local data.
+
+### Configure managed phones
+
+Distribute managed app configuration to **com.stably.orca.mobile** on iOS or **dev.orca.app** on Android Enterprise. Use the iOS app configuration dictionary or the Android managed configuration fields, not a desktop configuration profile. The console provides examples under device management. Replace the example ID and domain with your team's values.
+
+```json
+{
+  "requireSignIn": true,
+  "allowedOrgIds": "org_example",
+  "ssoDomainHint": "example.com",
+  "offlineGraceHours": 24
+}
+```
+
+- `requireSignIn` requires an organization sign-in before using the mobile workspace. Specifying `allowedOrgIds` implies this requirement.
+- `allowedOrgIds` accepts an array or comma-separated string of Orca organization IDs. Use the string form on Android. Set this key to restrict which organizations the phone can use.
+- `ssoDomainHint` routes the sign-in screen. It does not prove organization membership.
+- `offlineGraceHours` limits how long the app can rely on a previously checked identity (1–720 hours, default 72). Protected connections still require online verification. This setting does not extend the host's access lease.
+
+### Verify a rollout
+
+1. Start with one test team. Use an updated desktop and an updated headless host. Sign in to each and confirm normal desktop access.
+2. Apply **Require sign-in**. Try both direct and Relay pairing from a phone without a team session, then with a member account. Only a member with a valid pairing should connect. Repeat with an unapproved organization and a pre-update phone.
+3. Remove the test user's membership at the identity provider. Once the directory change reaches Orca, verify an existing phone connection closes and a reconnect fails. Verify a signed-out or offline phone cannot renew access.
+4. Set **Disabled**, let the hosts refresh policy and verify existing and new mobile connections stop. Check desktop clients separately.
+5. To restore ordinary pairing, explicitly set **Unrestricted** while the hosts are still signed in. Confirm the hosts picked up that change before removing managed profiles. Use [device revocation](/docs/mobile#revoke-a-phone-or-respond-to-a-lost-device) to remove an individual phone's pairing.

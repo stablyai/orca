@@ -1,5 +1,6 @@
 import type { RelayClientPlatform } from '../../../../src/shared/remote-runtime/relay/client/relay-client-platform'
 import { inflateMobileCompressedFrame } from './compressed-frame-inflate'
+import { mobileEnterpriseAccess } from './mobile-enterprise-access'
 import { latchHostToE2EEV2 } from './e2ee-v2-host-latch'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES } from './mobile-paired-e2ee-primitives'
 import {
@@ -12,6 +13,7 @@ export function createMobileRelayClientPlatform(
 ): RelayClientPlatform {
   return {
     primitives: MOBILE_PAIRED_E2EE_PRIMITIVES,
+    mobileAccess: mobileEnterpriseAccess,
     createSocket: (url, events, headers) => {
       const socket = createSocket
         ? createSocket(url, headers)

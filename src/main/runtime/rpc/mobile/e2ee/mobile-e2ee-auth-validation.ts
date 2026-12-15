@@ -16,6 +16,7 @@ export type ClassifiedE2EEAuth =
       kind: 'token'
       deviceToken: string
       clientCapabilities?: unknown
+      mobileAccessProof?: string
       teammateView?: TeammateViewAuth
     }
   | {
@@ -23,6 +24,7 @@ export type ClassifiedE2EEAuth =
       deviceId: string
       deviceProofB64: string
       clientCapabilities?: unknown
+      mobileAccessProof?: string
       teammateView?: TeammateViewAuth
     }
   | { kind: 'invalid' }
@@ -30,6 +32,7 @@ export type ClassifiedE2EEAuth =
 const V2_TOKEN_KEYS = 'deviceToken,transcriptHashB64,type,v'
 const V2_DEVICE_KEY_KEYS = new Set([
   'clientCapabilities',
+  'mobileAccessProof',
   'deviceId',
   'deviceProofB64',
   'teammateView'
@@ -70,6 +73,7 @@ export function classifyE2EEAuth(
     // inside a v2 transcript, so a legacy auth naming a view never signs in as the plain device.
     return isValidAuthDeviceToken(auth.deviceToken) &&
       !('teammateView' in auth) &&
+      !('mobileAccessProof' in auth) &&
       auth.v === undefined &&
       auth.transcriptHashB64 === undefined &&
       auth.deviceId === undefined &&
@@ -84,11 +88,19 @@ export function classifyE2EEAuth(
   if (auth.v !== 2 || auth.transcriptHashB64 !== v2Session.transcriptHashB64) {
     return { kind: 'invalid' }
   }
+  const mobileAccessProof = auth.mobileAccessProof
+  if (
+    mobileAccessProof !== undefined &&
+    (typeof mobileAccessProof !== 'string' || !mobileAccessProof || mobileAccessProof.length > 8192)
+  ) {
+    return { kind: 'invalid' }
+  }
   const keys = Object.keys(auth).sort()
   const teammateView = 'teammateView' in auth ? parseTeammateViewAuth(auth.teammateView) : undefined
   // Why: runtime clients (desktop, CLI, web) carry capabilities on v2 token auth as on legacy; an
   // owner's paired device acting in a teammate's workspace names it (teammate-view-auth.ts).
   const tokenKeys = keys
+    .filter((key) => key !== 'mobileAccessProof')
     .filter((key) => !(v2TokenCapabilities && key === 'clientCapabilities'))
     .filter((key) => !(teammateView && key === 'teammateView'))
     .join(',')
@@ -97,7 +109,8 @@ export function classifyE2EEAuth(
       kind: 'token',
       deviceToken: auth.deviceToken,
       ...('clientCapabilities' in auth ? { clientCapabilities: auth.clientCapabilities } : {}),
-      ...(teammateView ? { teammateView } : {})
+      ...(teammateView ? { teammateView } : {}),
+      ...(mobileAccessProof ? { mobileAccessProof } : {})
     }
   }
   const rest = keys.filter((key) => key !== 'type' && key !== 'v' && key !== 'transcriptHashB64')
@@ -114,7 +127,8 @@ export function classifyE2EEAuth(
       deviceId: auth.deviceId,
       deviceProofB64: auth.deviceProofB64,
       clientCapabilities: auth.clientCapabilities,
-      ...(teammateView ? { teammateView } : {})
+      ...(teammateView ? { teammateView } : {}),
+      ...(mobileAccessProof ? { mobileAccessProof } : {})
     }
   }
   return { kind: 'invalid' }
@@ -153,7 +167,7 @@ export function authenticateMobileE2EE<
   // Absent on a host that does not accept device keys: key auth is then bad_auth, as before.
   resolveDeviceKey?: (deviceId: string) => DeviceKeyResolution<TDevice>
 }):
-  | { ok: true; device: TDevice; clientCapabilities: unknown }
+  | { ok: true; device: TDevice; clientCapabilities: unknown; mobileAccessProof?: string }
   | { ok: false; code: MobileE2EEAuthFailureCode; deviceId?: string } {
   const auth = classifyE2EEAuth(
     args.plaintext,
@@ -182,7 +196,8 @@ export function authenticateMobileE2EE<
     return {
       ok: true,
       device: auth.teammateView ? { ...device, teammateView: auth.teammateView } : device,
-      clientCapabilities: auth.clientCapabilities
+      clientCapabilities: auth.clientCapabilities,
+      ...(auth.mobileAccessProof ? { mobileAccessProof: auth.mobileAccessProof } : {})
     }
   }
   if (auth.kind === 'invalid' || !args.resolveDeviceKey || !args.v2Session) {
@@ -218,7 +233,8 @@ export function authenticateMobileE2EE<
     device: auth.teammateView
       ? { ...resolution.device, teammateView: auth.teammateView }
       : resolution.device,
-    clientCapabilities: auth.clientCapabilities
+    clientCapabilities: auth.clientCapabilities,
+    ...(auth.mobileAccessProof ? { mobileAccessProof: auth.mobileAccessProof } : {})
   }
 }
 

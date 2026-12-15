@@ -121,6 +121,7 @@ export class RelayE2eeLink {
       handshake,
       socket: this.socket,
       credential: options.authCredential,
+      mobileAccess: platform.mobileAccess,
       clientCapabilities: options.clientCapabilities,
       decodeBinary: platform.decodeBinary,
       inflateFrame: platform.inflateFrame,

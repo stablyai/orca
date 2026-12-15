@@ -1,3 +1,4 @@
+import { mobileAccessLock } from './mobile-access-policy'
 import { getGoverningTeamCapabilities } from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import type { OrcaCloudCapabilities } from '../../../shared/orca-profiles/orca-cloud-capabilities'
 import { randomUUID } from 'node:crypto'
@@ -105,6 +106,7 @@ export function createCloudLinkedOrcaProfileRecord(
     createdAt: now,
     updatedAt: now,
     lastOpenedAt: now,
+    mobileAccessLockOrgIds: mobileAccessLock(undefined, args.capabilities),
     cloud: withAgentCliLock(id, cloud, args.capabilities)
   }
   const nextIndex = {
@@ -132,6 +134,7 @@ export function linkOrcaProfileToCloud(
   if (!current) {
     throw new Error('unknown_orca_profile')
   }
+  const lock = mobileAccessLock(current.mobileAccessLockOrgIds, caps)
   const existing = current.cloud
   const target = cloud ?? existing
   if (!target) {
@@ -148,6 +151,7 @@ export function linkOrcaProfileToCloud(
     !cloud &&
     (!recordUnexpectedSignout || existingSignoutEventId !== undefined) &&
     linked.lastAgentCliLock?.mode === existing?.lastAgentCliLock?.mode &&
+    lock === current.mobileAccessLockOrgIds &&
     !hasPendingAgentCliLock(indexPath, profileId)
   ) {
     return index
@@ -170,6 +174,7 @@ export function linkOrcaProfileToCloud(
   const updated = cloud
     ? toCloudLinkedProfile(current, linked, Date.now())
     : { ...current, cloud: linked }
+  updated.mobileAccessLockOrgIds = lock
   const profiles = index.profiles.map((profile) => (profile === current ? updated : profile))
   try {
     writeProfileIndex(indexPath, { ...index, profiles })

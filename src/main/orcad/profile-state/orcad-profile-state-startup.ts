@@ -53,7 +53,7 @@ export async function createOrcadProfileStateStartup(
   const wsl = desktopCoreWslStartup
   initOrcaProfilePaths()
   const profile = ensureActiveOrcaProfile(userDataPath)
-  await initializeTeamCapabilities(userDataPath, profile.profile)
+  await initializeTeamCapabilities(userDataPath, profile)
   await wsl?.beforeDriveAnswers(profile.profile.id)
   // As main does: install the access gate's mapped-drive checks, then seed saved drive answers,
   // before the store loads, so a backend or orcad core gates a WSL-mapped project like main.

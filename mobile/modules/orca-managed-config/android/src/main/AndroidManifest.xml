@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <meta-data android:name="android.content.APP_RESTRICTIONS" android:resource="@xml/orca_managed_config" />
+  </application>
+</manifest>

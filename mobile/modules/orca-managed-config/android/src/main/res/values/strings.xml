@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="orca_require_sign_in">Require Orca sign-in</string>
+  <string name="orca_allowed_org_ids">Allowed Orca organization IDs (comma-separated)</string>
+  <string name="orca_sso_domain_hint">Single sign-on domain</string>
+  <string name="orca_offline_grace_hours">Hours allowed offline (1–720)</string>
+</resources>

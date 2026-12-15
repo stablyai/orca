@@ -9955,5 +9955,22 @@
     "summary": "Repos {{repos}} · Changes {{files}}",
     "unavailable": "No checkouts available",
     "clean": "Clean"
+  },
+  "enterprise": {
+    "signOutFailed": "Could not clear your saved sign-in. Please try again.",
+    "account": "Enterprise account",
+    "signOut": "Sign out of Orca",
+    "signIn": "Sign in with your organization",
+    "invalid": "Orca couldn’t read the managed settings on this device. Retry or contact your administrator.",
+    "expired": "The offline sign-in period has ended. Connect to the internet to verify your organization.",
+    "wrongOrg": "Please sign in with an account from an approved organization.",
+    "instructions": "Use your work account to connect to your organization’s computers.",
+    "denied": "This account doesn’t belong to an approved organization.",
+    "disabled": "Your organization has disabled mobile access.",
+    "mfa": "Complete your organization’s multi-factor authentication and try again.",
+    "failed": "Sign-in didn’t finish. Check your connection and try again.",
+    "choose": "Choose an organization",
+    "check": "Check managed settings",
+    "continue": "Continue to sign in"
   }
 }

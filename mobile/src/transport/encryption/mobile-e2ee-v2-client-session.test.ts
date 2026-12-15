@@ -20,6 +20,7 @@ import { MOBILE_PAIRED_E2EE_PRIMITIVES } from './mobile-paired-e2ee-primitives'
 import { pairedE2EENativeCodec, providePairedE2EENativeBindings } from './paired-e2ee-native-codec'
 import { createPairedE2EEClientHandshake } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
 import {
+  type MobileAccessVerifier,
   PairedE2EEAuthenticationError,
   PairedE2EEV2PhysicalChannel
 } from '../../../../src/shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
@@ -83,7 +84,8 @@ function desktopTextFrame(
   ).toString('base64')
 }
 
-function createPhysicalChannel() {
+function createPhysicalChannel(mobileAccess?: MobileAccessVerifier) {
+  const sent: (string | Uint8Array)[] = []
   const { ready, schedule } = setup()
   const texts: string[] = []
   const errors: Error[] = []
@@ -98,7 +100,8 @@ function createPhysicalChannel() {
       clientNonce: new Uint8Array(32).fill(3),
       clientKeyPair: client
     }),
-    socket: { OPEN: 1, readyState: 1, bufferedAmount: 0, send: () => {} },
+    socket: { OPEN: 1, readyState: 1, bufferedAmount: 0, send: (frame) => sent.push(frame) },
+    mobileAccess,
     credential: { kind: 'token', deviceToken: 'token' },
     decodeBinary: async (raw) => (raw instanceof Uint8Array ? raw : null),
     inflateFrame: () => null,
@@ -109,10 +112,56 @@ function createPhysicalChannel() {
     onBinary: () => {},
     onError: (error) => errors.push(error)
   })
-  return { channel, ready, schedule, texts, errors, isAuthenticated: () => authenticated }
+  return { channel, sent, ready, schedule, texts, errors, isAuthenticated: () => authenticated }
 }
 
 describe('mobile E2EE v2 client session', () => {
+  it.each(['legacy', 'wrong-org', 'verified'])(
+    'gates RPC on transcript-bound enterprise host verification (%s)',
+    async (mode) => {
+      const challenge = '0MsOjvXsuyjwleiCNSASug/uFkz8+rYlIfG2h2p5OPk='
+      const ctx = createPhysicalChannel({
+        requiresProof: () => true,
+        issueProof: async (transcript) => 'phone-' + transcript,
+        verifyHostProof: async (transcript, proof) =>
+          transcript === challenge && proof === 'host-' + challenge,
+        requestSignIn: () => {}
+      })
+      ctx.channel.start()
+      await ctx.channel.handleMessage(JSON.stringify(ctx.ready))
+      const auth = openMobileE2EEV2Frame({
+        frame: new Uint8Array(Buffer.from(String(ctx.sent[1]), 'base64')),
+        key: ctx.schedule.mobileToDesktopKey,
+        sessionId: ctx.schedule.sessionId,
+        direction: 'mobile-to-desktop',
+        payloadKind: 'text',
+        expectedCounter: 0n
+      })
+      expect(JSON.parse(new TextDecoder().decode(auth!))).toMatchObject({
+        deviceToken: 'token',
+        mobileAccessProof: 'phone-' + challenge
+      })
+      expect(ctx.channel.sendEarlyText('private')).toBe(false)
+      await ctx.channel.handleMessage(
+        desktopTextFrame(
+          JSON.stringify({
+            type: 'e2ee_authenticated',
+            v: 2,
+            transcriptHashB64: challenge,
+            ...(mode !== 'legacy' && {
+              mobileAccessVerified: true,
+              mobileHostProof: mode === 'verified' ? 'host-' + challenge : 'other'
+            })
+          }),
+          ctx.schedule
+        )
+      )
+      expect(ctx.isAuthenticated()).toBe(mode === 'verified')
+      expect(ctx.channel.sendText('private')).toBe(mode === 'verified')
+      expect(ctx.errors).toHaveLength(mode === 'verified' ? 0 : 1)
+    }
+  )
+
   it('pins the desktop key and accepts the exact transcript', () => {
     const { session, ready } = setup()
     expect(session.acceptReady(ready)).toBe(true)

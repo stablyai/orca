@@ -1,5 +1,6 @@
 // Return best-effort gateway outcomes instead of throwing through notification fan-out.
 import { z } from 'zod'
+import { getMobileAccessPolicy } from '../../orca-profiles/cloud-auth/mobile-access-policy'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
 import { mainSessionFetch } from '../../network/main-session-fetch'
@@ -163,9 +164,18 @@ export class PushGatewayClient {
     init: { method: string; body?: unknown },
     staleToken: string | null
   ): Promise<AuthorizedResponse> {
+    // Offline push registrations cannot prove current membership. Always allow cleanup.
+    const permitted = () =>
+      init.method === 'DELETE' || getMobileAccessPolicy().mode === 'unrestricted'
+    if (!permitted()) {
+      return { ok: false, reason: 'rejected' }
+    }
     const outcome = await this.session.ensure(staleToken)
     if (!outcome.ok) {
       return outcome
+    }
+    if (!permitted()) {
+      return { ok: false, reason: 'rejected' }
     }
     try {
       const response = await this.fetchImpl(`${this.origin}${path}`, {

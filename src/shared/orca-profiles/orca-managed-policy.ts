@@ -2,6 +2,7 @@ export const DEFAULT_MANAGED_OFFLINE_GRACE_HOURS = 72
 export const MAX_MANAGED_OFFLINE_GRACE_HOURS = 720
 
 export type OrcaManagedPolicySource =
+  | 'mobile-mdm'
   | 'macos-mdm'
   | 'windows-registry'
   | 'linux-etc'

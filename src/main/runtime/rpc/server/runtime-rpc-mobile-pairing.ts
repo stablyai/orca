@@ -1,3 +1,4 @@
+import { getMobileAccessPolicy } from '../../../orca-profiles/cloud-auth/mobile-access-policy'
 import type { MobilePairingConnectionMode } from '../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import { withTestRelayInvite } from './pairing/runtime-relay-test-invite'
 import { NETWORK_EXPOSURE_FAILED_GUIDANCE } from './pairing/network/network-exposure-guidance'
@@ -78,6 +79,9 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
   }
 
   async createMobilePairingOffer(args: MobilePairingOfferArgs): Promise<MobilePairingOffer> {
+    if (getMobileAccessPolicy().mode === 'disabled') {
+      return pairingUnavailable('revoked', 'Mobile access is disabled by your organization.')
+    }
     // Network pairing opts into LAN exposure before advertising a direct endpoint.
     try {
       if (args.exposure !== 'as-bound') {
