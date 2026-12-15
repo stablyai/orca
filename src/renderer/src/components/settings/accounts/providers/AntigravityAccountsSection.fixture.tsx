@@ -1,4 +1,6 @@
+import { SlidersHorizontal } from 'lucide-react'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { Button } from '../../../ui/button'
 import type { AntigravityAccountState } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import {
   ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
@@ -48,6 +50,8 @@ const META = {
 
 const ok = <T,>(result: T) => ({ id: 'fixture-req', ok: true as const, result, _meta: META })
 
+let signInRevision = 0
+
 function setupRuntime(state: AntigravityAccountState): void {
   setLocalRuntimeCapabilitiesForTests([...CAPABILITIES])
   const baseRuntime = window.api.runtime
@@ -76,10 +80,11 @@ function setupRuntime(state: AntigravityAccountState): void {
     },
     subscribe: async ({ method }, onResponse) => {
       if (method === 'accounts.antigravityChatSignInSubscribe') {
+        const revision = ++signInRevision
         queueMicrotask(() =>
           onResponse(
             ok({
-              revision: 1,
+              revision,
               flow: null,
               auth: state.currentAccount ? 'signed-in' : 'signed-out'
             })
@@ -104,7 +109,15 @@ function renderExpanded(): React.JSX.Element {
               reveal: () => {},
               all: true,
               searchingSettings: false,
-              controls: () => null
+              controls: () => (
+                <Button
+                  size="icon-sm"
+                  variant="ghost-muted-inset"
+                  aria-label="Antigravity settings"
+                >
+                  <SlidersHorizontal />
+                </Button>
+              )
             }}
           >
             <SettingsGroup>
