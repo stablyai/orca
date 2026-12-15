@@ -47,6 +47,9 @@ export type BotTurnGiven = BotTurnSkills & {
   /** The provider conversation the launch carried on (its last handle); null: a fresh one or
    *  unknown. A resume of the same conversation keeps what its earlier turns gave. */
   thread?: string | null
+  /** The newest compaction row (its journal sequence) whose effect on the files is already applied,
+   *  so a turn end that reads it again does not drop the files the agent was given since. */
+  compactedThrough?: number | null
 }
 
 /** What a launch gave its agent: the files when `delivered`, memory/ as the session's agent last saw
@@ -70,11 +73,13 @@ export function launchedBotTurnGiven(launch: {
   const { files, delivered, prior } = launch
   const thread = launch.thread ?? null
   // A resume in this host of the conversation the earlier launch ran still holds what its turns
-  // gave, so an unchanged file is not sent again. A restart, an unknown copy, another conversation
-  // or a compaction since (which makes the copy unknown) sends it.
+  // gave, so an unchanged file is not sent again. A restart, an unknown copy, another conversation,
+  // a compaction since (which makes the copy unknown) or a record that no longer vouches for the
+  // context (a rewind or /clear drops its receipt) sends it.
   const kept =
     !delivered &&
     launch.resumed &&
+    launch.orcaRules.recorded !== null &&
     prior !== undefined &&
     prior.soul !== null &&
     prior.memory !== null &&
@@ -102,7 +107,8 @@ export function launchedBotTurnGiven(launch: {
     skills: fingerprint(null),
     skillProjects: launch.skillProjects,
     orcaRules: botLaunchedTurnRules(launch.orcaRules),
-    thread: thread ?? kept?.thread ?? null
+    thread: thread ?? kept?.thread ?? null,
+    compactedThrough: prior?.compactedThrough ?? null
   }
 }
 

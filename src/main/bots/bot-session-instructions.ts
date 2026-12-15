@@ -9,18 +9,28 @@ function startsFresh(record: BotSessionLaunch): boolean {
   return record.instructionsEachStart || record.providerHandleChain.length === 0
 }
 
-/** The conversation a resume carries on: the chain's last provider handle, as a key. */
+/** The conversation a resume carries on: the chain's last provider handle's conversation id, as a
+ *  key. A resume cursor (Claude's leaf) moves on every turn within one conversation, so it is left
+ *  out; a rewind is told apart by its dropped instructions receipt instead. */
 function resumedThread(record: BotSessionLaunch): string | null {
   const last = record.providerHandleChain.at(-1)
   if (last === undefined) {
     return null
   }
   const handle = typeof last === 'object' && last !== null && 'handle' in last ? last.handle : last
-  try {
-    return `${record.provider}:${JSON.stringify(handle)}`
-  } catch {
+  if (typeof handle !== 'object' || handle === null) {
     return null
   }
+  const field = (name: string): string | null => {
+    const value: unknown = Reflect.get(handle, name)
+    return typeof value === 'string' ? value : null
+  }
+  const id = field('nativeId') ?? field('sessionId') ?? field('threadId')
+  if (id === null) {
+    return null
+  }
+  const namespace = field('transport') ?? field('provider') ?? ''
+  return `${record.provider}:${namespace}:${field('agent') ?? ''}:${id}`
 }
 
 /** Orca's Tools and Rules reach the context only when its prompt is built now: a fork may carry on

@@ -62,12 +62,21 @@ export function endBotTurnMemory(
         const journal = await readItems(since)
         const { items } = journal
         const turn = since === null ? items : items.filter((item) => item.sequence > since)
-        // A compaction in this turn may have dropped the files its history carried.
-        const compacted = turn.some((item) => isAgentSessionCompactionRow(item.body))
+        // A compaction may have dropped the files its history carried. Each compaction row counts
+        // once, even when a failed memory step leaves the scan position behind for a retry.
+        const handled = given.get(sessionId)?.compactedThrough ?? null
+        const newest = turn.reduce(
+          (max, item) =>
+            isAgentSessionCompactionRow(item.body) && (handled === null || item.sequence > handled)
+              ? Math.max(max, item.sequence)
+              : max,
+          -1
+        )
+        const compacted = newest >= 0
         if (compacted) {
           const now = given.get(sessionId)
           if (now) {
-            update(sessionId, compactedBotTurnFiles(now))
+            update(sessionId, { ...compactedBotTurnFiles(now), compactedThrough: newest })
           }
         }
         // The other conversations, read only when this end can take a fact into the shared

@@ -62,7 +62,14 @@ function bot(
     observedAt: number
     body: AgentJournalItemBody
   }[] = []
-  const launch = async (chain: unknown[]) => {
+  /** What each turn end asked the journal for: its scan position. */
+  const readSince: (number | null)[] = []
+  /** `instructionsKey`: the record's receipt; a resume that has none (a rewind or /clear dropped
+   *  it) no longer vouches for the context. */
+  const launch = async (
+    chain: unknown[],
+    instructionsKey: string | null = chain.length > 0 ? 'rules-1' : null
+  ) => {
     await botSessionInstructions(
       context,
       [{ id: 'b1', name: 'Scout', agent: 'claude', folderWorkspaceId: 'home' }],
@@ -71,7 +78,8 @@ function bot(
         provider: 'claude',
         location: { workspaceId: folderWorkspaceKey('home') },
         providerHandleChain: chain,
-        instructionsEachStart: false
+        instructionsEachStart: false,
+        ...(instructionsKey === null ? {} : { instructionsKey })
       },
       FOLDER,
       null,
@@ -82,9 +90,22 @@ function bot(
   }
   const chat = {
     write: (name: string, text: string) => files.set(join(FOLDER, name), text),
+    remove: (name: string) => files.delete(join(FOLDER, name)),
+    readSince,
     started: () => launch([]),
     resumed: () => launch([{ nativeId: 'c1' }]),
     resumedOn: (thread: string) => launch([{ handle: { provider: 'claude', sessionId: thread } }]),
+    /** Claude's live handle: the same conversation moves its resume cursor every turn. */
+    resumedAt: (nativeId: string, resumeCursor: string) =>
+      launch([
+        {
+          linkId: `l-${resumeCursor}`,
+          origin: 'resumed',
+          handle: { transport: 'claude-sdk', agent: 'claude', nativeId, resumeCursor }
+        }
+      ]),
+    /** A resume after a rewind, which dropped the record's instructions receipt. */
+    resumedAfterRewind: () => launch([{ nativeId: 'c1' }], null),
     /** A turn ended; `compacted` when its history was compacted in it. */
     ended: async (compacted: boolean) => {
       const body: AgentJournalItemBody = compacted
@@ -97,10 +118,10 @@ function bot(
         observedAt: 1,
         body
       })
-      context.turnEnded?.('s1', `t${journal.length}`, async () => ({
-        items: journal,
-        openerIds: new Map()
-      }))
+      context.turnEnded?.('s1', `t${journal.length}`, async (since) => {
+        readSince.push(since)
+        return { items: [...journal], openerIds: new Map() }
+      })
       // The next turn waits for the turn end before it reads.
       await new Promise((resolve) => setTimeout(resolve, 0))
     },
@@ -291,3 +312,53 @@ it.each(['person', 'mail'] as const)(
     expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
   }
 )
+
+it('a Claude resume keeps the files while its resume cursor moves within one conversation', async () => {
+  const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays')
+  await chat.resumedAt('c1', 'leaf-1')
+  expect(await chat.turn()).toEqual({ soulSent: true, named: ['soul', 'memory'] })
+  // A completed turn persists a new cursor for the same conversation.
+  await chat.resumedAt('c1', 'leaf-2')
+  expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
+  await chat.resumedAt('c1', 'leaf-3')
+  expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
+  // Another conversation id is another conversation.
+  await chat.resumedAt('c2', 'leaf-1')
+  expect(await chat.turn()).toEqual({ soulSent: true, named: [] })
+})
+
+it('a resume after a rewind sends the files again, cursor or not', async () => {
+  const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays')
+  await chat.started()
+  await chat.turn()
+  await chat.resumed()
+  expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
+  await chat.resumedAfterRewind()
+  const sent = await chat.send()
+  expect(sent?.text).toContain('Be brief.')
+  expect(sent?.text).toContain('- 2026-11-01 ships on Fridays')
+  expect(sent?.note).toBeUndefined()
+})
+
+it('a compaction already handled does not drop the files again while a memory step retries', async () => {
+  const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays')
+  await chat.started()
+  await chat.turn()
+  await chat.ended(false)
+  // MEMORY.md goes missing, so the turn end's memory step fails and keeps its scan position.
+  chat.remove('MEMORY.md')
+  await chat.turn()
+  await chat.ended(true)
+  const resent = await chat.send()
+  expect(resent?.text).toContain('Be brief.')
+  // The next turn end reads the same compaction row again (the memory step retries from there).
+  await chat.ended(false)
+  expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
+  await chat.ended(false)
+  expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
+  const [, ...retries] = chat.readSince
+  expect(new Set(retries).size).toBe(1)
+  // A later compaction still counts.
+  await chat.ended(true)
+  expect((await chat.send())?.text).toContain('Be brief.')
+})
