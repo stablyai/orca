@@ -88,7 +88,8 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     const result = await client.call<WithAnnotatedHostScope<RuntimeWorktreeListResult>>(
       'worktree.list',
       {
-        repo: getOptionalStringFlag(flags, 'repo'),
+        // A present but blank selector (`--repo "$UNSET"`) must fail, not widen the listing.
+        repo: getPresentNonBlankStringFlag(flags, 'repo'),
         limit: getOptionalPositiveIntegerFlag(flags, 'limit')
       }
     )
