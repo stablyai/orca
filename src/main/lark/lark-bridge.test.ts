@@ -24,7 +24,7 @@ import { LarkStateStore } from './lark-state-store'
 
 const APP_SCOUT = 'cli_a1b2c3d4e5f60001'
 const APP_PIP = 'cli_a1b2c3d4e5f60002'
-const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
+const SECRET_STORE_SLOT = Symbol.for('topo.host.secretStore')
 
 const groupMention = (messageId: string, chatId: string, thread = {}) => ({
   sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },

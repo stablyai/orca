@@ -88,8 +88,7 @@ export default function AiVaultPanel({
       worktreesByRepo: selectWorktreesByRepo(state)
     }))
   )
-  const settings = useAppStore((s) => s.settings)
-  const agentCmdOverrides = settings?.agentCmdOverrides
+  const agentCmdOverrides = resumeTargetState.settings?.agentCmdOverrides
   const paneActions = useAiVaultOriginalPaneActions()
   const searchInputRef = useRef<HTMLInputElement>(null)
   const listKeyboardRef = useRef<AiVaultSessionListKeyboard>(null)

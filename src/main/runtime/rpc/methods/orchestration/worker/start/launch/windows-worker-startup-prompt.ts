@@ -77,7 +77,7 @@ export async function resolveWindowsWorkerStartupPrompt(args: {
   if (!isNativeWindows) {
     return undefined
   }
-  const cli = args.devMode ? 'topo-dev' : localOrchestrationCliCommand()
+  const cli = args.devMode ? 'topo-dev' : localOrchestrationCliCommand(hostPlatform)
   return buildWindowsDispatchBriefPointer(args.dispatchId, cli)
 }
 

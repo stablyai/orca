@@ -25,6 +25,18 @@ type ActivationState = Pick<
   'unifiedTabsByWorktree' | 'groupsByWorktree' | 'activeGroupIdByWorktree'
 >
 
+function sameStringArray(a: readonly string[] | undefined, b: readonly string[]): boolean {
+  if (!a || a.length !== b.length) {
+    return false
+  }
+  for (let i = 0; i < b.length; i += 1) {
+    if (a[i] !== b[i]) {
+      return false
+    }
+  }
+  return true
+}
+
 /** The store update that makes `tab` its group's active tab and its group the active one;
  *  `endsPreview` is `endsPreviewHere` for the tab's workspace. */
 export function tabActivationPatch(
@@ -35,6 +47,27 @@ export function tabActivationPatch(
   endsPreview: boolean
 ): ActivationState {
   const tabId = tab.id
+  const existingGroups = state.groupsByWorktree[worktreeId] ?? []
+  let groupsChanged = !Object.hasOwn(state.groupsByWorktree, worktreeId)
+  const nextGroups = existingGroups.map((group) => {
+    if (group.id !== tab.groupId) {
+      return group
+    }
+    const nextRecentTabIds = pushRecentTabId(
+      sanitizeRecentTabIds(group.recentTabIds, group.tabOrder),
+      tabId
+    )
+    if (group.activeTabId === tabId && sameStringArray(group.recentTabIds, nextRecentTabIds)) {
+      return group
+    }
+    groupsChanged = true
+    return {
+      ...group,
+      activeTabId: tabId,
+      // Track MRU for close-time selection, pruning removed IDs.
+      recentTabIds: nextRecentTabIds
+    }
+  })
   return {
     unifiedTabsByWorktree: replaceTabBuckets(state.unifiedTabsByWorktree, [
       [
@@ -49,27 +82,14 @@ export function tabActivationPatch(
         )
       ]
     ]),
-    groupsByWorktree: replaceRecordEntries(state.groupsByWorktree, [
-      [
-        worktreeId,
-        (state.groupsByWorktree[worktreeId] ?? []).map((group) =>
-          group.id === tab.groupId
-            ? {
-                ...group,
-                activeTabId: tabId,
-                // Track MRU for close-time selection, pruning removed IDs.
-                recentTabIds: pushRecentTabId(
-                  sanitizeRecentTabIds(group.recentTabIds, group.tabOrder),
-                  tabId
-                )
-              }
-            : group
-        )
-      ]
-    ]),
-    activeGroupIdByWorktree: replaceRecordEntries(state.activeGroupIdByWorktree, [
-      [worktreeId, tab.groupId]
-    ])
+    // Preserve group map references when this tab is already active in its group to avoid cascading re-renders.
+    groupsByWorktree: groupsChanged
+      ? replaceRecordEntries(state.groupsByWorktree, [[worktreeId, nextGroups]])
+      : state.groupsByWorktree,
+    activeGroupIdByWorktree:
+      state.activeGroupIdByWorktree[worktreeId] === tab.groupId
+        ? state.activeGroupIdByWorktree
+        : replaceRecordEntries(state.activeGroupIdByWorktree, [[worktreeId, tab.groupId]])
   }
 }
 

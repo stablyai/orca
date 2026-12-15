@@ -90,7 +90,7 @@ describe('lark-switch', () => {
   })
 
   it('never enables via the test switch in a packaged build', () => {
-    const slot = Symbol.for('orca.host.appEnvironment')
+    const slot = Symbol.for('topo.host.appEnvironment')
     const before = Object.getOwnPropertyDescriptor(globalThis, slot)
     process.env.TOPO_TEST_LARK_CONNECTOR = '1'
     try {

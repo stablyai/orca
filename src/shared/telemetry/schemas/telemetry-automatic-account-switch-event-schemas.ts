@@ -154,3 +154,37 @@ export const automaticAccountSwitchContinuedSchema = lazyZodSchema(() =>
 export type AutomaticAccountSwitchContinuedProps = z.infer<
   typeof automaticAccountSwitchContinuedSchema
 >
+
+export const automaticAccountSwitchLimitReachedSchema = lazyZodSchema(() =>
+  z
+    .object({
+      provider: automaticAccountSwitchProviderSchema,
+      surface: automaticAccountSwitchSurfaceSchema,
+      runtime: automaticAccountSwitchRuntimeSchema,
+      automatic_switching_enabled: z.boolean()
+    })
+    .strict()
+)
+export type AutomaticAccountSwitchLimitReachedProps = z.infer<
+  typeof automaticAccountSwitchLimitReachedSchema
+>
+
+export const AUTOMATIC_ACCOUNT_SWITCHING_SETTING_SOURCES = ['settings'] as const
+export const automaticAccountSwitchingSettingSourceSchema = lazyZodSchema(() =>
+  z.enum(AUTOMATIC_ACCOUNT_SWITCHING_SETTING_SOURCES)
+)
+export type AutomaticAccountSwitchingSettingSource = z.infer<
+  typeof automaticAccountSwitchingSettingSourceSchema
+>
+
+export const automaticAccountSwitchingSettingChangedSchema = lazyZodSchema(() =>
+  z
+    .object({
+      enabled: z.boolean(),
+      source: automaticAccountSwitchingSettingSourceSchema
+    })
+    .strict()
+)
+export type AutomaticAccountSwitchingSettingChangedProps = z.infer<
+  typeof automaticAccountSwitchingSettingChangedSchema
+>

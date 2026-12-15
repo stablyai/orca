@@ -33,6 +33,7 @@ import type {
 } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import { extractString } from '../../../../shared/text/trimmed-string'
+import { unwrapAntigravityTaskNoticeEcho } from '../../../../shared/agent-session/view/messages/antigravity-task-notice-unwrap'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 
@@ -158,12 +159,16 @@ function consumeAntigravityRecordLine(accumulator: SessionAccumulator, line: str
   }
 
   if (source === 'MODEL' && type === 'PLANNER_RESPONSE' && content) {
-    accumulator.messageCount++
-    addSessionText(accumulator, {
-      role: 'assistant',
-      text: content,
-      timestamp: record.created_at
-    })
+    const cleaned = unwrapAntigravityTaskNoticeEcho(content)
+    const text = cleaned === undefined ? content : cleaned
+    if (text) {
+      accumulator.messageCount++
+      addSessionText(accumulator, {
+        role: 'assistant',
+        text,
+        timestamp: record.created_at
+      })
+    }
   }
 }
 

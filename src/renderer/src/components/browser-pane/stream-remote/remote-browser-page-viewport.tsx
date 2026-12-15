@@ -190,6 +190,7 @@ export function RemoteBrowserPageViewport({
     <div
       ref={attachFileDrop}
       tabIndex={-1}
+      data-browser-page-mouse-history=""
       // Why a size container: the frame letterboxes itself in cq units of this pane.
       className={cn(
         '@container-size relative min-h-0 flex-1 overflow-hidden bg-background',

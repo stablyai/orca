@@ -1,6 +1,7 @@
 import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
 import { useCallback, useEffect, useRef } from 'react'
 import type { SettingsNavGroup } from '@/components/settings/navigation/settings-navigation-types'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { SettingsStoreModel } from './use-settings-store-model'
@@ -106,7 +107,9 @@ export function useSettingsNavigationActions(
       setHighlightedSettingsTarget(null)
       setGeneralSubPage(null)
       setMcpServerSubPage(null)
-      setProjectSubPage(null)
+      if (!(checkout && sectionId === activeSectionId)) {
+        setProjectSubPage(null)
+      }
       releaseNativeAccounts()
       if (checkout) {
         setSettingsProjectHostSelection(checkout.selectionKey, checkout.hostId, checkout.setupId)
@@ -201,6 +204,7 @@ export function buildSettingsViewModel(
     | 'settingsProjectList'
     | 'settingsProjectHostSelection'
     | 'settingsProjectSetupSelection'
+    | 'settingsHostScope'
   >,
   navigation: Pick<
     SettingsNavigationModel,
@@ -232,8 +236,14 @@ export function buildSettingsViewModel(
         model.settingsProjectSetupSelection
       )
     : undefined
+  const fallbackHostId = getRuntimeTargetHostId(model.settingsHostScope.target)
   const activeCheckout = activeProject
-    ? getSettingsProjectSelectedSetup(activeProject.setups, selection?.hostId, selection?.setupId)
+    ? getSettingsProjectSelectedSetup(
+        activeProject.setups,
+        selection?.hostId,
+        selection?.setupId,
+        fallbackHostId
+      )
     : undefined
   const isSectionMounted = (sectionId: string): boolean =>
     navigation.neededSectionIds.has(sectionId)
@@ -248,6 +258,7 @@ export function buildSettingsViewModel(
     generalNavGroups,
     repoNavSections: navigation.projectNavSections,
     projectTree: navigation.projectTree,
+    activeProject,
     activeCheckout,
     isSectionMounted,
     isFocusedShortcutsPane,

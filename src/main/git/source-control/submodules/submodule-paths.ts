@@ -247,7 +247,7 @@ export async function withoutPathsInsideSubmodules(
   if (parentDirectories.size === 0) {
     return [...relativePaths]
   }
-  const gitlinks: string[] = []
+  const gitlinks = new Set<string>()
   for (const args of bulkPathspecCommands(
     ['ls-files', '--stage', '-z', '--'],
     [...parentDirectories],
@@ -262,15 +262,22 @@ export async function withoutPathsInsideSubmodules(
     for (const record of iterateNulDelimitedFields(stdout)) {
       const entryPath = record.slice(record.indexOf('\t') + 1)
       if (record.startsWith('160000 ') && parentDirectories.has(entryPath)) {
-        gitlinks.push(entryPath)
+        gitlinks.add(entryPath)
       }
     }
   }
-  return gitlinks.length === 0
+  return gitlinks.size === 0
     ? [...relativePaths]
-    : relativePaths.filter(
-        (_, index) => !gitlinks.some((gitlink) => gitPaths[index].startsWith(`${gitlink}/`))
-      )
+    : relativePaths.filter((_, index) => !hasAncestorInSet(gitPaths[index], gitlinks))
+}
+
+function hasAncestorInSet(gitPath: string, directories: ReadonlySet<string>): boolean {
+  for (let slash = gitPath.indexOf('/'); slash > 0; slash = gitPath.indexOf('/', slash + 1)) {
+    if (directories.has(gitPath.slice(0, slash))) {
+      return true
+    }
+  }
+  return false
 }
 
 export function findContainingSubmodule(submodulePaths: string[], filePath: string): string | null {

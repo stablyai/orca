@@ -1,8 +1,9 @@
 import { readNetworkProxySettings } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
 import { resolveEnvProxyUrlForWebSocket } from '../../shared/network/websocket/env-proxy-websocket-agent'
-import type {
-  WebSocketProxyResolver,
-  WebSocketRoute
+import {
+  RoutedWebSocketAgent,
+  type WebSocketProxyResolver,
+  type WebSocketRoute
 } from '../../shared/network/websocket/routed-websocket-agent'
 import { onProxySessionReadinessChanged } from './proxy-session-readiness-listeners'
 import { resolveConfiguredOrSystemProxyEnv } from './system-proxy-child-env'
@@ -70,6 +71,35 @@ export function createCachedWebSocketRouteResolver(
 }
 
 const defaultResolver = createCachedWebSocketRouteResolver()
-onProxySessionReadinessChanged(() => defaultResolver.clear())
+// One listener per process, holding agents weakly, so selectors made per broker or client never
+// pile up listeners or keep a closed owner's agents alive.
+const liveAgents = new Set<WeakRef<RoutedWebSocketAgent>>()
+onProxySessionReadinessChanged(() => {
+  defaultResolver.clear()
+  for (const ref of liveAgents) {
+    const agent = ref.deref()
+    if (agent) {
+      agent.forgetFailedProxies()
+    } else {
+      liveAgents.delete(ref)
+    }
+  }
+})
 
-export const resolveWebSocketProxy: WebSocketProxyResolver = defaultResolver.resolve
+const resolveWebSocketProxy: WebSocketProxyResolver = defaultResolver.resolve
+
+/** Returns a selector over a wss/ws RoutedWebSocketAgent pair that tracks proxy readiness changes. */
+export function createRoutedWebSocketAgentSelector(
+  resolveProxy: WebSocketProxyResolver = resolveWebSocketProxy
+): (url: string) => RoutedWebSocketAgent {
+  const secure = new RoutedWebSocketAgent({ secure: true, resolveProxy })
+  const plain = new RoutedWebSocketAgent({ secure: false, resolveProxy })
+  for (const ref of liveAgents) {
+    if (!ref.deref()) {
+      liveAgents.delete(ref)
+    }
+  }
+  liveAgents.add(new WeakRef(secure))
+  liveAgents.add(new WeakRef(plain))
+  return (url) => (url.startsWith('wss:') ? secure : plain)
+}

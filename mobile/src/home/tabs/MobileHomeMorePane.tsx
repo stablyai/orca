@@ -30,7 +30,10 @@ export function MobileHomeMorePane(props: {
   const hosts = {
     hosts: data.sortedHosts,
     connectedHosts: data.connectedHosts,
-    hostStates: data.hostStates
+    hostStates: data.hostStates,
+    hostCatalog: data.hostCatalog,
+    hostCatalogLoaded: data.hostCatalogLoaded,
+    hostCatalogAuthoritative: data.hostCatalogAuthoritative
   }
   const firstConnectedHostId = data.connectedHosts[0]?.id
   const pane =

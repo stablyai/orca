@@ -12,7 +12,7 @@ const { Arch } = require('builder-util')
 
 describe.skipIf(process.platform === 'win32')('packaged AppImage serve entrypoint', () => {
   it('ships a pre-Chromium CLI route while preserving desktop and --serve launches', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'orca-appimage-serve-'))
+    const root = mkdtempSync(join(tmpdir(), 'topo-appimage-serve-'))
     const previousTools = process.env.APPIMAGE_TOOLS_PATH
     try {
       const appOutDir = join(root, 'app with spaces')
@@ -22,12 +22,12 @@ describe.skipIf(process.platform === 'win32')('packaged AppImage serve entrypoin
         mkdirSync(dir, { recursive: true })
       }
       mkdirSync(join(appOutDir, 'resources/bin'), { recursive: true })
-      cpSync('resources/linux/bin/orca-ide', join(appOutDir, 'resources/bin/orca-ide'))
+      cpSync('resources/linux/bin/topo-ide', join(appOutDir, 'resources/bin/topo-ide'))
       writeFileSync(
-        join(appOutDir, 'orca-ide'),
+        join(appOutDir, 'topo-ide'),
         `#!/usr/bin/env node
 console.log(JSON.stringify({args:process.argv.slice(2),node:process.env.ELECTRON_RUN_AS_NODE,
-  options:process.env.NODE_OPTIONS,saved:process.env.ORCA_NODE_OPTIONS,appimage:process.env.APPIMAGE}));
+  options:process.env.NODE_OPTIONS,saved:process.env.TOPO_NODE_OPTIONS,appimage:process.env.APPIMAGE}));
 process.exit(17);
 `,
         { mode: 0o755 }
@@ -42,7 +42,7 @@ process.exit(17);
       writeAppImageServeLauncher({
         appOutDir,
         packager: {
-          executableName: 'orca-ide',
+          executableName: 'topo-ide',
           appInfo: { productName: 'Orca', productFilename: 'Orca' },
           config: { appImage: {} }
         }
@@ -51,9 +51,9 @@ process.exit(17);
         appDir: appOutDir,
         stageDir,
         arch: Arch.x64,
-        output: join(root, 'orca.AppImage'),
+        output: join(root, 'topo.AppImage'),
         options: {
-          executableName: 'orca-ide',
+          executableName: 'topo-ide',
           productName: 'Orca',
           productFilename: 'Orca',
           desktopEntry: '[Desktop Entry]\nType=Application\nName=Orca\nExec=AppRun\n',
@@ -67,12 +67,12 @@ process.exit(17);
         ...process.env,
         APPDIR: stageDir,
         APPIMAGE: appImage,
-        ORCA_CLI_COMMAND: foreignCli
+        TOPO_CLI_COMMAND: foreignCli
       }
       delete env.ELECTRON_RUN_AS_NODE
       delete env.NODE_OPTIONS
-      delete env.ORCA_NODE_OPTIONS
-      delete env.ORCA_CLI_HANDOFF
+      delete env.TOPO_NODE_OPTIONS
+      delete env.TOPO_CLI_HANDOFF
       const args = ['serve', '--port', '0', '--pairing-address', 'value $HOME `literal`\nspace']
       const cli = spawnSync(join(stageDir, 'AppRun'), args, {
         env: { ...env, NODE_OPTIONS: '--max-old-space-size=256' },

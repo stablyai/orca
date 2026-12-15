@@ -50,6 +50,19 @@ export const isDaemonScopeUnit = (unit: string | null): boolean =>
 export const isTerminalHostScopeUnit = (unit: string | null): boolean =>
   unit?.startsWith(TERMINAL_HOST_SCOPE_UNIT_PREFIX) === true && unit.endsWith('.scope')
 
+const isValidOwnerToken = (token: string | null): boolean =>
+  isDaemonScopeUnit(token) || (token !== null && /^daemon-[A-Za-z0-9._-]+$/.test(token))
+
+const isValidHostToken = (token: string | null): boolean =>
+  isTerminalHostScopeUnit(token) || (token !== null && /^pid:[1-9]\d*$/.test(token))
+
+function isTransientWindowsRenameError(error: unknown): boolean {
+  if (process.platform !== 'win32' || !error || typeof error !== 'object' || !('code' in error)) {
+    return false
+  }
+  return error.code === 'EPERM' || error.code === 'EBUSY' || error.code === 'EACCES'
+}
+
 export async function readProcessCgroup(pid: number, procRoot = '/proc'): Promise<string | null> {
   if (!Number.isSafeInteger(pid) || pid <= 0) {
     return null
@@ -76,7 +89,7 @@ export async function readTerminalHostOwnerFile(
   try {
     const raw = (await readFile(ownerFilePath, 'utf8')).trim()
     const [ownerScope, hostScope] = raw.split(/\s+/)
-    if (!isDaemonScopeUnit(ownerScope ?? null) || !isTerminalHostScopeUnit(hostScope ?? null)) {
+    if (!isValidOwnerToken(ownerScope ?? null) || !isValidHostToken(hostScope ?? null)) {
       return null
     }
     return { ownerScope, hostScope }
@@ -90,13 +103,23 @@ export async function writeTerminalHostOwnerFile(
   ownerScope: string,
   hostScope: string
 ): Promise<void> {
-  if (!isDaemonScopeUnit(ownerScope) || !isTerminalHostScopeUnit(hostScope)) {
+  if (!isValidOwnerToken(ownerScope) || !isValidHostToken(hostScope)) {
     return
   }
   const tmpPath = `${ownerFilePath}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`
   try {
     await writeFile(tmpPath, `${ownerScope} ${hostScope}\n`, { mode: 0o600 })
-    await rename(tmpPath, ownerFilePath)
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await rename(tmpPath, ownerFilePath)
+        return
+      } catch (error) {
+        if (attempt >= 4 || !isTransientWindowsRenameError(error)) {
+          throw error
+        }
+        await new Promise((r) => setTimeout(r, 25 * (attempt + 1)))
+      }
+    }
   } catch (error) {
     await rm(tmpPath, { force: true }).catch(() => {})
     throw error
@@ -165,12 +188,17 @@ async function stopDeadTerminalHostScope(
 
 export function createTerminalHostScopeController(deps: {
   daemonScope: string | null
+  ownerId?: string | null
   ownerFilePath: string | null
   setSliceHost: (scope: string | null) => void | Promise<void>
   log: (event: string, details?: Record<string, unknown>) => void
   readScopeUnit?: (pid: number) => Promise<string | null>
 }) {
+  const ownerKey =
+    deps.daemonScope ??
+    (deps.ownerId ? `daemon-${deps.ownerId.replace(/[^A-Za-z0-9._-]/g, '-')}` : null)
   let lastHost: { pid: number; scope: string } | null = null
+  let lastHostPid: number | null = null
   let chain: Promise<void> = Promise.resolve()
 
   const applyControllerChange = async ({
@@ -183,34 +211,40 @@ export function createTerminalHostScopeController(deps: {
     cleanRelease?: boolean
   }): Promise<void> => {
     if (hostPid !== null) {
+      lastHostPid = hostPid
       const unit = await (deps.readScopeUnit ?? readProcessScopeUnit)(hostPid)
       const nextScope = isTerminalHostScopeUnit(unit) ? unit : null
       if (lastHost && lastHost.pid !== hostPid) {
         await stopDeadTerminalHostScope(lastHost, deps.log)
       }
-      if (commitOwner && deps.daemonScope && deps.ownerFilePath && nextScope) {
+      const ownerHostLabel = nextScope ?? (deps.ownerId ? `pid:${hostPid}` : null)
+      if (commitOwner && ownerKey && deps.ownerFilePath && ownerHostLabel) {
         try {
-          await writeTerminalHostOwnerFile(deps.ownerFilePath, deps.daemonScope, nextScope)
+          await writeTerminalHostOwnerFile(deps.ownerFilePath, ownerKey, ownerHostLabel)
         } catch (error) {
           deps.log('terminal-host-owner-write-error', {
-            hostScope: nextScope,
+            hostScope: ownerHostLabel,
             message: String(error)
           })
-          throw error
+          // On Linux systemd, owner tracking prevents death-watch from stopping an active host; elsewhere it is best-effort.
+          if (deps.daemonScope) {
+            throw error
+          }
         }
       }
       lastHost = nextScope ? { pid: hostPid, scope: nextScope } : null
       await deps.setSliceHost(nextScope)
       return
     }
+    lastHostPid = null
     await deps.setSliceHost(null)
     if (cleanRelease) {
       if (lastHost) {
         await stopDeadTerminalHostScope(lastHost, deps.log)
         lastHost = null
       }
-      if (deps.daemonScope && deps.ownerFilePath) {
-        await unlinkTerminalHostOwnerIfOwned(deps.ownerFilePath, deps.daemonScope)
+      if (ownerKey && deps.ownerFilePath) {
+        await unlinkTerminalHostOwnerIfOwned(deps.ownerFilePath, ownerKey)
       }
     }
   }
@@ -228,22 +262,34 @@ export function createTerminalHostScopeController(deps: {
       chain = chain
         .catch(() => {})
         .then(async () => {
-          if (!deps.ownerFilePath || !lastHost) {
+          if (!deps.ownerFilePath) {
             return
           }
-          // Clear any foreign owner record so an unscoped importer's adopted host is not stopped by the old daemon's death-watch.
-          await (deps.daemonScope
-            ? writeTerminalHostOwnerFile(deps.ownerFilePath, deps.daemonScope, lastHost.scope)
-            : rm(deps.ownerFilePath, { force: true }))
+          if (deps.daemonScope) {
+            if (lastHost) {
+              await writeTerminalHostOwnerFile(deps.ownerFilePath, deps.daemonScope, lastHost.scope)
+            }
+            return
+          }
+          if (deps.ownerId && ownerKey) {
+            if (lastHostPid !== null) {
+              await writeTerminalHostOwnerFile(deps.ownerFilePath, ownerKey, `pid:${lastHostPid}`)
+            }
+            return
+          }
+          // Clear any foreign owner record so an unscoped Linux importer's adopted host is not stopped by the old daemon's death-watch.
+          if (lastHost) {
+            await rm(deps.ownerFilePath, { force: true })
+          }
         })
       return chain
     },
     isOwnedByAnotherDaemon: async (): Promise<boolean> => {
-      if (!deps.daemonScope || !deps.ownerFilePath) {
+      if (!ownerKey || !deps.ownerFilePath) {
         return false
       }
       const current = await readTerminalHostOwnerFile(deps.ownerFilePath)
-      return current !== null && current.ownerScope !== deps.daemonScope
+      return current !== null && current.ownerScope !== ownerKey
     }
   }
 }

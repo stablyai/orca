@@ -10,10 +10,27 @@ import { writeRuntimeRestartMarker } from '../../runtime/rpc/server/runtime-rest
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import type { Store } from '../../persistence/loading-store/store'
 import { withinProfilePersistenceDeadline } from '../../topo-profiles/storage/profile-persistence-deadline'
+import { quitProcess } from './process-quit-request'
+
+let beforeRelaunchHook: (() => void | Promise<void>) | undefined
+
+export function setBeforeRelaunchHook(hook: (() => void | Promise<void>) | undefined): void {
+  beforeRelaunchHook = hook
+}
+
+/** Restart through normal quit so daemon terminals survive for reattachment; main-owned prompts share this with app:restart. */
+export async function restartApp(reason: AppRelaunchReason): Promise<void> {
+  relaunchApp(reason)
+  await runBeforeRelaunchCleanup(beforeRelaunchHook)
+  await announceRuntimeRelaunch()
+  // Normal quit flushes daemon checkpoints and telemetry.
+  setTimeout(quitProcess, 150)
+}
 
 export type AppRelaunchReason =
   | 'admin-restart'
   | 'gpu-fallback'
+  | 'installed-bundle-replaced'
   | 'profile-switch'
   | 'profile-transfer'
   | 'renderer-request'
@@ -29,7 +46,7 @@ export function relaunchApp(
   recordDurableCrashBreadcrumb('app_relaunch_requested', { ...data, reason })
   try {
     if (!runWithLaunchPath(() => appImageAwareRelaunch(options ?? defaultRelaunchOptions()))) {
-      throw new Error('Orca could not register the relaunch')
+      throw new Error('Topo could not register the relaunch')
     }
   } catch (error) {
     const cause = error instanceof Error ? error.name : typeof error

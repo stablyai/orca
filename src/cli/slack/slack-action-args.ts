@@ -5,8 +5,8 @@ import type { HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentNonBlankRepeatedStringFlag,
   getPresentNonBlankStringFlag,
-  getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -41,11 +41,8 @@ export async function readMessageText(
   return text
 }
 
-// A list's tasks: each --item as given, blanks dropped; none is a mistake.
 function listItems(flags: HandlerContext['flags']): string[] {
-  const items = getRepeatedStringFlag(flags, 'item')
-    .map((item) => item.trim())
-    .filter((item) => item.length > 0)
+  const items = getPresentNonBlankRepeatedStringFlag(flags, 'item').map((item) => item.trim())
   if (items.length === 0) {
     throw new RuntimeClientError('invalid_argument', 'A list needs at least one --item.')
   }

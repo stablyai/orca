@@ -43,7 +43,7 @@ function SlackMessage({ asker = ASKER }: { asker?: ConnectorAsker }): React.JSX.
       role: 'user',
       origin: 'connector',
       asker: storedConnectorAsker('slack', asker),
-      blocks: [{ type: 'text', text: connectorAskerPrompt('slack', asker) }]
+      blocks: [{ type: 'text', text: connectorAskerPrompt('slack', asker).text }]
     }
   })
   return (

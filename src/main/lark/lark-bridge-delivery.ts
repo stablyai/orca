@@ -41,55 +41,6 @@ export function buildConnectorAsker(routed: LarkRoutedMessage): ConnectorAsker {
   }
 }
 
-export async function releaseTurnSlot(
-  turns: Map<string, ActiveLarkTurnUi[]>,
-  client: LarkRestClient,
-  externalId: string,
-  turn: ActiveLarkTurnUi,
-  mergeIntoRunning: boolean
-): Promise<void> {
-  const queue = turns.get(externalId)
-  const idx = queue ? queue.indexOf(turn) : -1
-  if (queue && idx !== -1) {
-    queue.splice(idx, 1)
-  }
-  const running = mergeIntoRunning ? queue?.at(-1) : undefined
-  if (running) {
-    running.deliveryIds.push(...turn.deliveryIds)
-    if (turn.statusMessageId) {
-      running.statusMessageId = turn.statusMessageId
-      running.lastPatchedAt = turn.lastPatchedAt
-    }
-    return
-  }
-  if (queue && queue.length === 0) {
-    turns.delete(externalId)
-  }
-  if (turn.statusMessageId) {
-    await client.deleteMessage(turn.statusMessageId).catch(() => undefined)
-    turn.statusMessageId = undefined
-  }
-}
-
-/** Recalls only the answered turn's card: once that turn has ended, the queue head is the
- * next turn, whose card and Stop button must stay until its own answer arrives. */
-export async function recallAnsweredTurnCards(
-  turns: Map<string, ActiveLarkTurnUi[]>,
-  client: LarkRestClient,
-  externalId: string,
-  deliveryIds: readonly string[]
-): Promise<void> {
-  const answered = new Set(deliveryIds)
-  // Copy the queue and clear each card before awaiting: a turn-ended can shift it meanwhile.
-  for (const turn of Array.from(turns.get(externalId) ?? [])) {
-    const cardId = turn.statusMessageId
-    if (cardId && turn.deliveryIds.some((id) => answered.has(id))) {
-      turn.statusMessageId = undefined
-      await client.deleteMessage(cardId).catch(() => undefined)
-    }
-  }
-}
-
 const chatKey = (appId: string, chatId: string): string => `${appId}:${chatId}`
 
 const isReplyInThreadRejection = (error: unknown): boolean =>

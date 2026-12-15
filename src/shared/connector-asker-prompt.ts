@@ -13,7 +13,7 @@ import {
   type ConnectorSource
 } from './connectors/external-conversation-link'
 import type { NativeChatBlock } from './native-chat/native-chat-types'
-import { fenceQuotedText } from './quoted-text-fence'
+import { fenceQuotedText, joinQuotedParts } from './quoted-text-fence'
 import { slackMarkupShownText } from './connectors/slack-message-markup'
 
 const PLACE_KINDS: Record<ConnectorAsker['place']['kind'], string> = {
@@ -269,33 +269,37 @@ export function connectorPlainMessages(
   return note ? `${text}\n\n${note}` : text
 }
 
+/** The prompt, and the spans of it that quote what wasn't the owner's own request: the thread
+ *  around it, and the words of anyone else (another app's, or another bot's for them). */
 export function connectorAskerPrompt(
   source: ConnectorSource,
   asker: ConnectorAsker,
   note?: string,
   // When it was sent, and the same person's later messages that waited with it: one turn reads all.
   timing: { sent?: ConnectorMessageTiming; later?: readonly ConnectorLaterMessage[] } = {}
-): string {
+): { text: string; quoted: [number, number][] } {
   const later = timing.later ?? []
-  const together = later.length > 0
+  // Only the owner's own words may run a command they named, never an app's or a bot's for them.
+  const own = (from: ConnectorAsker) => from.role === 'owner' && !from.app && !from.via
   const message = (from: ConnectorAsker, sent: ConnectorMessageTiming | undefined) =>
-    [connectorSentLine(sent, together), MESSAGE_LABEL, fenceQuotedText(from.text)].filter(
-      (part): part is string => part !== null
+    [connectorSentLine(sent, later.length > 0), MESSAGE_LABEL, fenceQuotedText(from.text)].flatMap(
+      (part) => (part === null ? [] : [[part, !own(from)] as const])
     )
-  const prompt = [
-    connectorAskerHeader(source, asker),
-    NOTE,
-    ...asker.context.map((item) => contextPart(source, asker, item)),
-    ...(asker.earlierOwn ? earlierOwnParts(asker.earlierOwn) : []),
+  const context = (from: ConnectorAsker) =>
+    from.context.map((item) => [contextPart(source, from, item), true] as const)
+  const earlier = asker.earlierOwn ? earlierOwnParts(asker.earlierOwn) : []
+  const prompt = joinQuotedParts([
+    [connectorAskerHeader(source, asker), false],
+    [NOTE, false],
+    ...context(asker),
+    ...earlier.map((part) => [part, !own(asker)] as const),
     ...message(asker, timing.sent),
     ...later.flatMap(({ asker: from, sent }) =>
-      from
-        ? [...from.context.map((item) => contextPart(source, from, item)), ...message(from, sent)]
-        : []
+      from ? [...context(from), ...message(from, sent)] : []
     )
-  ].join('\n')
+  ])
   const notes = [asker.note, note].filter(Boolean).join('\n\n')
-  return notes ? `${prompt}\n\n${notes}` : prompt
+  return notes ? { ...prompt, text: `${prompt.text}\n\n${notes}` } : prompt
 }
 
 /** The asker's own words in a prompt connectorAskerPrompt built, read forward so no fenced text can

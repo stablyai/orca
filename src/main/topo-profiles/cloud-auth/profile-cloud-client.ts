@@ -6,10 +6,8 @@ import type {
   TopoCloudOrgSummary,
   TopoProfileCloudSummary
 } from '../../../shared/topo-profiles/topo-profiles'
-import {
-  TOPO_CLOUD_TEAM_SETTINGS,
-  topoCloudTeamPolicySchema
-} from '../../../shared/topo-profiles/topo-cloud-team-policy'
+import { TOPO_CLOUD_TEAM_SETTINGS } from '../../../shared/topo-profiles/topo-cloud-team-policy'
+import { topoCloudTeamPolicySchema } from '../../../shared/topo-profiles/topo-cloud-team-policy-schema'
 import type { TopoCloudAuthConfig } from './profile-cloud-auth-config'
 import type { TopoCloudAuthorizationCode } from './profile-cloud-pkce'
 import type { TopoCloudSession } from '../cloud-session/profile-cloud-session-store'

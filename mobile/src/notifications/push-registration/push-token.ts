@@ -7,7 +7,7 @@ import type {
 // Use raw APNs/FCM tokens because Topo’s gateway talks directly to providers, not Expo’s push service.
 
 export type MobilePushToken = {
-  readonly platform: MobilePushPlatform
+  readonly platform: Extract<MobilePushPlatform, 'ios' | 'android'>
   readonly token: string
   readonly apnsEnvironment?: MobilePushApnsEnvironment
 }

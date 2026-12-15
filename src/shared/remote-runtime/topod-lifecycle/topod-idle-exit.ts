@@ -1,6 +1,9 @@
 /** Managed SSH topod stops after 15 unused minutes like the relay; the next connect restarts it. */
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { TOPOD_IDLE_TIMEOUT_ENV } from './topod-idle-exit-env'
+
+export { TOPOD_IDLE_TIMEOUT_ENV }
 
 /** Test-only quiet period; a client forwards it to the servers it launches. */
 export const TOPOD_E2E_IDLE_TIMEOUT_ENV = 'TOPO_E2E_TOPOD_IDLE_TIMEOUT_MS'
@@ -15,8 +18,6 @@ export function readTopodE2EIdleTimeoutMs(env: NodeJS.ProcessEnv): number | null
     : null
 }
 
-/** Client-chosen quiet period for the hosts it launches; older topods ignore it and keep the default. */
-export const TOPOD_IDLE_TIMEOUT_ENV = 'TOPO_TOPOD_IDLE_TIMEOUT_MS'
 const TOPOD_IDLE_TIMEOUT_MIN_MS = 60_000
 /** WSL hosts: an idle topod holds the distro's VM (about 1.2 GB); a cold reopen costs about 4 s. */
 export const WSL_TOPOD_IDLE_EXIT_TIMEOUT_MS = 5 * 60_000

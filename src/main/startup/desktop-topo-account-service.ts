@@ -1,9 +1,6 @@
 import { TopoAccountService } from '../topo-profiles/topo-account-service'
 import { botAccountSwitchBlocker } from '../bots/bot-account-switch-blocker'
-import {
-  mainProcessConnectorCloud,
-  refreshSharedBotHosts
-} from './cloud-startup/main-process-connector-startup'
+import { mainProcessConnectorCloud, refreshSharedBotHosts } from './cloud-startup/cloud-lifecycle'
 import { mainProcessState as state } from './main-process-state'
 import { redeclarePairedDesktopAccounts } from '../ipc/runtime-environments/connections/runtime-environment-request-connections'
 import { broadcastTopoProfileAuthStatusChanged } from '../ipc/profiles/topo-profile-auth-status-broadcast'

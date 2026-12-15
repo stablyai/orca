@@ -9,7 +9,7 @@ import type {
   TopoProfileOrgMemberRemoveArgs,
   TopoProfileOrgMembersListArgs,
   TopoProfileOrgMembersListResult
-} from '../../../shared/topo-profiles/topo-profiles'
+} from '../../../shared/topo-profiles/topo-profile-org-members'
 import { getProfileUserDataPath } from '../../topo-profiles/profile-storage-paths'
 import {
   changeTopoProfileOrgMemberRole,

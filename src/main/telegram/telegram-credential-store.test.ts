@@ -12,8 +12,8 @@ import {
 import { TelegramHostService } from './telegram-host-service'
 import { defaultTelegramStatePath } from './telegram-state-store'
 
-const APP_ENV_SLOT = Symbol.for('orca.host.appEnvironment')
-const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
+const APP_ENV_SLOT = Symbol.for('topo.host.appEnvironment')
+const SECRET_STORE_SLOT = Symbol.for('topo.host.secretStore')
 const FAKE_TOKEN_SCOUT = ['100001001', `TEST_ONLY_scout_${'a'.repeat(20)}`].join(':')
 const FAKE_TOKEN_PIP = ['100002002', `TEST_ONLY_pip_${'b'.repeat(22)}`].join(':')
 
@@ -176,10 +176,10 @@ describe('TelegramCredentialStore', () => {
     expect(readFileSync(filePath).equals(futurePayload)).toBe(true)
   })
 
-  it('keeps standard-profile Telegram credential and state paths under ~/.orca/telegram', () => {
-    const fakeAppData = join(tmpdir(), 'orca-app-data-standard-telegram')
+  it('keeps standard-profile Telegram credential and state paths under ~/.topo/telegram', () => {
+    const fakeAppData = join(tmpdir(), 'topo-app-data-standard-telegram')
     setAppEnvironment({
-      getPath: (name) => (name === 'appData' ? fakeAppData : join(fakeAppData, 'Orca')),
+      getPath: (name) => (name === 'appData' ? fakeAppData : join(fakeAppData, 'Topo')),
       getAppPath: () => fakeAppData,
       getVersion: () => '0.0.0-test',
       isPackaged: () => false,
@@ -189,15 +189,15 @@ describe('TelegramCredentialStore', () => {
     })
 
     for (const userDataPath of [
-      join(fakeAppData, 'Orca'),
-      join(fakeAppData, 'orca-dev'),
-      join(homedir(), '.orca')
+      join(fakeAppData, 'topo'),
+      join(fakeAppData, 'topo-dev'),
+      join(homedir(), '.topo')
     ]) {
       expect(defaultTelegramCredentialStorePath(userDataPath)).toBe(
-        join(homedir(), '.orca', 'telegram', 'bots.enc')
+        join(homedir(), '.topo', 'telegram', 'bots.enc')
       )
       expect(defaultTelegramStatePath(userDataPath)).toBe(
-        join(homedir(), '.orca', 'telegram', 'state.json')
+        join(homedir(), '.topo', 'telegram', 'state.json')
       )
       const service = new TelegramHostService({
         userDataPath,
@@ -206,8 +206,8 @@ describe('TelegramCredentialStore', () => {
         host: () => ({}),
         isEnabled: () => false
       })
-      expect(service.credentialStore.path).toBe(join(homedir(), '.orca', 'telegram', 'bots.enc'))
-      expect(service.stateStore.path).toBe(join(homedir(), '.orca', 'telegram', 'state.json'))
+      expect(service.credentialStore.path).toBe(join(homedir(), '.topo', 'telegram', 'bots.enc'))
+      expect(service.stateStore.path).toBe(join(homedir(), '.topo', 'telegram', 'state.json'))
       service.stop()
     }
   })

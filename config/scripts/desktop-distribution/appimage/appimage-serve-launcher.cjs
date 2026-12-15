@@ -25,7 +25,7 @@ function writeAppImageServeLauncher(context) {
   const routing = `
 # Chromium zygotes cannot be reaped after main execs into the CLI; enter Node before Chromium starts.
 if [ "\${1-}" = serve ] ; then
-  ORCA_CLI_HANDOFF="\${ORCA_CLI_COMMAND:-}" exec "$APPDIR/resources/bin/orca-ide" "$@"
+  TOPO_CLI_HANDOFF="\${TOPO_CLI_COMMAND:-}" exec "$APPDIR/resources/bin/topo-ide" "$@"
 fi
 `
   // The static AppImage builder copies appOutDir over its generated stage launcher.

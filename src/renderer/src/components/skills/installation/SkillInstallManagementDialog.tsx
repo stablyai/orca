@@ -41,7 +41,7 @@ export function SkillInstallManagementDialog({
   const [bundleResult, setBundleResult] = useState<SkillBundleInstallResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const installProgress = useSkillInstallProgress()
+  const installProgress = useSkillInstallProgress(open)
   const loadGeneration = useRef(0)
   const detailGeneration = useRef(0)
 

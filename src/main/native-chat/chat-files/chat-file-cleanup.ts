@@ -1,58 +1,30 @@
 // One owner for per-chat files in Topo's own data: strip secrets/rebuildables at rest, remove on forget, sweep orphans.
 
 import { lstat, rm } from 'node:fs/promises'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionLeaseIsReleased } from '../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
 import { nativeChatScratchFolderName } from '../conversation-files/native-chat-scratch-folder'
 import { createTopoDataChatFileEntries } from './chat-file-cleanup-entries'
+import type {
+  ChatFileCleanup,
+  ChatFileCleanupCandidate,
+  ChatFileCleanupDeps,
+  ChatFileCleanupEntry,
+  ChatFileCleanupHost,
+  ChatFileCleanupRecord,
+  ChatFileCleanupSweepResult
+} from './chat-file-cleanup-types'
 
-export type ChatFileCleanupRecord = Pick<AgentSessionRecord, 'sessionId' | 'provider' | 'lease'>
-
-export type ChatFileCleanupCandidate = {
-  path: string
-  folderName: string
-  minAgeMs?: number
-  remove?: () => Promise<void>
-}
-
-export type ChatFileCleanupEntry = {
-  name: string
-  appliesToStrip?: (record: ChatFileCleanupRecord) => boolean
-  stripAtRest?: (record: ChatFileCleanupRecord) => Promise<boolean | void>
-  removeForChat: (record: ChatFileCleanupRecord) => Promise<void>
-  listCandidates?: () => Promise<readonly ChatFileCleanupCandidate[]>
-}
-
-export type ChatFileCleanupDeps = {
-  stateDirectory: string
-  /** Include unreadable chats; null means the roster cannot be trusted. */
-  listHeldSessionIds: () => readonly string[] | null
-  /** Null when the store is read-only or unavailable. */
-  listRecords: () => readonly ChatFileCleanupRecord[] | null
-  getRecord: (sessionId: string) => ChatFileCleanupRecord | null | undefined
-  hasLiveChild: (sessionId: string) => boolean
-  serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
-  reconcileRestartLeases?: () => Promise<void>
-  deleteSessionCheckpoints: (sessionId: string) => Promise<unknown>
-  logger: StructuredAgentSessionLogger
-  now?: () => number
-  remove?: (path: string) => Promise<void>
-  entries?: readonly ChatFileCleanupEntry[]
-}
-
-export type ChatFileCleanupSweepResult = { removed: number; stripped: number; failed: number }
-
-export type ChatFileCleanup = {
-  chatAgentEnded: (record: ChatFileCleanupRecord) => Promise<void>
-  chatForgotten: (record: ChatFileCleanupRecord) => Promise<void>
-  sweep: (isStopped?: () => boolean) => Promise<ChatFileCleanupSweepResult>
-  start: () => () => void
-}
-
-export type ChatFileCleanupHost = { deleteSessionCheckpoints?: (id: string) => Promise<unknown> }
+export type {
+  ChatFileCleanup,
+  ChatFileCleanupCandidate,
+  ChatFileCleanupDeps,
+  ChatFileCleanupEntry,
+  ChatFileCleanupHost,
+  ChatFileCleanupRecord,
+  ChatFileCleanupSweepResult
+} from './chat-file-cleanup-types'
 
 const hostCleanups = new WeakMap<ChatFileCleanupHost, ChatFileCleanup>()
 
@@ -95,13 +67,14 @@ async function buildHeldFolderSet(
 }
 
 export function createChatFileCleanup(deps: ChatFileCleanupDeps): ChatFileCleanup {
-  const entries =
-    deps.entries ??
-    createTopoDataChatFileEntries({
+  const entries = deps.entries ?? [
+    ...createTopoDataChatFileEntries({
       stateDirectory: deps.stateDirectory,
       deleteSessionCheckpoints: deps.deleteSessionCheckpoints,
       remove: deps.remove
-    })
+    }),
+    ...(deps.extraEntries ?? [])
+  ]
   const remove = deps.remove ?? defaultRemove
   const now = deps.now ?? Date.now
   // Rotate starting offset per strip entry and starting stripper across sweeps for fairness.
@@ -171,7 +144,7 @@ export function createChatFileCleanup(deps: ChatFileCleanupDeps): ChatFileCleanu
         continue
       }
       try {
-        const candidates = await entry.listCandidates()
+        const candidates = await entry.listCandidates(isStopped)
         if (candidates.length > 0) {
           listed.push({ entry, candidates })
         }
@@ -204,7 +177,7 @@ export function createChatFileCleanup(deps: ChatFileCleanupDeps): ChatFileCleanu
           if (++visited % YIELD_EVERY === 0) {
             await yieldToEventLoop()
           }
-          if (heldFolders.has(candidate.folderName)) {
+          if (candidate.folderName !== undefined && heldFolders.has(candidate.folderName)) {
             continue
           }
           try {
@@ -216,9 +189,11 @@ export function createChatFileCleanup(deps: ChatFileCleanupDeps): ChatFileCleanu
                 continue
               }
             }
-            await (candidate.remove ? candidate.remove() : remove(candidate.path))
-            result.removed += 1
-            ops += 1
+            const removed = await (candidate.remove ? candidate.remove() : remove(candidate.path))
+            if (removed !== false) {
+              result.removed += 1
+              ops += 1
+            }
           } catch (error) {
             result.failed += 1
             entryFailures += 1

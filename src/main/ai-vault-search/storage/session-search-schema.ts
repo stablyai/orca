@@ -93,7 +93,8 @@ UPDATE files SET byte_offset = ${PARTIAL_FILE_CURSOR} WHERE ${pathGlob ? `path G
   )) AS pending CROSS JOIN sessions
   WHERE ${sessionsWhere}
 );
-INSERT OR REPLACE INTO meta(key, value) VALUES ('${versionKey}', '1');
+INSERT INTO meta(key, value) VALUES ('${versionKey}', '1')
+ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE meta.value <> excluded.value;
 `
 }
 // ^ anchors each phrase to the column start, so the FTS index finds the runs without a scan.

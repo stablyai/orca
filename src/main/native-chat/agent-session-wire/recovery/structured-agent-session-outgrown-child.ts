@@ -63,11 +63,7 @@ function picksNewLaunchModel(
   if (!next || !requiresModelTransitionRestart) {
     return false
   }
-  return (
-    body !== null &&
-    body.from?.orchestration?.message !== 'mail-notice' &&
-    requiresModelTransitionRestart(next)
-  )
+  return body !== null && requiresModelTransitionRestart(next)
 }
 
 /** Loop-free while a start launches under the account `current` reads; a read that throws is no
@@ -170,8 +166,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
         ? 'usage-limit'
         : picksNewLaunchModel(facts.nextMessage, deps.next, deps.requiresModelTransitionRestart)
           ? 'model'
-          : childHasResetLaunchOptions(child) &&
-              facts.nextMessage?.from?.orchestration?.message !== 'mail-notice'
+          : childHasResetLaunchOptions(child)
             ? 'options-reset'
             : (await launchedWithOtherPermissionMode(
                   session.child,

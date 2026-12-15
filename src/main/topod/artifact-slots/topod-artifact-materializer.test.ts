@@ -2,12 +2,15 @@ import { createHash } from 'node:crypto'
 import type * as NodeFs from 'node:fs'
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   renameSync,
   rmSync,
   statSync,
+  symlinkSync,
+  unlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -24,6 +27,7 @@ import {
   TOPOD_SERVER_TARGET_FILENAME,
   TOPOD_TEMPLATE_MANIFEST_FILENAME,
   TOPOD_TEMPLATE_TARGETS_DIR,
+  TOPOD_VERSION_FILENAME,
   topodRipgrepArtifact,
   topodTemplateCommonFilenames,
   topodTemplateTargetFilenames
@@ -40,6 +44,15 @@ import {
   materializeTopodArtifact,
   resetTopodArtifactMaterializationsForTests
 } from './topod-artifact-materializer'
+import {
+  recordedSlotFromSignatures,
+  slotMatchesRecord,
+  verifyCompleteArtifact
+} from './topod-artifact-source-verification'
+import {
+  fileSignature,
+  TOPOD_ARTIFACT_VERIFICATION_RECORD_FILENAME
+} from './topod-artifact-verification-record'
 
 const TARGET = 'linux-x64-glibc' as const
 const PAGE_ASSETS = ['out/mobile-web/index.html']
@@ -336,6 +349,91 @@ describe('assembleTopodArtifact verification record', () => {
     expect(repaired).toBe(`${slot}.repair-1`)
     expect(readFileSync(join(repaired, 'topod.js'), 'utf8')).toBe('topod-entry')
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'returns no fileSignature for a symlink so a symlink swap cannot spoof a cached slot',
+    async () => {
+      const fixture = createTemplate()
+      const regularFile = join(fixture.templateDir, 'topod.js')
+      const linkPath = join(dirname(fixture.templateDir), 'topod-link.js')
+      symlinkSync(regularFile, linkPath)
+
+      expect((await fileSignature(regularFile, later()))?.settled).toBe(true)
+      expect(await fileSignature(linkPath, later())).toBeNull()
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    're-verifies and repairs an in-process cached slot on modification or symlink swap without writing a disk record',
+    async () => {
+      const fixture = createTemplate()
+      const first = await assembleTopodArtifact({ ...fixture, target: TARGET, now: later })
+      expect(await assembleTopodArtifact({ ...fixture, target: TARGET, now: later })).toBe(first)
+      expect(
+        existsSync(join(fixture.cacheRoot, TARGET, TOPOD_ARTIFACT_VERIFICATION_RECORD_FILENAME))
+      ).toBe(false)
+
+      const decoy = join(dirname(fixture.templateDir), 'decoy.js')
+      writeFileSync(decoy, 'topod-DECOY')
+      unlinkSync(join(first, 'topod.js'))
+      symlinkSync(decoy, join(first, 'topod.js'))
+
+      const repaired = await assembleTopodArtifact({ ...fixture, target: TARGET, now: later })
+      expect(repaired).toBe(`${first}.repair-1`)
+      expect(readFileSync(join(repaired, 'topod.js'), 'utf8')).toBe('topod-entry')
+
+      // Settle the repaired slot in process memory, then rewrite in place at the same size.
+      expect(await assembleTopodArtifact({ ...fixture, target: TARGET, now: later })).toBe(repaired)
+      writeFileSync(join(repaired, 'topod.js'), 'topod-ENTRY')
+
+      const repairedAgain = await assembleTopodArtifact({ ...fixture, target: TARGET, now: later })
+      expect(repairedAgain).toBe(`${first}.repair-2`)
+      expect(readFileSync(join(repairedAgain, 'topod.js'), 'utf8')).toBe('topod-entry')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'binds slot signatures to O_NOFOLLOW hash handles and rejects symlinks or post-hash directory swaps',
+    async () => {
+      const fixture = createTemplate()
+      const slot = await assembleTopodArtifact({ ...fixture, target: TARGET, now: later })
+      const fullVersion = readFileSync(join(slot, TOPOD_VERSION_FILENAME), 'utf8').trim()
+      const sources = [{ filename: 'out/mobile-web/index.html', path: '' }]
+      const sourceHashes = new Map([
+        ['out/mobile-web/index.html', sha256(join(slot, 'out/mobile-web/index.html'))]
+      ])
+
+      const signatures = await verifyCompleteArtifact(
+        slot,
+        fullVersion,
+        sources,
+        sourceHashes,
+        later()
+      )
+      expect(signatures).not.toBeNull()
+      const recorded = recordedSlotFromSignatures(slot, sources, signatures!)
+      expect(recorded).not.toBeNull()
+
+      // Replacing the nested directory after hashing must invalidate the hash-bound signature.
+      const nestedDir = join(slot, 'out', 'mobile-web')
+      const replacementDir = join(slot, 'out', 'mobile-web-replacement')
+      write(join(replacementDir, 'index.html'), readFileSync(join(nestedDir, 'index.html'), 'utf8'))
+      rmSync(nestedDir, { recursive: true, force: true })
+      renameSync(replacementDir, nestedDir)
+
+      expect(await slotMatchesRecord(slot, fullVersion, sources, recorded, later())).toBe(false)
+
+      // A symlink pointing to identical bytes must be rejected by O_NOFOLLOW verification.
+      const decoy = join(dirname(fixture.templateDir), 'valid-index.html')
+      write(decoy, readFileSync(join(nestedDir, 'index.html'), 'utf8'))
+      unlinkSync(join(nestedDir, 'index.html'))
+      symlinkSync(decoy, join(nestedDir, 'index.html'))
+
+      expect(
+        await verifyCompleteArtifact(slot, fullVersion, sources, sourceHashes, later())
+      ).toBeNull()
+    }
+  )
 })
 
 describe('materializeTopodArtifact cancellation', () => {

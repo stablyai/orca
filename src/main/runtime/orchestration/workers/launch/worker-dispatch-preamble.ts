@@ -16,7 +16,7 @@ export type PreambleParams = {
   coordinatedFrom?: string
   workerHandle: string
   devMode?: boolean
-  // Packaged WSL uses topo-ide; other hosts retain their existing launcher.
+  // Packaged Linux desktops and WSL use topo-ide; other hosts retain their existing launcher.
   cliCommand?: OrchestrationCliCommand
   // Codex's Windows sandbox account cannot read Topo's install there (#49301).
   runsOnNativeWindows?: boolean

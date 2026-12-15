@@ -1,5 +1,5 @@
 import { useQuickOpenInteraction } from './use-quick-open-interaction'
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
@@ -29,6 +29,15 @@ import {
   parseQuickOpenInstallRgGuidance,
   QuickOpenInstallRgGuidance
 } from '@/components/file-actions/quick-open/quick-open-install-rg-guidance'
+import {
+  openWorkspaceSymbolHit,
+  useQuickOpenWorkspaceSymbols
+} from './use-quick-open-workspace-symbols'
+import {
+  QuickOpenWorkspaceSymbolsList,
+  workspaceSymbolItemValue
+} from './QuickOpenWorkspaceSymbolsList'
+import type { WorkspaceSymbolHit } from '@/lib/editor/navigation/workspace-symbol-resolver'
 
 const QUICK_OPEN_CLOSE_LINGER_MS = 300
 
@@ -62,11 +71,18 @@ export default function QuickOpen(): React.JSX.Element | null {
 function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element {
   const t = useTranslate()
   const closeModal = useAppStore((s) => s.closeModal)
+  const modalData = useAppStore((s) => s.modalData)
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const activeWorktree = useActiveWorktree()
 
-  const [query, setQuery] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
+  const initialModalQuery =
+    typeof modalData?.initialQuery === 'string' ? modalData.initialQuery : ''
+  const [query, setQuery] = useState(initialModalQuery)
   const deferredQuery = useDeferredValue(query)
+  const isSymbolMode = query.trimStart().startsWith('#')
+  const isDeferredSymbolMode = deferredQuery.trimStart().startsWith('#')
+  const symbolQuery = isSymbolMode ? query.trimStart().slice(1) : ''
   const parsedTarget = useMemo(() => parseQuickOpenQueryTarget(deferredQuery), [deferredQuery])
   const absoluteQuery = isQuickOpenAbsolutePath(parsedTarget.pathQuery)
   const [openError, setOpenError] = useState<string | null>(null)
@@ -75,10 +91,16 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
   const worktreePath = activeWorktree?.path ?? null
   const history = useQuickOpenHistory(activeWorktreeId, worktreePath)
   const { files, loading, loadError, truncated, recentError } = useRuntimeFileListForWorktree({
-    enabled: visible && !absoluteQuery,
+    enabled: visible && !absoluteQuery && !isSymbolMode && !isDeferredSymbolMode,
     worktreeId: activeWorktreeId,
     query: parsedTarget.pathQuery,
     recentPaths: history
+  })
+  const workspaceSymbols = useQuickOpenWorkspaceSymbols({
+    enabled: visible && isSymbolMode,
+    worktreeId: activeWorktreeId,
+    worktreePath,
+    query: symbolQuery
   })
 
   // Restore the opening surface because Radix trigger restoration is suppressed.
@@ -88,17 +110,26 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
   const [previousVisible, setPreviousVisible] = useState(visible)
   if (visible !== previousVisible) {
     setPreviousVisible(visible)
-    if (visible && query !== '') {
-      setQuery('')
+    if (visible) {
+      if (query !== initialModalQuery) {
+        setQuery(initialModalQuery)
+      }
+      setSelectedPath('')
+      setOpenError(null)
     }
   }
 
-  const effectiveTarget = useMemo(
-    () =>
-      files.includes(deferredQuery.trim()) ? { pathQuery: deferredQuery.trim() } : parsedTarget,
-    [files, deferredQuery, parsedTarget]
-  )
+  const effectiveTarget = useMemo(() => {
+    const trimmed = deferredQuery.trim()
+    if (parsedTarget.pathQuery === trimmed) {
+      return parsedTarget
+    }
+    return files.includes(trimmed) ? { pathQuery: trimmed } : parsedTarget
+  }, [files, deferredQuery, parsedTarget])
   const filtered = useMemo(() => {
+    if (isSymbolMode) {
+      return []
+    }
     if (absoluteQuery) {
       return [{ path: parsedTarget.pathQuery, score: 0 }]
     }
@@ -106,6 +137,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
       worktreeHostFoldsUnicodeSpellings(activeWorktreeId, worktreePath)
     )
   }, [
+    isSymbolMode,
     absoluteQuery,
     parsedTarget.pathQuery,
     effectiveTarget.pathQuery,
@@ -154,6 +186,18 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
     ]
   )
 
+  const handleSelectSymbol = useCallback(
+    (hit: WorkspaceSymbolHit) => {
+      if (!activeWorktreeId) {
+        return
+      }
+      openWorkspaceSymbolHit(hit, activeWorktreeId, workspaceSymbols.runtimeEnvironmentId)
+      skipReturnFocus()
+      closeModal()
+    },
+    [activeWorktreeId, closeModal, skipReturnFocus, workspaceSymbols.runtimeEnvironmentId]
+  )
+
   const handleOpenChange = useCallback(
     (open: boolean) => {
       if (!open) {
@@ -169,9 +213,21 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
     e.preventDefault()
   }, [])
 
-  const handleOpenAutoFocus = useCallback(() => {
-    captureReturnFocus()
-  }, [captureReturnFocus])
+  const handleOpenAutoFocus = useCallback(
+    (e: Event) => {
+      captureReturnFocus()
+      const input = inputRef.current
+      if (!input) {
+        return
+      }
+      // Why: Radix Dialog auto-focus selects prefilled input text, which would overwrite '#' on first keystroke.
+      e.preventDefault()
+      input.focus()
+      const caret = input.value.length
+      input.setSelectionRange(caret, caret)
+    },
+    [captureReturnFocus]
+  )
 
   return (
     <CommandDialog
@@ -179,9 +235,15 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
       onOpenChange={handleOpenChange}
       shouldFilter={false}
       commandProps={{
-        value: filtered.some((item) => item.path === selectedPath)
-          ? selectedPath
-          : (filtered[0]?.path ?? ''),
+        value: isSymbolMode
+          ? workspaceSymbols.symbols.some((s) => workspaceSymbolItemValue(s) === selectedPath)
+            ? selectedPath
+            : workspaceSymbols.symbols[0]
+              ? workspaceSymbolItemValue(workspaceSymbols.symbols[0])
+              : ''
+          : filtered.some((item) => item.path === selectedPath)
+            ? selectedPath
+            : (filtered[0]?.path ?? ''),
         onValueChange: setSelectedPath
       }}
       onOpenAutoFocus={handleOpenAutoFocus}
@@ -190,7 +252,8 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
       description={t('auto.components.QuickOpen.9e97f08d0f', 'Search for a file to open')}
     >
       <CommandInput
-        placeholder={t('auto.components.QuickOpen.1cb6ef47b7', 'Go to file...')}
+        ref={inputRef}
+        placeholder={t('quickOpen.goToFileOrSymbolPlaceholder', 'Go to file (or #symbol)...')}
         value={query}
         onValueChange={(value) => {
           invalidate()
@@ -201,7 +264,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
         className="!h-9 !py-2"
       />
       <CommandList className="p-2">
-        {recentError ? (
+        {!isSymbolMode && recentError ? (
           <div role="status" className="px-3 py-2 text-xs text-muted-foreground">
             {recentError}
           </div>
@@ -211,7 +274,16 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
             {openError}
           </div>
         ) : null}
-        {loading && !absoluteQuery ? (
+        {isSymbolMode ? (
+          <QuickOpenWorkspaceSymbolsList
+            query={symbolQuery}
+            symbols={workspaceSymbols.symbols}
+            loading={workspaceSymbols.loading}
+            error={workspaceSymbols.error}
+            disabled={opening}
+            onSelectSymbol={handleSelectSymbol}
+          />
+        ) : loading && !absoluteQuery ? (
           <div className="py-6 text-center text-sm text-muted-foreground">
             {t('auto.components.QuickOpen.722a21e1a8', 'Loading files...')}
           </div>
@@ -269,7 +341,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
             )
           })
         )}
-        {truncated && !loading && !loadError ? (
+        {!isSymbolMode && truncated && !loading && !loadError ? (
           <div className="px-3 py-2 text-center text-xs text-muted-foreground">
             {t(
               'quickOpen.moreMatchesAvailable',
@@ -290,12 +362,16 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
       </div>
       {/* Announce result count changes to assistive technology. */}
       <div aria-live="polite" className="sr-only">
-        {deferredQuery.trim()
-          ? t('auto.components.QuickOpen.filesFound', '{{count}} files found', {
-              count: filtered.length,
-              defaultValue_one: '{{count}} file found'
-            })
-          : ''}
+        {isSymbolMode
+          ? symbolQuery.trim().length >= 2 && !workspaceSymbols.loading
+            ? `${workspaceSymbols.symbols.length}`
+            : ''
+          : deferredQuery.trim()
+            ? t('auto.components.QuickOpen.filesFound', '{{count}} files found', {
+                count: filtered.length,
+                defaultValue_one: '{{count}} file found'
+              })
+            : ''}
       </div>
     </CommandDialog>
   )

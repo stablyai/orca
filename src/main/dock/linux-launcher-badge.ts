@@ -8,12 +8,12 @@ import type { Readable, Writable } from 'node:stream'
  * Linux docks that implement the Unity LauncherEntry D-Bus API (Ubuntu Dock, dash-to-dock,
  * KDE Plasma) draw a count bubble for `application://<desktop file>`, but they drop the entry as
  * soon as the emitting bus connection disappears. Electron's `app.setBadgeCount` only reaches
- * them through libunity on a Unity session, so Orca keeps one long-lived helper that owns the
+ * them through libunity on a Unity session, so Topo keeps one long-lived helper that owns the
  * connection and republishes whatever count it is fed on stdin (#41918).
  */
 
 const HELPER_RELATIVE_PATH = ['linux-launcher-badge', 'launcher-badge.py'] as const
-const DEFAULT_LAUNCHER_DESKTOP_FILE = 'orca-ide.desktop'
+const DEFAULT_LAUNCHER_DESKTOP_FILE = 'topo-ide.desktop'
 const HELPER_UNSUPPORTED_EXIT_CODE = 2
 const HELPER_EXIT_GRACE_MS = 1500
 const STDERR_TAIL_BYTES = 1024
@@ -35,7 +35,7 @@ type HelperSpawner = (spec: {
 }) => LauncherBadgeHelperProcess
 
 export type LinuxLauncherBadgeDeps = {
-  /** Resolved desktop file the dock knows the app by, e.g. `orca-ide.desktop`. */
+  /** Resolved desktop file the dock knows the app by, e.g. `topo-ide.desktop`. */
   desktopFileName: string
   resolveHelperPath: () => Promise<string | null>
   spawn: HelperSpawner
@@ -68,7 +68,7 @@ export async function resolveLauncherBadgeHelperPath(): Promise<string | null> {
   return null
 }
 
-/** Matches `package.json`'s `desktopName` and electron-builder's `orca-ide.desktop` entry. */
+/** Matches `package.json`'s `desktopName` and electron-builder's `topo-ide.desktop` entry. */
 export function defaultLauncherDesktopFileName(): string {
   return DEFAULT_LAUNCHER_DESKTOP_FILE
 }

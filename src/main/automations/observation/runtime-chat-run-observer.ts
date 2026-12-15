@@ -4,6 +4,7 @@ import {
 } from './automation-chat-run-observation'
 
 import type { JournalPublication } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversations'
+import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
@@ -12,60 +13,20 @@ import {
 } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { TopoRuntimeService } from '../../runtime/topo-runtime'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { readAutomationRunReceipt } from '../launch/automation-run-receipt'
-import { automationRunOperationId } from '../launch/automation-run-operation'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
-import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { ChatRunWatchClock, type ChatRunInputWait } from './chat-run-watch-clock'
+import { createAutomationChatRunNoticeWatcher } from './automation-chat-run-notice-watcher'
+import { runtimeNoticeDeps } from './automation-run-owner-notice'
 
-const OBSERVE_DEADLINE_MS = 6 * 60 * 60 * 1000
+export const OBSERVE_DEADLINE_MS = 6 * 60 * 60 * 1000
 
-/** `sentByRun`: the run sent its prompt into an existing or new chat itself, under its run-derived
- *  message id, rather than through a launch that leaves a receipt. */
-export async function observeAutomationChatRun(
-  runtime: TopoRuntimeService,
-  run: AutomationRun,
-  signal: AbortSignal,
-  sentByRun = false,
-  inputWait: Omit<ChatRunInputWait, 'waitingSince'> = {}
-): Promise<AutomationRunCompletionObservation> {
-  if (!run.chatSessionId) {
-    throw new Error('Chat session unavailable')
+/** `observeChatPromptReply`'s notice-enabled watch: only built for an automation run. */
+type ChatPromptReplyWatch = ChatRunInputWait & {
+  notice?: {
+    run: Pick<AutomationRun, 'id' | 'automationId' | 'title' | 'chatSessionId' | 'startedBy'>
+    automation: Pick<Automation, 'name' | 'bot'> | undefined
+    quietMs?: number
   }
-  const store = await runtime.openAgentSessionRecordStore()
-  const receipt = readAutomationRunReceipt(store, run)
-  const agent =
-    tuiAgentDisplayName(store.getConversation(run.chatSessionId)?.provider ?? 'Agent') ?? 'Agent'
-  const messageId = sentByRun
-    ? automationRunOperationId(run, 'run-message')
-    : receipt?.kind === 'chat' && receipt.sessionId === run.chatSessionId && receipt.accepted
-      ? receipt.messageId
-      : null
-  if (!messageId) {
-    return {
-      status: 'dispatch_failed',
-      error: `${agent} could not confirm this run's prompt. Open the chat before running again.`
-    }
-  }
-  return observeChatPromptReply(
-    runtime,
-    {
-      sessionId: run.chatSessionId,
-      messageId,
-      agent,
-      // Time spent waiting on the user does not count against the watch.
-      deadlineAt:
-        (run.dispatchedAt ?? run.createdAt) + OBSERVE_DEADLINE_MS + (run.inputWaitMs ?? 0),
-      ...(sentByRun ? { sentByRunId: run.id } : {})
-    },
-    signal,
-    {
-      ...inputWait,
-      ...(run.status === 'waiting_for_input' && run.waitingForInput
-        ? { waitingSince: run.waitingForInput.since }
-        : {})
-    }
-  )
 }
 
 /** Resolves when the turn answering `messageId` settles. `sentByRunId`: the run that sent the
@@ -80,7 +41,7 @@ export async function observeChatPromptReply(
     sentByRunId?: string
   },
   signal: AbortSignal,
-  inputWait: ChatRunInputWait = {}
+  inputWait: ChatPromptReplyWatch = {}
 ): Promise<AutomationRunCompletionObservation> {
   await runtime.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
@@ -105,6 +66,18 @@ export async function observeChatPromptReply(
     let providerItemId: string | null = null
     let turnItemId: string | null = null
     let clock: ChatRunWatchClock | undefined
+    const noticeWatcher = inputWait.notice
+      ? createAutomationChatRunNoticeWatcher({
+          run: inputWait.notice.run,
+          sessionId,
+          automation: inputWait.notice.automation,
+          bots: runtime.bots?.list() ?? [],
+          host,
+          deps: runtimeNoticeDeps(runtime),
+          getTurnItemId: () => turnItemId,
+          quietMs: inputWait.notice.quietMs
+        })
+      : undefined
     const finish = (result?: AutomationRunCompletionObservation, error?: unknown): void => {
       if (settled) {
         return
@@ -114,6 +87,7 @@ export async function observeChatPromptReply(
       currentJournal = null
       cursor = undefined
       clock?.stop()
+      noticeWatcher?.dispose()
       signal.removeEventListener('abort', abort)
       release?.()
       stopTurnEnds?.()
@@ -194,9 +168,13 @@ export async function observeChatPromptReply(
             continue
           }
           if (submission) {
+            const prevTurnItemId = turnItemId
             submissionId = submission.clientMessageId
             providerItemId = submission.providerItemId
             turnItemId = turnItem?.itemId ?? null
+            if (!observation && turnItemId && turnItemId !== prevTurnItemId) {
+              noticeWatcher?.onTurnChanged()
+            }
           }
           const semantic = interest()
           const recorded = observed
@@ -289,6 +267,7 @@ export async function observeChatPromptReply(
         if (structural) {
           reread()
         }
+        noticeWatcher?.onPublication(hint.kind, publication)
         // Chained so each hint compares against the fingerprint recorded before it.
         const semantic = interest()
         observed = observed

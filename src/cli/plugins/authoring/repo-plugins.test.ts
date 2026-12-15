@@ -14,19 +14,24 @@ const TESTED_REPO_PLUGINS = existsSync(REPO_PLUGINS)
   : []
 
 describe('the repository plugins', () => {
-  it.each(TESTED_REPO_PLUGINS)(
-    '%s passes its own tests and renders without problems',
-    async (plugin) => {
-      const dir = join(REPO_PLUGINS, plugin)
-      const files = await findPluginTestFiles(dir)
-      expect(await runPluginTests({ dir, files, quietStdout: true })).toMatchObject({
-        runner: 'node',
-        code: 0
-      })
-      const checks = await checkPluginPanels(dir)
-      expect(checks.map(({ issues }) => issues)).toEqual(checks.map(() => []))
+  // Why one test with a for loop rather than it.each: a vitest suite with no cases at all (no
+  // plugins/ checked into this fork) errors as empty, and skipIf avoids the lint ban on if
+  // statements in tests while still registering a real (if skipped) test either way.
+  it.skipIf(TESTED_REPO_PLUGINS.length === 0)(
+    'each repository plugin passes its own tests and renders without problems',
+    async () => {
+      for (const plugin of TESTED_REPO_PLUGINS) {
+        const dir = join(REPO_PLUGINS, plugin)
+        const files = await findPluginTestFiles(dir)
+        expect(await runPluginTests({ dir, files, quietStdout: true })).toMatchObject({
+          runner: 'node',
+          code: 0
+        })
+        const checks = await checkPluginPanels(dir)
+        expect(checks.map(({ issues }) => issues)).toEqual(checks.map(() => []))
+      }
     },
-    // Each run starts its own Node process and transpiles the plugin.
-    120_000
+    // Each plugin starts its own Node process and transpiles the plugin.
+    120_000 * Math.max(TESTED_REPO_PLUGINS.length, 1)
   )
 })

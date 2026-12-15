@@ -92,7 +92,7 @@ export async function prepareDaemonReplacement(
     )
   }
   if (health === 'healthy') {
-    if (pidRecord && migrateLegacyDaemonScope(pidRecord.pid, launchNonce)) {
+    if (pidRecord && (await migrateLegacyDaemonScope(pidRecord.pid, launchNonce))) {
       console.warn(
         `[daemon] Migrated adopted daemon PID ${pidRecord.pid} out of legacy app scope into a durable scope`
       )

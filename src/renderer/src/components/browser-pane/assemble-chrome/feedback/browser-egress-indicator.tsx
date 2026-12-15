@@ -25,7 +25,7 @@ import {
 import type { Translate } from '@/i18n/use-translate'
 
 function runtimeHostLabel(
-  settings: GlobalSettings | null,
+  settings: Pick<GlobalSettings, 'hostSettingOverrides'>,
   environmentId: string,
   environmentName: string | undefined
 ): string {
@@ -118,7 +118,13 @@ export function SshEgressIndicator({
   const t = useTranslate()
   const executionHostId = useAppStore((s) => getExecutionHostIdForWorktree(s, worktreeId))
   const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
-  const settings = useAppStore((s) => s.settings)
+  const hostSettingOverrides = useAppStore((s) => s.settings?.hostSettingOverrides)
+  const browserSshWorkspaceRoutingEnabled = useAppStore(
+    (s) => s.settings?.browserSshWorkspaceRoutingEnabled
+  )
+  const browserSshWorkspaceRoutingDisabledTargetIds = useAppStore(
+    (s) => s.settings?.browserSshWorkspaceRoutingDisabledTargetIds
+  )
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const host = parseExecutionHostId(executionHostId)
   const environment =
@@ -127,16 +133,20 @@ export function SshEgressIndicator({
       : undefined
   const routeEligibility = resolveSshWorkspaceBrowserRouteEligibility(
     executionHostId,
-    settings,
+    { browserSshWorkspaceRoutingEnabled, browserSshWorkspaceRoutingDisabledTargetIds },
     runtimeEnvironments
   )
   const targetId = routeEligibility?.targetId
   const routed = routeEligibility?.eligible ?? false
   const hostLabel =
     host?.kind === 'runtime'
-      ? runtimeHostLabel(settings, host.environmentId, environment?.name)
+      ? runtimeHostLabel({ hostSettingOverrides }, host.environmentId, environment?.name)
       : targetId
-        ? (getHostSettingOverride(settings, toSshExecutionHostId(targetId), 'displayLabel') ??
+        ? (getHostSettingOverride(
+            { hostSettingOverrides },
+            toSshExecutionHostId(targetId),
+            'displayLabel'
+          ) ??
           sshTargetLabels.get(targetId) ??
           targetId)
         : null
@@ -230,12 +240,16 @@ export function RemoteRuntimeEgressIndicator({
   presentation: 'client-hosted' | 'streamed'
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
+  const hostSettingOverrides = useAppStore((s) => s.settings?.hostSettingOverrides)
   const environmentName = useAppStore(
     (s) =>
       s.runtimeEnvironments.find((environment) => environment.id === runtimeEnvironmentId)?.name
   )
-  const hostLabel = runtimeHostLabel(settings, runtimeEnvironmentId, environmentName)
+  const hostLabel = runtimeHostLabel(
+    { hostSettingOverrides },
+    runtimeEnvironmentId,
+    environmentName
+  )
   const clientHosted = presentation === 'client-hosted'
   const viewer = useClientHostViewer(runtimeEnvironmentId, clientHosted)
   const copy = remoteRuntimeEgressCopy(t, { presentation, viewer, hostLabel })

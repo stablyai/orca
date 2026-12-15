@@ -34,7 +34,7 @@ export function useSourceControlPanelModel() {
     branchSummary,
     canUseHostedReviewPushTarget,
     clearSelection,
-    commitMessage,
+    hasCommitMessage,
     compareBaseRef,
     conflictOperation,
     effectiveBaseRef,
@@ -113,7 +113,7 @@ export function useSourceControlPanelModel() {
   })
   const actionModel = useSourceControlActionModel({
     grouped,
-    commitMessage,
+    hasCommitMessage,
     unresolvedConflictCount: unresolvedConflicts.length,
     isCommitting,
     isRemoteOperationActive,

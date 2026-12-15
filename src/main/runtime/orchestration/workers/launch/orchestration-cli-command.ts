@@ -8,6 +8,7 @@ import {
   getAppEnvironment,
   hasAppEnvironment
 } from '../../../../../shared/app-lifecycle/app-environment'
+import { skipsLinuxTopoCliRename } from '../../../../../shared/cli/topo-cli-command-name'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
 import {
@@ -23,9 +24,23 @@ export function runtimeOrchestrationCliCommand(): OrchestrationCliCommand | unde
   return hasAppEnvironment() && !getAppEnvironment().isPackaged() ? 'topo-dev' : undefined
 }
 
+function nativeHostOrchestrationCliCommand(
+  hostPlatform: NodeJS.Platform = process.platform,
+  skipLinuxRename: boolean = skipsLinuxTopoCliRename(false)
+): 'topo' | 'topo-ide' {
+  // GNOME's screen reader installs `/usr/bin/orca` on Linux desktops; headless Linux servers keep `topo`.
+  return hostPlatform === 'linux' && !skipLinuxRename ? 'topo-ide' : 'topo'
+}
+
 /** What a local, non-WSL terminal is told to run; a structured session is always one. */
-export function localOrchestrationCliCommand(): OrchestrationCliCommand {
-  return runtimeOrchestrationCliCommand() ?? 'topo'
+export function localOrchestrationCliCommand(
+  hostPlatform: NodeJS.Platform = process.platform,
+  skipLinuxRename?: boolean
+): OrchestrationCliCommand {
+  return (
+    runtimeOrchestrationCliCommand() ??
+    nativeHostOrchestrationCliCommand(hostPlatform, skipLinuxRename)
+  )
 }
 
 export function resolveTerminalOrchestrationCliCommand(args: {
@@ -35,6 +50,8 @@ export function resolveTerminalOrchestrationCliCommand(args: {
   /** Read only when nothing cheaper decides: it searches the project catalog. */
   getProjectRuntime?: () => ProjectExecutionRuntimeResolution | undefined
   runtimeCliCommand?: OrchestrationCliCommand
+  hostPlatform?: NodeJS.Platform
+  skipLinuxRename?: boolean
 }): OrchestrationCliCommand {
   if (args.connectionId) {
     return 'topo'
@@ -42,8 +59,12 @@ export function resolveTerminalOrchestrationCliCommand(args: {
   if (args.runtimeCliCommand) {
     return args.runtimeCliCommand
   }
+  if (args.isWsl === true) {
+    return 'topo-ide'
+  }
+  const hostCliCommand = nativeHostOrchestrationCliCommand(args.hostPlatform, args.skipLinuxRename)
   if (args.isWsl !== null && args.isWsl !== undefined) {
-    return args.isWsl ? 'topo-ide' : 'topo'
+    return hostCliCommand
   }
   const projectRuntime = args.getProjectRuntime?.()
   if (projectRuntime?.status === 'resolved' && projectRuntime.runtime.kind === 'wsl') {
@@ -51,7 +72,7 @@ export function resolveTerminalOrchestrationCliCommand(args: {
   }
 
   const worktreePath = splitWorktreeIdForFilesystem(args.worktreeId)?.worktreePath
-  return worktreePath && isWslUncPath(worktreePath) ? 'topo-ide' : 'topo'
+  return worktreePath && isWslUncPath(worktreePath) ? 'topo-ide' : hostCliCommand
 }
 
 export type OrchestrationCliTarget = {
@@ -100,9 +121,11 @@ export async function resolveDeliveryDispatchCliTarget(
   )
 }
 
-const UNRESOLVED_TERMINAL_CLI_TARGET: OrchestrationCliTarget = {
-  cliCommand: 'topo',
-  runsOnNativeWindows: false
+function unresolvedTerminalCliTarget(): OrchestrationCliTarget {
+  return {
+    cliCommand: localOrchestrationCliCommand(),
+    runsOnNativeWindows: false
+  }
 }
 
 export function resolveStructuredSessionAgent(
@@ -159,10 +182,10 @@ export function resolveRuntimeTerminalOrchestrationCliTarget(
     const ptyId = source.resolvePtyId(handle)
     pty = ptyId ? (source.getPty(ptyId) ?? null) : null
   } catch {
-    return UNRESOLVED_TERMINAL_CLI_TARGET
+    return unresolvedTerminalCliTarget()
   }
   if (!pty) {
-    return UNRESOLVED_TERMINAL_CLI_TARGET
+    return unresolvedTerminalCliTarget()
   }
   const terminal = {
     connectionId: pty.connectionId,

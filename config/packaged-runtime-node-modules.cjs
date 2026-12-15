@@ -103,6 +103,9 @@ const CLAUDE_AGENT_SDK_UNUSED_ENTRIES = [
 ]
 // Package entry points prunePackagedBuildOnlyArtifacts deletes on purpose; the import guard skips them.
 const PRUNED_UNUSED_RUNTIME_ENTRIES = [...CLAUDE_AGENT_SDK_UNUSED_ENTRIES]
+// index.js only names this in a `/** @type {import('./list.d.ts')...} */` JSDoc comment, which the
+// prune-reference scanner's regex can't tell from a real import; keep the file instead of pruning it.
+const TYPE_ARTIFACT_RETAINED_PATHS = new Set([join('side-channel-list', 'list.d.ts')])
 
 function findPackageRootJsonPath(packageName, startDir) {
   let dir = startDir
@@ -610,7 +613,10 @@ function prunePackagedParcelWatcher(resourcesDir, electronPlatformName, electron
 }
 
 // Declarations, maps, and Windows MSVC debug/link/object files (.pdb/.lib/.exp/.obj) are never loaded at runtime.
-function isPrunableTypeOrSourceMapArtifact(filename) {
+function isPrunableTypeOrSourceMapArtifact(filename, entryPath) {
+  if ([...TYPE_ARTIFACT_RETAINED_PATHS].some((retained) => entryPath.endsWith(retained))) {
+    return false
+  }
   return (
     TYPE_DECLARATION_ARTIFACT_RE.test(filename) ||
     JS_SOURCE_MAP_ARTIFACT_RE.test(filename) ||
@@ -862,7 +868,7 @@ function pruneMatchingFiles(directory, shouldPrune) {
     const entryPath = join(directory, entry.name)
     if (entry.isDirectory()) {
       pruneMatchingFiles(entryPath, shouldPrune)
-    } else if (entry.isFile() && shouldPrune(entry.name)) {
+    } else if (entry.isFile() && shouldPrune(entry.name, entryPath)) {
       rmSync(entryPath, { force: true })
     }
   }

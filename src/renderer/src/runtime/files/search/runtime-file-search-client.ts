@@ -64,7 +64,7 @@ export async function searchRuntimeFiles(
       signal?.removeEventListener('abort', cancel)
     }
   }
-  const { rootPath: _rootPath, ...runtimeOptions } = options
+  const { rootPath: _rootPath, searchLane: _searchLane, ...runtimeOptions } = options
   return callRuntimeRpc<SearchResult>(
     target,
     'files.search',

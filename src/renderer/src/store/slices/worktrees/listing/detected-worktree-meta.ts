@@ -49,7 +49,7 @@ import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-work
 // Why a one-slot cache: the floating workspace is a singleton; retained selectors only need the
 // row's identity to hold while the resolved directory is unchanged.
 let floatingWorkspaceWorktreeCache: { path: string; worktree: Worktree } | null = null
-const personWorkspaceWorktreeCache = new Map<string, { home: Worktree; worktree: Worktree }>()
+const personWorkspaceWorktreeCache = new WeakMap<Worktree, Map<string, Worktree>>()
 
 import { worktreeRowMatchesMetaHost } from './worktree-meta-host-match'
 
@@ -127,9 +127,10 @@ export function findKnownWorktreeById(
     if (!homeWorktree) {
       return undefined
     }
-    const cached = personWorkspaceWorktreeCache.get(worktreeId)
-    if (cached?.home === homeWorktree) {
-      return cached.worktree
+    let byWorktreeId = personWorkspaceWorktreeCache.get(homeWorktree)
+    const cached = byWorktreeId?.get(worktreeId)
+    if (cached) {
+      return cached
     }
     const worktree: Worktree = {
       ...homeWorktree,
@@ -137,7 +138,11 @@ export function findKnownWorktreeById(
       hostId,
       runtimeOwnerEnvironmentId: teammateViewOwner(worktreeId)
     }
-    personWorkspaceWorktreeCache.set(worktreeId, { home: homeWorktree, worktree })
+    if (!byWorktreeId) {
+      byWorktreeId = new Map()
+      personWorkspaceWorktreeCache.set(homeWorktree, byWorktreeId)
+    }
+    byWorktreeId.set(worktreeId, worktree)
     return worktree
   }
   const workspaceScope = parseWorkspaceKey(worktreeId)

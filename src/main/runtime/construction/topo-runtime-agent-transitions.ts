@@ -163,7 +163,6 @@ export abstract class TopoRuntimeWithAgentTransitions extends TopoRuntimeWithTer
 
   onChatMessageAdmitted(message: AdmittedMessage): void {
     this.externalConversations.current()?.messageAdmitted(message)
-    this.externalConversations.slackMirror()?.admitted(message)
   }
 
   /** Posts the owner's Topo-typed messages to their bot chats' Slack threads; null without a store. */

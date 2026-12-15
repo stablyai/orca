@@ -84,7 +84,7 @@ type RightSidebarOpenSource = {
 }
 
 /** A bot page's panel is not the workspace choice; persist the choice it stands in for. */
-export function persistedRightSidebarOpen(source: RightSidebarOpenSource): boolean {
+function persistedRightSidebarOpen(source: RightSidebarOpenSource): boolean {
   return source.rightSidebarOpenBeforeBots ?? source.rightSidebarOpen
 }
 
@@ -98,6 +98,24 @@ export function capturePersistedUIWriteBaseline(
   }
   captured.rightSidebarOpen = persistedRightSidebarOpen(mirror)
   return captured as PersistedUIWriteBaseline
+}
+
+export function createPersistedUIWriteSelector() {
+  let previous: PersistedUIWriteBaseline | undefined
+  return (state: PersistedUIWriteBaseline & RightSidebarOpenSource): PersistedUIWriteBaseline => {
+    if (previous) {
+      for (const field of PERSISTED_UI_WRITE_BASELINE_FIELDS) {
+        const value = field === 'rightSidebarOpen' ? persistedRightSidebarOpen(state) : state[field]
+        if (!Object.is(previous[field], value)) {
+          previous = capturePersistedUIWriteBaseline(state)
+          break
+        }
+      }
+    } else {
+      previous = capturePersistedUIWriteBaseline(state)
+    }
+    return previous
+  }
 }
 
 function shallowRecordEqual(

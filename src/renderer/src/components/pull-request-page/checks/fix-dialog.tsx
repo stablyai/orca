@@ -1,9 +1,13 @@
-import React from 'react'
+import React, { useMemo } from 'react'
 import { toast } from 'sonner'
-import type { useAppStore } from '@/store'
+import { useAppStore } from '@/store/index'
+import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { getLocalRepoProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
+import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
+import { resolveRepoExecutionHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
+import { resolveSourceControlActionRecipe } from '../../../../../shared/source-control/ai/source-control-ai-operation-policy'
 import { SourceControlAgentActionDialog } from '@/components/right-sidebar/source-control/ai/SourceControlAgentActionDialog'
 import { readSourceControlLaunchRecipeAgentId } from '../../../../../shared/source-control/ai/source-control-launch-agent-selection'
-import type { SourceControlActionRecipe } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { saveFixChecksActionDefault, startFixChecksFromDialog } from './fix-launch'
@@ -11,29 +15,69 @@ import { saveFixChecksActionDefault, startFixChecksFromDialog } from './fix-laun
 export function ChecksFixDialog({
   fixChecksComposerPrompt,
   setFixChecksComposerPrompt,
-  fixChecksRecipe,
-  fixChecksLaunchPlatform,
-  repoConnectionId,
   targetRepoId,
-  item,
-  updateSettings,
-  updateRepo
+  item
 }: {
-  fixChecksComposerPrompt: string | null
+  fixChecksComposerPrompt: string
   setFixChecksComposerPrompt: (value: string | null) => void
-  fixChecksRecipe: SourceControlActionRecipe
-  /** Unset when the repo's host has not reported its OS; the launch then reports why. */
-  fixChecksLaunchPlatform: NodeJS.Platform | undefined
-  repoConnectionId: string | null
   targetRepoId: string | null
   item: GitHubWorkItem
-  updateSettings: ReturnType<typeof useAppStore.getState>['updateSettings']
-  updateRepo: ReturnType<typeof useAppStore.getState>['updateRepo']
 }): React.JSX.Element {
   const t = useTranslate()
+  const settings = useAppStore((s) => s.settings)
+  const updateSettings = useAppStore((s) => s.updateSettingsOrThrow)
+  const updateRepo = useAppStore((s) => s.updateRepo)
+  const repos = useAppStore((s) => s.repos)
+  const projects = useAppStore((s) => s.projects)
+  const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
+  const sshStateByEnvironment = useAppStore((s) => s.sshStateByEnvironment)
+  const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
+  const repo = useMemo(
+    () =>
+      targetRepoId ? (repos.find((candidate) => candidate.id === targetRepoId) ?? null) : null,
+    [repos, targetRepoId]
+  )
+  const fixChecksRecipe = useMemo(
+    () => resolveSourceControlActionRecipe({ settings, repo, actionId: 'fixChecks' }),
+    [repo, settings]
+  )
+  // Why: the fix agent runs on the repo's execution host, so its OS decides quoting (#27971).
+  const fixChecksLaunchPlatform = useMemo(() => {
+    if (!repo) {
+      return undefined
+    }
+    const fact = resolveRepoExecutionHostPlatform(
+      { sshConnectionStates, sshStateByEnvironment },
+      runtimeStatusByEnvironmentId,
+      repo,
+      () =>
+        getLocalRepoProjectExecutionRuntimeContext(
+          {
+            activeRepoId: null,
+            activeWorktreeId: null,
+            projects,
+            repos,
+            settings,
+            worktreesByRepo: {}
+          },
+          repo.id,
+          CLIENT_PLATFORM
+        )
+    )
+    return fact.kind === 'known' ? fact.platform : undefined
+  }, [
+    projects,
+    repo,
+    repos,
+    runtimeStatusByEnvironmentId,
+    settings,
+    sshConnectionStates,
+    sshStateByEnvironment
+  ])
+
   return (
     <SourceControlAgentActionDialog
-      open={fixChecksComposerPrompt !== null}
+      open
       onOpenChange={(open) => {
         if (!open) {
           setFixChecksComposerPrompt(null)
@@ -45,8 +89,8 @@ export function ChecksFixDialog({
         'auto.components.PullRequestPage.ddfd42f460',
         'Review the prompt before starting an agent.'
       )}
-      baseCommandInput={fixChecksComposerPrompt ?? ''}
-      connectionId={repoConnectionId}
+      baseCommandInput={fixChecksComposerPrompt}
+      connectionId={repo?.connectionId ?? null}
       repoId={targetRepoId}
       promptDelivery="submit-after-ready"
       launchPlatform={fixChecksLaunchPlatform}

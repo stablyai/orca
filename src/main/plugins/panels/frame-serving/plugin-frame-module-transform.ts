@@ -89,12 +89,12 @@ export function createPluginSourceModuleCompiler(
 
   const transpileCached = async (
     relativePath: string,
-    source: string
+    bytes: Uint8Array
   ): Promise<PluginSourceTranspiled> => {
     const key = createHash('sha256')
       .update(JSON.stringify([transpilerId, relativePath, posix.extname(relativePath)]))
       .update('\0')
-      .update(source)
+      .update(bytes)
       .digest('hex')
     const hit = cache.get(key)
     if (hit && performance.now() < hit.retryAt) {
@@ -110,6 +110,7 @@ export function createPluginSourceModuleCompiler(
     }
     // Why lazy: the worker starts only once a plugin frame loads a source module.
     transpile ??= createPluginSourceTranspileClient()
+    const source = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('utf8')
     const started = transpile(relativePath, source)
       .then((value) =>
         remember(
@@ -132,7 +133,7 @@ export function createPluginSourceModuleCompiler(
         `is ${bytes.byteLength} bytes; source modules are capped at ${PLUGIN_SOURCE_MODULE_MAX_BYTES} bytes`
       )
     }
-    const transpiled = await transpileCached(relativePath, Buffer.from(bytes).toString('utf8'))
+    const transpiled = await transpileCached(relativePath, bytes)
     if (!transpiled.ok) {
       const failure = parsePluginTranspileFailure(relativePath, transpiled.message)
       return pluginErrorModule(relativePath, failure.message, failure.at)

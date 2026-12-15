@@ -17,9 +17,13 @@ import { parseAntigravityNativeCredential } from '../../antigravity/native-crede
 import { createAntigravityAccountUsageRecorderForService } from '../providers/antigravity/antigravity-account-usage'
 import { fetchInactiveAntigravityAccountUsage } from '../providers/antigravity/antigravity-inactive-account-usage'
 import { fetchAntigravityRateLimits } from '../providers/antigravity/antigravity-usage-fetcher'
-import { prepareHostAntigravityRunner } from '../providers/antigravity/antigravity-usage-host-program'
+import {
+  prepareHostAntigravityRunner,
+  type AntigravityVersionCheck
+} from '../providers/antigravity/antigravity-usage-host-program'
 import { RateLimitService } from './rate-limit-service'
 import { INACTIVE_ANTIGRAVITY_PROBE_STAGGER_MS } from './service-inactive-antigravity'
+import { publishedInactiveAntigravityReads } from './inactive-antigravity-read-status'
 import { INACTIVE_FETCH_DEBOUNCE_MS, MIN_REFETCH_MS } from './service-types'
 
 vi.mock('../providers/antigravity/antigravity-usage-fetcher', async (importOriginal) => ({
@@ -136,12 +140,19 @@ function createHarness(accounts: StoredAntigravityAccount[], activeCredential: s
   }
 }
 
+async function readStatuses(rateLimits: RateLimitService) {
+  return (await rateLimits.getStateForAccountStream()).rateLimits.inactiveAntigravityReads
+}
+
 const dummyRunner = {
   homePath: '/tmp/fake-home',
   env: {},
   platform: 'linux' as const,
   run: vi.fn(),
-  verifyVersion: vi.fn(async () => ({ supported: true as const, version: '1.5.26' }))
+  verifyVersion: vi.fn(async (): Promise<AntigravityVersionCheck> => ({
+    supported: true,
+    version: '1.5.26'
+  }))
 }
 
 beforeEach(() => {
@@ -198,10 +209,15 @@ describe.skipIf(process.platform === 'win32')(
             ?.usedPercent
         expect([pct('bob'), pct('carol')]).toEqual([25, 40])
 
-        // Hard 60 s minimum per account holds even when force=true.
+        // Hard 60 s minimum per account holds even when force=true; a no-change pass publishes nothing.
         vi.mocked(fetchInactiveAntigravityAccountUsage).mockClear()
+        const pushes = vi.fn()
+        const unsubscribe = harness.rateLimits.onStateChange(pushes)
         await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
+        await vi.advanceTimersByTimeAsync(0)
+        unsubscribe()
         expect(fetchInactiveAntigravityAccountUsage).not.toHaveBeenCalled()
+        expect(pushes).not.toHaveBeenCalled()
 
         // Past 60 s but within 5 min: non-forced open still skips; forced refresh reads.
         vi.advanceTimersByTime(INACTIVE_FETCH_DEBOUNCE_MS + 1_000)
@@ -273,12 +289,16 @@ describe.skipIf(process.platform === 'win32')(
       vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValueOnce(hold)
       await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
       expect(fetchInactiveAntigravityAccountUsage).toHaveBeenCalledTimes(1)
+      expect(await readStatuses(harness.rateLimits)).toEqual([
+        { accountId: 'bob', status: 'sign-in-hold' }
+      ])
       vi.advanceTimersByTime(MIN_REFETCH_MS + 60_000)
       await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
       expect(fetchInactiveAntigravityAccountUsage).toHaveBeenCalledTimes(1)
       vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValueOnce(okRead(30))
       await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
       expect(fetchInactiveAntigravityAccountUsage).toHaveBeenCalledTimes(2)
+      expect(await readStatuses(harness.rateLimits)).toEqual([])
     })
 
     it('obeys R10: CAS-writes refreshed token only while inactive with matching refresh token, and drops if switched active mid-read', async () => {
@@ -319,6 +339,17 @@ describe.skipIf(process.platform === 'win32')(
       dummyRunner.verifyVersion.mockResolvedValueOnce({ supported: true, version: '1.5.15' })
       await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
       expect(fetchInactiveAntigravityAccountUsage).not.toHaveBeenCalled()
+      expect(await readStatuses(harness.rateLimits)).toEqual([
+        { accountId: 'bob', status: 'old-agy' },
+        { accountId: 'carol', status: 'old-agy' }
+      ])
+      // A failed `agy --version` is a failed read, not an old agy.
+      dummyRunner.verifyVersion.mockResolvedValueOnce({ supported: false, version: null })
+      await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+      expect(await readStatuses(harness.rateLimits)).toEqual([
+        { accountId: 'bob', status: 'failed' },
+        { accountId: 'carol', status: 'failed' }
+      ])
 
       // Account switch aborts in-flight probe and prevents probing newly-active carol.
       let probeAborted = false
@@ -347,6 +378,10 @@ describe.skipIf(process.platform === 'win32')(
 
       expect(probeAborted).toBe(true)
       expect(probed).toEqual(['bob'])
+      // A cancelled pass never leaves an account stuck reading.
+      expect(
+        (await readStatuses(harness.rateLimits))?.some((read) => read.status === 'reading')
+      ).toBe(false)
     })
 
     it('does not deadlock when a non-aborting active refresh starts mid-inactive-pass', async () => {
@@ -409,5 +444,84 @@ describe.skipIf(process.platform === 'win32')(
       await Promise.all([active1, active2, inactive2])
       expect(events).toEqual(['active:1', 'active:2', 'inactive:bob', 'inactive:carol'])
     })
+
+    it('clears a failed read once a later switch check saves a good reading', async () => {
+      const active = makeAccount('active')
+      const harness = createHarness([active, makeAccount('bob')], active.credentials)
+      vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValueOnce({
+        kind: 'error',
+        refreshedCredentials: null
+      })
+      await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
+      expect(await readStatuses(harness.rateLimits)).toEqual([
+        { accountId: 'bob', status: 'failed' }
+      ])
+
+      vi.advanceTimersByTime(MIN_REFETCH_MS + 1_000)
+      vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValueOnce(okRead(30))
+      await harness.rateLimits.verifyAccountForSwitch('antigravity', 'bob')
+      expect(await readStatuses(harness.rateLimits)).toEqual([])
+    })
+
+    it('keeps a row reading while a switch check owns its read, until that read is saved', async () => {
+      const active = makeAccount('active')
+      const harness = createHarness([active, makeAccount('bob')], active.credentials)
+      let releaseRunner!: () => void
+      vi.mocked(prepareHostAntigravityRunner).mockImplementationOnce(
+        () => new Promise((resolve) => (releaseRunner = () => resolve(dummyRunner)))
+      )
+      let releaseBob!: () => void
+      vi.mocked(fetchInactiveAntigravityAccountUsage).mockImplementationOnce(async () => {
+        await new Promise<void>((resolve) => (releaseBob = resolve))
+        return okRead(30)
+      })
+      const published: { bob: string | undefined; hasReading: boolean }[] = []
+      harness.rateLimits.onStateChange(({ rateLimits }) =>
+        published.push({
+          bob: rateLimits.inactiveAntigravityReads?.find((r) => r.accountId === 'bob')?.status,
+          hasReading: Boolean(
+            rateLimits.antigravityAccounts?.find((a) => a.accountId === 'bob')?.rateLimits
+          )
+        })
+      )
+
+      const pass = harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
+      await vi.waitFor(() => expect(releaseRunner).toBeTypeOf('function'))
+      const check = harness.rateLimits.verifyAccountForSwitch('antigravity', 'bob')
+      await vi.waitFor(() => expect(releaseBob).toBeTypeOf('function'))
+      releaseRunner()
+      await vi.advanceTimersByTimeAsync(0)
+      releaseBob()
+      await Promise.all([pass, check])
+      await vi.advanceTimersByTimeAsync(0)
+
+      const fromReading = published.slice(published.findIndex((p) => p.bob === 'reading'))
+      expect(fromReading[0]?.bob).toBe('reading')
+      // Once reading, the row never shows unavailable before its reading lands.
+      expect(fromReading.filter((p) => !p.hasReading && p.bob !== 'reading')).toEqual([])
+      expect(await readStatuses(harness.rateLimits)).toEqual([])
+      expect(published.at(-1)?.hasReading).toBe(true)
+    })
   }
 )
+
+describe('publishedInactiveAntigravityReads', () => {
+  const accounts = ['a', 'b'].map((id, index) => ({
+    accountId: id,
+    email: null,
+    active: index === 0,
+    rateLimits: null
+  }))
+  const status = new Map([['b', 'reading' as const]])
+
+  it('publishes read outcomes where inactive reads run, and never-read everywhere else', () => {
+    const host = { runtime: 'host' as const, wslDistro: null }
+    expect(publishedInactiveAntigravityReads(status, host, accounts, 'linux')).toEqual([
+      { accountId: 'b', status: 'reading' }
+    ])
+    const neverRead = [{ accountId: 'b', status: 'not-read' }]
+    expect(publishedInactiveAntigravityReads(status, host, accounts, 'win32')).toEqual(neverRead)
+    const wsl = { runtime: 'wsl' as const, wslDistro: 'Ubuntu' }
+    expect(publishedInactiveAntigravityReads(status, wsl, accounts, 'linux')).toEqual(neverRead)
+  })
+})

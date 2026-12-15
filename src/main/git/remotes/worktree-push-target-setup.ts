@@ -67,18 +67,35 @@ export async function resolveCheckedOutBranchName(
   return getGitCurrentBranchName((args) => execGit(args, repoPath))
 }
 
+function parseRemoteNamesFromVerbose(remotesVerbose: string): Set<string> | undefined {
+  const names = new Set<string>()
+  for (const line of remotesVerbose.split(/\r?\n/)) {
+    if (!line) {
+      continue
+    }
+    const tabIndex = line.indexOf('\t')
+    if (tabIndex <= 0) {
+      return undefined
+    }
+    names.add(line.slice(0, tabIndex).trim())
+  }
+  return names.size ? names : undefined
+}
+
 export async function ensureUniqueRemoteName(
   execGit: GitRemoteExec,
   repoPath: string,
-  preferred: string
+  preferred: string,
+  knownRemotes?: ReadonlySet<string>
 ): Promise<string> {
-  const { stdout } = await execGit(['remote'], repoPath)
-  const existing = new Set(
-    stdout
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean)
-  )
+  const existing =
+    knownRemotes ??
+    new Set(
+      (await execGit(['remote'], repoPath)).stdout
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+    )
   if (!existing.has(preferred)) {
     return preferred
   }
@@ -116,10 +133,21 @@ export async function prepareWorktreePushTargetWithExec(
       // Reused remotes may still track every fork branch; keep this branch within the bounded refspec.
       await ensureRemoteTracksBranchNarrowly(execGit, repoPath, remoteName, target.branchName)
     } else {
-      if (!(await isKnownPushTargetHost(remotesVerbose, remoteUrl, isAuthenticatedGitHubHost))) {
+      let checkedAuth = false
+      const known = await isKnownPushTargetHost(remotesVerbose, remoteUrl, (host) => {
+        checkedAuth = true
+        return isAuthenticatedGitHubHost(host)
+      })
+      if (!known) {
         throw new Error('Invalid PR push target remote URL.')
       }
-      remoteName = await ensureUniqueRemoteName(execGit, repoPath, target.remoteName)
+      remoteName = await ensureUniqueRemoteName(
+        execGit,
+        repoPath,
+        target.remoteName,
+        // A separate auth check may have taken long enough for the remote list to change.
+        checkedAuth ? undefined : parseRemoteNamesFromVerbose(remotesVerbose)
+      )
       // Restrict branches and tags at creation so even transient config cannot import the whole fork.
       await execGit(
         ['remote', 'add', '-t', target.branchName, '--no-tags', remoteName, target.remoteUrl],

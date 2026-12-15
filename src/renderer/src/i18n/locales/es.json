@@ -4474,7 +4474,6 @@
         "250e5b2dfb": "Enter",
         "74e2e1b3e4": "No hay archivos coincidentes.",
         "722a21e1a8": "Cargando archivos...",
-        "1cb6ef47b7": "Ir al archivo...",
         "9e97f08d0f": "Buscar un archivo para abrir",
         "ec31e058f7": "Ir al archivo",
         "73b44e7bde": "Copiar comando de instalación",
@@ -14696,17 +14695,10 @@
           "cancel": "seguir limpiando"
         },
         "BrowserTerminalLinkActionsSetting": {
-          "title": "Clics en la URL del terminal",
-          "descriptionV2": "Controle los clics en las URL detectadas impresas en paneles de terminales y transcripciones de chat.",
           "plainClickLabel": "clic simple",
-          "plainClickDescription": "Elija si un clic izquierdo muestra acciones, abre la URL o la deja en el terminal. Cmd/Ctrl-clic siempre se abre directamente.",
-          "plainClickAriaLabel": "Comportamiento de URL de clic simple",
           "middleClickLabel": "clic medio",
           "middleClickDescription": "Elija lo que hace un clic con la rueda del mouse en una URL de terminal detectada.",
-          "middleClickAriaLabel": "clic medio",
-          "actionsLabel": "Comportamiento",
-          "openUrlLabel": "Abrir URL",
-          "leaveToTerminalLabel": "Salir a la terminal"
+          "middleClickAriaLabel": "clic medio"
         },
         "ReleaseChannelSection": {
           "switchFailed": "No se pudo cambiar a esa versión.",
@@ -27522,8 +27514,6 @@
       },
       "openSwitcherAria": "Abrir detalles de Antigravity y selector de cuentas",
       "lastReadAgo": "Última lectura {{time}}",
-      "notReadYet": "Aún sin leer",
-      "notReadYetHint": "Se actualiza cuando esta cuenta está activa",
       "gateway": "Puerta de enlace configurada",
       "gatewayOption": "Tu puerta de enlace de Antigravity configurada",
       "selectedAccount": "la cuenta seleccionada",

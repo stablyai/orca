@@ -7,6 +7,8 @@ import { getVisibleEditorTypographySearchDescriptors } from './editor-typography
 import { getFormatOnSaveSearchEntry } from './EditorFormatOnSaveSetting'
 import { getInsertFinalNewlineSearchEntry } from './EditorInsertFinalNewlineSetting'
 import { getEndOfLineSearchEntry } from './EditorEndOfLineSetting'
+import { getEditorKeybindingsSearchEntry } from './EditorKeybindingsSetting'
+import { getJsonSchemasSearchEntry } from './EditorJsonSchemasSetting'
 import { getDiffEncodingSearchEntries } from './DiffFileEncodingSettings'
 
 export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
@@ -42,6 +44,7 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
     ]
   }),
   ...getVisibleEditorTypographySearchDescriptors(),
+  generalSetting(GENERAL_SETTING_ANCHORS.editorKeybindings, getEditorKeybindingsSearchEntry()),
   generalSetting(GENERAL_SETTING_ANCHORS.editorWrap, {
     title: translate('auto.components.settings.general.search.e2947b3723', 'Editor word wrap'),
     description: translate(
@@ -130,6 +133,7 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.general.search.a0014961ae', 'scroll')
     ]
   }),
+  generalSetting(GENERAL_SETTING_ANCHORS.jsonSchemas, getJsonSchemasSearchEntry()),
   generalSetting(GENERAL_SETTING_ANCHORS.inlineBlame, {
     title: translate('settings.general.inlineBlameTitle', 'Inline git blame'),
     description: translate(

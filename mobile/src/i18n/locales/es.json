@@ -4813,7 +4813,6 @@
       "voice": "Voz"
     },
     "nativeChatSettingsScreen": {
-      "defaultViewFooter": "Para cambiar una sola sesión, mantenla pulsada y usa su menú.",
       "openInChat": "Abrir sesiones de agentes en el chat"
     },
     "menuScreen": {
@@ -4837,10 +4836,7 @@
       "spacingCompact": "Compacto",
       "spacingDefault": "Predeterminado",
       "spacingRelaxed": "Amplio",
-      "reset": "Restablecer ajustes de texto",
-      "previewQuestion": "¿Por qué es inestable la prueba de reanudación?",
-      "previewTools": "Se leyeron 3 archivos · Se ejecutó pnpm test",
-      "previewAnswer": "La prueba espera a `setTimeout(0)` mientras el flujo aún se está vaciando, así que solo pasa cuando el vaciado gana."
+      "reset": "Restablecer ajustes de texto"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "No se pudo cargar la configuración de entrega. Vuelve a abrir esta pantalla para reintentarlo.",

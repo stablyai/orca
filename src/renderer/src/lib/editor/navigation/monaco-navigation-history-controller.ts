@@ -3,6 +3,7 @@ import { useAppStore } from '@/store/index'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { areSameFilePaths } from './definition-candidate-ranking'
+import { getNavigationModelContext } from './monaco-navigation-context'
 import { editorNavigationHistory, type EditorNavigationLocation } from './navigation-history'
 
 export type HistoryEditorContext = {
@@ -69,6 +70,83 @@ function isProgrammaticJumpSource(source: string): boolean {
     source.startsWith('code.') ||
     source.includes('Definition')
   )
+}
+
+/** Extracts 1-based line, column, and highlight span from a Monaco range or position. */
+export function extractTargetCoords(
+  selectionOrPosition: Monaco.IRange | Monaco.IPosition | undefined,
+  fallback: { line: number; column: number; matchLength: number }
+): { line: number; column: number; matchLength: number } {
+  const line =
+    selectionOrPosition && 'startLineNumber' in selectionOrPosition
+      ? selectionOrPosition.startLineNumber
+      : (selectionOrPosition?.lineNumber ?? fallback.line)
+  const column =
+    selectionOrPosition && 'startColumn' in selectionOrPosition
+      ? selectionOrPosition.startColumn
+      : (selectionOrPosition?.column ?? fallback.column)
+  const selectedSpan =
+    selectionOrPosition &&
+    'startLineNumber' in selectionOrPosition &&
+    selectionOrPosition.startLineNumber === selectionOrPosition.endLineNumber
+      ? selectionOrPosition.endColumn - selectionOrPosition.startColumn
+      : 0
+  return { line, column, matchLength: selectedSpan > 0 ? selectedSpan : fallback.matchLength }
+}
+
+/** Captures the active Monaco editor's cursor location for Back/Forward history origin tracking. */
+export function buildEditorOriginLocation(
+  source: Monaco.editor.ICodeEditor
+): EditorNavigationLocation | null {
+  const sourceModel = source.getModel()
+  const sourceContext = sourceModel ? getNavigationModelContext(sourceModel.uri.toString()) : null
+  const sourcePos = source.getPosition()
+  if (!sourceContext || !sourcePos) {
+    return null
+  }
+  return {
+    worktreeId: sourceContext.worktreeId,
+    filePath: sourceContext.filePath,
+    relativePath: sourceContext.relativePath,
+    runtimeEnvironmentId: resolveRuntimeEnvironmentId(sourceContext.worktreeId),
+    line: sourcePos.lineNumber,
+    column: sourcePos.column,
+    mode: sourceContext.mode ?? 'edit',
+    diffSide: sourceContext.diffSide
+  }
+}
+
+/** Handles same-file definition/Peek jumps while skipping duplicate history entries on unused declarations. */
+export function openSameFileNavigationJump(
+  source: Monaco.editor.ICodeEditor,
+  selectionOrPosition?: Monaco.IRange | Monaco.IPosition
+): boolean {
+  const origin = buildEditorOriginLocation(source)
+  if (!origin || !selectionOrPosition) {
+    return false
+  }
+  const { line, column } = extractTargetCoords(selectionOrPosition, {
+    line: origin.line,
+    column: origin.column,
+    matchLength: 0
+  })
+  const word = source
+    .getModel()
+    ?.getWordAtPosition({ lineNumber: origin.line, column: origin.column })
+  const sameWord =
+    origin.line === line &&
+    (origin.column === column ||
+      (Boolean(word) && column >= word!.startColumn && column <= word!.endColumn))
+  if (!sameWord) {
+    recordNavigationHistoryJump(origin, { ...origin, line, column })
+  }
+  editorNavigationHistory.runRestoring(() => {
+    const pos = { lineNumber: line, column }
+    source.setPosition(pos)
+    source.revealPositionInCenterIfOutsideViewport(pos)
+    source.focus()
+  })
+  return true
 }
 
 /** Records an explicit jump (e.g. Go to Definition / Peek navigation) from origin to destination. */

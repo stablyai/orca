@@ -4212,7 +4212,6 @@
         "250e5b2dfb": "Enter",
         "74e2e1b3e4": "일치하는 파일이 없습니다.",
         "722a21e1a8": "파일 로드 중...",
-        "1cb6ef47b7": "파일로 이동...",
         "9e97f08d0f": "열 파일 검색",
         "ec31e058f7": "파일로 이동",
         "73b44e7bde": "설치 명령 복사",
@@ -13963,17 +13962,10 @@
           "f40f6ef17c": "굵은 글꼴 두께"
         },
         "BrowserTerminalLinkActionsSetting": {
-          "title": "터미널 URL 클릭",
-          "descriptionV2": "터미널 창과 채팅 기록에 출력된 URL을 클릭할 때의 동작을 제어합니다.",
           "plainClickLabel": "일반 클릭",
-          "plainClickDescription": "왼쪽 클릭 시 동작 메뉴를 표시할지, URL을 열지, 터미널에 맡길지 선택하세요. Cmd/Ctrl 키를 누른 채 클릭하면 항상 바로 열립니다.",
-          "plainClickAriaLabel": "일반 클릭 URL 동작",
           "middleClickLabel": "가운데 클릭",
           "middleClickDescription": "감지된 터미널 URL에서 마우스 휠 클릭이 수행하는 작업을 선택합니다.",
-          "middleClickAriaLabel": "가운데 클릭",
-          "actionsLabel": "동작 메뉴 표시",
-          "openUrlLabel": "URL 열기",
-          "leaveToTerminalLabel": "터미널에 맡기기"
+          "middleClickAriaLabel": "가운데 클릭"
         },
         "ReleaseChannelSection": {
           "switchFailed": "해당 버전으로 전환할 수 없습니다.",
@@ -27244,8 +27236,6 @@
       },
       "openSwitcherAria": "Antigravity 세부 정보 및 계정 전환기 열기",
       "lastReadAgo": "마지막 확인 {{time}}",
-      "notReadYet": "아직 확인되지 않음",
-      "notReadYetHint": "이 계정이 활성화되면 업데이트됩니다",
       "gateway": "구성된 게이트웨이",
       "gatewayOption": "구성된 Antigravity 게이트웨이",
       "selectedAccount": "선택한 계정",

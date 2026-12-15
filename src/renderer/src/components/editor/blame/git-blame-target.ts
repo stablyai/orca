@@ -6,18 +6,6 @@ import { getFolderFileConnectionOwnerFromState } from '@/lib/workspace/ownership
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 
-const openFileIndexes = new WeakMap<readonly OpenFile[], Map<string, OpenFile>>()
-
-/** O(1) per store write: the index is rebuilt only when `openFiles` changes identity. */
-export function openFileById(openFiles: readonly OpenFile[], fileId: string): OpenFile | undefined {
-  let index = openFileIndexes.get(openFiles)
-  if (!index) {
-    index = new Map(openFiles.map((file) => [file.id, file]))
-    openFileIndexes.set(openFiles, index)
-  }
-  return index.get(fileId)
-}
-
 export type GitBlameTarget = { git: RuntimeGitContext; relativePath: string }
 
 /**

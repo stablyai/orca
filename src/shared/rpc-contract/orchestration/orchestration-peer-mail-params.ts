@@ -18,6 +18,8 @@ export const PeerMailSender = lazyZodSchema(() =>
     agent: z.string().min(1).max(64).optional(),
     /** The sending Topo's computer name. */
     computer: LINE,
+    /** The sending Topo's persisted host installation id; an older Topo omits it. */
+    hostId: LINE.min(1).optional(),
     bot: z.object({ id: LINE, name: LINE, avatar: LINE.nullable() }).optional()
   })
 )

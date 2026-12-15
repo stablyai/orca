@@ -132,7 +132,8 @@ export const FileReadChunk = lazyZodSchema(() => FileOpen.extend(FileChunkRange)
 export const DocPreviewFileReadChunk = lazyZodSchema(() =>
   DocPreviewFileRead.extend(FileChunkRange).extend({
     /** Streams audio/video past the whole-read caps; older hosts drop it and keep refusing media. */
-    media: z.boolean().optional()
+    media: z.boolean().optional(),
+    streamHtml: z.boolean().optional()
   })
 )
 

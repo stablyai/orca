@@ -3,7 +3,6 @@ import {
   downloadRemoteTerminalFile,
   downloadRemoteTerminalFolder
 } from './terminal-remote-file-download-open'
-import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { useAppStore } from '@/store/index'
 import {
   activateAndRevealWorkspace,
@@ -27,9 +26,9 @@ import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import {
   CLIENT_LOCAL_FILE_TARGET,
   hostGrantedEditorFields,
-  resolveHostWorkspaceFile
+  resolveHostWorkspaceFile,
+  type HostWorkspaceFile
 } from '../../host-files/terminal-host-workspace-file'
-import type { HostWorkspaceFile } from '../../host-files/terminal-host-workspace-file'
 import { captureEditorOpenLinkIntent } from '@/store/slices/editor/tabs/editor-open-target-group'
 import { beginLinkOpenRequest as reserveDetectedFilePathOpenTurn } from '@/lib/links/link-open-request'
 import { openTerminalHtmlFileInBrowser } from './terminal-file-link-browser-open'
@@ -40,7 +39,11 @@ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client
 import { httpLinkDirectClickDestination } from '@/lib/browser/navigation/http-link-destinations'
 import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
 import { openDetectedFolder } from './terminal-folder-open'
-import type { TerminalFileOpenDeps } from './terminal-file-open-deps'
+import {
+  reportTerminalFileOpenError,
+  statConfinedFile,
+  type TerminalFileOpenDeps
+} from './terminal-file-open-deps'
 
 export function openDetectedFilePath(
   filePath: string,
@@ -102,7 +105,7 @@ export function openDetectedFilePath(
       })
       return
     }
-    if (!openWithSystemDefault) {
+    if (!openWithSystemDefault && !deps.confineToWorktree) {
       const worktreeRootLink = resolveKnownWorktreeRootPathLink(
         mappedFilePath,
         useAppStore.getState(),
@@ -124,41 +127,42 @@ export function openDetectedFilePath(
       }
     }
 
-    try {
-      const linkOwner = await resolveHostWorkspaceFile(fileContext, mappedFilePath, {
-        ...deps,
-        openWithSystemDefault
-      })
-      if (linkOwner?.kind === 'grant') {
-        hostGrant = hostGrantedEditorFields(linkOwner)
-        mappedFilePath = linkOwner.absolutePath
-        statResult = { isDirectory: false, escapesWorktree: true }
-      } else if (linkOwner?.kind === 'client') {
-        clientLocal = true
-        fileContext = {
-          ...fileContext,
-          target: CLIENT_LOCAL_FILE_TARGET,
-          connectionId: undefined
-        }
-        statResult = { isDirectory: linkOwner.isDirectory, escapesWorktree: false }
-      } else if (linkOwner) {
-        hostWorkspaceFile = linkOwner
-        // Why: the host already stat'ed the path inside the workspace that holds it; open it there.
-        ;({ worktreeId, worktreePath, absolutePath: mappedFilePath } = hostWorkspaceFile)
-        fileContext = { ...fileContext, worktreeId, worktreePath }
-        statResult = { isDirectory: hostWorkspaceFile.isDirectory, escapesWorktree: false }
-      } else {
-        statResult = await statUserOpenedPath(fileContext, mappedFilePath)
+    if (deps.confineToWorktree) {
+      statResult = await statConfinedFile(fileContext, mappedFilePath, isCurrentRequest, deps)
+      if (!statResult) {
+        return
       }
-    } catch (error) {
-      if (isCurrentRequest() && deps.onOpenFailure) {
-        // Why: loss of contact with the host is not evidence the file is gone.
-        deps.onOpenFailure({
-          verdict: isMissingRuntimePathError(error) ? 'missing' : 'unverifiable',
-          error
+    } else {
+      try {
+        const linkOwner = await resolveHostWorkspaceFile(fileContext, mappedFilePath, {
+          ...deps,
+          openWithSystemDefault
         })
+        if (linkOwner?.kind === 'grant') {
+          hostGrant = hostGrantedEditorFields(linkOwner)
+          mappedFilePath = linkOwner.absolutePath
+          statResult = { isDirectory: false, escapesWorktree: true }
+        } else if (linkOwner?.kind === 'client') {
+          clientLocal = true
+          fileContext = {
+            ...fileContext,
+            target: CLIENT_LOCAL_FILE_TARGET,
+            connectionId: undefined
+          }
+          statResult = { isDirectory: linkOwner.isDirectory, escapesWorktree: false }
+        } else if (linkOwner) {
+          hostWorkspaceFile = linkOwner
+          // Why: the host already stat'ed the path inside the workspace that holds it; open it there.
+          ;({ worktreeId, worktreePath, absolutePath: mappedFilePath } = hostWorkspaceFile)
+          fileContext = { ...fileContext, worktreeId, worktreePath }
+          statResult = { isDirectory: hostWorkspaceFile.isDirectory, escapesWorktree: false }
+        } else {
+          statResult = await statUserOpenedPath(fileContext, mappedFilePath)
+        }
+      } catch (error) {
+        reportTerminalFileOpenError(error, isCurrentRequest, deps)
+        return
       }
-      return
     }
 
     if (!isCurrentRequest()) {

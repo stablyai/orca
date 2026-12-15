@@ -8,10 +8,13 @@ import { webClientDocPreviewRefusal } from '@/lib/browser/documents/doc-preview-
 import { useCallback } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { basename } from '@/lib/path'
-import { getConnectionIdForFileFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
+import {
+  getConnectionIdForFileFromState,
+  getConnectionIdForWorktreeCopy
+} from '@/lib/workspace/ownership/connection-owner-resolution'
 import { activateBrowserWorkspaceTab } from '@/lib/browser/workspace/browser-workspace-tab-activation'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
+import { isTwinWorkspace, resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import {
   remoteFileBrowserUnsupportedMessage,
   twinFileBrowserUnsupportedMessage
@@ -31,6 +34,7 @@ import type {
   BrowserOpenOutcome
 } from '../navigation/browser-link-destination'
 import type { AppState } from '@/store/types'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { CreateBrowserTabOptions } from '@/store/slices/browser/browser-slice-contract'
 
 export type PreviewableLanguage = 'html'
@@ -61,20 +65,28 @@ export function getWorkspaceFilePreviewPlan(
   state: AppState,
   worktreeId: string,
   filePath: string,
-  clientLocal = false
+  clientLocal = false,
+  /** The host whose copy holds the file, when the caller knows it; it settles an id several hosts share. */
+  hostId?: ExecutionHostId
 ): WorkspaceFilePreviewPlan {
   if (clientLocal) {
     return getLocalFilePreviewPlan(state, worktreeId, filePath)
   }
-  // Why: a twin reads as "no server" below, which would open this machine's copy of the path.
-  if (isTwinWorkspace(state, worktreeId)) {
+  const named = hostId ? resolveOwner(state, { workspaceId: worktreeId, hostId }) : null
+  // A named host picks a copy only when this desktop reads it itself: a paired server's document grant still resolves the bare id.
+  const copyHostId =
+    named?.kind === 'resolved' && named.owner.endpoint.kind !== 'environment' ? hostId : undefined
+  // Why: a twin no host settles reads as "no server" below, which would open this machine's copy of the path.
+  if (!copyHostId && isTwinWorkspace(state, worktreeId)) {
     return {
       status: 'unsupported',
       message: twinFileBrowserUnsupportedMessage(),
       reason: 'no-channel'
     }
   }
-  const connectionId = getConnectionIdForFileFromState(state, worktreeId, filePath)
+  const connectionId = copyHostId
+    ? getConnectionIdForWorktreeCopy(state, worktreeId, copyHostId)
+    : getConnectionIdForFileFromState(state, worktreeId, filePath)
   if (connectionId === undefined) {
     // Unresolved ownership cannot choose a channel; local fallback would read a remote path on this machine.
     return {
@@ -84,7 +96,7 @@ export function getWorkspaceFilePreviewPlan(
     }
   }
   // Document preview needs no remote browser/screencast capability.
-  if (runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)) {
+  if (!copyHostId && runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)) {
     return webClientDocPreviewRefusal() ?? { status: 'doc-preview' }
   }
   if (connectionId !== null) {
@@ -109,9 +121,10 @@ export function getWorkspaceFilePreviewPlan(
 export function canShowWorkspaceFileBrowserAction(
   state: AppState,
   worktreeId: string,
-  filePath: string
+  filePath: string,
+  hostId?: ExecutionHostId
 ): boolean {
-  const plan = getWorkspaceFilePreviewPlan(state, worktreeId, filePath)
+  const plan = getWorkspaceFilePreviewPlan(state, worktreeId, filePath, false, hostId)
   return plan.status !== 'unsupported'
 }
 
@@ -210,7 +223,9 @@ export function openFileInBrowserTab(
     state,
     params.worktreeId,
     params.filePath,
-    params.clientLocal
+    params.clientLocal,
+    // A link open matches the file's host itself and still refuses a twin.
+    params.linkContext ? undefined : params.fileExecutionHostId
   )
   if (plan.status === 'unsupported') {
     params.onLinkOutcome?.({ status: 'unsupported' })

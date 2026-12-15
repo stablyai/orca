@@ -455,7 +455,7 @@ describe('a held message and a cloud read that cross', () => {
       const begin = () => {
         const read = held.beginRead()
         return (listed: MineShare['held']): void => {
-          held.applyMine([share({ hostKey: HOST_KEY, held: listed })])
+          held.applyMine([share({ hostKey: HOST_KEY, held: listed })], read)
           const current = store.get('share-1')!
           store.put({ ...current, held: held.settle(current.held, read) })
         }

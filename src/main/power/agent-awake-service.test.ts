@@ -63,6 +63,7 @@ describe('AgentAwakeService', () => {
       service.observeStatusFreshness(working)
     }
     expect(start).toHaveBeenCalledTimes(1)
+    expect(start).toHaveBeenCalledWith('prevent-app-suspension')
     service.dispose()
   })
 })

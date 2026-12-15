@@ -169,7 +169,17 @@ export function WorktreeParentPickerPopover({
       return
     }
     const updateAnchorRect = (): void => {
-      setAnchorRect(getAnchorRect(anchorElement))
+      const next = getAnchorRect(anchorElement)
+      setAnchorRect((prev) =>
+        prev &&
+        next &&
+        prev.left === next.left &&
+        prev.top === next.top &&
+        prev.width === next.width &&
+        prev.height === next.height
+          ? prev
+          : next
+      )
       setViewportHeight(window.innerHeight)
     }
     updateAnchorRect()

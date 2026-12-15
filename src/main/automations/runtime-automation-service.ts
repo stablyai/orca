@@ -16,27 +16,13 @@ import {
   AGENT_HOOKS_REVIEW_BLOCKED_ERROR,
   createRuntimeAutomationRunTerminalObserver
 } from './observation/runtime-terminal-run-observer'
+import { createRuntimeTerminalBlockedNotifier } from './observation/automation-run-owner-notice'
 import { bindBotAutomations, botAutomationServiceOptions } from './bot-automation-service-wiring'
 import { runtimeBotRunsNotLaunched } from '../bots/bot-could-not-finish'
 import { automationSystemSettled } from './dispatch/automation-wake-settle'
-import type { AutomationLaunch, AutomationLauncher } from './launch/automation-launch'
-import type { launchAutomationChatAgent } from './launch/automation-chat-agent-launch'
-import type { launchAutomationTerminalAgent } from './launch/automation-terminal-launch'
-import type { automationRunSetupSkip } from './launch/automation-run-setup-skip'
+import { createAutomationLaunchDispatchers } from './automation-launch-dispatchers'
 import { sweepEarlierHookReviewRunTerminals } from './terminal-retention/hook-review-run-terminal-sweep'
 import { runtimeRunWaitingForInputHandler } from './observation/automation-input-request-notice'
-
-const MAX_REMEMBERED_LAUNCHES = 256
-
-type ChatLaunchDeps = {
-  launchAutomationChatAgent: typeof launchAutomationChatAgent
-  automationRunSetupSkip: typeof automationRunSetupSkip
-}
-
-type TerminalLaunchDeps = {
-  launchAutomationTerminalAgent: typeof launchAutomationTerminalAgent
-  automationRunSetupSkip: typeof automationRunSetupSkip
-}
 
 export function createRuntimeAutomationService(input: {
   store: Store
@@ -48,100 +34,24 @@ export function createRuntimeAutomationService(input: {
   isHostQuitting?: () => boolean
 }): AutomationService {
   const { store, runtime, claudeUsage, codexUsage } = input
-  // Launch handles remain usable before pane-key lookup resolves.
-  const launchedHandles = new Map<string, string>()
-  let chatLaunchDeps: ChatLaunchDeps | null = null
-  let terminalLaunchDeps: TerminalLaunchDeps | null = null
-  const loadChatLaunchDeps = async (): Promise<ChatLaunchDeps> => {
-    if (chatLaunchDeps) {
-      return chatLaunchDeps
-    }
-    const [{ launchAutomationChatAgent: launch }, { automationRunSetupSkip: setupSkip }] =
-      await Promise.all([
-        import('./launch/automation-chat-agent-launch'),
-        import('./launch/automation-run-setup-skip')
-      ])
-    chatLaunchDeps = { launchAutomationChatAgent: launch, automationRunSetupSkip: setupSkip }
-    return chatLaunchDeps
-  }
-  const loadTerminalLaunchDeps = async (): Promise<TerminalLaunchDeps> => {
-    if (terminalLaunchDeps) {
-      return terminalLaunchDeps
-    }
-    const [{ launchAutomationTerminalAgent: launch }, { automationRunSetupSkip: setupSkip }] =
-      await Promise.all([
-        import('./launch/automation-terminal-launch'),
-        import('./launch/automation-run-setup-skip')
-      ])
-    terminalLaunchDeps = {
-      launchAutomationTerminalAgent: launch,
-      automationRunSetupSkip: setupSkip
-    }
-    return terminalLaunchDeps
-  }
-  /** The agent started: the run keeps it even if the step limit ends during the setup lookup. */
-  const finishLaunch = async (
-    deps: Pick<ChatLaunchDeps, 'automationRunSetupSkip'>,
-    request: Parameters<AutomationLauncher>[0],
-    { terminalHandle, ...launched }: AutomationLaunch & { terminalHandle: string | null }
-  ): Promise<AutomationLaunch> => {
-    if (launched.terminalPaneKey && terminalHandle) {
-      launchedHandles.set(launched.terminalPaneKey, terminalHandle)
-      if (launchedHandles.size > MAX_REMEMBERED_LAUNCHES) {
-        launchedHandles.delete(launchedHandles.keys().next().value ?? '')
-      }
-    }
-    request.gate.accept(launched)
-    return {
-      ...launched,
-      ...(await deps.automationRunSetupSkip(
-        runtime,
-        request.automation,
-        request.target.repo,
-        launched.workspaceId
-      ))
-    }
-  }
-  const chatDispatcher: AutomationLauncher = Object.assign(
-    async (request: Parameters<AutomationLauncher>[0]) => {
-      const deps = chatLaunchDeps ?? (await loadChatLaunchDeps())
-      const opened = await deps.launchAutomationChatAgent(runtime, {
-        ...request,
-        runs: store.listAutomationRuns(request.automation.id)
-      })
-      return finishLaunch(deps, request, opened)
-    },
-    {
-      prepare: async () => {
-        await loadChatLaunchDeps()
-      }
-    }
+  const { chatDispatcher, launchTerminal, launchedHandles } = createAutomationLaunchDispatchers(
+    store,
+    runtime
   )
-  const launchTerminal: AutomationLauncher = Object.assign(
-    async (request: Parameters<AutomationLauncher>[0]) => {
-      const deps = terminalLaunchDeps ?? (await loadTerminalLaunchDeps())
-      const opened = await deps.launchAutomationTerminalAgent(runtime, {
-        ...request,
-        runs: store.listAutomationRuns(request.automation.id)
-      })
-      // Let the watcher retry wait timeouts until completion or its observation deadline.
-      return finishLaunch(deps, request, opened)
-    },
+  const observer = createRuntimeAutomationRunTerminalObserver(
+    runtime,
     {
-      prepare: async () => {
-        await loadTerminalLaunchDeps()
-      }
-    }
+      getAgentStatusRowsForPane: (paneKey) => runtime.getAgentStatusRowsForPane(paneKey),
+      getAcceptedReply: (paneKey, leadTurnKey) =>
+        runtime.getAcceptedAgentReply(paneKey, leadTurnKey),
+      subscribeStatusChanges: (listener) => runtime.subscribeAgentStatusRowChanges(listener),
+      agentCommandsForRun: (run) =>
+        automationAgentCommands(
+          store.listAutomations().find((entry) => entry.id === run.automationId)?.agentId
+        )
+    },
+    createRuntimeTerminalBlockedNotifier(runtime, () => store.listAutomations())
   )
-  const observer = createRuntimeAutomationRunTerminalObserver(runtime, {
-    getAgentStatusRowsForPane: (paneKey) => runtime.getAgentStatusRowsForPane(paneKey),
-    getAcceptedReply: (paneKey, leadTurnKey) => runtime.getAcceptedAgentReply(paneKey, leadTurnKey),
-    subscribeStatusChanges: (listener) => runtime.subscribeAgentStatusRowChanges(listener),
-    agentCommandsForRun: (run) =>
-      automationAgentCommands(
-        store.listAutomations().find((entry) => entry.id === run.automationId)?.agentId
-      )
-  })
   const service = new WorkflowAutomationService(store, {
     claudeUsage,
     codexUsage,
@@ -194,11 +104,7 @@ export function createRuntimeAutomationService(input: {
                     await import('./observation/self-sent-run-restart-recovery')
                   ).selfSentRunReceipt(runtime, run)
                 : null)
-            const agent =
-              tuiAgentDisplayName(
-                store.listAutomations().find((entry) => entry.id === run?.automationId)?.agentId ??
-                  'Agent'
-              ) ?? 'Agent'
+            const agent = tuiAgentDisplayName(automation?.agentId ?? 'Agent') ?? 'Agent'
             if (!receipt) {
               if (automation && bot) {
                 runtimeBotRunsNotLaunched(runtime)(automation)
@@ -243,18 +149,20 @@ export function createRuntimeAutomationService(input: {
           if (run.sessionKind === 'chat') {
             try {
               // A bot automation sends its own prompt; any other chat run is launched with a receipt.
-              const sentByRun = Boolean(
-                store.listAutomations().find((entry) => entry.id === run?.automationId)?.bot
-              )
+              const automation = store
+                .listAutomations()
+                .find((entry) => entry.id === run?.automationId)
+              const sentByRun = Boolean(automation?.bot)
               const { observeAutomationChatRun } =
-                await import('./observation/runtime-chat-run-observer')
+                await import('./observation/observe-automation-chat-run')
               if (sentByRun) {
                 const recovery = await import('./observation/self-sent-run-restart-recovery')
                 await recovery.sendRunPromptKeptAtRestart(runtime, run, options.signal)
               }
               return await observeAutomationChatRun(runtime, run, options.signal, sentByRun, {
                 onWaitingForInput: options.onWaitingForInput,
-                inputWaitTimeoutMs: options.inputWaitTimeoutMs
+                inputWaitTimeoutMs: options.inputWaitTimeoutMs,
+                automation
               })
             } catch (error) {
               if (options.signal.aborted) {

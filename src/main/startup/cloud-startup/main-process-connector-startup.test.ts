@@ -236,8 +236,8 @@ afterEach(() => {
 })
 
 async function install() {
-  const { installMainProcessConnectorCloud, fenceMainProcessCloudOnQuit } =
-    await import('./main-process-connector-startup')
+  const { installMainProcessConnectorCloud } = await import('./main-process-connector-startup')
+  const { fenceMainProcessCloudOnQuit } = await import('./cloud-lifecycle')
   const { startMainProcessRelayService } = await import('./main-process-relay-startup')
   const { mainProcessState: state } = await import('../main-process-state')
   const { installMainProcessQuitHandlers } = await import('../quit/main-process-quit')

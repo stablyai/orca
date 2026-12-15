@@ -16,7 +16,7 @@ export type CodexRestartStatusSummary = {
   staleWorktreeCount: number
 }
 
-const EMPTY_CODEX_RESTART_STATUS_SUMMARY: CodexRestartStatusSummary = {
+export const EMPTY_CODEX_RESTART_STATUS_SUMMARY: CodexRestartStatusSummary = {
   stalePtyIds: [],
   staleSessionCount: 0,
   staleTabCount: 0,

@@ -4,7 +4,7 @@ import { registerHarnessHandlers } from '../../ipc/harness/register-harness-hand
 import { registerRemoteDesktopHandlers } from '../../ipc/remote-desktop-ipc'
 import { attachMainWindowServices } from '../../window/attach-main-window-services'
 import { initTccPromptNotice } from '../../macos-permissions/macos-tcc-prompt-notice'
-import { fenceMainProcessCloudOnQuit } from '../cloud-startup/main-process-connector-startup'
+import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
 import { mainProcessState as state } from '../main-process-state'
 import {
   emitPluginWorktreeLifecycle,

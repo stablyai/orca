@@ -20,7 +20,11 @@ import { editorPlacementIndex } from '../../slices/editor/tabs/workspace-editor-
 import { openFileOfLayoutEditorView } from '../../slices/editor/tabs/open-file-layout-view'
 import type { OpenFile } from '../../slices/editor/types/open-file'
 import { editorTabLabelOf } from '../../slices/editor/tabs/editor-tab-label'
-import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
+import {
+  buildRestoredPullRequestFrameFile,
+  defaultPullRequestTabLabel,
+  isEditorTabContentType
+} from '../../slices/editor/tabs/editor-tab-content-type'
 import type { EditorTabView } from '../../../../../shared/editor/views/editor-tab-view-types'
 import { migrateHydratedEditorTabsAndGroups } from '../../slices/editor/file-ids/hydrated-editor-file-ids'
 import { buildHydratedTabState } from '../../slices/tabs/tabs-hydration'
@@ -147,18 +151,27 @@ const fileKey = (worktreeId: string, fileId: string): string => `${worktreeId}\0
 type FramedViewFile = { view: EditorTabView; file: OpenFile }
 
 /** Each editor tab's open file as its frame's view rebuilds it, by workspace and file id. */
-function framedViewFiles(layouts: WorkspaceLayoutCache): Map<string, FramedViewFile> {
+function framedViewFiles(
+  layouts: WorkspaceLayoutCache,
+  tabLabels: LayoutContentFacts['tabLabels']
+): Map<string, FramedViewFile> {
   const files = new Map<string, FramedViewFile>()
   for (const [key, layout] of Object.entries(layouts)) {
     for (const tab of layout.tabs) {
-      if (
-        tab.editorView &&
-        !files.has(fileKey(tab.editorView.file.worktreeId ?? key, tab.entityId))
-      ) {
-        files.set(fileKey(tab.editorView.file.worktreeId ?? key, tab.entityId), {
-          view: tab.editorView.view,
-          file: openFileOfLayoutEditorView(tab.editorView, { ...tab, worktreeId: key })
-        })
+      if (tab.editorView) {
+        const k = fileKey(tab.editorView.file.worktreeId ?? key, tab.entityId)
+        if (!files.has(k)) {
+          files.set(k, {
+            view: tab.editorView.view,
+            file: openFileOfLayoutEditorView(tab.editorView, { ...tab, worktreeId: key })
+          })
+        }
+      } else if (tab.kind === 'pull-request') {
+        const entry = buildRestoredPullRequestFrameFile(tab.entityId, key, tabLabels[key]?.[tab.id])
+        const k = fileKey(entry.owner, tab.entityId)
+        if (!files.has(k)) {
+          files.set(k, entry)
+        }
       }
     }
   }
@@ -195,10 +208,13 @@ function frameEditorTabLabel(tab: PublishedTab, layout: PublishedWorkspaceLayout
       relativePath: tab.editorView.file.relativePath
     })
   }
-  const file = layout.editorFiles.find((entry) =>
-    editorTabShowsFile(tab.entityId, entry, layout.worktreeId)
+  const file = layout.editorFiles.find((e) =>
+    editorTabShowsFile(tab.entityId, e, layout.worktreeId)
   )
-  return file ? file.relativePath : null
+  if (file) {
+    return file.relativePath
+  }
+  return tab.kind === 'pull-request' ? defaultPullRequestTabLabel() : null
 }
 
 /** An editor tab only a frame drew (the window never opened it) takes the label its open would. */
@@ -266,7 +282,7 @@ export function buildLayoutFrameSlices({
       view.activeTabId && rows.validTabIds.has(view.activeTabId) ? view.activeTabId : null
   })
 
-  const framed = framedViewFiles(layouts)
+  const framed = framedViewFiles(layouts, facts.tabLabels)
   const viewEntities = new Set([...framed.values()].map(({ file }) => file.id))
   const placementIndex = editorPlacementIndex(session.unifiedTabs ?? {})
   // A diff, conflict or check tab is drawn from its view: every window open sends one.

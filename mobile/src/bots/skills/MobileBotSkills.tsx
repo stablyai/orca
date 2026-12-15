@@ -4,6 +4,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Folder, Plus, Unlink } from 'lucide-react-native'
 import { BOT_MAX_SKILL_PROJECTS } from '../../../../src/shared/bot-types'
 import { BOT_AGENTS_LISTING_LINKED_SKILLS } from '../../../../src/shared/bots/bot-skill-projects'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../src/shared/quick-open/quick-open-path-search'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../components/list/ListGroup'
@@ -345,11 +349,11 @@ function LinkProjectPage(
     props.reads
   )
   const views = new Map(scan?.projects.map((project) => [project.repoId, project]))
-  const needle = query.trim().toLowerCase()
+  const needle = toComposedSearchQuery(query.trim())
   const shown = [
     ...(repos ?? []),
     ...unlisted.map((id) => ({ id, displayName: views.get(id)?.name ?? id }))
-  ].filter((repo) => repo.displayName.toLowerCase().includes(needle))
+  ].filter((repo) => includesComposedSearchText(repo.displayName.toLowerCase(), needle))
   const detail = (view: PhoneSkillProject | undefined) => {
     if (!view) {
       return undefined

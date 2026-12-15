@@ -7,7 +7,7 @@ import type {
   TopoProfileOrgMemberMutationResult,
   TopoProfileOrgMemberRemoveArgs,
   TopoProfileOrgInviteRevokeArgs
-} from '../../../shared/topo-profiles/topo-profiles'
+} from '../../../shared/topo-profiles/topo-profile-org-members'
 
 // With no dev-auth server, this roster mirrors real membership states and mutation results.
 type DevOrgRoster = {

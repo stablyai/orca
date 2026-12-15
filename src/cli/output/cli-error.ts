@@ -72,8 +72,8 @@ export function cliErrorCode(error: unknown): string | undefined {
 }
 
 export function formatCliError(error: unknown, context: CliErrorContext = {}): string {
-  const message = readableWslDistroCliRefusal(
-    error instanceof Error ? error.message : String(error)
+  const message = withInvokedCliCommandInNextStep(
+    readableWslDistroCliRefusal(error instanceof Error ? error.message : String(error))
   )
   const selector = contextRecovery(error, context)
   const workspaceChoices =
@@ -197,10 +197,11 @@ function cliErrorJsonResponse(
     const response = sidecarExit
       ? { ...error.response, error: { ...error.response.error, data: sidecarExit } }
       : withAutomationOwnerConflictRecovery(error.response)
+    const message = withInvokedCliCommandInNextStep(response.error.message)
     const data = withInvokedCliCommandInErrorData(
       selector ? mergeContextRecovery(response.error.data, selector) : response.error.data
     )
-    return { ...response, error: { ...response.error, data } }
+    return { ...response, error: { ...response.error, message, data } }
   }
   return {
     id: 'local',
@@ -209,8 +210,8 @@ function cliErrorJsonResponse(
       code:
         matchAutomationOwnerConflict(error) ??
         (error instanceof RuntimeClientError ? error.code : 'runtime_error'),
-      message: stripAutomationOwnerConflictCode(
-        error instanceof Error ? error.message : String(error)
+      message: withInvokedCliCommandInNextStep(
+        stripAutomationOwnerConflictCode(error instanceof Error ? error.message : String(error))
       ),
       data: withInvokedCliCommandInErrorData(localCliErrorData(error, context))
     },

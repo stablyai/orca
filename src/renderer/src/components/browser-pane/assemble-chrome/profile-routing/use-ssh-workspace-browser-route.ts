@@ -68,7 +68,12 @@ export function useSshWorkspaceBrowserRoute(
   browseFromThisDevice: () => void
 } {
   const executionHostId = useAppStore((s) => getExecutionHostIdForWorktree(s, worktreeId))
-  const browserRoutingSettings = useAppStore((s) => s.settings)
+  const browserSshWorkspaceRoutingEnabled = useAppStore(
+    (s) => s.settings?.browserSshWorkspaceRoutingEnabled
+  )
+  const browserSshWorkspaceRoutingDisabledTargetIds = useAppStore(
+    (s) => s.settings?.browserSshWorkspaceRoutingDisabledTargetIds
+  )
   const environments = useAppStore((s) => s.runtimeEnvironments)
   const probeSkippedTargetIds = useAppStore(
     (s) => s.settings?.browserSshWorkspaceRoutingProbeSkippedTargetIds
@@ -76,7 +81,7 @@ export function useSshWorkspaceBrowserRoute(
   const updateSettings = useAppStore((s) => s.updateSettings)
   const routeEligibility = resolveSshWorkspaceBrowserRouteEligibility(
     executionHostId,
-    browserRoutingSettings,
+    { browserSshWorkspaceRoutingEnabled, browserSshWorkspaceRoutingDisabledTargetIds },
     environments
   )
   const sshTargetId = routeEligibility?.targetId ?? null
@@ -210,7 +215,7 @@ export function useSshWorkspaceBrowserRoute(
       if (!sshTargetId) {
         return
       }
-      const disabled = browserRoutingSettings?.browserSshWorkspaceRoutingDisabledTargetIds ?? []
+      const disabled = browserSshWorkspaceRoutingDisabledTargetIds ?? []
       if (!disabled.includes(sshTargetId)) {
         updateSettings({
           browserSshWorkspaceRoutingDisabledTargetIds: [...disabled, sshTargetId]

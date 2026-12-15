@@ -12,7 +12,7 @@
         "$rpc": "undefined"
       }
     },
-    "f4cb28c6c51b": {
+    "0e4316aa9456": {
       "launched": {
         "kind": "not-started",
         "message": "Update Topo on this host to start an agent from your phone."
@@ -30,7 +30,7 @@
           "settlements": {
             "launch": "eb79a9b3682a"
           },
-          "state": "f4cb28c6c51b",
+          "state": "0e4316aa9456",
           "effects": []
         }
       }

@@ -148,6 +148,7 @@ export function useBotRowLine(
       startingSessionIds,
       rows,
       chatSessionId: bot.chatSessionId,
+      chatStartedAt: bot.chatStartedAt,
       links,
       chats,
       waits,

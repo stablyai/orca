@@ -277,19 +277,18 @@ export function useWorktreeContextMenuModel({
   }, [createGroupDialogOpen, menuOpen, onLifecycleComplete, parentPicker])
 
   useEffect(() => {
+    if (!menuOpen) {
+      return
+    }
     const closeMenu = (): void => setMenuOpenState(false)
     window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
     return () => window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
-  }, [setMenuOpenState])
+  }, [menuOpen, setMenuOpenState])
 
   useEffect(
     () => () => {
-      if (parentPickerFallbackTimerRef.current != null) {
-        window.clearTimeout(parentPickerFallbackTimerRef.current)
-      }
-      if (parentPickerUnmountTimerRef.current != null) {
-        window.clearTimeout(parentPickerUnmountTimerRef.current)
-      }
+      window.clearTimeout(parentPickerFallbackTimerRef.current ?? undefined)
+      window.clearTimeout(parentPickerUnmountTimerRef.current ?? undefined)
     },
     []
   )

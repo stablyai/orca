@@ -31,6 +31,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { toast } from 'sonner'
 import { SourceControlActionVariableChips } from '../../../source-control/SourceControlActionVariableChips'
+import { buildBasePromptPreview } from './text-generation-prompt-preview'
 import { sourceControlTextGenerationDefaultsMatchTarget } from './text-generation-defaults'
 import {
   buildCommitMessageGenerationParams,
@@ -52,7 +53,6 @@ type SourceControlTextGenerationDialogFormProps = {
   settings: SourceControlRenderSettings | null
   repo: Pick<Repo, 'id' | 'sourceControlAi'> | null
   baseParams: ResolvedSourceControlAiGenerationParams | null
-  basePromptPreview?: string
   /** Omitted by workspace-less callers (Settings dry-run); `null` means "linked to nothing". */
   linkedIssue?: number | null
   saveTargets: SourceControlTextGenerationSaveTarget[]
@@ -88,7 +88,6 @@ export function SourceControlTextGenerationDialogForm({
   settings,
   repo,
   baseParams,
-  basePromptPreview,
   linkedIssue,
   saveTargets,
   onGenerate,
@@ -144,15 +143,12 @@ export function SourceControlTextGenerationDialogForm({
   const params = buildParams(settings)
   // Only chips use workspace previews; synthetic planning keeps empty linkedIssue from blocking repo/global recipe saves.
   const variablePreviews = useMemo(() => {
-    const previews: Record<string, string> = {}
-    if (basePromptPreview) {
-      previews.basePrompt = basePromptPreview
-    }
+    const previews: Record<string, string> = { basePrompt: buildBasePromptPreview(actionId) }
     if (linkedIssue !== undefined) {
       previews.linkedIssue = formatLinkedIssueTemplateValue(linkedIssue)
     }
-    return Object.keys(previews).length > 0 ? previews : undefined
-  }, [basePromptPreview, linkedIssue])
+    return previews
+  }, [actionId, linkedIssue])
   const paramsPlanResult = params ? planSourceControlTextGeneration(actionId, params, t) : null
   const canRunGeneration = Boolean(params && paramsPlanResult?.ok)
   const saving = savingTargetKey !== null

@@ -3,7 +3,10 @@ import type {
   AutomationRunCompletionObservation,
   AutomationRunTerminalObserver
 } from './run-completion-watcher'
-import type { AutomationRunOutputSnapshot } from '../../../shared/automations/history/automation-run'
+import type {
+  AutomationRun,
+  AutomationRunOutputSnapshot
+} from '../../../shared/automations/history/automation-run'
 import {
   createInputWait,
   endRestoredWait,
@@ -170,22 +173,11 @@ async function buildObservation(
   }
 }
 
-async function buildUnobservedObservation(
-  runtime: AutomationRunTerminalHost,
-  handle: string,
-  failure: AutomationRunFailure
-): Promise<AutomationRunCompletionObservation> {
-  return {
-    status: 'dispatch_failed',
-    outputSnapshot: await readTerminalSnapshot(runtime, handle),
-    ...failure
-  }
-}
-
 export function createRuntimeAutomationRunTerminalObserver(
   runtime: AutomationRunTerminalHost,
   /** Agent evidence discounts prior-run idleness; without it, require a busy-to-idle transition. */
-  evidence?: AutomationRunAgentEvidence
+  evidence?: AutomationRunAgentEvidence,
+  onBlocked?: (run: AutomationRun, blockedReason: string, error: string) => void
 ): AutomationRunTerminalObserver {
   return {
     resolveRunTerminal: (run) =>
@@ -204,7 +196,9 @@ export function createRuntimeAutomationRunTerminalObserver(
           judged,
           startedAt,
           runStartedAt,
-          inputWait
+          inputWait,
+          run,
+          onBlocked
         )
       } finally {
         judged?.stop()
@@ -220,7 +214,9 @@ async function observeTerminalRun(
   judged: JudgedRun | null,
   startedAt: number,
   runStartedAt: number,
-  inputWait: InputWait
+  inputWait: InputWait,
+  run?: AutomationRun,
+  onBlocked?: (run: AutomationRun, blockedReason: string, error: string) => void
 ): Promise<AutomationRunCompletionObservation> {
   // Without agent evidence, require a busy edge to exclude a previous run's idle state.
   if (!judged && (await isTuiIdleSatisfiedNow(runtime, handle, signal))) {
@@ -231,11 +227,11 @@ async function observeTerminalRun(
       startedAt + AGENT_START_DEADLINE_MS
     )
     if (!started) {
-      return await buildUnobservedObservation(
-        runtime,
-        handle,
-        automationRunFailure('agentNeverStarted')
-      )
+      return {
+        status: 'dispatch_failed',
+        outputSnapshot: await readTerminalSnapshot(runtime, handle),
+        ...automationRunFailure('agentNeverStarted')
+      }
     }
   }
   let deadlineAt = startedAt + OBSERVE_DEADLINE_MS
@@ -248,15 +244,17 @@ async function observeTerminalRun(
         ...(timeoutMs ? { timeoutMs } : {})
       })
       if (!wait.satisfied && wait.blockedReason) {
-        const waited = await waitWhileBlocked(
-          runtime,
-          handle,
-          signal,
-          wait.blockedReason,
-          inputWait
-        )
+        const blockedReason = wait.blockedReason
+        const waited = await waitWhileBlocked(runtime, handle, signal, blockedReason, inputWait)
         if ('failure' in waited) {
-          return await buildUnobservedObservation(runtime, handle, waited.failure)
+          if (run && onBlocked) {
+            onBlocked(run, blockedReason, waited.failure.error)
+          }
+          return {
+            status: 'dispatch_failed',
+            outputSnapshot: await readTerminalSnapshot(runtime, handle),
+            ...waited.failure
+          }
         }
         deadlineAt += waited.waitedMs
         continue
@@ -305,5 +303,9 @@ async function observeTerminalRun(
       }
     }
   }
-  return await buildUnobservedObservation(runtime, handle, automationRunFailure('watchTimedOut'))
+  return {
+    status: 'dispatch_failed',
+    outputSnapshot: await readTerminalSnapshot(runtime, handle),
+    ...automationRunFailure('watchTimedOut')
+  }
 }

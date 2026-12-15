@@ -94,7 +94,7 @@
       },
       "worktrees": []
     },
-    "13a502482107": {
+    "02d81fc0f259": {
       "name": "ui.set#1",
       "ordinal": 8,
       "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"ui.set\",\"params\":{\"trustedTopoHooks\":{\"repo-1\":{\"all\":{\"approvedAt\":1767225600000}}}}}"
@@ -122,7 +122,7 @@
       },
       "worktrees": []
     },
-    "3af2ae4281c6": {
+    "9e905acb4ae8": {
       "name": "repo.hooks#1",
       "ordinal": 3,
       "args": [
@@ -175,7 +175,7 @@
       "ordinal": 6,
       "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"ui.get\"}"
     },
-    "6ffa838b96e1": {
+    "e81dc9e5727d": {
       "name": "ui.set#1",
       "ordinal": 7,
       "args": [
@@ -272,7 +272,7 @@
       "ordinal": 1,
       "value": []
     },
-    "913f9743405f": {
+    "1844168acd8c": {
       "name": "ui.get#1",
       "ordinal": 5,
       "args": [
@@ -322,7 +322,7 @@
       "ordinal": 15,
       "value": []
     },
-    "b2d2926a39cd": {
+    "0dfa6f394a8e": {
       "name": "ui.get#2",
       "ordinal": 19,
       "args": [
@@ -530,7 +530,7 @@
       "ordinal": 20,
       "json": "{\"id\":\"frame-6\",\"deviceToken\":\"recording-device\",\"method\":\"ui.get\"}"
     },
-    "ef6b8dcfe0df": {
+    "3d82535b3914": {
       "name": "repo.hooks#2",
       "ordinal": 17,
       "args": [
@@ -600,7 +600,7 @@
       {
         "id": "trust-prompt",
         "observation": {
-          "sender": ["3af2ae4281c6", "913f9743405f"],
+          "sender": ["9e905acb4ae8", "1844168acd8c"],
           "payloads": ["f95f2f51091a", "6435e22319c4"],
           "settlements": {
             "mount": "eb79a9b3682a",
@@ -613,8 +613,8 @@
       {
         "id": "delete-optimistic",
         "observation": {
-          "sender": ["3af2ae4281c6", "913f9743405f", "6ffa838b96e1", "c31afa96f962"],
-          "payloads": ["f95f2f51091a", "6435e22319c4", "13a502482107", "ff0fa4e25091"],
+          "sender": ["9e905acb4ae8", "1844168acd8c", "e81dc9e5727d", "c31afa96f962"],
+          "payloads": ["f95f2f51091a", "6435e22319c4", "02d81fc0f259", "ff0fa4e25091"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "delete": "eb79a9b3682a",
@@ -627,8 +627,8 @@
       {
         "id": "archive-hook-failed",
         "observation": {
-          "sender": ["3af2ae4281c6", "913f9743405f", "6ffa838b96e1", "dedcdd1158b8"],
-          "payloads": ["f95f2f51091a", "6435e22319c4", "13a502482107", "ff0fa4e25091"],
+          "sender": ["9e905acb4ae8", "1844168acd8c", "e81dc9e5727d", "dedcdd1158b8"],
+          "payloads": ["f95f2f51091a", "6435e22319c4", "02d81fc0f259", "ff0fa4e25091"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "delete": "eb79a9b3682a",
@@ -649,18 +649,18 @@
         "id": "settled",
         "observation": {
           "sender": [
-            "3af2ae4281c6",
-            "913f9743405f",
-            "6ffa838b96e1",
+            "9e905acb4ae8",
+            "1844168acd8c",
+            "e81dc9e5727d",
             "dedcdd1158b8",
-            "ef6b8dcfe0df",
-            "b2d2926a39cd",
+            "3d82535b3914",
+            "0dfa6f394a8e",
             "7191a219a297"
           ],
           "payloads": [
             "f95f2f51091a",
             "6435e22319c4",
-            "13a502482107",
+            "02d81fc0f259",
             "ff0fa4e25091",
             "f24655e1fe9c",
             "ee5d67be04db",

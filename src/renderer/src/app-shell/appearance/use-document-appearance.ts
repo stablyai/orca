@@ -68,7 +68,10 @@ export function useDocumentAppearance(): void {
   // a background this build cannot paint; it must drop to no image, never reach CSS.
   const registeredBackground = pluginTheme?.background
   const themeBackground = useMemo(
-    () => tolerantPluginThemeBackgroundRegistration.parse(registeredBackground),
+    () =>
+      registeredBackground === undefined
+        ? undefined
+        : tolerantPluginThemeBackgroundRegistration.parse(registeredBackground),
     [registeredBackground]
   )
 
@@ -82,7 +85,7 @@ export function useDocumentAppearance(): void {
 
   const sidebarTint = useAppStore(
     useShallow((s) =>
-      s.settings
+      s.settings?.leftSidebarAppearanceMode === 'tinted'
         ? {
             leftSidebarAppearanceMode: s.settings.leftSidebarAppearanceMode,
             leftSidebarTintColor: s.settings.leftSidebarTintColor,

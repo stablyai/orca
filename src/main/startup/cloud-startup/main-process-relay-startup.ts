@@ -4,7 +4,7 @@ import type { TopoRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { installRelayHost } from '../../runtime/mobile-cloud-relay/relay-host-install'
 import { publishDesktopRelayStatus } from './main-process-relay-status'
 import { mainProcessState as state } from '../main-process-state'
-import { isMainProcessCloudFenced } from './main-process-connector-startup'
+import { isMainProcessCloudFenced } from './cloud-lifecycle'
 
 /**
  * The desktop's or Electron `topo serve`'s relay, as this process's own Topo account, so phones

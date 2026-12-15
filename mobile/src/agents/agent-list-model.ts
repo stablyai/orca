@@ -3,6 +3,7 @@ import {
   agentProjectPlace,
   type ComputerProjectCatalog
 } from '../worktree/project-sections/computer-project-place'
+import { toComposedSearchQuery } from '../../../src/shared/quick-open/quick-open-path-search'
 import { agentListEntryMatches } from './agent-list-row-text'
 import {
   agentStatusGroup,
@@ -109,7 +110,7 @@ export function buildAgentList(
   // With no desktop read this session, an empty list says nothing about running agents.
   const anyLive = hosts.some((host) => host.live)
   const nameDesktop = input.hosts.length > 1 && options.hostFilter === null
-  const query = options.query.trim().toLowerCase()
+  const query = toComposedSearchQuery(options.query.trim())
 
   // Unread is the desktop's verdict alone. Rows it gave none stay: hiding them would claim they
   // were read. A coordinator stays for its unread worker.
@@ -120,7 +121,7 @@ export function buildAgentList(
     row.workers.some((worker) => worker.unread)
   // `flat`: each agent under its own status, as desktop's Status grouping lists them.
   const topLevel = (host: HostAgents, flat = false): AgentListRow[] => {
-    if (query) {
+    if (query.lower) {
       // A match is shown on its own; its coordinator may not match.
       return everyRow(host.roots)
         .filter((row) => agentListEntryMatches(row.entry, query))
@@ -164,7 +165,7 @@ export function buildAgentList(
     const sections = hosts.flatMap((host): AgentListSection[] => {
       const rows = topLevel(host)
       // An offline desktop keeps its header, so its absence reads as offline rather than idle.
-      if (rows.length === 0 && (host.live || query)) {
+      if (rows.length === 0 && (host.live || query.lower)) {
         return []
       }
       return [

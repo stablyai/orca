@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setNetworkProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
 import { setDefaultProxySessionResolver } from './electron-default-proxy-session'
+import { notifyProxySessionReadinessChanged } from './proxy-session-readiness-listeners'
 import {
   createCachedWebSocketRouteResolver,
+  createRoutedWebSocketAgentSelector,
   lookupWebSocketRoute,
   WEBSOCKET_ROUTE_CACHE_MS
 } from './websocket-proxy-route'
@@ -120,5 +122,24 @@ describe('createCachedWebSocketRouteResolver', () => {
     await expect(cached.resolve(RELAY_URL)).rejects.toThrow('lookup_failed')
     await expect(cached.resolve(RELAY_URL)).resolves.toBeNull()
     expect(lookup).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('createRoutedWebSocketAgentSelector', () => {
+  it('picks secure vs plain RoutedWebSocketAgent by URL protocol and resets failed proxies on readiness change', () => {
+    const selectAgent = createRoutedWebSocketAgentSelector(async () => null)
+    const secure = selectAgent('wss://open.larksuite.com/ws')
+    const plain = selectAgent('ws://127.0.0.1:8080/ws')
+    expect(secure.protocol).toBe('https:')
+    expect(plain.protocol).toBe('http:')
+
+    const forgetSecure = vi.spyOn(secure, 'forgetFailedProxies')
+    const forgetPlain = vi.spyOn(plain, 'forgetFailedProxies')
+    notifyProxySessionReadinessChanged({
+      resolveProxy: async () => 'DIRECT',
+      setProxy: async () => {}
+    })
+    expect(forgetSecure).toHaveBeenCalledTimes(1)
+    expect(forgetPlain).toHaveBeenCalledTimes(1)
   })
 })

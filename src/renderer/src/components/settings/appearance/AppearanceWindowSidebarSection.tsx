@@ -1,6 +1,7 @@
 import type React from 'react'
 
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { TilingModeRestartBanner } from './TilingModeRestartBanner'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
 import { SettingsGroupNestedRows, SettingsGroupSubsection } from '../section-layout/SettingsGroup'
@@ -103,11 +104,19 @@ export function AppearanceWindowSidebarSection({
   const showSidebarAdvanced = !isSearching || sidebarAdvancedMatches
   const showFileExplorerAdvanced = !isSearching || fileExplorerAdvancedMatches
   const showAdvanced = showSidebarAdvanced || showFileExplorerAdvanced
+  const hasNativeTitleBarOverlay = window.api?.ui?.hasNativeTitleBarOverlay
+  const tilingModeRestartPending =
+    typeof hasNativeTitleBarOverlay === 'boolean' &&
+    (settings.linuxTilingWindowMode === true) !== !hasNativeTitleBarOverlay
 
   return (
     <>
       {tilingWindowModeEntry && (
-        <SearchableSetting {...tilingWindowModeEntry} forceVisible={forceVisiblePrimary}>
+        <SearchableSetting
+          {...tilingWindowModeEntry}
+          className="space-y-2"
+          forceVisible={forceVisiblePrimary}
+        >
           <SettingsSwitchRow
             label={tilingWindowModeEntry.title}
             description={tilingWindowModeEntry.description}
@@ -116,6 +125,7 @@ export function AppearanceWindowSidebarSection({
               updateSettings({ linuxTilingWindowMode: settings.linuxTilingWindowMode !== true })
             }
           />
+          {tilingModeRestartPending ? <TilingModeRestartBanner /> : null}
         </SearchableSetting>
       )}
       <SearchableSetting

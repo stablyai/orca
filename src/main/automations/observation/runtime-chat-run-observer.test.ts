@@ -5,7 +5,7 @@ import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { TopoRuntimeService } from '../../runtime/topo-runtime'
 import { automationRunOperationId } from '../launch/automation-run-operation'
-import { observeAutomationChatRun } from './runtime-chat-run-observer'
+import { observeAutomationChatRun } from './observe-automation-chat-run'
 import { reserveGroupTurns } from '../../bots/bot-group-turn-reservation'
 import type { BotGroupRuntime } from '../../bots/bot-group-runtime'
 import type { BotGroup } from '../../../shared/bots/bot-group'

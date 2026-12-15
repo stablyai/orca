@@ -17,6 +17,11 @@ import { RustPtyHostClient } from '../../pty/rust-pty-host/rust-pty-host-client'
 import { createPtySubprocess } from '../pty-subprocess/pty-subprocess'
 import { DaemonServer } from '../server/daemon-server'
 import { DaemonClient } from '../transport/client/daemon-client'
+import * as rustDaemonTelemetry from '../../telemetry/rust-native-daemon-telemetry'
+import {
+  checkCanImportHandover,
+  recoverAmbiguousSameProtocolHandover
+} from './daemon-live-handover-rebind'
 import {
   tryCrossProtocolDaemonHandover,
   trySameProtocolDaemonHandover
@@ -257,7 +262,23 @@ describe.skipIf(process.platform === 'win32')(
       await vi.waitFor(() => expect(outputA).toContain('BEFORE_HANDOVER_MARKER'), {
         timeout: 5_000
       })
-      // 0) Abandoned export: if the updater disconnects after export without importing,
+      // 0a) Multi-client fence: export must decline cleanly while another client is connected.
+      const blockedUpdater = new DaemonClient({
+        socketPath: sock69,
+        tokenPath: tok69,
+        protocolVersion: 69
+      })
+      await blockedUpdater.ensureConnectedWithin(3_000)
+      const blockedExport = await blockedUpdater.request<{ ok: boolean; reason?: string }>(
+        'exportHandoverState',
+        undefined,
+        5_000
+      )
+      expect(blockedExport).toEqual({ ok: false, reason: 'other_clients_connected' })
+      blockedUpdater.disconnect()
+      clientA.disconnect()
+
+      // 0b) Abandoned export: if the sole updater disconnects after export without importing,
       // the incumbent automatically aborts, resumes output, and accepts new work.
       const abandonedUpdater = new DaemonClient({
         socketPath: sock69,
@@ -271,22 +292,38 @@ describe.skipIf(process.platform === 'win32')(
       }>('exportHandoverState', undefined, 5_000)
       expect(abandonedExport.ok).toBe(true)
       abandonedUpdater.disconnect()
+      const clientA2 = new DaemonClient({
+        socketPath: sock69,
+        tokenPath: tok69,
+        protocolVersion: 69
+      })
+      await clientA2.ensureConnectedWithin(3_000)
+      let outputA2 = ''
+      clientA2.onEvent((evt: unknown) => {
+        outputA2 += extractDataPayload(evt)
+      })
+      await clientA2.request('createOrAttach', {
+        sessionId: 'sess-handover-1',
+        cols: 80,
+        rows: 24,
+        attachOnly: true
+      })
       await vi.waitFor(
         async () => {
-          await clientA.request('write', {
+          await clientA2.request('write', {
             sessionId: 'sess-handover-1',
             data: 'echo "AFTER_ABANDONED_EXPORT"\n'
           })
-          expect(outputA).toContain('AFTER_ABANDONED_EXPORT')
+          expect(outputA2).toContain('AFTER_ABANDONED_EXPORT')
         },
         { timeout: 5_000 }
       )
       if (abandonedExport.bundlePath) {
         await rm(abandonedExport.bundlePath, { force: true })
       }
-      clientA.disconnect()
+      clientA2.disconnect()
 
-      // 1) Same-protocol handover: declined on both Linux and macOS.
+      // 1) Same-protocol handover: succeeds on both Linux and macOS, rebinding canonical sock69.
       const staged: { server: DaemonServer | null } = { server: null }
       let launchStagedCalls = 0
       const handleB = await trySameProtocolDaemonHandover({
@@ -308,11 +345,12 @@ describe.skipIf(process.platform === 'win32')(
           }
         }
       })
-      expect(handleB).toBeNull()
-      expect(launchStagedCalls).toBe(0)
-      expect(daemonA.host.listSessions()).toHaveLength(1)
+      expect(handleB).not.toBeNull()
+      expect(launchStagedCalls).toBe(1)
+      expect(staged.server?.host.listSessions()).toHaveLength(1)
+      expect(daemonA.host.listSessions()).toHaveLength(0)
 
-      // 2) Cross-protocol handover: succeeds on both Linux and macOS.
+      // 2) Cross-protocol handover: chains from rebound Daemon B (v69) -> Daemon C (v70).
       const sock70 = join(dir, 'daemon-v70.sock')
       const tok70 = join(dir, 'daemon-v70.token')
       const daemonC = await startTestDaemon(sock70, tok70, 70)
@@ -390,6 +428,73 @@ describe.skipIf(process.platform === 'win32')(
           /private host is active/
         )
         expect(await fallback?.ping(3_000)).toBe(true)
+
+        // Pre-check RPC must decline cross-protocol handover without exporting when private host has a live session.
+        const sock69 = join(dir, 'daemon-v69.sock')
+        const tok69 = join(dir, 'daemon-v69.token')
+        const pid69 = join(dir, 'daemon-v69.pid')
+        await writeFile(pid69, JSON.stringify({ pid: process.pid }))
+        const sock70 = join(dir, 'daemon-v70.sock')
+        const tok70 = join(dir, 'daemon-v70.token')
+        const legacy = new DaemonServer({
+          socketPath: sock69,
+          tokenPath: tok69,
+          protocolVersion: 69,
+          spawnSubprocess: (opts) => createPtySubprocess(opts)
+        })
+        const current = new DaemonServer({
+          socketPath: sock70,
+          tokenPath: tok70,
+          protocolVersion: 70,
+          spawnSubprocess: (opts) => createPtySubprocess(opts)
+        })
+        await legacy.start()
+        await current.start()
+        const curClient = new DaemonClient({
+          socketPath: sock70,
+          tokenPath: tok70,
+          protocolVersion: 70
+        })
+        const trackSpy = vi.spyOn(rustDaemonTelemetry, 'trackRustNativeDaemonLaunch')
+        try {
+          await curClient.ensureConnectedWithin(3_000)
+          await curClient.request('createOrAttach', {
+            sessionId: 'sess-private-1',
+            cols: 80,
+            rows: 24,
+            env: { PATH: '/usr/bin:/bin', TERM: 'xterm-256color' }
+          })
+          const precheck = await curClient.request<{ ok: boolean; reason?: string }>(
+            'canImportHandover',
+            undefined,
+            3_000
+          )
+          expect(precheck).toEqual({ ok: false, reason: 'private_host_active' })
+          const reqSpy = vi.spyOn(DaemonClient.prototype, 'request')
+          try {
+            const migrated = await tryCrossProtocolDaemonHandover({
+              legacy: {
+                protocolVersion: 69,
+                socketPath: sock69,
+                tokenPath: tok69,
+                pidPath: pid69
+              },
+              current: { protocolVersion: 70, socketPath: sock70, tokenPath: tok70 }
+            })
+            expect(migrated).toBe(false)
+            expect(reqSpy.mock.calls.some(([type]) => type === 'canImportHandover')).toBe(true)
+            expect(reqSpy.mock.calls.some(([type]) => type === 'exportHandoverState')).toBe(false)
+            expect(trackSpy).not.toHaveBeenCalled()
+          } finally {
+            reqSpy.mockRestore()
+          }
+          await curClient.request('kill', { sessionId: 'sess-private-1' })
+        } finally {
+          trackSpy.mockRestore()
+          curClient.disconnect()
+          await current.shutdown().catch(() => {})
+          await legacy.shutdown().catch(() => {})
+        }
       } finally {
         await shutdownSharedRustPtyHostClient({ forceKill: true })
         await incumbent.shutdownIfIdle().catch(() => {})
@@ -429,6 +534,128 @@ describe.skipIf(process.platform === 'win32')(
         expect(selectedSlice).toBeNull()
       } finally {
         await shutdownSharedRustPtyHostClient({ forceKill: true })
+      }
+    })
+
+    it('treats unknown canImportHandover as allowed, rethrows transport errors, and marks incumbent retired before recovery rebind', async () => {
+      const legacyTarget = {
+        request: vi.fn().mockRejectedValueOnce(new Error('Unknown request type: canImportHandover'))
+      }
+      expect(await checkCanImportHandover(legacyTarget)).toEqual({ ok: true })
+
+      const brokenTarget = {
+        request: vi.fn().mockRejectedValueOnce(new Error('Connection lost'))
+      }
+      await expect(checkCanImportHandover(brokenTarget)).rejects.toThrow(/Connection lost/)
+
+      let retiredBeforeRebind = false
+      const incumbent = {
+        request: vi.fn().mockResolvedValue({ retiring: true }),
+        disconnect: vi.fn()
+      }
+      // Empty staged daemon (e.g. macOS adoption lease holding connections.size === 2) must NOT retire incumbent.
+      const emptyStaged = {
+        request: vi
+          .fn()
+          .mockImplementation(async (type: string) =>
+            type === 'canImportHandover' ? { ok: true } : { sessions: [] }
+          ),
+        disconnect: vi.fn()
+      }
+      expect(
+        await recoverAmbiguousSameProtocolHandover({
+          incumbent,
+          stagedClient: emptyStaged,
+          target: { socketPath: '/tmp/s', tokenPath: '/tmp/t', pidPath: '/tmp/p' },
+          cleanupStaging: async () => {},
+          onIncumbentRetiring: () => {
+            retiredBeforeRebind = true
+          }
+        })
+      ).toBe(false)
+      expect(retiredBeforeRebind).toBe(false)
+      expect(incumbent.request).not.toHaveBeenCalled()
+
+      // Crashed staged daemon (canImportHandover/listSessions throws) must NOT retire incumbent.
+      const crashedStaged = {
+        request: vi.fn().mockRejectedValue(new Error('Connection lost')),
+        disconnect: vi.fn()
+      }
+      expect(
+        await recoverAmbiguousSameProtocolHandover({
+          incumbent,
+          stagedClient: crashedStaged,
+          target: { socketPath: '/tmp/s', tokenPath: '/tmp/t', pidPath: '/tmp/p' },
+          cleanupStaging: async () => {},
+          onIncumbentRetiring: () => {
+            retiredBeforeRebind = true
+          }
+        })
+      ).toBe(false)
+      expect(retiredBeforeRebind).toBe(false)
+      expect(incumbent.request).not.toHaveBeenCalled()
+
+      // In-flight import on staged daemon must NOT retire incumbent even if partial sessions exist.
+      const inFlightStaged = {
+        request: vi
+          .fn()
+          .mockImplementation(async (type: string) =>
+            type === 'canImportHandover'
+              ? { ok: false, reason: 'handover_import_in_progress' }
+              : { sessions: [{ sessionId: 'sess-partial' }] }
+          ),
+        disconnect: vi.fn()
+      }
+      vi.useFakeTimers()
+      try {
+        const inFlightRecovery = recoverAmbiguousSameProtocolHandover({
+          incumbent,
+          stagedClient: inFlightStaged,
+          target: { socketPath: '/tmp/s', tokenPath: '/tmp/t', pidPath: '/tmp/p' },
+          cleanupStaging: async () => {},
+          onIncumbentRetiring: () => {
+            retiredBeforeRebind = true
+          }
+        })
+        await vi.advanceTimersByTimeAsync(4_000)
+        expect(await inFlightRecovery).toBe(false)
+        expect(retiredBeforeRebind).toBe(false)
+        expect(incumbent.request).not.toHaveBeenCalled()
+      } finally {
+        vi.useRealTimers()
+      }
+
+      // Positively adopted staged daemon marks incumbent retired BEFORE recovery rebind can throw.
+      const stagedClient = {
+        request: vi.fn().mockImplementation(async (type: string) => {
+          if (type === 'canImportHandover') {
+            return { ok: false, reason: 'sessions_already_open' }
+          }
+          if (type === 'listSessions') {
+            return { sessions: [{ sessionId: 'sess-1' }] }
+          }
+          expect(retiredBeforeRebind).toBe(true)
+          throw new Error('rebind EADDRINUSE')
+        }),
+        disconnect: vi.fn()
+      }
+      vi.useFakeTimers()
+      try {
+        const recovery = recoverAmbiguousSameProtocolHandover({
+          incumbent,
+          stagedClient,
+          target: { socketPath: '/tmp/s', tokenPath: '/tmp/t', pidPath: '/tmp/p' },
+          cleanupStaging: async () => {},
+          onIncumbentRetiring: () => {
+            retiredBeforeRebind = true
+          }
+        })
+        const rejected = expect(recovery).rejects.toThrow(/rebind EADDRINUSE/)
+        await vi.advanceTimersByTimeAsync(10_000)
+        await rejected
+        expect(retiredBeforeRebind).toBe(true)
+      } finally {
+        vi.useRealTimers()
       }
     })
   }

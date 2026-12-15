@@ -19,7 +19,6 @@ import {
   getPresentNonBlankStringFlag,
   getPresentNonBlankRepeatedStringFlag,
   getPresentStringFlag,
-  getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -113,7 +112,7 @@ async function modify(
 ) {
   const result = await callGoogle<GmailModifyView>(client, 'google.gmail.modify', {
     ...googleCallParams(flags),
-    refs: getRepeatedStringFlag(flags, 'ref'),
+    refs: getPresentNonBlankRepeatedStringFlag(flags, 'ref'),
     ...labels
   })
   printResult(result, json, (view) => formatGmailModify(view, done))

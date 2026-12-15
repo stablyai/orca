@@ -104,7 +104,7 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
           ) : null}
         </View>
       </View>
-      <View style={styles.codeBody}>
+      <View style={[styles.codeBody, wrapped && styles.codeBodyWrapped]}>
         {/* A separate column, so selecting or copying the code never picks up line numbers.
             Wrapped lines would drift from it, so wrapping drops it. */}
         {code && !wrapped ? (

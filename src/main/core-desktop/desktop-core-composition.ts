@@ -1,21 +1,11 @@
-import { randomUUID } from 'node:crypto'
-import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { getOwnedAgentBrowserSocketDirectory } from '../browser/agent-browser/helper-process/agent-browser-process-environment'
 import type { DesktopCore } from './desktop-core'
 import type { Store } from '../persistence/loading-store/store'
 import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
 import type { RuntimeDesktopHostPorts } from '../backend/runtime-desktop-host-ports'
-import type { TopoRuntimeService } from '../runtime/topo-runtime'
 import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
 import type { BrowserClientPageAutomationRpc } from '../browser/client-pages/execution/browser-client-page-automation-runtime'
-import { RpcDispatcher } from '../runtime/rpc/dispatcher'
-import {
-  DESKTOP_RPC_CALLER,
-  LOCAL_CLI_RPC_CALLER
-} from '../runtime/rpc/callers/rpc-caller-identity'
-import { BrowserExpectedUrlMismatch } from '../../shared/browser/client-hosting/browser-expected-url'
-import { BrowserClientPageCommandError } from '../browser/client-pages/execution/browser-client-page-command-failure'
+import { startBrowserAutomation } from './desktop-core-browser-automation-startup'
 import { startCodexHooks } from '../codex/hooks/reconciliation/codex-hook-reconcile'
 import { hydrateAgentCliShellPath } from '../agent-hooks/installation/local-agent-cli-presence'
 import { isAgentStatusHooksEnabledForAgent } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
@@ -42,7 +32,6 @@ import {
 import { logStartupMilestone } from '../startup/diagnostics/startup-diagnostics'
 import { TOPO_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import { repairDuplicatePtyPanesOnStart } from '../runtime/terminal/identity/moved-pane-owner-rekey'
-import { DEFAULT_RPC_DISPATCH_CONFIG } from '../runtime/rpc/methods/eager-rpc-method-registry'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { installHookStatusSessionTabsRepublish } from '../agent-hooks/runtime/hook-status-session-tabs-republish'
 import { installRepoMaintenanceIdleGate } from '../workspaces/catalog/repo-maintenance-idle-gate'
@@ -142,71 +131,6 @@ function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreCo
   core.codexUsage = usage.codexUsage
 }
 
-async function sweepOrphanedAgentBrowserSessionsIfPresent(
-  userDataPath: string,
-  ensureBridge: () => Promise<AgentBrowserBridge | null>
-): Promise<void> {
-  if (process.env.TOPO_DISABLE_AGENT_BROWSER_SWEEP === '1') {
-    return
-  }
-  const socketDir = getOwnedAgentBrowserSocketDirectory({
-    inheritedEnv: process.env,
-    platform: process.platform,
-    userDataPath
-  })
-  if (!socketDir) {
-    return
-  }
-  try {
-    if ((await readdir(socketDir)).length === 0) {
-      return
-    }
-    await (await ensureBridge())?.sweepOrphanedSessions()
-  } catch {
-    // Missing socket directory or transient sweep failure: nothing to reclaim on startup.
-  }
-}
-
-function startBrowserAutomation(
-  core: DesktopCore,
-  runtime: TopoRuntimeService,
-  native: DesktopCoreNative,
-  userDataPath: string
-): void {
-  runtime.setAgentBrowserBridgeLoader(() =>
-    native.createAgentBrowserBridge((worktreeId) =>
-      runtime.notifyMobileSessionTabsChanged(worktreeId)
-    )
-  )
-  // Reclaim browser daemons orphaned by prior crashes/SIGKILL without loading the bridge when empty.
-  void sweepOrphanedAgentBrowserSessionsIfPresent(userDataPath, () =>
-    runtime.ensureAgentBrowserBridge()
-  )
-  const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
-  native.configureBrowserAutomation(async (method, params, agent, signal) => {
-    const response = await dispatcher.dispatch(
-      { id: randomUUID(), authToken: 'local-browser-client-automation', method, params },
-      // Why: the cursor, glow and tab badge key off an agent caller; relayed people are not one.
-      { signal, caller: agent ? LOCAL_CLI_RPC_CALLER : DESKTOP_RPC_CALLER }
-    )
-    if (!response.ok) {
-      const mismatch = BrowserExpectedUrlMismatch.safeParse(response.error.data)
-      throw new BrowserClientPageCommandError(response.error.code, {
-        expectedUrlMismatch: mismatch.success ? mismatch.data : undefined,
-        detail: response.error.message
-      })
-    }
-    return response.result
-  })
-  // Only Topo-managed emulator helpers belong to workspaces; external serve-sim stays independent. macOS capability gates live in CLI/runtime.
-  runtime.setEmulatorBridgeLoader(async () => {
-    const { EmulatorBridge } = await import('../emulator/emulator-bridge')
-    const bridge = new EmulatorBridge()
-    core.emulatorBridge = bridge
-    return bridge
-  })
-}
-
 /** Composes the desktop application core into `core`, in startup order, over the opened profile Store. */
 export async function composeDesktopCore(
   core: DesktopCore,
@@ -289,6 +213,16 @@ export async function composeDesktopCore(
     const { startMcpAgentFileSync } = await import('../mcp-servers/agent-files/mcp-agent-file-sync')
     deps.registerCleanup(startMcpAgentFileSync())
   })
+  if (process.platform === 'linux') {
+    void providerMaintenanceReady
+      .then(() => (native.isQuitting() ? null : import('../theme/external-palette-watcher')))
+      .then((mod) => {
+        if (mod && !native.isQuitting()) {
+          const { dispose } = mod.startLinuxExternalPaletteWatcher(store, { home: paths.home })
+          deps.registerCleanup(dispose)
+        }
+      })
+  }
   // Register launch reconciliation now; defer background probes and scratch cleanup until first paint.
   startCodexHooks({
     startAfter: providerMaintenanceReady,

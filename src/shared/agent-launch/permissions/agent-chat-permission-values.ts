@@ -1,0 +1,20 @@
+/** A chat's own permission choice. Saved in chat records and settings: never rename a value. */
+export type AgentChatPermissionChoice = 'own' | AgentChatPermissionMode
+
+export type AgentChatPermissionMode = 'ask' | 'accept-edits' | 'auto' | 'full-access'
+
+export function isAgentChatPermissionChoice(value: unknown): value is AgentChatPermissionChoice {
+  return value === 'own' || isAgentChatPermissionMode(value)
+}
+
+/** Picker order: least to most access. */
+export const AGENT_CHAT_PERMISSION_MODES = [
+  'ask',
+  'accept-edits',
+  'auto',
+  'full-access'
+] as const satisfies readonly AgentChatPermissionMode[]
+
+export function isAgentChatPermissionMode(value: unknown): value is AgentChatPermissionMode {
+  return AGENT_CHAT_PERMISSION_MODES.some((mode) => mode === value)
+}

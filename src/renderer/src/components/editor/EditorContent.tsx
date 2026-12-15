@@ -1,4 +1,5 @@
 import { GitGraphTab } from './git-graph/git-graph-tab'
+import { PullRequestTab } from '../right-sidebar/checks-panel/ChecksPanel'
 import { useAppStore } from '@/store'
 import type { ActivePluginCustomEditor } from '@/store/plugins/file-editors/plugin-custom-editors'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
@@ -147,6 +148,16 @@ export function EditorContent({
         key={activeFile.worktreeId}
         worktreeId={activeFile.worktreeId}
         tabId={viewStateScopeId}
+      />
+    )
+  }
+
+  if (activeFile.mode === 'pull-request') {
+    return (
+      <PullRequestTab
+        key={activeFile.worktreeId}
+        worktreeId={activeFile.worktreeId}
+        isVisible={isVisible}
       />
     )
   }

@@ -27,9 +27,11 @@ const NON_IDLE_FOOTER_RE = new RegExp(
 const ESC_TO_CANCEL_FOOTER_RE = /^esc to cancel(?:$|\s)/i
 const IDLE_SHORTCUTS_FOOTER_RE = /^\? for shortcuts/i
 const SIGN_IN_SUPERSEDED_RE = new RegExp(
-  String.raw`\u2500{8,}|\? for shortcuts|select login method|no authentication methods available|do you trust`,
+  String.raw`\u2500{8,}|\? for shortcuts|antigravity cli \d|select login method|no authentication methods available|do you trust`,
   'i'
 )
+const NOT_SIGNED_IN_SPLASH_BANNER = 'you are currently not signed in.'
+const COMPOSER_TAIL_RE = new RegExp(String.raw`\u2500{8,}|\? for shortcuts|antigravity cli \d`, 'i')
 const MAX_FOOTER_ROWS = 8
 const MAX_WRAPPED_MODE_HINT_ROWS = 5
 const MAX_COMPOSER_DRAFT_ROWS = 20
@@ -69,9 +71,17 @@ export function isAntigravitySigningInScreen(lines: readonly string[]): boolean 
   return false
 }
 
-/** Tail fallback for `Signing in...` when no trusted screen model is available. */
+/** Tail fallback for `Signing in...` when no caught-up screen model is available. */
 export function isAntigravitySigningInTail(tail: string): boolean {
   const normalized = tail.toLowerCase()
+  // agy spinner ticks (`\r ⣯ `) overwrite the partial `Signing in...` line in the tail buffer, leaving the banner above it.
+  const bannerAt = normalized.lastIndexOf(NOT_SIGNED_IN_SPLASH_BANNER)
+  if (
+    bannerAt !== -1 &&
+    !SIGN_IN_SUPERSEDED_RE.test(normalized.slice(bannerAt + NOT_SIGNED_IN_SPLASH_BANNER.length))
+  ) {
+    return true
+  }
   const signingInAt = normalized.lastIndexOf('signing in...')
   if (signingInAt === -1) {
     return false
@@ -85,6 +95,11 @@ export function isAntigravitySigningInTail(tail: string): boolean {
     return true
   }
   return isAntigravitySigningInScreen(normalized.split('\n'))
+}
+
+/** True once Antigravity's composer rule or shortcuts footer has appeared in tail output. */
+export function hasAntigravityComposerInTail(tail: string): boolean {
+  return COMPOSER_TAIL_RE.test(tail)
 }
 
 /** Row index of the announcement dismiss line immediately above an idle agy composer, or -1 if none. */
@@ -266,12 +281,56 @@ export function hasAntigravityFeedbackSurvey(lines: readonly string[]): boolean 
   return rows.toReversed().join('').replace(/\s+/g, '').toLowerCase().includes(FEEDBACK_SURVEY_TEXT)
 }
 
-/** Screen-level input veto for Antigravity: blocks settling during sign-in, banners, surveys, or interactive prompts. */
+/** Screen-level input veto for Antigravity: blocks settling on alt-screen splashes, banners, surveys, or interactive prompts. */
 export function isAntigravityScreenInputVeto(screen: RuledScreen): boolean {
   return (
+    screen.alternateScreen ||
     isAntigravitySigningInScreen(screen.lines) ||
     hasAntigravityAnnouncementBanner(screen.lines) ||
     hasAntigravityFeedbackSurvey(screen.lines) ||
     hasAntigravityInteractiveDialog(screen.lines)
+  )
+}
+
+/** True while Antigravity is still on its sign-in splash or emitted startup OSC 7501 idle before its composer mounted (#63212). */
+export function isAntigravityProgramSigningIn(args: {
+  isAntigravity: boolean
+  sessionBoundary: boolean
+  currentCommandHasWorked: boolean
+  readCaughtUp: () => RuledScreen | null
+  readRuled: () => RuledScreen | null
+  waitText: () => string
+}): boolean {
+  if (!args.isAntigravity) {
+    if (!isAntigravitySigningInTail(args.waitText())) {
+      return false
+    }
+    const caughtUp = args.readCaughtUp()
+    return caughtUp !== null ? isAntigravitySigningInScreen(caughtUp.lines) : true
+  }
+  const caughtUp = args.readCaughtUp()
+  if (caughtUp !== null) {
+    if (caughtUp.alternateScreen || isAntigravitySigningInScreen(caughtUp.lines)) {
+      return true
+    }
+    return (
+      args.sessionBoundary &&
+      !args.currentCommandHasWorked &&
+      !hasAntigravityComposerBox(caughtUp.lines)
+    )
+  }
+  const ruled = args.readRuled()
+  if (ruled !== null && (ruled.alternateScreen || isAntigravitySigningInScreen(ruled.lines))) {
+    return true
+  }
+  const tail = args.waitText()
+  if (isAntigravitySigningInTail(tail)) {
+    return true
+  }
+  return (
+    args.sessionBoundary &&
+    !args.currentCommandHasWorked &&
+    !(ruled !== null && hasAntigravityComposerBox(ruled.lines)) &&
+    !hasAntigravityComposerInTail(tail)
   )
 }

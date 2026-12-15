@@ -54,6 +54,54 @@ export type BotSidebarEntryDrag = {
   onPointerDown: (event: React.PointerEvent<HTMLElement>) => void
 }
 
+type SleepingStateInput = Parameters<typeof selectIsSleepingWorktree>[0]
+
+function createSleepingIdsSelector(
+  hideSleeping: boolean,
+  ordered: readonly Worktree[],
+  activeLine: Worktree | undefined
+): (s: SleepingStateInput) => string {
+  let prevUnified: unknown
+  let prevSleptAt: unknown
+  let prevTabs: unknown
+  let prevPtys: unknown
+  let prevBrowser: unknown
+  let prevStatus: unknown
+  let prevEpoch: number | undefined
+  let cached = ''
+  return (s: SleepingStateInput): string => {
+    if (!hideSleeping) {
+      return ''
+    }
+    if (
+      s.unifiedTabsByWorktree === prevUnified &&
+      s.structuredChatSleptAtByPaneKey === prevSleptAt &&
+      s.tabsByWorktree === prevTabs &&
+      s.ptyIdsByTabId === prevPtys &&
+      s.browserTabsByWorktree === prevBrowser &&
+      s.agentStatusEpoch === prevEpoch &&
+      s.agentStatusByPaneKey === prevStatus
+    ) {
+      return cached
+    }
+    prevUnified = s.unifiedTabsByWorktree
+    prevSleptAt = s.structuredChatSleptAtByPaneKey
+    prevTabs = s.tabsByWorktree
+    prevPtys = s.ptyIdsByTabId
+    prevBrowser = s.browserTabsByWorktree
+    prevStatus = s.agentStatusByPaneKey
+    prevEpoch = s.agentStatusEpoch
+    let result = ''
+    for (const worktree of ordered) {
+      if (worktree !== activeLine && selectIsSleepingWorktree(s, worktree.id)) {
+        result = result ? `${result}\n${worktree.id}` : worktree.id
+      }
+    }
+    cached = result
+    return cached
+  }
+}
+
 export function BotSidebarEntry({
   bot,
   home,
@@ -99,15 +147,12 @@ export function BotSidebarEntry({
       : undefined
   }, [ordered, lineageChildrenByParentIdentity, activeWorktreeId, activeHostId])
   const hideSleeping = useAppStore((s) => s.botSidebarView.hideSleepingWorkers)
-  // Joined ids keep the selector's result stable between unrelated store writes.
-  const sleepingIds = useAppStore((s) =>
-    hideSleeping
-      ? ordered
-          .filter((worktree) => worktree !== activeLine && selectIsSleepingWorktree(s, worktree.id))
-          .map((worktree) => worktree.id)
-          .join('\n')
-      : ''
+  // Memoize against the sleep-state slices so unrelated store writes return in O(1) without allocating.
+  const selectSleepingIds = useMemo(
+    () => createSleepingIdsSelector(hideSleeping, ordered, activeLine),
+    [hideSleeping, ordered, activeLine]
   )
+  const sleepingIds = useAppStore(selectSleepingIds)
   const workspaces = useMemo(() => {
     if (!sleepingIds) {
       return ordered

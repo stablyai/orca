@@ -1,16 +1,8 @@
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { shallow } from 'zustand/shallow'
 import { sameAgentLaunchPickerModel } from './launch-menu/new-tab-agent-menu-model'
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ReactNode
-} from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Terminal } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
@@ -59,6 +51,7 @@ export const AgentLaunchPicker = memo(
   function AgentLaunchPicker({
     model,
     entries: suppliedEntries,
+    getPendingEntries,
     triggerLabel,
     triggerDetail,
     triggerIcon,
@@ -70,7 +63,7 @@ export const AgentLaunchPicker = memo(
     draftForEntry,
     agent,
     disabled,
-    setupDisabled,
+    setupDisabled: disableSetup,
     selectAgentOnTab,
     variant,
     portalContainer,
@@ -89,6 +82,8 @@ export const AgentLaunchPicker = memo(
   }: {
     model: NewTabAgentMenuModel
     entries?: AgentPickerEntry[]
+    /** Agent-only picks while the host resolves launch options. */
+    getPendingEntries?: () => AgentPickerEntry[]
     triggerLabel?: string
     /** Muted after triggerLabel, as the launch summary follows an agent's name. */
     triggerDetail?: string
@@ -150,7 +145,14 @@ export const AgentLaunchPicker = memo(
         input?.focus({ preventScroll: true })
       }
     }, [])
-    const [open, setOpenState] = useState(false)
+    // Keep the same search input mounted through discovery, even when no agents are installed.
+    const [menu, setMenu] = useState<'closed' | 'pending' | 'open'>('closed')
+    const open = menu !== 'closed'
+    const setupDisabled = disableSetup || menu === 'pending'
+    const pendingEntries = useMemo(
+      () => (open ? getPendingEntries?.() : undefined),
+      [open, getPendingEntries]
+    )
     const leading = choices?.filter((choice) => choice.leading).length ?? 0
     // Why: typing on the closed trigger opens the menu with that key already in the search field.
     const [initialQuery, setInitialQuery] = useState('')
@@ -165,10 +167,10 @@ export const AgentLaunchPicker = memo(
             readAgentLaunchPickerPlacement(trigger.current, PLACEMENT_GAP, inline, leading)
           )
         }
-        setOpenState(next)
+        setMenu(!next ? 'closed' : getPendingEntries ? 'pending' : 'open')
         onOpenChange?.(next)
       },
-      [inline, onOpenChange, leading]
+      [inline, onOpenChange, leading, getPendingEntries]
     )
     const [selected, setSelected] = useState<AgentPickerEntry['agent']>()
     const observedEntries = useAgentLaunchPickerInventory(
@@ -264,8 +266,9 @@ export const AgentLaunchPicker = memo(
         ? selectLabel
         : `${selectLabel}, ${shownLabel}${surfaceAside ? `, ${agentSurfaceName(surfaceAside, t)}` : ''}`
     const close = useCallback(() => setOpen(false), [setOpen])
-    const zeroReady = isAgentMenuZeroReady(model) && !initialQuery.trim()
-    const tabbed = model.state === 'settled' && !setupDisabled && !zeroReady
+    const zeroReady = menu !== 'pending' && isAgentMenuZeroReady(model) && !initialQuery.trim()
+    const settled = model.state === 'settled'
+    const tabbed = settled && !setupDisabled && !zeroReady
     const blankTerminal: AgentPickerChoice | null = onSelectBlankTerminal
       ? {
           id: 'blank',
@@ -285,7 +288,7 @@ export const AgentLaunchPicker = memo(
         setOpen(false)
       }
     })
-    const selectedDefaultPreference =
+    const defaultChoice =
       triggerLabel !== undefined ? null : (agent ?? (onSelectBlankTerminal ? 'blank' : null))
     return (
       <div className={inline ? 'min-w-0 max-w-full' : 'space-y-2'}>
@@ -296,21 +299,16 @@ export const AgentLaunchPicker = memo(
             triggerName={triggerName}
             disabled={disabled}
             open={open}
-            settled={model.state === 'settled'}
+            settled={settled || !!getPendingEntries}
             icon={triggerIcon ?? (agent ? <AgentVariantIcon agent={agent} size={14} /> : null)}
             label={shownLabel}
             detail={triggerLabel ? triggerDetail : agent ? summary : undefined}
             muted={Boolean(triggerIcon)}
             surface={surfaceAside}
-            isDefault={
-              selectedDefaultPreference !== null && defaultAgent === selectedDefaultPreference
-            }
+            isDefault={defaultChoice !== null && defaultAgent === defaultChoice}
             onSetDefault={
-              !disabled &&
-              model.state === 'settled' &&
-              onSetDefault &&
-              selectedDefaultPreference !== null
-                ? () => onSetDefault(selectedDefaultPreference)
+              !disabled && settled && onSetDefault && defaultChoice !== null
+                ? () => onSetDefault(defaultChoice)
                 : undefined
             }
             onTriggerEnter={onTriggerEnter}
@@ -382,11 +380,11 @@ export const AgentLaunchPicker = memo(
                 choices={choices?.map(closing)}
                 blankTerminal={blankTerminal ? closing(blankTerminal) : undefined}
               />
-            ) : model.state === 'settled' ? (
+            ) : settled || getPendingEntries ? (
               <AgentLaunchPickerMenu
                 draftScope={draftScope ?? ownDraftScope}
                 model={model}
-                entries={entries}
+                entries={pendingEntries ?? entries}
                 initialQuery={initialQuery}
                 searchInputRef={setSearchInput}
                 choices={choices}
@@ -398,7 +396,7 @@ export const AgentLaunchPicker = memo(
                 setupDisabled
                 onSelectAgent={selectAgent}
                 defaultAgent={defaultAgent}
-                onSetDefault={onSetDefault}
+                onSetDefault={getPendingEntries ? undefined : onSetDefault}
                 runLaunch={runLaunch}
               />
             ) : (

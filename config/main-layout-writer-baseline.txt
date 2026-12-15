@@ -11,12 +11,6 @@
 1 src/main/ipc/runtime-environments/catalog/runtime-environment-removal-cleanup.ts
 1 src/main/ipc/runtime-environments/catalog/runtime-environment-session-reconcile.ts
 2 src/main/ipc/session.ts
-3 src/main/topo-profiles/project-transfer/profile-project-session-state.ts
-4 src/main/topo-profiles/project-transfer/profile-project-source-removal.ts
-2 src/main/topo-profiles/project-transfer/profile-project-state-file.ts
-4 src/main/topo-profiles/project-transfer/profile-project-transfer-payload.ts
-2 src/main/topo-profiles/project-transfer/profile-project-transfer.ts
-9 src/main/topo-profiles/project-transfer/profile-session-owner-transfer.ts
 3 src/main/persistence/leasing-ssh-ptys/ssh-pty-binding-cleanup.ts
 2 src/main/persistence/leasing-ssh-ptys/ssh-target-reassignment.ts
 1 src/main/persistence/loading-store/profile-loading/loaded-state-parsing.ts
@@ -77,3 +71,9 @@
 3 src/main/runtime/terminal/surface/mobile-session-layout-projection.ts
 1 src/main/runtime/workspaces/session-hosts/get-runtime-id.ts
 1 src/main/runtime/workspaces/session-hosts/runtime-workspace-session-controller.ts
+3 src/main/topo-profiles/project-transfer/profile-project-session-state.ts
+4 src/main/topo-profiles/project-transfer/profile-project-source-removal.ts
+2 src/main/topo-profiles/project-transfer/profile-project-state-file.ts
+4 src/main/topo-profiles/project-transfer/profile-project-transfer-payload.ts
+2 src/main/topo-profiles/project-transfer/profile-project-transfer.ts
+9 src/main/topo-profiles/project-transfer/profile-session-owner-transfer.ts

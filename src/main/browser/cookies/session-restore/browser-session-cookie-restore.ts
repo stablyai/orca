@@ -142,12 +142,7 @@ async function runRestoreSnapshotTargets(
             const missing = current(tracker)
               ? await restoreLeftoverCookies(target, leftovers, label)
               : []
-            for (const cookie of missing) {
-              const key = cdpCookieScopeKey(cookie)
-              if (key) {
-                tracker.unrestored.set(key, [...(tracker.unrestored.get(key) ?? []), cookie])
-              }
-            }
+            groupByScope(missing, cdpCookieScopeKey, tracker.unrestored)
           } finally {
             release()
           }

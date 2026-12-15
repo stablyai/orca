@@ -5,7 +5,7 @@ import type {
   TopoProfileOrgMemberMutationResult,
   TopoProfileOrgMemberRemoveArgs,
   TopoProfileOrgMembersListResult
-} from '../../../shared/topo-profiles/topo-profiles'
+} from '../../../shared/topo-profiles/topo-profile-org-members'
 import type { ActiveTopoProfileState } from '../profile-index-store'
 import { ensureActiveTopoProfile } from '../profile-index-store'
 import type { TopoCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'

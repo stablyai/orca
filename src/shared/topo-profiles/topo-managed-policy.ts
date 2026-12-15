@@ -1,5 +1,3 @@
-import { isValidAppVersion } from '../app-lifecycle/identity/app-version'
-
 export const DEFAULT_MANAGED_OFFLINE_GRACE_HOURS = 72
 export const MAX_MANAGED_OFFLINE_GRACE_HOURS = 720
 export const MAX_MANAGED_UPDATE_DELAY_DAYS = 90
@@ -121,60 +119,6 @@ function parseIntegerInRange(value: unknown, min: number, max: number): number |
   return Number.isInteger(numeric) && numeric >= min && numeric <= max ? numeric : null
 }
 
-function parseManagedUpdatePolicy(
-  entries: readonly [string, unknown][],
-  source: TopoManagedPolicySource
-): { ok: true; updates?: ManagedUpdatePolicy } | { ok: false; state: TopoManagedPolicyLoadState } {
-  const fail = (error: string): { ok: false; state: TopoManagedPolicyLoadState } => ({
-    ok: false,
-    state: { status: 'invalid', source, error }
-  })
-  const updates: ManagedUpdatePolicy = {}
-
-  const disableEntry = readCaseInsensitiveKey(entries, 'disableUpdates')
-  if (disableEntry.found && disableEntry.value !== undefined) {
-    const parsed = parseBooleanValue(disableEntry.value)
-    if (parsed === null) {
-      return fail('Invalid disableUpdates value in managed policy.')
-    }
-    if (parsed) {
-      updates.disableUpdates = true
-    }
-  }
-
-  const channelEntry = readCaseInsensitiveKey(entries, 'updateChannel')
-  if (channelEntry.found && channelEntry.value !== undefined) {
-    const trimmed =
-      typeof channelEntry.value === 'string' ? channelEntry.value.trim().toLowerCase() : ''
-    if (trimmed !== 'stable' && trimmed !== 'rc') {
-      return fail('updateChannel must be "stable" or "rc".')
-    }
-    updates.updateChannel = trimmed
-  }
-
-  const minVersionEntry = readCaseInsensitiveKey(entries, 'minimumVersion')
-  if (minVersionEntry.found && minVersionEntry.value !== undefined) {
-    const trimmed = typeof minVersionEntry.value === 'string' ? minVersionEntry.value.trim() : ''
-    if (trimmed.length === 0 || trimmed.length > 64 || !isValidAppVersion(trimmed)) {
-      return fail('Invalid minimumVersion value in managed policy.')
-    }
-    updates.minimumVersion = trimmed.replace(/^v/i, '')
-  }
-
-  const delayEntry = readCaseInsensitiveKey(entries, 'updateDelayDays')
-  if (delayEntry.found && delayEntry.value !== undefined) {
-    const parsed = parseIntegerInRange(delayEntry.value, 0, MAX_MANAGED_UPDATE_DELAY_DAYS)
-    if (parsed === null) {
-      return fail(
-        `updateDelayDays must be an integer between 0 and ${MAX_MANAGED_UPDATE_DELAY_DAYS}.`
-      )
-    }
-    updates.updateDelayDays = parsed
-  }
-
-  return { ok: true, ...(Object.keys(updates).length > 0 ? { updates } : {}) }
-}
-
 export function parseRawManagedPolicy(
   raw: unknown,
   source: TopoManagedPolicySource
@@ -263,11 +207,6 @@ export function parseRawManagedPolicy(
     }
   }
 
-  const parsedUpdates = parseManagedUpdatePolicy(entries, source)
-  if (!parsedUpdates.ok) {
-    return parsedUpdates.state
-  }
-
   const effectiveRequireSignIn = requireSignIn ?? Boolean(allowedOrgIds?.length)
   if (!effectiveRequireSignIn && allowedOrgIds?.length) {
     return {
@@ -276,7 +215,7 @@ export function parseRawManagedPolicy(
       error: 'allowedOrgIds cannot be set when requireSignIn is false.'
     }
   }
-  if (!effectiveRequireSignIn && !disableTelemetry && !parsedUpdates.updates) {
+  if (!effectiveRequireSignIn && !disableTelemetry) {
     return { status: 'none' }
   }
 
@@ -288,7 +227,6 @@ export function parseRawManagedPolicy(
       ...(ssoDomainHint ? { ssoDomainHint } : {}),
       offlineGraceHours,
       ...(disableTelemetry ? { disableTelemetry: true } : {}),
-      ...(parsedUpdates.updates ? { updates: parsedUpdates.updates } : {}),
       source
     }
   }

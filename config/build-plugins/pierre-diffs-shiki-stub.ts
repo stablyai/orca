@@ -1,7 +1,7 @@
 import type { Plugin } from 'vite'
 
 const DISABLED_ERROR_MESSAGE =
-  '@pierre/diffs Shiki backend is disabled in Orca; use preferredHighlighter: "highlights".'
+  '@pierre/diffs Shiki backend is disabled in Topo; use preferredHighlighter: "highlights".'
 
 const SHIKI_BACKEND_STUB_ID = '\0orca-pierre-diffs-shiki-backend-stub'
 const SHIKI_LANGS_STUB_ID = '\0orca-pierre-diffs-shiki-langs-stub'
@@ -57,7 +57,7 @@ function stripQueryAndHash(id: string): string {
   return id.split('?', 1)[0].split('#', 1)[0]
 }
 
-// Orca pins preferredHighlighter: 'highlights' for @pierre/diffs; stub its unused Shiki backend so shiki-onig.wasm and shiki/langs stay out of renderer/worker bundles.
+// Workaround until @pierre/diffs makes Shiki optional (https://github.com/pierrecomputer/pierre/issues/1253): Topo pins preferredHighlighter: 'highlights', so stub its unused Shiki backend out of renderer/worker bundles.
 export function createPierreDiffsShikiStubPlugin(): Plugin {
   return {
     name: 'orca-pierre-diffs-shiki-stub',

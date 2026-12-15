@@ -4705,7 +4705,6 @@
       "voice": "Voz"
     },
     "nativeChatSettingsScreen": {
-      "defaultViewFooter": "Para mudar a visualização de uma sessão, mantenha-a pressionada e use o menu.",
       "openInChat": "Abrir sessões de agentes no chat"
     },
     "menuScreen": {
@@ -4729,10 +4728,7 @@
       "spacingCompact": "Compacto",
       "spacingDefault": "Padrão",
       "spacingRelaxed": "Amplo",
-      "reset": "Restaurar configurações de texto",
-      "previewQuestion": "Por que o teste de retomada está instável?",
-      "previewTools": "Leu 3 arquivos · Executou pnpm test",
-      "previewAnswer": "O teste aguarda `setTimeout(0)` enquanto o stream ainda está fazendo flush, então só passa quando o flush termina primeiro."
+      "reset": "Restaurar configurações de texto"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Não foi possível carregar as configurações de entrega. Reabra esta tela para tentar novamente.",

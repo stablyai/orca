@@ -97,7 +97,13 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     expect(webBranch).toBe('feat/billing')
 
     const linkedComposeStat = await fs.lstat(path.join(taskRoot, 'docker-compose.yml'))
-    expect(linkedComposeStat.isSymbolicLink()).toBe(true)
+    expect(
+      linkedComposeStat.isSymbolicLink() ||
+        (process.platform === 'win32' && linkedComposeStat.isFile())
+    ).toBe(true)
+    expect(await fs.readFile(path.join(taskRoot, 'docker-compose.yml'), 'utf8')).toBe(
+      'version: "3.9"\n'
+    )
 
     // Dirty check blocks removal when a Git member has uncommitted changes.
     await fs.writeFile(path.join(apiCheckout, 'dirty.txt'), 'uncommitted\n', 'utf8')

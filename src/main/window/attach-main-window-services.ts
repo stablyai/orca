@@ -53,6 +53,9 @@ let activeAppReloadHandlerToken: number | null = null
 let tccPromptHandlerTokenCounter = 0
 let activeTccPromptHandlerToken: number | null = null
 
+const OPENCODE_CONFIG_DIR_GC_DELAY_MS = 3 * 60_000
+let openCodeConfigDirGcScheduled = false
+
 export async function attachMainWindowServices(
   mainWindow: BrowserWindow,
   store: Store,
@@ -119,25 +122,32 @@ export async function attachMainWindowServices(
   // Register after PTY handlers so macOS reactivation reinstalls management IPC (docs/daemon-staleness-ux.md §Phase 1).
   registerLazyDaemonManagementHandlers()
   // Background git worktree list can trigger protected-folder prompts on macOS; use remembered IDs.
-  void Promise.all([
-    import('../pty/history/terminal-history-gc'),
-    import('../pty/history/history-gc-worktree-ids')
-  ]).then(([{ scheduleHistoryGc }, { getKnownWorktreeIdsForHistoryGc }]) => {
+  void import('../pty/history/terminal-history-gc').then(({ scheduleHistoryGc }) => {
     scheduleHistoryGc(async () => {
       // An unknown daemon inventory keeps every session folder but still runs the rest of the GC.
-      const liveSessionIds = await listLiveDaemonPtyIds().catch(() => null)
+      const [{ getKnownWorktreeIdsForHistoryGc }, liveSessionIds] = await Promise.all([
+        import('../pty/history/history-gc-worktree-ids'),
+        listLiveDaemonPtyIds().catch(() => null)
+      ])
       return {
         ...getKnownWorktreeIdsForHistoryGc(store),
         liveSessionIds: liveSessionIds && new Set(liveSessionIds)
       }
     })
   })
-  void import('../opencode/status-hooks/hook-service').then(
-    ({ openCodeHookService, openCode2HookService }) => {
-      openCodeHookService.configDirGc.schedule(listLiveDaemonPtyIds)
-      openCode2HookService.configDirGc.schedule(listLiveDaemonPtyIds)
-    }
-  )
+  if (!openCodeConfigDirGcScheduled) {
+    openCodeConfigDirGcScheduled = true
+    // Defer loading opencode hook service until the 3-minute overlay GC delay actually elapses.
+    const openCodeGcTimer = setTimeout(() => {
+      void import('../opencode/status-hooks/hook-service').then(
+        ({ openCodeHookService, openCode2HookService }) => {
+          openCodeHookService.configDirGc.schedule(listLiveDaemonPtyIds, 0)
+          openCode2HookService.configDirGc.schedule(listLiveDaemonPtyIds, 0)
+        }
+      )
+    }, OPENCODE_CONFIG_DIR_GC_DELAY_MS)
+    openCodeGcTimer.unref()
+  }
   const localPtyProviderStartupReady = options?.awaitLocalPtyProviderStartup?.()
   const hydrateLocalPty = (): Promise<void> =>
     import('../memory/hydrate-local-pty-registry').then(({ hydrateLocalPtyRegistryAtBoot }) =>

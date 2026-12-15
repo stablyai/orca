@@ -266,7 +266,8 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     const { owner: expectedOwner } = await resolveAutomationMutationState(client, id)
     const result = await client.call<{ run: AutomationRun }>('automation.runNow', {
       id,
-      ...(expectedOwner ? { expectedOwner } : {})
+      ...(expectedOwner ? { expectedOwner } : {}),
+      ...(client.isRemote ? {} : callerChat())
     })
     const environment = getOptionalStringFlag(flags, 'environment') ?? process.env.TOPO_ENVIRONMENT
     const preserveConnectionSettings = Boolean(

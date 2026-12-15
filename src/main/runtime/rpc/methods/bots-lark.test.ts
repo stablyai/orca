@@ -15,7 +15,7 @@ import { BOT_LARK_METHODS } from './bots-lark'
 const APP_ID = 'cli_a1b2c3d4e5f60001'
 const APP_ID_QR = 'cli_a1b2c3d4e5f60002'
 const APP_SECRET = 'sec_never_leak_9999'
-const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
+const SECRET_STORE_SLOT = Symbol.for('topo.host.secretStore')
 
 async function callMethod<T>(name: string, params: unknown, ctx: RpcContext): Promise<T> {
   const method = BOT_LARK_METHODS.find((m) => m.name === name)
@@ -401,7 +401,7 @@ describe('BOT_LARK_METHODS', () => {
   })
 
   it('auto-mints a live pairing code when unpaired and re-mints if the router code clears', async () => {
-    process.env.ORCA_TEST_LARK_CONNECTOR = '1'
+    process.env.TOPO_TEST_LARK_CONNECTOR = '1'
     await host.start()
 
     vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValue({

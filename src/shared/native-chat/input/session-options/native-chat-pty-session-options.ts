@@ -60,6 +60,7 @@ export type CreateNativeChatPtySessionOptionsArgs = {
   canSwitchOmpModel?: boolean
   dispatchCommand: NativeChatSessionOptionDispatchCommand
   onAgentPicker?: () => void
+  demandModelCatalog?: () => void
   persistSelection?: PersistSelection
   onDraftValuesChanged?: (values: Record<string, SessionOptionValue>) => void
 }
@@ -162,6 +163,7 @@ export function createNativeChatPtySessionOptions(
   })
 
   return {
+    ...(args.demandModelCatalog ? { demandModelCatalog: args.demandModelCatalog } : {}),
     getSnapshot: () => snapshot,
     setOption: appliers.setOption,
     invokeAction: appliers.invokeAction,

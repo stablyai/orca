@@ -105,9 +105,19 @@ export async function classifyProjectDriveLetters(
   if (process.platform !== 'win32') {
     return
   }
-  const lettersOf = (paths: readonly string[]): string[] =>
-    paths.map(wslMappedDriveLetterForCheck).filter((letter) => letter !== null)
-  const letters = [...new Set([...lettersOf(projectPaths), ...lettersOf(otherPaths)])]
+  const uniqueLetters = new Set<string>()
+  const addLetters = (paths: readonly string[]): void => {
+    for (const path of paths) {
+      const letter = wslMappedDriveLetterForCheck(path)
+      if (letter !== null) {
+        uniqueLetters.add(letter)
+      }
+    }
+  }
+  addLetters(projectPaths)
+  const projectLetters = [...uniqueLetters]
+  addLetters(otherPaths)
+  const letters = [...uniqueLetters]
   if (letters.length === 0) {
     return
   }
@@ -116,7 +126,7 @@ export async function classifyProjectDriveLetters(
     return !known || known.lookup === 'failed'
   }
   // An unreadable registry can't rule WSL out: ask the services, as an unanswered drive may map there.
-  if (mayHaveWsl(peekWslInstallation()) && lettersOf(projectPaths).some(unsettled)) {
+  if (mayHaveWsl(peekWslInstallation()) && projectLetters.some(unsettled)) {
     if (!noWslDistros(await readWslInstallation())) {
       await classifyLetters(letters)
     }

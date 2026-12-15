@@ -4,7 +4,7 @@ import type {
   TopoOrgMembersRoster,
   TopoOrgPendingInvite,
   TopoOrgRole
-} from '../../../shared/topo-profiles/topo-profiles'
+} from '../../../shared/topo-profiles/topo-profile-org-members'
 import type { TopoCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
 import type { TopoCloudSession } from '../cloud-session/profile-cloud-session-store'
 import { TopoCloudRequestError } from '../cloud-auth/profile-cloud-client'

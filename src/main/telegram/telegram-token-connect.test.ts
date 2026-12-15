@@ -168,6 +168,16 @@ describe('connect Telegram with a pasted token', () => {
     }
     const code = res.value.code
     expect(code).toMatch(/^pair \d{6}$/)
+    await vi.waitFor(() => {
+      expect(
+        fake.recordedCalls.some(
+          (c) =>
+            c.token === TOKEN &&
+            c.method === 'setMySettings' &&
+            c.body.can_read_all_group_messages === true
+        )
+      ).toBe(true)
+    })
     expect(bots[0].telegramBots?.[0]).toMatchObject({ telegramBotId: '800303' })
     expect(bots[0].telegramBots?.[0].ownerTelegramUserId).toBeUndefined()
 

@@ -43,6 +43,10 @@ const THIRD = credential('c', 3)
 const FOURTH = credential('d', 4)
 const TARGET = { runtime: 'host', wslDistro: null } as const
 
+vi.mock('../../antigravity/agy-login-change-watch', async (orig) => ({
+  ...(await orig()),
+  followAgyLoginChanges: () => ({ ready: Promise.resolve(), release: () => {} })
+}))
 vi.mock('../../rate-limits/providers/antigravity/antigravity-usage-host-program', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   prepareHostAntigravityRunner: vi.fn()

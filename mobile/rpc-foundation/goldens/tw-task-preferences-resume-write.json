@@ -4,7 +4,7 @@
   "family": "settings-best-effort",
   "namedDeltas": [],
   "values": {
-    "7f7c951583d9": {
+    "9288d970f6aa": {
       "name": "ui.set#2",
       "ordinal": 4,
       "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"ui.set\",\"params\":{\"trustedTopoHooks\":{\"repo-1\":{\"all\":{\"approvedAt\":1767225600000}}}}}"
@@ -54,7 +54,7 @@
       "ordinal": 2,
       "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"ui.set\",\"params\":{\"taskResumeState\":{\"githubItemsPreset\":\"issues\"}}}"
     },
-    "d62d1ac21b8d": {
+    "19aae6e7e620": {
       "name": "ui.set#2",
       "ordinal": 3,
       "args": [
@@ -133,8 +133,8 @@
       {
         "id": "awaited-trust-write-refused",
         "observation": {
-          "sender": ["8eac7ca88434", "d62d1ac21b8d"],
-          "payloads": ["b59e9062cf46", "7f7c951583d9"],
+          "sender": ["8eac7ca88434", "19aae6e7e620"],
+          "payloads": ["b59e9062cf46", "9288d970f6aa"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "resume": "eb79a9b3682a",

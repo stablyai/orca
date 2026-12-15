@@ -30,103 +30,25 @@ import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit
 import { setTerminalCursorBlinkOption } from '@/lib/pane-manager/pane-focus/pane-cursor-blink-suspension'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import type { EffectiveMacOptionAsAlt } from '@/lib/keyboard-layout/detect-option-as-alt'
-import { HEX_COLOR_RE } from '../../../../../shared/color/color-validation'
-import type { TerminalViewAttributes } from '../../../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import { publishTerminalViewAttributes } from './terminal-view-attributes-publisher'
 import { publishTerminalPaneSurface } from './terminal-pane-surface'
 import { normalizeTerminalLineHeight } from '../../../../../shared/terminal/appearance/terminal-line-height-settings'
 import { maybePushMode2031Flip } from '../emulation/terminal-mode-2031-replies'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../shared/terminal/images/terminal-inline-images-settings'
 import { windowBackdropActive } from '@/app-shell/appearance/window-backdrop'
-import { contrastRatio, hexToRgb, over, type Rgba } from '../../../../../shared/color/rgba-contrast'
 import { getTerminalFontSizeOverride } from './terminal-font-size-overrides'
+import {
+  composeActiveTerminalTheme,
+  hexToRgba,
+  isHexColor,
+  publishTerminalViewAttributesAtAppStart
+} from './terminal-view-attributes-startup'
 
-export function hexToRgba(hex: string, alpha: number): string {
-  const [r, g, b] = hexToRgb(hex)
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`
-}
-
-export function isHexColor(value: string): boolean {
-  return HEX_COLOR_RE.test(value)
-}
-
-const LEGACY_SLIDER_GREY: Rgba = [180, 180, 185, 1]
-
-// Why: muted foregrounds (Solarized Dark, One Dark) rise to the old fixed grey's contrast, capped at opaque.
-function sliderAlpha(foreground: Rgba, background: Rgba, alpha: number, greyAlpha: number): number {
-  const contrastAt = ([r, g, b]: Rgba, a: number): number =>
-    contrastRatio(over([r, g, b, a], background), background)
-  const floor = contrastAt(LEGACY_SLIDER_GREY, greyAlpha)
-  let next = alpha
-  while (next < 1 && contrastAt(foreground, next) < floor) {
-    next = Math.round(next * 100 + 1) / 100
-  }
-  return next
-}
-
-function foregroundSliderColors(foreground: string, background: string | undefined): ITheme {
-  const fg = hexToRgb(foreground)
-  const bg = background && isHexColor(background) ? hexToRgb(background) : null
-  const tint = (alpha: number, greyAlpha: number): string =>
-    hexToRgba(foreground, bg ? sliderAlpha(fg, bg, alpha, greyAlpha) : alpha)
-  return {
-    scrollbarSliderBackground: tint(0.35, 0.4),
-    scrollbarSliderHoverBackground: tint(0.55, 0.6),
-    scrollbarSliderActiveBackground: tint(0.7, 0.8)
-  }
-}
-
-// Keep pure so settings preview can compose the same theme without PaneManager. baseTheme is the resolved palette
-// (resolveEffectiveTerminalAppearance), which already carries the slot's color overrides.
-export function composeActiveTerminalTheme(
-  baseTheme: ITheme | null,
-  settings: Pick<GlobalSettings, 'terminalBackgroundOpacity' | 'terminalCursorOpacity'>
-): ITheme | null {
-  if (!baseTheme) {
-    return null
-  }
-  // Why transparent ruler border: scrollbar.width enables xterm's overview ruler, whose border would paint a bright line.
-  // Why foreground-tinted thumb: a fixed grey vanished on light themes (#12635); xterm derives non-hex ones. Theme wins.
-  const foreground = baseTheme.foreground
-  let theme: ITheme = {
-    overviewRulerBorder: 'transparent',
-    ...(foreground && isHexColor(foreground)
-      ? foregroundSliderColors(foreground, baseTheme.background)
-      : {}),
-    ...baseTheme
-  }
-  // Why: convert the hex background to rgba so xterm honors the opacity when allowTransparency is set.
-  if (settings.terminalBackgroundOpacity !== undefined && theme.background) {
-    theme = {
-      ...theme,
-      background: hexToRgba(theme.background, settings.terminalBackgroundOpacity)
-    }
-  }
-  // Why hex-only: hexToRgba expects a hex input, so named CSS cursor colors are left untouched.
-  if (settings.terminalCursorOpacity !== undefined && theme.cursor && isHexColor(theme.cursor)) {
-    theme = {
-      ...theme,
-      cursor: hexToRgba(theme.cursor, settings.terminalCursorOpacity)
-    }
-  }
-  return theme
-}
-
-/** Publish at startup so hidden-at-launch PTYs can query OSC 10/11 before any pane mounts; returns whether sent (terminal-query-authority.md). */
-export function publishTerminalViewAttributesAtAppStart(
-  configuredSettings: GlobalSettings | null | undefined,
-  systemPrefersDark: boolean,
-  send?: (attributes: TerminalViewAttributes) => boolean
-): boolean {
-  if (!configuredSettings) {
-    return false
-  }
-  const appearance = resolveEffectiveTerminalAppearance(configuredSettings, systemPrefersDark)
-  const settings = terminalSettingsUnderForcedColors(configuredSettings, appearance)
-  const theme = composeActiveTerminalTheme(appearance.theme, settings)
-  return send !== undefined
-    ? publishTerminalViewAttributes(theme, appearance.mode, settings, send)
-    : publishTerminalViewAttributes(theme, appearance.mode, settings)
+export {
+  composeActiveTerminalTheme,
+  hexToRgba,
+  isHexColor,
+  publishTerminalViewAttributesAtAppStart
 }
 
 // Value equality over composed ITheme objects (flat string slots plus the extendedAnsi array); gates the options.theme write.

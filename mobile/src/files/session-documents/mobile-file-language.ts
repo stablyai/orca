@@ -7,3 +7,36 @@ export function detectMobileFileLanguage(filePath: string, preferredLanguage?: s
   }
   return detectLanguage(filePath)
 }
+
+// A Map, not an object: fence tags are agent text, and `constructor` must not resolve.
+const LANGUAGE_ALIASES = new Map([
+  ['javascriptreact', 'javascript'],
+  ['jsx', 'javascript'],
+  ['typescriptreact', 'typescript'],
+  ['tsx', 'typescript'],
+  ['ets', 'typescript'],
+  ['arkts', 'typescript'],
+  ['smk', 'python'],
+  ['snakemake', 'python'],
+  ['hml', 'html'],
+  ['jinja', 'xml'],
+  ['jinja2', 'xml'],
+  ['j2', 'xml'],
+  ['sh', 'bash'],
+  ['shell', 'bash'],
+  ['shellscript', 'bash'],
+  ['zsh', 'bash'],
+  ['fish', 'bash'],
+  ['yml', 'yaml'],
+  ['cuda-cpp', 'cpp'],
+  ['glimmer-js', 'javascript'],
+  ['glimmer-ts', 'typescript'],
+  // lowlight has no dotenv grammar; ini covers KEY=value and # comments.
+  ['dotenv', 'ini'],
+  // HCL assignments, strings and comments use the bundled ini grammar on mobile.
+  ['hcl', 'ini']
+])
+
+export function mobileSyntaxAlias(language: string): string {
+  return LANGUAGE_ALIASES.get(language) ?? language
+}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   clearPairingInputFromAddressBar,
   decideWebPairingStartup,
@@ -10,6 +10,7 @@ import {
   saveStoredWebRuntimeEnvironment
 } from './web-runtime-environment'
 import { callRuntimeEnvelope } from '../runtime/client/web-runtime-calls'
+import { useTranslate } from '@/i18n/use-translate'
 
 export type WebPushBridgeSubscription = {
   endpoint: string
@@ -47,14 +48,83 @@ export function readWebPushBridgeSubscription(
     ) {
       return null
     }
-    return { endpoint: parsed.endpoint, keys: { p256dh: parsed.keys.p256dh, auth: parsed.keys.auth } }
+    return {
+      endpoint: parsed.endpoint,
+      keys: { p256dh: parsed.keys.p256dh, auth: parsed.keys.auth }
+    }
   } catch {
     return null
   }
 }
 
 function postResultToOpener(ok: boolean, error?: string): void {
-  window.opener?.postMessage({ type: 'topo-webpush-registered', ok, ...(error ? { error } : {}) }, '*')
+  window.opener?.postMessage(
+    { type: 'topo-webpush-registered', ok, ...(error ? { error } : {}) },
+    '*'
+  )
+}
+
+// A plain top-level function (not a component or hook) so the compiler never has to lower its
+// try/catch throws.
+async function runWebPushRegistration(
+  subscription: WebPushBridgeSubscription,
+  isCancelled: () => boolean,
+  setStatus: (status: BridgeStatus) => void,
+  setError: (error: string) => void
+): Promise<void> {
+  try {
+    // Same auto-pairing path main.tsx's WebRoot takes for an ordinary `/sessions` tunnel open —
+    // duplicated rather than shared, so this bridge never touches WebRoot's app-loading state.
+    const decision = decideWebPairingStartup({
+      initialPairingInput: readPairingInputFromLocation(window.location),
+      storedEnvironment: readStoredWebRuntimeEnvironment()
+    })
+    clearPairingInputFromAddressBar()
+    const environment =
+      decision.kind === 'auto-save-runtime-offer'
+        ? createStoredWebRuntimeEnvironment({
+            name: 'Topo Server',
+            offer: decision.offer,
+            previousEnvironment: readStoredWebRuntimeEnvironment()
+          })
+        : readStoredWebRuntimeEnvironment()
+    if (!environment) {
+      throw new Error('no_runtime_environment')
+    }
+    if (decision.kind === 'auto-save-runtime-offer') {
+      saveStoredWebRuntimeEnvironment(environment)
+    }
+    if (isCancelled()) {
+      return
+    }
+    setStatus('registering')
+    const response = await callRuntimeEnvelope<{ registered?: unknown; reason?: unknown }>(
+      'notifications.registerWebPush',
+      { ...subscription, filter: {} },
+      15_000
+    )
+    if (!response.ok) {
+      throw new Error(response.error.message || response.error.code)
+    }
+    if (response.result.registered !== true) {
+      throw new Error(
+        typeof response.result.reason === 'string' ? response.result.reason : 'register_failed'
+      )
+    }
+    if (isCancelled()) {
+      return
+    }
+    setStatus('done')
+    postResultToOpener(true)
+  } catch (caught) {
+    if (isCancelled()) {
+      return
+    }
+    const message = caught instanceof Error ? caught.message : 'unknown_error'
+    setError(message)
+    setStatus('error')
+    postResultToOpener(false, message)
+  }
 }
 
 export function WebPushBridge({
@@ -62,71 +132,18 @@ export function WebPushBridge({
 }: {
   subscription: WebPushBridgeSubscription
 }): React.JSX.Element {
+  const t = useTranslate()
   const [status, setStatus] = useState<BridgeStatus>('connecting')
   const [error, setError] = useState<string | null>(null)
+  // Captured once per popup load: the ref's first value stands even if the prop identity changes later.
+  const subscriptionRef = useRef(subscription)
 
   useEffect(() => {
     let cancelled = false
-    const run = async (): Promise<void> => {
-      try {
-        // Same auto-pairing path main.tsx's WebRoot takes for an ordinary `/sessions` tunnel open —
-        // duplicated rather than shared, so this bridge never touches WebRoot's app-loading state.
-        const decision = decideWebPairingStartup({
-          initialPairingInput: readPairingInputFromLocation(window.location),
-          storedEnvironment: readStoredWebRuntimeEnvironment()
-        })
-        clearPairingInputFromAddressBar()
-        const environment =
-          decision.kind === 'auto-save-runtime-offer'
-            ? createStoredWebRuntimeEnvironment({
-                name: 'Topo Server',
-                offer: decision.offer,
-                previousEnvironment: readStoredWebRuntimeEnvironment()
-              })
-            : readStoredWebRuntimeEnvironment()
-        if (!environment) {
-          throw new Error('no_runtime_environment')
-        }
-        if (decision.kind === 'auto-save-runtime-offer') {
-          saveStoredWebRuntimeEnvironment(environment)
-        }
-        if (cancelled) {
-          return
-        }
-        setStatus('registering')
-        const response = await callRuntimeEnvelope<{ registered?: unknown; reason?: unknown }>(
-          'notifications.registerWebPush',
-          { ...subscription, filter: {} },
-          15_000
-        )
-        if (!response.ok) {
-          throw new Error(response.error.message || response.error.code)
-        }
-        if (response.result.registered !== true) {
-          throw new Error(
-            typeof response.result.reason === 'string' ? response.result.reason : 'register_failed'
-          )
-        }
-        if (cancelled) {
-          return
-        }
-        setStatus('done')
-        postResultToOpener(true)
-      } catch (caught) {
-        if (cancelled) {
-          return
-        }
-        const message = caught instanceof Error ? caught.message : 'unknown_error'
-        setError(message)
-        setStatus('error')
-        postResultToOpener(false, message)
-      }
-    }
-    void run()
+    void runWebPushRegistration(subscriptionRef.current, () => cancelled, setStatus, setError)
     return () => {
       cancelled = true
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- subscription is captured once per popup load.
   }, [])
 
   return (
@@ -142,11 +159,24 @@ export function WebPushBridge({
       }}
     >
       {status === 'error' ? (
-        <p>No se pudo activar las notificaciones ({error}). Puedes cerrar esta pestaña.</p>
+        <p>
+          {t(
+            'web.pairing.WebPushBridge.registerFailed',
+            "Couldn't turn on notifications ({{value0}}). You can close this tab.",
+            {
+              value0: error
+            }
+          )}
+        </p>
       ) : status === 'done' ? (
-        <p>Notificaciones activadas. Puedes cerrar esta pestaña.</p>
+        <p>
+          {t(
+            'web.pairing.WebPushBridge.registered',
+            'Notifications are on. You can close this tab.'
+          )}
+        </p>
       ) : (
-        <p>Conectando con tu Topo…</p>
+        <p>{t('web.pairing.WebPushBridge.connecting', 'Connecting to your Topo…')}</p>
       )}
     </div>
   )

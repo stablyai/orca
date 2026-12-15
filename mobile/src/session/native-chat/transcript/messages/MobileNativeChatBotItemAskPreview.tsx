@@ -1,4 +1,4 @@
-// Compact question text + optional first-image thumbnail shown under a single-item bot ask line in chat.
+import { botItemStatusName } from '../../../../../../src/shared/bots/bot-item-status-name'
 import { useContext } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import type { BotItemNoteItem } from '../../../../../../src/shared/bots/bot-item-note'
@@ -9,18 +9,19 @@ import { pressedStyle, radii, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import { useMobileNativeChatRowVisible } from '../viewport/mobile-native-chat-row-visibility'
-import { scaledType } from './mobile-native-chat-message-styles'
-
-const LINE_SIZE = 13
+import { MobileBotItemStatusIcon } from '../../../../bots/items/MobileBotItemStatusIcon'
+import { scaledType, TEXT_SIZE } from './mobile-native-chat-message-styles'
 
 export function MobileNativeChatBotItemAskPreview({
   item,
+  showTitle,
   preview,
   rowId,
   fontScale,
   open
 }: {
   item: BotItemNoteItem
+  showTitle: boolean
   preview: BotItemNoteAskPreview
   rowId: string
   fontScale: number
@@ -36,10 +37,18 @@ export function MobileNativeChatBotItemAskPreview({
   const body = (
     <>
       <View style={styles.textColumn}>
+        {showTitle ? (
+          <View style={styles.context}>
+            <MobileBotItemStatusIcon status={item.status} />
+            <Text style={[styles.title, scaledType(15, fontScale, 5)]} numberOfLines={1}>
+              {item.title}
+            </Text>
+          </View>
+        ) : null}
         {questionText ? (
           <Text
-            style={[styles.question, scaledType(LINE_SIZE, fontScale, 5)]}
-            numberOfLines={2}
+            style={[styles.question, scaledType(TEXT_SIZE, fontScale, 7)]}
+            numberOfLines={open ? 4 : undefined}
             ellipsizeMode="tail"
           >
             {questionText}
@@ -56,7 +65,9 @@ export function MobileNativeChatBotItemAskPreview({
       ) : null}
     </>
   )
-  const label = [item.title, questionText].filter(Boolean).join(': ')
+  const label = [item.title, botItemStatusName(item.status, t), questionText]
+    .filter(Boolean)
+    .join(': ')
   return open ? (
     <Pressable
       testID="bot-item-chat-ask-preview"
@@ -85,13 +96,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
     borderRadius: radii.surface,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle,
     backgroundColor: colors.bgRaised
   },
-  textColumn: { flex: 1, minWidth: 0 },
-  question: { color: colors.textPrimary }
+  textColumn: { flex: 1, minWidth: 0, gap: spacing.sm },
+  context: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  title: { color: colors.textSecondary, flexShrink: 1 },
+  question: { color: colors.chatForegroundStrong }
 }))

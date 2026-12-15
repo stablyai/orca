@@ -39,7 +39,7 @@ function isStandalone(): boolean {
 }
 
 /** VAPID keys arrive base64url-encoded; pushManager.subscribe wants raw bytes. */
-function urlBase64ToUint8Array(base64Url: string): Uint8Array {
+function urlBase64ToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
   const padded = base64Url.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (base64Url.length % 4)) % 4)
   const binary = atob(padded)
   const bytes = new Uint8Array(binary.length)

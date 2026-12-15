@@ -57,6 +57,7 @@ export function SourceControlBranchSection({
   activeConnectionId,
   openEntry,
   diffCommentCountByPath,
+  workingTreeAbsentPaths,
   headerButtonRef,
   children
 }: {
@@ -80,6 +81,7 @@ export function SourceControlBranchSection({
   activeConnectionId: string | null
   openEntry: (entry: GitBranchChangeEntry, event?: SourceControlRowOpenEvent) => void
   diffCommentCountByPath: Map<string, number>
+  workingTreeAbsentPaths: ReadonlySet<string>
   headerButtonRef?: React.Ref<HTMLButtonElement>
   /** Replaces the rows, for loading/error/empty states. */
   children?: React.ReactNode
@@ -141,8 +143,9 @@ export function SourceControlBranchSection({
                     isOpenFile={activeOpenRowKeys.has(node.key)}
                     onRevealInExplorer={revealInExplorer}
                     connectionId={activeConnectionId}
-                    onOpen={(event) => openEntry(node.entry, event)}
+                    onOpen={openEntry}
                     commentCount={diffCommentCountByPath.get(node.entry.path) ?? 0}
+                    workingFileAbsent={workingTreeAbsentPaths.has(node.entry.path)}
                     showPathHint={false}
                   />
                 )
@@ -162,8 +165,9 @@ export function SourceControlBranchSection({
                   worktreePath={worktreePath}
                   onRevealInExplorer={revealInExplorer}
                   connectionId={activeConnectionId}
-                  onOpen={(event) => openEntry(entry, event)}
+                  onOpen={openEntry}
                   commentCount={diffCommentCountByPath.get(entry.path) ?? 0}
+                  workingFileAbsent={workingTreeAbsentPaths.has(entry.path)}
                 />
               )}
             />

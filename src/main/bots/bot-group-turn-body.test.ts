@@ -119,3 +119,38 @@ describe("a room turn on an event's or an item's words never reads as the owner'
     expect(ownerLines(turnOn(handoff, own)).map(({ by }) => by)).toEqual(['owner', 'bot'])
   })
 })
+
+describe('the quoted spans of a room turn', () => {
+  const quotedText = ({ blocks, quoted }: ReturnType<typeof botGroupTurnBody>) => {
+    const text = blocks[0]?.type === 'text' ? blocks[0].text : ''
+    return quoted?.map(([start, end]) => text.slice(start, end))
+  }
+  const own = line({ text: '/plan the release' })
+  const turn = (context: string) =>
+    botGroupTurnBody({
+      message: own,
+      original: own,
+      botName: 'Forge',
+      roomName: 'Release',
+      context
+    })
+
+  it("quote the room history, never the owner's own request", () => {
+    expect(quotedText(turn('Ana: /compact please'))).toEqual(['Ana: /compact please'])
+  })
+
+  it('leave the field out when nothing is quoted', () => {
+    expect(turn('').quoted).toBeUndefined()
+  })
+
+  it('quote what a run quoted after its prompt, and all of a late report', () => {
+    expect(quotedText(turnOn(handoff, runPost))).toEqual([
+      'Scout: @Forge take this one',
+      EVENT_TEXT.slice(RUN.instructionsLength)
+    ])
+    expect(quotedText(turnOn(handoff, reportPost))).toEqual([
+      'Scout: @Forge take this one',
+      reportPost.text
+    ])
+  })
+})

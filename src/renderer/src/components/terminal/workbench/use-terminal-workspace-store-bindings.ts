@@ -39,7 +39,9 @@ export function useTerminalWorkspaceStoreBindings(controller: TerminalWorkspaceF
   const closeFile = useAppStore((state) => state.closeFile)
   const makePreviewFilePermanent = useAppStore((state) => state.makePreviewFilePermanent)
   const pinFile = useAppStore((state) => state.pinFile)
-  const browserTabsByWorktree = useAppStore((state) => state.browserTabsByWorktree)
+  const activeWorktreeBrowserTabs = useAppStore((state) =>
+    renderedActiveWorktreeId ? state.browserTabsByWorktree[renderedActiveWorktreeId] : undefined
+  )
   const createBrowserTab = useAppStore((state) => state.createBrowserTab)
   const openNewBrowserTabInActiveWorkspace = useAppStore(
     (state) => state.openNewBrowserTabInActiveWorkspace
@@ -57,10 +59,9 @@ export function useTerminalWorkspaceStoreBindings(controller: TerminalWorkspaceF
   const activeGroupIdByWorktree = useAppStore((state) => state.activeGroupIdByWorktree)
   const ensureWorktreeRootGroup = useAppStore((state) => state.ensureWorktreeRootGroup)
   const reconcileWorktreeTabModel = useAppStore((state) => state.reconcileWorktreeTabModel)
-  const tabBarOrderByWorktree = useAppStore((state) => state.tabBarOrderByWorktree)
-  const tabBarOrder = renderedActiveWorktreeId
-    ? tabBarOrderByWorktree[renderedActiveWorktreeId]
-    : undefined
+  const tabBarOrder = useAppStore((state) =>
+    renderedActiveWorktreeId ? state.tabBarOrderByWorktree[renderedActiveWorktreeId] : undefined
+  )
   const activityTerminalPortals: ActivityTerminalPortalTarget[] = useActivityTerminalPortals(
     activeView === 'activity'
   )
@@ -92,7 +93,7 @@ export function useTerminalWorkspaceStoreBindings(controller: TerminalWorkspaceF
     closeFile,
     makePreviewFilePermanent,
     pinFile,
-    browserTabsByWorktree,
+    activeWorktreeBrowserTabs,
     createBrowserTab,
     openNewBrowserTabInActiveWorkspace,
     openNewMarkdownInActiveWorkspace,
@@ -104,7 +105,6 @@ export function useTerminalWorkspaceStoreBindings(controller: TerminalWorkspaceF
     activeGroupIdByWorktree,
     ensureWorktreeRootGroup,
     reconcileWorktreeTabModel,
-    tabBarOrderByWorktree,
     tabBarOrder,
     activityTerminalPortals
   }

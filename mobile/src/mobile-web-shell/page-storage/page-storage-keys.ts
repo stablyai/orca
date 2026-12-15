@@ -25,6 +25,8 @@ export const TERMINAL_SHORTCUT_STORAGE_KEYS = [
 
 export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   ...TERMINAL_SHORTCUT_STORAGE_KEYS,
+  'topo:defaultSessionView',
+  'topo:newAgentSurface',
   'topo:terminalTextScale',
   'topo:terminalFontStyle',
   'topo:terminalAutocompleteEnabled',

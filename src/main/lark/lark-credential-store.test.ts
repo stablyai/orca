@@ -8,8 +8,8 @@ import { CredentialDecryptionError } from '../credentials/integration-credential
 import { defaultLarkCredentialStorePath, LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
 
-const APP_ENV_SLOT = Symbol.for('orca.host.appEnvironment')
-const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
+const APP_ENV_SLOT = Symbol.for('topo.host.appEnvironment')
+const SECRET_STORE_SLOT = Symbol.for('topo.host.secretStore')
 
 function xorBuffer(data: Buffer): Buffer {
   const out = Buffer.alloc(data.length)

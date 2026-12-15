@@ -1,5 +1,9 @@
-import type { AntigravityAccountUsage } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  AntigravityAccountUsage,
+  InactiveAntigravityRead
+} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { InactiveAntigravityQueueHost } from './service-inactive-antigravity'
+import { publishedInactiveAntigravityReads } from './inactive-antigravity-read-status'
 import { RateLimitServicePublication } from './service-publication'
 
 export abstract class RateLimitServiceFetchControl extends RateLimitServicePublication {
@@ -133,6 +137,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     this.inactiveAntigravityQueue.forceQueued = false
     this.inactiveAntigravityQueue.signInHolds.clear()
     this.inactiveAntigravityQueue.lastReadAt.clear()
+    this.inactiveAntigravityQueue.readStatus.clear()
     this.inactiveAntigravityQueue.inFlightProbes.clear()
     this.inactiveClaudeQueuedForce?.deferred.resolve()
     this.inactiveClaudeQueuedForce = null
@@ -149,6 +154,14 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     this.openCodeGoOnlyFetchQueued = false
     this.zcodeOnlyFetchQueued = false
     this.deepseekOnlyFetchQueued = false
+  }
+
+  protected publishedInactiveAntigravityReads(): InactiveAntigravityRead[] {
+    return publishedInactiveAntigravityReads(
+      this.inactiveAntigravityQueue.readStatus,
+      this.antigravityFetchTarget,
+      this.antigravityAccounts
+    )
   }
 
   protected buildInactiveAntigravityHost(
@@ -178,6 +191,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
       antigravityGeneration: () => this.antigravityFetchGeneration,
       networkProxySettings: () => this.networkProxySettingsResolver?.(),
       publishAccounts,
+      publishReadStatus: () => this.pushToRenderer(),
       clearSwitchCheck: (id) => {
         const key = `antigravity:${id}`
         const existing = this.switchAccountChecks.get(key)

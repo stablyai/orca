@@ -26,26 +26,18 @@ export type DocumentSymbolItem = SymbolDefinitionSite & {
 }
 
 const MAX_DOCUMENT_SYMBOLS = 500
-const MAX_REFERENCES_PER_FILE = 200
+export const MAX_REFERENCES_PER_FILE = 200
 
 const COMMENT_OR_STRING_NODE =
   /(?:^|_)(?:comment|string|string_fragment|string_content|template_string|raw_string|interpreted_string|char_literal|character_literal|text_block|heredoc|regex|encapsed_string)/i
-const INTERPOLATION_NODE = /interpolation|template_substitution|embedded/i
+const INTERPOLATION_NODE =
+  /interpolation|template_substitution|embedded|simple_expansion|^expansion$|^variable_name$/i
 const IDENTIFIER_NODE_PATTERN = /(?:^|_)(?:identifier|name|constant|word|label|self|super)$/i
-const NON_SYMBOL_LITERAL_TYPES = new Set([
-  'true',
-  'false',
-  'null',
-  'undefined',
-  'none',
-  'nil',
-  'this',
-  'self',
-  'super',
-  'predefined_type',
-  'primitive_type',
-  'builtin_type'
-])
+const NON_SYMBOL_LITERAL_TYPES = new Set(
+  'true false null undefined none nil this self super predefined_type primitive_type builtin_type'.split(
+    ' '
+  )
+)
 
 /** Extracts named declarations in a document for `Cmd+Shift+O` Go to Symbol in File. */
 export async function findAllDefinitionsInText(
@@ -109,10 +101,11 @@ export async function isIdentifierAtPosition(
     grammarId,
     sourceText,
     (tree) => {
-      const node = tree.rootNode.descendantForPosition({
+      const rawNode = tree.rootNode.descendantForPosition({
         row: lineNumber - 1,
         column: column - 1
       })
+      const node = unwrapIdentifierToken(rawNode)
       return Boolean(node && isReferenceIdentifierNode(node))
     },
     false
@@ -131,43 +124,60 @@ export async function findIdentifierOccurrencesInText(
   return withParsedTree(
     grammarId,
     sourceText,
-    (tree) => {
-      const escaped = symbolName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      const wordPattern =
-        grammarId === 'php' && !symbolName.startsWith('$')
-          ? new RegExp(`(?:(?<![$\\w])|(?<=\\$))${escaped}(?![$\\w])`, 'g')
-          : new RegExp(`(?<![$\\w])${escaped}(?![$\\w])`, 'g')
-      const lines = sourceText.split(/\r?\n/)
-      const hits: SymbolDefinitionSite[] = []
-      for (let row = 0; row < lines.length; row += 1) {
-        const lineText = lines[row]
-        if (!lineText.includes(symbolName)) {
-          continue
-        }
-        for (const match of lineText.matchAll(wordPattern)) {
-          const col = match.index ?? 0
-          const node = tree.rootNode.descendantForPosition({ row, column: col })
-          if (!node || !isReferenceIdentifierNode(node)) {
-            continue
-          }
-          hits.push({
-            line: row + 1,
-            column: col + 1,
-            endLine: row + 1,
-            endColumn: col + symbolName.length + 1
-          })
-          if (hits.length >= MAX_REFERENCES_PER_FILE) {
-            return hits
-          }
-        }
-      }
-      return hits
-    },
+    (tree) => collectIdentifierOccurrencesInTree(tree.rootNode, grammarId, sourceText, symbolName),
     []
   )
 }
 
-function isReferenceIdentifierNode(node: Node): boolean {
+/** Scans an already-parsed tree-sitter root for whole-word code identifier occurrences of `symbolName`. */
+export function collectIdentifierOccurrencesInTree(
+  rootNode: Node,
+  grammarId: TreeSitterGrammarId,
+  sourceText: string,
+  symbolName: string
+): SymbolDefinitionSite[] {
+  const escaped = symbolName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const wordPattern =
+    (grammarId === 'php' || grammarId === 'bash') && !symbolName.startsWith('$')
+      ? new RegExp(`(?:(?<![$\\w])|(?<=\\$))${escaped}(?![$\\w])`, 'g')
+      : new RegExp(`(?<![$\\w])${escaped}(?![$\\w])`, 'g')
+  const lines = sourceText.split(/\r?\n/)
+  const hits: SymbolDefinitionSite[] = []
+  for (let row = 0; row < lines.length; row += 1) {
+    const lineText = lines[row]
+    if (!lineText.includes(symbolName)) {
+      continue
+    }
+    for (const match of lineText.matchAll(wordPattern)) {
+      const col = match.index ?? 0
+      const probeCol = grammarId === 'php' && symbolName.startsWith('$') ? col + 1 : col
+      const node = unwrapIdentifierToken(rootNode.descendantForPosition({ row, column: probeCol }))
+      if (!node || !isReferenceIdentifierNode(node)) {
+        continue
+      }
+      hits.push({
+        line: row + 1,
+        column: col + 1,
+        endLine: row + 1,
+        endColumn: col + symbolName.length + 1
+      })
+      if (hits.length >= MAX_REFERENCES_PER_FILE) {
+        return hits
+      }
+    }
+  }
+  return hits
+}
+
+/** Maps PHP's unnamed `$` sigil token to its parent `variable_name` node so `$foo` is treated as an identifier. */
+export function unwrapIdentifierToken(node: Node | null): Node | null {
+  if (node && !node.isNamed && node.type === '$' && node.parent?.type === 'variable_name') {
+    return node.parent
+  }
+  return node
+}
+
+export function isReferenceIdentifierNode(node: Node): boolean {
   if (!node.isNamed || NON_SYMBOL_LITERAL_TYPES.has(node.type)) {
     return false
   }

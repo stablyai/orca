@@ -14,7 +14,7 @@ import type { JournalPublication } from '../../native-chat/agent-session-wire/ho
 import { buildProfileStateCutoverFixture } from '../../persistence/profile-state-cutover-fixture'
 import { chatRunInputRequest } from './automation-chat-run-observation'
 import { automationRunOperationId } from '../launch/automation-run-operation'
-import { observeAutomationChatRun } from './runtime-chat-run-observer'
+import { observeAutomationChatRun } from './observe-automation-chat-run'
 
 const mocks = vi.hoisted(() => ({
   host: {

@@ -57,7 +57,15 @@ function normalizeSegments(pathValue: string): string[] {
   return stack
 }
 
-export function normalizeAbsolutePath(pathValue: string): NormalizedAbsolutePath | null {
+export type NormalizeAbsolutePathOptions = {
+  /** Compare POSIX paths by NFC spelling; only for hosts that treat NFC and NFD names as one file (macOS). */
+  foldUnicode?: boolean
+}
+
+export function normalizeAbsolutePath(
+  pathValue: string,
+  options?: NormalizeAbsolutePathOptions
+): NormalizedAbsolutePath | null {
   // Require a separator after the drive colon (or bare `D:` root) so `C:foo` is not read as `C:/foo`.
   const windowsDriveMatch = /^([A-Za-z]):(?:[\\/]([\s\S]*)|$)$/.exec(pathValue)
   if (windowsDriveMatch) {
@@ -89,7 +97,7 @@ export function normalizeAbsolutePath(pathValue: string): NormalizedAbsolutePath
     const normalized = `/${normalizeSegments(pathValue).join('/')}`.replace(/\/+$/, '') || '/'
     return {
       normalized,
-      comparisonKey: normalized,
+      comparisonKey: options?.foldUnicode ? normalized.normalize('NFC') : normalized,
       rootKind: 'posix'
     }
   }

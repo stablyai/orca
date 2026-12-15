@@ -25,6 +25,7 @@ export const PUSH_REGISTER_REFUSAL_REASONS = hostUnionArms<
   gateway_unreachable: true,
   gateway_rejected: true,
   not_mobile: true,
+  not_browser: true,
   registration_storage_failed: true,
   throttled: true
 })

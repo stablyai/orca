@@ -51,7 +51,7 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
   const alwaysShowDefaultBranchWorkspace = useAppStore((s) => s.alwaysShowDefaultBranchWorkspace)
   const workspaceHostScope = useAppStore((s) => s.workspaceHostScope)
   const visibleWorkspaceHostIds = useAppStore((s) => s.visibleWorkspaceHostIds)
-  const settings = useAppStore((s) => s.settings)
+  const defaultHostId = useAppStore((s) => getSettingsFocusedExecutionHostId(s.settings))
   const filterRepoIds = useAppStore((s) => s.filterRepoIds)
   const tabsByWorktree = useAppStore((s) =>
     !showSleepingWorkspaces ? getVisibleWorktreeTerminalActivityTabs(s.tabsByWorktree) : null
@@ -80,7 +80,6 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
 
   return useMemo(() => {
     // Board status ordering differs, so pass no rank list and return an unordered visible Set.
-    const defaultHostId = getSettingsFocusedExecutionHostId(settings)
     return new Set(
       computeVisibleWorktrees(worktreesByRepo, EMPTY_SORTED_IDS, {
         filterRepoIds,
@@ -120,7 +119,7 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
     alwaysShowDefaultBranchWorkspace,
     workspaceHostScope,
     visibleWorkspaceHostIds,
-    settings,
+    defaultHostId,
     ptyIdsByTabId,
     repoMap,
     repos,

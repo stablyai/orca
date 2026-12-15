@@ -84,6 +84,21 @@ export function isHostCatalogIdentityCurrent(
   )
 }
 
+// A newer request can fail. Follow-up reads belong to the last published catalog until replaced.
+const publishedFences = new WeakMap<HostCatalogIdentity, HostCatalogFence>()
+
+export function isPublishedRepoCatalogCurrent(
+  state: Pick<AppState, 'repoCatalogByHost' | 'removedRuntimeEnvironmentIds'>,
+  fence: HostCatalogFence
+): boolean {
+  const catalog = state.repoCatalogByHost[getRuntimeTargetHostId(fence.target)]
+  return (
+    !!catalog &&
+    publishedFences.get(catalog) === fence &&
+    isHostCatalogIdentityCurrent(state, fence)
+  )
+}
+
 export function withHostCatalogIdentity(
   catalogs: Partial<Record<ExecutionHostId, HostCatalogIdentity>>,
   hostId: ExecutionHostId,
@@ -94,9 +109,10 @@ export function withHostCatalogIdentity(
     identity: fence.identity,
     sshStateGeneration: fence.sshStateGeneration
   }
-  return structuralValuesEqualIgnoringUndefined(catalogs[hostId], next)
-    ? catalogs
-    : { ...catalogs, [hostId]: next }
+  const current = catalogs[hostId]
+  const identity = current && structuralValuesEqualIgnoringUndefined(current, next) ? current : next
+  publishedFences.set(identity, fence)
+  return identity === current ? catalogs : { ...catalogs, [hostId]: identity }
 }
 
 async function listRuntimeEnvironmentsForAllHostLoad(): Promise<{ id: string }[] | null> {

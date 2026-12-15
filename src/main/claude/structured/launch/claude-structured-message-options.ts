@@ -273,8 +273,7 @@ export async function dispatchClaudeMessage(
       const messageOptions =
         session.translator?.openTurnHasInputWork ||
         session.translator?.commandTurnId ||
-        claudeStartedUnechoedSend(session) ||
-        input.body.from?.orchestration?.message === 'mail-notice'
+        claudeStartedUnechoedSend(session)
           ? undefined
           : input.executionOptions
       // Claude's refusal mode is no choice of the chat's, so any input moves it to the fallback.

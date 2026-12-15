@@ -186,6 +186,7 @@ export function botRow(
     ...(othersWork ? { othersWork } : {}),
     line: {
       chatSessionId: bot.chatSessionId ?? null,
+      chatStartedAt: bot.chatStartedAt,
       links: [],
       ...(asks.own?.chats ? { chats: asks.own.chats } : {}),
       waits: answer.waits[bot.id] ?? [],

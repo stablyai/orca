@@ -9,7 +9,6 @@ import {
 } from '../../../window/activation/foreground-activation-policy'
 import { markNativeBrowserPopupWindow } from '../../guest-lifecycle/popups/presentation/native-browser-popup-windows'
 import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'
-import { watchBrowserMainWindowReadiness } from '../../guest-lifecycle/browser-main-window-readiness'
 import { recordBrowserSessionInput } from '../../guest-lifecycle/input/browser-guest-input-gesture'
 
 /** chrome.windows constants. */
@@ -90,7 +89,6 @@ function watchWindowEvents(
  */
 export function trackBrowserExtensionMainWindow(window: BrowserWindow): void {
   mainWindow = window
-  watchBrowserMainWindowReadiness(window)
   watchWindowEvents(window, undefined, () => {
     if (mainWindow === window) {
       mainWindow = null

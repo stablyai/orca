@@ -246,7 +246,10 @@ export class AgentAwakeService {
       }
     }
     try {
-      const id = this.blocker.start('prevent-display-sleep')
+      // Windows ignores display-only power requests when RDP is disconnected; prevent-app-suspension holds PowerRequestSystemRequired (#63214).
+      const blockerType =
+        this.platform === 'win32' ? 'prevent-app-suspension' : 'prevent-display-sleep'
+      const id = this.blocker.start(blockerType)
       this.blockerId = id
       return this.reconcileBlocker('post-start')
     } catch (err) {

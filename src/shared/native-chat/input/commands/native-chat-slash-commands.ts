@@ -37,7 +37,10 @@ const CLAUDE_COMMANDS: readonly SlashCommandSuggestion[] = [
   { name: 'compact', description: 'Summarize and compact the conversation' },
   { name: 'init', description: 'Initialize a CLAUDE.md' },
   { name: 'review', description: 'Review the current changes' },
-  { name: 'help', description: 'Show available commands' }
+  { name: 'usage', description: 'View account usage', opensInTerminal: true },
+  { name: 'status', description: 'View status in Terminal', opensInTerminal: true },
+  { name: 'config', description: 'Open settings in Terminal', opensInTerminal: true },
+  { name: 'help', description: 'Show help in Terminal', opensInTerminal: true }
 ]
 
 // Why: OpenClaude writes its `/context` report to the transcript; Claude's TUI does not.
@@ -76,8 +79,8 @@ const CODEX_COMMANDS: readonly SlashCommandSuggestion[] = [
   { name: 'raw', description: 'Toggle raw scrollback mode' },
   { name: 'diff', description: 'Show the working diff' },
   { name: 'mention', description: 'Mention a file' },
-  { name: 'status', description: 'Show session configuration and usage' },
-  { name: 'usage', description: 'View account usage' },
+  { name: 'status', description: 'Show session configuration and usage', opensInTerminal: true },
+  { name: 'usage', description: 'View account usage', opensInTerminal: true },
   { name: 'title', description: 'Configure the terminal title', opensInTerminal: true },
   { name: 'statusline', description: 'Configure the status line', opensInTerminal: true },
   { name: 'theme', description: 'Choose a syntax highlighting theme', opensInTerminal: true },

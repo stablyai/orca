@@ -1,4 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setNetworkProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
+import { setMainHttpClient } from '../network/http-client'
+import { PROXY_ENVIRONMENT_KEYS } from '../../shared/network/network-proxy'
+import { startConnectProxy } from '../../shared/network/websocket/connect-proxy.test-fixture'
 import { FakeLarkServer } from './__tests__/fake-lark-server'
 import { encodePbbp2Frame } from './lark-pbbp2'
 import { LarkWsClient } from './lark-ws-client'
@@ -11,6 +15,9 @@ describe('LarkWsClient against FakeLarkServer', () => {
   const clients: LarkWsClient[] = []
 
   afterEach(async () => {
+    setMainHttpClient(null)
+    setNetworkProxySettingsSource(null)
+    vi.unstubAllEnvs()
     for (const client of clients.splice(0)) {
       client.close()
     }
@@ -339,5 +346,57 @@ describe('LarkWsClient against FakeLarkServer', () => {
     client2.start({})
     await vi.waitFor(() => expect(onReady2).toHaveBeenCalledTimes(1), { timeout: 2_000 })
     expect(onError2).not.toHaveBeenCalled()
+  })
+
+  it('discovers the endpoint via the main HTTP client and tunnels the socket through the app proxy', async () => {
+    for (const key of PROXY_ENVIRONMENT_KEYS) {
+      vi.stubEnv(key, '')
+    }
+    const server = await startServer()
+    const proxy = await startConnectProxy({ forwardPort: Number(new URL(server.baseUrl).port) })
+
+    try {
+      const endpointUrls: string[] = []
+      setMainHttpClient({
+        proxySession: () => null,
+        fetch: async (url) => {
+          endpointUrls.push(url)
+          return new Response(
+            JSON.stringify({
+              code: 0,
+              data: {
+                URL: `ws://lark-ws.invalid:443/ws?service_id=1&app_id=${APP_ID}`,
+                ClientConfig: {
+                  PingInterval: 30,
+                  ReconnectCount: 0,
+                  ReconnectInterval: 0.05,
+                  ReconnectNonce: 0
+                }
+              }
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+      })
+      setNetworkProxySettingsSource(() => ({ httpProxyUrl: `http://127.0.0.1:${proxy.port}` }))
+
+      const onReady = vi.fn()
+      const client = new LarkWsClient({
+        appId: APP_ID,
+        appSecret: APP_SECRET,
+        domain: 'https://lark-endpoint.invalid',
+        onReady
+      })
+      clients.push(client)
+      client.start({})
+
+      await server.waitForClient(APP_ID)
+      await vi.waitFor(() => expect(onReady).toHaveBeenCalledTimes(1))
+      expect(endpointUrls).toEqual(['https://lark-endpoint.invalid/callback/ws/endpoint'])
+      expect(proxy.connects.map((connect) => connect.url)).toEqual(['lark-ws.invalid:443'])
+      client.close()
+    } finally {
+      await proxy.close()
+    }
   })
 })

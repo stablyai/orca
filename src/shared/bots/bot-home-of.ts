@@ -90,15 +90,20 @@ export function botHomeRoots(
   return new Map(botHomes(bot).map((home) => [rootOf(home.sessionId), home.of]))
 }
 
-/** The saved edit naming `home` as that person's Home; throws bot_not_shared when their share is gone
- *  or declined, so a Home write never brings back a removed row. */
+/** The saved edit naming `home` as that person's Home (a new one stamped with `now`); throws
+ *  bot_not_shared when their share is gone or declined, so a Home write never brings back a removed row. */
 export function withBotHome(
   bot: HomeBot,
   of: BotHomeOf,
-  { sessionId, agent }: BotHomePointer
-): Pick<Bot, 'chatSessionId' | 'chatAgent'> | Pick<Bot, 'shares'> {
+  { sessionId, agent }: BotHomePointer,
+  now = Date.now()
+): Pick<Bot, 'chatSessionId' | 'chatAgent' | 'chatStartedAt'> | Pick<Bot, 'shares'> {
   if (of === 'owner') {
-    return { chatSessionId: sessionId, chatAgent: agent }
+    return {
+      chatSessionId: sessionId,
+      chatAgent: agent,
+      ...(bot.chatSessionId === sessionId ? {} : { chatStartedAt: now })
+    }
   }
   const share = usableAccountShare(bot, of.accountId)
   if (!share) {
@@ -107,10 +112,35 @@ export function withBotHome(
   return {
     shares: bot.shares?.map((entry) =>
       entry === share
-        ? { ...share, homeSessionId: sessionId, homeAgent: { sessionId, agent } }
+        ? {
+            ...share,
+            homeSessionId: sessionId,
+            homeAgent: { sessionId, agent },
+            ...(share.homeSessionId === sessionId ? {} : { homeStartedAt: now })
+          }
         : entry
     )
   }
+}
+
+/** When that person's Home (`botHome`) began, as `withBotHome` stamped it; undefined when unrecorded. */
+export function botHomeStartedAt(
+  bot: Pick<Bot, 'chatStartedAt' | 'shares'> & Partial<Pick<Bot, 'shareViewer'>>,
+  of: BotHomeOf
+): number | undefined {
+  if (of === 'owner') {
+    return bot.chatStartedAt
+  }
+  const viewer = bot.shareViewer
+  if (viewer && !bot.shares) {
+    if (of.accountId === OWNER_VIEW_ACCOUNT) {
+      return viewer.ownerHomeStartedAt
+    }
+    return viewer.accountId === of.accountId
+      ? bot.chatStartedAt
+      : viewer.teammates.find((person) => person.accountId === of.accountId)?.homeStartedAt
+  }
+  return usableAccountShare(bot, of.accountId)?.homeStartedAt
 }
 
 /** Stamps `agent` on every existing Home whose agent was never recorded, before `bot.agent` moves away. */

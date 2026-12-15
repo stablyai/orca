@@ -207,7 +207,11 @@ export function renderClaudeAccountRow(
             isRefreshing={usageActions?.refreshingClaude === true}
             onRefresh={usageActions?.refreshClaude}
             refreshDisabled={accountRuntimeUnavailable}
-            showNotChecked={!isRemoteAccountScope && accountRuntimeView.runtime === 'host'}
+            unreadAccountId={
+              !isRemoteAccountScope && accountRuntimeView.runtime === 'host'
+                ? account.id
+                : undefined
+            }
             reset={resetAction}
             t={t}
           />

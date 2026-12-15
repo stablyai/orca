@@ -40,12 +40,12 @@ export async function sendRegister(
   token: MobilePushToken,
   filter: MobilePushFilter
 ): Promise<boolean> {
-  const params: Omit<MobilePushRegisterInput, 'deviceId'> = {
+  const params = {
     platform: token.platform,
     token: token.token,
     ...(token.apnsEnvironment ? { apnsEnvironment: token.apnsEnvironment } : {}),
     filter
-  }
+  } satisfies Omit<MobilePushRegisterInput, 'deviceId'>
   const reply = await pushRouteRegister
     .request(client, params, { timeoutMs: REQUEST_TIMEOUT_MS, failWhenDisconnected: true })
     .catch(() => null)

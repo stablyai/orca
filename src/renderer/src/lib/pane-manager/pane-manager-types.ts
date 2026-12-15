@@ -176,6 +176,8 @@ export type ManagedPaneInternal = {
   pendingWebglRefreshRafId?: number | null
   pendingObservedFitRafId: number | null
   serializeAddon: SerializeAddon
+  /** Disposes lazily-created search/serialize addons without instantiating them on teardown. */
+  disposeLazyAddons?: () => void
   unicode11Addon: Unicode11Addon
   webLinksAddon: WebLinksAddon
   panePointerDownHandler?: ((event: PointerEvent) => void) | null

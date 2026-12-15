@@ -37,7 +37,7 @@
     "config/scripts/**/*.{mjs,cjs,js,ts}",
     "config/build-plugins/**/*.ts",
     "electron.vite.config.ts",
-    "vite.web.config.ts",
+    "config/vite.web.config.ts",
     "config/vitest.config.ts",
     "config/i18next.config.ts",
     "config/electron-builder.config.cjs",

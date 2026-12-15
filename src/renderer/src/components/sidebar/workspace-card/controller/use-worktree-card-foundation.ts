@@ -42,6 +42,28 @@ const selectKnownUnreachable = (entry: RuntimeEnvironmentStatus | undefined): bo
 // Non-hook helper so React Compiler does not treat `useAppStore.getState()` as a bare hook reference.
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 
+const runtimeEnvNameByList = new WeakMap<
+  readonly { id: string; name: string }[],
+  Map<string, string>
+>()
+
+function getRuntimeEnvironmentName(
+  environments: readonly { id: string; name: string }[],
+  id: string
+): string | null {
+  let byId = runtimeEnvNameByList.get(environments)
+  if (!byId) {
+    byId = new Map()
+    for (const env of environments) {
+      if (!byId.has(env.id)) {
+        byId.set(env.id, env.name)
+      }
+    }
+    runtimeEnvNameByList.set(environments, byId)
+  }
+  return byId.get(id) ?? null
+}
+
 export function useWorktreeCardFoundation({
   worktree,
   repo,
@@ -224,8 +246,7 @@ export function useWorktreeCardFoundation({
     : null
   const runtimeEnvironmentName = useAppStore((s) =>
     runtimeOwnerEnvironmentId
-      ? (s.runtimeEnvironments.find((environment) => environment.id === runtimeOwnerEnvironmentId)
-          ?.name ?? null)
+      ? getRuntimeEnvironmentName(s.runtimeEnvironments, runtimeOwnerEnvironmentId)
       : null
   )
   const runtimeHostLabel = runtimeHostId

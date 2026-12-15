@@ -2,7 +2,7 @@
 // inside a teammate workspace (`person:`), projects that teammate's Home (`share.homeSessionId`)
 // and never falls back to the owner's `chatSessionId`; outside, leaves behavior unchanged.
 import type { Bot } from '../bot-types'
-import { botHome, type BotHomeOf } from './bot-home-of'
+import { botHome, botHomeStartedAt, type BotHomeOf } from './bot-home-of'
 import { parseExecutionHostId, type ExecutionHostId } from '../execution-host/execution-host'
 import {
   isPersonWorkspaceKey,
@@ -182,7 +182,13 @@ function projectAgentForTeammate(
   if (!projected) {
     const homeSessionId = botHome(base, { accountId })
     projected =
-      base.chatSessionId === homeSessionId ? base : { ...base, chatSessionId: homeSessionId }
+      base.chatSessionId === homeSessionId
+        ? base
+        : {
+            ...base,
+            chatSessionId: homeSessionId,
+            chatStartedAt: botHomeStartedAt(base, { accountId })
+          }
     cache.projected.set(cacheKey, projected)
   }
   return projected

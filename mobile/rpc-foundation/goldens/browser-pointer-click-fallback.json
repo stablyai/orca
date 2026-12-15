@@ -4,7 +4,7 @@
   "family": "browser.pointer-click",
   "namedDeltas": [],
   "values": {
-    "002a5bcbde42": {
+    "698022290be3": {
       "name": "browser.mouseClick#1",
       "ordinal": 2,
       "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"browser.mouseClick\",\"params\":{\"worktree\":\"id:worktree-1\",\"page\":\"page-1\",\"x\":40,\"y\":80,\"button\":\"left\",\"radius\":14}}"
@@ -60,7 +60,7 @@
         }
       }
     },
-    "9855d4ec3415": {
+    "53191d844baf": {
       "busy": false,
       "dialog": {
         "$rpc": "null"
@@ -69,7 +69,7 @@
         "$rpc": "null"
       }
     },
-    "d333a2a9fd72": {
+    "29d72ecf7376": {
       "name": "browser.mouseClick#1",
       "ordinal": 1,
       "args": [
@@ -197,13 +197,13 @@
       {
         "id": "tap-settled",
         "observation": {
-          "sender": ["d333a2a9fd72", "dbfbacf8be29", "e3ae5f4e0dc4", "82ccdef1369f"],
-          "payloads": ["002a5bcbde42", "125a546c8a77", "08224c934905", "71b83de9e4d3"],
+          "sender": ["29d72ecf7376", "dbfbacf8be29", "e3ae5f4e0dc4", "82ccdef1369f"],
+          "payloads": ["698022290be3", "125a546c8a77", "08224c934905", "71b83de9e4d3"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "click": "eb79a9b3682a"
           },
-          "state": "9855d4ec3415",
+          "state": "53191d844baf",
           "effects": []
         }
       }

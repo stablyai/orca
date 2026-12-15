@@ -87,6 +87,10 @@ export type AgentJournalMessageItem = {
   from?: AgentMessageSource
   /** Where a sent message was typed, from its transport; host-written like `from`. */
   typedBy?: AgentJournalTypedBy
+  /** The [start, end) spans of `messageWords`, in ascending order, that quote text no one sent as
+   *  this chat's request (room history, a thread, an event), so an agent that runs a `/name`
+   *  anywhere in a prompt is kept from running theirs. Host-written like `from`. */
+  quoted?: readonly (readonly [number, number])[]
   /** Reasoning rows only: absence means unknown, never live. observedAt marks the start. */
   state?: AgentJournalMessageState
   /** Host-observed message/turn/stream end; absent for history or crash recovery without a live end, so no duration is claimed. */
@@ -145,14 +149,14 @@ export type AgentJournalResolution = {
   resolvedAt: number | null
   /** Why a cancelled prompt went unanswered. Absent on rows written before hosts recorded it. */
   cancelCause?: AgentJournalPromptCancelCause
-  /** Orca handed a question's answer to the agent's input. Absent while that is unknown: before the
+  /** Topo handed a question's answer to the agent's input. Absent while that is unknown: before the
    *  handoff, when it failed, and on rows written before hosts recorded it. A write that fails after
    *  the handoff, in a relay or a later broken pipe, does not clear it. */
   delivered?: true
 }
 
 /** dismissed: the person cancelled the card. aborted: the agent's side ended the request, and
- *  Orca cannot tell whether the agent withdrew it, a Stop ended its turn, or the agent ended.
+ *  Topo cannot tell whether the agent withdrew it, a Stop ended its turn, or the agent ended.
  *  turnEnded / agentEnded: the asking turn or agent run ended first. restarted: a relaunch
  *  swept it from the previous run. superseded: newer prompts pushed it past the pending cap. */
 export type AgentJournalPromptCancelCause =

@@ -168,8 +168,16 @@ async function run(ctx) {
   const serve = await startTopoServe(installed.exePath, userDataDir)
   ctx.serve = serve
   const daemon = serve.readiness.health?.terminalDaemon
-  const adoptedOk = daemon?.state === 'live' && daemon.pid === before.pid
-  check('topod adopted the relocated daemon', adoptedOk, `${daemon?.state} pid ${daemon?.pid}`)
+  const topodDaemonPid =
+    daemon?.state === 'live' && typeof daemon.pid === 'number' ? daemon.pid : null
+  ctx.topodDaemonPid = topodDaemonPid
+  // With same-protocol live handover enabled, topod may either adopt desktop's relocated daemon or hand it over seamlessly.
+  const adoptedOk = topodDaemonPid !== null && topodDaemonPid > 0
+  check(
+    'topod adopted or handed over the relocated daemon',
+    adoptedOk,
+    `${daemon?.state} pid ${daemon?.pid} (before ${before.pid})`
+  )
   if (!adoptedOk) {
     log('topod-stderr', serve.stderr().slice(-1500))
     try {
@@ -183,11 +191,17 @@ async function run(ctx) {
   log('acl', execFileSync('icacls', [userDataDir], { encoding: 'utf8' }).trim())
   stopTopoServe(serve, userDataDir)
   ctx.serve = null
-  check('daemon outlives topod', isPidAlive(before.pid))
+  const activeAfterTopodPid = topodDaemonPid ?? before.pid
+  check('daemon outlives topod', isPidAlive(activeAfterTopodPid), `pid ${activeAfterTopodPid}`)
 
   ctx.session = await launchInstalledApp({ exePath: installed.exePath, userDataDir })
   await ensureTerminal(ctx.session.page, { allowCreate: false })
-  check('desktop reattached the same daemon', scopedDaemon(userDataDir).pid === before.pid)
+  const after = scopedDaemon(userDataDir)
+  check(
+    'desktop reattached or handed over the live daemon',
+    typeof after.pid === 'number' && after.pid > 0 && isPidAlive(after.pid),
+    `pid ${after.pid}`
+  )
   if (canaryReadable) {
     check('desktop shows the pre-switch terminal', await waitForText(ctx.session.page, canary))
   } else {
@@ -209,7 +223,14 @@ async function run(ctx) {
 
 async function main() {
   assertWin32('serve-switch')
-  const ctx = { session: null, serve: null, installDir: null, userDataDir: null, daemonPid: null }
+  const ctx = {
+    session: null,
+    serve: null,
+    installDir: null,
+    userDataDir: null,
+    daemonPid: null,
+    topodDaemonPid: null
+  }
   let failed = false
   try {
     await run(ctx)
@@ -226,6 +247,9 @@ async function main() {
     }
     // The daemon's tree holds the marker loop the terminal ran.
     killPid(ctx.daemonPid, { tree: true })
+    if (ctx.topodDaemonPid && ctx.topodDaemonPid !== ctx.daemonPid) {
+      killPid(ctx.topodDaemonPid, { tree: true })
+    }
     if (ctx.userDataDir) {
       const currentDaemonPid = scopedDaemon(ctx.userDataDir).pid
       if (currentDaemonPid && currentDaemonPid !== ctx.daemonPid) {

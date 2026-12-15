@@ -132,7 +132,7 @@ export const FILE_METHODS = [
         params.authorizedRootRelativePaths,
         params.offset,
         params.length,
-        params.media === true
+        { media: params.media, streamHtml: params.streamHtml }
       )
   }),
   defineMethod({

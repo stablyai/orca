@@ -14,13 +14,6 @@ import type {
   FindTopoProfileProjectsByPathResult,
   TopoProfileAuthStatus,
   TopoProfileListResult,
-  TopoProfileOrgInviteRevokeArgs,
-  TopoProfileOrgMemberChangeRoleArgs,
-  TopoProfileOrgMemberInviteArgs,
-  TopoProfileOrgMemberMutationResult,
-  TopoProfileOrgMemberRemoveArgs,
-  TopoProfileOrgMembersListArgs,
-  TopoProfileOrgMembersListResult,
   RefreshCurrentTopoProfileAuthResult,
   SelectTopoProfileOrgArgs,
   SelectTopoProfileOrgResult,
@@ -30,6 +23,15 @@ import type {
   TransferTopoProfileProjectArgs,
   TransferTopoProfileProjectResult
 } from '../../../shared/topo-profiles/topo-profiles'
+import type {
+  TopoProfileOrgInviteRevokeArgs,
+  TopoProfileOrgMemberChangeRoleArgs,
+  TopoProfileOrgMemberInviteArgs,
+  TopoProfileOrgMemberMutationResult,
+  TopoProfileOrgMemberRemoveArgs,
+  TopoProfileOrgMembersListArgs,
+  TopoProfileOrgMembersListResult
+} from '../../../shared/topo-profiles/topo-profile-org-members'
 import type {
   TopoCloudConsoleOpenArgs,
   TopoCloudConsoleOpenResult

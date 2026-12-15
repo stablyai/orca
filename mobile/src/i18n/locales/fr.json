@@ -4705,7 +4705,6 @@
       "voice": "Voix"
     },
     "nativeChatSettingsScreen": {
-      "defaultViewFooter": "Pour changer la vue d'une seule session, ouvrez son menu par un appui long.",
       "openInChat": "Ouvrir les sessions d'agent dans le chat"
     },
     "menuScreen": {
@@ -4729,10 +4728,7 @@
       "spacingCompact": "Compact",
       "spacingDefault": "Par défaut",
       "spacingRelaxed": "Aéré",
-      "reset": "Réinitialiser les paramètres du texte",
-      "previewQuestion": "Pourquoi le test de reprise est-il instable ?",
-      "previewTools": "3 fichiers lus · pnpm test exécuté",
-      "previewAnswer": "Le test attend `setTimeout(0)` alors que le flux est encore en cours de vidage, il ne passe donc que si le vidage gagne la course."
+      "reset": "Réinitialiser les paramètres du texte"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Impossible de charger les paramètres de réception. Rouvrez cet écran pour réessayer.",

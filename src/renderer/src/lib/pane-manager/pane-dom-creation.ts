@@ -74,8 +74,10 @@ export function createPaneDOM(
   // Why here: the tracker must see every byte, including the first snapshot replay.
   const mouseEncodingTrackerDisposable = installTerminalMouseEncodingTracker(terminal)
   const fitAddon = new StableCellFitAddon()
-  const searchAddon = new SearchAddon()
   const unicode11Addon = new Unicode11Addon()
+  // Lazily instantiate SearchAddon and SerializeAddon on first access so idle panes skip addon setup.
+  let loadedSearchAddon: SearchAddon | null = null
+  let loadedSerializeAddon: SerializeAddon | null = null
   // Reject late tooltip results after hover changes so they cannot overwrite the current link.
   let linkTooltipHoverToken = 0
 
@@ -153,8 +155,34 @@ export function createPaneDOM(
     pendingInitialFitRafId: null,
     pendingWebglRefreshRafId: null,
     pendingObservedFitRafId: null,
-    searchAddon,
-    serializeAddon: new SerializeAddon(),
+    get searchAddon(): SearchAddon {
+      if (!loadedSearchAddon) {
+        loadedSearchAddon = new SearchAddon()
+        terminal.loadAddon(loadedSearchAddon)
+      }
+      return loadedSearchAddon
+    },
+    get serializeAddon(): SerializeAddon {
+      if (!loadedSerializeAddon) {
+        loadedSerializeAddon = new SerializeAddon()
+        terminal.loadAddon(loadedSerializeAddon)
+      }
+      return loadedSerializeAddon
+    },
+    disposeLazyAddons: () => {
+      if (loadedSearchAddon) {
+        try {
+          loadedSearchAddon.dispose()
+        } catch {}
+        loadedSearchAddon = null
+      }
+      if (loadedSerializeAddon) {
+        try {
+          loadedSerializeAddon.dispose()
+        } catch {}
+        loadedSerializeAddon = null
+      }
+    },
     unicode11Addon,
     webLinksAddon,
     webglAddon: null,

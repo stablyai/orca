@@ -1,7 +1,8 @@
 import { shallow } from 'zustand/shallow'
 
 type WorktreeRecordGeneration<TValue> = {
-  sources: readonly unknown[]
+  tabs: unknown
+  records: unknown
   carried: ReadonlyMap<string, TValue> | null
   byWorktreeId: Map<string, TValue>
 }
@@ -14,30 +15,21 @@ function isEmptyValue<TValue extends object>(value: TValue): boolean {
     : Object.keys(value).length === 0
 }
 
-function sameSources(previous: readonly unknown[], next: readonly unknown[]): boolean {
-  if (previous.length !== next.length) {
-    return false
-  }
-  for (let index = 0; index < next.length; index += 1) {
-    if (previous[index] !== next[index]) {
-      return false
-    }
-  }
-  return true
-}
-
 /** Cache by source identity: Zustand runs each mounted selector on every write. Reuse equal records across generations so downstream memo gates hold. Returned records are shared; never mutate them. */
 export function createWorktreeRecordSelector<TState, TValue extends object>(options: {
-  readSources: (state: TState) => readonly unknown[]
+  readTabs: (state: TState) => unknown
+  readRecords: (state: TState) => unknown
   build: (state: TState, worktreeId: string) => TValue
   empty: TValue
 }): (state: TState, worktreeId: string) => TValue {
   let generation: WorktreeRecordGeneration<TValue> | null = null
   return (state, worktreeId) => {
-    const sources = options.readSources(state)
-    if (!generation || !sameSources(generation.sources, sources)) {
+    const tabs = options.readTabs(state)
+    const records = options.readRecords(state)
+    if (!generation || generation.tabs !== tabs || generation.records !== records) {
       generation = {
-        sources,
+        tabs,
+        records,
         carried: generation?.byWorktreeId ?? null,
         byWorktreeId: new Map()
       }

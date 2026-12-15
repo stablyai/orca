@@ -53,7 +53,7 @@ export function isDevCliInvocation(): boolean {
 
 // Linux desktop installs the app CLI as `topo-ide` (GNOME's screen reader owns `orca`), while
 // Topo terminals advertise their shim via TOPO_CLI_COMMAND, dev launchers are `topo-dev`, and
-// SSH/headless Node CLIs stay `orca`.
+// SSH/headless Node CLIs stay `topo`.
 export function resolveInvokedCliCommand(): string {
   if (process.platform !== 'linux') {
     return 'topo'
@@ -68,21 +68,21 @@ export function resolveInvokedCliCommand(): string {
   return process.env.ELECTRON_RUN_AS_NODE === '1' ? 'topo-ide' : 'topo'
 }
 
-// Command lines only: leaves `name:orca`, paths, `orca://`, `orca-ide` and quoted `orca` names intact.
-const CLI_COMMAND_WORD = /(^|[\s`(])orca(?=\s|$)/gm
-// Recovery prose may embed arbitrary user selector values (e.g. `name:my orca project`); rewrite executable positions only.
-const NEXT_STEP_CLI_COMMAND_WORD = /(^|[`$']\s*|\b(?:Run|run)\s+)orca(?=\s|$)/gm
+// Command lines only: leaves `name:topo`, paths, `topo://`, `topo-ide` and quoted `topo` names intact.
+const CLI_COMMAND_WORD = /(^|[\s`(])topo(?=\s|$)/gm
+// Recovery prose may embed arbitrary user selector values (e.g. `name:my topo project`); rewrite executable positions only.
+const NEXT_STEP_CLI_COMMAND_WORD = /(^|[`$']\s*|\b(?:Run|run)\s+)topo(?=\s|$)/gm
 
 export function withInvokedCliCommand(text: string): string {
   const command = resolveInvokedCliCommand()
-  return command === 'orca'
+  return command === 'topo'
     ? text
     : text.replace(CLI_COMMAND_WORD, (_match, prefix: string) => `${prefix}${command}`)
 }
 
 export function withInvokedCliCommandInNextStep(text: string): string {
   const command = resolveInvokedCliCommand()
-  return command === 'orca'
+  return command === 'topo'
     ? text
     : text.replace(NEXT_STEP_CLI_COMMAND_WORD, (_match, prefix: string) => `${prefix}${command}`)
 }

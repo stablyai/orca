@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { AGENT_START_GRACE_MS, judgeIdleAgentTurn } from './agent-turn-idle-verdict'
+import {
+  AGENT_START_GRACE_MS,
+  isTurnDoneSince,
+  judgeIdleAgentTurn
+} from './agent-turn-idle-verdict'
 
 const SENT_AT = 1_000_000
 
@@ -123,5 +127,49 @@ describe('a pane whose Windows shell refused the agent command', () => {
         'PS C:\\work>'
       ])
     ).toEqual({ kind: 'completed', interrupted: false })
+  })
+})
+
+describe('a turn whose agent left background shells running', () => {
+  const judge = (row: Parameters<typeof judgeIdleAgentTurn>[0]['rows'][number]) =>
+    judgeIdleAgentTurn(
+      { rows: [row], sentAt: SENT_AT, tail: [], readAgentCommands: () => ['claude'] },
+      SENT_AT + 1
+    )
+  const lead = { state: 'done' as const, stateStartedAt: SENT_AT + 1 }
+  const held = {
+    state: 'working' as const,
+    workingMode: 'monitoring' as const,
+    stateStartedAt: SENT_AT - 5,
+    mainAgent: lead
+  }
+
+  it('completes once the lead is done and only background shells hold the row', () => {
+    expect(judge(held)).toEqual({ kind: 'completed', interrupted: false })
+    // A held row carries the lead's cancellation only on its outcome.
+    expect(judge({ ...held, mainAgent: { ...lead, outcome: 'cancellation' } })).toEqual({
+      kind: 'completed',
+      interrupted: true
+    })
+  })
+
+  it('waits while a wake-up is owed, mainAgent is absent, or the hold is an earlier turn', () => {
+    expect(judge({ ...held, claudeTaskWakeupPending: 'notification' })).toEqual({ kind: 'wait' })
+    expect(judge({ ...held, mainAgent: undefined })).toEqual({ kind: 'wait' })
+    expect(judge({ ...held, mainAgent: { ...lead, stateStartedAt: SENT_AT - 1 } })).toEqual({
+      kind: 'wait'
+    })
+    expect(judge({ ...held, workingMode: undefined })).toEqual({ kind: 'wait' })
+    // A prior turn's background shell exiting after sentAt advances row.stateStartedAt but not mainAgent.
+    expect(
+      isTurnDoneSince(
+        {
+          state: 'done',
+          stateStartedAt: SENT_AT + 5,
+          mainAgent: { state: 'done', stateStartedAt: SENT_AT - 1 }
+        },
+        SENT_AT
+      )
+    ).toBe(false)
   })
 })

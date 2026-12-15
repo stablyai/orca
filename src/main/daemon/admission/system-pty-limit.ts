@@ -14,17 +14,27 @@ export function parseLinuxPtyLimit(globalRaw: string, mounts: string): number | 
   if (global === null) {
     return null
   }
-  const instance = mounts.split('\n').find((line) => {
-    const fields = line.split(/\s+/)
-    return fields[1] === '/dev/pts' && fields[2] === 'devpts'
-  })
-  const maximum = instance
-    ?.split(/\s+/)[3]
-    ?.split(',')
-    .find((part) => part.startsWith('max='))
-  const local = maximum ? positiveInteger(maximum.slice(4)) : null
-  // The reserve belongs to mount namespaces, not UIDs; this reports capacity, never free slots.
-  return maximum && local === null ? null : Math.min(global, local ?? global)
+  let offset = 0
+  while (offset < mounts.length) {
+    const match = mounts.indexOf('/dev/pts', offset)
+    if (match === -1) {
+      break
+    }
+    const start = mounts.lastIndexOf('\n', match) + 1
+    const end = mounts.indexOf('\n', match)
+    offset = end === -1 ? mounts.length : end + 1
+    const fields = mounts.slice(start, offset).split(/\s+/, 4)
+    if (fields[1] === '/dev/pts' && fields[2] === 'devpts') {
+      const maximum = fields[3]?.split(',').find((part) => part.startsWith('max='))
+      if (!maximum) {
+        return global
+      }
+      const local = positiveInteger(maximum.slice(4))
+      // The reserve belongs to mount namespaces, not UIDs; this reports capacity, never free slots.
+      return local === null ? null : Math.min(global, local)
+    }
+  }
+  return global
 }
 
 async function probeSystemPtyLimit(): Promise<number | null> {

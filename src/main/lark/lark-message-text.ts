@@ -15,6 +15,8 @@ function postNodeText(node: unknown): string {
   return label ? `${label} (${href})${text.slice(label.length)}` : href
 }
 
+export const larkReplyAccount = (appId: string): string => `lark:${appId}`
+
 export function larkConversationExternalId(appId: string, containerId: string): string {
   return `${appId}:${containerId}`
 }
