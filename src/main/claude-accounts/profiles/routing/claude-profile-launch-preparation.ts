@@ -1,7 +1,14 @@
 import { existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { removeClaudeAccountFolder } from '../../sign-in/claude-account-folder'
-import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude-profile-paths'
+import { join } from 'node:path'
+import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
+import {
+  CLAUDE_BOUND_POINTER_REFUSED,
+  claudeBoundPointerPath,
+  claudeProfileMarkerPath,
+  type ClaudeProfileDescriptor
+} from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
 import { claudeProfileSetupFailed } from './claude-profile-launch-errors'
 import { isDirectory } from '../claude-profile-homes'
@@ -109,6 +116,11 @@ export function createAccountRemovalLock() {
         await pendingSetup?.catch(() => {})
         try {
           await removeClaudeAccountFolder(dataRoot, accountId)
+          // Open terminals of projects bound to it refuse `claude` instead of recreating it.
+          const bound = claudeBoundPointerPath(join(dataRoot, 'claude-profiles'), accountId)
+          if (existsSync(bound)) {
+            writeFileAtomically(bound, CLAUDE_BOUND_POINTER_REFUSED, { mode: 0o600 })
+          }
         } finally {
           homesCache.invalidateAccountHomes()
         }

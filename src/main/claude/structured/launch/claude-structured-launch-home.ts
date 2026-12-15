@@ -5,7 +5,10 @@ import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/rout
 import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { resolveSessionFilePath } from '../../../native-chat/session-file-resolver'
 import { prepareClaudeLaunchAccount } from './claude-launch-account'
-import { adoptClaudeTranscriptIntoIsolatedAccount } from './claude-isolated-history-adoption'
+import {
+  adoptClaudeTranscriptIntoIsolatedAccount,
+  finishPendingClaudeTranscriptAdoption
+} from './claude-isolated-history-adoption'
 import type { ClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-account-binding'
 
 /** Follow the chat's or project's account, else the current selection, and pin its environment
@@ -61,6 +64,10 @@ export async function claudeLaunchResumesTranscript(input: {
     return true
   }
   const hasTranscript = input.hasTranscript ?? claudeTranscriptExists
+  if (router) {
+    // A move whose source removal failed published the transcript; finish it before the fast path.
+    await finishPendingClaudeTranscriptAdoption({ providerSessionId, claudeConfigDir })
+  }
   if (await hasTranscript({ providerSessionId, claudeConfigDir, cwd })) {
     return true
   }

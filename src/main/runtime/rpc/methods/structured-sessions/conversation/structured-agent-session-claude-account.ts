@@ -1,7 +1,8 @@
 // `agentSession.setClaudeAccount` — the person picks the Claude account one chat runs on. Only the
 // chat's record changes: its project's or group's account stays as it is, and the chat's next
 // start launches on the new account. A running agent is replaced at the chat's next send, even
-// while it still owes work, so no prompt after the pick runs on the old account.
+// while it still owes work, so no prompt after the pick runs on the old account; the record keeps
+// the pick until then, across a restart too.
 
 import { defineMethod } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
@@ -9,7 +10,6 @@ import { SetClaudeAccountParams } from '../../../../../../shared/rpc-contract/st
 import { agentSessionRefusalError } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { takesSessionClaudeAccount } from '../../../../../../shared/agent-accounts/claude/claude-session-account'
 import { getClaudeProfileRouter } from '../../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { noteStructuredAgentSessionAccountRepick } from '../../../../../native-chat/agent-session-wire/delivery/structured-agent-session-outgrown-retirement'
 
 export const STRUCTURED_AGENT_SESSION_CLAUDE_ACCOUNT_METHODS = [
   defineMethod({
@@ -41,7 +41,6 @@ export const STRUCTURED_AGENT_SESSION_CLAUDE_ACCOUNT_METHODS = [
         account: params.account,
         now: Date.now()
       })
-      noteStructuredAgentSessionAccountRepick(params.sessionId)
       return { accountId: params.account?.accountId ?? null, updatedAt: next.updatedAt }
     }
   })

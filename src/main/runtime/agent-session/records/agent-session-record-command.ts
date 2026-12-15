@@ -107,6 +107,7 @@ export type AgentSessionRecordCommand =
   | { kind: 'clear-cancel-continue'; cut: UsageLimitContinueIdentity }
   | { kind: 'skip-async-questions'; itemId: string }
   | { kind: 'claude-account'; account: ClaudeAccountBinding | null; now: number }
+  | { kind: 'claude-account-repick-settled'; at: number }
   | { kind: 'last-turn'; lastTurn?: AgentSessionLastTurn }
   | { kind: 'rewind'; fence: number; rewind: AgentSessionRewindRecord }
   | { kind: 'sleep'; now: number; fence: number }
@@ -221,9 +222,13 @@ export function applyAgentSessionRecordCommand(
       break
     case 'claude-account': {
       const { claudeAccount: _previous, ...rest } = record
-      next = command.account
-        ? { ...rest, claudeAccount: command.account, updatedAt: command.now }
-        : { ...rest, updatedAt: command.now }
+      const picked = { ...rest, claudeAccountRepickAt: command.now, updatedAt: command.now }
+      next = command.account ? { ...picked, claudeAccount: command.account } : picked
+      break
+    }
+    case 'claude-account-repick-settled': {
+      const { claudeAccountRepickAt: mark, ...rest } = record
+      next = mark === command.at ? rest : record
       break
     }
     case 'last-turn': {

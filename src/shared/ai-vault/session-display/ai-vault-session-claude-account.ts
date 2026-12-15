@@ -26,7 +26,7 @@ export function aiVaultSessionClaudeAccountId(
 // Its transcripts sit in <account home>/projects/.
 const ACCOUNT_PROJECTS = /[\\/]claude-profiles[\\/]([A-Za-z0-9_-]+)[\\/]home[\\/]projects[\\/]/
 
-/** A search hit carries no account, but a transcript inside an account whose history is separate
+/** A search hit or a scan row not yet attributed carries no account, but a transcript inside an account whose history is separate
  *  can only be that account's; a shared account's folder links to System default's history. */
 function isolatedHistoryAccountId(
   session: Pick<AiVaultSession, 'agent' | 'accountHome' | 'filePath' | 'executionHostId'>,

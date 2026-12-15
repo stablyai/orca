@@ -361,7 +361,7 @@ export function NativeChatClaudeAccountChip({
               <MessageSquarePlus className="size-3.5" aria-hidden />
               {t('components.native-chat.claudeAccountChip.newChatOn', 'New chat on…')}
             </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent>
+            <DropdownMenuSubContent scrollable>
               {names.accounts.map((account) => (
                 <DropdownMenuItem
                   key={account.id}

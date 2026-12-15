@@ -76,7 +76,7 @@ export function ProjectGroupClaudeAccountSubmenu({
           <ClaudeIcon size={14} className="shrink-0" />
           {t('auto.components.sidebar.ProjectGroupClaudeAccount.menu', 'Claude account')}
         </DropdownMenuSubTrigger>
-        <DropdownMenuSubContent className="min-w-56">
+        <DropdownMenuSubContent scrollable className="min-w-56">
           <DropdownMenuRadioGroup
             value={current}
             onValueChange={(value) => {

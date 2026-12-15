@@ -77,6 +77,11 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.claudeAuthPreparationResolver = resolver
   }
 
+  /** Which lane the live Claude meter reads. */
+  claudeFetchRuntime(): 'host' | 'wsl' {
+    return this.claudeFetchTarget.runtime
+  }
+
   setClaudeFetchTarget(target?: ClaudeAccountSelectionTarget): void {
     const next = normalizeClaudeAccountSelectionTarget(target)
     if (!this.isSameClaudeTarget(this.claudeFetchTarget, next)) {

@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { translate } from '@/i18n/i18n'
@@ -25,6 +25,9 @@ export type NativeChatClaudeChatAccountControl = {
   pick: (accountId: string | null) => Promise<void>
 }
 
+/** A pick shows until the host answers it; `settled` once its own request has. */
+type ChatAccountPick = { value: string | null; over: unknown; token: number; settled: boolean }
+
 function subscribeLaunches(listener: () => void): () => void {
   return subscribeStructuredAgentLaunchStatus(() => listener())
 }
@@ -48,15 +51,17 @@ export function useNativeChatClaudeChatAccount(args: {
   const { sessionId, agent, target, hostChoice, rereadOptions } = args
   const pending = useLaunchClaudeAccount(sessionId)
   const beforeCreate = useSyncExternalStore(subscribeLaunches, () => launchNamesAccount(sessionId))
-  // The host's answer arrives with the next options read; until then the pick shows. Any newer
-  // answer retires the pick for good, so a later answer can never bring it back.
-  const [picked, setPicked] = useState<{ value: string | null; over: unknown } | null>(null)
+  // The host's answer arrives with the next options read; until then the pick shows. A newer
+  // answer retires a settled pick for good, so a later answer can never bring it back; one still
+  // in flight keeps showing, since that answer predates it.
+  const [picked, setPicked] = useState<ChatAccountPick | null>(null)
+  const picks = useRef(0)
   const hostChosen = hostChoice?.chosen
   const [seenHostChosen, setSeenHostChosen] = useState(hostChosen)
   if (seenHostChosen !== hostChosen) {
     setSeenHostChosen(hostChosen)
     if (picked) {
-      setPicked(null)
+      setPicked(picked.settled ? null : { ...picked, over: hostChosen })
     }
   }
   const hasConversation = hostChoice?.hasConversation === true
@@ -81,14 +86,20 @@ export function useNativeChatClaudeChatAccount(args: {
       hasConversation,
       beforeCreate: false,
       pick: async (accountId) => {
-        setPicked({ value: accountId, over: hostChosen })
+        picks.current += 1
+        const token = picks.current
+        setPicked({ value: accountId, over: hostChosen, token, settled: false })
+        // Only this pick's own state: a newer pick outlives an older one's answer or failure.
+        const own = (next: (pick: ChatAccountPick) => ChatAccountPick | null) =>
+          setPicked((current) => (current?.token === token ? next(current) : current))
         try {
           await callStructuredAgentSession(target, 'agentSession.setClaudeAccount', {
             sessionId,
             account: accountId ? { kind: 'managed', accountId } : null
           })
+          own((pick) => ({ ...pick, settled: true }))
         } catch {
-          setPicked(null)
+          own(() => null)
           toast.error(
             translate(
               'components.native-chat.claudeAccountChip.saveFailed',

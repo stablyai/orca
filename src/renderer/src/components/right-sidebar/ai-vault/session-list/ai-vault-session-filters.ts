@@ -77,7 +77,8 @@ export function useAiVaultPanelSessions(
         sessionProjectById,
         projectLabelByKey,
         hideEmptySessions: alwaysHideEmptySessions || hideEmptySessions,
-        claudeAccount
+        claudeAccount,
+        isolatedClaudeAccountIds: isolatedAccountIds
       })
     if (mode !== 'search-hits') {
       return roomRows.fold(titleMatches(sessions))

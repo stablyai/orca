@@ -271,7 +271,9 @@ export function createProviderAccountServices(
   rateLimits.setInactiveClaudeAccountsResolver(() => {
     const settings = store.getSettings()
     const selection = normalizeClaudeRuntimeSelection(settings)
-    const activeIds = new Set([selection.host, ...Object.values(selection.wsl)].filter(Boolean))
+    // The host selection is read here while the live meter reads a WSL lane, or it has no reading.
+    const liveHost = rateLimits.claudeFetchRuntime() === 'host' ? selection.host : null
+    const activeIds = new Set([liveHost, ...Object.values(selection.wsl)].filter(Boolean))
     const inactive = settings.claudeManagedAccounts
       .filter((account) => !activeIds.has(account.id))
       .map((account) => ({

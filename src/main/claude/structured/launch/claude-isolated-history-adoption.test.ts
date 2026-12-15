@@ -2,7 +2,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { adoptClaudeTranscriptIntoIsolatedAccount } from './claude-isolated-history-adoption'
+import {
+  adoptClaudeTranscriptIntoIsolatedAccount,
+  finishPendingClaudeTranscriptAdoption
+} from './claude-isolated-history-adoption'
 
 let root = ''
 afterEach(() => rmSync(root, { recursive: true, force: true }))
@@ -35,4 +38,27 @@ it('finishes a move whose published subagent folder outlived a failed source rem
   expect(readFileSync(join(own, 'sid.jsonl'), 'utf8')).toBe('{"a":1}\n')
   expect(existsSync(join(shared, 'sid'))).toBe(false)
   expect(existsSync(join(shared, 'sid.jsonl'))).toBe(false)
+})
+
+it('a launch that already finds the transcript removes the source a failed cleanup left', async () => {
+  root = mkdtempSync(join(tmpdir(), 'claude-adoption-'))
+  const accountHome = join(root, 'claude-profiles', 'a1', 'home')
+  const source = join(root, 'default', 'projects', 'bucket', 'sid.jsonl')
+  const target = join(accountHome, 'projects', 'bucket', 'sid.jsonl')
+  mkdirSync(join(root, 'default', 'projects', 'bucket'), { recursive: true })
+  mkdirSync(join(accountHome, 'projects', 'bucket'), { recursive: true })
+  writeFileSync(source, 'partial')
+  writeFileSync(target, 'published')
+  const pending = join(root, 'claude-profiles', 'a1', 'pending-adoption-cleanup')
+  mkdirSync(pending)
+  writeFileSync(join(pending, 'sid.json'), JSON.stringify([{ source, target }]))
+
+  await finishPendingClaudeTranscriptAdoption({
+    providerSessionId: 'sid',
+    claudeConfigDir: accountHome
+  })
+
+  expect(existsSync(source)).toBe(false)
+  expect(readFileSync(target, 'utf8')).toBe('published')
+  expect(existsSync(join(pending, 'sid.json'))).toBe(false)
 })

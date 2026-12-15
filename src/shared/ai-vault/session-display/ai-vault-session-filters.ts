@@ -59,6 +59,8 @@ export type AiVaultSessionFilterState = {
   hideEmptySessions: boolean
   /** Absent lists every account; see AiVaultClaudeAccountFilter. */
   claudeAccount?: AiVaultClaudeAccountFilter
+  /** Saved accounts with separate history: a row with no account yet in their folder is theirs. */
+  isolatedClaudeAccountIds?: ReadonlySet<string>
 }
 
 export type AiVaultSessionGroup = {
@@ -99,7 +101,11 @@ export function filterAiVaultSessions(
   const filtered = sessions.filter((session) => {
     if (
       !agentSet.has(session.agent) ||
-      !matchesAiVaultClaudeAccountFilter(session, filters.claudeAccount)
+      !matchesAiVaultClaudeAccountFilter(
+        session,
+        filters.claudeAccount,
+        filters.isolatedClaudeAccountIds
+      )
     ) {
       return false
     }

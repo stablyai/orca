@@ -5,16 +5,20 @@ import { afterEach, expect, it, vi } from 'vitest'
 vi.mock('../../../claude/agent-view/agent-view-service', () => ({
   getClaudeAgentViewService: () => ({ prepareProfile: async () => {} })
 }))
+vi.mock('../../../claude/cli-capabilities/claude-hook-event-versions', () => ({
+  probeRecentClaudeCliVersion: async () => null
+}))
 import { ClaudeProfileRouter } from './claude-profile-router'
 import { claudeProfileMarkerPath, describeClaudeProfile } from '../claude-profile-paths'
 
 let dataRoot = ''
-const settle = async () => {
-  for (let i = 0; i < 20; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 0))
-  }
-}
 afterEach(() => rmSync(dataRoot, { recursive: true, force: true }))
+
+function deferred() {
+  let resolve!: () => void
+  const promise = new Promise<void>((r) => (resolve = r))
+  return { promise, resolve }
+}
 
 function setUpRouter(refreshWaitMs = 0) {
   dataRoot = mkdtempSync(join(tmpdir(), 'claude-strict-prepare-'))
@@ -26,8 +30,8 @@ function setUpRouter(refreshWaitMs = 0) {
   const marker = claudeProfileMarkerPath(profile)
   writeFileSync(marker, '')
   const order: string[] = []
-  let release!: () => void
-  const gate = new Promise<void>((r) => (release = r))
+  const firstStarted = deferred()
+  const firstGate = deferred()
   let calls = 0
   const router = new ClaudeProfileRouter({
     getSettings: () =>
@@ -43,7 +47,8 @@ function setUpRouter(refreshWaitMs = 0) {
       const n = ++calls
       order.push(`setup${n}:start`)
       if (n === 1) {
-        await gate
+        firstStarted.resolve()
+        await firstGate.promise
       }
       order.push(`setup${n}:end`)
       if (n === 2) {
@@ -52,16 +57,17 @@ function setUpRouter(refreshWaitMs = 0) {
       return { outcome: 'prepared', surfaces: {}, warnings: [] }
     }) as never
   })
-  return { router, marker, order, release }
+  // The strict prepare drops the marker before it waits on the first setup.
+  const markerDropped = () => vi.waitFor(() => expect(existsSync(marker)).toBe(false))
+  return { router, order, firstStarted, release: firstGate.resolve, markerDropped }
 }
 
 it('a prepare during a strict prepare waits for it instead of joining the earlier setup', async () => {
-  const { router, marker, order, release } = setUpRouter()
+  const { router, order, firstStarted, release, markerDropped } = setUpRouter()
   const first = router.prepareAccount('a1')
-  await settle()
+  await firstStarted.promise
   const strict = router.prepareAccount('a1', true)
-  await settle()
-  expect(existsSync(marker)).toBe(false)
+  await markerDropped()
   const launch = router.prepareAccount('a1').then(() => order.push('launch:done'))
   release()
   await Promise.all([first, strict, launch])
@@ -69,13 +75,12 @@ it('a prepare during a strict prepare waits for it instead of joining the earlie
 })
 
 it('a launch that trusted the marker just before a strict prepare waits for it', async () => {
-  const { router, order, release } = setUpRouter(60_000)
+  const { router, order, firstStarted, release, markerDropped } = setUpRouter(60_000)
   // The launch found the marker and waits on its refresh when the strict prepare starts.
   const launch = router.prepareLaunch().then(() => order.push('launch:done'))
-  await settle()
-  expect(order).toEqual(['setup1:start'])
+  await firstStarted.promise
   const strict = router.prepareAccount('a1', true)
-  await settle()
+  await markerDropped()
   release()
   await Promise.all([strict, launch])
   expect(order).toContain('setup2:end')

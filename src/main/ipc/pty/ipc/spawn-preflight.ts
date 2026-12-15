@@ -120,7 +120,11 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
   ctx.codexSelectionTarget = target.codexSelectionTarget
   ctx.spawnTiming.mark('preflight')
   // A project bound to a Claude account opens its terminals on it, whatever is selected.
-  const bound = claudeBoundTerminalRoute(args.worktreeId, ctx.codexSelectionTarget)
+  const bound = claudeBoundTerminalRoute(
+    args.worktreeId,
+    ctx.codexSelectionTarget,
+    ctx.expectedWslDistro
+  )
   args.env = bound
     ? { ...args.env, ...bound.envPatch }
     : withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)

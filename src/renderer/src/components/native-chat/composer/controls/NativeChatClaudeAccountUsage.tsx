@@ -33,13 +33,18 @@ function windowParts(usage: Extract<ClaudeChatAccountUsage, { kind: 'windows' }>
   return parts
 }
 
-/** The reset that frees the account: the latest among its spent session and weekly windows. */
+/** The reset that frees the account: the latest among its spent session and weekly windows, or
+ *  none when a spent window's reset is unknown. */
 function freesAt(usage: Extract<ClaudeChatAccountUsage, { kind: 'windows' }>): number | null {
   let latest: number | null = null
   for (const window of [usage.session, usage.weekly]) {
-    if (window && clampUsedPercent(window.usedPercent) >= 100 && window.resetsAt !== null) {
-      latest = latest === null ? window.resetsAt : Math.max(latest, window.resetsAt)
+    if (!window || clampUsedPercent(window.usedPercent) < 100) {
+      continue
     }
+    if (window.resetsAt === null) {
+      return null
+    }
+    latest = latest === null ? window.resetsAt : Math.max(latest, window.resetsAt)
   }
   return latest
 }

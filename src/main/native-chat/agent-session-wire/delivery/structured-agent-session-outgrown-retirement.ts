@@ -24,14 +24,6 @@ import {
 
 type RetirementDeps = Parameters<typeof retireOutgrownStructuredAgentSessionChild>[2]
 
-// Memory only: after a restart no agent runs on the old account, so a lost pick replaces nothing.
-const accountRepicks = new Set<string>()
-
-/** The chat's own Claude account changed: its sends replace an agent on the old account until none runs. */
-export function noteStructuredAgentSessionAccountRepick(sessionId: string): void {
-  accountRepicks.add(sessionId)
-}
-
 export function retainedStructuredAgentSessionWork(
   source: {
     deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'adapter'>
@@ -99,6 +91,32 @@ export function structuredAgentSessionChildOnOtherAccount(
   )
 }
 
+/** The chat's own account pick, read once per pass from its record: settling clears only that
+ *  pick, so one made while the pass ran still replaces the agent. */
+function durableAccountRepick(
+  deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'logger'>,
+  sessionId: string
+): RetirementDeps['accountRepick'] {
+  const mark = deps.store.getRecord(sessionId)?.claudeAccountRepickAt
+  return {
+    pending: () => typeof mark === 'number',
+    settle: () => {
+      if (typeof mark !== 'number') {
+        return
+      }
+      deps.store
+        .updateRecord(sessionId, { kind: 'claude-account-repick-settled', at: mark })
+        .catch((error: unknown) =>
+          deps.logger.warn('settling an account pick failed', {
+            scope: 'outgrown-child',
+            sessionId,
+            error
+          })
+        )
+    }
+  }
+}
+
 export function createStructuredAgentSessionOutgrownRetirement(input: {
   deps: StructuredAgentSessionHostDeps
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
@@ -142,14 +160,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         return input.stopOutgrownAgent(sessionId, onlyIf)
       },
       ...childAccountReads(deps, sessionId),
-      ...(committed
-        ? {}
-        : {
-            accountRepick: {
-              pending: () => accountRepicks.has(sessionId),
-              settle: () => accountRepicks.delete(sessionId)
-            }
-          }),
+      ...(committed ? {} : { accountRepick: durableAccountRepick(deps, sessionId) }),
       launchToolsChanged: async () => {
         const kept = await deps.adapter.keptLaunchOutgrown?.(
           sessionId,
