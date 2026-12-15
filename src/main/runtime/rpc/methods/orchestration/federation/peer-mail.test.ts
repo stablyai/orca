@@ -317,6 +317,23 @@ describe('agent mail between paired Orca servers', () => {
     )
   })
 
+  it('tells the asker on a paired computer to finish with the answer, since send --on left no card', async () => {
+    receivingBotHome()
+    const { message } = await requestFromPeer(
+      {
+        name: 'Sidebar',
+        computer: 'Review Laptop',
+        bot: { id: 'remote', name: 'Ranger', avatar: null }
+      },
+      'Review Laptop'
+    )
+    await chatReply(b, CHAT_ON_B, { id: message.id, body: 'Looks good.' })
+    a.runtime.ensureOrchestrationFederationRelay()
+    await vi.waitFor(() => expect(mailFor(a, CHAT_ON_A)).toHaveLength(1))
+    const answer = JSON.parse(mailFor(a, CHAT_ON_A)[0]!.payload!).botAnswer
+    expect(answer).toMatchObject({ next: 'Finish the job with this answer.' })
+  })
+
   it("receipts a question to another computer's bot as delivered, not read", async () => {
     await botAsksAcross(DANA_OPENER)
     expect(JSON.stringify(lastReceipt)).toContain(BOT_REQUEST_UNREAD_NOTE_PAIRED)

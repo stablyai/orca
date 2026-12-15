@@ -81,9 +81,14 @@ export function answersRequest(
 export function botRequestSender(
   bot: Pick<Bot, 'id' | 'name'> | null,
   paired: PairedSender | undefined
-): Pick<BotRequestRecord, 'fromBotId' | 'fromBotName' | 'fromPairedComputer'> {
+): Pick<BotRequestRecord, 'fromBotId' | 'fromBotName' | 'fromPairedComputer' | 'noCard'> {
   if (paired) {
-    return { fromBotId: null, fromBotName: paired.botName, fromPairedComputer: paired.computer }
+    return {
+      fromBotId: null,
+      fromBotName: paired.botName,
+      fromPairedComputer: paired.computer,
+      ...(paired.noCard ? { noCard: true as const } : {})
+    }
   }
   return {
     fromBotId: bot?.id ?? null,

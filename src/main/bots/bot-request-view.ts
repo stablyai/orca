@@ -32,6 +32,8 @@ export type BotRequestRecord = {
   fromComputer?: string | null
   /** Sent by a worker that bot started, for it; the answer goes to the worker. */
   fromWorker?: boolean
+  /** Sent from a paired computer whose Orca left no card where it asked: its answer shows on none. */
+  noCard?: true
   toBotId: string
   toBotName: string
   purpose: BotRequestPurpose
@@ -156,17 +158,17 @@ function originLine(record: BotRequestRecord): Record<string, string> {
 
 /** Asked in a chat read in Orca, not on a connector conversation's turn, so Orca shows the answer
  *  there on its own card, whoever asked. A worker's request has no card: its answer goes to the
- *  worker. */
+ *  worker, and neither has one a paired computer sent without leaving a card. */
 export function answeredOnCard(
-  record: Pick<BotRequestRecord, 'fromWorker' | 'askedInConversation'>
+  record: Pick<BotRequestRecord, 'fromWorker' | 'askedInConversation' | 'noCard'>
 ): boolean {
-  return !record.fromWorker && record.askedInConversation === undefined
+  return !record.fromWorker && !record.noCard && record.askedInConversation === undefined
 }
 
 /** Shown on the card, and the sending turn answers no one outside its chat, so the card is enough;
  *  a turn answering another chat's request passes the answer on there. */
 function answerStaysOnCard(
-  record: Pick<BotRequestRecord, 'fromWorker' | 'askedInConversation' | 'answersRequest'>
+  record: Pick<BotRequestRecord, 'fromWorker' | 'askedInConversation' | 'noCard' | 'answersRequest'>
 ): boolean {
   return answeredOnCard(record) && record.answersRequest === undefined
 }

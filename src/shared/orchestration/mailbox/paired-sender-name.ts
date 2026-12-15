@@ -4,7 +4,12 @@ import { pairedLabelParts, selfNamedSenderName } from './sender-address-name'
 /** Who sent mail from a computer paired with this one, either side of the pairing. `computer` is
  *  this computer's name for a server it pulls from, or a client's Orca's name for itself; '' when
  *  none was named. `botName` is the sender's bot as its own Orca named it. */
-export type PairedSender = { computer: string; botName: string | null }
+export type PairedSender = {
+  computer: string
+  botName: string | null
+  /** Its Orca left no card where it asked (`send --on` writes none), so no answer shows on one. */
+  noCard?: true
+}
 
 /** A saved bot request's paired sender, from any shape Orca has written: `fromPairedComputer`, or
  *  the older `fromPairedServer` (a server's agent, never named by bot) and `fromComputer` (null when

@@ -104,7 +104,9 @@ export async function deliverPeerMailToBot(
             : (agentMessageSenderName(params.sender?.computer) ??
               pairedLabelComputer(params.senderLabel) ??
               ''),
-          botName: agentMessageSenderName(params.sender?.bot?.name)
+          botName: agentMessageSenderName(params.sender?.bot?.name),
+          // Only a pulled ask left a card where it was asked; `send --on` leaves none.
+          ...(pulled ? {} : { noCard: true as const })
         },
         // Its reply and any notice go back over this conversation, linked before the bot is woken.
         onAdmitted: link
