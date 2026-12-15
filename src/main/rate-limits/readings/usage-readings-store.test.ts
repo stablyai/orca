@@ -6,8 +6,11 @@ import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits
 import {
   buildUsageReadingSeriesKey,
   LOCAL_USAGE_READINGS_HOST_ID,
+  hasUsageReadingResetChanged,
+  MAX_POINTS_PER_SERIES,
   parseUsageReadingsSnapshot,
-  USAGE_READINGS_RETENTION_SEC
+  USAGE_READINGS_RETENTION_SEC,
+  type UsageReadingPoint
 } from '../../../shared/agent-usage/rate-limits/usage-readings-types'
 import { UsageReadingsStore } from './usage-readings-store'
 
@@ -351,6 +354,38 @@ describe('UsageReadingsStore', () => {
       [nowSec, 28, expect.any(Number)],
       [nowSec + 60, 32, expect.any(Number)]
     ])
+  })
+
+  it('thins a full series to the cap without shortening its history or losing a reset', () => {
+    const windowSec = 5 * 3600
+    const startSec = Math.floor(BASE_MS / 1000) - 7 * 24 * 3600
+    const points: UsageReadingPoint[] = []
+    for (let t = startSec; t < startSec + 7 * 24 * 3600; t += 600) {
+      const windowEnd = startSec + Math.ceil((t - startSec + 1) / windowSec) * windowSec
+      points.push([t, Math.round(((t - (windowEnd - windowSec)) / windowSec) * 90), windowEnd])
+    }
+    const resets = (pts: readonly UsageReadingPoint[]) =>
+      pts
+        .filter((p, i) => i > 0 && hasUsageReadingResetChanged(pts[i - 1][2], p[2]))
+        .map((p) => p[2])
+    const key = buildUsageReadingSeriesKey(
+      LOCAL_USAGE_READINGS_HOST_ID,
+      'claude',
+      'acct',
+      'session'
+    )
+
+    const parsed = parseUsageReadingsSnapshot({
+      version: 1,
+      series: { [key]: { windowMinutes: 300, points } }
+    })
+    const kept = parsed!.snapshot.series[key].points
+
+    expect(points.length).toBeGreaterThan(MAX_POINTS_PER_SERIES)
+    expect(kept.length).toBeLessThanOrEqual(MAX_POINTS_PER_SERIES)
+    expect(kept[0]).toEqual(points[0])
+    expect(kept.at(-1)).toEqual(points.at(-1))
+    expect(resets(kept)).toEqual(resets(points))
   })
 
   it('never leaves a removed account on disk when the app quits before the first load', () => {

@@ -204,6 +204,52 @@ function parseUsageReadingPoint(raw: unknown): UsageReadingPoint | null {
   ]
 }
 
+// Without a stored reset time, only a drop this large reads as a window reset (matches the trend reader).
+const RESET_DROP_POINTS = 25
+
+/**
+ * Bounds a series to `max` points without shortening its history: the newest quarter stays as is,
+ * older points thin to the last one per equal time bucket, and both sides of every reset are kept.
+ */
+export function thinUsageReadingPoints(
+  points: readonly UsageReadingPoint[],
+  max: number = MAX_POINTS_PER_SERIES
+): UsageReadingPoint[] {
+  if (points.length <= max) {
+    return [...points]
+  }
+  const recentStart = points.length - Math.floor(max / 4)
+  // Why: the oldest point keeps the series' start, so thinning never shortens its history.
+  const keep = new Set<number>([0])
+  for (let i = recentStart; i < points.length; i += 1) {
+    keep.add(i)
+  }
+  for (let i = 1; i <= recentStart; i += 1) {
+    const [, prevUsed, prevReset] = points[i - 1]
+    const [, used, reset] = points[i]
+    if (hasUsageReadingResetChanged(prevReset, reset) || used < prevUsed - RESET_DROP_POINTS) {
+      keep.add(i - 1)
+      keep.add(i)
+    }
+  }
+  const budget = max - keep.size
+  if (budget <= 0) {
+    return points.slice(points.length - max)
+  }
+  // Why: usage only rises inside a window, so each bucket's last point keeps its peak and burn.
+  const firstSec = points[0][0]
+  const bucketSec = Math.max(1, (points[recentStart][0] - firstSec) / budget)
+  const lastInBucket = new Map<number, number>()
+  for (let i = 0; i < recentStart; i += 1) {
+    lastInBucket.set(Math.floor((points[i][0] - firstSec) / bucketSec), i)
+  }
+  for (const i of lastInBucket.values()) {
+    keep.add(i)
+  }
+  const kept = [...keep].sort((a, b) => a - b).map((i) => points[i])
+  return kept.length > max ? kept.slice(kept.length - max) : kept
+}
+
 export function parseUsageReadingsSnapshot(
   raw: unknown
 ): { snapshot: UsageReadingsSnapshot; sanitized: boolean } | null {
@@ -240,12 +286,12 @@ export function parseUsageReadingsSnapshot(
         sanitized = true
       }
     }
-    if (validPoints.length > MAX_POINTS_PER_SERIES) {
-      validPoints.splice(0, validPoints.length - MAX_POINTS_PER_SERIES)
+    const boundedPoints = thinUsageReadingPoints(validPoints)
+    if (boundedPoints.length < validPoints.length) {
       sanitized = true
     }
-    if (validPoints.length > 0) {
-      series[key] = { windowMinutes: Math.max(1, Math.round(windowMinutes)), points: validPoints }
+    if (boundedPoints.length > 0) {
+      series[key] = { windowMinutes: Math.max(1, Math.round(windowMinutes)), points: boundedPoints }
     } else {
       sanitized = true
     }
