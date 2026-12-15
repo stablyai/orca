@@ -19,6 +19,7 @@ import { resolvePluginHostEntryPath } from '../../plugins/workers/parent-process
 import { createLazyBundledPluginBootstrapRequester } from './lazy-bundled-plugin-bootstrap'
 import { bindPluginRpcServices } from './main-process-plugin-rpc'
 import { bindPluginDesktopViews } from '../../plugins/view/plugin-view-desktop-binding'
+import { bindPluginUiFocus } from '../../plugins/runtime/plugin-ui-focus-binding'
 import {
   normalizePluginConsents,
   normalizePluginIdList
@@ -236,7 +237,8 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     }
   })
   // Bound here, not in the IPC handlers: a headless serve never opens a window to register them.
-  const pluginDelegate = bindPluginRuntime(pluginService, runtime, agentHookServer)
+  const readFocus = bindPluginUiFocus(store, state.isServeMode, pluginService)
+  const pluginDelegate = bindPluginRuntime(pluginService, runtime, agentHookServer, readFocus)
   bindPluginRpcServices(store, pluginService, ensureMarketplaceServices)
   bindPluginDesktopViews(state.isServeMode, pluginService, () => mainWindow())
   // Initialization discovers manifests only; workers/panel reads wait for explicit triggers.

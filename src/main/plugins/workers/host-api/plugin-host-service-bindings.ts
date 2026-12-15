@@ -19,6 +19,7 @@ import {
 } from './plugin-workspace-projection'
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
+import type { PluginFocusedSurface } from '../../../../shared/plugins/events/plugin-focused-surface'
 
 export type PluginRuntimeDelegate = {
   resolveActiveWorktreeContext(): Promise<{
@@ -49,6 +50,8 @@ export type PluginRuntimeDelegate = {
   listAgentTaskTitles?(): ReadonlyMap<string, string>
   /** The runtime RPC the `orca` CLI calls, in process; absent where none is bound. */
   callRuntime?: PluginRuntimeRpc
+  /** The tab the person is looking at; absent where nothing tracks it. */
+  readFocusedSurface?(): PluginFocusedSurface
 }
 
 export function bindPluginHostServices(input: {
@@ -110,6 +113,7 @@ export function bindPluginHostServices(input: {
         return new Map()
       }
     },
+    readFocusedSurface: () => delegate.readFocusedSurface?.() ?? null,
     sendTerminalText: async (terminalId, action) => {
       const result = await delegate.sendTerminal(terminalId, action, { inputKind: 'driving' })
       return { accepted: result.accepted }

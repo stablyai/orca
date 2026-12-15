@@ -95,6 +95,11 @@ export function pluginCapabilityDescription(
         'auto.components.settings.PluginConsentDialog.capability.historyRead',
         PLUGIN_CAPABILITY_DESCRIPTIONS['history:read']
       )
+    case 'ui:focus':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.uiFocus',
+        'See which kind of tab you are looking at and its title'
+      )
     default:
       return fallback
   }

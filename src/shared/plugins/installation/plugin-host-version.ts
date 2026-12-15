@@ -11,7 +11,8 @@ import {
   PLUGIN_PANEL_PATH_ICON_SINCE,
   PLUGIN_PANEL_WHEN_HIDDEN_SINCE,
   PLUGIN_SCHEMA_SINCE_V1,
-  PLUGIN_THEME_VIDEO_BACKGROUND_SINCE
+  PLUGIN_THEME_VIDEO_BACKGROUND_SINCE,
+  PLUGIN_UI_FOCUS_SINCE
 } from '../manifest/plugin-schema-field-docs'
 import {
   PLUGIN_STATUS_BAR_ALIGNMENT_SINCE,
@@ -26,6 +27,7 @@ import { PLUGIN_HOST_API_1_7_SINCE } from '../workers/plugin-host-api-workspace-
 import { PLUGIN_HOST_API_1_8_SINCE } from '../workers/plugin-host-api-1-8'
 import { PLUGIN_HOST_API_1_9_SINCE } from '../workers/plugin-host-api-1-9'
 import { PLUGIN_HOST_API_1_10_SINCE } from '../workers/plugin-host-api-1-10'
+import { PLUGIN_HOST_API_1_11_SINCE } from '../workers/plugin-host-api-1-11'
 
 /** The newest "since" this build's schemas cite: everything up to it is readable here. */
 export const PLUGIN_SCHEMA_NEWEST_SINCE = [
@@ -52,6 +54,8 @@ export const PLUGIN_SCHEMA_NEWEST_SINCE = [
   PLUGIN_HOST_API_1_8_SINCE,
   PLUGIN_HOST_API_1_9_SINCE,
   PLUGIN_HOST_API_1_10_SINCE,
+  PLUGIN_HOST_API_1_11_SINCE,
+  PLUGIN_UI_FOCUS_SINCE,
   PLUGIN_MCP_SERVERS_SINCE
 ].reduce((newest, version) => (satisfiesOrcaEngineRange(version, `>=${newest}`) ? version : newest))
 

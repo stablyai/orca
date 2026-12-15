@@ -3,6 +3,7 @@ import { toWireWorkspaceId } from '../../runtime/session-tabs/person/person-work
 import type { AgentStatusOrchestrationContext } from '../../../shared/agent-status/contracts/agent-status-types'
 import { savedWorkspaceCatalog } from '../../persistence/profile-save-domains'
 import type { PluginAgentStatusChangedPayload } from '../../../shared/plugins/events/plugin-events'
+import type { PluginFocusedSurface } from '../../../shared/plugins/events/plugin-focused-surface'
 import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '../../../shared/plugins/workers/plugin-host-api-workspace-context'
 import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-service-bindings'
 import type { PluginService } from '../plugin-service'
@@ -35,7 +36,7 @@ type PluginEvents = {
 
 type RuntimeDelegateSource = Omit<
   PluginRuntimeDelegate,
-  'listAgentStatuses' | 'listAgentTaskTitles' | 'callRuntime'
+  'listAgentStatuses' | 'listAgentTaskTitles' | 'callRuntime' | 'readFocusedSurface'
 > & {
   listAgentTasksByPaneKey(): Readonly<Record<string, PluginAgentTask>>
 }
@@ -111,6 +112,7 @@ export function bindPluginRuntime(
   service: PluginService,
   runtime: OrcaRuntimeService,
   hookServer: { getStatusSnapshot(): readonly PluginAgentStatusRow[] },
+  readFocusedSurface: () => PluginFocusedSurface,
   methodsOrConfig:
     | DispatcherOptions['methods']
     | Pick<DispatcherOptions, 'methods' | 'lazyGroups'> = DEFAULT_RPC_DISPATCH_CONFIG,
@@ -119,11 +121,14 @@ export function bindPluginRuntime(
   const statuses = pluginAgentStatuses(hookServer)
   const resolved =
     'methods' in methodsOrConfig ? methodsOrConfig : { methods: methodsOrConfig, lazyGroups }
-  const delegate = pluginRuntimeDelegate(
-    runtime,
-    statuses,
-    pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
-  )
+  const delegate = {
+    ...pluginRuntimeDelegate(
+      runtime,
+      statuses,
+      pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
+    ),
+    readFocusedSurface
+  }
   service.setRuntimeDelegate(delegate)
   installPluginHookRunner(service, runtime)
   installPluginOpenedTerminalPruning(service)
@@ -274,6 +279,58 @@ export function watchPluginWorkspaceContext(input: {
     stopCatalog()
     if (timer) {
       clearTimeout(timer)
+    }
+  }
+}
+
+/**
+ * `ui.focus.changed`: after session writes settle or window focus moves, re-read the focused
+ * surface and emit when it differs from the last one sent. `ui.readFocus` must read through the result.
+ */
+export function watchPluginUiFocus(input: {
+  events: PluginEvents
+  readFocusedSurface: () => PluginFocusedSurface
+  onFocusInputChanged: (listener: () => void) => () => void
+  delayMs?: number
+}): { readFocusedSurface: () => PluginFocusedSurface; stop: () => void } {
+  let timer: ReturnType<typeof setTimeout> | null = null
+  // Why track while nobody listens: a new subscriber reads `ui.readFocus` first, so only later changes are news.
+  let last = JSON.stringify(input.readFocusedSurface())
+  const check = (): void => {
+    timer = null
+    const focusedSurface = input.readFocusedSurface()
+    const signature = JSON.stringify(focusedSurface)
+    if (signature === last) {
+      return
+    }
+    last = signature
+    if (input.events.wantsEvent('ui.focus.changed')) {
+      input.events.emitEvent('ui.focus.changed', { focusedSurface, receivedAt: Date.now() })
+    }
+  }
+  const stop = input.onFocusInputChanged(() => {
+    if (!input.events.wantsEvent('ui.focus.changed')) {
+      // Why now, not debounced: a plugin may read focus and subscribe before the timer would run.
+      last = JSON.stringify(input.readFocusedSurface())
+      return
+    }
+    // Why debounce: blur then focus fire back to back when moving between Orca's own windows.
+    timer ??= setTimeout(check, input.delayMs ?? WORKSPACE_CHANGE_DEBOUNCE_MS)
+  })
+  return {
+    // Why flush first: a read inside the debounce must not get ahead of what listeners were sent.
+    readFocusedSurface: () => {
+      if (timer) {
+        clearTimeout(timer)
+        check()
+      }
+      return input.readFocusedSurface()
+    },
+    stop: () => {
+      stop()
+      if (timer) {
+        clearTimeout(timer)
+      }
     }
   }
 }
