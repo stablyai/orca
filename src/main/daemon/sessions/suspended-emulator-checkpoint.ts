@@ -13,8 +13,16 @@ export const MAX_IDLE_SUSPEND_MS = 2_147_483_647
 
 export type EmulatorRecreateOptions = Pick<
   HeadlessEmulatorOptions,
-  'scrollback' | 'wslDistro' | 'uncHost' | 'windowsPty'
->
+  | 'scrollback'
+  | 'wslDistro'
+  | 'uncHost'
+  | 'windowsPty'
+  | 'pathFlavor'
+  | 'remotePosixFileUriAuthority'
+  | 'onQueryReply'
+> & {
+  onRehydrated?: (emulator: HeadlessEmulator) => void
+}
 
 export type BaseVisibleProjectionSnapshot = Omit<
   TerminalVisibleProjectionSnapshot,
@@ -227,14 +235,18 @@ export function createFallbackEmulatorFromCheckpoint(
     cols: checkpoint.cols,
     rows: checkpoint.rows,
     scrollback: recreateOptions.scrollback,
+    pathFlavor: recreateOptions.pathFlavor,
+    remotePosixFileUriAuthority: recreateOptions.remotePosixFileUriAuthority,
     wslDistro: recreateOptions.wslDistro,
     uncHost: recreateOptions.uncHost,
+    onQueryReply: recreateOptions.onQueryReply,
     ...(recreateOptions.windowsPty ? { windowsPty: recreateOptions.windowsPty } : {})
   })
   emulator.setCwd(checkpoint.cwd)
   if (checkpoint.lastTitle !== undefined) {
     emulator.setLastTitle(checkpoint.lastTitle)
   }
+  recreateOptions.onRehydrated?.(emulator)
   return emulator
 }
 
@@ -247,8 +259,11 @@ export function rehydrateHeadlessEmulatorFromCheckpoint(
     cols: snapshot.cols,
     rows: snapshot.rows,
     scrollback: recreateOptions.scrollback,
+    pathFlavor: recreateOptions.pathFlavor,
+    remotePosixFileUriAuthority: recreateOptions.remotePosixFileUriAuthority,
     wslDistro: recreateOptions.wslDistro,
     uncHost: recreateOptions.uncHost,
+    onQueryReply: recreateOptions.onQueryReply,
     ...(recreateOptions.windowsPty ? { windowsPty: recreateOptions.windowsPty } : {})
   })
   const writeRequired = (data: string): void => {
@@ -271,6 +286,7 @@ export function rehydrateHeadlessEmulatorFromCheckpoint(
     // Replaying scrollbackAnsi + snapshotAnsi already re-registers live OSC 8 links in xterm;
     // avoid setRestoredOscLinks() so links shift and clear naturally on subsequent scroll/clear/alt-screen.
     emulator.restoreExtraSuspendState(extraState)
+    recreateOptions.onRehydrated?.(emulator)
     return emulator
   } catch (error) {
     emulator.dispose()

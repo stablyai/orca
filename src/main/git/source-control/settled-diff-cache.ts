@@ -63,7 +63,7 @@ export const NUMSTAT_CACHE_LIMITS: SettledDiffCacheLimits<Map<string, GitLineSta
 
 type CacheEntry<T> = { stamp: string; result: T; characters: number }
 
-const SETTLED_DIFF_CACHE_IDLE_EVICT_MS = 10 * 60_000
+const SETTLED_DIFF_CACHE_IDLE_EVICT_MS = 3 * 60_000
 
 export class SettledDiffCache<T> {
   private readonly entries: BoundedMap<string, CacheEntry<T>>

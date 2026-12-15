@@ -10,7 +10,7 @@ import {
 } from '../../../browser/routing/local-host-partitions/wsl-host-browser-route-partition'
 import type { WslMoveBrowserCookieCopyDependencies } from '../desktop-state/wsl-move-browser-cookie-copy'
 import type { Store } from '../../loading-store/store'
-import { startWslMoveStartup } from './wsl-move-startup'
+import { ensureWslMoveStartupRegistered, startWslMoveStartup } from './wsl-move-startup'
 
 function productionWslMoveBrowserCookieCopyDependencies(
   userDataPath: string
@@ -35,6 +35,14 @@ function productionWslMoveBrowserCookieCopyDependencies(
         await import('../../../browser/cookies/browser-partition-cookie-copy')
       ).flushBrowserPartitionCookies(...args)
   }
+}
+
+export function ensureWslMoveStartupRegisteredInMain(userDataPath: string, store: Store): void {
+  ensureWslMoveStartupRegistered(
+    userDataPath,
+    store,
+    productionWslMoveBrowserCookieCopyDependencies(userDataPath)
+  )
 }
 
 export function startWslMoveStartupInMain(userDataPath: string, store: Store): Promise<void> {

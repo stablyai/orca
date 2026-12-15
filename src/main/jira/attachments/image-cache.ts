@@ -2,9 +2,9 @@
 
 import { MAX_TIMER_DELAY_MS } from '../../../shared/concurrency/timer-delay'
 
-const CACHE_TTL_MS = 30 * 60_000
+const CACHE_TTL_MS = 10 * 60_000
 const MAX_CACHE_ENTRIES = 96
-const MAX_CACHE_BYTES = 24 * 1024 * 1024
+const MAX_CACHE_BYTES = 12 * 1024 * 1024
 
 export type AttachmentImageBytes = { data: Uint8Array<ArrayBuffer>; mimeType: string }
 type ImageValue = string | AttachmentImageBytes

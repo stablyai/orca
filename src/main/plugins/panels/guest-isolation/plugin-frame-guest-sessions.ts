@@ -1,6 +1,5 @@
 import { app, session as electronSession, type Session, type WebContents } from 'electron'
-import { existsSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createServer, type Server, type Socket } from 'node:net'
 import {
@@ -251,11 +250,16 @@ function attachGuest(guest: WebContents, host: WebContents): boolean {
 setPluginFrameGuestHooks({ admit: admitAttach, attach: attachGuest })
 
 /** A partition exists only once a frame of that plugin opened, in this run or an earlier one. */
-function hasFramePartition(frameKey: string): boolean {
-  return (
-    sessionsByKey.has(frameKey) ||
-    existsSync(join(app.getPath('userData'), 'Partitions', `orca-plugin-${frameKey}`))
-  )
+async function hasFramePartition(frameKey: string): Promise<boolean> {
+  if (sessionsByKey.has(frameKey)) {
+    return true
+  }
+  try {
+    await access(join(app.getPath('userData'), 'Partitions', `orca-plugin-${frameKey}`))
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** The partition's session keeps its handlers; a reinstall re-arms the rest through ensureSession. */
@@ -271,7 +275,7 @@ function forgetPluginFrameSession(pluginKey: string): void {
 export async function clearPluginFrameStorage(pluginKey: string): Promise<void> {
   try {
     // Why check first: fromPartition would create a partition a plugin never had.
-    if (!hasFramePartition(pluginFrameKey(pluginKey))) {
+    if (!(await hasFramePartition(pluginFrameKey(pluginKey)))) {
       return
     }
     const sess = electronSession.fromPartition(pluginFramePartition(pluginFrameKey(pluginKey)))

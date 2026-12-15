@@ -29,10 +29,7 @@ import { awakeNow } from '../../../power/awake-clock'
 import { AwakeDeadlineError, withinAwakeDeadline } from '../../../power/awake-deadline'
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
 
-import {
-  ensureStructuredAgentModelCatalogOwner,
-  stopStructuredAgentModelCatalogOwner
-} from '../model-catalog/structured-agent-model-catalog-wiring'
+let stopLoadedModelCatalogOwner: (() => Promise<void> | void) | null = null
 
 let installing: Promise<InstalledRuntime> | null = null
 let installingAttempt: { stage: string } | null = null
@@ -190,9 +187,7 @@ async function finishStop(trigger: AgentSessionResumeTrigger): Promise<void> {
     (runtime) => outstanding.add(runtime),
     () => {}
   )
-  const catalogStopped = Promise.resolve(installed).then(() =>
-    stopStructuredAgentModelCatalogOwner()
-  )
+  const catalogStopped = Promise.resolve(installed).then(() => stopLoadedModelCatalogOwner?.())
   const failures: unknown[] = []
   try {
     await retireAgentSessionRecordStore(async (recordStore) => {
@@ -283,6 +278,9 @@ async function install(
     throw new Error(INSTALL_ABANDONED)
   }
   attempt.stage = 'initializing model catalog'
+  const { ensureStructuredAgentModelCatalogOwner, stopStructuredAgentModelCatalogOwner } =
+    await import('../model-catalog/structured-agent-model-catalog-wiring')
+  stopLoadedModelCatalogOwner = stopStructuredAgentModelCatalogOwner
   const catalogOwner = await ensureStructuredAgentModelCatalogOwner(deps)
   try {
     // Without the Arguments source there is nothing to fill from; missing modes run Ask.

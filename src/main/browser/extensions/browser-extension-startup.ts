@@ -89,6 +89,34 @@ export function initializeBrowserExtensionSupport(options: {
   }
 }
 
+/** Runs lazily when startup deferred extension loading for an empty profile and extensions are first used. */
+export function ensureBrowserExtensionSupportLoaded(options?: {
+  savedBrowserTabs?: SavedBrowserTabsSource
+}): void {
+  if (initialized) {
+    return
+  }
+  initializeBrowserExtensionSupport({
+    enabled: true,
+    savedBrowserTabs: options?.savedBrowserTabs
+  })
+  attachExtensionsToOpenContents()
+}
+
+function attachExtensionsToOpenContents(): void {
+  // Why: pages already open, server, SSH and This-device pages included, were created before extensions ran.
+  for (const contents of webContents.getAllWebContents()) {
+    const profileId =
+      browserSessionRegistry.profileIdForSession(contents.session) ??
+      linkBrowserExtensionsToRouteSession(contents.session)
+    // A hidden helper, such as a cookie save's CDP target, is not a page.
+    if (profileId && !isHiddenHelperContents(contents)) {
+      browserSessionRegistry.attachExtensions(profileId)
+    }
+    observeExtensionContents(contents)
+  }
+}
+
 /**
  * The extensions setting changed while Orca runs. Off unloads every profile's extensions and
  * keeps their data; on loads them into each profile that has a page open.
@@ -98,22 +126,17 @@ export function switchBrowserExtensionSupport(enabled: boolean): Promise<void> {
   switching = switching
     .then(async () => {
       if (enabled === isBrowserExtensionSupportEnabled()) {
+        if (enabled && !initialized) {
+          ensureBrowserExtensionSupportLoaded({
+            savedBrowserTabs: takePendingSavedBrowserTabs() ?? undefined
+          })
+        }
         return
       }
       setBrowserExtensionSupportEnabled(enabled)
       if (enabled) {
         installBrowserExtensionSupport()
-        // Why: pages already open, server, SSH and This-device pages included, were created before extensions ran.
-        for (const contents of webContents.getAllWebContents()) {
-          const profileId =
-            browserSessionRegistry.profileIdForSession(contents.session) ??
-            linkBrowserExtensionsToRouteSession(contents.session)
-          // A hidden helper, such as a cookie save's CDP target, is not a page.
-          if (profileId && !isHiddenHelperContents(contents)) {
-            browserSessionRegistry.attachExtensions(profileId)
-          }
-          observeExtensionContents(contents)
-        }
+        attachExtensionsToOpenContents()
       } else {
         const [
           { detachBrowserExtensionsFromAllProfileSessions },

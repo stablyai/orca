@@ -80,7 +80,7 @@ describe('orchestration db perf contracts', () => {
     const filename = join(dir, 'orchestration.db')
 
     const first = new OrchestrationDb(filename)
-    expect(Number(first.db.pragma('cache_size', { simple: true }))).toBe(-32768)
+    expect(Number(first.db.pragma('cache_size', { simple: true }))).toBe(-12288)
     // Simulate a legacy DB that still has the old index, then reopen to confirm upgrade drops it.
     first.db.exec(
       'CREATE INDEX idx_worker_terminal_resources_handle ON worker_terminal_resources(terminal_handle);'
@@ -89,7 +89,7 @@ describe('orchestration db perf contracts', () => {
 
     const reopened = new OrchestrationDb(filename)
     dbs.push(reopened)
-    expect(Number(reopened.db.pragma('cache_size', { simple: true }))).toBe(-32768)
+    expect(Number(reopened.db.pragma('cache_size', { simple: true }))).toBe(-12288)
     const indexes = reopened.db
       .prepare(
         "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'worker_terminal_resources'"

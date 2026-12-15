@@ -7,7 +7,7 @@ import type { DesktopCore } from './desktop-core'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
-import { RpcDispatcher } from '../runtime/rpc/dispatcher'
+import type { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import {
   DESKTOP_RPC_CALLER,
   LOCAL_CLI_RPC_CALLER
@@ -39,7 +39,6 @@ import {
 } from './desktop-core-deferred-maintenance'
 import { logStartupMilestone } from '../startup/diagnostics/startup-diagnostics'
 import { repairDuplicatePtyPanesOnStart } from '../runtime/terminal/identity/moved-pane-owner-rekey'
-import { DEFAULT_RPC_DISPATCH_CONFIG } from '../runtime/rpc/methods/eager-rpc-method-registry'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { installHookStatusSessionTabsRepublish } from '../agent-hooks/runtime/hook-status-session-tabs-republish'
 import { installRepoMaintenanceIdleGate } from '../workspaces/catalog/repo-maintenance-idle-gate'
@@ -148,8 +147,26 @@ function startBrowserAutomation(
   void sweepOrphanedAgentBrowserSessionsIfPresent(userDataPath, () =>
     runtime.ensureAgentBrowserBridge()
   )
-  const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
+  let dispatcherPromise: Promise<RpcDispatcher> | null = null
+  const getDispatcher = (): Promise<RpcDispatcher> => {
+    if (!dispatcherPromise) {
+      dispatcherPromise = Promise.all([
+        import('../runtime/rpc/dispatcher'),
+        import('../runtime/rpc/methods/eager-rpc-method-registry')
+      ])
+        .then(
+          ([{ RpcDispatcher: Ctor }, { DEFAULT_RPC_DISPATCH_CONFIG }]) =>
+            new Ctor({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
+        )
+        .catch((error) => {
+          dispatcherPromise = null
+          throw error
+        })
+    }
+    return dispatcherPromise
+  }
   native.configureBrowserAutomation(async (method, params, agent, signal) => {
+    const dispatcher = await getDispatcher()
     const response = await dispatcher.dispatch(
       { id: randomUUID(), authToken: 'local-browser-client-automation', method, params },
       // Why: the cursor, glow and tab badge key off an agent caller; relayed people are not one.

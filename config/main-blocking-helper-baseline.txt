@@ -462,13 +462,13 @@
 2 src/main/ephemeral-vm/failed-start-cleanup.ts
 6 src/main/ephemeral-vm/owned-runtime-cleanup.ts
 2 src/main/ephemeral-vm/recipe-vm-asleep.ts
-4 src/main/ephemeral-vm/recipe-workspace-removal-wiring.ts
+2 src/main/ephemeral-vm/recipe-workspace-removal-wiring.ts
 2 src/main/ephemeral-vm/runtime-attachment.ts
 21 src/main/ephemeral-vm/runtime-provisioning-persistence.ts
 19 src/main/ephemeral-vm/runtime-service.ts
 9 src/main/ephemeral-vm/runtime-ssh-cleanup.ts
 4 src/main/ephemeral-vm/workspace-removal.ts
-8 src/main/ephemeral-vm/workspace-resume.ts
+7 src/main/ephemeral-vm/workspace-resume.ts
 3 src/main/ephemeral-vm/workspace-suspend.ts
 8 src/main/external-editors/external-editor-launch.ts
 1 src/main/external-editors/remote-ssh-editor-launch.ts
@@ -576,7 +576,7 @@
 1 src/main/ipc/linear/register-handlers.ts
 6 src/main/ipc/notebook.ts
 4 src/main/ipc/orca-uninstall.ts
-3 src/main/ipc/plugins/plugin-management-ipc.ts # moved from plugins.ts for lazy IPC loading
+2 src/main/ipc/plugins/plugin-management-ipc.ts # moved from plugins.ts for lazy IPC loading
 1 src/main/ipc/plugins/plugins.ts # lazy loader references registerPluginManagementHandlers
 3 src/main/ipc/preflight/preflight-command-exec.ts
 1 src/main/ipc/preflight/preflight-local-env.ts
@@ -966,7 +966,6 @@
 4 src/main/plugins/installation/plugin-install.ts
 2 src/main/plugins/installation/plugin-staged-install.ts
 1 src/main/plugins/panels/frame-serving/plugin-frame-module-transform.ts
-4 src/main/plugins/panels/guest-isolation/plugin-frame-guest-sessions.ts
 1 src/main/plugins/panels/plugin-frame-protocol.ts
 2 src/main/plugins/panels/plugin-source-transpile-client.ts
 2 src/main/plugins/storage/plugin-secrets-store.ts
@@ -1283,9 +1282,7 @@
 3 src/main/startup/network-compatibility/http1-compatibility-marker.ts
 9 src/main/startup/network-compatibility/http1-compatibility-profile-state.ts
 1 src/main/startup/plugin-startup/lazy-main-process-plugins.ts # moved unchanged from desktop-core-composition.ts (one-shot lazy plugin startup)
-1 src/main/startup/plugin-startup/main-process-plugin-rpc.ts
 2 src/main/startup/plugin-startup/main-process-plugins.ts
-1 src/main/startup/plugin-startup/register-plugin-image-protocol.ts # moved unchanged from main-process-plugins.ts (one-shot plugin RPC binding)
 2 src/main/startup/profile-startup/desktop-profile-instance-lock.ts
 5 src/main/startup/profile-startup/profile-state-recovery-preflight.ts
 2 src/main/startup/profile-startup/single-instance-lock.ts

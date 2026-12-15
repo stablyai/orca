@@ -1,6 +1,10 @@
 import { OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer } from './headless-terminal-hydration'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
-import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
+import {
+  HeadlessEmulator,
+  type HeadlessEmulatorOptions
+} from '../../../daemon/emulation/headless-emulator'
+import { createIdleSuspendableHeadlessEmulator } from './idle-suspendable-headless-emulator'
 import { shouldForwardHeadlessTerminalQueryReply } from './headless-terminal-query-reply-policy'
 import { isNativeWindowsConptyPty } from './terminal-model-query-authority'
 import { getTerminalViewAttributes } from '../view/terminal-view-attribute-store'
@@ -49,38 +53,91 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
     // When the owning daemon holds authoritative scrollback, avoid duplicating 5,000 rows (~5.7 MiB/terminal) in main.
     const providerOwnsScrollback =
       this.ptyController?.canProvideAuthoritativeBufferSnapshot?.(ptyId) === true
-    const emulator = new HeadlessEmulator({
+    const remotePosixFileUriAuthority =
+      !!this.ptysById.get(ptyId)?.connectionId && pathFlavor !== 'win32'
+    const wslDistro = this.ptysById.get(ptyId)?.connectionId
+      ? undefined
+      : (this.wslDistroByPtyId.get(ptyId) ?? this.ptysById.get(ptyId)?.wslDistro ?? undefined)
+    const windowsPty = this.windowsPtyForHeadlessPty(ptyId)
+    // Use provider input for query replies to retain shell-ready/SSH routing without interactive echo metering.
+    const onQueryReply = (reply: string): void => {
+      // Queued links can outlive disposal; only the current state may reply to a reused PTY id.
+      if (state !== null && this.headlessTerminals.get(ptyId) === state) {
+        if (!this.shouldForwardTerminalQueryReply(ptyId, reply)) {
+          return
+        }
+        // Query replies reach the current PTY reader while automatic startup commands wait for readiness.
+        this.ptyController?.write(ptyId, reply, 'query-reply')
+      }
+    }
+    const emulatorOptions: HeadlessEmulatorOptions = {
       cols: dims.cols,
       rows: dims.rows,
       scrollback: providerOwnsScrollback ? 0 : this.headlessTerminalScrollbackRows,
       pathFlavor,
-      remotePosixFileUriAuthority:
-        !!this.ptysById.get(ptyId)?.connectionId && pathFlavor !== 'win32',
-      wslDistro: this.ptysById.get(ptyId)?.connectionId
-        ? undefined
-        : (this.wslDistroByPtyId.get(ptyId) ?? this.ptysById.get(ptyId)?.wslDistro ?? undefined),
-      windowsPty: this.windowsPtyForHeadlessPty(ptyId),
-      // Use provider input for query replies to retain shell-ready/SSH routing without interactive echo metering.
-      onQueryReply: (reply) => {
-        // Queued links can outlive disposal; only the current state may reply to a reused PTY id.
-        if (state !== null && this.headlessTerminals.get(ptyId) === state) {
-          if (!this.shouldForwardTerminalQueryReply(ptyId, reply)) {
-            return
-          }
-          // Query replies reach the current PTY reader while automatic startup commands wait for readiness.
-          this.ptyController?.write(ptyId, reply, 'query-reply')
-        }
+      remotePosixFileUriAuthority,
+      wslDistro,
+      windowsPty,
+      onQueryReply
+    }
+    const rawEmulator = new HeadlessEmulator(emulatorOptions)
+    let conptyDa1Override = isNativeWindowsConptyPty(ptyId)
+    let queryReplyForwardingDisabled = false
+    const configureEmulator = (target: HeadlessEmulator): void => {
+      if (conptyDa1Override) {
+        target.installConptyPrimaryDeviceAttributesOverride()
       }
-    })
-    if (isNativeWindowsConptyPty(ptyId)) {
-      emulator.installConptyPrimaryDeviceAttributesOverride()
+      // Read latest viewer attributes at parse time; remain silent before the first push.
+      target.installViewAttributeResponder(() => getTerminalViewAttributes())
+      const viewAttributes = getTerminalViewAttributes()
+      if (viewAttributes) {
+        target.applyPushedViewAttributes(viewAttributes)
+      }
+      if (queryReplyForwardingDisabled) {
+        target.disableQueryReplyForwarding()
+      }
     }
-    // Read latest viewer attributes at parse time; remain silent before the first push.
-    emulator.installViewAttributeResponder(() => getTerminalViewAttributes())
-    const viewAttributes = getTerminalViewAttributes()
-    if (viewAttributes) {
-      emulator.applyPushedViewAttributes(viewAttributes)
-    }
+    configureEmulator(rawEmulator)
+    // Main-owned scrollback (SSH, fallback LocalPtyProvider, legacy daemon) holds ~5.7 MiB/terminal;
+    // reuse SessionEmulatorSlot to compress idle emulators after 60s and rehydrate transparently on use.
+    const emulator: HeadlessEmulator = providerOwnsScrollback
+      ? rawEmulator
+      : createIdleSuspendableHeadlessEmulator({
+          initialEmulator: rawEmulator,
+          initialDims: dims,
+          recreateOptions: {
+            scrollback: emulatorOptions.scrollback,
+            pathFlavor,
+            remotePosixFileUriAuthority,
+            wslDistro,
+            windowsPty,
+            onQueryReply,
+            onRehydrated: configureEmulator
+          },
+          canSuspend: (slot) => {
+            if (
+              queryReplyForwardingDisabled ||
+              state === null ||
+              this.headlessTerminals.get(ptyId) !== state ||
+              state.rendererSeedSeq !== undefined ||
+              this.headlessHydrationState.get(ptyId) === 'pending'
+            ) {
+              return false
+            }
+            const resident = slot.peekResident()
+            return (
+              resident !== null &&
+              !resident.isSynchronizedOutput &&
+              resident.colorState === undefined
+            )
+          },
+          onConptyDa1OverrideInstalled: () => {
+            conptyDa1Override = true
+          },
+          onQueryReplyForwardingDisabled: () => {
+            queryReplyForwardingDisabled = true
+          }
+        })
     const constructed: RuntimeHeadlessTerminal = {
       emulator,
       outputSequence: 0,

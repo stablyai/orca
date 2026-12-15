@@ -76,9 +76,22 @@ export class SessionEmulatorSlot {
     return this.ensureResident().responderParser
   }
 
-  private isInactive(): boolean {
-    return this.readOnlyDisposed || this.state.kind === 'disposed'
-  }
+  /** Returns the resident emulator without waking a suspended checkpoint. */
+  peekResident = (): HeadlessEmulator | null =>
+    this.state.kind === 'resident' ? this.state.emulator : null
+
+  /** Reads alternate-screen mode without waking a suspended checkpoint. */
+  peekAlternateScreen = (): boolean | null =>
+    this.state.kind === 'suspended'
+      ? this.state.checkpoint.visibleProjection.modes.alternateScreen
+      : this.state.kind === 'resident'
+        ? this.state.emulator.isAlternateScreen
+        : null
+
+  /** Rehydrates if suspended and records activity; returns null when inactive/disposed. */
+  activateResident = (): HeadlessEmulator | null => this.activateEmulator()
+
+  private isInactive = (): boolean => this.readOnlyDisposed || this.state.kind === 'disposed'
 
   noteActivity(): void {
     if (this.isInactive()) {
@@ -186,24 +199,21 @@ export class SessionEmulatorSlot {
   }
 
   clearScrollback(): void {
-    if (this.isInactive()) {
-      return
+    if (!this.isInactive()) {
+      this.ensureResident().clearScrollback()
+      this.noteActivity()
     }
-    this.ensureResident().clearScrollback()
-    this.noteActivity()
   }
 
-  isCursorOnEmptyPromptLine(): boolean {
-    return this.activateEmulator()?.isCursorOnEmptyPromptLine() ?? false
-  }
+  isCursorOnEmptyPromptLine = (): boolean =>
+    this.activateEmulator()?.isCursorOnEmptyPromptLine() ?? false
 
-  getCwd(): string | null {
-    return this.state.kind === 'suspended'
+  getCwd = (): string | null =>
+    this.state.kind === 'suspended'
       ? this.state.checkpoint.cwd
       : this.state.kind === 'resident'
         ? this.state.emulator.getCwd()
         : this.lastDisposedCwd
-  }
 
   getPartialEscapeTailAnsi = (): string =>
     this.state.kind === 'suspended'
@@ -222,37 +232,33 @@ export class SessionEmulatorSlot {
   flushParsedWrites = (): Promise<void> =>
     this.state.kind === 'resident' ? this.state.emulator.write('') : Promise.resolve()
 
-  getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot | null {
+  private readSuspendedOrResident<T>(
+    readSuspended: (checkpoint: SuspendedEmulatorCheckpoint) => T | null,
+    readResident: (emulator: HeadlessEmulator) => T
+  ): T | null {
     if (this.state.kind === 'disposed') {
       return null
     }
-    const cached =
-      this.state.kind === 'suspended'
-        ? readSuspendedSnapshot(this.state.checkpoint, opts.scrollbackRows)
-        : null
+    const cached = this.state.kind === 'suspended' ? readSuspended(this.state.checkpoint) : null
     if (cached) {
       return cached
     }
     const emulator = this.ensureResident()
     this.noteActivity()
-    return emulator.getSnapshot(opts)
+    return readResident(emulator)
   }
 
-  getVisibleProjection(): BaseVisibleProjectionSnapshot | null {
-    if (this.state.kind === 'disposed') {
-      return null
-    }
-    const cached =
-      this.state.kind === 'suspended'
-        ? tryDecompressSuspendedVisibleProjection(this.state.checkpoint)
-        : null
-    if (cached) {
-      return cached
-    }
-    const emulator = this.ensureResident()
-    this.noteActivity()
-    return projectResidentVisibleProjection(emulator)
-  }
+  getSnapshot = (opts: { scrollbackRows?: number } = {}): TerminalSnapshot | null =>
+    this.readSuspendedOrResident(
+      (checkpoint) => readSuspendedSnapshot(checkpoint, opts.scrollbackRows),
+      (emulator) => emulator.getSnapshot(opts)
+    )
+
+  getVisibleProjection = (): BaseVisibleProjectionSnapshot | null =>
+    this.readSuspendedOrResident(
+      tryDecompressSuspendedVisibleProjection,
+      projectResidentVisibleProjection
+    )
 
   markDisposed(): void {
     this.readOnlyDisposed = true

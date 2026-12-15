@@ -24,15 +24,19 @@ import { orchestrationDbFile } from '../../../runtime/orchestration/db/orchestra
 import type { WslMoveBrowserCookieCopyDependencies } from '../desktop-state/wsl-move-browser-cookie-copy'
 
 import { runAsWslBridgeMove } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
-/**
- * Resolves once interrupted moves are reset or finished; the core's startup waits on it, bounded.
- * The browser sessions live in main, so the caller supplies the cookie copy's access to them.
- */
-export function startWslMoveStartup(
+const registeredStores = new WeakSet<Store>()
+
+/** Idempotently registers desktop rewrite/retry hooks (and optionally retention) when a move starts on demand. */
+export function ensureWslMoveStartupRegistered(
   userDataPath: string,
   store: Store,
-  browserCookies: WslMoveBrowserCookieCopyDependencies
-): Promise<void> {
+  browserCookies: WslMoveBrowserCookieCopyDependencies,
+  options: { installRetention?: boolean } = {}
+): void {
+  if (registeredStores.has(store)) {
+    return
+  }
+  registeredStores.add(store)
   setWslMoveHostAutomationRestorer({
     restore: (environmentId, ids, signal) =>
       restoreWslHostAutomations(userDataPath, environmentId, ids, signal),
@@ -49,6 +53,21 @@ export function startWslMoveStartup(
     },
     browserCookies
   })
+  if (options.installRetention !== false) {
+    installWslMoveRetention({ userDataPath, store })
+  }
+}
+
+/**
+ * Resolves once interrupted moves are reset or finished; the core's startup waits on it, bounded.
+ * The browser sessions live in main, so the caller supplies the cookie copy's access to them.
+ */
+export function startWslMoveStartup(
+  userDataPath: string,
+  store: Store,
+  browserCookies: WslMoveBrowserCookieCopyDependencies
+): Promise<void> {
+  ensureWslMoveStartupRegistered(userDataPath, store, browserCookies, { installRetention: false })
   // Resets a move interrupted before commit, then finishes one that committed. Gated off,
   // neither runs.
   const ready = runWslMoveStartupRewrite(
