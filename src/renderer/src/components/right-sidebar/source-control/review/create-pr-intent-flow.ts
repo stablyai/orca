@@ -188,7 +188,7 @@ export function getCreatePrIntentCommitFailureNoticeMessage(
 
 export type CreatePrIntentReviewOptions = Pick<
   SourceControlCreateReviewComposer,
-  'prBase' | 'prBody'
+  'prBase' | 'prBody' | 'prFieldRevisions'
 > & {
   activeRepo: SourceControlWorktreeContext['activeRepo']
   createHostedReview: SourceControlStoreActions['createHostedReview']
