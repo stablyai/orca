@@ -1,0 +1,170 @@
+// Prompt cache hit rates per run, kept per provider because each reports input differently (#50919).
+
+/** Runs that sent fewer prompt tokens stay out of the headline: a tiny prompt says little about the cache. */
+export const PROMPT_CACHE_HEADLINE_MIN_PROMPT_TOKENS = 40_000
+
+export type PromptCacheUsage = {
+  provider: string | null
+  inputTokens: number | null
+  cacheReadTokens: number | null
+  cacheWriteTokens: number | null
+}
+
+export type PromptCacheTokens = {
+  /** Every prompt token the run sent, cached or not. */
+  promptTokens: number
+  cacheReadTokens: number
+  cacheWriteTokens: number
+}
+
+export type PromptCacheBucket = {
+  runs: number
+  promptTokens: number
+  cacheReadTokens: number
+  cacheWriteTokens: number
+}
+
+export type PromptCacheSummary = {
+  /** Runs that started a provider session, at or over the headline floor. */
+  first: PromptCacheBucket
+  /** Runs that continued a provider session, at or over the headline floor. */
+  resumed: PromptCacheBucket
+  /** Runs of either kind under the floor; detail only. */
+  short: PromptCacheBucket
+  /** Runs whose provider has no cache meter Orca reads; shown as unknown, never as 0%. */
+  unknownRuns: number
+}
+
+export type PromptCacheRun = {
+  resumed: boolean
+  /** Null when the provider reports no cache numbers. */
+  tokens: PromptCacheTokens | null
+}
+
+const count = (value: number | null): number =>
+  value !== null && Number.isFinite(value) && value > 0 ? value : 0
+
+/** Null when the provider has no cache meter, so callers show unknown rather than 0%. */
+export function promptCacheTokens(usage: PromptCacheUsage): PromptCacheTokens | null {
+  if (usage.inputTokens === null || usage.cacheReadTokens === null) {
+    return null
+  }
+  const input = count(usage.inputTokens)
+  const read = count(usage.cacheReadTokens)
+  if (usage.provider === 'claude') {
+    // Claude's input excludes both cache reads and cache writes.
+    const write = count(usage.cacheWriteTokens)
+    return { promptTokens: input + read + write, cacheReadTokens: read, cacheWriteTokens: write }
+  }
+  if (usage.provider === 'codex') {
+    // OpenAI-style input already includes the cached tokens, and there is no cache-write meter.
+    return { promptTokens: Math.max(input, read), cacheReadTokens: read, cacheWriteTokens: 0 }
+  }
+  return null
+}
+
+export const EMPTY_PROMPT_CACHE_BUCKET: PromptCacheBucket = Object.freeze({
+  runs: 0,
+  promptTokens: 0,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0
+})
+
+function addToBucket(bucket: PromptCacheBucket, add: PromptCacheBucket): PromptCacheBucket {
+  return {
+    runs: bucket.runs + add.runs,
+    promptTokens: bucket.promptTokens + add.promptTokens,
+    cacheReadTokens: bucket.cacheReadTokens + add.cacheReadTokens,
+    cacheWriteTokens: bucket.cacheWriteTokens + add.cacheWriteTokens
+  }
+}
+
+export function emptyPromptCacheSummary(): PromptCacheSummary {
+  return {
+    first: EMPTY_PROMPT_CACHE_BUCKET,
+    resumed: EMPTY_PROMPT_CACHE_BUCKET,
+    short: EMPTY_PROMPT_CACHE_BUCKET,
+    unknownRuns: 0
+  }
+}
+
+export function summarizePromptCache(runs: Iterable<PromptCacheRun>): PromptCacheSummary {
+  const summary = emptyPromptCacheSummary()
+  for (const run of runs) {
+    if (!run.tokens) {
+      summary.unknownRuns++
+      continue
+    }
+    const add = { runs: 1, ...run.tokens }
+    const key =
+      run.tokens.promptTokens < PROMPT_CACHE_HEADLINE_MIN_PROMPT_TOKENS
+        ? 'short'
+        : run.resumed
+          ? 'resumed'
+          : 'first'
+    summary[key] = addToBucket(summary[key], add)
+  }
+  return summary
+}
+
+export function mergePromptCacheSummaries(
+  summaries: Iterable<PromptCacheSummary>
+): PromptCacheSummary {
+  const merged = emptyPromptCacheSummary()
+  for (const summary of summaries) {
+    merged.first = addToBucket(merged.first, summary.first)
+    merged.resumed = addToBucket(merged.resumed, summary.resumed)
+    merged.short = addToBucket(merged.short, summary.short)
+    merged.unknownRuns += summary.unknownRuns
+  }
+  return merged
+}
+
+/** Share of prompt tokens served from cache; null when no run in the bucket sent a prompt. */
+export function promptCacheHitRate(bucket: PromptCacheBucket): number | null {
+  return bucket.promptTokens > 0 ? bucket.cacheReadTokens / bucket.promptTokens : null
+}
+
+/** Cache reads of the headline runs: the prompt tokens the provider did not process again. */
+export function promptCacheTokensSaved(summary: PromptCacheSummary): number {
+  return summary.first.cacheReadTokens + summary.resumed.cacheReadTokens
+}
+
+export function hasPromptCacheRuns(summary: PromptCacheSummary): boolean {
+  return summary.first.runs + summary.resumed.runs + summary.short.runs + summary.unknownRuns > 0
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+}
+
+function parseBucket(value: unknown): PromptCacheBucket | null {
+  if (!isRecord(value)) {
+    return null
+  }
+  const { runs, promptTokens, cacheReadTokens, cacheWriteTokens } = value
+  return isCount(runs) &&
+    isCount(promptTokens) &&
+    isCount(cacheReadTokens) &&
+    isCount(cacheWriteTokens)
+    ? { runs, promptTokens, cacheReadTokens, cacheWriteTokens }
+    : null
+}
+
+/** Reads a summary another host sent; null when any part is missing or malformed. */
+export function parsePromptCacheSummary(value: unknown): PromptCacheSummary | null {
+  if (!isRecord(value)) {
+    return null
+  }
+  const first = parseBucket(value.first)
+  const resumed = parseBucket(value.resumed)
+  const short = parseBucket(value.short)
+  const { unknownRuns } = value
+  return first && resumed && short && isCount(unknownRuns)
+    ? { first, resumed, short, unknownRuns }
+    : null
+}

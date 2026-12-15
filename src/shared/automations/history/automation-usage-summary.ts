@@ -5,6 +5,12 @@ import {
   type AutomationRunStatus
 } from './automation-run'
 import type { SetupTrustMismatch } from '../../worktree/create-types'
+import {
+  promptCacheTokens,
+  summarizePromptCache,
+  type PromptCacheRun,
+  type PromptCacheSummary
+} from '../../agent-usage/prompt-cache/prompt-cache-stats'
 
 export type AutomationUsageSummary = {
   knownRuns: number
@@ -15,6 +21,8 @@ export type AutomationUsageSummary = {
   reasoningOutputTokens: number
   totalTokens: number
   estimatedCostUsd: number | null
+  /** Cache hit rates of the runs with known usage; older projections omit it. */
+  promptCache?: PromptCacheSummary
   /** Newest retained run's status, so list filters never fetch run history. Optional: older projections omit it. */
   lastRunStatus?: AutomationRunStatus | null
   lastRunAt?: number | null
@@ -24,6 +32,27 @@ export type AutomationUsageSummary = {
   lastRunSetupSkipped?: true
   /** That skipped content, when the host recorded it. */
   lastRunSetupSkippedContent?: SetupTrustMismatch
+}
+
+/** A run resumed when an earlier retained run already used its provider session. */
+function automationPromptCacheRuns(runs: readonly AutomationRun[]): PromptCacheRun[] {
+  const known = runs
+    .filter((run) => run.usage?.status === 'known')
+    .sort((a, b) => (a.startedAt ?? a.createdAt) - (b.startedAt ?? b.createdAt))
+  const seenSessions = new Set<string>()
+  return known.map((run) => {
+    const usage = run.usage!
+    const sessionId = usage.providerSessionId
+    const resumed = sessionId !== null && seenSessions.has(sessionId)
+    if (sessionId !== null) {
+      seenSessions.add(sessionId)
+    }
+    return { resumed, tokens: promptCacheTokens(usage) }
+  })
+}
+
+export function summarizeAutomationPromptCache(runs: readonly AutomationRun[]): PromptCacheSummary {
+  return summarizePromptCache(automationPromptCacheRuns(runs))
 }
 
 /** Bounded aggregate over an authority's retained runs; never fetches history. */
@@ -71,6 +100,7 @@ export function summarizeAutomationRunUsage(
     reasoningOutputTokens,
     totalTokens,
     estimatedCostUsd: hasKnownCost ? estimatedCostUsd : null,
+    promptCache: summarizeAutomationPromptCache(runs),
     lastRunStatus: latest?.status ?? null,
     lastRunAt: latest ? getAutomationRunLastRunAt(latest) : null,
     lastRunListedAt: latest ? getAutomationRunListedAt(latest) : null,
