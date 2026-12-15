@@ -1,3 +1,4 @@
+import { TerminalQuickCommandsUpdate } from '../../rpc-contract/terminal/terminal-quick-command-params'
 import { describe, expect, it } from 'vitest'
 import {
   normalizeTerminalQuickCommands,
@@ -19,4 +20,21 @@ describe('normalizeTerminalQuickCommands text cut', () => {
     expect(saved.action === 'terminal-command' && saved.command.isWellFormed()).toBe(true)
     expect(parseNormalizedTerminalQuickCommands([saved])).not.toBeNull()
   })
+})
+
+it('round-trips agent launch choices through a paired edit and authoritative reload', () => {
+  const command = {
+    id: 'q',
+    label: 'Review',
+    action: 'agent-prompt',
+    agent: 'claude',
+    prompt: 'Review',
+    scope: { type: 'global' },
+    model: 'claude-opus-5-5',
+    effort: 'high'
+  }
+  const { mutation } = TerminalQuickCommandsUpdate.parse({ mutation: { type: 'upsert', command } })
+  expect(mutation).toEqual({ type: 'upsert', command })
+  expect(parseNormalizedTerminalQuickCommands([command])).toEqual([command])
+  expect(parseNormalizedTerminalQuickCommands([{ ...command, unexpected: true }])).toBeNull()
 })

@@ -1,3 +1,5 @@
+import { QuickCommandModelFields } from './QuickCommandModelFields'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useState } from 'react'
 import { View, Text, Pressable } from 'react-native'
 import { concentricRadius, radii, spacing } from '../../theme/mobile-theme'
@@ -21,6 +23,8 @@ import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { MobileSwitch } from '../../components/controls/MobileSwitch'
 
 type Props = {
+  client: RpcClient | null
+  worktreeId: string
   draft: QuickCommandDraft
   error: string | null
   // A mobile session lives in one repo, so "Project" scope means the current
@@ -72,6 +76,8 @@ function ToggleGroup<T extends string>({
 
 // The editor's body; Cancel and Save live in the sheet's header.
 export function QuickCommandEditorForm({
+  client,
+  worktreeId,
   draft,
   error,
   repoId,
@@ -138,6 +144,16 @@ export function QuickCommandEditorForm({
             navigates
             onPress={onOpenAgentPicker}
           />
+          {draft.agent && client ? (
+            <QuickCommandModelFields
+              key={draft.agent}
+              client={client}
+              worktreeId={worktreeId}
+              agent={draft.agent}
+              draft={draft}
+              onChange={onChange}
+            />
+          ) : null}
         </ListGroup>
       ) : null}
 

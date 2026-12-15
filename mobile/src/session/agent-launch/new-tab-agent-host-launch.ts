@@ -1,3 +1,5 @@
+import { listedModelDescribing } from '../../../../src/shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
+import { readMobileQuickCommandModels } from '../../terminal/quick-commands/quick-command-models'
 import type { MobileQuickCommandLaunch } from '../../terminal/quick-commands/quick-commands'
 import type { MobileSessionTab } from '../tabs/mobile-session-tabs'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
@@ -65,6 +67,20 @@ export async function launchNewTabAgentThroughHost(args: {
 }): Promise<boolean> {
   const { options, pendingSelectionRef, showToast } = args
   const prompt = options?.agentPrompt ?? options?.initialPrompt
+  const model = options?.sessionOptions?.model
+  if (model) {
+    const models = await readMobileQuickCommandModels(args.client, args.agent, args.worktreeId)
+    if (!listedModelDescribing(models, undefined, model)) {
+      args.reportCreateFailure(
+        translate(
+          'session.quickCommandLaunch.modelUnavailable',
+          'Cannot verify model {{model}} on this host. Edit the quick command or try again.',
+          { model }
+        )
+      )
+      return true
+    }
+  }
   const reservation = reserveMobileAgentLaunch(args.agent, args.hostCapabilities, randomV4Uuid)
   const afterTabId = args.hostCapabilities?.includes(AGENT_LAUNCH_PLACEMENT_RUNTIME_CAPABILITY)
     ? hostTabIdOf(args.getSessionTabs(), args.activeSessionTabId)
@@ -81,6 +97,7 @@ export async function launchNewTabAgentThroughHost(args: {
     agent: args.agent,
     nativeChatDefault: args.nativeChatDefault,
     reservation,
+    ...(options?.sessionOptions ? { sessionOptions: options.sessionOptions } : {}),
     ...(afterTabId ? { placement: { afterTabId } } : {}),
     ...(prompt?.trim() ? { prompt: { text: prompt, delivery: 'submit' as const } } : {}),
     ...(options?.agentPrompt
@@ -91,6 +108,15 @@ export async function launchNewTabAgentThroughHost(args: {
   })
   if (launched.kind === 'unsupported') {
     pendingSelectionRef.current = withoutUnansweredLaunch(pendingSelectionRef.current, args.lock)
+    if (options?.sessionOptions) {
+      args.reportCreateFailure(
+        translate(
+          'session.quickCommandLaunch.updateHost',
+          'Update the host to run this quick command with launch options.'
+        )
+      )
+      return true
+    }
     return false
   }
   if (launched.kind === 'failed') {

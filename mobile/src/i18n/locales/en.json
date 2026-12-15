@@ -3213,6 +3213,8 @@
       "stoppedAfterSilenceSeconds": "Stopped after {{seconds}} seconds of silence"
     },
     "quickCommandLaunch": {
+      "modelUnavailable": "Cannot verify model {{model}} on this host. Edit the quick command or try again.",
+      "updateHost": "Update the host to run this quick command with launch options.",
       "editBeforeRunning": "Edit this quick command before running it",
       "defaultLabel": "Quick command",
       "runFailed": "Couldn't run {{label}}",

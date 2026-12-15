@@ -44,6 +44,8 @@ export const TerminalQuickCommandUpdateItem = lazyZodSchema(() =>
         }),
         // Bounded where every save lands (main's settings update), with the reason in its refusal.
         prompt: z.string(),
+        model: z.string().max(512).optional(),
+        effort: z.string().max(512).optional(),
         scope: TerminalQuickCommandScopeUpdate.optional()
       })
       .strict()

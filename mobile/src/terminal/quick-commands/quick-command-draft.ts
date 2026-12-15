@@ -6,6 +6,7 @@ import type {
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import { getTerminalQuickCommandBodySize } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
 import {
+  quickCommandOptions,
   isTerminalAgentQuickCommand as isAgentQuickCommand,
   MAX_QUICK_COMMAND_LABEL_LENGTH,
   MAX_QUICK_COMMAND_TERMINAL_TEXT_LENGTH,
@@ -20,6 +21,8 @@ export type QuickCommandDraft = {
   command: string
   appendEnter: boolean
   agent: TuiAgent | null
+  model?: string
+  effort?: string
   prompt: string
   scope: TerminalQuickCommandScope
 }
@@ -50,6 +53,7 @@ export function quickCommandToDraft(command: TerminalQuickCommand): QuickCommand
       command: '',
       appendEnter: true,
       agent: command.agent,
+      ...quickCommandOptions(command),
       prompt: command.prompt,
       scope
     }
@@ -115,6 +119,7 @@ export function draftToQuickCommand(
       label,
       action: 'agent-prompt',
       agent: draft.agent,
+      ...quickCommandOptions(draft),
       prompt: draft.prompt.trimEnd(),
       scope: draft.scope
     }
