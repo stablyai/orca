@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { AgentModelCatalogInternPool } from './agent-model-catalog-intern'
 import {
+  catalogRow,
   decodeCatalogRowJson,
   encodeCatalogRowJson,
-  needsCatalogRowCompression
+  needsCatalogRowCompression,
+  parseCatalogEntry
 } from './agent-model-catalog-row-codec'
 
 describe('agent-model-catalog-row-codec', () => {
@@ -26,6 +29,27 @@ describe('agent-model-catalog-row-codec', () => {
     expect(needsCatalogRowCompression(encoded)).toBe(false)
     expect(await decodeCatalogRowJson(encoded)).toBe(raw)
     expect(await decodeCatalogRowJson(raw)).toBe(raw)
+  })
+
+  it('keeps the marker of a model whose levels are separate model ids', () => {
+    const efforts = [{ value: 'low', label: 'Low' }]
+    const entry = parseCatalogEntry(
+      {
+        agent: 'antigravity',
+        fingerprint: 'fp-4',
+        discovered: {
+          origin: 'probe',
+          at: 1,
+          models: [
+            { id: 'gateway/custom', label: 'Custom', efforts, levelVariants: true },
+            { id: 'gemini-4-neon', label: 'Neon', efforts }
+          ]
+        }
+      },
+      new AgentModelCatalogInternPool()
+    )
+    expect(entry?.models.map((model) => model.levelVariants)).toEqual([true, undefined])
+    expect(JSON.parse(catalogRow(entry!).json).discovered.models[0].levelVariants).toBe(true)
   })
 
   it('leaves small rows uncompressed', async () => {

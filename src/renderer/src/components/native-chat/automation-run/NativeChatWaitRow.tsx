@@ -3,7 +3,7 @@ import { useNativeChatViewGuard } from '../pane/ownership/native-chat-view-memor
 import { useNow } from '@/lib/window-activity/use-now'
 import { toast } from 'sonner'
 import { botTarget } from '@/lib/bot-hosts'
-import { useBotForWorkspace } from '@/components/bots/bot-workspace'
+import { useBotForChat } from '@/components/bots/bot-workspace'
 import { useBotActivity, useBotActivityRead } from '@/components/bots/use-bot-activity'
 import { botErrorMessage } from '@/components/bots/bot-presentation'
 import { botAutomationWhen } from '@/components/bots/bot-automation-when'
@@ -153,7 +153,7 @@ export function NativeChatWaitRow({
   timestamp: number | null
 }): React.JSX.Element {
   const owner = useNativeChatVisualOwner()
-  const bot = useBotForWorkspace(owner?.worktreeId ?? null)
+  const bot = useBotForChat(owner)
   // A minute clock only while a deadline may still pass here, so the row turns Wait over then.
   const now = useNow(60_000, !ended && once.by !== undefined)
   // Its host's waits, so a wait that ran or went in another chat stops reading Waiting here.
@@ -197,7 +197,7 @@ export function NativeChatWaitEndedRow({
   timestamp: number | null
 }): React.JSX.Element {
   const owner = useNativeChatVisualOwner()
-  const bot = useBotForWorkspace(owner?.worktreeId ?? null)
+  const bot = useBotForChat(owner)
   return (
     <WaitRow
       messageId={messageId}

@@ -96,7 +96,12 @@ export function reassignCanonicalWorktreeMetadataHost(
     state.worktreeMetaByIdentity ??= {}
     for (const plan of plans) {
       for (const identity of plan.identities) {
-        identity.sourceMeta.instanceId ??= identity.instanceId
+        if (!identity.sourceMeta.instanceId) {
+          state.worktreeMetaByIdentity[identity.sourceKey] = {
+            ...identity.sourceMeta,
+            instanceId: identity.instanceId
+          }
+        }
         state.worktreeMetaByIdentity[identity.nextKey] ??= identity.nextMeta
       }
       state.worktreeIdentityAliases[plan.nextAlias] = [

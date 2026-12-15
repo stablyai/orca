@@ -20,11 +20,12 @@ export function selectCommandPage(
   pages: Map<string, PageState>,
   maxPages: number,
   retiredGenerationFloor: number,
-  command: BrowserClientHostCommandEvent
+  command: BrowserClientHostCommandEvent,
+  hasEvictableRetired = false
 ): PageAdmission {
   const page = pages.get(command.browserPageId)
   if (!page) {
-    if (pages.size >= maxPages) {
+    if (pages.size >= maxPages && !hasEvictableRetired) {
       throw new Error('browser_host_page_capacity')
     }
     if (command.pageHostGeneration < 1 || command.pageHostGeneration <= retiredGenerationFloor) {

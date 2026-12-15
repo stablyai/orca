@@ -111,6 +111,14 @@ describe('automations watch-pr', () => {
     )
     const by = await watchPr([PR, '--bot', 'ranger', '--by', '2030-01-02T00:00:00Z'])
     expect(by.once).toEqual({ by: Date.parse('2030-01-02T00:00:00Z') })
+    for (const tab of ['changes', 'commits/0a1b2c3']) {
+      const link = await watchPr([
+        `https://github.com/stablyai/orca/pull/482/${tab}`,
+        '--bot',
+        'ranger'
+      ])
+      expect(link.on).toMatchObject(rules(['ci_finished', ...OTHER_RULES]))
+    }
   })
 
   it('refuses a bot without GitHub, and what is not one pull request or one deadline', async () => {

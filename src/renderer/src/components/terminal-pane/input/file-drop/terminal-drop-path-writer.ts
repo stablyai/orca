@@ -19,6 +19,54 @@ import { runTerminalPasteOperationWithTimeout } from '../paste/terminal-paste-op
 import { writeTerminalPastePtyInput } from '../paste/terminal-pty-paste-writer'
 import type { TerminalDropWriteFailureReason } from './terminal-drop-write-failure'
 
+function isAsciiControlCode(code: number): boolean {
+  return code < 0x20 || code === 0x7f
+}
+
+function hasAsciiControlByte(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    if (isAsciiControlCode(value.charCodeAt(i))) {
+      return true
+    }
+  }
+  return false
+}
+
+// Never emit raw control bytes (e.g. ^C, CR, LF, ESC) unbracketed to a PTY.
+function formatDroppedPathForShell(path: string, targetShell: TerminalTargetShell): string {
+  if (!hasAsciiControlByte(path)) {
+    return shellEscapePath(path, targetShell)
+  }
+  if (targetShell === 'windows') {
+    let cleaned = ''
+    for (let i = 0; i < path.length; i += 1) {
+      if (!isAsciiControlCode(path.charCodeAt(i))) {
+        cleaned += path[i]
+      }
+    }
+    return shellEscapePath(cleaned, 'windows')
+  }
+  let escaped = "$'"
+  for (let i = 0; i < path.length; i += 1) {
+    const ch = path[i]
+    const code = path.charCodeAt(i)
+    if (ch === '\\' || ch === "'") {
+      escaped += `\\${ch}`
+    } else if (code === 0x09) {
+      escaped += '\\t'
+    } else if (code === 0x0a) {
+      escaped += '\\n'
+    } else if (code === 0x0d) {
+      escaped += '\\r'
+    } else if (isAsciiControlCode(code)) {
+      escaped += `\\x${code.toString(16).padStart(2, '0')}`
+    } else {
+      escaped += ch
+    }
+  }
+  return `${escaped}'`
+}
+
 type TerminalDropPathWriteResult = {
   sentAnyPath: boolean
   targetCurrent: boolean
@@ -68,7 +116,7 @@ export async function writeTerminalDropPathsToCapturedTarget({
             wrapTerminalBracketedPasteText(imagePasteText),
             needsSeparatorAfterImage
           )
-        : `${shellEscapePath(path, targetShell)} `
+        : `${formatDroppedPathForShell(path, targetShell)} `
     const writeResult = await runTerminalPasteOperationWithTimeout(
       (signal) => writeTerminalPastePtyInput(liveTransport, payload, 'driving', signal),
       operationTimeoutMs

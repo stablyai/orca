@@ -2,11 +2,17 @@ import { translate } from '@/i18n/i18n'
 import { isClientHostedBrowserSourcePage } from '@/lib/browser/palette/open-client-hosted-link-beside-page'
 import { useAppStore } from '../../../store/index'
 import { closeBrowserTabWithReply } from './browser-tab-close-with-reply'
+import { closeAndReply } from './browser-tab-layout-replies'
 import {
   findBrowserTabWorktreeId,
   isBrowserWorkspaceOwnedByPairedServer,
-  isDesktopRenderedBrowserTab
+  isDesktopRenderedBrowserTab,
+  isViewedWorkspaceBrowserTab
 } from './browser-request-workspace-owner'
+import {
+  ownWorkspaceEntries,
+  ownWorkspaceValues
+} from '@/lib/workspace/ownership/own-workspace-entries'
 
 export type BrowserTabCloseRequest = {
   requestId: string
@@ -49,6 +55,11 @@ export function handleBrowserTabCloseRequest(data: BrowserTabCloseRequest): void
       })
       return
     }
+    // A teammate's viewed workspace is theirs: a close here never reaches its tabs or pages.
+    if (isViewedWorkspaceBrowserTab(store, tabToClose)) {
+      replyBrowserTabNotFound(tabToClose)
+      return
+    }
     const closeWorktreeId = findBrowserTabWorktreeId(store, tabToClose)
     if (
       closeWorktreeId &&
@@ -63,7 +74,7 @@ export function handleBrowserTabCloseRequest(data: BrowserTabCloseRequest): void
       return
     }
     // Resolve page IDs to workspace IDs for closeBrowserTab; page-close closes the workspace only for its last page.
-    const isWorkspaceId = Object.values(store.browserTabsByWorktree)
+    const isWorkspaceId = ownWorkspaceValues(store.browserTabsByWorktree)
       .flat()
       .some((ws) => ws.id === tabToClose)
     if (!isWorkspaceId) {
@@ -73,7 +84,7 @@ export function handleBrowserTabCloseRequest(data: BrowserTabCloseRequest): void
       if (owningWorkspace) {
         const [workspaceId, pages] = owningWorkspace
         const owningWorktreeId =
-          Object.entries(store.browserTabsByWorktree).find(([, tabs]) =>
+          ownWorkspaceEntries(store.browserTabsByWorktree).find(([, tabs]) =>
             tabs.some((tab) => tab.id === workspaceId)
           )?.[0] ?? null
         if (data.worktreeId && owningWorktreeId !== data.worktreeId) {
@@ -84,17 +95,17 @@ export function handleBrowserTabCloseRequest(data: BrowserTabCloseRequest): void
           closeWithReply(owningWorktreeId, workspaceId, pages.length > 1 ? tabToClose : undefined)
           return
         }
-        if (pages.length <= 1) {
-          store.closeBrowserTab(workspaceId)
-        } else {
-          store.closeBrowserPage(tabToClose)
-        }
-        window.api.ui.replyTabClose({ requestId: data.requestId })
+        closeAndReply(
+          useAppStore.getState(),
+          data.requestId,
+          workspaceId,
+          pages.length > 1 ? tabToClose : undefined
+        )
         return
       }
     }
     const owningWorktreeId =
-      Object.entries(store.browserTabsByWorktree).find(([, tabs]) =>
+      ownWorkspaceEntries(store.browserTabsByWorktree).find(([, tabs]) =>
         tabs.some((tab) => tab.id === tabToClose)
       )?.[0] ?? null
     if (owningWorktreeId) {
@@ -109,8 +120,7 @@ export function handleBrowserTabCloseRequest(data: BrowserTabCloseRequest): void
       replyBrowserTabNotFound(explicitTargetId)
       return
     }
-    store.closeBrowserTab(tabToClose)
-    window.api.ui.replyTabClose({ requestId: data.requestId })
+    closeAndReply(useAppStore.getState(), data.requestId, tabToClose)
   } catch (err) {
     window.api.ui.replyTabClose({
       requestId: data.requestId,

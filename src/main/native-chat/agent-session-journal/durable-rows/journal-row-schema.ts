@@ -2,6 +2,7 @@ import type { JournalInputContext, JournalInputLineage } from '../input-order/jo
 import type { JournalItemEcho } from '../projection/journal-item-echo'
 import type { AgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type * as journalTypes from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_JOURNAL_SCHEMA_VERSION } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
@@ -133,6 +134,7 @@ export type JournalSubmissionRow = JournalRowBase & {
   source?: { kind: string }
   /** Apply accepted execution choices at handover; ignore unknown legacy option keys. */
   options?: AgentSessionExecutionOptions
+  targetSelection?: StructuredAgentSessionTargetSelection
 }
 
 export type JournalSubmissionOrigin = 'client' | 'host'
@@ -349,8 +351,5 @@ function lifecycleMutationContent(value: unknown): AgentJournalContentVerdict {
   }
   const { kind } = value
   const contentCheck = typeof kind === 'string' ? KNOWN_MUTATION_KINDS.get(kind) : undefined
-  if (contentCheck) {
-    return contentCheck(value)
-  }
-  return isJournalTag(kind) ? 'unreadable' : 'malformed'
+  return contentCheck ? contentCheck(value) : isJournalTag(kind) ? 'unreadable' : 'malformed'
 }

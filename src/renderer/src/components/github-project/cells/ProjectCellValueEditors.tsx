@@ -22,12 +22,14 @@ export function ProjectTextCell({
   editable,
   numeric,
   placeholder,
+  label,
   onCommit
 }: {
   value: string
   editable: boolean
   numeric?: boolean
   placeholder: string
+  label: string
   onCommit: (next: string) => void
 }): React.JSX.Element {
   const [editing, setEditing] = useState(false)
@@ -58,6 +60,7 @@ export function ProjectTextCell({
   return (
     <Input
       autoFocus
+      aria-label={label}
       type={numeric ? 'number' : 'text'}
       value={draft}
       onChange={(event) => setDraft(event.target.value)}

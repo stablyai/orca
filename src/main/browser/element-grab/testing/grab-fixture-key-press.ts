@@ -26,3 +26,18 @@ export function createFixtureKeyPress(page: WebContents, forwarded: readonly str
     await wait(80)
   }
 }
+
+/** Presses the primary modifier (plus Shift when asked) with a key in the page. */
+export function createFixtureChord(page: WebContents) {
+  return async (key = 'C', shift = false): Promise<void> => {
+    const modifiers: ('meta' | 'control' | 'shift')[] = [
+      process.platform === 'darwin' ? 'meta' : 'control'
+    ]
+    if (shift) {
+      modifiers.push('shift')
+    }
+    page.sendInputEvent({ type: 'keyDown', keyCode: key, modifiers })
+    page.sendInputEvent({ type: 'keyUp', keyCode: key, modifiers })
+    await wait(80)
+  }
+}

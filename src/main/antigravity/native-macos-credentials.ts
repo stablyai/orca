@@ -8,6 +8,12 @@ import {
   type AntigravityNativeCredential
 } from './native-credential-codec'
 import { ANTIGRAVITY_KEYCHAIN_PROMPT_WAIT_MS } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
+import { markPublishedError } from './native-file-credential-stage'
+import { HostCopyError } from '../../shared/host-copy/host-copy-error'
+import {
+  antigravityKeyringAccountForSlot,
+  type AntigravityCredentialSlot
+} from './native-credential-slot'
 
 function requireMacOS(): void {
   if (process.platform !== 'darwin') {
@@ -33,14 +39,20 @@ export function keychainAccessIsBrief(): boolean {
 const secretWaitMs = () =>
   keychainAccessIsBrief() ? ATTRIBUTE_READ_WAIT_MS : ANTIGRAVITY_KEYCHAIN_PROMPT_WAIT_MS
 
-async function runSecurity(args: string[], timeoutMs: number, input?: string) {
+async function runSecurity(
+  args: string[],
+  timeoutMs: number,
+  input?: string,
+  signal?: AbortSignal
+) {
   try {
     return await runProcess({
       program: '/usr/bin/security',
       args,
       input,
       timeoutMs,
-      maxOutputBytes: 64 * 1024
+      maxOutputBytes: 64 * 1024,
+      signal
     })
   } catch {
     // Child-process errors may embed credential-bearing output.
@@ -53,7 +65,14 @@ export type AntigravityMacOSCredentialTarget = {
   account: string
   keychainPath?: string
 }
-const nativeTarget: AntigravityMacOSCredentialTarget = { service: 'gemini', account: 'antigravity' }
+export const macosCredentialTargetForSlot = (
+  slot: AntigravityCredentialSlot
+): AntigravityMacOSCredentialTarget => ({
+  service: 'gemini',
+  account: antigravityKeyringAccountForSlot(slot)
+})
+const nativeTarget = macosCredentialTargetForSlot('legacy')
+const UNIFIED_ACCOUNT = antigravityKeyringAccountForSlot('unified')
 
 // security exits with the low byte of the Security framework status.
 const ITEM_NOT_FOUND = 44 // errSecItemNotFound
@@ -62,10 +81,13 @@ const NO_DIALOG = 36 // errSecInteractionNotAllowed: a locked keychain with no d
 
 /** The keychain refused agy's login or didn't answer: a dialog was denied, cancelled, left
  *  unanswered or couldn't be shown. */
-export class AntigravityKeychainAccessError extends Error {}
+export class AntigravityKeychainAccessError extends HostCopyError {
+  constructor(code: 'antigravityKeychainUnanswered' | 'antigravityKeychainDenied') {
+    super(code)
+  }
+}
 
-const unanswered = () =>
-  new AntigravityKeychainAccessError("The keychain didn't answer. Unlock it and try again.")
+const unanswered = () => new AntigravityKeychainAccessError('antigravityKeychainUnanswered')
 
 /** A refused or unanswered keychain call, or null when the failure was something else. */
 function accessFailure(
@@ -75,9 +97,7 @@ function accessFailure(
     return unanswered()
   }
   if (result.code !== null && ACCESS_REFUSED.has(result.code)) {
-    return new AntigravityKeychainAccessError(
-      "Orca was denied access to agy's login in the keychain. Allow it when asked to show or switch accounts."
-    )
+    return new AntigravityKeychainAccessError('antigravityKeychainDenied')
   }
   return null
 }
@@ -89,15 +109,20 @@ function readFailure(result: Awaited<ReturnType<typeof runProcess>>): Error {
 }
 
 /** agy's keychain item as its attributes describe it, read without the secret so macOS asks for no
- *  access. `fingerprint` hashes them; they change (`mdat`) whenever agy rewrites its login. */
+ *  access. `fingerprint` hashes all attributes (changes on `mdat` for any rewrite, including token
+ *  refreshes); `createdAt` changes only when the keychain item is recreated. */
 export type AntigravityKeychainRevision = {
   fingerprint: string
+  /** Opaque creation key for the slot's item: bare `cdat` for legacy, `unified:<cdat>` for unified.
+   *  An in-place update, token refresh or sign-in alike, may keep it. */
+  createdAt?: string
   /** `mdat` counts whole seconds, so another write before this time keeps the fingerprint. */
   stableFrom: number
   /** Read at or after `stableFrom`: no later write can share the fingerprint. */
   settled: boolean
 }
 
+const CDAT = /"cdat"<timedate>=0x[0-9A-Fa-f]+\s+"(\d{14}Z)/
 const MDAT = /"mdat"<timedate>=0x[0-9A-Fa-f]+\s+"(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z/
 const KEYCHAIN_PATH = /^keychain:\s+"(.+)"$/m
 // SecKeychainGetStatus reads kSecUnlockStateStatus (bit 0) without ever showing an unlock dialog.
@@ -128,7 +153,10 @@ function stableFrom(attributes: string): number {
   return Date.UTC(year, month - 1, day, hour, minute, second) + 1000
 }
 
-async function isMacOSKeychainUnlocked(keychainPath?: string): Promise<boolean> {
+async function readMacOSKeychainLock(
+  keychainPath?: string,
+  signal?: AbortSignal
+): Promise<'unlocked' | 'locked' | 'timeout'> {
   try {
     const result = await runProcess({
       program: '/usr/bin/osascript',
@@ -140,13 +168,15 @@ async function isMacOSKeychainUnlocked(keychainPath?: string): Promise<boolean> 
         ...(keychainPath ? ['--', keychainPath] : [])
       ],
       timeoutMs: ATTRIBUTE_READ_WAIT_MS,
-      maxOutputBytes: 4 * 1024
+      maxOutputBytes: 4 * 1024,
+      signal
     })
-    return (
-      !result.timedOut && !result.signal && result.code === 0 && result.stdout.trim() === 'unlocked'
-    )
+    if (signal?.aborted || result.timedOut || result.signal) {
+      return 'timeout'
+    }
+    return result.code === 0 && result.stdout.trim() === 'unlocked' ? 'unlocked' : 'locked'
   } catch {
-    return false
+    return 'timeout'
   }
 }
 
@@ -173,8 +203,11 @@ export async function readAntigravityMacOSCredentialRevision(
     }
     if (result.code === 0 && result.stdout) {
       const stable = stableFrom(result.stdout)
+      const cdat = CDAT.exec(result.stdout)?.[1]
+      const createdAt = cdat && target.account === UNIFIED_ACCOUNT ? `unified:${cdat}` : cdat
       return {
         fingerprint: createHash('sha256').update(result.stdout).digest('hex'),
+        ...(createdAt ? { createdAt } : {}),
         stableFrom: stable,
         settled: startedAt >= stable
       }
@@ -183,11 +216,17 @@ export async function readAntigravityMacOSCredentialRevision(
   throw readFailure(result)
 }
 
-/** Whether agy's keychain item exists and its keychain is unlocked, without raising any dialog. */
+/** Whether agy's keychain item exists and its keychain is unlocked, without raising any dialog.
+ *  `timeout`: a check didn't answer in time, which says nothing about the lock. */
 export async function readAntigravityMacOSCredentialPresence(
-  target = nativeTarget
-): Promise<'present' | 'absent' | 'locked'> {
+  target = nativeTarget,
+  options?: { signal?: AbortSignal }
+): Promise<'present' | 'absent' | 'locked' | 'timeout'> {
   requireMacOS()
+  const signal = options?.signal
+  if (signal?.aborted) {
+    return 'locked'
+  }
   let result: Awaited<ReturnType<typeof runProcess>>
   try {
     result = await runSecurity(
@@ -199,12 +238,17 @@ export async function readAntigravityMacOSCredentialPresence(
         target.account,
         ...(target.keychainPath ? [target.keychainPath] : [])
       ],
-      ATTRIBUTE_READ_WAIT_MS
+      ATTRIBUTE_READ_WAIT_MS,
+      undefined,
+      signal
     )
   } catch {
-    return 'locked'
+    return 'timeout'
   }
-  if (result.timedOut || result.signal || result.outputTruncated) {
+  if (signal?.aborted || result.timedOut || result.signal) {
+    return 'timeout'
+  }
+  if (result.outputTruncated) {
     return 'locked'
   }
   if (result.code === ITEM_NOT_FOUND) {
@@ -215,7 +259,8 @@ export async function readAntigravityMacOSCredentialPresence(
   }
   // Attribute lookups succeed even when the keychain is locked; verify unlock state non-interactively.
   const keychainPath = KEYCHAIN_PATH.exec(result.stdout)?.[1] ?? target.keychainPath
-  return (await isMacOSKeychainUnlocked(keychainPath)) ? 'present' : 'locked'
+  const lock = await readMacOSKeychainLock(keychainPath, signal)
+  return lock === 'unlocked' ? 'present' : lock
 }
 
 /** Whether agy's keychain item exists, read from its attributes so macOS asks for no access. */
@@ -252,7 +297,8 @@ export async function readAntigravityMacOSCredential(
 
 export async function writeAntigravityMacOSCredential(
   contents: string,
-  target = nativeTarget
+  target = nativeTarget,
+  beforeWrite?: () => void
 ): Promise<void> {
   requireMacOS()
   parseAntigravityNativeCredential(contents)
@@ -267,15 +313,23 @@ export async function writeAntigravityMacOSCredential(
   if (Buffer.byteLength(input) > 4096) {
     throw new Error('Antigravity credentials exceed the macOS credential command limit.')
   }
+  beforeWrite?.()
   const result = await runSecurity(['-i'], secretWaitMs(), input)
   if (result.code !== 0 || result.timedOut || result.signal || result.outputTruncated) {
-    throw (
+    const error =
       accessFailure(result) ??
       new Error('The Antigravity macOS credential store could not be updated.')
-    )
+    // Timeout/signal/truncation after `security -i` started may already have updated the keychain item.
+    throw result.timedOut || result.signal || result.outputTruncated
+      ? markPublishedError(error)
+      : error
   }
-  const actual = await readAntigravityMacOSCredential(target)
-  if (actual?.contents !== contents) {
-    throw new Error('The Antigravity macOS credential update could not be verified.')
+  try {
+    const actual = await readAntigravityMacOSCredential(target)
+    if (actual?.contents !== contents) {
+      throw new Error('The Antigravity macOS credential update could not be verified.')
+    }
+  } catch (error) {
+    throw markPublishedError(error)
   }
 }

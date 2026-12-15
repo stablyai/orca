@@ -10,12 +10,16 @@ import { isAgentSessionInteractionMode } from '../../../shared/agent-session/opt
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 
-export function acpSelectChoices(option: SelectOption): SessionConfigSelectOption[] {
-  const choices: SessionConfigSelectOption[] = []
+type GroupedSelectChoice = SessionConfigSelectOption & { groupName?: string }
+
+function acpGroupedSelectChoices(option: SelectOption): GroupedSelectChoice[] {
+  const choices: GroupedSelectChoice[] = []
   for (const entry of option.options) {
     const group = SessionConfigSelectGroupSchema.safeParse(entry)
     if (group.success) {
-      choices.push(...group.data.options)
+      choices.push(
+        ...group.data.options.map((choice) => ({ ...choice, groupName: group.data.name }))
+      )
       continue
     }
     const choice = SessionConfigSelectOptionSchema.safeParse(entry)
@@ -24,6 +28,10 @@ export function acpSelectChoices(option: SelectOption): SessionConfigSelectOptio
     }
   }
   return choices
+}
+
+export function acpSelectChoices(option: SelectOption): SessionConfigSelectOption[] {
+  return acpGroupedSelectChoices(option).map(({ groupName: _groupName, ...choice }) => choice)
 }
 
 type ListedModelChoice = { id: string; label: string; description?: string }
@@ -39,6 +47,23 @@ function uniqueListedModels(rows: readonly ListedModelChoice[]): ListedModelChoi
   return [...byId.values()]
 }
 
+function disambiguateGroupedModelLabels(
+  choices: readonly GroupedSelectChoice[]
+): ListedModelChoice[] {
+  const nameCounts = new Map<string, number>()
+  for (const choice of choices) {
+    nameCounts.set(choice.name, (nameCounts.get(choice.name) ?? 0) + 1)
+  }
+  return choices.map((choice) => ({
+    id: choice.value,
+    label:
+      choice.groupName && (nameCounts.get(choice.name) ?? 0) > 1
+        ? `${choice.name} (${choice.groupName})`
+        : choice.name,
+    ...(choice.description ? { description: choice.description } : {})
+  }))
+}
+
 /** The model select's choices, or the legacy model list when the agent offers no select. */
 export function acpListedModels(
   modelOption: SelectOption | null,
@@ -46,11 +71,7 @@ export function acpListedModels(
 ): ListedModelChoice[] {
   return uniqueListedModels(
     modelOption
-      ? acpSelectChoices(modelOption).map((choice) => ({
-          id: choice.value,
-          label: choice.name,
-          ...(choice.description ? { description: choice.description } : {})
-        }))
+      ? disambiguateGroupedModelLabels(acpGroupedSelectChoices(modelOption))
       : (models?.availableModels.map((model) => ({
           id: model.modelId,
           label: model.name,
@@ -69,6 +90,16 @@ export function acpWithCurrentMode(
   return options.some(isMode)
     ? options.map((option) => (isMode(option) ? { ...option, currentValue: modeId } : option))
     : null
+}
+
+export function acpSelectByCategory(
+  options: readonly SessionConfigOption[],
+  category: string
+): SelectOption | null {
+  const option = options.find(
+    (entry) => entry.category === category || (category === 'model' && entry.id === 'model')
+  )
+  return option?.type === 'select' ? option : null
 }
 
 /** An agent may list an on/off thinking switch beside its effort levels; effort is the longer menu. */

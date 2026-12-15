@@ -101,7 +101,10 @@ export function optionRefreshHost(agent: OptionRefreshAgent) {
               return host.live
             }
           },
-          agents: { definition: () => agent.definition, capabilities: () => null },
+          agents: {
+            definition: () => agent.definition,
+            capabilities: () => agent.definition.capabilities
+          },
           store: hostTestOptionsReadStore(() => record),
           modelCatalog: host.modelCatalog ?? {
             captureRead: hostTestCatalogReadOperation,

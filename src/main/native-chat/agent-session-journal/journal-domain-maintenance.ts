@@ -2,6 +2,7 @@ import { journalForkStageEpochs } from './journal-fork-stage-state'
 import { settleJournalRetirePending } from './database/journal-retire-pending'
 import type Database from '../../sqlite/sync-database'
 import type { JournalStoredOutputCompaction } from './journal-stored-output-compaction'
+import type { JournalStoredOutputPreparedRow } from './journal-stored-output-oversized'
 import type { JournalDerivedJsonCleanup } from './journal-derived-json-cleanup'
 
 export type JournalDomainMaintenance =
@@ -10,6 +11,7 @@ export type JournalDomainMaintenance =
   | { kind: 'compaction-state' }
   | { kind: 'compaction-complete'; now: number }
   | { kind: 'stored-output-compaction' }
+  | { kind: 'stored-output-commit-prepared'; prepared: JournalStoredOutputPreparedRow }
   | { kind: 'derived-json-cleanup' }
 
 export type JournalDomainMaintenanceResult =
@@ -119,27 +121,6 @@ export function pruneJournalDomainRetiredPage(
     settleJournalRetirePending(db, target.sessionId, target.generation)
   }
   return { kind: 'domain-retired', deleted, more: false }
-}
-
-// One page at a time until 4 ms: a writer waiting behind reclaim waits at most about one page's move.
-const RECLAIM_PAGES_PER_STEP = 16
-const RECLAIM_STEP_MS = 4
-
-/** One step in the admitted writer transaction, with no checkpoint or alternate admission path. */
-export function reclaimJournalDomainPage(db: Database.Database): JournalDomainMaintenanceResult {
-  const started = performance.now()
-  let free = Number(db.pragma('freelist_count', { simple: true }))
-  for (
-    let pages = 0;
-    free > 0 &&
-    pages < RECLAIM_PAGES_PER_STEP &&
-    (pages === 0 || performance.now() - started < RECLAIM_STEP_MS);
-    pages++
-  ) {
-    db.exec('PRAGMA incremental_vacuum(1)')
-    free--
-  }
-  return { kind: 'page-reclaim', more: free > 0 }
 }
 
 export function journalDomainCompactionState(

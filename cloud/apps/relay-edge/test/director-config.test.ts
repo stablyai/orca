@@ -32,6 +32,7 @@ describe('director config', () => {
     expect(problems({ DIRECTOR_TAKE_BACK: 'true' }).problems).toEqual(['take_back_invalid'])
     // Handing out the director's own host as a cell would send clients in a loop.
     expect(problems({ DIRECTOR_EDGE_URL: `https://${DIRECTOR_HOST}` }).problems).toEqual(['cell_url_is_director'])
+    expect(problems({ DIRECTOR_FRONT_DOOR_URL: EDGE_URL }).problems).toEqual(['front_door_is_edge'])
   })
 })
 

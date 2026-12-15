@@ -1,12 +1,12 @@
 import { CodexTurnOrdinals } from './codex-turn-ordinals'
+import { writeMcpAppRow } from '../../../native-chat/mcp-apps/mcp-app-row-write'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalRowAttribution } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { requiresTerminalSettlement } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-terminal-settlement'
 import { codexJournalItem } from '../items/codex-structured-item-translation'
 import {
   codexItemIdentity,
   readCodexThreadItem,
-  type CodexThreadItem
+  type CodexThreadItem,
+  codexTurnItemKey
 } from '../items/codex-thread-item-identity'
 import { createCodexStructuredItemStreams } from '../items/codex-structured-item-streams'
 import type { CodexHelperName } from '../items/codex-collab-agent-item-translation'
@@ -18,6 +18,7 @@ import { codexCommandOutlivesTurn } from '../items/codex-command-lifecycle'
 import {
   type CodexActiveJournalItem,
   type CodexItemTranslation,
+  type CodexJournalItemNotification,
   type CodexJournalTranslationAdmission,
   type CodexJournalTranslatorDeps,
   CODEX_JOURNAL_ADMITTED
@@ -28,10 +29,14 @@ import {
   MAX_CODEX_DETAIL_ENTRIES,
   MAX_CODEX_IDENTITY_ENTRIES
 } from './codex-structured-journal-limits'
-import { appendCodexLifecycleItem, publishCodexLifecycle } from './codex-structured-journal-sink'
+import {
+  appendCodexLifecycleItem,
+  appendCodexTranslatedItem,
+  publishCodexLifecycle
+} from './codex-structured-journal-sink'
 import { readCodexJournalString } from './codex-structured-journal-translation-values'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
-import { readCodexDispatchEcho } from '../turns/codex-structured-dispatch-echo'
+import { readCodexDispatchEcho } from '../turns/codex-dispatch-receipt-correlation'
 import { codexCompletedItem, interruptedCodexItemBody } from '../items/codex-unfinished-item-body'
 import {
   endedJournalReasoning,
@@ -45,7 +50,7 @@ export class CodexJournalItems {
   readonly ordinals = new CodexTurnOrdinals()
   readonly activeItems = new Map<string, CodexActiveJournalItem>()
   readonly streams
-  /** Each item's row, by `codexStructuredItemKey`. */
+  /** Each item's row: live by `codexStructuredItemKey`; imported or seeded by `codexTurnItemKey`. */
   readonly identities = new Map<string, AgentJournalItemIdentity>()
   private readonly details = new Map<string, string>()
 
@@ -59,6 +64,7 @@ export class CodexJournalItems {
       | 'now'
       | 'historyImport'
       | 'dispatchEchoes'
+      | 'mcpApps'
     > & { attributionFor: CodexRowAttribution },
     private readonly activeTurn: (threadId: string) => string | null,
     private readonly suppress: (threadId: string, turnId: string) => void,
@@ -84,7 +90,7 @@ export class CodexJournalItems {
   }
 
   handle(
-    event: { threadId: string; method: string; params: unknown; observedAt?: number },
+    event: CodexJournalItemNotification,
     source: 'live' | 'history' = 'live'
   ): CodexItemTranslation {
     const params =
@@ -102,7 +108,7 @@ export class CodexJournalItems {
       tracked?.provider === 'orca' ? tracked : this.identityFor(event.threadId, turnId, item)
     // Count echoes for stable resume ordinals, but user bubbles come from submissions.
     if (source === 'live' && item.type === 'userMessage') {
-      const echo = readCodexDispatchEcho(item, identity, this.deps.dispatchEchoes)
+      const echo = readCodexDispatchEcho(item, identity, this.deps.dispatchEchoes, event)
       return {
         handled: true,
         admission: CODEX_JOURNAL_ADMITTED,
@@ -153,12 +159,29 @@ export class CodexJournalItems {
     }
     // Coalescing can delay the first write until completion; preserve the item's start time.
     const startedAt = event.method === 'item/completed' ? active?.startedAt : receivedAt
-    const admission = this.appendTranslated(event.method, identity, translated, {
-      ...this.deps.attributionFor(event.threadId, turnId),
-      ...(startedAt === undefined ? {} : { observedAt: startedAt })
-    })
+    const admission = appendCodexTranslatedItem(
+      this.deps.sink,
+      event.method,
+      identity,
+      translated,
+      {
+        ...this.deps.attributionFor(event.threadId, turnId),
+        ...(startedAt === undefined ? {} : { observedAt: startedAt })
+      }
+    )
     if (!admission.accepted) {
       return { handled: true, admission }
+    }
+    const body = translated.body
+    // Live non-message rows are keyed by item id alone: each write claims the row from an earlier
+    // turn's call whose app is still being captured.
+    if (source === 'live' && identity.provider === 'orca') {
+      this.deps.mcpApps?.observe(event.threadId, turnId, item, (mcpApp) => {
+        if (body?.kind === 'tool-call') {
+          const options = this.deps.attributionFor(event.threadId, turnId)
+          writeMcpAppRow(this.deps.sink, identity, { ...body, mcpApp }, options)
+        }
+      })
     }
     if (event.method === 'item/completed') {
       this.streams.forget(event.threadId, item.id)
@@ -178,38 +201,6 @@ export class CodexJournalItems {
     this.identities.clear()
     this.details.clear()
     this.activeItems.clear()
-  }
-
-  private appendTranslated(
-    method: string,
-    identity: AgentJournalItemIdentity,
-    translated: ReturnType<typeof codexJournalItem>,
-    attribution: AgentJournalRowAttribution & { observedAt?: number }
-  ): CodexJournalTranslationAdmission {
-    if (!translated.body) {
-      return CODEX_JOURNAL_ADMITTED
-    }
-    if (method === 'item/completed') {
-      const admission = appendCodexLifecycleItem(
-        this.deps.sink,
-        identity,
-        translated.body,
-        attribution
-      )
-      return admission.accepted ? publishCodexLifecycle(this.deps.sink) : admission
-    }
-    const options = requiresTerminalSettlement(translated.body) ? { lifecycle: true } : {}
-    const appendOptions = { ...options, ...attribution }
-    const admission = this.deps.sink.tryAppendItem
-      ? this.deps.sink.tryAppendItem(identity, translated.body, appendOptions)
-      : (this.deps.sink.appendItem(identity, translated.body, appendOptions),
-        CODEX_JOURNAL_ADMITTED)
-    if (!admission.accepted) {
-      return admission
-    }
-    return this.deps.sink.tryPublish
-      ? this.deps.sink.tryPublish(options)
-      : (this.deps.sink.publish(options), CODEX_JOURNAL_ADMITTED)
   }
 
   /** A kept agent's running command: later output streams onto its row with its saved fields. */
@@ -244,10 +235,10 @@ export class CodexJournalItems {
     turnId: string | null,
     item: Parameters<typeof codexItemIdentity>[0]['item']
   ): AgentJournalItemIdentity {
-    const key = this.deps.historyImport
-      ? JSON.stringify([threadId, turnId, item.id])
-      : codexStructuredItemKey(threadId, item.id)
-    const existing = this.identities.get(key)
+    const turnKey = codexTurnItemKey(threadId, turnId, item.id)
+    const key = this.deps.historyImport ? turnKey : codexStructuredItemKey(threadId, item.id)
+    // A row history import left running is seeded under its turn; its live end updates it.
+    const existing = this.identities.get(turnKey) ?? this.identities.get(key)
     // Providers can reuse a message id in a later turn; that message is a new row.
     if (existing && !(turnId && existing.provider === 'codex' && existing.turnId !== turnId)) {
       return existing

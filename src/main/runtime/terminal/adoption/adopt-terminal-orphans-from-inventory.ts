@@ -1,11 +1,10 @@
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
-import {
-  recordPtySurface,
-  spawnSurfaceClaimSequence,
-  SURFACE_CLAIM_WITHOUT_STANDING
-} from '../surface/pty-recorded-surface-topology'
+import { recordPtySurface } from '../surface/pty-recorded-surface-topology'
 import { resolveStructuredWorkerAuthority } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
-import type { RuntimeLeafRecord } from '../records/runtime-terminal-state-records'
+import type {
+  RuntimeLeafRecord,
+  RuntimePtyWorktreeRecord
+} from '../records/runtime-terminal-state-records'
 import { OrcaRuntimeWithSubscribeToTerminalResize } from '../layout/terminal-resize-listeners'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
@@ -40,7 +39,8 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
   protected async adoptTerminalOrphansFromInventoryUnderMutation(
     request: RuntimeTerminalOrphanAdoptionRequest,
     workspace: TerminalWorkspaceLaunchScope,
-    inventory: PtyControllerInventory
+    inventory: PtyControllerInventory,
+    claimant: 'client' | 'host' = 'host'
   ): Promise<RuntimeTerminalOrphanAdoptionResult> {
     const store = this.store
     if (!store?.setWorkspaceSession || (!store.flushPendingOrThrowAsync && !store.flushOrThrow)) {
@@ -87,22 +87,17 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
         getLeaves: (ptyId) => this.getLeavesForPty(ptyId),
         getLeaf: (tabId, leafId) => this.leaves.get(this.getLeafKey(tabId, leafId)),
         getDisplayTitle: (pty) => getLatestPtyTitle(this.getPtyDisplayRecord(pty)),
-        replayPersistedSurface: (pty, tabId, paneKey) =>
-          recordPtySurface(
-            this.terminalIdentity,
-            pty,
-            tabId,
-            paneKey,
-            SURFACE_CLAIM_WITHOUT_STANDING
-          ),
-        recordAdoptedSurface: (pty, tabId, paneKey) => {
-          recordPtySurface(
-            this.terminalIdentity,
-            pty,
-            tabId,
-            paneKey,
-            spawnSurfaceClaimSequence(this.graphSequence)
-          )
+        replayPersistedSurface: (pty) => {
+          recordPtySurface(this.terminalIdentity, pty)
+          if (claimant === 'client') {
+            this.restoreClientSessionOwnership(pty)
+          }
+        },
+        recordAdoptedSurface: (pty) => {
+          recordPtySurface(this.terminalIdentity, pty)
+          if (claimant === 'client') {
+            this.restoreClientSessionOwnership(pty)
+          }
           this.followExportedPaneKeys()
         },
         getMobileSnapshots: () => this.mobileSessionTabsByWorktree.values(),
@@ -110,16 +105,29 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
         setSession: (worktreeId, next) => this.setWorkspaceSessionForWorktree(worktreeId, next),
         ...(runDurableMutation ? { runDurableMutation } : {}),
         flushSession: () => this.flushWorkspaceSessionOrThrowAsync(),
-        hydrateSession: (worktreeId) =>
+        hydrateSession: (worktreeId) => {
           this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, {
             force: true,
             allowAttachedWindow: true,
             onlyRuntimeOwnedTerminals: true
-          }),
+          })
+          this.restoreLivePairedRendererSessionOwnedMobileTerminals(worktreeId, { notify: false })
+        },
         notifySessionChanged: (worktreeId) => this.notifyMobileSessionTabsChanged(worktreeId),
         getSnapshot: async (worktreeId) => await this.getTerminalOrphanAdoptionSnapshot(worktreeId)
       }
     })
+  }
+
+  // A host restart forgets which windowless terminals a client's session owns, leaving a saved pane no publisher lists.
+  private restoreClientSessionOwnership(pty: RuntimePtyWorktreeRecord): void {
+    // A window still loading shows no leaves yet, so their absence proves nothing about its own panes.
+    const windowMayShowPane = this.hasAuthoritativeWindow() && this.graphStatus !== 'ready'
+    if (windowMayShowPane || this.getLeavesForPty(pty.ptyId).length > 0) {
+      return
+    }
+    pty.runtimeSessionOwned = true
+    this.setPairedRendererSessionOwnership(pty.ptyId, true)
   }
 
   protected async getTerminalOrphanAdoptionSnapshot(
@@ -130,6 +138,7 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
       onlyRuntimeOwnedTerminals: true
     })
     this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId)
+    this.restoreLivePairedRendererSessionOwnedMobileTerminals(worktreeId)
     return await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {
       includeAgentSenders: false
     })

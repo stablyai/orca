@@ -2,8 +2,9 @@ import { useRef, useSyncExternalStore } from 'react'
 import { StyleSheet, View, type HostInstance } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { GestureDetector } from 'react-native-gesture-handler'
-import { ChevronLeft, ListChecks, MoreHorizontal, PanelLeftOpen } from 'lucide-react-native'
+import { ChevronLeft, MoreHorizontal, PanelLeftOpen } from 'lucide-react-native'
 import { MobileBotAvatar } from '../bots/MobileBotAvatar'
+import { ItemsIcon, ItemsNeedYouIcon } from '../components/icons/ItemsIcons'
 import { NavBar, NavBarRefreshLine } from '../components/nav-bar/NavBar'
 import { useRefreshHint } from '../query/refresh-hint'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
@@ -14,6 +15,7 @@ import { MobileSessionTitleBlock } from './MobileSessionTitleBlock'
 import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
 import { MobileSessionTabsButton } from './tabs/MobileSessionTabsButton'
 import { isForkedChatTab } from './tabs/mobile-session-tab-rows'
+import { useMobileSessionTabSwipe } from './tabs/use-mobile-session-tab-swipe'
 import {
   useMobileSessionTabSummaries,
   usePublishTabSummaries,
@@ -24,7 +26,6 @@ import type { MobileSessionSidebar } from './tabs/use-mobile-session-sidebar'
 import { mobileForkAccessibleName } from './fork/mobile-fork-marked-name'
 import { stylesSheet } from './mobile-session-styles'
 import { useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
 import type { MobileSessionController } from './use-mobile-session-controller'
@@ -34,14 +35,12 @@ import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persist
 /** One 52 pt bar: back, the open tab (the workspace under it), ⋯ (a bot's Items), and the tab count that opens the sidebar. */
 export function MobileSessionHeader({
   controller,
-  homeChatId,
   summaries,
   sidebar,
   connectionIssue,
   handoff
 }: {
   controller: MobileSessionController
-  homeChatId: string | null
   summaries: MobileSessionTabSummaryChannel
   sidebar: MobileSessionSidebar
   /** Something is wrong with the connection, so the subtitle says what instead of the workspace. */
@@ -49,7 +48,6 @@ export function MobileSessionHeader({
   handoff: ReturnType<typeof useMobileChatHandoff>
 }) {
   const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const {
     hostId,
@@ -98,12 +96,13 @@ export function MobileSessionHeader({
   const keepsKeyboard = useKeyboardPersistingTaps('handled')
   // The clock only re-reads agent states; with no tabs there is nothing to age.
   const now = useNow(60_000, controller.visibleTabs.length > 0)
-  const tabs = useMobileSessionTabSummaries(controller, homeChatId, now)
+  const tabs = useMobileSessionTabSummaries(controller, routeBot?.bot ?? null, now)
   usePublishTabSummaries(summaries, tabs)
   const active = tabs.find((row) => row.tab.id === activeSessionTabId)
+  const swipe = useMobileSessionTabSwipe(tabs, activeSessionTabId, controller.switchSessionTab)
   // On the web a drag's release also clicks the bar control it ended over; that click is the drag's.
   const press = (action: () => void) => () => {
-    if (!sidebar.tapIsDragEnd()) {
+    if (!swipe.tapIsDragEnd()) {
       action()
     }
   }
@@ -118,7 +117,7 @@ export function MobileSessionHeader({
         <NavBarButton
           accessibilityLabel={t('session.header.showSidebar', 'Show sidebar')}
           icon={PanelLeftOpen}
-          onPress={revealSidebar}
+          onPress={press(revealSidebar)}
         />
       ) : null}
       <NavBarButton
@@ -142,7 +141,8 @@ export function MobileSessionHeader({
       }
       onPress={press(openMenu)}
       showConnectionRetry={showConnectionRetry}
-      onRetry={retry}
+      onRetry={press(retry)}
+      swipe={swipe}
     />
   ) : (
     <MobileSessionTitleBlock
@@ -152,7 +152,7 @@ export function MobileSessionHeader({
       status={connectionIssue ? statusDot : null}
       accessibilityLabel={workspace}
       showConnectionRetry={showConnectionRetry}
-      onRetry={retry}
+      onRetry={press(retry)}
     />
   )
   function retry() {
@@ -164,7 +164,7 @@ export function MobileSessionHeader({
     <>
       {botItems ? (
         <NavBarButton
-          icon={ListChecks}
+          icon={botItems.needsYou > 0 ? ItemsNeedYouIcon : ItemsIcon}
           active={activePanel === 'items'}
           accessibilityLabel={
             botItems.needsYou > 0
@@ -173,7 +173,6 @@ export function MobileSessionHeader({
                 })
               : t('session.header.items', 'Items')
           }
-          badge={{ count: botItems.needsYou, color: colors.agentQuestion }}
           // Docked and open, it closes again as the sidebar row does.
           onPress={press(() =>
             activePanel === 'items' ? handlePanelTap('items') : openBotPanel({ tab: 'items' })
@@ -197,8 +196,7 @@ export function MobileSessionHeader({
   )
   return (
     <View ref={topChrome.ref} onLayout={topChrome.onLayout}>
-      {/* Dragging the bar left opens the sidebar; nothing else in it moves sideways. */}
-      <GestureDetector gesture={sidebar.barDrag} touchAction="pan-y">
+      <GestureDetector gesture={swipe.gesture} touchAction="pan-y">
         <View ref={keepsKeyboard}>
           <SafeAreaView
             style={[

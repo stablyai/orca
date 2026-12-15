@@ -82,16 +82,11 @@ export function shouldUseNonLatinShortcutPhysicalFallback(
   input: KeybindingInput,
   platform: NodeJS.Platform
 ): boolean {
-  // Non-Latin logical letters break Ctrl/Meta shortcuts on Windows/Linux; use physical fallback (#6274).
+  // Non-Latin logical letters break Ctrl/Meta/Alt shortcuts on Windows/Linux; use physical fallback (#6274).
   if (getKeybindingPlatform(platform) === 'darwin') {
     return false
   }
-  const hasPrimaryModifier = hasModifier(input, 'control') || hasModifier(input, 'meta')
-  if (!hasPrimaryModifier) {
-    return false
-  }
-  // AltGr surfaces as Ctrl+Alt on Windows/Linux; treat it as text, not a chord.
-  if (hasModifier(input, 'control') && hasModifier(input, 'alt')) {
+  if (!isWindowsLinuxShortcutChord(input)) {
     return false
   }
   if (logicalKeyTokenFromInput(input) !== null) {
@@ -109,17 +104,32 @@ export function shouldUseImeProcessChordPhysicalFallback(
   if (input.key !== 'Process') {
     return false
   }
-  const control = hasModifier(input, 'control')
-  const alt = hasModifier(input, 'alt')
   if (getKeybindingPlatform(platform) === 'darwin') {
     // Option alone composes text on macOS, so only Cmd/Ctrl chords qualify.
-    return control || hasModifier(input, 'meta')
+    return hasModifier(input, 'control') || hasModifier(input, 'meta')
   }
+  return isWindowsLinuxShortcutChord(input)
+}
+
+function isWindowsLinuxShortcutChord(input: KeybindingInput): boolean {
+  const control = hasModifier(input, 'control')
+  const alt = hasModifier(input, 'alt')
   // AltGr surfaces as Ctrl+Alt on Windows/Linux; treat it as text, not a chord.
-  if (control && alt) {
-    return false
-  }
-  return control || alt || hasModifier(input, 'meta')
+  return !(control && alt) && (control || alt || hasModifier(input, 'meta'))
+}
+
+function shouldUseMacShiftedDigitPhysicalFallback(
+  input: KeybindingInput,
+  platform: NodeJS.Platform
+): boolean {
+  // macOS reports Cmd/Ctrl+Shift+digit as the shifted symbol (Cmd+Shift+2 -> @), which no key token names.
+  return (
+    getKeybindingPlatform(platform) === 'darwin' &&
+    hasModifier(input, 'shift') &&
+    (hasModifier(input, 'meta') || hasModifier(input, 'control')) &&
+    /^Digit[0-9]$/.test(input.code ?? '') &&
+    logicalKeyTokenFromInput(input) === null
+  )
 }
 
 export function canFallBackToPhysicalCode(
@@ -129,7 +139,8 @@ export function canFallBackToPhysicalCode(
   return (
     canUsePhysicalCodeFallback(input) ||
     shouldUseNonLatinShortcutPhysicalFallback(input, platform) ||
-    shouldUseImeProcessChordPhysicalFallback(input, platform)
+    shouldUseImeProcessChordPhysicalFallback(input, platform) ||
+    shouldUseMacShiftedDigitPhysicalFallback(input, platform)
   )
 }
 

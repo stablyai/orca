@@ -10,7 +10,6 @@ import {
   ConnectorBotSlackStateResponse,
   ConnectorSlackGrantResponse,
   BOT_SLACK_SIGN_IN_OFF,
-  slackCloudFailure,
   type BotSlackResult,
   type ConnectorBotAvatarRequest,
   type ConnectorBotSlackPostAsRequest
@@ -25,6 +24,7 @@ import {
   ConnectorGitHubState,
   ConnectorGitHubUsersResponse
 } from '../../shared/connector-bot-github-contract'
+import { discordCloudAnswer, discordCloudClient } from './connector-discord-cloud-client'
 import {
   ConnectorAccessRequest,
   ConnectorAccessRequestList,
@@ -40,6 +40,9 @@ import {
   ConnectorConnectStartRequestSchema,
   ConnectorConnectStartSchema
 } from '../../../cloud/packages/connector-contract/src/connect-messages'
+import { botsCloudAnswer as answer, offAnswer } from './bots-cloud-answer'
+import { connectorLinksClient } from './connector-links-cloud-client'
+import type { ConnectorCallOptions } from './connector-transport'
 import type { ConnectorCloud } from './connector-cloud'
 import type { ConnectorResult } from './connector-cloud-request'
 
@@ -53,25 +56,18 @@ const SLACK_HAND_OFF_REDEEM = '/v1/connector/slack/handoffs/redeem'
 const teamQuery = (teamId: string | undefined, separator: '?' | '&'): string =>
   teamId === undefined ? '' : `${separator}team=${encodeURIComponent(teamId)}`
 
-function answer<T>(result: ConnectorResult<T>): BotSlackResult<T> {
-  return result.ok ? result : slackCloudFailure(result)
-}
-
-/** A bare 404 is a cloud without that source's routes; a 404 with a code is that code. */
-const offAnswer =
-  (off: string) =>
-  <T>(result: ConnectorResult<T>): BotSlackResult<T> =>
-    !result.ok && result.status === 404 && result.error === null
-      ? { ok: false, error: off }
-      : answer(result)
-
-// A cloud with Linear or GitHub off ("Coming soon"), or from before Sign in with Slack.
+// A cloud with Linear, GitHub or Discord off, or from before Sign in with Slack.
 const linearAnswer = offAnswer(BOT_LINEAR_OFF)
 const gitHubAnswer = offAnswer(BOT_GITHUB_OFF)
 const SOURCE_ANSWERS: Record<
   ConnectorConnectSource,
   <T>(result: ConnectorResult<T>) => BotSlackResult<T>
-> = { linear: linearAnswer, github: gitHubAnswer, slack: offAnswer(BOT_SLACK_SIGN_IN_OFF) }
+> = {
+  linear: linearAnswer,
+  github: gitHubAnswer,
+  slack: offAnswer(BOT_SLACK_SIGN_IN_OFF),
+  discord: discordCloudAnswer
+}
 
 function sourceAnswer(
   source: ConnectorConnectSource
@@ -113,14 +109,19 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
         )
       ),
     /** Creates or resumes the bot's app; the link installs it. */
-    setUpSlackApp: async (botId: string, teamId: string) =>
+    setUpSlackApp: async (
+      botId: string,
+      teamId: string,
+      beforeSend?: ConnectorCallOptions['beforeSend']
+    ) =>
       answer(
         await cloud.call(
           `${botSlack(botId)}/apps`,
           { v: 1, teamId },
           ConnectorBotSlackAppResponse,
           {
-            timeoutMs: APP_SETUP_TIMEOUT_MS
+            timeoutMs: APP_SETUP_TIMEOUT_MS,
+            beforeSend
           }
         )
       ),
@@ -278,6 +279,8 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
           z.undefined()
         )
       ),
+    /** The account's linked Slack, GitHub and Linear people. */
+    links: connectorLinksClient(cloud),
     githubState: async () =>
       gitHubAnswer(
         await cloud.call(`${CONNECTOR_PATHS.github}/state`, undefined, ConnectorGitHubState, {
@@ -312,7 +315,8 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
           z.undefined(),
           { method: 'PUT' }
         )
-      )
+      ),
+    ...discordCloudClient(cloud)
   }
 }
 

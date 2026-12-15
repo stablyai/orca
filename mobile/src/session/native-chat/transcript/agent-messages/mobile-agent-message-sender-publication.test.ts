@@ -743,4 +743,106 @@ describe('mobile agent message host-published sender identity', () => {
     sub.cancel()
     health.dispose()
   })
+
+  it('clears stale senders on markerless near-cap list replies without letting superseded or activate replies wipe fresh senders', () => {
+    const store = createMobileAgentSenderStore()
+    const source = createMobileAgentMessageSource(HOST_A, WT, store)
+    const senderOld = senderOf(`orca_session_id:${SESSION_OLD}`, {
+      name: 'Old Chat',
+      agent: 'claude',
+      orcaSessionId: SESSION_OLD
+    })
+    const senderNew = senderOf(`orca_session_id:${SESSION_NEW}`, {
+      name: 'New Chat',
+      agent: 'gemini',
+      orcaSessionId: SESSION_NEW
+    })
+    const liveTabs = [
+      chatTab(SESSION_OLD, 'Old Live', 'claude', 'working'),
+      chatTab(SESSION_NEW, 'New Live', 'gemini', 'working')
+    ]
+    source.update(liveTabs, [], NOW)
+
+    const rev1 = pub(
+      [
+        {
+          identity: `orca_session_id:${SESSION_OLD}`,
+          paneKey: chatPaneKey(SESSION_OLD),
+          worktreeId: WT,
+          sessionId: SESSION_OLD
+        }
+      ],
+      { epoch: 'e1', revision: 1 }
+    )
+    const rev2 = pub(
+      [
+        {
+          identity: `orca_session_id:${SESSION_NEW}`,
+          paneKey: chatPaneKey(SESSION_NEW),
+          worktreeId: WT,
+          sessionId: SESSION_NEW
+        }
+      ],
+      { epoch: 'e1', revision: 2 }
+    )
+
+    store.applySessionTabsResult(HOST_A, { worktree: WT, agentSenderAssociations: rev1 }, 'stream')
+    expect(source.view(senderOld)).toEqual({ agentType: 'claude', dot: 'working' })
+
+    // Activate reply (default non-list source) omits agentSenderAssociations and preserves stored senders + pending sync.
+    store.applySessionTabsResult(
+      HOST_A,
+      { worktree: WT, agentSenderAssociationsOmitted: rev2.revision },
+      'stream'
+    )
+    expect(store.needsSenderSync(HOST_A, WT)).toBe(true)
+    expect(store.applySessionTabsResult(HOST_A, { worktree: WT })).toBe(false)
+    expect(store.needsSenderSync(HOST_A, WT)).toBe(true)
+    expect(source.view(senderOld)).toEqual({ agentType: 'claude', dot: 'working' })
+
+    // Near-cap markerless list reply clears stale rev1 senders, marks rev2 unsatisfiable, and stops re-arming.
+    expect(store.applySessionTabsResult(HOST_A, { worktree: WT }, 'list')).toBe(true)
+    expect(store.needsSenderSync(HOST_A, WT)).toBe(false)
+    expect(source.view(senderOld)).toEqual({ agentType: 'claude' })
+    store.applySessionTabsResult(
+      HOST_A,
+      { worktree: WT, agentSenderAssociationsOmitted: rev2.revision },
+      'stream'
+    )
+    expect(store.needsSenderSync(HOST_A, WT)).toBe(false)
+
+    // Markerless list reply also clears stale senders when no sync was pending.
+    store.applySessionTabsResult(HOST_A, { worktree: WT, agentSenderAssociations: rev2 }, 'stream')
+    expect(source.view(senderNew)).toEqual({ agentType: 'gemini', dot: 'working' })
+    expect(store.applySessionTabsResult(HOST_A, { worktree: WT }, 'list')).toBe(true)
+    expect(source.view(senderNew)).toEqual({ agentType: 'gemini' })
+
+    // A superseded markerless list reply must NOT wipe fresh senders delivered by a racing stream frame,
+    // nor retire a newer pending omission started after the list fence, but DOES clear stale senders
+    // once a fenced list started after that omission returns markerless.
+    store.applySessionTabsResult(HOST_A, { worktree: WT, agentSenderAssociations: rev2 }, 'stream')
+    const beforeRev3Fence = store.captureListFence()
+    expect(
+      store.applySessionTabsResult(HOST_A, { worktree: WT }, 'superseded-list', beforeRev3Fence)
+    ).toBe(false)
+    expect(source.view(senderNew)).toEqual({ agentType: 'gemini', dot: 'working' })
+
+    store.applySessionTabsResult(
+      HOST_A,
+      { worktree: WT, agentSenderAssociationsOmitted: { epoch: 'e1', revision: 3 } },
+      'stream'
+    )
+    expect(
+      store.applySessionTabsResult(HOST_A, { worktree: WT }, 'superseded-list', beforeRev3Fence)
+    ).toBe(false)
+    expect(store.needsSenderSync(HOST_A, WT)).toBe(true)
+    expect(source.view(senderNew)).toEqual({ agentType: 'gemini', dot: 'working' })
+
+    const afterRev3Fence = store.captureListFence()
+    expect(
+      store.applySessionTabsResult(HOST_A, { worktree: WT }, 'superseded-list', afterRev3Fence)
+    ).toBe(true)
+    expect(store.needsSenderSync(HOST_A, WT)).toBe(false)
+    expect(source.view(senderNew)).toEqual({ agentType: 'gemini' })
+  })
 })

@@ -1,4 +1,5 @@
 import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
+import { pickerRepos } from '../../../../../shared/project/catalog/hidden-projects'
 import { worktreeMatchesGitHubNumber } from '@/lib/work-items/github/github-work-item-workspace-attachment'
 import { getPaletteWorktreeExecutionHostId } from '@/lib/workspace/search/palette-repo-resolution'
 import { findRepoForHost } from '@/store/repos/repo-host-identity'
@@ -6,17 +7,13 @@ import {
   parseGitHubIssueOrPRLink,
   parseGitHubIssueOrPRNumber
 } from '../../../../../shared/github/repositories/links'
-import {
-  getLinkedWorkItemSuggestedName,
-  getLinkedWorkItemWorkspaceName
-} from '../../../../../shared/workspace/naming/workspace-name'
+import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import type { WorktreeJumpPaletteCreateWorktreeInput } from './worktree-jump-palette-create-worktree-input'
 import { lookupGitHubWorkItemForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { queueWorkspaceActivationTerminalFocus } from '@/lib/workspace/activation/workspace-activation-terminal-focus'
-import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { useAppStore } from '@/store/index'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
 import { buildTaskSourceContextFromRepo } from '../../../../../shared/work-items/task-source-context'
@@ -149,9 +146,7 @@ export function createWorktreeJumpPaletteWorktreeHandler({
             ...(item.repoId ? { repoId: item.repoId } : {})
           }
           openComposer({
-            prefilledName:
-              getLinkedWorkItemWorkspaceName(linkedWorkItem)?.seedName ??
-              getLinkedWorkItemSuggestedName({ title: item.title }),
+            prefilledName: getLinkedWorkItemWorkspaceName(linkedWorkItem).seedName,
             linkedWorkItem,
             initialGitHubWorkItem: item,
             ...(preview.initialRepoId ? { initialRepoId: preview.initialRepoId } : {}),
@@ -170,7 +165,7 @@ export function createWorktreeJumpPaletteWorktreeHandler({
 
     if (taskUrlCreatePreview) {
       const state = useAppStore.getState()
-      const eligibleRepos = state.repos.filter((repo) => isGitRepoKind(repo))
+      const eligibleRepos = pickerRepos(state.repos).filter((repo) => isGitRepoKind(repo))
       const repo =
         (state.activeRepoId &&
           eligibleRepos.find((candidate) => candidate.id === state.activeRepoId)) ||
@@ -217,7 +212,7 @@ export function createWorktreeJumpPaletteWorktreeHandler({
       }
       const repo =
         (state.activeRepoId ? (repoMap.get(state.activeRepoId) ?? null) : null) ||
-        [...getIndexedRepoMap(state.repos).values()].find((candidate) => isGitRepoKind(candidate))
+        pickerRepos(state.repos).find((candidate) => isGitRepoKind(candidate))
       if (!repo || !isGitRepoKind(repo)) {
         openComposer({ prefilledName: trimmed })
         return
@@ -252,9 +247,7 @@ export function createWorktreeJumpPaletteWorktreeHandler({
               ...(linkedWorkItem
                 ? {
                     linkedWorkItem,
-                    prefilledName:
-                      getLinkedWorkItemWorkspaceName(linkedWorkItem)?.seedName ??
-                      getLinkedWorkItemSuggestedName({ title: linkedWorkItem.title })
+                    prefilledName: getLinkedWorkItemWorkspaceName(linkedWorkItem).seedName
                   }
                 : { prefilledName: trimmed }),
               telemetrySource: 'command_palette'

@@ -6,7 +6,7 @@ import {
   wslGatedReaddir,
   wslGatedStat
 } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
-import { loadClaudeAgentSdk } from '../claude-stream-json-connection'
+import { loadClaudeAgentSdk } from '../claude-agent-sdk-loader'
 
 export async function renameClaudeTranscript(
   home: string,

@@ -1,0 +1,49 @@
+[
+  {
+    "method": "layout.reportView",
+    "params": {
+      "viewId": "main",
+      "activeGroupByWorkspace": {
+        "repo-1::/Users/dev/orca": "group-1"
+      },
+      "viewByWorkspace": {
+        "repo-1::/Users/dev/orca": {
+          "activeGroupId": "group-1",
+          "activeTabByGroup": {
+            "group-1": "tab-term-1"
+          },
+          "focusedLeafByTab": {
+            "tab-term-1": "00000000-0000-4000-8000-0000000000b1"
+          }
+        }
+      }
+    }
+  },
+  {
+    "method": "layout.reportView",
+    "params": {
+      "viewId": "window-2",
+      "activeGroupByWorkspace": {
+        "repo-1::/Users/dev/orca": "group-2"
+      },
+      "viewByWorkspace": {
+        "repo-1::/Users/dev/orca": {
+          "activeGroupId": "group-2",
+          "activeTabByGroup": {
+            "group-2": "tab-editor-1"
+          }
+        }
+      }
+    }
+  },
+  {
+    "method": "layout.reportView",
+    "params": {
+      "viewId": "window-tab-3",
+      "activeGroupByWorkspace": {
+        "repo-1::/Users/dev/orca": "group-3"
+      },
+      "refresh": true
+    }
+  }
+]

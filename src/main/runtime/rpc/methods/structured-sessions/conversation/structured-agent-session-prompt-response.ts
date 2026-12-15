@@ -1,3 +1,4 @@
+import { SHARE_BY_ENVELOPE_SESSION } from '../../../../../../shared/bots/bot-share-rpc-methods'
 import { defineMethod } from '../../../core'
 import { clientReadsOptionsWithoutModel } from '../structured-agent-session-policy'
 import {
@@ -5,10 +6,11 @@ import {
   requireStructuredSessionHost as requireSessionHost,
   structuredCallerFor as callerFor
 } from '../creation/structured-agent-session-gate'
+import { isAgentSessionProviderSwitchReleased } from '../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   RespondParams,
   SetOptionParams,
-  SwitchProviderParams
+  SetTargetSelectionParams
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
@@ -19,6 +21,7 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
   defineMethod({
     name: 'agentSession.respondToApproval',
     permission: 'workspace',
+    share: SHARE_BY_ENVELOPE_SESSION,
     params: RespondParams,
     handler: async (params, ctx) =>
       requireSessionHost(ctx, params.envelope.sessionId).respondToPrompt(callerFor(ctx), {
@@ -29,6 +32,7 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
   defineMethod({
     name: 'agentSession.respondToQuestion',
     permission: 'workspace',
+    share: SHARE_BY_ENVELOPE_SESSION,
     params: RespondToQuestionParams,
     handler: async (params, ctx) =>
       requireSessionHost(ctx, params.envelope.sessionId).respondToPrompt(callerFor(ctx), {
@@ -39,6 +43,7 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
   defineMethod({
     name: 'agentSession.setOption',
     permission: 'workspace',
+    share: SHARE_BY_ENVELOPE_SESSION,
     params: SetOptionParams,
     handler: async (params, ctx) =>
       requireSessionHost(ctx, params.envelope.sessionId).setOption(
@@ -47,22 +52,16 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
       )
   }),
   defineMethod({
-    name: 'agentSession.switchProvider',
+    name: 'agentSession.setTargetSelection',
     permission: 'workspace',
-    params: SwitchProviderParams,
+    share: SHARE_BY_ENVELOPE_SESSION,
+    params: SetTargetSelectionParams,
     handler: async (params, ctx) => {
       const host = requireSessionHost(ctx, params.envelope.sessionId)
-      requireStructuredAgentAudience(ctx, params.agent)
-      const record = host.deps.store.getRecord(params.envelope.sessionId)
-      return host.mutations.switchProvider(callerFor(ctx), {
-        ...params,
-        accountHome: () =>
-          ctx.runtime.resolveStructuredAgentAccountHome(params.agent, 'launch', {
-            worktree: record ? `id:${record.location.workspaceId}` : '',
-            location: record?.location ?? null,
-            launchDirectory: record?.launchDirectory
-          })
-      })
+      if (params.targetSelection !== null && isAgentSessionProviderSwitchReleased()) {
+        requireStructuredAgentAudience(ctx, params.targetSelection.agent)
+      }
+      return host.mutations.setTargetSelection(callerFor(ctx), params)
     }
   })
 ]

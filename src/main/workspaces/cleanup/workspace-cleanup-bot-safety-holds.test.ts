@@ -31,7 +31,7 @@ import {
   hasOpenOrUnverifiedReviewHold,
   normalizePathForContainment
 } from './workspace-cleanup-bot-holds'
-import { readBotItemsCleanupHolds } from './workspace-cleanup-bot-evidence-collection'
+import { readBotItemsCleanupHolds } from './workspace-cleanup-bot-item-holds'
 import {
   readCleanupUsageLimitWaitForController,
   resolvePublishedUsageLimitState

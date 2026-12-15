@@ -34,7 +34,6 @@ import {
   agentSessionFailureFact,
   providerDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 
 const PRIMARY_RETRY_MS = 500
@@ -153,8 +152,6 @@ export async function readKeptCodexSnapshot(input: {
   carriedThreadIds?: readonly string[]
   /** The app-server runs for this chat alone (never a shared one). */
   ownServer: boolean
-  /** Running commands saved under a history import's key (`thread\0item`): seeded onto that row. */
-  historyRows?: ReadonlyMap<string, AgentJournalItemIdentity>
   savedTurn?: SavedTurnTiming
   timeoutMs: number
   onError: (threadId: string, error: unknown) => void
@@ -221,7 +218,7 @@ export async function readKeptCodexSnapshot(input: {
       return []
     }
     turns.push(turn)
-    seedKeptTurn(input.translator, turn, input.historyRows)
+    seedKeptTurn(input.translator, turn)
     // A child spawned in this turn may still run though no carried work names it.
     return turn.items.flatMap((item) =>
       item.type === CODEX_COLLAB_AGENT_TOOL_CALL_ITEM_TYPE ? readReceiverThreadIds(item) : []
@@ -314,11 +311,11 @@ export async function openKeptCodexState(input: {
     connection.relay?.rebuilt === true
       ? await savedRunningCodexRows(journal?.reads, input.threadId).catch(() => null)
       : null
+  translator.seedSavedRows(saved?.historyRows)
   const snapshot = await readKeptCodexSnapshot({
     ...input,
     ...(journal ? { savedTurn: savedTurnTiming(journal.reads, input.chatKey) } : {}),
     carriedThreadIds: [...keptCodexThreadIds(connection.relay), ...(saved?.helpers ?? [])],
-    ...(saved ? { historyRows: saved.historyRows } : {}),
     ownServer: connection.relay?.ownServer === true
   }).catch(async (error: unknown) => {
     input.onError(input.threadId, error)

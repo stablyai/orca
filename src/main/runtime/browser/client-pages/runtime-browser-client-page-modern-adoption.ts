@@ -23,7 +23,7 @@ export function admitModernAdoptions(
   const claimed: string[] = []
   const ordered = [...candidates].sort((a, b) => a.pageHostGeneration - b.pageHostGeneration)
   const highest = ordered.reduce((value, page) => Math.max(value, page.pageHostGeneration), 0)
-  batchBrowserPageInitializationNotifications(options.notifyWorkspace, (notifyWorkspace) => {
+  batchBrowserPageInitializationNotifications(options.notifyPageList, (notifyPageList) => {
     for (const [index, inventory] of ordered.entries()) {
       if (options.signal?.aborted) {
         continue
@@ -31,7 +31,8 @@ export function admitModernAdoptions(
       const existing = options.pages.getPage(inventory.browserPageId)
       const page = existing ?? {
         browserPageId: inventory.browserPageId,
-        workspaceId: inventory.workspaceId,
+        // As its claim publishes it, so the initialization reads the same page throughout.
+        workspaceId: options.pages.workspaceOfPage(inventory.browserPageId, inventory.workspaceId),
         browserProfileId: inventory.browserProfileId,
         pairedDeviceId: options.lease.pairedDeviceId,
         placement: RESTORED_CLIENT_HOSTED_BROWSER_PLACEMENT,
@@ -49,7 +50,7 @@ export function admitModernAdoptions(
       try {
         const disposition = admitRuntimeBrowserPageInitialization({
           ...options,
-          notifyWorkspace,
+          notifyPageList,
           page,
           previous: inventory,
           pageHostGeneration: highest + index + 1,
@@ -59,14 +60,14 @@ export function admitModernAdoptions(
           ...(!existing
             ? {
                 claim: () => {
-                  options.pages.publishClientPage(page)
-                  notifyWorkspace(page.workspaceId)
+                  notifyPageList(options.pages.publishClientPage(page))
                 }
               }
             : {}),
           releaseUnrecoverablePage: (held) => {
-            if (options.pages.retirePage(held.browserPageId, held.placement)) {
-              notifyWorkspace(held.workspaceId)
+            const current = options.pages.getPage(held.browserPageId)
+            if (current && options.pages.retirePage(held.browserPageId, held.placement)) {
+              notifyPageList(current)
             }
           },
           settled: (outcome) => {

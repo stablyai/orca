@@ -75,13 +75,17 @@ export function attachGuestNavigationTracking(
       } else {
         state.subframeOverflow = true
       }
-    } else if (!resolvedSubframe) {
-      // Unidentifiable non-http(s)/opaque subframe start: stay fenced until load completes.
+    } else {
+      // Unidentifiable subframe start (missing frameTreeNodeId): fail closed until load completes.
       state.subframeOverflow = true
     }
     state.lastVerifiedUrls = null
     if (!resolvedSubframe) {
       state.opaqueSubframeFenced = true
+      callbacks.onRequireFence()
+      return
+    }
+    if (state.subframeOverflow) {
       callbacks.onRequireFence()
       return
     }

@@ -10,7 +10,10 @@ import type { BotController } from '../bots/bot-controller'
 import { botHomeFolder } from '../bots/bot-home'
 import type { BotLookAroundStore } from '../bots/bot-look-around-store'
 import { botOfCaller, botOfToken } from '../bots/bot-of-caller'
+import { resolveBotMcpWorkspaceKey } from '../bots/bot-project-session-context'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import type { Project, ProjectHostSetup } from '../../shared/project/project-types'
+import type { Repo } from '../../shared/repository/repo-types'
 import {
   botToolRelay,
   MCP_HOST_LIST_RELAY_OWNER,
@@ -40,6 +43,9 @@ export type McpConnectCaller = {
 type CallerRuntime = {
   bots: Pick<BotController, 'enabled' | 'list'>
   lookAround: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'>
+  listRepos?: () => readonly Repo[]
+  listProjects?: () => readonly Project[]
+  listVisibleProjectHostSetups?: () => readonly ProjectHostSetup[]
 }
 
 const notForCaller = (message: string): McpServersError =>
@@ -48,7 +54,8 @@ const notForCaller = (message: string): McpServersError =>
 /** Where the caller's session may take servers from, and who owns its relay token. */
 function callerTarget(
   runtime: CallerRuntime,
-  caller: McpConnectCaller
+  caller: McpConnectCaller,
+  relay: Pick<BotToolRelay, 'botOf'>
 ): { workspace: { key: string | null }; relayOwner: string; botFolder: string | undefined } {
   if (caller.pairedDeviceId !== undefined) {
     throw notForCaller('Only agents on this host connect to its MCP servers.')
@@ -61,7 +68,7 @@ function callerTarget(
   ) {
     throw notForCaller('A read-only session gets no MCP servers.')
   }
-  const byToken = botOfToken(runtime, caller.botToken, undefined)
+  const byToken = botOfToken(runtime, caller.botToken, undefined, relay)
   if (byToken.kind === 'ended') {
     throw notForCaller('This bot run’s Orca token has ended.')
   }
@@ -78,8 +85,12 @@ function callerTarget(
     if (!bot.hostMcpServers) {
       throw notForCaller(`${bot.name} doesn’t use this host’s MCP servers.`)
     }
-    // A bot's home isn't one of the user's workspaces: it follows `workspaces.later` and owns its relay grant.
-    return { workspace: { key: null }, relayOwner: bot.id, botFolder: botHomeFolder(bot) }
+    // Derive scope from the host's bot record (bound project primary repo, or bot home folder) so a caller cannot spoof another workspace.
+    return {
+      workspace: { key: resolveBotMcpWorkspaceKey(bot, runtime) },
+      relayOwner: bot.id,
+      botFolder: botHomeFolder(bot)
+    }
   }
   return {
     workspace: {
@@ -104,12 +115,17 @@ export async function mcpServerConnection(
   runtime: CallerRuntime,
   caller: McpConnectCaller,
   deps: {
-    relay?: Pick<BotToolRelay, 'grant'> & Partial<Pick<BotToolRelay, 'hostRevocationGeneration'>>
+    relay?: Pick<BotToolRelay, 'grant'> &
+      Partial<Pick<BotToolRelay, 'botOf' | 'hostRevocationGeneration'>>
     folder?: string
   } = {}
 ): Promise<McpServerConnection> {
-  const { workspace, relayOwner } = callerTarget(runtime, caller)
   const relay = deps.relay ?? botToolRelay
+  const { botOf } = relay
+  const tokenRelay: Pick<BotToolRelay, 'botOf'> = botOf
+    ? { botOf: (token) => botOf.call(relay, token) }
+    : botToolRelay
+  const { workspace, relayOwner } = callerTarget(runtime, caller, tokenRelay)
   const hostGen = relay.hostRevocationGeneration?.(relayOwner)
   const folder = deps.folder ?? mcpHostListFolder()
   const server = await mcpServerForLaunch(caller.id, caller.agent, workspace, folder)
@@ -121,7 +137,7 @@ export async function mcpServerConnection(
   }
   const viaRelay = async (address: (origin: string) => string) => {
     // Re-check owner, opt-in, and revocation generation right before granting so a delete or disable wins.
-    const latest = callerTarget(runtime, caller)
+    const latest = callerTarget(runtime, caller, tokenRelay)
     if (
       latest.relayOwner !== relayOwner ||
       (hostGen !== undefined && relay.hostRevocationGeneration?.(latest.relayOwner) !== hostGen)

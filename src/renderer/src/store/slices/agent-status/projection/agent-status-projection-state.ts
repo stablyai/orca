@@ -13,6 +13,7 @@ import type {
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { markCensusBorrowedValues } from '@/diagnostics/memory/census-borrowed-values'
 import { KeyedDeadlines } from '../../../../../../shared/collections/keyed-deadlines'
 import type { TabAgentPane } from '@/lib/agent-session/tab-identity/tab-agent-status-index'
 import { structuralValuesEqualIgnoringUndefined as equal } from '../../../../../../shared/collections/structural-value-equality'
@@ -54,9 +55,10 @@ export class AgentStatusProjectionState {
   }
   /** Remote contexts applied to rows at the last publish, to tell which rows a host's reply moved. */
   remoteRows: Readonly<Record<string, AgentStatusOrchestrationContext>> = {}
-  readonly tabs = new Map<string, TerminalTab>()
+  // Rows of tabsByWorktree and unifiedTabsByWorktree: those slices report them to the memory census.
+  readonly tabs = markCensusBorrowedValues(new Map<string, TerminalTab>())
   readonly tabWorktrees = new Map<string, string>()
-  readonly represented = new Map<string, Tab>()
+  readonly represented = markCensusBorrowedValues(new Map<string, Tab>())
   readonly orphanOwners = new Map<string, string>()
   readonly orphansByOwner = new Map<string, Set<string>>()
   readonly handleByKey = new Map<string, string>()
@@ -95,6 +97,8 @@ export class AgentStatusProjectionState {
   readonly candidates = new Map<string, Candidate>()
   deadCandidates = new KeyedDeadlines()
   freshCandidates = new KeyedDeadlines()
+  liveStaleCandidates = new KeyedDeadlines()
+  liveDoneCandidates = new KeyedDeadlines()
   candidateExpiries = new KeyedDeadlines()
   readonly icons = new Map<string, { tabId: string; done: boolean; pane: TabAgentPane }>()
   readonly iconsByTab = new Map<
