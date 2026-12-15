@@ -27,6 +27,7 @@ const windowState = lazyZodSchema(() =>
   z.object({
     live: z.boolean(),
     workspaceKeys: z.array(z.string()).default([]),
+    unregisteredWorkspaceKey: z.string().optional(),
     reconnected: z.boolean().optional(),
     visible: z.boolean(),
     focused: z.boolean(),
@@ -114,12 +115,18 @@ export function installBackendWorktreeWatchers(
     const next = windowState.parse(payload)
     const previous = workspaceKeys
     workspaceKeys = new Set(next.workspaceKeys)
+    const closedKey = next.unregisteredWorkspaceKey
+    if (closedKey) {
+      previous.add(closedKey)
+    }
     for (const key of previous) {
-      if (!workspaceKeys.has(key)) {
+      if (key === closedKey || !workspaceKeys.has(key)) {
         waiting.get(key)?.()
-        void runtime.windowOwnership
-          .handleWindowUnregistered(key)
-          .catch((error) => console.warn('[worktrees] Window release failed', error))
+        const release =
+          key === closedKey
+            ? runtime.windowOwnership.handleWindowUnregistered(key)
+            : runtime.windowOwnership.handleWindowRendererGone(key)
+        void release.catch((error) => console.warn('[worktrees] Window release failed', error))
       }
     }
     if (next.reconnected && next.live) {

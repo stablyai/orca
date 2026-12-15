@@ -51,12 +51,20 @@ async function catalog(folder = true) {
     runtime,
     host,
     events,
-    visibility(workspaceKeys: string[], reconnected = false) {
+    visibility(workspaceKeys: string[], reconnected = false, unregisteredWorkspaceKey?: string) {
       host.notify({
         channel: 'window:visibility',
         senderId: 0,
         args: [
-          { live: true, visible: true, battery: false, focused: false, workspaceKeys, reconnected }
+          {
+            live: true,
+            visible: true,
+            battery: false,
+            focused: false,
+            workspaceKeys,
+            reconnected,
+            unregisteredWorkspaceKey
+          }
         ]
       })
     },
@@ -73,7 +81,7 @@ async function catalog(folder = true) {
   }
 }
 
-it('keeps a created workspace in the live workspace sender until close', async () => {
+it('keeps a secondary claim after renderer recovery but releases it on unregister even if the key returns', async () => {
   const c = await catalog()
   try {
     const windowKey = 'secondary'
@@ -91,7 +99,13 @@ it('keeps a created workspace in the live workspace sender until close', async (
     expect(created).toMatchObject({ ownerWindowKey: windowKey })
     expect(c.events).not.toContainEqual([19, 'ownership:createdElsewhere', expect.anything()])
     expect(c.runtime.windowOwnership.hasSecondaryClaims()).toBe(true)
+    // Deliver both updates before the queued ownership mutation runs.
     c.visibility([])
+    c.visibility([windowKey])
+    await c.runtime.windowOwnership.waitForOwnershipSettled()
+    expect(c.runtime.windowOwnership.hasSecondaryClaims()).toBe(true)
+    c.visibility([], false, windowKey)
+    c.visibility([windowKey])
     await c.runtime.windowOwnership.waitForOwnershipSettled()
     expect(c.runtime.windowOwnership.hasSecondaryClaims()).toBe(false)
   } finally {

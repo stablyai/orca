@@ -22,7 +22,7 @@ export function installBackendWorktreeVisibility(backend: BackendRuntimeControlC
   const shown = new WeakSet<BrowserWindow>()
   const contents = new WeakMap<BrowserWindow, WebContents>()
   let connected = false
-  const publish = (focused = false, reconnected = false): void => {
+  const publish = (focused = false, reconnected = false, closedKey?: string): void => {
     if (!connected) {
       return
     }
@@ -39,6 +39,7 @@ export function installBackendWorktreeVisibility(backend: BackendRuntimeControlC
       workspaceKeys: windows
         .filter((entry) => entry.kind === 'workspace')
         .map((entry) => entry.windowKey),
+      unregisteredWorkspaceKey: closedKey,
       reconnected,
       focused,
       battery
@@ -91,7 +92,9 @@ export function installBackendWorktreeVisibility(backend: BackendRuntimeControlC
     } else {
       unwatch(entry.window)
     }
-    refresh()
+    const closedKey =
+      type === 'unregistered' && entry.kind === 'workspace' ? entry.windowKey : undefined
+    publish(false, false, closedKey)
   })
   powerMonitor.on('on-battery', refresh)
   powerMonitor.on('on-ac', refresh)

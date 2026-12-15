@@ -31,6 +31,12 @@ function open(id: number, kind: 'main' | 'workspace' | 'dashboard') {
   })
   return {
     sender: entry.window.webContents,
+    crash() {
+      window.webContents.emit('render-process-gone')
+    },
+    reload() {
+      window.webContents.emit('did-finish-load')
+    },
     show() {
       visible = true
       window.emit('show')
@@ -69,7 +75,12 @@ it('only full windows own worktrees or keep watchers visible across reconnects',
     secondary.hide()
     bridge.connectionChanged(true)
     expect(states.at(-1)).toMatchObject({ live: true, visible: false })
+    secondary.crash()
+    expect(states.at(-1)).toMatchObject({ workspaceKeys: [], unregisteredWorkspaceKey: undefined })
+    secondary.reload()
+    expect(states.at(-1)).toMatchObject({ workspaceKeys: ['workspace'] })
     secondary.close()
+    expect(states.at(-1)).toMatchObject({ unregisteredWorkspaceKey: 'workspace' })
     expect(() => worktreeSenderWindow(secondary.sender)).toThrow('full window')
     main.close()
     expect(states.at(-1)).toMatchObject({ live: false, visible: false })
