@@ -302,6 +302,20 @@ export function mentionLead(draft: string, from: number): string {
   return from > 0 && !/\s/.test(draft[from - 1]) ? ' ' : ''
 }
 
+export type NativeChatPickerTrigger = '/' | '@'
+
+/** Types a menu's trigger over `draft[start, end)`, spaced from a word before it so the menu opens. */
+export function insertNativeChatPickerTrigger(
+  draft: string,
+  start: number,
+  end: number,
+  trigger: NativeChatPickerTrigger
+): { text: string; draft: string; caret: number } {
+  const text = `${mentionLead(draft, start)}${trigger}`
+  const before = `${draft.slice(0, start)}${text}`
+  return { text, draft: before + draft.slice(end), caret: before.length }
+}
+
 /** Puts a picked reference over `draft[from, to)`, after its `mentionLead`. */
 export function replaceMentionRange(
   draft: string,

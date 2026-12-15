@@ -115,7 +115,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       disabled ||
       (structuredTransport?.runtime === 'remote' && structuredTransport.sessionPending === true)
 
-    const { picker, orcaCommands, sideChat, sideChatOpening, sideChatSent } =
+    const { picker, orcaCommands, sideChat, sideChatOpening, sideChatSent, pickerTriggers } =
       useNativeChatComposerCommandPicker({
         mode: editSession ? 'edit' : launchPrompt || pending ? 'launch' : undefined,
         agent,
@@ -413,7 +413,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             contextUsage={contextUsageSummary}
             sessionOptionsPickerRequest={structuredTransport?.optionPickerRequest ?? null}
             harnessSwitch={structuredTransport?.harnessSwitch ?? null}
-            {...{ agent, launchPrompt, workspaceFooter }}
+            {...{ agent, launchPrompt, workspaceFooter, pickerTriggers }}
             {...fieldOverrides}
           />
         </NativeChatComposerRoomProvider>

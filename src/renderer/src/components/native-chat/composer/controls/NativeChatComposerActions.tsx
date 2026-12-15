@@ -24,6 +24,8 @@ import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
 import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButton'
 import { NativeChatAttachButton } from './NativeChatAttachButton'
 import { NativeChatDictationButton } from './NativeChatDictationButton'
+import { NativeChatPickerTriggerButton } from './NativeChatPickerTriggerButton'
+import type { NativeChatPickerTriggers } from '../pickers/use-native-chat-picker-triggers'
 import { NativeChatContextUsageRing } from '../../usage/NativeChatContextUsageRing'
 import type { NativeChatContextUsageSummary } from '../../../../../../shared/native-chat/native-chat-context-usage-summary'
 import type { NativeChatOptionPickerRequest } from '../../session/options/controls/native-chat-option-picker-request'
@@ -75,6 +77,7 @@ export type NativeChatComposerActionsProps = {
   agent?: string
   /** A launch prompt: Attach and dictation are its only controls; launching is the panel's. */
   launchPrompt?: boolean
+  pickerTriggers?: NativeChatPickerTriggers
 }
 
 // Memoized: typing re-renders the composer per keystroke, and these controls rarely change with it.
@@ -110,7 +113,8 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   contextUsage,
   focusComposer,
   agent,
-  launchPrompt = false
+  launchPrompt = false,
+  pickerTriggers
 }: NativeChatComposerActionsProps): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
@@ -229,8 +233,33 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     )
   }
 
+  const pickerControls: NativeChatComposerControl[] = pickerTriggers
+    ? pickerTriggers.triggers.map((trigger) => ({
+        id: trigger === '/' ? 'commands' : 'mention',
+        priority: 1,
+        content: (
+          <NativeChatPickerTriggerButton
+            trigger={trigger}
+            disabled={pickerTriggers.disabled}
+            onOpen={pickerTriggers.open}
+          />
+        ),
+        overflow: (close: () => void) => (
+          <NativeChatPickerTriggerButton
+            trigger={trigger}
+            disabled={pickerTriggers.disabled}
+            labeled
+            onOpen={(picked) => {
+              pickerTriggers.open(picked)
+              close()
+            }}
+          />
+        )
+      }))
+    : []
   const left: NativeChatComposerControl[] = [
     { id: 'attach', priority: 6, content: attach },
+    ...pickerControls,
     ...(roomReplies ? [{ id: 'room-replies', priority: 6, content: roomReplies }] : []),
     {
       id: 'permissions',

@@ -23359,6 +23359,8 @@
         "fileCount_other": "{{count}} files",
         "filesLoadFailed": "Couldn't load files",
         "attach": "Attach file",
+        "commandMenu": "Commands and skills",
+        "mentionMenu": "Mention",
         "startDictation": "Start dictation",
         "stopDictation": "Stop dictation",
         "noSkills": "No matching skills",
