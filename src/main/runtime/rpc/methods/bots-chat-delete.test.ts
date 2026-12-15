@@ -1,0 +1,224 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import { BotUpdate } from '../../../../shared/rpc-contract/bots-params'
+import { BotController, type BotControllerDependencies } from '../../../bots/bot-controller'
+import {
+  addOpenItem,
+  asyncItemsRemote,
+  asRuntime,
+  asStub,
+  attachChat,
+  botLoc,
+  HOME,
+  makeBot,
+  TASK_CHAT
+} from '../../../bots/bot-finished-chat-close.test-fixture'
+import { localBotHomeFilesystem } from '../../../bots/bot-home'
+import { BotItemsStore } from '../../../bots/bot-items-store'
+import { BotItemWriteRevisions } from '../../../bots/bot-item-write-revisions'
+import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
+import { journalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads'
+import { SqlAgentSessionJournal } from '../../../native-chat/agent-session-journal/journal-sql-store'
+import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { createQueuedMessageTestRig } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import {
+  closeTestStores,
+  createStore,
+  testState
+} from '../../../persistence/persistence-test-harness'
+import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import type { RpcContext } from '../core'
+import { updateBot } from './bots-update'
+
+const bot = makeBot()
+let profile: ReturnType<typeof createStore>
+const bots = new BotController(
+  asStub<BotControllerDependencies>({
+    getStore: () => profile,
+    botsRoot: () => testState.dir,
+    filesystem: localBotHomeFilesystem,
+    notifyBotsWritten: () => {}
+  })
+)
+
+function setPermission(allowChatDeletion: boolean, context: Partial<RpcContext> = {}) {
+  return updateBot(
+    BotUpdate.parse({ botId: bot.id, updates: { allowChatDeletion } }),
+    asStub<RpcContext>({ runtime: { bots }, caller: { kind: 'desktop' }, ...context })
+  )
+}
+
+function setupProfile(): void {
+  testState.dir = mkdtempSync(join(tmpdir(), 'orca-bot-delete-'))
+  profile = createStore()
+  profile.saveBot(bot)
+  onTestFinished(async () => {
+    await closeTestStores()
+    rmSync(testState.dir, { recursive: true, force: true })
+  })
+}
+
+it('only lets the owner grant deletion and persists both the grant and its revocation', async () => {
+  setupProfile()
+  for (const context of [
+    { caller: { kind: 'local-cli' as const } },
+    { caller: { kind: 'paired-device' as const, deviceId: 'phone', agent: true as const } },
+    { callerScope: { kind: 'bot-share' as const, accountId: 'other', botId: bot.id } },
+    { caller: undefined }
+  ]) {
+    await expect(setPermission(true, context)).rejects.toThrow(/owner/)
+  }
+  expect(bots.list()[0]?.allowChatDeletion).toBeUndefined()
+  for (const enabled of [true, false]) {
+    await setPermission(enabled)
+    await profile.flushAsync()
+    await closeTestStores()
+    profile = createStore()
+    expect(bots.list()[0]?.allowChatDeletion).toBe(enabled)
+  }
+})
+
+async function setupDeletion() {
+  setupProfile()
+  const { BOT_CHAT_DELETE_METHOD } = await import('./bots-chat-delete')
+  const rig = await createQueuedMessageTestRig({ sessionId: TASK_CHAT, location: botLoc() })
+  const { host, store } = rig
+  const items = BotItemsStore.open(join(testState.dir, 'items.sqlite'))
+  const db = new OrchestrationDb(join(testState.dir, 'orchestration.db'))
+  setStructuredAgentSessionHost(host)
+  onTestFinished(async () => {
+    setStructuredAgentSessionHost(null)
+    await host.releaseIdleSession(HOME)
+    await rig.dispose()
+    db.close()
+    items.dispose()
+    botToolRelay.close()
+  })
+  await eventually(() =>
+    expect(host.collaboratorsForTests().sessions.get(TASK_CHAT)?.child?.phase).toBe('ready')
+  )
+  expect(await attachChat(host, HOME, 'thread-home')).toMatchObject({ ok: true })
+  const { token } = await botToolRelay.grant(bot.id, { bot: testState.dir })
+  const hooks: { duringRead?: () => Promise<unknown> } = {}
+  const runtime = asRuntime({
+    bots,
+    ensureStructuredAgentSessionHost: async () => {},
+    getOrchestrationDb: () => db,
+    requireStore: () => profile,
+    getExternalConversationSeam: () => null,
+    chatTabPeople: () => ['owner'],
+    listAutomations: () => [],
+    lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+    botItems: {
+      itemWrites: new BotItemWriteRevisions(),
+      existingStore: async () => {
+        await hooks.duringRead?.()
+        return asyncItemsRemote(items)
+      }
+    }
+  })
+  const remove = (chatId: string = TASK_CHAT, botToken = token, callerSessionId: string = HOME) =>
+    BOT_CHAT_DELETE_METHOD.handler(
+      { chatId, callerSessionId, botToken },
+      asStub<RpcContext>({ runtime, caller: { kind: 'local-cli' } })
+    )
+  return { rig, host, store, items, hooks, remove, token }
+}
+
+it('only tombstones an idle side chat while its own bot still has permission', async () => {
+  const { host, store, items, hooks, remove, token } = await setupDeletion()
+  await expect(remove()).rejects.toThrow(/owner/)
+  await setPermission(true)
+  await expect(remove()).rejects.toThrow(/inactive/)
+  expect(host.hasSession(TASK_CHAT)).toBe(true)
+  await host.setSessionTabVisibility(TASK_CHAT, false, undefined, { background: true })
+  await host.releaseIdleSession(TASK_CHAT)
+  await expect(remove(HOME, token, TASK_CHAT)).rejects.toThrow(/inactive/)
+  await expect(remove(TASK_CHAT, token, TASK_CHAT)).rejects.toThrow(/inactive/)
+  const other = {
+    ...bot,
+    id: 'other',
+    folder: 'other',
+    folderWorkspaceId: 'other-folder',
+    name: 'Other',
+    allowChatDeletion: true
+  }
+  profile.saveBot(other)
+  const foreign = await botToolRelay.grant(other.id, { bot: join(testState.dir, 'other') })
+  await expect(remove(TASK_CHAT, foreign.token)).rejects.toThrow(/inactive/)
+  const open = addOpenItem(items, bot.id, TASK_CHAT)
+  await expect(remove()).rejects.toThrow(/inactive/)
+  items.close(open, 'done', 'Finished', { kind: 'bot', botId: bot.id, chatId: TASK_CHAT })
+  hooks.duringRead = () => setPermission(false)
+  await expect(remove()).rejects.toThrow(/inactive/)
+  delete hooks.duringRead
+  expect(bots.list()[0]?.allowChatDeletion).toBe(false)
+  await expect(remove()).rejects.toThrow(/owner/)
+  expect(store.getRecord(TASK_CHAT)).not.toBeNull()
+  await setPermission(true)
+  await botToolRelay.revoke(bot.id)
+  await expect(remove()).rejects.toThrow(/owner/)
+  const fresh = await botToolRelay.grant(bot.id, { bot: testState.dir })
+  expect(await remove(`chat:${TASK_CHAT}`, fresh.token)).toEqual({ chatId: TASK_CHAT })
+  expect(store.deletedChats.hasSession(TASK_CHAT)).toBe(true)
+  expect(store.deletedChats.hasSession(HOME)).toBe(false)
+})
+
+it.each(['waiting', 'returned', 'unreadable'])(
+  'preserves an idle tabless chat when its queue is %s',
+  async (state) => {
+    const { rig, host, store, remove } = await setupDeletion()
+    await setPermission(true)
+    const { identity } = rig.journal()
+    const database = host.deps.journalDatabase
+    await host.setSessionTabVisibility(TASK_CHAT, false, undefined, { background: true })
+    await host.releaseIdleSession(TASK_CHAT)
+    expect(host.hasSession(TASK_CHAT)).toBe(false)
+    expect(host.isSessionTabVisible(TASK_CHAT)).toBe(false)
+
+    const body = {
+      kind: 'message' as const,
+      role: 'user' as const,
+      blocks: [{ type: 'text' as const, text: 'Keep this unsent follow-up' }]
+    }
+    if (state !== 'unreadable') {
+      const journal = await SqlAgentSessionJournal.open({ database, identity })
+      try {
+        await journal.queuedMessages.insert({ messageId: 'draft', body, deliveryMode: 'queue' })
+        if (state === 'returned') {
+          await journal.queuedMessages.returnStopped(['draft'])
+        }
+      } finally {
+        await journal.close()
+      }
+    }
+    const reads = journalSqlReads(database.readers, TASK_CHAT)
+    const queue = () => reads.queue({ kind: 'list', facts: { reopenFloor: null } })
+    const expected = {
+      kind: 'list',
+      cards: state === 'unreadable' ? [] : [{ messageId: 'draft', state, body }]
+    }
+    expect(await queue()).toMatchObject(expected)
+    const point = database.readers.point.bind(database.readers)
+    const reader =
+      state === 'unreadable'
+        ? vi.spyOn(database.readers, 'point').mockImplementation((request, options) => {
+            if (request.sessionId === TASK_CHAT && request.operation.kind === 'queue') {
+              return Promise.reject(new Error('queue unavailable'))
+            }
+            return point(request, options)
+          })
+        : undefined
+    try {
+      await expect(remove()).rejects.toThrow(/inactive/)
+    } finally {
+      reader?.mockRestore()
+    }
+    expect(store.deletedChats.hasSession(TASK_CHAT)).toBe(false)
+    expect(store.getRecord(TASK_CHAT)).not.toBeNull()
+    expect(await queue()).toMatchObject(expected)
+  }
+)

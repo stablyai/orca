@@ -316,6 +316,14 @@ orca bot chats open <chat-id> --bot <name> --json
 
 `orca bot set` changes an existing bot's model, reasoning effort, or both. Omit a flag to keep its current value; pass `--model`, `--effort`, or both. On hosts that sync bot settings to open chats, chats using the bot's defaults pick up the change on their next turn.
 
+### Delete an inactive bot chat
+
+In the bot’s **Settings → Agent**, its owner can turn on **Allow chat deletion**. This is off by default for each bot. Turning it off again blocks further deletions.
+
+From another chat of that bot on its host, use `orca bot chats --all` to find the exact ID, then run `orca bot chats delete <chat-id> --json`. Orca permanently removes the chat and its entire `/clear` history without another prompt. The provider’s own transcript stays.
+
+Only a closed or background side chat whose agent has stopped is eligible. Orca keeps Home Chats, group rooms, linked threads, chats with open items, queued messages, workers or automation commitments, and chats in use. Closing a tab alone may leave the agent running.
+
 ## Chats
 
 ```bash

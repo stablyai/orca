@@ -2404,7 +2404,9 @@
       "askAgentSwitch": "Ask before switching a bot’s agent",
       "askAgentSwitchDescription": "Confirm before switching the agent in a bot’s Home Chat, which also changes the bot’s default agent.",
       "queueFollowUps": "Queue follow-ups while a bot works",
-      "queueFollowUpsDescription": "On, a message you send while a bot is working waits until it finishes. Off, the bot picks it up at its next step. Slack messages aren’t affected."
+      "queueFollowUpsDescription": "On, a message you send while a bot is working waits until it finishes. Off, the bot picks it up at its next step. Slack messages aren’t affected.",
+      "allowChatDeletion": "Allow chat deletion",
+      "allowChatDeletionDetail": "Let this bot permanently delete its own inactive side chats without asking you."
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
