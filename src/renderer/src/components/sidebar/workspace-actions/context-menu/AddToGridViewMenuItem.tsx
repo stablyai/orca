@@ -10,7 +10,7 @@ import {
   useCanUseGridView,
   useGridViewColumns
 } from '@/lib/workspace/grid-view/grid-view-store'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 /** Adds the workspace to the grid view and makes it active, which also mounts its surface. */
@@ -26,7 +26,7 @@ export function AddToGridViewMenuItem({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const columns = useGridViewColumns()
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const available = useCanUseGridView()
   if (!available) {
     return null

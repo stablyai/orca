@@ -1,5 +1,5 @@
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useCanUseGridView } from '@/lib/workspace/grid-view/grid-view-store'
 import { onlyFolderWorkspaceKeyOfProjectGroup } from '@/lib/workspace/grid-view/grid-view-sidebar-drag'
 import { AddToGridViewMenuItem } from '../../workspace-actions/context-menu/AddToGridViewMenuItem'
@@ -13,7 +13,7 @@ export function ProjectGroupAddToGridViewMenuItem({
   projectGroupId: string
   hostId?: ExecutionHostId
 }): React.JSX.Element | null {
-  const onlyWorkspaceKey = useAppStore((state) =>
+  const onlyWorkspaceKey = useAppStoreFields(['folderWorkspaces', 'projectGroups'], (state) =>
     onlyFolderWorkspaceKeyOfProjectGroup(state, projectGroupId, hostId)
   )
   const available = useCanUseGridView()

@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 /** True inside a grid view cell, whose header takes the title-bar row; its tab strips reserve no app chrome. */
 export const GridViewCellContext = createContext(false)
@@ -10,5 +10,8 @@ export const GridViewCellContext = createContext(false)
  */
 export function useOwnsInputInCell(worktreeId: string): boolean {
   const inGridCell = useContext(GridViewCellContext)
-  return useAppStore((state) => !inGridCell || state.activeWorktreeId === worktreeId)
+  return useAppStoreKey(
+    'activeWorktreeId',
+    (activeWorktreeId) => !inGridCell || activeWorktreeId === worktreeId
+  )
 }

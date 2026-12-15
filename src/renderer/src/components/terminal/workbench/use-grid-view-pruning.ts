@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useStore } from 'zustand'
 import {
   gridCellHost,
@@ -38,7 +39,7 @@ let reconciledAfterHydration = false
  * stay; after it, only explicit removals (the terminal-state purge) drop cells.
  */
 export function useGridViewPruning(): void {
-  const catalogAuthoritative = useAppStore((state) => state.hasHydratedWorktreePurge)
+  const catalogAuthoritative = useAppStoreKey('hasHydratedWorktreePurge')
   // The saved grid loads over IPC; cleaning before it lands would check an empty grid and never rerun.
   const gridLoaded = useStore(gridViewHydrationStore, (state) => state.hydrated)
   useEffect(() => {

@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { useStore } from 'zustand'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   addToGridView,
   gridViewWorkspaceIds,
@@ -37,7 +38,10 @@ export function canUseGridView(): boolean {
 }
 
 export function useCanUseGridView(): boolean {
-  const settingOn = useAppStore((state) => state.settings?.experimentalGridView === true)
+  const settingOn = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalGridView === true
+  )
   return !isWebClient() && settingOn
 }
 
@@ -192,7 +196,7 @@ export function useGridViewColumns(): GridViewColumns {
 
 export function useShownGridColumns(): GridViewColumns | null {
   const state = useGridViewState()
-  const activeWorkspaceId = useAppStore((app) => app.activeWorktreeId)
+  const activeWorkspaceId = useAppStoreKey('activeWorktreeId')
   return shownGridColumns(state, activeWorkspaceId)
 }
 
@@ -211,13 +215,13 @@ export function gridViewScreen(
 
 export function useGridViewScreen(): GridViewScreen {
   const state = useGridViewState()
-  const activeWorkspaceId = useAppStore((app) => app.activeWorktreeId)
-  const activeView = useAppStore((app) => app.activeView)
+  const activeWorkspaceId = useAppStoreKey('activeWorktreeId')
+  const activeView = useAppStoreKey('activeView')
   return gridViewScreen(state, activeWorkspaceId, activeView)
 }
 
 export function useIsGridViewShown(): boolean {
-  const activeView = useAppStore((state) => state.activeView)
+  const activeView = useAppStoreKey('activeView')
   return useShownGridColumns() !== null && activeView === 'terminal'
 }
 

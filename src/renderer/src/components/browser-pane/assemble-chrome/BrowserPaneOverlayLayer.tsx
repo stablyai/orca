@@ -6,7 +6,7 @@ import {
 import { replacePersistentWebview } from '../host-guest/browser-webview-disposal'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '../../../store/index'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { resolveBrowserWorkspaceOwner } from '@/lib/browser/workspace/browser-workspace-source-resolution'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -176,7 +176,7 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
   const focusGroup = appStoreActions.focusGroup
   const isFloatingWorkspace = isFloatingWorkspaceId(worktreeId)
   // A shown grid cell that isn't the active workspace must not answer browser chords.
-  const ownsKeyboard = useAppStore((state) => state.activeWorktreeId === worktreeId)
+  const ownsKeyboard = useAppStoreKey('activeWorktreeId', (id) => id === worktreeId)
   const knownFocusedGroupId = useMemo(
     () =>
       focusedGroupId !== undefined && groups.some((group) => group.id === focusedGroupId)

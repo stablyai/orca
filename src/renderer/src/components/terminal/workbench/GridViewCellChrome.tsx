@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { withShortcutHint } from '@/lib/keyboard/with-shortcut-hint'
-import { useAppStore } from '@/store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useWorktreeMap } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import type { GridViewCellRect } from '@/lib/workspace/grid-view/grid-view-layout'
 import { LayoutGrid, X } from 'lucide-react'
@@ -46,11 +46,12 @@ export function gridViewCellBodyStyle(rect: GridViewCellRect): React.CSSProperti
 
 function useWorkspaceTitle(workspaceId: string, path: string): string {
   const worktree = useWorktreeMap().get(workspaceId)
-  const repoName = useAppStore(
-    (state) => state.repos.find((repo) => repo.id === worktree?.repoId)?.displayName
+  const repoName = useAppStoreKey(
+    'repos',
+    (repos) => repos.find((repo) => repo.id === worktree?.repoId)?.displayName
   )
   // A folder workspace is named in its project's own rows: "Project · name".
-  const folderTitle = useAppStore((state) => {
+  const folderTitle = useAppStoreFields(['projectGroups', 'folderWorkspaces'], (state) => {
     const scope = parseWorkspaceKey(workspaceId)
     if (scope?.type !== 'folder') {
       return null
@@ -107,8 +108,8 @@ export function GridViewCellChrome({
   // shown tab of its group in the active cell, so the active cell stays green for an unread background tab.
   const unread = useGridCellUnread(rect.workspaceId) && inGrid
   const backShortcut = useOptionalShortcutLabel('gridView.toggleFocus')
-  const sidebarOpen = useAppStore((state) => state.sidebarOpen)
-  const rightSidebarOpen = useAppStore((state) => state.rightSidebarOpen)
+  const sidebarOpen = useAppStoreKey('sidebarOpen')
+  const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
   const titleBarRow = rect.top === 0
   const atLeftEdge = rect.left === 0
   const atRightEdge = Math.abs(rect.left + rect.width - 1) < 1e-6
