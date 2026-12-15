@@ -25255,7 +25255,7 @@
       "steer": {
         "notAnswered": "尚未回覆",
         "notAnsweredStop": "停止前未回覆",
-        "unread": "引導 · 等待讀取"
+        "unread": "等待讀取"
       },
       "mcpApp": {
         "closed": "{{server}} 應用程式已關閉",

@@ -24496,7 +24496,7 @@
       "steer": {
         "notAnswered": "Sin respuesta",
         "notAnsweredStop": "Sin respuesta antes de Detener",
-        "unread": "Enviar ahora · pendiente de lectura"
+        "unread": "Pendiente de lectura"
       },
       "mcpApp": {
         "closed": "Se cerró la aplicación {{server}}",

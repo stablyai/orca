@@ -2244,7 +2244,7 @@
       "steer": {
         "notAnswered": "응답 없음",
         "notAnsweredStop": "중지 전 응답 없음",
-        "unread": "지금 보내기 · 읽기 대기 중"
+        "unread": "읽기 대기 중"
       },
       "duration": {
         "hoursMinutesSeconds": "{{hours}}시간 {{minutes}}분 {{seconds}}초",
