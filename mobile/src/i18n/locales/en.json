@@ -7563,6 +7563,7 @@
         "stale": "Stale",
         "closed": "Closed",
         "new": "{{count}} new",
+        "showFewer": "Show fewer",
         "showMore": "Show {{count}} more",
         "snoozed": "Snoozed"
       },
