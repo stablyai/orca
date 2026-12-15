@@ -1,3 +1,11 @@
+import { readBots } from '@/lib/bot-catalog-snapshot'
+import { selectBotsEnabled } from '@/lib/bots-enabled'
+import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { botLaunchSeedOptions } from '../../../../../shared/bots/bot-launch'
+import {
+  resolveWorkspaceAgent,
+  workspaceMayHaveAgent
+} from '../../../../../shared/bots/workspace-agent-resolution'
 import { toast } from 'sonner'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 
@@ -13,6 +21,16 @@ import {
 } from '../../../lib/agent-session/launch/pane/agent-tab-launch-context'
 import type { TerminalAgentTabShortcut } from './terminal-agent-tab-shortcut'
 
+function botChatOptions(worktreeId: string, agent: TuiAgent) {
+  const state = useAppStore.getState()
+  if (!workspaceMayHaveAgent(worktreeId) || !selectBotsEnabled(state)) {
+    return undefined
+  }
+  const hostId = getKnownExecutionHostIdForWorktree(state, worktreeId)
+  const bot = hostId && resolveWorkspaceAgent(readBots(), worktreeId, hostId)?.agent
+  return bot?.agent === agent ? botLaunchSeedOptions(bot.launch) : undefined
+}
+
 function launchAgentTab(
   worktreeId: string,
   agent: TuiAgent,
@@ -24,6 +42,7 @@ function launchAgentTab(
     agent,
     worktreeId,
     groupId,
+    chatSessionOptions: botChatOptions(worktreeId, agent),
     launchSource: 'shortcut'
   })
 }
