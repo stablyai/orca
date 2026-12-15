@@ -16,8 +16,14 @@ export const BOT_CHATS_CLOSE_IDLE_METHOD = defineMethod({
     if (!bot) {
       throw new InvalidArgumentError('bot_not_found')
     }
-    // The records live in the chat host, which opens lazily.
-    await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
-    return closeIdleBotChats(runtime, bot, params.dryRun ?? false)
+    // The records live in the chat host, which opens lazily; a failed open is the owner's error.
+    await runtime.ensureStructuredAgentSessionHost()
+    const result = await closeIdleBotChats(runtime, bot, params.dryRun ?? false)
+    if (!result) {
+      throw new InvalidArgumentError(
+        "Orca can't change this computer's chats right now, so none were closed."
+      )
+    }
+    return result
   }
 })
