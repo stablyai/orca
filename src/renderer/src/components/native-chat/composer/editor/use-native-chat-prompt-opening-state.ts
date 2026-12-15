@@ -7,7 +7,8 @@ import { createPromptTextPositionTracking } from './native-chat-prompt-text-posi
 /** Resets prompt text-position tracking and opening draft snapshot when a surviving editor swaps scopes. */
 export function useNativeChatPromptOpeningState(
   scopeKey: string | undefined,
-  initialValue: string
+  initialValue: string,
+  imageChips: boolean
 ): {
   textPositions: ReturnType<typeof createPromptTextPositionTracking>
   snapshot: ReturnType<typeof readNativeChatDraftSnapshot>
@@ -17,19 +18,21 @@ export function useNativeChatPromptOpeningState(
     const snapshot = readNativeChatDraftSnapshot(scopeKey, initialValue)
     return {
       scopeKey,
+      imageChips,
       tracking: createPromptTextPositionTracking(),
       snapshot,
-      content: openingPromptContent(snapshot?.document, initialValue)
+      content: openingPromptContent(snapshot?.document, initialValue, imageChips)
     }
   })
   let current = state
-  if (state.scopeKey !== scopeKey) {
+  if (state.scopeKey !== scopeKey || state.imageChips !== imageChips) {
     const snapshot = readNativeChatDraftSnapshot(scopeKey, initialValue)
     current = {
       scopeKey,
+      imageChips,
       tracking: createPromptTextPositionTracking(),
       snapshot,
-      content: openingPromptContent(snapshot?.document, initialValue)
+      content: openingPromptContent(snapshot?.document, initialValue, imageChips)
     }
     setState(current)
   }

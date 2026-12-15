@@ -93,16 +93,19 @@ export async function dispatchNativeChatStructuredComposerText(
   onPending?: () => void
 ): Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'> & { revealsTranscript: boolean }> {
   const prompt = draftText
-  const pickedModeSkill =
-    agentSessionInteractionCommand('codex', prompt) !== null &&
-    skills.some((skill) => prompt.trimEnd() === `/${skill.name}`)
-  // A sent command releases the draft now, as a pending message does; a refusal hands it back.
-  const { handled, ...command } = pickedModeSkill
-    ? { handled: false, accepted: false, error: null }
-    : await transport.dispatchCommand(prompt, onPending)
-  // Commands already reveal at keypress; messages reveal unless admitted as queued cards.
-  if (handled) {
-    return { ...command, revealsTranscript: false }
+  const { interactionModeCommand, ...sendIntent } = intent
+  if (!interactionModeCommand) {
+    const pickedModeSkill =
+      agentSessionInteractionCommand('codex', prompt) !== null &&
+      skills.some((skill) => prompt.trimEnd().toLowerCase() === `/${skill.name}`.toLowerCase())
+    // A sent command releases the draft now, as a pending message does; a refusal hands it back.
+    const { handled, ...command } = pickedModeSkill
+      ? { handled: false, accepted: false, error: null }
+      : await transport.dispatchCommand(prompt, onPending)
+    // Commands already reveal at keypress; messages reveal unless admitted as queued cards.
+    if (handled) {
+      return { ...command, revealsTranscript: false }
+    }
   }
   // The composer still owns its draft until admission, so refusal must precede the handoff.
   const body = structuredAgentSessionSendBody(
@@ -139,7 +142,7 @@ export async function dispatchNativeChatStructuredComposerText(
     onPending?.()
   }
   const requiresSession =
-    attachments.length > 0 || sendRequest.prepareAttachments !== undefined || skills.length > 0
+    attachments.length > 0 || sendIntent.prepareAttachments !== undefined || skills.length > 0
   const accepted = await admission
   return {
     accepted: accepted !== false,
