@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { mapBitbucketPullRequest } from './pull-request-mappers'
+import { keyedHostedReviewerVotes } from '../../shared/source-control/hosted-review/hosted-reviewer-vote-keys'
 
 it('maps an open Bitbucket pull request with draft set to draft, keeping terminal states', () => {
   const raw = {
@@ -11,6 +12,46 @@ it('maps an open Bitbucket pull request with draft set to draft, keeping termina
   }
   expect(mapBitbucketPullRequest(raw, 'neutral')?.state).toBe('draft')
   expect(mapBitbucketPullRequest({ ...raw, state: 'MERGED' }, 'neutral')?.state).toBe('merged')
+})
+
+it('retains reviewer identities and gives duplicate anonymous votes distinct keys', () => {
+  const votes =
+    mapBitbucketPullRequest(
+      {
+        id: 7,
+        title: 'Duplicate reviewers',
+        links: { html: { href: 'https://bitbucket.org/example/demo/pull-requests/7' } },
+        participants: [
+          {
+            role: 'REVIEWER',
+            user: { uuid: '{alex}', account_id: 'ignored', display_name: 'Alex' }
+          },
+          { role: 'REVIEWER', user: { account_id: 'alex-2', display_name: 'Alex' } },
+          { role: 'REVIEWER', user: { username: 'alex-3', display_name: 'Alex' } },
+          { role: 'REVIEWER', user: { nickname: 'alex-4', display_name: 'Alex' } },
+          { role: 'REVIEWER', user: { display_name: 'Alex' } },
+          { role: 'REVIEWER', user: { display_name: 'Alex' } },
+          { role: 'REVIEWER' },
+          { role: 'REVIEWER' }
+        ]
+      },
+      'neutral'
+    )?.reviewerVotes ?? []
+  expect(votes.map((vote) => vote.id)).toEqual([
+    '{alex}',
+    'account:alex-2',
+    'username:alex-3',
+    'nickname:alex-4',
+    undefined,
+    undefined,
+    undefined,
+    undefined
+  ])
+  const keys = keyedHostedReviewerVotes(votes).map(({ key }) => key)
+  expect(keys).toHaveLength(8)
+  expect(new Set(keys).size).toBe(8)
+  const reversedKeys = keyedHostedReviewerVotes(votes.toReversed()).map(({ key }) => key)
+  expect(reversedKeys.slice(4).toReversed()).toEqual(keys.slice(0, 4))
 })
 
 it('preserves individual votes and missing information without asserting merge requirements', () => {

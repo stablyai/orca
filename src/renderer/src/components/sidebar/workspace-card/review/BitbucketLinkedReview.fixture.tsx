@@ -15,6 +15,15 @@ export const decisions = defineFixture({
             { name: 'Taylor Lee', decision: 'pending' as const }
           ]
         },
+        {
+          label: 'Duplicate and anonymous reviewers',
+          votes: [
+            { id: 'account:alex-1', name: 'Alex Chen', decision: 'approved' as const },
+            { id: 'account:alex-2', name: 'Alex Chen', decision: 'approved' as const },
+            { name: 'Reviewer', decision: 'pending' as const },
+            { name: 'Reviewer', decision: 'pending' as const }
+          ]
+        },
         { label: 'Review information unavailable', votes: undefined },
         { label: 'No reviewer decisions', votes: [] }
       ].map(({ label, votes }, index) => (

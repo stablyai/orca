@@ -21,6 +21,8 @@ export type RawBitbucketPullRequest = {
           display_name?: string | null
           nickname?: string | null
           uuid?: string | null
+          account_id?: string | null
+          username?: string | null
         } | null
       }[]
     | null
@@ -138,7 +140,15 @@ export function mapBitbucketPullRequest(
         participant.state === 'changes_requested'
     )
     .map((participant): HostedReviewerVote => ({
-      ...(participant.user?.uuid ? { id: participant.user.uuid } : {}),
+      id:
+        participant.user?.uuid?.trim() ||
+        (participant.user?.account_id?.trim()
+          ? `account:${participant.user.account_id.trim()}`
+          : participant.user?.username?.trim()
+            ? `username:${participant.user.username.trim()}`
+            : participant.user?.nickname?.trim()
+              ? `nickname:${participant.user.nickname.trim()}`
+              : undefined),
       name:
         participant.user?.display_name?.trim() ||
         participant.user?.nickname?.trim() ||

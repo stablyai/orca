@@ -1,4 +1,5 @@
 import React from 'react'
+import { keyedHostedReviewerVotes } from '../../../../../../shared/source-control/hosted-review/hosted-reviewer-vote-keys'
 import { GitPullRequest, Link2, ListTodo } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { WorkspaceAttachment, Worktree } from '../../../../../../shared/worktree/types'
@@ -197,8 +198,8 @@ export function WorktreeCardLinkedItemsSection({
                         <div className="space-y-1 pl-5 text-2xs text-muted-foreground">
                           {live && 'reviewerVotes' in live && live.reviewerVotes ? (
                             live.reviewerVotes.length ? (
-                              live.reviewerVotes.map((vote) => (
-                                <div key={vote.id ?? vote.name} className="break-words">
+                              keyedHostedReviewerVotes(live.reviewerVotes).map(({ vote, key }) => (
+                                <div key={key} className="break-words">
                                   {vote.name}:{' '}
                                   {vote.decision === 'approved'
                                     ? t('workspace.links.voteApproved', 'Approved')
