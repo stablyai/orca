@@ -394,6 +394,7 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     releaseMod.stopReleasingWebglCanvasBacking(canvas)
   })
 
+  // #70364: a four-context limit evicted the next tab on every switch through seven terminals.
   it.each(['Windows', 'Linux'])('retains six panes on %s', async (userAgent) => {
     vi.stubGlobal('navigator', { userAgent })
     const control = await import('./pane-rendering-control')
