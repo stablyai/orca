@@ -129,7 +129,6 @@ function rosterFixture(mode: StatusBarUsageMode) {
               onSignIn={noop}
               canSignIn={() => false}
               onManageAccounts={noop}
-              onUsageDetails={noop}
             />
           </DropdownMenuContent>
         </DropdownMenu>
