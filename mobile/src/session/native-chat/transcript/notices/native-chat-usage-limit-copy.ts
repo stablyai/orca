@@ -42,7 +42,7 @@ export function nativeChatUsageLimitTitle(
       return t('chat.usageLimit.titleWeeklyModel', 'Weekly model limit')
     case 'credits':
       return t('chat.usageLimit.titleCredits', 'Extra usage limit')
-    default:
+    case undefined:
       return t('chat.usageLimit.title', 'Usage limit')
   }
 }
