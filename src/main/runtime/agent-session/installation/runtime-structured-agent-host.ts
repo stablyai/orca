@@ -34,6 +34,7 @@ import {
   hostShellEnvironmentRevision
 } from '../environment/structured-agent-shell-environment'
 import {
+  readCodexLaunchHome,
   usageLimitAccountSources,
   usageLimitAutoContinueSwitchDeps,
   withSavedAccounts
@@ -165,7 +166,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       shellEnvironmentRevision: hostShellEnvironmentRevision,
       claudeLaunchEnv: (value) => this.structuredAgentLaunchEnv('claude', value)
     })
-    const accountSources = withSavedAccounts(sources, () => settings().antigravityChatAuth)
+    const accountSources = withSavedAccounts(sources, settings)
     const stateKey = createAutomaticSwitchStateKey(settings, accountSources.accountWitness)
     const paneMover = new AutomaticPaneMover({
       isSwitchingEnabled: () => settings().automaticAccountSwitching === true,
@@ -217,16 +218,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         snapshotAgyHostPtys: () => this.snapshotAgyHostPtys(),
         claudePaneOf: (pty) => this.claudePaneOf(pty),
         codexPaneAccount: (ptyId) => peekCodexPaneAccount(ptyId),
-        codexLaunchHome: () => {
-          try {
-            const codex = this.accounts.hostAccountSelection('codex')
-            return codex && 'runtimeHomeService' in codex
-              ? codex.runtimeHomeService.resolveHostCodexHomePathForLaunchReadOnly()
-              : undefined
-          } catch {
-            return undefined
-          }
-        },
+        codexLaunchHome: () => readCodexLaunchHome(this.accounts.hostAccountSelection('codex')),
         readLiveTerminalScreenLines: (ptyId) =>
           this.readHeadlessVisibleTerminalState(ptyId).then(
             (state) => state?.lines ?? null,
@@ -250,7 +242,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       adapters,
       paneMover,
       accountSources,
-      readCooldowns: (provider: AutomaticSwitchProvider) => settings().accountCooldowns?.[provider]
+      readCooldowns: (p: AutomaticSwitchProvider) => settings().accountCooldowns?.[p]
     }
   }
 

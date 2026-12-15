@@ -28,6 +28,7 @@ const UNKNOWN_RESET_ASK_MS = 10 * 60_000
 export function accountHoldVerdict({
   cut,
   movedCut,
+  otherAccount,
   awaitingRoom,
   relaunched,
   scope,
@@ -37,6 +38,7 @@ export function accountHoldVerdict({
 }: {
   cut: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset
   movedCut: boolean
+  otherAccount: boolean
   awaitingRoom: boolean
   relaunched: boolean
   scope: UsageLimitAccountScope | undefined
@@ -67,7 +69,7 @@ export function accountHoldVerdict({
   // clears an unknown reset, so a live-session reading without one can't latch it.
   if (
     reading &&
-    (movedCut || relaunched) &&
+    (otherAccount || relaunched) &&
     spentUntil !== undefined &&
     (spentUntil !== null || reading.usageMetadata?.source !== 'live-session') &&
     now - cut.resetsAt <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS

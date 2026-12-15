@@ -1,3 +1,4 @@
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionUsageLimitContinue } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue-wire'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type {
@@ -7,6 +8,8 @@ import type {
 
 export type UsageLimitAccountSwitching = {
   automaticSwitchAdapters?: ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter>
+  /** Label of the chat's current start account when usable; null when signed out/spent/unsupported. */
+  usableStartAccount?: (record: AgentSessionRecord, now?: number) => { label: string } | null
 }
 
 export type UsageLimitAccountUsage = {

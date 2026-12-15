@@ -1,13 +1,10 @@
 import { agentSessionAccountHomePath } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import { switchDestinationBlock } from '../../../../shared/agent-accounts/switch-destination'
-import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-account-in-order'
-import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
 import { automaticAccountSwitchAfter } from '../../../../shared/settings/host-owned-settings'
 import {
   continuesAfterUsageLimit,
@@ -17,13 +14,20 @@ import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat
 import { createStructuredAgentEnvironmentResolvers } from '../environment/structured-agent-shell-environment'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
-import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
-import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
-import { agyCooldownKey, agyQuotaGroup } from '../../../antigravity/agy-quota-group'
+import { agyQuotaGroup, isAgyAccountCoolingDown } from '../../../antigravity/agy-quota-group'
 import { agyUsageLimitAccounts } from '../../../antigravity/agy-usage-limit-accounts'
 import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+import {
+  activeCooldownStateKey,
+  claudeCodexUsableStartAccount,
+  earliestOtherCoolingDownAccountResetAt,
+  readCodexLaunchHome,
+  type UsableAccountSettings
+} from './usage-limit-usable-account'
+
+export { activeCooldownStateKey, earliestOtherCoolingDownAccountResetAt, readCodexLaunchHome }
 
 type AccountUsageReader = NonNullable<
   NonNullable<StructuredAgentSessionHostDeps['usageLimitAutoContinue']>['accountUsage']
@@ -59,18 +63,17 @@ async function canonicalHome(raw: string): Promise<string> {
   return normalizeRuntimePathForComparison((await realpath(absolute).catch(() => null)) ?? absolute)
 }
 
-type AccountSettings = Partial<
-  Pick<
-    GlobalSettings,
-    | 'claudeManagedAccounts'
-    | 'codexManagedAccounts'
-    | 'nativeChatInheritShellEnvironment'
-    | 'nativeChatShellEnvironmentVariables'
-    | 'agentDefaultEnv'
-    | 'httpProxyUrl'
-    | 'httpProxyBypassRules'
+type AccountSettings = UsableAccountSettings &
+  Partial<
+    Pick<
+      GlobalSettings,
+      | 'nativeChatInheritShellEnvironment'
+      | 'nativeChatShellEnvironmentVariables'
+      | 'agentDefaultEnv'
+      | 'httpProxyUrl'
+      | 'httpProxyBypassRules'
+    >
   >
->
 
 /** A source replaced, never mutated, when it changes; its identity is its version. */
 type WitnessedSource =
@@ -78,10 +81,10 @@ type WitnessedSource =
   | NonNullable<ReturnType<RateLimitService['usageReadingAccount']>>
 
 export type UsageLimitAccountSourceDeps = {
-  rateLimits: () => Pick<
-    RateLimitService,
-    'usageReadingAccount' | 'usageReading' | 'requestUsageReading'
-  > | null
+  rateLimits: () =>
+    | (Pick<RateLimitService, 'usageReadingAccount' | 'usageReading' | 'requestUsageReading'> &
+        Partial<Pick<RateLimitService, 'cachedAccountUsage'>>)
+    | null
   /** Replaced, never mutated, on every write, so its identity names the settings it holds. */
   settings: () => AccountSettings
   /** The cached login-shell capture launches start from; never starts a shell. */
@@ -99,6 +102,10 @@ export type UsageLimitAccountSourceDeps = {
 export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
   accountWitness: (provider: string) => string
   accountUsage: AccountUsageReader
+  usableStartAccount: (
+    record: Pick<AgentSessionRecord, 'provider' | 'location'>,
+    now?: number
+  ) => { label: string } | null
 } {
   const ids = new WeakMap<WitnessedSource, number>()
   let nextId = 0
@@ -169,100 +176,39 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
             service.requestUsageReading(provider, notWithinMs === undefined ? {} : { notWithinMs })
         }
       }
-    }
+    },
+    usableStartAccount: (record, now = Date.now()) =>
+      claudeCodexUsableStartAccount(record, deps.settings(), deps.rateLimits(), now)
   }
 }
 /** agy's saved accounts and sign-in methods share one home, so a hold reads which one starts now. */
 export function withSavedAccounts(
   sources: ReturnType<typeof usageLimitAccountSources>,
-  readAntigravityChatAuth: () => unknown
+  readSettings: () => Partial<AccountSwitchSettings & Pick<GlobalSettings, 'antigravityChatAuth'>>
 ) {
-  const { witness, ...accounts } = agyUsageLimitAccounts(readAntigravityChatAuth, {
-    onDirectLoginChanged: () => restartIdleAgyChats({ runtime: 'host' })
+  const {
+    witness,
+    usableStartAccount: agyUsableStartAccount,
+    ...accounts
+  } = agyUsageLimitAccounts(() => readSettings().antigravityChatAuth, {
+    onDirectLoginChanged: () => restartIdleAgyChats({ runtime: 'host' }),
+    isCoolingDown: (accountId, model, now) =>
+      isAgyAccountCoolingDown(
+        readSettings().accountCooldowns?.antigravity,
+        accountId,
+        agyQuotaGroup(model),
+        now
+      )
   })
   return {
     ...sources,
     ...accounts,
+    usableStartAccount: (record: AgentSessionRecord, now = Date.now()) =>
+      record.provider === 'antigravity'
+        ? agyUsableStartAccount(record, now)
+        : sources.usableStartAccount(record, now),
     accountWitness: (provider: string) => sources.accountWitness(provider) + witness(provider)
   }
-}
-
-/** When automatic switching is on and every other switchable account for `provider` is cooling down,
- *  returns the earliest cooldown end (> now); otherwise undefined. */
-export function earliestOtherCoolingDownAccountResetAt(
-  provider: string,
-  settings: Partial<AccountSwitchSettings>,
-  now: number,
-  rateLimits?: Pick<RateLimitService, 'cachedAccountUsage' | 'cachedAntigravityAccounts'> | null,
-  model?: string,
-  freshness?: { staleAt: number }
-): number | undefined {
-  if (settings.automaticAccountSwitching !== true) {
-    return undefined
-  }
-  const minUntil = <T>(items: readonly T[], resetFor: (item: T) => number | undefined) => {
-    let earliest = items.length ? Number.POSITIVE_INFINITY : 0
-    for (const item of items) {
-      const until = resetFor(item)
-      if (until === undefined) {
-        return undefined
-      }
-      earliest = Math.min(earliest, until)
-    }
-    return earliest > 0 && Number.isFinite(earliest) ? earliest : undefined
-  }
-  if (provider === 'claude' || provider === 'codex') {
-    const activeId = hostSelectionId(provider, settings)
-    const paused = readPausedAccountIds(settings, provider)
-    const others = (
-      (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
-    ).filter((a) => a.id !== activeId && !switchDestinationBlock(a, paused))
-    const cooldowns = settings.accountCooldowns?.[provider]
-    const observations = rateLimits?.cachedAccountUsage(provider)
-    return minUntil(others, (account) => {
-      const cd = cooldowns?.[account.id]
-      let until = cd !== undefined && Number.isFinite(cd) && cd > now ? cd : undefined
-      const reading =
-        observations &&
-        getObservedAccountUsage(observations, {
-          accountId: account.id,
-          runtime: 'host',
-          wslDistro: null
-        })
-      if (reading && now - reading.updatedAt <= STALE_THRESHOLD_MS) {
-        if (freshness) {
-          freshness.staleAt = Math.min(freshness.staleAt, reading.updatedAt + STALE_THRESHOLD_MS)
-        }
-        const spent = subscriptionSpentUntil(reading, undefined, now)
-        if (typeof spent === 'number' && Number.isFinite(spent) && spent > now) {
-          until = until === undefined ? spent : Math.max(until, spent)
-        }
-      }
-      return until
-    })
-  }
-  if (provider === 'antigravity') {
-    const accounts = rateLimits?.cachedAntigravityAccounts()
-    if (!accounts || accounts.length < 2) {
-      return undefined
-    }
-    const paused = readPausedAccountIds(settings, 'antigravity')
-    const others = accounts.filter(
-      (a) => !(a.selected ?? a.active) && !switchDestinationBlock({ id: a.accountId }, paused)
-    )
-    const group = agyQuotaGroup(model)
-    const cooldowns = settings.accountCooldowns?.antigravity
-    return minUntil(others, (account) => {
-      const groups =
-        group === 'all' ? (['all', 'gemini', '3p'] as const) : (['all', group] as const)
-      const until = groups.reduce((max, g) => {
-        const v = cooldowns?.[agyCooldownKey(account.accountId, g)]
-        return v !== undefined && Number.isFinite(v) && v > now ? Math.max(max, v) : max
-      }, 0)
-      return until > 0 ? until : undefined
-    })
-  }
-  return undefined
 }
 
 export function usageLimitAutoContinueSwitchDeps(

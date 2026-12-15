@@ -157,6 +157,7 @@ export function agyUsageLimitAccounts(
   options?: {
     onDirectLoginChanged?: () => void
     followLoginChanges?: typeof followAgyLoginChanges
+    isCoolingDown?: (accountId: string, model: string | undefined, now: number) => boolean
   }
 ) {
   let hasLimitedAntigravity = false
@@ -179,29 +180,46 @@ export function agyUsageLimitAccounts(
       releaseLoginWatch()
     }
   }
-  return {
-    launchAccountId: (record: AgentSessionRecord): string | undefined => {
-      if (!onHostAgy(record)) {
-        return undefined
-      }
-      const chatAuth = readChatAuth()
-      if (savedChatAuthOverridesAgyHost(chatAuth)) {
-        return antigravityBillingAccountId(
-          chatAuth,
-          undefined,
-          isAntigravityHostAccountHome(record.accountHome)
-        )
-      }
-      if (AGY_HOST_SELECTION.current() === null) {
-        // Nothing read the saved accounts since Orca started; the next sweep pass has them.
-        void AGY_HOST_SELECTION.atLaunch()
-      }
-      // None while a launch is known to fail to move there: releasing would hit the same limit.
+  const launchAccountId = (record: AgentSessionRecord): string | undefined => {
+    if (!onHostAgy(record)) {
+      return undefined
+    }
+    const chatAuth = readChatAuth()
+    if (savedChatAuthOverridesAgyHost(chatAuth)) {
       return antigravityBillingAccountId(
         chatAuth,
-        AGY_HOST_SELECTION.target(),
+        undefined,
         isAntigravityHostAccountHome(record.accountHome)
       )
+    }
+    if (AGY_HOST_SELECTION.current() === null) {
+      // Nothing read the saved accounts since Orca started; the next sweep pass has them.
+      void AGY_HOST_SELECTION.atLaunch()
+    }
+    // None while a launch is known to fail to move there: releasing would hit the same limit.
+    return antigravityBillingAccountId(
+      chatAuth,
+      AGY_HOST_SELECTION.target(),
+      isAntigravityHostAccountHome(record.accountHome)
+    )
+  }
+  return {
+    launchAccountId,
+    usableStartAccount: (
+      record: AgentSessionRecord,
+      now = Date.now()
+    ): { label: string } | null => {
+      const accountId = launchAccountId(record)
+      if (!accountId) {
+        return null
+      }
+      const cooldownId = accountId.startsWith(BUSINESS_PREFIX)
+        ? accountId.slice(BUSINESS_PREFIX.length)
+        : accountId
+      if (options?.isCoolingDown?.(cooldownId, record.options?.model, now)) {
+        return null
+      }
+      return { label: antigravityBillingAccountLabel(accountId)?.label ?? '' }
     },
     normalizeHitAccountId: (provider: string, accountId: string): string =>
       provider === 'antigravity' ? normalizeAntigravityHitAccountId(accountId) : accountId,

@@ -141,6 +141,7 @@ describe('automatic-switch-onward invariants', () => {
     // (a) B launched at fence 2, failed notSignedIn, then user re-signs in to B.
     const holdsA = new UsageLimitAccountHolds()
     holdsA.beginPass(NOW)
+    holdsA.approveManualWake('chat-1')
     const recordB = agentSessionRecordFixture({
       sessionId: 'chat-1',
       provider: 'codex',
@@ -163,6 +164,7 @@ describe('automatic-switch-onward invariants', () => {
     // (b) Start refusal on B (launchedAccount still at fence 1 = A), then switch to C frees immediately.
     const holdsB = new UsageLimitAccountHolds()
     holdsB.beginPass(NOW)
+    holdsB.approveManualWake('chat-1')
     const recordRefused = agentSessionRecordFixture({
       sessionId: 'chat-1',
       provider: 'codex',
@@ -185,6 +187,7 @@ describe('automatic-switch-onward invariants', () => {
     // (c) Start refusal on B, user switches back to A -> stays held on A's resetsAt.
     const holdsC = new UsageLimitAccountHolds()
     holdsC.beginPass(NOW)
+    holdsC.approveManualWake('chat-1')
     await holdsC.attribute(
       'chat-1',
       {

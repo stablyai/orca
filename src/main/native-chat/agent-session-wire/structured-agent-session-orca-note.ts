@@ -1,3 +1,5 @@
+import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 // A note Orca writes into a conversation: its clients show it, its agent is never sent it.
 
 import {
@@ -43,6 +45,7 @@ export function createAutomaticSwitchNoteWriter(
   isOpen: (id: string) => boolean,
   onError: (error: unknown) => void
 ) {
+  const checked = new WeakMap<AgentSessionJournal, string>()
   const noted = new Map<string, { id: string; text: string }>()
   const pendingMoved = new Map<
     string,
@@ -79,6 +82,36 @@ export function createAutomaticSwitchNoteWriter(
     }
   }
   return {
+    dismissWaiting: async (
+      id: string,
+      cut: HostUsageLimitCut,
+      label: string,
+      journal: AgentSessionJournal
+    ) => {
+      const key = noteKey(id, cut)
+      if (checked.get(journal) === key) {
+        return
+      }
+      const identity = {
+        provider: 'orca' as const,
+        clientMessageId: automaticSwitchNoteClientMessageId(cut.turnItemId)
+      }
+      try {
+        const body = await journal.reads.itemBody(agentJournalItemKey(identity))
+        if (
+          body?.kind === 'status' &&
+          body.text === automaticAccountSwitchReasonText('all-cooling-down', label)
+        ) {
+          await journal.appendTombstone(identity, {
+            fence: structuredAgentSessionConversationFence(host.deps.store, id)
+          })
+          noted.delete(key)
+        }
+        checked.set(journal, key)
+      } catch (error) {
+        onError(error)
+      }
+    },
     flush: async (canWrite: () => boolean = () => true) => {
       for (const [key, entry] of noted) {
         if (!isOpen(entry.id)) {

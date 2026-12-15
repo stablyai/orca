@@ -69,7 +69,7 @@ const cut = (turnItemId: string, fence: number, resetsAt = RESETS) => ({
   fence
 })
 
-it('frees a chat at once when another saved account is selected, by the account its record kept', async () => {
+it('keeps the original reset when another saved account is selected without approval', async () => {
   // A fresh hold, as after an Orca restart: only the record says the cut hit `work`.
   const holds = new UsageLimitAccountHolds()
   let selected = 'work'
@@ -90,9 +90,9 @@ it('frees a chat at once when another saved account is selected, by the account 
     SWITCHED
   )
   const verdict = holds.verdict('chat', cut('turn-1', 3), SWITCHED + 1)
-  expect(verdict.resetsAt).toBe(SWITCHED)
+  expect(verdict.resetsAt).toBe(RESETS)
   expect(verdict.limitedAccount).toBeUndefined()
-  expect(holds.ready('chat', cut('turn-1', 3), SWITCHED + 20_000)).toBe(true)
+  expect(holds.ready('chat', cut('turn-1', 3), SWITCHED + 20_000)).toBe(false)
 })
 
 it('waits for the account it moved to when that account is known to be out of quota too', async () => {
@@ -165,7 +165,10 @@ it("publishes the limited account's sign-in method for its own cut only", async 
 
 it('keeps the cut reset while the agent that hit it has open work, then frees the chat', async () => {
   let open = true
-  const holds = new UsageLimitAccountHolds(async () => open)
+  const holds = new UsageLimitAccountHolds(
+    async () => open,
+    () => true
+  )
   let selected = 'work'
   const records = { chat: chat(3, 'work') }
   const pass = (now: number) =>
@@ -189,7 +192,7 @@ it('keeps the cut reset while the agent that hit it has open work, then frees th
   )
 })
 
-it('wires real agyUsageLimitAccounts through StructuredAgentSessionUsageLimitContinue: starts watcher only for blocked host cuts, releases on direct switch, and tears down watcher once freed', async () => {
+it('wires real agyUsageLimitAccounts through StructuredAgentSessionUsageLimitContinue: starts watcher only for blocked host cuts, retains the deadline on direct switch, and tears down watcher once freed', async () => {
   AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
   const release = vi.fn()
   const followLoginChanges = vi.fn(() => ({ ready: Promise.resolve(), release }))
@@ -279,22 +282,21 @@ it('wires real agyUsageLimitAccounts through StructuredAgentSessionUsageLimitCon
     expect(followLoginChanges).toHaveBeenCalledTimes(1)
     expect(release).not.toHaveBeenCalled()
 
-    // External direct login switch restarts idle agy chats once, ticks immediately, publishes
-    // continueAt === SWITCHED, and tears down the watcher because the cut is no longer blocked.
+    // A direct login change alone never releases the cut.
     noteAgyDirectLoginChanged()
     expect(onDirectLoginChanged).toHaveBeenCalledTimes(1)
     await vi.waitFor(() => expect(published).toContain('chat-ag'))
-    expect(controller.readState('chat-ag', { ...currentCut, chain: 0 })?.continueAt).toBe(SWITCHED)
-    expect(release).toHaveBeenCalledTimes(1)
+    expect(controller.readState('chat-ag', { ...currentCut, chain: 0 })?.continueAt).toBeUndefined()
+    expect(release).not.toHaveBeenCalled()
 
     // Re-entering a new blocked cut re-attaches; closing the chat tears it down on retainShown.
     now = SWITCHED + 5_000
     currentCut = cut('turn-2', 3, RESETS)
     controller.readState('chat-ag', { ...currentCut, chain: 0 })
-    expect(followLoginChanges).toHaveBeenCalledTimes(2)
+    expect(followLoginChanges).toHaveBeenCalledTimes(1)
     openIds = []
     await controller.tick()
-    expect(release).toHaveBeenCalledTimes(2)
+    expect(release).toHaveBeenCalledTimes(1)
   } finally {
     controller.dispose()
   }

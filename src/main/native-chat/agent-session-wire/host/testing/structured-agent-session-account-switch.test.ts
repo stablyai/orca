@@ -218,9 +218,7 @@ it('holds automatic continuation on the limited account while its agent has open
   expect(chat.child()?.accountHome).toEqual(home('/homes/a'))
 
   open.mockReturnValue(false)
-  await host.usageLimitContinue.tick()
-  advance(15_000)
-  await host.usageLimitContinue.tick()
+  expect(await host.usageLimitContinue.wakeMovedSessions([SESSION])).toEqual([SESSION])
   await eventually(() => expect(chat.child()?.accountHome).toEqual(home('/homes/b')))
   expect(chat.conversation()).toEqual(conversation)
 })
@@ -230,13 +228,13 @@ it('defers an early continuation when the agent opens work after the pass that f
   const { host } = chat.rig
   advance(20_000)
   await host.usageLimitContinue.tick()
-  expect((await host.readUsageLimitContinue(SESSION))?.continueAt).toBe(NOW + 20_000)
+  expect((await host.readUsageLimitContinue(SESSION))?.continueAt).toBeUndefined()
 
   advance(15_000)
   open.mockClear()
   // The pass still finds the agent free; the check just before the send does not.
   open.mockReturnValueOnce(false).mockReturnValue(true)
-  await host.usageLimitContinue.tick()
+  expect(await host.usageLimitContinue.wakeMovedSessions([SESSION])).toEqual([])
   expect(await hostSends()).toEqual([])
   expect(open).toHaveBeenCalledTimes(2)
   expect(chat.child()?.accountHome).toEqual(home('/homes/a'))
@@ -248,8 +246,7 @@ it('does not hold the move on a wake-up the limited agent may never run', async 
   chat.childWork([{ ...settledTask(), settledAt: NOW + 2 }])
   advance(20_000)
 
-  await host.usageLimitContinue.tick()
-  expect((await host.readUsageLimitContinue(SESSION))?.continueAt).toBe(NOW + 20_000)
+  expect(await host.usageLimitContinue.wakeMovedSessions([SESSION])).toEqual([SESSION])
 })
 
 it('keeps the agent when the selection changes again while its lookup waits', async () => {
@@ -657,15 +654,7 @@ it('does not hold automatic continuation on the limited account solely because h
   const conversation = chat.conversation()
   advance(20_000)
 
-  await host.usageLimitContinue.tick()
-  expect(await host.readUsageLimitContinue(SESSION)).toMatchObject({
-    resetsAt: NOW + 60_001,
-    state: 'scheduled',
-    continueAt: NOW + 20_000
-  })
-
-  advance(15_000)
-  await host.usageLimitContinue.tick()
+  expect(await host.usageLimitContinue.wakeMovedSessions([SESSION])).toEqual([SESSION])
   await eventually(() => expect(chat.child()?.accountHome).toEqual(home('/homes/b')))
   expect(chat.conversation()).toEqual(conversation)
 })
@@ -858,11 +847,7 @@ it('holds automatic continuation for a live background command on a usage-limite
 
   // Background command finishes while the in-process subagent stays stalled on the exhausted account.
   host.publishChildWorkEvidence(SESSION, [endedChildEvidence('cmd-1')])
-  await host.usageLimitContinue.tick()
-  expect((await host.readUsageLimitContinue(SESSION))?.continueAt).toBe(NOW + 20_000)
-
-  advance(15_000)
-  await host.usageLimitContinue.tick()
+  expect(await host.usageLimitContinue.wakeMovedSessions([SESSION])).toEqual([SESSION])
   await eventually(() => expect(chat.child()?.accountHome).toEqual(home('/homes/b')))
   expect(chat.conversation()).toEqual(conversation)
 })

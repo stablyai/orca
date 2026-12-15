@@ -78,6 +78,7 @@ it('releases a subscription quota hold on an existing host-home chat when switch
 
   auth = { method: 'gemini-api-key' }
   holds.beginPass(SWITCHED)
+  holds.approveManualWake('chat')
   await holds.attribute('chat', host, CUT, SWITCHED)
   const movedCut = holds.withSwitchReset('chat', CUT)
   expect(holds.verdict('chat', movedCut, SWITCHED + 20_000).resetsAt).toBe(SWITCHED)
@@ -108,6 +109,7 @@ it('releases a pre-fix host-home cut with no recorded launchedAccount when switc
 
   auth = { method: 'gemini-api-key' }
   holds.beginPass(SWITCHED)
+  holds.approveManualWake('legacy-chat')
   await holds.attribute('legacy-chat', host, CUT, SWITCHED)
   const movedCut = holds.withSwitchReset('legacy-chat', CUT)
   expect(holds.verdict('legacy-chat', movedCut, SWITCHED + 20_000).resetsAt).toBe(SWITCHED)
@@ -150,6 +152,7 @@ it('releases a host-home quota hold when agy switches accounts directly with no 
   noteAgyDirectLoginChanged()
   expect(agyDirectLoginRevision()).toBe(1)
   holds.beginPass(SWITCHED)
+  holds.approveManualWake('chat')
   await holds.attribute('chat', host, CUT, SWITCHED)
   const movedCut = holds.withSwitchReset('chat', CUT)
   expect(holds.verdict('chat', movedCut, SWITCHED + 20_000).resetsAt).toBe(SWITCHED)
@@ -210,6 +213,7 @@ it('preserves a persisted direct-login hold across an Orca restart and releases 
   noteAgyDirectLoginChanged()
   expect(antigravityBillingAccountId(auth, '', true)).toBe('auth:oauth-personal:boot:boot-2:1')
   holds.beginPass(SWITCHED)
+  holds.approveManualWake('restarted-chat')
   await holds.attribute('restarted-chat', host, CUT, SWITCHED)
   const movedCut = holds.withSwitchReset('restarted-chat', CUT)
   expect(holds.verdict('restarted-chat', movedCut, SWITCHED + 20_000).resetsAt).toBe(SWITCHED)
@@ -234,6 +238,7 @@ it('releases a pre-fix host-home cut with no recorded accountId on direct agy lo
 
   noteAgyDirectLoginChanged()
   holds.beginPass(SWITCHED)
+  holds.approveManualWake('legacy-chat')
   await holds.attribute('legacy-chat', host, CUT, SWITCHED)
   const movedCut = holds.withSwitchReset('legacy-chat', CUT)
   expect(holds.verdict('legacy-chat', movedCut, SWITCHED + 20_000).resetsAt).toBe(SWITCHED)
