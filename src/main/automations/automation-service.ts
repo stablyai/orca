@@ -1,11 +1,10 @@
 import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
 import type { Store } from '../persistence/loading-store/store'
-import {
-  isFinalAutomationRunStatus,
-  type AutomationDispatchResult,
-  type AutomationPrecheckResult,
-  type AutomationRun
+import type {
+  AutomationDispatchResult,
+  AutomationPrecheckResult,
+  AutomationRun
 } from '../../shared/automations/history/automation-run'
 import type { Automation } from '../../shared/automations/automation-definition'
 import {
@@ -13,11 +12,10 @@ import {
   resolveAutomationRunTarget,
   type AutomationRunTargetResult
 } from './ownership/run-target-resolution'
-import { writeAutomationRunUsage } from './run-history/run-usage-collection'
 import type * as Launch from './launch/automation-launch'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { createCoalescingKeyedRunner } from '../../shared/concurrency/coalescing-keyed-runner'
-import { clearAutomationDispatchTokens } from './ownership/dispatch-tokens'
+import { commitAutomationDispatchResult } from './dispatch/automation-dispatch-commit'
 import { AutomationRunCompletionWatcher } from './observation/run-completion-watcher'
 import {
   holdRestartCatchUp,
@@ -33,6 +31,7 @@ import {
 } from './dispatch/dispatch-refusal'
 import type { RunTerminalRetention } from './terminal-retention/run-terminal-retention'
 import { AutomationWakeGate } from './dispatch/automation-wake-settle'
+import { AutomationWorkTracker } from './automation-work-tracker'
 import type {
   AutomationsChangedPayload,
   PublishAutomationsChanged
@@ -76,6 +75,8 @@ export class AutomationService {
   private readonly publish: PublishAutomationsChanged | null
   protected readonly runs: AutomationRunWriter
   private readonly completionWatcher: AutomationRunCompletionWatcher | null
+  /** Counts each automation's live flows for its parallel-run limit and Queue view. */
+  readonly work: AutomationWorkTracker
   /** Desktop automation traffic holds this lease to defer queued external probes. */
   externalProbePriority: (<T>(run: () => T) => T) | null = null
   readonly wakeGate = new AutomationWakeGate()
@@ -94,6 +95,7 @@ export class AutomationService {
     this.onRunNotLaunched = opts.onRunNotLaunched ?? null
     this.chatDispatcher = opts.chatDispatcher ?? null
     this.publish = opts.onAutomationsChanged ?? null
+    this.work = new AutomationWorkTracker(store, opts.harnessRuns ?? (async () => []))
     this.runs = createAutomationRunWriter(store, this.publish)
     this.completionWatcher = opts.terminalObserver
       ? new AutomationRunCompletionWatcher({
@@ -213,26 +215,10 @@ export class AutomationService {
   }
 
   async markDispatchResult(result: AutomationDispatchResult): Promise<AutomationRun> {
-    const { run, committed } = await this.runs.commitRun(result)
-    if (!committed) {
-      return run
-    }
-    clearAutomationDispatchTokens(run.automationId, run.id)
-    if (!isFinalAutomationRunStatus(run.status)) {
-      if (run.status === 'dispatched') {
-        this.completionWatcher?.watch(run)
-      }
-      return run
-    }
-    this.completionWatcher?.forget(run.id)
-    // Duplicate completion effects must not recalculate usage with a later attribution window.
-    if (run.usage) {
-      return run
-    }
-    return await writeAutomationRunUsage({
+    return await commitAutomationDispatchResult(result, {
       store: this.store,
       runs: this.runs,
-      run,
+      completionWatcher: this.completionWatcher,
       claudeUsage: this.claudeUsage,
       codexUsage: this.codexUsage
     })
@@ -281,6 +267,8 @@ export class AutomationService {
         return describeScheduledTickRefusal(this.store, { target, canDispatch })
       },
       resolveTarget: (automation) => this.resolveTarget(automation),
+      atCapacity: (automation, scheduledFor) =>
+        this.work.skipScheduledTick(this.runs, automation, scheduledFor, null),
       dispatch: (automation, run, target) =>
         this.requestDispatch(automation, run, target, generation),
       launch: (automation, run, target, afterCreate) =>

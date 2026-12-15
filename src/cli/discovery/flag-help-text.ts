@@ -132,6 +132,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     '--extra-agent-args=<args> Extra agent arguments for fresh runs; empty clears',
   'workspace-mode': '--workspace-mode <mode> existing or new-per-run',
   'missed-run-grace-minutes': '--missed-run-grace-minutes <n> Missed-run grace window',
+  'max-parallel-runs':
+    '--max-parallel-runs <n|none> Skip scheduled checks while this many flows run (1-8); none removes the limit',
   'input-wait-timeout-minutes':
     '--input-wait-timeout-minutes <n> How long a run waits for your answer before it fails',
   'run-id': '--run-id <id>          Automation run id from topo automations runs',

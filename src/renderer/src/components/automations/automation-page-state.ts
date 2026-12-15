@@ -2,7 +2,7 @@
 export type AutomationPaneTab = 'overview' | 'runs'
 
 /** Top-level surface within Automations. */
-export type AutomationsPageView = 'automations' | 'runs' | 'run'
+export type AutomationsPageView = 'automations' | 'runs' | 'run' | 'queue'
 
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { AutomationRunPageOrigin } from '../../store/slices/ui/automations-page-location'

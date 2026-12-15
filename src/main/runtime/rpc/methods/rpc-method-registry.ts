@@ -31,6 +31,7 @@ import { BRAIN_METHODS } from './brain/brain'
 import { CLOUD_ACCOUNT_METHODS } from './cloud-accounts/cloud-accounts'
 import { COMPUTER_METHODS } from './computer/computer'
 import { AUTOMATION_METHODS } from './automations/automations'
+import { AUTOMATION_QUEUE_METHODS } from './automations/automation-queue'
 import { AUTOMATIC_WORK_METHODS } from './automations/automatic-work'
 import { ARTIFACT_METHODS } from './artifacts/artifacts'
 import { CLAUDE_ARTIFACT_METHODS } from './artifacts/claude-artifacts'
@@ -112,6 +113,7 @@ const CORE_RPC_METHODS = [
   ...ARTIFACT_METHODS,
   ...CLAUDE_ARTIFACT_METHODS,
   ...AUTOMATION_METHODS,
+  ...AUTOMATION_QUEUE_METHODS,
   ...CONNECTOR_METHODS,
   ...CONNECTOR_SLACK_MIRROR_METHODS,
   ...AI_VAULT_METHODS,

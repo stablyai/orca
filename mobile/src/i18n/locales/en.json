@@ -9118,6 +9118,7 @@
       "workspaceHostAmbiguous": "Its workspace spans more than one host, so it has no single owner."
     },
     "runFailures": {
+      "atCapacity": "This automation already had as many flows running as its parallel limit allows, so Topo skipped this check.",
       "noDispatchHost": "No Topo window was available to launch the automation.",
       "unevaluableSchedule": "Topo could not evaluate this automation and skipped the occurrence.",
       "noRunnableHost": "This automation has no host to run on.",

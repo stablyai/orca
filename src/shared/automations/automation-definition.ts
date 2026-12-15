@@ -100,6 +100,8 @@ export type Automation = {
   lastRunAt?: number
   missedRunPolicy: AutomationMissedRunPolicy
   missedRunGraceMinutes: number
+  /** Scheduled checks skip while this many flows run; absent allows overlapping runs. */
+  maxParallelRuns?: number
   /** How long a run may wait for the user to answer the agent before it fails. Absent means 24h. */
   inputWaitTimeoutMinutes?: number
   /** Ordered workflow steps; absent or empty runs `prompt` as one step. Needs the chat surface. */
@@ -174,4 +176,7 @@ export type AutomationUpdateInput = { launchSetupPatch?: AutomationLaunchSetupPa
     | 'steps'
     | 'createdBy'
   >
->
+> & {
+    /** Null clears the limit. */
+    maxParallelRuns?: number | null
+  }

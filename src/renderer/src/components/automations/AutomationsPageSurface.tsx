@@ -2,7 +2,7 @@ import { useBots } from '@/lib/bot-catalog'
 import { automationTargetLabel } from './authoring/automation-bot-target-label'
 import React, { useMemo, useRef } from 'react'
 import { RailPage } from '@/components/rail-page/RailPage'
-import { RailPageHeader, RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
+import { RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
 import { useAppStore } from '@/store/index'
 import { resolveAutomationRunTarget } from './runs/automation-run-open-target'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -22,12 +22,10 @@ import { AutomationRunDetailsPage } from './runs/AutomationRunDetailsPage'
 import { AutomationRunNotFound } from './runs/AutomationRunNotFound'
 import { AutomationsPageDeleteDialogs } from './AutomationsPageDeleteDialogs'
 import { AutomationsPageListPanel } from './AutomationsPageListPanel'
+import { AutomationQueueSurface } from './queue/AutomationQueueSurface'
 import { AutomationsPageBreadcrumb, type AutomationsCrumb } from './AutomationsPageBreadcrumb'
 import { AutomationsPageFrame, AutomationsPageNoticeContext } from './AutomationsPageFrame'
-import {
-  AUTOMATIONS_FLUSH_BAND_CLASS,
-  useAutomationsListChrome
-} from './use-automations-list-chrome'
+import { useAutomationsListChrome } from './use-automations-list-chrome'
 import { useAutomationsPageRouting } from './use-automations-page-routing'
 import { formatAutomationRunLabel } from './runs/automation-run-identity-label'
 import { automationRowHostLabel } from './listing/automation-list-host'
@@ -135,15 +133,7 @@ export function AutomationsPageSurface({
       items={items.filter((item): item is AutomationsCrumb => item !== null)}
     />
   )
-  const { label, count, tabs } = useAutomationsListChrome(controller)
-  const header = (actions?: React.ReactNode): React.ReactNode => (
-    <RailPageHeader
-      title={label}
-      count={count}
-      actions={actions}
-      className={AUTOMATIONS_FLUSH_BAND_CLASS}
-    />
-  )
+  const { label, count, tabs, header } = useAutomationsListChrome(controller)
   const selectedHostLabel = selectedRow
     ? automationRowHostLabel(selectedRow, store.repoForRow(selectedRow), presentation.hostLabelById)
     : ''
@@ -169,6 +159,9 @@ export function AutomationsPageSurface({
           notice={ownerNotice}
         />
       )
+    }
+    if (pageView === 'queue') {
+      return <AutomationQueueSurface controller={controller} />
     }
     if (pageView === 'runs') {
       return (

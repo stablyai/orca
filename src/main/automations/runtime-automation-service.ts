@@ -6,6 +6,7 @@ import type { TopoRuntimeService } from '../runtime/topo-runtime'
 import type { AutomationService } from './automation-service'
 import { WorkflowAutomationService } from './workflow/workflow-automation-service'
 import { createRuntimeRunTerminalRetention } from './terminal-retention/runtime-run-terminal-retention'
+import { getHarnessRunService } from '../harness/harness-run-registry'
 import {
   getTuiAgentDetectCommands,
   isTuiAgent,
@@ -144,6 +145,7 @@ export function createRuntimeAutomationService(input: {
   const service = new WorkflowAutomationService(store, {
     claudeUsage,
     codexUsage,
+    harnessRuns: async () => (await getHarnessRunService()?.listRuns()) ?? [],
     terminalObserver: {
       ...observer,
       resolveRunTerminal: (run) => {

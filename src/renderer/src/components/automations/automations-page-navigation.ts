@@ -69,6 +69,12 @@ export function createAutomationsPageNavigation({
     setIsDetailOpen(false)
     setActivePaneTab('overview')
   }
+  const showQueue = (): void => {
+    leaveRun()
+    setPageView('queue')
+    setIsDetailOpen(false)
+    setActivePaneTab('overview')
+  }
   /** The selected automation's detail, or its run history page. */
   const showSelectedAutomation = (paneTab: 'overview' | 'runs' = 'overview'): void => {
     leaveRun()
@@ -136,6 +142,7 @@ export function createAutomationsPageNavigation({
   return {
     showList,
     showRuns,
+    showQueue,
     showSelectedAutomation,
     openSelectedAutomationRun,
     returnFromRun,

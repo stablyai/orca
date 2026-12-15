@@ -5,6 +5,7 @@ import type * as Launch from './launch/automation-launch'
 import type { AutomationRunTerminalObserver } from './observation/run-completion-watcher'
 import type { RunTerminalRetention } from './terminal-retention/run-terminal-retention'
 import type { AutomationService } from './automation-service'
+import type { HarnessRun } from '../../shared/harness/harness-run-types'
 
 export type AutomationServiceOptions = {
   tickMs?: number
@@ -22,4 +23,6 @@ export type AutomationServiceOptions = {
   isHostQuitting?: () => boolean
   onAutomationsChanged?: PublishAutomationsChanged
   runTerminalRetention?: (service: AutomationService) => RunTerminalRetention
+  /** Harness flows on this host; they count toward an automation's parallel-run limit. */
+  harnessRuns?: () => Promise<readonly HarnessRun[]>
 }

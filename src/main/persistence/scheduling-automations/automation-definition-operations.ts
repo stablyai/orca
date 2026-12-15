@@ -29,7 +29,6 @@ import {
   getAutomationContextsForRepo,
   getAutomationSchedulerOwner,
   applyAutomationSetupTrust,
-  normalizeAutomationSessionReuse,
   normalizeAutomationSetupDecisionForWorkspaceMode
 } from './automation-context-migration'
 import { firstAutomationRunAt } from './automation-schedule-operations'
@@ -58,11 +57,7 @@ export type AutomationDefinitionOperations = {
   ) => void
 }
 
-export function listAutomations(state: PersistedState): Automation[] {
-  return (state.automations ?? [])
-    .map((automation) => automationWithLaunchSetup(normalizeAutomationSessionReuse(automation)))
-    .sort((left, right) => left.name.localeCompare(right.name))
-}
+export { listAutomations } from './automation-definition-listing'
 
 export function createAutomation(
   operations: AutomationDefinitionOperations,

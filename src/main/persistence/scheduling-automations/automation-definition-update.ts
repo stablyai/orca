@@ -1,3 +1,4 @@
+import { maxParallelRunsAfterUpdate } from '../../../shared/automations/queue/automation-queue-types'
 import { retainAutomationReselectionContexts } from './automation-host-reselection'
 import { getRepoSshConnectionId } from '../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -202,6 +203,7 @@ export function mergeAutomationUpdate(
       workspaceMode === 'existing'
         ? (updates.reuseSession ?? current.reuseSession ?? false)
         : false,
+    maxParallelRuns: maxParallelRunsAfterUpdate(current, definedUpdates),
     ...updatedAutomationSchedule(current, definedUpdates, operations.storageAuthority),
     updatedAt: Date.now()
   }

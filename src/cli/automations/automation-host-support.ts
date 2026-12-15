@@ -1,5 +1,7 @@
 import {
   AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY,
+  AUTOMATION_QUEUE_RUNTIME_CAPABILITY,
+  AUTOMATION_QUEUE_UPDATE_REQUIRED_MESSAGE,
   AUTOMATION_SETUP_CHOICE_RUNTIME_CAPABILITY
 } from '../../shared/automations/automation-runtime-capabilities'
 import {
@@ -16,10 +18,15 @@ const SETUP_CHOICE_HOST_UPDATE_REQUIRED =
 // Older runtimes silently strip these fields and would run without the requested arguments or setup choice.
 export async function assertAutomationFieldsSupported(
   client: RuntimeClient,
-  fields: { extraAgentArgs?: string; setupDecision?: 'run' | 'skip' }
+  fields: {
+    extraAgentArgs?: string
+    setupDecision?: 'run' | 'skip'
+    maxParallelRuns?: number | null
+  }
 ): Promise<void> {
   const needsExtraAgentArgs = hasExtraAgentArgs(fields.extraAgentArgs)
-  if (!needsExtraAgentArgs && fields.setupDecision === undefined) {
+  const needsQueue = fields.maxParallelRuns !== undefined
+  if (!needsExtraAgentArgs && fields.setupDecision === undefined && !needsQueue) {
     return
   }
   const capabilities = (await client.call<RuntimeStatus>('status.get')).result.capabilities ?? []
@@ -34,5 +41,9 @@ export async function assertAutomationFieldsSupported(
     !capabilities.includes(AUTOMATION_SETUP_CHOICE_RUNTIME_CAPABILITY)
   ) {
     throw new RuntimeClientError('incompatible_runtime', SETUP_CHOICE_HOST_UPDATE_REQUIRED)
+  }
+  // Older hosts would silently drop the limit.
+  if (needsQueue && !capabilities.includes(AUTOMATION_QUEUE_RUNTIME_CAPABILITY)) {
+    throw new RuntimeClientError('incompatible_runtime', AUTOMATION_QUEUE_UPDATE_REQUIRED_MESSAGE)
   }
 }

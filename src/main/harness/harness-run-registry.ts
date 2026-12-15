@@ -13,6 +13,8 @@ type HarnessCaller = { sessionId: string | null; worktreeId: string | null }
 export type HarnessChatRuns = {
   list: () => Promise<HarnessRunSummary[]>
   get: (runId: string) => Promise<HarnessRun | null>
+  /** Every kept run in full, newest first. */
+  listRuns: () => Promise<HarnessRun[]>
   stop: (runId: string) => void
   start: (request: HarnessRunStartRequest) => Promise<HarnessRun>
   findChatRun: (

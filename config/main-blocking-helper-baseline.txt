@@ -74,6 +74,7 @@
 2 src/main/artifacts/claude/claude-artifact-host-services.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
 1 src/main/artifacts/claude/claude-artifact-index-store.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
 1 src/main/artifacts/claude/claude-artifact-queue-journal.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
+1 src/main/automations/automation-queue-store.ts # per queue mutation writeSecureFileAsync keeps only its renameSync, as bot-share-device-store does
 1 src/main/automations/dispatch/precheck-local-env.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
 1 src/main/automations/external-managers/external-manager-discovery.ts
 1 src/main/automations/external-managers/scoped-external-automations.ts

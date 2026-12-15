@@ -108,6 +108,11 @@ export class HarnessRunService {
       .map(summarizeHarnessRun)
   }
 
+  async listRuns(): Promise<HarnessRun[]> {
+    await this.loaded
+    return [...this.runs.values()].sort((a, b) => b.createdAt - a.createdAt)
+  }
+
   async get(runId: string): Promise<HarnessRun | null> {
     await this.loaded
     return this.runs.get(runId) ?? null

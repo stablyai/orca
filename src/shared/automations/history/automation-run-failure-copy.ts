@@ -35,6 +35,8 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
   agentNoCompletion: 'Automation agent did not report completion.',
   agentInterrupted: 'The agent was interrupted before it finished this run.',
   watchTimedOut: 'Topo stopped watching this run after 6h without a completion signal.',
+  atCapacity:
+    'This automation already had as many flows running as its parallel limit allows, so Topo skipped this check.',
   inputWaitTimedOut:
     'The agent waited for your input longer than this automation allows, so Topo stopped watching the run. Open its session to answer, or raise the wait timeout.',
   runCancelled: 'Cancelled before Topo saw it finish.',

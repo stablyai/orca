@@ -46,6 +46,8 @@ import {
   getSourceContextFlag,
   getWorkspaceModeFlag
 } from './automation-handler-flags'
+import { AUTOMATION_QUEUE_HANDLERS } from './automation-queue'
+import { getMaxParallelRunsFlag } from './automation-max-parallel-runs-flag'
 import { getExtraAgentArgsFlag } from './automation-extra-agent-args-flag'
 import { getPrecheckFlag, readPrecheckFlags, resolvePrecheck } from './automation-precheck-flag'
 import { assertAutomationFieldsSupported } from './automation-host-support'
@@ -99,6 +101,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
   ...AUTOMATION_EVENT_TRIGGER_HANDLERS,
   ...AUTOMATION_RUN_CANCEL_HANDLERS,
   ...AUTOMATION_WORKFLOW_HANDLERS,
+  ...AUTOMATION_QUEUE_HANDLERS,
   'automations list': async ({ client, json }) => {
     const listed = await client.call<AutomationListPayload>('automation.list')
     printAutomationResult(await withWontFire(client, listed), json, formatAutomationList)
@@ -206,6 +209,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       inputWaitTimeoutMinutes: getOptionalPositiveIntegerFlag(flags, 'input-wait-timeout-minutes'),
       ...(on ? { on } : {}),
       ...(once ? { once } : {}),
+      maxParallelRuns: getMaxParallelRunsFlag(flags),
       ...schedule
     } satisfies AutomationUpdateParams
     await assertAutomationFieldsSupported(client, updates)

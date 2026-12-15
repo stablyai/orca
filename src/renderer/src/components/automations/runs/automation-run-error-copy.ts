@@ -91,6 +91,7 @@ const COPY: Record<
   watchTimedOut: () => translate('automations.runFailures.watchTimedOut', EN.watchTimedOut),
   inputWaitTimedOut: () =>
     translate('automations.runFailures.inputWaitTimedOut', EN.inputWaitTimedOut),
+  atCapacity: () => translate('automations.runFailures.atCapacity', EN.atCapacity),
   wslDistroStopped: (params) => {
     const distro = params?.distro
     return typeof distro === 'string'

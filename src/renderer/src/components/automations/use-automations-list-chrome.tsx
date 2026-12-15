@@ -1,4 +1,5 @@
 import { RailPageNav } from '@/components/rail-page/RailPageToolbar'
+import { RailPageHeader } from '@/components/rail-page/RailPageHeader'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AutomationsPageController } from './use-automations-page-controller'
 
@@ -31,7 +32,7 @@ export function useAutomationsListChrome(controller: AutomationsPageController) 
       ? // Every listed automation, before search and filters (waits are never listed).
         list.searchCounts.hostRowCount
       : null
-  const tabs = (current: 'automations' | 'runs'): React.ReactNode => (
+  const tabs = (current: 'automations' | 'runs' | 'queue'): React.ReactNode => (
     <RailPageNav
       label={label}
       items={[
@@ -50,9 +51,23 @@ export function useAutomationsListChrome(controller: AutomationsPageController) 
             hostCatalog.selectHost({ kind: 'all' })
             navigation.showRuns()
           }
+        },
+        {
+          key: 'queue',
+          label: t('automations.queue.title', 'Queue'),
+          current: current === 'queue',
+          onSelect: navigation.showQueue
         }
       ]}
     />
   )
-  return { label, count, tabs }
+  const header = (actions?: React.ReactNode): React.ReactNode => (
+    <RailPageHeader
+      title={label}
+      count={count}
+      actions={actions}
+      className={AUTOMATIONS_FLUSH_BAND_CLASS}
+    />
+  )
+  return { label, count, tabs, header }
 }

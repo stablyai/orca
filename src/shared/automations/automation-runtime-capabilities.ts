@@ -20,6 +20,10 @@ export const AUTOMATION_SURFACE_RUNTIME_CAPABILITY = 'automations.surface.v1' as
 
 export const AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY = 'automations.launch-setup.v1' as const
 
+// Older hosts lack the queue methods and strip maxParallelRuns from updates.
+export const AUTOMATION_QUEUE_RUNTIME_CAPABILITY = 'automations.queue.v1' as const
+export const AUTOMATION_QUEUE_UPDATE_REQUIRED_MESSAGE =
+  'The automation queue requires a newer Topo server. Update the HUB and try again.'
 // Hosts: accept steps and run-control methods. Clients: read paused/cancelled runs and step journals.
 export const AUTOMATION_WORKFLOW_RUNTIME_CAPABILITY = 'automations.workflow-steps.v1' as const
 export const AUTOMATION_WORKFLOW_UPDATE_REQUIRED_MESSAGE =
@@ -33,7 +37,8 @@ export const AUTOMATION_RUNTIME_CAPABILITIES = [
   AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY,
   AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
   AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY,
-  AUTOMATION_SETUP_CHOICE_RUNTIME_CAPABILITY
+  AUTOMATION_SETUP_CHOICE_RUNTIME_CAPABILITY,
+  AUTOMATION_QUEUE_RUNTIME_CAPABILITY
 ] as const
 
 export const AUTOMATION_RUNTIME_CLIENT_CAPABILITIES = [

@@ -16,6 +16,10 @@ import {
   requiredString
 } from '../rpc-param-primitives'
 import { refuseUnknownNamedZone } from './automation-timezone-param'
+import {
+  MAX_AUTOMATION_PARALLEL_RUNS,
+  MIN_AUTOMATION_PARALLEL_RUNS
+} from '../../automations/queue/automation-queue-types'
 import { AutomationSteps } from './automation-workflow-params'
 import {
   AutomationPrecheck,
@@ -103,6 +107,17 @@ export const AutomationLaunchSetupPatch = lazyZodSchema(() =>
     })
 )
 
+export const AutomationMaxParallelRuns = lazyZodSchema(() =>
+  z
+    .number({ message: 'Parallel runs must be a number.' })
+    .int('Parallel runs must be a whole number.')
+    .min(MIN_AUTOMATION_PARALLEL_RUNS, 'Parallel runs must be at least 1.')
+    .max(
+      MAX_AUTOMATION_PARALLEL_RUNS,
+      `Parallel runs must be at most ${MAX_AUTOMATION_PARALLEL_RUNS}.`
+    )
+)
+
 export const AutomationCreate = lazyZodSchema(() =>
   z
     .object({
@@ -173,6 +188,8 @@ export const AutomationUpdateFields = lazyZodSchema(() =>
       enabled: OptionalBoolean,
       missedRunGraceMinutes: OptionalPositiveInt,
       inputWaitTimeoutMinutes: OptionalPositiveInt,
+      // Null clears the limit; omitted keeps it.
+      maxParallelRuns: AutomationMaxParallelRuns.nullable().optional(),
       steps: AutomationSteps
     })
     .superRefine(refuseUnknownNamedZone)

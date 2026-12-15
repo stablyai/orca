@@ -36,6 +36,8 @@ export type AutomationTriggerRunContext = {
   inLane<T>(automationId: string, operation: () => Promise<T>): Promise<T>
   describeRefusal(target: AutomationRunTargetResult): Promise<AutomationRunFailure | null>
   resolveTarget(automation: Automation): AutomationRunTargetResult
+  /** Whether the automation is at its parallel-run limit; it records the skip row itself. */
+  atCapacity?(automation: Automation, scheduledFor: number): Promise<boolean>
   dispatch(
     automation: Automation,
     run: AutomationRun,
@@ -84,6 +86,11 @@ export async function runScheduledOccurrence(
     return
   }
   if (refusal && (await ctx.runs.repeatSkip(automation.id, refusal.error, scheduledFor))) {
+    await ctx.runs.advanceNextRun(automation.id, now)
+    return
+  }
+
+  if (ctx.atCapacity && (await ctx.atCapacity(automation, scheduledFor))) {
     await ctx.runs.advanceNextRun(automation.id, now)
     return
   }

@@ -27,6 +27,7 @@ import {
   type MobilePushDeliveryMode
 } from './mobile-push-delivery-policy'
 import type { PushUnregisterOutbox } from './push-unregister-outbox'
+import { deleteQueuedPushRegistration, drainPushUnregisterOutbox } from './push-outbox-drain'
 
 const OUTBOX_RETRY_BASE_MS = 30_000
 const OUTBOX_RETRY_MAX_MS = 10 * 60_000
@@ -155,7 +156,9 @@ export class DesktopPushService {
     if (this.deliveryMode === 'disabled') {
       return { registered: false, reason: 'gateway_rejected' }
     }
-    if (!isPushEligibleDeviceScope(this.registry.getDevice(input.deviceId)?.scope, input.platform)) {
+    if (
+      !isPushEligibleDeviceScope(this.registry.getDevice(input.deviceId)?.scope, input.platform)
+    ) {
       return { registered: false, reason: 'not_mobile' }
     }
     // Only registration needs a bucket; unregister is a lookup or one delete per successful register.
@@ -185,12 +188,16 @@ export class DesktopPushService {
     }
     // A stable gateway ID must not inherit a delete from an earlier registration.
     for (const item of this.outbox.pending().filter((entry) => entry.deviceId === input.deviceId)) {
-      if (!(await this.deleteQueued(item.reqId, item.registrationId))) {
+      if (
+        !(await deleteQueuedPushRegistration(this.drainContext(), item.reqId, item.registrationId))
+      ) {
         this.scheduleFlushRetry()
         return { registered: false, reason: 'gateway_unreachable' }
       }
     }
-    if (!isPushEligibleDeviceScope(this.registry.getDevice(input.deviceId)?.scope, input.platform)) {
+    if (
+      !isPushEligibleDeviceScope(this.registry.getDevice(input.deviceId)?.scope, input.platform)
+    ) {
       return { registered: false, reason: 'not_mobile' }
     }
     if (this.stopped) {
@@ -273,7 +280,7 @@ export class DesktopPushService {
       while (this.flushRequested && !this.stopped) {
         // Cleared before the pass, so a delete queued mid-drain earns another one.
         this.flushRequested = false
-        if (await this.drainPending()) {
+        if (await drainPushUnregisterOutbox(this.drainContext())) {
           this.scheduleFlushRetry()
         } else {
           this.retryDelayMs = OUTBOX_RETRY_BASE_MS
@@ -286,47 +293,13 @@ export class DesktopPushService {
   }
 
   /** Returns true when the pass left behind an item the gateway may still accept. */
-  private async drainPending(): Promise<boolean> {
-    let retryable = false
-    // Every enqueue requests a flush; the outer loop owns work added during this pass.
-    for (const item of this.outbox.pending()) {
-      try {
-        const deleted = await runKeyedSerializedOperation(
-          this.deviceOperations,
-          item.deviceId,
-          () => {
-            // Failed local removal must not delete a still-attached gateway registration.
-            if (
-              this.registry.getDevice(item.deviceId)?.pushRegistration?.registrationId ===
-              item.registrationId
-            ) {
-              return Promise.resolve(false)
-            }
-            return this.deleteQueued(item.reqId, item.registrationId)
-          }
-        )
-        if (!deleted) {
-          retryable = true
-        }
-      } catch (error) {
-        // One bad delete must not strand the rest of the queue.
-        console.warn('[push] Failed to drain the push unregister outbox:', error)
-        retryable = true
-      }
+  private drainContext() {
+    return {
+      registry: this.registry,
+      outbox: this.outbox,
+      client: this.client,
+      deviceOperations: this.deviceOperations
     }
-    return retryable
-  }
-
-  private async deleteQueued(reqId: string, registrationId: string): Promise<boolean> {
-    if (!this.outbox.pending().some((item) => item.reqId === reqId)) {
-      return true
-    }
-    const deleted = await this.client.deleteDevice(registrationId)
-    if (!deleted) {
-      return false
-    }
-    this.outbox.remove(reqId)
-    return true
   }
 
   private scheduleFlushRetry(): void {
