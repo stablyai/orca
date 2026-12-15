@@ -59,6 +59,26 @@ export function detachHiddenDomRenderer(terminal: Terminal): void {
   }
 }
 
+export function isHiddenDomRendererDetached(terminal: Terminal): boolean {
+  const control = getInternalRendererControl(terminal)
+  return control !== null && !control.hasRenderer()
+}
+
+// Tracks DOM panes preserved across same-worktree tab switches so later policy toggles (e.g. Gemini title gate) do not detach them.
+const preservedHiddenDomPanes = new WeakSet<object>()
+
+export function setPaneHiddenDomPreserved(pane: object, preserved: boolean): void {
+  if (preserved) {
+    preservedHiddenDomPanes.add(pane)
+  } else {
+    preservedHiddenDomPanes.delete(pane)
+  }
+}
+
+export function isPaneHiddenDomPreserved(pane: object): boolean {
+  return preservedHiddenDomPanes.has(pane)
+}
+
 /** Restores xterm's DOM renderer on reveal when WebGL did not attach. */
 export function restoreDomRendererIfMissing(terminal: Terminal): void {
   const control = getInternalRendererControl(terminal)

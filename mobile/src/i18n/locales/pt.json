@@ -7535,7 +7535,8 @@
       "stopValue": "Parar {{value0}}",
       "peerNeedsNewerOrca": "Adicionar os bots dele a um grupo requer uma versão mais recente.",
       "stoppedBeforeReply": "Interrompido antes de responder",
-      "noReply": "Encerrado sem resposta"
+      "noReply": "Encerrado sem resposta",
+      "continuedInNextMessage": "Continuou com a sua próxima mensagem"
     },
     "templates": {
       "title": "Modelos de bots",

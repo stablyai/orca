@@ -1556,6 +1556,8 @@
       "noDiscordBots": "Discord にボットはまだありません",
       "noTelegramBots": "Telegram にボットはまだありません",
       "noLarkBots": "Feishu / Lark にボットはまだありません",
+      "queueFollowUps": "ボットの作業中は追加メッセージをキューに入れる",
+      "queueFollowUpsDescription": "オンにすると、ボットは作業を終えてから新しいメッセージを処理します。オフにすると、次のステップで処理します。Slack のメッセージには影響しません。",
       "askAgentSwitch": "ボットの Agent を切り替える前に確認する",
       "askAgentSwitchDescription": "ボットのホームチャットで Agent を切り替える前に確認します。この操作ではボットのデフォルト Agent も変更されます。"
     },
@@ -8178,9 +8180,6 @@
           "ca4d3c522e": "Linear Issue",
           "jiraIssue": "Jira Issue",
           "91dfc653e8": "GitHub チケット",
-          "bdd23b4e07": "GitHub Issue",
-          "44713a5d04": "Linear Issue",
-          "jiraIssues": "Jira Issue",
           "host": "ホスト",
           "cc17bd443b": "詳細",
           "0f9b959b31": "PR",
@@ -8194,8 +8193,6 @@
           "projectRuntimeHost": "プロジェクトサーバー",
           "8d62c68b35": "ノート",
           "2d74665a56": "ポート",
-          "65a9820bd1": "Agent ステータス",
-          "219ebf1961": "ブランチ名",
           "automation": "オートメーション",
           "folderPathIdentity": "ブランチ / フォルダーパス",
           "cli": "Orca CLI",
@@ -17522,7 +17519,6 @@
           "16a9f0446a": "インポートする Ghostty 設定が見つかりません",
           "ad19e5c916": "インポート中…",
           "906c4373fe": "設定",
-          "moreTerminalOptions": "フォント、カーソル、パレットなどのターミナルオプションは <settings>設定 → ターミナル</settings>から変更できます",
           "8ca01945f2": "ディバイダー"
         },
         "use": {
@@ -19538,7 +19534,6 @@
       "contextual": {
         "tours": {
           "ContextualTourControl": {
-            "186eecc34f": "最初の Agent メッセージからワークスペース名を自動生成",
             "731c5573df": "最初のメッセージから自動で名前を付ける"
           },
           "ContextualTourOverlaySurface": {
@@ -19594,15 +19589,15 @@
                     "creation": {
                       "project": {
                         "title": "プロジェクトを選ぶ",
-                        "body": "Orca は各タスクをベースブランチから分岐した専用のワークツリーに分離します。"
+                        "body": "各タスクに専用のワークツリーとブランチが作られます。"
                       },
                       "name": {
-                        "title": "名前を付けるか、既存の作業から始める",
-                        "body": "リンクされたタスクから始めると、短い issue 名や PR 名が使われます。空欄のままにすると、最初の Agent メッセージから自動で名前が付きます。"
+                        "title": "ワークスペースに名前を付ける",
+                        "body": "Issue や PR をリンクするか、空欄のまま自動命名します。"
                       },
                       "agent": {
-                        "title": "作業を開始する Agent を選ぶ",
-                        "body": "このワークツリーが作成されたときに開く Agent を選びます。"
+                        "title": "Agent を選ぶ",
+                        "body": "このワークツリーの作成時に開きます。"
                       }
                     }
                   },
@@ -19660,7 +19655,7 @@
                       },
                       "scratchpad": {
                         "title": "スクラッチパッドとしても使える",
-                        "body": "集中しているワークツリーを散らかさずに、Agent、一時的なターミナル、ノート、ブラウザタブを開けます。"
+                        "body": "現在のワークスペースを散らかさずに、Agent、ターミナル、メモ、ブラウザタブを開けます。"
                       }
                     }
                   },
@@ -20939,22 +20934,6 @@
       "ShortcutKeyCombo": {
         "07eb4985a1": "{{value0}} を 2 回押す"
       },
-      "star": {
-        "nag": {
-          "StarNagToastHost": {
-            "starredThanks": "スターを付けました。ありがとうございます！",
-            "githubOpened": "GitHub を開きました",
-            "opening": "開いています…",
-            "starring": "スターを付けています…",
-            "openGithub": "GitHub を開く",
-            "starOnGithub": "GitHub でスターを付ける",
-            "onboardingCompleted": "初期設定が完了しました！",
-            "body": "ここまでの Orca を気に入っていただけたら、GitHub でスターを付けると他の開発者が見つけやすくなります。",
-            "dismiss": "閉じる",
-            "later": "後で"
-          }
-        }
-      },
       "nativeChat": {
         "contextMenu": {
           "copy": "コピー"
@@ -21838,11 +21817,11 @@
           "title": "Agent とどのように作業しますか？",
           "pickWhereAgentsOpen": "新しい Agent を開く場所を選択してください。"
         },
-        "agentChat": {
-          "subtitle": "チャット UI 対応の Agent を選択してください。チャットに対応していない Agent は代わりにターミナルで開きます。"
-        },
         "agentTerminal": {
           "subtitle": "Orca はすべての CLI Agent で使えます。最もよく使うものを選択してください。"
+        },
+        "agentChat": {
+          "subtitleShort": "新規 Agent はこれで起動します。設定からいつでも変更できます。"
         }
       },
       "skipConfirmation": {
@@ -21857,25 +21836,21 @@
         },
         "looks": {
           "activeNow": "現在",
-          "browsePlugins": "プラグインを見る",
           "browseThemePlugins": "テーマプラグインを見る",
           "colorMode": "カラーモード",
           "darkLook": "ダークルック",
           "darkLooks": "ダークルック",
           "lightLook": "ライトルック",
           "lightLooks": "ライトルック",
-          "moreThemes": "その他のテーマ",
           "next": "その他のルック",
           "orcaDark": "Orca ダーク",
           "orcaLight": "Orca ライト",
-          "pluginsHint": "その他のテーマはプラグインとして入手できます。",
           "previous": "前のルック",
           "showsWhenDark": "システムがダークのときに表示",
           "showsWhenLight": "システムがライトのときに表示",
           "slotLabel": "編集するルック",
           "sourceBuiltIn": "組み込み",
-          "sourceCommunity": "ターミナルパレット",
-          "themes": "テーマ"
+          "sourceCommunity": "ターミナルパレット"
         },
         "changeAnyTime": "設定でいつでも変更できます。"
       },
@@ -21893,13 +21868,12 @@
         "useAgentOwnSettings": "{{agent}} 独自の設定を使用",
         "useOwnSettings": "独自の設定を使用",
         "saveError": "権限を変更できませんでした。もう一度お試しください。",
+        "overridePrecedence": "個々の Agent の権限は、このスイッチより優先される場合があります。",
         "ownSettingsDescription": "オフにすると各 Agent 独自の設定を使用します。個々の Agent の権限は、このスイッチより優先される場合があります。"
       },
       "agentStep": {
         "worksInChat": "チャット UI で使用可能",
-        "chatAgents": "チャット UI 対応の Agent",
         "terminalAgents": "ターミナル Agent として利用可能",
-        "terminalAgentsHint": "チャット UI に対応していないため、ターミナルで開きます。",
         "chatAvailable": "チャット対応",
         "agentsOpenIn": "Agent を開く場所",
         "terminalUi": "ターミナル UI",
@@ -21912,7 +21886,9 @@
         "terminalTipWeb": "<em>設定 → オンボーディングチェックリスト</em> でいつでも元に戻せます。<em>+</em> メニューから任意の Agent をターミナルで起動することもできます。",
         "terminalTipCaption": "タブバーの <em>+</em> をクリックし、<em>(CLI)</em> と表示された Agent を選択します。チャット Agent の CLI がインストールされている場合は、その行にカーソルを合わせてターミナルアイコンをクリックすると CLI を使用できます。",
         "chatTip": "チャットも使いたい場合は、<em>設定 → チャット UI</em> でいつでもオンにできます。",
-        "turnOnChat": "今すぐオンにする"
+        "turnOnChat": "今すぐオンにする",
+        "opensInTerminal": "ターミナルで開く",
+        "notInstalled": "未インストール"
       },
       "agentSurface": {
         "chat": {
@@ -25532,6 +25508,9 @@
         "splitChatPane": {
           "title": "チャットの横にペインを開く",
           "action": "ペインを分割"
+        },
+        "parallel": {
+          "folderBody": "別のワークスペースを開いて、並行作業を分けて進められます。"
         }
       },
       "badgeNew": "新機能",
@@ -25546,6 +25525,17 @@
       "clientHostedBrowser": {
         "intro": {
           "teammateBody": "リモートブラウザのタブがこのデバイス上でレンダリングされるようになりました。localhost のページは共有ホストを経由し、その他のサイトはお使いのネットワークから読み込まれます。"
+        }
+      },
+      "workspaceCreation": {
+        "project": {
+          "folderBody": "このワークスペースのプロジェクトを選択します。"
+        },
+        "name": {
+          "folderBody": "空欄のままにすると自動命名されます。"
+        },
+        "agent": {
+          "folderBody": "このワークスペースの作成時に開きます。"
         }
       }
     },
@@ -26646,8 +26636,21 @@
     },
     "cardProperties": {
       "agentModel": "Agent のモデル",
-      "projectBadge": "プロジェクトバッジ",
       "projectName": "プロジェクト名"
+    },
+    "cardDisplay": {
+      "workspace": "ワークスペース",
+      "links": "リンク",
+      "agents": "Agent",
+      "more": "その他",
+      "trackers": "トラッカー",
+      "details": "詳細",
+      "issues": "Issue",
+      "projectIcon": "プロジェクトアイコン",
+      "branch": "ブランチ",
+      "status": "ステータス",
+      "model": "モデル",
+      "pr": "PR/MR"
     },
     "wslHostOffer": {
       "title": "{{distro}} をホストとして実行（推奨）",
@@ -33300,6 +33303,7 @@
       "deliveryUnconfirmed": "配信未確認",
       "starting": "開始中…",
       "notStarted": "未開始",
+      "continuedInNextMessage": "次のメッセージで続行しました",
       "renameThreadNeedsHostUpdate": "スレッド名を変更するには、{{host}} の Orca を更新してください。",
       "claimWindowFailed": "このグループをこのウィンドウに追加できませんでした。",
       "attachmentsHostUnreachable": "{{host}} に接続できません。オンラインで接続されていることを確認してから、もう一度お試しください。"
@@ -34679,6 +34683,23 @@
       "continuesOnRemote": "このホームチャットは、そのコンピューターの {{agent}} アカウントを使って {model} で続行します",
       "title": "{{name}} を {{agent}} に切り替えますか？",
       "action": "{{agent}} に切り替える"
+    },
+    "followUpsChangeNotice": {
+      "title": "ボットが追加メッセージにすばやく対応できるようになりました",
+      "howItWorks": "仕組みを見る"
+    },
+    "followUpsChangeDialog": {
+      "title": "作業中のボットへのメッセージ",
+      "description": "ボットの作業中に送ったメッセージの処理方法です。",
+      "steerTitle": "次のステップで処理",
+      "steerTag": "新しい既定の動作",
+      "steerDescription": "修正が早く反映されます。ボットが作業の途中で方針を変えることがあります。",
+      "queueTitle": "作業の完了を待つ",
+      "queueTag": "従来の動作",
+      "queueDescription": "現在の作業は中断されず、メッセージは順番待ちになります。",
+      "footnote": "Slack のメッセージには影響しません。「設定 › ボット」でいつでも変更できます。",
+      "usePrevious": "従来の動作に戻す",
+      "keepNew": "新しい既定の動作を使う"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "このチャットのみ",
