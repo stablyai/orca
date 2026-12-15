@@ -30,9 +30,11 @@ function measureResumeReads(modelCount: number) {
           : `Grouped ${i} · Copilot (${level[0].toUpperCase()}${level.slice(1)})`
     }))
   ).flat()
+  const rawEfforts = EFFORTS.map((value) => ({ value, name: value }))
 
   const optionsProxy = countElementReads(rawOptions)
   const availableProxy = countElementReads(rawAvailable)
+  const effortProxy = countElementReads(rawEfforts)
   const response = {
     models: {
       currentModelId: 'family-0-high',
@@ -53,7 +55,7 @@ function measureResumeReads(modelCount: number) {
         name: 'Thought Level',
         type: 'select' as const,
         currentValue: 'high',
-        options: EFFORTS.map((value) => ({ value, name: value }))
+        options: effortProxy.array
       }
     ]
   }
@@ -61,24 +63,71 @@ function measureResumeReads(modelCount: number) {
   expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(cursor, response)).toBe(false)
   const afterMovedOptions = optionsProxy.reads()
   const afterMovedAvailable = availableProxy.reads()
+  const afterMovedEfforts = effortProxy.reads()
 
   expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(cursor, response)).toBe('family-0-high')
   return {
     optionReads: optionsProxy.reads(),
     availableReads: availableProxy.reads(),
+    effortReads: effortProxy.reads(),
     reusedOnSecondCall:
-      optionsProxy.reads() === afterMovedOptions && availableProxy.reads() === afterMovedAvailable
+      optionsProxy.reads() === afterMovedOptions &&
+      availableProxy.reads() === afterMovedAvailable &&
+      effortProxy.reads() === afterMovedEfforts
   }
 }
 
-it('scales linearly with catalog size and reuses resume inventory across movedAfterResume and offeredResumeModel', () => {
+function measureSparseDisjoint(size: number) {
+  const optionsProxy = countElementReads(
+    Array.from({ length: size }, (_, i) => ({ value: `cfg-${i}`, name: `Cfg ${i}` }))
+  )
+  const availableProxy = countElementReads(
+    Array.from({ length: size }, (_, i) => ({
+      modelId: `other-${i}-custom-${i}`,
+      name: `Other ${i}`
+    }))
+  )
+  const effortProxy = countElementReads(
+    Array.from({ length: size }, (_, i) => ({ value: `effort-${i}`, name: `Effort ${i}` }))
+  )
+  const response = {
+    models: { currentModelId: 'other-0-custom-0', availableModels: availableProxy.array },
+    configOptions: [
+      {
+        id: 'model',
+        category: 'model' as const,
+        name: 'Model',
+        type: 'select' as const,
+        currentValue: 'cfg-0',
+        options: optionsProxy.array
+      },
+      {
+        id: 'thought_level',
+        category: 'thought_level' as const,
+        name: 'Thought Level',
+        type: 'select' as const,
+        currentValue: 'effort-0',
+        options: effortProxy.array
+      }
+    ]
+  }
+  const cursor = '{"v":1,"auth":"agy-login","model":"cfg-0","mcp":[]}'
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(cursor, response)).toBe(false)
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(cursor, response)).toBe('cfg-0')
+  return {
+    optionReads: optionsProxy.reads(),
+    availableReads: availableProxy.reads(),
+    effortReads: effortProxy.reads()
+  }
+}
+
+it('scales linearly with models, availableModels, and live efforts while reusing inventory across resume checks', () => {
   const small = measureResumeReads(20)
   const large = measureResumeReads(200)
 
   expect(small.reusedOnSecondCall).toBe(true)
   expect(large.reusedOnSecondCall).toBe(true)
 
-  // Single linear pass over option.options and bounded linear passes over availableModels (no N*E rescan).
   expect(small.optionReads).toBeLessThanOrEqual(20 * 2)
   expect(large.optionReads).toBeLessThanOrEqual(200 * 2)
   expect(large.optionReads / small.optionReads).toBeLessThanOrEqual(11)
@@ -86,4 +135,15 @@ it('scales linearly with catalog size and reuses resume inventory across movedAf
   expect(small.availableReads).toBeLessThanOrEqual(20 * EFFORTS.length * 4)
   expect(large.availableReads).toBeLessThanOrEqual(200 * EFFORTS.length * 4)
   expect(large.availableReads / small.availableReads).toBeLessThanOrEqual(11)
+
+  expect(small.effortReads).toBeLessThanOrEqual(EFFORTS.length * 2)
+  expect(large.effortReads).toBeLessThanOrEqual(EFFORTS.length * 2)
+
+  // Independently growing M = A = E = 20 vs 200 stays linear (no M * E cross-product).
+  const sparseSmall = measureSparseDisjoint(20)
+  const sparseLarge = measureSparseDisjoint(200)
+  expect(sparseLarge.optionReads).toBeLessThanOrEqual(200 * 2)
+  expect(sparseLarge.availableReads).toBeLessThanOrEqual(200 * 4)
+  expect(sparseLarge.effortReads).toBeLessThanOrEqual(200 * 2)
+  expect(sparseLarge.effortReads / sparseSmall.effortReads).toBeLessThanOrEqual(11)
 })

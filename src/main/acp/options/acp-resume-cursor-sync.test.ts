@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import antigravityOptionsFixture from '../fixtures/antigravity-v1.4.3-options.json'
 import { appendAgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
 import { AcpStructuredOptions } from './acp-structured-options'
@@ -696,5 +697,102 @@ describe('buildAcpHandshakeLink linkId', () => {
     })
     expect(link.handle.nativeId).toBe(sessionId)
     expect(appendAgentSessionProviderHandleLink([], link)).toEqual([link])
+  })
+})
+
+describe('Antigravity config-only to dual-field handshake round trip', () => {
+  it('preserves an active bare family or grouped alias cursor and refreshes it to the concrete ID, while replacing when drifted', async () => {
+    const backend = ANTIGRAVITY_LAUNCH_SPEC.conversationBackend!
+    const dualField = antigravityOptionsFixture.session as unknown as Parameters<
+      typeof backend.record
+    >[1]
+    const configOnly = { configOptions: dualField.configOptions }
+    const bareCursor = backend.record({}, configOnly)
+    expect(bareCursor).toBe('{"v":1,"auth":"agy-login","model":"gemini-3.8-flash","mcp":[]}')
+
+    // Active bare family resumes cleanly without writes and refreshes the cursor to concrete ID.
+    expect(backend.movedAfterResume?.(bareCursor, dualField)).toBe(false)
+    const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
+    options.adoptSession(dualField)
+    const writes: string[] = []
+    const resumed = await completeAcpHandshakeLink(
+      {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handshake reads only these launch fields.
+        launch: {
+          spec: ANTIGRAVITY_LAUNCH_SPEC,
+          cwd: '/tmp',
+          env: {},
+          resume: { sessionId: 'native-family', key: 'k', cursor: bareCursor, lossKeys: [] }
+        } as unknown as Parameters<typeof completeAcpHandshakeLink>[0]['launch'],
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handshake reads only these connection members.
+        connection: {
+          kept: null,
+          exited: false,
+          closed: false,
+          setConfigOption: async (id: string, value: string) => {
+            writes.push(`${id}=${value}`)
+            return { configOptions: dualField.configOptions }
+          },
+          setModel: async () => ({})
+        } as unknown as Parameters<typeof completeAcpHandshakeLink>[0]['connection'],
+        options,
+        acquire: { fence: 2 },
+        deps: {},
+        signal: new AbortController().signal
+      },
+      { kind: 'resume', sessionId: 'native-family', response: dualField },
+      null
+    )
+    expect(writes).toEqual([])
+    expect(resumed.resumeCursor).toBe(
+      '{"v":1,"auth":"agy-login","model":"gemini-3.8-flash-high","mcp":[]}'
+    )
+
+    // Drifted dual-field session routes through movedAfterResume -> replacement instead of failing handshake.
+    const driftedDualField = {
+      ...dualField,
+      configOptions: dualField.configOptions?.map((opt) =>
+        opt.id === 'model' && opt.type === 'select'
+          ? { ...opt, currentValue: 'gemini-3.1-pro' }
+          : opt
+      )
+    }
+    expect(backend.movedAfterResume?.(bareCursor, driftedDualField)).toBe(true)
+    expect(backend.offeredResumeModel?.(bareCursor, driftedDualField)).toBeUndefined()
+
+    // Grouped alias saved on config-only resumes cleanly once concrete gateway variants appear.
+    const groupedConfig = [
+      {
+        id: 'model',
+        category: 'model' as const,
+        name: 'Model',
+        type: 'select' as const,
+        currentValue: 'gemini-4-neon-·-copilot',
+        options: [{ value: 'gemini-4-neon-·-copilot', name: 'Gemini 4 Neon · Copilot' }]
+      },
+      {
+        id: 'thought_level',
+        category: 'thought_level' as const,
+        name: 'Thought Level',
+        type: 'select' as const,
+        currentValue: 'low',
+        options: [{ value: 'low', name: 'Low' }]
+      }
+    ]
+    const aliasCursor = backend.record({}, { configOptions: groupedConfig })
+    expect(aliasCursor).toBe(
+      '{"v":1,"auth":"agy-login","model":"gemini-4-neon-·-copilot","mcp":[]}'
+    )
+    const groupedDual = {
+      models: {
+        currentModelId: 'copilot/gemini-4-neon:low',
+        availableModels: [
+          { modelId: 'copilot/gemini-4-neon:low', name: 'Gemini 4 Neon · Copilot (Low)' }
+        ]
+      },
+      configOptions: groupedConfig
+    }
+    expect(backend.movedAfterResume?.(aliasCursor, groupedDual)).toBe(false)
+    expect(backend.offeredResumeModel?.(aliasCursor, groupedDual)).toBe('copilot/gemini-4-neon:low')
   })
 })
