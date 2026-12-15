@@ -57,6 +57,8 @@ export type PtySpawnOperationState = Pick<
   paneSpawnOperation?: PaneSpawnOperation
   spawnTiming?: PtySpawnTiming
   validateCodexResumeDispatch?: () => void
+  /** Shared cold deferred daemon startup promise so beginPtySpawn doesn't serialize before prepare. */
+  deferredStartupPromise?: Promise<void>
 }
 
 export type PtySpawnExecutionFacts = {

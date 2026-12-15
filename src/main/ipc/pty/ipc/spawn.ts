@@ -8,7 +8,10 @@ import { attachPaneView } from './attach-pane'
 import { isActiveManagedAuthBlocked } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import { isDeferredDaemonInitPending } from '../../../daemon/providers/lifecycle/daemon-provider-state'
 import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
-import { LocalPtyHostShuttingDownError } from '../provider/local-startup-promises'
+import {
+  LocalPtyHostShuttingDownError,
+  LocalPtyProviderChangedError
+} from '../provider/local-startup-promises'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 
 export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
@@ -19,7 +22,7 @@ export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
     if (isActiveManagedAuthBlocked()) {
       throw new Error('Sign in is required by your organization before starting terminals.')
     }
-    try {
+    const execute = async (): Promise<Awaited<ReturnType<typeof runPtyIpcSpawn>>> => {
       const hostId = getConnectionExecutionHostId(args.connectionId)
       if (hostId === LOCAL_EXECUTION_HOST_ID && isHostStoppingOrShuttingDown()) {
         throw new LocalPtyHostShuttingDownError()
@@ -34,7 +37,7 @@ export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
         if (overlapDeferredInit) {
           // Overlap cold daemon startup with independent pane/agent launch preflight before provider lookup.
           startupPromise.catch(() => {})
-          return await runPtyIpcSpawn(deps, args, () => startupPromise)
+          return await runPtyIpcSpawn(deps, args, startupPromise)
         }
         await startupPromise
       }
@@ -46,6 +49,17 @@ export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
         )
       }
       return await runPtyIpcSpawn(deps, args)
+    }
+    try {
+      try {
+        return await execute()
+      } catch (error) {
+        if (error instanceof LocalPtyProviderChangedError) {
+          // Daemon restart swapped localProvider during preflight; await the new daemon and replan once.
+          return await execute()
+        }
+        throw error
+      }
     } catch (error) {
       const message = formatTerminalStartFailure(error)
       if (message) {

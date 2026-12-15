@@ -5,6 +5,7 @@ import {
   getCurrentDaemonMacTccAttributionHealth,
   getDaemonProvider,
   getInFlightDaemonProviderInit,
+  hasDeferredDaemonInitFailed,
   isDeferredDaemonProvenEmpty
 } from '../../../daemon/providers/lifecycle/daemon-provider-state'
 import { restartDaemon } from '../../../daemon/providers/lifecycle/daemon-provider-restart'
@@ -49,9 +50,12 @@ function getDaemonAdapters(): DaemonPtyAdapter[] {
   return provider ? [...getAllDaemonAdapters(provider)] : []
 }
 
-// A live daemon unable to spawn means new terminals lack persistence.
+// A live daemon unable to spawn OR a failed lazy daemon start means new terminals lack persistence.
 function isDaemonDegraded(): boolean {
   const provider = getDaemonProvider()
+  if (!provider) {
+    return hasDeferredDaemonInitFailed()
+  }
   return (
     provider instanceof DegradedDaemonPtyProvider &&
     provider.routesFreshSpawnsToLocalProvider === true

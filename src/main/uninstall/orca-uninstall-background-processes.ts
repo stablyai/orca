@@ -116,8 +116,10 @@ export async function runTerminalDaemon(
   plan: OrcaUninstallPlan,
   host: OrcaUninstallHost
 ): Promise<OrcaUninstallSimpleEntry | null> {
-  const entry = plan.terminalDaemon
+  // Revalidate live daemon state in case a first terminal started after the uninstall preview.
+  const entry = plan.terminalDaemon ?? (await terminalDaemonEntry(host))
   if (!entry || entry.state === 'removed') {
+    await host.fenceDeferredTerminalDaemon?.()
     return entry
   }
   try {

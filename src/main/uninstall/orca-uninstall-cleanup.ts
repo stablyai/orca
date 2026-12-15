@@ -65,6 +65,7 @@ export type OrcaUninstallHost = {
   isTerminalDaemonLive: () => Promise<boolean>
   /** Ends the daemon and every terminal it runs; throws if one is still running. */
   stopTerminalDaemon: () => Promise<void>
+  fenceDeferredTerminalDaemon?: () => Promise<void>
 }
 
 const PLUGIN_AGENTS: ReadonlySet<string> = new Set(['opencode', 'pi', 'omp', 'prime-agent'])

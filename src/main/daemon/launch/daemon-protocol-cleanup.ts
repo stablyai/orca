@@ -1,10 +1,11 @@
-import { unlink } from 'node:fs/promises'
+import { readFile, unlink } from 'node:fs/promises'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { probeDaemonSocket as probeSocket } from './daemon-launch-paths'
 import { waitForDaemonEndpointAndProcessDead } from './daemon-live-handover-gate'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
 import { killStaleDaemon } from './daemon-stale-kill'
+import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import {
   endpointIsProvenDead,
   probeSocketConnect
@@ -102,17 +103,13 @@ export async function cleanupDaemonForProtocol(
         return { cleaned: false, killedCount: 0 }
       }
     } else {
-      const alive = await probeSocket(socketPath)
-      if (!alive) {
-        if (protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION) {
-          // An unreachable endpoint does not identify the PID record's owner; leave cleanup to the daemon.
+      const probe = await probeSocketConnect(socketPath)
+      if (probe !== 'connected') {
+        if (protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION || !endpointIsProvenDead(probe)) {
+          // An unreachable/unproven endpoint does not identify the PID record's owner; leave cleanup to the daemon.
           return { cleaned: false, killedCount: 0 }
         }
-        try {
-          await unlink(pidPath)
-        } catch {
-          // Old-protocol PID cleanup is best-effort.
-        }
+        await unlinkLegacyPidFileIfUnchanged(pidPath)
         return { cleaned: false, killedCount: 0 }
       }
     }
@@ -224,13 +221,43 @@ export async function cleanupDaemonForProtocol(
     return { cleaned: true, killedCount, killedRelayCount }
   }
 
-  try {
-    await unlink(pidPath)
-  } catch {
-    // PID cleanup must not turn successful shutdown into failure.
+  // killStaleDaemon already performs identity-checked PID cleanup; only remove pre-v24 records after proven death.
+  if (
+    didRequestShutdown &&
+    !didKillStaleDaemon &&
+    protocolVersion < CLEAN_DISCONNECT_PROTOCOL_VERSION &&
+    endpointIsProvenDead(await probeSocketConnect(socketPath))
+  ) {
+    await unlinkLegacyPidFileIfUnchanged(pidPath, observedPid)
   }
 
   return { cleaned: didRequestShutdown || didKillStaleDaemon, killedCount, killedRelayCount }
+}
+
+async function unlinkLegacyPidFileIfUnchanged(
+  pidPath: string,
+  expectedPid?: number
+): Promise<void> {
+  try {
+    const raw = await readFile(pidPath, 'utf8')
+    const parsed = parseDaemonPidFile(raw)
+    if (!parsed) {
+      return
+    }
+    if (expectedPid !== undefined && parsed.pid !== expectedPid) {
+      return
+    }
+    const recheck = parseDaemonPidFile(await readFile(pidPath, 'utf8'))
+    if (
+      recheck &&
+      recheck.pid === parsed.pid &&
+      (recheck.launchNonce ?? null) === (parsed.launchNonce ?? null)
+    ) {
+      await unlink(pidPath)
+    }
+  } catch {
+    // Legacy PID cleanup is best-effort and must not remove a replacement record.
+  }
 }
 
 async function waitForDaemonEndpointExit(socketPath: string): Promise<boolean> {

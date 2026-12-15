@@ -89,6 +89,19 @@ export class DeferredProviderOwner extends EventEmitter {
     return this.pipes.get(4)!.stream.destroyed
   }
 
+  /** Fires immediately when the launch gate closes (or synchronously if already canceled). */
+  onCanceled(listener: () => void): () => void {
+    const gate = this.pipes.get(4)!.stream
+    if (gate.destroyed) {
+      listener()
+      return () => {}
+    }
+    gate.once('close', listener)
+    return () => {
+      gate.off('close', listener)
+    }
+  }
+
   /** Endpoints arrive before any byte is written to them, so the launcher holds no input. */
   attach(
     pid: number,

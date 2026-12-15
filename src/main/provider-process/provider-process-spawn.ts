@@ -83,7 +83,12 @@ export function spawnProviderProcess(
         detached: spec.detached,
         stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe']
       })
-    const route = allowHost ? hostRoute : null
+    // One-shot probes have tight caller budgets (e.g. 10s OpenCode model preflight); avoid
+    // spending their budget cold-starting a deferred macOS daemon when direct supervision works.
+    const route =
+      allowHost && !(spec.lifetime === 'one-shot' && hostRoute?.needsColdStart?.())
+        ? hostRoute
+        : null
     const allowWorkerFallback = spawnImpl === spawnProcess && process.platform !== 'win32'
     if (!route) {
       if (allowWorkerFallback && spawnWorkerReadyNow()) {

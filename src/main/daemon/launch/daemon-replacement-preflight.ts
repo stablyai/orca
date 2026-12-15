@@ -35,6 +35,7 @@ export type DaemonLaunchPolicy = {
   disableRustDaemon?: boolean
   macLaunchdLabelSuffix?: string
   entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
+  signal?: AbortSignal
 }
 
 type PreserveDaemon = (mode?: 'degraded-new-pty-fallback') => Promise<DaemonProcessHandle>
@@ -52,6 +53,7 @@ type ReplacementPreflightOptions = {
   preserveDaemon: PreserveDaemon
   tryLiveHandover?: (options?: { incumbentPid?: number }) => Promise<LiveHandoverAttemptResult>
   launchNonce: string
+  signal?: AbortSignal
 }
 
 export async function prepareDaemonReplacement(
@@ -283,6 +285,7 @@ export async function prepareDaemonReplacement(
 
   // Fence the incumbent by PID before launching a competing session host.
   releaseAdoptionClient()
+  options.signal?.throwIfAborted()
   const killOutcome = await killStaleDaemon(runtimeDir, socketPath, tokenPath)
   if (killOutcome.liveOwnerSurvived) {
     // Preserve an unconfirmed live owner in degraded mode; fresh PTYs use the local provider.

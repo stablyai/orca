@@ -61,10 +61,11 @@ async function replacePty(
 export async function runPtyIpcSpawn(
   deps: PtySpawnIpcDeps,
   request: PtySpawnIpcArgs,
-  awaitProviderReady?: () => Promise<void>
+  deferredStartupPromise?: Promise<void>
 ) {
   const args = { ...request, sessionId: normalizePtySpawnSessionId(request.sessionId) }
   const ctx = createPtyIpcSpawnState(deps, args)
+  ctx.deferredStartupPromise = deferredStartupPromise
   const admit = () => {
     triggerPtySpawnPushTargetMaterialization(deps, args)
     return checkPtyIpcLaunchPane(ctx)
@@ -96,8 +97,8 @@ export async function runPtyIpcSpawn(
           ctx.launchSessionOptions = undefined
         }
       }
-      if (awaitProviderReady) {
-        await awaitProviderReady()
+      if (ctx.deferredStartupPromise) {
+        await ctx.deferredStartupPromise
       }
       await preparePtyIpcSpawnPreflight(ctx)
       await assemblePtyIpcSpawnEnv(ctx)

@@ -24,6 +24,17 @@ export type ExitCallback = Parameters<IPtyProvider['onExit']>[0]
 
 export const ptyProcesses = new Map<string, pty.IPty>()
 export const ptyIncarnations = new Map<string, string>()
+/** Exact local PTY incarnations stopped by daemon restart so their panes arm restart replacement. */
+export const ptyReplacedByRestartIncarnations = new Map<string, string>()
+
+export function markLocalPtyReplacedByRestart(id: string): boolean {
+  const incarnationId = ptyIncarnations.get(id)
+  if (!incarnationId) {
+    return false
+  }
+  ptyReplacedByRestartIncarnations.set(id, incarnationId)
+  return true
+}
 // Why: agent sessions always sweep descendant trees; plain terminals preserve nohup children except on immediate win32 shutdown.
 export const ptyAgentSessionIds = new Set<string>()
 // Why: descendant capture is async, so reattach/duplicate shutdown must wait for the original owner, not return a dying PTY.

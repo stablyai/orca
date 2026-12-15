@@ -79,21 +79,32 @@ export function useOrcaUninstall(): OrcaUninstallModel {
       return
     }
     setPhase('running')
-    void runOrcaUninstallSteps(
-      initial,
-      (args) => window.api.orcaUninstall.runStep(args),
-      failureDetail(),
-      (next, step) => {
-        if (mountedRef.current) {
-          applyPlan(next)
-          setRunningStep(step)
-        }
+    void (async () => {
+      // Revalidate before committed removal so a newly started daemon/sessions refreshes user confirmation.
+      const latest = await window.api.orcaUninstall.getPlan().catch(() => initial)
+      if (!mountedRef.current) {
+        return
       }
-    ).then(() => {
+      if (initial.terminalDaemon === null && latest.terminalDaemon !== null) {
+        applyPlan(latest)
+        setPhase('idle')
+        return
+      }
+      await runOrcaUninstallSteps(
+        latest,
+        (args) => window.api.orcaUninstall.runStep(args),
+        failureDetail(),
+        (next, step) => {
+          if (mountedRef.current) {
+            applyPlan(next)
+            setRunningStep(step)
+          }
+        }
+      )
       if (mountedRef.current) {
         setPhase('done')
       }
-    })
+    })()
   }, [applyPlan, mountedRef, phase])
 
   const retry = useCallback(

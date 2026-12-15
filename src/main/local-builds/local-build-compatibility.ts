@@ -8,7 +8,7 @@ import {
   ensureDaemonPtyProviderInitialized,
   getDaemonProvider,
   isDeferredDaemonInitPending,
-  isDeferredDaemonProvenEmpty
+  withDeferredDaemonEmptyProof
 } from '../daemon/providers/lifecycle/daemon-provider-state'
 import { getAllDaemonAdapters } from '../daemon/providers/lifecycle/daemon-provider-routing'
 import { getLocalPtyProvider } from '../ipc/pty/provider/registry'
@@ -29,27 +29,30 @@ async function getLiveDaemonProtocols(): Promise<{
     if (!(localProvider instanceof LocalPtyProvider)) {
       throw new Error('Could not verify terminal preservation. Restart Orca and try again.')
     }
-    const localProcesses = await localProvider.listProcesses()
-    if (localProcesses.length > 0) {
-      throw new Error(
-        'Local build switching is blocked while non-persistent fallback terminals are running.'
-      )
-    }
-    if (await isDeferredDaemonProvenEmpty()) {
-      const recheckProcesses = await localProvider.listProcesses()
-      if (recheckProcesses.length > 0) {
+    // Check fallback PTYs under the deferred admission fence so no queued daemon launch can race the empty snapshot.
+    const emptySnapshot = await withDeferredDaemonEmptyProof(async () => {
+      if ((await localProvider.listProcesses()).length > 0) {
         throw new Error(
           'Local build switching is blocked while non-persistent fallback terminals are running.'
         )
       }
-      if (!getDaemonProvider()) {
-        return { count: 0, protocols: [] }
-      }
-      provider = getDaemonProvider()
-    } else if (isDeferredDaemonInitPending()) {
+      const protocols: number[] = []
+      return { count: 0, protocols }
+    })
+    if (emptySnapshot.empty) {
+      return emptySnapshot.value
+    }
+    provider = getDaemonProvider()
+    if (!provider && isDeferredDaemonInitPending()) {
       provider = await ensureDaemonPtyProviderInitialized()
     }
+    provider ??= getDaemonProvider()
     if (!provider) {
+      if ((await localProvider.listProcesses()).length > 0) {
+        throw new Error(
+          'Local build switching is blocked while non-persistent fallback terminals are running.'
+        )
+      }
       throw new Error('The terminal service is still starting. Try again in a moment.')
     }
   }

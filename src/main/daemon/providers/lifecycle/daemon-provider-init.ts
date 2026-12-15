@@ -39,7 +39,11 @@ import {
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import type { DaemonProvider } from './daemon-provider-routing'
 import { installDaemonProvider } from './daemon-provider-state'
-import { rememberAbandonedDaemonSpawner } from './daemon-provider-lazy-init'
+import {
+  getFullDaemonShutdownSeq,
+  registerActiveStartupSpawner,
+  rememberAbandonedDaemonSpawner
+} from './daemon-provider-lazy-init'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import { trackDaemonAdopted } from '../../observability/daemon-adoption-telemetry-event'
 import { readDaemonPidRecord } from '../../endpoint/identity/daemon-endpoint-incarnation'
@@ -75,10 +79,15 @@ export async function initDaemonPtyProvider(
   signal?: AbortSignal,
   options: InitDaemonPtyProviderOptions = {}
 ): Promise<void> {
+  const startShutdownSeq = getFullDaemonShutdownSeq()
   const isInstallCanceled = (): boolean =>
-    Boolean(signal?.aborted) || options.shouldInstall?.() === false
+    Boolean(signal?.aborted) ||
+    options.shouldInstall?.() === false ||
+    getFullDaemonShutdownSeq() !== startShutdownSeq
   const shouldKillOnCancel = (): boolean =>
-    signal?.reason === 'shutdown-kill' || options.shouldKillOnAbort?.() === true
+    signal?.reason === 'shutdown-kill' ||
+    options.shouldKillOnAbort?.() === true ||
+    getFullDaemonShutdownSeq() !== startShutdownSeq
   const finishCanceledStartup = async (
     newSpawner: DaemonSpawner,
     adapterToDisconnect: { disconnectOnly: () => Promise<void> }
@@ -97,16 +106,26 @@ export async function initDaemonPtyProvider(
   if (Number.isFinite(e2eInitDelayMs) && e2eInitDelayMs > 0) {
     await new Promise((resolve) => setTimeout(resolve, e2eInitDelayMs))
   }
+  if (isInstallCanceled()) {
+    return
+  }
   const runtimeDir = getRuntimeDir()
 
   const newSpawner = new DaemonSpawner({
     runtimeDir,
-    launcher: createOutOfProcessLauncher(runtimeDir, options),
+    launcher: createOutOfProcessLauncher(runtimeDir, { ...options, signal }),
     staleDaemonRecycleVersion: resolveStaleDaemonRecycleVersion()
   })
+  const unregisterActiveSpawner = registerActiveStartupSpawner(newSpawner)
 
   // Publish the spawner and adapter together after initialization succeeds.
-  const info = await newSpawner.ensureRunning()
+  let info: Awaited<ReturnType<DaemonSpawner['ensureRunning']>>
+  try {
+    info = await newSpawner.ensureRunning()
+  } catch (error) {
+    unregisterActiveSpawner()
+    throw error
+  }
   // Reclaim superseded hosts after every adoption or spawn, retaining current and live-pinned versions.
   void pruneOldDaemonHosts(collectPinnedDaemonVersions(runtimeDir), () =>
     recheckPinnedDaemonVersions(runtimeDir)
@@ -124,6 +143,7 @@ export async function initDaemonPtyProvider(
       runtimeDir
     })
     await finishCanceledStartup(newSpawner, abortedStartupAdapter)
+    unregisterActiveSpawner()
     return
   }
 
@@ -162,6 +182,7 @@ export async function initDaemonPtyProvider(
     if (isInstallCanceled()) {
       retained.forEach((client) => client.disconnect())
       await finishCanceledStartup(newSpawner, newAdapter)
+      unregisterActiveSpawner()
       return
     }
     // A daemon kept at launch (busy, or not handed over) is replaced once it drains.
@@ -208,10 +229,12 @@ export async function initDaemonPtyProvider(
       retained.forEach((client) => client.disconnect())
       // Recheck right before install; release uninstalled leases without killing live sessions.
       await finishCanceledStartup(newSpawner, routedAdapter)
+      unregisterActiveSpawner()
       return
     }
   } catch (error) {
     retained.forEach((client) => client.disconnect())
+    unregisterActiveSpawner()
     try {
       await cleanupFailedDaemonAdoption(newSpawner, newAdapter, legacyAdapters)
     } catch (cleanupError) {
@@ -220,6 +243,7 @@ export async function initDaemonPtyProvider(
     throw error
   }
   installDaemonProvider(newSpawner, routedAdapter, retained)
+  unregisterActiveSpawner()
   installSeveredDaemonController(createSeveredDaemonController())
   if (quarantine !== 'host-image-severed') {
     clearSeveredDaemon()

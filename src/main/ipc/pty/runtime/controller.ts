@@ -19,6 +19,7 @@ import { claimRuntimePaneCreate, makePaneSpawnReservationKey } from '../pane/spa
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import { requestRepaintFromRuntimeController } from './pty-repaint-request'
 import { spawnPtyFromRuntimeController } from './spawn'
+import { LocalPtyProviderChangedError } from '../provider/local-startup-promises'
 import {
   killPtyFromRuntimeController,
   retireRejectedPtyFromRuntimeController,
@@ -118,8 +119,15 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
     },
     spawn: async (args) => {
       await awaitLocalPtyStartup(args.connectionId)
-
-      return spawnPtyFromRuntimeController(deps, args)
+      try {
+        return await spawnPtyFromRuntimeController(deps, args)
+      } catch (error) {
+        if (error instanceof LocalPtyProviderChangedError) {
+          await awaitLocalPtyStartup(args.connectionId)
+          return spawnPtyFromRuntimeController(deps, args)
+        }
+        throw error
+      }
     },
     // Local owner only: an SSH host's gate belongs to that host's own runtime.
     terminalLimit: async (update) => {

@@ -54,7 +54,11 @@ async function stopAllSessionsThenQuit(): Promise<void> {
       showStopAllFailure()
       return
     }
-    const summary = await runKillAllTerminalSurfaces(snapshotKillAllTerminalSurfaceIds())
+    const summary = await runKillAllTerminalSurfaces(
+      snapshotKillAllTerminalSurfaceIds(),
+      undefined,
+      { abortOnIncompleteInventory: true }
+    )
     if (!stoppedEverySession(summary)) {
       showStopAllFailure()
       return

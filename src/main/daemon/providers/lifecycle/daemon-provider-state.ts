@@ -44,27 +44,25 @@ import {
   clearDeferredDaemonProviderInitializer,
   ensureDeferredDaemonProviderInitialized,
   ensureDeferredDaemonProviderInitializedWithOutcome,
-  getDaemonLifecycleEpoch,
   getInFlightDaemonProviderInit,
   isDeferredDaemonIdleAndEligible as isDeferredIdleAndEligible,
   isDeferredDaemonInitPending as isDeferredInitPending,
-  isDeferredDaemonProvenEmpty as isDeferredProvenEmpty,
+  startDeferredDaemonProviderForManualRestart as startManualRestartDeferred
+} from './daemon-provider-lazy-init'
+import { runDeferredEmptyProof } from './daemon-provider-lazy-fences'
+
+export {
+  cancelDeferredDaemonProviderInit,
+  getDaemonLifecycleEpoch,
+  getFullDaemonShutdownSeq,
+  getInFlightDaemonProviderInit,
+  hasDeferredDaemonInitFailed,
   registerDeferredDaemonProviderInitializer,
-  shutdownAbandonedDaemonSpawners,
-  startDeferredDaemonProviderForManualRestart as startManualRestartDeferred,
+  waitForDrainingDaemonInits,
   type DeferredDaemonInitContext,
   type DeferredDaemonInitResult,
   type DeferredDaemonProviderInitializer
 } from './daemon-provider-lazy-init'
-
-export {
-  getDaemonLifecycleEpoch,
-  getInFlightDaemonProviderInit,
-  registerDeferredDaemonProviderInitializer,
-  type DeferredDaemonInitContext,
-  type DeferredDaemonInitResult,
-  type DeferredDaemonProviderInitializer
-}
 
 let spawner: DaemonSpawner | null = null
 let adapter: DaemonProvider | null = null
@@ -91,40 +89,36 @@ export function installDaemonProvider(
   setKnownLocalDaemonPidReader(getCurrentDaemonPid)
 }
 
-export function isDeferredDaemonInitPending(): boolean {
-  return isDeferredInitPending(adapter !== null)
-}
+export const isDeferredDaemonInitPending = (): boolean => isDeferredInitPending(adapter !== null)
+export const isDeferredDaemonIdleAndEligible = (): boolean =>
+  isDeferredIdleAndEligible(adapter !== null)
+export const canStartDeferredDaemonForManualRestart = (): boolean =>
+  canManualRestartDeferred(adapter !== null)
+export const ensureDaemonPtyProviderInitialized = () =>
+  ensureDeferredDaemonProviderInitialized(() => adapter)
+export const ensureDaemonPtyProviderInitializedWithOutcome = () =>
+  ensureDeferredDaemonProviderInitializedWithOutcome(() => adapter)
+export const startDeferredDaemonForManualRestart = () => startManualRestartDeferred(() => adapter)
+export const getDaemonSpawner = (): DaemonSpawner | null => spawner
 
-export function isDeferredDaemonIdleAndEligible(): boolean {
-  return isDeferredIdleAndEligible(adapter !== null)
-}
-
-export function canStartDeferredDaemonForManualRestart(): boolean {
-  return canManualRestartDeferred(adapter !== null)
-}
-
-export function isDeferredDaemonProvenEmpty(): Promise<boolean> {
-  return isDeferredProvenEmpty(
-    () => adapter !== null,
-    () => hasInProcessTerminalSessions()
+export const withDeferredDaemonEmptyProof = <T>(
+  underFence: () => Promise<T>
+): Promise<{ empty: true; value: T } | { empty: false }> =>
+  runDeferredEmptyProof(
+    {
+      hasInstalledProvider: () => adapter !== null,
+      hasInProcessSessions: hasInProcessTerminalSessions,
+      isStableIdle: isDeferredDaemonIdleAndEligible,
+      getInFlight: getInFlightDaemonProviderInit
+    },
+    underFence
   )
-}
 
-export function ensureDaemonPtyProviderInitialized(): Promise<DaemonProvider | null> {
-  return ensureDeferredDaemonProviderInitialized(() => adapter)
-}
-
-export function ensureDaemonPtyProviderInitializedWithOutcome(): Promise<DeferredDaemonInitResult> {
-  return ensureDeferredDaemonProviderInitializedWithOutcome(() => adapter)
-}
-
-export function startDeferredDaemonForManualRestart(): Promise<DaemonProvider | null> {
-  return startManualRestartDeferred(() => adapter)
-}
-
-export function getDaemonSpawner(): DaemonSpawner | null {
-  return spawner
-}
+export const isDeferredDaemonProvenEmpty = (): Promise<boolean> =>
+  withDeferredDaemonEmptyProof(async () => {}).then(
+    (result) => result.empty,
+    () => false
+  )
 
 export const getRetainedRelayClients = (): Set<DaemonClient> => retainedRelays
 
@@ -227,7 +221,6 @@ export async function shutdownDaemon(): Promise<void> {
   disconnectRetainedRelays()
   await spawner?.shutdown()
   spawner = null
-  await shutdownAbandonedDaemonSpawners()
   await shutdownLazyRelayClient({ killDaemon: true, primaryRuntimeDir })
 }
 

@@ -26,6 +26,7 @@ import {
   removeOrcaUninstallSshHostHooks
 } from '../uninstall/orca-uninstall-ssh-hosts'
 import { stopTerminalDaemonsForUninstall } from '../daemon/providers/lifecycle/daemon-uninstall-shutdown'
+import { cancelDeferredDaemonProviderInit } from '../daemon/providers/lifecycle/daemon-provider-state'
 import { isLocalTerminalDaemonLive } from '../daemon/launch/local-terminal-daemon-stop'
 import { readLocalCliInstallStatus, removeLocalCliRegistration } from './cli'
 
@@ -58,7 +59,8 @@ async function createHost(store: Store): Promise<OrcaUninstallHost> {
     listHosts: () => listOrcaUninstallSshHosts(userDataPath),
     removeHostHooks: (hostId) => removeOrcaUninstallSshHostHooks(userDataPath, hostId),
     isTerminalDaemonLive: () => isLocalTerminalDaemonLive(userDataPath),
-    stopTerminalDaemon: () => stopTerminalDaemonsForUninstall(userDataPath)
+    stopTerminalDaemon: () => stopTerminalDaemonsForUninstall(userDataPath),
+    fenceDeferredTerminalDaemon: () => cancelDeferredDaemonProviderInit('shutdown-kill')
   }
 }
 
@@ -95,6 +97,8 @@ export function registerOrcaUninstallHandlers(
       const only = Array.isArray(args.only)
         ? args.only.filter((id): id is string => typeof id === 'string')
         : undefined
+      // Committed removal fences deferred first-demand daemon launches from other windows/automation.
+      await cancelDeferredDaemonProviderInit('shutdown-kill')
       const host = await createHost(store)
       current = await runOrcaUninstallStep(
         current ?? (await buildOrcaUninstallPlan(host)),
@@ -116,12 +120,15 @@ export function registerOrcaUninstallHandlers(
         }
         return
       }
-      if (action === 'open-windows-uninstaller') {
-        await openWindowsUninstaller(appPath)
-        app.quit()
-        return
-      }
-      if (action === 'quit') {
+      if (action === 'open-windows-uninstaller' || action === 'quit') {
+        const userDataPath = app.getPath('userData')
+        await cancelDeferredDaemonProviderInit('shutdown-kill')
+        if (await isLocalTerminalDaemonLive(userDataPath).catch(() => false)) {
+          await stopTerminalDaemonsForUninstall(userDataPath)
+        }
+        if (action === 'open-windows-uninstaller') {
+          await openWindowsUninstaller(appPath)
+        }
         app.quit()
       }
     }

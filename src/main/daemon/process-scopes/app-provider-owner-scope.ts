@@ -173,12 +173,13 @@ export async function resolveStandaloneAppProviderOwnerScope(
   const canonicalDir =
     deps.canonicalRuntimeDir !== undefined ? deps.canonicalRuntimeDir : `/run/user/${uid}`
   const resolveRuntimeDir = deps.resolveManagerRuntimeDir ?? resolveManagerRuntimeDirAsync
-  const [systemdRun, envBinary, managerRuntimeDir] = await Promise.all([
+  const [systemdRun, envBinary, trueBinary, managerRuntimeDir] = await Promise.all([
     find('systemd-run'),
     find('env'),
+    find('true'),
     resolveRuntimeDir(env, canonicalDir)
   ])
-  if (!systemdRun || !envBinary || !managerRuntimeDir) {
+  if (!systemdRun || !envBinary || !trueBinary || !managerRuntimeDir) {
     return null
   }
   const noExpandEnvironment = deps.supportsNoExpandEnvironment
@@ -199,8 +200,7 @@ export async function resolveStandaloneAppProviderOwnerScope(
     `--slice=${APP_PROVIDER_SLICE}`,
     `--unit=orca_provider_probe_${pid}.scope`,
     '--',
-    envBinary,
-    'true'
+    trueBinary
   ]
   try {
     const probe = deps.runScopeProbe
@@ -229,41 +229,31 @@ export async function resolveStandaloneAppProviderOwnerScope(
 }
 
 let cachedAppProviderScope: ProviderOwnerScopeRuntime | null = null
-let cachedAppProviderScopeInit: Promise<void> | null = null
+let standaloneScopeProbeInFlight: Promise<ProviderOwnerScopeRuntime | null> | null = null
 
 export function getCachedAppProviderOwnerScope(): ProviderOwnerScopeRuntime | null {
   return cachedAppProviderScope
 }
 
-/** Populate the cached app-side provider scope asynchronously (daemon-backed or standalone on deferred boots). */
+/** Populate the cached app-side provider scope asynchronously; a failed standalone probe never clobbers a valid daemon scope. */
 export async function initializeAppProviderOwnerScope(pidPath: string | null): Promise<void> {
-  if (cachedAppProviderScope) {
-    return
-  }
-  if (cachedAppProviderScopeInit && !pidPath) {
-    return cachedAppProviderScopeInit
-  }
-  const run = (async () => {
-    const daemonBacked = pidPath
-      ? await resolveAppProviderOwnerScope({
-          readDaemonScopeUnit: async () =>
-            (await readDaemonPidRecordAsync(pidPath))?.cgroupUnit ?? null
-        })
-      : null
+  if (pidPath) {
+    const daemonBacked = await resolveAppProviderOwnerScope({
+      readDaemonScopeUnit: async () => (await readDaemonPidRecordAsync(pidPath))?.cgroupUnit ?? null
+    })
     if (daemonBacked) {
       cachedAppProviderScope = daemonBacked
       return
     }
-    if (!cachedAppProviderScope) {
-      cachedAppProviderScope = await resolveStandaloneAppProviderOwnerScope()
-    }
-  })()
-  cachedAppProviderScopeInit = run
-  try {
-    await run
-  } finally {
-    if (cachedAppProviderScopeInit === run) {
-      cachedAppProviderScopeInit = null
-    }
+  }
+  if (cachedAppProviderScope) {
+    return
+  }
+  standaloneScopeProbeInFlight ??= resolveStandaloneAppProviderOwnerScope().finally(() => {
+    standaloneScopeProbeInFlight = null
+  })
+  const standalone = await standaloneScopeProbeInFlight
+  if (standalone && !cachedAppProviderScope) {
+    cachedAppProviderScope = standalone
   }
 }

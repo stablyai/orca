@@ -184,7 +184,20 @@ export async function launchProviderOwner(
   hostColdStartReady?: Promise<void>
 ): Promise<void> {
   if (hostColdStartReady) {
-    await hostColdStartReady.catch(() => {})
+    await new Promise<void>((resolve) => {
+      let settled = false
+      let offCanceled: (() => void) | undefined
+      const done = (): void => {
+        if (settled) {
+          return
+        }
+        settled = true
+        offCanceled?.()
+        resolve()
+      }
+      offCanceled = owner.onCanceled(done)
+      void hostColdStartReady.then(done, done)
+    })
     if (owner.canceled) {
       owner.fail(new Error('Provider launch canceled'))
       return

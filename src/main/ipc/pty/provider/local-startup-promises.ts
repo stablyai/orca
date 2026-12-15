@@ -19,6 +19,13 @@ export class LocalPtyHostShuttingDownError extends Error {
   }
 }
 
+export class LocalPtyProviderChangedError extends Error {
+  constructor() {
+    super('Local terminal provider changed during spawn preflight')
+    this.name = 'LocalPtyProviderChangedError'
+  }
+}
+
 export function createLocalPtyStartupPromises(options?: PtyIpcSessionOptions) {
   let cachedInFlightPair: {
     startup: Promise<void> | undefined

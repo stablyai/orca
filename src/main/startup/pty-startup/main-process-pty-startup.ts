@@ -18,6 +18,7 @@ import {
   type DeferredDaemonInitContext
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { initDaemonPtyProvider } from '../../daemon/providers/lifecycle/daemon-provider-init'
+import { repairExistingDaemonHistoryDirPermissions } from '../../daemon/launch/daemon-launch-paths'
 import { installDesktopDaemonProviderRoutes } from './daemon-provider-relay-binding'
 import { shouldDeferDesktopDaemonStartup } from './daemon-startup-probes'
 import { resolveTerminalSpawnAdmissionMode } from '../../daemon/admission/terminal-spawn-admission-mode'
@@ -230,20 +231,24 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
         return
       }
       if (deferStartup) {
-        registerDeferredDaemonProviderInitializer(async (ctx: DeferredDaemonInitContext) => {
-          try {
-            await runDaemonPtyProviderStartup(ctx.signal, {
-              lazy: true,
-              shouldInstall: () => ctx.shouldInstall() && !hasInProcessTerminalSessions(),
-              shouldKillOnAbort: ctx.shouldKillOnAbort
-            })
-          } catch (error) {
-            if (!ctx.signal.aborted || ctx.signal.reason instanceof Error) {
-              reportDaemonError(error)
+        void repairExistingDaemonHistoryDirPermissions()
+        registerDeferredDaemonProviderInitializer(
+          async (ctx: DeferredDaemonInitContext) => {
+            try {
+              await runDaemonPtyProviderStartup(ctx.signal, {
+                lazy: true,
+                shouldInstall: () => ctx.shouldInstall() && !hasInProcessTerminalSessions(),
+                shouldKillOnAbort: ctx.shouldKillOnAbort
+              })
+            } catch (error) {
+              if (!ctx.signal.aborted) {
+                reportDaemonError(error)
+              }
+              throw error
             }
-            throw error
-          }
-        })
+          },
+          { onTimeout: reportDaemonError }
+        )
         return
       }
       await runDaemonPtyProviderStartup(signal, {

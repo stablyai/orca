@@ -113,6 +113,7 @@ export async function withProviderBootstrapDeadline(
   raw?: {
     readonly hostColdStartReady?: Promise<void>
     readonly canceled?: boolean
+    readonly onCanceled?: (listener: () => void) => () => void
     once(event: 'error', fn: () => void): unknown
     off(event: 'error', fn: () => void): unknown
   }
@@ -120,11 +121,19 @@ export async function withProviderBootstrapDeadline(
   if (raw?.hostColdStartReady) {
     const waitForHostReady = raw.hostColdStartReady
     await new Promise<void>((resolve) => {
+      let settled = false
+      let offCanceled: (() => void) | undefined
       const done = (): void => {
+        if (settled) {
+          return
+        }
+        settled = true
         raw.off('error', done)
+        offCanceled?.()
         resolve()
       }
       raw.once('error', done)
+      offCanceled = raw.onCanceled?.(done)
       void waitForHostReady.then(done, done)
     })
     if (raw.canceled) {

@@ -19,7 +19,7 @@ const ensureRunning = vi.fn(async () => {
 const cleanupDaemonForProtocol = vi.fn()
 const primaryRelayClient = { name: 'primary' }
 const lazyRelayClient = { name: 'lazy' }
-const shutdownLazyRelayClient = vi.fn(async () => lazyRelayClient)
+const releaseCurrentLazyRelayClient = vi.fn(() => lazyRelayClient)
 const stoppedRelayHosts: unknown[] = []
 
 vi.mock('./daemon-provider-state', () => ({
@@ -29,6 +29,10 @@ vi.mock('./daemon-provider-state', () => ({
     ensureRunning
   }),
   getDaemonProvider: () => adapter,
+  getDaemonLifecycleEpoch: () => 0,
+  getFullDaemonShutdownSeq: () => 0,
+  getInFlightDaemonProviderInit: () => undefined,
+  canStartDeferredDaemonForManualRestart: () => false,
   getProviderRelayHostClient: () => primaryRelayClient,
   replaceDaemonProvider: () => {}
 }))
@@ -47,7 +51,7 @@ vi.mock('../../executable-host/macos/macos-retired-daemon-recovery', () => ({
 }))
 vi.mock('../../provider-relay/lazy-relay-daemon-host', () => ({
   relayRuntimeDirFor: (dir: string) => `${dir}/relay`,
-  shutdownLazyRelayClient: () => shutdownLazyRelayClient()
+  releaseCurrentLazyRelayClient: () => releaseCurrentLazyRelayClient()
 }))
 vi.mock('../../../ipc/pty/provider/listener-lifecycle', () => ({
   unbindLocalProviderListeners: () => {},
@@ -83,7 +87,7 @@ describe('daemon restart', () => {
       killedRelayCount: 1
     })
     await expect(restartDaemon()).rejects.toThrow('stop after cleanup')
-    expect(shutdownLazyRelayClient).toHaveBeenCalledTimes(1)
+    expect(releaseCurrentLazyRelayClient).toHaveBeenCalledTimes(1)
     expect(cleanupDaemonForProtocol).toHaveBeenCalledWith('/runtime', PROTOCOL_VERSION, undefined)
     expect(cleanupDaemonForProtocol).toHaveBeenCalledWith('/runtime/relay', PROTOCOL_VERSION)
   })

@@ -204,10 +204,14 @@ export function quitAndStopAllSessionsFromUserCommand(): void {
       import('../quit/quit-and-stop-all-sessions-prompt')
     ])
     const ask =
-      (daemon.getDaemonProvider() || daemon.isDeferredDaemonIdleAndEligible()) && !hold.isHoldingForNewerProtocolDaemon()
+      (daemon.getDaemonProvider() || await daemon.isDeferredDaemonProvenEmpty()) && !hold.isHoldingForNewerProtocolDaemon()
         ? prompt.confirmQuitAndStopAllSessions
         : prompt.explainStopAllSessionsUnavailable
     if (!(await ask(showMessageBoxOnMainWindow))) {
+      return
+    }
+    if (hold.isHoldingForNewerProtocolDaemon() || (!daemon.getDaemonProvider() && !(await daemon.isDeferredDaemonProvenEmpty()))) {
+      await prompt.explainStopAllSessionsUnavailable(showMessageBoxOnMainWindow)
       return
     }
     const ready = await ensureMainWindowForUserAction()

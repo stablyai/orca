@@ -1,22 +1,23 @@
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   isHostShuttingDown,
   isHostStoppingOrShuttingDown
 } from '../../../startup/quit/host-shutdown-state'
 import { LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS } from '../../../startup/pty-startup/first-window-startup-services'
-import { hasLiveOrUnprovenDaemonInDir } from '../../endpoint/publication/daemon-live-endpoint-scan'
-import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
 import { isHoldingForNewerProtocolDaemon } from '../routing/daemon-newer-protocol-hold'
 import type { DaemonProvider } from './daemon-provider-routing'
 import {
-  acquireDeferredAdmissionFence,
+  beginFullDaemonSpawnersShutdown,
   clearAbandonedDaemonSpawners,
+  getFullDaemonShutdownSeq,
   isDeferredAdmissionFenced,
+  registerActiveStartupSpawner,
   rememberAbandonedDaemonSpawner,
-  shutdownAbandonedDaemonSpawners,
-  waitForDeferredAdmissionFence
+  waitForDeferredAdmissionFence,
+  wakeDeferredAdmissionWaiters
 } from './daemon-provider-lazy-fences'
 
-export { rememberAbandonedDaemonSpawner, shutdownAbandonedDaemonSpawners }
+export { getFullDaemonShutdownSeq, registerActiveStartupSpawner, rememberAbandonedDaemonSpawner }
 
 export type DeferredDaemonInitContext = {
   signal: AbortSignal
@@ -43,8 +44,10 @@ type ActiveAttempt = {
 }
 
 const CANCEL_DRAIN_WAIT_MS = 2_000
+const MANUAL_RETRY_DRAIN_WAIT_MS = 10_000
 
 let deferredInitializer: DeferredDaemonProviderInitializer | null = null
+let deferredOnTimeout: ((error: Error) => void) | null = null
 let manualRetryInitializer: DeferredDaemonProviderInitializer | null = null
 let inFlightInit: ActiveAttempt | null = null
 const drainingAttempts = new Set<ActiveAttempt>()
@@ -52,10 +55,12 @@ let lifecycleEpoch = 0
 let initFailed = false
 
 export const getDaemonLifecycleEpoch = (): number => lifecycleEpoch
+export const hasDeferredDaemonInitFailed = (): boolean => initFailed
 
 /** Registers the lazy desktop daemon initializer when boot probes prove zero live daemon/PTY work. */
 export function registerDeferredDaemonProviderInitializer(
-  initializer: DeferredDaemonProviderInitializer
+  initializer: DeferredDaemonProviderInitializer,
+  options: { onTimeout?: (error: Error) => void } = {}
 ): void {
   lifecycleEpoch += 1
   if (inFlightInit) {
@@ -68,12 +73,14 @@ export function registerDeferredDaemonProviderInitializer(
     }
   }
   deferredInitializer = initializer
+  deferredOnTimeout = options.onTimeout ?? null
   manualRetryInitializer = initializer
   initFailed = false
 }
 
 export function clearDeferredDaemonProviderInitializer(): void {
   deferredInitializer = null
+  deferredOnTimeout = null
   manualRetryInitializer = null
   initFailed = false
   clearAbandonedDaemonSpawners()
@@ -85,7 +92,6 @@ export const isDeferredDaemonInitPending = (hasInstalledProvider: boolean): bool
   !isHostShuttingDown() &&
   (deferredInitializer !== null || inFlightInit !== null)
 
-/** True only when deferred init is stable-idle (not starting, not draining, not failed, not held). */
 export const isDeferredDaemonIdleAndEligible = (hasInstalledProvider: boolean): boolean =>
   !hasInstalledProvider &&
   !initFailed &&
@@ -100,14 +106,37 @@ export const canStartDeferredDaemonForManualRestart = (hasInstalledProvider: boo
   !isHostStoppingOrShuttingDown() &&
   (deferredInitializer !== null || manualRetryInitializer !== null || inFlightInit !== null)
 
-/** Stable promise reference while lazy init is actively running; never triggers a new launch. */
 export const getInFlightDaemonProviderInit = (): Promise<void> | undefined =>
   inFlightInit?.voidPromise
 
-/** Single-flight lazy daemon startup with explicit cancellation vs failure outcomes and fail-open timeout racing. */
-export function ensureDeferredDaemonProviderInitializedWithOutcome(
+/** Waits boundedly for any draining timed-out/aborted initializers to settle before manual retry. */
+export async function waitForDrainingDaemonInits(
+  timeoutMs = MANUAL_RETRY_DRAIN_WAIT_MS
+): Promise<boolean> {
+  if (drainingAttempts.size === 0) {
+    return true
+  }
+  const pending = [...drainingAttempts].map((attempt) => attempt.workPromise)
+  return withTimeout(
+    Promise.allSettled(pending).then(() => drainingAttempts.size === 0),
+    timeoutMs,
+    false
+  )
+}
+
+/** Single-flight lazy daemon startup with cancellable admission waiting and fail-open timeout racing. */
+export const ensureDeferredDaemonProviderInitializedWithOutcome = (
   getInstalledProvider: () => DaemonProvider | null,
   options: { timeoutMs?: number } = {}
+): Promise<DeferredDaemonInitResult> =>
+  startOrJoinDeferredInit(
+    getInstalledProvider,
+    performance.now() + (options.timeoutMs ?? LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS)
+  )
+
+function startOrJoinDeferredInit(
+  getInstalledProvider: () => DaemonProvider | null,
+  deadlineMs: number
 ): Promise<DeferredDaemonInitResult> {
   const existing = getInstalledProvider()
   if (existing) {
@@ -120,20 +149,31 @@ export function ensureDeferredDaemonProviderInitializedWithOutcome(
     return inFlightInit.publicPromise
   }
   if (isDeferredAdmissionFenced()) {
-    return waitForDeferredAdmissionFence().then(() =>
-      ensureDeferredDaemonProviderInitializedWithOutcome(getInstalledProvider, options)
-    )
+    const waitEpoch = lifecycleEpoch
+    const remainingMs = Math.max(0, deadlineMs - performance.now())
+    if (remainingMs === 0) {
+      return Promise.resolve({ outcome: 'failed', provider: null })
+    }
+    return waitForDeferredAdmissionFence(remainingMs).then(() => {
+      if (isHostStoppingOrShuttingDown() || waitEpoch !== lifecycleEpoch) {
+        return { outcome: 'canceled' as const, provider: null }
+      }
+      if (performance.now() >= deadlineMs && isDeferredAdmissionFenced()) {
+        return { outcome: 'failed' as const, provider: null }
+      }
+      return startOrJoinDeferredInit(getInstalledProvider, deadlineMs)
+    })
   }
   if (!deferredInitializer) {
     return Promise.resolve({ outcome: initFailed ? 'failed' : 'unavailable', provider: null })
   }
   const initializer = deferredInitializer
+  const onTimeout = deferredOnTimeout
   const epoch = lifecycleEpoch
   const abort = new AbortController()
-  let settlePublic!: (result: DeferredDaemonInitResult) => void
-  const publicPromise = new Promise<DeferredDaemonInitResult>((resolve) => {
-    settlePublic = resolve
-  })
+  let rejectedForQuit = false
+  const { promise: publicPromise, resolve: settlePublic } =
+    Promise.withResolvers<DeferredDaemonInitResult>()
   const attempt: ActiveAttempt = {
     abort,
     epoch,
@@ -159,10 +199,13 @@ export function ensureDeferredDaemonProviderInitializedWithOutcome(
     }
     settlePublic(result)
   }
+  const remainingMs = Math.max(1, deadlineMs - performance.now())
   const timeout = setTimeout(() => {
-    abort.abort(new Error('daemon PTY provider lazy startup timed out'))
+    const error = new Error('daemon PTY provider lazy startup timed out')
+    abort.abort(error)
     finishPublic({ outcome: 'failed', provider: null })
-  }, options.timeoutMs ?? LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS)
+    onTimeout?.(error)
+  }, remainingMs)
   timeout.unref?.()
 
   drainingAttempts.add(attempt)
@@ -171,25 +214,30 @@ export function ensureDeferredDaemonProviderInitializedWithOutcome(
     try {
       await initializer({
         signal: abort.signal,
-        shouldInstall: () =>
-          attempt.epoch === lifecycleEpoch &&
-          !abort.signal.aborted &&
-          !isHostStoppingOrShuttingDown(),
+        shouldInstall: () => {
+          if (isHostStoppingOrShuttingDown()) {
+            rejectedForQuit = true
+            return false
+          }
+          return attempt.epoch === lifecycleEpoch && !abort.signal.aborted
+        },
         shouldKillOnAbort: () => attempt.killOnTeardown || abort.signal.reason === 'shutdown-kill'
       })
       const installed = getInstalledProvider()
-      if (epoch !== lifecycleEpoch || isHostStoppingOrShuttingDown()) {
-        finishPublic({ outcome: 'canceled', provider: null })
-      } else {
-        finishPublic(
-          installed
+      const canceled = rejectedForQuit || epoch !== lifecycleEpoch || isHostStoppingOrShuttingDown()
+      finishPublic(
+        canceled
+          ? { outcome: 'canceled', provider: null }
+          : installed
             ? { outcome: 'ready', provider: installed }
             : { outcome: 'failed', provider: null }
-        )
-      }
+      )
     } catch {
       finishPublic({
-        outcome: epoch !== lifecycleEpoch || isHostStoppingOrShuttingDown() ? 'canceled' : 'failed',
+        outcome:
+          rejectedForQuit || epoch !== lifecycleEpoch || isHostStoppingOrShuttingDown()
+            ? 'canceled'
+            : 'failed',
         provider: null
       })
     } finally {
@@ -203,13 +251,11 @@ export function ensureDeferredDaemonProviderInitializedWithOutcome(
   return publicPromise
 }
 
-export async function ensureDeferredDaemonProviderInitialized(
+export const ensureDeferredDaemonProviderInitialized = async (
   getInstalledProvider: () => DaemonProvider | null,
   options?: { timeoutMs?: number }
-): Promise<DaemonProvider | null> {
-  return (await ensureDeferredDaemonProviderInitializedWithOutcome(getInstalledProvider, options))
-    .provider
-}
+): Promise<DaemonProvider | null> =>
+  (await ensureDeferredDaemonProviderInitializedWithOutcome(getInstalledProvider, options)).provider
 
 /** Explicit manual recovery path for Restart Daemon after a transient first-demand failure. */
 export async function startDeferredDaemonProviderForManualRestart(
@@ -217,7 +263,13 @@ export async function startDeferredDaemonProviderForManualRestart(
 ): Promise<DaemonProvider | null> {
   if (inFlightInit) {
     await inFlightInit.publicPromise
-    return getInstalledProvider()
+    const installed = getInstalledProvider()
+    if (installed) {
+      return installed
+    }
+  }
+  if (!(await waitForDrainingDaemonInits())) {
+    throw new Error('Previous terminal daemon startup is still stopping; try again in a moment')
   }
   const existing = getInstalledProvider()
   if (existing) {
@@ -232,20 +284,21 @@ export async function startDeferredDaemonProviderForManualRestart(
   return ensureDeferredDaemonProviderInitialized(getInstalledProvider)
 }
 
-/** Aborts any in-flight lazy init, upgrades draining attempts on shutdown-kill, and drains boundedly. */
+/** Aborts in-flight lazy init, upgrades draining attempts & tracked spawners on shutdown-kill, and wakes waiters. */
 export async function cancelDeferredDaemonProviderInit(
   reason: DaemonInitCancelReason
 ): Promise<void> {
   lifecycleEpoch += 1
   deferredInitializer = null
+  deferredOnTimeout = null
   manualRetryInitializer = null
+  const isKill = reason === 'shutdown-kill'
+  const spawnersShutdown = isKill ? beginFullDaemonSpawnersShutdown() : Promise.resolve()
   const toDrain = [...drainingAttempts]
   if (inFlightInit) {
     const pending = inFlightInit
     inFlightInit = null
-    if (reason === 'shutdown-kill') {
-      pending.killOnTeardown = true
-    }
+    pending.killOnTeardown ||= isKill
     pending.abort.abort(reason)
     if (!pending.settled) {
       pending.settled = true
@@ -255,54 +308,17 @@ export async function cancelDeferredDaemonProviderInit(
       toDrain.push(pending)
     }
   }
-  if (reason === 'shutdown-kill') {
+  if (isKill) {
     for (const attempt of toDrain) {
       attempt.killOnTeardown = true
     }
   }
-  if (toDrain.length > 0) {
-    await Promise.race([
-      Promise.allSettled(toDrain.map((attempt) => attempt.workPromise)),
-      new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, CANCEL_DRAIN_WAIT_MS)
-        timer.unref?.()
-      })
-    ])
-  }
-  if (reason === 'shutdown-kill') {
-    await shutdownAbandonedDaemonSpawners()
-  }
-}
-
-/**
- * Fences new deferred admissions, awaits any active start, and proves stable idle state plus
- * zero live/unproven daemon endpoints on disk and zero in-process fallback PTYs.
- */
-export async function isDeferredDaemonProvenEmpty(
-  hasInstalledProvider: () => boolean,
-  hasInProcessSessions: () => boolean
-): Promise<boolean> {
-  if (hasInstalledProvider()) {
-    return false
-  }
-  if (inFlightInit) {
-    await inFlightInit.voidPromise
-    if (hasInstalledProvider()) {
-      return false
-    }
-  }
-  const release = acquireDeferredAdmissionFence()
-  try {
-    if (!isDeferredDaemonIdleAndEligible(hasInstalledProvider()) || hasInProcessSessions()) {
-      return false
-    }
-    if (await hasLiveOrUnprovenDaemonInDir(getDaemonRuntimeDirPath())) {
-      return false
-    }
-    return isDeferredDaemonIdleAndEligible(hasInstalledProvider()) && !hasInProcessSessions()
-  } catch {
-    return false
-  } finally {
-    release()
+  wakeDeferredAdmissionWaiters()
+  const drainTasks: Promise<unknown>[] = [
+    ...toDrain.map((attempt) => attempt.workPromise),
+    ...(isKill ? [spawnersShutdown] : [])
+  ]
+  if (drainTasks.length > 0) {
+    await withTimeout(Promise.allSettled(drainTasks), CANCEL_DRAIN_WAIT_MS, undefined)
   }
 }

@@ -62,8 +62,9 @@ export function createOutOfProcessLauncher(
   runtimeDir: string,
   policy: DaemonLaunchPolicy = {}
 ): DaemonLauncher {
-  const { macosLoginSessionWatch = false, startupTimeoutMs, spawnAdmission } = policy
+  const { macosLoginSessionWatch = false, startupTimeoutMs, spawnAdmission, signal } = policy
   return async (socketPath, tokenPath, suppliedPidPath, suppliedLaunchNonce) => {
+    signal?.throwIfAborted()
     const entryPath = getDaemonEntryPath(policy.entryFileName)
     // Adoption and preflight share one absolute recovery budget.
     const launchStartedAtMs = Date.now()
@@ -139,6 +140,7 @@ export function createOutOfProcessLauncher(
           pruneStaging?: boolean
         }
       ) => {
+        signal?.throwIfAborted()
         const targetParams = { ...launchParams, ...overrides }
         const macHandle = await launchMacDaemonFromStableBundle(
           {
@@ -167,6 +169,7 @@ export function createOutOfProcessLauncher(
             ? Promise.resolve(undefined)
             : resolveAotDaemonRustPtyHostBin(relocatedHost?.execPath)
         ])
+        signal?.throwIfAborted()
         const launched = await launchDaemonChild({
           ...targetParams,
           forkEntryPath: relocatedHost ? relocatedHost.entryPath : entryPath,
@@ -219,6 +222,7 @@ export function createOutOfProcessLauncher(
                   : { shutdown: () => terminateLaunchedDaemonChild(staged.launched.child) }
               }
             })
+      signal?.throwIfAborted()
       const preservedHandle = await prepareDaemonReplacement({
         runtimeDir,
         socketPath,
@@ -232,7 +236,8 @@ export function createOutOfProcessLauncher(
         takeAdoptionClient,
         preserveDaemon,
         tryLiveHandover,
-        launchNonce
+        launchNonce,
+        signal
       })
       if (preservedHandle) {
         return preservedHandle
