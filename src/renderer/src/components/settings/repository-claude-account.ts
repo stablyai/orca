@@ -76,6 +76,17 @@ export function claudeAccountPinningUnsupportedReason(
   return targetsWsl(projectRuntime) ? 'wsl' : null
 }
 
+export const CLAUDE_PINNING_SUPPORT_FIELDS = [
+  'activeRepoId',
+  'activeWorktreeId',
+  'projects',
+  'repos',
+  'settings',
+  'worktreesByRepo',
+  'folderWorkspaces',
+  'projectGroups'
+] as const
+
 /** Reads the project runtime the launch path resolves, so WSL projects match their spawns. */
 export function claudeAccountPinningUnsupportedReasonInState(
   state: Parameters<typeof getLocalRepoProjectExecutionRuntimeContext>[0],

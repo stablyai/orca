@@ -8,8 +8,11 @@ import type { ClaudeManagedAccountSummary } from '../../../../../shared/agent-ac
 import { claudeTabAccountLabel, pinnedClaudeTabAccountId } from '@/lib/claude-tab-account-label'
 import { claudeAccountsTargetForRepo, findLaunchRepo } from '@/lib/claude-launch-account'
 import { fetchProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
-import { claudeAccountPinningUnsupportedReasonInState } from '@/components/settings/repository-claude-account'
-import { useAppStore } from '../../../store'
+import {
+  CLAUDE_PINNING_SUPPORT_FIELDS,
+  claudeAccountPinningUnsupportedReasonInState
+} from '@/components/settings/repository-claude-account'
+import { useAppStoreFields, useAppStoreKey } from '../../../store/use-app-store-keys'
 
 /**
  * The pinned Claude account's email for a terminal tab's hover card, or null when the tab shows
@@ -21,18 +24,20 @@ export function useClaudeTabAccountLabel(tab: Pick<TerminalTab, 'id' | 'worktree
   pinned: boolean
   onTooltipOpenChange: (open: boolean) => void
 } {
-  const paneKey = useAppStore((s) => {
-    const leafId = s.terminalLayoutsByTabId?.[tab.id]?.activeLeafId
+  const paneKey = useAppStoreKey('terminalLayoutsByTabId', (layouts) => {
+    const leafId = layouts?.[tab.id]?.activeLeafId
     return leafId && isTerminalLeafId(leafId) ? makePaneKey(tab.id, leafId) : null
   })
-  const statusAccountId = useAppStore((s) =>
-    paneKey ? s.agentStatusByPaneKey?.get(paneKey)?.claudeAccountId : undefined
+  const statusAccountId = useAppStoreKey('agentStatusByPaneKey', (statuses) =>
+    paneKey ? statuses?.get(paneKey)?.claudeAccountId : undefined
   )
-  const launchConfig = useAppStore((s) =>
-    paneKey ? s.agentLaunchConfigByPaneKey?.[paneKey]?.launchConfig : undefined
+  const launchConfig = useAppStoreKey('agentLaunchConfigByPaneKey', (configs) =>
+    paneKey ? configs?.[paneKey]?.launchConfig : undefined
   )
-  const repo = useAppStore((s) => findLaunchRepo(s, { worktreeId: tab.worktreeId }))
-  const pinningUnsupported = useAppStore((s) =>
+  const repo = useAppStoreFields(['repos', 'worktreesByRepo'], (s) =>
+    findLaunchRepo(s, { worktreeId: tab.worktreeId })
+  )
+  const pinningUnsupported = useAppStoreFields(CLAUDE_PINNING_SUPPORT_FIELDS, (s) =>
     repo ? claudeAccountPinningUnsupportedReasonInState(s, repo) !== null : false
   )
 

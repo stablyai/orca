@@ -6,6 +6,7 @@ import { repoAgentAccountsEqual } from '../../../../../shared/claude/project-cla
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { useAppStore } from '../../../store'
+import { useAppStoreFields } from '../../../store/use-app-store-keys'
 import { claudeAccountsTargetForRepo } from '@/lib/claude-launch-account'
 import { fetchProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { providerAccountMatchesView } from '../../provider-accounts/provider-account-visibility'
@@ -16,6 +17,7 @@ import {
   ASK_VALUE,
   DEFAULT_VALUE,
   buildClaudeAccountOptions,
+  CLAUDE_PINNING_SUPPORT_FIELDS,
   claudeAccountPinningUnsupportedReasonInState
 } from '../repository-claude-account'
 
@@ -82,7 +84,7 @@ export function RepositoryClaudeAccountSection({
   const loadGenerationRef = useRef(0)
   const selectLabelId = useId()
 
-  const unsupportedReason = useAppStore((state) =>
+  const unsupportedReason = useAppStoreFields(CLAUDE_PINNING_SUPPORT_FIELDS, (state) =>
     claudeAccountPinningUnsupportedReasonInState(state, repo)
   )
 

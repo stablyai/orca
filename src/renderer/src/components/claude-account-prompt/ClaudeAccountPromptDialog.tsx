@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { claudeAccountLabel } from '../settings/repository-claude-account'
 import {
   answerClaudeAccountPrompt,
@@ -43,7 +43,7 @@ export default function ClaudeAccountPromptDialog(): React.JSX.Element {
     getClaudeAccountPromptRequest,
     getClaudeAccountPromptRequest
   )
-  const activeModal = useAppStore((state) => state.activeModal)
+  const activeModal = useAppStoreKey('activeModal')
   const [accountId, setAccountId] = useState(() => initialAccountId(request))
   const [remember, setRemember] = useState(true)
   const [displayed, setDisplayed] = useState(request)
