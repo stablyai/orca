@@ -12,7 +12,6 @@ import {
   isRepoOnCatalogHost
 } from '../../../../../../shared/execution-host/execution-host'
 import type { LocalFileAccess } from '../../../../../../shared/file-access/local-file-access'
-import { capturePathExistence } from '../../../../../../shared/file-access/path-existence-batch'
 import { isSafeLocalDocumentPathText } from '../../../../../../shared/file-access/windows-path-access'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { parentDirForWatchPath } from '@/components/right-sidebar/file-explorer/watching/file-explorer-watch-path'
@@ -40,21 +39,21 @@ import {
   selectFolderWorkspaces
 } from '@/store/workspaces/catalog/workspace-record-fields'
 
-export const documentWatchFields = [
-  'openFiles',
-  'worktreesByRepo',
-  'repos',
-  'folderWorkspaces',
-  'projectGroups',
-  'activeWorktreeId',
-  'lastVisitedAtByWorktreeId',
-  'groupsByWorktree',
-  'unifiedTabsByWorktree',
-  'settings',
-  'floatingWorkspacePanelOpen',
-  'floatingWorkspaceEnabledForWindow'
-] as const
-type DocumentState = Pick<AppState, (typeof documentWatchFields)[number]>
+type DocumentState = Pick<
+  AppState,
+  | 'openFiles'
+  | 'worktreesByRepo'
+  | 'repos'
+  | 'folderWorkspaces'
+  | 'projectGroups'
+  | 'activeWorktreeId'
+  | 'lastVisitedAtByWorktreeId'
+  | 'groupsByWorktree'
+  | 'unifiedTabsByWorktree'
+  | 'settings'
+  | 'floatingWorkspacePanelOpen'
+  | 'floatingWorkspaceEnabledForWindow'
+>
 
 type LocalDocumentWatchCandidate = {
   fileId: string
@@ -293,18 +292,3 @@ export function matchesLocalWatchOverflowTarget(
         normalizeRuntimePathForComparison(target.documentPath))
   )
 }
-
-export const probeLocalDocumentExistence = (
-  state: AppState,
-  probes: readonly { fileId: string; filePath: string }[]
-) =>
-  Promise.all(
-    probes.map(({ fileId, filePath }) => {
-      const live = state.openFiles.find((f) => f.id === fileId)
-      return live
-        ? capturePathExistence(() =>
-            window.api.fs.pathExists({ filePath, access: editorTabFileAccess(state, live) })
-          )
-        : Promise.resolve({ error: 'tab closed' })
-    })
-  )

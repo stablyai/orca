@@ -1,3 +1,4 @@
+import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
 import { useAppStore } from '@/store'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { EditorExternalWatchBatchPathIndex } from '@/components/editor/external-changes/editor-external-watch-path-index'
@@ -13,11 +14,9 @@ import {
   relativePathInsideRoot
 } from '../../../../../../shared/file-access/cross-platform-path'
 import { runtimePathsExist } from '@/runtime/files/metadata/runtime-path-existence-batch'
+import { matchesLocalWatchOverflowTarget } from './editor-local-document-watch-targets'
 import {
-  matchesLocalWatchOverflowTarget,
-  probeLocalDocumentExistence
-} from './editor-local-document-watch-targets'
-import {
+  capturePathExistence,
   PATH_EXISTENCE_BATCH_MAX,
   type PathExistenceResult
 } from '../../../../../../shared/file-access/path-existence-batch'
@@ -84,6 +83,7 @@ type OverflowTarget = Pick<EditorExternalWatchTarget, 'worktreeId' | 'worktreePa
 
 type EditTabProbe = {
   fileId: string
+  access?: ReturnType<typeof editorTabFileAccess>
   generation: number
   filePath: string
   runtimeEnvironmentId: string | null | undefined
@@ -97,6 +97,9 @@ function claimEditTabProbe(
   return {
     fileId: file.id,
     generation: claimProbeGeneration(file.id),
+    ...(notification.documentPath
+      ? { access: editorTabFileAccess(useAppStore.getState(), file) }
+      : {}),
     filePath: file.filePath,
     runtimeEnvironmentId: file.runtimeEnvironmentId,
     notification
@@ -177,7 +180,11 @@ async function probeEditTabs(
     !target.connectionId &&
     (target.runtimeEnvironmentId ?? null) === null
   ) {
-    return probeLocalDocumentExistence(useAppStore.getState(), probes)
+    return Promise.all(
+      probes.map(({ filePath, access }) =>
+        capturePathExistence(() => window.api.fs.pathExists({ filePath, access }))
+      )
+    )
   }
   const owner = getRuntimeTargetForFileOwner(
     useAppStore.getState(),

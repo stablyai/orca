@@ -2,10 +2,7 @@ import { useSourceControlWatchConsumers } from '../components/editor/external-ch
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import {
-  documentWatchFields,
-  selectVisibleDocumentWatches
-} from '../components/editor/external-changes/watching/editor-local-document-watch-targets'
+import { selectVisibleDocumentWatches } from '../components/editor/external-changes/watching/editor-local-document-watch-targets'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { subscribeEditorRuntimeFileWatch } from '../components/editor/external-changes/watching/editor-runtime-file-watch'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
@@ -53,17 +50,24 @@ export function useEditorExternalWatch(): void {
       [sectionTargets]
     )
   )
-  const ownership = useWindowOwnershipIndex()
+  // Ownership changes outside the app store also change floating panel visibility.
+  useWindowOwnershipIndex()
   const documents = useAppStoreFields(
-    documentWatchFields,
-    useCallback(
-      (state) => {
-        // Floating panel ownership can change without a store update.
-        void ownership
-        return selectVisibleDocumentWatches(state, sectionTargets)
-      },
-      [ownership, sectionTargets]
-    )
+    [
+      'openFiles',
+      'worktreesByRepo',
+      'repos',
+      'folderWorkspaces',
+      'projectGroups',
+      'activeWorktreeId',
+      'lastVisitedAtByWorktreeId',
+      'groupsByWorktree',
+      'unifiedTabsByWorktree',
+      'settings',
+      'floatingWorkspacePanelOpen',
+      'floatingWorkspaceEnabledForWindow'
+    ],
+    (state) => selectVisibleDocumentWatches(state, sectionTargets)
   )
   const documentsRef = useRef(new Map<string, EditorExternalWatchTarget>())
   const targetsRef = useRef<EditorExternalWatchTarget[]>([])
