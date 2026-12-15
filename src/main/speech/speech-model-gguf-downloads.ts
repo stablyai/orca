@@ -45,6 +45,20 @@ const GGUF_DOWNLOADS = {
     886_381_760,
     'b2e30cc286bc9f3aba4db9099fc7403543497c05ce7100d0d83091ddfd25a183'
   ],
+  'qwen3-asr-0.6b': [
+    'handy-computer/Qwen3-ASR-0.6B-gguf',
+    '7e7c69a577fa2725dfedbe34b5e999336e30a19b',
+    'Qwen3-ASR-0.6B-Q8_0.gguf',
+    850_423_456,
+    'f081b2d5e23bd669d92cc331d722a8a0681943b8e6f34b48996fd5c319b5acd8'
+  ],
+  'qwen3-asr-1.7b': [
+    'handy-computer/Qwen3-ASR-1.7B-gguf',
+    '0e0a596e3959c3f3f2ab7d443a5b6f0f4a4bba6f',
+    'Qwen3-ASR-1.7B-Q8_0.gguf',
+    2_185_030_624,
+    '9a0d81792dfea2d5f278b8a63deb3ea6e02139ce42c2301f32ea19c4f77526b7'
+  ],
   'sense-voice-zh-en-ja-ko-yue': [
     'handy-computer/SenseVoiceSmall-gguf',
     '4a08b8e900b38a977e32eb08d5d0697d6e72ba04',
