@@ -48,6 +48,16 @@ describe('pluginSkillPlan', () => {
     expect(plan).toEqual({ skills: [], kept: new Set(['local.acme']), readFailed: true })
   })
 
+  it('drops a plugin whose content check failed, even when a path in it looks like a code', async () => {
+    verify.mockRejectedValueOnce(
+      new Error(
+        'declarative content is unreadable: symlink not allowed in plugin content: skills/EIO'
+      )
+    )
+    const plan = await pluginSkillPlan(service, () => {})
+    expect(plan).toEqual({ skills: [], kept: new Set(), readFailed: false })
+  })
+
   it('drops a plugin whose content changed since it was reviewed', async () => {
     verify.mockRejectedValueOnce(new Error('declarative content changed since it was reviewed'))
     const plan = await pluginSkillPlan(service, () => {})
@@ -56,12 +66,20 @@ describe('pluginSkillPlan', () => {
 })
 
 describe('isTransientReadError', () => {
-  it('reads the code, or the code in a message that lost it', () => {
+  it('reads the code of the error or of a cause it wraps, never the message', () => {
     expect(isTransientReadError(readError('EBUSY'))).toBe(true)
     expect(
-      isTransientReadError(new Error('content is unreadable: EACCES: permission denied, open x'))
+      isTransientReadError(new Error('skill skills: unreadable', { cause: readError('EACCES') }))
     ).toBe(true)
+    expect(isTransientReadError(new Error('unreadable', { cause: { code: 'EIO' } }))).toBe(true)
+    expect(
+      isTransientReadError(new Error('symlink not allowed in plugin content: skills/EIO'))
+    ).toBe(false)
     expect(isTransientReadError(readError('ENOENT'))).toBe(false)
-    expect(isTransientReadError(new Error('symlink not allowed in plugin content: x'))).toBe(false)
+    expect(
+      isTransientReadError(
+        Object.assign(new Error("ENOENT: open 'skills/EIO'"), { code: 'ENOENT' })
+      )
+    ).toBe(false)
   })
 })

@@ -53,7 +53,10 @@ export async function verifyDeclarativePluginContent(
     fileDigests
   )
   if (!actual.ok) {
-    throw new Error(`plugin ${plugin.pluginKey} declarative content is unreadable: ${actual.error}`)
+    throw new Error(
+      `plugin ${plugin.pluginKey} declarative content is unreadable: ${actual.error}`,
+      actual.code ? { cause: { code: actual.code } } : undefined
+    )
   }
   if (!pluginTreeHashMatches(actual.hash, plugin.consentContentHash)) {
     throw new Error(`plugin ${plugin.pluginKey} declarative content changed since it was reviewed`)
