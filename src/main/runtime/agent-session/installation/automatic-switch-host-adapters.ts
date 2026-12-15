@@ -2,6 +2,7 @@ import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/p
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { claudeAccountPinForWorkspace } from '../../../claude-accounts/selection/claude-account-pins'
 import {
   automaticAccountSwitchAfter,
   type AutomaticAccountSwitchProvider
@@ -116,7 +117,20 @@ export function createHostAutomaticSwitchAdapters(
               })
           }
         : {}),
-      switch: async (input) => {
+      switch: async (unfiltered) => {
+        // A bot pinned to a Claude account never moves the host selection when it hits a limit.
+        const input =
+          provider === 'claude'
+            ? {
+                ...unfiltered,
+                cuts: unfiltered.cuts.filter(
+                  (cut) => !claudeAccountPinForWorkspace(cut.record?.location.workspaceId)
+                )
+              }
+            : unfiltered
+        if (input.cuts.length === 0) {
+          return
+        }
         if (inFlightSwitch) {
           await withTimeoutResult(inFlightSwitch, 15_000)
           return

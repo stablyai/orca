@@ -2404,7 +2404,13 @@
       "askAgentSwitch": "Ask before switching a bot’s agent",
       "askAgentSwitchDescription": "Confirm before switching the agent in a bot’s Home Chat, which also changes the bot’s default agent.",
       "queueFollowUps": "Queue follow-ups while a bot works",
-      "queueFollowUpsDescription": "On, a message you send while a bot is working waits until it finishes. Off, the bot picks it up at its next step. Slack messages aren’t affected."
+      "queueFollowUpsDescription": "On, a message you send while a bot is working waits until it finishes. Off, the bot picks it up at its next step. Slack messages aren’t affected.",
+      "claudeAccount": "Claude account",
+      "claudeAccountMissing": "This account is no longer in Orca, so the bot can’t start. Pick another one.",
+      "claudeAccountDescription": "Keep this bot on one account, whatever account is selected. Open chats switch on their next message.",
+      "claudeAccountFollow": "Follow the selected account",
+      "claudeAccountSystem": "System default",
+      "claudeAccountRemoved": "Removed account"
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -34606,6 +34612,11 @@
       "footnote": "Slack messages aren’t affected. You can change this anytime in Settings › Bots.",
       "usePrevious": "Use previous",
       "keepNew": "Keep new default"
+    },
+    "accountMark": {
+      "pinned": "Claude account: {{name}} (pinned to this bot)",
+      "follows": "Claude account: {{name}} (follows the selected account)",
+      "personal": "Personal"
     }
   },
   "plugins": {

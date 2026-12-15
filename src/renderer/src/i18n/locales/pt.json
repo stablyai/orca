@@ -3671,7 +3671,13 @@
       "queueFollowUps": "Enfileirar mensagens enquanto o bot trabalha",
       "queueFollowUpsDescription": "Se esta opção estiver ativada, a mensagem aguarda até o bot terminar. Caso contrário, o bot a lê na próxima etapa. As mensagens do Slack não são afetadas.",
       "askAgentSwitch": "Perguntar antes de trocar o agente de um bot",
-      "askAgentSwitchDescription": "Confirmar antes de trocar o agente no Home Chat de um bot, o que também altera o agente padrão do bot."
+      "askAgentSwitchDescription": "Confirmar antes de trocar o agente no Home Chat de um bot, o que também altera o agente padrão do bot.",
+      "claudeAccount": "Conta do Claude",
+      "claudeAccountMissing": "Esta conta não está mais no Orca, então o bot não consegue iniciar. Escolha outra.",
+      "claudeAccountDescription": "Mantém este bot em uma conta, seja qual for a conta selecionada. Chats abertos trocam na próxima mensagem.",
+      "claudeAccountFollow": "Seguir a conta selecionada",
+      "claudeAccountSystem": "Padrão do sistema",
+      "claudeAccountRemoved": "Conta removida"
     },
     "automaticUpdates": {
       "title": "Comportamento de atualização",
@@ -35161,6 +35167,11 @@
     "chatAgentSwitch": {
       "thisChatOnly": "Somente este chat",
       "defaultStays": "O padrão de {{name}} continua sendo {{agent}}. Troque no Home Chat para alterá-lo."
+    },
+    "accountMark": {
+      "pinned": "Conta do Claude: {{name}} (fixa neste bot)",
+      "follows": "Conta do Claude: {{name}} (segue a conta selecionada)",
+      "personal": "Pessoal"
     }
   },
   "speechModelUpdate": {

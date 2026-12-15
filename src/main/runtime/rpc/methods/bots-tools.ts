@@ -1,6 +1,7 @@
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
+import { botPinnedClaudeHome } from '../../../bots/bot-claude-account-pin'
+import { botToolSignInFolder } from '../../../bots/bot-tools-home'
 import { botToolsEpoch, forgetBotToolsEpoch } from '../../../bots/bot-tools-revision'
-import { join } from 'node:path'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { BotOwnTool, BotToolServer } from '../../../../shared/bot-tools'
 import type { Bot, BotAgent } from '../../../../shared/bot-types'
@@ -27,7 +28,6 @@ import {
 import { ClaudeMirrorScrubs } from '../../../bots/bot-tool-secret-scrub'
 import { existsSync } from 'node:fs'
 import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
-import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import {
   botToolProblems,
   hasBotToolsCli,
@@ -58,14 +58,12 @@ import { defineMethod, sharedByBot, InvalidArgumentError } from '../core'
 import { refuseFromLook, targetBot } from './bots-tools-target'
 import { problemsClient } from './problems-client'
 
-const botToolSignInFolder = (botId: string): string =>
-  join(getProfileUserDataPath(), 'bot-tool-sign-in', botId)
-
 /** The bot's tools on this host, with the agent CLI and account its next turn runs for Claude Code and Codex. */
 export async function botToolsHome(rt: OrcaRuntimeService, bot: Bot, agent = bot.agent) {
   const bots = rt.bots.list()
   const current = bots.find((entry) => entry.id === bot.id)
   return toolsHomeFor(rt, agent, {
+    pinHome: await botPinnedClaudeHome(current, agent),
     botId: bot.id,
     folder: botHomeFolder(bot),
     signInFolder: botToolSignInFolder(bot.id),
@@ -95,7 +93,7 @@ export async function toolsHomeFor(
       throw new InvalidArgumentError(`${agent} isn't available on this computer.`)
     }
     const { command, prefixArgs, env } = await program.resolve(sources.env, sources.commandSettings)
-    const home = requireLegacyAgentSessionAccountHome(sources.accountHome).path
+    const home = folder.pinHome ?? requireLegacyAgentSessionAccountHome(sources.accountHome).path
     // As a chat's launch pins it: only a non-default home; the CLI then reads the config dir its env names.
     const cliEnv = agent === 'claude' ? { ...env, ...claudeConfigDirEnvPatch(home, { env }) } : env
     return {

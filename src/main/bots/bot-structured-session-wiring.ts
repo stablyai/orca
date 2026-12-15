@@ -1,4 +1,5 @@
 // A host's structured-session wiring for bots: preambles, own tools, the turn context, and look-around turns.
+import { installBotClaudeAccountPins } from './bot-claude-account-pin'
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import {
   createBotProviderSwitchWiring,
@@ -179,6 +180,7 @@ export function botStructuredSessionWiring(
   })
   const botOfRecord = (record: AgentSessionRecord): Bot | null =>
     lookup.byHome(record.location.workspaceId)
+  installBotClaudeAccountPins((workspaceId) => lookup.byHome(workspaceId))
   /** The bot's linked-skills folder brought up to date; rejects when it can't be. */
   const syncLinkedSkills = async (bot: Bot) => {
     const store = deps.store()

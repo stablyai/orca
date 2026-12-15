@@ -3,6 +3,10 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { claudeRoutedHomeAsync } from '../../../claude-accounts/profiles/routing/claude-profile-routed-home'
+import {
+  claudeAccountPinForWorkspace,
+  type ClaudeAccountPin
+} from '../../../claude-accounts/selection/claude-account-pins'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 import {
   resolveOrcaManagedCodexHomePath,
@@ -17,6 +21,8 @@ import { join } from 'node:path'
 export type StructuredClaudeAccountHomeDeps = {
   launchEnv: NodeJS.ProcessEnv
   wslDistro: string | null
+  /** The chat's workspace: a bot's home workspace may pin the account its chats run under. */
+  workspaceId?: string | null
   /** `identity` names the selected account before its folder exists; the default checks availability. */
   purpose?: 'identity'
   getClaudeConfigDirectory: (
@@ -29,9 +35,14 @@ export async function resolveStructuredClaudeAccountHomePath(
 ): Promise<string> {
   // Why only an account: System default keeps the launch-env and configured homes below.
   const router = deps.wslDistro ? undefined : getClaudeProfileRouter()
+  const pin = router ? claudeAccountPinForWorkspace(deps.workspaceId) : undefined
   const accountHome = router
-    ? await claudeRoutedHomeAsync(router, deps.purpose === 'identity' ? 'identity' : 'checked')
+    ? await claudeRoutedHomeAsync(router, deps.purpose === 'identity' ? 'identity' : 'checked', pin)
     : null
+  if (pin && !accountHome) {
+    // A System default pin keeps the System default home, not an env or selection override.
+    return router?.systemDefaultHome() ?? join(homedir(), '.claude')
+  }
   if (accountHome) {
     return accountHome
   }
@@ -109,4 +120,16 @@ export function resolveStructuredEnvAccountHomePath(input: {
     env[input.variable],
     input.defaultPath(input.homePath ?? homedir(), env)
   )
+}
+
+/** The home a pinned Claude account launches under on this host; null without a pin or router. */
+export async function resolvePinnedClaudeAccountHome(
+  pin: ClaudeAccountPin | undefined,
+  agent = 'claude'
+): Promise<string | null> {
+  const router = getClaudeProfileRouter()
+  if (!pin || !router || agent !== 'claude') {
+    return null
+  }
+  return (await claudeRoutedHomeAsync(router, 'identity', pin)) ?? router.systemDefaultHome()
 }
