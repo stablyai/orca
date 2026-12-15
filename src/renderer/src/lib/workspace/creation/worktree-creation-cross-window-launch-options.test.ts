@@ -8,6 +8,7 @@ import type {
   OwnershipWorktreeCreationPreparePayload
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
   pendingCreationChatDraftScopeKey,
@@ -451,21 +452,31 @@ describe('cross-window worktree creation final launch options', () => {
         _prompt?: string,
         _delivery?: 'draft' | 'auto-submit',
         overrides?: {
-          agent?: string | null
+          agent?: TuiAgent | null
           launchInputs?: WorktreeCreationRequest['launchInputs']
         }
-      ) => ({
-        startupPlan: {
-          agent: overrides?.agent ?? 'claude',
-          launchCommand: `${overrides?.agent ?? 'claude'} --run`,
-          launchConfig: { command: overrides?.agent ?? 'claude', args: [] },
+      ) => {
+        const targetAgent: TuiAgent = overrides?.agent ?? 'claude'
+        const startupPlan: NonNullable<WorktreeCreationRequest['startupPlan']> = {
+          agent: targetAgent,
+          launchCommand: `${targetAgent} --run`,
+          expectedProcess: targetAgent,
+          followupPrompt: null,
+          launchConfig: { agentArgs: '', agentEnv: {} },
           ...(overrides?.launchInputs?.sessionOptions
             ? { sessionOptions: overrides.launchInputs.sessionOptions }
             : {})
-        } as unknown as NonNullable<WorktreeCreationRequest['startupPlan']>,
-        backendStartup: undefined
-      })
+        }
+        return { startupPlan, backendStartup: undefined }
+      }
     )
+    const initialStartupPlan: NonNullable<WorktreeCreationRequest['startupPlan']> = {
+      agent: 'claude',
+      launchCommand: 'claude --claude-only',
+      expectedProcess: 'claude',
+      followupPrompt: null,
+      launchConfig: { agentArgs: '--claude-only', agentEnv: {} }
+    }
     const request = makeRequest({
       agent: 'claude',
       launchInputs: {
@@ -474,11 +485,7 @@ describe('cross-window worktree creation final launch options', () => {
         chatSessionOptions: { model: 'opus' }
       },
       legacyLaunchInputs: { agentArgs: '--claude-only' },
-      startupPlan: {
-        agent: 'claude',
-        launchCommand: 'claude --claude-only',
-        launchConfig: { command: 'claude', args: ['--claude-only'] }
-      } as unknown as NonNullable<WorktreeCreationRequest['startupPlan']>,
+      startupPlan: initialStartupPlan,
       creationStartup: { legacy, sessionOptions: { model: 'opus' } },
       quickTelemetry: {
         agent_kind: 'claude-code',
@@ -538,13 +545,15 @@ describe('cross-window worktree creation final launch options', () => {
 
     expect(capturedPayload?.agent).toBe('codex')
     expect(capturedPayload?.launchInputs).toEqual({
-      chatSessionOptions: { model: 'gpt-6.3-astra', effort: 'high' }
+      chatSessionOptions: { model: 'gpt-6.3-astra', effort: 'high' },
+      sessionOptions: { model: 'gpt-6.3-astra', effort: 'high' }
     })
+    expect(capturedPayload?.launchInputs?.agentArgs).toBeUndefined()
     expect(capturedPayload?.startupPlan?.launchCommand).toBe('codex --run')
     expect(capturedPayload?.quickTelemetry?.agent_kind).toBe('codex')
     expect(capturedPlan?.agent).toBe('codex')
     expect(capturedPlan?.chatLaunchOptions).toEqual({ model: 'gpt-6.3-astra', effort: 'high' })
-    expect(capturedPlan?.launchOptions).toBeUndefined()
+    expect(capturedPlan?.launchOptions).toEqual({ model: 'gpt-6.3-astra', effort: 'high' })
     expect(capturedDeclinedArgs).toBeUndefined()
     expect(capturedPlan?.prompt).toBe('First message during checkout')
     expect(mocks.sendQueued).toHaveBeenCalledWith(
@@ -573,7 +582,11 @@ describe('cross-window worktree creation final launch options', () => {
     const projected = projectPendingStructuredWorktreeRequest(pending, request)
     expect(legacy).not.toHaveBeenCalled()
     expect(projected.agent).toBe('codex')
-    expect(projected.launchInputs).toEqual({ chatSessionOptions: { model: 'gpt-6.3-astra' } })
+    expect(projected.launchInputs).toEqual({
+      chatSessionOptions: { model: 'gpt-6.3-astra' },
+      sessionOptions: { model: 'gpt-6.3-astra' }
+    })
+    expect(projected.launchInputs?.agentArgs).toBeUndefined()
     expect(projected.legacyLaunchInputs).toBeUndefined()
 
     projected.creationStartup?.legacy()

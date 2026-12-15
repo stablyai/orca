@@ -123,6 +123,45 @@ describe('useStructuredChatTabPreWorkStagedAgent', () => {
     })
     expect(result.current).toBeNull()
   })
+
+  it('stops showing a stale local draft when another window clears stagedTargetSelection on the host', () => {
+    const scope = structuredAgentSessionDraftScopeKey(TAB.entityId)
+    const { result } = renderHook(() => useStructuredChatTabPreWorkStagedAgent(TAB))
+
+    // Local pick is echoed by host while composer is mounted.
+    act(() => {
+      setNativeChatComposerTargetSelection(scope, { agent: 'codex', pickedFromAgent: 'claude' })
+      mocks.emit(TAB.entityId, {
+        sessionId: TAB.entityId,
+        workspaceId: 'wt-1',
+        agent: 'claude',
+        status: null,
+        stagedTargetSelection: { agent: 'codex' },
+        latestPrompt: '',
+        updatedAt: 1
+      })
+    })
+    expect(result.current).toBe('codex')
+
+    // Another window clears stagedTargetSelection on the host while this window's composer is unmounted (local draft stays stale).
+    act(() => {
+      mocks.emit(TAB.entityId, {
+        sessionId: TAB.entityId,
+        workspaceId: 'wt-1',
+        agent: 'claude',
+        status: null,
+        latestPrompt: '',
+        updatedAt: 2
+      })
+    })
+    expect(result.current).toBeNull()
+
+    // A new optimistic local pick still updates immediately before the host echoes it.
+    act(() => {
+      setNativeChatComposerTargetSelection(scope, { agent: 'gemini', pickedFromAgent: 'claude' })
+    })
+    expect(result.current).toBe('gemini')
+  })
 })
 
 describe('resolvePreWorkChatTabPresentation', () => {

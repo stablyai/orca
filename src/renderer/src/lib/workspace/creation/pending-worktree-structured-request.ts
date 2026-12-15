@@ -63,7 +63,7 @@ export function projectPendingStructuredWorktreeRequest(
   return withPendingChatInput(pending, {
     ...request,
     agent: pick.agent,
-    launchInputs: { chatSessionOptions: targetOptions },
+    launchInputs: { chatSessionOptions: targetOptions, ...targetLegacyInputs },
     legacyLaunchInputs: undefined,
     startupPlan: rebuilt?.startupPlan ?? null,
     startup: rebuilt?.backendStartup,

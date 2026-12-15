@@ -3,7 +3,7 @@ import {
   useAppViewExternalStore,
   useAppStateValue
 } from '@/store/retained-views/app-state-view'
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { isAgentSessionConversationName } from '../../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
 import type {
@@ -215,10 +215,35 @@ export function useStructuredChatTabPreWorkStagedAgent(
         : null,
     () => null
   )
+  const [hostClear, setHostClear] = useState<{
+    sessionId: string | undefined
+    lastHost: string
+    suppressedDraft: string | null
+  }>({ sessionId, lastHost: '', suppressedDraft: null })
+  const currentHost = hostState ?? ''
+  let nextLastHost = hostClear.sessionId === sessionId ? hostClear.lastHost : ''
+  let suppressedDraft = hostClear.sessionId === sessionId ? hostClear.suppressedDraft : null
+  if (currentHost) {
+    nextLastHost = currentHost
+    suppressedDraft = null
+  } else if (nextLastHost) {
+    suppressedDraft = draftAgent
+    nextLastHost = ''
+  } else if (suppressedDraft !== null && draftAgent !== suppressedDraft) {
+    suppressedDraft = null
+  }
+  if (
+    hostClear.sessionId !== sessionId ||
+    hostClear.lastHost !== nextLastHost ||
+    hostClear.suppressedDraft !== suppressedDraft
+  ) {
+    setHostClear({ sessionId, lastHost: nextLastHost, suppressedDraft })
+  }
   if (hostState === null) {
     return null
   }
-  return hostState || draftAgent || null
+  const effectiveDraft = draftAgent !== null && draftAgent === suppressedDraft ? null : draftAgent
+  return hostState || effectiveDraft || null
 }
 
 /** Resolve a pre-work empty chat tab's icon agent and default label without touching renamed, started, or bot tabs. */
