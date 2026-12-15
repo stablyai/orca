@@ -184,7 +184,7 @@ it('tells a terminal-only active account and WSL how to add one', () => {
   expect(others.map(chatsSkipGoogleLogin)).toEqual([false, true, true])
 })
 
-it('a form search unmounted mid-save neither refreshes nor closes its successor', async () => {
+it('a form search unmounted mid-save refreshes but leaves its successor open', async () => {
   const write = Promise.withResolvers<boolean>()
   const chat = auth({ method: 'agent-platform' }, { editing: 'agent-platform' })
   vi.mocked(chat.save).mockReturnValue(write.promise)
@@ -193,7 +193,7 @@ it('a form search unmounted mid-save neither refreshes nor closes its successor'
   cleanup()
   renderRow(chat, onSaved)
   await act(async () => write.resolve(true))
-  expect(onSaved).not.toHaveBeenCalled()
+  expect(onSaved).toHaveBeenCalledTimes(1)
   expect(chat.edit).not.toHaveBeenCalled()
 })
 

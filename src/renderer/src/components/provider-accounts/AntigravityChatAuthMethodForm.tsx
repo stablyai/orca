@@ -39,7 +39,7 @@ export function AntigravityChatAuthMethodForm({
   const [keySaving, setKeySaving] = useState(false)
   const [keyPasted, setKeyPasted] = useState(false)
   const busy = auth.pending || keySaving
-  // A form that account search unmounted mid-save leaves its successor alone.
+  // A form account search unmounted mid-save still refreshes but leaves its successor open.
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
@@ -60,12 +60,14 @@ export function AntigravityChatAuthMethodForm({
   }
   const close = (applied: boolean): void => {
     onSaved(applied)
-    auth.edit(null)
+    if (mounted.current) {
+      auth.edit(null)
+    }
   }
   const submit = (): void => {
     setError(null)
     auth.save(draft).then(
-      (current) => current && mounted.current && close(true),
+      (current) => current && close(true),
       (cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))
     )
   }
