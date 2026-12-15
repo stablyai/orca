@@ -34,6 +34,7 @@ export function* sqlJournalStatusItems(
   switch (selection.kind) {
     case 'clear':
       predicates.push('context_clear=1')
+      indexedBy = 'INDEXED BY journal_items_context_clear'
       single = true
       break
     case 'boundary':
