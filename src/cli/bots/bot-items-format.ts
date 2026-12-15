@@ -6,7 +6,7 @@ import { itemWaitEnded, linkedWaitFacts } from '../../shared/automations/item-wa
 import { sayAutomationRunEnglish } from '../../shared/automations/automation-run-row-copy'
 import { englishTranslate } from '../../shared/i18n/english-translate'
 import { formatLocalTime } from '../output/local-time'
-import { botItemEventAssignee } from '../../shared/bots/bot-item-schema'
+import { botItemEventAssignee, botItemEventChatMove } from '../../shared/bots/bot-item-schema'
 import {
   botItemCommentImages,
   BOT_ITEM_STATUSES,
@@ -211,11 +211,15 @@ function eventLine(event: BotItemEvent): string | null {
         return `linked ${Array.isArray(data.links) ? data.links.join(', ') : ''}${names.join('')}`
       }
       case 'reassigned': {
+        const note = typeof data.note === 'string' && data.note.trim() ? `: ${data.note}` : ''
+        const chatMove = botItemEventChatMove(data)
+        if (chatMove) {
+          return `moved to ${chatMove.toTitle || `chat:${chatMove.to}`}${note}`
+        }
         const [from, to] = [data.from, data.to].map((v) => {
           const a = botItemEventAssignee(v)
           return a?.kind === 'owner' ? 'owner' : (a?.name ?? a?.botId ?? '')
         })
-        const note = typeof data.note === 'string' && data.note.trim() ? `: ${data.note}` : ''
         return `${from ? `reassigned from ${from} to ${to}` : `reassigned to ${to}`}${note}`
       }
       case 'snoozed':

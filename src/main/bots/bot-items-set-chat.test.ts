@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
+import { botItemEventChatMove } from '../../shared/bots/bot-item-schema'
 import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { agentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -23,6 +24,8 @@ const BOT_A_HOME = testOrcaSessionId('aa1c4c55-1f7e-4c55-9d43-1b1a8c3c3300')
 const BOT_A_OLD = testOrcaSessionId('aa1c4c55-1f7e-4c55-9d43-1b1a8c3c3301')
 const BOT_A_NEW = testOrcaSessionId('aa1c4c55-1f7e-4c55-9d43-1b1a8c3c3302')
 const BOT_A_WORKER = testOrcaSessionId('aa1c4c55-1f7e-4c55-9d43-1b1a8c3c3303')
+const BOT_A_CLEARED_ROOT = testOrcaSessionId('aa1c4c55-1f7e-4c55-9d43-1b1a8c3c3305')
+const BOT_A_CLEARED_TIP = testOrcaSessionId('aa1c4c55-1f7e-4c55-9d43-1b1a8c3c3306')
 const BOT_B_HOME = testOrcaSessionId('bb1c4c55-1f7e-4c55-9d43-1b1a8c3c3304')
 
 const BOT_A: Bot = {
@@ -102,6 +105,24 @@ describe('bots.items.set --chat', () => {
           location: { workspaceId: folderWorkspaceKey(BOT_A.folderWorkspaceId) }
         }),
         agentSessionRecordFixture({
+          sessionId: BOT_A_CLEARED_ROOT,
+          conversationName: 'Cleared Chat',
+          conversationCommand: {
+            command: 'clear',
+            operationId: 'op-clear-chat-1',
+            callerKey: 'caller-1',
+            phase: 'committed',
+            state: 'completed',
+            replacementSessionId: BOT_A_CLEARED_TIP
+          },
+          location: { workspaceId: folderWorkspaceKey(BOT_A.folderWorkspaceId) }
+        }),
+        agentSessionRecordFixture({
+          sessionId: BOT_A_CLEARED_TIP,
+          conversationName: 'Cleared Chat',
+          location: { workspaceId: folderWorkspaceKey(BOT_A.folderWorkspaceId) }
+        }),
+        agentSessionRecordFixture({
           sessionId: BOT_B_HOME,
           conversationName: 'Beta Home',
           location: { workspaceId: folderWorkspaceKey(BOT_B.folderWorkspaceId) }
@@ -135,12 +156,16 @@ describe('bots.items.set --chat', () => {
               return rec ? agentSessionConversationView(rec) : null
             },
             listConversations: () => [...records.values()].map(agentSessionConversationView),
-            isSessionTabVisible: (id: string) => records.has(id)
+            getVisibleSessionTabIndex: () => ({
+              present: true,
+              sessionIds: [BOT_A_HOME, BOT_A_NEW, BOT_A_WORKER, BOT_A_CLEARED_TIP, BOT_B_HOME]
+            })
           }
         }
       })
     )
 
+    const rootOf = (id: string) => (id === BOT_A_CLEARED_TIP ? BOT_A_CLEARED_ROOT : id)
     const itemsHost = new BotItemsHost({
       workRuntime: asStub({ getOrchestrationDb: () => db }),
       db: asStub({ items: () => store, dispose: () => {} }),
@@ -149,7 +174,7 @@ describe('bots.items.set --chat', () => {
       automations: () => [],
       chatTitle: (id) => records.get(id)?.conversationName ?? null,
       chatExists: (id) => records.has(id),
-      chatRoot: (id) => id,
+      chatRoot: rootOf,
       threadChats: () => [],
       automationRunChats: () => [],
       notify: () => {},
@@ -171,7 +196,7 @@ describe('bots.items.set --chat', () => {
         changed,
         sendOwedMail,
         owningChat: (item: Parameters<BotItemsHost['owningChat']>[0]) => itemsHost.owningChat(item),
-        chatRootOf: (id: string) => id,
+        chatRootOf: rootOf,
         chatTitleOf: (id: string) => records.get(id)?.conversationName ?? null,
         chatSource: (
           bot: Pick<Bot, 'chatSessionId'>,
@@ -282,7 +307,55 @@ describe('bots.items.set --chat', () => {
     expect(await sendBotItemMail(runtime, owedMails[0]!)).toBe(true)
     const sent = db.getMessageById(botItemMailId(owedMails[0]!.id))
     expect(sent?.to_handle).toBe(`orca_session_id:${BOT_A_HOME}`)
-    expect(sent?.subject).toContain('reassigned it to you')
+    expect(sent?.subject).toContain('moved it to this chat')
+    expect(sent?.body).toContain('This item is now routed to this chat')
+    expect(woke).toEqual([`orca_session_id:${BOT_A_HOME}`])
+
+    // Moving to a /clear-ed chat listed by its canonical root resolves the live tip for eligibility and stores the root.
+    const movedCleared = await runSet(
+      { item: itemNumber, chat: `chat:${BOT_A_CLEARED_ROOT}` },
+      BOT_A_NEW
+    )
+    expect(movedCleared.item.chat).toEqual({
+      id: BOT_A_CLEARED_ROOT,
+      kind: 'chat',
+      title: 'Cleared Chat'
+    })
+    expect(store.get(uid)!.chatId).toBe(BOT_A_CLEARED_ROOT)
+  })
+
+  it('keeps owner assignment intact on cross-chat pure --chat move and notifies destination without claiming bot assignment', async () => {
+    const { db, store, runtime, woke, runSet, itemNumber, uid } = setup()
+    // Move to BOT_A_NEW via --chat here, then assign to owner.
+    await runSet({ item: itemNumber, chat: 'here' }, BOT_A_NEW)
+    store.reassign(uid, { kind: 'owner' }, { kind: 'bot', botId: BOT_A.id, chatId: BOT_A_NEW })
+    expect(store.get(uid)!.assigneeKind).toBe('owner')
+    const mailBefore = store.owedMail(0).through ?? 0
+
+    // Pure --chat move from BOT_A_NEW to BOT_A_HOME must preserve owner assignment in storage and event data.
+    const moved = await runSet({ item: itemNumber, chat: `chat:${BOT_A_HOME}` }, BOT_A_NEW)
+    expect(moved.item.chat.id).toBe(BOT_A_HOME)
+    expect(store.get(uid)!.assigneeKind).toBe('owner')
+
+    const lastEvent = store.events(uid, 0, 20).at(-1)!
+    expect(lastEvent.kind).toBe('reassigned')
+    expect(lastEvent.data.from).toEqual({ kind: 'owner' })
+    expect(lastEvent.data.to).toEqual({ kind: 'owner' })
+    expect(botItemEventChatMove(lastEvent.data)).toEqual({
+      from: BOT_A_NEW,
+      to: BOT_A_HOME,
+      toTitle: 'Home Chat'
+    })
+
+    const owedMails = store.owedMail(mailBefore).mails
+    expect(owedMails).toHaveLength(1)
+    expect(owedMails[0]!.chatId).toBe(BOT_A_HOME)
+    expect(await sendBotItemMail(runtime, owedMails[0]!)).toBe(true)
+    const sent = db.getMessageById(botItemMailId(owedMails[0]!.id))
+    expect(sent?.to_handle).toBe(`orca_session_id:${BOT_A_HOME}`)
+    expect(sent?.subject).toContain('moved it to this chat')
+    expect(sent?.body).toContain('currently assigned to your owner')
+    expect(sent?.body).not.toContain('now assigned to you')
     expect(woke).toEqual([`orca_session_id:${BOT_A_HOME}`])
   })
 

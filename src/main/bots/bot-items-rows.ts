@@ -234,3 +234,19 @@ export function reassignEventData(
       : { kind: 'bot', botId: target.botId, name: target.name }
   return note ? { from, to, note } : { from, to }
 }
+
+export function chatMoveEventData(
+  item: Pick<BotItemRecord, 'ownerBotId' | 'chatId' | 'assigneeKind'>,
+  nextChat: { chatId: string; source: { title?: string | null }; ownerBotName?: string | null }
+): Record<string, unknown> {
+  const assignee =
+    item.assigneeKind === 'owner'
+      ? { kind: 'owner' }
+      : { kind: 'bot', botId: item.ownerBotId, name: nextChat.ownerBotName ?? null }
+  const chatMove = {
+    from: item.chatId,
+    to: nextChat.chatId,
+    ...(nextChat.source.title ? { toTitle: nextChat.source.title } : {})
+  }
+  return { from: assignee, to: assignee, chatMove }
+}

@@ -19,7 +19,10 @@ import type { BotItemLinkInput, BotItemWriteOutcome } from '../../../bots/bot-it
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import type { BotItemRecord, BotItemSource } from '../../../bots/bot-items-schema'
 import { isBotOwnChat } from '../../../bots/bot-own-chat'
-import { readAgentSessionRecordStore } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
+import {
+  readAgentSessionRecordStore,
+  resolveLineageRunningSession
+} from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { botChatAddress } from './orchestration/messaging/bot-chat-address'
 import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
 import { notifyBotItemQuestion } from '../../../bots/bot-item-question-notice'
@@ -168,7 +171,8 @@ export async function resolveBotItemSetChat(
   const raw = await botChatAddress(runtime, `bot:${writer.bot.id}`, trimmed)
   const sid = raw.replace(/^orca_session_id:/, '')
   const recordStore = readAgentSessionRecordStore()
-  const rec = recordStore?.getRecord(sid)
+  const running = recordStore ? resolveLineageRunningSession(recordStore, sid) : null
+  const rec = running && running.kind !== 'unverifiable' ? running.record : null
   if (!recordStore || !rec || !isBotOwnChat(rec, runtime.getOrchestrationDb(), recordStore)) {
     throw new BotItemError(
       'invalid_argument',
@@ -178,7 +182,8 @@ export async function resolveBotItemSetChat(
   const { botItems } = runtime
   const root = (id: string) => botItems.chatRootOf(id)
   const chatId = root(sid)
-  const source = botItems.chatSource(writer.bot, chatId, root, botItems.chatTitleOf(chatId))
+  const title = botItems.chatTitleOf(rec.sessionId) ?? botItems.chatTitleOf(chatId)
+  const source = botItems.chatSource(writer.bot, chatId, root, title)
   return { chatId, source, ownerBotName }
 }
 

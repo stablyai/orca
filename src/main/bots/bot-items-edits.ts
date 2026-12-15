@@ -21,6 +21,7 @@ import {
 } from './bot-items-input'
 import { BotItemsReads } from './bot-items-reads'
 import { rebindOpenChatBotItems } from './bot-items-open-chat-read'
+import { chatMoveEventData } from './bot-items-rows'
 import type { BotItemRecord, BotItemSource } from './bot-items-schema'
 
 type TextField = 'title' | 'description' | 'doneMeans'
@@ -203,12 +204,11 @@ export class BotItemsEdits extends BotItemsReads {
     const reopening = status !== undefined && !isOpenBotItemStatus(item.status)
     let eventId: number | null = reopening ? move(null) : null
     if (nextChat) {
-      const botRef = { kind: 'bot', botId: item.ownerBotId, name: nextChat.ownerBotName ?? null }
       const moveEventId = this.appendEvent(
         uid,
         'reassigned',
         actor,
-        { from: botRef, to: botRef },
+        chatMoveEventData(item, nextChat),
         mail,
         now
       )
