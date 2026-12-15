@@ -8,7 +8,6 @@ import { nativeChatBotCard } from '../../native-chat-bot-cards'
 import { nativeChatSwitchNoticeText } from './native-chat-switch-notice-text'
 import { NativeChatPermissionNextMessageRow } from './NativeChatPermissionNextMessageRow'
 import { AlertCircle, AlertTriangle, Globe, Info, Notebook } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
 import { NativeChatForkedFromRow } from './NativeChatForkedFromRow'
 import { NativeChatHarnessSwitchedRow } from './NativeChatHarnessSwitchedRow'
 import { NativeChatAutomaticSwitchRow } from '../reasoning/NativeChatSwitchingAccountsLine'
@@ -90,7 +89,6 @@ export function NativeChatNoticeRow({
   suppressUsageLimitRow?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   const inSubagentSheet = useContext(NativeChatInSubagentSheet)
   const orcaStopView = useNativeChatOrcaStopView()
 
