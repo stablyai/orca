@@ -36,6 +36,7 @@ import {
 } from './agent-launch-scope-runtime'
 import { resolveQoderTerminalCommand } from './qoder-terminal-command-resolution'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { resolveAgentLaunchCommand } from '../../../../shared/agent-launch/startup/tui-agent-launch-command'
 import { resolveWslSessionContext } from '../../../daemon/pty-subprocess/wsl-session-context'
 import { assertTuiAgentLaunchEnabled } from '../../../agent-launch/disabled-agent-launch-refusal'
 import { resolveWslHostAgentLaunchInputs } from './wsl-host-agent-terminal-launch'
@@ -223,8 +224,14 @@ async function buildRuntimeAgentTerminalStartupOptions(
   if (!startupPlan) {
     // Explicit agents without plans must not become bare shells that never reach readiness.
     if (opts.startupAgent) {
+      // The plan keeps null for its callers; the resolver says why, such as a profile refusal.
+      const { inputs } = scope
+      const resolved = resolveAgentLaunchCommand({
+        ...inputs,
+        shell: resolveStartupShell(inputs.platform, inputs.shell)
+      })
       throw new AgentLaunchUnbuildableError(
-        `Could not build launch command for ${opts.startupAgent}.`
+        `Could not build launch command for ${opts.startupAgent}.${resolved.ok ? '' : ` ${resolved.error}`}`
       )
     }
     return opts
