@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useContext, useMemo, useSyncExternalStore } from 'react'
 import { RotateCw } from 'lucide-react'
 import * as Att from '../../../../../../shared/agent-session/agent-session-attachments'
 import { nativeChatTextAttachmentParts } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
@@ -8,7 +8,10 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { basename } from '@/lib/path'
 import { useAppStore } from '@/store'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
-import { nativeChatFileType } from '../../files/NativeChatFileCard'
+import {
+  NativeChatComposerHostOfflineContext,
+  nativeChatFileType
+} from '../../files/NativeChatFileCard'
 import * as Drafts from '../../drafts/native-chat-composer-draft-store'
 import * as ComposerInput from '../../composer/editor/native-chat-composer-input'
 import { isNativeChatStagedUploadPath } from '../../drafts/native-chat-draft-attachment-staging'
@@ -16,12 +19,9 @@ import * as Staged from '../../drafts/native-chat-staged-uploads'
 import type { NativeChatComposerNotice } from '../../composer/controls/native-chat-composer-notice'
 import type { NativeChatComposerImageAttachment } from '../chips/native-chat-image-attachment'
 import type { StructuredAgentSessionUploadFailureReason } from '../../session/structured/delivery/structured-agent-session-pending-sends'
+export { NativeChatComposerHostOfflineContext }
 type Failed = Extract<Staged.NativeChatStagedUploadState, { status: 'failed' }>
 type Parts = [string, string | null, string, string]
-export const NativeChatComposerHostOfflineContext = createContext<{
-  hostOffline: boolean
-  scope?: string
-} | null>(null)
 const LIMIT = Att.formatByteCeiling(Att.AGENT_SESSION_ATTACHMENT_MAX_BYTES)
 export const defaultUploadHostLabel = (id: string) =>
   selectExecutionHostDisplayLabel(useAppStore.getState(), toRuntimeExecutionHostId(id))
@@ -64,11 +64,10 @@ export function nativeChatUploadCardMeta(
   if (st?.status === 'uploading') {
     return `${t('components.native-chat.composer.uploadingLabel', 'Uploading')} ${Staged.uploadProgressPercent(st) ?? 0}%`
   }
-  if (st?.status !== 'failed' || st.retryable !== false) {
-    return type
-  }
-  const k = st.refusalKind
-  return `${type} · ${k === 'over-limit' && st.byteLength !== undefined ? Att.formatByteCeiling(st.byteLength) : k === 'missing' ? 'Not found' : k === 'permission-denied' ? 'No access' : 'Not sent'}`
+  const k = st?.status === 'failed' && st.retryable === false ? st.refusalKind : undefined
+  return st?.status !== 'failed' || st.retryable !== false
+    ? type
+    : `${type} · ${k === 'over-limit' && st.byteLength !== undefined ? Att.formatByteCeiling(st.byteLength) : k === 'missing' ? 'Not found' : k === 'permission-denied' ? 'No access' : 'Not sent'}`
 }
 function refusalParts(
   k: Failed['refusalKind'],
@@ -92,9 +91,7 @@ function refusalParts(
   }
   if (k === 'old-host') {
     const lead = `${host} needs a newer Orca to receive`
-    return f
-      ? [`${lead} `, f, '.', `Update Orca there, ${again}`]
-      : [`${lead} files.`, null, '', `Update Orca there, ${again}`]
+    return [f ? `${lead} ` : `${lead} files.`, f, f ? '.' : '', `Update Orca there, ${again}`]
   }
   const next = deliv ? '' : 'Remove it or attach another file.'
   return f ? ['', f, `: ${reason}`, next] : [reason, null, '', '']
@@ -117,8 +114,12 @@ export function nativeChatUploadDeliveryNoticeView(
   hostLabel = defaultUploadHostLabel
 ): { text: string; content?: React.ReactNode } {
   if (f === 'stalled') {
-    const msg = 'Upload stalled — check your connection and retry'
-    return { text: t('components.native-chat.composer.uploadStalled', msg) }
+    return {
+      text: t(
+        'components.native-chat.composer.uploadStalled',
+        'Upload stalled — check your connection and retry'
+      )
+    }
   }
   if (f.retryable) {
     const host = f.unreachable && f.environmentId ? hostLabel(f.environmentId) : null
@@ -145,8 +146,8 @@ export function buildComposerUploadNotices({
   onRetryPath?: (path: string) => void
   hostLabel?: (id: string) => string
   t?: Translate
-}): (NativeChatComposerNotice & { removePaths?: readonly string[] })[] {
-  const notices: (NativeChatComposerNotice & { removePaths?: readonly string[] })[] = []
+}): NativeChatComposerNotice[] {
+  const notices: NativeChatComposerNotice[] = []
   const oldHosts = new Map<string, string[]>()
   const rmLabel = t('components.native-chat.notes.remove', 'Remove')
   const retryTitle = t('components.native-chat.composer.retryUpload', 'Retry upload')
@@ -176,8 +177,7 @@ export function buildComposerUploadNotices({
       key: `${refusal ? 'upload-refusal' : 'upload-retry'}:${path}`,
       kind: 'error',
       ...partsView(parts, host, false),
-      action,
-      ...(refusal && { removePaths: [path] })
+      action
     })
   }
   for (const [envId, paths] of oldHosts) {
@@ -187,8 +187,7 @@ export function buildComposerUploadNotices({
       key: `upload-old-host:${envId}:${file ?? 'many'}`,
       kind: 'error',
       ...partsView(parts, host, false),
-      action: { label: rmLabel, onClick: () => onRemovePaths?.(paths) },
-      removePaths: paths
+      action: { label: rmLabel, onClick: () => onRemovePaths?.(paths) }
     })
   }
   return notices
@@ -278,14 +277,14 @@ export function useUploadNotices(
     [paths, scopeKey, envId, sid]
   )
   const failed = useSyncExternalStore(sub, snap, () => EMPTY_FAILED)
-  const uploadNotices = useMemo<NativeChatComposerNotice[]>(
+  const uploadNotices = useMemo(
     () =>
-      buildComposerUploadNotices({ entries: failed, hostOfflineRowShown: hostOffline, t }).map(
-        ({ removePaths, ...n }) =>
-          removePaths && n.action
-            ? { ...n, action: { ...n.action, onClick: () => onRemove(removePaths) } }
-            : n
-      ),
+      buildComposerUploadNotices({
+        entries: failed,
+        hostOfflineRowShown: hostOffline,
+        onRemovePaths: onRemove,
+        t
+      }),
     [failed, hostOffline, onRemove, t]
   )
   const uploadCtx = useMemo(() => ({ hostOffline, scope: scopeKey }), [hostOffline, scopeKey])

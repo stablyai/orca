@@ -1,4 +1,4 @@
-import { useContext, type MouseEvent, type ReactNode } from 'react'
+import { createContext, useContext, type MouseEvent, type ReactNode } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { cn } from '@/lib/class-names'
@@ -6,8 +6,12 @@ import {
   uploadProgressPercent,
   type NativeChatStagedUploadState
 } from '../drafts/native-chat-staged-uploads'
-import { NativeChatComposerHostOfflineContext } from '../attachments/uploads/native-chat-upload-refusal-copy'
 import { NativeChatUploadProgressRing } from './NativeChatUploadProgressRing'
+
+export const NativeChatComposerHostOfflineContext = createContext<{
+  hostOffline: boolean
+  scope?: string
+} | null>(null)
 
 /** The card's single open target; its label starts the card's accessible name and its tooltip says where it goes. */
 export type NativeChatFileCardAction = {
