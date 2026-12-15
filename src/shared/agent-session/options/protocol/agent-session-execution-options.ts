@@ -9,7 +9,8 @@ export const AgentSessionExecutionOptionsSchema = lazyZodSchema(() =>
     personality: z.string().min(1).max(64).optional(),
     fastMode: z.enum(['true', 'false']).optional(),
     serviceTier: z.string().min(1).max(64).optional(),
-    interactionMode: z.enum(['default', 'plan']).optional()
+    // `default`/`plan`, or a mode id the agent listed itself; each agent refuses one it lacks.
+    interactionMode: z.string().min(1).max(256).optional()
   })
 )
 
