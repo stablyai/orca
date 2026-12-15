@@ -65,7 +65,10 @@ export type TabsMoveRequest = {
   readonly target: { readonly windowKey: string }
 }
 
+export type WindowDropPoint = { readonly x: number; readonly y: number }
+
 export type ClaimOptions = {
+  readonly dropPoint?: WindowDropPoint
   readonly cause: ClaimCause
   readonly select?: boolean
   readonly bounds?: WindowBoundsRect | null

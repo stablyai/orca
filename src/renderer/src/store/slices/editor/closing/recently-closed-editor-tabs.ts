@@ -63,17 +63,17 @@ export function createRecentlyClosedEditorTabs(
         reopenId,
         ...(placement?.groupIndex !== undefined ? { groupIndex: placement.groupIndex } : {})
       })
-      afterPendingEntityTabs(worktreeId, restoredFileId, () => {
-        const drawnTab = (get().unifiedTabsByWorktree[worktreeId] ?? []).find(
-          (tab) => tab.entityId === restoredFileId && !tabIdsBeforeReopen.has(tab.id)
-        )
-        restoreRecentlyClosedTabPosition(
-          get,
-          worktreeId,
-          restoredFileId,
-          reopenedEditorTabPosition(placement, position?.isPinned === true, drawnTab)
-        )
-      })
+      const restore = (id: string) =>
+        afterPendingEntityTabs(worktreeId, id, () => {
+          const drawnTab = (get().unifiedTabsByWorktree[worktreeId] ?? []).find(
+            (tab) => tab.entityId === id && !tabIdsBeforeReopen.has(tab.id)
+          )
+          const pos = reopenedEditorTabPosition(placement, position?.isPinned === true, drawnTab)
+          restoreRecentlyClosedTabPosition(get, worktreeId, id, pos)
+        })
+      void (typeof restoredFileId === 'string'
+        ? restore(restoredFileId)
+        : restoredFileId.then((id) => id && restore(id)))
       return true
     },
 

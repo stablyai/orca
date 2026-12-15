@@ -209,8 +209,7 @@ export function useComposerSourceContextState(input: ComposerSourceContextStateI
       hostId: resolveJiraSourceHostId({
         workspaceHostId:
           selectedWorkspaceTarget.status === 'ready' ? selectedWorkspaceTarget.target.hostId : null,
-        groupExecutionHostId: selectedProjectGroup?.executionHostId,
-        groupConnectionId: selectedProjectGroup?.connectionId
+        group: selectedProjectGroup
       }),
       projectHostSetupId: selectedProjectGroup ? null : selectedProjectHostSetupId,
       repoId: sourceRepo?.id ?? null,

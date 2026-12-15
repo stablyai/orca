@@ -135,7 +135,7 @@ export function useMobileNativeChatComposerTray({
       steerHead: {
         steers: (alternateSteers: boolean) => {
           const head = mobileNativeChatChordHeadId(
-            { cards, steerHeld, agentWorking, editor },
+            { cards, steerHeld, agentWorking, steerInterrupts, editor },
             alternateSteers
           )
           // A card whose own action is on its way would refuse the press, as desktop hides it then.
@@ -143,7 +143,7 @@ export function useMobileNativeChatComposerTray({
         },
         run: (alternateSteers: boolean) => {
           const head = mobileNativeChatChordHeadId(
-            { cards, steerHeld, agentWorking, editor },
+            { cards, steerHeld, agentWorking, steerInterrupts, editor },
             alternateSteers
           )
           return head !== null && actions.run(head, onSend)

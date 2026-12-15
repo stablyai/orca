@@ -210,7 +210,8 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
         }
         if (operation.kind === 'epoch-replace' || commit.forkInstalled) {
           // Public context identities need not equal the physical epoch a command targets.
-          const epoch = await this.database.sessionEpoch(this.identity.sessionId)
+          const installed = commit.forkInstalled?.epoch
+          const epoch = installed ?? (await this.database.sessionEpoch(this.identity.sessionId))
           if (epoch === null) {
             throw new Error('a committed journal replacement has no physical epoch')
           }

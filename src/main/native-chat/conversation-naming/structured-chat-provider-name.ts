@@ -4,7 +4,7 @@ import type { StructuredChatNamingDeps } from './structured-chat-naming-types'
 export function createStructuredChatProviderNamer(
   deps: Pick<
     StructuredChatNamingDeps,
-    'getStore' | 'getSettings' | 'workerTaskTitle' | 'isWorkerChat' | 'isBotHome'
+    'getStore' | 'getSettings' | 'workerTaskTitle' | 'isWorkerChat' | 'isBotHomeChat'
   >,
   forget: (sessionId: string) => void,
   refresh: (workspaceId: string, sessionId: string) => void
@@ -19,7 +19,7 @@ export function createStructuredChatProviderNamer(
       normalized === null ||
       deps.getSettings().nativeChatAutoName === false ||
       record.conversationNameSource === 'user' ||
-      deps.isBotHome?.(record.location.workspaceId) === true ||
+      deps.isBotHomeChat?.(record) === true ||
       deps.isWorkerChat?.(record) === true ||
       (!record.providerContextBoundary && deps.workerTaskTitle(record))
     ) {

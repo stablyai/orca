@@ -6,7 +6,6 @@ import {
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { AppState } from '@/store/types'
 import {
-  LOCAL_EXECUTION_HOST_ID,
   parseRoutableExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
@@ -17,9 +16,13 @@ import {
 } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import { normalizeMachineName } from '../../../shared/remote-runtime/host-metadata/machine-name'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { BOTS_HOME_PIN_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
 import { relayedWslHostOf } from '../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import { botHostHasCapability, pairedBotHostStatus } from './bot-host-capability'
+import {
+  botHostHasCapability,
+  pairedBotHostStatus,
+  pinRuleOfCapabilities,
+  type BotPinRule
+} from './bot-host-capability'
 
 function pairedStatus(
   hostId: ExecutionHostId,
@@ -101,11 +104,24 @@ export function useBotHostHas(hostId: ExecutionHostId, capability: string): bool
   return parseRoutableExecutionHostId(hostId)?.kind === 'local' || has
 }
 
+const selectPinRule = (entry: RuntimeEnvironmentStatus | undefined): BotPinRule =>
+  isRuntimeHostContactRevoked(entry)
+    ? null
+    : pinRuleOfCapabilities(lastVerifiedRuntimeStatus(entry)?.capabilities)
+
+/** `botPinRule`, kept current as the server's status changes. */
+export function useBotPinRule(bot: { hostId: ExecutionHostId } | null): BotPinRule {
+  const rule = useRuntimeHostStatusSelector(
+    bot ? runtimeEnvironmentId(bot.hostId) : null,
+    selectPinRule
+  )
+  if (bot === null) {
+    return null
+  }
+  return parseRoutableExecutionHostId(bot.hostId)?.kind === 'local' ? 'home' : rule
+}
+
 /** Whether `bot`'s host keeps its Home pinned first, kept current as the server's status changes. */
 export function useBotHomeRuleApplies(bot: { hostId: ExecutionHostId } | null): boolean {
-  const has = useBotHostHas(
-    bot ? bot.hostId : LOCAL_EXECUTION_HOST_ID,
-    BOTS_HOME_PIN_RUNTIME_CAPABILITY
-  )
-  return bot !== null && has
+  return useBotPinRule(bot) !== null
 }

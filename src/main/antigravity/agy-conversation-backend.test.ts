@@ -255,3 +255,43 @@ it('hashes only Orca-delivered servers when orcaMcpServerNames excludes forwarde
     })
   ).toBe('mcp-servers-changed')
 })
+
+it('never writes a placeholder enum or blank model into the cursor on a cold open or withModel', () => {
+  const saved = '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","mcp":[]}'
+  const availableModels = [{ modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }]
+
+  for (const bad of ['MODEL_PLACEHOLDER_M533', '  MODEL_PLACEHOLDER_M533  ', '', '   ']) {
+    const preserved = AGY_CONVERSATION_BACKEND.record(
+      {},
+      { models: { currentModelId: bad, availableModels } },
+      saved
+    )
+    expect(readAgyConversationBackend(preserved)?.model).toBe('gemini-4-neon-high')
+
+    const fresh = AGY_CONVERSATION_BACKEND.record(
+      {},
+      { models: { currentModelId: bad, availableModels } }
+    )
+    expect(readAgyConversationBackend(fresh)?.model).toBeUndefined()
+
+    const fromSelect = AGY_CONVERSATION_BACKEND.record(
+      {},
+      {
+        configOptions: [
+          {
+            id: 'model',
+            category: 'model',
+            name: 'Model',
+            type: 'select',
+            currentValue: bad,
+            options: [{ value: 'gemini-4-neon', name: 'Gemini 4 Neon' }]
+          }
+        ]
+      },
+      saved
+    )
+    expect(readAgyConversationBackend(fromSelect)?.model).toBe('gemini-4-neon-high')
+
+    expect(AGY_CONVERSATION_BACKEND.withModel?.(saved, bad)).toBeUndefined()
+  }
+})

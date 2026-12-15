@@ -76,6 +76,8 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   'orca:terminalPredictiveEchoStyle',
   /** Explicit per-page Desktop site / Mobile view choices in the browser pane. */
   'orca:browserViewModes',
+  /** Recently `@`-mentioned bots on this device, shared by chat and item comment boxes. */
+  'orca:nativeChat:recentMentions',
   /** Resources opened from a workspace: that workspace, or every one on its host. */
   'orca:fleetResourcesScope'
 ] as const
@@ -96,6 +98,7 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:terminalPredictiveEchoMode',
   'orca:terminalPredictiveEchoStyle',
   'orca:browserViewModes',
+  'orca:nativeChat:recentMentions',
   CLOSED_BOT_GROUP_THREADS_PREFIX,
   'orca:fleetResourcesScope'
 ] as const
