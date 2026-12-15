@@ -29,30 +29,6 @@ const SHELL_POLICY: readonly SettingKey[] = [
 ]
 const LAUNCH_MAPS = ['agentCmdOverrides', 'agentDefaultEnv', 'agentDefaultArgs'] as const
 
-const REVISION_MAP_CAP = 512
-let nextRevision = 0
-const revisions = new Map<string, number>()
-const setRevision = (key: string, rev: number) => {
-  revisions.delete(key)
-  revisions.set(key, rev)
-  if (revisions.size > REVISION_MAP_CAP) {
-    revisions.delete(revisions.keys().next().value!)
-  }
-}
-export function bumpInvalidationRevision(targetKey: string, agents?: ReadonlySet<string>): void {
-  const rev = ++nextRevision
-  setRevision(targetKey, rev)
-  for (const suffix of agents ? [...agents].map(optionCatalogAgent) : ['*']) {
-    setRevision(`${targetKey}\0${suffix}`, rev)
-  }
-}
-export const readInvalidationRevisions = (
-  targetKey: string,
-  canonical?: string
-): readonly number[] =>
-  canonical
-    ? [revisions.get(`${targetKey}\0*`) ?? 0, revisions.get(`${targetKey}\0${canonical}`) ?? 0]
-    : [revisions.get(targetKey) ?? 0]
 export const pairedLaunchMutationAgent = (
   mutation: AgentLaunchSettingsMutation | undefined
 ): string | undefined | null =>
@@ -106,14 +82,11 @@ export function localAgentContext(
   settings: MaybeSettings,
   localCaps: unknown,
   agyVersion: number,
+  revisions: readonly number[],
   agent?: string
 ): unknown {
   const canonical = agent ? optionCatalogAgent(agent) : undefined
-  const host = [
-    SHELL_POLICY.map((k) => settings?.[k]),
-    localCaps,
-    readInvalidationRevisions('local', canonical)
-  ]
+  const host = [SHELL_POLICY.map((k) => settings?.[k]), localCaps, revisions]
   if (!canonical) {
     return [
       host,

@@ -30,19 +30,21 @@ import {
 import { runtimeEnvironmentContinuityStamp } from '../../rpc/environment-revisions/runtime-environment-revision'
 import {
   affectedAgentsForLocalSettingsChange,
-  bumpInvalidationRevision,
   localAgentContext,
-  pairedLaunchMutationAgent,
-  readInvalidationRevisions
+  pairedLaunchMutationAgent
 } from './model-menu-invalidation-inputs'
 
 type Watcher = { invalidate: (agents?: ReadonlySet<string>) => void }
-type AttachWatcher = (
-  invalidate: (agents?: ReadonlySet<string>) => void,
-  agent: string | undefined,
-  phase: 'retire' | 'notify'
-) => () => void
-const targetHubs = new Map<string, AttachWatcher>()
+type TargetHub = {
+  attach: (
+    invalidate: (agents?: ReadonlySet<string>) => void,
+    agent: string | undefined,
+    phase: 'retire' | 'notify'
+  ) => () => void
+  readRevisions: (canonical?: string) => readonly number[]
+}
+let nextInvalidationRevision = 0
+const targetHubs = new Map<string, TargetHub>()
 
 const targetKey = (target: RuntimeClientTarget): string =>
   target.kind === 'local' ? 'local' : `env:${target.environmentId}`
@@ -52,12 +54,15 @@ export function modelMenuRequestContext(target: RuntimeClientTarget, agent?: str
   const status =
     target.kind === 'environment' ? readRuntimeHostStatusEntry(target.environmentId) : undefined
   const canonical = agent ? optionCatalogAgent(agent) : undefined
+  const revisions =
+    targetHubs.get(targetKey(target))?.readRevisions(canonical) ?? (canonical ? [0, 0] : [0])
   return JSON.stringify(
     target.kind === 'local'
       ? localAgentContext(
           state.settings,
           readLocalRuntimeCapabilitiesOrUnknown(),
           readAntigravityChatCatalogVersion(target),
+          revisions,
           agent
         )
       : [
@@ -65,7 +70,7 @@ export function modelMenuRequestContext(target: RuntimeClientTarget, agent?: str
           status?.hostContactEpoch,
           status?.connectionGeneration,
           lastVerifiedRuntimeStatus(status)?.runtimeId,
-          readInvalidationRevisions(targetKey(target), canonical),
+          revisions,
           ...(!canonical || canonical === 'antigravity'
             ? [readAntigravityChatCatalogVersion(target)]
             : [])
@@ -73,9 +78,12 @@ export function modelMenuRequestContext(target: RuntimeClientTarget, agent?: str
   )
 }
 
-function createTargetHub(target: RuntimeClientTarget, key: string): AttachWatcher {
+function createTargetHub(target: RuntimeClientTarget, key: string): TargetHub {
   const retire = new Set<Watcher>()
   const notify = new Set<Watcher>()
+  let anyRev = 0
+  let hostRev = 0
+  const agentRevs = new Map<string, number>()
   const registered = () =>
     readHostStructuredAgentsForRuntime(
       target.kind === 'local'
@@ -97,7 +105,15 @@ function createTargetHub(target: RuntimeClientTarget, key: string): AttachWatche
   let agyVersion = readAntigravityChatCatalogVersion(target)
   let stopAgy: (() => void) | undefined
   const emit = (affected?: ReadonlySet<string>) => {
-    bumpInvalidationRevision(key, affected)
+    const rev = ++nextInvalidationRevision
+    anyRev = rev
+    if (!affected) {
+      hostRev = rev
+    } else {
+      for (const agent of affected) {
+        agentRevs.set(optionCatalogAgent(agent), rev)
+      }
+    }
     for (const bucket of [retire, notify]) {
       for (const watcher of Array.from(bucket)) {
         watcher.invalidate(affected)
@@ -189,38 +205,41 @@ function createTargetHub(target: RuntimeClientTarget, key: string): AttachWatche
           }
         })
       : undefined
-  const attach: AttachWatcher = (invalidate, agent, phase) => {
-    const watcher: Watcher = { invalidate }
-    const bucket = phase === 'retire' ? retire : notify
-    const agyDelta = agent !== undefined && optionCatalogAgent(agent) === 'antigravity' ? 1 : 0
-    const unscopedDelta = agent === undefined ? 1 : 0
-    bucket.add(watcher)
-    explicitAgyCount += agyDelta
-    unscopedCount += unscopedDelta
-    syncAntigravity()
-    return () => {
-      if (!bucket.delete(watcher)) {
-        return
-      }
-      explicitAgyCount -= agyDelta
-      unscopedCount -= unscopedDelta
-      if (retire.size === 0 && notify.size === 0) {
-        stopAgents()
-        stopHost()
-        stopStatus?.()
-        stopLaunch?.()
-        stopAgy?.()
-        stopAgy = undefined
-        stopStore?.()
-        if (targetHubs.get(key) === attach) {
-          targetHubs.delete(key)
-        }
-        return
-      }
+  const hub: TargetHub = {
+    readRevisions: (canonical) => (canonical ? [hostRev, agentRevs.get(canonical) ?? 0] : [anyRev]),
+    attach: (invalidate, agent, phase) => {
+      const watcher: Watcher = { invalidate }
+      const bucket = phase === 'retire' ? retire : notify
+      const agyDelta = agent !== undefined && optionCatalogAgent(agent) === 'antigravity' ? 1 : 0
+      const unscopedDelta = agent === undefined ? 1 : 0
+      bucket.add(watcher)
+      explicitAgyCount += agyDelta
+      unscopedCount += unscopedDelta
       syncAntigravity()
+      return () => {
+        if (!bucket.delete(watcher)) {
+          return
+        }
+        explicitAgyCount -= agyDelta
+        unscopedCount -= unscopedDelta
+        if (retire.size === 0 && notify.size === 0) {
+          stopAgents()
+          stopHost()
+          stopStatus?.()
+          stopLaunch?.()
+          stopAgy?.()
+          stopAgy = undefined
+          stopStore?.()
+          if (targetHubs.get(key) === hub) {
+            targetHubs.delete(key)
+          }
+          return
+        }
+        syncAntigravity()
+      }
     }
   }
-  return attach
+  return hub
 }
 
 /** Events only; subscriptions live with committed consumers or outstanding requests. */
@@ -231,7 +250,7 @@ export function subscribeModelMenuInvalidation(
   phase: 'retire' | 'notify' = 'notify'
 ) {
   const key = targetKey(target)
-  const attach = targetHubs.get(key) ?? createTargetHub(target, key)
-  targetHubs.set(key, attach)
-  return attach(invalidate, agent, phase)
+  const hub = targetHubs.get(key) ?? createTargetHub(target, key)
+  targetHubs.set(key, hub)
+  return hub.attach(invalidate, agent, phase)
 }

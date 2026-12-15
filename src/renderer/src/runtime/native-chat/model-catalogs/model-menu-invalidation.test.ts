@@ -78,7 +78,9 @@ import { readModelMenuCatalog } from './model-menu-catalog-read'
 import { modelMenuRequestContext, subscribeModelMenuInvalidation } from './model-menu-invalidation'
 
 const LOCAL = { kind: 'local' } as const
-const REMOTE = { kind: 'environment', environmentId: 'env-1' } as const
+const env = (environmentId: string) => ({ kind: 'environment', environmentId }) as const
+const REMOTE = env('env-1')
+const noop = () => {}
 const CLAUDE: AgentPickerEntry = {
   agent: 'claude',
   label: 'Claude',
@@ -115,17 +117,13 @@ beforeEach(() => {
 })
 it('scopes local context per canonical agent and invalidates paired launch args/commands', () => {
   const ctx = (a: string) => modelMenuRequestContext(LOCAL, a)
-  const [claude0, codex0, agy0] = ['claude', 'codex', 'antigravity'].map(ctx)
+  const [c0, x0, a0] = ['claude', 'codex', 'antigravity'].map(ctx)
   setSettings({ agentCmdOverrides: { 'claude-agent-teams': '/custom/claude' } })
-  expect([ctx('claude') !== claude0, ctx('codex'), ctx('antigravity')]).toEqual([
-    true,
-    codex0,
-    agy0
-  ])
+  expect([ctx('claude') !== c0, ctx('codex'), ctx('antigravity')]).toEqual([true, x0, a0])
   setSettings({ antigravityChatAuth: { method: 'oauth-personal' } })
-  expect([ctx('antigravity') !== agy0, ctx('codex')]).toEqual([true, codex0])
+  expect([ctx('antigravity') !== a0, ctx('codex')]).toEqual([true, x0])
   setSettings({ httpProxyUrl: 'http://proxy.internal:8080' })
-  expect(ctx('codex')).not.toBe(codex0)
+  expect(ctx('codex')).not.toBe(x0)
   const events: (readonly string[] | 'all')[] = []
   const stop = subscribeModelMenuInvalidation(REMOTE, (a) => events.push(a ? [...a].sort() : 'all'))
   expect(h.observe).toEqual([{ target: REMOTE, released: false }])
@@ -141,13 +139,23 @@ it('scopes local context per canonical agent and invalidates paired launch args/
   mutations.forEach((m) => emitLaunch('env-1', m))
   emitLaunch('env-other', { type: 'command', agent: 'codex', value: '/bin/codex' })
   expect(events).toEqual([['antigravity'], ['claude'], ['claude'], ['codex'], ['claude']])
+  const activeCtx = modelMenuRequestContext(REMOTE, 'claude')
+  for (let i = 0; i < 600; i++) {
+    const id = `env-churn-${i}`
+    const release = subscribeModelMenuInvalidation(env(id), noop, 'claude')
+    emitLaunch(id, { type: 'command', agent: 'claude', value: '/bin/claude' })
+    release()
+  }
+  expect(modelMenuRequestContext(REMOTE, 'claude')).toBe(activeCtx)
   stop()
-  expect(h.observe[0].released).toBe(true)
+  expect([modelMenuRequestContext(REMOTE, 'claude') !== activeCtx, h.observe[0].released]).toEqual([
+    true,
+    true
+  ])
 })
-
 it('tracks Antigravity capability gain/loss, refreshes agents, and detaches abandoned pending reads', async () => {
   h.box.caps = []
-  const stop = subscribeModelMenuInvalidation(REMOTE, () => {})
+  const stop = subscribeModelMenuInvalidation(REMOTE, noop)
   expect(h.observe).toHaveLength(0)
   h.box.caps = [CAP]
   fireStatus()
@@ -158,8 +166,8 @@ it('tracks Antigravity capability gain/loss, refreshes agents, and detaches aban
   stop()
   h.observe.length = 0
   Object.assign(h.box, { caps: [CAP], agents: [{ agent: 'claude' }] })
-  const stopRelearn = subscribeModelMenuInvalidation(REMOTE, () => {})
-  const stopCodexOnly = subscribeModelMenuInvalidation(REMOTE, () => {}, 'codex')
+  const stopRelearn = subscribeModelMenuInvalidation(REMOTE, noop)
+  const stopCodexOnly = subscribeModelMenuInvalidation(REMOTE, noop, 'codex')
   expect(h.observe).toHaveLength(0)
   h.box.agents = undefined
   h.contact.forEach((l) => l())
@@ -185,7 +193,6 @@ it('tracks Antigravity capability gain/loss, refreshes agents, and detaches aban
   deferred.resolve(probe('late', 1))
   expect(await Promise.all(reads)).toEqual([undefined, undefined])
 })
-
 it('mid-read invalidations retire old request before requeue and settle replacement', async () => {
   const cases = [
     [
