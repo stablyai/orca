@@ -7,6 +7,7 @@ import {
   BellOff,
   BellRing,
   Copy,
+  MessageSquareX,
   Pause,
   Pencil,
   Play,
@@ -42,6 +43,7 @@ import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { botErrorMessage } from '../../core/bot-presentation'
 import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import { useBotGroupDelete } from '../../groups/use-bot-group-delete'
+import { useCloseIdleBotChats } from '../../core/use-close-idle-bot-chats'
 import { useDeleteBot } from '../../core/use-delete-bot'
 import { appStoreActions } from '@/store/actions'
 import { BotRowWindowMenuItems } from './BotRowWindowMenuItems'
@@ -114,6 +116,7 @@ export function BotRowMenuItems({
   onShare?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const closeIdleChats = useCloseIdleBotChats(bot)
   const run = (work: Promise<unknown>): void => {
     work.catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
@@ -135,6 +138,10 @@ export function BotRowMenuItems({
       >
         {bot.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
         {bot.paused ? t('bots.row.resume', 'Resume bot') : t('bots.row.pause', 'Pause bot')}
+      </ContextMenuItem>
+      <ContextMenuItem disabled={offline} onSelect={() => void closeIdleChats()}>
+        <MessageSquareX className="size-3.5" />
+        {t('bots.row.closeIdle', 'Close idle chats…')}
       </ContextMenuItem>
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => void copyPathText(home.folderPath)}>
