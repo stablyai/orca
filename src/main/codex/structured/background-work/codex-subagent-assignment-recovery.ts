@@ -14,6 +14,8 @@ export class CodexSubagentAssignmentRecovery {
   private abort = new AbortController()
   private queue: Promise<void> = Promise.resolve()
   private readonly reads = new Set<string>()
+  private readonly inline = new Set<string>()
+  private readonly attempts = new Map<string, number>()
 
   constructor(
     private readonly deps: {
@@ -35,8 +37,8 @@ export class CodexSubagentAssignmentRecovery {
     const call = item ? readCodexCollabAgentToolCall(item) : null
     if (call?.tool === 'spawnAgent' && call.prompt?.trim()) {
       for (const id of call.receiverThreadIds) {
-        if (this.reads.size < MAX_RECOVERED_CHILDREN) {
-          this.reads.add(id)
+        if (this.inline.size < MAX_RECOVERED_CHILDREN) {
+          this.inline.add(id)
         }
       }
     }
@@ -52,6 +54,8 @@ export class CodexSubagentAssignmentRecovery {
     this.abort.abort()
     this.abort = new AbortController()
     this.reads.clear()
+    this.inline.clear()
+    this.attempts.clear()
   }
 
   private recover(childThreadId: string): void {
@@ -59,14 +63,21 @@ export class CodexSubagentAssignmentRecovery {
     if (!parentThreadId || !this.deps.isCurrent()) {
       return
     }
-    if (this.reads.has(childThreadId) || this.reads.size >= MAX_RECOVERED_CHILDREN) {
+    const attempts = this.attempts.get(childThreadId) ?? 0
+    if (
+      this.inline.has(childThreadId) ||
+      this.reads.has(childThreadId) ||
+      attempts >= 2 ||
+      (!attempts && this.attempts.size >= MAX_RECOVERED_CHILDREN)
+    ) {
       return
     }
+    this.attempts.set(childThreadId, attempts + 1)
     this.reads.add(childThreadId)
     const signal = this.abort.signal
     this.queue = this.queue.then(async () => {
       try {
-        if (signal.aborted || !this.deps.isCurrent()) {
+        if (signal.aborted || this.inline.has(childThreadId) || !this.deps.isCurrent()) {
           return
         }
         const assignment = await readCodexSubagentAssignment({
@@ -75,10 +86,22 @@ export class CodexSubagentAssignmentRecovery {
           parentThreadId,
           signal
         })
-        if (!signal.aborted && this.deps.isCurrent() && assignment) {
+        if (
+          !signal.aborted &&
+          this.deps.isCurrent() &&
+          !this.inline.has(childThreadId) &&
+          assignment &&
           this.deps.publish(assignment)
+        ) {
+          return
+        }
+        if (!signal.aborted) {
+          this.reads.delete(childThreadId)
         }
       } catch {
+        if (!signal.aborted) {
+          this.reads.delete(childThreadId)
+        }
         // A missing or still-buffered rollout cannot interrupt a running helper.
       }
     })

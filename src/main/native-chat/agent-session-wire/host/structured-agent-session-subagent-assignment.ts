@@ -1,3 +1,4 @@
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { AgentSessionSubagentAssignmentRead } from '../../../../shared/agent-session/subagents/agent-session-subagent-assignment'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -87,26 +88,28 @@ export async function readStructuredSubagentAssignment(
     cache = new Map()
     cachedAssignments.set(journal, cache)
   }
+  signal.throwIfAborted()
   const held = cache.get(key)
   if (held) {
-    return held
+    return waitForPromiseWithSignal(held, signal)
   }
   if (cache.size >= MAX_CACHED_ASSIGNMENTS) {
     cache.delete(cache.keys().next().value!)
   }
   const recovered = (async () => {
+    const lookupSignal = AbortSignal.timeout(30_000)
     const assignment = await readIndexedCodexSubagentAssignment({
       childThreadId: agentId,
       parentThreadId,
       codexHome: home.path,
       wslDistro: record.location.wslDistro,
-      signal
+      signal: lookupSignal
     })
     if (!assignment) {
       return null
     }
     return context.serialize(sessionId, async () => {
-      signal.throwIfAborted()
+      lookupSignal.throwIfAborted()
       const currentRoster = await journal.reads.item(rosterItemId)
       const current = context.deps.store.getConversation(sessionId)
       const currentHead =
@@ -124,12 +127,27 @@ export async function readStructuredSubagentAssignment(
       ) {
         return null
       }
-      const identity = codexNonMessageIdentity(
+      let identity = codexNonMessageIdentity(
         parentThreadId,
         assignment.parentTurnId,
         assignment.callId
       )
-      const existing = await journal.reads.itemBody(agentJournalItemKey(identity))
+      let existing = await journal.reads.itemBody(agentJournalItemKey(identity))
+      if (!existing) {
+        const imported = codexNonMessageIdentity(
+          parentThreadId,
+          assignment.parentTurnId,
+          assignment.callId,
+          true
+        )
+        existing = await journal.reads.itemBody(agentJournalItemKey(imported))
+        if (existing) {
+          identity = imported
+        }
+      }
+      if (existing && existing.kind !== 'tool-call') {
+        return null
+      }
       if (existing?.kind === 'tool-call') {
         if (
           existing.name !== 'spawn_agent' ||
@@ -173,11 +191,17 @@ export async function readStructuredSubagentAssignment(
       return assignment.prompt
     })
   })()
-  cache.set(key, recovered)
-  try {
-    return await recovered
-  } catch (error) {
-    cache.delete(key)
-    throw error
+  const pending = cache
+  pending.set(key, recovered)
+  const evict = () => {
+    if (pending.get(key) === recovered) {
+      pending.delete(key)
+    }
   }
+  void recovered.then((value) => {
+    if (value === null) {
+      evict()
+    }
+  }, evict)
+  return waitForPromiseWithSignal(recovered, signal)
 }

@@ -1,3 +1,6 @@
+import { NativeChatRecoveredSubagentAssignment } from './NativeChatSubagentAssignmentProvider'
+import { NativeChatMessageList } from '../NativeChatMessageList'
+import { NativeChatInSubagentSheet } from './native-chat-subagent-sheet-context'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { Button } from '@/components/ui/button'
@@ -144,6 +147,7 @@ function Pane({
   waiting,
   tallPrompt = false,
   assignment = true,
+  recovered = false,
   height = 620
 }: {
   paneKey: string
@@ -152,6 +156,7 @@ function Pane({
   /** The waiting approval carries a long plan, as a plan approval does. */
   tallPrompt?: boolean
   assignment?: boolean
+  recovered?: boolean
   height?: number
 }) {
   return (
@@ -173,13 +178,26 @@ function Pane({
           ) : undefined
         }
       >
-        <NativeChatSubagentTranscripts
-          paneKey={paneKey}
-          find={{ isOpen: false, query: '' }}
-          session={session(state, assignment)}
-          isWorking={state === 'working'}
-          expandSignal={false}
-        />
+        {recovered ? (
+          <NativeChatRecoveredSubagentAssignment value={{ agentId: 'a1', prompt: PROMPT }}>
+            <NativeChatInSubagentSheet value>
+              <NativeChatMessageList
+                session={session(state, false)}
+                subagentView={{ agentId: 'a1', open: (id) => openNativeChatSubagent(paneKey, id) }}
+                isWorking={false}
+                expandSignal={false}
+              />
+            </NativeChatInSubagentSheet>
+          </NativeChatRecoveredSubagentAssignment>
+        ) : (
+          <NativeChatSubagentTranscripts
+            paneKey={paneKey}
+            find={{ isOpen: false, query: '' }}
+            session={session(state, assignment)}
+            isWorking={state === 'working'}
+            expandSignal={false}
+          />
+        )}
         {waiting === undefined ? null : (
           <NativeChatSubagentSheetPromptSlot agentId={waiting ?? undefined}>
             <NativeChatApprovalCard
@@ -244,7 +262,7 @@ export const codexMissingAssignment = defineFixture({
   store: { settings: { ...getDefaultSettings('/fixture'), uiLanguage: 'en' } }
 })
 export const codexRecoveredAssignment = defineFixture({
-  ...sheet('codexRecoveredAssignment', { width: 1000 }),
+  ...sheet('codexRecoveredAssignment', { width: 1000, assignment: false, recovered: true }),
   store: { settings: { ...getDefaultSettings('/fixture'), uiLanguage: 'en' } }
 })
 export const shortPane = sheet('short', { height: 380 })

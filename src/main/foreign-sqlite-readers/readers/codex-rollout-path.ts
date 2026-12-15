@@ -6,8 +6,12 @@ import {
 } from '../../codex/history/index/codex-state-db'
 import type { CodexRolloutPathResult } from '../codex-rollout-path-result'
 
-export function readCodexRolloutPath(codexHome: string, threadId: string): CodexRolloutPathResult {
-  const path = findNewestCodexStateDbPath(resolveCodexSqliteHome(codexHome))
+export function readCodexRolloutPath(
+  codexHome: string,
+  threadId: string,
+  sqliteHomeEnv: string | null
+): CodexRolloutPathResult {
+  const path = findNewestCodexStateDbPath(resolveCodexSqliteHome(codexHome, sqliteHomeEnv))
   if (!path) {
     return { path: null }
   }

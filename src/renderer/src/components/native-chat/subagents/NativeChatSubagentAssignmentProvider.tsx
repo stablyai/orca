@@ -30,7 +30,8 @@ export function NativeChatSubagentAssignmentProvider({
   const source = useMemo(() => {
     const items = journalItems ?? []
     const recorded = items.some(
-      ({ body }) =>
+      ({ body, shortened }) =>
+        !shortened &&
         body.kind === 'tool-call' &&
         body.name === 'spawn_agent' &&
         codexCollabRowAgentIds(body.input).includes(agentId) &&

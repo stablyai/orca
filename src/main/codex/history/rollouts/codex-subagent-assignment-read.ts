@@ -11,13 +11,15 @@ import { codexDatedRolloutRelativePath } from '../resume/codex-session-resume-ho
 import { parseCodexRolloutThreadId } from './codex-rollout-thread-id'
 import {
   codexAssignmentEnvelope,
+  createAssignmentMatcher,
+  headerOf,
   codexAssignmentFromParentCalls,
   type CodexRecoveredAssignment,
   type CodexAssignmentEnvelope
 } from './codex-subagent-assignment-records'
 
 const CHILD_PREFIX_BYTES = 16 * 1024 * 1024
-const PARENT_TAIL_BYTES = 4 * 1024 * 1024
+const PARENT_CHUNK_BYTES = 4 * 1024 * 1024
 const HEADER_BYTES = 64 * 1024
 
 function nativePath(value: string, distro: string | null): string {
@@ -145,12 +147,42 @@ export async function readCodexSubagentAssignmentFiles(input: {
     .toString('utf8')
     .split('\n', 1)[0]
   const stats = await transcriptFileStat(parentPath, 'exact', signal)
-  const position = Math.max(0, stats.size - PARENT_TAIL_BYTES)
-  const tail = (
-    await readTranscriptSlice(parentPath, position, PARENT_TAIL_BYTES, 'exact', signal)
-  ).toString('utf8')
-  const separator = tail.indexOf('\n')
-  const completeLines = position === 0 ? tail : separator === -1 ? '' : tail.slice(separator + 1)
-  const match = codexAssignmentFromParentCalls(`${header}\n${completeLines}`, envelope, false)
+  if (headerOf(header)?.id !== envelope.parentThreadId) {
+    return null
+  }
+  const matcher = createAssignmentMatcher(envelope, false)
+  const decoder = new TextDecoder()
+  let carry = ''
+  let skipping = false
+  for (let position = 0; position < stats.size;) {
+    signal?.throwIfAborted()
+    const bytes = await readTranscriptSlice(
+      parentPath,
+      position,
+      Math.min(PARENT_CHUNK_BYTES, stats.size - position),
+      'exact',
+      signal
+    )
+    if (!bytes.length) {
+      return null
+    }
+    position += bytes.length
+    const block = decoder.decode(bytes, { stream: position < stats.size })
+    let start = 0
+    for (let end = block.indexOf('\n'); end >= 0; end = block.indexOf('\n', start)) {
+      if (!skipping) {
+        matcher.consume(carry + block.slice(start, end))
+      }
+      carry = ''
+      skipping = false
+      start = end + 1
+    }
+    skipping = skipping || carry.length + block.length - start > 256 * 1024
+    carry = skipping ? '' : carry + block.slice(start)
+  }
+  if (carry) {
+    matcher.consume(carry)
+  }
+  const match = matcher.result()
   return match.kind === 'found' ? match.assignment : null
 }

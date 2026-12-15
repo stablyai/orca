@@ -5,6 +5,7 @@ import { requireInstalledStructuredHost } from '../creation/structured-agent-ses
 export const STRUCTURED_AGENT_SESSION_SUBAGENT_ASSIGNMENT_METHODS = [
   defineMethod({
     name: 'agentSession.subagentAssignment',
+    share: 'not-shared',
     permission: 'workspace',
     params: SubagentAssignmentParams,
     handler: async (params, ctx) => ({

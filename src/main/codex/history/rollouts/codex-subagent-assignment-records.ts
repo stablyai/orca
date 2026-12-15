@@ -46,7 +46,7 @@ function timestamp(value: unknown): number | null {
   return Number.isFinite(at) ? at : null
 }
 
-function headerOf(text: string): Record<string, unknown> | null {
+export function headerOf(text: string): Record<string, unknown> | null {
   const first = parseRecord(text.split('\n', 1)[0] ?? '')
   return first?.type === 'session_meta' ? readRecord(first.payload) : null
 }
@@ -124,21 +124,30 @@ export function codexAssignmentFromParentCalls(
   if (!inherited && headerOf(text)?.id !== envelope.parentThreadId) {
     return { kind: 'missing' }
   }
+  const matcher = createAssignmentMatcher(envelope, inherited)
+  for (const line of text.split('\n')) {
+    matcher.consume(line)
+  }
+  return matcher.result()
+}
+
+export function createAssignmentMatcher(envelope: CodexAssignmentEnvelope, inherited: boolean) {
+  let ambiguous = false
   let owner: string | null = inherited ? null : envelope.parentThreadId
   let turnId: string | null = null
   const candidates = new Map<string, CodexRecoveredAssignment>()
   const outputs = new Map<string, Record<string, unknown> | null>()
-  for (const line of text.split('\n')) {
+  function consume(line: string): void {
     const record = parseRecord(line)
     const payload = readRecord(record?.payload)
     if (record?.type === 'session_meta') {
       owner = readString(payload, 'id')
       turnId = null
-      continue
+      return
     }
     if (record?.type === 'turn_context') {
       turnId = readString(payload, 'turn_id')
-      continue
+      return
     }
     if (
       owner === envelope.parentThreadId &&
@@ -147,10 +156,10 @@ export function codexAssignmentFromParentCalls(
     ) {
       const callId = readString(payload, 'call_id')
       const output = readString(payload, 'output')
-      if (callId) {
+      if (callId && candidates.has(callId)) {
         outputs.set(callId, output === null ? null : parseRecord(output))
       }
-      continue
+      return
     }
     if (
       owner !== envelope.parentThreadId ||
@@ -164,7 +173,7 @@ export function codexAssignmentFromParentCalls(
         payload.namespace !== null &&
         payload.namespace !== 'collaboration')
     ) {
-      continue
+      return
     }
     const at = timestamp(record.timestamp)
     const callId = readString(payload, 'call_id')
@@ -177,7 +186,7 @@ export function codexAssignmentFromParentCalls(
       !args ||
       args.length > MAX_RECORD_CHARS
     ) {
-      continue
+      return
     }
     const input = parseRecord(args)
     const prompt = readString(input ?? {}, 'message') ?? readString(input ?? {}, 'prompt')
@@ -186,10 +195,15 @@ export function codexAssignmentFromParentCalls(
       !prompt?.trim() ||
       prompt.length > MAX_ASSIGNMENT_CHARS
     ) {
-      continue
+      return
     }
     if (candidates.has(callId) && candidates.get(callId)?.prompt !== prompt) {
-      return { kind: 'ambiguous' }
+      ambiguous = true
+      return
+    }
+    if (candidates.size >= 64) {
+      ambiguous = true
+      return
     }
     candidates.set(callId, {
       callId,
@@ -199,29 +213,36 @@ export function codexAssignmentFromParentCalls(
       parentTurnId: turnId
     })
   }
-  const exact: CodexRecoveredAssignment[] = []
-  for (const candidate of candidates.values()) {
-    const output = outputs.get(candidate.callId)
-    if (!output || output.error !== undefined || output.success === false) {
-      continue
+  function result(): CodexAssignmentMatch {
+    if (ambiguous) {
+      return { kind: 'ambiguous' }
     }
-    const childId = readString(output, 'agent_id') ?? readString(output, 'thread_id')
-    const taskPath = readString(output, 'task_name')
-    if (
-      (childId && childId !== envelope.childThreadId) ||
-      (taskPath && taskPath !== envelope.agentPath)
-    ) {
-      continue
+    const exact: CodexRecoveredAssignment[] = []
+    for (const candidate of candidates.values()) {
+      const output = outputs.get(candidate.callId)
+      if (!output || output.error !== undefined || output.success === false) {
+        continue
+      }
+      const childId = readString(output, 'agent_id') ?? readString(output, 'thread_id')
+      const taskPath = readString(output, 'task_name')
+      if (
+        (childId && childId !== envelope.childThreadId) ||
+        (taskPath && taskPath !== envelope.agentPath)
+      ) {
+        continue
+      }
+      if (childId === envelope.childThreadId) {
+        exact.push(candidate)
+      }
     }
-    if (childId === envelope.childThreadId) {
-      exact.push(candidate)
+    if (exact.length === 1) {
+      return { kind: 'found', assignment: exact[0]! }
     }
+    if (exact.length > 1) {
+      return { kind: 'ambiguous' }
+    }
+    return { kind: 'missing' }
   }
-  if (exact.length === 1) {
-    return { kind: 'found', assignment: exact[0]! }
-  }
-  if (exact.length > 1) {
-    return { kind: 'ambiguous' }
-  }
-  return { kind: 'missing' }
+
+  return { consume, result }
 }

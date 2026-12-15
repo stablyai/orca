@@ -259,7 +259,7 @@ it('recovers only the exact addressed spawn from named rollouts, never instructi
 
   await writeFile(
     parentPath,
-    `${parentHeader}\n${spawn('parent-only')}\n${spawnOutput('parent-only', CHILD)}\n`
+    `${parentHeader}\n${spawn('parent-only')}\n${spawnOutput('parent-only', CHILD)}\n${' '.repeat(4 * 1024 * 1024)}\n`
   )
   await writeChild([])
   expect((await read())?.callId).toBe('parent-only')
