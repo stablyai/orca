@@ -15,6 +15,7 @@ import {
   type SharedAuthFilesystemOperation
 } from '../auth-filesystem-operation'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
+import { refreshKimiOAuthViaCli } from './kimi-cli-usage-probe'
 import { mapKimiUsageResponse } from './kimi-usage-mapping'
 
 const API_TIMEOUT_MS = 10_000
@@ -155,8 +156,23 @@ function result(
   }
 }
 
+async function requestUsage(
+  read: Extract<CredentialsReadResult, { status: 'ok' }>,
+  signal: AbortSignal | undefined
+): Promise<Response> {
+  return getMainHttpClient().fetch(read.usageUrl, {
+    // Match CLI fetchManagedUsage headers; this token-authenticated endpoint needs no custom User-Agent.
+    headers: {
+      Authorization: `Bearer ${read.credentials.access_token}`,
+      Accept: 'application/json'
+    },
+    signal: abortSignalWithTimeout(signal, API_TIMEOUT_MS)
+  })
+}
+
 /** Read usage from host/WSL credentials selected by home (#12370); config chooses credential slot and usage URL.
- * The CLI owns rotating refresh tokens: never refresh/write its file or invalidate a live session.
+ * The CLI owns rotating refresh tokens: Electron never refreshes/writes its file. Expired tokens are
+ * refreshed by the CLI itself (zero-token `kimi web` probe, under its lockfile), then re-read.
  * Use GET /usages, never the completion endpoint. */
 export async function fetchKimiRateLimits(options?: {
   home?: KimiHomeResolution
@@ -191,22 +207,51 @@ export async function fetchKimiRateLimits(options?: {
   if (typeof creds.access_token !== 'string' || creds.access_token.length === 0) {
     return result('error', 'Kimi credentials file is missing an access token', { authProvenance })
   }
-  if (!isAccessTokenFresh(creds)) {
-    // Let Kimi refresh on next use; transient error preserves the last good usage snapshot.
-    return result('error', expiredSessionMessage(home), {
+  const delegatedRefreshRequired = (): ProviderRateLimits =>
+    result('error', expiredSessionMessage(home), {
       failureKind: 'delegated-refresh-required',
       source: 'oauth',
       authProvenance
     })
+  const homePath = home.path
+  let current = readResult
+  let refreshed = false
+  // Delegate at most once per fetch; the CLI rotates the file, then we re-read it.
+  const refreshViaCli = async (): Promise<typeof readResult | null> => {
+    refreshed = true
+    const probe = await refreshKimiOAuthViaCli(home, { signal })
+    if (!probe.ok || signal?.aborted) {
+      return null
+    }
+    const reread = await readCredentials(homePath, signal)
+    return reread.status === 'ok' && isAccessTokenFresh(reread.credentials) ? reread : null
+  }
+  if (!isAccessTokenFresh(current.credentials)) {
+    const next = await refreshViaCli()
+    if (signal?.aborted) {
+      return result('unavailable', null)
+    }
+    // Transient error preserves the last good usage snapshot.
+    if (!next) {
+      return delegatedRefreshRequired()
+    }
+    current = next
   }
 
   try {
-    const requestSignal = abortSignalWithTimeout(signal, API_TIMEOUT_MS)
-    const res = await getMainHttpClient().fetch(readResult.usageUrl, {
-      // Match CLI fetchManagedUsage headers; this token-authenticated endpoint needs no custom User-Agent.
-      headers: { Authorization: `Bearer ${creds.access_token}`, Accept: 'application/json' },
-      signal: requestSignal
-    })
+    let res = await requestUsage(current, signal)
+    if ((res.status === 401 || res.status === 403) && !refreshed) {
+      await cancelUnreadResponseBody(res)
+      const next = await refreshViaCli()
+      if (signal?.aborted) {
+        return result('unavailable', null)
+      }
+      if (!next) {
+        return delegatedRefreshRequired()
+      }
+      current = next
+      res = await requestUsage(current, signal)
+    }
     if (res.status === 401 || res.status === 403) {
       await cancelUnreadResponseBody(res)
       return result('error', `Kimi usage request unauthorized (HTTP ${res.status})`, {

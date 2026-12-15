@@ -18,6 +18,11 @@ vi.mock('../../../network/http-client', () => ({
   getMainHttpClient: () => ({ fetch: fetchMock })
 }))
 
+// Never spawn the real kimi binary: the CLI refresh is unavailable here.
+vi.mock('./kimi-cli-usage-probe', () => ({
+  refreshKimiOAuthViaCli: () => Promise.resolve({ ok: false, reason: 'binary-missing' })
+}))
+
 function readCatalog(locale: string): Record<string, unknown> {
   const url = new URL(`../../../../renderer/src/i18n/locales/${locale}.json`, import.meta.url)
   return JSON.parse(readFileSync(url, 'utf8'))
