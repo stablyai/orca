@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { getFollowUpDispatch } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { createWorkerReleaseFixture } from '../worker/release/worker-release.test-fixture'
+import { workerAskNotices } from './worker-ask-notices'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -19,6 +20,7 @@ async function askingWorker() {
   return {
     ...fixture,
     dispatchId,
+    questionId,
     answer: () =>
       fixture.call('orchestration.reply', { from: 'term_coord', id: questionId, body: ANSWER }),
     finish: (outcome: 'succeeded' | 'failed' = 'succeeded') =>
@@ -64,6 +66,28 @@ it.each(['after', 'before'] as const)(
     }
   }
 )
+
+it('continues the worker as its coordinator when the unanswered notice is still unread', async () => {
+  const { db, runtime, dispatchId, questionId, answer, finish } = await askingWorker()
+  try {
+    expect(
+      workerAskNotices(
+        runtime,
+        'shell'
+      )({ messageId: questionId, taker: 'shell', kind: 'worker-ask' })
+    ).toBe('told')
+    await finish()
+    await answer()
+
+    await vi.waitFor(() => expect(getFollowUpDispatch(db, dispatchId)).toBeDefined())
+    const followUp = getFollowUpDispatch(db, dispatchId)
+    expect(
+      followUp && db.getAllMessages(`dispatch:${followUp.id}`).map(({ body }) => body)
+    ).toContain(ANSWER)
+  } finally {
+    db.close()
+  }
+})
 
 it.each([
   ['a failed report', 'failed'],

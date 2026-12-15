@@ -67,7 +67,8 @@ async function continueUnreadMail(
   db: OrchestrationDb,
   dispatchId: string
 ): Promise<void> {
-  const first = db.getUnreadMessages(`dispatch:${dispatchId}`, [...FOLLOW_UP_MESSAGE_TYPES])[0]
+  const unread = db.getUnreadMessages(`dispatch:${dispatchId}`, [...FOLLOW_UP_MESSAGE_TYPES])
+  const first = unread[0]
   if (!first) {
     clearFollowUpMail(db, dispatchId)
     return
@@ -109,7 +110,7 @@ async function continueUnreadMail(
   let outcome: WorkerFollowUpOutcome | undefined
   try {
     plan = planWorkerFollowUp(db, dispatchId, first.type)
-    const sender = followUpSender(db, first)
+    const sender = followUpSender(db, unread)
     outcome =
       plan?.kind === 'start'
         ? await startWorkerFollowUp({
