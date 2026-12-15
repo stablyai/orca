@@ -57,5 +57,7 @@ export function trackSecondaryWindowUnresponsive(window: BrowserWindow, windowKi
   )
   window.on('unresponsive', recorder.onUnresponsive)
   window.on('responsive', recorder.onResponsive)
+  // A crashed renderer's hang must not carry into its reloaded replacement.
+  window.webContents.on('render-process-gone', recorder.reset)
   window.webContents.on('destroyed', recorder.reset)
 }
