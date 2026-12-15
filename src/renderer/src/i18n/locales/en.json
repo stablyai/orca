@@ -26735,6 +26735,13 @@
         "updateHostToChange": "Update Orca on {{host}} to change its Jira access from here.",
         "hostUnreachable": "Couldn't read Jira access from {{host}}. Nothing from this computer is shown in its place."
       },
+      "bitbucket": {
+        "updateHostToChange": "Update Orca on {{host}} to change its Bitbucket credentials from here.",
+        "hostUnreachable": "Couldn't read Bitbucket credentials from {{host}}."
+      },
+      "reviewProviders": {
+        "hostUnreachable": "Couldn't read review provider status from {{host}}."
+      },
       "statusUnavailable": "Unavailable"
     },
     "paneResize": {
