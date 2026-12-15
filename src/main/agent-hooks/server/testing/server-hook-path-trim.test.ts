@@ -153,6 +153,30 @@ describe('agent hook server main-path trim', () => {
     unsubscribe()
   })
 
+  it('accepts large tool-response hook bodies and rejects oversized ones with 413 (#15791)', async () => {
+    const large = await postHookEvent(
+      server,
+      buildBody({
+        hook_event_name: 'PostToolUse',
+        tool_name: 'Read',
+        tool_response: { stdout: 'x'.repeat(1_200_000) }
+      })
+    )
+    expect(large.status).toBe(204)
+
+    const env = server.buildPtyEnv()
+    const oversized = await fetch(`http://127.0.0.1:${env.ORCA_AGENT_HOOK_PORT}/hook/claude`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Connection: 'close',
+        'X-Orca-Agent-Hook-Token': env.ORCA_AGENT_HOOK_TOKEN
+      },
+      body: Buffer.alloc(HOOK_REQUEST_MAX_BYTES + 1, 97)
+    })
+    expect(oversized.status).toBe(413)
+  })
+
   it('extracts pathnames identically for normal, query-string, and dot-segment hook routes', async () => {
     const queryResponse = await postHookEvent(
       server,
