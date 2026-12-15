@@ -10,8 +10,8 @@ import {
   canUseGitLabSmartSource,
   canUseGiteaSmartSource
 } from './smart-workspace-provider-availability'
-import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { useWorkItemSourceState } from './use-work-item-source-state'
 import { useTranslate } from '../../../i18n/use-translate'
 
@@ -93,10 +93,10 @@ export function useSmartWorkspaceFieldAvailability({
       sourceHostId: target.gitlabSourceContext?.hostId
     })
   )
-  const giteaServers = useAppStore((s) =>
-    s.giteaStatus?.connected ? s.giteaStatus.servers : undefined
+  const giteaServers = useAppStoreKey('giteaStatus', (status) =>
+    status?.connected ? status.servers : undefined
   )
-  const giteaStatusLoaded = useAppStore((s) => s.giteaStatusLoaded)
+  const giteaStatusLoaded = useAppStoreKey('giteaStatusLoaded')
   const refreshGiteaStatus = appStoreActions.refreshGiteaStatus
   useEffect(() => {
     if (props.giteaEnabled && !giteaStatusLoaded && !disabled && !textOnly) {
