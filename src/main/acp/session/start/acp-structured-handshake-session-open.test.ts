@@ -503,6 +503,11 @@ describe('pre-session authenticate failure on reopen', () => {
     expect(warnings).toEqual([])
   })
 
+  const listedModels = {
+    currentModelId: 'gemini-4-neon-high',
+    availableModels: [{ modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }]
+  }
+
   it('still replaces the saved session when pre-session authenticate succeeds and session/resume fails', async () => {
     const { result, calls } = await reopenAntigravityWithApiKey({
       request: async (method) => {
@@ -512,7 +517,7 @@ describe('pre-session authenticate failure on reopen', () => {
         if (method === 'session/resume') {
           throw new AcpAgentError(-32002, 'Conversation not found')
         }
-        return { sessionId: 'replacement-conv' }
+        return { sessionId: 'replacement-conv', models: listedModels }
       }
     })
     const opened = await result
@@ -550,7 +555,9 @@ describe('pre-session authenticate failure on reopen', () => {
             'Failed to read session saved-conv-1; retry, or load it with session/load'
           )
         }
-        return method === 'session/new' ? { sessionId: 'replacement-conv' } : {}
+        return method === 'session/new'
+          ? { sessionId: 'replacement-conv', models: listedModels }
+          : {}
       }
     })
     const replaced = await result
@@ -567,7 +574,7 @@ describe('pre-session authenticate failure on reopen', () => {
     try {
       const opened = await reopenAntigravityWithApiKey({
         antigravityChatAuth: { method: 'oauth-personal' },
-        request: async () => ({})
+        request: async () => ({ models: listedModels })
       })
       await opened.result
       expect(antigravityChatSignIn.get().value).toEqual({ auth: 'signedIn', flow: null })
@@ -587,7 +594,9 @@ describe('pre-session authenticate failure on reopen', () => {
         if (method === 'session/resume') {
           throw new AcpAgentError(-32002, 'Conversation not found')
         }
-        return method === 'session/new' ? { sessionId: 'replacement-conv' } : {}
+        return method === 'session/new'
+          ? { sessionId: 'replacement-conv', models: listedModels }
+          : {}
       }
     })
     await failed.result
@@ -600,7 +609,8 @@ describe('pre-session authenticate failure on reopen', () => {
       cursor: '{"v":1,"auth":"gemini-api-key"}',
       commitSessionMigration: commitMcp,
       discardSessionMigration: discardMcp,
-      request: async (method) => (method === 'session/new' ? { sessionId: 'replacement-conv' } : {})
+      request: async (method) =>
+        method === 'session/new' ? { sessionId: 'replacement-conv', models: listedModels } : {}
     })
     await preResumeReplace.result
     expect(commitMcp).not.toHaveBeenCalled()
@@ -612,7 +622,8 @@ describe('pre-session authenticate failure on reopen', () => {
       poisoned: new Set(['saved-conv-1']),
       commitSessionMigration: commitPoisoned,
       discardSessionMigration: discardPoisoned,
-      request: async (method) => (method === 'session/new' ? { sessionId: 'replacement-conv' } : {})
+      request: async (method) =>
+        method === 'session/new' ? { sessionId: 'replacement-conv', models: listedModels } : {}
     })
     await poisonedReplace.result
     expect(commitPoisoned).not.toHaveBeenCalled()
@@ -623,7 +634,7 @@ describe('pre-session authenticate failure on reopen', () => {
     const ok = await reopenAntigravityWithApiKey({
       commitSessionMigration: commitOk,
       discardSessionMigration: discardOk,
-      request: async () => ({})
+      request: async () => ({ models: listedModels })
     })
     await ok.result
     expect(commitOk).toHaveBeenCalledOnce()

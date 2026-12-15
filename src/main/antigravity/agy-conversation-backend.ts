@@ -7,6 +7,7 @@ import type {
   AcpConversationBackendReplacementDetail,
   AcpConversationBackendReplacementReason
 } from '../acp/launch/acp-launch-contract'
+import { isAntigravityPlaceholderModel } from '../acp/acp-dialects/antigravity-executor-error'
 import { parseAntigravityLevelModelId } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { savedChatAuthOverridesAgyHost } from './antigravity-chat-route'
 
@@ -177,30 +178,41 @@ function replacementDetailBeforeResume(
   return diagnoseReplacementBeforeResume(cursor, launch)?.detail
 }
 
+function validCursorModel(value: string | undefined): string | undefined {
+  const trimmed = value?.trim()
+  return trimmed && trimmed.length <= 256 && !isAntigravityPlaceholderModel(trimmed)
+    ? trimmed
+    : undefined
+}
+
 export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
   record: (launch, response, cursor, reattach) => {
     const recorded = readAgyConversationBackend(cursor)
     const option = modelSelectOption(response)
-    const startupModel = response.models?.currentModelId || option?.currentValue
+    const startupModel =
+      validCursorModel(response.models?.currentModelId) ?? validCursorModel(option?.currentValue)
+    const effectiveModel = validCursorModel(reattach?.effectiveModel)
+    const recordedModel = validCursorModel(recorded?.model)
     const model = reattach?.kept
-      ? reattach.effectiveModel && reattach.effectiveModel !== startupModel
-        ? reattach.effectiveModel
-        : (recorded?.model ?? reattach.effectiveModel ?? startupModel)
-      : startupModel || recorded?.model
+      ? effectiveModel && effectiveModel !== startupModel
+        ? effectiveModel
+        : (recordedModel ?? effectiveModel ?? startupModel)
+      : (startupModel ?? recordedModel)
     const mcp = reattach?.kept ? recorded?.mcp : recordedMcpForLaunch(launch, recorded?.mcp)
     return JSON.stringify({
       v: 1,
       auth: recorded?.auth ?? authRoute(launch),
-      ...(model && model.length <= 256 ? { model } : {}),
+      ...(model ? { model } : {}),
       ...(mcp !== undefined ? { mcp } : {})
     })
   },
   withModel: (cursor, model) => {
     const recorded = readAgyConversationBackend(cursor)
-    if (!recorded || !model || model.length > 256 || recorded.model === model) {
+    const valid = validCursorModel(model)
+    if (!recorded || !valid || recorded.model === valid) {
       return undefined
     }
-    return JSON.stringify({ ...recorded, model })
+    return JSON.stringify({ ...recorded, model: valid })
   },
   recordedModel: (cursor, effort) => {
     const model = readAgyConversationBackend(cursor)?.model

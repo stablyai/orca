@@ -221,6 +221,8 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     antigravityQuestionForm(method, params) ??
     antigravityQuestionRequest(method, params) ??
     warnedApproval(method, params),
+  // agy cannot run a prompt when open returns no model catalog.
+  needsModelList: true,
   // Calls past WaitMsBeforeAsync, subagents and schedules finish after end_turn (#40447).
   reactiveWakeups: true,
   // agy emits usage_update once per model step; wakeups inside an open prompt start a new step.
