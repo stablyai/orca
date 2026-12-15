@@ -1,3 +1,4 @@
+import { MAX_ADDITIONAL_WORKSPACE_REPOS } from '../../project/task-folder/additional-workspace-repos'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { WorkspaceAttachmentsSchema } from '../../workspace-attachments/workspace-attachment-schema'
@@ -39,6 +40,11 @@ export const WorktreeCreate = lazyZodSchema(() =>
       nameWasGenerated: z.boolean().optional(),
       baseBranch: OptionalString,
       selectedGitMemberIds: z.array(z.string().min(1).max(256)).min(1).max(128).optional(),
+      additionalRepoIds: z
+        .array(z.string().min(1).max(256))
+        .min(1)
+        .max(MAX_ADDITIONAL_WORKSPACE_REPOS)
+        .optional(),
       memberBaseBranches: z
         .record(
           z.string().trim().min(1).max(256),

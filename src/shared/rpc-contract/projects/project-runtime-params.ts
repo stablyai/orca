@@ -9,6 +9,13 @@ import {
   parseExecutionHostId
 } from '../../execution-host/execution-host'
 
+export const ProjectMemberBaseRefs = lazyZodSchema(() =>
+  z.object({
+    repoId: requiredString('Missing repository'),
+    memberId: requiredString('Missing project member'),
+    query: z.string().max(2048)
+  })
+)
 export const ProjectProviderIdentity = lazyZodSchema(() =>
   z.object({
     provider: z.literal('github'),

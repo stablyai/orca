@@ -49,6 +49,7 @@ export function buildManagedWorktreeCreateArgs(
     ...(params.nameWasGenerated === true ? { nameWasGenerated: true } : {}),
     baseBranch: params.baseBranch,
     ...(params.selectedGitMemberIds ? { selectedGitMemberIds: params.selectedGitMemberIds } : {}),
+    ...(params.additionalRepoIds ? { additionalRepoIds: params.additionalRepoIds } : {}),
     ...(params.memberBaseBranches ? { memberBaseBranches: params.memberBaseBranches } : {}),
     compareBaseRef: params.compareBaseRef,
     branchNameOverride: params.branchNameOverride,

@@ -1,3 +1,4 @@
+import { preflightMemberOverrides } from './member-base-refs'
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -83,6 +84,7 @@ export async function materializePlainFolderTaskFolder(args: {
   }
 
   try {
+    await preflightMemberOverrides(plan, memberBaseBranches)
     const { members, extraRoots, warnings } = await materializeTaskCompanions({
       companions: plan.companions,
       relativePath: (companion) =>

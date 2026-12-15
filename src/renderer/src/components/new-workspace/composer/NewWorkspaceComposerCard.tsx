@@ -24,6 +24,7 @@ import { NewWorkspaceComposerAdvancedSection } from './NewWorkspaceComposerAdvan
 import { NewWorkspaceComposerAgentSection } from './NewWorkspaceComposerAgentSection'
 import { NewWorkspaceComposerFooter } from './NewWorkspaceComposerFooter'
 import { NewWorkspaceComposerNameSection } from './NewWorkspaceComposerNameSection'
+import { WorkspaceAdditionalRepos } from '../branch-selection/WorkspaceAdditionalRepos'
 import { ComposerMemberBaseBranchesSection } from '../branch-selection/ComposerMemberBaseBranchesSection'
 import { NewWorkspaceComposerProjectSection } from './NewWorkspaceComposerProjectSection'
 import {
@@ -332,6 +333,13 @@ export default function NewWorkspaceComposerCard(
           repoId={repoId}
           executionHostId={selectedRepoExecutionHostId}
         />
+        {!props.selectedEphemeralVmRecipeId && (
+          <WorkspaceAdditionalRepos
+            projectId={selectedProjectId ?? selectedRepoProjectId}
+            repoId={repoId}
+            executionHostId={selectedRepoExecutionHostId}
+          />
+        )}
         <NewWorkspaceComposerAgentSection
           {...props}
           createDisabled={props.createDisabled || sparseHasUnsavedChanges}

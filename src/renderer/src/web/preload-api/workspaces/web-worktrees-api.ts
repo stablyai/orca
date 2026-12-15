@@ -66,6 +66,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
         ...(args.displayNameKind ? { displayNameKind: args.displayNameKind } : {}),
         baseBranch: args.baseBranch,
         ...(args.selectedGitMemberIds ? { selectedGitMemberIds: args.selectedGitMemberIds } : {}),
+        ...(args.additionalRepoIds ? { additionalRepoIds: args.additionalRepoIds } : {}),
         ...(args.memberBaseBranches ? { memberBaseBranches: args.memberBaseBranches } : {}),
         compareBaseRef: args.compareBaseRef,
         branchNameOverride: args.branchNameOverride,

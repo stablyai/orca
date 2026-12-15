@@ -152,7 +152,9 @@ async function inferRefreshedStart(args: MemberBase): Promise<MemberStart | unde
   return (await isTaskFolderGitDirty(repoPath)) ? undefined : { ref: base.ref, oid }
 }
 
-async function resolveTaskFolderMemberBaseRef(args: MemberBase): Promise<MemberStart | undefined> {
+export async function resolveTaskFolderMemberBaseRef(
+  args: MemberBase
+): Promise<MemberStart | undefined> {
   const rawRemote = args.memberDefaultRemote?.trim()
   const remote = assertSafeGitArg(rawRemote || 'origin', 'remote')
   const expand = (ref: string | undefined): string[] => {

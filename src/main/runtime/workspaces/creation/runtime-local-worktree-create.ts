@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { worktreeCreateGit } from '../../../git/worktrees/creation/worktree-create-git-executor'
 import { resolveProjectPrimaryMembersForWorktree } from '../task-folder/project-worktree-companion-members'
-import { taskFolderAnchorBases } from '../task-folder/task-folder-git'
+import { preflightMemberOverrides } from '../task-folder/member-base-refs'
 import { shouldRunSetupForCreate } from '../../../workspace-hooks/effective-hook-config'
 import { getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -129,8 +129,8 @@ async function performRuntimeLocalWorktreeCreate<T>(
       ? resolveLocalGitUsername(repo.path)
       : Promise.resolve('')
   const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, request)
-  const { anchorOverrideBase, anchorDefaultBase } = taskFolderAnchorBases(
-    anchorMemberPlan?.anchor,
+  const { anchorOverrideBase, anchorDefaultBase } = await preflightMemberOverrides(
+    anchorMemberPlan,
     request.memberBaseBranches
   )
   const resolvedTrackingBaseProbes = new Map<
@@ -231,8 +231,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
     pathClaim.release()
     candidate = await resolveCandidate()
   }
-  const materializationPlan = resolveProjectPrimaryMembersForWorktree(store, repo, request)
-  const multiMemberPlan = materializationPlan?.companions.length ? materializationPlan : null
+  const multiMemberPlan = anchorMemberPlan?.companions.length ? anchorMemberPlan : null
   const taskFolderRootPath = multiMemberPlan ? candidate.worktreePath : undefined
   const effectiveWorktreePath =
     multiMemberPlan && taskFolderRootPath

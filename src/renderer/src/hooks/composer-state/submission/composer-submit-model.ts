@@ -1,3 +1,4 @@
+import type { MemberDraft } from '@/components/new-workspace/branch-selection/composer-member-base-branches-draft'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { QuickSubmitOptions } from './quick-creation-request'
 import type { GitPushTarget } from '../../../../../shared/worktree/types'
@@ -52,7 +53,7 @@ export type ComposerSubmitModel = {
     repoId: string,
     options?: QuickSubmitOptions,
     handoff?: ComposerCreateHandoff,
-    memberDraft?: Pick<WorktreeCreationRequest, 'memberBaseBranches' | 'selectedGitMemberIds'>
+    memberDraft?: MemberDraft
   ) => Promise<void>
   prepareQuickSubmit: (
     resolution: PendingSmartGitHubSubmitResolution,

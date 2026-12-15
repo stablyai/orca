@@ -5,6 +5,7 @@ export const MOBILE_PROJECT_RPC_METHODS = [
   'folderWorkspace.list',
   'projectGroup.list',
   'project.list',
+  'project.memberBaseRefs',
   'projectHostSetup.list',
   'repo.baseRefDefault',
   'repo.gitAvailable',

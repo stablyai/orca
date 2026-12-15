@@ -120,6 +120,7 @@ export type WorktreeCreationRequest = {
   branchIntent?: CreateWorktreeArgs['branchIntent']
   memberBaseBranches?: Record<string, string>
   selectedGitMemberIds?: string[]
+  additionalRepoIds?: string[]
   /** Parent picked in the composer's Advanced drawer. Sidebar nesting only, no git effect. */
   parentWorktreeId?: string
   workspaceStatus?: WorkspaceStatus
