@@ -52,6 +52,7 @@ afterEach(() => {
   cleanup()
   clearBotHostListing()
   useAppStore.setState({
+    agentSenderPublicationsByHost: {},
     ownLineageInstallationId: undefined,
     runtimeEnvironments: [],
     runtimeStatusByEnvironmentId: new Map(),
@@ -212,4 +213,65 @@ it('maps internal orca:* system sender addresses to plain labels locally and acr
       `${expected} on Studio Mac`
     )
   }
+})
+
+it('resolves a same-host bot from closed side chats via shared fallback and fails closed on duplicates', () => {
+  const closedSession = createOrcaSessionId(() => '22222222-2222-4222-8222-222222222222')
+  const twin = { ...movedBot, id: 'moved-2', folderWorkspaceId: 'home-2' }
+  listTwinBots([movedBot])
+  const closedSender: AgentMessageSender = {
+    party: {
+      address: formatOrcaSessionAddress(closedSession),
+      terminalHandle: null,
+      orcaSessionId: closedSession
+    },
+    name: movedBot.name,
+    bot: true
+  }
+  const unique = renderHook(() => useAgentMessageSenderBot(closedSender, null, TARGET))
+  expect(unique.result.current).toBe(movedBot)
+
+  act(() => {
+    listTwinBots([movedBot, twin])
+  })
+  expect(unique.result.current).toBeNull()
+})
+
+it('requires local session evidence before taking a live bot name or avatar', () => {
+  listTwinBots([movedBot])
+  const chat = {
+    identity: sender.party.address,
+    paneKey: 'chat',
+    worktreeId: HOME,
+    sessionId: WORKER
+  }
+  useAppStore.setState({
+    agentSenderPublicationsByHost: {
+      [PAIRED_HOST]: {
+        '*': {
+          associations: [chat, { ...chat, identity: 'dispatch:start', dispatchActor: true }],
+          principals: [],
+          attachments: [],
+          revision: { epoch: 'test', revision: 1 }
+        }
+      }
+    }
+  })
+  const resolve = (value: AgentMessageSender, dispatchId?: string) =>
+    renderHook(() => ({
+      bot: useAgentMessageSenderBot(value, HOME, TARGET, dispatchId),
+      name: useAgentMessageSenderName(value, HOME, TARGET, dispatchId)
+    })).result.current
+  const peer = { ...sender, party: { ...sender.party, orcaSessionId: null } }
+  for (const value of [
+    peer,
+    { ...peer, teammate: true } as const,
+    { ...sender, teammate: true } as const
+  ]) {
+    expect(resolve(value)).toEqual({ bot: null, name: sender.name })
+  }
+  expect(resolve({ ...sender, bot: undefined }).bot).toBe(movedBot)
+  const worker = { ...peer, bot: undefined }
+  expect(resolve(worker, 'missing').bot).toBeNull()
+  expect(resolve(worker, 'start').bot).toBe(movedBot)
 })

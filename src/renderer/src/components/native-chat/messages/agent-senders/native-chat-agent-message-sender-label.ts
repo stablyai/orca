@@ -2,7 +2,13 @@ import {
   hasAgentSenderPublication,
   selectAgentSenderAssociation
 } from '@/runtime/native-chat/agent-senders/agent-sender-associations'
-import { useMemo } from 'react'
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
+import { readHostBots, subscribeToBotCatalog, useBotsEnabled } from '@/lib/bot-catalog'
+import {
+  createSameHostBotIndexCache,
+  isLocalBotSender,
+  resolveSameHostSenderBot
+} from '../../../../../../shared/agent-session/view/messages/agent-message-sender-bot'
 import {
   useLeasedSenderSelector,
   useStableSenderTarget
@@ -126,7 +132,13 @@ export function agentMessageSenderOwner(
       : null
 }
 
-type LabelSource = { host: string | null; tab?: Tab; sessionId?: string; worktreeId: string | null }
+type LabelSource = {
+  startedChat?: boolean
+  host: string | null
+  tab?: Tab
+  sessionId?: string
+  worktreeId: string | null
+}
 const NO_ROWS: readonly [] = []
 
 /** The chat a label names its sender by; the same object until its host, tab or session moves. */
@@ -156,12 +168,16 @@ function labelSourceSelector(
     const sessionId = association?.sessionId ?? legacyTab?.entityId
     const next = {
       host: association?.host ?? owner,
+      startedChat: Boolean(
+        dispatchId && association?.sessionId && association.identity === `dispatch:${dispatchId}`
+      ),
       tab: association?.tab ?? legacyTab,
       sessionId,
       worktreeId: sessionId ? (association?.worktreeId ?? legacyTab?.worktreeId ?? null) : null
     }
     if (
       next.host !== previous.host ||
+      next.startedChat !== previous.startedChat ||
       next.tab !== previous.tab ||
       next.sessionId !== previous.sessionId ||
       next.worktreeId !== previous.worktreeId
@@ -199,9 +215,31 @@ function useAgentMessageSenderChat(
   return useLeasedSenderSelector(NO_ROWS, select)
 }
 
-function useSenderChatBot(chat: LabelSource): Bot | null {
+const subscribeToNothing = (): (() => void) => () => {}
+const sameHostBotIndex = createSameHostBotIndexCache<Bot>()
+
+function useSameHostFallbackBot(
+  sender: AgentMessageSender | undefined,
+  receivingHostId: ReturnType<typeof normalizeExecutionHostId>,
+  enabled: boolean
+): Bot | null {
+  const botsEnabled = useBotsEnabled()
+  const active = enabled && botsEnabled && receivingHostId !== null
+  const read = useCallback((): Bot | null => {
+    if (!active || !receivingHostId) {
+      return null
+    }
+    return resolveSameHostSenderBot(sender, sameHostBotIndex(readHostBots(receivingHostId)))
+  }, [active, receivingHostId, sender])
+  return useSyncExternalStore(active ? subscribeToBotCatalog : subscribeToNothing, read, read)
+}
+
+function useSenderChatBot(chat: LabelSource, sender: AgentMessageSender | undefined): Bot | null {
   const hostId = normalizeExecutionHostId(chat.host)
-  return useBotForWorkspace(hostId ? chat.worktreeId : null, hostId ?? undefined)
+  return useBotForWorkspace(
+    hostId && isLocalBotSender(sender, chat.startedChat) ? chat.worktreeId : null,
+    hostId ?? undefined
+  )
 }
 
 /** The bot whose home the sender's chat is in, or its paired host's bot for cross-machine bot mail; null for any other sender. */
@@ -212,18 +250,22 @@ export function useAgentMessageSenderBot(
   dispatchId?: string
 ): Bot | null {
   const chat = useAgentMessageSenderChat(sender, chatWorktreeId, target, dispatchId)
-  const localBot = useSenderChatBot(chat)
+  const localBot = useSenderChatBot(chat, sender)
   const receivingHostId = normalizeExecutionHostId(
     chat.host ?? (target ? executionHostIdForStructuredTarget(target) : null)
   )
+  const sameHostFallbackBot = useSameHostFallbackBot(
+    sender,
+    receivingHostId,
+    localBot === null && isLocalBotSender(sender) && sender.bot === true
+  )
   const needsCrossHost =
-    localBot === null &&
     receivingHostId !== null &&
     sender?.bot === true &&
     !sender.teammate &&
     Boolean(sender.botHostId || sender.botId || sender.host)
   const crossHostBot = useCrossHostSenderBot(sender, receivingHostId, needsCrossHost)
-  return localBot ?? crossHostBot
+  return localBot ?? sameHostFallbackBot ?? crossHostBot
 }
 
 /** Live chat names follow the sender's chat on the receiving chat's host; CLI names stay as recorded. */
@@ -235,7 +277,7 @@ export function useAgentMessageSenderName(
 ): string | null {
   const t = useTranslate()
   const chat = useAgentMessageSenderChat(sender, chatWorktreeId, target, dispatchId)
-  const bot = useSenderChatBot(chat)
+  const bot = useSenderChatBot(chat, sender)
   const chatNaming = useStructuredChatNaming(chat.host, chat.sessionId)
   if (!sender) {
     return null
