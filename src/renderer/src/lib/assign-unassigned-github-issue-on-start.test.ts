@@ -128,6 +128,7 @@ describe('assignUnassignedGitHubIssueOnStart', () => {
       { enabled: true, item: unassignedIssue, repoId: 'repo-1' },
       {
         resolveCurrentUserLogin: async () => 'octocat',
+        getCurrentAssignees: async () => [],
         addAssignees,
         patchWorkItem
       }
@@ -165,6 +166,26 @@ describe('assignUnassignedGitHubIssueOnStart', () => {
     expect(patchWorkItem).not.toHaveBeenCalled()
   })
 
+  it('rechecks the current GitHub assignees before assigning a stale unassigned row', async () => {
+    const getCurrentAssignees = vi.fn().mockResolvedValue([{ login: 'teammate' }])
+    const addAssignees = vi.fn()
+    const patchWorkItem = vi.fn()
+    const result = await assignUnassignedGitHubIssueOnStart(
+      { enabled: true, item: unassignedIssue, repoId: 'repo-1' },
+      { getCurrentAssignees, addAssignees, patchWorkItem }
+    )
+
+    expect(result).toBe('skipped')
+    expect(getCurrentAssignees).toHaveBeenCalledWith({
+      repoId: 'repo-1',
+      number: 21047,
+      item: unassignedIssue,
+      sourceContext: undefined
+    })
+    expect(addAssignees).not.toHaveBeenCalled()
+    expect(patchWorkItem).not.toHaveBeenCalled()
+  })
+
   it('does not assign when the setting is off', async () => {
     const addAssignees = vi.fn()
     const patchWorkItem = vi.fn()
@@ -185,6 +206,7 @@ describe('assignUnassignedGitHubIssueOnStart', () => {
       { enabled: true, item: unassignedIssue, repoId: 'repo-1' },
       {
         resolveCurrentUserLogin: async () => 'octocat',
+        getCurrentAssignees: async () => [],
         addAssignees: async () => {
           throw new Error('Resource not accessible by integration')
         },
@@ -213,6 +235,7 @@ describe('assignUnassignedGitHubIssueOnStart', () => {
       { enabled: true, item: unassignedIssue, repoId: 'repo-1', sourceContext },
       {
         resolveCurrentUserLogin: async () => 'octocat',
+        getCurrentAssignees: async () => [],
         addAssignees,
         patchWorkItem
       }
@@ -239,6 +262,7 @@ describe('assignUnassignedGitHubIssueOnStart', () => {
       { enabled: true, item: unassignedIssue, repoId: 'repo-1' },
       {
         resolveCurrentUserLogin: async () => null,
+        getCurrentAssignees: async () => [],
         addAssignees,
         patchWorkItem
       }

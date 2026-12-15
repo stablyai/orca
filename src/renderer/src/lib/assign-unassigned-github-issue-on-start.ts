@@ -7,6 +7,7 @@ import {
   isGitLabIssueUrl
 } from '../../../shared/new-workspace/workspace-source'
 import { runIssueUpdate } from '@/components/github/github-work-item-edit-mutations'
+import { lookupGitHubWorkItemByOwnerRepoForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
 import type { GitHubWorkItem } from '../../../shared/github/work-item-types'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
 
@@ -31,6 +32,12 @@ export type AssignUnassignedGitHubIssueOnStartArgs = {
 
 export type AssignUnassignedGitHubIssueOnStartDeps = {
   resolveCurrentUserLogin?: () => Promise<string | null>
+  getCurrentAssignees?: (args: {
+    repoId: string
+    number: number
+    item: GitHubIssueStartAssignmentItem
+    sourceContext?: TaskSourceContext | null
+  }) => Promise<GitHubIssueStartAssignmentItem['assignees']>
   addAssignees?: (args: {
     repoId: string
     number: number
@@ -144,6 +151,30 @@ async function defaultAddAssignees(args: {
   })
 }
 
+async function getCurrentGitHubIssueAssignees(args: {
+  repoId: string
+  number: number
+  item: GitHubIssueStartAssignmentItem
+  sourceContext?: TaskSourceContext | null
+}): Promise<GitHubIssueStartAssignmentItem['assignees']> {
+  const issueRepo = args.item.url ? parseGitHubItemRepository(args.item.url) : null
+  if (!issueRepo) {
+    return null
+  }
+  const repo = useAppStore.getState().repos.find((entry) => entry.id === args.repoId)
+  const currentItem = await lookupGitHubWorkItemByOwnerRepoForSource({
+    repoPath: repo?.path ?? '',
+    repoId: args.repoId,
+    sourceContext: args.sourceContext,
+    owner: issueRepo.owner,
+    repo: issueRepo.repo,
+    ...(issueRepo.host ? { host: issueRepo.host } : {}),
+    number: args.number,
+    type: 'issue'
+  })
+  return currentItem?.assignees ?? null
+}
+
 export async function assignUnassignedGitHubIssueOnStart(
   args: AssignUnassignedGitHubIssueOnStartArgs,
   deps: AssignUnassignedGitHubIssueOnStartDeps = {}
@@ -157,6 +188,7 @@ export async function assignUnassignedGitHubIssueOnStart(
   const addAssignees =
     deps.addAssignees ??
     ((call) => defaultAddAssignees({ ...call, url: args.item?.url }))
+  const getCurrentAssignees = deps.getCurrentAssignees ?? getCurrentGitHubIssueAssignees
   const patchWorkItem =
     deps.patchWorkItem ??
     ((itemId, patch, repoId, options) => {
@@ -166,6 +198,16 @@ export async function assignUnassignedGitHubIssueOnStart(
 
   let login: string
   try {
+    // Why: project/task rows can be stale by workspace completion; re-read before mutating GitHub.
+    const currentAssignees = await getCurrentAssignees({
+      repoId: args.repoId,
+      number: args.item.number,
+      item: args.item,
+      sourceContext: args.sourceContext
+    })
+    if (currentAssignees == null || githubIssueHasAssignees(currentAssignees)) {
+      return 'skipped'
+    }
     login = (await resolveCurrentUserLogin())?.trim() || GITHUB_START_ASSIGNEE_ME
     await addAssignees({
       repoId: args.repoId,
