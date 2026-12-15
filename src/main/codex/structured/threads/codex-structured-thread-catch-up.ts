@@ -100,10 +100,7 @@ export async function catchUpCodexThread(input: {
         check
       }
       const unresolved = new Set(view.unresolvedIds)
-      const settle = async (
-        clientMessageId: string,
-        providerIdentity: AgentJournalItemIdentity
-      ) => {
+      const settle = async (id: string, identity: AgentJournalItemIdentity) => {
         check()
         if (
           input.sink.journalHistory?.() !== history ||
@@ -112,10 +109,7 @@ export async function catchUpCodexThread(input: {
           throw new Error('stale-history')
         }
         check()
-        await waitForPromiseWithSignal(
-          Promise.resolve(input.onReceipt?.(clientMessageId, providerIdentity)),
-          signal
-        )
+        await waitForPromiseWithSignal(Promise.resolve(input.onReceipt?.(id, identity)), signal)
         check()
       }
       const confirmReceipts = async (turn: Record<string, unknown>) => {
@@ -175,8 +169,11 @@ export async function catchUpCodexThread(input: {
           break
         }
       }
-      // Receipts settled since the first read change it; a helper's view has none to settle.
-      if (!input.helper) {
+      const settled = unresolved.size !== view.unresolvedIds?.size
+      if (
+        !input.helper &&
+        (settled || history.cursor().sequence !== view.physicalCursor.sequence)
+      ) {
         Object.assign(view, await readCodexHistoryJournalView(history, input.threadId, signal))
       }
       // A helper spawned with its parent's context lists the parent's turns too: they aren't its own.

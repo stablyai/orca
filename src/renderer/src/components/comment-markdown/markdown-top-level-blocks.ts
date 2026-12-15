@@ -7,6 +7,9 @@ import { remarkChatMath } from '../../../../shared/markdown/chat-markdown-math'
 import { chatMathCodeFences } from '../../../../shared/markdown/chat-markdown-math-nodes'
 import { unified } from 'unified'
 import { ownRetainedString } from '../../../../shared/text/own-retained-string'
+import { hasLiteralMath, shiftMarkdownPositions } from './markdown-block-tree'
+import { appendToTightList } from './markdown-streaming-list'
+import { appendToPlainTable } from './markdown-streaming-table'
 
 export type MarkdownBlock = {
   /** Source offset, retained for settled blocks on append. */
@@ -55,17 +58,6 @@ function reachesAcrossBlocks(node: Nodes, rendersAsText?: HtmlRendersAsText): bo
   }
   return (
     'children' in node && node.children.some((child) => reachesAcrossBlocks(child, rendersAsText))
-  )
-}
-
-function hasLiteralMath(node: Nodes | undefined): boolean {
-  if (!node) {
-    return false
-  }
-  return (
-    node.data?.mathComplete === false ||
-    node.data?.mathLiteral === true ||
-    ('children' in node && node.children.some(hasLiteralMath))
   )
 }
 
@@ -179,7 +171,10 @@ export function splitMarkdownTopLevelBlocks(
     unsettled = UNSETTLED_BLOCKS
   }
   if (parse && grewFromPrevious) {
-    const extended = appendToOpenFence(previous, source, math)
+    const extended =
+      appendToOpenFence(previous, source, math) ??
+      appendToPlainTable(previous, source, math, parse, candidateBase) ??
+      appendToTightList(previous, source, math, parse, candidateBase)
     if (extended) {
       return extended
     }
@@ -242,20 +237,6 @@ export function splitMarkdownTopLevelBlocks(
   // A sliced opener can parse differently until we start there. A one-block reparse keeps that cut.
   const tailCutConfirmed = blocks.length === 2 || (unsettled === 1 && blocks.length === 1)
   return { source, blocks: [...settled, ...blocks], whole: false, hasBom, tailCutConfirmed }
-}
-
-function shiftMarkdownPositions(node: Nodes, offset: number, lines: number): void {
-  if (node.position) {
-    for (const point of [node.position.start, node.position.end]) {
-      if (point.offset !== undefined) {
-        point.offset -= offset
-      }
-      point.line -= lines
-    }
-  }
-  if ('children' in node) {
-    node.children.forEach((child) => shiftMarkdownPositions(child, offset, lines))
-  }
 }
 
 function isClosedFence(node: Nodes, source: string, offset: number): boolean {

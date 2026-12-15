@@ -1,56 +1,22 @@
-import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type * as TranscribeCpp from 'transcribe-cpp'
 import { appendDictationText } from '../../shared/speech/dictation/dictation-transcript-spacing'
 import { resampleToRate } from './stt-audio-resample'
-import {
-  type AudioSegmenter,
-  boundedChunks,
-  joinAudio,
-  OFFLINE_DECODE_CHUNK_SECONDS
-} from './stt-offline-audio-chunker'
+import { boundedChunks, joinAudio, OFFLINE_DECODE_CHUNK_SECONDS } from './stt-offline-audio-chunker'
 import { LiveDecode, warmUpLiveDecode } from './stt-live-decode'
 import { loadSileroVad, VadPauseSegmenter } from './stt-vad-pause-segmenter'
 import type { SttRecognizer, SttRecognizerInit, SttRecognizerPost } from './stt-recognizer'
-
-// Past ~8 threads decode slowed 2-4x under load in the 2026-11 benchmark; E-cores and SMT siblings
-// don't help. Half the logical CPUs is close to the performance cores on Apple silicon and SMT x86.
-function performanceCoreThreads(): number {
-  const logical = availableParallelism()
-  return Math.min(logical, 8, Math.max(4, Math.floor(logical / 2)))
-}
-
-// Totals, not the nominal rate ratio: per-feed resampling rounds, and the drift would replay decoded audio.
-type StreamCoverage = {
-  options: TranscribeCpp.TranscribeOptions
-  /** Streaming models only, unless another dictation already streams. */
-  live: LiveDecode | null
-  segmenter: AudioSegmenter
-  vad: TranscribeCpp.VadSession | null
-  inputSamples: number
-  resampledSamples: number
-  reportedSamples: number
-  /** Stream position the last phrase decode reached, for its speed check. */
-  decodedSamples: number
-  slowPhraseDecodes: number
-  speechPending: boolean
-  /** Phrases since the last commit and their live text. */
-  span: { audio: Float32Array[]; samples: number; texts: string[] }
-}
-
-// Whisper pads every decode to a 30 s window, so each phrase costs a full decode. Where that takes longer than the
-// speech (and silence) it covers, per-pause decodes queue up behind the speaker, so that dictation stops cutting.
-// Two in a row, so one slow first run or load spike doesn't.
-const SLOW_PHRASE_DECODES_BEFORE_NO_CUTS = 2
-
-// Dropped silence still counts as covered; report it so the host's replay buffer and stall watch don't grow through long pauses.
-const SILENCE_COVERAGE_REPORT_SECONDS = 5
-
-// The CPU fallback keeps uncommitted audio for a replay and takes over 30 s of it for a stalled GPU.
-const COMMIT_AFTER_SECONDS = 20
-// A live dictation with no quiet to commit at restarts its stream by then, at a pause if it can.
-const LIVE_COMMIT_BY_SECONDS = 25
+import {
+  COMMIT_AFTER_SECONDS,
+  dropStreamCoverage,
+  LIVE_COMMIT_BY_SECONDS,
+  notePhraseDecodeSpeed,
+  performanceCoreThreads,
+  SILENCE_COVERAGE_REPORT_SECONDS,
+  SLOW_PHRASE_DECODES_BEFORE_NO_CUTS,
+  type StreamCoverage
+} from './stt-transcribe-cpp-stream'
 
 export async function createTranscribeCppRecognizer(
   init: SttRecognizerInit,
@@ -89,6 +55,8 @@ export async function createTranscribeCppRecognizer(
   const modelRate = model.capabilities.nativeSampleRate || init.sampleRate
   const vadModel = await loadSileroVad(transcribe, init.vadModelPath, modelRate)
   const streams = new Map<string, StreamCoverage>()
+  const controllers = new Map<string, AbortController>()
+
   const openStream = (streamId: string, vocabulary: readonly string[]): StreamCoverage => {
     // A dictation that starts beside a live one is pause-cut, so the two don't take the model from each other per feed.
     const live =
@@ -96,16 +64,11 @@ export async function createTranscribeCppRecognizer(
       ![...streams].some(([id, other]) => id !== streamId && other.live)
     // A VAD stream is per-dictation state, so each dictation gets its own session.
     const vad = vadModel?.createVadSession({ nThreads: 1 }) ?? null
+    const opts = streamOptions(vocabulary)
+    const vadConfig = vad && vadModel ? { vad, frameSamples: vadModel.vadInfo.frameSamples } : null
     const stream: StreamCoverage = {
-      options: streamOptions(vocabulary),
-      live: live
-        ? new LiveDecode(
-            session,
-            streamOptions(vocabulary),
-            modelRate,
-            vad && vadModel && { vad, frameSamples: vadModel.vadInfo.frameSamples }
-          )
-        : null,
+      options: opts,
+      live: live ? new LiveDecode(session, opts, modelRate, vadConfig) : null,
       segmenter: boundedChunks(modelRate),
       vad,
       inputSamples: 0,
@@ -116,39 +79,43 @@ export async function createTranscribeCppRecognizer(
       speechPending: false,
       span: { audio: [], samples: 0, texts: [] }
     }
-    if (vad && vadModel && !live) {
+    if (vadConfig && !live) {
       stream.segmenter = new VadPauseSegmenter(
-        vad,
+        vadConfig.vad,
         modelRate,
-        vadModel.vadInfo.frameSamples,
+        vadConfig.frameSamples,
         () => stream.slowPhraseDecodes < SLOW_PHRASE_DECODES_BEFORE_NO_CUTS
       )
     }
     const replaced = streams.get(streamId)
     if (replaced) {
-      dropStream(replaced)
+      controllers.get(streamId)?.abort()
+      dropStreamCoverage(replaced)
     }
+    controllers.set(streamId, new AbortController())
     streams.set(streamId, stream)
     return stream
   }
 
-  const dropStream = (stream: StreamCoverage) => {
-    stream.vad?.dispose()
-    stream.live?.reset()
-  }
-
   const transcribeChunk = async (
     chunk: Float32Array,
-    options: TranscribeCpp.TranscribeOptions
+    options: TranscribeCpp.TranscribeOptions,
+    signal?: AbortSignal
   ): Promise<string> => {
+    if (signal?.aborted) {
+      return ''
+    }
     // transcribe-cpp lets one native stream hold the model at a time.
     const holder = [...streams].find(([, other]) => other.live?.holdsModel)
     if (holder) {
       await endLive(...holder)
     }
     try {
-      return (await session.run(chunk, options)).text
+      return (await session.run(chunk, signal ? { ...options, signal } : options)).text
     } catch (error) {
+      if (error instanceof transcribe.Aborted || signal?.aborted) {
+        return ''
+      }
       // Repetition loops (Whisper on noise) and length caps are about this audio, not the GPU; keep what decoded.
       if (error instanceof transcribe.OutputTruncated) {
         return error.partialResult?.text ?? ''
@@ -165,17 +132,12 @@ export async function createTranscribeCppRecognizer(
   // so the host can trim the audio it keeps for a CPU replay.
   const report = (streamId: string, stream: StreamCoverage, text: string, covered: number) => {
     stream.reportedSamples = covered
-    post({
-      type: 'chunk',
-      streamId,
-      text,
-      samples: Math.round((covered * stream.inputSamples) / stream.resampledSamples)
-    })
+    const samples = Math.round((covered * stream.inputSamples) / stream.resampledSamples)
+    post({ type: 'chunk', streamId, text, samples })
   }
 
   // Canceled streams, until their queued discard runs; also covers a finish that already closed its stream.
   const canceled = new Set<string>()
-
   const spanLimit = OFFLINE_DECODE_CHUNK_SECONDS * modelRate
 
   // The span's phrases decode again together, so a pause mid-sentence doesn't capitalize the words after it.
@@ -185,11 +147,14 @@ export async function createTranscribeCppRecognizer(
       return
     }
     stream.span = { audio: [], samples: 0, texts: [] }
+    const signal = controllers.get(streamId)?.signal
     const text =
       audio.length === 1 && texts.length === 1
         ? texts[0]
-        : (await transcribeChunk(joinAudio(audio), stream.options)).trim()
-    report(streamId, stream, text, position(stream, undecoded))
+        : (await transcribeChunk(joinAudio(audio), stream.options, signal)).trim()
+    if (!canceled.has(streamId)) {
+      report(streamId, stream, text, position(stream, undecoded))
+    }
   }
 
   /** `live`: decode each phrase as it ends for live text; at stop only the commit decodes. */
@@ -200,6 +165,7 @@ export async function createTranscribeCppRecognizer(
     live: boolean
   ) => {
     let undecoded = chunks.reduce((total, chunk) => total + chunk.length, 0)
+    const signal = controllers.get(streamId)?.signal
     for (const chunk of chunks) {
       if (canceled.has(streamId)) {
         return
@@ -214,13 +180,20 @@ export async function createTranscribeCppRecognizer(
         continue
       }
       const startedAt = performance.now()
-      const text = (await transcribeChunk(chunk, stream.options)).trim()
+      const text = (await transcribeChunk(chunk, stream.options, signal)).trim()
+      if (canceled.has(streamId)) {
+        return
+      }
       const decodeMs = performance.now() - startedAt
       stream.span.texts.push(text)
       post({ type: 'partial', streamId, text: stream.span.texts.reduce(appendDictationText, '') })
       const reached = position(stream, undecoded)
       if (stream.vad) {
-        noteDecodeSpeed(stream, decodeMs, ((reached - stream.decodedSamples) / modelRate) * 1000)
+        notePhraseDecodeSpeed(
+          stream,
+          decodeMs,
+          ((reached - stream.decodedSamples) / modelRate) * 1000
+        )
       }
       stream.decodedSamples = reached
     }
@@ -230,18 +203,6 @@ export async function createTranscribeCppRecognizer(
     const dropped = position(stream, 0) - stream.reportedSamples
     if (stream.span.samples === 0 && dropped >= SILENCE_COVERAGE_REPORT_SECONDS * modelRate) {
       report(streamId, stream, '', position(stream, 0))
-    }
-  }
-
-  const noteDecodeSpeed = (stream: StreamCoverage, decodeMs: number, spokenMs: number) => {
-    if (stream.slowPhraseDecodes >= SLOW_PHRASE_DECODES_BEFORE_NO_CUTS) {
-      return
-    }
-    stream.slowPhraseDecodes = decodeMs > spokenMs ? stream.slowPhraseDecodes + 1 : 0
-    if (stream.slowPhraseDecodes === SLOW_PHRASE_DECODES_BEFORE_NO_CUTS) {
-      console.warn(
-        '[speech] Phrases decode slower than they are spoken; this dictation cuts only at 30 s'
-      )
     }
   }
 
@@ -298,22 +259,24 @@ export async function createTranscribeCppRecognizer(
     : transcribeChunk(new Float32Array(Math.round(modelRate / 2)), baseOptions))
 
   return {
-    open(streamId, vocabulary) {
+    open: (streamId, vocabulary) => {
       openStream(streamId, vocabulary)
     },
     async feed(streamId, samples, sampleRate) {
       const stream = streams.get(streamId) ?? openStream(streamId, [])
-      // The binding borrows PCM until the run settles; resampleToRate may return the caller's buffer.
-      const resampled = new Float32Array(
-        resampleToRate(samples, sampleRate || modelRate, modelRate)
-      )
+      // The binding borrows PCM until the run settles; copy only when resampleToRate returned the caller's view.
+      const raw = resampleToRate(samples, sampleRate || modelRate, modelRate)
+      const resampled = raw === samples ? new Float32Array(raw) : raw
       stream.inputSamples += samples.length
       stream.resampledSamples += resampled.length
       if (stream.live) {
         await feedLive(streamId, stream, stream.live, resampled)
         return
       }
-      const phrases = await stream.segmenter.push(resampled)
+      const phrases = await stream.segmenter.push(resampled, controllers.get(streamId)?.signal)
+      if (canceled.has(streamId)) {
+        return
+      }
       // A cut phrase stays pending until its text is posted.
       notePendingSpeech(streamId, stream, phrases.length > 0 || !!stream.segmenter.phraseOpen)
       // Only beside a live dictation, whose native stream each decode ends, so this one decodes only to commit.
@@ -336,18 +299,22 @@ export async function createTranscribeCppRecognizer(
         await commit(streamId, stream, 0)
         notePendingSpeech(streamId, stream, false)
       } finally {
-        dropStream(stream)
+        controllers.delete(streamId)
+        dropStreamCoverage(stream)
       }
     },
     discard(streamId) {
+      controllers.get(streamId)?.abort()
+      controllers.delete(streamId)
       canceled.delete(streamId)
       const stream = closeStream(streamId)
       if (stream) {
-        dropStream(stream)
+        dropStreamCoverage(stream)
       }
     },
     cancel(streamId) {
       canceled.add(streamId)
+      controllers.get(streamId)?.abort()
     }
   }
 }

@@ -16,6 +16,7 @@ import {
 import { BotLarkCard } from './BotLarkCard'
 
 vi.mock('@/lib/bot-catalog', () => ({
+  readBots: () => [],
   refreshBotHost: vi.fn().mockResolvedValue(undefined),
   useBots: () => []
 }))
@@ -26,7 +27,8 @@ vi.mock('@/lib/connector-setup-open', () => ({
 
 vi.mock('../use-bot-host-label', () => ({
   useBotHostLabel: () => null,
-  useBotComputerLabel: () => "Maya's MacBook"
+  useBotComputerLabel: () => "Maya's MacBook",
+  selectBotComputerLabel: () => null
 }))
 
 const APP: BotLarkApp = {
