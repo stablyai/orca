@@ -48,16 +48,21 @@ export type PiHistoryJournalView = {
 
 export async function readPiHistoryJournalView(
   journal: StructuredAgentSessionHistoryJournal,
-  lineage: ReadonlySet<string>
+  lineage: ReadonlySet<string>,
+  signal?: AbortSignal
 ): Promise<PiHistoryJournalView & HistoryCatchUpJournalView> {
-  return captureHistoryCatchUpView(journal, async () => {
-    const [cursor, hasRows, facts] = await Promise.all([
-      journal.reads.cursor(),
-      journal.reads.hasItems(),
-      journal.reads.piHistory(lineage)
-    ])
-    return { ...cursor, hasRows, ...facts }
-  })
+  return captureHistoryCatchUpView(
+    journal,
+    async () => {
+      const [cursor, hasRows, facts] = await Promise.all([
+        journal.reads.cursor(),
+        journal.reads.hasItems(),
+        journal.reads.piHistory(lineage, signal)
+      ])
+      return { ...cursor, hasRows, ...facts }
+    },
+    signal
+  )
 }
 
 /** Usable only in the journal it describes, and never past what that journal holds. */

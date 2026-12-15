@@ -278,7 +278,16 @@ it('gives every preview visitor the same answer from previews as from whole item
   expect([...previews.codexHelper.known]).toEqual(['h-turn-1'])
   expect([...previews.pi.accounted]).toEqual(['rec-1'])
   expect(previews.claudeTurns).toBe(2)
-  expect(previews.claudeNewest).toBe('u2')
+  expect(previews.claudeNewest).toBeUndefined()
+  db.prepare('UPDATE journal_items SET hidden=1 WHERE item_id=?').run(orcaKey('turn:b'))
+  const signal = new AbortController().signal
+  expect(await reads.claudeHistoryHead('claude-session', signal)).toEqual({
+    turns: 1,
+    newest: 'u2'
+  })
+  expect(await reads.claudeHistoryHead('missing', signal)).toEqual({ turns: 1 })
+  db.prepare('UPDATE journal_items SET hidden=1 WHERE item_id=?').run(orcaKey('turn:a'))
+  expect(await reads.claudeHistoryHead('claude-session', signal)).toEqual({ turns: 0 })
   expect(previews.commandStopped).toBe(true)
 })
 
@@ -468,7 +477,13 @@ it('retains receipt progress, queued prompts, nested cards and first-agent/last-
   expect(codex.workingHelpers).toEqual(new Map([['nested', 'a']]))
   expect(codex.nativePromptKeys).toEqual(new Set(['orca:accepted', 'orca:queued', 'orca:missing']))
   expect([...(codex.unresolvedIds ?? [])]).toEqual(['queued', 'missing'])
-  const lineage = new Set(['pi:id'])
+  row(
+    db,
+    key({ provider: 'legacy', agent: 'pi', sessionId: 'other', recordId: 'rec:1' }),
+    message,
+    { sequence: 13, sequenceIndex: 2 }
+  )
+  const lineage = new Set(['pi:id', 'other'])
   const pi = await readPiHistoryJournalView(journal, lineage)
   expect(pi.ownWorkSequence).toBe(8)
   expect([...pi.accounted]).toEqual(['rec:1'])
@@ -485,13 +500,14 @@ it('retains receipt progress, queued prompts, nested cards and first-agent/last-
     ],
     ['b', [['b', 1]]]
   ])
+  db.prepare('UPDATE journal_items SET hidden=1 WHERE sequence=13').run()
   for (const uuid of ['first', 'second']) {
     row(db, key({ provider: 'claude', sessionId: 's:id', uuid }), message, {
       sequence: 14,
       sequenceIndex: 1
     })
   }
-  expect(await reads.claudeHistoryHead('s:id', signal)).toEqual({ turns: 2, newest: 'first' })
+  expect(await reads.claudeHistoryHead('s:id', signal)).toEqual({ turns: 1, newest: 'first' })
   row(db, orcaKey('own'), message, { sequence: 14 })
   expect((await readPiHistoryJournalView(journal, lineage)).ownWorkSequence).toBe(14)
 })
