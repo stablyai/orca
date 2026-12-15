@@ -7,8 +7,9 @@ import { NativeChatFocusedSurfaceRootContext } from '../native-chat/native-chat-
 
 /** Returns the ref for the composer's column (its notices, joined card and box). While perching is on, `enabled` and
  *  the column's chat surface is the focused pane, keeps the top edge of the composer's stack (the column plus its
- *  dock's tray rows) registered under `paneKey` while the dock shows it; removes it when any of those turns off or on unmount. It re-reads the
- *  edge when the column or its pane root resizes and when the column moves without resizing, e.g. a pane reorder. */
+ *  dock's tray rows) registered under `paneKey` while the dock shows it; removes it when any of those turns off or on
+ *  unmount. It re-reads the edge when the column or its pane root resizes, when an ancestor such as the dock scrolls,
+ *  and when the column moves without resizing, e.g. a pane reorder. */
 export function usePetPerchComposerColumn(
   enabled: boolean,
   paneKey: string
@@ -34,10 +35,7 @@ export function usePetPerchComposerColumn(
         )
       )
     }
-    const stopTracking = autoUpdate(element, surfaceRoot.current, report, {
-      ancestorScroll: false,
-      layoutShift: true
-    })
+    const stopTracking = autoUpdate(element, surfaceRoot.current, report)
     const trayObserver = new ResizeObserver(report)
     if (tray) {
       trayObserver.observe(tray)
