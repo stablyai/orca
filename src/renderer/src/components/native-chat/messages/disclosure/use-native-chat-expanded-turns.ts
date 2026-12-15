@@ -25,8 +25,10 @@ export function useNativeChatExpandedTurns(
     [openByDefault, toggled]
   )
   const toggle = useCallback(
-    (turnKey: string) => setToggled((current) => toggleNativeChatExpandedKey(current, turnKey)),
-    [setToggled]
+    (turnKey: string) =>
+      // Why: with turns open by default the set holds folded turns; evicting one would reopen it.
+      setToggled((current) => toggleNativeChatExpandedKey(current, turnKey, !openByDefault)),
+    [openByDefault, setToggled]
   )
   return [expanded, toggle]
 }

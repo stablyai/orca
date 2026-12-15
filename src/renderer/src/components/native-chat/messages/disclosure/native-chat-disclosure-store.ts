@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useMemo, useState } from 'react'
 import type { VirtualItem } from '@tanstack/react-virtual'
+import { useAppStore } from '@/store'
 import {
   KEPT_TRANSCRIPTS_PER_TAB,
   useNativeChatViewState
@@ -21,6 +22,26 @@ export const MAX_NATIVE_CHAT_DISCLOSURES = 512
 
 const NO_DISCLOSURES: ReadonlyMap<string, boolean> = new Map()
 
+/**
+ * The entry to drop at capacity, never `kept`. With turn details open by default, the oldest open
+ * entry goes first: dropping a closed one would reopen that detail on its next mount.
+ */
+export function nativeChatDisclosureToEvict(
+  current: ReadonlyMap<string, boolean>,
+  kept: string,
+  detailsOpenByDefault: boolean
+): string | undefined {
+  if (detailsOpenByDefault) {
+    for (const [key, open] of current) {
+      if (open && key !== kept) {
+        return key
+      }
+    }
+  }
+  const oldest = current.keys().next().value
+  return oldest === kept ? undefined : oldest
+}
+
 /** `memoryKey` names the transcript within its chat tab, so a released chat view returns with its disclosures. */
 export function useNativeChatDisclosures(memoryKey?: string): NativeChatDisclosureStore {
   const [open, setOpen] = useNativeChatViewState<ReadonlyMap<string, boolean>>(
@@ -29,6 +50,9 @@ export function useNativeChatDisclosures(memoryKey?: string): NativeChatDisclosu
     KEPT_TRANSCRIPTS_PER_TAB
   )
   const [toolRunMeasurements] = useState(() => new Map<string, VirtualItem[]>())
+  const detailsOpenByDefault = useAppStore(
+    (state) => state.settings?.nativeChatExpandTurnDetails === true
+  )
   const write = useCallback(
     (key: string, next: boolean, group?: string) => {
       setOpen((current) => {
@@ -47,15 +71,15 @@ export function useNativeChatDisclosures(memoryKey?: string): NativeChatDisclosu
         }
         updated.set(key, next)
         if (updated.size > MAX_NATIVE_CHAT_DISCLOSURES) {
-          const oldest = updated.keys().next().value
-          if (oldest !== undefined && oldest !== key) {
-            updated.delete(oldest)
+          const evicted = nativeChatDisclosureToEvict(updated, key, detailsOpenByDefault)
+          if (evicted !== undefined) {
+            updated.delete(evicted)
           }
         }
         return updated
       })
     },
-    [setOpen]
+    [detailsOpenByDefault, setOpen]
   )
   return useMemo(
     () => ({ read: (key: string) => open.get(key), write, toolRunMeasurements }),
