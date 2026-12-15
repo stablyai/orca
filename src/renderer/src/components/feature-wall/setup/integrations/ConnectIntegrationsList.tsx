@@ -80,9 +80,9 @@ export function ConnectIntegrationsList(): React.JSX.Element {
     taskToggle.whenTrackerDone === trackerDone &&
     taskToggle.whenReviewDone === reviewDone
   // Keep dedicated trackers discoverable until one connects, even when code-host issues already satisfy tasks.
-  const taskExpanded = taskToggleCurrent
-    ? taskToggle.expanded
-    : reviewDone && !trackerDone && (linearVisible || jiraVisible)
+  // Active steps cannot be toggled; keep code-host setup reachable even with both trackers hidden.
+  const taskExpanded =
+    flow.task === 'active' || (taskToggleCurrent ? taskToggle.expanded : reviewDone && !trackerDone)
 
   return (
     <IntegrationCardPresentationProvider value="setup-guide">

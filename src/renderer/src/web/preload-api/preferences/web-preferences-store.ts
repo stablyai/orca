@@ -227,6 +227,12 @@ export async function syncRuntimeBackedSettings(
       runtimeUpdates.worktreeVisibilityDefaults = visibilityDefaults
     }
     Object.assign(runtimeUpdates, cardPreferences.updates(updates, requestedEnvironment.id))
+    if (typeof updates.jiraIntegrationVisible === 'boolean') {
+      runtimeUpdates.jiraIntegrationVisible = updates.jiraIntegrationVisible
+    }
+    if (typeof updates.linearIntegrationVisible === 'boolean') {
+      runtimeUpdates.linearIntegrationVisible = updates.linearIntegrationVisible
+    }
     if (typeof updates.minimaxGroupId === 'string') {
       runtimeUpdates.minimaxGroupId = updates.minimaxGroupId
     }
@@ -247,6 +253,8 @@ export async function syncRuntimeBackedSettings(
         // Host-gated settings are written only to the host whose support was checked.
         const result =
           typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean' ||
+          typeof runtimeUpdates.jiraIntegrationVisible === 'boolean' ||
+          typeof runtimeUpdates.linearIntegrationVisible === 'boolean' ||
           typeof runtimeUpdates.worktreeCardDetailsRow === 'boolean' ||
           typeof runtimeUpdates.experimentalWorktreeCardV2 === 'boolean'
             ? await chatSettings.call<SettingsResult>(

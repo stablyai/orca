@@ -1,5 +1,7 @@
 import { optionalSettingsRead } from '../../../settings/mobile-settings-read-operations'
-import { useCallback, useEffect, useState } from 'react'
+import { defineHostQuery, useHostQuery } from '../../../query/host-query'
+import { settingsSignal } from '../../../query/settings-query-signal'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { PersistedTrustedOrcaHooks } from '../../../../../src/shared/workspace-setup/orca-yaml-hook-types'
 import type { RpcAcceptedResult } from '../../../transport/rpc/rpc-accepted-result'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -11,7 +13,7 @@ import {
 import {
   filterAvailableTaskProviders,
   isTaskIntegrationVisible,
-  type TaskIntegrationVisibility,
+  type TaskProviderAvailability,
   normalizeVisibleTaskProviders,
   type TaskProvider
 } from '../../../../../src/shared/work-items/task-providers'
@@ -43,13 +45,41 @@ function settledValue(
   return verdict.accepted ? verdict.value : undefined
 }
 
+// Refresh just the source choices; rehydrating the whole composer would overwrite in-progress edits.
+const providerChoicesQuery = defineHostQuery({
+  family: 'new-workspace-provider-choices',
+  signal: settingsSignal([
+    'visibleTaskProviders',
+    'jiraIntegrationVisible',
+    'linearIntegrationVisible'
+  ]),
+  refetchOnWindowFocus: true,
+  fetch: async (client) => {
+    const reply = optionalSettingsRead.interpret(await optionalSettingsRead.request(client))
+    if (!reply.accepted) {
+      throw new Error('Could not read task provider preferences')
+    }
+    return visibleChoices(reply.value)
+  }
+})
+
+function visibleChoices(settings: unknown): TaskProvider[] {
+  const visibility = {
+    jiraIntegrationVisible: readProbeMember(settings, 'jiraIntegrationVisible') !== false,
+    linearIntegrationVisible: readProbeMember(settings, 'linearIntegrationVisible') !== false
+  }
+  return normalizeVisibleTaskProviders(readProbeMember(settings, 'visibleTaskProviders')).filter(
+    (provider) => isTaskIntegrationVisible(visibility, provider)
+  )
+}
+
 type OwnedRuntimeContext = {
   owner: { hostId: string | undefined; serverId: string | undefined }
   runtimeSettings: NewWorktreeRuntimeSettings | null
   defaultWorktreeHostId: NewWorktreeRuntimeSettings['defaultWorktreeHostId']
   defaultWorktreeHostAccepted: boolean
   trustedOrcaHooks: PersistedTrustedOrcaHooks
-  availableProviders: TaskProvider[]
+  availability: TaskProviderAvailability | null
 }
 
 export function useNewWorkspaceRuntimeContext(
@@ -75,7 +105,7 @@ export function useNewWorkspaceRuntimeContext(
     defaultWorktreeHostId: null,
     defaultWorktreeHostAccepted: false,
     trustedOrcaHooks: {},
-    availableProviders: []
+    availability: null
   }))
   const { owner } = context
   const matchesOwner = owner.hostId === hostId && owner.serverId === serverId
@@ -86,14 +116,30 @@ export function useNewWorkspaceRuntimeContext(
       defaultWorktreeHostId: null,
       defaultWorktreeHostAccepted: false,
       trustedOrcaHooks: {},
-      availableProviders: []
+      availability: null
     })
   }
   const runtimeSettings = matchesOwner ? context.runtimeSettings : null
   const defaultWorktreeHostId = matchesOwner ? context.defaultWorktreeHostId : null
   const defaultWorktreeHostAccepted = matchesOwner ? context.defaultWorktreeHostAccepted : false
   const trustedOrcaHooks = matchesOwner ? context.trustedOrcaHooks : {}
-  const availableProviders = matchesOwner ? context.availableProviders : []
+  const { data: providerChoices } = useHostQuery(
+    providerChoicesQuery,
+    { hostId: hostId ?? '', client },
+    { exec: serverId ? `runtime:${serverId}` : 'local' },
+    {},
+    { enabled: visible && !!hostId }
+  )
+  const availability = matchesOwner ? context.availability : null
+  const availableProviders = useMemo(() => {
+    if (!availability) {
+      return []
+    }
+    const choices = providerChoices ?? visibleChoices(runtimeSettings)
+    return filterAvailableTaskProviders(choices, availability).filter((provider) =>
+      choices.includes(provider)
+    )
+  }, [availability, providerChoices, runtimeSettings])
   const publish = useCallback(
     (patch: Partial<Omit<OwnedRuntimeContext, 'owner'>>) => {
       setContext((current) => (current.owner === owner ? { ...current, ...patch } : current))
@@ -134,8 +180,7 @@ export function useNewWorkspaceRuntimeContext(
           const settingsResult = optionalSettingsRead.interpret(reply)
           const value = settingsResult.accepted
             ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Preserve the established response shape at this boundary.
-              (settingsResult.value as NewWorktreeRuntimeSettings &
-                TaskIntegrationVisibility & { visibleTaskProviders?: unknown })
+              (settingsResult.value as NewWorktreeRuntimeSettings)
             : null
           // Refresh the per-host cache from an accepted desktop reply even if repoServer switched mid-open.
           if (!serverId && hostId && settingsResult.accepted) {
@@ -186,14 +231,7 @@ export function useNewWorkspaceRuntimeContext(
       const linearConnected =
         readProbeMember(settledValue(linearRes, taskLinearStatusRead.interpret), 'connected') ===
         true
-      const visibleProviders = normalizeVisibleTaskProviders(
-        settingsValue?.visibleTaskProviders
-      ).filter((provider) => isTaskIntegrationVisible(settingsValue, provider))
-      const availableProviders = filterAvailableTaskProviders(visibleProviders, {
-        gitlabInstalled: glabInstalled,
-        linearConnected
-      }).filter((provider) => visibleProviders.includes(provider))
-      publish({ availableProviders })
+      publish({ availability: { gitlabInstalled: glabInstalled, linearConnected } })
       const [jiraRes] = await jiraProbe
       if (!stale) {
         setJiraConnection(

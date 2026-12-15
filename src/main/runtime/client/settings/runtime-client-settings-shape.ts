@@ -166,6 +166,8 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'defaultTaskSource'
   | 'defaultTaskViewPreset'
   | 'visibleTaskProviders'
+  | 'jiraIntegrationVisible'
+  | 'linearIntegrationVisible'
   | 'defaultRepoSelection'
   | 'defaultLinearTeamSelection'
   | 'githubProjects'

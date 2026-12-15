@@ -141,6 +141,8 @@ export const SettingsUpdate = lazyZodSchema(() =>
         .optional(),
       defaultTaskSource: TaskProviderParam.optional(),
       visibleTaskProviders: z.array(TaskProviderParam).optional(),
+      jiraIntegrationVisible: z.boolean().optional(),
+      linearIntegrationVisible: z.boolean().optional(),
       defaultTaskViewPreset: z.enum(TASK_VIEW_PRESET_IDS).optional(),
       experimentalNewWorktreeCardStyle: z.boolean().optional(),
       experimentalWorktreeCardV2: z.boolean().optional(),

@@ -137,7 +137,10 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
 
     updateSettings({
       visibleTaskProviders: nextProviders,
-      defaultTaskSource: resolveVisibleTaskProvider(settings.defaultTaskSource, nextProviders)
+      defaultTaskSource: resolveVisibleTaskProvider(
+        settings.defaultTaskSource,
+        nextProviders.filter((entry) => isTaskIntegrationVisible(settings, entry))
+      )
     })
   }
 

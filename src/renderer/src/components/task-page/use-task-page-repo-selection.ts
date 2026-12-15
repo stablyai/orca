@@ -9,6 +9,7 @@ import {
 import { areStringSetsEqual } from '@/components/task-page/task-page-string-set-equality'
 import { buildSelectedReposKey } from '@/components/task-page/task-page-work-item-pagination'
 import {
+  isTaskIntegrationVisible,
   normalizeVisibleTaskProviders,
   restoreAvailableDefaultTaskProvider,
   resolveVisibleTaskProvider,
@@ -168,7 +169,7 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
         visibleWithoutProvider.length > 0 ? visibleWithoutProvider : ['github']
       const nextDefaultTaskSource = resolveVisibleTaskProvider(
         defaultTaskSource,
-        nextVisibleTaskProviders
+        nextVisibleTaskProviders.filter((entry) => isTaskIntegrationVisible(settings, entry))
       )
       void updateSettings({
         visibleTaskProviders: nextVisibleTaskProviders,
@@ -181,7 +182,7 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
         )
       })
     },
-    [defaultTaskSource, preferredVisibleTaskProviders, updateSettings]
+    [defaultTaskSource, preferredVisibleTaskProviders, settings, updateSettings]
   )
 
   // Seed preset/query synchronously to avoid a throwaway initial empty-query request.
