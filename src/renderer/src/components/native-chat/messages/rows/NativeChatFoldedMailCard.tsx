@@ -39,6 +39,7 @@ import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { NativeChatWaitingAgentMailActions } from '../../queue/NativeChatWaitingAgentMailActions'
 import { NativeChatAgentMessageRow } from './NativeChatAgentMessageRow'
+import { FoldedAgentMailBody } from './NativeChatAgentMailBody'
 import { FoldedMailIconStack, FoldedMailSenderGlyph } from './NativeChatFoldedMailIcons'
 import { agentMessageRowFallback, agentMessageRowLead } from './agent-message-row-lead'
 
@@ -229,6 +230,7 @@ const FoldedMailCardContent = memo(function FoldedMailCardContent({
               key={item.messageId}
               from={from}
               item={item}
+              message={message}
               worktreeId={worktreeId}
               target={target}
               fallback={fallback}
@@ -271,6 +273,7 @@ function FoldedMailSenderText({
 function FoldedMailMessageRow({
   from,
   item,
+  message,
   worktreeId,
   target,
   fallback,
@@ -279,6 +282,7 @@ function FoldedMailMessageRow({
 }: {
   from: AgentMessageSource
   item: FoldedMailItem
+  message: NativeChatMessage
   worktreeId: string | null
   target?: RuntimeClientTarget
   fallback: string
@@ -394,17 +398,7 @@ function FoldedMailMessageRow({
           />
         ) : null}
       </div>
-      {bodyShown ? (
-        <div className="mt-0.5 mb-1 ml-6 rounded-md bg-foreground/[0.035] px-2 py-1.5 text-sm dark:bg-foreground/[0.045]">
-          <NativeChatMarkdown
-            rowKey={`${item.messageId}:body`}
-            content={item.body}
-            variant="document"
-            className="text-sm"
-            renderCodeBlock={NativeChatCodeBlock}
-          />
-        </div>
-      ) : null}
+      {bodyShown || !hasBody ? <FoldedAgentMailBody item={item} message={message} /> : null}
     </div>
   )
 }
