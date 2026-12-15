@@ -10,9 +10,10 @@ import {
   RefreshCw
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { mapWithConcurrency } from '../../../../../../shared/concurrency/map-with-concurrency'
 import {
   getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
+  getRepoRoutingConnectionId
 } from '../../../../../../shared/execution-host/execution-host'
 import type {
   Project,
@@ -25,6 +26,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
+import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,6 +39,7 @@ import {
 } from '../../../ui/dropdown-menu'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { searchKeywords } from '../../search/settings-search-keywords'
+import { projectMemberDisk } from './project-member-disk'
 import { ProjectMemberCard } from './ProjectMemberCard'
 
 type ProjectMembersSectionProps = {
@@ -68,6 +71,19 @@ export function ProjectMembersSection({
 }: ProjectMembersSectionProps): React.JSX.Element | null {
   const t = useTranslate()
   const repos = useAppStoreKey('repos')
+  const environments = useAppStoreKey('runtimeEnvironments')
+  const disk = projectMemberDisk(repo, environments)
+  const repoHostId = getRepoExecutionHostId(repo)
+  const connectionId = getRepoRoutingConnectionId(repo)
+  const hostRepos = useMemo(
+    () =>
+      repos.filter(
+        (candidate) =>
+          getRepoExecutionHostId(candidate) === repoHostId &&
+          getRepoRoutingConnectionId(candidate) === connectionId
+      ),
+    [repos, repoHostId, connectionId]
+  )
   const [saving, setSaving] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
 
@@ -78,7 +94,7 @@ export function ProjectMembersSection({
     return [defaultMemberForRepo(repo)]
   }, [project?.members, repo])
 
-  const repoById = useMemo(() => new Map(repos.map((r) => [r.id, r])), [repos])
+  const repoById = useMemo(() => new Map(hostRepos.map((r) => [r.id, r])), [hostRepos])
 
   const linkedRepoIds = useMemo(
     () => new Set(members.map((m) => m.repoId).filter((id): id is string => Boolean(id))),
@@ -95,18 +111,12 @@ export function ProjectMembersSection({
     [members, repoById]
   )
 
-  const repoHostId = getRepoExecutionHostId(repo)
-  const isLocalHost = repoHostId === LOCAL_EXECUTION_HOST_ID
-
   const availableRepos = useMemo(
     () =>
-      repos.filter(
-        (candidate) =>
-          getRepoExecutionHostId(candidate) === repoHostId &&
-          !linkedRepoIds.has(candidate.id) &&
-          !linkedPaths.has(candidate.path)
+      hostRepos.filter(
+        (candidate) => !linkedRepoIds.has(candidate.id) && !linkedPaths.has(candidate.path)
       ),
-    [repos, repoHostId, linkedRepoIds, linkedPaths]
+    [hostRepos, linkedRepoIds, linkedPaths]
   )
 
   if (!project || !updateProject) {
@@ -136,17 +146,22 @@ export function ProjectMembersSection({
   }
 
   const handleBrowseFromDisk = (): void => {
+    if (!disk) {
+      return
+    }
     setErrorText(null)
-    void window.api.repos
+    setSaving(true)
+    void disk
       .pickFolder()
       .then(async (pickedPath) => {
         if (!pickedPath || linkedPaths.has(pickedPath)) {
           return
         }
-        const probed = await window.api.projects.probeMemberPath({ path: pickedPath })
-        const matchingRepo = repos.find(
-          (r) => getRepoExecutionHostId(r) === repoHostId && r.path === probed.path
-        )
+        const probed = await disk.probeMemberPath({ path: pickedPath })
+        if (linkedPaths.has(probed.path)) {
+          return
+        }
+        const matchingRepo = hostRepos.find((r) => r.path === probed.path)
         const resolvedRemote = matchingRepo?.gitRemoteIdentity ?? probed.gitRemoteIdentity
         const nextMember: ProjectMember = {
           id: `member_${Date.now()}`,
@@ -171,13 +186,17 @@ export function ProjectMembersSection({
       .catch((error: unknown) => {
         setErrorText(readIpcErrorDetail(error) ?? String(error))
       })
+      .finally(() => setSaving(false))
   }
 
   const handleRefreshFolderRepositories = (): void => {
+    if (!disk) {
+      return
+    }
     setErrorText(null)
     setSaving(true)
-    void window.api.projectGroups
-      .scanNested({ path: repo.path })
+    void disk
+      .scanNested()
       .then(async (scan) => {
         const discovered = scan.repos.filter((entry) => !linkedPaths.has(entry.path))
         if (discovered.length === 0) {
@@ -187,25 +206,26 @@ export function ProjectMembersSection({
           setSaving(false)
           return
         }
-        const addedMembers: ProjectMember[] = []
-        for (const entry of discovered) {
-          const matchingRepo = repos.find(
-            (r) => getRepoExecutionHostId(r) === repoHostId && r.path === entry.path
-          )
-          const probed = matchingRepo
-            ? null
-            : await window.api.projects.probeMemberPath({ path: entry.path }).catch(() => null)
-          const resolvedRemote = matchingRepo?.gitRemoteIdentity ?? probed?.gitRemoteIdentity
-          addedMembers.push({
-            id: `member_${Date.now()}_${addedMembers.length}`,
-            displayName: matchingRepo?.displayName ?? probed?.displayName ?? entry.displayName,
-            kind: 'git',
-            ...(matchingRepo
-              ? { repoId: matchingRepo.id }
-              : { sourcePath: entry.path, sourceHostId: repoHostId }),
-            ...(resolvedRemote ? { gitRemoteIdentity: resolvedRemote } : {})
-          })
-        }
+        const addedMembers = await mapWithConcurrency(
+          discovered,
+          4,
+          async (entry, index): Promise<ProjectMember> => {
+            const matchingRepo = hostRepos.find((r) => r.path === entry.path)
+            const probed = matchingRepo
+              ? null
+              : await disk.probeMemberPath({ path: entry.path }).catch(() => null)
+            const resolvedRemote = matchingRepo?.gitRemoteIdentity ?? probed?.gitRemoteIdentity
+            return {
+              id: `member_${Date.now()}_${index}`,
+              displayName: matchingRepo?.displayName ?? probed?.displayName ?? entry.displayName,
+              kind: 'git',
+              ...(matchingRepo
+                ? { repoId: matchingRepo.id }
+                : { sourcePath: entry.path, sourceHostId: repoHostId }),
+              ...(resolvedRemote ? { gitRemoteIdentity: resolvedRemote } : {})
+            }
+          }
+        )
         if (!(await persistMembers([...members, ...addedMembers]))) {
           return
         }
@@ -271,13 +291,16 @@ export function ProjectMembersSection({
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button type="button" size="sm" variant="secondary" disabled={saving}>
-                <Plus className="size-3.5" />
+                {saving ? <LoadingSpinner className="size-3.5" /> : <Plus className="size-3.5" />}
                 {t('settings.project.members.addMenu', 'Add')}
                 <ChevronDown className="size-3 opacity-70" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-64">
-              {isLocalHost ? (
+            <DropdownMenuContent
+              align="end"
+              className="w-72 max-w-(--radix-dropdown-menu-content-available-width)"
+            >
+              {disk ? (
                 <DropdownMenuItem onSelect={() => handleBrowseFromDisk()}>
                   <FolderPlus className="size-4" />
                   {t(
@@ -286,7 +309,7 @@ export function ProjectMembersSection({
                   )}
                 </DropdownMenuItem>
               ) : null}
-              {isLocalHost && isFolderRepo(repo) ? (
+              {disk && isFolderRepo(repo) ? (
                 <DropdownMenuItem onSelect={() => handleRefreshFolderRepositories()}>
                   <RefreshCw className="size-4" />
                   {t(
@@ -311,7 +334,7 @@ export function ProjectMembersSection({
               </DropdownMenuItem>
               {availableRepos.length > 0 ? (
                 <>
-                  {isLocalHost ? <DropdownMenuSeparator /> : null}
+                  {disk ? <DropdownMenuSeparator /> : null}
                   <DropdownMenuSub>
                     <DropdownMenuSubTrigger>
                       <Link2 className="size-4" />
