@@ -21,7 +21,11 @@ function pairingCodeRefused(): RuntimeClientError {
 export async function probeCliPairingCode(
   pairingCode: string,
   send: typeof sendRemoteRuntimeRequestOnSocket = sendRemoteRuntimeRequestOnSocket
-): Promise<{ offer: PairingOffer; capabilities: readonly string[] | undefined } | null> {
+): Promise<{
+  offer: PairingOffer
+  capabilities: readonly string[] | undefined
+  runtimeId: string
+} | null> {
   const offer = parsePairingCode(pairingCode)
   if (!offer) {
     // The store reports the invalid code.
@@ -61,5 +65,5 @@ export async function probeCliPairingCode(
     }
     return null
   }
-  return { offer, capabilities: status.result.capabilities }
+  return { offer, capabilities: status.result.capabilities, runtimeId: status.result.runtimeId }
 }

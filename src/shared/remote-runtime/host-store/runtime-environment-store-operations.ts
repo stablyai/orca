@@ -70,7 +70,7 @@ export function addEnvironmentFromPairingCode(
   return saveEnvironmentFromPairingCode(userDataPath, args, false).environment
 }
 
-/** Refresh in place only when the caller also retires app connections authenticated with the replaced pairing. */
+/** Refresh in place only for a code the host just accepted; app connections follow the new pairing revision. */
 export function addOrUpdateEnvironmentFromPairingCode(
   userDataPath: string,
   args: AddEnvironmentArgs
