@@ -20,7 +20,7 @@ import {
   type ScrcpyVideoMeta
 } from './scrcpy-video-frame-parser'
 import { parseH264SpsPictureSize, type H264PictureSize } from './h264-sps-picture-size'
-import { ScrcpyDeviceClipboard } from './scrcpy-device-clipboard'
+import { ScrcpyDeviceClipboard, type ScrcpyClipboardDelivery } from './scrcpy-device-clipboard'
 import { emulatorProbe, emulatorProbeError } from '../emulator-probe'
 
 // Handshake and server options must match the pinned scrcpy protocol version.
@@ -34,8 +34,8 @@ export type ScrcpyStreamCallbacks = {
   onFrame: (frame: ScrcpyVideoFrame) => void
   onError: (message: string) => void
   onClose: () => void
-  /** Text a person copied on the device; returns whether this host took it. */
-  onClipboard?: (text: string) => boolean
+  /** Text a person copied on the device; absent when nothing on this host takes it. */
+  onClipboard?: ScrcpyClipboardDelivery
 }
 
 export type ScrcpyStreamOptions = {
@@ -225,7 +225,7 @@ export class ScrcpyStreamSession implements ScrcpyControlTarget {
     })
     // Reading also keeps unused device messages (UHID keyboard LED reports) from backing up.
     socket.on('data', (chunk: Buffer) =>
-      this.deviceClipboard.read(chunk, (text) => this.callbacks.onClipboard?.(text) === true)
+      this.deviceClipboard.read(chunk, (text) => this.callbacks.onClipboard?.(text) ?? false)
     )
     this.controlSocket = socket
   }

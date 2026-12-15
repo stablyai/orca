@@ -2,7 +2,8 @@
 export type AndroidHostClipboard = {
   /** The person's setting, read when a stream starts and again for each copy. */
   enabled: () => boolean
-  write: (text: string) => void
+  /** Resolves false when the text did not reach the clipboard. */
+  write: (text: string) => Promise<boolean>
 }
 
 let hostClipboard: AndroidHostClipboard | null = null

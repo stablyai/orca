@@ -16,14 +16,17 @@ export function registerLazyEmulatorHandlers(
 ): void {
   setAndroidHostClipboard({
     enabled: androidClipboardSyncEnabled,
-    write: (text) => {
-      void import('../../window/clipboard/clipboard-text-publisher')
+    write: (text) =>
+      import('../../window/clipboard/clipboard-text-publisher')
         .then(({ publishClipboardText }) => publishClipboardText(text, 'ordinary'))
-        // The cause can name platform state, and the copied text must never reach a log.
-        .catch(() =>
-          console.warn('[emulator] could not write the Android clipboard to this computer')
+        .then(
+          () => true,
+          () => {
+            // The cause can name platform state, and the copied text must never reach a log.
+            console.warn('[emulator] could not write the Android clipboard to this computer')
+            return false
+          }
         )
-    }
   })
   registerLazyIpcHandleGroup(EMULATOR_IPC_CHANNELS, async (ipc) => {
     const [

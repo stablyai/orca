@@ -14,9 +14,15 @@ function clipboardMessage(text: string): Buffer {
 const ACK = Buffer.from('010000000000000007', 'hex')
 const UHID_OUTPUT = Buffer.from('02000100020102', 'hex')
 
-function delivered(clipboard: ScrcpyDeviceClipboard, chunk: Buffer, now: number, take = true) {
+// The texts offered to the host, which by default takes and writes each one.
+function delivered(
+  clipboard: ScrcpyDeviceClipboard,
+  chunk: Buffer,
+  now: number,
+  answer: false | Promise<boolean> = Promise.resolve(true)
+): string[] {
   const texts: string[] = []
-  clipboard.read(chunk, (text) => texts.push(text) > 0 && take, now)
+  clipboard.read(chunk, (text) => (texts.push(text), answer), now)
   return texts
 }
 
@@ -44,10 +50,14 @@ describe('ScrcpyDeviceClipboard', () => {
     expect(delivered(clipboard, clipboardMessage('typed'), 3001)).toEqual(['typed'])
   })
 
-  it('offers text again after the host turned it down', () => {
+  it('offers text again after the host turned it down or failed to write it', async () => {
     const clipboard = new ScrcpyDeviceClipboard()
-    expect(delivered(clipboard, clipboardMessage('id-42'), 0, false)).toEqual(['id-42'])
-    expect(delivered(clipboard, clipboardMessage('id-42'), 500)).toEqual(['id-42'])
+    const copy = clipboardMessage('id-42')
+    expect(delivered(clipboard, copy, 0, false)).toEqual(['id-42'])
+    const failed = Promise.resolve(false)
+    expect(delivered(clipboard, Buffer.concat([copy, copy]), 100, failed)).toEqual(['id-42'])
+    await failed
+    expect(delivered(clipboard, copy, 500)).toEqual(['id-42'])
   })
 
   it('stops reading after a message it cannot frame', () => {

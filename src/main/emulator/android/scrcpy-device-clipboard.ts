@@ -48,6 +48,8 @@ export function takeScrcpyClipboardTexts(buffer: RelayFrameBuffer): string[] {
   return texts
 }
 
+export type ScrcpyClipboardDelivery = (text: string) => false | Promise<boolean>
+
 /** Turns one session's control-socket bytes into the texts a person copied on the device. */
 export class ScrcpyDeviceClipboard {
   private readonly pending = new RelayFrameBuffer()
@@ -63,10 +65,11 @@ export class ScrcpyDeviceClipboard {
   }
 
   /**
-   * Offers each text copied in `chunk` to `deliver`, which says whether the host took it. A stream
-   * it cannot frame ends reading for the session; input still works.
+   * Offers each text copied in `chunk` to `deliver`, which answers false when the host does not
+   * want it, or else whether the write worked. A stream it cannot frame ends reading for the
+   * session; input still works.
    */
-  read(chunk: Buffer, deliver: (text: string) => boolean, now = Date.now()): void {
+  read(chunk: Buffer, deliver: ScrcpyClipboardDelivery, now = Date.now()): void {
     if (this.desynced) {
       return
     }
@@ -83,11 +86,21 @@ export class ScrcpyDeviceClipboard {
       return
     }
     for (const text of texts) {
-      const reported = this.recent.some((entry) => entry.text === text && entry.until > now)
-      // Text the host turned down stays new, so a later copy of it is still delivered.
-      if (text && !reported && deliver(text)) {
-        this.remember(text, now)
+      if (!text || this.recent.some((entry) => entry.text === text && entry.until > now)) {
+        continue
       }
+      // Text the host turned down or failed to write stays new, so a later copy of it is delivered.
+      const written = deliver(text)
+      if (written === false) {
+        continue
+      }
+      // Remembered before the write settles: the server's second report of one copy comes within ms.
+      this.remember(text, now)
+      void written.then((ok) => {
+        if (!ok) {
+          this.recent = this.recent.filter((entry) => entry.text !== text)
+        }
+      })
     }
   }
 

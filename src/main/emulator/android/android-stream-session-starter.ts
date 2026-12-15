@@ -62,8 +62,7 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
           if (!hostClipboard?.enabled() || !scrcpyVideoRegistry.isWatched(serial)) {
             return false
           }
-          hostClipboard.write(text)
-          return true
+          return hostClipboard.write(text)
         }
       }
     )
