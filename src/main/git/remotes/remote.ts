@@ -4,7 +4,6 @@ import {
   pullArgsSpecifyReconciliation,
   runPullWithDivergenceFallback
 } from '../../../shared/git/remotes/git-remote-error'
-import { hasUpstreamPatchIdCollision } from '../../../shared/git/remotes/git-upstream-status'
 import type { GitUpstreamStatus } from '../../../shared/git/status/git-status-types'
 import { resolveEffectiveGitUpstream } from '../../../shared/git/remotes/git-effective-upstream'
 import { resolveConfiguredGitPushTarget } from '../../../shared/git/remotes/git-push-target-resolution'
@@ -81,8 +80,6 @@ export async function gitPush(
   }
 }
 
-const FALSE_GIT_BOOL_PATTERN = /^(?:false|no|off|0)?$/i
-
 function toExactUpstreamStatusOptions(options: GitRuntimeOptions): UpstreamGitExecOptions {
   return {
     ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
@@ -98,35 +95,43 @@ async function isPullRebaseConfigured(
   const execOptions = gitOptionsForWorktree(worktreePath, options)
   let branchName = ''
   try {
-    const { stdout } = await gitExecFileAsync(
-      ['symbolic-ref', '-q', '--short', 'HEAD'],
-      execOptions
-    )
-    branchName = stdout.trim()
+    const { stdout } = await gitExecFileAsync(['symbolic-ref', '-q', 'HEAD'], execOptions)
+    const ref = stdout.trim()
+    branchName = ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : ''
   } catch {
     // Detached HEAD has no branch.<name>.rebase; fall back to pull.rebase.
   }
-  const readConfig = async (key: string): Promise<string | null> => {
+  const readRebaseBool = async (key: string): Promise<boolean | null> => {
     try {
-      const { stdout } = await gitExecFileAsync(['config', '--get', key], execOptions)
-      return stdout.trim()
+      const { stdout } = await gitExecFileAsync(
+        ['config', '--type=bool', '--get', key],
+        execOptions
+      )
+      return stdout.trim() !== 'false'
     } catch (error) {
-      const code =
-        error && typeof error === 'object' && 'code' in error
-          ? (error as { code?: unknown }).code
-          : undefined
-      // Exit code 1 means unset; fail closed on unexpected config errors so rebase cannot silently drop commits.
-      return code === 1 ? null : 'true'
+      // Exit 1 means unset; exit 128 covers non-bool modes (merges/interactive) and fails closed on config errors.
+      if (error && typeof error === 'object' && 'code' in error && error.code === 1) {
+        return null
+      }
+      return true
     }
   }
   if (branchName) {
-    const branchRebase = await readConfig(`branch.${branchName}.rebase`)
+    const branchRebase = await readRebaseBool(`branch.${branchName}.rebase`)
     if (branchRebase !== null) {
-      return !FALSE_GIT_BOOL_PATTERN.test(branchRebase)
+      return branchRebase
     }
   }
-  const pullRebase = await readConfig('pull.rebase')
-  return pullRebase !== null && !FALSE_GIT_BOOL_PATTERN.test(pullRebase)
+  return (await readRebaseBool('pull.rebase')) === true
+}
+
+function shouldMergePullForCollision(status: GitUpstreamStatus): boolean {
+  return (
+    status.hasUpstream &&
+    status.ahead > 0 &&
+    status.behind > 0 &&
+    status.hasPatchIdCollision === true
+  )
 }
 
 function shouldRefreshTrackingRefBeforePull(
@@ -151,12 +156,18 @@ async function runGitFetch(
     if (pushTarget) {
       const target = await validateGitPushTarget(worktreePath, pushTarget, options)
       const runtimeOptions = gitOptionsForWorktree(worktreePath, options)
+      const targetArgs = prune
+        ? [...fetchArgs, target.remoteName]
+        : [
+            ...fetchArgs,
+            target.remoteName,
+            `+refs/heads/${target.branchName}:refs/remotes/${target.remoteName}/${target.branchName}`
+          ]
       await fetchForkRemoteWithStaleRefspecRepair(
         (args, cwd) => gitExecFileAsync(args, { ...runtimeOptions, cwd }),
         worktreePath,
         target.remoteName,
-        () =>
-          gitExecFileAsync([...fetchArgs, target.remoteName], runtimeOptions).then(() => undefined)
+        () => gitExecFileAsync(targetArgs, runtimeOptions).then(() => undefined)
       )
       return
     }
@@ -214,13 +225,13 @@ async function gitPullWithArgs(
     ) {
       const upstreamOptions = toExactUpstreamStatusOptions(options)
       const initialStatus = await getUpstreamStatus(worktreePath, pushTarget, upstreamOptions)
-      if (hasUpstreamPatchIdCollision(initialStatus)) {
+      if (shouldMergePullForCollision(initialStatus)) {
         // Rebase skips commits sharing a whitespace-insensitive patch-id with upstream; merge keeps both via conflict flow.
         effectivePullArgs = [...MERGE_RECONCILIATION_PULL_ARGS, ...pullArgs]
       } else if (shouldRefreshTrackingRefBeforePull(initialStatus, pushTarget !== undefined)) {
         await runGitFetch(worktreePath, pushTarget, options, { prune: false })
         const refreshedStatus = await getUpstreamStatus(worktreePath, pushTarget, upstreamOptions)
-        if (hasUpstreamPatchIdCollision(refreshedStatus)) {
+        if (shouldMergePullForCollision(refreshedStatus)) {
           effectivePullArgs = [...MERGE_RECONCILIATION_PULL_ARGS, ...pullArgs]
         }
       }
