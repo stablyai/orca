@@ -7,6 +7,19 @@ const ACCOUNT =
 
 export const GOOGLE_DRIVE_ACCESS_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['drive', 'permission-role'],
+    summary: 'Change an existing Drive permission’s access role',
+    usage:
+      'orca drive permission-role <file> <permission-id> <reader|commenter|writer> [--account <email>] [--json]',
+    allowedFlags: flags('ref', 'permission', 'role'),
+    positionalArgs: ['ref', 'permission', 'role'],
+    notes: [
+      ACCOUNT,
+      'Use orca drive permissions to choose the exact permission ID. Updates that grant in place without removing it or recreating sharing. Owner and inherited permissions are refused.'
+    ],
+    examples: ['orca drive permission-role 1AbC…xyz 12345678901234567890 reader']
+  },
+  {
     path: ['drive', 'revoke'],
     summary: 'Revoke one explicit Drive sharing permission',
     usage: 'orca drive revoke <file> <permission-id> [--account <email>] [--json]',
@@ -14,7 +27,7 @@ export const GOOGLE_DRIVE_ACCESS_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['ref', 'permission'],
     notes: [
       ACCOUNT,
-      'Use orca drive permissions to inspect the exact permission ID first. Owner and inherited permissions are refused. Other users may still have access through a separate group, domain or inherited permission; this revokes only the named grant. Sharing changes cannot be undone by reverting Orca.'
+      'Use orca drive permissions to inspect the exact permission ID first. Owner and inherited permissions are refused. Other users may still have access through a separate group, domain or inherited permission; this revokes only the named grant. To grant access again, use orca drive share.'
     ],
     examples: ['orca drive revoke 1AbC…xyz 12345678901234567890']
   },

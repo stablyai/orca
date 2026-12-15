@@ -1,12 +1,25 @@
-import { listDrivePermissions, revokeDrivePermission } from '../../../google/google-drive-access'
+import {
+  listDrivePermissions,
+  revokeDrivePermission,
+  setDrivePermissionRole
+} from '../../../google/google-drive-access'
 import {
   DrivePermissionsParams,
-  DriveRevokeParams
+  DriveRevokeParams,
+  DrivePermissionRoleParams
 } from '../../../../shared/rpc-contract/google-drive-access-params'
 import { defineMethod } from '../core'
 import { googleApiForCaller } from '../google-caller-api'
 
 export const GOOGLE_DRIVE_ACCESS_METHODS = [
+  defineMethod({
+    name: 'google.drive.permissionRole',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: DrivePermissionRoleParams,
+    handler: async (params, context) =>
+      setDrivePermissionRole(await googleApiForCaller(params, context), params)
+  }),
   defineMethod({
     name: 'google.drive.revoke',
     permission: 'workspace',

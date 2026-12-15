@@ -14,3 +14,12 @@ export const DrivePermissionsParams = lazyZodSchema(() =>
 export const DriveRevokeParams = lazyZodSchema(() =>
   z.object({ ...Call, ref: Ref, permission: z.string().trim().min(1).max(256) })
 )
+
+export const DrivePermissionRoleParams = lazyZodSchema(() =>
+  z.object({
+    ...Call,
+    ref: Ref,
+    permission: z.string().trim().min(1).max(256),
+    role: z.enum(['reader', 'commenter', 'writer'])
+  })
+)

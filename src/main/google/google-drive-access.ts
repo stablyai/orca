@@ -4,10 +4,16 @@ import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { TOOL_LIST_PAGE_SIZE } from '../../shared/tool-output-limits'
 import type {
   DrivePermissionsView,
-  DriveRevokeView
+  DrivePermissionWriteView
 } from '../../shared/google/google-drive-access-types'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
-import { fileUrl, getDriveFile, requireDriveRef, summarize } from './google-drive-files'
+import {
+  type DriveRef,
+  fileUrl,
+  getDriveFile,
+  requireDriveRef,
+  summarize
+} from './google-drive-files'
 
 const PERMISSION_FIELDS =
   'id,type,role,emailAddress,domain,displayName,allowFileDiscovery,deleted,permissionDetails(inherited,inheritedFrom,role)'
@@ -66,11 +72,22 @@ export async function listDrivePermissions(
 export async function revokeDrivePermission(
   api: GoogleApi,
   args: { ref: string; permission: string }
-): Promise<DriveRevokeView> {
+): Promise<DrivePermissionWriteView> {
   const ref = requireDriveRef(args.ref)
   // Keep the file identity before revoking: the selected permission might be this account's access.
   const file = await getDriveFile(api, ref.id, ref.headers)
-  const url = fileUrl(ref.id, `/permissions/${encodeURIComponent(args.permission)}`)
+  const { url, permission } = await permissionToChange(api, ref, args.permission)
+  url.searchParams.delete('fields')
+  await api.send(
+    'drive',
+    { method: 'DELETE', url: url.toString(), headers: ref.headers },
+    () => true
+  )
+  return { account: api.email, file: summarize(file), permission, done: 'Permission revoked' }
+}
+
+async function permissionToChange(api: GoogleApi, ref: DriveRef, permissionId: string) {
+  const url = fileUrl(ref.id, `/permissions/${encodeURIComponent(permissionId)}`)
   url.searchParams.set('fields', PERMISSION_FIELDS)
   const permission = await api.find(
     'drive',
@@ -83,19 +100,46 @@ export async function revokeDrivePermission(
   }
   if (permission.role === 'owner') {
     throw new GoogleToolError(
-      'Owner permissions cannot be revoked. Manage ownership in Google Drive.'
+      'Owner permissions cannot be changed here. Manage ownership in Google Drive.'
     )
   }
   if (permission.permissionDetails?.some((detail) => detail.inherited)) {
     throw new GoogleToolError(
-      'This permission is inherited. Change sharing on its parent; no permission was revoked.'
+      'This permission is inherited. Change sharing on its parent; no permission was changed.'
     )
   }
-  url.searchParams.delete('fields')
-  await api.send(
+  return { url, permission }
+}
+
+export async function setDrivePermissionRole(
+  api: GoogleApi,
+  args: { ref: string; permission: string; role: 'reader' | 'commenter' | 'writer' }
+): Promise<DrivePermissionWriteView> {
+  const ref = requireDriveRef(args.ref)
+  const file = await getDriveFile(api, ref.id, ref.headers)
+  const { url, permission } = await permissionToChange(api, ref, args.permission)
+  if (permission.role === args.role) {
+    return {
+      account: api.email,
+      file: summarize(file),
+      permission,
+      done: 'Permission already has this role'
+    }
+  }
+  const updated = await api.send(
     'drive',
-    { method: 'DELETE', url: url.toString(), headers: ref.headers },
-    () => true
+    {
+      method: 'PATCH',
+      url: url.toString(),
+      headers: ref.headers,
+      json: { role: args.role }
+    },
+    parseGoogleJson(PermissionSchema)
   )
-  return { account: api.email, file: summarize(file), permission, done: 'Permission revoked' }
+  return {
+    account: api.email,
+    file: summarize(file),
+    permission: updated,
+    done: 'Permission role changed'
+  }
 }

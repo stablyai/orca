@@ -595,7 +595,11 @@ import {
   WorkItemsCount,
   WorkItemsList
 } from './github/github-repo-work-item-params'
-import { DrivePermissionsParams, DriveRevokeParams } from './google-drive-access-params'
+import {
+  DrivePermissionRoleParams,
+  DrivePermissionsParams,
+  DriveRevokeParams
+} from './google-drive-access-params'
 import {
   DocsAppendParams,
   DocsCommentParams,
@@ -2063,6 +2067,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'google.drive.list': DriveListParams,
   'google.drive.mkdir': DriveMkdirParams,
   'google.drive.move': DriveMoveParams,
+  'google.drive.permissionRole': DrivePermissionRoleParams,
   'google.drive.permissions': DrivePermissionsParams,
   'google.drive.read': DriveReadParams,
   'google.drive.revoke': DriveRevokeParams,

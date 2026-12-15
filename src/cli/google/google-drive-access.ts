@@ -1,6 +1,6 @@
 import type {
   DrivePermissionsView,
-  DriveRevokeView
+  DrivePermissionWriteView
 } from '../../shared/google/google-drive-access-types'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
@@ -39,8 +39,26 @@ function formatPermissions(view: DrivePermissionsView, limit?: number, server?: 
 }
 
 export const GOOGLE_DRIVE_ACCESS_HANDLERS: Record<string, CommandHandler> = {
+  'drive permission-role': async ({ flags, client, json }) => {
+    const result = await callGoogle<DrivePermissionWriteView>(
+      client,
+      'google.drive.permissionRole',
+      {
+        ...googleCallParams(flags),
+        ref: getRequiredStringFlag(flags, 'ref'),
+        permission: getRequiredStringFlag(flags, 'permission'),
+        role: getRequiredStringFlag(flags, 'role')
+      }
+    )
+    printResult(result, json, (view) =>
+      [
+        formatDriveWrite(view),
+        untrustedContent('updated permission', JSON.stringify(view.permission, null, 2))
+      ].join('\n')
+    )
+  },
   'drive revoke': async ({ flags, client, json }) => {
-    const result = await callGoogle<DriveRevokeView>(client, 'google.drive.revoke', {
+    const result = await callGoogle<DrivePermissionWriteView>(client, 'google.drive.revoke', {
       ...googleCallParams(flags),
       ref: getRequiredStringFlag(flags, 'ref'),
       permission: getRequiredStringFlag(flags, 'permission')

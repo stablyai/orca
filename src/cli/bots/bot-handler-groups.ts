@@ -139,7 +139,7 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
   },
   {
     name: 'google-drive-access',
-    keys: ['drive permissions', 'drive revoke'],
+    keys: ['drive permissions', 'drive revoke', 'drive permission-role'],
     load: async () =>
       (await import('../google/google-drive-access.js')).GOOGLE_DRIVE_ACCESS_HANDLERS
   },

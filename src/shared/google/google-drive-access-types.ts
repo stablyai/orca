@@ -20,7 +20,7 @@ export type DrivePermissionsView = {
   nextPageToken?: string
 }
 
-export type DriveRevokeView = {
+export type DrivePermissionWriteView = {
   account: string
   file: DriveFileSummary
   permission: DrivePermission

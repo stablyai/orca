@@ -9,8 +9,9 @@ vi.mock('node:os', async (actual) => ({ ...(await actual<typeof os>()), homedir:
 
 const { saveGoogleAccount } = await import('./google-credential-store')
 const { googleApi } = await import('./google-api-client')
-const { listDrivePermissions, revokeDrivePermission } = await import('./google-drive-access')
-const { DrivePermissionsParams, DriveRevokeParams } =
+const { listDrivePermissions, revokeDrivePermission, setDrivePermissionRole } =
+  await import('./google-drive-access')
+const { DrivePermissionsParams, DriveRevokeParams, DrivePermissionRoleParams } =
   await import('../../shared/rpc-contract/google-drive-access-params')
 const NOW = 1_800_000_000_000
 const EMAIL = 'owner@example.com'
@@ -142,4 +143,58 @@ it('revokes only the named explicit grant and leaves owner and inherited access 
     'inherited'
   )
   expect([...permissions.keys()]).toEqual(['owner', 'inherited'])
+})
+
+it('changes a grant in place without changing its identity, recipient or expiration', async () => {
+  const stored = {
+    id: 'member',
+    type: 'user',
+    role: 'writer',
+    emailAddress: 'reader@example.com',
+    expirationTime: '2027-01-01T00:00:00Z'
+  }
+  let writes = 0
+  const api = await googleApi(EMAIL, {
+    now: () => NOW,
+    http: async (input, init) => {
+      const url = new URL(String(input))
+      expect(new Headers(init?.headers).get('X-Goog-Drive-Resource-Keys')).toBe(`${ID}/${KEY}`)
+      if (url.pathname === `/drive/v3/files/${ID}`) {
+        return Response.json(FILE)
+      }
+      expect(url.pathname).toBe(`/drive/v3/files/${ID}/permissions/member`)
+      if (init?.method === 'GET') {
+        return Response.json(stored)
+      }
+      expect(init?.method).toBe('PATCH')
+      expect(url.searchParams.has('transferOwnership')).toBe(false)
+      expect(url.searchParams.has('removeExpiration')).toBe(false)
+      const body = JSON.parse(String(init?.body))
+      expect(Object.keys(body)).toEqual(['role'])
+      Object.assign(stored, body)
+      writes++
+      return Response.json(stored)
+    }
+  })
+  for (const role of ['reader', 'commenter', 'writer'] as const) {
+    const result = await setDrivePermissionRole(
+      api,
+      DrivePermissionRoleParams.parse({ ref: REF, permission: 'member', role })
+    )
+    expect(result.permission).toMatchObject({
+      id: 'member',
+      emailAddress: 'reader@example.com',
+      role
+    })
+    expect(stored).toEqual({
+      id: 'member',
+      type: 'user',
+      role,
+      emailAddress: 'reader@example.com',
+      expirationTime: '2027-01-01T00:00:00Z'
+    })
+  }
+  expect(writes).toBe(3)
+  await setDrivePermissionRole(api, { ref: REF, permission: 'member', role: 'writer' })
+  expect(writes).toBe(3)
 })
