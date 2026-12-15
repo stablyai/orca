@@ -34222,7 +34222,10 @@
         "invalidCredentials": "Bu kimlik bilgileri {{service}} tarafından kabul edilmedi. App ID, App Secret ve bölgeyi kontrol edin.",
         "denied": "{{service}} içinde oturum açma iptal edildi. Yeniden tarayın veya elle kurun.",
         "qrDenied": "{{service}} içinde oturum açma iptal edildi.",
-        "qrGeneric": "{{service}} ile bağlantı kurulamadı."
+        "qrGeneric": "{{service}} ile bağlantı kurulamadı.",
+        "appAlreadyLinkedHost": "Bu {{service}} uygulaması {{host}} üzerinde zaten bağlı. Orada bağlantısını kesin veya ayrı bir uygulama kullanın.",
+        "appAlreadyLinkedLocal": "Bu {{service}} uygulaması bu bilgisayarda zaten bağlı. Önce bağlantısını kesin veya ayrı bir uygulama kullanın.",
+        "appAlreadyLinked": "Bu {{service}} uygulaması başka bir bilgisayarda zaten bağlı. Orada bağlantısını kesin veya ayrı bir uygulama kullanın."
       },
       "whoCanAsk": {
         "searchIn": "{{org}} içinde kişi ara",

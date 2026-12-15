@@ -34499,7 +34499,10 @@
         "invalidCredentials": "認証情報が {{service}} に拒否されました。App ID、App Secret、およびリージョンを確認してください。",
         "denied": "{{service}} でサインインがキャンセルされました。再度スキャンするか、手動で設定してください。",
         "qrDenied": "{{service}} でサインインがキャンセルされました。",
-        "qrGeneric": "{{service}} に接続できませんでした。"
+        "qrGeneric": "{{service}} に接続できませんでした。",
+        "appAlreadyLinkedHost": "この {{service}} アプリはすでに {{host}} で接続されています。そちらで接続を解除するか、別のアプリを使用してください。",
+        "appAlreadyLinkedLocal": "この {{service}} アプリはすでにこのコンピューターで接続されています。先に接続を解除するか、別のアプリを使用してください。",
+        "appAlreadyLinked": "この {{service}} アプリはすでに別のコンピューターで接続されています。そちらで接続を解除するか、別のアプリを使用してください。"
       },
       "whoCanAsk": {
         "searchIn": "{{org}} のユーザーを検索",
