@@ -27092,7 +27092,26 @@
       "include": "Include {{name}}",
       "selected_other": "{{count}} of {{total}}",
       "selected_one": "{{count}} of {{total}}",
-      "selected": "{{count}} of {{total}}"
+      "selected": "{{count}} of {{total}}",
+      "filter": "Filter repositories",
+      "only": "Only matching",
+      "all": "Select all",
+      "noRepos": "No matching repositories",
+      "tooLong": "Enter a shorter reference.",
+      "failed": "Could not check this repository. Try again.",
+      "notFound": "No matching branch, tag or commit in this repository.",
+      "search": "Search branches, tags or commits",
+      "reset": "Use project default",
+      "useRef": "Use {{ref}}"
+    },
+    "additionalRepos": {
+      "unavailable": "Unavailable repository",
+      "remove": "Remove {{name}} from this workspace",
+      "add": "Add repository",
+      "search": "Search repositories…",
+      "empty": "No matching repositories",
+      "included": "Included",
+      "scope": "Creates a separate checkout for this workspace only."
     }
   },
   "sourceControl": {
