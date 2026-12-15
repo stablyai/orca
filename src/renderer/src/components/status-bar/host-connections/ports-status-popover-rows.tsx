@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { addressForPort } from '@/lib/workspace-ports/workspace-port-urls'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import {
   canStopWorkspacePort,
   goToWorkspacePortOwner,
@@ -147,14 +148,15 @@ export function PortRow({
       event.stopPropagation()
       recordFeatureInteraction('ports')
       const address = addressForPort(port)
-      void window.api.ui.writeClipboardText(address)
-      toast.success(
-        translate(
+      void copyClipboardText({
+        text: address,
+        successMessage: translate(
           'auto.components.status.bar.ports.status.popover.rows.480d8f2347',
           'Copied {{value0}}',
           { value0: address }
-        )
-      )
+        ),
+        failureMessage: translate('browser.grabToast.copyFailed', "Couldn't copy")
+      })
     },
     [port, recordFeatureInteraction]
   )
