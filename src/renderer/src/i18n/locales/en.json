@@ -26759,6 +26759,10 @@
       "web": {
         "pairFromTerminal": "To pair a phone with this server, open a terminal and run `orca pair --mobile`."
       }
+    },
+    "aiVault": {
+      "showAllAgents": "Show all agents",
+      "showSelectedAgentsOnly": "Show selected only"
     }
   },
   "dashboardPopout": {
