@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it, onTestFinished } from 'vitest'
@@ -8,7 +8,7 @@ describe.skipIf(process.platform === 'win32').each(['darwin', 'linux'])(
   '%s packaged CLI',
   (platform) => {
     function fixture() {
-      const home = mkdtempSync(join(tmpdir(), 'orca-cli-'))
+      const home = realpathSync(mkdtempSync(join(tmpdir(), 'orca-cli-')))
       onTestFinished(() => rmSync(home, { recursive: true, force: true }))
       const mac = platform === 'darwin'
       const app = join(home, 'Orca.app', 'Contents')
