@@ -65,13 +65,13 @@ const CORPUS: readonly string[] = [
 const reference = new MarkdownIt()
 
 // The reader is looser than CommonMark on purpose (raw hrefs, literal escapes), but its code blocks and tables are not.
-function codeAndTables(html: string) {
+function codeAndTables(html: string, editor: boolean) {
   const root = document.createElement('div')
   root.innerHTML = html
   return {
-    // Without the newline that ends a reference block's last line, or that the editor's pre draws no line for.
-    code: Array.from(root.querySelectorAll('pre'), (pre) =>
-      (pre.textContent ?? '').replace(/\n$/, '')
+    // Every code line ends in a newline, as in the reference; the editor's pre adds one only after a blank last line.
+    code: Array.from(root.querySelectorAll('pre'), ({ textContent: code = '' }) =>
+      code ? `${editor ? code.replace(/\n$/, '') : code.replace(/\n?$/, '')}\n` : code
     ),
     tables: Array.from(root.querySelectorAll('table'), (table) =>
       Array.from(table.querySelectorAll('th'), (cell) => cell.textContent?.trim())
@@ -84,7 +84,7 @@ it.each(CORPUS.map((markdown) => [JSON.stringify(markdown), markdown]))(
   (_name, markdown) => {
     const { scope, html } = load(markdown)
 
-    expect(codeAndTables(html)).toEqual(codeAndTables(reference.render(markdown)))
+    expect(codeAndTables(html, true)).toEqual(codeAndTables(reference.render(markdown), false))
     expect(load(currentMarkdown(scope)).html).toBe(html)
   }
 )
