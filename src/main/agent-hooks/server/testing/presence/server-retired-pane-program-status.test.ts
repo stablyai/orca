@@ -184,4 +184,76 @@ describe('OSC 7501 recovery after pane retirement', () => {
       await runtime.onPtyExit(ptyId, 0)
     }
   })
+
+  it('does not let a retired cancelled row latch suppress a restarted OSC 7501 working report', async () => {
+    const start = await postHookEvent(
+      server,
+      buildBody(
+        { hook_event_name: 'PreToolUse', tool_name: 'Bash', session_id: 'dsh-cancelled' },
+        { agentProcess: AGENT_PROCESS }
+      ),
+      '/hook/dsh'
+    )
+    expect(start.status).toBe(204)
+    const working = server.getStatusSnapshot()[0]
+    expect(working?.state).toBe('working')
+    expect(
+      server.inferInterrupt({
+        paneKey: PANE,
+        intent: 'ctrl-c',
+        baselineAgentType: 'dsh',
+        baselinePrompt: working!.prompt,
+        baselineUpdatedAt: working!.receivedAt,
+        baselineStateStartedAt: working!.stateStartedAt
+      })
+    ).toBe(true)
+
+    server.retireProcessAuthority(PANE, { confirmedExit: true })
+    await settle()
+    expect(server.getStatusSnapshot()[0]?.providerSessionOnly).toBe(true)
+    expect(server.paneAgentIdentity(PANE)?.ended).toBe(true)
+
+    ingestProgramStatusOsc(server, '\x1b]7501;state=working:app=dsh-tui\x1b\\')
+
+    expect(server.getStatusSnapshot()).toEqual([
+      expect.objectContaining({ paneKey: PANE, agentType: 'dsh', state: 'working' })
+    ])
+    expect(server.getStatusSnapshot()[0]?.providerSessionOnly).toBeUndefined()
+    expect(server.paneAgentIdentity(PANE)?.ended).toBe(false)
+  })
+
+  it('ignores a same-chunk pre-exit OSC 7501 report when daemon transient scanning is delegated', async () => {
+    const deps = agentHookRuntimeDeps(server, { read: () => ({ kind: 'unobserved' }) }, () => ({}))
+    const runtime = new OrcaRuntimeService(partialRuntimeStore({}), undefined, deps)
+    const ptyId = 'pty-osc-delegated'
+    const worktreeId = 'repo::C:\\wt'
+    try {
+      registerBoundPty(runtime, ptyId, worktreeId, 'ssh-win', {
+        tabId: 'tab-1',
+        leafId: LEAF_1,
+        terminalHandle: 'term_1',
+        incarnationId: 'inc-1',
+        agentLaunchAuthority: { launchToken: 'tok-1', launchAgent: 'dsh' }
+      })
+      runtime.setPtyTransientFactDelegation(ptyId, true)
+      runtime.onPtyData(ptyId, '\x1b]7501;state=working:app=dsh-tui\x1b\\', 1)
+      expect(deps.getAgentStatusSnapshot()).toEqual([
+        expect.objectContaining({ paneKey: PANE, agentType: 'dsh', state: 'working' })
+      ])
+
+      // Daemon relays command-finished and retires the pane before the batched exit chunk arrives.
+      runtime.emitDaemonPtyTransientFact(ptyId, { kind: 'command-finished', exitCode: 0 })
+      expect(deps.getAgentStatusSnapshot()).toEqual([])
+
+      runtime.onPtyData(ptyId, '\x1b]7501;state=done:app=dsh-tui\x1b\\\x1b]133;D;0\x07', 2)
+      expect(deps.getAgentStatusSnapshot()).toEqual([])
+
+      runtime.onPtyData(ptyId, '\x1b]133;A\x07\x1b]7501;state=idle:app=dsh-tui\x1b\\', 3)
+      expect(deps.getAgentStatusSnapshot()).toEqual([
+        expect.objectContaining({ paneKey: PANE, agentType: 'dsh', state: 'done' })
+      ])
+    } finally {
+      await runtime.onPtyExit(ptyId, 0)
+    }
+  })
 })

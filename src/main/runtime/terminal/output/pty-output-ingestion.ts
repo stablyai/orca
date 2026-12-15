@@ -285,7 +285,8 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
         titleScanData: titleInput,
         preScannedTitles: titleEntries,
         containsOscIntroducer: cleanHasOscIntroducer,
-        programActivity: agentStatusChunk.programActivity
+        programActivity: agentStatusChunk.programActivity,
+        needsCommandFinishedOffset: (agentStatusChunk.programStatusPayloads?.size ?? 0) > 0
       })
       // Keep Command Code facts in this chunk's batch; exclude OSC 9999 payloads from its bounded text window.
       titleTrackerEntry.commandCodeDetector?.observe(cleanData)

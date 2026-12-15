@@ -212,13 +212,13 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
       !!previous && this.sameTerminalOwner(previous, stateReconciledPayload),
       rootContext.returningProviderSession
     )
-    const identityResolvedPayload = resolvedHookAgentType(
-      rootContextPreservingPayload,
-      identity.agentType
+    const attachedPayload = attachClaudePermissionToolUseId(
+      previous,
+      resolvedHookAgentType(rootContextPreservingPayload, identity.agentType)
     )
-    const attachedPayload = attachClaudePermissionToolUseId(previous, identityResolvedPayload)
     // Resolve cancellation before permission holds adopt a replayed main-agent observation.
-    const latch = resolveCancelVerdictLatch(previous, attachedPayload, Date.now())
+    const prior = newRun ? undefined : previous
+    const latch = resolveCancelVerdictLatch(prior, attachedPayload, Date.now())
     if (latch.hold) {
       if (
         attachedPayload.connectionId === null &&
@@ -241,9 +241,9 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
     }
     const effectivePayload = latch.event
     const held =
-      !settlesClaudePermission && previous
+      !settlesClaudePermission && prior
         ? this.holdClaudePermissionRow(
-            previous,
+            prior,
             effectivePayload,
             rowBefore,
             onAccepted,

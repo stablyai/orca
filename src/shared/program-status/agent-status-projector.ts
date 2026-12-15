@@ -280,11 +280,11 @@ export function createProgramStatusProjector(now: () => number = Date.now): Prog
 
   return {
     process: (data) => {
-      const events = scan(data)
       const payloads: ProgramStatusPayload[] = []
       const rootChanges: ProgramStatusRootChange[] = []
       const facetBefore = lastFacet
-      for (const event of events) {
+      let markedEndedCount = 0
+      for (const event of scan(data)) {
         let changed: boolean
         switch (event.type) {
           case 'query':
@@ -329,8 +329,8 @@ export function createProgramStatusProjector(now: () => number = Date.now): Prog
           }
         }
         if (ended) {
-          for (const entry of payloads) {
-            entry.programEnded = true
+          for (; markedEndedCount < payloads.length; markedEndedCount += 1) {
+            payloads[markedEndedCount]!.programEnded = true
           }
         }
         // After the ending event's own projection, so only the next report opens a new invocation.
@@ -338,10 +338,9 @@ export function createProgramStatusProjector(now: () => number = Date.now): Prog
           invocationEnded = true
         }
       }
-      if (lastFacet === facetBefore) {
-        return { payloads, rootChanges }
-      }
-      return { payloads, rootChanges, facet: lastFacet ?? null }
+      return lastFacet === facetBefore
+        ? { payloads, rootChanges }
+        : { payloads, rootChanges, facet: lastFacet ?? null }
     }
   }
 }

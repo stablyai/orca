@@ -50,6 +50,8 @@ type TerminalTitleTrackerChunkOptions = {
   mode2031PendingSubscribe?: boolean
   /** The chunk's OSC 7501 activity changes, offsets in `data`; applied in byte order with its titles. */
   programActivity?: readonly ProgramActivityChange[]
+  /** Return this chunk's last OSC 133;D offset even while daemon delegation suppresses side-effect emission. */
+  needsCommandFinishedOffset?: boolean
 }
 
 export type TerminalTitleTrackerCallbacks = {
@@ -249,6 +251,13 @@ export function createTerminalTitleTracker(
           onMode2031Unsubscribe?.()
         }
       }
+    } else if (
+      options.needsCommandFinishedOffset &&
+      containsOscIntroducer &&
+      data.includes('\x1b]133;D')
+    ) {
+      // Stateless per-chunk scan avoids duplicate side effects and cross-gap carry while flagging pre-exit OSC 7501.
+      lastCommandFinishedOffset = createOsc133CommandFinishedScanner(() => {}).scan(data)
     }
     if (containsBell) {
       onBell?.()
