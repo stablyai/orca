@@ -93,12 +93,8 @@ export async function taskFolderBranchExists(
     return false
   }
   try {
-    await runTaskFolderGit(repoPath, [
-      'show-ref',
-      '--verify',
-      '--quiet',
-      `refs/heads/${branchName}`
-    ])
+    const ref = `refs/heads/${branchName}`
+    await runTaskFolderGit(repoPath, ['show-ref', '--verify', '--quiet', ref])
     return true
   } catch {
     return false
@@ -124,8 +120,7 @@ const memberFetches = new RuntimeRemoteFetchController()
 async function inferRefreshedStart(args: MemberBase): Promise<MemberStart | undefined> {
   const { repoPath } = args
   const head = await runTaskFolderGit(repoPath, ['symbolic-ref', '--quiet', 'HEAD'])
-  const upstream = await runTaskFolderGit(repoPath, ['for-each-ref', '--format=%(upstream)', head])
-  let ref = upstream
+  let ref = await runTaskFolderGit(repoPath, ['for-each-ref', '--format=%(upstream)', head])
   if (!ref) {
     const fallback = head.replace(/^refs\/heads\//, '')
     const originHead = await runTaskFolderGit(repoPath, [
