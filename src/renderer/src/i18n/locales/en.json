@@ -34747,9 +34747,8 @@
     "title": "{{host}} is controlling a browser tab",
     "description": "Agents on this SSH host can open and use Orca browser tabs in its workspaces. Tabs it controls show its name. You can change this in Settings > SSH.",
     "stop": "Stop",
-    "disallow": "Don’t allow",
+    "gotIt": "Got it",
     "stopped": "{{host}} stopped controlling browser tabs until Orca restarts.",
-    "disallowed": "{{host}} can no longer control browser tabs. Turn it back on in Settings > SSH.",
     "failed": "Couldn’t stop {{host}}. Turn off its browser control in Settings > SSH."
   },
   "speechModelUpdate": {

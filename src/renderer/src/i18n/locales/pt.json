@@ -31072,9 +31072,7 @@
     "title": "{{host}} está controlando uma aba do navegador",
     "description": "Agentes neste host SSH podem abrir e usar abas do navegador Orca nos espaços de trabalho dele. As abas que ele controla mostram o nome dele. Você pode alterar isso em Configurações > SSH.",
     "stop": "Parar",
-    "disallow": "Não permitir",
     "stopped": "{{host}} parou de controlar abas do navegador até o Orca reiniciar.",
-    "disallowed": "{{host}} não pode mais controlar abas do navegador. Ative novamente em Configurações > SSH.",
     "failed": "Não foi possível parar {{host}}. Desative o controle do navegador em Configurações > SSH."
   },
   "macosUpdateRequirement": {

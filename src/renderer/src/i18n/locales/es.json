@@ -31146,9 +31146,7 @@
     "title": "{{host}} está controlando una pestaña del navegador",
     "description": "Los agentes de este host SSH pueden abrir y usar pestañas del navegador de Orca en sus espacios de trabajo. Las pestañas que controla muestran su nombre. Puedes cambiarlo en Configuración > SSH.",
     "stop": "Detener",
-    "disallow": "No permitir",
     "stopped": "{{host}} dejó de controlar pestañas del navegador hasta que Orca se reinicie.",
-    "disallowed": "{{host}} ya no puede controlar pestañas del navegador. Vuelve a activarlo en Configuración > SSH.",
     "failed": "No se pudo detener {{host}}. Desactiva su control del navegador en Configuración > SSH."
   },
   "macosUpdateRequirement": {

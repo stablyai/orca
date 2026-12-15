@@ -34612,9 +34612,8 @@
     "title": "{{host}} steuert einen Browser-Tab",
     "description": "Agents auf diesem SSH-Host können Orca-Browser-Tabs in seinen Arbeitsbereichen öffnen und verwenden. Tabs, die er steuert, zeigen seinen Namen. Du kannst dies unter Einstellungen > SSH ändern.",
     "stop": "Stoppen",
-    "disallow": "Nicht erlauben",
+    "gotIt": "Verstanden",
     "stopped": "{{host}} steuert bis zum Neustart von Orca keine Browser-Tabs mehr.",
-    "disallowed": "{{host}} kann keine Browser-Tabs mehr steuern. Du kannst dies unter Einstellungen > SSH wieder aktivieren.",
     "failed": "{{host}} konnte nicht gestoppt werden. Deaktiviere die Browsersteuerung unter Einstellungen > SSH."
   },
   "macosUpdateRequirement": {

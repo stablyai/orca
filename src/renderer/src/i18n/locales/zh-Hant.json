@@ -34624,9 +34624,7 @@
     "title": "{{host}} 正在控制一個瀏覽器分頁",
     "description": "此 SSH 主機上的代理程式可以開啟並使用其工作區中的 Orca 瀏覽器分頁。它控制的分頁會顯示其名稱。你可以在「設定 > SSH」中變更此項。",
     "stop": "停止",
-    "disallow": "不允許",
     "stopped": "在 Orca 重新啟動之前，{{host}} 將不再控制瀏覽器分頁。",
-    "disallowed": "{{host}} 已無法控制瀏覽器分頁。可在「設定 > SSH」中重新開啟。",
     "failed": "無法停止 {{host}}。請在「設定 > SSH」中關閉其瀏覽器控制。"
   },
   "macosUpdateRequirement": {

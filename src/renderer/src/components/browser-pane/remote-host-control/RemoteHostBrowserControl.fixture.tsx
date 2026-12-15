@@ -84,16 +84,16 @@ export const tabControlledByHost = defineFixture({
   }
 })
 
-function Notice({ canDisallow }: { canDisallow: boolean }): React.JSX.Element {
+function Notice(): React.JSX.Element {
   useEffect(() => {
     showRemoteHostBrowserControlNotice(
-      { targetId: 'ssh-1', hostLabel: 'build-box', canDisallow },
-      { stop: async () => {}, disallow: async () => true }
+      { targetId: 'ssh-1', hostLabel: 'build-box', canDisallow: true },
+      { stop: async () => {} }
     )
     return () => {
       toast.dismiss(remoteHostBrowserControlNoticeId('ssh-1'))
     }
-  }, [canDisallow])
+  }, [])
   return (
     <>
       <div className="h-[220px]" />
@@ -112,24 +112,17 @@ async function toastMounted(): Promise<void> {
   }
 }
 
-/** The first time a host drives a tab: non-blocking, with Stop and Don't allow. */
+/** The first time a host drives a tab: non-blocking, with Got it and Stop. */
 export const firstUseNotice = defineFixture({
   width: 520,
-  render: () => <Notice canDisallow />,
-  interact: toastMounted
-})
-
-/** Hosts Orca created itself keep their setting; only Stop is offered. */
-export const firstUseNoticeOrcaOwnedHost = defineFixture({
-  width: 520,
-  render: () => <Notice canDisallow={false} />,
+  render: () => <Notice />,
   interact: toastMounted
 })
 
 /** Dismissing the notice leaves browser control and its permission unchanged. */
 export const dismissNotice = defineFixture({
   width: 520,
-  render: () => <Notice canDisallow />,
+  render: () => <Notice />,
   interact: async () => {
     await toastMounted()
     const dismiss = Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(
@@ -151,6 +144,31 @@ export const dismissNotice = defineFixture({
       document.body.textContent?.includes('can no longer control')
     ) {
       throw new Error('Got it changed browser control')
+    }
+  }
+})
+
+/** Stop keeps its existing temporary pause behavior. */
+export const stopNotice = defineFixture({
+  width: 520,
+  render: () => <Notice />,
+  interact: async () => {
+    await toastMounted()
+    const stop = Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(
+      (button) => button.textContent === 'Stop'
+    )
+    if (!stop) {
+      throw new Error('Expected a Stop action')
+    }
+    stop.click()
+    const deadline = performance.now() + 3000
+    while (
+      !document.body.textContent?.includes('stopped controlling browser tabs until Orca restarts')
+    ) {
+      if (performance.now() > deadline) {
+        throw new Error('Stop did not pause browser control')
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50))
     }
   }
 })

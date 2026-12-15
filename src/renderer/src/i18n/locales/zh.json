@@ -30500,9 +30500,7 @@
     "title": "{{host}} 正在控制一个浏览器标签页",
     "description": "此 SSH 主机上的智能体可以打开并使用其工作区中的 Orca 浏览器标签页。它控制的标签页会显示其名称。你可以在“设置 > SSH”中更改此项",
     "stop": "停止",
-    "disallow": "不允许",
     "stopped": "在 Orca 重启之前，{{host}} 将不再控制浏览器标签页",
-    "disallowed": "{{host}} 已无法控制浏览器标签页。可在“设置 > SSH”中重新开启",
     "failed": "无法停止 {{host}}。请在“设置 > SSH”中关闭其浏览器控制"
   },
   "macosUpdateRequirement": {
