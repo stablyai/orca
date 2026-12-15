@@ -1,4 +1,4 @@
-import { useEffect, type MutableRefObject } from 'react'
+import { useEffect, useRef, type MutableRefObject } from 'react'
 import {
   isTabStripPointerGestureActive,
   onTabStripPointerGestureRelease
@@ -23,11 +23,19 @@ export function useDocPreviewGuestFocus({
   remintCount: number
 }): void {
   const dragPassthroughActive = useWebviewDragPassthroughActive(holdsGuestFocus)
+  const offeredPreviewKeyRef = useRef<string | null>(null)
 
   useEffect(() => {
-    if (!holdsGuestFocus || !ready || dragPassthroughActive) {
+    if (!holdsGuestFocus || !ready) {
+      offeredPreviewKeyRef.current = null
       return
     }
+    if (dragPassthroughActive) {
+      return
+    }
+    const previewKey = `${previewId}:${remintCount}`
+    const alreadyOffered = offeredPreviewKeyRef.current === previewKey
+    offeredPreviewKeyRef.current = previewKey
     let frameId = 0
     let attempts = 0
     let claimedOnly = false
@@ -64,18 +72,18 @@ export function useDocPreviewGuestFocus({
       offerPending = true
       frameId = window.requestAnimationFrame(focusGuest)
     }
-    // Why assertive: the reader just made this preview their surface, so the handoff is the point.
+    // Why assertive on first handoff only: passthrough-only restarts (e.g., divider resize) must yield to user-claimed inputs.
     // Defer while a tab-strip pointer gesture is open so pointerdown focusGroup() cannot blur a drag before threshold.
     if (isTabStripPointerGestureActive()) {
       unsubscribeGestureRelease = onTabStripPointerGestureRelease(() => {
         unsubscribeGestureRelease?.()
         unsubscribeGestureRelease = null
         if (!isWebviewDragPassthroughActive()) {
-          offerFocus(false)
+          offerFocus(alreadyOffered)
         }
       })
     } else {
-      offerFocus(false)
+      offerFocus(alreadyOffered)
     }
     // A press in the embedder owns focus until release: guest focus blurs the window, which ends divider drags.
     let pressed = false

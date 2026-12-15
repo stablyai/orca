@@ -255,4 +255,41 @@ describe('useDocPreviewGuestFocus drag and tab-strip guards', () => {
       releaseGesture()
     }
   })
+
+  it('yields to another focused input when drag passthrough ends on an already-offered preview', () => {
+    const searchInput = document.createElement('input')
+    document.body.appendChild(searchInput)
+    let releasePassthrough: () => void = () => {}
+    try {
+      renderHook(() =>
+        useDocPreviewGuestFocus({
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook only focuses the element and compares it with document.activeElement.
+          webviewRef: { current: guest as unknown as Electron.WebviewTag },
+          holdsGuestFocus: true,
+          ready: true,
+          previewId: 'preview-passthrough-yield',
+          remintCount: 0
+        })
+      )
+      vi.advanceTimersToNextFrame()
+      expect(document.activeElement).toBe(guest)
+
+      searchInput.focus()
+      focusGuest.mockClear()
+
+      act(() => {
+        releasePassthrough = acquireWebviewsDragPassthrough()
+      })
+      act(() => {
+        releasePassthrough()
+      })
+      vi.advanceTimersToNextFrame()
+
+      expect(focusGuest).not.toHaveBeenCalled()
+      expect(document.activeElement).toBe(searchInput)
+    } finally {
+      releasePassthrough()
+      searchInput.remove()
+    }
+  })
 })
