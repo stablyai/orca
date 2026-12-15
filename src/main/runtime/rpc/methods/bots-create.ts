@@ -26,6 +26,12 @@ export const BOT_CREATE_METHOD = defineMethod({
       context,
       'A bot can’t create a bot. Propose one with `orca bot create --offer`; your owner creates it from the card.'
     )
+    if (
+      params.startPaused &&
+      (handOff || takingOver || fromOffer || fromShare || fromTemplate || params.importFrom)
+    ) {
+      throw new InvalidArgumentError('Only a new bot without a first task can start paused.')
+    }
     let bot
     if (fromShare) {
       bot = await createBotFromShare(botShareCreateDeps(runtime), { ...params, fromShare })
@@ -59,8 +65,8 @@ export const BOT_CREATE_METHOD = defineMethod({
     if (bot.projectId) {
       runtime.notifyMcpServersChanged?.()
     }
-    // Made in Hand to bot: its first turn is the hand-over, once the workspace is under its home.
-    if (takingOver) {
+    // A hand-over supplies its own first turn; a paused bot waits for its owner.
+    if (takingOver || bot.paused) {
       return { bot }
     }
     // The bot speaks first: its first-run rules turn this into a greeting. Made for workspaces, it then

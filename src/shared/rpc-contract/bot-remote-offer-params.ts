@@ -13,6 +13,7 @@ export const BotRemoteOfferCreateParams = lazyZodSchema(() =>
     fromOffer: true,
     fromShare: true,
     handOff: true,
+    startPaused: true,
     takingOver: true,
     importFrom: true
   }).strict()

@@ -1,5 +1,13 @@
 import React from 'react'
-import { Bot as BotIcon, Download, LayoutTemplate, Link2, Plus, Users } from 'lucide-react'
+import {
+  Bot as BotIcon,
+  CopyPlus,
+  Download,
+  LayoutTemplate,
+  Link2,
+  Plus,
+  Users
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -26,6 +34,7 @@ export function BotSidebarNewMenu({
   hideNewGroupWhenUnavailable = false,
   onNewBot,
   onImport,
+  onReuseTeam,
   onNewGroup
 }: {
   open: boolean
@@ -34,6 +43,7 @@ export function BotSidebarNewMenu({
   hideNewGroupWhenUnavailable?: boolean
   onNewBot: () => void
   onImport: () => void
+  onReuseTeam?: () => void
   onNewGroup: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -116,6 +126,14 @@ export function BotSidebarNewMenu({
             </span>
           </DropdownMenuItem>
         )}
+        {onReuseTeam ? (
+          <DropdownMenuItem onSelect={onReuseTeam}>
+            <span className={BOT_MENU_ROW}>
+              <CopyPlus className="size-3.5" />
+              {t('bots.reuseTeam.menu', 'Reuse a team…')}
+            </span>
+          </DropdownMenuItem>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   )
