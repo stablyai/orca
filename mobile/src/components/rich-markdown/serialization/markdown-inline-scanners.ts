@@ -15,8 +15,8 @@ export type ParenCloseLookup = (openParen: number) => number | null
 const MAX_DESTINATION_DEPTH = 32
 
 /**
- * Closes a destination at its balanced `)`; a `"title"` after a space may hold any paren when `)` follows it.
- * A lone `(` falls back to the first `)`, as hrefs the writer saves raw (`a(b`, `C:\dir\`) need.
+ * Closes an unspaced destination at its balanced `)`, and a `"title"` after a space at the `)` right after it.
+ * Otherwise the first `)` closes it, as before: the writer saves hrefs raw (`a(b`, `C:\dir\`, `my notes (draft`).
  */
 export function createParenCloseLookup(text: string): ParenCloseLookup {
   let noQuoteFrom = text.length
@@ -82,10 +82,8 @@ export function createParenCloseLookup(text: string): ParenCloseLookup {
     if (!balanced || first === null) {
       return balanced?.at ?? first
     }
-    // A lone `(` in an unspaced address ends at the first `)` when words follow it; a spaced path keeps its group.
-    const loneParen =
-      !/\s/.test(text.slice(openParen + 1, first)) && /\s/.test(text.slice(first, balanced.at))
-    return loneParen ? first : balanced.at
+    // A spaced address can't tell a paren group from a lone `(` and the prose after it, so it keeps the first `)`.
+    return /\s/.test(text.slice(openParen + 1, balanced.at)) ? first : balanced.at
   }
 }
 
