@@ -43,7 +43,7 @@ function methodDescription(
     case 'oauth-personal':
       return gatewayAvailable
         ? t('accounts.antigravity.gatewayOption', 'Your configured Antigravity gateway')
-        : t('accounts.antigravity.personalOption', 'Your personal Google AI plan')
+        : t('accounts.antigravity.personalOption', 'Shared with agy in the terminal')
     case 'oauth-business':
       return t('accounts.antigravity.enterpriseOption', "Your organization's license")
     case 'gemini-api-key':

@@ -240,7 +240,7 @@ export function AntigravityAccountsSection({
     )
   }
 
-  // A pick moves new chats between agy's own home and Orca's, which the description follows.
+  // A pick moves new chats between agy's own home and Orca's, so re-read the account list.
   const reread = () => void run('List', undefined, true)
   // Every sign-in that ends changes what the rows show: agy's new login, or, when cancelled or
   // failed, its current one saved before the sign-in began. 'idle' once the status is read is a
@@ -258,13 +258,10 @@ export function AntigravityAccountsSection({
   const description = windowsHost
     ? t(
         'accounts.antigravity.descriptionWindows',
-        "Chats and agy in the terminal share agy's Google accounts. Switching applies to the host default agy credential. Chats can sign in with a Gemini API key or gcloud instead."
+        'Switching applies to the host default agy credential.'
       )
     : chats
-      ? t(
-          'accounts.antigravity.description',
-          "Chats and agy in the terminal share agy's Google accounts. Chats can sign in with a Gemini API key or gcloud instead."
-        )
+      ? undefined
       : t(
           'accounts.antigravity.terminalDescription',
           "Uses agy's own saved accounts. Switching applies to new agy sessions."
@@ -293,32 +290,56 @@ export function AntigravityAccountsSection({
       name={name}
       count={count}
       headerAction={
-        <AddAccountDropdown
-          provider={name}
-          disabledReason={antigravityAddDisabledReason(t, {
-            chats,
-            chatsHere,
-            state,
-            listFailed: Boolean(listError),
-            agyInstalled,
-            expired: view.currentExpiredAt !== undefined,
-            busy,
-            signIn
-          })}
-        >
-          <DropdownMenuItem
-            onSelect={() => {
-              directory?.reveal(ACCOUNTS_SECTION_IDS.antigravity)
-              if (state?.currentAccount) {
-                signIn.addAccount()
-              } else {
-                signIn.start()
-              }
-            }}
+        <>
+          {showSetup && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost-muted-inset"
+                  size="icon-sm"
+                  aria-label={t('accounts.antigravity.refresh', 'Refresh accounts')}
+                  disabled={busy}
+                  onClick={() => void run('List')}
+                >
+                  {busy ? (
+                    <Loader2 className="size-3.5 motion-safe:animate-spin" />
+                  ) : (
+                    <RefreshCw className="size-3.5" />
+                  )}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4}>
+                {t('accounts.antigravity.refresh', 'Refresh accounts')}
+              </TooltipContent>
+            </Tooltip>
+          )}
+          <AddAccountDropdown
+            provider={name}
+            disabledReason={antigravityAddDisabledReason(t, {
+              chats,
+              chatsHere,
+              state,
+              listFailed: Boolean(listError),
+              agyInstalled,
+              expired: view.currentExpiredAt !== undefined,
+              busy,
+              signIn
+            })}
           >
-            {t('accounts.antigravity.signInGoogle', 'Sign in with Google')}
-          </DropdownMenuItem>
-        </AddAccountDropdown>
+            <DropdownMenuItem
+              onSelect={() => {
+                directory?.reveal(ACCOUNTS_SECTION_IDS.antigravity)
+                if (state?.currentAccount) {
+                  signIn.addAccount()
+                } else {
+                  signIn.start()
+                }
+              }}
+            >
+              {t('accounts.antigravity.signInGoogle', 'Sign in with Google')}
+            </DropdownMenuItem>
+          </AddAccountDropdown>
+        </>
       }
       current={current}
       configured={Boolean(count || login || listError || state?.agyAdcAuth || signIn.signingIn)}
@@ -331,30 +352,6 @@ export function AntigravityAccountsSection({
           : undefined
       }
       description={showSetup && description}
-      action={
-        showSetup && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={t('accounts.antigravity.refresh', 'Refresh accounts')}
-                disabled={busy}
-                onClick={() => void run('List')}
-              >
-                {busy ? (
-                  <Loader2 className="animate-spin text-muted-foreground" />
-                ) : (
-                  <RefreshCw className="text-muted-foreground" />
-                )}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {t('accounts.antigravity.refresh', 'Refresh accounts')}
-            </TooltipContent>
-          </Tooltip>
-        )
-      }
     >
       <AntigravityAgyAccountRows
         state={state}
