@@ -77,11 +77,14 @@ export async function observeDaemonProvider(
   const sameRoute = () => getProvider() === provider && revision === state.revision
   const valid = () =>
     sameRoute() && !signal?.aborted && (!options || Date.now() < options.deadlineMs)
+  const connected =
+    provider instanceof DaemonPtyAdapter && provider.isClientConnected() ? provider : null
+  const connection = connected?.getConnectionOrdinal()
   const installed: DaemonProviderLifecycleView = {
     kind: 'installed',
     provider,
     isCurrent: () => {
-      if (!sameRoute()) {
+      if (!sameRoute() || connected?.getConnectionOrdinal() !== connection) {
         return false
       }
       if (!prior) {
@@ -122,7 +125,7 @@ export async function observeDaemonProvider(
   const listenerRevision = state.listenerRevision
   const eligible = guarded()
   const { socketPath, pidPath } = provider.getDaemonEndpointPaths()
-  try {
+  const probe = async () => {
     const outcome = await probeSocketConnect(socketPath, {
       signal,
       timeoutMs: options && options.deadlineMs - Date.now()
@@ -131,6 +134,10 @@ export async function observeDaemonProvider(
     if (outcome === 'connected' && getProvider() === provider) {
       state.listenerRevision++
     }
+    return outcome
+  }
+  try {
+    const outcome = await probe()
     throwIfSignalAborted(signal)
     if (!valid()) {
       return unknown
@@ -206,6 +213,12 @@ export async function observeDaemonProvider(
           record?.linuxStartTicks
           ? { kind: 'uncertainty', occupied: { record, isCurrent: current } }
           : unknown
+      }
+      // The successor can publish its socket before updating the PID record.
+      const confirmation = await probe()
+      throwIfSignalAborted(signal)
+      if (!endpointIsProvenDead(confirmation) || !current()) {
+        return unknown
       }
     }
     const entry = prior ?? { identity, matches }

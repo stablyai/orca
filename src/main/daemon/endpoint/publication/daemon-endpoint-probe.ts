@@ -2,8 +2,7 @@ import { connect } from 'node:net'
 import { lstat } from 'node:fs/promises'
 import {
   abortSignalReason,
-  throwIfSignalAborted,
-  waitForPromiseWithSignal
+  throwIfSignalAborted
 } from '../../../../shared/concurrency/abort-signal-reason'
 
 const ENDPOINT_PROBE_TIMEOUT_MS = 500
@@ -39,30 +38,15 @@ export async function probeSocketConnect(
     return 'unknown'
   }
   const deadlineMs = Date.now() + capMs
-  let occupiedUnixEntry = false
-  if (process.platform !== 'win32') {
-    try {
-      // lstat sees dangling symlinks that still occupy the endpoint name.
-      await waitForPromiseWithSignal(lstat(socketPath), signal)
-      occupiedUnixEntry = true
-    } catch (error) {
-      throwIfSignalAborted(signal)
-      return isMissingFileError(error) ? 'missing' : 'unknown'
-    }
-    throwIfSignalAborted(signal)
-  }
-  const connectTimeoutMs = deadlineMs - Date.now()
-  if (connectTimeoutMs <= 0) {
-    return 'unknown'
-  }
   return await new Promise((resolve, reject) => {
-    const sock = connect({ path: socketPath })
+    let sock: ReturnType<typeof connect> | undefined
+    let occupiedUnixEntry = false
     let settled = false
     const cleanup = (): void => {
       clearTimeout(timer)
       signal?.removeEventListener('abort', onAbort)
-      sock.off('connect', onConnect)
-      sock.off('error', onError)
+      sock?.off('connect', onConnect)
+      sock?.off('error', onError)
     }
     const settle = (result: SocketProbeOutcome): void => {
       if (settled) {
@@ -70,7 +54,7 @@ export async function probeSocketConnect(
       }
       settled = true
       cleanup()
-      resolve(result)
+      resolve(Date.now() >= deadlineMs ? 'unknown' : result)
     }
     const onAbort = (): void => {
       if (settled) {
@@ -78,12 +62,12 @@ export async function probeSocketConnect(
       }
       settled = true
       cleanup()
-      sock.destroy()
+      sock?.destroy()
       reject(abortSignalReason(signal!))
     }
     const onConnect = (): void => {
       settle('connected')
-      sock.destroy()
+      sock?.destroy()
     }
     const onError = (error: NodeJS.ErrnoException): void => {
       settle(
@@ -100,11 +84,34 @@ export async function probeSocketConnect(
     }
     const timer = setTimeout(() => {
       settle('unknown')
-      sock.destroy()
-    }, connectTimeoutMs)
+      sock?.destroy()
+    }, capMs)
     timer.unref?.()
     signal?.addEventListener('abort', onAbort, { once: true })
-    sock.on('connect', onConnect)
-    sock.on('error', onError)
+    const start = (): void => {
+      if (settled || Date.now() >= deadlineMs) {
+        settle('unknown')
+        return
+      }
+      try {
+        sock = connect({ path: socketPath })
+        sock.on('connect', onConnect)
+        sock.on('error', onError)
+      } catch {
+        settle('unknown')
+      }
+    }
+    if (process.platform === 'win32') {
+      start()
+    } else {
+      // lstat sees dangling symlinks that still occupy the endpoint name.
+      void lstat(socketPath).then(
+        () => {
+          occupiedUnixEntry = true
+          start()
+        },
+        (error: unknown) => settle(isMissingFileError(error) ? 'missing' : 'unknown')
+      )
+    }
   })
 }

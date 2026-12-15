@@ -615,7 +615,14 @@ describe.skipIf(process.platform === 'win32')('idle managed daemon lifetime', ()
       await expect(idle.hasDaemon()).rejects.toThrow()
       unavailable.mockRestore()
       expect(await listLiveDaemonPtyIds()).toBeNull()
+      const held = Promise.withResolvers<'refused'>()
+      const started = Promise.withResolvers<void>()
+      vi.spyOn(endpoint, 'probeSocketConnect').mockImplementationOnce(() => {
+        started.resolve()
+        return held.promise
+      })
       const duringSpawn = collectOrcadTerminalCensus(0)
+      await started.promise
       const spawning = adapter.spawn({
         cols: 80,
         rows: 24,
@@ -623,6 +630,7 @@ describe.skipIf(process.platform === 'win32')('idle managed daemon lifetime', ()
         shellOverride: '/bin/sh'
       })
       const terminal = await spawning
+      held.resolve('refused')
       try {
         expect(idleStopMayReleaseWslHolder(wsl, retirement)).toBe(false)
         expect(await duringSpawn).toMatchObject({ liveRelays: null })
@@ -668,10 +676,32 @@ describe.skipIf(process.platform === 'win32')('idle managed daemon lifetime', ()
     expect(await readDaemonProviderLifecycle()).toMatchObject({ kind: 'exited', pid: identity.pid })
   }, 30000)
 
+  // Start a separate daemon without first publishing an exit marker.
+  it('discards an installed inventory after the same adapter authenticates a successor', async () => {
+    const { kill, successor } = await idleHost(cleanups)
+    const view = await readDaemonProviderLifecycle()
+    if (view.kind !== 'installed') {
+      throw new Error('expected a live daemon')
+    }
+    await kill()
+    const next = successor()
+    await next.ensureRunning()
+    try {
+      expect(await listLiveDaemonPtyIds()).toEqual([])
+      expect(view.isCurrent()).toBe(false)
+    } finally {
+      releaseDaemonAdoptionLease(next.getHandle())
+    }
+  }, 30000)
+
   // Two independent daemon processes must complete their authenticated handshakes.
   it('discards cancelled and outdated exit reads across a successor hello', async () => {
     const { kill, adapter, successor, spawner } = await idleHost(cleanups)
     await kill()
+    vi.spyOn(endpoint, 'probeSocketConnect')
+      .mockResolvedValueOnce('refused')
+      .mockResolvedValueOnce('connected')
+    expect(await readDaemonProviderLifecycle()).toMatchObject({ kind: 'uncertainty' })
     const stop = new AbortController()
     const cancelled = collectOrcadTerminalCensus(0, stop.signal)
     stop.abort(new Error('cancelled proof'))

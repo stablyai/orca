@@ -1,6 +1,10 @@
 import { vi } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import {
+  ensureDaemonSocketDir,
+  shortDaemonSocketDir
+} from '../../daemon/endpoint/publication/daemon-socket-endpoint-path'
+import { dirname, join } from 'node:path'
 import { trackManagedProviderRelayOwnership } from '../../provider-relay/provider-relay-ownership'
 import { installDaemonProvider } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { fork } from 'node:child_process'
@@ -29,6 +33,11 @@ export async function idleHost(cleanups: (() => Promise<void>)[]) {
   vi.spyOn(paths, 'getDaemonRuntimeDirPath').mockReturnValue(runtimeDir)
   const pidPath = getDaemonPidPath(runtimeDir)
   const launcher: DaemonLauncher = async (socketPath, tokenPath, _, nonce) => {
+    ensureDaemonSocketDir(socketPath)
+    const dir = dirname(socketPath)
+    if (process.getuid && dir === shortDaemonSocketDir(runtimeDir, process.getuid())) {
+      cleanups.unshift(() => rm(dir, { recursive: true, force: true }))
+    }
     const child = fork(
       fileURLToPath(new URL('../daemon/orcad-census-child.test-fixture.ts', import.meta.url)),
       [socketPath, tokenPath, pidPath, nonce!],

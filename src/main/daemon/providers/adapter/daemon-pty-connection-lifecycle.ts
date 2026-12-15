@@ -36,6 +36,10 @@ export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscri
     return this.client.isConnected()
   }
 
+  getConnectionOrdinal() {
+    return daemonConnectionOrdinal(this.client)
+  }
+
   getDaemonEndpointPaths() {
     return { socketPath: this.socketPath, pidPath: this.pidPath }
   }
