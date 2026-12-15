@@ -105,22 +105,26 @@ async function resolveWorkspaceCleanupActivityAt(
 export async function readWorkspaceCleanupFilesystemActivity(
   worktreePath: string,
   statPath: StatPath = statLocalPath,
-  readTextFile: ReadTextFile = readLocalTextFile
+  readTextFile: ReadTextFile = readLocalTextFile,
+  strict = false
 ): Promise<number> {
   const gitPath = path.join(worktreePath, '.git')
-  const gitDirPath = await readLocalWorktreeGitDir(worktreePath, gitPath, readTextFile)
+  const gitDirPath = await readLocalWorktreeGitDir(worktreePath, gitPath, readTextFile, strict)
+  if (strict && !gitDirPath) {
+    throw new Error('Missing Git metadata')
+  }
   // Exclude gitdir/log mtimes touched by maintenance and index rewritten by this scan's own git status.
   const gitDirProbes = gitDirPath
     ? [
-        readMtime(path.join(gitDirPath, 'HEAD'), statPath),
-        readMtime(path.join(gitDirPath, 'COMMIT_EDITMSG'), statPath),
-        readMtime(path.join(gitDirPath, 'ORIG_HEAD'), statPath),
-        readNewestReflogEntryAt(path.join(gitDirPath, 'logs', 'HEAD'), readTextFile)
+        readMtime(path.join(gitDirPath, 'HEAD'), statPath, strict),
+        readMtime(path.join(gitDirPath, 'COMMIT_EDITMSG'), statPath, strict, true),
+        readMtime(path.join(gitDirPath, 'ORIG_HEAD'), statPath, strict, true),
+        readNewestReflogEntryAt(path.join(gitDirPath, 'logs', 'HEAD'), readTextFile, strict)
       ]
     : []
   const timestamps = await Promise.all([
-    readMtime(worktreePath, statPath),
-    readMtime(gitPath, statPath),
+    readMtime(worktreePath, statPath, strict),
+    readMtime(gitPath, statPath, strict),
     ...gitDirProbes
   ])
   return Math.max(0, ...timestamps)
@@ -129,7 +133,8 @@ export async function readWorkspaceCleanupFilesystemActivity(
 // Reflog entry times survive metadata churn; empty expired logs fall back to other probes.
 async function readNewestReflogEntryAt(
   reflogPath: string,
-  readTextFile: ReadTextFile
+  readTextFile: ReadTextFile,
+  strict = false
 ): Promise<number> {
   try {
     // A tail cut can start mid-line; scanning backward for the last parseable
@@ -141,7 +146,10 @@ async function readNewestReflogEntryAt(
     }
     // Oversized entries can place their timestamp before the tail window.
     return parseNewestReflogEntryAt(await readTextFile(reflogPath))
-  } catch {
+  } catch (error) {
+    if (strict && !isAbsent(error)) {
+      throw error
+    }
     return 0
   }
 }
@@ -161,7 +169,8 @@ function parseNewestReflogEntryAt(reflog: string): number {
 export async function readLocalWorktreeGitDir(
   worktreePath: string,
   gitPath: string,
-  readTextFile: ReadTextFile
+  readTextFile: ReadTextFile,
+  strict = false
 ): Promise<string | null> {
   try {
     const contents = await readTextFile(gitPath)
@@ -175,20 +184,37 @@ export async function readLocalWorktreeGitDir(
     }
     // Linked Git metadata is external; resolve pointers in the writing Git's namespace, including WSL guest paths.
     return resolveGitMetadataPath(worktreePath, gitDir)
-  } catch {
+  } catch (error) {
+    if (strict) {
+      if (error instanceof Error && 'code' in error && error.code === 'EISDIR') {
+        return gitPath
+      }
+      throw error
+    }
     return null
   }
 }
 
-async function readMtime(targetPath: string, statPath: StatPath): Promise<number> {
+async function readMtime(
+  targetPath: string,
+  statPath: StatPath,
+  strict = false,
+  optional = false
+): Promise<number> {
   try {
     const stats = await statPath(targetPath)
     return Number.isFinite(stats.mtimeMs) ? stats.mtimeMs : 0
-  } catch {
+  } catch (error) {
+    if (strict && !(optional && isAbsent(error))) {
+      throw error
+    }
     return 0
   }
 }
 
+function isAbsent(error: unknown) {
+  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
+}
 export async function resolveWorkspaceCleanupActivityWithTimeout(
   route: WorkspaceCleanupGitRoute,
   worktree: Worktree,

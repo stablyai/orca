@@ -6,10 +6,7 @@ import { SharingUnavailableOnHostError } from '../../../../shared/remote-runtime
 import { isTeamFeatureBlocked } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import { applyPRBotAuthorOverride } from '../../../../shared/source-control/review-comments/pr-bot-author-overrides'
 import { TASK_PROVIDERS } from '../../../../shared/work-items/task-providers'
-import {
-  applyTerminalQuickCommandMutation,
-  type TerminalQuickCommandMutation
-} from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
+import * as quickCommands from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
 import { haveSameDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { normalizeSourceControlGroupOrder } from '../../../../shared/source-control/listing/source-control-group-order'
 import { applyNativeChatSessionOptionSettingsMutation } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
@@ -37,7 +34,6 @@ import {
 import { composeAgentLaunchProfile } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { agentLaunchSettingsRollbackUpdates } from '../../terminal/launch/agent-launch-settings-rollback'
 import {
-  buildRuntimeClientSettingsPatch,
   projectHostNotificationSettings,
   projectRuntimeClientSettingsDefaults,
   projectRuntimeClientSettingsUpdateReply,
@@ -50,6 +46,10 @@ import { projectSourceControlLaunchRecipes } from './runtime-client-source-contr
 import { settingsUpdateHookReconcile } from './runtime-client-settings-hook-reconcile'
 import { projectHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
 import { trackAutomaticAccountSwitchingSettingUpdate } from '../../../telemetry/automatic-account-switch-limit-telemetry'
+import {
+  buildWorkspaceCleanupReviewedSettingsPatch,
+  type WorkspaceCleanupReviewedPinStore
+} from '../../../workspaces/cleanup/workspace-cleanup-reviewed-pins'
 
 /** Which Orca cloud services this host registered; headless hosts register none. */
 export type RuntimeSharingServicePresence = {
@@ -62,10 +62,10 @@ export class RuntimeClientSettingsController {
   private reconciliationTail: Promise<void> = Promise.resolve()
 
   constructor(
-    private readonly store: Pick<
-      RuntimeStore,
-      'getSettings' | 'updateSettings' | 'runDurableMutation'
-    > | null,
+    private readonly store:
+      | (Pick<RuntimeStore, 'getSettings' | 'updateSettings' | 'runDurableMutation'> &
+          WorkspaceCleanupReviewedPinStore)
+      | null,
     private readonly notifyReposChanged: (() => void) | undefined = undefined,
     private readonly sharingServices: RuntimeSharingServicePresence | undefined = undefined,
     private readonly isHeadless: () => boolean = () => false
@@ -186,7 +186,7 @@ export class RuntimeClientSettingsController {
     const beforeSettings = this.store.getSettings()
     // Legacy clients can select an agent or a shell, but cannot select None.
     this.store.updateSettings(
-      buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform),
+      buildWorkspaceCleanupReviewedSettingsPatch(this.store, updates, process.platform),
       { notifyListeners: true }
     )
     const settings = this.store.getSettings()
@@ -263,12 +263,12 @@ export class RuntimeClientSettingsController {
     return committed.settings
   }
 
-  updateTerminalQuickCommands(mutation: TerminalQuickCommandMutation): TerminalQuickCommand[] {
+  updateTerminalQuickCommands(mutation: quickCommands.TerminalQuickCommandMutation) {
     if (!this.store?.getSettings || !this.store.updateSettings) {
       throw new Error('runtime_unavailable')
     }
     const current = this.getTerminalQuickCommands()
-    const next = applyTerminalQuickCommandMutation(current, mutation)
+    const next = quickCommands.applyTerminalQuickCommandMutation(current, mutation)
     this.store.updateSettings({ terminalQuickCommands: next }, { notifyListeners: true })
     return this.getTerminalQuickCommands()
   }

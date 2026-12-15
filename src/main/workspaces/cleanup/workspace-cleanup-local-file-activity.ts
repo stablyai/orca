@@ -39,7 +39,7 @@ export async function readWorkspaceCleanupLocalFileActivity(
           return null
         }
         // Commits leave status, but this checkout's HEAD/reflog still records their activity.
-        let newest = await readWorkspaceCleanupFilesystemActivity(root)
+        let newest = await readWorkspaceCleanupFilesystemActivity(root, undefined, undefined, true)
         let visited = 0
         const check = (): void => {
           signal.throwIfAborted()

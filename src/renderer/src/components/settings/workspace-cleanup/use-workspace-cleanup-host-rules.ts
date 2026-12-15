@@ -37,7 +37,9 @@ type HostSettings = { settings: Partial<GlobalSettings> }
 
 const HOST_SETTINGS_TIMEOUT_MS = 15_000
 
-function readHostRules(settings: Partial<GlobalSettings>): WorkspaceCleanupHostRules {
+export function readWorkspaceCleanupHostRules(
+  settings: Partial<GlobalSettings>
+): WorkspaceCleanupHostRules {
   // Newer hosts always report the key; an older one would reject the strict settings.update.
   if (!settings.workspaceCleanupPolicy) {
     return { state: 'unsupported' }
@@ -76,7 +78,7 @@ function readEnvironmentRules(environmentId: string): Promise<WorkspaceCleanupHo
       timeoutMs: HOST_SETTINGS_TIMEOUT_MS
     }
   ).then(
-    (result) => readHostRules(result.settings),
+    (result) => readWorkspaceCleanupHostRules(result.settings),
     (error: unknown): WorkspaceCleanupHostRules => ({
       state: 'error',
       message: errorMessage(error)
@@ -101,7 +103,7 @@ export function useWorkspaceCleanupHostRules(
   ) => Promise<boolean>
 } {
   const t = useTranslate()
-  const environmentId = owner.kind === 'environment' ? owner.environmentId : null
+  const environmentId = owner?.kind === 'environment' ? owner.environmentId : null
   const currentEnvironment = useRef(environmentId)
   currentEnvironment.current = environmentId
   const [remote, setRemote] = useState<{
@@ -164,7 +166,7 @@ export function useWorkspaceCleanupHostRules(
       // Read the host immediately; the renderer's last settings projection may be stale.
       readLatest: async () => {
         const result = await callRuntimeRpc<HostSettings>(owner, 'settings.get')
-        const latest = readHostRules(result.settings)
+        const latest = readWorkspaceCleanupHostRules(result.settings)
         return latest.state === 'ready' ? latest.rules : null
       },
       reload,
@@ -242,7 +244,7 @@ export function useWorkspaceCleanupHostRules(
           { timeoutMs: HOST_SETTINGS_TIMEOUT_MS }
         )
         if (currentEnvironment.current === environmentId) {
-          setRemote({ environmentId, hostRules: readHostRules(result.settings) })
+          setRemote({ environmentId, hostRules: readWorkspaceCleanupHostRules(result.settings) })
         }
         return true
       } catch (error) {

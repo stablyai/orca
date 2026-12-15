@@ -138,7 +138,7 @@ type InterruptedLocalWorktreeRemovalArgs = Pick<
 async function finishInterruptedLocalWorktreeRemoval(
   args: InterruptedLocalWorktreeRemovalArgs
 ): Promise<{ result: RemoveWorktreeResult; notifyRemoved: boolean }> {
-  const { record, store } = args
+  const { record, store, backgroundBranchProof } = args
   const owner = resolveWorktreeRemovalRepoOwner(store, record.repoId, LOCAL_EXECUTION_HOST_ID)
   const repo = owner.kind === 'resolved' ? owner.repo : undefined
   if (!repo) {

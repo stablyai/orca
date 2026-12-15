@@ -61,6 +61,9 @@ function setup(): void {
     runtime: {
       ...window.api.runtime,
       call: async ({ method }: { method: string }) => {
+        if (method === 'settings.get') {
+          return { id: 'fixture', ok: true, result: { settings: useAppStore.getState().settings } }
+        }
         if (method === 'workspaceCleanup.preview') {
           const count = Number(document.documentElement.dataset.cleanupPreviewCalls ?? 0) + 1
           document.documentElement.dataset.cleanupPreviewCalls = String(count)

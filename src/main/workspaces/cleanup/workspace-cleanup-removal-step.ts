@@ -1,3 +1,6 @@
+import { dirtyEditorWorktreeIds } from './workspace-cleanup-host-evidence'
+import { worktreeIdentityKey } from '../../../shared/worktree/id'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 
@@ -244,6 +247,10 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
         now: args.now,
         signal,
         verifyDiscard: createWorkspaceCleanupDiscardGuard({
+          heldNow: () =>
+            store.getWorktreeMetaForHost(ref.worktreeId, LOCAL_EXECUTION_HOST_ID)?.isPinned ===
+              true ||
+            dirtyEditorWorktreeIds(store, runtime).has(worktreeIdentityKey(ref.worktreeId)),
           workspace: entry.workspace,
           now: args.now,
           signal,

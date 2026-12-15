@@ -67,6 +67,7 @@ export function createWorkspaceCleanupDiscardGuard(args: {
   workspace: WorkspaceCleanupWorkspace
   readCurrent: () => Promise<WorkspaceCleanupWorkspace[]>
   decide: (workspaces: WorkspaceCleanupWorkspace[]) => Promise<WorkspaceCleanupEvaluation[]>
+  heldNow?: () => boolean
   now?: () => number
   signal?: AbortSignal
 }): (checkout: GitWorktreeInfo) => Promise<void> {
@@ -120,6 +121,9 @@ export function createWorkspaceCleanupDiscardGuard(args: {
         currentWorkspace.policy.rules.keepWhen
       )
       args.signal?.throwIfAborted()
+      if (activity === null || args.heldNow?.()) {
+        throw new Error('Discard evidence changed or is incomplete; files were kept.')
+      }
       const finalDecision = evaluateWorkspaceCleanup(
         {
           ...currentWorkspace.input,
