@@ -277,7 +277,8 @@ export async function sendMobileResizeRestream(
   ptyId: string,
   sendFrame: (opcode: TerminalStreamOpcode, payload?: Uint8Array<ArrayBufferLike>) => void,
   event: { cols: number; rows: number; displayMode: string; reason: string; seq?: number },
-  shouldSend?: () => boolean,
+  /** Called just before sending, with the output seq the snapshot covers. */
+  shouldSend?: (snapshotSeq: number | undefined) => boolean,
   snapshotByteBudget?: MobileSnapshotByteBudget
 ): Promise<boolean> {
   // Only geometry reflow rewraps history; mode-only changes need no replay.
@@ -288,7 +289,7 @@ export async function sendMobileResizeRestream(
   if (!serialized) {
     return false
   }
-  if (shouldSend && !shouldSend()) {
+  if (shouldSend && !shouldSend(serialized.seq)) {
     return true
   }
   sendSnapshotFrames(sendFrame, {

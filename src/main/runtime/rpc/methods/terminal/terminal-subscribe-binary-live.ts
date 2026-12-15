@@ -109,7 +109,16 @@ export function activateTerminalSubscribeBinaryLive(
         ptyId,
         state.sendFrame,
         event,
-        () => !state.closed && state.resizeGeneration === eventGeneration,
+        (snapshotSeq) => {
+          if (state.closed || state.resizeGeneration !== eventGeneration) {
+            return false
+          }
+          // Output batched while serializing is in a screen taken at the latest seq; sent after it, it would repeat.
+          if (snapshotSeq !== undefined && snapshotSeq >= runtime.getPtyOutputSequence(ptyId)) {
+            state.outputBatcher?.flush()
+          }
+          return true
+        },
         mobileSnapshotByteBudget(params.snapshotByteBudget, state.streamId, {
           kind: 'resized',
           displayMode: event.displayMode,
