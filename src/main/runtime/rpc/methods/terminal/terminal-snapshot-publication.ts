@@ -277,9 +277,10 @@ export async function sendMobileResizeRestream(
   ptyId: string,
   sendFrame: (opcode: TerminalStreamOpcode, payload?: Uint8Array<ArrayBufferLike>) => void,
   event: { cols: number; rows: number; displayMode: string; reason: string; seq?: number },
-  /** Called just before sending, with the output seq the snapshot covers. */
-  shouldSend?: (snapshotSeq: number | undefined) => boolean,
-  snapshotByteBudget?: MobileSnapshotByteBudget
+  shouldSend?: () => boolean,
+  snapshotByteBudget?: MobileSnapshotByteBudget,
+  /** Sends the caller's batched output now; batched bytes a caught-up screen holds would repeat after it. */
+  flushOutput?: () => void
 ): Promise<boolean> {
   // Only geometry reflow rewraps history; mode-only changes need no replay.
   if (event.reason !== 'apply-layout' || runtime.isTerminalAlternateScreen(ptyId)) {
@@ -291,11 +292,16 @@ export async function sendMobileResizeRestream(
   }
   // A screen the byte budget emptied covers no output or escape tail; batched output follows it whole.
   const emptiedByBudget = serialized.truncatedByByteBudget === true && serialized.data === ''
-  // Behind the output, the kept batch repeats what the screen has; a tail in front of it would join its first bytes.
+  // Only a screen at exactly the host's seq holds every batched byte and nothing still in flight.
   const caughtUp =
-    serialized.seq !== undefined && serialized.seq >= runtime.getPtyOutputSequence(ptyId)
-  if (shouldSend && !shouldSend(emptiedByBudget ? undefined : serialized.seq)) {
+    Boolean(flushOutput) &&
+    !emptiedByBudget &&
+    serialized.seq === runtime.getPtyOutputSequence(ptyId)
+  if (shouldSend && !shouldSend()) {
     return true
+  }
+  if (caughtUp) {
+    flushOutput?.()
   }
   sendSnapshotFrames(sendFrame, {
     kind: 'resized',
