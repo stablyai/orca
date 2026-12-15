@@ -15,6 +15,8 @@ class SmoothCaretView {
   // Whether the next measure animates (a typed or moved caret) or snaps (scroll, resize, focus).
   private glide = true
   private resize: ResizeObserver | null = null
+  // A theme or reduced-motion change flips the root switch without an editor event.
+  private readonly themeSwitch = new MutationObserver(() => this.schedule(false))
 
   constructor(private readonly view: EditorView) {
     this.caret.className = 'native-chat-smooth-caret'
@@ -28,6 +30,7 @@ class SmoothCaretView {
     view.dom.addEventListener('compositionend', this.jump)
     window.addEventListener('focus', this.jump)
     window.addEventListener('blur', this.jump)
+    this.themeSwitch.observe(document.documentElement, { attributeFilter: [THEME_ATTRIBUTE] })
   }
 
   update(): void {
@@ -37,6 +40,7 @@ class SmoothCaretView {
   destroy(): void {
     cancelAnimationFrame(this.frame)
     this.resize?.disconnect()
+    this.themeSwitch.disconnect()
     const { dom } = this.view
     dom.removeEventListener('scroll', this.jump)
     dom.removeEventListener('focus', this.jump)
