@@ -100,6 +100,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   ) => ReturnType<OrcaRuntimeService['botStructuredSessionHostDeps']>
   usageLimitAutoContinueHostDeps: () => StructuredHostDeps['usageLimitAutoContinue']
   resolveStructuredAgentLaunchAccountHome: NonNullable<StructuredHostDeps['launchAccountHome']>
+  resolveStructuredAgentAccountHome: OrcaRuntimeService['resolveStructuredAgentAccountHome']
   resolveStructuredAgentSwitchAccountHome: NonNullable<
     StructuredHostDeps['resolveSwitchAccountHome']
   >
@@ -201,6 +202,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       },
       launchAccountHome: (record, purpose) =>
         context.resolveStructuredAgentLaunchAccountHome(record, purpose),
+      resolveChatCatalogAccountHome: ({ provider, location }) =>
+        context.resolveStructuredAgentAccountHome(provider, 'catalog', { location }),
       resolveSwitchAccountHome: (agent, record, permissionMode) =>
         context.resolveStructuredAgentSwitchAccountHome(agent, record, permissionMode),
       canSwitchAntigravityAccount: (record) =>

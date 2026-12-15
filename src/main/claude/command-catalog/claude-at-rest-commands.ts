@@ -26,8 +26,9 @@ const MAX_PROBES_RUNNING = 2
 
 export type ClaudeAtRestCommandsDeps = {
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
-  /** A resting chat's next start follows the selected account, not the one it was created on. */
-  resolveAccountHome?: () => Promise<AgentSessionAccountHome>
+  /** A resting chat's next start follows its bot's account or the selected one, not the one it
+   *  was created on. */
+  resolveAccountHome?: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome>
   probe?: ClaudeCommandCatalogProbe
   /** The chat's discovery flags (`claudeDiscoveryArgs`) for the CLI the probe runs. */
   discovery?: (record: AgentSessionRecord, launch: ClaudeCliLaunch) => Promise<readonly string[]>

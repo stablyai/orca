@@ -133,7 +133,7 @@ function createClaudeAdapter(
 ): StructuredAgentRuntimeAdapter {
   const { deps, store, followUps, host } = context
   const overlay = claudeLaunchEnvOverlay(deps).resolveEnv
-  const resolveAccountHome = deps.resolveAgentAccountHome
+  const resolveAccountHome = deps.resolveChatCatalogAccountHome
   return createStructuredClaudeRuntimeAdapter({
     store,
     ...(deps.bindClaudeRateLimits ? { bindAccountRateLimits: deps.bindClaudeRateLimits } : {}),
@@ -143,7 +143,7 @@ function createClaudeAdapter(
       deps.resolveClaudeCommand
     ),
     resolveWorkspacePath: deps.resolveWorkspacePath,
-    ...(resolveAccountHome ? { resolveAccountHome: () => resolveAccountHome('claude') } : {}),
+    ...(resolveAccountHome ? { resolveAccountHome } : {}),
     resolveLaunch: composeStructuredLaunch(
       CLAUDE_STRUCTURED_AGENT,
       structuredAgentLaunchSources(context),
