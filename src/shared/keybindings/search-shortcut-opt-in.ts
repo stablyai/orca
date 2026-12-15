@@ -3,6 +3,7 @@ import { getEffectiveKeybindingsForAction } from './effective'
 import { findKeybindingConflicts } from './formatting'
 import { getKeybindingConflictIdentity } from './matching-key'
 import { resolveKeybindingOverrides } from './profile-defaults'
+import { inactiveFloatingWorkspaceActionIds } from '../settings/floating-workspace-cohort'
 import type {
   KeybindingActionId,
   KeybindingFileSnapshot,
@@ -62,12 +63,16 @@ export function planSearchShortcutOptInForSnapshot(
   if (!snapshot.searchShortcut) {
     return { kind: 'none' }
   }
+  // Inactive floating actions claim no chords at runtime, so a stale Mod+K on one must not block the switch.
+  const ignored = inactiveFloatingWorkspaceActionIds(
+    snapshot.floatingWorkspaceShortcutsActive === true
+  )
   if (snapshot.searchShortcut.choice === 'accepted') {
     // Effective overrides already carry explicit, fallback and inherited bindings, readable file or not.
     return {
       kind: 'accepted',
       searchOnModK: searchHasBinding(snapshot.platform, snapshot.overrides),
-      owners: findModKOwners(snapshot.platform, snapshot.overrides, pluginOwners)
+      owners: findModKOwners(snapshot.platform, snapshot.overrides, pluginOwners, ignored)
     }
   }
   if (
@@ -80,7 +85,7 @@ export function planSearchShortcutOptInForSnapshot(
     ...snapshot.commonOverrides,
     ...snapshot.platformOverrides[snapshot.platform]
   }
-  return planSearchShortcutOptIn(snapshot.platform, explicitOverrides, pluginOwners)
+  return planSearchShortcutOptIn(snapshot.platform, explicitOverrides, pluginOwners, ignored)
 }
 
 function searchHasBinding(
@@ -97,7 +102,8 @@ function searchHasBinding(
 function findModKOwners(
   platform: NodeJS.Platform,
   explicitOverrides: KeybindingOverrides,
-  pluginOwners: readonly SearchShortcutPluginOwner[]
+  pluginOwners: readonly SearchShortcutPluginOwner[],
+  ignoredActionIds: readonly KeybindingActionId[]
 ): SearchShortcutOwner[] {
   const identity = getKeybindingConflictIdentity(SEARCH_BINDING, platform)
   // Enumerate even when Search already has Mod+K: a hand-edited file can give it to both.
@@ -105,7 +111,7 @@ function findModKOwners(
   for (const conflict of findKeybindingConflicts(
     platform,
     { ...explicitOverrides, [SEARCH_ACTION]: [SEARCH_BINDING] },
-    { includeMainProcessInterception: true }
+    { includeMainProcessInterception: true, ignoredActionIds }
   )) {
     if (conflict.actionIds.includes(SEARCH_ACTION)) {
       for (const actionId of conflict.actionIds) {
@@ -132,12 +138,14 @@ function findModKOwners(
 function planSearchShortcutOptIn(
   platform: NodeJS.Platform,
   explicitOverrides: KeybindingOverrides,
-  pluginOwners: readonly SearchShortcutPluginOwner[]
+  pluginOwners: readonly SearchShortcutPluginOwner[],
+  ignoredActionIds: readonly KeybindingActionId[]
 ): SearchShortcutOffer {
   const legacy = resolveKeybindingOverrides(
     platform,
     explicitOverrides,
-    getLegacySearchBindings(platform)
+    getLegacySearchBindings(platform),
+    ignoredActionIds
   )
   if (searchHasBinding(platform, legacy)) {
     return { kind: 'none' }
@@ -148,9 +156,10 @@ function planSearchShortcutOptIn(
   const optedIn = resolveKeybindingOverrides(
     platform,
     explicitOverrides,
-    getSearchOptInBindings(platform)
+    getSearchOptInBindings(platform),
+    ignoredActionIds
   )
-  const owners = findModKOwners(platform, explicitOverrides, pluginOwners)
+  const owners = findModKOwners(platform, explicitOverrides, pluginOwners, ignoredActionIds)
   if (owners.length > 0 || !searchHasBinding(platform, optedIn)) {
     return { kind: 'conflict', owners }
   }

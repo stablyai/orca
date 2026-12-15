@@ -143,7 +143,8 @@ function describeOffer(
     case 'custom-search':
       return t(
         'searchShortcutOptIn.customSearch',
-        'Search uses a custom shortcut. Change it in the Switch worktree row below.'
+        'Search uses a custom shortcut. Change it in the {{row}} row below.',
+        { row: ownerTitles([{ actionId: 'worktree.palette' }]) }
       )
     case 'conflict':
       return t(

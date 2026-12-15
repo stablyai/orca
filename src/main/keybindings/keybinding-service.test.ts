@@ -34,6 +34,7 @@ describe('KeybindingService Search shortcut opt-in', () => {
       persist?: (choice: 'accepted' | 'dismissed') => Promise<void>
       pluginBindings?: string[]
       legacyOverrides?: Record<string, string[]>
+      floatingActive?: boolean
     } = {}
   ): KeybindingService {
     if (options.pluginBindings) {
@@ -44,6 +45,7 @@ describe('KeybindingService Search shortcut opt-in', () => {
       platform: 'darwin',
       legacySearchDefaults: true,
       getLegacyOverrides: () => options.legacyOverrides,
+      getFloatingWorkspaceShortcutsActive: () => options.floatingActive === true,
       readSearchShortcutChoice: () => stored,
       persistSearchShortcutChoice:
         options.persist ??
@@ -136,6 +138,14 @@ describe('KeybindingService Search shortcut opt-in', () => {
     expect(result.outcome).toBe('refused')
     expect(stored).toBeNull()
     expect(result.snapshot.overrides['terminal.clear'] ?? []).not.toEqual([])
+  })
+
+  it('ignores Cmd+K on an inactive floating action but refuses while that action is active', async () => {
+    write({ platforms: { darwin: { 'floatingTerminal.toggle': ['Mod+K'] } } })
+    expect(
+      (await openLegacy({ floatingActive: true }).setSearchShortcutChoice('accepted')).outcome
+    ).toBe('refused')
+    expect((await openLegacy().setSearchShortcutChoice('accepted')).outcome).toBe('applied')
   })
 
   it('refuses while a failed legacy import runs on fallback, then allows it after repair and restart', async () => {

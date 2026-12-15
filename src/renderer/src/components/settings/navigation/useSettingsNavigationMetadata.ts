@@ -79,6 +79,9 @@ export function useSettingsNavigationMetadata(
   const groupingSettings = getProjectGroupingSettings(settings)
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
   const workspaceBoardAvailable = isWorkspaceBoardAvailable(settings)
+  const searchShortcutOfferAvailable = useAppStoreKey('keybindingSnapshot', (snapshot) =>
+    Boolean(snapshot?.searchShortcut)
+  )
   const typedChatPermissions = useChatSettingsOwnPermissions()
   const hostQueuesMessages = useStructuredAgentSessionHostQueuesMessages({ kind: 'local' })
   const isMac = isMacUserAgent()
@@ -154,6 +157,7 @@ export function useSettingsNavigationMetadata(
               floatingWorkspaceInSettings,
               floatingWorkspaceShortcutsActive,
               workspaceBoardAvailable,
+              searchShortcutOfferAvailable,
               isDev: import.meta.env.DEV,
               showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
               isLinearConnected,
@@ -194,6 +198,7 @@ export function useSettingsNavigationMetadata(
       floatingWorkspaceInSettings,
       floatingWorkspaceShortcutsActive,
       workspaceBoardAvailable,
+      searchShortcutOfferAvailable,
       optInOnlyExperiments.agentDashboard,
       isLinearConnected,
       accountSelfDeleteAvailable,

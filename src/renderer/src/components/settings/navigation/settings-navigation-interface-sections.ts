@@ -30,7 +30,8 @@ export function buildInterfaceSettingsSections(
     showPluginIconTheme,
     worktreeCardStyleInSettings,
     floatingWorkspaceShortcutsActive,
-    workspaceBoardAvailable = true
+    workspaceBoardAvailable = true,
+    searchShortcutOfferAvailable = false
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -115,7 +116,8 @@ export function buildInterfaceSettingsSections(
         includeManagedBrowser: managedBrowserCreationEnabled,
         includeMobileEmulator: mobileEmulatorCreationEnabled,
         includeFloatingWorkspace: floatingWorkspaceShortcutsActive,
-        includeWorkspaceBoard: workspaceBoardAvailable
+        includeWorkspaceBoard: workspaceBoardAvailable,
+        includeSearchShortcutOffer: searchShortcutOfferAvailable
       }),
       group: 'interface'
     },

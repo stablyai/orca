@@ -75,6 +75,8 @@ export function getShortcutsPaneSearchEntries(options?: {
   includeFloatingWorkspace?: boolean
   /** New profiles have no Workspace board, so its shortcut is neither listed nor found. */
   includeWorkspaceBoard?: boolean
+  /** The Search shortcut row renders only for legacy search-cohort profiles. */
+  includeSearchShortcutOffer?: boolean
 }): SettingsSearchEntry[] {
   const includeManagedBrowser = options?.includeManagedBrowser !== false
   const includeMobileEmulator = options?.includeMobileEmulator !== false
@@ -92,6 +94,6 @@ export function getShortcutsPaneSearchEntries(options?: {
       )
       .map(({ searchEntry }) => searchEntry),
     getTerminalShortcutPolicySearchEntry(),
-    getSearchShortcutOptInSearchEntry()
+    ...(options?.includeSearchShortcutOffer ? [getSearchShortcutOptInSearchEntry()] : [])
   ]
 }
