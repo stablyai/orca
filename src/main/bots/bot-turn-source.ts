@@ -47,6 +47,20 @@ function landedFiles(body: Extract<AgentJournalItemBody, { kind: 'tool-call' }>)
   })
 }
 
+/** A whole-file write lists every line it kept as added: with no before image, only a file it
+ *  created shows which lines it added. */
+function wholeFileRewrite(input: unknown, changeKind: string): boolean {
+  if (changeKind === 'added' || typeof input !== 'object' || input === null) {
+    return false
+  }
+  const fields = input as Record<string, unknown>
+  return (
+    typeof fields.old_string !== 'string' &&
+    typeof fields.oldString !== 'string' &&
+    (typeof fields.content === 'string' || typeof fields.file_text === 'string')
+  )
+}
+
 /** An overlapping turn can claim only facts its completed edits actually added to this bot's file. */
 export function wroteMemoryFacts(
   turn: readonly AgentJournalRenderItem[],
@@ -63,7 +77,11 @@ export function wroteMemoryFacts(
       continue
     }
     for (const file of landedFiles(body) ?? []) {
-      if (file.truncated || resolve(folder, file.path) !== path) {
+      if (
+        file.truncated ||
+        resolve(folder, file.path) !== path ||
+        wholeFileRewrite(body.input, file.changeKind)
+      ) {
         continue
       }
       for (const line of file.lines) {

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseBotMemoryFacts } from '../../shared/bot-memory-lines'
 import { localBotHomeFilesystem } from './bot-home'
-import { asker, bot, edits, said } from './bot-memory-provenance.test-fixture'
+import { MEMORY, asker, bot, edits, said } from './bot-memory-provenance.test-fixture'
 
 const DANA = 'Slack, Dana <https://app.slack.com/client/T1/C1>'
 const sources = (text: string) =>
@@ -232,6 +232,29 @@ describe('where memories came from', () => {
     ])
     expect(await first.started()).toContain('- second')
     expect(await second.started()).toContain('- first')
+  })
+
+  it("names no writer when a whole-file Write keeps a running chat's fact", async () => {
+    const { conversation, history, write } = bot('')
+    const first = conversation('first')
+    const second = conversation('second')
+    await first.started()
+    await second.started()
+    first.running([{ kind: 'turn', turnId: 't2', state: 'running' }, edits('- first')])
+    write('- first\n- second\n')
+    // The rewrite lists the kept fact as added too: it shows no before image to tell them apart.
+    await second.ended(
+      { kind: 'turn', turnId: 't2', state: 'completed' },
+      {
+        kind: 'tool-call',
+        name: 'Write',
+        input: { file_path: MEMORY, content: '- first\n- second\n' },
+        state: 'completed'
+      }
+    )
+    expect((await history()).map((row) => row.by)).toEqual([
+      { kind: 'chat', sessionId: '', source: null }
+    ])
   })
 
   it("a missing or unreadable file keeps the record, so its facts come back when it's written again", async () => {
