@@ -8,7 +8,7 @@ import { pluginArtShortcut, pluginArtTypes } from '../list/PluginRowArt'
 import { Button } from '../../ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../ui/dialog'
 
-/** The page's 16:10 picture: the author's cover, else the card's drawn art. Space is reserved. */
+/** The page's 16:10 picture: the author's cover, else (also when it fails to load) the card's drawn art. Space is reserved. */
 export function PluginPageHero({
   entry,
   images,
@@ -19,9 +19,10 @@ export function PluginPageHero({
   palettes: readonly PluginArtPalette[]
 }): React.JSX.Element {
   const cover = images?.cover
+  const [failedCover, setFailedCover] = useState<string | null>(null)
   return (
     <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-border/70 bg-muted/40">
-      {cover ? (
+      {cover && failedCover !== cover.url ? (
         <img
           src={cover.url}
           alt={cover.alt}
@@ -29,6 +30,7 @@ export function PluginPageHero({
           height={cover.height}
           decoding="async"
           className="absolute inset-0 size-full object-cover"
+          onError={() => setFailedCover(cover.url)}
         />
       ) : (
         <PluginCardArt

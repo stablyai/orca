@@ -1,20 +1,16 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
+import {
+  readCrashNulFilledHookConfigBackup,
+  toHookConfigSource
+} from '../agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup'
 import type { HooksConfig } from '../agent-hooks/installation/configuration/hook-config-schema'
+import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 
 /** Devin documents config.json as JSONC; stock JSON.parse rejects comments. */
 export function readDevinHooksConfig(configPath: string): HooksConfig | null {
-  if (!existsSync(configPath)) {
-    return {}
-  }
-
-  try {
-    const text = readFileSync(configPath, 'utf-8')
-    return parseDevinHooksConfigText(text, 'Devin config.json')
-  } catch {
-    return null
-  }
+  return readDevinHooksSource(configPath)?.config ?? null
 }
 
 export function readDevinHooksSource(
@@ -30,8 +26,11 @@ export function readDevinHooksSource(
   } catch {
     return null
   }
-  const config = parseDevinHooksConfigText(text, 'Devin config.json')
-  return config === null ? null : { text, config }
+  return (
+    readCrashNulFilledHookConfigBackup(configPath, text, (backupText) =>
+      parseDevinHooksConfigText(backupText, 'Devin config.json.bak')
+    ) ?? toHookConfigSource(text, parseDevinHooksConfigText(text, 'Devin config.json'))
+  )
 }
 
 /** Edit JSONC in place to preserve user comments, key order, and formatting. */
@@ -43,11 +42,13 @@ export function serializeDevinHooksConfig(
     return `${JSON.stringify(nextConfig, null, 2)}\n`
   }
 
-  const previous = parseJsonc(originalText) as HooksConfig | undefined
-  const previousHooks = isPlainObject(previous?.hooks) ? (previous.hooks ?? {}) : {}
+  const bom = originalText.startsWith('\uFEFF') ? '\uFEFF' : ''
+  let text = withoutByteOrderMark(originalText)
+  const previous: unknown = parseJsonc(text)
+  const previousHooks =
+    isPlainObject(previous) && isPlainObject(previous.hooks) ? previous.hooks : {}
   const nextHooks = nextConfig.hooks ?? {}
 
-  let text = originalText
   // Leave unchanged events intact so their attached comments survive.
   for (const eventName of new Set([...Object.keys(previousHooks), ...Object.keys(nextHooks)])) {
     const nextValue = nextHooks[eventName]
@@ -62,7 +63,7 @@ export function serializeDevinHooksConfig(
       })
     )
   }
-  return text
+  return `${bom}${text}`
 }
 
 export function parseDevinHooksConfigText(
@@ -70,7 +71,8 @@ export function parseDevinHooksConfigText(
   diagnosticName: string
 ): HooksConfig | null {
   const errors: ParseError[] = []
-  const parsed = parseJsonc(text, errors)
+  // Devin loads a config.json saved with a BOM; jsonc-parser reports it as a syntax error.
+  const parsed = parseJsonc(withoutByteOrderMark(text), errors)
   if (errors.length > 0) {
     console.warn(
       `Could not parse ${diagnosticName}: ${errors.map((e) => `offset ${e.offset} length ${e.length}`).join(', ')}`

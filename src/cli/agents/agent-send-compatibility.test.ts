@@ -4,7 +4,34 @@ import { buildRuntimeRequestEnvelope } from '../runtime/connection/runtime-reque
 import { RuntimeClientError } from '../runtime/connection/types'
 import { AGENT_SEND_WAIT_HANDLERS } from './agent-send-wait'
 
-const ID = 'orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595'
+const SESSION = '3540ecf3-47c3-4876-b825-81bf5d6b3595'
+const ID = `orca_session_id:${SESSION}`
+
+function acceptingHost(environmentSelector: string) {
+  const call = vi.fn(async () => ({
+    id: 'rpc-1',
+    ok: true,
+    result: {
+      status: 'accepted',
+      receipt: {
+        v: 1,
+        kind: 'chat',
+        orcaSessionId: SESSION,
+        requestId: '0d6f3f0e-6b0d-4b8e-9d4c-3f2a1b0c9d8e',
+        delivery: 'admitted_queued',
+        chat: {
+          sessionId: SESSION,
+          operationId: '1-abcd',
+          fingerprint: 'fp',
+          epoch: 'e1',
+          fence: 1
+        }
+      }
+    }
+  }))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only call and environmentSelector
+  return { call, client: { call, environmentSelector } as never }
+}
 
 function olderHost() {
   const call = vi.fn(async (_method: string) => {
@@ -28,6 +55,26 @@ it('an older host is refused by name, with nothing sent and no other route tried
   )
   expect(call).toHaveBeenCalledTimes(1)
   expect(call.mock.calls[0]?.[0]).toBe('agent.send')
+})
+
+it.each([
+  `structured-agent-session-${SESSION}`,
+  `orcaTabId: agent-chat-tab-v1-1\ntabKind: chat\norcaSessionId: ${SESSION}`
+])('a copied chat tab id is sent as the session id it names: %j', async (copied) => {
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  const { call, client } = acceptingHost('build-box')
+
+  await AGENT_SEND_WAIT_HANDLERS['agent send']!({
+    flags: new Map<string, string | boolean>([
+      ['id', copied],
+      ['text', 'hello']
+    ]),
+    client,
+    cwd: '/',
+    json: true
+  })
+  expect(call).toHaveBeenCalledWith('agent.send', { id: SESSION, text: 'hello' }, {})
+  vi.restoreAllMocks()
 })
 
 it('a wait on an older host says nothing about the send', async () => {
@@ -66,29 +113,7 @@ it('never echoes --pairing-code secrets in follow-up output, while preserving --
   vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
     lines.push(args.map(String).join(' '))
   })
-  const call = vi.fn(async () => ({
-    id: 'rpc-1',
-    ok: true,
-    result: {
-      status: 'accepted',
-      receipt: {
-        v: 1,
-        kind: 'chat',
-        orcaSessionId: '3540ecf3-47c3-4876-b825-81bf5d6b3595',
-        requestId: '0d6f3f0e-6b0d-4b8e-9d4c-3f2a1b0c9d8e',
-        delivery: 'admitted_queued',
-        chat: {
-          sessionId: '3540ecf3-47c3-4876-b825-81bf5d6b3595',
-          operationId: '1-abcd',
-          fingerprint: 'fp',
-          epoch: 'e1',
-          fence: 1
-        }
-      }
-    }
-  }))
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only call and environmentSelector
-  const client = { call, environmentSelector: 'ambient-remote' } as never
+  const { client } = acceptingHost('ambient-remote')
 
   await AGENT_SEND_WAIT_HANDLERS['agent send']!({
     flags: new Map<string, string | boolean>([

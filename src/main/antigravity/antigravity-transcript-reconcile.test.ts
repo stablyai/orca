@@ -66,7 +66,7 @@ function summarizeConversation(items: readonly AgentJournalRenderItem[]) {
     if (item.body.kind === 'status') {
       return `status:${item.body.presentation ?? item.body.text}`
     }
-    return `${item.body.kind}:${item.body.kind === 'turn' ? item.body.outcome : ''}`
+    return `${item.body.kind}:${item.body.kind === 'turn' ? (item.body.outcome ?? '') : ''}`
   })
 }
 
@@ -131,13 +131,15 @@ it('reconciles a rewound cancelled turn and post-rewind turns while preserving e
     'tool:grep_search',
     'status:continued-outside',
     'user:Fix the sidebar scroll issue',
+    'turn:',
     'assistant:Fixed the sidebar scroll container.',
     'user:Add a regression check',
+    'turn:',
     'assistant:Added and verified the check.'
   ])
 })
 
-it('replaces a cancelled turn when rewound and resent with the exact same prompt text', async () => {
+it('preserves a cancelled final native turn when the prompt text still matches and assistant text differs', async () => {
   const sessionId = 'session-57551-same-prompt-rerun'
   const harness = await setupHarness(sessionId)
 
@@ -155,6 +157,7 @@ it('replaces a cancelled turn when rewound and resent with the exact same prompt
     prompt: 'Run tests',
     turnIndex: 2
   })
+  const cursorBefore = live.cursor()
   await live.close()
 
   await harness.writeTranscript([
@@ -165,13 +168,14 @@ it('replaces a cancelled turn when rewound and resent with the exact same prompt
   ])
 
   const reopened = await harness.openAtRest()
+  expect(reopened.journal.cursor()).toEqual(cursorBefore)
   expect(summarizeConversation(await harness.readItems(reopened.journal))).toEqual([
     'user:Hello',
     'turn:success',
     'assistant:Hi there.',
-    'status:continued-outside',
     'user:Run tests',
-    'assistant:All 12 tests passed.'
+    'turn:cancellation',
+    'status:Cancellation requested.'
   ])
 })
 
@@ -206,6 +210,7 @@ it('preserves native turns on pure external continuation and stays idempotent on
     'assistant:Build is green.',
     'status:continued-outside',
     'user:Ship release notes',
+    'turn:',
     'assistant:Release notes drafted.'
   ])
   const cursorAfterFirst = first.journal.cursor()
@@ -318,6 +323,7 @@ it('handles repeated external rewinds reusing step indexes and pure rewinds remo
     'assistant:Answer one',
     'status:continued-outside',
     'user:Draft two',
+    'turn:',
     'assistant:Draft answer two'
   ])
 
@@ -345,8 +351,10 @@ it('handles repeated external rewinds reusing step indexes and pure rewinds remo
     'assistant:Answer one',
     'status:continued-outside',
     'user:Revised two',
+    'turn:',
     'assistant:Revised answer two',
     'user:Turn three',
+    'turn:',
     'assistant:Answer three'
   ])
 
@@ -485,6 +493,7 @@ it('skips reconciliation while a pending Orca submission exists and protects pre
     'assistant:New answer',
     'status:continued-outside',
     'user:External follow-up',
+    'turn:',
     'assistant:External reply'
   ])
 
@@ -578,6 +587,7 @@ it('protects prior-provider history across a harness switch when reconciling Ant
     `status:${AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION}`,
     'status:continued-outside',
     'user:Antigravity revised prompt',
+    'turn:',
     'assistant:Antigravity revised reply'
   ])
 })
@@ -641,6 +651,7 @@ it('ignores rejected Orca submissions and detects negated prompt suffixes as a r
   const rewound = await harness.openAtRest()
   expect(summarizeConversation(await harness.readItems(rewound.journal))).toEqual([
     'user:do not ship it',
+    'turn:',
     'assistant:Holding release.'
   ])
 })
@@ -718,6 +729,7 @@ it('refuses reconciliation while lease is live and discovers managed antigravity
     'assistant:Started.',
     'status:continued-outside',
     'user:Continued in agy',
+    'turn:',
     'assistant:Finished in agy.'
   ])
 })
@@ -796,6 +808,7 @@ it('protects prior minted Antigravity turns after handle replacement and prefers
     'assistant:Old minted reply',
     'status:continued-outside',
     'user:Rewound via chunks',
+    'turn:',
     'assistant:Chunked reply'
   ])
 
@@ -811,6 +824,7 @@ it('protects prior minted Antigravity turns after handle replacement and prefers
     'assistant:Old minted reply',
     'status:continued-outside',
     'user:Monolithic wins',
+    'turn:',
     'assistant:Monolithic reply'
   ])
 

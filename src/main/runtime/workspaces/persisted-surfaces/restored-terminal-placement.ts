@@ -6,11 +6,7 @@ import { worktreeIdentityKey, worktreeIdsEqual } from '../../../../shared/worktr
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { getSshConnectionManager } from '../../../ssh/targets/ssh-target-registry'
-import {
-  recordPtySurface,
-  SURFACE_CLAIM_WITHOUT_STANDING
-} from '../../terminal/surface/pty-recorded-surface-topology'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { recordPtySurface } from '../../terminal/surface/pty-recorded-surface-topology'
 import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
 import {
   placeUnshownLiveTerminals,
@@ -25,7 +21,8 @@ import {
 import { LegacyWorkerRuntimeRecovery } from '../../orchestration/terminal-authority/legacy-worker-runtime-recovery'
 import {
   panesBoundToAnotherWorkspace,
-  panesBoundToGoneLocalTerminals
+  panesBoundToGoneLocalTerminals,
+  panesBoundToLiveLocalTerminals
 } from '../../terminal/recovery/foreign-pane-bindings'
 import {
   type ExecutionHostId,
@@ -39,6 +36,7 @@ export const FIRST_SURFACE_PLACEMENT_WAIT_MS = 500
 export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWorkerRuntimeRecovery {
   abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
   protected abstract notePaneSleeping(paneKey: string): void
+  protected abstract clearPaneSleepingStatus(paneKey: string): void
 
   private placementRun: Promise<LiveTerminalPlacement> | null = null
   private placementQueued: 'all' | Set<string> | null = null
@@ -81,7 +79,7 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
   /** Place this workspace's unshown terminals before the window sweep reads its listing. */
   async placeUnshownLiveTerminalsOf(worktreeSelector: string): Promise<void> {
     const worktreeId = getExplicitWorktreeIdSelector(worktreeSelector)
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN || !worktreeId) {
+    if (!worktreeId) {
       return
     }
     try {
@@ -94,7 +92,7 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
   /** First-surface creation waits for the current applicable pass, excluding queued passes. Cap at FIRST_SURFACE_PLACEMENT_WAIT_MS; slower placement may leave an extra tab. */
   protected livePlacementSettledFor(command: WindowLayoutCommand): Promise<unknown> | null {
     const pass = this.placementPass
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN || !('initial' in command) || !command.initial || !pass) {
+    if (!('initial' in command) || !command.initial || !pass) {
       return null
     }
     // A sweep's pass places only its own workspace's terminals: another workspace waits for none.
@@ -166,21 +164,14 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
         const pty = this.ptysById.get(ptyId)
         const pane = parsePaneKey(paneKey)
         if (pty && pane) {
-          // This claim has no graph standing; a later window graph wins.
-          recordPtySurface(
-            this.terminalIdentity,
-            pty,
-            pane.tabId,
-            paneKey,
-            SURFACE_CLAIM_WITHOUT_STANDING
-          )
+          recordPtySurface(this.terminalIdentity, pty)
           followExportedPaneKeys(this.ptysById.values(), (record) => this.paneOfPty(record).paneKey)
         }
       }
     })
     // Only a census that answered proves a terminal gone; an unread one leaves panes as they are.
     if (censusRead && scope === 'all') {
-      this.markDeadBoundPanesSleeping()
+      this.reconcileLocalBoundPaneSleepStatuses()
     }
     return placement
   }
@@ -193,6 +184,20 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
           (ptyId) => this.ptysById.get(ptyId)?.connected === true
         )
       : []) {
+      this.notePaneSleeping(paneKey)
+    }
+  }
+
+  private reconcileLocalBoundPaneSleepStatuses(): void {
+    const session = this.store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
+    if (!session) {
+      return
+    }
+    const isLive = (ptyId: string): boolean => this.ptysById.get(ptyId)?.connected === true
+    for (const paneKey of panesBoundToLiveLocalTerminals(session, isLive)) {
+      this.clearPaneSleepingStatus(paneKey)
+    }
+    for (const paneKey of panesBoundToGoneLocalTerminals(session, isLive)) {
       this.notePaneSleeping(paneKey)
     }
   }

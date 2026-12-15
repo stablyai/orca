@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { encodeTerminalKeyForModes } from './terminal-key-mode-encoding'
 import { createTerminalKeyChordInput } from './terminal-key-chord-input'
+import { terminalLiveAccessoryInputEndsLine } from '../live-input/terminal-live-text-commit'
 import type { TerminalModes } from '../webview/terminal-webview-contract'
 
 const MODES: TerminalModes = {
@@ -22,6 +23,29 @@ describe('encodeTerminalKeyForModes', () => {
     expect(encodeTerminalKeyForModes('\x1b[1;5A', decckm)).toBe('\x1b[1;5A')
     expect(encodeTerminalKeyForModes('\x1b[A', MODES)).toBe('\x1b[A')
     expect(encodeTerminalKeyForModes('\x1b[A', { ...decckm, kittyKeyboardFlags: 1 })).toBe('\x1b[A')
+  })
+
+  it('sends Alt+Enter as CSI 13;3u with Kitty flags and CSI 27;3;13~ under modifyOtherKeys, like desktop', () => {
+    const altEnter = createTerminalKeyChordInput({
+      key: 'enter',
+      ctrl: false,
+      alt: true,
+      shift: false
+    })!.bytes
+    const modifyOtherKeys = { ...MODES, modifyOtherKeys: 2 }
+    const encoded = encodeTerminalKeyForModes(altEnter, modifyOtherKeys)
+    expect(encoded).toBe('\x1b[27;3;13~')
+    // The live field must still treat the re-encoded key as a line end.
+    expect(terminalLiveAccessoryInputEndsLine(encoded)).toBe(true)
+    expect(encodeTerminalKeyForModes(altEnter, MODES)).toBe('\x1b\r')
+    expect(encodeTerminalKeyForModes(altEnter, undefined)).toBe('\x1b\r')
+    const kittyModes = { ...modifyOtherKeys, kittyKeyboardFlags: 1 }
+    const kitty = encodeTerminalKeyForModes(altEnter, kittyModes)
+    expect(kitty).toBe('\x1b[13;3u')
+    expect(terminalLiveAccessoryInputEndsLine(kitty)).toBe(true)
+    // The live-input path encodes twice; a second pass must not change the bytes.
+    expect(encodeTerminalKeyForModes(encoded, modifyOtherKeys)).toBe(encoded)
+    expect(encodeTerminalKeyForModes(kitty, kittyModes)).toBe(kitty)
   })
 
   it('sends Ctrl+Enter as CSI-u unless the pane may be an unnegotiated ConPTY', () => {

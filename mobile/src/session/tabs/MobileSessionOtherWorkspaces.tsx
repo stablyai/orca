@@ -20,6 +20,7 @@ import {
   stringParams,
   type StackNavigation
 } from '../agent-launch/launched-agent-opener'
+import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { nextPaneIntent, SESSION_PANE_INTENT_PARAM } from '../session-pane-intent'
 import { holdSessionLeave } from '../session-leave-guard'
 import { otherWorkspaceRows } from './mobile-session-other-workspaces'
@@ -30,7 +31,8 @@ import {
   SidebarRow,
   SidebarRowAsk,
   SidebarRowMark,
-  SidebarRowText
+  SidebarRowText,
+  sidebarRowStylesSheet
 } from './MobileSessionSidebarRow'
 
 /** Three other workspaces at the sidebar's foot, a waiting one first; a tap lands on the waiting tab. */
@@ -47,6 +49,7 @@ export function MobileSessionOtherWorkspaces({
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const rowStyles = useThemedStyles(sidebarRowStylesSheet)
   const t = useMobileTranslation()
   const router = useRouteHandoff()
   const navigation = useNavigation<
@@ -121,7 +124,7 @@ export function MobileSessionOtherWorkspaces({
             const pane = row.paneKey ? `&paneKey=${encodeURIComponent(row.paneKey)}` : ''
             // Pushed so Back returns here.
             router.push(
-              `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(row.worktreeId)}?name=${encodeURIComponent(row.name)}${pane}`
+              `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(row.worktreeId)}?name=${encodeURIComponent(row.name)}${pane}&${BRIDGE_OPEN_INTENT_ROUTE_PARAM}=1`
             )
           }}
         >
@@ -150,7 +153,7 @@ export function MobileSessionOtherWorkspaces({
               style={styles.badge}
             />
           ) : row.activityAt !== null ? (
-            <Text style={styles.time}>{formatTimeAgo(row.activityAt, now, t)}</Text>
+            <Text style={rowStyles.trailingMeta}>{formatTimeAgo(row.activityAt, now, t)}</Text>
           ) : null}
         </SidebarRow>
       ))}
@@ -158,11 +161,6 @@ export function MobileSessionOtherWorkspaces({
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  badge: { position: 'relative', top: 0, right: 0 },
-  time: {
-    fontSize: 12,
-    color: colors.textMuted,
-    fontVariant: ['tabular-nums']
-  }
+const stylesSheet = themedStyleSheet(() => ({
+  badge: { position: 'relative', top: 0, right: 0 }
 }))

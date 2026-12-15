@@ -15,10 +15,10 @@ import {
   BotItemsOwnerStatus
 } from '../../../../shared/rpc-contract/bots-items-params'
 import { BotItemError } from '../../../bots/bot-item-error'
-import {
-  mergeBotItemActivityMarks,
-  sameBotItemActivityMarks
-} from '../../../../shared/bots/bot-item-activity-marks'
+import { readOwnerStatusCloseInputs } from '../../../bots/bot-item-passive-wake'
+import { closeFinishedBotChat } from '../../../bots/bot-finished-chat-close'
+import { settleOriginAsksForStatusMove } from '../../../bots/bot-item-question-origin-runtime'
+import { mergeBotItemActivityMarks } from '../../../../shared/bots/bot-item-activity-marks'
 import { defineMethod } from '../core'
 import {
   currentBotItemMarkFacts,
@@ -33,7 +33,9 @@ import {
   itemsSeenOf,
   itemsViewerOf,
   itemMarksOf,
-  withItemMarks,
+  itemMarksChange,
+  itemsClearedOf,
+  itemsClearToOf,
   markItemsSeen,
   ownerActor
 } from './bots-items-owner-person'
@@ -64,7 +66,7 @@ const LIST = defineMethod({
       params.person === undefined
         ? botItemListScope(itemsAccess(context), params.everyone === true)
         : botItemListScope(botItemsOfPeople(params.person === null ? null : [params.person]))
-    const chat = { ...(chatIds ? { chatIds } : {}), ...scope }
+    const chat = { ...(chatIds ? { chatIds, viaHandoff: true } : {}), ...scope }
     // Read after the rows, so a mark another device moved meanwhile is the one sent.
     const seenEventId = (): string =>
       botItemEventId(
@@ -172,22 +174,41 @@ const STATUS = defineMethod({
   handler: async (params, context) => {
     const actor = ownerActor(context)
     const { botItems } = context.runtime
-    const store = botItems.store()
-    const items = await Promise.all(params.items.map((ref) => resolveItem(store, ref)))
-    assertItemsOfBot(params.botId, items)
-    const uids = items.map((item) => item.uid)
-    const result = await store.ownerStatus(
+    const { items, uids, inactiveWorkLinks } = await readOwnerStatusCloseInputs(
+      botItems,
+      params,
+      assertItemsOfBot
+    )
+    const result = await botItems.store().ownerStatus(
       {
         uids,
         to: params.status,
         ...(params.reason !== undefined ? { reason: params.reason } : {}),
         ...(params.note !== undefined ? { note: params.note } : {}),
-        ...(params.comment !== undefined ? { comment: params.comment } : {})
+        ...(params.comment !== undefined ? { comment: params.comment } : {}),
+        ...(inactiveWorkLinks ? { inactiveWorkLinks } : {})
       },
       actor
     )
     botItems.changed(items)
+    settleOriginAsksForStatusMove(context.runtime, items, result.items, params.status)
     await botItems.sendOwedMail()
+    if (params.status === 'done' || params.status === 'canceled') {
+      const targets = new Map<string, { botId: string; chatId: string }>()
+      items.forEach((item, index) => {
+        if (result.items[index]?.eventId !== null) {
+          targets.set(`${item.ownerBotId}:${item.chatId}`, {
+            botId: item.ownerBotId,
+            chatId: item.chatId
+          })
+        }
+      })
+      for (const { botId, chatId } of targets.values()) {
+        void closeFinishedBotChat(context.runtime, botId, chatId, 'task').catch((error: unknown) =>
+          console.warn('[bots] could not close finished task chat', error)
+        )
+      }
+    }
     return {
       items: result.items.map((entry) => ({
         uid: entry.uid,
@@ -260,6 +281,7 @@ const MARK = defineMethod({
     // An item this call writes is the caller's to decide: never pruned in the same call.
     const prune = (params.prune ?? []).filter((uid) => !Object.hasOwn(params.marks, uid))
     return withBotItemMarkWrites(params.botId, async () => {
+      const clearTo = await itemsClearToOf(context, params.botId, params.clearedThrough)
       // Mark writes of this bot run one at a time here, so its saved marks are current: only items with a mark
       // are read, and a call whose asks name none has nothing to verify.
       const saved = context.runtime.bots.list().find((bot) => bot.id === params.botId)
@@ -280,14 +302,14 @@ const MARK = defineMethod({
           ? prunedBotItemActivityMarks(stored, marked, facts, Date.now())
           : stored
         const marks = mergeBotItemActivityMarks(pruned, params.marks, itemsSeenOf(context, current))
-        // Nothing changed: no bot write, and no bot notice making every client re-read the list.
-        return sameBotItemActivityMarks(stored, marks)
-          ? null
-          : withItemMarks(context, current, marks)
+        return itemMarksChange(context, current, marks, clearTo)
       })
       // The edits landed either way; an unverified prune is left for the device to ask again.
       return {
         marks: itemMarksOf(context, bot),
+        ...(params.clearedThrough !== undefined
+          ? { clearedThrough: botItemEventId(itemsClearedOf(context, bot)) }
+          : {}),
         ...(verified ? {} : { pruneUnverified: true })
       }
     })

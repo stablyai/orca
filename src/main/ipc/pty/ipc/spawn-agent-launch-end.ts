@@ -7,5 +7,24 @@ import type { PtyIpcSpawnState } from './spawn-state'
 export function endPaneAgentLaunch(ctx: PtyIpcSpawnState, end: PaneAgentLaunchEnd): Error | null {
   const launch = ctx.paneAgentLaunch
   ctx.paneAgentLaunch = null
-  return endLaunch(launch, end)
+  const followup = ctx.startupFollowup
+  ctx.startupFollowup = undefined
+  const error = endLaunch(launch, end)
+  if (
+    !launch ||
+    !('started' in end) ||
+    !followup ||
+    launch.running.closedByUser() ||
+    ctx.result.isReattach === true ||
+    ctx.stablePaneOwner !== null
+  ) {
+    return error
+  }
+  const handle = launch.runtime.getTerminalHandleForPaneKey(launch.paneKey)
+  if (handle) {
+    void launch.runtime.deliverStartupFollowup(handle, followup, {
+      assertBeforePromptWrite: launch.refuseIfClosed
+    })
+  }
+  return error
 }

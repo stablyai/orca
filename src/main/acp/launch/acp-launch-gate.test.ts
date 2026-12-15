@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
 import { createAcpModelCatalogProbe } from '../discovery/acp-model-catalog-probe'
 import { commandDiscoveryRig } from '../discovery/testing/acp-command-discovery.test-fixture'
@@ -240,7 +240,13 @@ describe('ACP startup window across real session, listing, and command paths', (
         events.push('chat:session/new:start')
         void sessionNewGate.promise.then(() => {
           events.push('chat:session/new:done')
-          chatChild!.agent.reply(frame, { sessionId: 'agy-chat-1' })
+          chatChild!.agent.reply(frame, {
+            sessionId: 'agy-chat-1',
+            models: {
+              currentModelId: 'gemini-3-pro',
+              availableModels: [{ modelId: 'gemini-3-pro', name: 'Gemini 3 Pro' }]
+            }
+          })
         })
       })
       chatChild.agent.on('session/set_config_option', (frame) =>
@@ -366,7 +372,13 @@ describe('ACP startup window across real session, listing, and command paths', (
         }
       } else {
         child.agent.on('session/new', (frame) =>
-          child.agent.reply(frame, { sessionId: 'agy-chat-2' })
+          child.agent.reply(frame, {
+            sessionId: 'agy-chat-2',
+            models: {
+              currentModelId: 'gemini-3-pro',
+              availableModels: [{ modelId: 'gemini-3-pro', name: 'Gemini 3 Pro' }]
+            }
+          })
         )
         child.agent.on('session/set_config_option', (frame) =>
           child.agent.reply(frame, {
@@ -474,6 +486,72 @@ describe('ACP startup window across real session, listing, and command paths', (
       await scanPromise.catch(() => undefined)
     } finally {
       await rig.dispose().catch(() => undefined)
+    }
+  })
+
+  it('times out copyConversation when the same-account startup window stays held past 60s', async () => {
+    vi.useFakeTimers()
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms: number) => {
+      const controller = new AbortController()
+      setTimeout(
+        () =>
+          controller.abort(
+            new DOMException('The operation was aborted due to timeout', 'TimeoutError')
+          ),
+        ms
+      )
+      return controller.signal
+    })
+    try {
+      const gate = new AcpLaunchGate('Antigravity')
+      const accountPath = '/accounts/agy'
+      const spec = testSpec(gate, accountPath)
+      let spawned = false
+      const adapter = chatAdapter(
+        spec,
+        '/tmp/orca-acp-copy-timeout',
+        accountPath,
+        (spawn, options) => {
+          spawned = true
+          return new FakeAcpChild(spawn, options)
+        }
+      )
+      const releaseHeld = await gate.enterSpawnWindow(acpSpawnWindowKey(home(accountPath)))
+
+      let settledError: unknown
+      const copyPromise = adapter
+        .copyConversation({
+          identity: {
+            sessionId: 'chat-copy-1',
+            workspaceId: 'w1',
+            hostId: 'local',
+            agent: 'antigravity',
+            providerHandle: null
+          },
+          providerSessionId: 'sess-orig',
+          accountHome: home(accountPath)
+        })
+        .catch((error: unknown) => {
+          settledError = error
+        })
+
+      await vi.advanceTimersByTimeAsync(60_000)
+
+      expect(settledError).toBeInstanceOf(Error)
+      const cause = settledError instanceof Error ? settledError.cause : undefined
+      expect(cause).toBeInstanceOf(Error)
+      expect(cause instanceof Error ? cause.name : undefined).toBe('TimeoutError')
+      expect(spawned).toBe(false)
+
+      releaseHeld()
+      await copyPromise
+      expect(spawned).toBe(false)
+      const releaseNext = await gate.enterSpawnWindow(acpSpawnWindowKey(home(accountPath)))
+      releaseNext()
+      await adapter.closeAll()
+    } finally {
+      timeoutSpy.mockRestore()
+      vi.useRealTimers()
     }
   })
 })

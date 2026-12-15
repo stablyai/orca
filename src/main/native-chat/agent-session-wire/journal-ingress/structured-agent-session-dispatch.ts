@@ -18,6 +18,13 @@ export type StructuredAgentSessionPublishOptions = Pick<
   'lifecycle'
 > & {
   coalescingKey?: string
+  /** False delivers subscriber metadata updates (e.g. command/skill lists) without renewing idle time. */
+  activity?: boolean
+}
+
+export const structuredPublishKey = (o: StructuredAgentSessionPublishOptions): string => {
+  const base = o.coalescingKey ?? 'publish'
+  return o.activity === false ? `${base}:passive` : base
 }
 
 /** `fence` is the acquisition fence this sink was bound to when the publication ran. */

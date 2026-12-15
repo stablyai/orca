@@ -819,6 +819,11 @@ fn probe_path_fs(
                 kind,
                 EventKind::Modify(ModifyKind::Name(_)) | EventKind::Remove(_)
             );
+            // `RenameMode::From` is only synthesized for `ROOT_CHANGED` on macOS FSEvents.
+            let is_root_change = matches!(
+                kind,
+                EventKind::Modify(ModifyKind::Name(RenameMode::From))
+            );
             if lmeta.is_file() {
                 let version = FileVersion {
                     identity,
@@ -828,8 +833,9 @@ fn probe_path_fs(
                     owner: (lmeta.uid(), lmeta.gid()),
                 };
                 let previous = versions.insert(&path.to_string_lossy(), version);
-                // FSEvents repeats data/create flags on later xattr writes; ctime alone is not an edit.
-                if !structural && version.mtime.1 != 0 && previous == Some(version) {
+                // FSEvents repeats create/data/rename/remove flags on later xattr writes; ctime alone is not an edit.
+                // Real deletes hit NotFound below; real renames and atomic replacements change path or inode/version.
+                if !is_root_change && version.mtime.1 != 0 && previous == Some(version) {
                     return PathProbe::Unchanged;
                 }
             } else if structural {
@@ -1376,6 +1382,10 @@ fn normalize_event_kind_no_stat(
             }
         }
         EventKind::Modify(ModifyKind::Name(_)) => Some("rename"),
+        // Pure xattr and FinderInfo changes never modify content, permissions, or ownership.
+        EventKind::Modify(ModifyKind::Metadata(
+            notify::event::MetadataKind::Extended | notify::event::MetadataKind::Other,
+        )) => None,
         EventKind::Modify(_) => Some("update"),
         _ => None,
     }
@@ -1922,6 +1932,8 @@ mod tests {
         for kind in [
             EventKind::Modify(ModifyKind::Metadata(notify::event::MetadataKind::Extended)),
             EventKind::Modify(ModifyKind::Metadata(notify::event::MetadataKind::Any)),
+            EventKind::Modify(ModifyKind::Name(RenameMode::Any)),
+            EventKind::Remove(notify::event::RemoveKind::File),
             data,
             EventKind::Create(CreateKind::File),
         ] {
@@ -1930,6 +1942,22 @@ mod tests {
                 PathProbe::Unchanged
             );
         }
+        assert_eq!(
+            normalize_event_kind_no_stat(
+                &EventKind::Modify(ModifyKind::Metadata(notify::event::MetadataKind::Extended)),
+                0,
+                1,
+            ),
+            None
+        );
+        assert_eq!(
+            normalize_event_kind_no_stat(
+                &EventKind::Modify(ModifyKind::Metadata(notify::event::MetadataKind::Other)),
+                0,
+                1,
+            ),
+            None
+        );
         fs::write(&path, "edited").unwrap();
         assert!(matches!(
             probe_path_fs(&path, false, &data, &mut versions),
@@ -1940,11 +1968,28 @@ mod tests {
             probe_path_fs(&path, false, &data, &mut versions),
             PathProbe::Exists { .. }
         ));
+        // Real rename away + back delivers both sides even with unchanged metadata.
         let rename = EventKind::Modify(ModifyKind::Name(RenameMode::Any));
+        let moved = root.join("moved.md");
+        fs::rename(&path, &moved).unwrap();
+        assert_eq!(
+            probe_path_fs(&path, false, &rename, &mut versions),
+            PathProbe::NotFound
+        );
+        assert!(matches!(
+            probe_path_fs(&moved, false, &rename, &mut versions),
+            PathProbe::Exists { .. }
+        ));
+        fs::rename(&moved, &path).unwrap();
         assert!(matches!(
             probe_path_fs(&path, false, &rename, &mut versions),
             PathProbe::Exists { .. }
         ));
+        // Sticky ItemRenamed echo after xattr on the renamed file is suppressed.
+        assert_eq!(
+            probe_path_fs(&path, false, &rename, &mut versions),
+            PathProbe::Unchanged
+        );
         let previous = fs::metadata(&path).unwrap();
         let replacement = root.join("replacement.md");
         fs::write(&replacement, "atomic").unwrap();
@@ -1952,9 +1997,13 @@ mod tests {
         fs::set_permissions(&replacement, previous.permissions()).unwrap();
         fs::rename(&replacement, &path).unwrap();
         assert!(matches!(
-            probe_path_fs(&path, false, &data, &mut versions),
+            probe_path_fs(&path, false, &rename, &mut versions),
             PathProbe::Exists { .. }
         ));
+        assert_eq!(
+            probe_path_fs(&path, false, &rename, &mut versions),
+            PathProbe::Unchanged
+        );
         set_mtime(&path, UNIX_EPOCH + Duration::from_secs(1_700_000_000));
         assert!(matches!(
             probe_path_fs(&path, false, &data, &mut versions),

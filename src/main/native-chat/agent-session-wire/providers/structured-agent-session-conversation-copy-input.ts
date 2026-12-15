@@ -15,6 +15,8 @@ export type StructuredAgentSessionConversationCopyInput = {
   title?: string
   signal?: AbortSignal
   identity: AgentSessionJournalIdentity
+  /** Destination chat session ID when forking into a new Orca chat; absent for CLI copies. */
+  targetSessionId?: string
   providerSessionId: string
   accountHome: AgentSessionAccountHome
 }

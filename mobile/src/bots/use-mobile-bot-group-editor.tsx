@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { HostInstance } from 'react-native'
 import { BOTS_GROUPS_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
@@ -9,7 +9,6 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { hostBotsKey, readHostBots } from './host-bots-read'
 import type { PhoneBot } from './host-bots-operations'
 import { MobileBotGroupDeleteConfirm } from './MobileBotGroupDeleteConfirm'
-import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
 import { MobileBotsReorderSheet } from './MobileBotsReorderSheet'
 import type { ListedHostBots } from './host-bot-listing'
@@ -17,7 +16,11 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
-import { botCreateMenuActions, botGroupMenuActions } from './bot-group-menu-actions'
+import {
+  botCreateMenuActions,
+  botGroupMenuActions,
+  canCreateBotGroup
+} from './bot-group-menu-actions'
 import { botGroupRouteHref } from './bot-group-room-host'
 import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -68,16 +71,40 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
     pairedHostId: string
     group: BotGroup | 'new'
     hostId: ExecutionHostId
+    ticket: number
   } | null>(null)
   const [deleting, setDeleting] = useState<{
     pairedHostId: string
     group: BotGroup
     hostId: ExecutionHostId
   } | null>(null)
-  const [deleteFailure, setDeleteFailure] = useState<string | null>(null)
   // The members sheet picks from the host's full bots, read only when it opens.
   const [bots, setBots] = useState<PhoneBot[]>([])
   const editRequest = useRef(0)
+  const hiddenRef = useRef(controller.hidden)
+  useLayoutEffect(() => {
+    hiddenRef.current = controller.hidden
+    if (controller.hidden) {
+      editRequest.current += 1
+    }
+  }, [controller.hidden])
+  if (controller.hidden) {
+    if (newMenu !== null) {
+      setNewMenu(null)
+    }
+    if (reordering) {
+      setReordering(false)
+    }
+    if (actions !== null) {
+      setActions(null)
+    }
+    if (editing !== null) {
+      setEditing(null)
+    }
+    if (deleting !== null) {
+      setDeleting(null)
+    }
+  }
   const open = (group: Pick<BotGroup, 'id'>, on?: ExecutionHostId) =>
     router.push(botGroupRouteHref(hostId ?? '', group.id, on))
   const edit = (group: BotGroup | 'new', on: ExecutionHostId) => {
@@ -88,9 +115,9 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
     const targetPairedHostId = hostId
     const ticket = ++editRequest.current
     void readHostBots(scoped, hostBotsKey(targetPairedHostId, on)).then((read) => {
-      if (read.kind === 'bots' && ticket === editRequest.current) {
+      if (read.kind === 'bots' && ticket === editRequest.current && !hiddenRef.current) {
         setBots(read.bots)
-        setEditing({ pairedHostId: targetPairedHostId, group, hostId: on })
+        setEditing({ pairedHostId: targetPairedHostId, group, hostId: on, ticket })
       }
     })
   }
@@ -115,9 +142,10 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
           groups={[
             botCreateMenuActions({
               t,
-              botCount: newMenu.botCount,
               onNewBot: newMenu.newBot,
-              onNewGroup: () => edit('new', LOCAL_EXECUTION_HOST_ID),
+              onNewGroup: canCreateBotGroup({ takesGroups: supported, botCount: newMenu.botCount })
+                ? () => edit('new', LOCAL_EXECUTION_HOST_ID)
+                : null,
               onReorder: canReorder ? () => setReordering(true) : null
             })
           ]}
@@ -156,15 +184,9 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
           group={currentDeleting.group}
           onClose={() => setDeleting(null)}
           onDeleted={changed}
-          onError={setDeleteFailure}
+          onError={controller.state.setActionError}
         />
       ) : null}
-      <ConfirmModal
-        visible={deleteFailure !== null}
-        title={deleteFailure ?? ''}
-        cancelLabel={null}
-        onCancel={() => setDeleteFailure(null)}
-      />
       {currentEditing && editClient ? (
         <MobileBotGroupMembers
           key={
@@ -176,11 +198,18 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
           bots={bots}
           client={editClient}
           hostName={editingHostName}
-          onClose={() => setEditing(null)}
+          onClose={() => {
+            if (currentEditing.ticket === editRequest.current) {
+              setEditing(null)
+            }
+          }}
           onSaved={(group) => {
             const on = currentEditing.hostId
-            setEditing(null)
             changed()
+            if (currentEditing.ticket !== editRequest.current) {
+              return
+            }
+            setEditing(null)
             open(group, on)
           }}
         />
@@ -191,7 +220,7 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
     supported,
     // With New bot the only choice, + opens it straight away instead of a one-row menu.
     chooseNew: (next, botCount, anchor) =>
-      supported && (botCount >= 2 || canReorder)
+      canCreateBotGroup({ takesGroups: supported, botCount }) || (supported && canReorder)
         ? setNewMenu({ visible: true, newBot: next, botCount, anchor })
         : next(),
     showActions: (group, on) =>

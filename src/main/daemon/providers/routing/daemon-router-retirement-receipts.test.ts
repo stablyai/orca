@@ -17,7 +17,9 @@ import {
   requestIdleDaemonRetirement
 } from '../lifecycle/daemon-provider-state'
 import { DaemonPtyRouter } from './daemon-pty-router'
+import { DrainedLegacyRetirementMonitor } from './daemon-legacy-idle-retirement'
 import { createRelayCensusDaemon } from '../../../orcad/daemon/orcad-relay-census.test-fixture'
+import { retireOrcadDaemonIfIdle } from '../../../orcad/daemon/orcad-daemon-retirement'
 import {
   countOrcadTerminals,
   describeOrcadLiveWork,
@@ -54,6 +56,37 @@ afterEach(async () => {
 })
 
 describe.skipIf(process.platform === 'win32')('daemon retirement receipts and relay counts', () => {
+  it.each(['Orca quit', 'orcad host stop'] as const)(
+    'retires a Windows-retained legacy generation on %s',
+    async (stop) => {
+      const current = await (await daemon()).start()
+      const legacy = await (await daemon(PROTOCOL_VERSION - 1)).start()
+      const router = new DaemonPtyRouter({ current: current.adapter, legacy: [legacy.adapter] })
+      replaceDaemonProvider(router)
+      const checks: Promise<void>[] = []
+      const check = DrainedLegacyRetirementMonitor.prototype.check
+      vi.spyOn(DrainedLegacyRetirementMonitor.prototype, 'check').mockImplementation(function (
+        this: DrainedLegacyRetirementMonitor<unknown>,
+        target: unknown
+      ) {
+        const completed = check.call(this, target)
+        checks.push(completed)
+        return completed
+      })
+      const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+      await router.discoverLegacySessions()
+      // Await the real checks, including their inventory and retirement RPCs.
+      await Promise.all(checks)
+      expect(router.getLegacyAdapters()).toEqual([legacy.adapter])
+      await (stop === 'Orca quit'
+        ? router.disconnectOnly()
+        : expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'retired' }))
+      await expect(legacy.idled).resolves.toBeUndefined()
+      await expect(current.idled).resolves.toBeUndefined()
+      platform.mockRestore()
+    }
+  )
+
   it('closes a fixture that fails after its adapter authenticates', async () => {
     const current = await (await daemon()).start()
     const sibling = await daemon(PROTOCOL_VERSION - 1)

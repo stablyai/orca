@@ -1,4 +1,7 @@
-import type { MobileFilePreviewRouteParams } from './mobile-file-preview-route'
+import type {
+  MobileFilePreviewRouteParams,
+  MobileFilePreviewRouteState
+} from './mobile-file-preview-route'
 import type { MobileFilePreviewSource } from './mobile-file-preview-request'
 
 export function previewSourceFromRoute(
@@ -47,4 +50,19 @@ export function sourceKeyForPreview(source: MobileFilePreviewSource | null): str
     key.push(source.nativeChatContext.tabId, source.nativeChatContext.sessionId)
   }
   return JSON.stringify(key)
+}
+
+export function previewDocumentIdentity(
+  route: MobileFilePreviewRouteState,
+  executionHost: string | null | undefined
+): string {
+  return JSON.stringify(
+    route.ok
+      ? [
+          route.params.hostId,
+          executionHost,
+          sourceKeyForPreview(previewSourceFromRoute(route.params))
+        ]
+      : ['invalid', route.message]
+  )
 }

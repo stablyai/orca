@@ -1,3 +1,6 @@
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+
 // Match Expo root reset/id: definite html/body/root heights prevent silent zero-height lists with accessible but untappable rows.
 // Inline under existing unsafe-inline style CSP to avoid a collapsed first frame; RN-Web owns body margin reset.
 export const MOBILE_WEB_APP_ROOT_RESET =
@@ -13,3 +16,15 @@ export const MOBILE_WEB_APP_NATIVE_PARITY_STYLE =
   ':where(body){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}' +
   ':where(input,textarea,[contenteditable]){-webkit-user-select:text;user-select:text;' +
   '-webkit-touch-callout:default}</style>'
+
+export async function readMobileWebScrollbarStyle(projectDir) {
+  const [shared, mobile] = await Promise.all([
+    readFile(join(projectDir, 'src/shared/styles/scrollbar-sleek.css'), 'utf8'),
+    readFile(
+      join(projectDir, 'config/scripts/build/mobile-web-app/scrollbar-sleek-mobile.css'),
+      'utf8'
+    )
+  ])
+  // Stylesheets can be checked out as CRLF on Windows.
+  return `${shared}\n${mobile}`.replace(/\r\n/g, '\n')
+}

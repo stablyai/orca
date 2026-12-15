@@ -1,8 +1,8 @@
 // Lightweight pure-scalar connector return-link contract (zero runtime dependencies) so WebView
 // boot code can validate and parse `orca://<source>/link?t=<token>` without pulling cloud schemas.
 
-/** The services a person connects in one browser trip (mirrored by connector-mirrored-constants.test.ts). */
-export const CONNECTOR_CONNECT_SOURCES = ['linear', 'github', 'slack'] as const
+/** The services a person connects in one browser trip (checked against the cloud contract by connector-mirrored-constants.test.ts). */
+export const CONNECTOR_CONNECT_SOURCES = ['linear', 'github', 'slack', 'discord'] as const
 export type ConnectorConnectSource = (typeof CONNECTOR_CONNECT_SOURCES)[number]
 export type ConnectorLinkSource = ConnectorConnectSource
 

@@ -87,7 +87,10 @@ function getRemappedLeafId(
   return rewrite.nextLeafIdByInputLeafId.get(leafId) ?? null
 }
 
-function normalizeTerminalLayoutLeafIds(snapshot: TerminalLayoutSnapshot | null | undefined): {
+function normalizeTerminalLayoutLeafIds(
+  snapshot: TerminalLayoutSnapshot | null | undefined,
+  isLeafPending?: (leafId: string) => boolean
+): {
   snapshot: TerminalLayoutSnapshot
   changed: boolean
 } {
@@ -124,7 +127,8 @@ function normalizeTerminalLayoutLeafIds(snapshot: TerminalLayoutSnapshot | null 
   const activeLeafId = resolveTerminalLayoutActiveLeafId({
     root: snapshot.root,
     activeLeafId: snapshot.activeLeafId,
-    ptyIdsByLeafId: snapshot.ptyIdsByLeafId
+    ptyIdsByLeafId: snapshot.ptyIdsByLeafId,
+    isLeafPending
   })
   const expandedLeafId =
     snapshot.expandedLeafId && inputLeafIds.has(snapshot.expandedLeafId)
@@ -160,7 +164,14 @@ function normalizeTerminalLayoutLeafIds(snapshot: TerminalLayoutSnapshot | null 
       activeLeafId: resolveTerminalLayoutActiveLeafId({
         root,
         activeLeafId: remappedActiveLeafId,
-        ptyIdsByLeafId
+        ptyIdsByLeafId,
+        isLeafPending:
+          isLeafPending && snapshot.activeLeafId && remappedActiveLeafId
+            ? (leafId) =>
+                leafId === remappedActiveLeafId
+                  ? isLeafPending(snapshot.activeLeafId!)
+                  : isLeafPending(leafId)
+            : isLeafPending
       }),
       expandedLeafId: remappedExpandedLeafId,
       ...(remappedChatLeafId ? { chatLeafId: remappedChatLeafId } : {}),
@@ -174,10 +185,11 @@ function normalizeTerminalLayoutLeafIds(snapshot: TerminalLayoutSnapshot | null 
 }
 
 export function normalizeTerminalLayoutSnapshot(
-  snapshot: TerminalLayoutSnapshot | null | undefined
+  snapshot: TerminalLayoutSnapshot | null | undefined,
+  options?: { isLeafPending?: (leafId: string) => boolean }
 ): { snapshot: TerminalLayoutSnapshot; changed: boolean } {
   const ptyOwnership = normalizeTerminalLayoutPtyOwnership(snapshot ?? EMPTY_TERMINAL_LAYOUT)
-  const leafIds = normalizeTerminalLayoutLeafIds(ptyOwnership.snapshot)
+  const leafIds = normalizeTerminalLayoutLeafIds(ptyOwnership.snapshot, options?.isLeafPending)
   const activeLeafId = leafIds.snapshot.root
     ? leafIds.snapshot.activeLeafId
     : resolveRootlessTerminalLayoutLeafId(leafIds.snapshot)

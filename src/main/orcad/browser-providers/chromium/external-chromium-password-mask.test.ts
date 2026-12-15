@@ -1,11 +1,16 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   maskExternalChromiumExecSnapshotResult,
   maskExternalChromiumSnapshotPasswords
 } from './external-chromium-password-mask'
+import { createRecheckingPageSession } from './external-chromium-command-budget'
 import { runExternalChromiumPageInput } from './external-chromium-page-input'
 
 describe('maskExternalChromiumSnapshotPasswords', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('masks confirmed password textboxes and nested StaticText lines while leaving empty and non-password fields untouched', async () => {
     const runSteps = vi.fn(async (commands: readonly (readonly string[])[]) =>
       commands.map(([, , ref]) => ({
@@ -35,7 +40,7 @@ describe('maskExternalChromiumSnapshotPasswords', () => {
     const masked = await maskExternalChromiumSnapshotPasswords({ runSteps }, snapshot)
 
     expect(runSteps).toHaveBeenCalledTimes(1)
-    expect(runSteps).toHaveBeenCalledWith([
+    expect(runSteps.mock.calls[0]?.[0]).toEqual([
       ['get', 'attr', '@e2', 'type'],
       ['get', 'attr', '@e3', 'type'],
       ['get', 'attr', '@e4', 'type']
@@ -313,5 +318,84 @@ describe('maskExternalChromiumSnapshotPasswords', () => {
       ],
       { bail: true }
     )
+  })
+
+  it('bounds stalled password probes to a short aggregate deadline, aborts the helper signal, and fails closed', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: 1_796_339_030_000 })
+    const signals: (AbortSignal | undefined)[] = []
+    const timeouts: (number | undefined)[] = []
+    const stalledRunSteps = vi.fn(
+      (
+        _commands: readonly (readonly string[])[],
+        options?: { bail?: boolean; timeoutMs?: number; signal?: AbortSignal }
+      ) => {
+        signals.push(options?.signal)
+        timeouts.push(options?.timeoutMs)
+        return new Promise<never>(() => undefined)
+      }
+    )
+
+    const snapshot = [
+      '- textbox "Password" [ref=e2]: •••••••••••••',
+      '  - StaticText "•••••••••••••"',
+      '- image "RoleImgPW": •••••••••••••',
+      '  - StaticText "•••••••••••••"'
+    ].join('\n')
+
+    const pending = maskExternalChromiumSnapshotPasswords({ runSteps: stalledRunSteps }, snapshot)
+    await vi.advanceTimersByTimeAsync(1_999)
+    expect(signals[0]?.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(await pending).toBe(
+      [
+        '- textbox "Password" [ref=e2]: ••••••••',
+        '  - StaticText "••••••••"',
+        '- image "RoleImgPW": ••••••••',
+        '  - StaticText "••••••••"'
+      ].join('\n')
+    )
+    expect(signals[0]?.aborted).toBe(true)
+    expect(timeouts[0]).toBeGreaterThan(0)
+    expect(timeouts[0]).toBeLessThan(10_000)
+
+    // A single exec payload carrying both snapshot and diff shares one aggregate budget.
+    const execRunSteps = vi.fn(() => new Promise<never>(() => undefined))
+    const pendingExec = maskExternalChromiumExecSnapshotResult(
+      { runSteps: execRunSteps },
+      'browserExec',
+      ['snapshot'],
+      {
+        snapshot: '- textbox "Password" [ref=e1]: •••••••••••',
+        diff: '+  - textbox "Password" [ref=e2]: ••••••••••••'
+      }
+    )
+    await vi.advanceTimersByTimeAsync(2_000)
+
+    expect(await pendingExec).toEqual({
+      snapshot: '- textbox "Password" [ref=e1]: ••••••••',
+      diff: '+  - textbox "Password" [ref=e2]: ••••••••'
+    })
+    expect(execRunSteps).toHaveBeenCalledTimes(1)
+
+    // Rechecking expected URL shares the probe budget and never invokes runSteps if verify stalls.
+    let verifySignal: AbortSignal | undefined
+    const innerRunSteps = vi.fn(async () => [{ success: true, result: { value: 'text' } }])
+    const rechecking = createRecheckingPageSession(
+      { run: vi.fn(), runSteps: innerRunSteps },
+      (options) => {
+        verifySignal = options?.signal
+        return new Promise<never>(() => undefined)
+      }
+    )
+    const pendingRecheck = maskExternalChromiumSnapshotPasswords(
+      rechecking,
+      '- textbox "Password" [ref=e3]: •••••••••••'
+    )
+    await vi.advanceTimersByTimeAsync(2_000)
+
+    expect(await pendingRecheck).toBe('- textbox "Password" [ref=e3]: ••••••••')
+    expect(verifySignal?.aborted).toBe(true)
+    expect(innerRunSteps).not.toHaveBeenCalled()
   })
 })

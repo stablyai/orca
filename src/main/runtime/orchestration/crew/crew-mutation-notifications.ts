@@ -139,6 +139,18 @@ export function attachCrewMutationNotifications(ctor: { prototype: CrewMutationP
   ) {
     throw new Error('Crew notifications require installed orchestration methods')
   }
+  if (hasDomainMethod(prototype, 'requestWorkerTerminalRelease')) {
+    const request = prototype.requestWorkerTerminalRelease
+    prototype.requestWorkerTerminalRelease = function (this: OrchestrationDb, dispatchId, options) {
+      const result = request.call(this, dispatchId, options)
+      if (result.disposition === 'released') {
+        this.crewChanges.notify(
+          scopedCrewChange(['topology'], { dispatchIds: new Set([dispatchId]) })
+        )
+      }
+      return result
+    }
+  }
   if (hasDomainMethod(prototype, 'settleWorkerTerminalRelease')) {
     const release = prototype.settleWorkerTerminalRelease
     // Forward every argument: the owner fence is part of the settle, not of the notification.

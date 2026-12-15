@@ -2,16 +2,20 @@ import { useMemo } from 'react'
 import { getRelativePathInsideRoot } from '@/lib/path'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { HtmlDocPreview } from './HtmlDocPreview'
+import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
 import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 
 /** Document previews replace the whole URL pane because document state supplies chrome, history and identity. */
 export function WorkspaceDocPagePane({
   page,
-  isActive
+  isActive,
+  chromeShortcutScope
 }: {
   page: BrowserPage
   isActive: boolean
+  chromeShortcutScope: BrowserChromeShortcutScope
 }): React.JSX.Element | null {
   const docLocation = page.docLocation ?? null
   const worktreeId = docLocation?.worktreeId ?? page.worktreeId
@@ -29,7 +33,8 @@ export function WorkspaceDocPagePane({
   // Why the page's workspace: a folder pane can show an attached worktree's file, and the
   // selection is recorded where the tab lives, not where the document is read from.
   const placementWorkspaceId = page.worktreeId
-  const isReaderSurface = useAppStore(
+  const isReaderSurface = useAppStoreFields(
+    ['activeTabTypeByWorktree', 'activeBrowserTabIdByWorktree'],
     (store) =>
       store.activeTabTypeByWorktree[placementWorkspaceId] === 'browser' &&
       store.activeBrowserTabIdByWorktree[placementWorkspaceId] === page.workspaceId
@@ -41,9 +46,10 @@ export function WorkspaceDocPagePane({
 
   return (
     // Retain inactive guests, scroll position and in-flight grabs, matching URL panes.
-    <div className="absolute inset-0 flex min-h-0 flex-col" hidden={!isActive}>
+    <div className="absolute inset-0 z-10 isolate flex min-h-0 flex-col" hidden={!isActive}>
       <HtmlDocPreview
         isActive={isActive}
+        chromeShortcutScope={chromeShortcutScope}
         holdsGuestFocus={isActive && isReaderSurface}
         previewId={page.id}
         browserWorkspaceId={page.workspaceId}

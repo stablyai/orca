@@ -1,8 +1,16 @@
 ---
 title: Hosted reviews, issues & Actions
+description: Review GitHub pull requests, GitLab merge requests, stacked PRs, CI checks, issues, and GitHub Projects directly inside each Orca worktree.
 ---
 
+import { ImagePlaceholder } from '@/components/docs/prose'
+
 Hosted code review is a first-class part of the worktree. Orca links worktrees to their pull requests or merge requests, surfaces review state inline, and lets you triage issues without leaving the app.
+
+<ImagePlaceholder
+  src="/docs/videos/orca-github.mp4"
+  caption="GitHub integration — open PRs, watch checks, and triage issues without leaving the worktree."
+/>
 
 ## Connecting a provider
 
@@ -16,8 +24,13 @@ Bitbucket Cloud connects in-app from the same pane — **Connect** with **Email 
 - Source Control keeps the current branch visible in the branch context row while you create or open a hosted review, so the Create PR action never replaces the branch label.
 - Linked reviews show up in the sidebar with status so you can tell whether the branch is still open, merged, or closed.
 - The branch context row shows a compact **Open review page in browser** link when Orca has a URL for the linked PR / MR — one click jumps to the review on GitHub, GitLab, Bitbucket, Azure DevOps, or Gitea without opening the internal PR view.
+- From a linked review or issue's overflow menu, choose **Open in Orca browser** to open its URL in the current worktree's browser tab without leaving your terminal or task view.
 - For GitHub pull requests, use the PR actions menu in the sidebar to copy the review link, close the review, or reopen it after confirming the state change.
+- For draft GitHub pull requests and GitLab merge requests, use the sidebar actions to **Mark ready for review** or **Close**. GitLab's action removes its Draft/WIP state; merge and auto-merge remain unavailable while the review is still a draft.
+- For a linked GitLab merge request, open the review-link menu in the Checks sidebar to **Unlink MR** or **Link another MR**.
+- In SSH workspaces, GitLab merge request and issue actions route through the workspace host's `GITLAB_HOST`, so writes reach the right server.
 - GitHub checks, reviews, and comments open inline in a PR tab; GitLab merge requests and issues open in the same review surface.
+- On the GitHub PR page, the status strip under the tabs shows the review's state and available next action. The Files toolbar controls the file tree, unified or split layout, whitespace, line wrapping, and collapsing files. Marking a file **Viewed** folds it after GitHub confirms the change. **Review** opens the PR's Files page on GitHub to submit a review.
 - For GitLab pipelines, the **Checks** side panel includes bridge and child pipeline jobs (not only top-level jobs). Expanding a job loads that job's trace (log) when available — same place GitHub check details open — so failed jobs are not a dead-end "no inline details" stub.
 - In the Checks panel, you can reply to any comment in a review thread, not only the root comment.
 - GitHub PR conversation comments and inline review-thread comments have a reaction picker matching GitHub's eight reactions (👍 👎 😄 😕 ❤️ 🎉 🚀 👀). Existing chips are toggles. GitLab comments stay unchanged.
@@ -52,7 +65,7 @@ Failed GitHub Actions checks show up as a red chip on the worktree. Click throug
 
 ## Tasks
 
-Orca surfaces a full GitHub Projects view under the **Tasks** sidebar entry — browse project cards across repos, filter by source repo, see draft pull request status, and create a worktree from any card.
+Orca surfaces a full GitHub Projects view under the **Tasks** sidebar entry — browse project cards across repos, filter by source repo, see draft pull request status, and create a worktree from any card. Board project views render as a kanban you can drag cards across, and the drop writes the card's status field back to the project; table and other project views keep their list layout.
 
 ## Troubleshooting
 

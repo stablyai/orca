@@ -14,8 +14,11 @@ import {
 import {
   CODEX_COMMAND_APPROVAL_METHOD,
   CODEX_FILE_CHANGE_APPROVAL_METHOD,
-  CODEX_MCP_ELICITATION_METHOD
+  CODEX_MCP_ELICITATION_METHOD,
+  CODEX_USER_INPUT_METHOD,
+  type CodexPendingPrompt
 } from './codex-prompt-registry'
+import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   codexJournalPromptIdPart,
   encodeCodexJournalQuestionOptionId
@@ -67,7 +70,7 @@ function boundNullablePromptText(value: string | null): string | null {
   return value === null ? null : boundJournalPromptText(value)
 }
 
-function boundPromptOptionLabel(value: string): string {
+function boundPromptOptionText(value: string): string {
   return boundInlineText(value, PROMPT_OPTION_LIMITS).text
 }
 
@@ -214,14 +217,37 @@ function questionOptions(
     const option = readParams(entry)
     const label = readString(option, 'label')
     if (label !== null) {
+      const description = readString(option, 'description')
       // Clients return option IDs; encode the question needed by Codex's answer map.
       mapped.push({
         id: encodeCodexJournalQuestionOptionId(questionId, label),
-        label: boundPromptOptionLabel(label)
+        label: boundPromptOptionText(label),
+        ...(description ? { description: boundPromptOptionText(description) } : {})
       })
     }
   }
   return mapped
+}
+
+/** The journal items one reply answers: each question of a request, else the answered row. */
+export function codexRepliedItemIds(
+  prompt: Pick<
+    CodexPendingPrompt,
+    'method' | 'formReply' | 'questionIds' | 'threadId' | 'promptKey'
+  >,
+  itemId: string
+): string[] {
+  return prompt.method === CODEX_USER_INPUT_METHOD && !prompt.formReply
+    ? prompt.questionIds.map((questionId) =>
+        agentJournalItemKey(
+          codexPromptIdentity({
+            threadId: prompt.threadId,
+            promptKey: prompt.promptKey,
+            questionId
+          })
+        )
+      )
+    : [itemId]
 }
 
 /** Use Orca keys for nonpersisted prompts; one tool item can issue several distinct asks. */
