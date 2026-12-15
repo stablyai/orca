@@ -15,6 +15,7 @@ import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/ter
 import { selectedExplorerFolderIncludeGlob } from '../../components/right-sidebar/file-explorer/content-search/file-search-include-pattern'
 import { useRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { useAppStore } from '../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
 import type {
   KeybindingActionId,
@@ -53,9 +54,12 @@ export function useGlobalKeybindings(args: {
 }): void {
   const { layout, floatingWorkspace } = args
   const actions = useAppShortcutActions()
-  const keybindings = useAppStore((s) => s.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
-  const terminalShortcutPolicy = useAppStore((s) => s.settings?.terminalShortcutPolicy)
+  const terminalShortcutPolicy = useAppStoreKey(
+    'settings',
+    (settings) => settings?.terminalShortcutPolicy
+  )
   const pluginCommands = useRunnablePluginCommands()
 
   const shortcutState: Omit<AppShortcutState, 'activeWorktreeId'> = {

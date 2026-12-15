@@ -91,7 +91,7 @@ it('keeps the launch picker identical to main when variant is omitted', async ()
     expect(tab.className).toContain('rounded-[8px]')
     expect(tab.className).toContain('mx-auto')
   }
-  expect(selected.classList).toContain('bg-foreground/8')
+  expect(selected.classList).toContain('bg-foreground/14')
   expect(other.className).toContain('text-muted-foreground')
   const rail = selected.closest('[role="tablist"]')?.parentElement
   const pane = rail?.nextElementSibling
@@ -133,7 +133,7 @@ it('draws 30px rounded rail tiles centered in the 40px rail in switcher variant'
     expect(tab.className).toContain('text-foreground')
     expect(tab.className).not.toMatch(/text-muted-foreground|opacity-40|opacity-60/)
   }
-  expect(selected.classList).toContain('bg-foreground/8')
+  expect(selected.classList).toContain('bg-foreground/14')
   expect(selected.className).not.toMatch(/w-full|rounded-r-none|rounded-l/)
   const rail = selected.closest('[role="tablist"]')?.parentElement
   expect(rail?.classList).toContain('w-10')

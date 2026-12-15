@@ -2,7 +2,26 @@ import type { ExternalConversationHost } from './external-conversation-host'
 import type { ExternalConversationSeam } from './external-conversation-seam'
 import type { ConnectorStartInput, ConversationKey, Delivery } from './external-conversation-types'
 import { botMemberSource, type Bot } from '../../shared/bot-types'
+import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorSource } from '../../shared/connectors/external-conversation-link'
+
+export type LocalConnectorContextLine = {
+  userId: string
+  name?: string
+  text: string
+}
+
+export function localConnectorContextItem(
+  line: LocalConnectorContextLine,
+  role: 'owner' | 'member' | null
+): Extract<ConnectorContextItem, { kind: 'earlier' | 'no_access' }> {
+  return {
+    kind: role ? 'earlier' : 'no_access',
+    userId: line.userId,
+    ...(line.name ? { name: line.name } : {}),
+    text: line.text
+  }
+}
 
 export function localSenderRole(
   bot: Pick<Bot, 'members'>,
@@ -29,12 +48,15 @@ export async function deliverLocalMessage(
   input: ConnectorStartInput,
   newThread = false
 ): Promise<Delivery> {
-  if (!newThread && seam.linkedChat?.(key)) {
+  const existing = !newThread ? seam.linkedChat?.(key, input.target.botId) : null
+  // A DM link still bound to the bot's Chat moves to its own chat via seam.start (botChatFor).
+  if (existing && !(input.target.kind === 'bot' && existing.bot?.kind === 'bot-chat')) {
     try {
       const sent = await seam.send(host, key, id, {
         text: input.prompt,
         asker: input.asker,
-        reply: input.reply
+        reply: input.reply,
+        ...(input.images?.length ? { images: input.images } : {})
       })
       if (sent.outcome !== 'refused' || sent.reason !== 'chat_gone') {
         return sent
@@ -46,4 +68,15 @@ export async function deliverLocalMessage(
     }
   }
   return (await seam.start(host, key, id, input)).initial
+}
+
+// Matches Slack/Discord (owner-controls.ts): owner or invited Who-can-ask members may answer prompts or stop turns.
+export function canActOnLocalConversation(
+  bot: Pick<Bot, 'members'>,
+  source: ConnectorSource,
+  workspaceId: string,
+  owner: string | null | undefined,
+  sender: string
+): boolean {
+  return localSenderRole(bot, source, workspaceId, owner, sender) !== null
 }

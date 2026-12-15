@@ -146,8 +146,13 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
       }),
     getCommitCompare: (worktreePath, commitId) =>
       getCommitCompare(worktreePath, commitId, interactive),
-    getUpstreamStatus: (worktreePath, pushTarget) =>
-      getUpstreamStatus(worktreePath, pushTarget, base),
+    getUpstreamStatus: (worktreePath, pushTarget, upstreamOptions) =>
+      getUpstreamStatus(worktreePath, pushTarget, {
+        ...base,
+        ...(upstreamOptions?.divergedProbeMode
+          ? { divergedProbeMode: upstreamOptions.divergedProbeMode }
+          : {})
+      }),
     pushBranch: (worktreePath, publish, pushTarget, pushOptions) =>
       gitPush(worktreePath, publish === true, pushTarget, {
         forceWithLease: pushOptions?.forceWithLease === true,
