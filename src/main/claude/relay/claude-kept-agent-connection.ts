@@ -171,6 +171,7 @@ export async function openKeptClaudeAgentConnection(
   records.claim()
   const exited = Promise.withResolvers<Error>()
   let closing = false
+  let closeRequested = false
   let terminalError: Error | null = null
   let closePromise: Promise<boolean> | null = null
   let readingBarrier: PromiseWithResolvers<void> | null = null
@@ -319,7 +320,7 @@ export async function openKeptClaudeAgentConnection(
       return closing || terminalError !== null
     },
     get faulted() {
-      return inputBroken || relayRefused || (!closing && managed.rootVerdict === 'exited')
+      return !closeRequested && (inputBroken || relayRefused || managed.rootVerdict === 'exited')
     },
     executableMissing: false,
     get exitVerdict() {
@@ -348,6 +349,9 @@ export async function openKeptClaudeAgentConnection(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatch constructs the SDK user envelope after mapping every content block.
       return inbox.push(message as unknown as SDKUserMessage, beforeDispatch, signal)
     },
-    close
+    close: (options) => {
+      closeRequested = true
+      return close(options)
+    }
   }
 }

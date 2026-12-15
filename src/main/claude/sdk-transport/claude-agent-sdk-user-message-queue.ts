@@ -1,7 +1,4 @@
-import {
-  abortSignalReason,
-  throwIfSignalAborted
-} from '../../../shared/concurrency/abort-signal-reason'
+import { abortSignalReason } from '../../../shared/concurrency/abort-signal-reason'
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 
 type QueuedMessage = {
@@ -167,7 +164,10 @@ export function createClaudeUserMessageQueue(): ClaudeUserMessageQueue {
           reject(claudeUnwrittenUserMessageError(failure))
           return
         }
-        throwIfSignalAborted(signal)
+        if (signal?.aborted) {
+          reject(claudeUnwrittenUserMessageError(abortSignalReason(signal)))
+          return
+        }
         const entry: QueuedMessage = { message, beforeDispatch, signal, resolve, reject }
         if (signal) {
           const abort = () => {
@@ -176,7 +176,7 @@ export function createClaudeUserMessageQueue(): ClaudeUserMessageQueue {
               return
             }
             queued.splice(index, 1)
-            reject(abortSignalReason(signal))
+            reject(claudeUnwrittenUserMessageError(abortSignalReason(signal)))
           }
           signal.addEventListener('abort', abort, { once: true })
           entry.detach = () => signal.removeEventListener('abort', abort)
