@@ -17,7 +17,12 @@ import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesyste
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { antigravityOrcaHomeFolder } from '../../antigravity/antigravity-agy-orca-home'
 import { inSessionFileTurn } from '../../hermes/hermes-session-file-queue'
-import { isRemovableOrcaSessionFile, normalizeHomePath } from './agent-home-session-file-ownership'
+import {
+  isRemovableOrcaSessionFile,
+  normalizeHomePath,
+  sessionFileStillMatchesIdentity,
+  type SessionFileIdentity
+} from './agent-home-session-file-ownership'
 import type {
   ChatFileCleanupCandidate,
   ChatFileCleanupEntry,
@@ -149,14 +154,34 @@ export function createAgentHomeSessionFileEntry(
   const env = deps.env ?? process.env
   const platform = deps.platform ?? process.platform
   const now = deps.now ?? Date.now
-  const checkRemovable = (filePath: string, atMs: number) =>
-    isRemovableOrcaSessionFile(filePath, deps.stateDirectory, platform, deps.isTokenLive, atMs)
+  const checkRemovable = (
+    filePath: string,
+    atMs: number,
+    identityOut?: { identity: SessionFileIdentity | null }
+  ) =>
+    isRemovableOrcaSessionFile(
+      filePath,
+      deps.stateDirectory,
+      platform,
+      deps.isTokenLive,
+      atMs,
+      identityOut
+    )
   const limitReached = (candidates: readonly ChatFileCleanupCandidate[], inspected: number) =>
     candidates.length >= MAX_CANDIDATES_PER_SWEEP || inspected >= MAX_FILES_INSPECTED_PER_SWEEP
 
   const makeRemover = (provider: string, dir: string, filePath: string) => {
     const removeFile = async (): Promise<boolean> => {
-      if (!(await checkRemovable(filePath, now()))) {
+      const identityOut: { identity: SessionFileIdentity | null } = { identity: null }
+      if (!(await checkRemovable(filePath, now(), identityOut))) {
+        return false
+      }
+      // The classified bytes came from a closed fd; refuse to unlink if the path now names
+      // a different file (replaced between the check and here).
+      if (
+        identityOut.identity &&
+        !(await sessionFileStillMatchesIdentity(filePath, identityOut.identity))
+      ) {
         return false
       }
       const removed = await unlink(filePath).then(

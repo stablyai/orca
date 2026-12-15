@@ -16,9 +16,16 @@ const OPEN_NOFOLLOW = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)
 export const normalizeHomePath = (p: string, platform: NodeJS.Platform): string =>
   platform === 'win32' ? resolve(p).toLowerCase() : resolve(p)
 
+export type SessionFileIdentity = { dev: number; ino: number }
+
+function sameSessionFileIdentity(left: SessionFileIdentity, right: SessionFileIdentity): boolean {
+  // ino is 0 on filesystems that do not expose it (Windows); fall back to dev only there.
+  return left.ino !== 0 && right.ino !== 0 ? left.dev === right.dev && left.ino === right.ino : true
+}
+
 async function readRegularFileBounded(
   filePath: string
-): Promise<{ text: string; mtimeMs: number } | null> {
+): Promise<{ text: string; mtimeMs: number; identity: SessionFileIdentity } | null> {
   let handle: Awaited<ReturnType<typeof open>> | null = null
   try {
     const pre = await lstat(filePath)
@@ -35,18 +42,42 @@ async function readRegularFileBounded(
     if (!st.isFile() || st.size <= 0 || st.size >= MAX_SESSION_FILE_BYTES) {
       return null
     }
+    // Bind the bytes to the file lstat saw: a swap between lstat and open must not be read
+    // as the checked file (on win32 without O_NOFOLLOW the open can also land on a symlink
+    // target, which the identity comparison rejects).
+    const identity: SessionFileIdentity = { dev: st.dev, ino: st.ino }
+    if (!sameSessionFileIdentity({ dev: pre.dev, ino: pre.ino }, identity)) {
+      return null
+    }
     const buf = Buffer.allocUnsafe(MAX_SESSION_FILE_BYTES)
     let offset = 0
     for (let n = 1; n > 0 && offset < MAX_SESSION_FILE_BYTES; offset += n) {
       n = (await handle.read(buf, offset, MAX_SESSION_FILE_BYTES - offset, offset)).bytesRead
     }
     return offset > 0 && offset < MAX_SESSION_FILE_BYTES
-      ? { text: buf.subarray(0, offset).toString('utf-8'), mtimeMs: st.mtimeMs }
+      ? { text: buf.subarray(0, offset).toString('utf-8'), mtimeMs: st.mtimeMs, identity }
       : null
   } catch {
     return null
   } finally {
     await handle?.close().catch(() => undefined)
+  }
+}
+
+/** Re-verify at unlink time that the path still names the exact file that was classified. */
+export async function sessionFileStillMatchesIdentity(
+  filePath: string,
+  expected: SessionFileIdentity
+): Promise<boolean> {
+  try {
+    const now = await lstat(filePath)
+    return (
+      !now.isSymbolicLink() &&
+      now.isFile() &&
+      sameSessionFileIdentity({ dev: now.dev, ino: now.ino }, expected)
+    )
+  } catch {
+    return false
   }
 }
 
@@ -79,12 +110,16 @@ export async function isRemovableOrcaSessionFile(
   stateDirectory: string,
   platform: NodeJS.Platform,
   isTokenLive: (token: string) => boolean,
-  nowMs: number
+  nowMs: number,
+  identityOut?: { identity: SessionFileIdentity | null }
 ): Promise<boolean> {
   const file = await readRegularFileBounded(filePath)
   const record = file ? parseOrcaSessionObject(file.text) : null
   if (!file || !record) {
     return false
+  }
+  if (identityOut) {
+    identityOut.identity = file.identity
   }
   // Any bot session file (closed stub or crash leftover) keeps its 7-day refusal window.
   if (record[SHARED_TOOL_PROCESS_BOT_FIELD] === '1') {

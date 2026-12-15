@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import {
   existsSync,
+  unlinkSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -426,6 +427,54 @@ describe('agent-home session file cleanup ownership boundary', () => {
     expect(existsSync(deadAgy)).toBe(false)
     expect(existsSync(otherAgy)).toBe(true)
     expect(existsSync(agySessions)).toBe(true)
+  })
+
+  it('does not unlink a file replaced between the removability check and unlink', async () => {
+    // The second (removal-time) check reads the original dead file; swapping in a fresh
+    // live-token file right after that check must not get the replacement deleted.
+    const root = makeTempDir('orca-agent-home-swap-')
+    const fakeHome = join(root, 'home')
+    const stateDir = join(root, 'orca-userdata')
+    const hermesSessions = join(fakeHome, '.hermes', 'orca-sessions')
+    mkdirSync(stateDir, { recursive: true })
+    mkdirSync(hermesSessions, { recursive: true })
+
+    const target = join(hermesSessions, 'sess-swap.json')
+    writeFileSync(target, makeOrcaSessionJson(stateDir, 'tok-swap-dead'))
+
+    let checks = 0
+    const cleanup = createChatFileCleanup({
+      stateDirectory: stateDir,
+      listHeldSessionIds: () => [],
+      listRecords: () => [],
+      getRecord: () => null,
+      hasLiveChild: () => false,
+      serialize: async (_id, task) => task(),
+      deleteSessionCheckpoints: async () => undefined,
+      logger: silentLogger,
+      now: () => Date.UTC(2026, 11, 10),
+      extraEntries: [
+        createAgentHomeSessionFileEntry({
+          stateDirectory: stateDir,
+          listRecords: () => [],
+          homeDir: fakeHome,
+          env: {},
+          isTokenLive: () => {
+            checks += 1
+            if (checks === 2) {
+              // Removal-time check has just read the dead file; replace it (new inode) with a live one.
+              unlinkSync(target)
+              writeFileSync(target, makeOrcaSessionJson(stateDir, 'tok-swap-live'))
+            }
+            return false
+          }
+        })
+      ]
+    })
+
+    expect((await cleanup.sweep()).removed).toBe(0)
+    expect(existsSync(target)).toBe(true)
+    expect(readFileSync(target, 'utf8')).toContain('tok-swap-live')
   })
 
   it('advances per-directory cursor across sweeps so dead files past 1000 unremovable entries are not stranded', async () => {
