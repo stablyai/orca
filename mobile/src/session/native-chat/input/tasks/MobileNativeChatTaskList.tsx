@@ -129,7 +129,7 @@ function FullList({
   const styles = useThemedStyles(toolStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const [open, setOpen] = useMobileNativeChatDisclosure(disclosureKey, false)
+  const [open, setOpen] = useMobileNativeChatDisclosure(disclosureKey, false, true)
   return (
     <View>
       <Pressable
