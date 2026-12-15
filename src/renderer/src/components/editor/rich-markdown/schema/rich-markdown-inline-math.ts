@@ -6,7 +6,7 @@ import {
   rejectsSingleDollarClose,
   rejectsSingleDollarOpen
 } from '../../../../../../shared/markdown/markdown-math-rules'
-import { registerMarkdownTokenizerStart } from '../../markdown/source-scanning/markdown-tokenizer-start'
+import { registerMarkdownLookbehindTokenizerStart } from '../../markdown/source-scanning/markdown-tokenizer-start'
 
 export function findRichMarkdownInlineMathStart(src: string): number {
   if (!src.includes('$')) {
@@ -70,7 +70,7 @@ export function createRichMarkdownInlineMathExtension() {
     markdownTokenizer: {
       name: 'inlineMath',
       level: 'inline',
-      start: registerMarkdownTokenizerStart('$', findRichMarkdownInlineMathStart),
+      start: registerMarkdownLookbehindTokenizerStart('$', findRichMarkdownInlineMathStart, 1),
       tokenize: tokenizeRichMarkdownInlineMath
     }
   }).configure({
