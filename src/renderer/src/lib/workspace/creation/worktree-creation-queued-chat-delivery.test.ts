@@ -103,4 +103,51 @@ describe('messages queued while a worktree is created', () => {
     expect(agentJoinsTurn('codex', { capabilities: { steering: 'inject' } })).toBe(true)
     expect(agentJoinsTurn('gemini', { capabilities: { steering: 'inject' } })).toBe(false)
   })
+
+  it('forwards upload progress and abort controls when delivering queued remote attachments', async () => {
+    const scope = 'pending-worktree-creation:remote-controls'
+    const staging =
+      await import('@/components/native-chat/drafts/native-chat-draft-attachment-staging')
+    const prepareSpy = vi.fn(async (input, _session, controls) => {
+      expect(controls?.onProgress).toBeTypeOf('function')
+      expect(controls?.signal).toBeInstanceOf(AbortSignal)
+      controls?.onProgress?.()
+      return input
+    })
+    const releaseSpy = vi.fn()
+    const captureSpy = vi
+      .spyOn(staging, 'captureNativeChatStagedInput')
+      .mockReturnValueOnce({ prepare: prepareSpy, release: releaseSpy })
+
+    mocks.send.mockImplementation((sendInput) => {
+      const abort = new AbortController()
+      const onProgress = vi.fn()
+      const outcome = sendInput
+        .prepareAttachments(
+          { text: sendInput.text, attachments: sendInput.attachments },
+          () => true,
+          { onProgress, signal: abort.signal }
+        )
+        .then(() => {
+          expect(onProgress).toHaveBeenCalledTimes(1)
+          return 'recorded'
+        })
+      return { clientMessageId: 'm-remote', outcome }
+    })
+
+    const delivery = capturePendingCreationQueuedChatMessages(scope, {
+      queuedChatMessages: [{ id: 'q1', text: '@/tmp/clip.mov' }]
+    })
+    await delivery.deliver({
+      sessionId: 'session-remote',
+      target: { kind: 'environment', environmentId: 'env-1' },
+      joinsTurn: true,
+      firstMessage: Promise.resolve(true),
+      isLive: () => true
+    })
+
+    expect(prepareSpy).toHaveBeenCalledOnce()
+    expect(releaseSpy).toHaveBeenCalledOnce()
+    captureSpy.mockRestore()
+  })
 })

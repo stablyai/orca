@@ -4,6 +4,7 @@ export type ComposerRuntimeTargetSelectionInput = Pick<
   ComposerModel,
   | 'actionableHostIds'
   | 'activeRepoId'
+  | 'defaultWorktreeHostId'
   | 'eligibleRepos'
   | 'hostOptions'
   | 'initialEphemeralVmRecipeId'

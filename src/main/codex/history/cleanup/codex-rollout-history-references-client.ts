@@ -220,7 +220,12 @@ export function createCodexRolloutHistoryReferencesClient(
       return isFreedForkParents(freed) ? freed : { base: null, attachedParent: null }
     },
     readHistoryThread: async (home, sessionId) => {
-      const row = await call({ op: 'readHistoryThread', home, sessionId })
+      const row = await call({
+        op: 'readHistoryThread',
+        home,
+        sessionId,
+        sqliteHomeEnv: process.env.CODEX_SQLITE_HOME ?? null
+      })
       if (typeof row !== 'object' || (row !== null && !('archived' in row))) {
         throw new Error('Invalid Codex history thread response')
       }

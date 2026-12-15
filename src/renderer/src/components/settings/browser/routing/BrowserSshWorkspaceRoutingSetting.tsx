@@ -1,5 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { BROWSER_SSH_WORKSPACE_ROUTING_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
@@ -9,6 +9,7 @@ import {
   getBrowserSshWorkspaceRoutingDescription,
   getBrowserSshWorkspaceRoutingTitle
 } from './browser-ssh-workspace-routing-copy'
+import { getBrowserPaneSettingKeywords } from '../browser-pane-search'
 
 type BrowserSshWorkspaceRoutingSettingProps = {
   settings: Pick<
@@ -25,7 +26,7 @@ export function BrowserSshWorkspaceRoutingSetting({
   const t = useTranslate()
   const title = getBrowserSshWorkspaceRoutingTitle(t)
   const description = getBrowserSshWorkspaceRoutingDescription(t)
-  const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
+  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
   const disabledTargetIds = settings.browserSshWorkspaceRoutingDisabledTargetIds ?? []
 
   return (
@@ -33,18 +34,7 @@ export function BrowserSshWorkspaceRoutingSetting({
       id={BROWSER_SSH_WORKSPACE_ROUTING_SETTINGS_TARGET_ID}
       title={title}
       description={description}
-      keywords={[
-        'browser',
-        'ssh',
-        'remote',
-        'proxy',
-        'tunnel',
-        'routing',
-        'host',
-        'network',
-        'egress',
-        'traffic'
-      ]}
+      keywords={getBrowserPaneSettingKeywords('sshWorkspaceRouting')}
     >
       <SettingsRow
         label={title}

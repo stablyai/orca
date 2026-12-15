@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   detectConflictOperation,
+  pathExists,
   readOperationInProgress
 } from '../../source-control/mutations/git-conflict-operation'
 import { assertOperationRunIdentity } from '../../source-control/mutations/operation-run-identity'
@@ -10,13 +11,17 @@ import type {
   GitCommitAction,
   GitCommitActionResult
 } from '../../../../shared/git/commands/git-commit-action'
-import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
+import {
+  readGitCommandFailureStderr,
+  readGitCommandFailureText
+} from '../../../../shared/git/commands/git-command-failure-text'
 import { gitFailureLine, withCheckoutLock } from './branch-switch'
 import {
   gitOptionsForWorktree,
   type GitRuntimeOptions
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import { bulkPathspecCommands } from '../../source-control/git-pathspec'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
@@ -55,17 +60,49 @@ async function commitActionDiffRefs(
   return [operationHead]
 }
 
+// git commit's status trailer for an empty commit; Orca pins Git output to English.
+const NOTHING_TO_COMMIT = /^(?:nothing (?:added )?to commit|no changes added to commit)\b/m
+
+async function hasUnmergedEntries(
+  execution: ReturnType<typeof gitOptionsForWorktree>
+): Promise<boolean> {
+  let found = false
+  await gitStreamStdout(['ls-files', '-u'], {
+    cwd: execution.cwd,
+    ...(execution.wslDistro ? { wslDistro: execution.wslDistro } : {}),
+    ...(execution.signal ? { signal: execution.signal } : {}),
+    ...(execution.admissionTier ? { admissionTier: execution.admissionTier } : {}),
+    onStdout: (chunk) => {
+      if (chunk.trim().length > 0) {
+        found = true
+        return true
+      }
+      return undefined
+    }
+  })
+  return found
+}
+
 async function finishEmptyCommitAction(
   operation: GitCommitAction,
   execution: ReturnType<typeof gitOptionsForWorktree>,
-  action: 'apply' | 'continue'
+  action: 'apply' | 'continue',
+  failure?: unknown
 ): Promise<GitCommitActionResult | undefined> {
+  let emptyWithoutOperationState = false
   try {
-    if ((await detectConflictOperation(execution.cwd, execution)) !== operation) {
+    const inProgress = await readOperationInProgress(execution.cwd, execution)
+    // git revert writes REVERT_HEAD only on conflict, so an empty single revert fails in `git commit`
+    // with no state to skip. A sequencer directory means a paused multi-commit run, which stays refused.
+    emptyWithoutOperationState =
+      inProgress === null &&
+      failure !== undefined &&
+      NOTHING_TO_COMMIT.test(readGitCommandFailureText(failure)) &&
+      !(await pathExists(join(await resolveGitDir(execution.cwd, execution), 'sequencer')))
+    if (inProgress !== operation && !emptyWithoutOperationState) {
       return undefined
     }
-    const { stdout: unmerged } = await gitExecFileAsync(['ls-files', '-u'], execution)
-    if (unmerged.trim()) {
+    if (await hasUnmergedEntries(execution)) {
       return undefined
     }
     await gitExecFileAsync(
@@ -106,12 +143,14 @@ async function finishEmptyCommitAction(
   } catch {
     return undefined
   }
-  await runWithGitReadCacheInvalidation(() =>
-    gitExecFileAsync([operation, '--skip'], {
-      ...execution,
-      env: { ...process.env, GIT_EDITOR: 'true' }
-    })
-  )
+  if (!emptyWithoutOperationState) {
+    await runWithGitReadCacheInvalidation(() =>
+      gitExecFileAsync([operation, '--skip'], {
+        ...execution,
+        env: { ...process.env, GIT_EDITOR: 'true' }
+      })
+    )
+  }
   return {
     outcome: 'empty',
     message:
@@ -177,16 +216,17 @@ export async function applyCommit(
     }
     const stderr = readGitCommandFailureStderr(failure) ?? ''
     const empty = failure
-      ? await finishEmptyCommitAction(operation, execution, 'apply').catch(throwSequencerFailure)
+      ? await finishEmptyCommitAction(operation, execution, 'apply', failure).catch(
+          throwSequencerFailure
+        )
       : undefined
     if (empty) {
       return empty
     }
-    const { stdout: conflicts } = await gitExecFileAsync(
-      ['diff', '--name-only', '--diff-filter=U'],
-      execution
-    )
-    if (conflicts.trim() && (await detectConflictOperation(worktreePath, options)) === operation) {
+    if (
+      (await hasUnmergedEntries(execution)) &&
+      (await detectConflictOperation(worktreePath, options)) === operation
+    ) {
       return { outcome: 'conflicted' }
     }
     return {

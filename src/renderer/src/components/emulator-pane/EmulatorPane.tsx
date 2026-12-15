@@ -94,7 +94,10 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         </p>
       )}
       {visibleError ? (
-        <div className="border-b border-border bg-destructive/10 px-3 py-2 text-xs text-destructive">
+        <div
+          data-emulator-error=""
+          className="wrap-anywhere border-b border-border bg-destructive/10 px-3 py-2 text-xs text-destructive"
+        >
           {visibleError}
         </div>
       ) : null}

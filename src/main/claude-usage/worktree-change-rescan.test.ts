@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { scanClaudeUsageFiles } from './scanner'
+import { normalizeClaudeUsageSourceFiles } from './persisted-projection-validation'
 import { readClaudeUsageSourceCache, writeClaudeUsageSourceCache } from './persisted-source-cache'
 import { listClaudeTranscriptFiles } from './transcript-file-discovery'
 import { getUsageWorktreeFingerprint } from '../usage/worktree-attribution/usage-worktree-refs'
@@ -18,7 +19,7 @@ afterEach(async () => {
   await rm(directory, { recursive: true, force: true })
 })
 
-const turn = (sessionId: string, id: number, inputTokens: number) =>
+const turn = (sessionId: string, id: number, inputTokens: number, outputTokens = 0) =>
   `${JSON.stringify({
     type: 'assistant',
     sessionId,
@@ -28,7 +29,7 @@ const turn = (sessionId: string, id: number, inputTokens: number) =>
     message: {
       id: `message-${id}`,
       model: 'claude-sonnet-4-6',
-      usage: { input_tokens: inputTokens }
+      usage: { input_tokens: inputTokens, output_tokens: outputTokens }
     }
   })}\n`
 
@@ -98,4 +99,86 @@ it('never checkpoints away a pending reclaim, so a quit mid-scan loses no usage'
   await writeFile(history.other, turn('other', 2, 50) + turn('other', 3, 25))
   await history.scan('wt', true)
   expect(await history.scan('wt')).toEqual([['wt', 175]])
+})
+
+it('propagates higher output tokens from a deferred duplicate copy to the owning file without double-counting', async () => {
+  const owner = join(directory, 'a-owner.jsonl')
+  const duplicate = join(directory, 'b-subagent.jsonl')
+  await writeFile(owner, turn('lead', 1, 2, 10))
+  await writeFile(duplicate, turn('sub', 1, 2, 3080))
+  vi.mocked(listClaudeTranscriptFiles).mockResolvedValue([owner, duplicate])
+  const rows = [{ worktreeId: 'repo::wt', path: join(directory, 'wt'), displayName: 'wt' }]
+  const ref = {
+    path: join(directory, 'sources.json'),
+    schemaVersion: 7,
+    worktreeFingerprint: getUsageWorktreeFingerprint(new Map([['repo', rows]]))
+  }
+
+  const first = await scanClaudeUsageFiles(
+    rows.map((row) => ({ repoId: 'repo', ...row })),
+    [],
+    undefined,
+    []
+  )
+  expect(first.sessions).toHaveLength(1)
+  expect(first.sessions[0].turnCount).toBe(1)
+  expect(first.sessions[0].totalOutputTokens).toBe(3080)
+  expect(first.dailyAggregates[0].outputTokens).toBe(3080)
+
+  // Persisted owner projection must pass integrity verification and retain the promoted count on reuse.
+  await writeClaudeUsageSourceCache(ref, first.processedFiles)
+  const cached = await readClaudeUsageSourceCache(ref)
+  expect(cached.sources).toHaveLength(2)
+  const second = await scanClaudeUsageFiles(
+    rows.map((row) => ({ repoId: 'repo', ...row })),
+    cached.sources,
+    undefined,
+    [],
+    cached.verifiedSources
+  )
+  expect(second.sessions[0].turnCount).toBe(1)
+  expect(second.sessions[0].totalOutputTokens).toBe(3080)
+})
+
+it('updates checkpointed (>12KB) owner projections with deferred maxima and keeps integrity valid on reload', async () => {
+  const owner = join(directory, 'a-large-owner.jsonl')
+  const duplicate = join(directory, 'b-subagent.jsonl')
+  const filler = Array.from({ length: 70 }, (_, index) => turn('lead', index + 2, 1, 1)).join('')
+  await writeFile(owner, turn('lead', 1, 2, 10) + filler)
+  await writeFile(duplicate, turn('sub', 1, 2, 3080))
+  vi.mocked(listClaudeTranscriptFiles).mockResolvedValue([owner, duplicate])
+  const rows = [{ worktreeId: 'repo::wt', path: join(directory, 'wt'), displayName: 'wt' }]
+  const ref = {
+    path: join(directory, 'large-sources.json'),
+    schemaVersion: 7,
+    worktreeFingerprint: getUsageWorktreeFingerprint(new Map([['repo', rows]]))
+  }
+
+  const first = await scanClaudeUsageFiles(
+    rows.map((row) => ({ repoId: 'repo', ...row })),
+    [],
+    undefined,
+    []
+  )
+  const ownerProjection = first.processedFiles.find((file) => file.path === owner)
+  expect(ownerProjection?.parseResumeState).not.toBeNull()
+  expect(first.sessions[0].totalOutputTokens).toBe(3080 + 70)
+
+  // Persisted checkpointed owner must pass projectionIntegrity check and preserve promoted count on warm reuse.
+  await writeClaudeUsageSourceCache(ref, first.processedFiles)
+  const cached = await readClaudeUsageSourceCache(ref)
+  expect(
+    normalizeClaudeUsageSourceFiles(cached.sources, cached.verifiedSources).resumable.size
+  ).toBe(1)
+  const second = await scanClaudeUsageFiles(
+    rows.map((row) => ({ repoId: 'repo', ...row })),
+    cached.sources,
+    undefined,
+    [],
+    cached.verifiedSources
+  )
+  expect(second.sessions[0].totalOutputTokens).toBe(3080 + 70)
+  expect(second.processedFiles.find((file) => file.path === owner)).toBe(
+    cached.sources.find((file) => file.path === owner)
+  )
 })

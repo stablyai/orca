@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import { useOrcaProfileAuthStatusRefresh } from '@/components/orca-profiles/use-orca-profile-auth-status-refresh'
 import { useTranslate } from '@/i18n/use-translate'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from '../../../orca-profiles/OrcaSignInProgress'
@@ -15,6 +15,7 @@ import {
 } from '../../host-scope/use-host-setting'
 import { usePickedSettingsHostName } from '../../host-scope/setting-scope-label'
 import { getLocalExecutionHostLabel } from '../../../../../../shared/execution-host/execution-host'
+import { appStoreActions } from '@/store/actions'
 
 type HowToStep = { key: string; title: string; description: string }
 
@@ -24,11 +25,11 @@ export function ShareSkillsSettingsPane({
   hostScope: SettingsHostScope
 }): React.JSX.Element {
   const t = useTranslate()
-  const openSkillsPage = useAppStore((state) => state.openSkillsPage)
-  const openSkillsSharedLinks = useAppStore((state) => state.openSkillsSharedLinks)
-  const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
-  const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
+  const openSkillsPage = appStoreActions.openSkillsPage
+  const openSkillsSharedLinks = appStoreActions.openSkillsSharedLinks
+  const settings = useAppStoreKey('settings')
+  const updateSettings = appStoreActions.updateSettings
+  const authStatus = useAppStoreKey('orcaProfileAuthStatus')
   const signedIn = authStatus?.state === 'connected'
   const isWebClient = isWebClientLocation()
   const hostLabel = usePickedSettingsHostName() ?? getLocalExecutionHostLabel()
@@ -119,7 +120,7 @@ export function ShareSkillsSettingsPane({
   ]
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <SettingsGroup
         title={t('auto.components.settings.shareSkills.linkTitle', 'Unlisted skill links')}
         description={t(
@@ -157,7 +158,7 @@ export function ShareSkillsSettingsPane({
 
         {!signedIn ? (
           <section data-settings-row="" className="flex flex-wrap items-center gap-4 py-3">
-            <div className="min-w-0 flex-1 space-y-1">
+            <div className="min-w-0 grow basis-48 space-y-1">
               <h3 className="text-sm font-medium">
                 {t('auto.components.settings.shareSkills.signInTitle', 'Sign in to share skills')}
               </h3>

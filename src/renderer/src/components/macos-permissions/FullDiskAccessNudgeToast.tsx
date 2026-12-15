@@ -60,8 +60,8 @@ export function FullDiskAccessNudgeToast({
       </div>
       {/* Why: on a roomy card, indent by illustration width + gap so the actions start
           under the title; below a 20rem content box that indent would overflow, so stack.
-          Each property is set only by a container variant: dev-loaded utility sheets
-          (react-grab) re-declare base utilities later and would win a base-vs-variant tie. */}
+          Each property is set only by a container variant so late-loaded utility sheets
+          cannot win a base-vs-variant tie. */}
       <div className="mt-3 flex flex-wrap gap-x-2 gap-y-1.5 @[20rem]:ml-[90px] @[20rem]:items-center @max-[20rem]:flex-col @max-[20rem]:items-start">
         {/* Why: Button is nowrap/shrink-0 by default; let the label wrap rather than overflow. */}
         <Button

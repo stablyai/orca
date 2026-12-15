@@ -1,4 +1,5 @@
 import { isPositiveSafeInteger } from '../validation/positive-safe-integer'
+import { isKnownExtensionlessFilename } from './extensionless-filenames'
 
 export type ParsedFileLinkLocation = {
   pathText: string
@@ -22,10 +23,13 @@ export function parseLineColumn(
   return { line, column: line === null ? null : parsePosition(columnDigits) }
 }
 
-/** Parses `#L10`, `#L10C5`, or a `#L10-L20` / `#L10-20` / `#L10C5-L20C2` range (opened at its first line). */
+/** The text after `#` in `#L10`, `#L10C5`, or a `#L10-L20` / `#L10-20` / `#L10C5-L20C2` range; captures the first line and column. */
+export const LINE_HASH_FRAGMENT_SOURCE = String.raw`[Ll](\d+)(?:[Cc](\d+))?(?:-[Ll]?\d+(?:[Cc]\d+)?)?`
+const LINE_HASH_FRAGMENT_REGEX = new RegExp(`^#?${LINE_HASH_FRAGMENT_SOURCE}$`)
+
+/** Parses a line hash fragment, with or without its `#`, opening a range at its first line. */
 export function parseLineHashFragment(hash: string): LineHashLocation | null {
-  const trimmed = hash.startsWith('#') ? hash.slice(1) : hash
-  const match = /^L(\d+)(?:C(\d+))?(?:-L?\d+(?:C\d+)?)?$/i.exec(trimmed)
+  const match = LINE_HASH_FRAGMENT_REGEX.exec(hash)
   if (!match) {
     return null
   }
@@ -40,6 +44,22 @@ export function parseFileLinkLocation(value: string): ParsedFileLinkLocation | n
   }
   // Why: pylint prints 0-based columns (`mod.py:1:0`); a 0 position must not hide the path.
   return { pathText, ...parseLineColumn(match[2], match[3]) }
+}
+
+const BARE_FILE_LOCATION_PATTERN = /^[^\s:/\\]+\.[\p{L}\p{N}_+-]+:\d+(?::\d+)?$/u
+
+/** Same-folder file:line text can look like a URL scheme. */
+export function isBareFileLinkLocation(value: string): boolean {
+  if (BARE_FILE_LOCATION_PATTERN.test(value)) {
+    return true
+  }
+  const location = parseFileLinkLocation(value)
+  return location?.line != null && isKnownExtensionlessFilename(location.pathText)
+}
+
+/** Names the same folder explicitly (`./notes.md:12`) so URL parsers don't read `notes.md:` as a scheme. */
+export function toSameFolderFileLinkHref(href: string): string {
+  return isBareFileLinkLocation(href.replace(/[?#].*/s, '')) ? `./${href}` : href
 }
 
 /** Inverse of `parseFileLinkLocation`: `path`, `path:line`, or `path:line:column`. */

@@ -86,13 +86,14 @@ export async function readAgentSessionHistoryFrame(
 /** Subscriber catch-up reads inside its held frame capture. */
 export function createAgentSessionCatchUpReader(
   journal: SqlAgentSessionJournal,
-  reader: HistoryReader = CLIENT_HISTORY_READER
+  reader: HistoryReader = CLIENT_HISTORY_READER,
+  scope: AgentSessionHistoryScope = 'every-agent'
 ): (
   request: AgentSessionHistoryRequest,
   work?: JournalDomainHistoryWork
 ) => Promise<AgentSessionHistoryFrame<AgentSessionHistoryResult>> {
   return (request, work) =>
-    readAgentSessionHistoryFrame(journal, request, { reader, rowReplay: true }, work, true)
+    readAgentSessionHistoryFrame(journal, request, { scope, reader, rowReplay: true }, work, true)
 }
 
 export async function readAgentSessionHydrationPage(
@@ -108,13 +109,15 @@ export async function readAgentSessionHydrationFrame(
   fence?: number,
   reader: HistoryReader = CLIENT_HISTORY_READER,
   work?: JournalDomainHistoryWork,
-  inLane = false
+  inLane = false,
+  scope: AgentSessionHistoryScope = 'every-agent'
 ): Promise<AgentSessionHistoryFrame<AgentSessionHistoryPage>> {
   const read = async (): Promise<AgentSessionHistoryFrame<AgentSessionHistoryPage>> => {
     const frame = await journal.history(
       {
         direction: 'hydrate',
         fence,
+        scope,
         reader: {
           form: reader.wireForm ?? 'client',
           budgetBytes: reader.budgetBytes,

@@ -296,15 +296,31 @@ describe('resolveCopilotUserLaunchArgs', () => {
       'shell(git push)'
     ])
 
+    const scratchDir = join(stateDir, 'chat-scratch', '0123456789abcdef0123456789abcdef')
+    const visuals = {
+      folder: scratchDir,
+      skill: {
+        skillsRoot: join(stateDir, 'skills'),
+        pluginDir: join(stateDir, 'plugin')
+      }
+    }
+    const visualsLaunch = await resolveLaunch([], { visuals: async () => visuals })
+    expect(visualsLaunch.args).toEqual(['--acp', '--add-dir', scratchDir])
+    expect(visualsLaunch.additionalDirectories).toEqual([scratchDir])
+
     const readOnlyLaunch = await resolveLaunch(['--context', 'default', '--agent', 'reviewer'], {
-      readOnly: 'look-around'
+      readOnly: 'look-around',
+      visuals: async () => visuals
     })
     expect(readOnlyLaunch.args).toEqual(['--acp'])
+    expect(readOnlyLaunch.additionalDirectories).toBeUndefined()
 
     const toolFreeLaunch = await resolveLaunch(['--context', 'default', '--agent', 'reviewer'], {
-      toolFree: true
+      toolFree: true,
+      visuals: async () => visuals
     })
     expect(toolFreeLaunch.args).toEqual(['--acp'])
+    expect(toolFreeLaunch.additionalDirectories).toBeUndefined()
 
     // Copilot 1.0.88-1.0.118 runs Ask/Full access without allow_all and requires 1.0.119 for auto.
     const legacyAsk = await resolveLaunch([], { permissionMode: 'ask' }, '1.0.116')

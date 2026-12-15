@@ -4,6 +4,8 @@ import { Loader2, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useRemoteServerUpdates } from '@/runtime/hosts/updates/use-remote-server-updates'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getUpdateCheckClickOptions,
@@ -18,6 +20,8 @@ import { RemoteServerAboutRow } from './RemoteServerAboutRow'
 import { ServerUpdateSummary } from './ServerUpdateSummary'
 import { ServerRestartButton } from './ServerRestartButton'
 import { getServerRestartQuestion } from './server-restart-copy'
+import { getRemoteServerUpdatesSearchEntry } from './updates-search'
+import { appStoreActions } from '@/store/actions'
 
 const isEligible = (entry: RemoteServerUpdateEntry): boolean =>
   entry.phase === 'available' || entry.phase === 'failed'
@@ -54,16 +58,18 @@ type Armed = {
   key: string
 }
 
-export function GeneralRemoteServerUpdates(): React.JSX.Element | null {
+export function GeneralRemoteServerUpdates({
+  forceVisible = false
+}: { forceVisible?: boolean } = {}): React.JSX.Element | null {
   const t = useTranslate()
-  const entryMap = useAppStore((state) => state.remoteServerUpdates)
+  const entryMap = useRemoteServerUpdates()
   const entries = [...entryMap.values()]
-  const checking = useAppStore((state) => state.remoteServerUpdatesChecking)
-  const running = useAppStore((state) => state.remoteServerUpdatesRunning)
-  const revision = useAppStore((state) => state.remoteServerUpdatesCheckRevision)
-  const refresh = useAppStore((state) => state.refreshRemoteServerUpdates)
-  const start = useAppStore((state) => state.startRemoteServerUpdates)
-  const setDialogOpen = useAppStore((state) => state.setRemoteServerUpdateDialogOpen)
+  const checking = useAppStoreKey('remoteServerUpdatesChecking')
+  const running = useAppStoreKey('remoteServerUpdatesRunning')
+  const revision = useAppStoreKey('remoteServerUpdatesCheckRevision')
+  const refresh = appStoreActions.refreshRemoteServerUpdates
+  const start = appStoreActions.startRemoteServerUpdates
+  const setDialogOpen = appStoreActions.setRemoteServerUpdateDialogOpen
   const [open, setOpen] = useState(false)
   const [armed, setArmed] = useState<Armed | null>(null)
   const disarm = useCallback((): void => setArmed(null), [])
@@ -75,9 +81,7 @@ export function GeneralRemoteServerUpdates(): React.JSX.Element | null {
   const [snapshot, setSnapshot] = useState<Snapshot>({ phase: 'owed' })
   const refreshSnapshot = useCallback(
     (options?: UpdateCheckOptions): void => {
-      const request = refresh(options, {
-        preserveFailureDetails: options === undefined
-      })
+      const request = refresh(options)
       setSnapshot({ phase: 'running', request })
       const settle = (next: Snapshot): void => {
         // Folding or another Check disowns this result, even if it settles during a reopen.
@@ -344,7 +348,8 @@ export function GeneralRemoteServerUpdates(): React.JSX.Element | null {
         'auto.components.settings.GeneralRemoteServerUpdates.description',
         'Check and update paired Orca servers from this client.'
       )}
-      keywords={['remote server', 'update all', 'paired', 'version']}
+      keywords={getRemoteServerUpdatesSearchEntry().keywords}
+      forceVisible={forceVisible}
       className="@container/about-servers"
     >
       <AboutDisclosureRow
@@ -353,7 +358,6 @@ export function GeneralRemoteServerUpdates(): React.JSX.Element | null {
         summary={<ServerUpdateSummary entries={entries} armed={allArmed} />}
         open={open}
         onOpenChange={setOpenAndRefresh}
-        nestedClassName="max-h-60 overflow-y-auto overscroll-contain scrollbar-sleek scroll-py-2"
         control={
           <div
             ref={actionRef}
@@ -381,19 +385,22 @@ export function GeneralRemoteServerUpdates(): React.JSX.Element | null {
           </div>
         }
       >
-        {open
-          ? entries.map((entry) => (
-              <RemoteServerAboutRow
-                key={entry.environmentId}
-                entry={entry}
-                armed={armed?.serverId === entry.environmentId}
-                disabled={updatesBlocked}
-                onArm={() => arm(entry.environmentId)}
-                onDisarm={disarm}
-                onConfirm={() => confirm(entry.environmentId)}
-              />
-            ))
-          : null}
+        {/* Scrolls inside the card; reaches 3px past the rows so right-edge focus rings aren't clipped. */}
+        <div className="-me-[3px] max-h-60 divide-y divide-border overflow-x-hidden overflow-y-auto overscroll-contain pe-[3px] scrollbar-sleek scroll-py-2">
+          {open
+            ? entries.map((entry) => (
+                <RemoteServerAboutRow
+                  key={entry.environmentId}
+                  entry={entry}
+                  armed={armed?.serverId === entry.environmentId}
+                  disabled={updatesBlocked}
+                  onArm={() => arm(entry.environmentId)}
+                  onDisarm={disarm}
+                  onConfirm={() => confirm(entry.environmentId)}
+                />
+              ))
+            : null}
+        </div>
       </AboutDisclosureRow>
     </SearchableSetting>
   )

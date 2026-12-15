@@ -34,6 +34,13 @@ export function buildBotsPageSettingsSections({
           title: translate('settings.bots.title', 'Bots'),
           keywords: [translate('settings.bots.connectors', 'Connectors')]
         },
+        {
+          title: translate('settings.bots.queueFollowUps', 'Queue follow-ups while a bot works'),
+          description: translate(
+            'settings.bots.queueFollowUpsDescription',
+            'On, a message you send while a bot is working waits until it finishes. Off, the bot picks it up at its next step. Slack messages aren’t affected.'
+          )
+        },
         getWorkspaceCleanupSettingsSearchParts().botWorkspaces
       ],
       group: 'setup'
@@ -66,7 +73,11 @@ export function buildBotSettingsSections({
           translate('settings.bots.connectors', 'Connectors'),
           // Not Webhooks or gated connectors: only the host/cloud knows whether they're offered.
           ...ACCOUNT_CONNECTORS.filter(
-            (connector) => connector.available && connector.id !== 'discord'
+            (connector) =>
+              connector.available &&
+              connector.id !== 'discord' &&
+              connector.id !== 'telegram' &&
+              connector.id !== 'lark'
           ).map((connector) => connector.label),
           translate('settings.bots.whoCanAsk', 'Who can ask {{bot}}', { bot: bot.name })
         ]

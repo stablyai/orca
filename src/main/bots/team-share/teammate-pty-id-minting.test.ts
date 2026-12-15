@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
+import { committingSpawn } from '../../runtime/terminal/layout/bind-first-pane.test-fixture'
 import {
   physicalReload,
   root
@@ -44,14 +45,14 @@ function startTerminalsOnTheHost(
 ) {
   r.runtime['graphStatus'] = 'ready'
   r.runtime.setPtyController({
-    spawn: async ({ sessionId, worktreeId, connectionId }) => {
+    spawn: committingSpawn(r.runtime, async ({ sessionId, worktreeId, connectionId }) => {
       hosts.push(connectionId)
       // A remote host's own id names no workspace; only the one the spawn asks for can.
       const id = sessionId ?? (connectionId ? randomUUID() : mintPtySessionId(worktreeId))
       daemon.add(id)
       r.runtime.vouchSpawnedTerminal(id)
       return { id }
-    },
+    }),
     write: () => true,
     kill: (ptyId) => (daemon.delete(ptyId), true),
     getForegroundProcess: async () => null,

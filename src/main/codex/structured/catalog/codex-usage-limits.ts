@@ -7,6 +7,7 @@ import {
   type AgentSessionUsageLimit,
   type AgentSessionUsageLimitWindow
 } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
+import { codexSpentRateLimitWindows } from '../../../../shared/agent-hook-listener/providers/codex/codex-turn-transcript'
 import type { CodexRateLimitWindowsSnapshot } from '../../../rate-limits/providers/codex/codex-rate-limit-window-classification'
 import {
   readCodexErrorAdditionalDetails,
@@ -15,8 +16,6 @@ import {
 } from '../../app-server/codex-structured-thread-facts'
 
 const RATE_LIMITS_UPDATED = 'notification:account/rateLimits/updated'
-/** The last report can trail a rejection by the request that went over, so a window this full counts as the spent one. */
-const NEARLY_SPENT_PERCENT = 90
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 /** Codex's error text: "try again at 3:05 PM." today, else "try again at Jan 2nd, 2027 3:05 PM.",
  *  in its own local time and to the minute. */
@@ -78,13 +77,18 @@ export class CodexUsageLimits {
       return false
     }
     const update = record(record(payload)?.rateLimits)
-    // Model-specific buckets do not describe the account's session or weekly limits.
-    if (update && (update.limitId == null || update.limitId === 'codex')) {
+    if (!update) {
+      return true
+    }
+    if (update.limitId == null || update.limitId === 'codex') {
       // Reports may omit unchanged fields.
       this.snapshot = {
         ...this.snapshot,
         ...Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined))
       }
+    } else if (update.rateLimitReachedType !== undefined) {
+      // Other buckets' windows are not the account's, but their reached type names the meter that ran out.
+      this.snapshot = { ...this.snapshot, rateLimitReachedType: update.rateLimitReachedType }
     }
     return true
   }
@@ -133,15 +137,7 @@ export class CodexUsageLimits {
           : undefined
       return [{ window, resetsAt: raw.resetsAt, usedPercent: raw.usedPercent }]
     })
-    // A window that already reset cannot be the one that just rejected.
-    const live = reported.filter(
-      (entry) => typeof entry.resetsAt !== 'number' || entry.resetsAt * 1000 > this.now()
-    )
-    const fullest = Math.max(...live.map((entry) => entry.usedPercent))
-    const spent =
-      fullest >= NEARLY_SPENT_PERCENT && !reported.some((entry) => entry.usedPercent >= 100)
-        ? live.filter((entry) => entry.usedPercent >= fullest)
-        : reported.filter((entry) => entry.usedPercent >= 100)
+    const spent = codexSpentRateLimitWindows(reported, this.now())
     const reached = this.snapshot.rateLimitReachedType
     const credits = typeof reached === 'string' && reached.endsWith('credits_depleted')
     const window: AgentSessionUsageLimitWindow | undefined = credits

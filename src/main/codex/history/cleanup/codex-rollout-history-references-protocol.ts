@@ -14,7 +14,13 @@ export type CodexRolloutReferencesRequest =
   | { id: number; op: 'isReferenced'; rolloutId: string }
   | { id: number; op: 'hasAttachedChild'; threadId: string }
   | { id: number; op: 'forget'; rolloutId: string; threadId?: string | null }
-  | { id: number; op: 'readHistoryThread'; home: string; sessionId: string }
+  | {
+      id: number
+      op: 'readHistoryThread'
+      home: string
+      sessionId: string
+      sqliteHomeEnv: string | null
+    }
   | { id: number; op: 'resolveHistoryCommand' }
   | {
       id: number

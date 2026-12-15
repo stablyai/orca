@@ -152,7 +152,7 @@ function ReconnectForm({
     const grant = await botSlackCalls(hostId).saveGrant({ refreshToken })
     setBusy(false)
     if (!grant.ok) {
-      setError(botSlackErrorMessage(grant.error, hostName))
+      setError(botSlackErrorMessage(grant, hostName))
       return
     }
     if (grant.value.teamId !== teamId) {
@@ -236,7 +236,7 @@ export function SlackWorkspacesSettings({
   const forget = async (teamId: string): Promise<void> => {
     const result = await botSlackCalls(hostId).forgetGrant({ teamId })
     if (!result.ok) {
-      toast.error(botSlackErrorMessage(result.error, hostName))
+      toast.error(botSlackErrorMessage(result, hostName))
       return
     }
     toast.success(

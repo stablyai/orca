@@ -74,7 +74,6 @@ export function SshHostFindPopover({
             value={query}
             onValueChange={setQuery}
             placeholder={searchSshHostsLabel(t)}
-            aria-label={searchSshHostsLabel(t)}
           />
           <CommandList>
             <CommandEmpty>{noMatchingSshHostsLabel(t)}</CommandEmpty>

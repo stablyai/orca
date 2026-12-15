@@ -36,13 +36,18 @@ const references = createCodexRolloutHistoryReferences(cachePath, controller.sig
 /** Reads the exact thread row that Codex's own archive/delete command would target. */
 function readCodexHistoryThread(
   codexHomePath: string,
-  sessionId: string
+  sessionId: string,
+  sqliteHomeEnv: string | null
 ): CodexHistoryThread | null {
-  const path = findNewestCodexStateDbPath(resolveCodexSqliteHome(codexHomePath))
+  const path = findNewestCodexStateDbPath(resolveCodexSqliteHome(codexHomePath, sqliteHomeEnv))
   if (!path) {
     return null
   }
-  const database = new SyncDatabase(path, { readonly: true, fileMustExist: true })
+  const database = new SyncDatabase(path, {
+    foreignReadOnly: true,
+    fileMustExist: true,
+    timeout: 250
+  })
   try {
     const row = database
       .prepare('SELECT rollout_path, archived FROM threads WHERE id = ?')
@@ -149,7 +154,7 @@ async function run(request: Exclude<CodexRolloutReferencesRequest, { op: 'abort'
       return references.forget(request.rolloutId, request.threadId)
     case 'readHistoryThread':
       controller.signal.throwIfAborted()
-      return readCodexHistoryThread(request.home, request.sessionId)
+      return readCodexHistoryThread(request.home, request.sessionId, request.sqliteHomeEnv)
     case 'resolveHistoryCommand':
       return resolveCodexCommandForSpawn()
     case 'listHistoryHomes':
