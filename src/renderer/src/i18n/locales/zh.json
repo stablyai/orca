@@ -5248,7 +5248,6 @@
                 "c377a4f06a": "搜索",
                 "c392c749a6": "REST API",
                 "bb227706a6": "REST",
-                "budget_scope_prefix": "预算范围",
                 "remainingOfLimitResetsIn": "剩余 {{remaining}} / {{limit}} · {{reset}} 后重置"
               }
             }
@@ -13358,8 +13357,6 @@
               "cards": {
                 "c90f2ef419": "重新检查",
                 "dd3529015d": "断开 {{value0}}",
-                "8b2408a8e5": "此运行时已连接 Jira，如果已连接的站点列表看起来过期，请重新检查",
-                "8c20e76308": "每个已连接的 Jira 站点都由活动运行时存储一个 Token",
                 "c24e56c532": "测试",
                 "3e7c10d286": "测试中...",
                 "a2c0015fb8": "已验证",
@@ -13367,16 +13364,11 @@
                 "60996beda6": "添加 Jira 站点",
                 "7ca5ffffdb": "从 Jira Cloud 议题浏览、创建并开始工作",
                 "a1093a06c7": "在显示设置操作前正在检查 Jira 访问权限",
-                "cef18762a2": "用 Linear 设置里的个人 API 密钥添加访问权限，完全访问密钥可看到密钥所有者能访问的所有团队",
-                "6224fe9d34": "每个已连接的 Linear 工作区都有一个由活动运行时存储的密钥，全权限密钥可覆盖密钥所有者可访问的所有团队，受限密钥可随时更换",
                 "1a12e33fe5": "添加 Linear 访问",
                 "622c224082": "添加工作区访问权限",
                 "eae4a9f16b": "添加 Linear 访问以浏览和链接议题",
                 "fe9231215b": "在显示设置操作前正在检查 Linear 访问权限",
                 "disconnect_all": "断开连接",
-                "account_scope_prefix": "账户范围",
-                "2d60ec7921": "使用 API 令牌连接 Jira Cloud 站点，或使用个人访问令牌（或用户名和密码）连接自托管 Jira。凭据会发送到所选的远程运行时，并以其支持的加密方式存储",
-                "977e360b71": "使用 API 令牌连接 Jira Cloud 站点，或使用个人访问令牌（或用户名和密码）连接自托管 Jira。凭据存储在本地，本地运行时存储支持时会加密",
                 "statusConnected": "已连接",
                 "statusNotConnected": "未连接",
                 "linearTokenName": "你的 Linear API 令牌",
@@ -13733,10 +13725,8 @@
                   "installed": "已安装",
                   "notInstalled": "未安装",
                   "recheck": "重新检查",
-                  "description": "让智能体读取和编辑 Linear 任务，完整引导设置(连接 + 技能 + 可见性)位于设置 → 任务来源",
                   "copyFailed": "复制命令失败",
                   "copyCommand": "复制命令",
-                  "installedDescription": "智能体技能已安装，要更新，请运行：",
                   "copiedCommand": "命令已复制"
                 }
               },
@@ -17910,7 +17900,6 @@
                 "14e144f7a7": "GitLab API预算",
                 "0a891e8935": "REST API",
                 "953f7c6062": "此 GitLab 主机未返回速率限制标头",
-                "budget_scope_prefix": "预算范围",
                 "resetUnknown": "未知",
                 "remainingOfLimit": "剩余 {{remaining}}/{{limit}}，{{reset}} 后重置"
               }
@@ -25673,13 +25662,11 @@
     "integrations": {
       "linear": {
         "disconnectFailed": "无法断开与 Linear 的连接。",
-        "updateHostToChange": "请先更新 {{host}} 上的 Orca，才能在此更改其 Linear 访问权限。",
-        "hostUnreachable": "无法从 {{host}} 读取 Linear 访问权限。此处不会改用本机信息替代。"
+        "updateHostToChange": "请先更新 {{host}} 上的 Orca，才能在此更改其 Linear 访问权限。"
       },
       "jira": {
         "disconnectFailed": "无法断开与 Jira 的连接。",
-        "updateHostToChange": "请先更新 {{host}} 上的 Orca，才能在此更改其 Jira 访问权限。",
-        "hostUnreachable": "无法从 {{host}} 读取 Jira 访问权限。此处不会改用本机信息替代。"
+        "updateHostToChange": "请先更新 {{host}} 上的 Orca，才能在此更改其 Jira 访问权限。"
       },
       "statusUnavailable": "不可用",
       "bitbucket": {
