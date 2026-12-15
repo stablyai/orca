@@ -1360,6 +1360,10 @@
       "askAgentSwitchDescription": "봇의 홈 채팅에서 에이전트를 전환하기 전에 확인합니다. 이 작업은 봇의 기본 에이전트도 변경합니다."
     },
     "windowMaterial": {
+      "liquidGlass": "리퀴드 글라스",
+      "glassOpacity": "유리 불투명도",
+      "glassHint": "사이드바, 탭, 채팅 뒤로 바탕 화면이 흐리게 보입니다. 터미널 불투명도는 별도로 설정합니다.",
+      "glassOpacityHint": "값이 낮을수록 바탕 화면이 더 잘 보입니다.",
       "description": "반투명 터미널 뒤에 보이는 것을 정합니다. 다시 시작해야 합니다.",
       "off": "불투명",
       "translucent": "반투명",

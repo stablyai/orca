@@ -2034,6 +2034,10 @@
       "askAgentSwitchDescription": "Confirmer avant de changer l’agent dans le Home Chat d’un bot, ce qui modifie aussi l’agent par défaut du bot."
     },
     "windowMaterial": {
+      "liquidGlass": "Verre liquide",
+      "glassOpacity": "Opacité du verre",
+      "glassHint": "Floute le bureau derrière les barres latérales, les onglets et les discussions. L’opacité du terminal se règle séparément.",
+      "glassOpacityHint": "Plus la valeur est faible, plus le bureau est visible.",
       "description": "Ce qui apparaît derrière les terminaux translucides. Nécessite un redémarrage.",
       "off": "Opaque",
       "translucent": "Translucide",

@@ -3162,6 +3162,10 @@
       }
     },
     "windowMaterial": {
+      "liquidGlass": "Vidro líquido",
+      "glassOpacity": "Opacidade do vidro",
+      "glassHint": "Desfoca a mesa atrás das barras laterais, abas e conversas. A opacidade do terminal é ajustada separadamente.",
+      "glassOpacityHint": "Valores menores deixam a mesa mais visível.",
       "description": "O que aparece por trás dos terminais translúcidos. Requer reinicialização.",
       "off": "Opaco",
       "translucent": "Translúcido",

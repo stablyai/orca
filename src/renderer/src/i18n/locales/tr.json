@@ -2607,6 +2607,10 @@
       }
     },
     "windowMaterial": {
+      "liquidGlass": "Sıvı cam",
+      "glassOpacity": "Cam opaklığı",
+      "glassHint": "Kenar çubukları, sekmeler ve sohbetlerin arkasındaki masaüstünü bulanıklaştırır. Terminal opaklığı ayrı ayarlanır.",
+      "glassOpacityHint": "Daha düşük değerlerde masaüstü daha çok görünür.",
       "description": "Yarı saydam terminallerin arkasında ne görüneceğini belirler. Yeniden başlatma gerekir.",
       "off": "Opak",
       "translucent": "Yarı saydam",

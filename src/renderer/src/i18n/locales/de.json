@@ -2590,6 +2590,10 @@
       "askAgentSwitchDescription": "Vor dem Wechseln des Agenten im Home-Chat eines Bots bestätigen, da dadurch auch der Standard-Agent des Bots geändert wird."
     },
     "windowMaterial": {
+      "liquidGlass": "Flüssigglas",
+      "glassOpacity": "Glasdeckkraft",
+      "glassHint": "Zeigt den Schreibtisch hinter Seitenleisten, Tabs und Chats weichgezeichnet an. Die Deckkraft des Terminals bleibt unabhängig.",
+      "glassOpacityHint": "Niedrigere Werte lassen mehr vom Schreibtisch durchscheinen.",
       "description": "Was hinter durchscheinenden Terminals angezeigt wird. Erfordert einen Neustart.",
       "off": "Deckend",
       "translucent": "Durchscheinend",

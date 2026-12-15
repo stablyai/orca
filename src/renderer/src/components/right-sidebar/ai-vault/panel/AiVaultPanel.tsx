@@ -274,6 +274,7 @@ export default function AiVaultPanel({
 
   return (
     <div
+      data-session-history-panel=""
       className="@container/ai-vault flex h-full min-h-0 flex-col bg-sidebar outline-none"
       {...aiVaultPanelKeyboardRootProps(keyboardRows ? listKeyboardRef : undefined)}
     >

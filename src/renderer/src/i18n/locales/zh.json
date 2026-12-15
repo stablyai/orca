@@ -1188,6 +1188,10 @@
       }
     },
     "windowMaterial": {
+      "liquidGlass": "液态玻璃",
+      "glassOpacity": "玻璃不透明度",
+      "glassHint": "在侧栏、标签栏和聊天区显示模糊的桌面背景。终端不透明度单独设置。",
+      "glassOpacityHint": "数值越低，透出的桌面越清晰。",
       "description": "半透明终端背后显示的内容，需要重启",
       "off": "不透明",
       "translucent": "半透明",
