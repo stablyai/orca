@@ -4,6 +4,7 @@ import type { AgentJournalMessageItem } from '../../../../shared/agent-session/j
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   answersThroughOutbox,
+  type JournalConnectorFilledReply,
   type JournalConnectorReplyCut,
   type JournalConnectorReplyCutRows,
   type JournalConnectorReplyFill,
@@ -305,6 +306,30 @@ export function forgetJournalConnectorReplies(
   db.prepare(
     'DELETE FROM journal_connector_replies WHERE session_id=? AND sent_at IS NOT NULL'
   ).run(sessionId)
+}
+
+/** Inserts a pre-filled outbox row if absent (idempotent per account + deliveryId). */
+export function enqueueFilledJournalConnectorReply(
+  db: Database.Database,
+  row: JournalConnectorFilledReply
+): boolean {
+  return (
+    db
+      .prepare(`INSERT INTO journal_connector_replies
+        (account,delivery_id,source,external_id,session_id,epoch,message_id,queued,outcome,answer_delivery_id,prose,filled_at,turn_started_at)
+        VALUES(?,?,?,?,?,'','',0,'answered',?,?,?,?) ON CONFLICT(account,delivery_id) DO NOTHING`)
+      .run(
+        row.account,
+        row.deliveryId,
+        row.conversation.source,
+        row.conversation.externalId,
+        row.sessionId,
+        row.deliveryId,
+        row.prose,
+        row.filledAt,
+        row.turnStartedAt ?? null
+      ).changes > 0
+  )
 }
 
 /** The cloud accepted these rows: marked sent, then gone. */

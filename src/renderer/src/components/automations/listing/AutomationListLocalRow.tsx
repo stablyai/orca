@@ -67,7 +67,7 @@ import {
 } from '@/lib/list-interaction/list-row-interaction'
 import { AutomationListNextRunCell } from './AutomationListNextRunCell'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { wslMovedProjectForAutomation } from '@/store/repos/wsl-moved-projects'
 
 export type AutomationListLocalRowProps = {
@@ -163,8 +163,9 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
   const nextRunTitle = nextRun.scheduledAt
     ? formatAutomationDateTime(nextRun.scheduledAt, t, intlLocale)
     : undefined
-  const movedToDistro = useAppStore(
-    (state) => wslMovedProjectForAutomation(state.wslMovedProjects, automation)?.distro ?? null
+  const movedToDistro = useAppStoreKey(
+    'wslMovedProjects',
+    (wslMovedProjects) => wslMovedProjectForAutomation(wslMovedProjects, automation)?.distro ?? null
   )
   const onChatAgent = runsOnChatAgent(automation)
   const agentLabel = automationAgentLabel(automation)

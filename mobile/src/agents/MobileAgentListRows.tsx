@@ -9,6 +9,7 @@ import { AgentSpinner, type AgentSpinnerStatus } from './presentation/AgentSpinn
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { MobileBotAvatar } from '../bots/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
+import { hostBotsKey } from '../bots/host-bots-read'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import { HOME_ROW_TEXT_INSET, homeListStylesSheet } from '../home/home-list-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -291,7 +292,13 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
             ) : null}
             <View style={styles.footer}>
               {row.entry.bot && props.footer === 'workspace' ? (
-                <MobileBotAvatar avatar={mobileBotAvatarSource(row.entry.bot)} size={13} />
+                <MobileBotAvatar
+                  avatar={mobileBotAvatarSource(
+                    row.entry.bot,
+                    hostBotsKey(row.hostId, row.entry.executionHost?.id)
+                  )}
+                  size={13}
+                />
               ) : agent.agentType ? (
                 <MobileAgentIcon agentId={agent.agentType} size={13} />
               ) : null}

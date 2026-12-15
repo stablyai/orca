@@ -9,7 +9,7 @@ import {
   type ProxyUrlFailureCode
 } from '../../../../../../shared/network/network-proxy'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '../../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../../ui/button'
 import { Collapse } from '../../../ui/collapse'
 import { Collapsible, CollapsibleTrigger } from '../../../ui/collapsible'
@@ -153,7 +153,7 @@ export function AdvancedNetworkSettingsSection({
   updateSettings
 }: AdvancedNetworkSettingsSectionProps): React.JSX.Element {
   const t = useTranslate()
-  const searchQuery = useAppStore((s) => s.settingsSearchQuery)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
   const [proxyConfigOpen, setProxyConfigOpen] = useState(false)
   const proxyRevealRef = useSettingsTargetReveal<HTMLDivElement>(() => setProxyConfigOpen(true))
   const proxyConfigForcedOpen =

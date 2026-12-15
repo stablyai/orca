@@ -2,6 +2,8 @@ import {
   credentialAssignments,
   redactCredentialAssignments
 } from './credential-assignment-redaction'
+import { environmentLines, redactEnvironmentLines } from './env-line-redaction'
+import { jwtSpans, replaceJwts } from './jwt-redaction'
 import { redactKnownSecretValues, type FoundCredential } from './known-secret-values'
 import { isServerPathKey, redactServerPaths } from './server-path-redaction'
 
@@ -16,8 +18,17 @@ const STANDALONE_BEARER = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi
 // detector still sees the text around it, and the SECRET ending reads as a credential label.
 const KNOWN_VALUE_MARK = 'ORCAREDACTEDKNOWNSECRET'
 
+type ProviderPattern =
+  | { tag: string; re: RegExp }
+  | {
+      tag: string
+      replace: (input: string, marker: string) => string
+      // What `replace` would redact, so a token around a known value can go whole.
+      find: (input: string) => Iterable<{ start: number; end: number }>
+    }
+
 // Match specific providers first so sk-ant- retains its Anthropic tag.
-const PROVIDER_PATTERNS: { tag: string; re: RegExp }[] = [
+const PROVIDER_PATTERNS: ProviderPattern[] = [
   { tag: 'anthropic-key', re: /sk-ant-[a-zA-Z0-9_-]{40,}/g },
   { tag: 'openai-key', re: /sk-(?:proj-)?[a-zA-Z0-9_-]{32,}/g },
   { tag: 'github-token', re: /gh[pousr]_[A-Za-z0-9]{36,}/g },
@@ -27,10 +38,9 @@ const PROVIDER_PATTERNS: { tag: string; re: RegExp }[] = [
     tag: 'aws-secret-access-key',
     re: /aws_secret_access_key\s*[:=]\s*[A-Za-z0-9/+=]{40}/gi
   },
-  {
-    tag: 'jwt',
-    re: /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g
-  },
+  // Same matches as /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, without its
+  // rescan of a long run from every "eyJ" inside it.
+  { tag: 'jwt', replace: replaceJwts, find: jwtSpans },
   { tag: 'slack-token', re: /xox[baprsoe]-[A-Za-z0-9-]{10,}/g },
   {
     tag: 'pem',
@@ -41,14 +51,6 @@ const PROVIDER_PATTERNS: { tag: string; re: RegExp }[] = [
 
 // Strip both user:pass@ and token@ while retaining host/path diagnostics.
 const URL_USERINFO = /(https?:\/\/)([^/@\s]+)@/g
-
-// Match whole multiline .env values, including Bearer tails, but skip empty values.
-const ENV_LINE =
-  /^[^\S\r\n\u2028\u2029]*([A-Z_][A-Z0-9_]*)[^\S\r\n\u2028\u2029]*=[^\S\r\n\u2028\u2029]*(\S.*)/my
-// Match the engine’s non-ASCII horizontal whitespace semantics (NBSP, BOM…) without crossing lines.
-const HORIZONTAL_WHITESPACE_RUN = /[^\S\r\n\u2028\u2029]*/y
-// Scan regex line terminators without invoking the regex engine for no-match lines.
-const LINE_TERMINATORS = ['\n', '\r', '\u2028', '\u2029'] as const
 
 // Case-insensitive because HTTP header casing varies.
 const CLIENT_ATTR_BLOCKLIST = new Set([
@@ -98,6 +100,21 @@ function shouldDropAttributeKey(key: string, mode: RedactorMode): boolean {
   return false
 }
 
+/** Redacts concrete provider tokens, Bearer values, and URL credentials without rewriting prose or .env lines. */
+export function redactProviderTokens(input: string): string {
+  if (typeof input !== 'string' || input.length === 0) {
+    return input
+  }
+  let out = input
+  for (const pattern of PROVIDER_PATTERNS) {
+    const marker = `[redacted:${pattern.tag}]`
+    out = 're' in pattern ? out.replace(pattern.re, marker) : pattern.replace(out, marker)
+  }
+  return out
+    .replace(STANDALONE_BEARER, '[redacted:labeled-kv]')
+    .replace(URL_USERINFO, '$1[redacted]@')
+}
+
 /** Idempotent so sink, bundle and server passes can safely repeat. */
 export function redactString(input: string, mode: RedactorMode = 'client'): string {
   if (typeof input !== 'string' || input.length === 0) {
@@ -110,8 +127,9 @@ export function redactString(input: string, mode: RedactorMode = 'client'): stri
 
   // Assignment rewrites can otherwise erase the markers identifying whole credentials.
   // Redaction tags are stable identifiers used by external NDJSON tools.
-  for (const { tag, re } of PROVIDER_PATTERNS) {
-    out = out.replace(re, `[redacted:${tag}]`)
+  for (const pattern of PROVIDER_PATTERNS) {
+    const marker = `[redacted:${pattern.tag}]`
+    out = 're' in pattern ? out.replace(pattern.re, marker) : pattern.replace(out, marker)
   }
 
   out = redactCredentialAssignments(out).replace(STANDALONE_BEARER, '[redacted:labeled-kv]')
@@ -126,83 +144,6 @@ export function redactString(input: string, mode: RedactorMode = 'client'): stri
   return mode === 'server' ? redactServerPaths(out) : out
 }
 
-/** Scan horizontal ASCII whitespace directly; defer non-ASCII semantics to the regex engine. */
-function skipHorizontalWhitespace(input: string, index: number): number {
-  const length = input.length
-  while (index < length) {
-    const code = input.charCodeAt(index)
-    if (code === 0x20 || code === 0x09 || code === 0x0b || code === 0x0c) {
-      index++
-    } else if (code < 0x80) {
-      return index
-    } else {
-      HORIZONTAL_WHITESPACE_RUN.lastIndex = index
-      HORIZONTAL_WHITESPACE_RUN.test(input)
-      if (HORIZONTAL_WHITESPACE_RUN.lastIndex === index) {
-        return index
-      }
-      index = HORIZONTAL_WHITESPACE_RUN.lastIndex
-    }
-  }
-  return index
-}
-
-/** Each .env-shaped line: where it starts, its name, and where its value starts and ends. */
-function* environmentLines(
-  input: string
-): Generator<{ start: number; name: string; valueStart: number; end: number }> {
-  let start = 0
-  // Search each terminator kind once per occurrence; -2 is unsearched, -1 exhausted.
-  const nextTerminator = [-2, -2, -2, -2]
-  while (start < input.length) {
-    const content = skipHorizontalWhitespace(input, start)
-    if (content === input.length) {
-      break
-    }
-    // Leading whitespace cannot change the first key character; reject impossible starts once.
-    const code = input.charCodeAt(content)
-    if ((code >= 0x41 && code <= 0x5a) || code === 0x5f) {
-      ENV_LINE.lastIndex = start
-      const match = ENV_LINE.exec(input)
-      if (match) {
-        const end = ENV_LINE.lastIndex
-        yield { start, name: match[1]!, valueStart: end - match[2]!.length, end }
-        start = end + 1
-        continue
-      }
-    }
-    let terminator = -1
-    for (let kind = 0; kind < LINE_TERMINATORS.length; kind++) {
-      let next = nextTerminator[kind]!
-      if (next !== -1 && next < content) {
-        next = input.indexOf(LINE_TERMINATORS[kind]!, content)
-        nextTerminator[kind] = next
-      }
-      if (next !== -1 && (terminator === -1 || next < terminator)) {
-        terminator = next
-      }
-    }
-    if (terminator === -1) {
-      break
-    }
-    start = terminator + 1
-  }
-}
-
-function redactEnvironmentLines(input: string): string {
-  const parts: string[] = []
-  let copiedThrough = 0
-  for (const line of environmentLines(input)) {
-    parts.push(input.slice(copiedThrough, line.start), `${line.name}=[redacted:env-value]`)
-    copiedThrough = line.end
-  }
-  if (parts.length === 0) {
-    return input
-  }
-  parts.push(input.slice(copiedThrough))
-  return parts.join('')
-}
-
 // What each detector below would redact, found in the original text. A known value can hold the
 // start of one (a provider prefix, `Bearer `, a credential label, a URL scheme); once the value is
 // marked that start is gone, so its rest goes out with the value instead.
@@ -211,8 +152,14 @@ function* credentialsAroundKnownValues(text: string): Generator<FoundCredential>
     const reach = { start: match.index, end: match.index + match[0].length }
     return { reach, span: { ...reach, tag } }
   }
-  for (const { tag, re } of PROVIDER_PATTERNS) {
-    yield* [...text.matchAll(re)].map((match) => whole(match, tag))
+  for (const pattern of PROVIDER_PATTERNS) {
+    if ('re' in pattern) {
+      yield* [...text.matchAll(pattern.re)].map((match) => whole(match, pattern.tag))
+      continue
+    }
+    for (const reach of pattern.find(text)) {
+      yield { reach, span: { ...reach, tag: pattern.tag } }
+    }
   }
   yield* [...text.matchAll(STANDALONE_BEARER)].map((match) => whole(match, 'labeled-kv'))
   for (const match of text.matchAll(URL_USERINFO)) {
