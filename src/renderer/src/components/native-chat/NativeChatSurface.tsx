@@ -6,6 +6,7 @@ import {
   SyntaxColorSchemeContext
 } from '@/lib/syntax-highlighting/syntax-color-scheme'
 import { NATIVE_CHAT_APPEARANCE_ROOT_CLASS } from './appearance/native-chat-appearance-style'
+import { NativeChatJumpProvider } from './viewport/scroll/NativeChatJumpTarget'
 import { NativeChatFindBar } from './viewport/find/NativeChatFindBar'
 import {
   NativeChatFindQueryContext,
@@ -71,7 +72,7 @@ export function NativeChatSurface({
         <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
           <NativeChatSessionHistoryScopeContext.Provider value={sessionHistory}>
             <NativeChatFindQueryContext value={find.isOpen ? nativeChatFindQuery(find.query) : ''}>
-              {children}
+              <NativeChatJumpProvider>{children}</NativeChatJumpProvider>
             </NativeChatFindQueryContext>
           </NativeChatSessionHistoryScopeContext.Provider>
         </NativeChatLinkProviders>

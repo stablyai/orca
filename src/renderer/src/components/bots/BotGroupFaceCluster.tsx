@@ -15,13 +15,7 @@ const SETTLE_MS = 420
 type Face = BotGroupFace<Bot> | { key: 'empty'; face: null; x: number; y: number; size: number }
 
 /** The group's picture as the sidebar will draw it; faces pop in and out as members change. */
-export function BotGroupFaceCluster({
-  members,
-  compact = false
-}: {
-  members: readonly Bot[]
-  compact?: boolean
-}): React.JSX.Element {
+export function BotGroupFaceCluster({ members }: { members: readonly Bot[] }): React.JSX.Element {
   const reduced = usePrefersReducedMotion()
   const faces: Face[] =
     members.length > 0
@@ -40,19 +34,18 @@ export function BotGroupFaceCluster({
     ])
   }
   return (
-    <span className={compact ? 'relative block size-7' : 'relative block size-28'} aria-hidden>
+    <span className="relative block size-7" aria-hidden>
       {leaving.map((face) => (
         <ClusterFace
           key={`leaving-${face.key}`}
           face={face}
           z={0}
           reduced={reduced}
-          compact={compact}
           onLeft={() => setLeaving((current) => current.filter((old) => old.key !== face.key))}
         />
       ))}
       {faces.map((face, index) => (
-        <ClusterFace key={face.key} face={face} z={index + 1} reduced={reduced} compact={compact} />
+        <ClusterFace key={face.key} face={face} z={index + 1} reduced={reduced} />
       ))}
     </span>
   )
@@ -63,13 +56,11 @@ function ClusterFace({
   face,
   z,
   reduced,
-  compact,
   onLeft
 }: {
   face: Face
   z: number
   reduced: boolean
-  compact: boolean
   onLeft?: () => void
 }): React.JSX.Element {
   const ref = useRef<HTMLSpanElement>(null)
@@ -114,47 +105,40 @@ function ClusterFace({
       )
     }
   }, [more])
-  const scale = compact ? 1 : 4
   return (
     <span
       ref={ref}
       className="absolute flex rounded-full"
       style={{
-        left: face.x * scale,
-        top: face.y * scale,
-        width: face.size * scale,
-        height: face.size * scale,
+        left: face.x,
+        top: face.y,
+        width: face.size,
+        height: face.size,
         zIndex: z,
         // A ring in the dialog's own colour parts overlapping faces.
-        boxShadow: face.face ? `0 0 0 ${scale}px var(--dialog-surface)` : undefined,
+        boxShadow: face.face ? '0 0 0 1px var(--dialog-surface)' : undefined,
         transition: reduced
           ? undefined
           : ['left', 'top', 'width', 'height'].map((p) => `${p} ${SETTLE_MS}ms ${POP}`).join(', ')
       }}
     >
       {face.face === null ? (
-        <span
-          className={
-            compact
-              ? 'flex size-full items-center justify-center text-muted-foreground'
-              : 'flex size-full items-center justify-center rounded-full border border-dashed border-input text-muted-foreground'
-          }
-        >
-          <Users className={compact ? 'size-4.5' : 'size-8'} strokeWidth={1.5} />
+        <span className="flex size-full items-center justify-center text-muted-foreground">
+          <Users className="size-4.5" />
         </span>
       ) : 'member' in face.face ? (
         <BotAvatar
           bot={face.face.member}
-          size={compact ? 'small' : 'large'}
+          size="small"
           className="size-full rounded-full"
-          style={{ fontSize: compact ? face.font : 28 }}
+          style={{ fontSize: face.font }}
         />
       ) : (
         <BotAvatarTile
           src={null}
           fallback={`+${face.face.more}`}
-          className="size-full rounded-full text-xl font-medium text-muted-foreground tabular-nums"
-          style={compact ? { fontSize: face.font } : undefined}
+          className="size-full rounded-full font-medium text-muted-foreground tabular-nums"
+          style={{ fontSize: face.font }}
         />
       )}
     </span>

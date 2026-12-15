@@ -32,6 +32,7 @@ export function NativeChatReplyQuoteChip({
   measureExcerpt?: (line: HTMLElement | null) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const label = repliedToLabel(quote, t)
   return (
     <div
       className={cn(
@@ -41,7 +42,9 @@ export function NativeChatReplyQuoteChip({
       title={quote.excerpt}
     >
       <Reply aria-hidden className="size-3 shrink-0" />
-      <span className="shrink-0">{repliedToLabel(quote, t)}</span>
+      <span className="max-w-[60%] shrink-0 truncate" title={label}>
+        {label}
+      </span>
       <span aria-hidden>·</span>
       <span ref={measureExcerpt} className="min-w-0 truncate">
         {firstLine(quote.excerpt)}
@@ -61,7 +64,7 @@ export function NativeChatReplyQuoteFull({
     <div className="mt-1.5 border-l-2 border-border pl-2 text-xs text-muted-foreground">
       <div className="flex items-center gap-1">
         <Reply aria-hidden className="size-3 shrink-0" />
-        <span>{repliedToLabel(quote, t)}</span>
+        <span className="[overflow-wrap:anywhere]">{repliedToLabel(quote, t)}</span>
       </div>
       <p className="mt-0.5 whitespace-pre-wrap break-words">{quote.excerpt}</p>
     </div>

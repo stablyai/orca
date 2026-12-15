@@ -8,7 +8,11 @@ import { MessageRow } from '../native-chat/messages/rows/NativeChatMessageRow'
 import { measureNativeChatRowElement } from '../native-chat/viewport/virtualization/use-native-chat-kept-row-sizes'
 import { useNativeChatRowMeasure } from '../native-chat/viewport/virtualization/use-native-chat-row-measure'
 import { useNativeChatScrollMargin } from '../native-chat/viewport/virtualization/use-native-chat-scroll-margin'
-import { useNativeChatViewMemory } from '../native-chat/pane/ownership/native-chat-view-memory'
+import {
+  useNativeChatViewMemory,
+  useNativeChatViewState
+} from '../native-chat/pane/ownership/native-chat-view-memory'
+import { useNativeChatReplyTarget } from '../native-chat/composer/reply/native-chat-reply-target'
 import type { BotGroupRoomLinks } from './use-bot-group-room-links'
 import type { useBotGroupFileContexts } from './BotGroupTranscriptOwner'
 import type { BotGroupSession } from './BotGroupSessionReader'
@@ -28,15 +32,17 @@ type BotGroupFileContext = BotGroupFileContexts extends ReadonlyMap<string, infe
 
 export function BotGroupMessageList({
   messages,
+  hasEarlier,
   hostId,
   groupId,
   threadId,
   tabId,
   isVisible,
   findActive,
+  draftScope,
   scrollRef,
   programmaticScrollMarks,
-  readerAtEnd,
+  isFollowingEnd,
   leaveEnd,
   ownerRows,
   roomContext,
@@ -49,15 +55,17 @@ export function BotGroupMessageList({
   scrollMessageToTop
 }: {
   messages: readonly TimelineMessage[]
+  hasEarlier: boolean
   hostId: BotGroup['hostId']
   groupId: string
   threadId: string | undefined
   tabId: string
   isVisible: boolean
   findActive: boolean
+  draftScope: string
   scrollRef: React.RefObject<HTMLDivElement | null>
   programmaticScrollMarks: ProgrammaticScrollMarks
-  readerAtEnd: () => boolean
+  isFollowingEnd: () => boolean
   leaveEnd: () => void
   ownerRows: ReadonlyMap<string, NativeChatMessage>
   roomContext: BotGroupFileContext | null
@@ -70,7 +78,7 @@ export function BotGroupMessageList({
   scrollMessageToTop: (row: HTMLElement, edge?: 'start' | 'end', inset?: number) => void
 }): React.JSX.Element {
   const virtualizerScrollOffset = useRef<(() => number | null | undefined) | null>(null)
-  const { scrollMargin, sizerRef } = useNativeChatScrollMargin({
+  const { scrollMargin, sizerRef, syncHistoryInset } = useNativeChatScrollMargin({
     scrollRef,
     isVisible,
     programmaticScrollMarks,
@@ -87,13 +95,43 @@ export function BotGroupMessageList({
     },
     [messages]
   )
-  // Unfold all loaded rows only while DOM Find-in-chat has an active query.
+  // The reply strip jumps to a DOM row. Keep just its containing post mounted beyond overscan.
+  const target = useNativeChatReplyTarget(draftScope)
+  const [pinned, setPinned] = useNativeChatViewState<{ targetId: string; postId: string } | null>(
+    'bot-group-quoted-post',
+    null
+  )
+  useLayoutEffect(() => {
+    if (!target?.messageId) {
+      setPinned(null)
+      return
+    }
+    if (pinned?.targetId === target.id) {
+      return
+    }
+    const postId = scrollRef.current
+      ?.querySelector(`[data-native-chat-message-id="${CSS.escape(target.messageId)}"]`)
+      ?.closest<HTMLElement>('[data-group-post]')?.dataset.groupPost
+    if (postId) {
+      setPinned({ targetId: target.id, postId })
+    }
+  }, [pinned, scrollRef, setPinned, target])
+  const pinnedIndex =
+    pinned && pinned.targetId === target?.id
+      ? messages.findIndex((message) => message.id === pinned.postId)
+      : -1
   const rangeExtractor = useCallback(
-    (range: Range) =>
-      findActive
-        ? Array.from({ length: range.count }, (_, index) => index)
-        : defaultRangeExtractor(range),
-    [findActive]
+    (range: Range) => {
+      if (findActive) {
+        return Array.from({ length: range.count }, (_, index) => index)
+      }
+      const indices = defaultRangeExtractor(range)
+      if (pinnedIndex >= 0 && !indices.includes(pinnedIndex)) {
+        return pinnedIndex < indices[0] ? [pinnedIndex, ...indices] : [...indices, pinnedIndex]
+      }
+      return indices
+    },
+    [findActive, pinnedIndex]
   )
   const restoredAnchorKeyRef = useRef<string | null>(null)
   const { virtualizer, virtualItems, totalSize } = useWindowedVirtualizer(
@@ -122,6 +160,10 @@ export function BotGroupMessageList({
       }
     },
     (item, _delta, instance) => {
+      // The transcript pins the tail itself. Virtualizer corrections would pull it back up.
+      if (isFollowingEnd()) {
+        return false
+      }
       // Do not shift scrollTop when the restored anchor row first measures above the fold.
       if (
         restoredAnchorKeyRef.current !== null &&
@@ -139,10 +181,11 @@ export function BotGroupMessageList({
   )
   useLayoutEffect(() => {
     virtualizerScrollOffset.current = () => virtualizer.scrollOffset
-  }, [virtualizer])
+    syncHistoryInset(hasEarlier)
+  }, [virtualizer, syncHistoryInset, hasEarlier])
 
   // Anchor reading position by message id + row offset so remounting with estimated row heights lands on the exact row.
-  const readingAnchorMemory = useNativeChatViewMemory<BotGroupReadingAnchor>(
+  const { saved, write } = useNativeChatViewMemory<BotGroupReadingAnchor>(
     'bot-group-reading-anchor'
   )
   const restoredAnchorRef = useRef(false)
@@ -162,7 +205,7 @@ export function BotGroupMessageList({
       return
     }
     const capture = (): void => {
-      if (readerAtEnd()) {
+      if (isFollowingEnd()) {
         latestAnchorRef.current = { atEnd: true }
         return
       }
@@ -174,7 +217,7 @@ export function BotGroupMessageList({
           ? {
               atEnd: false,
               messageId: message.id,
-              offsetInRow: Math.max(0, scrollTop - anchor.start)
+              offsetInRow: scrollTop - anchor.start
             }
           : { atEnd: true }
     }
@@ -182,21 +225,19 @@ export function BotGroupMessageList({
     return () => {
       element.removeEventListener('scroll', capture)
     }
-  }, [isVisible, readerAtEnd, scrollRef])
+  }, [isVisible, isFollowingEnd, scrollRef])
 
-  // Restore only once the virtualizer itself has attached its scrollElement (after commit 2's
-  // layout effect); before attachment getOffsetForIndex returns [0, 'start'].
+  // Estimated starts are short by the column inset until the scroll margin has been measured.
   const attachedScrollElement = virtualizer.scrollElement
   useEffect(() => {
     if (restoredAnchorRef.current || !isVisible || messages.length === 0) {
       return
     }
     const element = scrollRef.current
-    if (!attachedScrollElement || !element) {
+    if (!attachedScrollElement || !element || scrollMargin === 0) {
       return
     }
     restoredAnchorRef.current = true
-    const saved = readingAnchorMemory.saved
     if (!saved || saved.atEnd) {
       return
     }
@@ -220,7 +261,7 @@ export function BotGroupMessageList({
     leaveEnd,
     messages,
     programmaticScrollMarks,
-    readingAnchorMemory.saved,
+    saved,
     scrollMargin,
     scrollRef,
     virtualizer
@@ -228,9 +269,9 @@ export function BotGroupMessageList({
 
   useEffect(
     () => () => {
-      readingAnchorMemory.write(latestAnchorRef.current)
+      write(latestAnchorRef.current)
     },
-    [readingAnchorMemory]
+    [write]
   )
   const measureRow = useNativeChatRowMeasure(virtualizer, isVisible)
 
@@ -245,7 +286,12 @@ export function BotGroupMessageList({
         return (
           <Fragment key={item.key}>
             <div aria-hidden style={{ height: Math.max(0, item.start - previousEnd) }} />
-            <div data-index={item.index} ref={measureRow} className="w-full">
+            <div
+              data-index={item.index}
+              data-group-post={message.id}
+              ref={measureRow}
+              className="w-full"
+            >
               <div
                 className={
                   item.index < messages.length - 1

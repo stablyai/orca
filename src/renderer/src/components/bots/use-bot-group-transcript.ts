@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useReducer, useRef } from 'react'
+import { useEffect, useEffectEvent, useReducer, useRef, useState } from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import type { BotRef } from '@/lib/bot-hosts'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
@@ -62,6 +62,8 @@ export function useBotGroupTranscript(
   const hostId = group?.hostId
   const cacheKey = roomCacheKey(hostId, groupId, threadId)
   const [data, apply] = useReducer(reduceBotGroupTranscript, cacheKey, readCachedTranscript)
+  const [failure, setFailure] = useState<{ room: string; text: string } | null>(null)
+  const [attempt, retry] = useReducer((count: number) => count + 1, 0)
   const earlier = useRef<ReturnType<typeof earlierBotGroupPage>>(null)
   const sameRoom = data !== null && data.group.id === groupId && data.group.hostId === hostId
   const active =
@@ -75,7 +77,7 @@ export function useBotGroupTranscript(
     }
   }, [cacheKey, active])
   useEffect(() => {
-    if (!groupId || !hostId || !isVisible) {
+    if (!groupId || !hostId || !cacheKey || !isVisible) {
       return
     }
     const ref = { hostId, id: groupId }
@@ -91,19 +93,26 @@ export function useBotGroupTranscript(
     let request = 0
     const read = () => {
       const current = ++request
-      void readBotGroupTranscript(
-        readRoom,
-        roomData(),
-        undefined,
-        () => !closed && request === current
-      )
+      const isCurrent = () => !closed && request === current
+      void readBotGroupTranscript(readRoom, roomData(), undefined, isCurrent)
         .then((page) => {
-          if (!closed && request === current) {
+          if (isCurrent()) {
             apply({ kind: 'recent', page })
+            setFailure(null)
             setError(null)
           }
         })
-        .catch((error: unknown) => !closed && setError(botErrorText(error)))
+        .catch((error: unknown) => {
+          if (!isCurrent()) {
+            return
+          }
+          const text = botErrorText(error)
+          if (roomData()) {
+            setError(text)
+          } else {
+            setFailure({ room: cacheKey, text })
+          }
+        })
     }
     read()
     const stopListening = onBotsChanged(
@@ -120,7 +129,12 @@ export function useBotGroupTranscript(
       earlier.current = null
       stopListening()
     }
-  }, [apply, groupId, hostId, threadId, isVisible, setError])
+  }, [apply, attempt, cacheKey, groupId, hostId, threadId, isVisible, setError])
   const loadEarlier = () => earlier.current?.(active)
-  return { data, apply, loadEarlier }
+  const retryRead = () => {
+    setFailure(null)
+    retry()
+  }
+  const readError = failure?.room === cacheKey ? failure.text : null
+  return { data: active, apply, loadEarlier, readError, retryRead }
 }

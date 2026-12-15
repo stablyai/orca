@@ -16,9 +16,7 @@ export function BotGroupMemberRow({
   on,
   pop,
   disabled,
-  showHost,
   hostLabel,
-  compact,
   describedBy,
   onToggle
 }: {
@@ -27,10 +25,7 @@ export function BotGroupMemberRow({
   on: boolean
   pop: boolean
   disabled: boolean
-  /** Bots span more than one computer: say which one this is. */
-  showHost: boolean
   hostLabel?: string
-  compact: boolean
   /** Why it can't be picked. */
   describedBy?: string
   onToggle: () => void
@@ -45,18 +40,12 @@ export function BotGroupMemberRow({
       // A pointer pick leaves focus in the name field, so its Tab suggestion still works.
       onMouseDown={(event) => event.preventDefault()}
       onClick={onToggle}
-      picture={
-        <BotAvatar
-          bot={bot}
-          className={compact ? 'size-6 rounded-md text-xs' : 'size-7 rounded-lg text-sm'}
-        />
-      }
+      picture={<BotAvatar bot={bot} className="size-6 rounded-md text-xs" />}
       name={bot.name}
       detail={purpose}
       on={on}
       pop={pop}
-      indicator={compact ? 'checkbox' : 'badge'}
-      trailing={showHost ? <MemberHost hostId={bot.hostId} /> : null}
+      indicator="checkbox"
     />
   )
 }
@@ -68,11 +57,6 @@ function useMemberHost(hostId: ExecutionHostId): string {
   return hostId === LOCAL_EXECUTION_HOST_ID
     ? t('bots.groups.thisComputer', 'This computer')
     : (remote ?? getTranslatedExecutionHostLabel(hostId, t))
-}
-
-function MemberHost({ hostId }: { hostId: ExecutionHostId }): React.JSX.Element {
-  const host = useMemberHost(hostId)
-  return <span className="max-w-32 shrink-0 truncate text-xs text-muted-foreground">{host}</span>
 }
 
 export function BotGroupMemberHostGroup({
@@ -90,7 +74,7 @@ export function BotGroupMemberHostGroup({
     <div
       role={showLabel ? 'group' : undefined}
       aria-labelledby={showLabel ? labelId : undefined}
-      className="shrink-0"
+      className="shrink-0 space-y-0.5"
     >
       {showLabel ? (
         <div

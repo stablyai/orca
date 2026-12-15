@@ -4,8 +4,9 @@ import { BotGroupTranscriptOwner, useBotGroupFileContexts } from './BotGroupTran
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
 import { toast } from 'sonner'
 import { useBots } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
@@ -29,9 +30,10 @@ import { botGroupRoomTimeline } from '../../../../shared/bots/bot-group-room-ord
 import { NativeChatTranscriptColumn } from '../native-chat/NativeChatTranscriptColumn'
 import { BOT_GROUP_TRANSCRIPT_COLUMN_CLASS } from '../native-chat/appearance/native-chat-appearance-style'
 import { NativeChatTranscriptViewport } from '../native-chat/NativeChatTranscriptViewport'
+import { BotGroupChatHeader, BotGroupEarlierMessages } from './BotGroupChatHeader'
 import { NativeChatDock, NativeChatDockTranscript } from '../native-chat/pane/dock/NativeChatDock'
 import { useNativeChatSurface } from '../native-chat/use-native-chat-surface'
-import { NativeChatSurface, NativeChatSurfaceFindBar } from '../native-chat/NativeChatSurface'
+import { NativeChatSurface } from '../native-chat/NativeChatSurface'
 import { useBotGroupLinkContextFor, type BotGroupRoomLinks } from './use-bot-group-room-links'
 import { MessageRow } from '../native-chat/messages/rows/NativeChatMessageRow'
 import { BotGroupSessionReader, useBotGroupSessions } from './BotGroupSessionReader'
@@ -78,14 +80,14 @@ export function BotGroupChat({
   const roomName = placeGroup ? botGroupRoomLabel(placeGroup, threadId) : undefined
   useEffect(() => {
     if (roomName) {
-      useAppStore.getState().setTabLabel(tabId, roomName)
+      appStoreActions.setTabLabel(tabId, roomName)
     }
   }, [tabId, roomName])
   const bots = useBots()
 
   const { notices, setError } = useBotGroupRoomNotices(placeGroup)
   const { sessions, report } = useBotGroupSessions()
-  const { data, apply, loadEarlier } = useBotGroupTranscript(
+  const { data, apply, loadEarlier, readError, retryRead } = useBotGroupTranscript(
     place?.group,
     threadId,
     isVisible,
@@ -208,11 +210,11 @@ export function BotGroupChat({
       }
       writeNativeChatDraftCache(
         roomScope,
-        botGroupReplyDraft(botId, readNativeChatDraftCache(roomScope), group, bots)
+        botGroupReplyDraft(botId, readNativeChatDraftCache(roomScope), group, localBots)
       )
       composerRef.current?.focus()
     },
-    [roomScope, group, bots]
+    [roomScope, group, localBots]
   )
 
   const { jumpToLatest, scrollMessageToTop } = follow
@@ -237,7 +239,17 @@ export function BotGroupChat({
   const pendingRow = pendingPost && !ownerRows.has(pendingPost.id) ? pendingPost : null
   return (
     <NativeChatPaneFileDropSurface className="relative flex h-full min-h-0 min-w-0 w-full">
-      <NativeChatSurface surface={surface} working={working} data-bot-group={group?.id}>
+      <NativeChatSurface
+        surface={surface}
+        working={working}
+        data-bot-group={group?.id}
+        className={cn(
+          '[--orca-pane-title-height:0px]',
+          '[@container(height<15rem)]:[&_[data-composer-field]>.native-chat-composer-gutter]:py-1',
+          '[@container(height<15rem)]:[&_[data-composer-field]_.native-chat-composer-card]:py-0.5'
+        )}
+      >
+        <BotGroupChatHeader title={roomName} surface={surface} isVisible={isVisible} />
         {group
           ? readers.map((turn) => (
               <BotGroupSessionReader
@@ -259,8 +271,8 @@ export function BotGroupChat({
               showJump={follow.showJump}
               onJump={follow.jumpToLatest}
               memoryKey={`bot-group:${roomId}`}
-              overlays={<NativeChatSurfaceFindBar surface={surface} isVisible={isVisible} />}
             >
+              {data?.hasEarlier ? <BotGroupEarlierMessages load={loadEarlier} /> : null}
               <BotGroupTranscriptOwner
                 context={roomContext}
                 sessionId={null}
@@ -269,30 +281,40 @@ export function BotGroupChat({
               >
                 <NativeChatTranscriptColumn
                   ref={follow.contentRef}
-                  className={BOT_GROUP_TRANSCRIPT_COLUMN_CLASS}
+                  className={cn(
+                    BOT_GROUP_TRANSCRIPT_COLUMN_CLASS,
+                    '[[data-native-chat-dock-fit~=transcript]_&]:pb-1',
+                    data?.hasEarlier ? 'pt-10' : 'pt-3'
+                  )}
                 >
-                  {data?.hasEarlier ? (
-                    <Button variant="ghost" size="sm" onClick={loadEarlier}>
-                      {t('bots.groups.loadEarlierMessages', 'Load earlier messages')}
-                    </Button>
-                  ) : null}
-                  {!data ? (
-                    <p className="text-sm text-chat-foreground-faint">
+                  {!data && readError ? (
+                    <div className="flex flex-col items-center gap-3 py-4 text-center">
+                      <p
+                        role="alert"
+                        className="text-sm text-chat-warning [overflow-wrap:anywhere]"
+                      >
+                        {readError}
+                      </p>
+                      <Button size="sm" variant="outline" onClick={retryRead}>
+                        {t('bots.groups.retryOpen', 'Retry')}
+                      </Button>
+                    </div>
+                  ) : !data ? (
+                    <p role="status" className="text-sm text-chat-foreground-faint">
                       {t('bots.groups.loadingGroup', 'Loading group…')}
                     </p>
                   ) : messages.length === 0 && !pendingRow ? (
-                    <div className="py-12 text-center">
-                      <h2 className="text-sm font-medium text-chat-foreground">{group?.name}</h2>
-                      <p className="mt-2 text-sm text-chat-foreground-faint">
-                        {t(
-                          'bots.groups.startAConversationWithThisGroupMentionBots',
-                          'Start a conversation with this group. Mention bots with @Name or @everyone.'
-                        )}
-                      </p>
-                    </div>
+                    <p className="py-12 text-center text-sm text-chat-foreground-faint">
+                      {t(
+                        'bots.groups.startAConversationWithThisGroupMentionBots',
+                        'Start a conversation with this group. Mention bots with @Name or @everyone.'
+                      )}
+                    </p>
                   ) : (
                     <BotGroupMessageList
                       messages={messages}
+                      hasEarlier={data.hasEarlier}
+                      draftScope={roomScope}
                       hostId={data.group.hostId}
                       groupId={data.group.id}
                       threadId={threadId}
@@ -303,7 +325,7 @@ export function BotGroupChat({
                       }
                       scrollRef={follow.scrollRef}
                       programmaticScrollMarks={follow.programmaticScrollMarks}
-                      readerAtEnd={follow.readerAtEnd}
+                      isFollowingEnd={follow.isFollowingEnd}
                       leaveEnd={follow.leaveEnd}
                       ownerRows={ownerRows}
                       roomContext={roomContext}

@@ -60,12 +60,14 @@ export function BotPickRows({
   role,
   labelledBy,
   compact,
+  stableHeight,
   children
 }: {
   /** Unset when a RadioGroup inside carries the role. */
   role?: 'group'
   labelledBy?: string
   compact?: boolean
+  stableHeight?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   return (
@@ -75,8 +77,9 @@ export function BotPickRows({
       className={cn(
         'scrollbar-sleek flex flex-col overflow-y-auto',
         compact
-          ? 'min-h-0 max-h-58 rounded-md border border-border p-1'
-          : '-mx-1.5 max-h-75 gap-0.5 px-1.5 py-0.5'
+          ? 'min-h-0 max-h-59.5 rounded-md border border-border p-1'
+          : '-mx-1.5 max-h-75 gap-0.5 px-1.5 py-0.5',
+        stableHeight && 'h-59.5 max-h-full'
       )}
     >
       {children}

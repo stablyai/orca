@@ -15,7 +15,7 @@ export function hasUnseenScrollWrite(offset: number, element: ScrollGeometry | n
     written >= element.scrollHeight - element.clientHeight - UNSEEN_SCROLL_PX
   return Math.abs(written - offset) > UNSEEN_SCROLL_PX && !clamped
 }
-/** Marks the older-history row; a bot chat's transcript makes room for it below the floating pill. */
+/** Bot chats reserve space for the history row until the last page arrives. */
 const OLDER_HISTORY_ROW_ATTRIBUTE = 'data-native-chat-older-history'
 
 /** Where the transcript's rows start inside the scroller, for the virtualizer's scroll margin. */
@@ -30,7 +30,11 @@ export function useNativeChatScrollMargin({
   programmaticScrollMarks: ProgrammaticScrollMarks
   /** The virtualizer's scroll offset; the virtualizer is made after the margin it needs. */
   scrollOffset: React.RefObject<(() => number | null | undefined) | null>
-}): { scrollMargin: number; sizerRef: (node: HTMLDivElement | null) => void } {
+}): {
+  scrollMargin: number
+  sizerRef: (node: HTMLDivElement | null) => void
+  syncHistoryInset: (shown: boolean) => void
+} {
   const sizerElementRef = useRef<HTMLDivElement | null>(null)
   const [scrollMargin, setScrollMargin] = useState(0)
   const measuredScrollMargin = useRef(0)
@@ -107,5 +111,14 @@ export function useNativeChatScrollMargin({
     setSizer(node)
   }, [])
 
-  return { scrollMargin, sizerRef }
+  // Apply the inset change after the virtualizer's prepend write, before the reader sees a frame.
+  const syncHistoryInset = useCallback(
+    (shown: boolean) => {
+      if (isVisible && hadOlderRow.current !== null && hadOlderRow.current !== shown) {
+        readScrollMargin()
+      }
+    },
+    [isVisible, readScrollMargin]
+  )
+  return { scrollMargin, sizerRef, syncHistoryInset }
 }

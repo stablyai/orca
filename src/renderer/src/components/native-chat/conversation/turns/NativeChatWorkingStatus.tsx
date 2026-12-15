@@ -104,7 +104,7 @@ export function NativeChatWorkingStatus({
     workedSeconds != null && onToggleExpanded ? (
       <ChevronRight
         className={cn(
-          'size-3.5 transition-transform motion-reduce:transition-none',
+          'size-3.5 shrink-0 transition-transform motion-reduce:transition-none',
           expanded && 'rotate-90'
         )}
         aria-hidden="true"
@@ -114,9 +114,22 @@ export function NativeChatWorkingStatus({
   const content = (
     <>
       {identity}
-      {bot?.showName ? <span className="mr-1 text-chat-foreground">{bot.name}</span> : null}
-      <span>{label}</span>
-      {caret}
+      {bot?.showName ? (
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+          <span className="truncate text-chat-foreground" title={bot.name}>
+            {bot.name}
+          </span>
+          <span className="flex min-w-0 items-center gap-1 [overflow-wrap:anywhere]">
+            {label}
+            {caret}
+          </span>
+        </span>
+      ) : (
+        <>
+          <span>{label}</span>
+          {caret}
+        </>
+      )}
     </>
   )
   // Built inline, not in a nested function, so the React Compiler memoizes this component.

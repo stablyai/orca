@@ -13,7 +13,10 @@ export function BotGroupPeerRequestLine({
   useUiLanguageRevision()
   const line = botGroupPeerLine(message)
   return (
-    <p data-group-peer-request className="text-center text-xs text-chat-foreground-faint">
+    <p
+      data-group-peer-request
+      className="text-center text-xs text-chat-foreground-faint [overflow-wrap:anywhere]"
+    >
       {line.kind === 'asked'
         ? t('bots.groups.peerAsked', '{{from}} asked {{to}}', line)
         : line.kind === 'told'

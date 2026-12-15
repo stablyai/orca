@@ -23,7 +23,7 @@ function noCopyText(): null {
   return null
 }
 
-/** Native chat's follow policy on an unwindowed bot list (a room's transcript, an item's activity):
+/** Native chat's follow policy on a bot list (a room's transcript, an item's activity):
  * every scroll write is marked as Orca's own. */
 export function useBotTranscriptFollow({
   rows,
@@ -136,7 +136,7 @@ export function useBotTranscriptFollow({
     onLeaveEnd: scroll.readerLeavesEnd,
     onScrollGesture: scroll.forwardedGesture
   })
-  // Group transcripts render every loaded row, so a reply can jump directly to its original.
+  // Group transcripts keep the quoted row mounted while the reply is active.
   const { scrollMessageToTop } = scroll
   const revealMessage = useCallback(
     ({ messageId }: NativeChatRevealMessage, probe: boolean) => {
@@ -174,6 +174,7 @@ export function useBotTranscriptFollow({
     showJump: scroll.showJump,
     jumpToLatest: scroll.scrollToBottom,
     readerAtEnd: scroll.readerAtEnd,
+    isFollowingEnd: scroll.isFollowingEnd,
     leaveEnd: scroll.readerLeavesEnd,
     forwardedGesture: reader.forwardedGesture,
     transcriptRef,

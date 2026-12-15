@@ -3,9 +3,17 @@ import { translate } from '@/i18n/i18n'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import { useTranslate } from '@/i18n/use-translate'
 import { useState } from 'react'
-import { ChevronDown, Check } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup, BotGroupReplyMode } from '../../../../shared/bots/bot-group'
 import {
@@ -14,6 +22,10 @@ import {
 } from '../../../../shared/bots/bot-group-mentions'
 import { toast } from 'sonner'
 import { BotAvatar } from './BotAvatar'
+
+function replyModeValue(mode: BotGroupReplyMode): string {
+  return mode.kind === 'bot' ? `bot:${mode.botId}` : mode.kind
+}
 
 export function BotGroupReplyPicker({
   group,
@@ -27,7 +39,7 @@ export function BotGroupReplyPicker({
   onChange: (group: BotGroup) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const [open, setOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
   const mode = group.replyMode
   const label = formatBotGroupAudience(
     draft === null ? 'invalid' : botGroupDraftAudience(draft, group, bots),
@@ -36,6 +48,10 @@ export function BotGroupReplyPicker({
     translate
   )
   const choose = async (replyMode: BotGroupReplyMode) => {
+    if (replyModeValue(replyMode) === replyModeValue(mode)) {
+      return
+    }
+    setSaving(true)
     try {
       const result = await callBotGroupRpc<{ group: BotGroup }>(group, 'bots.groups.update', {
         groupId: group.id,
@@ -44,17 +60,19 @@ export function BotGroupReplyPicker({
       })
       // The host's bots-changed refreshes the catalog; the room takes the result now so its next send carries the new revision.
       onChange(result.group)
-      setOpen(false)
     } catch (error) {
       toast.error(botErrorText(error))
     }
+    setSaving(false)
   }
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
           size="xs"
+          disabled={saving}
+          aria-busy={saving}
           aria-label={t('bots.groups.repliesValue', 'Replies: {{value0}}', {
             value0: label
           })}
@@ -63,46 +81,52 @@ export function BotGroupReplyPicker({
           <span className="text-chat-foreground-faint">
             {t('bots.groups.repliesPrefix', 'Replies:')}
           </span>
-          <span className="truncate text-chat-foreground">{label}</span>
-          <ChevronDown className="size-3" />
+          <span className="truncate text-chat-foreground" title={label}>
+            {label}
+          </span>
+          {saving ? (
+            <span className="inline-flex shrink-0 transition-opacity delay-200 duration-0 starting:opacity-0">
+              <LoadingSpinner className="size-3" />
+            </span>
+          ) : (
+            <ChevronDown className="size-3" />
+          )}
         </Button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="flex w-56 flex-col" wheelScroll>
-        <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground">
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        side="top"
+        collisionPadding={8}
+        className="w-64 max-w-[calc(100vw-1rem)]"
+      >
+        <DropdownMenuLabel>
           {t('bots.groups.whoAnswers', 'Who answers your messages')}
-        </div>
-        <div className="popover-scroll-content scrollbar-sleek">
+        </DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={replyModeValue(mode)}>
+          <DropdownMenuRadioItem value="all" onSelect={() => void choose({ kind: 'all' })}>
+            {t('bots.groups.allBots', 'All bots')}
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem
+            value="mentions"
+            onSelect={() => void choose({ kind: 'mentions' })}
+          >
+            {t('bots.groups.onlyWhenMentioned', 'Only when mentioned')}
+          </DropdownMenuRadioItem>
           {bots.map((bot) => (
-            <Button
+            <DropdownMenuRadioItem
               key={bot.id}
-              variant="ghost"
-              size="sm"
-              className="w-full justify-start"
-              onClick={() => void choose({ kind: 'bot', botId: bot.id })}
+              value={`bot:${bot.id}`}
+              textValue={bot.name}
+              onSelect={() => void choose({ kind: 'bot', botId: bot.id })}
             >
               <BotAvatar bot={bot} className="size-5" />
-              <span className="flex-1 truncate text-left">{bot.name}</span>
-              {mode.kind === 'bot' && mode.botId === bot.id ? <Check className="size-4" /> : null}
-            </Button>
+              <span className="truncate" title={bot.name}>
+                {bot.name}
+              </span>
+            </DropdownMenuRadioItem>
           ))}
-        </div>
-        {(['all', 'mentions'] as const).map((kind) => (
-          <Button
-            key={kind}
-            variant="ghost"
-            size="sm"
-            className="w-full justify-start"
-            onClick={() => void choose({ kind })}
-          >
-            <span className="flex-1 text-left">
-              {kind === 'all'
-                ? t('bots.groups.allBots', 'All bots')
-                : t('bots.groups.onlyWhenMentioned', 'Only when mentioned')}
-            </span>
-            {mode.kind === kind ? <Check className="size-4" /> : null}
-          </Button>
-        ))}
-      </PopoverContent>
-    </Popover>
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

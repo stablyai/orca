@@ -62,7 +62,7 @@ export function NativeChatFindBar({
       // The chat sends clicks on its plain surface to the composer; the bar's are its own.
       data-native-chat-typing-redirect-ignore="true"
       data-native-chat-find-bar="true"
-      className="absolute top-[calc(var(--native-chat-find-top-inset,0px)+var(--spacing)*2)] right-4 z-20 flex w-85 max-w-[calc(100%-2rem)] items-center gap-1 rounded-lg border border-border bg-popover/95 px-2 py-1 text-popover-foreground shadow-floating backdrop-blur-sm"
+      className="@container/chat-find absolute top-[calc(var(--native-chat-find-top-inset,0px)+var(--spacing)*2)] right-4 z-20 flex w-85 max-w-[calc(100%-2rem)] flex-wrap items-center gap-1 rounded-lg border border-border bg-popover/95 px-2 py-1 text-sm text-popover-foreground shadow-floating backdrop-blur-sm"
       onMouseDown={(event) => {
         // A press on the count or padding keeps typing in the find input.
         if (!(event.target instanceof Element) || !event.target.closest('button, input')) {
@@ -85,22 +85,23 @@ export function NativeChatFindBar({
         onChange={(event) => setQuery(event.target.value)}
         placeholder={t('components.native-chat.find.label', 'Find in chat')}
         aria-label={t('components.native-chat.find.label', 'Find in chat')}
-        className="min-w-0 flex-1 border-none bg-transparent text-sm text-popover-foreground outline-none placeholder:text-muted-foreground"
+        className="min-w-0 flex-1 border-none bg-transparent text-sm text-popover-foreground outline-none placeholder:text-muted-foreground @max-[13em]/chat-find:flex-[1_0_100%]"
       />
       <span
         aria-live="polite"
-        className="max-w-[55%] shrink-0 px-1 text-xs tabular-nums text-muted-foreground"
+        className="max-w-[40%] shrink-0 truncate px-1 text-xs tabular-nums text-muted-foreground @max-[15rem]/chat-find:px-0 @max-[13em]/chat-find:max-w-none @max-[13em]/chat-find:flex-1"
+        title={status}
       >
         {status}
       </span>
-      <div className="mx-0.5 h-4 w-px bg-border" />
+      <div className="mx-0.5 h-4 w-px bg-border @max-[17rem]/chat-find:hidden" />
       <Button
         type="button"
         variant="ghost"
         size="icon-xs"
         onClick={() => step(-1)}
         disabled={matchCount === 0}
-        className="shrink-0"
+        className="shrink-0 @max-[15rem]/chat-find:disabled:hidden"
         title={previousLabel}
         aria-label={previousLabel}
       >
@@ -112,13 +113,13 @@ export function NativeChatFindBar({
         size="icon-xs"
         onClick={() => step(1)}
         disabled={matchCount === 0}
-        className="shrink-0"
+        className="shrink-0 @max-[15rem]/chat-find:disabled:hidden"
         title={nextLabel}
         aria-label={nextLabel}
       >
         <ChevronDown size={14} />
       </Button>
-      <div className="mx-0.5 h-4 w-px bg-border" />
+      <div className="mx-0.5 h-4 w-px bg-border @max-[17rem]/chat-find:hidden" />
       <Button
         type="button"
         variant="ghost"

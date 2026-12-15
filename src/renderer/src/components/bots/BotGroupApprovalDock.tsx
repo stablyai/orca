@@ -28,51 +28,82 @@ export function BotGroupApprovalDock({
   const bots = useBots()
   const { members } = group
   // Ids are random per host; the room's members are its own host's bots.
-  const memberName = (botId: string): string | undefined =>
-    bots.find((bot) => bot.id === botId && bot.hostId === group.hostId)?.name
+  const memberName = (botId: string): string =>
+    bots.find((bot) => bot.id === botId && bot.hostId === group.hostId)?.name ??
+    t('bots.groups.unavailableBot', 'Unavailable bot')
   const waiting = members.filter((member) => sessions.get(member.sessionId)?.prompts.length)
   const [selected, setSelected] = useState<string | null>(null)
   const member = waiting.find((member) => member.botId === selected) ?? waiting[0]
   const session = member && sessions.get(member.sessionId)
-  if (!member || !session) {
+  const prompt = session?.prompts[0]
+  if (!member || !session || !prompt) {
     return null
   }
+  const name = memberName(member.botId)
+  const needsYou = t('bots.groups.needsYou', '· Needs you')
+  const label = (
+    <>
+      <span className="truncate" title={name}>
+        {name}
+      </span>
+      <span className="shrink-0 text-chat-foreground-faint">{needsYou}</span>
+    </>
+  )
+  const scope = JSON.stringify([group.hostId, member.sessionId])
+  const promptKey = `${scope}:${prompt.itemId}:${prompt.revision}`
   return (
-    <div
-      className={
-        session.prompts[0]?.body.kind === 'question' ? 'flex min-h-0 shrink flex-col' : undefined
-      }
-    >
-      {waiting.length > 1 ? (
-        <div className="mx-auto w-full max-w-3xl shrink-0 px-4">
+    <div className="flex min-h-0 shrink flex-col">
+      <div className="mx-auto w-full max-w-3xl shrink-0 px-4">
+        {waiting.length > 1 ? (
           <Select value={member.botId} onValueChange={setSelected}>
-            <SelectTrigger className="h-8 w-fit">
-              <SelectValue />
+            <SelectTrigger size="sm" className="max-w-full">
+              <SelectValue>{label}</SelectValue>
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent
+              position="popper"
+              align="start"
+              className="max-w-[min(20rem,calc(100vw-2rem))]"
+            >
               {waiting.map((member) => (
-                <SelectItem key={member.botId} value={member.botId}>
-                  {memberName(member.botId)} {t('bots.groups.needsYou', '· Needs you')}
+                <SelectItem
+                  key={member.botId}
+                  value={member.botId}
+                  className="[overflow-wrap:anywhere]"
+                >
+                  {memberName(member.botId)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
-        </div>
-      ) : (
-        <div className="mx-auto w-full max-w-3xl shrink-0 px-4 text-xs text-chat-foreground-faint">
-          {memberName(member.botId)} {t('bots.groups.needsYou', '· Needs you')}
-        </div>
-      )}
-      <Request key={member.sessionId} session={session} />
+        ) : (
+          <div className="flex min-w-0 items-center gap-1 text-xs text-chat-foreground">
+            {label}
+          </div>
+        )}
+      </div>
+      <Request
+        key={promptKey}
+        session={session}
+        prompt={prompt}
+        scope={scope}
+        promptKey={promptKey}
+      />
     </div>
   )
 }
-function Request({ session }: { session: BotGroupSession }): React.JSX.Element | null {
-  const hold = useStructuredPromptResponseHold(session.respond)
-  const prompt = session.prompts[0]
-  if (!prompt) {
-    return null
-  }
+
+function Request({
+  session,
+  prompt,
+  scope,
+  promptKey
+}: {
+  session: BotGroupSession
+  prompt: BotGroupSession['prompts'][number]
+  scope: string
+  promptKey: string
+}): React.JSX.Element | null {
+  const hold = useStructuredPromptResponseHold(session.respond, scope)
   const cancel = () => {
     void session.cancel(session.turnId ?? undefined, {
       itemId: prompt.itemId,
@@ -82,6 +113,8 @@ function Request({ session }: { session: BotGroupSession }): React.JSX.Element |
   if (prompt.body.kind === 'approval') {
     return (
       <NativeChatApprovalCard
+        memoryKey={promptKey}
+        wrapOptions
         approval={chatApprovalFromJournal(prompt.body, sayNativeChatApprovalTranslated)}
         onChoose={(optionId) => void hold.respond(prompt, { kind: 'option', optionId })}
         isSubmitting={hold.holds(prompt)}
@@ -93,6 +126,7 @@ function Request({ session }: { session: BotGroupSession }): React.JSX.Element |
   if (prompt.body.kind === 'question') {
     return (
       <NativeChatStructuredQuestionCard
+        memoryKey={promptKey}
         questions={agentSessionPromptQuestions(prompt.body)}
         onAnswer={(response) => void hold.respond(prompt, response)}
         isSubmitting={hold.holds(prompt)}
