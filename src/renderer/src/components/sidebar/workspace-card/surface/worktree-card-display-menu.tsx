@@ -1,6 +1,6 @@
 import React from 'react'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuLabel,
@@ -117,10 +117,16 @@ export function WorktreeCardDisplayMenuItem({
 }): React.JSX.Element {
   const t = useTranslate()
   // Why: v1 (PR focused) draws the PR in its status lane, so a PR/MR row would toggle nothing there.
-  const isV1Card = useAppStore((s) => selectDrawnWorktreeCardStyle(s) === 'v1')
+  const isV1Card = useAppStoreFields(
+    ['settings', 'worktreeCardsIntroChoice'],
+    (s) => selectDrawnWorktreeCardStyle(s) === 'v1'
+  )
   const notGroupedByProject = useAppStoreKey('groupBy', (groupBy) => groupBy !== 'repo')
   const multipleProjects = useAppStoreKey('repos', hasMultipleVisibleProjects)
-  const identityScope = useAppStore(selectWorktreeCardIdentityScope)
+  const identityScope = useAppStoreFields(
+    ['projectGroups', 'repos', 'folderWorkspaces'],
+    selectWorktreeCardIdentityScope
+  )
   const label = (id: CardDisplayChoiceId): string => getWorktreeCardDisplayLabel(id, identityScope)
   const boardAttr = preserveWorkspaceBoardOpen ? '' : undefined
   return (
