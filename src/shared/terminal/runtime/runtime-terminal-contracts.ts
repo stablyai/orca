@@ -217,11 +217,13 @@ export type RuntimeTerminalRowMetadata = {
 
 export type RuntimeTerminalProjection = {
   lines: string[]
+  /** UI-only composer text, excluded from output lines. */
   draft?: string
+  draftKind?: 'typed' | 'suggestion'
   tailRows?: RuntimeTerminalRowMetadata[]
 }
 
-export type RuntimeTerminalRead = {
+export type RuntimeTerminalRead = Pick<RuntimeTerminalProjection, 'draft' | 'draftKind'> & {
   handle: string
   status: RuntimeTerminalState
   tail: string[]
@@ -234,8 +236,6 @@ export type RuntimeTerminalRead = {
   latestCursor?: string
   returnedLineCount?: number
   source?: 'stream' | 'screen' | 'screen-unavailable'
-  /** UI-only composer text, excluded from `tail`. */
-  draft?: string
 }
 
 export type RuntimeTerminalRename = {

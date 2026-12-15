@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
-import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
+import {
+  projectTerminalTailLines,
+  projectTerminalVisibleLines
+} from '../../../daemon/emulation/terminal-screen-projection'
+import { readTerminalComposerTypedText } from '../../../../shared/terminal/input/terminal-composer-draft'
 import { redactWorkerTerminalView } from '../../orchestration/terminal-authority/views/worker-terminal-redaction'
 
 describe('screen row provenance boundaries', () => {
@@ -77,4 +81,80 @@ describe('screen row provenance boundaries', () => {
       }
     }
   )
+})
+
+describe('screen composer draft kind', () => {
+  it.each([
+    {
+      paint: '\x1b[2mRun the tests\x1b[22m',
+      cursor: 3,
+      draft: 'Run the tests',
+      typed: '',
+      kind: 'suggestion'
+    },
+    {
+      paint: '\x1b[?25l\x1b[7mR\x1b[27m\x1b[2mun the tests\x1b[22m',
+      cursor: 3,
+      draft: 'Run the tests',
+      typed: '',
+      kind: 'suggestion'
+    },
+    {
+      paint: 'Run the tests',
+      cursor: 16,
+      draft: 'Run the tests',
+      typed: 'Run the tests',
+      kind: 'typed'
+    },
+    {
+      paint: 'Run\x1b[2m the tests\x1b[22m',
+      cursor: 6,
+      draft: 'Run the tests',
+      typed: 'Run',
+      kind: 'typed'
+    }
+  ])(
+    'classifies $paint as $kind without changing draft',
+    async ({ paint, cursor, draft, typed, kind }) => {
+      const emulator = new HeadlessEmulator({ cols: 80, rows: 10 })
+      try {
+        await emulator.write(
+          `Done\r\n${'─'.repeat(80)}\r\n❯ ${paint}\r\n${'─'.repeat(80)}\r\n  ? for shortcuts\x1b[3;${cursor}H`
+        )
+        expect(readTerminalComposerTypedText(emulator.getCursorLineContext())).toBe(typed)
+        for (const projection of [
+          projectTerminalVisibleLines(emulator),
+          projectTerminalTailLines(emulator, 10)
+        ]) {
+          expect(projection.draft).toBe(draft)
+          expect(projection.draftKind).toBe(kind)
+          expect(projection.lines).toEqual([
+            'Done',
+            '─'.repeat(80),
+            '❯',
+            '─'.repeat(80),
+            '  ? for shortcuts'
+          ])
+        }
+      } finally {
+        emulator.dispose()
+      }
+    }
+  )
+
+  it('omits draft kind when there is no draft', async () => {
+    const emulator = new HeadlessEmulator({ cols: 80, rows: 10 })
+    try {
+      await emulator.write('shell output')
+      for (const projection of [
+        projectTerminalVisibleLines(emulator),
+        projectTerminalTailLines(emulator, 10)
+      ]) {
+        expect(projection).not.toHaveProperty('draft')
+        expect(projection).not.toHaveProperty('draftKind')
+      }
+    } finally {
+      emulator.dispose()
+    }
+  })
 })

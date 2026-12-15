@@ -181,7 +181,9 @@ function readArchivedTerminalTail(
       handle: args.resource.terminal_handle,
       status: status.terminal,
       tail,
-      ...(!cursor && content.draft ? { draft: content.draft } : {}),
+      ...(!cursor && content.draft
+        ? { draft: content.draft, ...(content.draftKind ? { draftKind: content.draftKind } : {}) }
+        : {}),
       truncated: content.truncated,
       nextCursor,
       returnedLineCount: tail.length
