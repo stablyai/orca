@@ -32,6 +32,7 @@ function bot(
   reads: {
     recentChats?: Parameters<typeof createBotTurnContext>[6]
     unanswered?: Parameters<typeof createBotTurnContext>[7]
+    turnEndWaitMs?: number
   } = {}
 ) {
   const files = new Map([
@@ -53,7 +54,9 @@ function bot(
     undefined,
     undefined,
     reads.recentChats,
-    reads.unanswered
+    reads.unanswered,
+    undefined,
+    reads.turnEndWaitMs
   )
   const journal: {
     itemId: string
@@ -107,7 +110,7 @@ function bot(
     /** A resume after a rewind, which dropped the record's instructions receipt. */
     resumedAfterRewind: () => launch([{ nativeId: 'c1' }], null),
     /** A turn ended; `compacted` when its history was compacted in it. */
-    ended: async (compacted: boolean) => {
+    ended: async (compacted: boolean, gate?: Promise<void>) => {
       const body: AgentJournalItemBody = compacted
         ? agentSessionCompactionRow()
         : { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'ok' }] }
@@ -119,6 +122,7 @@ function bot(
         body
       })
       context.turnEnded?.('s1', `t${journal.length}`, async (since) => {
+        await gate
         readSince.push(since)
         return { items: [...journal], openerIds: new Map() }
       })
@@ -362,3 +366,34 @@ it('a compaction already handled does not drop the files again while a memory st
   await chat.ended(true)
   expect((await chat.send())?.text).toContain('Be brief.')
 })
+
+it.each(['person', 'mail'] as const)(
+  'a %s turn planned before a slow turn end applies its compaction does not mark the files known',
+  async (kind) => {
+    let n = 0
+    const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays', kind, {
+      // Each turn has another note to carry, so a plan without the files still goes out.
+      recentChats: async () => ({ key: `recent-${++n}`, text: `Recent chats ${n}` }),
+      unanswered: async () =>
+        kind === 'mail' ? { text: `Still open ${++n}`, given: () => {} } : null,
+      turnEndWaitMs: 5
+    })
+    await chat.started()
+    await chat.turn()
+    await chat.ended(false)
+    // The turn end that applies a compaction runs past the next turn's wait.
+    let release = (): void => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await chat.ended(true, gate)
+    const plan = await chat.send(false)
+    expect(plan?.text).not.toContain('Be brief.')
+    release()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    // Taken after the compaction was applied: it carried no files, so they stay unknown.
+    plan?.given(TAKEN)
+    expect(await chat.turn()).toEqual({ soulSent: true, named: [] })
+    expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
+  }
+)

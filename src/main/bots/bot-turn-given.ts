@@ -127,6 +127,22 @@ export function compactedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven
   }
 }
 
+/** What a taken turn gave of the home files. A compaction applied after the turn was planned (a turn
+ *  end slower than its wait) dropped the copies the plan counted on, so the files stay unknown and
+ *  the next turn sends them; the handled-compaction mark stays, so a retried memory step does not
+ *  drop them again. */
+export function homeGivenSince(
+  planned: Pick<BotTurnGiven, 'compactedThrough'>,
+  now: Pick<BotTurnGiven, 'compactedThrough'> | undefined,
+  fields: Partial<BotTurnGiven>
+): Partial<BotTurnGiven> {
+  if ((now?.compactedThrough ?? null) === (planned.compactedThrough ?? null)) {
+    return fields
+  }
+  const { soul: _soul, memory: _memory, memoryText: _memoryText, ...rest } = fields
+  return rest
+}
+
 /** A rewind in place (Codex) drops the record's rules receipt (`held` null) without a relaunch. The
  *  rewound context may predate SOUL.md and MEMORY.md as its cut turns carried them, so the agent's
  *  copy turns unknown and the next turn sends both; the row still names only a file that changed

@@ -21,6 +21,7 @@ import { botLaunchedInstructions, withBotRulesUpdate } from './bot-turn-rules-up
 import {
   type BotTurnGiven as Given,
   botTurnHomeUpdate,
+  homeGivenSince,
   createBotTurnEndWait,
   launchedBotTurnGiven,
   rewoundBotTurnFiles
@@ -164,7 +165,10 @@ export function createBotTurnContext(
       const skillsNow = skillsUpdate(entry)
       const text = [rules, ...home.updates, skillsNow?.text, unanswered?.text].filter(Boolean)
       const taken = withNoteGiven(unanswered, () =>
-        update(sessionId, { ...home.given(), ...(skillsNow ? { skills: skillsNow.skills } : {}) })
+        update(sessionId, {
+          ...homeGivenSince(entry, given.get(sessionId), home.given()),
+          ...(skillsNow ? { skills: skillsNow.skills } : {})
+        })
       )
       const plan =
         text.length === 0
@@ -207,7 +211,7 @@ export function createBotTurnContext(
         ...(home.note ? { note: home.note } : {}),
         given: withNoteGiven(unanswered, () =>
           update(sessionId, {
-            ...home.given(),
+            ...homeGivenSince(entry, given.get(sessionId), home.given()),
             ...(recent ? { recentChats: recent.key } : {}),
             ...(skillsNow ? { skills: skillsNow.skills } : {})
           })
