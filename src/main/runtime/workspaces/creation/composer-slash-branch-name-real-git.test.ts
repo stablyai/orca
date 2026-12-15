@@ -7,6 +7,7 @@ import { resolveComposerBranchNameOverrideForCreate } from '../../../../shared/n
 import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test-support'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { openWorktreeCreatePathClaim } from '../../../workspaces/creation/worktree-create-in-flight'
+import { pendingWorktreeRemovals } from '../../../workspaces/removal/worktree-removal-table'
 import { resolveRuntimeLocalWorktreeCreateCandidate } from './runtime-local-worktree-create-candidate'
 
 const roots: string[] = []
@@ -29,7 +30,9 @@ async function git(cwd: string, ...argv: string[]): Promise<string> {
 async function createdBranchFor(
   typed: string,
   prefix: { branchPrefix: string; branchPrefixCustom?: string } = { branchPrefix: 'none' },
-  branchIntent?: 'create-exact'
+  branchIntent?: 'create-exact',
+  /** A workspace Orca is still deleting, which holds this branch until removal settles. */
+  removingBranch?: string
 ): Promise<string> {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'orca-composer-slash-')))
   roots.push(root)
@@ -48,6 +51,20 @@ async function createdBranchFor(
     preserveWorkspaceNameEdits: false,
     createBranchFromWorkspaceName: true
   })
+  const removalId = `repo::${join(workspaceRoot, 'removing')}`
+  if (removingBranch) {
+    pendingWorktreeRemovals.set(removalId, {
+      worktreeId: removalId,
+      repoId: repo.id,
+      repoPath,
+      worktreePath: join(workspaceRoot, 'removing'),
+      branch: removingBranch,
+      head: await git(repoPath, 'rev-parse', 'HEAD'),
+      deleteBranch: true,
+      force: true,
+      requestedAt: 0
+    })
+  }
   const pathClaim = openWorktreeCreatePathClaim()
   try {
     const candidate = await resolveRuntimeLocalWorktreeCreateCandidate({
@@ -71,6 +88,7 @@ async function createdBranchFor(
     return candidate.branchName
   } finally {
     pathClaim.release()
+    pendingWorktreeRemovals.delete(removalId)
   }
 }
 
@@ -97,6 +115,17 @@ describe('a new branch typed in the composer Branch mode', () => {
     await expect(
       createdBranchFor('feature/Login page', { branchPrefix: 'none' }, 'create-exact')
     ).rejects.toThrow('is not a valid branch name')
+  })
+
+  it('refuses a cleaned name whose branch a pending workspace removal still holds', async () => {
+    await expect(
+      createdBranchFor(
+        'feature/Login page',
+        { branchPrefix: 'none' },
+        undefined,
+        'feature/Login-page'
+      )
+    ).rejects.toThrow('still deleting')
   })
 
   it('still cleans a name without a slash', async () => {

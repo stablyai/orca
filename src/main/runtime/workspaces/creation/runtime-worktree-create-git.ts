@@ -4,6 +4,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { getPRForBranch } from '../../../github/client/lookup/get-pr-for-branch'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
+import { isExecKilledError } from '../../../../shared/git/remotes/git-remote-error'
 import {
   resolveEffectiveWorktreeBase,
   resolveWorktreeBaseCommitOid
@@ -54,9 +55,12 @@ export async function resolveCreateBranchName(
     await checkRefFormat(branchNameOverride)
     return branchNameOverride
   } catch (error) {
-    const cleaned = cleanInvalidOverride
-      ? sanitizeWorktreeBranchSegments(branchNameOverride, cleanInvalidOverride.gitPlatform)
-      : ''
+    // Why: clean only a name Git refused (exit 128); a timeout or a failed run says nothing about the name.
+    const rejected = (error as { code?: unknown } | null)?.code === 128 && !isExecKilledError(error)
+    const cleaned =
+      cleanInvalidOverride && rejected
+        ? sanitizeWorktreeBranchSegments(branchNameOverride, cleanInvalidOverride.gitPlatform)
+        : ''
     if (!cleaned || cleaned === branchNameOverride) {
       throw error
     }
