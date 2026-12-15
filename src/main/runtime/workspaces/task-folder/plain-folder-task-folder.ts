@@ -7,13 +7,13 @@ import type {
 } from '../../../../shared/project/task-folder/task-folder-types'
 import { copyCompanionIncludedFiles } from './task-folder-include-copy'
 import { addTaskFolderGitMember, runTaskFolderGit } from './task-folder-git'
+import { rollbackTaskFolderItems, type TaskFolderRollbackItem } from './task-folder-rollback'
 import type {
   ProjectMultiMemberWorktreePlan,
   ResolvedWorktreeMember
 } from './project-worktree-companion-members'
 import { memberPathKey } from './member-folder-names'
 import { linkLooseFiles } from './link-loose-files'
-import { removeSymlinkOrJunction } from './task-folder-symlink'
 
 function pathsOverlap(left: string, right: string): boolean {
   const a = memberPathKey(left)
@@ -51,39 +51,6 @@ export function resolvePlainFolderMemberRelativePath(
   return candidate
 }
 
-type MaterializedRollbackItem =
-  | { kind: 'git'; sourcePath: string; checkoutPath: string; createdBranch?: string }
-  | { kind: 'symlink'; targetPath: string }
-
-async function rollbackMaterialized(
-  items: readonly MaterializedRollbackItem[],
-  taskRootPath: string
-): Promise<void> {
-  for (const item of items.toReversed()) {
-    try {
-      if (item.kind === 'symlink') {
-        await removeSymlinkOrJunction(item.targetPath)
-      } else {
-        await runTaskFolderGit(item.sourcePath, [
-          'worktree',
-          'remove',
-          '--force',
-          '--',
-          item.checkoutPath
-        ])
-        if (item.createdBranch && !item.createdBranch.startsWith('-')) {
-          await runTaskFolderGit(item.sourcePath, ['branch', '-D', '--', item.createdBranch]).catch(
-            () => undefined
-          )
-        }
-      }
-    } catch {
-      // Best-effort rollback for partial failures.
-    }
-  }
-  await fs.rm(taskRootPath, { recursive: true, force: true }).catch(() => undefined)
-}
-
 /**
  * Materializes a plain-folder-rooted multi-repo TaskFolder:
  * - Creates aligned Git worktrees for each Git member (preserving relative paths under the plain anchor)
@@ -109,7 +76,7 @@ export async function materializePlainFolderTaskFolder(args: {
   const taskFolderId = crypto.randomUUID()
   const members: TaskFolderMemberCheckout[] = []
   const extraRoots: string[] = []
-  const rollbacks: MaterializedRollbackItem[] = []
+  const rollbacks: TaskFolderRollbackItem[] = []
   const usedRelativePaths = new Set<string>()
   await fs.mkdir(taskRootPath, { recursive: true })
 
@@ -127,7 +94,7 @@ export async function materializePlainFolderTaskFolder(args: {
         try {
           const symlinkType = process.platform === 'win32' ? 'junction' : 'dir'
           await fs.symlink(companion.sourcePath, checkoutPath, symlinkType)
-          rollbacks.push({ kind: 'symlink', targetPath: checkoutPath })
+          rollbacks.push({ kind: 'folder', checkoutPath })
           members.push({
             memberId: companion.memberId,
             displayName: companion.displayName,
@@ -160,13 +127,8 @@ export async function materializePlainFolderTaskFolder(args: {
         onWarning: (warning) => warnings.push(warning),
         requestedBaseBranch: baseBranch,
         checkoutPath,
-        branchName
-      })
-      rollbacks.push({
-        kind: 'git',
-        sourcePath: companion.sourcePath,
-        checkoutPath,
-        createdBranch: branchName
+        branchName,
+        rollbacks
       })
 
       await copyCompanionIncludedFiles(companion.sourcePath, checkoutPath)
@@ -225,7 +187,8 @@ export async function materializePlainFolderTaskFolder(args: {
       linkedRootEntries
     }
   } catch (error) {
-    await rollbackMaterialized(rollbacks, taskRootPath)
+    await rollbackTaskFolderItems(rollbacks, taskRootPath)
+    await fs.rmdir(taskRootPath).catch(() => undefined)
     throw error
   }
 }

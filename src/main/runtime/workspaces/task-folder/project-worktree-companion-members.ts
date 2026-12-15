@@ -16,12 +16,8 @@ import {
   copyWorktreeIncludedFiles,
   readWorktreeIncludeFromOrcaYaml
 } from './task-folder-include-copy'
-import {
-  addTaskFolderGitMember,
-  rollbackTaskFolderItems,
-  runTaskFolderGit,
-  type TaskFolderRollbackItem
-} from './task-folder-git'
+import { addTaskFolderGitMember, runTaskFolderGit } from './task-folder-git'
+import { rollbackTaskFolderItems, type TaskFolderRollbackItem } from './task-folder-rollback'
 import { linkNestedCompanion } from './link-nested-companion'
 import { assignUniqueSegments } from './member-folder-names'
 
@@ -191,7 +187,7 @@ export async function materializeCompanionMembersForWorktree(args: {
           .then(() => true)
           .catch(() => false)
         if (linked) {
-          rollbacks.push({ kind: 'folder', sourcePath: companion.sourcePath, checkoutPath })
+          rollbacks.push({ kind: 'folder', checkoutPath })
         }
         members.push({
           memberId: companion.memberId,
@@ -214,13 +210,8 @@ export async function materializeCompanionMembersForWorktree(args: {
         refreshRemoteBase: args.refreshRemoteBase,
         onWarning: (warning) => warnings.push(warning),
         checkoutPath,
-        branchName
-      })
-      rollbacks.push({
-        kind: 'git',
-        sourcePath: companion.sourcePath,
-        checkoutPath,
-        createdBranch: branchName
+        branchName,
+        rollbacks
       })
 
       await copyCompanionIncludedFiles(companion.sourcePath, checkoutPath)

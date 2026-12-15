@@ -137,4 +137,31 @@ describe('materializeCompanionMembersForWorktree', () => {
     expect(() => git(webPath, 'show-ref', '--verify', 'refs/heads/feat/x')).toThrow()
     expect(() => git(docsPath, 'show-ref', '--verify', 'refs/heads/feat/x')).toThrow()
   })
+  it('can retry after a failed checkout hook but keeps ignored hook output', async () => {
+    const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-')))
+    tempDirs.push(root)
+    const web = path.join(root, 'web')
+    const api = path.join(root, 'api')
+    await Promise.all([initRepo(api, {}), initRepo(web, {})])
+    const hook = path.join(api, '.git', 'hooks', 'post-checkout')
+    await fs.mkdir(path.dirname(hook), { recursive: true })
+    const taskRootPath = path.join(root, 'task')
+    const anchorCheckoutPath = path.join(taskRootPath, 'web')
+    git(web, 'worktree', 'add', '-b', 'feat/x', anchorCheckoutPath)
+    const create = () =>
+      materializeCompanionMembersForWorktree({
+        plan: { projectId: 'proj', anchor: member('web', web), companions: [member('api', api)] },
+        taskRootPath,
+        anchorCheckoutPath,
+        branchName: 'feat/x'
+      })
+    await fs.writeFile(hook, '#!/bin/sh\necho failed >&2\nexit 1\n', { mode: 0o755 })
+    await expect(create()).rejects.toThrow(/failed/)
+    await expect(fs.lstat(path.join(taskRootPath, 'api'))).rejects.toMatchObject({ code: 'ENOENT' })
+    await fs.writeFile(hook, '#!/bin/sh\necho secret > .env\necho failed >&2\nexit 1\n')
+    await expect(create()).rejects.toThrow(/failed/)
+    expect((await fs.readFile(path.join(taskRootPath, 'api', '.env'), 'utf8')).trim()).toBe(
+      'secret'
+    )
+  }, 30_000)
 })

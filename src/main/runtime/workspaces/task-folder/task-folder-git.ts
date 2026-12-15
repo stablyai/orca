@@ -1,56 +1,14 @@
-import fs from 'node:fs/promises'
-import path from 'node:path'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { resolveRemoteTrackingBase } from '../../repositories/remote-tracking-base-resolution'
 import { RuntimeRemoteFetchController } from '../../repositories/runtime-remote-fetch-controller'
 import { runRemoteTrackingBaseFetch } from '../../repositories/runtime-remote-tracking-base-fetch'
 import { trackSameNameRemoteBase } from '../../../git/worktrees/creation/worktree-add'
-import { removeSymlinkOrJunction } from './task-folder-symlink'
 import { refuseWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
-
-export type TaskFolderRollbackItem = {
-  kind: 'git' | 'folder'
-  sourcePath: string
-  checkoutPath: string
-  createdBranch?: string
-}
-
-export async function rollbackTaskFolderItems(
-  items: readonly TaskFolderRollbackItem[],
-  taskRootPath?: string
-): Promise<void> {
-  const normalizedRoot = taskRootPath ? path.resolve(taskRootPath) : null
-  for (const item of items.toReversed()) {
-    try {
-      if (item.kind === 'folder') {
-        await removeSymlinkOrJunction(item.checkoutPath)
-      } else {
-        await runTaskFolderGit(item.sourcePath, [
-          'worktree',
-          'remove',
-          '--force',
-          '--',
-          item.checkoutPath
-        ])
-        if (item.createdBranch && !item.createdBranch.startsWith('-')) {
-          await runTaskFolderGit(item.sourcePath, ['branch', '-D', '--', item.createdBranch]).catch(
-            () => undefined
-          )
-        }
-      }
-      if (normalizedRoot) {
-        let dir = path.dirname(path.resolve(item.checkoutPath))
-        while (dir !== normalizedRoot && dir.startsWith(`${normalizedRoot}${path.sep}`)) {
-          await fs.rmdir(dir).catch(() => undefined)
-          dir = path.dirname(dir)
-        }
-      }
-    } catch {
-      // Best-effort rollback for partial failures.
-    }
-  }
-}
+import { getErrorCode } from '../../../git/worktrees/worktree-operation-options'
+import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
+import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
+import type { GitRollback, TaskFolderRollbackItem } from './task-folder-rollback'
 
 export async function runTaskFolderGit(cwd: string, args: readonly string[]): Promise<string> {
   // Every member worktree (plain-folder and Git-anchored) is added here; a WSL host's Windows
@@ -271,6 +229,7 @@ export async function addTaskFolderGitMember(
   args: MemberBase & {
     branchName: string
     checkoutPath: string
+    rollbacks: TaskFolderRollbackItem[]
   }
 ): Promise<void> {
   const branch = assertSafeGitArg(args.branchName, 'branch')
@@ -280,16 +239,41 @@ export async function addTaskFolderGitMember(
     )
   }
   const base = await resolveTaskFolderMemberBaseRef(args)
-  await runTaskFolderGit(args.repoPath, [
-    'worktree',
-    'add',
-    '--no-track',
-    '-b',
-    branch,
-    '--end-of-options',
-    args.checkoutPath,
-    ...(base ? [base] : [])
-  ])
+  const distro = parseWslUncPath(args.repoPath)?.distro
+  const { statPath } = getLocalWorktreePathAccess(
+    distro ? { wslDistro: distro } : {},
+    args.checkoutPath
+  )
+  if (!(await isWorktreePathMissing(args.checkoutPath, statPath))) {
+    throw new Error(`Task folder checkout path is already in use: ${args.checkoutPath}`)
+  }
+  const rollback: GitRollback = {
+    kind: 'git',
+    sourcePath: args.repoPath,
+    checkoutPath: args.checkoutPath,
+    createdBranch: branch,
+    base
+  }
+  try {
+    await runTaskFolderGit(args.repoPath, [
+      'worktree',
+      'add',
+      '--no-track',
+      '-b',
+      branch,
+      '--end-of-options',
+      args.checkoutPath,
+      ...(base ? [base] : [])
+    ])
+  } catch (error) {
+    const code = getErrorCode(error)
+    // A branch collision (255) predates checkout and must never trigger cleanup.
+    if (code && code !== '255') {
+      args.rollbacks.push({ ...rollback, failedAddCode: code })
+    }
+    throw error
+  }
+  args.rollbacks.push(rollback)
   if (base?.startsWith('refs/remotes/')) {
     const wslDistro = parseWslUncPath(args.checkoutPath)?.distro
     const options = wslDistro ? { wslDistro } : {}

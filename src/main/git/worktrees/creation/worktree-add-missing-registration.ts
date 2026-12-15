@@ -41,7 +41,7 @@ function detachedCleanupOptions(options: GitWorktreeExecOptions): GitWorktreeExe
   return options.wslDistro ? { wslDistro: options.wslDistro } : {}
 }
 
-async function resolveExpectedBranchOid(
+export async function resolveExpectedBranchOid(
   repoPath: string,
   branchRef: string,
   effectiveBase: string | undefined,
