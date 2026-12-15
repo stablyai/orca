@@ -129,6 +129,26 @@ describe.skipIf(process.platform === 'win32')(
   'automatic profile switch for profile-store agents',
   () => {
     it.each([
+      [C, 'before', A],
+      [A, 'before', B],
+      [C, 'during', A],
+      [A, 'during', B]
+    ] as const)('rechecks sign-out of %s %s recovery', async (id, order, expected) => {
+      const { service } = await harness('opencode', openCodeProfiles)
+      await service.select('opencode', B)
+      const mark = () => service.markSignedOut('opencode', id, NOW)
+      let pending = order === 'before' ? mark() : undefined
+      await service.recoverOpenCode(({ accounts }) => {
+        pending ??= mark()
+        return accounts.find((account) => account.id === A && account.signedOutAt === undefined)?.id
+      })
+      await pending
+      const state = service.list('opencode')
+      expect(state.activeAccountId).toBe(expected)
+      expect(state.accounts.find((account) => account.id === id)?.signedOutAt).toBe(NOW)
+    })
+
+    it.each([
       ['manual first', C],
       ['unrelated Devin pick', A],
       ['recovery only', A],

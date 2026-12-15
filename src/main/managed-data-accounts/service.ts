@@ -57,7 +57,7 @@ export class ManagedDataAccountService {
     sourceDataHome: string,
     label: string
   ): Promise<ManagedDataAccountsState> {
-    return this.mutations.change(provider, async () => {
+    return this.mutations.changeSelection(provider, async () => {
       const state = this.list(provider)
       if (state.accounts.length >= 64) {
         throw new Error('Managed account limit reached.')
@@ -106,7 +106,7 @@ export class ManagedDataAccountService {
     accountId: string | null,
     when?: (activeAccountId: string | null) => boolean
   ): Promise<ManagedDataAccountsState> {
-    return this.mutations.change(provider, async () => {
+    return this.mutations.changeSelection(provider, async () => {
       const state = this.list(provider)
       const moves = when?.(state.activeAccountId) !== false
       const activeAccountId =
@@ -117,7 +117,7 @@ export class ManagedDataAccountService {
 
   /** Marks a profile signed out after a sign-in failed on it; no `at` clears the mark. */
   markSignedOut(provider: ManagedDataAccountProvider, id: string, at?: number): Promise<unknown> {
-    return this.mutations.change(provider, async () => {
+    return this.mutations.updateSignIn(provider, id, at, async () => {
       const state = this.list(provider)
       const accounts: ManagedDataAccountsState['accounts'] = state.accounts.map(
         ({ signedOutAt: prior, ...rest }) => {
@@ -134,7 +134,7 @@ export class ManagedDataAccountService {
     provider: ManagedDataAccountProvider,
     accountId: string
   ): Promise<ManagedDataAccountsState> {
-    return this.mutations.change(provider, () =>
+    return this.mutations.changeSelection(provider, () =>
       this.profileRemoval.remove(
         provider,
         accountId,

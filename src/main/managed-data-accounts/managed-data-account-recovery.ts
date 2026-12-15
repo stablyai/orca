@@ -40,6 +40,7 @@ export class ManagedDataAccountMutations {
   private pending: Promise<unknown> = Promise.resolve()
   private openCodeAdmitted = 0
   private openCodeSettled = 0
+  private readonly pendingSignIns = new Map<string, { signedOutAt?: number }>()
 
   enqueue<T>(operation: () => Promise<T>): Promise<T> {
     const next = this.pending.then(operation)
@@ -47,7 +48,33 @@ export class ManagedDataAccountMutations {
     return next
   }
 
-  change<T>(provider: ManagedDataAccountProvider, operation: () => Promise<T>): Promise<T> {
+  updateSignIn<T>(
+    provider: ManagedDataAccountProvider,
+    id: string,
+    signedOutAt: number | undefined,
+    operation: () => Promise<T>
+  ): Promise<T> {
+    if (provider !== 'opencode') {
+      return this.enqueue(operation)
+    }
+    const key = id.toLowerCase()
+    const update = { signedOutAt }
+    this.pendingSignIns.set(key, update)
+    return this.enqueue(async () => {
+      try {
+        return await operation()
+      } finally {
+        if (this.pendingSignIns.get(key) === update) {
+          this.pendingSignIns.delete(key)
+        }
+      }
+    })
+  }
+
+  changeSelection<T>(
+    provider: ManagedDataAccountProvider,
+    operation: () => Promise<T>
+  ): Promise<T> {
     if (provider !== 'opencode') {
       return this.enqueue(operation)
     }
@@ -73,7 +100,20 @@ export class ManagedDataAccountMutations {
       if (current()) {
         await recoverOpenCodeSelection(
           root,
-          (state) => (current() ? choose(state) : undefined),
+          (state) => {
+            if (!current()) {
+              return undefined
+            }
+            if (!this.pendingSignIns.size) {
+              return choose(state)
+            }
+            // Recheck queued sign-outs without publishing metadata ahead of its own write.
+            const accounts = state.accounts.map((account) => {
+              const update = this.pendingSignIns.get(account.id.toLowerCase())
+              return update?.signedOutAt === undefined ? account : { ...account, ...update }
+            })
+            return choose({ ...state, accounts })
+          },
           notify
         )
       }
