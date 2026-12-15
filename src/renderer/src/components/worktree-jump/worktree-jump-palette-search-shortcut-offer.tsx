@@ -88,7 +88,8 @@ function SearchShortcutOfferCard({
   const t = useTranslate()
   const mountedRef = useMountedRef()
   const [pending, setPending] = useState(false)
-  const [failed, setFailed] = useState(false)
+  // The choice whose save failed, so the message names it and Try again repeats it.
+  const [failed, setFailed] = useState<'accepted' | 'dismissed' | null>(null)
   const keys = { key: state.searchKeyLabel, legacyKey: state.legacyKeyLabel }
   const copy = describeSearchShortcutSwitch(state, t, useTerminalFirstShortcuts())
   const title = t(
@@ -99,7 +100,7 @@ function SearchShortcutOfferCard({
 
   const choose = async (choice: 'accepted' | 'dismissed'): Promise<void> => {
     setPending(true)
-    setFailed(false)
+    setFailed(null)
     const outcome = await requestSearchShortcutChoice(choice)
     // A live choice unmounts this card, so the settled card is owned by the parent.
     if (outcome === 'unconfirmed') {
@@ -111,7 +112,7 @@ function SearchShortcutOfferCard({
     } else if (outcome === 'refused') {
       onSettled({ kind: 'refused' })
     } else if (outcome !== 'applied' && mountedRef.current) {
-      setFailed(true)
+      setFailed(choice)
     }
     if (mountedRef.current) {
       setPending(false)
@@ -149,7 +150,20 @@ function SearchShortcutOfferCard({
         </Button>
       </div>
       <div className="col-span-full min-w-0 text-xs text-muted-foreground" aria-live="polite">
-        {failed ? (
+        {failed === 'dismissed' ? (
+          <span className="text-destructive">
+            {t('searchShortcutOptIn.dismissFailed', "Couldn't save.")}{' '}
+            <Button
+              variant="link"
+              size="inlineText"
+              disabled={pending}
+              {...paletteCardButtonHandlers}
+              onClick={() => void choose('dismissed')}
+            >
+              {t('searchShortcutOptIn.retry', 'Try again')}
+            </Button>
+          </span>
+        ) : failed ? (
           <span className="text-destructive">
             {t('searchShortcutOptIn.failed', "Couldn't switch. Your shortcuts are unchanged.")}
           </span>
@@ -260,11 +274,7 @@ function settledCopy(card: SettledCard, t: Translate): { title: string; detail: 
       }
     case 'superseded':
       return {
-        title: t(
-          'searchShortcutOptIn.supersededTitle',
-          '{{key}} was just assigned to another shortcut',
-          card.keys
-        ),
+        title: t('searchShortcutOptIn.supersededTitle', 'Search shortcut changed'),
         detail: t(
           'searchShortcutOptIn.supersededDetail',
           'Your later change was kept. See Settings › Shortcuts.'

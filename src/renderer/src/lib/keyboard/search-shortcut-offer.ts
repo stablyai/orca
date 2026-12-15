@@ -43,7 +43,10 @@ function buildOfferState(
 ): SearchShortcutOfferState | null {
   const offer = planSearchShortcutOptInForSnapshot(
     snapshot,
-    toSearchShortcutPluginOwners(collectActivePluginCommands(plugins))
+    toSearchShortcutPluginOwners(
+      collectActivePluginCommands(plugins),
+      snapshot.floatingWorkspaceShortcutsActive === true
+    )
   )
   if (offer.kind === 'none') {
     return null
