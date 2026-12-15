@@ -44,7 +44,7 @@ const chatLaunchEnv =
       cachedOnly
     )
 const apiKeyStatus = (runtime: OrcaRuntimeService) =>
-  chatApiKey.readAntigravityChatApiKeyStatus(chatLaunchEnv(runtime))
+  chatApiKey.readAntigravityChatApiKeyStatus(chatLaunchEnv(runtime, true))
 
 function detectChatAuth(runtime: OrcaRuntimeService) {
   // One cached environment read serves the key check and the ADC lookup without spawning a login shell.
@@ -297,7 +297,10 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     name: 'accounts.antigravityChatApiKeyStatus',
     ...notShared('accounts-admin'),
     params: null,
-    handler: (_, ctx) => apiKeyStatus(ctx.runtime)
+    handler: (_, ctx) => {
+      chatBackend.readAgySignInInBackground(ctx.runtime)
+      return apiKeyStatus(ctx.runtime)
+    }
   }),
   defineMethod({
     name: 'accounts.antigravityChatAuthDetect',

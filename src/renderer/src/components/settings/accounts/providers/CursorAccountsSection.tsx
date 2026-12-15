@@ -114,7 +114,7 @@ export function CursorAccountsSection(): React.JSX.Element {
   }
 
   const signedIn = status?.signedIn === true
-  const configured = status === null ? cursorAuthConfigured : signedIn
+  const configured = shouldLoadStatus && status !== null ? signedIn : cursorAuthConfigured
   const tokenFresh = status?.tokenFresh === true
   const sourceLabel = credentialSourceLabel(status?.credentialSource ?? null, t)
   const pools = cursorUsage?.buckets ?? []

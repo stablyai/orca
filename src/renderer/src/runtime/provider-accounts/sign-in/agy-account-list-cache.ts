@@ -14,12 +14,13 @@ export const MAX_CACHED_ENTRIES = 16
 export type RetainableEntry = {
   snapshot: AgyAccountListSnapshot
   cachedAt: number
+  followers: number
   listeners: ReadonlySet<() => void>
   inFlight: Promise<AntigravityAccountState | null> | null
 }
 
 export const isEntryUnused = (entry: RetainableEntry): boolean =>
-  entry.listeners.size === 0 && entry.inFlight === null
+  entry.followers === 0 && entry.inFlight === null
 
 export const isStaleUnusedEntry = (entry: RetainableEntry, now: number): boolean =>
   isEntryUnused(entry) &&
@@ -38,7 +39,9 @@ export function evictUnusedEntries<T extends RetainableEntry>(
       continue
     }
     if (isStaleUnusedEntry(entry, now)) {
-      entries.delete(key)
+      if (entry.listeners.size === 0) {
+        entries.delete(key)
+      }
     } else {
       unused += 1
     }
@@ -51,7 +54,11 @@ export function evictUnusedEntries<T extends RetainableEntry>(
       break
     }
     if (isEntryUnused(entry)) {
-      entries.delete(key)
+      if (entry.listeners.size === 0) {
+        entries.delete(key)
+      } else {
+        entry.cachedAt = 0
+      }
       unused -= 1
     }
   }
@@ -110,3 +117,16 @@ export const resolveAccountIds = (
             null
         }
       : { activeAccountId: state.activeAccountId, selectedAccountId: state.selectedAccountId }
+
+/** Entries keyed to any of the given retired runtime environments. */
+export function* retiredEnvironmentEntries<T>(
+  entries: Map<string, T>,
+  environmentIds: readonly string[]
+): Generator<[string, T]> {
+  const retired = new Set(environmentIds)
+  for (const [key, entry] of entries) {
+    if (key.startsWith('env:') && retired.has(key.slice(4, key.indexOf('|')))) {
+      yield [key, entry]
+    }
+  }
+}

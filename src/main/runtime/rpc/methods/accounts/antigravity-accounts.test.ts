@@ -52,7 +52,8 @@ const login = vi.hoisted(() => {
     env: Promise<NodeJS.ProcessEnv>
     cachedEnv?: Promise<NodeJS.ProcessEnv>
     launchStore?: Promise<boolean>
-  } = { shared: true, env: Promise.resolve({ HOME: '/Users/shell-home' }) }
+    freshReads: number
+  } = { shared: true, env: Promise.resolve({ HOME: '/Users/shell-home' }), freshReads: 0 }
   return state
 })
 vi.mock('../../../agent-session/launch/structured-agent-launch-support', async (original) => ({
@@ -61,7 +62,13 @@ vi.mock('../../../agent-session/launch/structured-agent-launch-support', async (
     _agent: string,
     _settings: unknown,
     cachedOnly = false
-  ) => (cachedOnly && login.cachedEnv ? login.cachedEnv : login.env)
+  ) => {
+    if (cachedOnly && login.cachedEnv) {
+      return login.cachedEnv
+    }
+    login.freshReads += 1
+    return login.env
+  }
 }))
 vi.mock('../../../../antigravity/native-file-credentials', async (original) => ({
   ...(await original<object>()),
@@ -739,6 +746,7 @@ it('list and chat auth detect return immediately from cached host state without 
     noteAgyLoginChanged()
     login.env = hangingShell.promise
     login.cachedEnv = Promise.resolve({ HOME: '/Users/shell-home' })
+    login.freshReads = 0
 
     // Neither list nor auth-detect awaits the uncached login shell or a cold ACP timeout.
     const cold = (await list.handler({ runtime: 'host' }, { ...context, runtime })) as {
@@ -753,12 +761,11 @@ it('list and chat auth detect return immediately from cached host state without 
     const detected = await detect.handler(undefined, { ...context, runtime })
     expect(detected).toMatchObject({ method: 'oauth-personal' })
 
-    // Before the first login-shell capture finishes, a bare binary omits agyInstalled instead of reporting false.
-    signInLaunch.command = 'agy'
-    const uncaptured = (await list.handler({ runtime: 'host' }, { ...context, runtime })) as {
-      agyInstalled?: boolean
-    }
-    expect(uncaptured.agyInstalled).toBeUndefined()
+    // Repeated reads share the one background refresh still waiting on the login shell.
+    await list.handler({ runtime: 'host' }, { ...context, runtime })
+    await detect.handler(undefined, { ...context, runtime })
+    await list.handler({ runtime: 'host' }, { ...context, runtime })
+    expect(login.freshReads).toBe(1)
 
     // Once sign-in state is cached, list surfaces it immediately without blocking on a probe.
     signInLaunch.command = '/usr/local/bin/agy'
@@ -779,6 +786,7 @@ it('list and chat auth detect return immediately from cached host state without 
     signInLaunch.command = '/usr/local/bin/agy'
     login.env = prevEnv
     login.cachedEnv = undefined
+    hangingShell.resolve({})
     noteAgyLoginChanged()
     antigravityChatSignIn.set({ auth: 'unknown', flow: null })
   }
