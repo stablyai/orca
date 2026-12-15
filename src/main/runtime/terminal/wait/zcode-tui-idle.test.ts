@@ -32,9 +32,13 @@ const LAUNCH_SCREEN = readFileSync(
 const STATUS_ROW = ' ◈ account:zai/GLM-5.3-Flash ─ ◉ yolo ─ ⚡ max ─ ctx 99% left'
 const WAIT_MS = 20_000
 
-function turnFrame(turnStatus: string): string {
+function zcodeFrame(transcript: string, composer = ''): string {
   const rule = '─'.repeat(200)
-  return `\x1b[?2026h\x1b[2J\x1b[H> Reply with exactly: PING\r\n${turnStatus}\r\n${rule}\r\n\r\n${rule}\r\n${STATUS_ROW}\x1b[?2026l`
+  return `\x1b[?2026h\x1b[2J\x1b[H${transcript}\r\n${rule}\r\n${composer}\r\n${rule}\r\n${STATUS_ROW}\x1b[?2026l`
+}
+
+function turnFrame(turnStatus: string): string {
+  return zcodeFrame(`> Reply with exactly: PING\r\n${turnStatus}`)
 }
 
 describe('tui-idle on a launched ZCode (#70200)', () => {
@@ -97,8 +101,7 @@ describe('tui-idle on a launched ZCode (#70200)', () => {
     await expect(waitOutcome(runtime, WAIT_MS)).resolves.toBe(true)
   })
 
-  it('settles on the Stop hook even when ZCode retitles the pane after Orca writes `ZCode ready`', async () => {
-    const runtime = await launchZCode()
+  function endTurn(runtime: Awaited<ReturnType<typeof launchZCode>>): void {
     runtime.onPtyData(PTY_ID, `\x1b]0;ZC | ⠋ thinking…\x07${turnFrame('[ 🕑 1s ]')}`, Date.now())
     hookRows.push({
       paneKey: PANE_KEY,
@@ -116,19 +119,31 @@ describe('tui-idle on a launched ZCode (#70200)', () => {
       `\x1b]0;ZC | Reply with exactly: PING\x07${turnFrame('[ ✓ 9s ]')}`,
       Date.now()
     )
-    // Shorter than the quiet window, so only the hook can settle it.
-    await expect(waitOutcome(runtime, TUI_IDLE_QUIESCENCE_MS - 1000)).resolves.toBe(true)
+  }
+
+  it('settles after a turn once quiet, even when ZCode retitles the pane after Orca writes `ZCode ready`', async () => {
+    const runtime = await launchZCode()
+    endTurn(runtime)
+    await expect(waitOutcome(runtime, WAIT_MS)).resolves.toBe(true)
   })
 
-  it('never settles mid-turn while the turn timer repaints the status rows', async () => {
+  // Background-task and subagent wake-ups skip UserPromptSubmit, so the last Stop stays fresh.
+  it('never settles while a turn with no prompt hook repaints its timer after a Stop', async () => {
     const runtime = await launchZCode()
+    endTurn(runtime)
     const outcome = waitOutcome(runtime, WAIT_MS, (second) =>
       runtime.onPtyData(
         PTY_ID,
-        `\x1b]0;ZC | Reply\x07${turnFrame(`[ 🕛 ${second}s ]`)}`,
+        `\x1b]0;ZC | ⠋ thinking…\x07${turnFrame(`[ 🕛 ${second}s ]`)}`,
         Date.now()
       )
     )
     await expect(outcome).resolves.toBe('timeout')
+  })
+
+  it('never settles over a draft typed into the composer', async () => {
+    const runtime = await launchZCode()
+    runtime.onPtyData(PTY_ID, zcodeFrame('> earlier turn', 'half-typed prompt'), Date.now())
+    await expect(waitOutcome(runtime, WAIT_MS)).resolves.toBe('timeout')
   })
 })

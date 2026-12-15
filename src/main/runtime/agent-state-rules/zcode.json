@@ -1,16 +1,21 @@
 {
   "id": "zcode",
   "engineVersion": 1,
-  "profile": { "screenSource": "live", "hooks": "turn-end" },
+  "profile": { "screenSource": "live" },
   "anchors": [],
   "rules": [
     {
       "id": "composer_ready",
-      "why": "ZCode runs its first SessionStart hook inside its first turn, so nothing reports rest at launch, and zcode-app-cli retitles the pane `ZC | <session>` over Orca's `ZCode ready`. Its `◈ <model> ─ ◉ <mode>` status row is the TUI's last row once the composer mounts (a fullscreen dialog covers it); `Esc` dialog help above it means a picker owns the keyboard. Quiet because the row stays painted mid-turn while the turn timer repaints every second.",
+      "why": "ZCode runs its first SessionStart hook inside its first turn, so nothing reports rest at launch, and zcode-app-cli retitles the pane `ZC | <session>` over Orca's `ZCode ready`. Rest is its empty composer (two bare borders, or the Plan border over its hint) over the `◈ <model> ─ ◉ <mode>` status row, which dialogs hide; `Esc` help above it means another view owns the keyboard. Quiet because the turn timer repaints every second; background-result turns run without it but give way to typed input.",
       "priority": 500,
       "when": {
         "region": "screen",
-        "rows": [{ "regex": "^◈ .*─ ◉ \\S" }],
+        "rows": [
+          { "regex": "^─+(?: Plan ──)?$" },
+          { "optional": { "regex": "^(?:Research and plan before|先调研与规划)" } },
+          { "regex": "^─+$" },
+          { "regex": "^◈ .*─ ◉ \\S" }
+        ],
         "noneAbove": { "regex": " · Esc [a-z]" }
       },
       "answer": { "state": "idle", "strength": "weak", "requiresQuiet": true }
