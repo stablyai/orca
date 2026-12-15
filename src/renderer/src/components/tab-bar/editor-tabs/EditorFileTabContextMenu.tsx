@@ -32,6 +32,7 @@ type EditorFileTabContextMenuProps = {
   hasTabsToLeft: boolean
   tabCount: number
   canRename: boolean
+  recordless?: boolean
   canShowMarkdownPreview: boolean
   resolvedLanguage: string
   repoConnectionId: string | null
@@ -65,6 +66,7 @@ export function EditorFileTabContextMenu({
   isRenaming,
   tabCount,
   canRename,
+  recordless,
   canShowMarkdownPreview,
   resolvedLanguage,
   repoConnectionId,
@@ -133,9 +135,10 @@ export function EditorFileTabContextMenu({
           unifiedTabId,
           kind: 'editor',
           // Virtual tabs (check details, git graph) hold a synthetic id, not an on-disk path.
-          filePath: isVirtualEditorFile(file)
-            ? null
-            : formatClipboardFilePath(file.filePath, revealOwner)
+          filePath:
+            recordless || isVirtualEditorFile(file)
+              ? null
+              : formatClipboardFilePath(file.filePath, revealOwner)
         }}
       />
       <ContextMenuSeparator />
@@ -154,7 +157,7 @@ export function EditorFileTabContextMenu({
         {closeAllShortcut ? <ContextMenuShortcut>{closeAllShortcut}</ContextMenuShortcut> : null}
       </ContextMenuItem>
       <CloseSplitPaneMenuItem menuKind="context" onCloseSplitPane={onCloseSplitPane} />
-      {isVirtualEditorFile(file) ? null : <ContextMenuSeparator />}
+      {recordless || isVirtualEditorFile(file) ? null : <ContextMenuSeparator />}
       {canShowMarkdownPreview ? (
         <>
           <ContextMenuItem
@@ -182,7 +185,7 @@ export function EditorFileTabContextMenu({
         </>
       ) : null}
       {/* Why: virtual editor tabs use synthetic ids instead of on-disk paths. */}
-      {!isVirtualEditorFile(file) && (
+      {!recordless && !isVirtualEditorFile(file) && (
         <>
           <ContextMenuItem
             onSelect={() => {

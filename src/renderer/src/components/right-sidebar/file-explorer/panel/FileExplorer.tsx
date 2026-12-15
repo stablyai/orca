@@ -99,16 +99,22 @@ function FileExplorerFiles({
   const worktreePath = workspaceFileRoot(activeWorktree)
   const displayRootPath = getExplorerDisplayRootPath(worktreePath, rootChoice)
   const displayDepth = getExplorerDisplayDepth(worktreePath, displayRootPath)
+  // Sidebar and floating explorers keep separate search drafts/results for the same worktree.
+  const searchStateKey = activeWorktreeId
+    ? forceVisible
+      ? `${activeWorktreeId}::floating-explorer`
+      : activeWorktreeId
+    : null
   // Search results cover the tree; treat that like the old search view so hidden tree work pauses.
   const searchActive = useAppStore((s) =>
-    activeWorktreeId ? s.fileSearchStateByWorktree[activeWorktreeId]?.active === true : false
+    searchStateKey ? s.fileSearchStateByWorktree[searchStateKey]?.active === true : false
   )
   const hasPendingSearchTrigger = useAppStore((s) => {
-    const state = activeWorktreeId ? s.fileSearchStateByWorktree[activeWorktreeId] : undefined
+    const state = searchStateKey ? s.fileSearchStateByWorktree[searchStateKey] : undefined
     return state?.seedRequestId !== undefined || state?.focusRequestId !== undefined
   })
   const hasActiveSearchFilters = useAppStore((s) => {
-    const state = activeWorktreeId ? s.fileSearchStateByWorktree[activeWorktreeId] : undefined
+    const state = searchStateKey ? s.fileSearchStateByWorktree[searchStateKey] : undefined
     return Boolean(state?.includePattern.trim() || state?.excludePattern.trim())
   })
   const [searchOpenState, setSearchOpenState] = useState<{
@@ -342,9 +348,10 @@ function FileExplorerFiles({
         )}
         <FileExplorerSearchPane
           // Local worktrees share one owner key, so the draft is owned per worktree here.
-          key={activeWorktreeId ?? ''}
+          key={searchStateKey ?? ''}
           controlRef={searchControlRef}
           activeWorktreeId={activeWorktreeId}
+          searchStateKey={searchStateKey}
           worktreePath={worktreePath}
           displayRootPath={displayRootPath}
           showDotfiles={showDotfiles}

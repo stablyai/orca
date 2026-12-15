@@ -55,6 +55,7 @@ function toTreeNode(
 export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane({
   controlRef,
   activeWorktreeId,
+  searchStateKey,
   worktreePath,
   displayRootPath,
   showDotfiles,
@@ -69,6 +70,8 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
 }: {
   controlRef: React.Ref<FileExplorerSearchControl>
   activeWorktreeId: string | null
+  /** Store key for this instance's search state; defaults to the worktree. */
+  searchStateKey?: string | null
   worktreePath: string | null
   displayRootPath: string | null
   showDotfiles: boolean
@@ -81,7 +84,7 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
   rowActions: NameMatchRowActions
   tree: React.ReactNode
 }): React.JSX.Element {
-  const [initial] = useState(() => getInitialSearchDraft(activeWorktreeId))
+  const [initial] = useState(() => getInitialSearchDraft(searchStateKey ?? activeWorktreeId))
   const [query, setQuery] = useState(initial.text)
   const hasQuery = query.trim().length > 0
 
@@ -157,6 +160,7 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
   const dismissSearch = useCallback(() => onCloseSearch(true), [onCloseSearch])
   const search = useCombinedSearch({
     activeWorktreeId,
+    searchStateKey: searchStateKey ?? activeWorktreeId,
     worktreePath,
     query,
     setQuery,

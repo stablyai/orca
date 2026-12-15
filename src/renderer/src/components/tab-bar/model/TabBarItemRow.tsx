@@ -385,9 +385,12 @@ function TabBarItemRow({
       language: effectiveItem.type,
       isPreview: false,
       isDirty: false,
+      readOnly: true,
       mode: 'edit'
     }
-    return <EditorFileTab {...fileTabProps} file={syntheticFile} onMakePermanent={() => {}} />
+    return (
+      <EditorFileTab {...fileTabProps} file={syntheticFile} recordless onMakePermanent={() => {}} />
+    )
   }
   return (
     <EditorFileTab

@@ -25,6 +25,8 @@ import {
 import {
   getExplorerWatchView,
   getSidebarWatchConsumer,
+  addWatchConsumer,
+  isFloatingExplorerVisible,
   type WatchConsumer
 } from './editor-external-sidebar-watch'
 
@@ -53,6 +55,10 @@ export type EditorExternalWatchTargetState = Pick<
   | 'activeView'
   | 'activePendingCreationId'
   | 'pendingWorktreeCreations'
+  | 'floatingWorkspacePanelOpen'
+  | 'unifiedTabsByWorktree'
+  | 'groupsByWorktree'
+  | 'floatingWorkspaceEnabledForWindow'
 > &
   Partial<
     Pick<
@@ -90,6 +96,7 @@ let cachedSshConnectionStates: AppState['sshConnectionStates'] | null = null
 let cachedFolderWorkspaces: AppState['folderWorkspaces'] | null = null
 let cachedProjectGroups: AppState['projectGroups'] | null = null
 let cachedLastVisitedAtByWorktreeId: AppState['lastVisitedAtByWorktreeId'] | undefined
+let cachedFloatingExplorerVisible: boolean | null = null // floating explorer watch gate
 let cachedWatchedTargetsSnapshot: WatchedTargetsSnapshot = {
   targets: [],
   targetsKey: '',
@@ -134,19 +141,6 @@ function getOpenFileWatchConsumer(
   }
 }
 
-function addWatchConsumer(
-  consumersByWorktreeId: Map<string, Map<string, WatchConsumer>>,
-  worktreeId: string,
-  consumer: WatchConsumer
-): void {
-  let consumers = consumersByWorktreeId.get(worktreeId)
-  if (!consumers) {
-    consumers = new Map()
-    consumersByWorktreeId.set(worktreeId, consumers)
-  }
-  consumers.set(`${consumer.owner ?? ''}::${consumer.hostId ?? ''}`, consumer)
-}
-
 export function selectEditorExternalWatchTargets(
   state: EditorExternalWatchTargetState,
   sectionTargets: readonly EditorExternalWatchTarget[] = NO_SECTION_TARGETS
@@ -156,6 +150,7 @@ export function selectEditorExternalWatchTargets(
   const activeWorkspaceExecutionHostId = state.activeWorkspaceExecutionHostId ?? null
   // Creation publishes no tab of its own: only one published before it still consumes a watch, never the stored fallback.
   const creationShown = selectWorktreeCreationSurfaceShown(state)
+  const floatingExplorerVisible = isFloatingExplorerVisible(state)
   if (
     cachedSectionTargets === sectionTargets &&
     cachedOpenFiles === state.openFiles &&
@@ -173,7 +168,8 @@ export function selectEditorExternalWatchTargets(
     cachedSshConnectionStates === state.sshConnectionStates &&
     cachedFolderWorkspaces === selectFolderWorkspaces(state) &&
     cachedProjectGroups === state.projectGroups &&
-    cachedLastVisitedAtByWorktreeId === state.lastVisitedAtByWorktreeId
+    cachedLastVisitedAtByWorktreeId === state.lastVisitedAtByWorktreeId &&
+    cachedFloatingExplorerVisible === floatingExplorerVisible
   ) {
     return cachedWatchedTargetsSnapshot
   }
@@ -224,10 +220,11 @@ export function selectEditorExternalWatchTargets(
   const shownRightSidebarTab = state.rightSidebarEffectiveTab ?? state.rightSidebarTab
   const activeWorktreeNeedsSidebarWatch =
     activeWorktreeId !== null &&
-    state.rightSidebarOpen &&
-    !(creationShown && !state.rightSidebarEffectiveTab) &&
-    ((shownRightSidebarTab === 'explorer' && explorerWatchView === 'files') ||
-      (shownRightSidebarTab === 'source-control' && sourceControlCanConsumeWatch))
+    (floatingExplorerVisible ||
+      (state.rightSidebarOpen &&
+        !(creationShown && !state.rightSidebarEffectiveTab) &&
+        ((shownRightSidebarTab === 'explorer' && explorerWatchView === 'files') ||
+          (shownRightSidebarTab === 'source-control' && sourceControlCanConsumeWatch))))
   if (activeWorktreeNeedsSidebarWatch) {
     // Why: this app-level watcher owns Explorer/Source-Control subscriptions so downstream consumers don't fight over watch/unwatch IPC.
     addWatchConsumer(
@@ -271,6 +268,7 @@ export function selectEditorExternalWatchTargets(
   cachedFolderWorkspaces = selectFolderWorkspaces(state)
   cachedProjectGroups = state.projectGroups
   cachedLastVisitedAtByWorktreeId = state.lastVisitedAtByWorktreeId
+  cachedFloatingExplorerVisible = floatingExplorerVisible
 
   if (
     targetsKey === cachedWatchedTargetsSnapshot.targetsKey &&

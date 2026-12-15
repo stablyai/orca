@@ -32,6 +32,7 @@ const STALE_RESULTS = { results: null, resultOwner: null, error: null } as const
  */
 export function useCombinedSearch({
   activeWorktreeId,
+  searchStateKey,
   worktreePath,
   query,
   setQuery,
@@ -45,6 +46,8 @@ export function useCombinedSearch({
   initial
 }: {
   activeWorktreeId: string | null
+  /** Store key for this instance's search state; defaults to the worktree. */
+  searchStateKey?: string | null
   worktreePath: string | null
   query: string
   setQuery: (query: string) => void
@@ -65,9 +68,8 @@ export function useCombinedSearch({
   filters: CombinedSearchFilters
   results: CombinedSearchResultsState
 } {
-  const searchState = useAppStore((s) =>
-    activeWorktreeId ? s.fileSearchStateByWorktree[activeWorktreeId] : null
-  )
+  const stateKey = searchStateKey ?? activeWorktreeId
+  const searchState = useAppStore((s) => (stateKey ? s.fileSearchStateByWorktree[stateKey] : null))
   const caseSensitive = searchState?.caseSensitive ?? false
   const wholeWord = searchState?.wholeWord ?? false
   const useRegex = searchState?.useRegex ?? false
@@ -86,11 +88,11 @@ export function useCombinedSearch({
   const excludeInputRef = useRef<HTMLInputElement>(null)
   const updateActiveSearchState = useCallback(
     (updates: Partial<NonNullable<typeof searchState>>) => {
-      if (activeWorktreeId) {
-        updateFileSearchState(activeWorktreeId, updates)
+      if (stateKey) {
+        updateFileSearchState(stateKey, updates)
       }
     },
-    [activeWorktreeId, updateFileSearchState]
+    [stateKey, updateFileSearchState]
   )
 
   const {
@@ -109,6 +111,7 @@ export function useCombinedSearch({
     textLatch
   } = useCombinedSearchTextIntent({
     activeWorktreeId,
+    searchStateKey: stateKey,
     worktreePath,
     query,
     setQuery,
@@ -216,21 +219,14 @@ export function useCombinedSearch({
       } else if (row.type === 'search-text') {
         onSearchText()
       } else if (row.type === 'file') {
-        if (activeWorktreeId) {
-          toggleFileSearchCollapsedFile(activeWorktreeId, row.fileResult.filePath)
+        if (stateKey) {
+          toggleFileSearchCollapsedFile(stateKey, row.fileResult.filePath)
         }
       } else if (row.type === 'match') {
         openMatch(row.fileResult, row.match)
       }
     },
-    [
-      activeWorktreeId,
-      onOpenName,
-      onSearchText,
-      onShowAllNames,
-      openMatch,
-      toggleFileSearchCollapsedFile
-    ]
+    [stateKey, onOpenName, onSearchText, onShowAllNames, openMatch, toggleFileSearchCollapsedFile]
   )
   const { activeIndex, activateRow, handleKeyDown } = useCombinedSearchNavigation({
     query,
@@ -298,7 +294,7 @@ export function useCombinedSearch({
       onActivateRow: activateRow,
       announcement,
       announcementRevision: searchRevision,
-      announcementWorktreeId: activeWorktreeId
+      announcementWorktreeId: stateKey
     }
   }
 }

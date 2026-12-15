@@ -98,7 +98,10 @@ export function applyRemoveWorktreeSuccessState(
       ),
       baseStatusByWorktreeId: omitByWorktree(s.baseStatusByWorktreeId),
       remoteBranchConflictByWorktreeId: omitByWorktree(s.remoteBranchConflictByWorktreeId),
-      fileSearchStateByWorktree: omitByWorktree(s.fileSearchStateByWorktree),
+      fileSearchStateByWorktree: omitRecordKeys(s.fileSearchStateByWorktree, [
+        worktreeId,
+        `${worktreeId}::floating-explorer`
+      ]),
       remoteStatusesByWorktree: omitByWorktree(s.remoteStatusesByWorktree),
       recentlyClosedTerminalTabsByWorktree: omitByWorktree(s.recentlyClosedTerminalTabsByWorktree),
       // Why: a deleted worktree's tabs can never be reopened; purge the kind list with the snapshot stacks above.

@@ -8,6 +8,8 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { resolveEditorExternalWatchTargetRows } from './editor-external-watch-target-rows'
 import type { EditorExternalWatchTargetState } from './editor-external-watch-targets'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import { selectFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'
 
 export type WatchConsumer = { owner: string | null; hostId: ExecutionHostId | null }
 
@@ -50,4 +52,35 @@ export function getExplorerWatchView(
   return isMacProtectedWatchRoot(workspacePath, isLocalHost)
     ? 'search'
     : state.rightSidebarExplorerView
+}
+
+/** The floating panel shows its file-explorer tab: it needs the same watch the sidebar explorer gets. */
+export function isFloatingExplorerVisible(state: EditorExternalWatchTargetState): boolean {
+  if (!selectFloatingWorkspacePanelVisible(state)) {
+    return false
+  }
+  const explorerTabIds = new Set(
+    (state.unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? [])
+      .filter((tab) => tab.contentType === 'file-explorer')
+      .map((tab) => tab.id)
+  )
+  if (explorerTabIds.size === 0) {
+    return false
+  }
+  return (state.groupsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? []).some(
+    (group) => group.activeTabId !== null && explorerTabIds.has(group.activeTabId)
+  )
+}
+
+export function addWatchConsumer(
+  consumersByWorktreeId: Map<string, Map<string, WatchConsumer>>,
+  worktreeId: string,
+  consumer: WatchConsumer
+): void {
+  let consumers = consumersByWorktreeId.get(worktreeId)
+  if (!consumers) {
+    consumers = new Map()
+    consumersByWorktreeId.set(worktreeId, consumers)
+  }
+  consumers.set(`${consumer.owner ?? ''}::${consumer.hostId ?? ''}`, consumer)
 }

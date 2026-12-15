@@ -20,6 +20,8 @@ export type EditorFileTabProps = {
   onCloseAll: () => void
   onMakePermanent?: () => void
   onTogglePin: () => void
+  /** A synthetic record (simulator/file-explorer): no on-disk file, so no file actions. */
+  recordless?: boolean
   dragData: TabDragItemData
   dropIndicator?: DropIndicator
 }

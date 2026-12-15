@@ -22,23 +22,17 @@ import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
 import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
 import {
   isFileSearchRequestSnapshotCurrent,
-  takeFileSearchRequestSnapshot
+  getTextSearchTimeoutMessage,
+  isTextSearchQuery,
+  takeFileSearchRequestSnapshot,
+  TEXT_SEARCH_MIN_QUERY_LENGTH
 } from './file-search-request-snapshot'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { runWithFinally } from '@/lib/run-with-finally'
 
+export { getTextSearchTimeoutMessage, isTextSearchQuery, TEXT_SEARCH_MIN_QUERY_LENGTH }
 const SEARCH_DEBOUNCE_MS = 300
-export const TEXT_SEARCH_MIN_QUERY_LENGTH = 2
 const SEARCH_MAX_RESULTS = 2000
-
-/** One-character text scans of a large repo cost the most and fill the result cap with noise. */
-export function isTextSearchQuery(query: string): boolean {
-  return query.trim().length >= TEXT_SEARCH_MIN_QUERY_LENGTH
-}
-
-export function getTextSearchTimeoutMessage(): string {
-  return translate('fileSearch.textTimedOut', 'Search timed out')
-}
 
 export function getTextSearchTooLongMessage(field: RuntimeFileSearchRejectedField): string {
   switch (field) {
@@ -66,12 +60,14 @@ type ExecuteSearchOptions = {
 
 type UseFileSearchRunnerArgs = {
   activeWorktreeId: string | null
+  searchStateKey?: string | null
   worktreePath: string | null
   updateActiveSearchState: UpdateSearchState
-}
+} // searchStateKey: this instance's store key; defaults to the worktree
 
 export function useFileSearchRunner({
   activeWorktreeId,
+  searchStateKey,
   worktreePath,
   updateActiveSearchState
 }: UseFileSearchRunnerArgs): {
@@ -127,8 +123,9 @@ export function useFileSearchRunner({
       setPendingQuery(query)
       // Why: a seed written after this admission invalidates it, even when the timer fires later.
       const admittedWorktreeId = activeWorktreeId
-      const admittedRevision = admittedWorktreeId
-        ? useAppStore.getState().fileSearchStateByWorktree[admittedWorktreeId]?.searchRevision
+      const admittedStateKey = searchStateKey ?? activeWorktreeId
+      const admittedRevision = admittedStateKey
+        ? useAppStore.getState().fileSearchStateByWorktree[admittedStateKey]?.searchRevision
         : undefined
 
       if (searchTimerRef.current) {
@@ -151,8 +148,8 @@ export function useFileSearchRunner({
         if (
           latestSearchIdRef.current !== searchId ||
           (admittedWorktreeId &&
-            (stateAtDispatch.fileSearchStateByWorktree[admittedWorktreeId]?.searchRevision !==
-              admittedRevision ||
+            (stateAtDispatch.fileSearchStateByWorktree[admittedStateKey ?? admittedWorktreeId]
+              ?.searchRevision !== admittedRevision ||
               runtimeEnvironmentIdOrLocalUnlessTwin(stateAtDispatch, admittedWorktreeId) !==
                 runtimeEnvironmentId ||
               getExecutionHostIdForWorktree(stateAtDispatch, admittedWorktreeId) !==
@@ -162,8 +159,8 @@ export function useFileSearchRunner({
           settle()
           return
         }
-        const currentSearchState = activeWorktreeId
-          ? stateAtDispatch.fileSearchStateByWorktree[activeWorktreeId]
+        const currentSearchState = admittedStateKey
+          ? stateAtDispatch.fileSearchStateByWorktree[admittedStateKey]
           : undefined
         const rejectedField = getRuntimeFileSearchRejectedField({
           query,
@@ -225,11 +222,12 @@ export function useFileSearchRunner({
         const controller = new AbortController()
         searchControllerRef.current = controller
         const state = useAppStore.getState()
-        const activeSearchState = state.fileSearchStateByWorktree[activeWorktreeId]
+        const activeSearchState =
+          state.fileSearchStateByWorktree[admittedStateKey ?? activeWorktreeId]
         const snapshot = takeFileSearchRequestSnapshot(query, activeSearchState, admittedRevision)
         const canPublish = (): boolean =>
           latestSearchIdRef.current === searchId &&
-          isFileSearchRequestSnapshotCurrent(snapshot, activeWorktreeId) &&
+          isFileSearchRequestSnapshotCurrent(snapshot, admittedStateKey ?? activeWorktreeId) &&
           getExecutionHostIdForWorktree(useAppStore.getState(), activeWorktreeId) ===
             executionHostId
         await runWithFinally(
@@ -311,6 +309,7 @@ export function useFileSearchRunner({
     },
     [
       activeWorktreeId,
+      searchStateKey,
       updateActiveSearchState,
       worktreePath,
       executionHostId,

@@ -154,6 +154,7 @@ export function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | 
       }
     case 'openRoomTab':
     case 'openSimulatorTab':
+    case 'openFileExplorerTab':
       return {
         workspace,
         tabIds: [command.tabId],
