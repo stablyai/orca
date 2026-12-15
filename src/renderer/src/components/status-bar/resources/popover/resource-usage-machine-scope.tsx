@@ -2,7 +2,7 @@ import React from 'react'
 import { Laptop, Sparkles, Terminal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { HOST_MARK, noWrapHost } from './resource-usage-host-recovery'
+import { HOST_MARK, noWrapHost } from './resource-usage-host-notice-row'
 import { UsageMachineSwitcher } from '../../usage/UsageMachineSwitcher'
 import type { UsageMachineView } from '../../usage/use-usage-host-options'
 

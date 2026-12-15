@@ -104,7 +104,6 @@ export function mergeSnapshotAndSessions(
 
   // ── Step 1: sampled workspaces. Terminal rows are rebuilt; chat-only rows are grouped once per sample.
   const nextSamples = new Map<string, SampleChatRows>()
-  const priorSamples = cache?.bySample
   const inputs = placementInputs(ctx)
   const source = snapshot?.worktrees ?? []
   const cached = chatRowGroupsFor(cache, LOCAL_SAMPLE, source, inputs)
@@ -152,29 +151,41 @@ export function mergeSnapshotAndSessions(
         : { source, inputs, groups: localGroups, terminalSamples, mixedChats }
     )
   }
-  if (cache) {
-    cache.bySample = nextSamples
-  }
   for (const part of localGroups) {
     groups.addChatRowGroup(part)
   }
 
+  // A server's sample is cached as this machine's is: chat-only rows keep their groups.
   for (const host of ctx.runtimeHostResources ?? []) {
-    const priorChats = priorSamples?.get(host.hostId)?.mixedChats
+    const place = (wt: WorktreeMemory) => pairedSamplePlacement(ctx, host, wt)
+    const hit = chatRowGroupsFor(cache, host.hostId, host.worktrees, inputs)
+    const terminals = hit?.terminalSamples ?? host.worktrees.filter((wt) => wt.sessions.length > 0)
+    const prior = cache?.bySample.get(host.hostId)?.mixedChats
     const hostChats = new Map<string, readonly ChatAgentMemory[]>()
-    for (const wt of host.worktrees) {
-      const chats = wt.chats && reuseChats(priorChats?.get(wt.worktreeId), wt.chats)
+    for (const wt of terminals) {
+      const chats = wt.chats && reuseChats(prior?.get(wt.worktreeId), wt.chats)
       if (chats) {
         hostChats.set(wt.worktreeId, chats)
       }
-      ingestSampledWorktree(wt, pairedSamplePlacement(ctx, host, wt), chats)
+      ingestSampledWorktree(wt, place(wt), chats)
     }
+    const chatOnly = host.worktrees.filter((wt) => !hit && wt.sessions.length === 0)
+    const hostGroups =
+      hit?.groups ??
+      buildChatRowGroups(chatOnly, place, priorChatRowGroups(cache, host.hostId, inputs))
     nextSamples.set(host.hostId, {
       source: host.worktrees,
-      inputs: [],
-      groups: [],
+      inputs,
+      groups: hostGroups,
+      terminalSamples: terminals,
       mixedChats: hostChats
     })
+    for (const part of hostGroups) {
+      groups.addChatRowGroup(part)
+    }
+  }
+  if (cache) {
+    cache.bySample = nextSamples
   }
 
   for (const session of daemonSessions) {

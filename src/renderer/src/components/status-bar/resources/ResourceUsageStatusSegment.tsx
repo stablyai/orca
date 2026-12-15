@@ -29,7 +29,7 @@ import {
   ResourceUsageCleanupPanel
 } from './popover/resource-usage-cleanup-panel'
 import { renderResourceUsageKillDialog } from './popover/resource-usage-kill-dialog'
-import { HostRecoveryBlock } from './popover/resource-usage-host-recovery'
+import { HostRecoveryBlock } from './popover/resource-usage-host-notice-row'
 import { LocalOnlyGate, ResourceMachineRow } from './popover/resource-usage-machine-scope'
 
 export const ResourceUsageStatusSegment = React.memo(

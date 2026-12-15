@@ -95,19 +95,22 @@ describe('Resource Manager chat row reuse', () => {
     expect(changed.worktrees[1].memory).toBe(30)
   })
 
-  // #69081: a shown server is sampled every 2 s; an unchanged sample redraws none of its chat rows.
-  it("keeps a shown server's unchanged chat lists across its 2 s samples", () => {
+  // #69081: a shown server is sampled every 2 s; an unchanged chat-only workspace keeps its group and row.
+  it("keeps a shown server's unchanged chat-only rows across samples and binding merges", () => {
     const cache = createResourceMergeCache()
     const server = (): RuntimeHostResourceSample => ({
       hostId: 'runtime:b',
       worktrees: [sample('/s', 10)]
     })
-    const chatsOf = () =>
-      mergeSnapshotAndSessions(null, [], context([server()]), undefined, cache)[0].worktrees[0]
-        .chats
-    const first = chatsOf()
-    expect(first?.map((chat) => chat.agentSessionId)).toEqual(['chat-/s'])
-    expect(chatsOf()).toBe(first)
+    const merge = (host: RuntimeHostResourceSample) =>
+      mergeSnapshotAndSessions(null, [], context([host], {}), undefined, cache)[0]
+    const sampled = server()
+    const first = merge(sampled)
+    expect(first.worktrees[0].chats?.map((chat) => chat.agentSessionId)).toEqual(['chat-/s'])
+    for (const next of [merge(sampled), merge(server())]) {
+      expect(next).toBe(first)
+      expect(next.worktrees[0]).toBe(first.worktrees[0])
+    }
   })
 
   it("keeps a terminal workspace's unchanged chats when a fresh sample arrives", () => {

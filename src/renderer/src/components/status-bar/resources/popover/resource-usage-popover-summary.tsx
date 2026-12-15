@@ -15,7 +15,7 @@ import type { DaemonActionsApi } from '../../../shared/useDaemonActions'
 import { formatMemoryCompact } from './resource-usage-metrics'
 import type { ResourceOwnerSplit } from './resource-owner-split'
 import { resourceOwnerLabels, type ResourceOwnerKey } from './resource-owner-labels'
-import { UNKNOWN_MEMORY_STYLE } from './resource-usage-host-recovery'
+import { UNKNOWN_MEMORY_STYLE } from './resource-usage-host-notice-row'
 
 /** The header's trailing actions beside the tabs: stale status, Refresh, and a menu for the daemon actions. */
 export function renderResourceUsagePopoverHeaderActions(

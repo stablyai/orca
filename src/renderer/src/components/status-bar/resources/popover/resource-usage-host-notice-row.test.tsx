@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
-import { HOST_MARK, noWrapHost } from './resource-usage-host-recovery'
+import { HOST_MARK, noWrapHost } from './resource-usage-host-notice-row'
 
 it('keeps every host mention on one line and leaves a host-less translation as it was', () => {
   const span = '<span class="whitespace-nowrap">build-box</span>'
