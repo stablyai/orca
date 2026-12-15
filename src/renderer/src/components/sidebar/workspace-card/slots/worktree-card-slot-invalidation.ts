@@ -14,7 +14,10 @@ import {
   type LineageState
 } from '../activity/worktree-agent-rows-projection'
 import { structuredAgentSessionOwnerInputs } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   addChangedLayoutWorkspaces,
   forEachChangedKey,
@@ -30,8 +33,9 @@ export type SlotSnapshot = {
    */
   orchestration: ReturnType<typeof selectWorktreeAgentOrchestrationIndex>
   worktrees: AppState['worktreesByRepo']
-  /** Workspace selection, settings and catalog: only consulted for chats with no stamped host. */
   owner: readonly unknown[]
+  hostCatalog: readonly unknown[]
+  activeWorktreeId: AppState['activeWorktreeId']
   live: AppState['agentStatusByPaneKey']
   /** Accepted panes whose status changed since `previous`; null when any may have. */
   liveChanges: ReadonlySet<string> | null
@@ -101,6 +105,13 @@ export function slotSnapshot(state: LineageState): SlotSnapshot {
       orchestration: selectWorktreeAgentOrchestrationIndex(state),
       worktrees: selectWorktreesByRepo(state),
       owner: structuredAgentSessionOwnerInputs(state),
+      hostCatalog: [
+        state.repos,
+        selectFolderWorkspaces(state),
+        state.projectGroups,
+        state.restoredRuntimeHostIdByWorkspaceSessionKey
+      ],
+      activeWorktreeId: state.activeWorktreeId,
       live: state.agentStatusByPaneKey,
       liveChanges: takeLiveChanges(state.agentStatusByPaneKey),
       acknowledgements: state.acknowledgedAgentsByPaneKey,
@@ -184,10 +195,6 @@ function addChangedCatalogWorkspaces(
   })
 }
 
-/**
- * Chats without a stamped host resolve their owner from the workspace catalog and selection
- * (to disambiguate same-ID twins); only their workspaces can change when those inputs do.
- */
 function addUnstampedChatWorkspaces(result: Set<string>, state: LineageState): void {
   for (const tab of getStructuredAgentSessionTabsByPaneKey(state.unifiedTabsByWorktree).values()) {
     if (!tab.executionHostId) {
@@ -270,6 +277,8 @@ function changedBetween(
 
   if (
     !after.liveChanges ||
+    // A repository or folder can move hosts without changing its worktree or any pane.
+    !sameInputs(after.hostCatalog, before.hostCatalog) ||
     !addChangedLayoutWorkspaces(result, before.layout, after.layout, tabOwners, includePane)
   ) {
     return null
@@ -279,6 +288,12 @@ function changedBetween(
     addChangedCatalogWorkspaces(result, before.worktrees, after.worktrees)
   }
   if (!sameInputs(after.owner, before.owner)) {
+    if (before.activeWorktreeId) {
+      result.add(before.activeWorktreeId)
+    }
+    if (after.activeWorktreeId) {
+      result.add(after.activeWorktreeId)
+    }
     addUnstampedChatWorkspaces(result, state)
   }
   forEachChangedKey(before.titles, after.titles, (tabId) => {
