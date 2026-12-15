@@ -52,7 +52,7 @@ const FIELD =
   'rounded-md border border-input bg-background text-xs text-foreground outline-none focus:ring-1 focus:ring-ring'
 const LOC =
   'min-w-0 truncate rounded px-1 font-mono text-[11px] text-muted-foreground hover:bg-accent/50 hover:text-foreground'
-const RAIL = 'ml-[8.5px] flex min-w-0 flex-col gap-1.5 border-l-[1.5px] border-panel-border pl-4'
+const RAIL = 'ml-[9px] flex min-w-0 flex-col gap-1.5 border-l border-panel-border pl-4'
 const MD_CLS = getPRCommentPresentationClasses().commentBodyMarkdown
 
 export type ActivityEventIcon = 'ok' | 'bad' | 'run' | 'merged' | 'pr'
@@ -374,33 +374,33 @@ export function ReviewCommentThread(
             </ActBtn>
           )}
         </div>
-        {reply && (
-          <div className="space-y-1">
-            <div className="flex items-center gap-1.5">
-              <ImeInput
-                autoFocus
-                type="text"
-                value={reply.draft}
-                disabled={reply.sending || !canReply}
-                placeholder={t('pullRequestSidebar.writeReply', 'Write a reply…')}
-                onChange={(e) => setReply((s) => (s ? { ...s, draft: e.target.value } : s))}
-                onKeyDown={onReplyKey}
-                className={cn(FIELD, 'h-[26px] min-w-0 flex-1 px-2')}
-              />
-              <Button
-                type="button"
-                size="xs"
-                disabled={!canReply || !reply.draft.trim() || reply.sending}
-                onClick={sendReply}
-              >
-                {reply.sending && <LoaderCircle className={cn('size-3', SPIN)} />}
-                {replyLbl}
-              </Button>
-            </div>
-            {reply.err && <div className="text-[11px] text-destructive">{reply.err}</div>}
-          </div>
-        )}
       </div>
+      {reply && (
+        <div className="space-y-1 pl-[26px] pt-0.5">
+          <div className="flex items-center gap-1.5">
+            <ImeInput
+              autoFocus
+              type="text"
+              value={reply.draft}
+              disabled={reply.sending || !canReply}
+              placeholder={t('pullRequestSidebar.writeReply', 'Write a reply…')}
+              onChange={(e) => setReply((s) => (s ? { ...s, draft: e.target.value } : s))}
+              onKeyDown={onReplyKey}
+              className={cn(FIELD, 'h-[26px] min-w-0 flex-1 px-2')}
+            />
+            <Button
+              type="button"
+              size="xs"
+              disabled={!canReply || !reply.draft.trim() || reply.sending}
+              onClick={sendReply}
+            >
+              {reply.sending && <LoaderCircle className={cn('size-3', SPIN)} />}
+              {replyLbl}
+            </Button>
+          </div>
+          {reply.err && <div className="text-[11px] text-destructive">{reply.err}</div>}
+        </div>
+      )}
     </div>
   )
 }
