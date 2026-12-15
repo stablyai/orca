@@ -198,7 +198,8 @@ beforeEach(() => {
     configurable: true,
     writable: true,
     value: {
-      ui: { writeClipboardText: vi.fn(async () => {}) }
+      ui: { writeClipboardText: vi.fn(async () => {}) },
+      shell: { openMailto: vi.fn(async () => {}) }
     }
   })
   useAppStore.setState({

@@ -26,6 +26,7 @@ import { resolveRemoteSshEditorLaunchSpec } from '../../external-editors/remote-
 import { resolveOpenInEditorCommand } from '../../external-editors/open-in-editor-command'
 import { openPathInDefaultApp } from '../../external-editors/default-app-location-open'
 import { registerForwardedUrlOpenHandler } from './forwarded-url-open-handler'
+import { safeMailtoUrl } from './safe-mailto-url'
 import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   isEditorSshHostForOwner,
@@ -185,6 +186,11 @@ export function registerShellHandlers(
     }
 
     return shell.openExternal(parsed.toString())
+  })
+
+  ipc.handle('shell:openMailto', (_event, rawUrl: string) => {
+    const url = safeMailtoUrl(rawUrl)
+    return url ? shell.openExternal(url) : undefined
   })
 
   ipc.handle(

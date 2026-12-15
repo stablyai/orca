@@ -9,7 +9,12 @@ import { useAppStore } from '../../../../store/index'
 import type { AppState } from '@/store/types'
 import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
 import { resolveNativeChatHttpLinkRouting } from './native-chat-link-target-actions'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { handleNativeChatWebLink } from './native-chat-web-link-actions'
+import {
+  isTerminalLinkActionActivation,
+  isTerminalLinkDirectActivation
+} from '@/components/terminal-pane/links/gestures/terminal-link-activation'
 import { nativeChatPlainLinkClickBehavior } from './native-chat-link-click-behavior'
 import {
   useNativeChatExplicitFileOpener,
@@ -90,6 +95,23 @@ export function useNativeChatLinkClick(
       const route = routeNativeChatHref(href)
       if (route.kind === 'file') {
         openFileLink?.(event, href)
+        return
+      }
+      if (route.kind === 'web' && /^mailto:/i.test(route.url)) {
+        const openMailto = window.api.shell.openMailto
+        if (
+          !openMailto ||
+          isWebClientLocation() ||
+          !(
+            isTerminalLinkDirectActivation(event) ||
+            (isTerminalLinkActionActivation(event) &&
+              nativeChatPlainLinkClickBehavior(useAppStore.getState().settings) !== 'none')
+          )
+        ) {
+          return
+        }
+        event.preventDefault()
+        void openMailto(route.url).catch(() => undefined)
         return
       }
       if (route.kind !== 'web' || !/^https?:/i.test(route.url)) {
