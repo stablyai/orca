@@ -10,13 +10,16 @@ import {
 export type { AccountPinTarget }
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 
-/** A saved host account (or System default) the launch's workspace or project pins; a removed or
- *  WSL one falls back to the selection, since the profile router only launches on the host. */
+/** A saved host account (or System default) the launch's workspace or project pins; a WSL one
+ *  falls back to the selection, since the profile router only launches on the host, and a removed
+ *  one refuses the launch. */
 export function claudePinnedAccountId(
   router: { savedAccount(accountId: string): ClaudeManagedAccount | undefined },
   target: AccountPinTarget | undefined
 ): string | null {
-  const accountId = pinnedAccountIdForLaunch('claude', target)
+  const accountId = pinnedAccountIdForLaunch('claude', target, (id) =>
+    Boolean(router.savedAccount(id))
+  )
   if (accountId === SYSTEM_DEFAULT_ACCOUNT_PIN) {
     return accountId
   }

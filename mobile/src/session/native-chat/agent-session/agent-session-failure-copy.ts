@@ -12,6 +12,12 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
   const copy: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopyValues) => string> =
     {
       ...startFailureCopy(t),
+      pinnedAccountUnavailable: (values) =>
+        t(
+          'session.failure.pinnedAccountUnavailable',
+          AGENT_SESSION_FAILURE_COPY.pinnedAccountUnavailable,
+          values
+        ),
       antigravityAuthUnreachable: () =>
         t(
           'session.failure.antigravityAuthUnreachable',

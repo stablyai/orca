@@ -6,6 +6,7 @@ import {
   readClaudeFolderLoginAsync
 } from '../../sign-in/claude-account-folder'
 import { claudeProfileMissing } from './claude-profile-launch-errors'
+import { pinnedAccountUnavailable } from '../../../providers/accounts/workspace-account-pin'
 
 /** `routedHome` without blocking main: chat reads run once per options read and send. */
 export async function claudeRoutedHomeAsync(
@@ -31,7 +32,7 @@ export async function claudeRoutedHomeAsync(
     }
   }
   if (availability === 'checked' && !(await lstat(profile.home).catch(() => null))?.isDirectory()) {
-    throw claudeProfileMissing()
+    throw pinnedAccountId ? pinnedAccountUnavailable('claude') : claudeProfileMissing()
   }
   return profile.home
 }

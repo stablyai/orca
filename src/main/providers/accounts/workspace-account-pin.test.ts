@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { workspaceSavedHostAccountId, type WorkspaceAccountPinStore } from './workspace-account-pin'
+import {
+  pinnedAccountIdForLaunch,
+  workspaceSavedHostAccountId,
+  type WorkspaceAccountPinStore
+} from './workspace-account-pin'
 
 const settings = {
   claudeManagedAccounts: [
@@ -60,5 +64,23 @@ describe('workspaceSavedHostAccountId', () => {
     const folder = store({ folder: { codexAccountId: 'codex-ci-pool' } })
     expect(workspaceSavedHostAccountId('codex', 'notes', folder)).toBe('codex-ci-pool')
     expect(workspaceSavedHostAccountId('codex', 'folder:notes', folder)).toBe('codex-ci-pool')
+  })
+})
+
+describe('pinnedAccountIdForLaunch', () => {
+  it('refuses a pin to a removed account instead of following the active one', () => {
+    const isSaved = (id: string): boolean => id === 'codex-ci-pool'
+    const launch = (codexAccountId: string): string | null =>
+      pinnedAccountIdForLaunch(
+        'codex',
+        { worktreeId: WORKTREE },
+        isSaved,
+        store({ repo: { codexAccountId } })
+      )
+    expect(launch('codex-ci-pool')).toBe('codex-ci-pool')
+    expect(launch('system-default')).toBe('system-default')
+    expect(() => launch('codex-removed')).toThrow(
+      expect.objectContaining({ reason: 'pinnedAccountUnavailable' })
+    )
   })
 })

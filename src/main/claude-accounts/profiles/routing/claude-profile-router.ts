@@ -17,6 +17,7 @@ import {
   CLAUDE_USER_CONFIG_DIR_ENV
 } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { claudeProfileMissing } from './claude-profile-launch-errors'
+import { pinnedAccountUnavailable } from '../../../providers/accounts/workspace-account-pin'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
@@ -156,7 +157,7 @@ export class ClaudeProfileRouter {
   routedHome(availability: 'checked' | 'identity' = 'checked', pin?: string | null): string | null {
     const home = this.routedProfile(pin)?.home ?? null
     if (availability === 'checked' && home !== null && !isDirectory(home)) {
-      throw claudeProfileMissing()
+      throw pin ? pinnedAccountUnavailable('claude') : claudeProfileMissing()
     }
     return home
   }

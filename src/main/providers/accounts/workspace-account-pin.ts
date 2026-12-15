@@ -1,4 +1,5 @@
 import {
+  AGENT_ACCOUNT_PIN_LABELS,
   SYSTEM_DEFAULT_ACCOUNT_PIN,
   resolveAgentAccountPin,
   type AccountPinTarget,
@@ -10,6 +11,8 @@ import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { AGENT_SESSION_FAILURE_COPY } from '../../../shared/agent-session/failures/agent-session-failure-copy'
+import { AgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 
 export type WorkspaceAccountPinStore = Pick<Store, 'getRepoForHost' | 'peekWorktreeMetaForHost'> &
   Partial<Pick<Store, 'getFolderWorkspace' | 'getSettings'>>
@@ -43,12 +46,29 @@ export function workspaceAgentAccountPin(
   )
 }
 
-/** The account id a launch in `target` pins for `agent`, before checking it is saved here. */
+/** The account id a launch in `target` pins for `agent`: System default or one `isSaved` here. A
+ *  pin to an account since removed refuses, since following the selection would run another login. */
 export function pinnedAccountIdForLaunch(
   agent: AgentAccountPinAgent,
-  target: AccountPinTarget | undefined
+  target: AccountPinTarget | undefined,
+  isSaved: (accountId: string) => boolean,
+  store: WorkspaceAccountPinStore | undefined = installed
 ): string | null {
-  return workspaceAgentAccountPin(agent, target?.worktreeId)?.accountId ?? null
+  const accountId = workspaceAgentAccountPin(agent, target?.worktreeId, store)?.accountId ?? null
+  if (!accountId || accountId === SYSTEM_DEFAULT_ACCOUNT_PIN || isSaved(accountId)) {
+    return accountId
+  }
+  throw pinnedAccountUnavailable(agent)
+}
+
+/** A pin to an account removed here, or whose folder is gone, refuses the launch: following the
+ *  selection instead would quietly run it on another login. */
+export function pinnedAccountUnavailable(agent: AgentAccountPinAgent): AgentSessionPreSpawnError {
+  const message = AGENT_SESSION_FAILURE_COPY.pinnedAccountUnavailable.replaceAll(
+    '{{agent}}',
+    AGENT_ACCOUNT_PIN_LABELS[agent]
+  )
+  return new AgentSessionPreSpawnError(new Error(message), { reason: 'pinnedAccountUnavailable' })
 }
 
 /** Adds the spawn's workspace to its selection lane, so each agent's router can find its pin. */
