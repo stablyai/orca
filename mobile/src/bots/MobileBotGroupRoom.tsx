@@ -243,6 +243,7 @@ export function MobileBotGroupRoom({
                 key={message.id}
                 message={message}
                 client={client}
+                hostKey={hostBotsKey(hostId, executionHost)}
                 visible={visible && connected}
                 botFolderById={botFolderById}
                 sessions={sessions}

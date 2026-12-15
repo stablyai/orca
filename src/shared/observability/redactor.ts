@@ -1,45 +1,10 @@
-import {
-  findCredentialAssignmentSpans,
-  redactCredentialAssignments
-} from './credential-assignment-redaction'
-import { findKnownSecretSpans, replaceMergedSpans } from './known-secret-redaction'
+import { redactCredentialAssignments } from './credential-assignment-redaction'
+import { redactProviderAndKnownSecrets, STANDALONE_BEARER } from './provider-secret-redaction'
 import { isServerPathKey, redactServerPaths } from './server-path-redaction'
 
 // Apply idempotent redaction at sink write, bundle collection and server ingest.
 // Server mode also strips product-telemetry identity keys.
 // Envelope bounds limit size; truncating attributes would lose diagnostic stack tails.
-
-const STANDALONE_BEARER = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi
-
-// Match specific providers first so sk-ant- retains its Anthropic tag.
-const PROVIDER_PATTERNS: { tag: string; re: RegExp }[] = [
-  { tag: 'anthropic-key', re: /sk-ant-[a-zA-Z0-9_-]{40,}/g },
-  { tag: 'openai-key', re: /sk-(?:proj-)?[a-zA-Z0-9_-]{32,}/g },
-  { tag: 'github-token', re: /gh[pousr]_[A-Za-z0-9]{36,}/g },
-  { tag: 'github-token', re: /github_pat_[A-Za-z0-9_]{22,}/g },
-  { tag: 'aws-access-key-id', re: /AKIA[0-9A-Z]{16}/g },
-  {
-    tag: 'aws-secret-access-key',
-    re: /aws_secret_access_key\s*[:=]\s*[A-Za-z0-9/+=]{40}/gi
-  },
-  {
-    tag: 'jwt',
-    re: /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g
-  },
-  { tag: 'slack-token', re: /xox[baprsoe]-[A-Za-z0-9-]{10,}/g },
-  {
-    tag: 'pem',
-    // Keep complete blocks independent and remove unfinished secret suffixes.
-    re: /-----BEGIN [A-Z ]+-----[\s\S]*?(?:-----END [A-Z ]+-----|(?![\s\S]))/g
-  }
-]
-
-const BUILT_IN_MASK_TAGS: ReadonlySet<string> = new Set([
-  'labeled-kv',
-  'env-value',
-  'path',
-  ...PROVIDER_PATTERNS.map(({ tag }) => tag)
-])
 
 // Strip both user:pass@ and token@ while retaining host/path diagnostics.
 const URL_USERINFO = /(https?:\/\/)([^/@\s]+)@/g
@@ -100,37 +65,14 @@ function shouldDropAttributeKey(key: string, mode: RedactorMode): boolean {
   return false
 }
 
-// Redaction tags are stable identifiers used by external NDJSON tools.
-function redactProviderAndKnownSecrets(input: string): string {
-  const known = findKnownSecretSpans(input, BUILT_IN_MASK_TAGS)
-  if (known.length === 0) {
-    let out = input
-    for (const { tag, re } of PROVIDER_PATTERNS) {
-      out = out.replace(re, `[redacted:${tag}]`)
-    }
-    return out
+/** Redacts concrete provider tokens, Bearer values, and URL credentials without rewriting prose or .env lines. */
+export function redactProviderTokens(input: string): string {
+  if (typeof input !== 'string' || input.length === 0) {
+    return input
   }
-  // Found in the original text and merged, so neither kind can leave part of the other visible.
-  const spans = [...known]
-  for (const { tag, re } of PROVIDER_PATTERNS) {
-    for (const match of input.matchAll(re)) {
-      spans.push({
-        start: match.index,
-        end: match.index + match[0].length,
-        mask: `[redacted:${tag}]`
-      })
-    }
-  }
-  // A known value can be a credential label, so assignment coverage comes from the original text.
-  spans.push(...findCredentialAssignmentSpans(input))
-  for (const match of input.matchAll(STANDALONE_BEARER)) {
-    spans.push({
-      start: match.index,
-      end: match.index + match[0].length,
-      mask: '[redacted:labeled-kv]'
-    })
-  }
-  return replaceMergedSpans(input, spans)
+  return redactProviderAndKnownSecrets(input, false)
+    .replace(STANDALONE_BEARER, '[redacted:labeled-kv]')
+    .replace(URL_USERINFO, '$1[redacted]@')
 }
 
 /** Idempotent so sink, bundle and server passes can safely repeat. */
@@ -139,7 +81,7 @@ export function redactString(input: string, mode: RedactorMode = 'client'): stri
     return input
   }
   // Assignment rewrites can otherwise erase the markers identifying whole credentials.
-  let out = redactProviderAndKnownSecrets(input)
+  let out = redactProviderAndKnownSecrets(input, true)
 
   out = redactCredentialAssignments(out).replace(STANDALONE_BEARER, '[redacted:labeled-kv]')
 

@@ -9,8 +9,12 @@ import {
   handleStreamedBrowserClipboardIpc,
   STREAMED_BROWSER_CLIPBOARD_CREDIT_WINDOW_MS
 } from './browser-streamed-clipboard-capture'
-import { runWithViewerClipboardCapture } from './browser-streamed-clipboard-rpc'
 import {
+  armViewerClipboardCapture,
+  runWithViewerClipboardCapture
+} from './browser-streamed-clipboard-rpc'
+import {
+  handleStreamedBrowserClipboardAck,
   setBrowserClipboardFrameResolver,
   setBrowserClipboardServerPageCheck,
   shouldEnableStreamedBrowserClipboardOnFrameQuery
@@ -197,7 +201,9 @@ describe('streamed browser clipboard capture boundaries', () => {
           return { ok: true }
         })
         expect(dispatched).toBe(true)
-        expect([desktopA.sent, desktopB.sent, insecure.sent]).toEqual([[[true]], [[true]], []])
+        // The main frame stands in for focus here, so only it is asked to acknowledge.
+        const ack = [true, expect.any(Number)]
+        expect([desktopA.sent, desktopB.sent, insecure.sent]).toEqual([[ack], [[true]], []])
 
         // Subsequent input does not re-send to already-armed frames.
         await runWithViewerClipboardCapture(guest, true, async () => ({ ok: true }))
@@ -230,7 +236,7 @@ describe('streamed browser clipboard capture boundaries', () => {
         // Main-frame navigation re-arms mainFrame on next input.
         guest.emit('did-navigate')
         await runWithViewerClipboardCapture(guest, true, async () => ({ ok: true }))
-        expect([desktopA.sent, desktopB.sent]).toEqual([[[true], [true]], [[true]]])
+        expect([desktopA.sent, desktopB.sent]).toEqual([[ack, ack], [[true]]])
       } finally {
         vi.useRealTimers()
       }
@@ -247,6 +253,94 @@ describe('streamed browser clipboard capture boundaries', () => {
       setBrowserClipboardFrameResolver(null)
       setBrowserClipboardServerPageCheck(null)
       guest.emit('destroyed')
+    }
+  })
+
+  it('makes a cold first key wait for the focused frame to acknowledge its enable, and only then', async () => {
+    const makeFrame = (url: string) => {
+      const sent: unknown[][] = []
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies WebFrameMain fields read by clipboard arming.
+      const frame = {
+        url,
+        isDestroyed: () => false,
+        send: (_channel: string, ...args: unknown[]) => sent.push(args)
+      } as unknown as WebFrameMain
+      return { frame, sent }
+    }
+    const makeFramedGuest = (id: number) => {
+      const main = makeFrame('https://example.com')
+      const focused = makeFrame('https://example.com/sub')
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies id, isDestroyed, frame tree, and EventEmitter methods.
+      const guest = Object.assign(new EventEmitter(), {
+        id,
+        isDestroyed: () => false,
+        mainFrame: Object.assign(main.frame, { framesInSubtree: [main.frame, focused.frame] }),
+        focusedFrame: focused.frame
+      }) as unknown as WebContents & EventEmitter
+      const stop = addBrowserClipboardViewer(id, { pairedDeviceId: 'v1', write: () => {} })
+      return { guest, main, focused, stop }
+    }
+    const track = (wait: Promise<void> | undefined) => {
+      const state = { settled: false }
+      void wait?.then(() => {
+        state.settled = true
+      })
+      return state
+    }
+    const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
+
+    const a = makeFramedGuest(1005)
+    const other = makeFramedGuest(1006)
+    const third = makeFramedGuest(1007)
+    try {
+      const cold = armViewerClipboardCapture(a.guest, true)
+      const wait = track(cold)
+      // Only the focused frame is asked to acknowledge; other frames get a plain enable.
+      expect(a.main.sent).toEqual([[true]])
+      const [[, ackId]] = a.focused.sent
+      expect(typeof ackId).toBe('number')
+
+      // Wrong guest, wrong frame, or wrong token never releases the key.
+      for (const [sender, senderFrame, id] of [
+        [other.guest, a.focused.frame, ackId],
+        [a.guest, a.main.frame, ackId],
+        [a.guest, a.focused.frame, Number(ackId) + 1],
+        [a.guest, a.focused.frame, String(ackId)]
+      ] as const) {
+        handleStreamedBrowserClipboardAck({ sender, senderFrame }, id)
+      }
+      await flush()
+      expect(wait.settled).toBe(false)
+
+      handleStreamedBrowserClipboardAck({ sender: a.guest, senderFrame: a.focused.frame }, ackId)
+      await cold
+      expect(wait.settled).toBe(true)
+
+      // Armed guests keep the constant-time path: no enable, no ack request, no wait.
+      expect(armViewerClipboardCapture(a.guest, true)).toBeUndefined()
+      expect([a.main.sent.length, a.focused.sent.length]).toEqual([1, 1])
+
+      // A focused frame that never answers releases the key at the bound, and teardown releases it at once.
+      vi.useFakeTimers()
+      try {
+        const silent = track(armViewerClipboardCapture(other.guest, true))
+        await vi.advanceTimersByTimeAsync(499)
+        expect(silent.settled).toBe(false)
+        await vi.advanceTimersByTimeAsync(1)
+        expect(silent.settled).toBe(true)
+        const torn = track(armViewerClipboardCapture(third.guest, true))
+        third.guest.emit('destroyed')
+        await vi.advanceTimersByTimeAsync(0)
+        expect(torn.settled).toBe(true)
+        expect(vi.getTimerCount()).toBe(0)
+      } finally {
+        vi.useRealTimers()
+      }
+    } finally {
+      ;[a, other, third].forEach(({ guest, stop }) => {
+        stop()
+        guest.emit('destroyed')
+      })
     }
   })
 })

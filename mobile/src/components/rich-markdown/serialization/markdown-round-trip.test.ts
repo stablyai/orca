@@ -311,6 +311,70 @@ describe('the editor document, from markdown and back', () => {
     expect(currentMarkdown(scope)).toBe(markdown)
   })
 
+  it.each([
+    ['a bullet', '- Use the wrapper, never\n  raw tsc here.\n- Next', 2],
+    ['a nested item', '- Parent\n  - Child that\n    wraps\n  - Child two\n- Last', 4],
+    ['a task aligned to its text', '- [ ] Ship **the\n      release** now\n- [ ] Tag', 2],
+    ['a numbered item', '9. Nine\n10. Ten that\n    wraps', 2],
+    ['an unindented line', '- first  \nlazy\n  <img>', 1],
+    ['text around a fence', '- Run\n  this:\n  ```sh\n  x\n  ```\n  then\n  that\n- Next', 2]
+  ])('keeps %s wrapped where the source wrapped it', (_, markdown, items) => {
+    const { scope, editor } = surface(markdown)
+
+    expect(editor.children).toHaveLength(1)
+    expect(editor.querySelectorAll('li')).toHaveLength(items)
+    expect(currentMarkdown(scope)).toBe(markdown)
+    // The control: a break typed into the same item still saves as one.
+    editor.querySelector('li p')!.prepend('typed', document.createElement('br'))
+    expect(currentMarkdown(scope)).toContain(' typed<br />')
+  })
+
+  it('keeps an item whole when a wrapped line is emptied or split by Enter', () => {
+    const { scope, editor } = surface('- one\n  two\n  three')
+    const paragraph = editor.querySelector('li p')!
+
+    paragraph.childNodes[2]!.remove()
+    expect(currentMarkdown(scope)).toBe('- one\n  three')
+    paragraph.lastChild!.remove()
+    paragraph.insertAdjacentHTML('afterend', '<p>three</p>')
+    expect(currentMarkdown(scope)).toBe('- one<br />three')
+  })
+
+  it.each([
+    ['- one\n  <br>\n- two', '- one\n  <br />\n- two'],
+    ['1. one\n   <br/>\n2. two', '1. one\n   <br />\n2. two'],
+    ['- one\n  two<br>\n- three', '- one\n  two<br />\n- three']
+  ])('keeps the source <br> that ends a wrapped item in %j', (markdown, saved) => {
+    const { scope, editor } = surface(markdown)
+
+    expect(editor.querySelectorAll('li')).toHaveLength(2)
+    expect(currentMarkdown(scope)).toBe(saved)
+  })
+
+  it.each(['</details>', '<div class="note">', '<!-- end -->', '<?php', '<![CDATA[x]]>', '<pre>'])(
+    'ends a wrapped item at the HTML block %s, so a new item lands before it',
+    (html) => {
+      const { scope, editor } = surface(`- a\n- b\n${html}`)
+      const list = editor.querySelector('ul')!
+
+      expect(list.children).toHaveLength(2)
+      list.insertAdjacentHTML('beforeend', '<li><p>c</p></li>')
+      expect(currentMarkdown(scope)).toBe(`- a\n- b\n- c\n\n${html}`)
+    }
+  )
+
+  it('ends a wrapped item at a table, and keeps a wrapped list item in a quote', () => {
+    const table = surface('- one\n  two\n| a |\n| --- |\n| 1 |')
+    expect(table.editor.querySelector('td')?.textContent).toBe('1')
+    expect(currentMarkdown(table.scope)).toBe('- one\n  two\n\n| a |\n| --- |\n| 1 |')
+
+    const quoted = surface('> - one\n>   two')
+    expect(quoted.html).toBe(
+      '<blockquote><ul><li><p>one<br data-wrap-indent="0">two</p></li></ul></blockquote>'
+    )
+    expect(currentMarkdown(quoted.scope)).toBe('> - one\n>   two')
+  })
+
   it('serializes ordered lists from the parent start when item metadata is missing', () => {
     // Pasted list may set ol start only; without item attribute, position determines number.
     document.body.innerHTML = RICH_MARKDOWN_EDITOR_MARKUP
@@ -506,7 +570,9 @@ describe('the editor document, from markdown and back', () => {
     )
 
     const listBreak = surface('- _first<br />second_')
-    expect(listBreak.editor.querySelector('em')?.innerHTML).toBe('first<br>second')
+    expect(listBreak.editor.querySelector('em')?.innerHTML).toBe(
+      'first<br data-source-break="">second'
+    )
     expect(currentMarkdown(listBreak.scope)).toBe('- *first<br />second*')
 
     // Emphasized bare URL stops before trailing word text; entity/control-obfuscated javascript: stays literal,
@@ -570,7 +636,7 @@ describe('the editor document, from markdown and back', () => {
     )
     expect(surface('[![a](b.png) ![c](d.png)').editor.querySelectorAll('img')).toHaveLength(2)
     expect(surface('- *a<br />`b`*').editor.querySelector('em')?.innerHTML).toBe(
-      'a<br><code>b</code>'
+      'a<br data-source-break=""><code>b</code>'
     )
     expect(surface('*a\nhttps://x*file').editor.querySelector('a')?.getAttribute('href')).toBe(
       'https://x*file'
@@ -613,6 +679,14 @@ describe('the editor document, from markdown and back', () => {
     expect(html).toContain('<th>a | b</th><th>c\\\\d</th>')
     expect(html).toContain('<td>1 | 2</td><td>3</td>')
     expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
+  it('keeps the column alignment of a table when a cell is edited', () => {
+    const table = (price: string) =>
+      `| Item | Size | Price | Note |\n| :--- | :---: | ---: | --- |\n| Tea | L | ${price} | hot |`
+    const { scope, editor } = surface(table('4'))
+    editor.querySelectorAll('td')[2]!.textContent = '5'
+    expect(currentMarkdown(scope)).toBe(table('5'))
   })
 
   it('saves the backslashes of a table cell as they were written', () => {
