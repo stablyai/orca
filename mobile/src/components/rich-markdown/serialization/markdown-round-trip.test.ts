@@ -700,6 +700,22 @@ describe('the editor document, from markdown and back', () => {
     expect(currentMarkdown(scope)).toBe(markdown)
   })
 
+  it('ends a table before a heading with a pipe without dropping valid rows', () => {
+    const markdown = [
+      '| Item | State |',
+      '| --- | --- |',
+      '| Sample | Ready |',
+      '```Staged``` | Waiting',
+      '## Release | checklist'
+    ].join('\n')
+    const { scope, editor } = surface(markdown)
+
+    expect(editor.querySelector('table + h2')?.textContent).toBe('Release | checklist')
+    expect(currentMarkdown(scope)).toBe(
+      '| Item | State |\n| --- | --- |\n| Sample | Ready |\n| `Staged` | Waiting |\n\n## Release | checklist'
+    )
+  })
+
   it('keeps the column alignment of a table when a cell is edited', () => {
     const table = (price: string) =>
       `| Item | Size | Price | Note |\n| :--- | :---: | ---: | --- |\n| Tea | L | ${price} | hot |`

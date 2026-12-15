@@ -7,10 +7,11 @@ import { isTableSeparator, separatorAlignment, splitTableRow } from './markdown-
 import { blockMarkdown } from './html-block-markdown'
 import type { RichMarkdownEditorScope } from '../document/document-scope'
 
-/** Whether a line opens a block of its own, which is what ends the paragraph being gathered. */
+/** Whether this line starts its own block instead of continuing a paragraph or table. */
 export function isBlockStart(line: string): boolean {
   return (
-    /^( {0,3}(?:```|~~~)| {0,3}#{1,6}\s+| {0,3}>|\s*(?:[-*+]|\d+[.)])\s+)/.test(line) ||
+    /^( {0,3}#{1,6}\s+| {0,3}>|\s*(?:[-*+]|\d+[.)])\s+)/.test(line) ||
+    openingFence(line) !== null ||
     isThematicBreak(line)
   )
 }
@@ -160,18 +161,19 @@ export function markdownToHtml(
     if (
       line.includes('|') &&
       index + 1 < lines.length &&
+      !isBlockStart(line) &&
       isTableSeparator(lines[index + 1] ?? '')
     ) {
       const headers = splitTableRow(line)
       const separators = splitTableRow(lines[index + 1] ?? '')
       index += 2
       const rows: string[][] = []
-      while (
-        index < lines.length &&
-        (lines[index] ?? '').includes('|') &&
-        (lines[index] ?? '').trim()
-      ) {
-        rows.push(splitTableRow(lines[index] ?? ''))
+      while (index < lines.length) {
+        const row = lines[index] ?? ''
+        if (!row.includes('|') || isBlockStart(row)) {
+          break
+        }
+        rows.push(splitTableRow(row))
         index += 1
       }
       const head = headers
@@ -243,7 +245,7 @@ export function markdownToHtml(
       index += 1
     }
     if (paragraph.length === 0) {
-      // Consume text when isBlockStart admits line no reader accepts (# /- /invalid fence language); otherwise loop never advances.
+      // Consume bare markers no reader accepts so the loop still advances.
       paragraph.push(lines[index] ?? '')
       index += 1
     }
