@@ -55,10 +55,8 @@ export function retireWaiter(session: ClaudeSession, waiter: ClaudeDispatchWaite
     session.retiredDispatchWaiters.push(waiter)
     if (session.retiredDispatchWaiters.length > MAX_RETIRED_DISPATCH_WAITERS) {
       session.replayContentFallbackBlocked = true
-      session.retiredDispatchWaiters.splice(
-        0,
-        session.retiredDispatchWaiters.length - MAX_RETIRED_DISPATCH_WAITERS
-      )
+      const evict = session.retiredDispatchWaiters.findIndex((entry) => entry.restored !== 'held')
+      session.retiredDispatchWaiters.splice(evict, 1)
     }
   }
 }
@@ -95,6 +93,7 @@ export function seedRetiredClaudeDispatchWaiters(
       requestedAt: send.requestedAt,
       // Restarted sends may already have started before exit; never reject them as unrun on lifecycle frames.
       commandLifecycle: 'started',
+      restored: 'receipt',
       replayContentKey: UNMATCHABLE_REPLAY_CONTENT_KEY
     })
   }

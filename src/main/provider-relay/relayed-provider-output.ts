@@ -126,7 +126,9 @@ export class RelayedProviderOutput {
   }
 
   replayTaken = (seq: number, signal: AbortSignal) =>
-    this.consumption.replayTaken(seq, () => (this.holding ? -1 : this.pushedSeq), signal)
+    this.stopped
+      ? Promise.resolve(false)
+      : this.consumption.replayTaken(seq, () => (this.holding ? -1 : this.pushedSeq), signal)
 
   /** Everything through `seq` (all handed on) was released, acked and given up by the daemon. */
   ackedThrough = (seq = this.pushedSeq): boolean =>

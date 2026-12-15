@@ -16,7 +16,7 @@ import { readClaudeFrameString } from '../startup/claude-structured-init-proof'
 import { claudeText } from '../journal/claude-structured-item-translation'
 import { isRootClaudeFrame } from './claude-turn-opening'
 import type { ClaudeLateDispatchSettlement } from './claude-replay-turn-resolution'
-import type { ClaudeStartedSend } from '../claude-structured-dispatch-state'
+import type { ClaudeDispatchWaiter, ClaudeStartedSend } from '../claude-structured-dispatch-state'
 import type { ClaudeSession } from '../claude-structured-session-state'
 
 const UNSTARTED_VERDICT = {
@@ -27,6 +27,23 @@ const UNSTARTED_VERDICT = {
 
 function isTerminalState(state: unknown): state is keyof typeof UNSTARTED_VERDICT {
   return state === 'cancelled' || state === 'discarded' || state === 'refused'
+}
+
+export function endRestoredClaudeDispatch(
+  session: ClaudeSession,
+  waiter: ClaudeDispatchWaiter,
+  onSettledLate?: ClaudeLateDispatchSettlement
+): void {
+  if (waiter.restored === 'ended') {
+    return
+  }
+  waiter.restored = 'ended'
+  releaseClaudeDispatchWaitersInDoubt(
+    session,
+    [waiter],
+    DISPATCH_DOUBT_PROVIDER_ENDED_UNANSWERED,
+    onSettledLate
+  )
 }
 
 export function observeClaudeCommandLifecycle(
@@ -43,6 +60,14 @@ export function observeClaudeCommandLifecycle(
     return
   }
   const state = message.state
+  if (waiter.restored) {
+    if (waiter.restored !== 'ended' && (state === 'started' || state === 'queued')) {
+      waiter.restored = 'held'
+    } else if (isTerminalState(state) || state === 'completed') {
+      endRestoredClaudeDispatch(session, waiter, onSettledLate)
+    }
+    return
+  }
   if (state === 'started' || (state === 'queued' && waiter.commandLifecycle !== 'started')) {
     // Redelivery can emit queued again after started.
     waiter.commandLifecycle = state
@@ -125,13 +150,19 @@ export function claudeFrameSendFacts(
 export function claudeHeldSends(session: ClaudeSession): ReadonlySet<string> {
   return new Set([
     ...session.dispatchWaiters.flatMap((waiter) => waiter.clientMessageId ?? []),
+    ...session.retiredDispatchWaiters.flatMap((waiter) =>
+      waiter.restored === 'held' ? (waiter.clientMessageId ?? []) : []
+    ),
     ...(session.unreportedSettlements ?? [])
   ])
 }
 
 /** Pending lifecycle-tracked sends must keep the idle sweep from resting the child. */
 export function claudeHoldsDispatch(session: ClaudeSession | undefined): boolean {
-  return session?.dispatchWaiters.some((waiter) => waiter.commandLifecycle !== undefined) ?? false
+  return (
+    session?.dispatchWaiters.some((waiter) => waiter.commandLifecycle !== undefined) === true ||
+    session?.retiredDispatchWaiters.some((waiter) => waiter.restored === 'held') === true
+  )
 }
 
 /** Idle can precede queued work starting; release only started, unanswered sends as uncertain. */

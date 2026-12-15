@@ -62,6 +62,7 @@ describe('relayed provider output', () => {
     signal.abort()
     expect(await next).toBe(false)
     output.stop()
+    expect(await output.replayTaken(3, new AbortController().signal)).toBe(false)
   })
 
   it('keeps one journal barrier across attachment changes and settles canceled callers', async () => {

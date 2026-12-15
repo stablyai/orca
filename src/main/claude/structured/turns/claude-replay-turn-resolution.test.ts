@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { claudeHeldSends, claudeHoldsDispatch } from './claude-command-lifecycle'
 import { resolveClaudeReplayTurn } from './claude-replay-turn-resolution'
 import {
   seedRetiredClaudeDispatchWaiters,
@@ -309,4 +310,48 @@ it('rebuilds retired waiters from claudeSnapshot so post-restart echoes settle h
   } finally {
     db.close()
   }
+})
+
+it('distinguishes restored identities from provider holds and settles each named result once', () => {
+  const { session } = stop()
+  const ids = ['queued', 'folded', 'interrupted']
+  seedRetiredClaudeDispatchWaiters(
+    session,
+    SESSION,
+    ids.map((clientMessageId) => ({ clientMessageId, requestedAt: 1 }))
+  )
+  const [queued, folded, interrupted] = session.retiredDispatchWaiters.map((w) => w.sentUuid)
+  const outcomes: ClaudeLateDispatchOutcome[] = []
+  const apply = (frame: Record<string, unknown>) =>
+    resolveClaudeReplayTurn(session, { session_id: SESSION, ...frame }, (o) => outcomes.push(o))
+  expect(claudeHeldSends(session).size).toBe(0)
+  apply({ ...lifecycle('queued'), command_uuid: queued })
+  apply({ ...lifecycle('started'), command_uuid: folded })
+  apply({ type: 'system', subtype: 'session_state_changed', state: 'idle' })
+  expect(claudeHeldSends(session)).toEqual(new Set(['queued', 'folded']))
+  expect(claudeHoldsDispatch(session)).toBe(true)
+  const result = {
+    type: 'result',
+    uuid: RESULT,
+    user_message_uuid: queued,
+    user_message_uuids: [queued, folded]
+  }
+  apply(result)
+  apply(result)
+  expect(outcomes).toMatchObject([
+    { clientMessageId: 'folded', providerIdentity: { uuid: folded } },
+    { clientMessageId: 'queued', providerIdentity: { uuid: queued } }
+  ])
+  expect(claudeHoldsDispatch(session)).toBe(false)
+  apply({ ...lifecycle('started'), command_uuid: interrupted })
+  apply({
+    type: 'result',
+    uuid: RESULT,
+    user_message_uuid: interrupted,
+    terminal_reason: 'aborted_streaming'
+  })
+  apply({ ...lifecycle('cancelled'), command_uuid: interrupted })
+  expect(outcomes).toHaveLength(3)
+  expect(outcomes[2]).toMatchObject({ clientMessageId: 'interrupted', state: 'unknown' })
+  expect(claudeHeldSends(session).size).toBe(0)
 })

@@ -16,6 +16,26 @@ const turns = async () => {
 }
 
 describe('relayed provider child', () => {
+  it('finishes an empty replay when the daemon cut the spool past the listed cursor', async () => {
+    const { channel } = fakeProviderRelayChannel({
+      attach: async () => ({ ...EMPTY_RELAY_ATTACH, replayThroughSeq: 10, truncatedThrough: 10 })
+    })
+    const child = new RelayedProviderChild({
+      channel,
+      relayId: 'r',
+      pid: 42,
+      policy,
+      passWhileHeld: () => false
+    })
+    const snapshot = await child.start(5)
+    const controller = new AbortController()
+    const taken = child.replayTaken(snapshot, controller.signal)
+    await child.drainOutput()
+    controller.abort()
+    expect(await taken).toBe(true)
+    child.noteOwnerExited()
+  })
+
   it('an agent that exits during the attach still hands on its last output before its exit', async () => {
     const relay = fakeProviderRelayChannel({
       // The daemon sends the held request, the spool after the cursor, then the exit, then replies.

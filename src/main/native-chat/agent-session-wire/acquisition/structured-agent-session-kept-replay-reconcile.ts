@@ -20,7 +20,7 @@ export function reconcileKeptReplaySubmissions(
   const { signal, finish, cancel } = context.runtimeState.acquireAborts.beginReplay(sessionId)
   // Dedicated Claude, Pi, ACP and Codex use the same reader. Pooled Codex rebuilds on resume.
   const relay = attached.get(sessionId)
-  const through = relay?.attachResult?.replayThroughSeq
+  const snapshot = relay?.attachResult
   const readiness =
     child.phase === 'starting'
       ? context.runtimeState.startupAttempts.readiness(sessionId, child)
@@ -38,7 +38,7 @@ export function reconcileKeptReplaySubmissions(
           return
         }
       }
-      if (relay && (through === undefined || !(await relay.replayTaken(through, signal)))) {
+      if (relay && (!snapshot || !(await relay.replayTaken(snapshot, signal)))) {
         return
       }
       const settled = context.deps.adapter.awaitKeptReplaySettled?.(sessionId, signal)

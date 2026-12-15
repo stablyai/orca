@@ -247,11 +247,14 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     }
   }
 
+  replayTaken(attach: ProviderRelayAttachResult, signal: AbortSignal) {
+    // The daemon can have cut the entire remaining spool since its last listing.
+    const seq = attach.replayThroughSeq
+    return this.output.replayTaken(seq <= (attach.truncatedThrough ?? 0) ? 0 : seq, signal)
+  }
+
   /** The attach's replay is in the journal and acked, so ending the agent loses none of it (false
    *  before any attach). */
-  replayTaken = (through: number, signal: AbortSignal): Promise<boolean> =>
-    this.output.replayTaken(through, signal)
-
   replayAcked = (): boolean =>
     this.output.ackedThrough(this.attachResult?.replayThroughSeq ?? Infinity)
 
