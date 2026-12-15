@@ -14,6 +14,7 @@ import {
 import logo from '../../../../../../resources/logo.svg'
 import { DiscordIcon } from '../../icons/DiscordIcon'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { showOnboardingFromRenderer } from '../../onboarding/show-onboarding-event'
 import { SetupGuideProgressRing } from '../../setup-guide/SetupGuideProgressRing'
@@ -120,7 +121,7 @@ export function HelpMenuItems({
   const t = useTranslate()
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
-  const updateStatus = useAppStore((s) => s.updateStatus)
+  const updateStatus = useAppStoreKey('updateStatus')
   const updateCheckModifiersRef = React.useRef(NO_UPDATE_CHECK_MODIFIERS)
   const updateCheckHint = getUpdateCheckHint()
 

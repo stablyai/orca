@@ -1,25 +1,16 @@
 // @vitest-environment happy-dom
 import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
-import { quietRichMarkdownEditorHost } from '../document/rich-markdown-editor-host.test-support'
+import {
+  openEditorSurface as surface,
+  quietRichMarkdownEditorHost
+} from '../document/rich-markdown-editor-host.test-support'
 import { createRichMarkdownEditorScope } from '../document/document-scope'
 import { listMarkdown } from './html-list-markdown'
 import { markdownToHtml } from './markdown-to-html'
 import { RICH_MARKDOWN_EDITOR_MARKUP } from '../document/document-markup'
 import { currentMarkdown } from '../editing/editor-content'
 import { startEditorSurface } from '../editing/editor-surface'
-
-// Render then serialize real DOM and compare original source: two implementations can agree while both lose numbering.
-// Real closest/children/cloneNode/checked semantics prevent fixtures inventing structures renderer never produces.
-function surface(markdown: string, options: { editable?: boolean } = {}) {
-  document.body.innerHTML = RICH_MARKDOWN_EDITOR_MARKUP
-  const scope = createRichMarkdownEditorScope(quietRichMarkdownEditorHost())
-  scope.editable = options.editable ?? true
-  startEditorSurface(scope)
-  const editor = document.getElementById('editor')!
-  editor.innerHTML = markdownToHtml(scope, markdown)
-  return { scope, editor, html: editor.innerHTML }
-}
 
 // Plant nested list through paragraph.innerHTML, not editor HTML: normal parser closes p before ul and would silently flatten fixture. Assert actual nesting.
 function nestedListSurface(paragraphMarkup: string) {
@@ -300,6 +291,34 @@ describe('the editor document, from markdown and back', () => {
     const saved = currentMarkdown(scope)
     expect(saved).toBe(['```sh\n# install\nnpm i\n```', 'After text', '## Next'].join('\n\n'))
     expect(currentMarkdown(surface(saved).scope)).toBe(saved)
+  })
+
+  it('reads a ~~~ fence as code, so its lines save unchanged rather than as headings and lists', () => {
+    const code = ['# not a heading', 'steps:', '  - run: make', '', '  - run: *x*', '```']
+    const { scope, editor } = surface(['Notes', '~~~~yaml', ...code, '~~~~'].join('\n'))
+
+    expect(editor.querySelector('pre')?.textContent).toBe(code.join('\n'))
+    // Saved as a backtick fence, as every fence is, longer than the ``` line inside.
+    expect(currentMarkdown(scope)).toBe(['Notes', '', '````yaml', ...code, '````'].join('\n'))
+  })
+
+  it.each([
+    '<p>~~~ a</p>\n<p>after</p>',
+    '<p><s>~x</s> y</p>\n<p>after</p>',
+    '<ul><li><p>~~~ a</p></li></ul>\n<p>after</p>'
+  ])('saves %s so its leading tildes read back as text, not a fence', (html) => {
+    const typed = surface('')
+    typed.editor.innerHTML = html
+
+    expect(surface(currentMarkdown(typed.scope)).html).toBe(html)
+  })
+
+  it('joins a task line starting with ~~~ to its wrapped line, as no fence opens after a checkbox', () => {
+    const { scope, editor } = surface('- [ ] ~~~ hi\n  more')
+
+    expect(editor.querySelector('pre')).toBeNull()
+    expect(editor.querySelector('li')?.textContent).toContain('more')
+    expect(currentMarkdown(scope)).toBe('- [ ] ~~&#126; hi\n  more')
   })
 
   it('preserves explicit ordered-list numbering through the round trip', () => {
@@ -679,6 +698,22 @@ describe('the editor document, from markdown and back', () => {
     expect(html).toContain('<th>a | b</th><th>c\\\\d</th>')
     expect(html).toContain('<td>1 | 2</td><td>3</td>')
     expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
+  it('ends a table before a heading with a pipe without dropping valid rows', () => {
+    const markdown = [
+      '| Item | State |',
+      '| --- | --- |',
+      '| Sample | Ready |',
+      '```Staged``` | Waiting',
+      '## Release | checklist'
+    ].join('\n')
+    const { scope, editor } = surface(markdown)
+
+    expect(editor.querySelector('table + h2')?.textContent).toBe('Release | checklist')
+    expect(currentMarkdown(scope)).toBe(
+      '| Item | State |\n| --- | --- |\n| Sample | Ready |\n| `Staged` | Waiting |\n\n## Release | checklist'
+    )
   })
 
   it('keeps the column alignment of a table when a cell is edited', () => {

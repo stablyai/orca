@@ -13,6 +13,7 @@ import {
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
+import { ANTIGRAVITY_LOST_MODELS_MESSAGE } from '../acp-dialects/antigravity-executor-error'
 import type { ModelInfo, SessionConfigOption } from '../generated/acp-protocol.generated'
 import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
 import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
@@ -221,7 +222,19 @@ async function createAntigravityRestartRig(input: {
         live.effort = behavior.initialModel?.effort ?? 'high'
         savedSessionModels.set(live.sessionId, { model: live.model, effort: live.effort })
         if (behavior.emptyCatalog) {
-          agent.reply(req, { sessionId: live.sessionId })
+          agent.reply(req, {
+            sessionId: live.sessionId,
+            configOptions: [
+              {
+                id: 'mode',
+                category: 'mode',
+                name: 'Permission mode',
+                type: 'select',
+                currentValue: 'default',
+                options: [{ value: 'default', name: 'Default' }]
+              }
+            ]
+          })
           return
         }
         agent.reply(req, {
@@ -270,7 +283,18 @@ async function createAntigravityRestartRig(input: {
           savedSessionModels.set(live.sessionId, { model: live.model, effort: live.effort })
         }
         agent.reply(req, {
-          configOptions: buildCatalog(live.model, live.effort, includeNeon).configOptions
+          configOptions: behavior.emptyCatalog
+            ? [
+                {
+                  id: 'mode',
+                  category: 'mode',
+                  name: 'Permission mode',
+                  type: 'select',
+                  currentValue: 'default',
+                  options: [{ value: 'default', name: 'Default' }]
+                }
+              ]
+            : buildCatalog(live.model, live.effort, includeNeon).configOptions
         })
       })
       agent.on('session/set_model', (req) => {
@@ -608,7 +632,7 @@ describe('Antigravity keeps chat model across session restarts', () => {
     })
   })
 
-  it('fails closed with modelUnavailable when a replacement session returns an empty catalog', async () => {
+  it('fails closed with startFailed when a replacement session returns an empty catalog', async () => {
     const chat = await createAntigravityRestartRig({
       initialMcpNames: ['docs_11111111'],
       openBehavior: (openIndex) =>
@@ -626,6 +650,7 @@ describe('Antigravity keeps chat model across session restarts', () => {
 
     const { items } = await chat.sendExpectReturned('Turn 2 empty catalog')
     expect(chat.promptExecutions).toHaveLength(1)
+    expect(chat.agents).toHaveLength(2)
     expect(chat.agents[1]!.frames.some(({ method }) => method === 'session/prompt')).toBe(false)
     expect(chat.headLink()?.handle.nativeId).toBe(turn1Head?.handle.nativeId)
     expect(items).toContainEqual(
@@ -633,7 +658,10 @@ describe('Antigravity keeps chat model across session restarts', () => {
         body: expect.objectContaining({
           kind: 'status',
           tone: 'error',
-          text: expect.stringContaining("Antigravity couldn't use gemini-3-flash-low")
+          failure: {
+            kind: 'startFailed',
+            detail: { text: ANTIGRAVITY_LOST_MODELS_MESSAGE, audience: 'person' }
+          }
         })
       })
     )

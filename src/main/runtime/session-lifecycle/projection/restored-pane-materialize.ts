@@ -8,10 +8,10 @@ import type {
 } from '../../terminal/launch/mobile-terminal-startup'
 import { OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs } from './build-headless-mobile-session-browser-tabs'
 import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
-import { markResumedRecordLive } from './sleep-record-pane-claim'
+import { isSavedResumeRefused, markResumedRecordLive } from './sleep-record-pane-claim'
 import { isWorktreeTerminalsSleepingError } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { mainHoldsSleptPane, workspaceWakePanes } from './slept-workspace-wake'
-import { storedPaneBindingIn, storedPaneResumeRecordIn } from './stored-pane-binding'
+import { storedPaneBindingForTab, storedPaneResumeRecordIn } from './stored-pane-binding'
 import { claimMovedPaneHistorySession } from './moved-pane-history-claim'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -32,7 +32,6 @@ import { reopenNewerDaemonTerminals } from '../../../daemon/providers/routing/da
 import type { NewerDaemonReopenResult } from '../../../../shared/terminal/daemon/newer-daemon-hold'
 import type { WorkspaceLayoutStream } from '../../terminal/surface/workspace-layout-stream'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 
 export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs {
   protected abstract resolveAgentLaunchRuntime(
@@ -52,10 +51,10 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
 
   private restoredPanes: PaneStarter | null = null
 
-  /** Publishes the pane's start status (layout-owner build): starting, or failed with its reason. */
+  /** Publishes the pane's start status (layout-owner build): starting, clear, or failed with its reason. */
   protected abstract showRestoredPaneStart(
     paneKey: string,
-    start: 'starting' | { failed: unknown }
+    start: 'starting' | 'clear' | { failed: unknown }
   ): void
 
   /** Drops a `starting` status no bind or failure replaced (layout-owner build). */
@@ -108,6 +107,8 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
       failed: (target, error) =>
         this.showRestoredPaneStart(`${target.tabId}:${target.leafId}`, { failed: error }),
       startEnded: (target) => this.endRestoredPaneStarting(`${target.tabId}:${target.leafId}`),
+      clearStatus: (target) =>
+        this.showRestoredPaneStart(`${target.tabId}:${target.leafId}`, 'clear'),
       start: (...args) => this.startRestoredPaneTerminal(...args)
     })
     return this.restoredPanes
@@ -168,7 +169,12 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
 
   /** The pane's stored terminal; undefined while unbound, null once main no longer holds it. */
   protected storedPaneBinding(pane: RestoredPane): string | null | undefined {
-    return storedPaneBindingIn(this.getWorkspaceSessionForWorktree(pane.worktreeId), pane)
+    return storedPaneBindingForTab(
+      pane,
+      (w, t) => this.getWorkspaceSessionHostIdsForTab(w, t),
+      (hostId) => this.store?.getWorkspaceSession?.(hostId),
+      (w) => this.getWorkspaceSessionForWorktree(w)
+    )
   }
 
   protected mainHoldsSleptPane(worktreeId: string, paneKey: string): boolean {
@@ -290,20 +296,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
           ...(resumeClaim
             ? {
                 onPtyCreated: (ptyId: string, result: RuntimeTerminalCreate) => {
-                  const decision = result.savedResumeDecision
-                  const refused =
-                    !result.isReattach &&
-                    result.agentSessionDisposition !== 'adopted' &&
-                    decision !== undefined &&
-                    decision.agent === resumeStartup?.launchAgent &&
-                    decision.verdict !== 'admitted' &&
-                    decision.verdict === result.agentResumeRefused &&
-                    agentProviderSessionsEqual(
-                      decision.agent,
-                      decision.providerSession,
-                      resumeStartup?.resumeProviderSession
-                    )
-                  if (refused) {
+                  if (isSavedResumeRefused(result, resumeStartup)) {
                     resumeClaim.settleFailure(false)
                   } else {
                     resumeClaim.bind(ptyId)
