@@ -102,8 +102,12 @@ export async function continueRestartChunks(
       if (!owner.current()) {
         break
       }
-      // An older server can't be followed without taking its window's answer; leave its run be.
-      if (owner.followHostLaunch && hasRuntimeRpcErrorCode(error, 'invalid_argument')) {
+      // A server's run this client couldn't follow (an older server, or the connection dropped) is
+      // no failure of its agents; the next read reports what the server says.
+      if (
+        owner.followHostLaunch &&
+        (target.kind !== 'local' || hasRuntimeRpcErrorCode(error, 'invalid_argument'))
+      ) {
         result.attempted.length = 0
         break
       }
