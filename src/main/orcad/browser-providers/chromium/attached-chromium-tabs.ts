@@ -116,58 +116,57 @@ export class AttachedChromiumTabs {
         timeoutMs,
         signal
       }))
-      // Providers in this process must agree on which close removes the last tab.
-      await runKeyedSerializedOperation(closingByEndpoint, cdpUrl, async () => {
-        if (!signal?.aborted) {
-          await this.closeTargetsAtEndpoint(cdpUrl, targetIds, deadline)
-        }
-      })
+      // Handshakes can overlap; only target mutations need to hold the per-browser queue.
+      await withExternalChromiumBrowserCdp(
+        cdpUrl,
+        (send) =>
+          runKeyedSerializedOperation(closingByEndpoint, cdpUrl, async () => {
+            if (!signal?.aborted) {
+              await this.closeTargetsOnConnection(send, targetIds, deadline)
+            }
+          }),
+        deadline
+      )
     })
   }
 
-  private closeTargetsAtEndpoint(
-    cdpUrl: string,
+  private async closeTargetsOnConnection(
+    send: CdpCommandSender,
     targetIds: readonly string[],
     deadline: number
   ): Promise<void> {
-    return withExternalChromiumBrowserCdp(
-      cdpUrl,
-      async (send) => {
-        // The driver can report a close without seeing the browser's target disappear.
-        const pages = await readPageTargets(send)
-        const pending = new Set<string>()
-        for (const targetId of targetIds) {
-          if (pages.has(targetId)) {
-            pending.add(targetId)
-          } else {
-            this.ownedTargetIds.delete(targetId)
-          }
-        }
-        if (pending.size && pending.size === pages.size) {
-          await send('Target.createTarget', { url: 'about:blank' })
-        }
-        await Promise.allSettled(
-          [...pending].map((targetId) => send('Target.closeTarget', { targetId }))
-        )
-        while (pending.size && Date.now() < deadline) {
-          const remaining = await readPageTargets(send)
-          for (const targetId of pending) {
-            if (!remaining.has(targetId)) {
-              pending.delete(targetId)
-              this.ownedTargetIds.delete(targetId)
-            }
-          }
-          const waitMs = Math.min(TARGET_CLOSE_POLL_MS, deadline - Date.now())
-          if (pending.size && waitMs > 0) {
-            await delay(waitMs)
-          }
-        }
-        if (pending.size) {
-          throw new BrowserError('browser_timeout', 'Chromium did not close an Orca tab.')
-        }
-      },
-      deadline
+    // The driver can report a close without seeing the browser's target disappear.
+    const pages = await readPageTargets(send)
+    const pending = new Set<string>()
+    for (const targetId of targetIds) {
+      if (pages.has(targetId)) {
+        pending.add(targetId)
+      } else {
+        this.ownedTargetIds.delete(targetId)
+      }
+    }
+    if (pending.size && pending.size === pages.size) {
+      await send('Target.createTarget', { url: 'about:blank' })
+    }
+    await Promise.allSettled(
+      [...pending].map((targetId) => send('Target.closeTarget', { targetId }))
     )
+    while (pending.size && Date.now() < deadline) {
+      const remaining = await readPageTargets(send)
+      for (const targetId of pending) {
+        if (!remaining.has(targetId)) {
+          pending.delete(targetId)
+          this.ownedTargetIds.delete(targetId)
+        }
+      }
+      const waitMs = Math.min(TARGET_CLOSE_POLL_MS, deadline - Date.now())
+      if (pending.size && waitMs > 0) {
+        await delay(waitMs)
+      }
+    }
+    if (pending.size) {
+      throw new BrowserError('browser_timeout', 'Chromium did not close an Orca tab.')
+    }
   }
 }
 

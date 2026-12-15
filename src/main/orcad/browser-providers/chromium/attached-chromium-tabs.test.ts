@@ -149,14 +149,39 @@ describe('AttachedChromiumTabs', () => {
     expect([...pages]).toEqual([target, ownerTarget])
   })
 
-  it('keeps a blank tab when two providers close the last pages together', async () => {
-    const { pages } = mockBrowser([target, ownerTarget])
+  it('opens both connections before completing the first of two serialized closes', async () => {
+    const { send, pages } = mockBrowser([target, ownerTarget])
+    const connect = vi.mocked(withExternalChromiumBrowserCdp)
+    const initialConnectionCount = connect.mock.calls.length
+    const normalSend = send.getMockImplementation()!
+    const closingFirstTab = Promise.withResolvers<void>()
+    const releaseFirstTab = Promise.withResolvers<void>()
+    send.mockImplementation(async (method, params) => {
+      if (method === 'Target.closeTarget' && params?.targetId === target) {
+        closingFirstTab.resolve()
+        await releaseFirstTab.promise
+      }
+      return normalSend(method, params)
+    })
     const first = new AttachedChromiumTabs({ run: mockDriver() })
     const second = new AttachedChromiumTabs({
       run: mockDriver([{ ...ownerPage, active: true }])
     })
     await Promise.all([first.start(), second.start()])
-    await Promise.all([first.closeAll(1000), second.closeAll(1000)])
+
+    const firstClose = first.closeAll(1000)
+    await closingFirstTab.promise
+    const secondClose = second.closeAll(1000)
+    try {
+      await vi.waitFor(() => expect(connect.mock.calls.length).toBe(initialConnectionCount + 2), {
+        timeout: 300
+      })
+      expect(send).not.toHaveBeenCalledWith('Target.closeTarget', { targetId: ownerTarget })
+      expect(send).not.toHaveBeenCalledWith('Target.createTarget', { url: 'about:blank' })
+    } finally {
+      releaseFirstTab.resolve()
+      await Promise.all([firstClose, secondClose])
+    }
     expect([...pages]).toEqual([blankTarget])
   })
 
