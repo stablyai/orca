@@ -11,6 +11,7 @@ export type LegacyAgentSessionAccountHome = {
   variable: string
   /** Host-resolved absolute path in the execution host's own path syntax. */
   path: string
+  roundRobinAccountId?: string
 }
 
 export type OpenCodeAccountLocator =
@@ -150,6 +151,8 @@ export function isAgentSessionAccountHome(value: unknown): value is AgentSession
       'variable' in value &&
       typeof value.variable === 'string' &&
       ENVIRONMENT_VARIABLE_NAME.test(value.variable) &&
+      (!('roundRobinAccountId' in value) ||
+        isBoundedAccountString(value.roundRobinAccountId, MAX_LAUNCHED_ACCOUNT_ID_CHARS)) &&
       'path' in value &&
       isBoundedAccountString(value.path, MAX_PATH_LENGTH)
     )

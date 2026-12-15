@@ -82,7 +82,7 @@ const recoveryModelWindow = (chats: readonly RecoveryHistorySubject[]) =>
     : undefined
 
 export type NextHostAccountResolution =
-  | { candidate: AccountCandidate }
+  | { candidate: AccountCandidate; home?: string }
   | {
       reason: AutomaticAccountSwitchSkipReason
       /** Why each later account was passed over, for the log. */
@@ -92,37 +92,55 @@ export type NextHostAccountResolution =
 /** First later saved signed-in account in order that can open history and is not cooling down.
  *  A fresh existing observation may veto when it shows spent; unknown is eligible. A signed-out
  *  one vetoes until the account signs in again. */
-export async function resolveNextHostAccount(input: {
-  provider: OrderedAccountProvider
-  settings: AccountCandidateSettings
-  observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined
-  cooldowns: Readonly<Record<string, number>> | undefined
-  launchEnv: NodeJS.ProcessEnv
-  activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
-  affectedChats: readonly RecoveryHistorySubject[]
-  now: number
-  assertCurrent?: () => void
-}): Promise<NextHostAccountResolution> {
+export async function resolveNextHostAccount(
+  input: {
+    provider: OrderedAccountProvider
+    settings: AccountCandidateSettings
+    observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined
+    cooldowns: Readonly<Record<string, number>> | undefined
+    launchEnv: NodeJS.ProcessEnv
+    affectedChats: readonly RecoveryHistorySubject[]
+    now: number
+    assertCurrent?: () => void
+  } & (
+    | {
+        activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
+        roundRobin?: never
+      }
+    | {
+        roundRobin: { ids: readonly string[]; after?: string; model?: string }
+        activeAccount?: never
+      }
+  )
+): Promise<NextHostAccountResolution> {
   const { provider, settings, observations, cooldowns, launchEnv, activeAccount, now } = input
   const roster: readonly (ClaudeManagedAccount | CodexManagedAccount)[] =
     (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
   const ordered = normalizeProviderAccountOrder(roster, settings.providerAccountOrder?.[provider])
-  const candidates = accountsAfterInOrder(ordered, activeAccount.id)
+  const rotation = input.roundRobin
+  const candidates = accountsAfterInOrder(ordered, rotation ? rotation.after : activeAccount?.id)
+  if (rotation) {
+    const previous = ordered.find((account) => account.id === rotation.after)
+    if (previous) {
+      candidates.push(previous)
+    }
+  }
   if (!candidates.length) {
     return { reason: 'no-other-account' }
   }
   const paused = readPausedAccountIds(settings, provider)
   let history: Awaited<ReturnType<typeof readRecoveryHistory>> | undefined
   let currentHome: string | undefined
-  const sourceKey = hostCooldownAccountKey(
-    provider,
-    activeAccount.id,
-    activeAccount.coveredBySystemDefault
-  )
+  const sourceKey =
+    activeAccount &&
+    hostCooldownAccountKey(provider, activeAccount.id, activeAccount.coveredBySystemDefault)
   const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
   const readClaudeLogin = router && claudeRecoveryLogin(router, launchEnv)
   const resolveHome = memoizeStringResult(canonicalPath, 2 * roster.length)
-  const modelWindow = recoveryModelWindow(input.affectedChats)
+  const modelWindow =
+    rotation && /^(?:claude-)?fable(?:-|$)/i.test(rotation.model ?? '')
+      ? 'fableWeekly'
+      : recoveryModelWindow(input.affectedChats)
   const names = settings.managedAccountDisplayNames
   const flags = {
     historyBlocked: false,
@@ -138,6 +156,9 @@ export async function resolveNextHostAccount(input: {
 
   for (const account of candidates) {
     input.assertCurrent?.()
+    if (rotation && !rotation.ids.includes(account.id)) {
+      continue
+    }
     const block = switchDestinationBlock(account, paused)
     if (block === 'other-runtime' || (provider === 'claude' && router === undefined)) {
       continue
@@ -163,17 +184,23 @@ export async function resolveNextHostAccount(input: {
       continue
     }
     const candidateKey = hostCooldownAccountKey(provider, account.id, login.covered)
-    if (candidateKey === sourceKey) {
-      continue
-    }
-    currentHome ??=
-      (await canonicalPath(activeAccount.home)) ??
-      normalizeRuntimePathForComparison(activeAccount.home)
-    if (
-      currentHome === normalizeRuntimePathForComparison(login.home) ||
-      currentHome === (await resolveHome(login.home))
-    ) {
-      continue
+    if (!activeAccount) {
+      if (login.covered) {
+        continue
+      }
+    } else {
+      if (candidateKey === sourceKey) {
+        continue
+      }
+      currentHome ??=
+        (await canonicalPath(activeAccount.home)) ??
+        normalizeRuntimePathForComparison(activeAccount.home)
+      if (
+        currentHome === normalizeRuntimePathForComparison(login.home) ||
+        currentHome === (await resolveHome(login.home))
+      ) {
+        continue
+      }
     }
     if ((cooldowns?.[candidateKey] ?? 0) > now) {
       skip(account, 'coolingDown')
@@ -191,6 +218,9 @@ export async function resolveNextHostAccount(input: {
     if (authRejected || (await login.checkLogin?.()) !== true) {
       skip(account, 'notSignedIn')
       continue
+    }
+    if (rotation) {
+      return { candidate: { id: account.id, label: account.email }, home: login.home }
     }
     history ??= await readRecoveryHistory(provider, input.affectedChats, input.assertCurrent)
     if (history === 'blocked') {

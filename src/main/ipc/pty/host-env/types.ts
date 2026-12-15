@@ -43,6 +43,7 @@ export type BuildPtyHostEnvOptions = {
 }
 
 export type CodexHomeLaunchContext = {
+  roundRobinHome?: { accountId: string; path: string }
   unavailableManagedHomePath?: string
   launchesCodex?: boolean
   /** False skips the 30-min Windows elevated-sandbox marker poll when launching a non-Codex chat. */

@@ -71,26 +71,26 @@ export function ProviderSettings({
     pausedAccounts
   } = model
   const claude = provider === 'claude' && !isRemoteAccountScope
+  const localHost = !isRemoteAccountScope && accountRuntime.runtime === 'host'
   const agy =
     provider === 'antigravity' && !isRemoteAccountScope && accountRuntime.runtime === 'host'
   const [target, setTarget] = useState<'dialog' | 'terminals' | 'polling' | null>(null)
   const terminals = useSettingsTargetReveal<HTMLSpanElement>(() => setTarget('terminals'))
   const polling = useSettingsTargetReveal<HTMLSpanElement>(() => setTarget('polling'))
-  const rows =
-    !target || !pausedAccounts
-      ? []
-      : (provider === 'codex'
-          ? model.visibleCodexAccounts.map((account) => ({
+  const rows = !target
+    ? []
+    : (provider === 'codex'
+        ? model.visibleCodexAccounts.map((account) => ({
+            account,
+            detail: getCodexAccountDisplayDetail(account, model.visibleCodexAccounts)
+          }))
+        : provider === 'claude'
+          ? model.visibleClaudeAccounts.map((account) => ({
               account,
-              detail: getCodexAccountDisplayDetail(account, model.visibleCodexAccounts)
+              detail: getClaudeAccountOrganizationLabel(account, t)
             }))
-          : provider === 'claude'
-            ? model.visibleClaudeAccounts.map((account) => ({
-                account,
-                detail: getClaudeAccountOrganizationLabel(account, t)
-              }))
-            : []
-        ).filter(({ account }) => getProviderAccountRuntime(account).runtime === 'host')
+          : []
+      ).filter(({ account }) => getProviderAccountRuntime(account).runtime === 'host')
   const label = t('accounts.directory.settings', '{{provider}} settings', {
     provider: getAgentLabel(provider)
   })
@@ -142,12 +142,20 @@ export function ProviderSettings({
           <DialogDescription>{accountRuntime.label}</DialogDescription>
         </DialogHeader>
         <div className="divide-y border-y">
+          {provider !== 'antigravity' && localHost && (
+            <RoundRobinSettings provider={provider} model={model} rows={rows} />
+          )}
           {provider === 'codex' && (
             <p className="py-3 text-sm">
-              {t(
-                'accounts.directory.codexSessions',
-                'New Codex sessions use the selected account. Running sessions keep their original login.'
-              )}
+              {localHost && settings.roundRobinAccounts?.codex?.enabled === true
+                ? t(
+                    'accounts.directory.codexTerminals',
+                    'New Codex terminals use the selected account. Running terminals keep their original login.'
+                  )
+                : t(
+                    'accounts.directory.codexSessions',
+                    'New Codex sessions use the selected account. Running sessions keep their original login.'
+                  )}
             </p>
           )}
           {claude && (
@@ -214,5 +222,80 @@ export function ProviderSettings({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+function RoundRobinSettings({
+  provider,
+  model,
+  rows
+}: {
+  provider: 'codex' | 'claude'
+  model: AccountsPaneSectionModel
+  rows: {
+    account: (
+      | AccountsPaneSectionModel['visibleClaudeAccounts']
+      | AccountsPaneSectionModel['visibleCodexAccounts']
+    )[number]
+    detail: string | null | undefined
+  }[]
+}) {
+  const t = useTranslate()
+  const policies = model.settings.roundRobinAccounts
+  const policy = policies?.[provider]
+  const ids = Array.isArray(policy?.ids) ? policy.ids : []
+  const enabled = policy?.enabled === true
+  const save = (next: boolean, participants: string[]) =>
+    model.updateSettings({
+      roundRobinAccounts: { ...policies, [provider]: { enabled: next, ids: participants } }
+    })
+  return (
+    <div className="space-y-3 py-3">
+      <label className="flex items-center justify-between gap-3 text-sm font-medium">
+        {t('accounts.roundRobin.title', 'Round Robin for new chats')}
+        <Switch checked={enabled} onCheckedChange={(value) => save(value, ids)} />
+      </label>
+      <p className="text-settings-detail text-muted-foreground">
+        {t(
+          'accounts.roundRobin.description',
+          'New local chats take turns using the accounts you include below, in saved order. Each chat keeps its account. Paused, signed-out and limited accounts are skipped.'
+        )}
+      </p>
+      {enabled && (
+        <>
+          {rows.map(({ account, detail }) => {
+            const primary = getManagedAccountPrimaryLabel(account)
+            const secondary = joinAccountDetails([
+              account.email !== primary ? account.email : null,
+              detail
+            ])
+            return (
+              <label key={account.id} className="flex items-center justify-between gap-3 text-sm">
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  {primary}
+                  {secondary && (
+                    <span className="block text-settings-detail text-muted-foreground">
+                      {secondary}
+                    </span>
+                  )}
+                </span>
+                <Switch
+                  checked={ids.includes(account.id)}
+                  onCheckedChange={(value) =>
+                    save(true, value ? [...ids, account.id] : ids.filter((id) => id !== account.id))
+                  }
+                />
+              </label>
+            )
+          })}
+          <p className="text-settings-detail text-muted-foreground">
+            {t(
+              'accounts.roundRobin.empty',
+              'If no included account is available, new chats cannot start. Turn off Round Robin to use the selected account.'
+            )}
+          </p>
+        </>
+      )}
+    </div>
   )
 }

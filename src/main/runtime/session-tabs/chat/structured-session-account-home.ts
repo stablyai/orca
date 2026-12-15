@@ -1,3 +1,4 @@
+import { roundRobinPin } from '../../../providers/accounts/round-robin'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { structuredAgentRuntimeMetadata } from '../../agent-session/installation/structured-agent-runtime-metadata'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
@@ -33,7 +34,8 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     agent: StructuredAgentId,
     worktree: string,
     purpose: 'launch' | 'read' | 'identity' | 'catalog',
-    hostLaunchDirectory?: string
+    hostLaunchDirectory?: string,
+    pin?: ReturnType<typeof roundRobinPin>
   ) {
     const registration = structuredAgentRuntimeMetadata(agent)
     if (!registration) {
@@ -55,7 +57,21 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
         },
         {
           getClaudeConfigDirectory: (target) => this.accounts.getClaudeConfigDirectory(target),
-          prepareCodexLaunchHome: this.prepareCodexStructuredLaunchFn,
+          prepareCodexLaunchHome: pin
+            ? async (input) => {
+                if (!process.versions.electron) {
+                  throw new Error('This account requires the original desktop host.')
+                }
+                const home = await this.prepareCodexStructuredLaunchFn?.({
+                  ...input,
+                  roundRobinHome: { accountId: pin.roundRobinAccountId, path: pin.path }
+                })
+                if (home !== pin.path) {
+                  throw new Error('The assigned Codex account is unavailable.')
+                }
+                return home
+              }
+            : this.prepareCodexStructuredLaunchFn,
           readCodexLaunchHome: this.resolveCodexStructuredLaunchHomeFn,
           workspaceTrustSettings: () => this.requireStore().getSettings(),
           workspaceTrustRepoDecision: (launchLocation) =>
@@ -79,6 +95,10 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     purpose: 'read' | 'identity' = 'read'
   ): Promise<AgentSessionAccountHome | null> {
     const { provider, location } = record
+    const pin = roundRobinPin(record)
+    if (pin) {
+      return pin
+    }
     const metadata = structuredAgentRuntimeMetadata(provider)
     // A chat with no conversation yet starts wherever the selection now points (its catalog read).
     const beforeFirstTurn =
@@ -128,7 +148,17 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     if (!structuredAgentRuntimeMetadata(provider)?.launchFollowsSelection?.()) {
       return null
     }
-    const prepare = this.structuredAgentAccountHomeResolver(provider, '', 'launch', launchDirectory)
+    const pin = roundRobinPin(record)
+    if (pin && provider === 'claude') {
+      return pin
+    }
+    const prepare = this.structuredAgentAccountHomeResolver(
+      provider,
+      '',
+      'launch',
+      launchDirectory,
+      pin
+    )
     await this.accounts.prepareHostAgentLaunch(provider)
     const launchEnv = this.structuredAgentLaunchEnv(provider, this.requireStore().getSettings())
     return (await prepare?.({ launchEnv, location })) ?? null

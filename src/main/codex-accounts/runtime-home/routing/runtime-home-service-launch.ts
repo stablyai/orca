@@ -1,3 +1,4 @@
+import { hasCodexSubscription } from '../../../providers/accounts/next-account-sign-in'
 import { resolveHostCodexSessionSourceHome } from '../../../codex/history/rollouts/codex-session-source-home'
 import { startSystemCodexSessionBridgeInBackground } from '../../../codex/history/bridges/codex-session-bridge'
 import { isCodexHistorySharedAcrossAccounts } from './codex-history-sharing'
@@ -120,6 +121,23 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     launchEnv?: NodeJS.ProcessEnv,
     options?: CodexHomeLaunchOptions
   ): Promise<string | null> {
+    const pin = options?.roundRobinHome
+    if (pin) {
+      const account = this.store
+        .getSettings()
+        .codexManagedAccounts.find((item) => item.id === pin.accountId)
+      if (
+        target?.runtime === 'wsl' ||
+        !account ||
+        account.managedHomeRuntime === 'wsl' ||
+        this.getTrustedSelfContainedManagedHomePath(account) !== pin.path ||
+        !(await hasCodexSubscription(account))
+      ) {
+        throw new Error('The Codex account assigned to this chat is unavailable.')
+      }
+      await this.prepareAccountHistory(pin.path, { forLaunch: true })
+      return this.prepareManagedHomeResources(pin.path, options.deferConfigSync)
+    }
     if (target?.runtime !== 'wsl') {
       // Codex must start on linked history, so the launched home's pass finishes first; the
       // selection or the setting may change while it runs, so prepare until both held still.

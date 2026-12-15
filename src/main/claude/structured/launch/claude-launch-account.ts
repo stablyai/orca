@@ -1,3 +1,4 @@
+import { claudeRecoveryLogin } from '../../../providers/accounts/next-account-sign-in'
 import { defaultClaudeConfigDir, claudeConfigDirEnvPatch } from './claude-config-dir-pin'
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
@@ -25,8 +26,25 @@ export async function prepareClaudeLaunchAccount(
   router: ClaudeProfileRouter | undefined,
   env: Record<string, string>,
   recordHome: string,
-  followDesktopSelection = false
+  followDesktopSelection = false,
+  pinnedId?: string
 ): Promise<ClaudeAccountRecipe> {
+  if (pinnedId) {
+    const saved = router?.savedAccount(pinnedId)
+    const login = router && saved && (await claudeRecoveryLogin(router, env)(saved))
+    if (
+      !router ||
+      !login ||
+      login.covered ||
+      login.home !== recordHome ||
+      !(await login.checkLogin?.())
+    ) {
+      throw new Error('The Claude account assigned to this chat is unavailable.')
+    }
+    const home = await router.prepareAccount(pinnedId)
+    applyClaudeEnvPatch(env, { CLAUDE_CONFIG_DIR: home })
+    return { route: 'managed', accountId: pinnedId, home }
+  }
   if (!router) {
     const home = followDesktopSelection ? defaultClaudeConfigDir(env) : recordHome
     return { route: 'system', home, configDir: env.CLAUDE_CONFIG_DIR ?? null }

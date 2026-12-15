@@ -95,6 +95,11 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   let host = args.resumeFrom || args.forkFrom ? await args.ensureHost() : null
   const resolved = await args.runtime.resolveStructuredAgentSessionCreateIntent({
     envelope: args.envelope,
+    requestedModel: args.options?.model,
+    loadRecord: async () => {
+      host ??= await args.ensureHost()
+      return host.deps.store.getRecord(args.envelope.sessionId)
+    },
     worktree: args.worktree,
     agent: args.agent,
     callerKey: args.caller.callerKey,
