@@ -28,9 +28,9 @@ import type { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-q
 import { WORKSPACE_DELETED_ERROR } from '../lifecycle/workspace-lifecycle-command'
 import type { RestoredPane, StartedPty } from '../../terminal/recovery/restored-pane-start'
 import {
-  explicitKey,
   observeTerminals,
   queueTerminalWorkspaceCommand,
+  resolveTerminalWorkspaceKey,
   runWorkspaceLifecycleCommand,
   workspaceLifecycleKey
 } from '../lifecycle/workspace-lifecycle-commands'
@@ -255,10 +255,8 @@ export class WorkspaceSleepCoordinator {
   /** One VM operation at a time per workspace, whether or not lifecycle queueing is on. */
   private afterVmOperations<T>(worktreeId: string, operation: () => Promise<T>): Promise<T> {
     const run = (this.vmOperations.get(worktreeId) ?? Promise.resolve()).then(operation)
-    const settled = run.then(
-      () => {},
-      () => {}
-    )
+    const noop = () => {}
+    const settled = run.then(noop, noop)
     this.vmOperations.set(worktreeId, settled)
     void settled.then(() => {
       if (this.vmOperations.get(worktreeId) === settled) {
@@ -309,23 +307,24 @@ export class WorkspaceSleepCoordinator {
 
   private queue(): WorkspaceSleepQueue {
     const { runtime } = this
-    const environmentKey = (environmentId: string, worktreeId: string): string =>
+    const envKey = (environmentId: string, worktreeId: string) =>
       workspaceLifecycleKey(toRuntimeExecutionHostId(environmentId), worktreeId)
     return {
       paused: (target) => {
-        const host = target.terminalHost
+        const check = (key: string) =>
+          runtime.workspaceLifecycle?.pausedKeys().includes(key) === true
         const key =
-          host.kind === 'environment'
-            ? environmentKey(host.environmentId, target.worktreeId)
-            : explicitKey(runtime.listRepos(), `id:${target.worktreeId}`)
-        return key !== null && runtime.workspaceLifecycle?.pausedKeys().includes(key) === true
+          target.terminalHost.kind === 'environment'
+            ? envKey(target.terminalHost.environmentId, target.worktreeId)
+            : resolveTerminalWorkspaceKey(runtime, `id:${target.worktreeId}`)
+        return typeof key === 'string' ? check(key) : key.then(check, () => false)
       },
       submit: (target, command) => {
         const host = target.terminalHost
         const selector = `id:${target.worktreeId}`
         if (host.kind === 'environment') {
           const call = environmentCall(runtime.workspaceSleepPlatform, host.environmentId)
-          const key = environmentKey(host.environmentId, target.worktreeId)
+          const key = envKey(host.environmentId, target.worktreeId)
           return runWorkspaceLifecycleCommand(runtime.workspaceLifecycle, key, {
             ...command,
             // Any answer from the server, even a refusal, is the server answering.

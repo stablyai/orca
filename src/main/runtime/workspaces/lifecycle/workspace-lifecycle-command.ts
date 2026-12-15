@@ -22,6 +22,8 @@ export type LifecycleCommand<T> = {
   lostContact?: (error: unknown) => boolean
   observe?: () => Promise<void>
   delete?: LifecycleDeleteOptions
+  /** Called once when this command parks behind a paused queue waiting for the owner. */
+  onPausedWait?: () => void
 }
 
 export type LifecycleMembership = (done: () => void) => void
