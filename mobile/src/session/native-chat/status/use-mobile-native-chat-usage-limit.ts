@@ -164,6 +164,7 @@ export function useMobileNativeChatUsageLimit(
     turnItemId: string
     on: boolean
     from: string | undefined
+    token: object
     replied?: true
   } | null>(null)
   const autoContinuePending =
@@ -187,9 +188,10 @@ export function useMobileNativeChatUsageLimit(
         return false
       }
       const changed = cut.turnItemId
-      const mine = { turnItemId: changed, on, from }
-      const clear = (): void =>
-        setPending((current) => (current?.turnItemId === changed ? null : current))
+      // Only this change's own entry clears: a later flip of the same cut keeps its own.
+      const token = {}
+      const mine = { turnItemId: changed, on, from, token }
+      const clear = (): void => setPending((current) => (current?.token === token ? null : current))
       setPending(mine)
       try {
         await callAgentSession(
@@ -197,7 +199,7 @@ export function useMobileNativeChatUsageLimit(
           on ? 'agentSession.resumeUsageLimitContinue' : 'agentSession.cancelUsageLimitContinue',
           { sessionId, turnItemId: changed, resetsAt: cut.resetsAt }
         )
-        setPending((current) => (current === mine ? { ...mine, replied: true } : current))
+        setPending((current) => (current?.token === token ? { ...mine, replied: true } : current))
         // A host that took the change but never republishes it must not hold the switch.
         setTimeout(clear, PENDING_PUBLISH_MS)
         return true
