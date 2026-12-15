@@ -10,10 +10,20 @@ export function isNativeChatSideChatCommand(
   return NATIVE_CHAT_SIDE_CHAT_COMMANDS.some((command) => command === name)
 }
 
-/** `/side [question]` or `/btw [question]` as the whole message; null for anything else. */
+/** A side command at the start of a draft or after a transcript quote. */
 export function parseNativeChatSideChatDraft(draft: string): { question: string } | null {
-  const match = /^\/(?:side|btw)(?:\s+([\s\S]*))?$/i.exec(draft.trim())
-  return match ? { question: match[1]?.trim() ?? '' } : null
+  const text = draft.trim()
+  const quote = text.startsWith('>')
+    ? /^(?:(?:>(?: [^\r\n]*)?\r?\n)+(?:[ \t]*\r?\n)+)+/.exec(text)?.[0]
+    : undefined
+  const command = quote ? text.slice(quote.length).trimStart() : text
+  const match = /^\/(?:side|btw)(?:\s+([\s\S]*))?$/i.exec(command)
+  if (!match) {
+    return null
+  }
+
+  const question = match[1]?.trim() ?? ''
+  return { question: quote ? [quote.trimEnd(), question].filter(Boolean).join('\n\n') : question }
 }
 
 /** Orca's rows replace the agent's own `side` and `btw`; while unavailable they say why. */
