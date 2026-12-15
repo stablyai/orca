@@ -43,6 +43,9 @@ describe('lark-setup-step', () => {
     step = reduceLarkSetupStep(step, { type: 'qr_domain_switched', region: 'feishu' })
     expect(step.kind === 'qr' && step.region).toBe('feishu')
 
+    step = reduceLarkSetupStep(step, { type: 'pending_enable', app: SAMPLE_APP })
+    expect(step.kind).toBe('pending-enable')
+
     step = reduceLarkSetupStep(step, { type: 'pending_admin', app: SAMPLE_APP })
     expect(step.kind).toBe('pending-admin')
 

@@ -155,11 +155,11 @@ export function TokenMixBar({ overview }: { overview: UsageOverviewModel }): Rea
         <div className="h-3 rounded-full border border-dashed border-border/60 bg-muted/40" />
       )}
 
-      <div className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-3">
+      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground">
         {segments.map((segment) => (
           <div key={segment.key} className="flex min-w-0 items-center gap-2">
             <span className={`size-2 shrink-0 rounded-full ${segment.className}`} />
-            <span className="min-w-0 truncate">
+            <span className="min-w-0 wrap-anywhere">
               {segment.label}: {formatTokens(segment.value, intlLocale)}
             </span>
           </div>

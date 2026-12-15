@@ -32,6 +32,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'worktree'
     ],
     repeatableFlags: ['worktree'],
+    booleanFlags: ['offer'],
     notes: [
       "Run it from a bot's chat when your owner asks for a new bot, or work fits no bot `orca bot list` shows. Nothing is created until they press Create bot (or Edit it first).",
       '--on names the saved Orca server where the bot would live. Omit it to propose a bot on this chat’s computer. --environment still selects the runtime receiving the command. A remote offer requires remote creation support to accept and cannot include --worktree.',

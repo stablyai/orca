@@ -24,6 +24,7 @@ import {
   telegramTokenConnectLeftover,
   type TelegramSetupStep
 } from './telegram-setup-step'
+import { prepareTelegramPairingPhotoJpeg } from './telegram-pairing-avatar'
 
 const POLL_MS = 2_000
 const TICK_MS = 1_000
@@ -67,6 +68,10 @@ export function BotTelegramSetupDialog({
   const service = t('bots.telegram.serviceName', 'Telegram')
 
   const startSeq = useRef(0)
+  const botRef = useRef(bot)
+  useEffect(() => {
+    botRef.current = bot
+  }, [bot])
   const cancelActive = useCallback(() => {
     const id = pairingIdRef.current
     pairingIdRef.current = null
@@ -82,9 +87,16 @@ export function BotTelegramSetupDialog({
     cancelActive()
     const seq = startSeq.current
     dispatch({ type: 'reset' })
+    const profilePhotoJpeg = replaceRef.current
+      ? undefined
+      : await prepareTelegramPairingPhotoJpeg(botRef.current)
+    if (seq !== startSeq.current) {
+      return
+    }
     const res = await calls.startPairing({
       botId: bot.id,
-      ...(replaceRef.current ? { replaceTelegramBotId: replaceRef.current } : {})
+      ...(replaceRef.current ? { replaceTelegramBotId: replaceRef.current } : {}),
+      ...(profilePhotoJpeg ? { profilePhotoJpeg } : {})
     })
     if (seq !== startSeq.current) {
       // Closed or restarted while starting: this pairing is nobody's, so cancel it.

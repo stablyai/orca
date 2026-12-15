@@ -424,6 +424,7 @@ describe('STA-22445: unproven session/close retires shared ACP root and frees re
       spawned: Promise.resolve(),
       closed: false,
       loginInvalidated: false,
+      authRetired: false,
       exited: false,
       hasActiveLeases: false,
       spawnAbsence: null,

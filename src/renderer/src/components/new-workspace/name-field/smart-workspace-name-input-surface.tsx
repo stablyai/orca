@@ -28,6 +28,7 @@ export function renderSmartWorkspaceNameInput(
     cancelLocalInputFocusFrame,
     localInputFocusFrameRef,
     localInputRef,
+    inputId,
     openSelectedSource,
     onPlainEnter,
     ActiveInputIcon,
@@ -182,6 +183,7 @@ export function renderSmartWorkspaceNameInput(
         )}
       />
       <Input
+        id={inputId}
         ref={setInputNode}
         data-workspace-name-input="true"
         value={value}

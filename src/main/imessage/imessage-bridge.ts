@@ -5,13 +5,19 @@ import type { ConnectorPrompt } from '../../shared/connector-prompt-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import type { ConversationWatchListener } from '../external-conversations/external-conversation-events'
+import type {
+  ConversationEvent,
+  ConversationWatchListener
+} from '../external-conversations/external-conversation-events'
 import {
   deliverLocalMessage,
   localSenderRole
 } from '../external-conversations/local-connector-admission'
 import {
   drainLocalReplies,
+  enqueueLocalTurnReply,
+  LOCAL_REPORT_DELIVERY_PREFIX,
+  localOwnedTurnReplyProse,
   localReplyText
 } from '../external-conversations/local-connector-replies'
 import type { Binding, Transport } from './imessage-transport'
@@ -58,6 +64,10 @@ function choice(prompt: ConnectorPrompt) {
   return { code, text, prompt, expires: 0 }
 }
 
+function isStop(text: string) {
+  return /^stop$/i.test(text.trim())
+}
+
 export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
   const { generation, botId, dedicated } = binding
   const owner = canonicalPeer(binding.owner)
@@ -67,6 +77,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
   let after: string | null = null
   let active = true
   let pending: ReturnType<typeof choice> = null
+  const pendingReports: Extract<ConversationEvent, { kind: 'turn-ended' }>[] = []
   const current = () => {
     const bot = deps.bot()
     if (!active || seam.signal.aborted || !bot || bot.id !== botId || bot.paused) {
@@ -89,6 +100,10 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     if ('kind' in item && (item.kind === 'unlinked' || item.kind === 'turn-ended')) {
       pending = null
     }
+    if ('kind' in item && item.kind === 'turn-ended' && localOwnedTurnReplyProse(item)) {
+      pendingReports.push(item)
+      void drain().catch(() => undefined)
+    }
     if (!('prompt' in item)) {
       return
     }
@@ -99,7 +114,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     }
   }
   const release = seam.watch(deps.host(), watch)
-  const post = async (request: string, id: string, body: string) => {
+  const post = async (request: string | undefined, id: string, body: string) => {
     if (!current() || !seam.linkedChat(key, botId)) {
       return
     }
@@ -107,7 +122,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     const text = clean.trim() ? clip(dedicated ? clean : `${signature()} ${clean}`) : ''
     return (await call({ kind: 'reply', generation, reply: { request, id, text } })).outcome
   }
-  async function deliver(row: SelfRow): Promise<'retry' | void> {
+  async function deliver(row: SelfRow, blocked: string[]): Promise<'retry' | void> {
     const bot = current()
     if (!bot) {
       return
@@ -144,7 +159,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
           pending = null
         }
       }
-    } else if (/^stop$/i.test(text.trim())) {
+    } else if (isStop(text)) {
       if (seam.linkedChat(key, botId)) {
         await seam.cancel(host, key, row.key)
       }
@@ -159,7 +174,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       const reply = { account }
       const result = await deliverLocalMessage(seam, host, key, row.key, {
         agent: bot.agent,
-        target: { kind: 'bot-chat', botId },
+        target: { kind: 'bot', botId },
         prompt: text,
         asker,
         reply
@@ -170,11 +185,42 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       }
     }
     if (active) {
-      await call({ kind: 'ack', generation, key: row.key })
+      await call({ kind: 'ack', generation, keys: [...blocked, row.key] })
+      blocked.length = 0
     }
   }
-  async function drain() {
+  let draining: Promise<void> | null = null
+  let drainAgain = false
+  function drain(): Promise<void> {
+    if (draining) {
+      drainAgain = true
+      return draining
+    }
+    draining = (async () => {
+      try {
+        do {
+          drainAgain = false
+          await drainOnce()
+        } while (drainAgain && active)
+      } finally {
+        draining = null
+        drainAgain = false
+      }
+    })()
+    return draining
+  }
+  async function drainOnce() {
     const journal = deps.journal()
+    if (journal) {
+      while (pendingReports.length > 0) {
+        try {
+          await enqueueLocalTurnReply(journal, account, pendingReports[0]!)
+          pendingReports.shift()
+        } catch {
+          break
+        }
+      }
+    }
     const chat = seam.linkedChat(key, botId)
     if (!current() || !journal || !chat) {
       return
@@ -197,7 +243,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     const page = await journal.readOwed(account, after, 50)
     after = page.length === 50 ? page[49].deliveryId : null
     await drainLocalReplies(journal, account, key.source, page, async (row) => {
-      if (!current() || !same(row.conversation) || row.sessionId !== chat.sessionId) {
+      if (!current() || !same(row.conversation)) {
         return false
       }
       const text = localReplyText(row.fill)
@@ -205,13 +251,15 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
         return true
       }
       const id = row.fill.answerDeliveryId
-      const result = await post(id, `answer:${id}`, text)
+      const request = id.startsWith(LOCAL_REPORT_DELIVERY_PREFIX) ? undefined : id
+      const result = await post(request, `answer:${id}`, text)
       return result === 'submitted' || result === 'already-attempted'
     })
   }
   function stop() {
     active = false
     pending = null
+    pendingReports.length = 0
     release()
   }
   return {
@@ -228,10 +276,11 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       if (!rows) {
         return
       }
+      const blocked: string[] = []
       for (const row of rows) {
-        // A later answer in this batch must not overtake a refused one.
-        if ((await deliver(row)) === 'retry') {
-          break
+        // Stop acknowledges the blocked prefix together with the cancellation.
+        if ((blocked.length && !isStop(row.text)) || (await deliver(row, blocked)) === 'retry') {
+          blocked.push(row.key)
         }
       }
       await drain()

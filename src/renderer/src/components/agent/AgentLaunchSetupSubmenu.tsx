@@ -213,14 +213,12 @@ export function AgentLaunchSetupSubmenu({
             }
           }
           // Nested option menus and pointer grace may move focus outside this portal.
-          if (
-            !(
-              event.target instanceof Element &&
-              event.target.closest('[role="menuitem"]') &&
-              menu?.contains(event.target) &&
-              !row?.contains(event.target)
-            )
-          ) {
+          if (!(
+            event.target instanceof Element &&
+            event.target.closest('[role="menuitem"]') &&
+            menu?.contains(event.target) &&
+            !row?.contains(event.target)
+          )) {
             event.preventDefault()
           }
         }}

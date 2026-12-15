@@ -4,7 +4,6 @@ import type {
   RuntimeReopenedClientBrowserTab,
   RuntimeSessionTabsReopenClosedResult
 } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { useAppStore } from '../../../store/index'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
@@ -32,9 +31,6 @@ export async function reopenServerClosedTab(
   environmentId: string,
   worktreeId: string
 ): Promise<ServerClosedTabReopen> {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return 'unsupported'
-  }
   if (
     !serverLayoutApplyRoute(environmentId, worktreeId) ||
     !isWebRuntimeSessionActive(environmentId)
