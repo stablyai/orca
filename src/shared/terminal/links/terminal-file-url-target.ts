@@ -37,11 +37,16 @@ export function splitPathLineHash(
 function parseUrlPathLineSuffix(
   pathname: string
 ): ({ suffixLength: number } & LineHashLocation) | null {
-  const match = /^.+?(:(\d+(?:-\d+)?)(?::(\d+))?)$/.exec(pathname)
+  const match = /^.+?(:(\d+)(?:-(\d+))?(?::(\d+))?)$/.exec(pathname)
   if (!match) {
     return null
   }
-  return { suffixLength: match[1].length, ...parseLineColumn(match[2], match[3]) }
+  const location = parseLineColumn(match[2], match[4])
+  // A range is a location only when its starting line is a positive editor line.
+  if (match[3] && location.line === null) {
+    return null
+  }
+  return { suffixLength: match[1].length, ...location }
 }
 
 export function resolveTerminalFileUrlTarget(
