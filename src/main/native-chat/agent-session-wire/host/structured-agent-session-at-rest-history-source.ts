@@ -139,14 +139,10 @@ export function createAtRestHistorySourceCache(options?: {
       return false
     }
   }
-
-  const preservedCleanProof = (
-    token: AtRestHistorySourceToken
-  ): AtRestHistoryFileProof | undefined => {
+  const preservedCleanProof = (token: AtRestHistorySourceToken) => {
     const existing = entries.peek(token.sessionId)
     return existing?.identityKey === token.identityKey ? existing.lastCleanProof : undefined
   }
-
   const recordFound = (
     status: AtRestHistoryProofStatus,
     token: AtRestHistorySourceToken,
@@ -214,13 +210,12 @@ export function createAtRestHistorySourceCache(options?: {
           state.alive = false
           const current = activeTokens.get(sessionId)
           current?.delete(state)
-          if (current && current.size === 0) {
+          if (current?.size === 0) {
             activeTokens.delete(sessionId)
           }
         }
       }
     },
-
     async probe({
       sessionId,
       identityKey,
@@ -246,11 +241,10 @@ export function createAtRestHistorySourceCache(options?: {
           : { kind: 'miss', previousCleanProof: cached.lastCleanProof }
       }
       const checked = await statAdmittedFile(cached.proof.transcriptPath, signal, assertCurrent)
-      if (checked.kind === 'missing') {
-        return { kind: 'miss', previousCleanProof: cached.lastCleanProof }
-      }
-      if (checked.kind === 'unavailable') {
-        return checked
+      if (checked.kind !== 'found') {
+        return checked.kind === 'missing'
+          ? { kind: 'miss', previousCleanProof: cached.lastCleanProof }
+          : checked
       }
       if (
         isAtRestHistoryProofEqual(cached.proof, checked.proof) &&
@@ -265,28 +259,22 @@ export function createAtRestHistorySourceCache(options?: {
         previousCleanProof: cached.lastCleanProof
       }
     },
-
     statAdmittedFile,
     commitClean: (token: AtRestHistorySourceToken, input: AtRestHistoryWriteInput) =>
       recordFound('clean', token, input),
     recordDeclined: (token: AtRestHistorySourceToken, input: AtRestHistoryWriteInput) =>
       recordFound('declined', token, input),
-
-    recordMissing(
+    recordMissing: (
       token: AtRestHistorySourceToken,
       input?: { signal?: AbortSignal; assertCurrent?: () => void }
-    ) {
-      return (
-        canWrite(token, input?.signal, input?.assertCurrent) &&
-        entries.set(token.sessionId, {
-          kind: 'missing',
-          identityKey: token.identityKey,
-          negativeUntil: now() + negativeCooldownMs,
-          lastCleanProof: preservedCleanProof(token)
-        })
-      )
-    },
-
+    ) =>
+      canWrite(token, input?.signal, input?.assertCurrent) &&
+      entries.set(token.sessionId, {
+        kind: 'missing',
+        identityKey: token.identityKey,
+        negativeUntil: now() + negativeCooldownMs,
+        lastCleanProof: preservedCleanProof(token)
+      }),
     forget(sessionId: string) {
       entries.delete(sessionId)
       for (const state of activeTokens.get(sessionId) ?? []) {
@@ -294,7 +282,6 @@ export function createAtRestHistorySourceCache(options?: {
       }
       activeTokens.delete(sessionId)
     },
-
     clear() {
       entries.clear()
       for (const tokens of activeTokens.values()) {
@@ -304,7 +291,6 @@ export function createAtRestHistorySourceCache(options?: {
       }
       activeTokens.clear()
     },
-
     get size() {
       return entries.size
     }

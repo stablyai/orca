@@ -18,13 +18,13 @@ import {
   type AtRestHistoryFileProof,
   type AtRestHistorySourceCache
 } from '../../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-source'
+import { pendingAgentSessionRewindFork } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import { isLocalCommandOutputText } from '../../../shared/native-chat/tools/native-chat-command-output'
 import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
 import { supportsClaudeStructuredLocation } from '../structured/launch/claude-structured-location-support'
 import { resolveAdmittedClaudeTranscriptPath } from './claude-at-rest-history-resolve'
 import { isLocalCommandCaveatRow } from './claude-rewind-fork'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
-import { isRecoverableClaudeBoundary } from './claude-transcript-compaction-recovery'
 import type { ClaudeTranscriptTail } from './claude-transcript-tail'
 import { isClaudeTranscriptFinalReply } from './claude-transcript-turn-end'
 
@@ -50,11 +50,7 @@ export function isCompleteClaudeAtRestTail(tail: ClaudeTranscriptTail): boolean 
   let complete = true
   for (const row of tail.rows) {
     if (row.type === 'system') {
-      if (
-        row.subtype === 'turn_duration' ||
-        row.subtype === 'local_command' ||
-        isRecoverableClaudeBoundary(row)
-      ) {
+      if (row.subtype === 'turn_duration' || row.subtype === 'local_command') {
         complete = true
       }
     } else if (row.type === 'user') {
@@ -95,7 +91,9 @@ export function createClaudeAtRestHistoryReconciler(options?: {
         !head ||
         !isAgentSessionProviderHandleInNamespace(head, CLAUDE_STRUCTURED_HANDLE_NAMESPACE) ||
         !isSafeClaudeSessionId(head.nativeId) ||
-        !leafUuid
+        !leafUuid ||
+        pendingAgentSessionRewindFork(record.rewind, head.nativeId)?.replacesSessionId ===
+          head.nativeId
       ) {
         return
       }
@@ -177,6 +175,12 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           probed.previousCleanProof &&
           isAtRestHistoryProofRegressed(probed.previousCleanProof, proof)
         ) {
+          cache.recordDeclined(token, {
+            proof,
+            boundary: cursorBoundaryKey(cursor),
+            signal: controller.signal,
+            assertCurrent
+          })
           return
         }
 

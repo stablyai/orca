@@ -18,54 +18,53 @@ import { claudeRecord } from '../../native-chat/agent-session-wire/recovery/test
 
 export const TEST_PROVIDER = '8f0e1d2c-3b4a-4958-96a7-b8c9d0e1f2a3'
 export const TEST_NOW = 1_800_000_000_000
-const at = (second: number) => new Date(TEST_NOW + second * 1000).toISOString()
-
+const at = (s: number) => new Date(TEST_NOW + s * 1000).toISOString()
 export const claudeRow = (
-  uuid: string,
-  parentUuid: string | null,
-  second: number,
+  u: string,
+  p: string | null,
+  s: number,
   rest: Record<string, unknown>
 ) => ({
-  uuid,
-  parentUuid,
+  uuid: u,
+  parentUuid: p,
   sessionId: TEST_PROVIDER,
   isSidechain: false,
-  timestamp: at(second),
+  timestamp: at(s),
   ...rest
 })
-
-export const claudePrompt = (uuid: string, parent: string | null, second: number, text: string) =>
-  claudeRow(uuid, parent, second, { type: 'user', message: { role: 'user', content: text } })
-
+export const claudePrompt = (u: string, p: string | null, s: number, text: string) =>
+  claudeRow(u, p, s, { type: 'user', message: { role: 'user', content: text } })
 export const claudeReply = (
-  uuid: string,
-  parent: string,
-  second: number,
+  u: string,
+  p: string,
+  s: number,
   text: string,
   stop: string | null = 'end_turn'
 ) =>
-  claudeRow(uuid, parent, second, {
+  claudeRow(u, p, s, {
     type: 'assistant',
     message: {
-      id: `msg-${uuid}`,
+      id: `msg-${u}`,
       role: 'assistant',
       content: [{ type: 'text', text }],
       stop_reason: stop
     }
   })
-
-export const claudeTurnEnded = (uuid: string, parent: string, second: number) =>
-  claudeRow(uuid, parent, second, { type: 'system', subtype: 'turn_duration', durationMs: 1500 })
-
-export const BASE_CLAUDE_ROWS = [
-  claudePrompt('u0', null, 0, 'Initial prompt'),
-  claudeReply('a0', 'u0', 1, 'Initial reply'),
-  claudeTurnEnded('d0', 'a0', 2)
+export const claudeTurn = (id: string, p: string | null, s: number, u: string, a: string) => [
+  claudePrompt(`u${id}`, p, s, u),
+  claudeReply(`a${id}`, `u${id}`, s + 1, a),
+  claudeRow(`d${id}`, `a${id}`, s + 2, {
+    type: 'system',
+    subtype: 'turn_duration',
+    durationMs: 1500
+  })
 ]
+export const BASE_CLAUDE_ROWS = claudeTurn('0', null, 0, 'Initial prompt', 'Initial reply')
+export const writeClaudeRows = (filePath: string, rows: readonly Record<string, unknown>[]) =>
+  writeFile(filePath, `${rows.map((entry) => JSON.stringify(entry)).join('\n')}\n`)
 
 const roots: string[] = []
 const closers: (() => Promise<void>)[] = []
-
 export async function cleanupClaudeAtRestHarnesses(): Promise<void> {
   for (const close of closers.splice(0)) {
     await close()
@@ -76,21 +75,23 @@ export async function cleanupClaudeAtRestHarnesses(): Promise<void> {
   }
 }
 
-export async function readJournalItems(journal: {
+type TailJournal = {
   history: (input: { direction: 'tail' }) => Promise<{
     result: { ok: true; page: { items: readonly AgentJournalRenderItem[] } } | { ok: false }
   }>
-}): Promise<readonly AgentJournalRenderItem[]> {
-  const frame = await journal.history({ direction: 'tail' })
+}
+const tailItems = async (j: TailJournal) => {
+  const frame = await j.history({ direction: 'tail' })
   return frame.result.ok ? frame.result.page.items : []
 }
-
-export const messageTexts = (items: readonly AgentJournalRenderItem[]): string[] =>
-  items.flatMap((item) =>
+export const readTexts = async (j: TailJournal): Promise<string[]> =>
+  (await tailItems(j)).flatMap((item) =>
     item.body.kind === 'message'
       ? item.body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
       : []
   )
+export const countStatuses = async (j: TailJournal): Promise<number> =>
+  (await tailItems(j)).filter((i) => i.body.kind === 'status').length
 
 export async function setupClaudeAtRestHarness(
   options: {
@@ -101,6 +102,7 @@ export async function setupClaudeAtRestHarness(
     transcriptCwd?: string
     launchDirectory?: string
     withRunningTurn?: boolean
+    rewind?: AgentSessionRecord['rewind']
   } = {}
 ) {
   const root = await mkdtemp(join(tmpdir(), 'orca-claude-at-rest-'))
@@ -115,8 +117,7 @@ export async function setupClaudeAtRestHarness(
   const transcriptPath = join(bucketDir, `${TEST_PROVIDER}.jsonl`)
   if (options.writeTranscript !== false) {
     await mkdir(bucketDir, { recursive: true })
-    const rows = options.rows ?? BASE_CLAUDE_ROWS
-    await writeFile(transcriptPath, `${rows.map((entry) => JSON.stringify(entry)).join('\n')}\n`)
+    await writeClaudeRows(transcriptPath, options.rows ?? BASE_CLAUDE_ROWS)
   }
   const base = claudeRecord('a0', TEST_PROVIDER)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture record for at-rest Claude reconciliation.
@@ -125,6 +126,7 @@ export async function setupClaudeAtRestHarness(
     sessionId: options.sessionId ?? 'claude-at-rest-chat',
     launchDirectory,
     accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: configDir },
+    ...(options.rewind ? { rewind: options.rewind } : {}),
     lease: {
       ...base.lease,
       claimStatus: 'released',
@@ -144,22 +146,33 @@ export async function setupClaudeAtRestHarness(
     })
   ).session
   closers.push(() => journal.close())
-  await journal.appendItem(
-    { provider: 'claude', sessionId: TEST_PROVIDER, uuid: 'u0' },
-    { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Initial prompt' }] },
-    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-  )
-  await journal.appendItem(
-    { provider: 'claude', sessionId: TEST_PROVIDER, uuid: 'a0' },
-    { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Initial reply' }] },
-    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-  )
+  const opts = { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  for (const [uuid, role, text] of [
+    ['u0', 'user', 'Initial prompt'],
+    ['a0', 'assistant', 'Initial reply']
+  ] as const) {
+    await journal.appendItem(
+      { provider: 'claude', sessionId: TEST_PROVIDER, uuid },
+      { kind: 'message', role, blocks: [{ type: 'text', text }] },
+      opts
+    )
+  }
   if (options.withRunningTurn) {
     await journal.appendItem(
       { provider: 'orca', clientMessageId: 'turn-running' },
       { kind: 'turn', turnId: 't-running', state: 'running', startedAt: TEST_NOW + 5_000 },
-      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      opts
     )
   }
-  return { root, configDir, launchDirectory, bucketDir, transcriptPath, view, journal, logger }
+  return {
+    root,
+    configDir,
+    launchDirectory,
+    bucketDir,
+    transcriptPath,
+    record,
+    view,
+    journal,
+    logger
+  }
 }
