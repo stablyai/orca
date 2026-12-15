@@ -12,7 +12,7 @@ export function carryForwardInFlightSightings(
     }
     const lastSeenAt = Math.max(device.lastSeenAt, live.lastSeenAt)
     const lastSourceClass = live.lastSourceClass ?? device.lastSourceClass
-    const legacyE2EEAuthAt = live.legacyE2EEAuthAt ?? device.legacyE2EEAuthAt
+    const legacyE2EEAuthAt = live.legacyE2EEAuthAt
     if (
       lastSeenAt === device.lastSeenAt &&
       lastSourceClass === device.lastSourceClass &&
@@ -21,8 +21,9 @@ export function carryForwardInFlightSightings(
     ) {
       return device
     }
+    const { legacyE2EEAuthAt: _prev, ...rest } = device
     return {
-      ...device,
+      ...rest,
       lastSeenAt,
       ...(lastSourceClass !== undefined ? { lastSourceClass } : {}),
       ...(legacyE2EEAuthAt !== undefined ? { legacyE2EEAuthAt } : {}),
