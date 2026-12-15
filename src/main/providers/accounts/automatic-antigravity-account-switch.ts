@@ -128,6 +128,7 @@ export async function switchAntigravityAfterLimit(
       }
     }
     for (const entry of run.due) {
+      const entryDeadlineAt = deps.now() + SWITCH_LOCAL_OP_TIMEOUT_MS
       const { trigger, cutId, source, handle, group } = entry
       const { cut, home, onward } = trigger
       if (
@@ -206,7 +207,7 @@ export async function switchAntigravityAfterLimit(
         : cut.switchOnly
           ? 0
           : cutCooldownResetAt(cut, now)
-      const { resetAt, handledIds, walkIds, groupResets } = collectAgyGroupResets(
+      const { resetAt, handledHops, walkIds, groupResets } = collectAgyGroupResets(
         eligibleCuts,
         source,
         group,
@@ -218,6 +219,7 @@ export async function switchAntigravityAfterLimit(
           handled: readAutomaticAccountSwitchHandledCuts(settings, 'antigravity'),
           reasons,
           accountCount: snapshot.accountCount,
+          triggerHop: onwardState.hop,
           candidateAccountId: candidate.accountId
         }
       )
@@ -231,7 +233,7 @@ export async function switchAntigravityAfterLimit(
         candidate,
         chosen: snapshot.backups.find((b) => b.account.id === candidate.accountId),
         resetAt,
-        handledIds,
+        handledHops,
         walkIds,
         groupResets,
         eligibleCuts,
@@ -239,7 +241,7 @@ export async function switchAntigravityAfterLimit(
         onwardMeta: onward ? onwardState : undefined,
         waiting,
         homePath,
-        entryDeadlineAt: deadlineAt,
+        entryDeadlineAt,
         current,
         swallows: run.swallows,
         service,

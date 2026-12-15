@@ -48,11 +48,12 @@ export function collectAgyGroupResets(
     handled: ReadonlySet<string>
     reasons: readonly AutomaticAccountSwitchSkip[]
     accountCount: number
+    triggerHop: number | undefined
     candidateAccountId: string
   }
 ) {
   const groupResets: Record<string, number> = {}
-  const seenCuts = new Set([cutId])
+  const handledHops = new Map([[cutId, deps.triggerHop]])
   const departed = new Set([cutId])
   const skipped = new Set(deps.reasons.map((r) => r.cut))
   for (const { trigger: other, source: account, group: otherGroup, cutId: otherId } of cuts) {
@@ -87,7 +88,7 @@ export function collectAgyGroupResets(
         resetAt = Math.max(resetAt, otherReset)
       }
       if (canJoin) {
-        seenCuts.add(otherId)
+        handledHops.set(otherId, other.onward ? root.visited.size + 1 : undefined)
       }
     } else if (otherReset > now) {
       const key = agyCooldownKey(source, otherGroup)
@@ -95,7 +96,7 @@ export function collectAgyGroupResets(
     }
   }
   const walkIds = [...departed]
-  return { resetAt, handledIds: [...seenCuts], walkIds, groupResets }
+  return { resetAt, handledHops, walkIds, groupResets }
 }
 
 // Keep a live service's overflow stops from rotating the durable FIFO on every sweep.
@@ -135,7 +136,7 @@ export function commitAgySwitchSelection(args: {
   chosen: { account: StoredAntigravityAccount; parsed: AntigravityNativeCredential } | undefined
   resetAt: number
   walkIds: readonly string[]
-  handledIds: readonly string[]
+  handledHops: ReadonlyMap<string, number | undefined>
   groupResets: Record<string, number> | undefined
   eligibleCuts: readonly { trigger: AutomaticAccountSwitchCut }[]
   reasons: readonly AutomaticAccountSwitchSkip[]
@@ -253,7 +254,7 @@ export function commitAgySwitchSelection(args: {
         ? quotaCuts.buildAgySwitchOutcome(
             trigger,
             candidate.label,
-            args.handledIds,
+            args.handledHops,
             args.reasons,
             args.eligibleCuts,
             args.onwardMeta
@@ -284,11 +285,7 @@ export function commitAgySwitchSelection(args: {
         {
           ...deps,
           flushState: () =>
-            boundedSwitchAwait(
-              deps.flushState(),
-              deps.now() + SWITCH_LOCAL_OP_TIMEOUT_MS,
-              deps.now
-            ).catch(() => {})
+            boundedSwitchAwait(deps.flushState(), deps.now() + SWITCH_LOCAL_OP_TIMEOUT_MS, deps.now)
         },
         beforeState,
         recorded,

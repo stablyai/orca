@@ -3,7 +3,6 @@ import {
   cutCooldownResetAt,
   formatHandledSwitchWalkEntry,
   MAX_HANDLED_SWITCH_CUTS,
-  parseHandledSwitchWalkEntry,
   readHandledSwitchRoot,
   readAutomaticAccountSwitchHandledCuts
 } from '../../../shared/settings/host-owned-settings'
@@ -289,13 +288,12 @@ export function settleAgyTimedOutSelect(
 export function buildAgySwitchOutcome(
   trigger: AutomaticAccountSwitchCut,
   movedTo: string,
-  handledIds: readonly string[],
+  handledHops: ReadonlyMap<string, number | undefined>,
   reasons: readonly AutomaticAccountSwitchSkip[],
   eligibleCuts: readonly { trigger: AutomaticAccountSwitchCut }[],
   onwardMeta: { label?: string; hop?: number } | undefined
 ): AutomaticAccountSwitchResult {
-  const handledSet = new Set(handledIds.map((id) => parseHandledSwitchWalkEntry(id)?.cutId ?? id))
-  const skippedReasons = reasons.filter((e) => !handledSet.has(agyCutId(e.cut)))
+  const skippedReasons = reasons.filter((e) => !handledHops.has(agyCutId(e.cut)))
   return {
     ...trigger,
     ...(onwardMeta
@@ -306,7 +304,8 @@ export function buildAgySwitchOutcome(
         }
       : {}),
     movedTo,
-    handled: eligibleCuts.map((e) => e.trigger).filter((e) => handledSet.has(agyCutId(e))),
+    handledHops,
+    handled: eligibleCuts.map((e) => e.trigger).filter((e) => handledHops.has(agyCutId(e))),
     ...(skippedReasons.length ? { skippedReasons } : {})
   }
 }

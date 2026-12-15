@@ -61,6 +61,7 @@ export type AutomaticAccountSwitchResult =
       movedTo?: string
       onwardCause?: AutomaticSwitchOnwardCause
       hop?: number
+      handledHops?: ReadonlyMap<string, number | undefined>
       handled?: readonly AutomaticAccountSwitchCut[]
       skippedReasons?: readonly AutomaticAccountSwitchSkip[]
     })
