@@ -38,6 +38,8 @@ export function useMobileNativeChatSessionOptionController(args: {
   activeChatStructured: boolean
   activeSessionTabId: string | null
   agent: string | null
+  /** Options the host launched this tab's agent with, while nobody has typed into it. */
+  appliedSessionOptions?: Record<string, SessionOptionValue>
   dispatchCommand: (text: string) => Promise<MobileNativeChatSendOutcome>
   hostId: string
   isTabChatView: (tabId: string) => boolean
@@ -108,6 +110,7 @@ export function useMobileNativeChatSessionOptionController(args: {
     discoveredModels,
     modelSwitchCommand: reportedStatus?.modelSwitchCommand,
     agent: activeChatStructured ? null : agent,
+    appliedSessionOptions: args.appliedSessionOptions,
     scopeKey: mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId),
     reportedModel: reportedStatus?.model ?? null,
     reportedEffort: reportedStatus?.providerSession?.effort,

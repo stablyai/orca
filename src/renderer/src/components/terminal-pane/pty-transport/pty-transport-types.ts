@@ -41,6 +41,7 @@ import type {
   PtyPreconnectInputEntry
 } from './input/pty-preconnect-input-buffer'
 import type { AgentPaneLaunchRequest } from '../../../../../shared/agent-launch/contracts/agent-pane-launch-request'
+import type { SessionOptionValue } from '../../../../../shared/native-chat/input/native-chat-session-options'
 
 export type PtyBufferSnapshot = {
   data: string
@@ -355,6 +356,8 @@ export type IpcPtyTransportOptions = {
   launchToken?: string
   launchAgent?: TuiAgent
   agentLaunch?: AgentPaneLaunchRequest
+  /** Options `command` applies, shown on paired phones until the agent is typed into. */
+  launchSessionOptions?: Record<string, SessionOptionValue>
   trustWorktreeId?: string
   startupCommandDelivery?: StartupCommandDelivery
   connectionId?: string | null

@@ -3,6 +3,7 @@ import {
   escapeTrailBs,
   oddTrailBs,
   hasRawUnder,
+  isWrapBreak,
   trimEdges
 } from './html-emphasis-delimiter'
 import {
@@ -259,10 +260,11 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): stri
         continue
       } else if (tag === 'br') {
         flushPending()
+        const wrap = breaks === 'item' && isWrapBreak(child)
         emitChunk(
-          breaks === 'newline' ? '\n' : LINE_BREAK_TAG,
+          breaks === 'newline' || wrap ? '\n' : LINE_BREAK_TAG,
           false,
-          breaks === 'item',
+          breaks === 'item' && !wrap,
           PART_BREAK
         )
       } else if (tag === 'img') {

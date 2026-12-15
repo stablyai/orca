@@ -131,7 +131,7 @@ describe('backend core IPC forwarding and host', () => {
       'skills:list',
       'plugins:list',
       'sharedBotHosts:list',
-      'agentStatus:getSnapshot'
+      'agentStatus:unknownChannel'
     ]) {
       expect(
         BackendRuntimeCoreIpcInvokeParamsSchema.safeParse({

@@ -4824,10 +4824,7 @@
         "moreHosts_other": "{{count}} more hosts. Search by name to find one."
       },
       "CodexRestartChip": {
-        "a4c8e1b2f7": "Codex is still signed in as {{value0}}",
         "c72a5fb234": "Restart",
-        "d3e8a1f4b2": "Account switched",
-        "9375620cc3": "Restart this session to use {{value0}}. It stays on the previous account until you do.",
         "6133594b12": "Keep old account"
       },
       "FirstLaunchBanner": {
@@ -18942,6 +18939,10 @@
         "relayClockSkewMessage": {
           "message": "Your computer's clock is off by about {{seconds}} seconds. Turn on automatic time, then retry."
         },
+        "MobilePairingLocalPathSwitch": {
+          "label": "Local path",
+          "relayOnly": "Relay only: pairing won’t open this computer to your Wi‑Fi or Tailscale network."
+        },
         "DesktopPairingNotificationToast": {
           "dismiss": "Dismiss",
           "revokedTitle": "Access revoked",
@@ -27642,7 +27643,27 @@
   },
   "terminal": {
     "codexRestart": {
-      "sharedWindowsHistory": "Orca can’t safely restart Codex with shared history on Windows. Try Restart again, or open a new Codex pane on the selected account."
+      "sharedWindowsHistory": "Orca can’t safely restart Codex with shared history on Windows. Try Restart again, or open a new Codex pane on the selected account.",
+      "title": "Codex account switched",
+      "keepOld": "Keep old",
+      "cancel": "Cancel",
+      "restarting": "Restarting…",
+      "restartAllCount": "Restart all ({{count}})",
+      "confirmTitle_one": "Restart {{count}} Codex session?",
+      "confirmTitle_other": "Restart {{count}} Codex sessions?",
+      "confirmWorkspaces_one": "{{count}} workspace",
+      "confirmWorkspaces_other": "{{count}} workspaces",
+      "confirmFreshSessions_one": "{{count}} starts a new chat",
+      "confirmFreshSessions_other": "{{count}} start a new chat",
+      "confirmBusySessions": "{{count}} busy",
+      "confirmActivityUnverified": "Activity unverified",
+      "confirmRunningTasksMayStop": "Running tasks may stop",
+      "bulkRestarting_one": "Restarting {{count}} Codex session on {{account}}.",
+      "bulkRestarting_other": "Restarting {{count}} Codex sessions on {{account}}.",
+      "bulkDeferredRemoteNote_one": "{{count}} remote session will restart when opened.",
+      "bulkDeferredRemoteNote_other": "{{count}} remote sessions will restart when opened.",
+      "bulkQueuedRemote_one": "Queued {{count}} remote Codex session to restart on {{account}} when opened.",
+      "bulkQueuedRemote_other": "Queued {{count}} remote Codex sessions to restart on {{account}} when opened."
     },
     "recentImages": {
       "pasted": "Pasted image",
@@ -33951,6 +33972,7 @@
     "notices": {
       "couldNotFinish": "{{bot}} couldn't finish",
       "turnEnded": "\"{{automation}}\" ended before it finished.",
+      "notDelivered": "\"{{automation}}\" couldn't deliver its result.",
       "folderMissing": "\"{{automation}}\" couldn't start because the bot's folder is missing.",
       "sessionRefused": "\"{{automation}}\" couldn't start.",
       "askedYou": "{{bot}} asked you",
@@ -35096,6 +35118,8 @@
       "unavailableOnPage": "Not available on this page"
     },
     "usage": {
+      "blockedUntilReset": "Blocked until the {{window}} limit resets in {{duration}}",
+      "blockedUntilResetUnknown": "Blocked until the {{window}} limit resets",
       "cursorModelsPool": "Cursor Models"
     }
   },

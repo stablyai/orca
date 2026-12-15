@@ -9,6 +9,7 @@ import { findColdRestoreResumeSource } from './startup/cold-restore-resume-start
 import { mainStartsPane } from './spawn/main-starts-pane'
 import { requestTerminalPaneRecovery } from '../render-health/recovery/terminal-pane-recovery'
 import type { IpcPtyTransportOptions } from '../pty-transport/pty-transport-types'
+import { commandSessionOptions } from '@/lib/agent-session/launch/startup/command-session-options'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 
 /** A split waiting on its inherited cwd, or remounted with handed-off keys; it holds keys as before. */
@@ -209,6 +210,7 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
       ? { trustWorktreeId: session.paneStartup.trustWorktreeId }
       : {}),
     ...(session.paneStartup?.agentLaunch ? { agentLaunch: session.paneStartup.agentLaunch } : {}),
+    ...commandSessionOptions(session.paneStartup),
     ...(session.paneStartup?.telemetry ? { telemetry: session.paneStartup.telemetry } : {}),
     onPtyExit: session.onExit,
     onPtySpawn: session.onPtySpawn,

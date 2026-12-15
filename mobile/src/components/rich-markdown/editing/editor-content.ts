@@ -1,5 +1,6 @@
 import { blockMarkdown } from '../serialization/html-block-markdown'
 import { isBareUrl } from '../serialization/html-emphasis-delimiter'
+import { escapeLiteralHtml } from '../serialization/markdown-escaping'
 import { markdownToHtml } from '../serialization/markdown-to-html'
 import {
   BARE_URL_LINK_ATTRIBUTE,
@@ -8,10 +9,19 @@ import {
 import { post } from '../document/host-bridge'
 import { editorElement } from './editor-surface'
 import type { RichMarkdownEditorScope } from '../document/document-scope'
+import {
+  extractFrontMatter,
+  prependFrontMatter
+} from '../../../../../src/shared/markdown/markdown-front-matter'
+import { withoutByteOrderMark } from '../../../../../src/shared/text/byte-order-mark'
 
-/** What the surface holds right now, as markdown: every block, blank ones dropped. */
+const LEADING_BLANK_LINES = /^(?:[ \t]*\r?\n)*/
+const FRONT_MATTER_ATTRIBUTE = 'data-front-matter'
+
+/** What the surface holds right now, as markdown: every body block, blank ones dropped. */
 export function currentMarkdown(scope: RichMarkdownEditorScope): string {
   return Array.from(editorElement(scope).childNodes)
+    .filter((node) => !(node instanceof Element && node.hasAttribute(FRONT_MATTER_ATTRIBUTE)))
     .map((node) => blockMarkdown(node))
     .filter((block) => block.trim().length > 0)
     .join('\n\n')
@@ -74,7 +84,10 @@ export function emitChange(scope: RichMarkdownEditorScope) {
   showWorkspaceImages(scope)
   const pendingGeneration = scope.documentGeneration
   const body = currentMarkdown(scope)
-  scope.lastMarkdown = body ? `${body}${scope.trailingNewline ? '\n' : ''}` : ''
+  scope.lastMarkdown = prependFrontMatter(
+    scope.frontMatter,
+    body ? `${body}${scope.trailingNewline ? '\n' : ''}` : ''
+  )
   post(scope, { type: 'change', markdown: scope.lastMarkdown, generation: pendingGeneration })
 }
 
@@ -87,11 +100,25 @@ export function setMarkdown(scope: RichMarkdownEditorScope, markdown: string, ge
   scope.selectionDroppedOnBlur = false
   scope.lastMarkdown = String(markdown || '')
   scope.trailingNewline = scope.lastMarkdown.endsWith('\n')
+  // Why: the surface drops blank blocks, so the blank lines after the front matter stay with it.
+  const body =
+    extractFrontMatter(scope.lastMarkdown)?.body.replace(LEADING_BLANK_LINES, '') ??
+    scope.lastMarkdown
+  scope.frontMatter = scope.lastMarkdown.slice(0, scope.lastMarkdown.length - body.length)
   scope.workspaceImageSources.clear()
-  editorElement(scope).innerHTML = markdownToHtml(scope, scope.lastMarkdown)
+  editorElement(scope).innerHTML = frontMatterHtml(scope.frontMatter) + markdownToHtml(scope, body)
   syncTaskCheckboxes(scope)
   scope.suppressInput = false
   showWorkspaceImages(scope)
+}
+
+// Why: front matter is shown read-only; emitChange writes scope.frontMatter back, never this block.
+function frontMatterHtml(frontMatter: string): string {
+  if (!frontMatter) {
+    return ''
+  }
+  const text = escapeLiteralHtml(withoutByteOrderMark(frontMatter).trimEnd())
+  return `<pre ${FRONT_MATTER_ATTRIBUTE} contenteditable="false"><code>${text}</code></pre>`
 }
 
 // Edits reuse each render's loads (undo and paste bring back images with no source); a failed path waits for the next render.

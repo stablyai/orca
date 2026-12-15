@@ -41,7 +41,9 @@ function cacheKeyForOptions(options?: InstalledAgentDetectionOptions): string {
     disabledTuiAgents,
     agentCmdOverrides,
     onlyTuiAgent,
+    cwd,
     useCachedPathOnly: _forcedByPassiveRevalidation,
+    clearShimCache: _ignoredByPassiveRevalidation,
     ...unexpectedOptions
   } = options ?? {}
   // Compile-time check: any new InstalledAgentDetectionOptions field must be added to this key.
@@ -61,6 +63,7 @@ function cacheKeyForOptions(options?: InstalledAgentDetectionOptions): string {
     disabled,
     overrides,
     onlyTuiAgent ?? null,
+    cwd ?? null,
     pathEnv,
     persistedWindowsPath
   ])
