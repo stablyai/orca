@@ -1,3 +1,4 @@
+import { browserUnavailableError } from '../installation/runtime-browser-commands-factory'
 import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import { activeRpcBrowserPagePicker } from '../../../browser/agent-browser/session-routing/person-pick-hold'
 import { BrowserError } from '../../../browser/browser-error'
@@ -162,6 +163,21 @@ export class BrowserClientPageQueries {
       listedTabs.find((candidate) => candidate.browserPageId === resolvedPage) ??
       listedTabs.find((candidate) => candidate.unifiedTabId === params.page)
     if (!tab) {
+      if (!this.engine && !page) {
+        const entry = tabBar?.find((row) => row.browserPageId === resolvedPage)
+        let knownClient = entry?.clientHosted
+        if (!entry && explicitWorkspaceId !== undefined) {
+          // An alias outside the requested workspace can establish ownership, never a hit.
+          const all = this.host.readBrowserTabBar?.(undefined) ?? []
+          const id = resolveBrowserPageIdFromTabBar(all, params.page)
+          knownClient = this.host.getRuntimeBrowserPageRegistry().getPage(id)
+            ? true
+            : all.find((row) => row.browserPageId === id)?.clientHosted
+        }
+        if (!knownClient) {
+          throw browserUnavailableError()
+        }
+      }
       throw new BrowserError('browser_tab_not_found', `Browser page ${params.page} was not found`)
     }
     return { tab }

@@ -1,74 +1,72 @@
 import type { RemoteBrowserPageSession } from './remote-browser-page-session'
-import {
-  isRemoteBrowserPageMissingError,
-  resolveRemoteBrowserStreamFailure
-} from './remote-browser-stream-errors'
-import {
-  remoteBrowserStreamRetrying,
-  remoteBrowserStreamStopped,
-  type RemoteBrowserStreamStatus
-} from './remote-browser-stream-status'
-import {
-  toOperationToken,
-  type RemoteBrowserOperationTokens,
-  type RemoteBrowserStreamSubscription,
-  type RemoteBrowserStreamToken
+import type {
+  RemoteBrowserOperationToken,
+  RemoteBrowserOperationTokens
 } from './remote-browser-stream-tokens'
 
-export type RemoteBrowserStreamRestartAttemptDeps = {
-  tokens: RemoteBrowserOperationTokens
-  session: RemoteBrowserPageSession
-  setStatus: (status: RemoteBrowserStreamStatus) => void
-  closeMissingRemotePage: (remotePageId: string) => void
-  startStream: (pageId: string) => Promise<RemoteBrowserStreamSubscription | null>
-  adoptSubscription: (subscription: RemoteBrowserStreamSubscription) => void
-}
-
-// One self-heal attempt for a dropped stream: resolves true to keep retrying, false to stop.
-export function createRemoteBrowserStreamRestartAttempt(
-  token: RemoteBrowserStreamToken,
-  deps: RemoteBrowserStreamRestartAttemptDeps
-): () => Promise<boolean> {
-  const { tokens } = deps
-  // Keeps a failure visible across the wait before the next attempt instead of blinking off.
-  let lastNotice: string | null = null
-  return async (): Promise<boolean> => {
-    if (!tokens.isCurrentStreamOperation(token)) {
-      return false
+// The same operation can fail before a viewer has claimed a stream token.
+function createRemoteBrowserStreamRestartAttempt(
+  tokens: RemoteBrowserOperationTokens,
+  token: RemoteBrowserOperationToken,
+  run: () => Promise<void>,
+  onFailure: (error: unknown) => void
+): () => Promise<void> {
+  return async () => {
+    if (!tokens.isCurrent(token)) {
+      return
     }
-    deps.setStatus(remoteBrowserStreamRetrying(lastNotice))
-    const operationToken = toOperationToken(token)
     try {
-      await deps.session.refreshTabInfo(operationToken).catch(() => null)
-      if (!tokens.isCurrentStreamOperation(token)) {
-        return false
-      }
-      const subscription = await deps.startStream(token.remotePageId)
-      if (subscription) {
-        deps.adoptSubscription(subscription)
-      }
-      return false
+      await run()
     } catch (error) {
-      if (!tokens.isCurrentStreamOperation(token)) {
-        return false
+      if (tokens.isCurrent(token)) {
+        onFailure(error)
       }
-      if (isRemoteBrowserPageMissingError(error)) {
-        deps.closeMissingRemotePage(token.remotePageId)
-        return false
-      }
-      const failure = resolveRemoteBrowserStreamFailure(error)
-      if (failure.logRawError) {
-        // The raw transport text stays out of the UI, so this log is its only record.
-        console.warn('[browser-pane] remote stream restart failed:', error)
-      }
-      // Why: giving up still publishes 'stopped' so a misclassified failure stays manually recoverable.
-      lastNotice = failure.message
-      deps.setStatus(
-        failure.shouldRetry
-          ? remoteBrowserStreamRetrying(failure.message)
-          : remoteBrowserStreamStopped(failure.message)
-      )
-      return failure.shouldRetry
     }
   }
+}
+
+export function openRemoteBrowserPage(
+  token: RemoteBrowserOperationToken,
+  deps: {
+    session: RemoteBrowserPageSession
+    tokens: RemoteBrowserOperationTokens
+    closeMissingRemotePage: (id: string) => void
+    attach: (page: RemoteBrowserOperationToken, refresh: boolean, passive: boolean) => Promise<void>
+    reportStreamFailure: (error: unknown, retry: (() => Promise<void>) | null) => void
+  }
+): void {
+  const { session, tokens, closeMissingRemotePage, attach, reportStreamFailure } = deps
+  const existing = session.existingPage(token)
+  const openPage = async (passive: boolean): Promise<void> => {
+    const ensured = existing ? await session.readExistingPage(token, existing, passive) : undefined
+    if (ensured === null || !tokens.isCurrent(token)) {
+      return
+    }
+    if (ensured === undefined) {
+      if (passive) {
+        closeMissingRemotePage(token.tabId)
+        return
+      }
+      // A lost create reply leaves the outcome unknown. Never enqueue the create.
+      try {
+        const pageId = await session.createRemotePage(token)
+        if (pageId) {
+          await attach({ ...token, remotePageId: pageId }, true, false)
+        }
+      } catch (error) {
+        if (tokens.isCurrent(token)) {
+          reportStreamFailure(error, null)
+        }
+      }
+      return
+    }
+    const page = { ...token, remotePageId: ensured.pageId }
+    if (tokens.isCurrent(page)) {
+      ensured.tabAdmission.apply(ensured.tab)
+      await attach(page, false, passive)
+    }
+  }
+  const failed = (error: unknown): void => reportStreamFailure(error, retry)
+  const retry = createRemoteBrowserStreamRestartAttempt(tokens, token, () => openPage(true), failed)
+  void createRemoteBrowserStreamRestartAttempt(tokens, token, () => openPage(false), failed)()
 }

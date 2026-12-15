@@ -22830,6 +22830,7 @@
       "BrowserPane": {
         "streamConnectionLost": "Соединение с удалённым сервером потеряно.",
         "streamConnectionUnreachable": "Нет связи с удалённым сервером.",
+        "streamBrowserConnectionLost": "Соединение с удалённым браузером потеряно.",
         "streamBrowserUnavailable": "Удалённый браузер недоступен. Проверьте его настройку на сервере.",
         "streamRestartFailed": "Не удалось перезапустить поток удалённого браузера.",
         "streamCapabilityUnsupported": "Выбранная среда выполнения не поддерживает потоковую передачу удалённого браузера."

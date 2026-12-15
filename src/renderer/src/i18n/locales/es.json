@@ -21656,6 +21656,7 @@
         "streamConnectionUnreachable": "No se puede acceder al servidor remoto.",
         "streamRestartFailed": "No se pudo reiniciar la transmisión del navegador remoto.",
         "streamCapabilityUnsupported": "El entorno de ejecución seleccionado no admite la transmisión del navegador remoto.",
+        "streamBrowserConnectionLost": "Se perdió la conexión con el navegador remoto.",
         "streamBrowserUnavailable": "El navegador remoto no está disponible. Comprueba su configuración en el servidor."
       },
       "HostedReviewUnlinkMenuItem": {

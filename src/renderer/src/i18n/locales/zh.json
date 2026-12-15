@@ -21217,6 +21217,7 @@
         "streamConnectionUnreachable": "无法访问远程服务器",
         "streamRestartFailed": "重启远程浏览器串流失败",
         "streamCapabilityUnsupported": "所选运行时不支持远程浏览器串流",
+        "streamBrowserConnectionLost": "与远程浏览器的连接已断开。",
         "streamBrowserUnavailable": "远程浏览器不可用，请检查其在服务器上的设置"
       },
       "native": {
