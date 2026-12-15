@@ -54,6 +54,7 @@ import {
   restorableWindowBounds
 } from './presentation/remembered-window-bounds'
 import type { WindowRect } from './presentation/window-bounds-validation'
+import { trackSecondaryWindowUnresponsive } from './renderer-recovery/unresponsive-transition-trace'
 
 export type OpenAppWindowOptions = {
   kind: AppWindowKind
@@ -186,6 +187,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
     restore: options.restore,
     windowKey: resolvedWindowKey
   })
+  trackSecondaryWindowUnresponsive(window, kind)
   installPrivilegedWindowNavigationPolicy(window.webContents)
   if (companion) {
     // Isolated sessions do not inherit the main session's deny-by-default permission policy.
