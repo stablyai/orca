@@ -76,6 +76,17 @@ const saveFailedMessage = (): string =>
     "Couldn't save your choice. Change it in Settings → Accounts."
   )
 
+// Keep is already in effect on the host, so a failed Don't move only loses its saved choice.
+function announceAnswerFailed(action: ManualAccountSwitchAnswerAction, remember: boolean): void {
+  if (action === 'move') {
+    toast.error(
+      translate('accounts.manualSwitch.answerFailed', "Couldn't move chats and terminals.")
+    )
+  } else if (remember) {
+    toast.error(saveFailedMessage())
+  }
+}
+
 /** Closing the dialog answers Don't move once, without saving. */
 export function answerManualAccountSwitchPrompt(
   action: ManualAccountSwitchAnswerAction,
@@ -94,6 +105,11 @@ export function answerManualAccountSwitchPrompt(
     { timeoutMs: 30_000 }
   ).then(
     (reply) => {
+      // A newer switch or a lost host replaced this question, so nothing was moved or saved.
+      if (reply.stale) {
+        announceAnswerFailed(action, remember)
+        return
+      }
       announceBlocked(owner, result.targetLabel, reply.blocked)
       if (reply.preferenceSaved === false) {
         toast.error(saveFailedMessage())
@@ -104,14 +120,7 @@ export function answerManualAccountSwitchPrompt(
     },
     (error: unknown) => {
       console.warn('[manual-account-switch] answer failed:', error)
-      // Keep is already in effect on the host, so a failed Don't move only loses its saved choice.
-      if (action === 'move') {
-        toast.error(
-          translate('accounts.manualSwitch.answerFailed', "Couldn't move chats and terminals.")
-        )
-      } else if (remember) {
-        toast.error(saveFailedMessage())
-      }
+      announceAnswerFailed(action, remember)
     }
   )
 }
