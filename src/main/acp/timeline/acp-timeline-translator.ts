@@ -59,7 +59,7 @@ export class AcpTimelineTranslator {
   private readonly started = new BoundedMap<string, true>({ maxEntries: 128 })
   readonly elicitations = new AcpUrlElicitations()
   readonly failures: AcpTurnFailures
-  private readonly context = new AcpContextTimeline()
+  readonly context = new AcpContextTimeline()
   protected activeTurn?: string
   /** Sees each live update of the session's own before it joins a turn. */
   beforeUpdate?: (update: SessionUpdate | undefined) => void
@@ -176,6 +176,9 @@ export class AcpTimelineTranslator {
 
   contextModels = (models: unknown, at: number): ProviderTimelineEvent[] =>
     this.context.models(models, at, this.dialect, { thread: this.options.sessionId })
+
+  /** A sent prompt is owed an answer, whether or not its turn has opened. */
+  prompting = (): boolean => this.prompts.current !== undefined
 
   /** Discard loaded history except context-window information. */
   beginLoad = (): void => this.context.beginLoad(Boolean(this.prompts.current))

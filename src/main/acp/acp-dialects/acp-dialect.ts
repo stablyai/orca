@@ -18,6 +18,7 @@ import type {
 } from '../../../shared/native-chat/native-chat-types'
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpAgentError } from '../transport/acp-errors'
+import type { AcpContextReportCommand } from './acp-context-report-dialect'
 import type { AcpModelCommand } from './acp-model-command-dialect'
 import type {
   StructuredAgentListedSelection,
@@ -226,6 +227,7 @@ export type AcpDialect = {
   sessionSteering?: (initialized: InitializeResponse) => boolean
   /** Dedicated permission config selector when separate from `mode` (e.g. Copilot's `permissions`/`allow_all`). */
   permissionConfig?: { readonly category: string; readonly defaultId: string }
+  contextReport?: AcpContextReportCommand
   /** Effort replaces part of the native composite model selection. */
   effortChangesModel?: true
   /** The reported model can differ from execution until a native setter confirms it. */

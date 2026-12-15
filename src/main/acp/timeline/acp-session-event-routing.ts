@@ -100,8 +100,25 @@ export function routeAcpSessionEvent(
       session.options.adoptCurrentMode(update.currentModeId)
     }
   }
+  const deliver = (): void => deliverAcpSessionEvent(session, event, at, reattaching)
+  const { translator, openTurnId } = session.lane
+  const update = event.kind === 'known' ? event.notification.update : undefined
+  const idle = openTurnId === null && !translator.prompting()
+  const replayed = idle ? session.options.dialect.contextReport : undefined
+  if (reattaching || !translator.context.hidden.withholds(update, deliver, replayed)) {
+    deliver()
+  }
+  return steeringChanged
+}
+
+function deliverAcpSessionEvent(
+  session: Pick<AcpStructuredSession, 'lane' | 'options'>,
+  event: AcpSessionEvent,
+  at: number,
+  reattaching: boolean
+): void {
   if (absorbsAcpModelCommandOutput(session.options, event)) {
-    return steeringChanged
+    return
   }
   const { translator } = session.lane
   session.lane.apply(
@@ -113,5 +130,4 @@ export function routeAcpSessionEvent(
         )
       : translator.sessionEvent(event, at)
   )
-  return steeringChanged
 }

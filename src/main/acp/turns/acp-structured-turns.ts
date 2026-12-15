@@ -85,7 +85,7 @@ export class AcpStructuredTurns {
         this.stopCancel = null
       },
       advanceSteers: () => this.steers.advance(),
-      notifyIdle: () => this.notifyIdle()
+      notifyIdle: (promptsDone) => this.notifyIdle(promptsDone)
     })
     if (deps.dialect?.promptSteers) {
       deps.lane.translator.beforeUpdate = (update) => this.flight.observe(update)
@@ -306,5 +306,10 @@ export class AcpStructuredTurns {
     }
   }
 
-  private notifyIdle = (): void => this.idleWaiters.wake()
+  private notifyIdle = (promptsDone = false): void => {
+    this.idleWaiters.wake()
+    if (promptsDone && !this.running && !this.holdsSteers && !this.ended) {
+      this.deps.onPromptsDone?.()
+    }
+  }
 }

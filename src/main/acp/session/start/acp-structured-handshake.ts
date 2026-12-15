@@ -37,6 +37,7 @@ import { withAcpSessionOpen } from '../../launch/acp-instructions'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
+import { askAcpContextReport } from '../../turns/acp-context-report'
 import { acpNoModelSelected } from '../../turns/acp-model-command'
 import { applyAcpHandshakePermissionMode } from '../../options/acp-live-permission-mode'
 import * as cursorSync from '../../options/acp-resume-cursor-sync'
@@ -285,6 +286,7 @@ export async function initializeAcpStructuredSession(
     agentName,
     ...acpTurnsDialectDeps(launch, child.cwd, started.sessionId),
     now,
+    onPromptsDone: () => askAcpContextReport(child, reading, now),
     settle: onSettled,
     sessionLost: input.onSessionLost,
     keepSessionAfterLoss: (error) => acpKeepsSessionAfterLoss(child, error),

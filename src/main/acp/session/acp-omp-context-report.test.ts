@@ -1,0 +1,103 @@
+import { afterEach, expect, it } from 'vitest'
+import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
+import { tick } from '../process/testing/acp-scripted-agent.test-support'
+import {
+  acquireScriptedAcpRun,
+  removeScriptedAcpRunFolders
+} from './testing/acp-scripted-run.test-fixture'
+
+afterEach(removeScriptedAcpRunFolders)
+
+// Captured from OMP 19.6.1.
+const REPORT = [
+  'Context window: 524288 tokens (2% used)',
+  '  System prompt    [░░░░░░░░░░░░░░░░░░░░░░░░] 1%  2930 tokens',
+  '  Instruction files [░░░░░░░░░░░░░░░░░░░░░░░░] 0%  353 tokens',
+  '  Messages         [░░░░░░░░░░░░░░░░░░░░░░░░] 0%  983 tokens',
+  '  Auto-compact buf [████░░░░░░░░░░░░░░░░░░░░] 15%  78643 tokens',
+  '  Free             [████████████████████░░░░] 83%  441379 tokens',
+  'Snapcompact: inactive (model has no image input)'
+].join('\n')
+
+async function openOmpRun(commands: string[]) {
+  const run = await acquireScriptedAcpRun({ toolFree: false, spec: acpLaunchSpecFor('omp')! })
+  const { agent, session, steps } = run
+  const update = (fields: Record<string, unknown>) =>
+    agent.notify('session/update', { sessionId: 'agent-1', update: fields })
+  update({
+    sessionUpdate: 'available_commands_update',
+    availableCommands: commands.map((name) => ({ name, description: name }))
+  })
+  await tick()
+  return {
+    steps,
+    prompts: () => agent.frames.filter(({ method }) => method === 'session/prompt'),
+    say: (text: string, messageId: string) =>
+      update({ sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text } }),
+    answer: async (index: number) => {
+      const prompts = agent.frames.filter(({ method }) => method === 'session/prompt')
+      agent.reply(prompts[index]!, { stopReason: 'end_turn' })
+      await tick()
+    },
+    send: async (id: string) => {
+      session.turns!.dispatch(
+        { clientMessageId: id, prompt: [{ type: 'text', text: id }], requestedAt: 1 },
+        'steer'
+      )
+      await tick()
+    }
+  }
+}
+
+it('records the breakdown without showing it, and a message sent meanwhile keeps its own reply', async () => {
+  const chat = await openOmpRun(['context'])
+  await chat.send('first')
+  chat.say('one', 'm1')
+  await chat.answer(0)
+  expect(chat.prompts()[1]?.params).toMatchObject({ prompt: [{ type: 'text', text: '/context' }] })
+
+  await chat.send('second')
+  expect(chat.prompts()).toHaveLength(3)
+  chat.say(REPORT, 'm2')
+  await chat.answer(1)
+  chat.say('two', 'm3')
+  await chat.answer(2)
+
+  const written = JSON.stringify(chat.steps)
+  expect(written).toContain('"two"')
+  expect(written).not.toContain('Context window:')
+  expect(written).toContain(
+    JSON.stringify({
+      usedTokens: 4266,
+      windowTokens: 524288,
+      percentage: 2,
+      categories: [
+        { name: 'System prompt', tokens: 2930 },
+        { name: 'Instruction files', tokens: 353 },
+        { name: 'Messages', tokens: 983 },
+        { name: 'Autocompact buffer', tokens: 78643 },
+        { name: 'Free space', tokens: 441379 }
+      ]
+    }).slice(1, -1)
+  )
+})
+
+it('shows output that was not the reply, and hides a reply it cannot read', async () => {
+  const chat = await openOmpRun(['context'])
+  await chat.send('first')
+  await chat.answer(0)
+  chat.say('background job finished', 'm1')
+  chat.say('a report in a new format', 'm2')
+  await chat.answer(1)
+
+  const written = JSON.stringify(chat.steps)
+  expect(written).toContain('background job finished')
+  expect(written).not.toContain('a report in a new format')
+})
+
+it('never sends the command to an agent that does not list it', async () => {
+  const chat = await openOmpRun(['compact'])
+  await chat.send('first')
+  await chat.answer(0)
+  expect(chat.prompts()).toHaveLength(1)
+})
