@@ -22,6 +22,7 @@ import {
 } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import { assertCodexProfileFile } from '../../../codex/configuration/homes/codex-managed-home-profiles'
+import { getLocalOrcaCodexHomeEnvKeysToDelete } from './codex-home'
 
 /** Codex runs a missing `--profile` on its default provider, so a launch naming one must find it.
  *  Returns the env that makes a setup wrapper check the file again when setup ends. */
@@ -38,7 +39,10 @@ export async function assertCodexProfileFileForLaunch(args: {
   // A setup sequence wraps the agent line; the line it runs afterwards names the profile.
   const command = resolveSetupAgentSequenceLaunchCommand(args.env ?? {}, args.launchCommand)
   const launchHome =
-    args.selectedCodexHomePath ?? args.env?.CODEX_HOME ?? process.env.CODEX_HOME ?? ''
+    args.selectedCodexHomePath ??
+    (getLocalOrcaCodexHomeEnvKeysToDelete(args.env ?? {}).includes('CODEX_HOME')
+      ? ''
+      : (args.env?.CODEX_HOME ?? process.env.CODEX_HOME ?? ''))
   const checks = new Map<string, string>()
   for (const codex of command ? codexCommandArgs(command, args.shell) : []) {
     const profiles = codexProfilesInArgs(codex.args, codex.expanded)

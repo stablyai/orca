@@ -78,6 +78,7 @@ it('refuses a command override or arguments that name another profile or end Cod
   expect(plan('codex --', '--profile local')).toBeNull()
   // The shell drops a profile appended after a comment.
   expect(plan('codex # note')).toBeNull()
+  expect(plan('codex \\')).toBeNull()
   expect(plan('codex -c x=a#b')!.launchCommand).toMatch(/'--profile' 'local'/)
   // A compound line could hand an already named profile to another program.
   expect(plan('codex --search && echo', '--profile local')).toBeNull()
@@ -112,6 +113,12 @@ it('ends the Codex arguments at an unquoted shell comment', () => {
   ])
   expect(codexArgs('codex # --profile missing', 'powershell')).toEqual([[]])
   expect(codexArgs('codex \'#\' "#x" -c x=a#b', 'posix')).toEqual([['#', '#x', '-c', 'x=a#b']])
+  for (const shell of ['posix', 'powershell'] as const) {
+    expect(codexArgs('codex # "\ncodex --profile missing\n# "', shell)).toEqual([
+      [],
+      ['--profile', 'missing']
+    ])
+  }
   // cmd has no `#` comment.
   expect(codexArgs('codex # x', 'cmd')).toEqual([['#', 'x']])
 })
@@ -133,4 +140,18 @@ it('accepts a PowerShell call operator only before a plain Codex executable', ()
     })
   expect(plan("& 'C:\\Program Files\\codex.exe'")?.launchCommand).toContain('--profile')
   expect(plan('& codex; echo bad')).toBeNull()
+})
+
+it('refuses a cmd escape that consumes the separator before the profile flag', () => {
+  expect(
+    buildAgentStartupPlan({
+      agent: 'codex',
+      prompt: '',
+      allowEmptyPromptLaunch: true,
+      cmdOverrides: { codex: 'codex ^' },
+      platform: 'win32',
+      shell: 'cmd',
+      sessionOptions: { profile: 'work' }
+    })
+  ).toBeNull()
 })
