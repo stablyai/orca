@@ -12,5 +12,11 @@ export function withFrontMatterAsCode(content: string): string {
   }
   const [block, fence, fields = ''] = match
   const body = text.slice(block.length)
-  return fields.trim() ? `~~~~${fence === '---' ? 'yaml' : 'toml'}\n${fields}~~~~\n\n${body}` : body
+  if (!fields.trim()) {
+    return body
+  }
+  // A fence longer than any `~` run in the fields, so a field line can't close it.
+  const longest = (fields.match(/~+/g) ?? []).reduce((most, run) => Math.max(most, run.length), 3)
+  const codeFence = '~'.repeat(longest + 1)
+  return `${codeFence}${fence === '---' ? 'yaml' : 'toml'}\n${fields}${codeFence}\n\n${body}`
 }
