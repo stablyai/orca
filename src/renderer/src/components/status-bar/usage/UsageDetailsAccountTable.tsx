@@ -140,6 +140,7 @@ export function UsageDetailsAccountTable({
   resetAction,
   canSignIn,
   onSignIn,
+  onOpenAccounts,
   onHoverAccount,
   onOpenRowTipKeyChange,
   onSuppressedResetKeyChange
@@ -155,6 +156,7 @@ export function UsageDetailsAccountTable({
   resetAction: React.ReactNode
   canSignIn: boolean
   onSignIn: () => void
+  onOpenAccounts?: () => void
   onHoverAccount: (accountId: string | null) => void
   onOpenRowTipKeyChange: (updater: (prev: string | null) => string | null) => void
   onSuppressedResetKeyChange: (updater: (prev: string | null) => string | null) => void
@@ -196,6 +198,7 @@ export function UsageDetailsAccountTable({
         const dotClass =
           USAGE_ACCOUNT_CHART_DOT[usageAccountColorIndex(account.id, accountColorOrder, accountIdx)]
         const hasReading = account.status === 'ok' && account.windows.length > 0
+        const dim = account.paused ? 'opacity-60' : undefined
         const statusNode = (
           <AccountStatusCell
             account={account}
@@ -212,14 +215,12 @@ export function UsageDetailsAccountTable({
               className={cn(
                 'size-2 shrink-0 rounded-[2px]',
                 hasReading ? dotClass : 'border border-muted-foreground/50 bg-transparent',
-                account.paused && 'opacity-60'
+                dim
               )}
             />
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="flex min-w-0 items-center gap-1.5">
-                <span
-                  className={cn('flex min-w-0 items-center gap-1', account.paused && 'opacity-60')}
-                >
+                <span className={cn('flex min-w-0 items-center gap-1', dim)}>
                   <span className="truncate">{account.label || section.name}</span>
                   {account.active ? (
                     <Check aria-hidden className="size-3 shrink-0 text-muted-foreground" />
@@ -232,12 +233,7 @@ export function UsageDetailsAccountTable({
                 ) : null}
               </span>
               {account.sub ? (
-                <span
-                  className={cn(
-                    'truncate text-3xs leading-tight text-muted-foreground',
-                    account.paused && 'opacity-60'
-                  )}
-                >
+                <span className={cn('truncate text-3xs leading-tight text-muted-foreground', dim)}>
                   {account.sub}
                 </span>
               ) : null}
@@ -245,6 +241,9 @@ export function UsageDetailsAccountTable({
             {account.active && resetAction ? (
               <span
                 className="shrink-0"
+                // Why: the reset is its own action, not a click on the row.
+                onClick={(event) => event.stopPropagation()}
+                onKeyDown={(event) => event.stopPropagation()}
                 onMouseEnter={() => onSuppressedResetKeyChange(() => rowKey)}
                 onMouseLeave={() =>
                   onSuppressedResetKeyChange((prev) => (prev === rowKey ? null : prev))
@@ -275,8 +274,25 @@ export function UsageDetailsAccountTable({
                     ? 'min-h-[44px] px-3 py-1.5 hover:bg-accent/60'
                     : 'grid min-h-[44px] items-center gap-x-2 px-3 py-1.5 hover:bg-accent/60',
                   accountIdx > 0 && 'border-t border-border/60',
-                  highlightedAccountId === account.id && 'bg-accent/60'
+                  highlightedAccountId === account.id && 'bg-accent/60',
+                  onOpenAccounts && 'cursor-pointer outline-none focus-visible:bg-accent/60'
                 )}
+                {...(onOpenAccounts
+                  ? {
+                      role: 'button',
+                      tabIndex: 0,
+                      onClick: onOpenAccounts,
+                      onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => {
+                        if (
+                          event.target === event.currentTarget &&
+                          (event.key === 'Enter' || event.key === ' ')
+                        ) {
+                          event.preventDefault()
+                          onOpenAccounts()
+                        }
+                      }
+                    }
+                  : {})}
                 style={
                   stackedWindows
                     ? undefined
@@ -302,12 +318,7 @@ export function UsageDetailsAccountTable({
                       {statusNode}
                     </div>
                     {account.status === 'ok' ? (
-                      <div
-                        className={cn(
-                          'grid grid-cols-2 gap-x-2.5 gap-y-1 pl-3 pt-1.5',
-                          account.paused && 'opacity-60'
-                        )}
-                      >
+                      <div className={cn('grid grid-cols-2 gap-x-2.5 gap-y-1 pl-3 pt-1.5', dim)}>
                         {visiblePools.map(({ key, label }) => {
                           const win = account.windows.find((w) => w.key === key)
                           return (
@@ -351,13 +362,7 @@ export function UsageDetailsAccountTable({
                       ringKeys.map((key) => {
                         const win = account.windows.find((w) => w.key === key)
                         return win ? (
-                          <div
-                            key={key}
-                            className={cn(
-                              'flex items-center justify-end',
-                              account.paused && 'opacity-60'
-                            )}
-                          >
+                          <div key={key} className={cn('flex items-center justify-end', dim)}>
                             <AccountWindowBar
                               usedPercent={win.usedPercent}
                               display={display}
@@ -373,7 +378,7 @@ export function UsageDetailsAccountTable({
                             key={key}
                             className={cn(
                               'flex items-center justify-end text-xs text-muted-foreground',
-                              account.paused && 'opacity-60'
+                              dim
                             )}
                           >
                             —
