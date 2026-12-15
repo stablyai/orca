@@ -2,6 +2,7 @@ import type {
   ConnectorAsker,
   ConnectorAnswer
 } from '../../shared/connectors/connector-cloud-contract'
+import { slackChannelPlaceOf, type SlackPlace } from '../../shared/connectors/slack-place'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { nameLinkedPlace } from './external-conversation-place'
 import { isBotAgent } from '../../shared/bot-types'
@@ -40,7 +41,11 @@ import {
   findConversationChat,
   type LinkedConversation
 } from './external-conversation-links'
-import { writeChatLink } from './external-conversation-link-writes'
+import {
+  noteOpaqueSlackPlace,
+  readSlackPlace,
+  writeChatLink
+} from './external-conversation-link-writes'
 import {
   conversationId,
   type ConnectorMessage,
@@ -142,20 +147,17 @@ export class ExternalConversationSeam {
   }
 
   /** The single connector delivery the chat's running turn answers, if any. */
-  turnAnswerDeliveryId(chats: ConversationChatHost | undefined, sessionId: string) {
-    return runningTurnAnswerDeliveryId(chats, sessionId, this.linkForSession(sessionId))
-  }
+  turnAnswerDeliveryId = (chats: ConversationChatHost | undefined, sessionId: string) =>
+    runningTurnAnswerDeliveryId(chats, sessionId, this.linkForSession(sessionId))
 
   linkForSession = (sessionId: string) => findLinkForSession(this.deps.store, sessionId)?.link
 
-  private turnFacts(chats: ConversationChatHost | undefined) {
-    return chatTurnFacts(chats, this.deps.store, (id) => this.chatDeliveries.pending(id))
-  }
+  private turnFacts = (chats: ConversationChatHost | undefined) =>
+    chatTurnFacts(chats, this.deps.store, (id) => this.chatDeliveries.pending(id))
 
   /** Null unless a watch runs (replies need the connector) and the chat is linked. */
-  replyTarget(paneKey: string): ReturnType<ConversationEvents['replyTarget']> {
-    return this.events?.replyTarget(paneKey) ?? null
-  }
+  replyTarget = (paneKey: string): ReturnType<ConversationEvents['replyTarget']> =>
+    this.events?.replyTarget(paneKey) ?? null
 
   /** A snapshot of every linked conversation first, then its events; returns the release. */
   watch(host: ExternalConversationHost, listener: ConversationWatchListener): () => void {
@@ -191,9 +193,8 @@ export class ExternalConversationSeam {
   }
 
   /** A turn end held for the owner's Slack posts, told now; false while nothing watches. */
-  tellTurnEnd(event: Parameters<ConversationEvents['tell']>[0]): boolean {
-    return this.events?.tell(event) ?? false
-  }
+  tellTurnEnd = (event: Parameters<ConversationEvents['tell']>[0]): boolean =>
+    this.events?.tell(event) ?? false
 
   /** A bot's conversation is a native chat, which starts whether or not status hooks are on. */
   async start(
@@ -251,9 +252,15 @@ export class ExternalConversationSeam {
   }
 
   /** The chat a conversation is linked to on this host, if any. */
-  linkedChat(key: ConversationKey, botId?: string) {
-    return findConversationChat(this.deps.store, key, botId)
-  }
+  linkedChat = (key: ConversationKey, botId?: string) =>
+    findConversationChat(this.deps.store, key, botId)
+
+  /** Resolved Slack coordinates for a linked conversation (persisted `slackPlace` or parsed `externalId`). */
+  slackPlaceOf = (key: ConversationKey): SlackPlace | null => readSlackPlace(this.deps.store, key)
+
+  /** Records validated Slack coordinates once on an existing opaque Slack link; false when unchanged. */
+  noteSlackPlace = (key: ConversationKey, place: SlackPlace | null): boolean =>
+    !this.abort.signal.aborted && noteOpaqueSlackPlace(this.deps, key, place)
 
   /**
    * Links an event's conversation to the chat its automation run already started, as a delivery would:
@@ -278,17 +285,16 @@ export class ExternalConversationSeam {
     const fresh = findLink(this.deps.store, key) === null
     const written = writeChatLink(this.deps.store, key, chat, text)
     const linked = (asker && this.deps.slackMirror?.()?.opened(written, asker, fresh)) || written
+    const kept = !linked ? findLink(this.deps.store, key) : null
     if (linked) {
       this.events?.linked(linked, this.deps.actsForOf?.(chat.sessionId))
       this.deps.onLinked?.()
-    } else {
-      const kept = findLink(this.deps.store, key)
-      if (kept) {
-        this.events?.delivered(kept.link)
-      }
+    } else if (kept) {
+      this.events?.delivered(kept.link)
     }
-    if (asker && chat.bot) {
-      void nameLinkedPlace(this.deps, key, chat.bot.botId, asker.place, this.abort.signal)
+    const place = asker?.place ?? slackChannelPlaceOf(key, chat.slackPlace)
+    if (place && chat.bot) {
+      void nameLinkedPlace(this.deps, key, chat.bot.botId, place, this.abort.signal)
     }
   }
 

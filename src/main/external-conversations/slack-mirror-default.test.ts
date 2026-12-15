@@ -2,7 +2,20 @@ import { expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import { isSlackDirectMessage } from '../../shared/connectors/slack-direct-message'
+import { slackMirrorDefault } from '../../shared/connectors/slack-mirror-default'
+import {
+  isSlackChannelThread,
+  parseSlackPlace,
+  slackMirrorAvailable,
+  slackMirrorPostedAsker,
+  slackPlaceOfConversation,
+  slackPlaceOfRef,
+  slackThreadKeyOf,
+  slackThreadUrl
+} from '../../shared/connectors/slack-mirror-state'
 import { readLinks, type ExternalConversationLinkStore } from './external-conversation-links'
+import { writeChatLink, writeLinkFact } from './external-conversation-link-writes'
 import { SlackMirror } from './slack-mirror'
 
 const WORKTREE = 'repo-1::/w'
@@ -128,4 +141,85 @@ it('leaves an existing chat on the mode it saved', () => {
   const older = mirrorWith([link(thread)])
   older.mirror.opened({ workspace, link: older.link() }, member, false)
   expect(older.link().mirror).toBeUndefined()
+})
+
+it('resolves Slack mirror, URL, DM, and relink persistence identically for opaque links with slackPlace', () => {
+  const channelPlace = { teamId: 'T1', channelId: 'C1', threadTs: TS }
+  const dmPlace = { teamId: 'T1', channelId: 'D1', threadTs: null }
+  const opaque = link('trigger:abc123deadbeef', { slackPlace: channelPlace })
+  const opaqueNoPlace = link('trigger:abc123deadbeef')
+  const opaqueDm = link('trigger:dm123deadbeef', { slackPlace: dmPlace })
+
+  expect(parseSlackPlace('trigger:abc123deadbeef')).toBeNull()
+  expect(parseSlackPlace('TRIGGER:DEAD1234')).toBeNull()
+  expect(parseSlackPlace(`T1:C1:${TS}`)).toEqual(channelPlace)
+  expect(slackPlaceOfRef(`slack:T1:C1:${TS}:1700000000.000200`)).toEqual(channelPlace)
+  expect(slackPlaceOfRef('slack:%ZZ:C1:1700000000.000100:1700000000.000200')).toBeNull()
+  expect(slackPlaceOfConversation(opaque)).toEqual(channelPlace)
+  expect(isSlackChannelThread(opaque)).toBe(true)
+  expect(isSlackChannelThread(opaqueNoPlace)).toBe(false)
+  expect(isSlackChannelThread(opaqueDm)).toBe(false)
+  expect(slackThreadKeyOf(opaque)).toBe(`T1:C1:${TS}`)
+  expect(slackThreadKeyOf(opaqueDm)).toBeNull()
+
+  expect(slackMirrorAvailable(opaque)).toBe(true)
+  expect(slackMirrorAvailable(opaqueNoPlace)).toBe(false)
+  expect(slackThreadUrl(opaque)).toBe(`https://app.slack.com/client/T1/C1/thread/C1-${TS}`)
+  expect(slackThreadUrl(opaqueNoPlace)).toBeNull()
+  expect(slackMirrorPostedAsker(opaque)).toMatchObject({
+    place: { kind: 'channel', id: 'C1' },
+    url: `https://app.slack.com/client/T1/C1/thread/C1-${TS}`
+  })
+  expect(slackMirrorDefault({ role: 'member' }, 'public_channel', opaque, undefined)).toBe(true)
+  expect(slackMirrorDefault({ role: 'member' }, 'public_channel', opaqueDm, undefined)).toBe(false)
+  expect(isSlackDirectMessage(opaque)).toBe(false)
+  expect(isSlackDirectMessage(opaqueDm)).toBe(true)
+
+  // Preserves slackPlace across relinks, enforces write-once, and omits it on standard Slack ids.
+  let record: { externalConversations?: unknown; hostId: typeof LOCAL_EXECUTION_HOST_ID } = {
+    externalConversations: [],
+    hostId: LOCAL_EXECUTION_HOST_ID
+  }
+  const store: ExternalConversationLinkStore = {
+    getWorktreeMeta: (id) => (id === WORKTREE ? record : undefined),
+    setWorktreeMeta: (_target, updates) => {
+      record = { ...record, ...updates }
+    },
+    getRepos: () => [],
+    getAllWorktreeMeta: () => ({ [WORKTREE]: record })
+  }
+  const key = { source: 'slack' as const, externalId: 'trigger:abc123deadbeef' }
+  writeChatLink(store, key, {
+    worktreeId: WORKTREE,
+    sessionId: 's1',
+    agent: 'claude',
+    bot: { kind: 'bot', botId: 'b1' },
+    slackPlace: channelPlace
+  })
+  expect(readLinks(store, workspace)[0]?.slackPlace).toEqual(channelPlace)
+  // Relinking without passing slackPlace preserves it, and writeLinkFact never overwrites it.
+  writeChatLink(store, key, {
+    worktreeId: WORKTREE,
+    sessionId: 's2',
+    agent: 'claude',
+    bot: { kind: 'bot', botId: 'b1' }
+  })
+  expect(readLinks(store, workspace)[0]?.slackPlace).toEqual(channelPlace)
+  expect(
+    writeLinkFact(store, key, { slackPlace: { teamId: 'T9', channelId: 'C9', threadTs: TS } })
+  ).toBe(false)
+  expect(readLinks(store, workspace)[0]?.slackPlace).toEqual(channelPlace)
+
+  const standardKey = { source: 'slack' as const, externalId: `T1:C1:${TS}:UBOT` }
+  writeChatLink(store, standardKey, {
+    worktreeId: WORKTREE,
+    sessionId: 's3',
+    agent: 'claude',
+    bot: { kind: 'bot', botId: 'b1' },
+    slackPlace: channelPlace
+  })
+  expect(
+    readLinks(store, workspace).find((entry) => entry.externalId === standardKey.externalId)
+      ?.slackPlace
+  ).toBeUndefined()
 })

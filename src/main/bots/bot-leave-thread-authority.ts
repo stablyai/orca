@@ -10,13 +10,14 @@ import { isRunningAgentJournalTurn } from '../../shared/agent-session/lifecycle/
 import { personSendsOf, typedInOrcaByPerson, type PersonSends } from './bot-typed-in-orca'
 import { isRootTurnRecord, turnMessages } from './bot-turn-messages'
 import { askedInThread } from '../external-conversations/external-conversation-leave-eligibility'
+import type { SlackConversationLike } from '../../shared/connectors/slack-mirror-state'
 
 /** stale: no turn is running, or it took no message. mixed: it took a message that isn't from a
  *  person who can ask the bot here (another app, a bot, an automation, agent mail, someone Orca
  *  can't name, or a batch with any of these). */
 export type LeaveThreadRefusal = 'leave_refused_stale' | 'leave_refused_mixed'
 
-type Conversation = { source: string; externalId: string }
+type Conversation = SlackConversationLike
 
 function eligible(
   item: AgentJournalRenderItem,
@@ -38,7 +39,7 @@ function eligible(
     return false
   }
   return (
-    askedInThread(body.asker, conversation.externalId) &&
+    askedInThread(body.asker, conversation) &&
     body.connectorConversation?.source === conversation.source &&
     body.connectorConversation.externalId === conversation.externalId &&
     // Every message of its batch was such a person's too, as Orca found when it delivered it.

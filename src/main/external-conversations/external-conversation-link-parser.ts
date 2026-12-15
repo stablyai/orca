@@ -7,12 +7,22 @@ import {
   SLACK_MIRROR_POST_STATES,
   type ExternalConversationLink
 } from '../../shared/connectors/external-conversation-link'
+import { SLACK_ID, SLACK_TS } from '../../shared/connectors/slack-mirror-state'
 
 // A terminal pane's link from an older Orca has no session and is skipped.
 const ExternalConversationLinkSchema = lazyZodSchema(() =>
   z.object({
     source: z.enum(CONNECTOR_SOURCES),
     externalId: z.string(),
+    slackPlace: z
+      .object({
+        teamId: z.string().regex(SLACK_ID),
+        channelId: z.string().regex(SLACK_ID),
+        threadTs: z.string().regex(SLACK_TS).nullable()
+      })
+      .refine((place) => place.channelId.startsWith('D') || place.threadTs !== null)
+      .optional()
+      .catch(undefined),
     sessionId: z.string().min(1),
     agent: z.enum(NATIVE_CHAT_AGENTS),
     agentSwitchFence: z.number().int().nonnegative().optional().catch(undefined),

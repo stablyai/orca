@@ -181,4 +181,70 @@ describe('the mark a delivered batch carries', () => {
     expect(leaveEligibleBatch({ ...link, bot: undefined }, person())).toEqual({})
     expect(leaveEligibleBatch({ ...link, source: 'github' }, person())).toEqual({})
   })
+
+  it('authorizes and refuses opaque automation-adopted Slack threads via slackPlace', () => {
+    const slackPlace = { teamId: 'T1', channelId: 'C1', threadTs: '1800000000.000100' }
+    const opaqueKey = { source: 'slack', externalId: 'trigger:abc123deadbeef' }
+    const opaqueThread = { ...opaqueKey, slackPlace }
+    const link = { ...opaqueThread, bot: { kind: 'bot' } }
+
+    expect(leaveEligibleBatch(link, person(), [{ asker: person('owner') }])).toEqual({
+      leaveEligible: true
+    })
+    // Opaque id without slackPlace, DM slackPlace, or wrong thread root is never eligible.
+    expect(leaveEligibleBatch({ ...opaqueKey, bot: { kind: 'bot' } }, person())).toEqual({})
+    expect(
+      leaveEligibleBatch(
+        {
+          ...opaqueKey,
+          slackPlace: { teamId: 'T1', channelId: 'D1', threadTs: null },
+          bot: { kind: 'bot' }
+        },
+        person('member', { messageRef: 'slack:T1:D1:D1:1800000000.000200' })
+      )
+    ).toEqual({})
+    expect(
+      leaveEligibleBatch(
+        link,
+        person('member', { messageRef: 'slack:T1:C1:1800000000.000900:1800000000.000901' })
+      )
+    ).toEqual({})
+
+    // Eligible person in running turn may leave; exact opaque connectorConversation must match.
+    const ok = running(fromThread(person(), { connectorConversation: opaqueKey }))
+    expect(leaveThreadRefusal(ok.items, ok.submissions, opaqueThread)).toBeNull()
+    expect(leaveThreadRefusal(ok.items, ok.submissions, opaqueKey)).toBe('leave_refused_mixed')
+
+    // Wrong thread root, wrong opaque id, and automation opening turn are refused.
+    const wrongRoot = running(
+      fromThread(
+        person('member', { messageRef: 'slack:T1:C1:1800000000.000900:1800000000.000901' }),
+        { connectorConversation: opaqueKey }
+      )
+    )
+    expect(leaveThreadRefusal(wrongRoot.items, wrongRoot.submissions, opaqueThread)).toBe(
+      'leave_refused_mixed'
+    )
+    const wrongConv = running(
+      fromThread(person(), {
+        connectorConversation: { source: 'slack', externalId: 'trigger:other' }
+      })
+    )
+    expect(leaveThreadRefusal(wrongConv.items, wrongConv.submissions, opaqueThread)).toBe(
+      'leave_refused_mixed'
+    )
+    const autoOpener = running(
+      {
+        ...typedInOrca,
+        origin: 'automation-run',
+        memorySource: 'automation',
+        automationRun: { runId: 'r1' }
+      },
+      [],
+      PERSON
+    )
+    expect(leaveThreadRefusal(autoOpener.items, autoOpener.submissions, opaqueThread)).toBe(
+      'leave_refused_mixed'
+    )
+  })
 })

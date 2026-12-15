@@ -7,8 +7,10 @@ import type { NativeChatAgent } from '../../shared/agent-launch/permissions/agen
 import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
   ExternalConversationBot,
-  ExternalConversationLink
+  ExternalConversationLink,
+  SlackPlace
 } from '../../shared/connectors/external-conversation-link'
+import { isValidSlackPlace, parseSlackPlace } from '../../shared/connectors/slack-mirror-state'
 import {
   chatPaneKey,
   watchChatNews,
@@ -30,10 +32,18 @@ export type LinkableChat = {
   agent: NativeChatAgent
   bot?: ExternalConversationBot
   botSwitch?: BotThreadSwitch
+  slackPlace?: SlackPlace
 }
 
 export function chatLink(key: ConversationKey, chat: LinkableChat): ExternalConversationLink {
-  const { sessionId, agent, bot } = chat
+  const { sessionId, agent, bot, slackPlace } = chat
+  const opaqueSlackPlace =
+    slackPlace &&
+    key.source === 'slack' &&
+    parseSlackPlace(key.externalId) === null &&
+    isValidSlackPlace(slackPlace)
+      ? slackPlace
+      : undefined
   return {
     ...key,
     paneKey: chatPaneKey(sessionId),
@@ -41,13 +51,20 @@ export function chatLink(key: ConversationKey, chat: LinkableChat): ExternalConv
     agent,
     ...(bot?.kind === 'bot' ? { agentSwitchFence: 0 } : {}),
     ...(bot ? { bot } : {}),
+    ...(opaqueSlackPlace ? { slackPlace: opaqueSlackPlace } : {}),
     createdAt: Date.now()
   }
 }
 
 export function linkedChat(worktreeId: string, link: ExternalConversationLink): LinkableChat {
-  const { sessionId, agent, bot } = link
-  return { worktreeId, sessionId, agent, ...(bot ? { bot } : {}) }
+  const { sessionId, agent, bot, slackPlace } = link
+  return {
+    worktreeId,
+    sessionId,
+    agent,
+    ...(bot ? { bot } : {}),
+    ...(slackPlace ? { slackPlace } : {})
+  }
 }
 
 export class ChatDeliveries {
