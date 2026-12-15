@@ -40,9 +40,14 @@ import {
   revokeAllDocPreviewGrants
 } from '../../browser/document-preview/doc-preview-grant-registry'
 import { revokeDocPreviewGrantsForWebContents } from '../../browser/document-preview/doc-preview-grant-owners'
-import { isDocPreviewSession } from '../../browser/document-preview/doc-preview-protocol'
+import {
+  installDocPreviewProtocolHandler,
+  isDocPreviewSession
+} from '../../browser/document-preview/doc-preview-protocol'
 import { registerHostFrameNavigationGuard } from './host-frame-navigation-guard'
 import { installPrivilegedWindowNavigationPolicy } from './privileged-window-navigation'
+import { holdWebviewFirstLoadUntilReady } from './webview-first-load-hold'
+import { hardenPluginFrameGuestPreferences } from './plugin-frame-guest-preferences'
 import { parseChromeExtensionUrl } from '../../../shared/browser/extensions/browser-extension-url'
 import { isBrowserExtensionSupportEnabled } from '../../browser/extensions/browser-extension-support'
 import {
@@ -205,6 +210,16 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
       return
     }
 
+    if (isDocPreviewAttach && app.isReady()) {
+      // Defense-in-depth if a grant was minted outside IPC: keep fail-closed if network block fails.
+      try {
+        installDocPreviewProtocolHandler()
+      } catch {
+        event.preventDefault()
+        return
+      }
+    }
+
     delete params.preload
     // Install main-world close policy before inline scripts can call window.close.
     webPreferences.preload = isDocPreviewAttach ? docPreviewLinkPreload : browserGuestPreload
@@ -233,8 +248,29 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     }
     // Preserve only the registry-validated partition so isolated profiles keep their storage.
     webPreferences.partition = partition
-    // A profile starts its extensions with its first tab, not at launch.
-    if (extensionProfileId) {
+    // Materialize deferred profile policies synchronously before guest creation; fail closed if policies throw.
+    let sessionReady: Promise<void> | null = null
+    if (isProfilePartition) {
+      if (browserSessionRegistry.isPartitionDeferred(partition)) {
+        sessionReady = browserSessionRegistry.ensureSessionInitialized(partition)
+        if (browserSessionRegistry.isPartitionDeferred(partition)) {
+          void sessionReady.catch(() => {})
+          event.preventDefault()
+          return
+        }
+      } else {
+        sessionReady = browserSessionRegistry.whenSessionInitializing(partition)
+      }
+    }
+    // A profile starts its extensions with its first tab, after deferred cookies/proxy settle.
+    if (sessionReady) {
+      holdWebviewFirstLoadUntilReady(
+        mainWindow.webContents,
+        params,
+        sessionReady,
+        extensionProfileId
+      )
+    } else if (extensionProfileId) {
       browserSessionRegistry.attachExtensions(extensionProfileId)
       holdWebviewFirstLoadForExtensionsIfLoaded(mainWindow.webContents, extensionProfileId, params)
     }
@@ -299,44 +335,4 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
       startBrowserPageAttach(guest)
     }
   })
-}
-
-// Derived by Electron from the embedder (zoom follows the host window); everything else is pinned.
-const PLUGIN_FRAME_GUEST_INHERITED_PREFERENCES: ReadonlySet<string> = new Set(['zoomFactor'])
-
-/** Renderer markup is a request: main drops every preference it did not pin, then pins its set. */
-function hardenPluginFrameGuestPreferences(
-  webPreferences: Electron.WebPreferences,
-  preload: string,
-  partition: string
-): void {
-  // Allowlist, not denylist: a preference Electron adds later cannot reach a plugin guest unreviewed.
-  for (const key of Object.keys(webPreferences)) {
-    if (!PLUGIN_FRAME_GUEST_INHERITED_PREFERENCES.has(key)) {
-      Reflect.deleteProperty(webPreferences, key)
-    }
-  }
-  // Why not a typed field: Electron derives it from `allowpopups` before this event.
-  Object.assign(webPreferences, { disablePopups: true })
-  Object.assign(webPreferences, ORCA_BROWSER_GUEST_WEB_PREFERENCES, {
-    partition,
-    preload,
-    additionalArguments: [DNS_PREFETCH_DISABLED_ARGUMENT],
-    sandbox: true,
-    contextIsolation: true,
-    nodeIntegration: false,
-    nodeIntegrationInSubFrames: false,
-    nodeIntegrationInWorker: false,
-    webSecurity: true,
-    allowRunningInsecureContent: false,
-    webviewTag: false,
-    javascript: true,
-    plugins: false,
-    navigateOnDragDrop: false,
-    spellcheck: false,
-    // Plugins have Orca's own UI for prompts; alert/confirm would block the guest silently.
-    disableDialogs: true,
-    enableBlinkFeatures: '',
-    disableBlinkFeatures: ''
-  } satisfies Electron.WebPreferences)
 }
