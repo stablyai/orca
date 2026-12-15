@@ -352,7 +352,7 @@ const ORCA_CLI_MARKDOWN = [
   "- `question add` prints the id. Put the question in `--title` (up to 200 characters) and the detail in `--context`; each `--option` is a quick reply, and `--recommended` is the number of the one you suggest, counting from 1.",
   "- Your owner answers a question in Orca. The answer arrives as mail from `orca:questions`, with the subject `Answer: <title>`; read it with `ORCA orchestration check`, as any mail.",
   "- Once you recorded the answer where it matters (in your plan, your notes or the code), run `ORCA question remove <id>`. Your owner may archive a question without answering: no answer arrives, and it reads as removed. A removed question stays in `question list --all` as history.",
-  "- `question update` fixes a wrong or stale question while it is still waiting; giving any `--option` replaces all the options. After it is answered, add a new one.",
+  "- `question update` fixes a wrong or stale question while it is still waiting; giving any `--option` replaces all the options, and `--recommended` works only together with the options, so to change the recommendation resend every `--option`. After it is answered, add a new one.",
   "- You see and change only your own questions.",
   "",
   "### Writing to your owner",

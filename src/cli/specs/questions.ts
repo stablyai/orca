@@ -3,7 +3,7 @@ import type { CommandSpec } from '../discovery/command-spec'
 
 const QUESTION_NOTES = [
   'Run from an agent session in an Orca terminal pane or chat on this computer. Your owner answers in Orca; the answer reaches you as mail from orca:questions, which `orca orchestration check` reads.',
-  'Each text flag has a -file twin that reads a file or - (stdin), so quotes and backticks need no escaping.'
+  '--context-file and --note-file read a file or - (stdin), so quotes and backticks need no escaping.'
 ]
 
 export const QUESTION_COMMAND_SPECS: CommandSpec[] = [
@@ -41,7 +41,7 @@ export const QUESTION_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['id'],
     notes: [
       ...QUESTION_NOTES,
-      'Name only what changes. Giving any --option replaces all the options (and --recommended), not adds to them; an empty --context clears it.',
+      'Name only what changes. Giving any --option replaces all the options (and --recommended), not adds to them, and --recommended works only together with the full --option list, so changing the recommendation resends every option; an empty --context clears it.',
       'Only your own question, and only while it is waiting: once answered or removed it stays as it was, so ask again with `orca question add`.'
     ]
   },
