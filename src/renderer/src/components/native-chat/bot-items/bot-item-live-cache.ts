@@ -30,6 +30,7 @@ const liveItems = new Map<string, LiveItem>()
 const liveBots = new Map<string, LiveBot>()
 const cacheListeners = new Set<() => void>()
 const resolvedAskKeys = new Set<string>()
+const readLegacyKeys = new Set<string>()
 
 export function liveItemKey(bot: BotRef, uid: string): string {
   return `${botRefKey(bot)}\u0000${uid}`
@@ -79,10 +80,13 @@ function markStale(bot: BotRef, uid: string): void {
   }
 }
 
-function isResolvedLegacyItem(bot: BotRef, uid: string): boolean {
+function hasTrackedLegacyRead(bot: BotRef, uid: string): boolean {
   const key = liveItemKey(bot, uid)
-  const live = liveItems.get(key)?.item
-  return live != null ? live.status !== 'needs_you' : resolvedAskKeys.has(`${key}\u0000`)
+  return (
+    readLegacyKeys.has(key) ||
+    liveItems.get(key)?.item != null ||
+    resolvedAskKeys.has(`${key}\u0000`)
+  )
 }
 
 function isWatchedLegacyItem(bot: BotRef, uid: string): boolean {
@@ -122,6 +126,9 @@ async function readLiveItem(entry: LiveItem, bot: BotRef, uid: string): Promise<
     // After a first read, only the events since its newest: the row needs the item, not its Activity.
     const after = entry.item?.lastEventId
     const page = await showBotItem(bot, uid, after ? { after } : { newest: true })
+    if (isWatchedLegacyItem(bot, uid)) {
+      readLegacyKeys.add(liveItemKey(bot, uid))
+    }
     if (!sameForRows(entry.item, page.item)) {
       entry.item = page.item
       for (const listener of entry.listeners) {
@@ -147,11 +154,9 @@ async function readLiveItem(entry: LiveItem, bot: BotRef, uid: string): Promise<
 }
 
 function listenForBotNotices(bot: BotRef, liveBot: LiveBot): () => void {
-  const refreshFoldedLegacy = (uid: string): void => {
-    if (isResolvedLegacyItem(bot, uid)) {
+  const refreshTrackedLegacy = (uid: string): void => {
+    if (hasTrackedLegacyRead(bot, uid)) {
       void readLiveItem(ensureLiveItem(liveItemKey(bot, uid)), bot, uid)
-    } else {
-      markStale(bot, uid)
     }
   }
   return onBotsChanged(
@@ -163,7 +168,7 @@ function listenForBotNotices(bot: BotRef, liveBot: LiveBot): () => void {
         }
         for (const uid of liveBot.legacy.keys()) {
           if (!liveBot.shown.has(uid)) {
-            refreshFoldedLegacy(uid)
+            refreshTrackedLegacy(uid)
           }
         }
         return
@@ -173,7 +178,7 @@ function listenForBotNotices(bot: BotRef, liveBot: LiveBot): () => void {
         if (entry) {
           void readLiveItem(entry, bot, uid)
         } else if (liveBot.legacy.has(uid)) {
-          refreshFoldedLegacy(uid)
+          refreshTrackedLegacy(uid)
         }
       }
     },

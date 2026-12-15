@@ -572,3 +572,59 @@ it('unfolds a folded legacy ask when its item returns to needs_you on named or u
   expect(resolvedIds?.has('legacy-1') ?? false).toBe(false)
   expect(queryByText('Needs you')).not.toBeNull()
 })
+
+it('re-folds an offscreen legacy ask when answered after an offscreen unfold without reading untouched asks', async () => {
+  const uid = newItemUid()
+  const untouchedUid = newItemUid()
+  host.byUid[uid] = { status: 'working', waitingAsk: undefined, lastEventId: 'e10' }
+  host.byUid[untouchedUid] = { status: 'working', waitingAsk: undefined, lastEventId: 'e10' }
+
+  const rows = [makeAskMessage('legacy-old', untouchedUid), makeAskMessage('legacy-1', uid)]
+  let resolvedIds: ReadonlySet<string> | undefined
+  function Harness({ inViewport }: { inViewport: boolean }) {
+    resolvedIds = useResolvedAskMessageIds(true, BOT, rows)
+    const open = inViewport && !resolvedIds?.has('legacy-1')
+    return (
+      <NativeChatBotNeedsYouCards
+        items={open ? [{ uid, question: 'Question legacy-1?' }] : []}
+        ownerBotId={BOT.id}
+      />
+    )
+  }
+
+  // First mount in viewport so legacy-1 reads and folds, then scroll it offscreen.
+  const { rerender } = render(<Harness inViewport />, { wrapper: TooltipProvider })
+  await settle()
+  expect(resolvedIds?.has('legacy-1')).toBe(true)
+  rerender(<Harness inViewport={false} />)
+
+  // Notice 1 moves the offscreen legacy item back to needs_you (unfolds without mounting its card).
+  host.reads = []
+  host.byUid[uid] = { status: 'needs_you', waitingAsk: undefined, lastEventId: 'e11' }
+  itemsNotice([uid])
+  await settle()
+  expect(host.reads.map((read) => read.uid)).toEqual([uid])
+  expect(resolvedIds?.has('legacy-1') ?? false).toBe(false)
+
+  // Notice 2 answers it while still offscreen: it must refresh and re-fold without touching historical asks.
+  host.reads = []
+  host.byUid[uid] = { status: 'working', waitingAsk: undefined, lastEventId: 'e12' }
+  itemsNotice([uid])
+  await settle()
+  expect(host.reads.map((read) => read.uid)).toEqual([uid])
+  expect(resolvedIds?.has('legacy-1')).toBe(true)
+
+  // Repeat via unnamed notice as well.
+  host.reads = []
+  host.byUid[uid] = { status: 'needs_you', waitingAsk: undefined, lastEventId: 'e13' }
+  act(() => emitBotsChangedWindowEvent('local', { kinds: ['items'] }))
+  await settle()
+  expect(resolvedIds?.has('legacy-1') ?? false).toBe(false)
+
+  host.reads = []
+  host.byUid[uid] = { status: 'working', waitingAsk: undefined, lastEventId: 'e14' }
+  act(() => emitBotsChangedWindowEvent('local', { kinds: ['items'] }))
+  await settle()
+  expect(host.reads.map((read) => read.uid)).toEqual([uid])
+  expect(resolvedIds?.has('legacy-1')).toBe(true)
+})
