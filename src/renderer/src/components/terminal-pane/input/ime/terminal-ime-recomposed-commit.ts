@@ -84,9 +84,10 @@ function graphemesFrom(
   index: number
 ): { start: number; text: string; count: number } | null {
   // Older Firefox has no Segmenter; without cluster bounds the DEL count can't be trusted.
+  // Fixed locale: these bounds count DELs, they aren't shown to the user.
   graphemes ??=
     typeof Intl.Segmenter === 'function'
-      ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+      ? new Intl.Segmenter('en', { granularity: 'grapheme' })
       : null
   if (!graphemes) {
     return null
