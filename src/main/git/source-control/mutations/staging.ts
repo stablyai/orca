@@ -10,7 +10,10 @@ import {
   getConflictResolutions,
   type ConflictResolution
 } from '../../../../shared/source-control/listing/source-control-entry-actions'
-import { parseUnmergedEntry } from '../../../../shared/git/status/git-status-conflict-entries'
+import {
+  parseUnmergedEntry,
+  unmergedRecordPath
+} from '../../../../shared/git/status/git-status-conflict-entries'
 import {
   stageGitWorktreeScope,
   type GitStageWorktreeScope,
@@ -58,17 +61,26 @@ export function resolveConflict(
     async () => {
       const pathspec = literalPathspec(filePath, worktreePath, options)
       // Re-read the path: a stale row (phone poll, another client) must not override what is there now.
+      // Without -z, v2 prints paths relative to a subfolder workspace (-z prints repository-root paths).
       const { stdout } = await gitExecFileAsync(
-        ['status', '--porcelain=v2', '-z', '--untracked-files=no', '--', pathspec],
+        [
+          '-c',
+          'core.quotePath=false',
+          '-c',
+          'status.relativePaths=true',
+          'status',
+          '--porcelain=v2',
+          '--untracked-files=no',
+          '--',
+          pathspec
+        ],
         gitOptionsForWorktree(worktreePath, executionOptions)
       )
       // Exact path only: a directory pathspec would match its conflicts and then stage the whole directory.
       const reportedPath = gitReportedPath(filePath, worktreePath, options)
       const record = stdout
-        .split('\0')
-        .find(
-          (line) => line.startsWith('u ') && line.split(' ').slice(10).join(' ') === reportedPath
-        )
+        .split('\n')
+        .find((line) => line.startsWith('u ') && unmergedRecordPath(line) === reportedPath)
       const entry = record ? await parseUnmergedEntry(worktreePath, record) : null
       if (!entry) {
         throw new Error(`${filePath} is no longer in conflict. Refresh to see its current state.`)
