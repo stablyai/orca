@@ -1,4 +1,8 @@
 import { useSyncExternalStore } from 'react'
+import {
+  createSameHostBotIndexCache,
+  type SameHostBotIndex
+} from '../../../src/shared/agent-session/view/messages/agent-message-sender-bot'
 import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
 import type { ConnectorCloudStatus } from '../../../src/shared/bots/connector-cloud-status'
 import type { PhoneBot } from './host-bots-operations'
@@ -20,18 +24,33 @@ type HostBotsEntry = {
   othersWork?: Readonly<Record<string, BotOthersWork>>
 }
 
+type HostBotIndex = SameHostBotIndex<PhoneBot>
+
 const entries = new Map<string, HostBotsEntry>()
 // The listing key each published bot object came from, so its upload reads only from that host.
 const botHostKeys = new WeakMap<object, string>()
+const indexForBots = createSameHostBotIndexCache<PhoneBot>()
 const listeners = new Set<() => void>()
+const botsListeners = new Set<() => void>()
 
 function notify(): void {
   listeners.forEach((listener) => listener())
 }
 
+function notifyBots(): void {
+  notify()
+  botsListeners.forEach((listener) => listener())
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
+}
+
+/** Subscribes only to bot catalog edits, skipping status and othersWork ticks. */
+export function subscribeHostBots(listener: () => void): () => void {
+  botsListeners.add(listener)
+  return () => botsListeners.delete(listener)
 }
 
 export function publishHostBots(
@@ -52,7 +71,7 @@ export function publishHostBots(
     statusByBotId: entries.get(key)?.statusByBotId ?? new Map(),
     ...(entries.get(key)?.othersWork ? { othersWork: entries.get(key)?.othersWork } : {})
   })
-  notify()
+  notifyBots()
 }
 
 /** Takes a host's reply to an edit, so every screen shows it before the next read. */
@@ -66,7 +85,7 @@ export function publishHostBot(key: string, bot: PhoneBot): void {
     ...entry,
     bots: entry.bots.map((current) => (current.id === bot.id ? bot : current))
   })
-  notify()
+  notifyBots()
 }
 
 export function publishHostBotStatuses(
@@ -107,6 +126,12 @@ export function readListedHostBots(key: string): readonly PhoneBot[] {
 /** The listing key this exact bot object was published under; copies have none. */
 export function hostKeyOfBot(bot: object): string | undefined {
   return botHostKeys.get(bot)
+}
+
+/** Cached O(1) bot lookup maps for one host's current bot array. */
+export function readHostBotIndex(key: string): HostBotIndex | null {
+  const bots = entries.get(key)?.bots
+  return bots ? indexForBots(bots) : null
 }
 
 export function useHostBotsEntry(key: string | null): HostBotsEntry | null {

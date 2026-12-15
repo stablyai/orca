@@ -246,6 +246,9 @@ export type AiVaultListArgs = {
   scopeOnly?: boolean
   executionHostScope?: ExecutionHostScope
   requestToken?: string
+  /** An automatic refresh (focus, a new session), not the user: it is no use of an idle host and
+   *  never wakes one. A host never receives it; it only tags this client's call to the host. */
+  background?: boolean
 }
 
 /** Cap scope paths for a host; a capped scope can't answer alone, so it drops scopeOnly. */

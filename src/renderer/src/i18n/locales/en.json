@@ -15925,7 +15925,8 @@
           "submit": "Re-pair",
           "success": "Re-paired with {{name}}",
           "failed": "Re-pair failed",
-          "descriptionShareComputer": "{{name}} no longer accepts this computer. On {{name}}, open Settings → Remote Orca Servers → Share this computer, create a link for another Orca, then paste it here."
+          "descriptionShareComputer": "{{name}} no longer accepts this computer. On {{name}}, open Settings → Remote Orca Servers → Share this computer, create a link for another Orca, then paste it here.",
+          "accessLinkHelp": "On a server with no screen, run `orca pair` there to get a link."
         },
         "usageCredentialHost": {
           "outdated": "Update Orca on {{host}} to save this key there.",
@@ -22636,6 +22637,8 @@
         "resuming_other": "Resuming {{count}} agents…",
         "stoppedOn_one": "{{count}} agent stopped on {{machine}}.",
         "stoppedOn_other": "{{count}} agents stopped on {{machine}}.",
+        "didntResumeOn_one": "{{count}} agent didn’t resume on {{machine}}.",
+        "didntResumeOn_other": "{{count}} agents didn’t resume on {{machine}}.",
         "stoppedUpdate_one": "{{count}} agent stopped when Orca updated.",
         "stoppedUpdate_other": "{{count}} agents stopped when Orca updated.",
         "stoppedRestart_one": "{{count}} agent stopped when Orca closed.",
@@ -22702,6 +22705,12 @@
         "statusErrorTitle": "Unable to verify organization access",
         "statusErrorDescription": "Orca could not check your organization sign-in status. Try again to continue.",
         "retryStatusCheck": "Retry"
+      },
+      "runtimeAccess": {
+        "rejectedHost": {
+          "message": "{{name}} no longer accepts this computer. Re-pair to continue.",
+          "repaired": "Re-paired with {{name}}."
+        }
       }
     },
     "i18n": {
@@ -27047,6 +27056,14 @@
       "title": "Pull request unlinked",
       "description": "PR #{{number}} is hidden for this workspace. Link it again to restore checks and review details.",
       "relink": "Link PR #{{number}}"
+    },
+    "diverged": {
+      "title": "Branch has diverged",
+      "body": "{{upstream}} has another version of your commit. Pull to merge both, or Force Push to keep yours.",
+      "afterRebase": "Force Push to update {{upstream}} after rebasing."
+    },
+    "pull": {
+      "pending": "Pulling…"
     }
   },
   "newWorkspace": {
@@ -33651,6 +33668,7 @@
       "homeChat": "Home Chat",
       "link": {
         "fileIsFolder": "{{path}} is a folder",
+        "fileOpenFailed": "Couldn't open {{file}}",
         "fileOutside": "{{path}} isn't in this bot's folder",
         "issue": "Issue #{{number}}",
         "notRead": "Not read yet",

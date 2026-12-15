@@ -27028,6 +27028,14 @@
       "title": "PR 已取消連結",
       "description": "此工作區已隱藏 PR #{{number}}。重新連結以恢復檢查與審查詳細資訊。",
       "relink": "連結 PR #{{number}}"
+    },
+    "diverged": {
+      "title": "分支已分歧",
+      "body": "{{upstream}} 上有你的提交的另一個版本。拉取以合併兩者，或強制推送以保留你的版本。",
+      "afterRebase": "變基後請強制推送以更新 {{upstream}}。"
+    },
+    "pull": {
+      "pending": "正在拉取…"
     }
   },
   "sourceControl": {

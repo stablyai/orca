@@ -27025,7 +27025,15 @@
     },
     "commentsUnavailable": "Kommentare konnten nicht geladen werden.",
     "linkedReviewUnavailable": "Der verknüpfte Pull Request konnte nicht geladen werden.",
-    "loadingReviewDetails": "Review-Details werden geladen…"
+    "loadingReviewDetails": "Review-Details werden geladen…",
+    "diverged": {
+      "title": "Branch ist auseinandergelaufen",
+      "body": "{{upstream}} enthält eine andere Version deines Commits. Pullen, um beide zusammenzuführen, oder Push erzwingen, um deine zu behalten.",
+      "afterRebase": "Push erzwingen, um {{upstream}} nach dem Rebase zu aktualisieren."
+    },
+    "pull": {
+      "pending": "Wird gepullt…"
+    }
   },
   "sourceControl": {
     "multiRepo": {
