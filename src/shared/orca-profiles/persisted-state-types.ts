@@ -65,6 +65,8 @@ export type PersistedState = {
   schemaVersion: number
   repos: Repo[]
   projects: Project[]
+  /** Recovery copies only. Never resolve these rows as active Projects or secret scopes. */
+  unresolvedProjectSettings?: Project[]
   projectHostSetups: ProjectHostSetup[]
   projectGroups: ProjectGroup[]
   folderWorkspaces: FolderWorkspace[]

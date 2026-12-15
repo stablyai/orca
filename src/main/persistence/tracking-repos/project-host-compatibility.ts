@@ -3,13 +3,13 @@ import type { ProjectHostSetup } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { projectHostSetupProjectionFromRepos } from '../../../shared/project/host-setup/project-host-setup-projection'
+import { carryProjectStateThroughIdentityChange } from '../../../shared/project/catalog/project-identity-succession'
 import {
-  carryProjectStateThroughIdentityChange,
   followProjectIdentitySuccession,
   PROJECT_ID_BINDING_DOMAINS,
   type ProjectIdBindingDomain,
   type ProjectIdBindings
-} from '../../../shared/project/catalog/project-identity-succession'
+} from '../../../shared/project/catalog/project-identity-bindings'
 import { markWorktreeRouteInputsChanged } from '../../workspaces/catalog/local-worktree-scan-generation'
 
 type ProjectCatalogState = Pick<PersistedState, 'projects' | 'projectHostSetups'>

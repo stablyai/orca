@@ -4,80 +4,26 @@ import {
   getHostLocalProjectId,
   type ProjectHostSetupProjection
 } from '../host-setup/project-host-setup-projection'
-import { markImmutableBotSnapshot } from '../../bots/bot-lookup-index'
 
 export type ProjectIdentitySuccession = {
   /** Projected projects with user-set state carried forward from their predecessor row. */
   projects: readonly Project[]
   /** Predecessor project id -> surviving project id, for rows whose identity key changed. */
   remappedProjectIds: ReadonlyMap<string, string>
+  resetGrants: ReadonlySet<string>
+  unresolved: readonly Project[]
 }
 
-/** Saved state bound by Project ID; worktree metadata and automations re-derive or skip it. */
-export const PROJECT_ID_BINDING_DOMAINS = [
-  'bots',
-  'botsNewerAgents',
-  'botOfferDrafts',
-  'folderWorkspaces'
-] as const satisfies readonly (keyof PersistedState)[]
-
-export type ProjectIdBindingDomain = (typeof PROJECT_ID_BINDING_DOMAINS)[number]
-
-export type ProjectIdBindings = Partial<Pick<PersistedState, ProjectIdBindingDomain>>
-
-/** Repair stranded references only when a prior promotion identifies the checkout. */
-export function followProjectIdentitySuccession(
-  state: ProjectIdBindings,
-  succession: ProjectIdentitySuccession,
-  liveProjects: readonly Project[]
-): ProjectIdBindings {
-  const liveProjectIds = new Set(liveProjects.map((project) => project.id))
-  const remappedProjectIds = new Map(succession.remappedProjectIds)
-  for (const project of succession.projects) {
-    if (project.promotedFromRepoId) {
-      const localId = getHostLocalProjectId(project.promotedFromRepoId)
-      if (!liveProjectIds.has(localId)) {
-        remappedProjectIds.set(localId, project.id)
-      }
-    }
-  }
-  if (remappedProjectIds.size === 0) {
-    return {}
-  }
-  const follow = <T extends { projectId?: string; projectSecretGrants?: string[] }>(row: T): T => {
-    const projectId = row?.projectId && remappedProjectIds.get(row.projectId)
-    if (!projectId) {
-      return row
-    }
-    // A same-named secret at the destination may belong to a different owner or profile.
-    return row.projectSecretGrants?.length
-      ? { ...row, projectId, projectSecretGrants: [] }
-      : { ...row, projectId }
-  }
-  const isRemapped = (row: { projectId?: string }): boolean =>
-    row?.projectId !== undefined && remappedProjectIds.has(row.projectId)
-  const followRows = <T extends { projectId?: string }>(rows: T[] | undefined): T[] | undefined =>
-    rows?.some(isRemapped) ? rows.map(follow) : undefined
-  // Why: getBots trusts a marked array as unchanged; an unmarked one is copied and compared per read.
-  const bots = followRows(state.bots)
-  const botsNewerAgents = followRows(state.botsNewerAgents)
-  if (bots) {
-    markImmutableBotSnapshot(bots)
-  }
-  if (botsNewerAgents) {
-    markImmutableBotSnapshot(botsNewerAgents)
-  }
-  const folderWorkspaces = followRows(state.folderWorkspaces)
-  const drafts = state.botOfferDrafts ? Object.entries(state.botOfferDrafts) : []
-  const botOfferDrafts = drafts.some(([, draft]) => isRemapped(draft))
-    ? Object.fromEntries(drafts.map(([id, draft]) => [id, follow(draft)]))
-    : undefined
-  return {
-    ...(bots ? { bots } : {}),
-    ...(botsNewerAgents ? { botsNewerAgents } : {}),
-    ...(botOfferDrafts ? { botOfferDrafts } : {}),
-    ...(folderWorkspaces ? { folderWorkspaces } : {})
-  }
+function hasUserState(previous: Project): boolean {
+  return (
+    previous.localWindowsRuntimePreference !== undefined ||
+    previous.shortCode !== undefined ||
+    previous.isStandalone !== undefined ||
+    previous.members !== undefined ||
+    previous.config !== undefined ||
+    previous.cloudTarget !== undefined ||
+    previous.configUpdatedAt !== undefined
+  )
 }
 
 function carryUserState(
@@ -97,16 +43,7 @@ function carryUserState(
       : previous.id === getHostLocalProjectId(repoId))
       ? repoId
       : undefined
-  const hasUserState =
-    promotedFromRepoId !== undefined ||
-    previous.localWindowsRuntimePreference !== undefined ||
-    previous.shortCode !== undefined ||
-    previous.isStandalone !== undefined ||
-    previous.members !== undefined ||
-    previous.config !== undefined ||
-    previous.cloudTarget !== undefined ||
-    previous.configUpdatedAt !== undefined
-  if (!hasUserState) {
+  if (!promotedFromRepoId && !hasUserState(previous)) {
     return projected
   }
   return {
@@ -180,14 +117,18 @@ export function carryProjectStateThroughIdentityChange(
   const orphanedPrevious = previousProjects.filter(
     (project) => !projectedIds.has(project.id) && project.isStandalone !== true
   )
-  const unmatched = projectedProjects.filter((project) => !previousById.has(project.id))
+  const ambiguousProject = (project: Project): boolean =>
+    project.sourceRepoIds.some((id) => ambiguous.has(id))
+  const unmatched = projectedProjects.filter(
+    (project) => !previousById.has(project.id) && !ambiguousProject(project)
+  )
   const previousIndicesByRepo = new Map<string, number[]>()
   if (unmatched.length > 0) {
     orphanedPrevious.forEach((previous, index) => {
+      if (ambiguousProject(previous)) {
+        return
+      }
       for (const repoId of previous.sourceRepoIds) {
-        if (ambiguous.has(repoId)) {
-          continue
-        }
         const indices = previousIndicesByRepo.get(repoId)
         if (indices) {
           indices.push(index)
@@ -232,10 +173,35 @@ export function carryProjectStateThroughIdentityChange(
     claimedPreviousIds.add(candidate.previous.id)
     predecessorByProjectId.set(candidate.project.id, candidate.previous)
   }
+  const resetGrants = new Set<string>()
+  const survivingRepos = new Set(projection.setups.map((setup) => setup.repoId))
+  const unresolved = orphanedPrevious.filter(
+    (project) =>
+      !claimedPreviousIds.has(project.id) &&
+      hasUserState(project) &&
+      project.sourceRepoIds.some((id) => survivingRepos.has(id))
+  )
   const remappedProjectIds = new Map<string, string>()
   const projects = projectedProjects.map((project) => {
     const exact = previousById.get(project.id)
-    if (exact) {
+    if (!exact) {
+      // A reused ID can still have a bot pointing at the old, removed Project.
+      resetGrants.add(project.id)
+    } else {
+      const oldIds = new Set(exact.sourceRepoIds)
+      if (ambiguousProject(project) || ambiguousProject(exact)) {
+        resetGrants.add(project.id)
+        if (hasUserState(exact)) {
+          unresolved.push(exact)
+        }
+        return project
+      }
+      if (
+        oldIds.size !== project.sourceRepoIds.length ||
+        project.sourceRepoIds.some((id) => !oldIds.has(id))
+      ) {
+        resetGrants.add(project.id)
+      }
       return carryUserState(project, exact, ambiguous)
     }
     const predecessor = predecessorByProjectId.get(project.id)
@@ -247,6 +213,9 @@ export function carryProjectStateThroughIdentityChange(
   })
   // A checkout can join an existing remote Project without becoming its config predecessor.
   for (const project of projects) {
+    if (ambiguousProject(project)) {
+      continue
+    }
     for (const repoId of project.sourceRepoIds) {
       const localId = getHostLocalProjectId(repoId)
       const local = previousById.get(localId)
@@ -254,12 +223,12 @@ export function carryProjectStateThroughIdentityChange(
         local &&
         !local.isStandalone &&
         local.sourceRepoIds.includes(repoId) &&
-        !ambiguous.has(repoId) &&
+        !ambiguousProject(local) &&
         !projectedIds.has(localId)
       ) {
         remappedProjectIds.set(localId, project.id)
       }
     }
   }
-  return { projects, remappedProjectIds }
+  return { projects, remappedProjectIds, resetGrants, unresolved }
 }

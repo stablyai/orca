@@ -9,10 +9,8 @@ import {
   normalizeProjectHostSetupRows,
   normalizeProjectRows
 } from '../../../shared/project/catalog/project-catalog-row-normalization'
-import {
-  carryProjectStateThroughIdentityChange,
-  followProjectIdentitySuccession
-} from '../../../shared/project/catalog/project-identity-succession'
+import { carryProjectStateThroughIdentityChange } from '../../../shared/project/catalog/project-identity-succession'
+import { followProjectIdentitySuccession } from '../../../shared/project/catalog/project-identity-bindings'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { Project, ProjectHostSetup } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'

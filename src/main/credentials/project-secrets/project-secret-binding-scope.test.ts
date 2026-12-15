@@ -111,3 +111,29 @@ it('never picks a successor for a checkout ID that identifies two hosts', () => 
   const reloaded = mergeProjectHostSetupCompatibilityState({ ...merged, bots: [bot] }, [remote])
   expect(reloaded.bots).toBeUndefined()
 })
+
+it('detaches conflicting settings and revokes grants even when the portable ID stays the same', () => {
+  const repo = {
+    id: 'checkout',
+    path: '/checkout',
+    displayName: 'api',
+    badgeColor: '#146c54',
+    addedAt: 1,
+    upstream: { owner: 'demo', repo: 'api' }
+  }
+  const source = mergeProjectHostSetupCompatibilityState({ projects: [], projectHostSetups: [] }, [
+    repo
+  ])
+  source.projects[0]!.config = { instructionsPath: 'LOCAL.md' }
+  const bot = makeTestBot({ projectId: 'github:demo/api', projectSecretGrants: ['DISPOSABLE'] })
+  const replacement = { ...repo, connectionId: 'remote' }
+  const result = mergeProjectHostSetupCompatibilityState({ ...source, bots: [bot] }, [replacement])
+  expect(result.bots?.[0]?.projectSecretGrants).toEqual([])
+  expect(result.projects[0]?.config).toBeUndefined()
+  expect(
+    result.unresolvedProjectSettings?.map((row) => [row.id, row.config?.instructionsPath])
+  ).toEqual([['github:demo/api', 'LOCAL.md']])
+  const next = mergeProjectHostSetupCompatibilityState(result, [replacement])
+  expect(next.projects[0]?.config).toBeUndefined()
+  expect(next.unresolvedProjectSettings).toBeUndefined()
+})
