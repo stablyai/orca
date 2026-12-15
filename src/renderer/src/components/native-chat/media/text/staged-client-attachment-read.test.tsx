@@ -31,6 +31,7 @@ import { createChatAttachmentReader } from './native-chat-text-attachment-read'
 
 const callRuntimeRpc = vi.fn()
 const getPairedWebClientEnvironmentId = vi.fn<() => string | null>(() => null)
+const isWebClientLocation = vi.fn(() => false)
 const saveNativeChatAttachment = vi.fn()
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
@@ -38,6 +39,9 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
 }))
 vi.mock('@/app-shell/platform/paired-web-client-host', () => ({
   getPairedWebClientEnvironmentId: () => getPairedWebClientEnvironmentId()
+}))
+vi.mock('@/app-shell/platform/web-client-location', () => ({
+  isWebClientLocation: () => isWebClientLocation()
 }))
 vi.mock('../files/native-chat-attachment-save', () => ({
   saveNativeChatAttachment: (...args: unknown[]) => saveNativeChatAttachment(...args)
@@ -62,6 +66,8 @@ const OWNER_A = {
 beforeEach(() => {
   callRuntimeRpc.mockReset()
   getPairedWebClientEnvironmentId.mockReturnValue(null)
+  isWebClientLocation.mockReturnValue(false)
+  saveNativeChatAttachment.mockReset()
   Reflect.set(window, 'api', {
     fs: {
       stat: vi.fn().mockResolvedValue({ isDirectory: false, size: 11, mtime: 1000, ctime: 900 }),
@@ -368,6 +374,31 @@ describe('scoped pending attachment preview routing', () => {
     await waitFor(() => expect(saveNativeChatAttachment).toHaveBeenCalledTimes(1))
     // Only the preview's own over-budget alert is present; no save error alert appeared.
     expect(screen.getAllByRole('alert')).toHaveLength(1)
+  })
+
+  it('passes held browser Files directly as a Blob to web Save without chunk buffering', async () => {
+    isWebClientLocation.mockReturnValue(true)
+    const heldFile = new File(['video'], 'huge.mov', { type: 'video/quicktime' })
+    Object.defineProperty(heldFile, 'size', { value: AGENT_SESSION_ATTACHMENT_MAX_BYTES + 1 })
+    const [token] = holdBrowserAttachmentFiles([heldFile])
+    stageNativeChatDraftFile(SCOPE_A, token)
+    saveNativeChatAttachment.mockResolvedValueOnce(undefined)
+
+    render(
+      <TooltipProvider>
+        <NativeChatAttachmentPreview
+          path={token}
+          stagedScope={SCOPE_A}
+          target={REMOTE_TARGET}
+          runtimeContext={REMOTE_CONTEXT}
+          onClose={() => {}}
+        />
+      </TooltipProvider>
+    )
+    await waitFor(() => expect(screen.getByText('This file is too large to preview.')).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: /Save/i }))
+    await waitFor(() => expect(saveNativeChatAttachment).toHaveBeenCalledTimes(1))
+    expect(saveNativeChatAttachment.mock.calls[0]?.[1]).toBe(heldFile)
   })
 
   it('hides Annotate on paired staged comment/composer image chips while keeping client-local preview', async () => {
