@@ -6,12 +6,13 @@ import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
-import { Switch } from '@/components/ui/switch'
+import { SwitchIndicator } from '@/components/ui/switch'
 import type { WorkspaceStatusDefinition } from '../../../../../../shared/worktree/types'
 import { getWorkspaceStatusVisualMeta } from '../../workspace-status/presentation/workspace-status'
 import WorkspaceStatusAppearancePopover from '../../workspace-status/presentation/WorkspaceStatusAppearancePopover'
@@ -82,34 +83,31 @@ export default function WorkspaceKanbanSettingsMenu({
           }
         }}
       >
-        <div className="px-1 pb-2">
-          <div className="flex items-start justify-between gap-3 rounded-md px-1.5 py-1.5 hover:bg-worktree-sidebar-accent/70">
-            <span className="min-w-0 space-y-0.5">
-              <span className="block text-[12px] font-medium leading-4 text-foreground">
-                {t(
-                  'auto.components.sidebar.WorkspaceKanbanSettingsMenu.87d24a0c2f',
-                  'Sync board and issue status'
-                )}
-              </span>
-              <span className="block text-[11px] leading-4 text-muted-foreground">
-                {t(
-                  'auto.components.sidebar.WorkspaceKanbanSettingsMenu.4c2eaa78cc',
-                  'Moving a linked workspace updates its Linear issue status when a matching workflow state exists.'
-                )}
-              </span>
-            </span>
-            <Switch
-              checked={syncTaskStatusFromWorkspaceBoard}
-              onCheckedChange={() =>
-                onSyncTaskStatusFromWorkspaceBoardChange(!syncTaskStatusFromWorkspaceBoard)
-              }
-              aria-label={t(
+        <DropdownMenuItem
+          role="menuitemcheckbox"
+          aria-checked={syncTaskStatusFromWorkspaceBoard}
+          onSelect={(event) => {
+            event.preventDefault()
+            onSyncTaskStatusFromWorkspaceBoardChange(!syncTaskStatusFromWorkspaceBoard)
+          }}
+          className="mb-2 items-start justify-between"
+        >
+          <span className="min-w-0 space-y-0.5">
+            <span className="block text-[12px] font-medium leading-4 text-foreground">
+              {t(
                 'auto.components.sidebar.WorkspaceKanbanSettingsMenu.87d24a0c2f',
                 'Sync board and issue status'
               )}
-            />
-          </div>
-        </div>
+            </span>
+            <span className="block text-[11px] leading-4 text-muted-foreground">
+              {t(
+                'auto.components.sidebar.WorkspaceKanbanSettingsMenu.4c2eaa78cc',
+                'Moving a linked workspace updates its Linear issue status when a matching workflow state exists.'
+              )}
+            </span>
+          </span>
+          <SwitchIndicator checked={syncTaskStatusFromWorkspaceBoard} className="ml-1" />
+        </DropdownMenuItem>
         <DropdownMenuLabel>
           {t('auto.components.sidebar.WorkspaceKanbanSettingsMenu.395e541d5d', 'Statuses')}
         </DropdownMenuLabel>
