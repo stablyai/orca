@@ -189,7 +189,11 @@ export class StructuredAgentSessionStatusFeed {
   ): void {
     const record = this.deps.getConversation(sessionId)
     this.retireSettledChildrenOnNewTurn(sessionId, session, projection.acceptedSendKey)
-    const switchHold = this.deps.switchHoldsEnd?.(sessionId, projection.usageLimitCut) ?? false
+    const switchHold =
+      this.deps.switchHoldsEnd?.(
+        sessionId,
+        projection.signedOutContinue ?? projection.usageLimitCut
+      ) ?? false
     const pendingSwitch = switchHold !== false && switchHold !== 'moved'
     const usageLimitContinue = pendingSwitch
       ? undefined
@@ -299,29 +303,22 @@ export class StructuredAgentSessionStatusFeed {
   readCommandDetail = (id: string, childWorkId: string) =>
     this.ownership.readCommandDetail(id, childWorkId)
 
-  readChildWork(sessionId: string): AgentChildWorkView[] | undefined {
+  private readChildSafe<T>(sessionId: string, read: () => T, fallback: T): T {
     try {
-      return this.ownership.readChildWork(sessionId)
+      return read()
     } catch (error) {
       this.logFailure('child-work-read', 'child work read failed', sessionId, error)
-      return undefined
+      return fallback
     }
   }
-
+  readChildWork = (sessionId: string): AgentChildWorkView[] | undefined =>
+    this.readChildSafe(sessionId, () => this.ownership.readChildWork(sessionId), undefined)
   childWorkOpen = (sessionId: string, filter?: 'non-agent'): boolean =>
     this.ownership.childWorkOpen(sessionId, filter)
-
   captureChildWorkStops = (sessionId: string, handleIds: readonly string[]) =>
     this.ownership.captureChildWorkStops(sessionId, handleIds)
-
-  childWorkIncomplete = (sessionId: string): boolean => {
-    try {
-      return this.ownership.childWorkIncomplete(sessionId)
-    } catch (error) {
-      this.logFailure('child-work-read', 'child work read failed', sessionId, error)
-      return false
-    }
-  }
+  childWorkIncomplete = (sessionId: string): boolean =>
+    this.readChildSafe(sessionId, () => this.ownership.childWorkIncomplete(sessionId), false)
 
   readChildWorkRecords = (sessionId: string) => this.ownership.readChildWorkRecords(sessionId)
 

@@ -43,13 +43,13 @@ export function noteAccountMove(
   }
 }
 
-export function accountSwitchReset<T extends NativeChatUsageLimitCut>(
+export function accountSwitchReset<T extends NativeChatUsageLimitCut & { switchOnly?: true }>(
   id: string,
   cut: T,
   moved: ReadonlyMap<string, UsageLimitAccountMove>,
   relaunched: UsageLimitRelaunchedCuts
 ): T & SwitchReset {
-  const at = relaunched.at(id, switchFreeIdentity(cut))
+  const at = cut.switchOnly ? undefined : relaunched.at(id, switchFreeIdentity(cut))
   return withMovedCutReset(
     moved.get(id) ?? (at ? { cut: switchFreeIdentity(cut), at } : undefined),
     cut
@@ -71,4 +71,30 @@ export function accountSwitchRoom(
     scope: scopes.get(id),
     now
   })
+}
+
+export function cutRefForMovedCheck<
+  T extends { turnItemId: string; resetsAt?: number; signedOut?: { at: number } } & SwitchReset
+>(cut: T): { turnItemId: string; resetsAt?: number; signedOut?: { at: number } } {
+  return cut.resetFromSwitch
+    ? { turnItemId: cut.turnItemId, ...(cut.signedOut ? { signedOut: cut.signedOut } : {}) }
+    : cut
+}
+
+export function unheldAccountVerdict(
+  resetsAt: number,
+  awaitingRoom: boolean,
+  outOfQuota: Partial<Pick<UsageLimitAccountLabel, 'label' | 'method'>> & {
+    limitedAccount?: string
+    limitedAccountMethod?: UsageLimitAccountLabel['method']
+  }
+) {
+  return {
+    resetsAt,
+    unknownReset: false,
+    awaitingReading: false,
+    awaitingRoom,
+    releasedByRoom: false,
+    ...outOfQuota
+  }
 }

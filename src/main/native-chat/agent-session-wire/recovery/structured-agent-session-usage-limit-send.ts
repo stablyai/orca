@@ -89,11 +89,13 @@ export async function sendUsageLimitContinue(args: {
     at
   }
   try {
+    const record = deps.host.store.getRecord(id)
     const mutation = await usageLimitContinueMutation({
       sessionId: id,
       cut,
       at,
-      expectedRuntimeFence: runtimeFence
+      expectedRuntimeFence: runtimeFence,
+      switched: record?.provider === 'antigravity' && holds.isSwitchedMove(id, cut)
     })
     const result = await deps.send({
       ...mutation,

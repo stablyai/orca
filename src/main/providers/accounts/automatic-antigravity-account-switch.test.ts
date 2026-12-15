@@ -4,8 +4,13 @@ import { runProcess } from '@orca/process-host'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { DEFAULT_ACCOUNT_COOLDOWN_MS } from '../../../shared/settings/host-owned-settings'
+import {
+  DEFAULT_ACCOUNT_COOLDOWN_MS,
+  readAutomaticAccountSwitchHandledCuts,
+  readHandledSwitchRoot
+} from '../../../shared/settings/host-owned-settings'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { credential } from '../../antigravity/native-account-test-fixtures'
 import { antigravityHostAccountHome } from '../../antigravity/antigravity-host-acp'
 import { createAntigravityFileCredentialBackend } from '../../antigravity/native-file-credentials'
 import { ANTIGRAVITY_CREDENTIAL_CONFLICT } from '../../antigravity/native-file-credential-stage'
@@ -16,7 +21,9 @@ import {
 import { fetchInactiveAntigravityAccountUsage } from '../../rate-limits/providers/antigravity/antigravity-inactive-account-usage'
 import { prepareHostAntigravityRunner } from '../../rate-limits/providers/antigravity/antigravity-usage-host-program'
 import { HOST_TEST_NOW as NOW } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { automaticSwitchCutIdentity } from './automatic-account-switch'
 import type { HostAutomaticAccountSwitchRequest } from './automatic-antigravity-account-switch'
+import { createAgyCandidatePicker } from './automatic-antigravity-quota-cuts'
 import {
   DESTINATION,
   FOURTH,
@@ -516,3 +523,133 @@ it.skipIf(process.platform === 'win32')(
     expect(probed).toEqual([])
   }
 )
+
+it('walks GCP prediction denials and quota failures across saved order past 3 hops without excluding GCP, signing out, or cooling denied accounts', async () => {
+  const gcpCred = (id: string) =>
+    JSON.stringify({
+      auth_method: 'gcp',
+      unified: true,
+      token: {
+        access_token: `gcp-tok-${id}`,
+        refresh_token: `gcp-ref-${id}`
+      }
+    })
+  const gcpAccount = (id: string) => ({
+    ...storedAccount(id, gcpCred(id)),
+    authMethod: 'gcp'
+  })
+  // 1-account switchOnly denial stops immediately and never replays on repeat sweep.
+  const solo = await createAgyHarness({ accounts: [gcpAccount('a')] })
+  const soloCut = await solo.makeCut('chat-solo', 'a', 'gemini-4-neon-high', null)
+  const soloSwitchCut = { ...soloCut, cut: { ...soloCut.cut, switchOnly: true as const } }
+  expect(await solo.runSwitch([soloSwitchCut])).toMatchObject({
+    reasons: [{ reason: 'no-other-account' }]
+  })
+  expect(await solo.runSwitch([soloSwitchCut])).toBeUndefined()
+
+  // 8-account roster (mixed GCP + OAuth): denial -> quota -> denial -> ... -> exhaustion after 7 moves (N-1).
+  let now = NOW
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
+  const accounts = ids.map((id, i) =>
+    i % 2 === 0 ? gcpAccount(id) : storedAccount(id, credential(id, i + 1))
+  )
+  const h = await createAgyHarness({ accounts, now: () => now })
+  const baseCut = await h.makeCut('chat-8', 'a', 'gemini-4-neon-high', null)
+  const rootCut = { ...baseCut, cut: { ...baseCut.cut, switchOnly: true as const } }
+  const rootCutId = automaticSwitchCutIdentity(rootCut.id, rootCut.cut)
+
+  const firstMove = await h.runSwitch([rootCut])
+  expect(firstMove && !('reasons' in firstMove) ? firstMove.movedTo : undefined).toBe(
+    'b@example.invalid'
+  )
+  expect(h.vault().selectedAccountId).toBe('b')
+  // Prediction denial on a records NO cooldown on a and leaves a signed in.
+  expect(h.settings().accountCooldowns?.antigravity ?? {}).toEqual({})
+  expect(h.vault().accounts.find((x) => x.id === 'a')?.signedOutAt).toBeUndefined()
+
+  const visitedOrder = ['b']
+  for (let i = 1; i < ids.length - 1; i++) {
+    const failed = ids[i]
+    const cause = i === 1 ? ('quota' as const) : ('prediction-denied' as const)
+    now += 1_000
+    const moved = await h.runSwitch([
+      {
+        ...rootCut,
+        launchedAccountId: failed,
+        onward: {
+          accountId: failed,
+          signedOutAt: now,
+          cause,
+          ...(cause === 'quota' ? { resetsAt: now + 30_000 } : {})
+        }
+      }
+    ])
+    expect(moved).toMatchObject({ movedTo: `${ids[i + 1]}@example.invalid` })
+    visitedOrder.push(ids[i + 1])
+  }
+  expect(visitedOrder).toEqual(['b', 'c', 'd', 'e', 'f', 'g', 'h'])
+  // Only b (quota) got a cooldown; denied GCP/OAuth accounts never got cooldowns or signedOutAt.
+  expect(Object.keys(h.settings().accountCooldowns?.antigravity ?? {})).toEqual(['b:gemini'])
+  expect(h.vault().accounts.every((x) => x.signedOutAt === undefined)).toBe(true)
+
+  // Even after b's cooldown expires, failing on h exhausts the 8-account roster (no wrap back to a..g) and never replays.
+  now += 60_000
+  const lastOnward = {
+    ...rootCut,
+    launchedAccountId: 'h',
+    onward: { accountId: 'h', signedOutAt: now, cause: 'prediction-denied' as const }
+  }
+  expect(await h.runSwitch([lastOnward])).toMatchObject({
+    reasons: [{ reason: 'no-other-account' }]
+  })
+  expect(
+    readHandledSwitchRoot(
+      readAutomaticAccountSwitchHandledCuts(h.settings(), 'antigravity'),
+      rootCutId
+    ).stopped
+  ).toBe(true)
+  expect(await h.runSwitch([lastOnward])).toBeUndefined()
+
+  // Coalesced switchOnly cuts each retain their source in handled walk entries with no cooldowns;
+  // candidate picker bypasses group-only memoization for differing visited histories.
+  const h2 = await createAgyHarness({
+    accounts: [gcpAccount('a'), storedAccount('b', DESTINATION), storedAccount('c', THIRD)]
+  })
+  const c1 = {
+    ...(await h2.makeCut('chat-c1', 'a', 'gemini-4-neon-high', null)),
+    cut: {
+      ...(await h2.makeCut('chat-c1', 'a', 'gemini-4-neon-high', null)).cut,
+      switchOnly: true as const
+    }
+  }
+  const c2 = {
+    ...(await h2.makeCut('chat-c2', 'a', 'gemini-4-neon-high', null)),
+    cut: {
+      ...(await h2.makeCut('chat-c2', 'a', 'gemini-4-neon-high', null)).cut,
+      switchOnly: true as const
+    }
+  }
+  const coalesced = await h2.runSwitch([c1, c2])
+  expect(coalesced && !('reasons' in coalesced) ? coalesced.handled?.map((x) => x.id) : []).toEqual(
+    ['chat-c1', 'chat-c2']
+  )
+  expect(h2.settings().accountCooldowns?.antigravity ?? {}).toEqual({})
+  const handledSet = readAutomaticAccountSwitchHandledCuts(h2.settings(), 'antigravity')
+  expect(
+    readHandledSwitchRoot(handledSet, automaticSwitchCutIdentity(c1.id, c1.cut)).visited.has('a')
+  ).toBe(true)
+  expect(
+    readHandledSwitchRoot(handledSet, automaticSwitchCutIdentity(c2.id, c2.cut)).visited.has('a')
+  ).toBe(true)
+
+  const pick = createAgyCandidatePicker(
+    [{ account: storedAccount('b', DESTINATION) }, { account: storedAccount('c', THIRD) }],
+    undefined,
+    { runtime: 'host', wslDistro: null },
+    NOW,
+    60_000,
+    () => true
+  )
+  expect(pick('gemini', new Set(['a']))).toMatchObject({ candidate: { accountId: 'b' } })
+  expect(pick('gemini', new Set(['a', 'b']))).toMatchObject({ candidate: { accountId: 'c' } })
+})
