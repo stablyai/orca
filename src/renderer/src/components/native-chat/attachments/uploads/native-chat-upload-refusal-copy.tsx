@@ -245,8 +245,9 @@ export function buildComposerUploadNotices({
       text: `${name} didn't finish uploading. ${next}`,
       content: (
         <>
-          <span className="whitespace-nowrap font-semibold">{name}</span> didn&apos;t finish
-          uploading. <span className="text-muted-foreground">{nowrap(next, host)}</span>
+          <span className="whitespace-nowrap font-semibold">{name}</span>
+          {" didn't finish uploading. "}
+          <span className="text-muted-foreground">{nowrap(next, host)}</span>
         </>
       ),
       action: {
