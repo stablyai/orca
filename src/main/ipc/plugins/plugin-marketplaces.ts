@@ -56,6 +56,10 @@ const marketplacePluginSchema = lazyZodSchema(() =>
     pluginKey: z.string().refine(isQualifiedPluginKey, 'invalid qualified plugin key')
   })
 )
+const previewMarketplacePluginSchema = lazyZodSchema(() =>
+  // Why: a hover prefetch waits behind pages the user opened.
+  marketplacePluginSchema.extend({ prefetch: z.literal(true).optional() })
+)
 const installMarketplacePluginSchema = lazyZodSchema(() =>
   marketplacePluginSchema.extend({
     marketplaceCommit: z.string().regex(PLUGIN_COMMIT_PATTERN),
@@ -148,8 +152,10 @@ export function registerPluginMarketplaceHandlers(
     return (await services.marketplace.listPlugins()).map(pluginViewListing)
   })
   ipc.handle('plugins:previewMarketplacePlugin', async (_event, args: unknown) => {
-    const parsed = marketplacePluginSchema.parse(args)
-    return services.installer.preview(parsed.marketplaceSourceId, parsed.pluginKey)
+    const parsed = previewMarketplacePluginSchema.parse(args)
+    return services.installer.preview(parsed.marketplaceSourceId, parsed.pluginKey, {
+      prefetch: parsed.prefetch === true
+    })
   })
   ipc.handle('plugins:installMarketplacePlugin', async (_event, args: unknown) => {
     const { enableIfData, expectedFingerprint, fromInstallLink, ...identity } =

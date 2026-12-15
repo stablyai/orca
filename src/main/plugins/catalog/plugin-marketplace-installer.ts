@@ -1,5 +1,3 @@
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { PluginImageCache } from '../media/plugin-image-cache'
 import { pluginCatalogReleaseCompatibilityError } from '../../../shared/plugins/manifest/plugin-manifest-compatibility'
@@ -31,6 +29,11 @@ import type {
   PluginMarketplaceInstallResult,
   PluginMarketplacePreviewIdentity
 } from './plugin-marketplace-installer-types'
+import {
+  createPluginPreviewTreeReads,
+  pluginPreviewTreeKey,
+  readPluginMarketplacePreviewTree
+} from './plugin-marketplace-preview-tree'
 
 export type {
   PluginMarketplaceInstallPreview,
@@ -45,6 +48,8 @@ export class PluginMarketplaceInstaller {
   private readonly blockedPluginReason: (pluginKey: string) => string | null
   private readonly imageCache: PluginImageCache | null
   private readonly revokeConsent: (pluginKey: string) => () => Promise<void>
+  // Why never used by install: an install downloads and verifies its own checkout.
+  private readonly previewTrees = createPluginPreviewTreeReads()
 
   constructor(options: {
     marketplace: PluginMarketplaceService
@@ -65,75 +70,42 @@ export class PluginMarketplaceInstaller {
 
   async preview(
     marketplaceSourceId: string,
-    pluginKey: string
+    pluginKey: string,
+    options: { prefetch?: boolean } = {}
   ): Promise<PluginMarketplaceInstallPreview> {
     const listing = await this.requireListing(marketplaceSourceId, pluginKey)
     const incompatible = this.releaseCompatibilityError(listing)
     if (incompatible) {
       throw new Error(incompatible)
     }
-    const stagingDirectory = await mkdtemp(join(tmpdir(), 'orca-plugin-marketplace-preview-'))
-    try {
-      const [
-        { checkoutPluginGitSource },
-        { inspectPluginInstallTree },
-        { cachePluginPreviewImages }
-      ] = await Promise.all([
-        import('../installation/plugin-git-repository'),
-        import('../installation/plugin-install-staging'),
-        import('./plugin-marketplace-preview-images')
-      ])
-      const resolvedCommit = await checkoutPluginGitSource({
-        url: listing.source.url,
-        // Why: a pinned release names its commit; the listed ref is only what the author calls it.
-        ref: listing.release?.commit ?? listing.source.ref,
-        ...(listing.source.path ? { path: listing.source.path } : {}),
-        destination: stagingDirectory,
-        workingDirectory: tmpdir()
-      })
-      const inspection = await inspectPluginInstallTree({
-        rootDir: stagingDirectory,
-        hostVersion: this.hostVersion,
-        identity: { pluginKey },
-        ...(listing.release ? { release: { record: listing.release, resolvedCommit } } : {})
-      })
-      if (!inspection.ok) {
-        throw new Error(inspection.error)
-      }
-      const images = await cachePluginPreviewImages(
-        this.imageCache,
-        stagingDirectory,
-        inspection.manifest
-      )
-      const vmRecipeIdentities =
-        inspection.manifest.contributes.vmRecipes.length > 0
-          ? await (
-              await import('../contributions/plugin-vm-recipe-identities')
-            ).readPluginVmRecipeIdentities(stagingDirectory, inspection.manifest)
-          : undefined
-      // Why every preview, not only updates: an install link to an installed plugin replaces it too.
-      const moved = marketplaceInstallMoved(await this.readLockEntry(pluginKey), listing.source)
-      return {
-        marketplaceSourceId,
-        marketplaceName: listing.marketplaceName,
-        marketplaceOwner: listing.marketplaceOwner,
-        marketplaceCommit: listing.marketplaceCommit,
-        pluginKey,
-        source: listing.source,
-        resolvedCommit,
-        contentHash: inspection.contentHash,
-        consentFingerprint: inspection.consentFingerprint,
-        manifest: inspection.manifest,
-        official: listing.official,
-        ...(listing.managedByTeams ? { managedByTeams: listing.managedByTeams } : {}),
-        bundled: listing.bundled,
-        ...(listing.blockedByKillList ? { blockedByKillList: listing.blockedByKillList } : {}),
-        ...(images ? { images } : {}),
-        ...(vmRecipeIdentities !== undefined ? { vmRecipeIdentities } : {}),
-        ...(moved ? { repositoryMoved: true as const } : {})
-      }
-    } finally {
-      await rm(stagingDirectory, { recursive: true, force: true })
+    const { key, keep } = pluginPreviewTreeKey(marketplaceSourceId, pluginKey, listing)
+    const tree = await this.previewTrees.read(
+      key,
+      { priority: options.prefetch ? 'prefetch' : 'open', keep },
+      () =>
+        readPluginMarketplacePreviewTree({
+          listing,
+          pluginKey,
+          hostVersion: this.hostVersion,
+          imageCache: this.imageCache
+        })
+    )
+    // Why every preview, not only updates: an install link to an installed plugin replaces it too.
+    const moved = marketplaceInstallMoved(await this.readLockEntry(pluginKey), listing.source)
+    return {
+      marketplaceSourceId,
+      marketplaceName: listing.marketplaceName,
+      marketplaceOwner: listing.marketplaceOwner,
+      marketplaceCommit: listing.marketplaceCommit,
+      pluginKey,
+      source: listing.source,
+      // Why a copy: one reused read serves many callers, and none may change another's manifest.
+      ...structuredClone(tree),
+      official: listing.official,
+      ...(listing.managedByTeams ? { managedByTeams: listing.managedByTeams } : {}),
+      bundled: listing.bundled,
+      ...(listing.blockedByKillList ? { blockedByKillList: listing.blockedByKillList } : {}),
+      ...(moved ? { repositoryMoved: true as const } : {})
     }
   }
 

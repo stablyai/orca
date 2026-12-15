@@ -230,9 +230,11 @@ export type PluginsApi = {
     fileType: string,
     purpose?: 'open' | 'editor'
   ) => Promise<PluginFileTypeHostSuggestion | null>
+  /** `prefetch`: a hover read, which main runs after the pages the user opened. */
   previewMarketplacePlugin: (args: {
     marketplaceSourceId: string
     pluginKey: string
+    prefetch?: true
   }) => Promise<PluginMarketplaceHostInstallPreview>
   /** With `enableIfData`, main also turns the plugin on when the installed manifest is
    *  `execution: 'data'` and, if given, its fingerprint is `expectedFingerprint`; anything else

@@ -27,11 +27,12 @@ function marketplaceError(cause: unknown, fallback: string): string {
 
 /** Reads each listing's install preview once; a failed read is retried on the next ask. */
 export function createPluginPagePreviewCache(): PluginPreviewCache {
-  return new PluginPreviewCache((listing) =>
+  return new PluginPreviewCache((listing, prefetch) =>
     window.api.plugins
       .previewMarketplacePlugin({
         marketplaceSourceId: listing.marketplaceSourceId,
-        pluginKey: listing.pluginKey
+        pluginKey: listing.pluginKey,
+        ...(prefetch ? { prefetch: true as const } : {})
       })
       .then((preview): PluginPagePreview => ({ ok: true, preview }))
       .catch((cause: unknown): PluginPagePreview => {
@@ -205,7 +206,8 @@ export function usePluginCatalog({
   }, [previewRequest, listings, loading])
 
   const fetchPreview = useCallback(
-    (listing: PluginMarketplaceHostListing) => previewCache.fetch(listing),
+    (listing: PluginMarketplaceHostListing, options?: { prefetch?: boolean }) =>
+      previewCache.fetch(listing, options),
     [previewCache]
   )
 

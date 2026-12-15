@@ -12,7 +12,10 @@ export const PLUGIN_PREFETCH_SESSION_CAP = 12
  * (the latest hover wins), cancelled when the pointer leaves, and capped per visit.
  */
 export function usePluginHoverPrefetch(
-  fetchPreview: (listing: PluginMarketplaceHostListing) => Promise<PluginPagePreview>
+  fetchPreview: (
+    listing: PluginMarketplaceHostListing,
+    options: { prefetch: true }
+  ) => Promise<PluginPagePreview>
 ): {
   intend: (listing: PluginMarketplaceHostListing) => void
   cancel: () => void
@@ -38,7 +41,7 @@ export function usePluginHoverPrefetch(
       timerRef.current = setTimeout(() => {
         timerRef.current = null
         fetchedRef.current.add(key)
-        void fetchPreview(listing)
+        void fetchPreview(listing, { prefetch: true })
       }, PLUGIN_PREFETCH_INTENT_MS)
     },
     [cancel, fetchPreview]
