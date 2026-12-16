@@ -10,6 +10,7 @@ import {
   getBrowserLinkRoutingDescription,
   getLinkRoutingBackgroundSearchEntry,
   getLinkPlacementSearchEntry,
+  getLinkRoutingExistingTabSearchEntry,
   getLinkRoutingModifierDescription,
   getLinkRoutingModifierTitle
 } from './routing/browser-link-routing-copy'
@@ -280,6 +281,7 @@ export function getBrowserPaneSearchEntries(
     getBrowserSitePermissionsSearchEntry(),
     getBrowserProfileScopeSearchEntry(),
     getLinkRoutingBackgroundSearchEntry(t),
-    getLinkPlacementSearchEntry(t)
+    getLinkPlacementSearchEntry(t),
+    getLinkRoutingExistingTabSearchEntry(t)
   ]
 }
