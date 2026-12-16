@@ -8,6 +8,8 @@ export type VersionedCacheDatabaseSchema = {
   // Idempotent DDL, including `meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   // which holds the schema version.
   sql: string
+  // Register functions used by the schema SQL, including after reopening a stale database.
+  beforeSchema?: (db: SyncDatabase) => void
   // Runs inside the same rebuild-on-corruption scope as the schema.
   afterSchema?: (db: SyncDatabase) => void
   // SQLite will not create the directory; this is its mode when this call does.
@@ -61,6 +63,7 @@ function openExisting(path: string, schema: VersionedCacheDatabaseSchema): SyncD
       removeVersionedCacheDatabase(path, schema.removal)
       db = openWithPragmas(path, schema)
     }
+    schema.beforeSchema?.(db)
     db.exec(schema.sql)
     schema.afterSchema?.(db)
     db.prepare(
