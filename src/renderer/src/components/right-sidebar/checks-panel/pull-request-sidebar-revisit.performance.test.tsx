@@ -585,6 +585,39 @@ describe('pull request sidebar revisit panel policy', () => {
     expect(counts.prComments - baseline.prComments).toBe(1)
     expect(obs.checksSkeletons).toBe(0)
     expect(obs.commentsSkeletons).toBe(0)
+
+    // Head SHA push while a forced comments refresh is in flight must not leave commentsLoading stuck true.
+    pendingChecks = null
+    pendingComments = Promise.withResolvers<PRComment[]>()
+    let headPushRead!: Promise<void>
+    act(() => {
+      headPushRead = obs.latestModel!.fetchComments({ force: true })
+    })
+    expect(obs.latestModel?.commentsLoading).toBe(true)
+    const prKey = getGitHubPRCacheKey(
+      REPO.path,
+      REPO.id,
+      'feature-42',
+      null,
+      null,
+      REPO.executionHostId,
+      true
+    )
+    act(() => {
+      useAppStore.setState((s) => ({
+        prCache: {
+          ...s.prCache,
+          [prKey]: { data: makePR(42, { headSha: 'sha-42-v2' }), fetchedAt: Date.now() }
+        }
+      }))
+    })
+    await act(async () => vi.advanceTimersByTimeAsync(10))
+    expect(obs.latestModel?.commentsLoading).toBe(true)
+    await act(async () => {
+      pendingComments!.resolve([])
+      await headPushRead
+    })
+    expect(obs.latestModel?.commentsLoading).toBe(false)
   })
 
   it('fences comment edits and deletes against an in-flight comments read so stale data never reverts on return', async () => {
