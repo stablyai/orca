@@ -46,9 +46,11 @@ it.each([
   const store = createStore()
   store.updateSettings({ experimentalAppRail: false, showTasksButton: true })
   await store.flushPendingOrThrowAsync()
+  const changed = vi.fn()
+  store.onSettingsChanged(changed)
   vi.spyOn(ProfileStateSqliteAuthority.prototype, 'writeSerializedDomains').mockImplementationOnce(
     () => {
-      store.updateSettings({ showTasksButton: false })
+      store.updateSettings({ showTasksButton: false }, { notifyListeners: true })
       throw failure
     }
   )
@@ -63,5 +65,6 @@ it.each([
     }
   )
   await expect(save).rejects.toThrow(failure.message)
+  expect(changed).toHaveBeenCalledWith({ showTasksButton: false }, store.getSettings(), undefined)
   expect(store.getSettings()).toMatchObject({ experimentalAppRail: false, showTasksButton: false })
 })

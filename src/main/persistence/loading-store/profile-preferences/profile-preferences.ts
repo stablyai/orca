@@ -124,7 +124,18 @@ export class ProfilePreferences {
     } = {}
   ): Promise<GlobalSettings> {
     const { runtime, switchWrites } = this[profilePreferencesContext]
-    let changedUpdates: Partial<GlobalSettings> = {}
+    let changed: [string, unknown][] = []
+    const enablingRail =
+      updates.experimentalAppRail === true && updates.experimentalActivityCenter === true
+    const publishLiveChanges = (originWebContentsId?: number): void => {
+      if (options.notifyListeners && changed.length) {
+        const live = new Map(Object.entries(runtime.state.settings))
+        const matches = changed.filter(([key, value]) => Object.is(live.get(key), value))
+        if (matches.length) {
+          notifySettingsChanged(this, Object.fromEntries(matches), originWebContentsId)
+        }
+      }
+    }
     await runtime.runDurableMutation(() => {
       const previous = runtime.state.settings
       if (options.shouldUpdate && !options.shouldUpdate(previous)) {
@@ -133,33 +144,29 @@ export class ProfilePreferences {
       const next = this.updateSettings(updates)
       const previousEntries = new Map(Object.entries(previous))
       const updateKeys = new Set(Object.keys(updates))
-      changedUpdates = Object.fromEntries(
-        Object.entries(next).filter(
-          ([key, value]) => updateKeys.has(key) && !Object.is(previousEntries.get(key), value)
-        )
+      changed = Object.entries(next).filter(
+        ([key, value]) => updateKeys.has(key) && !Object.is(previousEntries.get(key), value)
       )
       const rollback = createSettingsFlushRollback(runtime, switchWrites, previous, next, updates)
       // Never let a later unrelated flush persist an unconfirmed choice.
       return {
         value: undefined,
         writtenHostIds: [],
-        rollback,
-        rollbackOnIndeterminate:
-          'agentCliUpdateMode' in updates ||
-          (updates.experimentalAppRail === true && updates.experimentalActivityCenter === true)
+        rollback: () => {
+          rollback()
+          // A later matching edit looked unchanged against the tentative settings.
+          if (enablingRail) {
+            try {
+              publishLiveChanges()
+            } catch (error) {
+              console.error('[preferences] Settings rollback listener failed:', error)
+            }
+          }
+        },
+        rollbackOnIndeterminate: 'agentCliUpdateMode' in updates || enablingRail
       }
     })
-    if (options.notifyListeners && Object.keys(changedUpdates).length > 0) {
-      const currentEntries = new Map(Object.entries(runtime.state.settings))
-      const liveUpdates = Object.fromEntries(
-        Object.entries(changedUpdates).filter(([key, value]) =>
-          Object.is(currentEntries.get(key), value)
-        )
-      )
-      if (Object.keys(liveUpdates).length > 0) {
-        notifySettingsChanged(this, liveUpdates, options.originWebContentsId)
-      }
-    }
+    publishLiveChanges(options.originWebContentsId)
     return this.getSettings()
   }
 
