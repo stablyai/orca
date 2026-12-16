@@ -31,7 +31,8 @@ export function readAgentPromptAftermath(
     processReplaced: false,
     turnStarted:
       current.workingSequence > prompt.baselineWorkingSequence ||
-      (current.explicitWorkingStartedAt !== null &&
+      (!current.historicalHookStart &&
+        current.explicitWorkingStartedAt !== null &&
         current.explicitWorkingStartedAt > (prompt.baselineExplicitWorkingStartedAt ?? 0)),
     permissionSeen:
       current.status === 'permission' ||

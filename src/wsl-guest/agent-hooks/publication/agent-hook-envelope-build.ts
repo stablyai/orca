@@ -37,6 +37,7 @@ export function buildRelayHookEnvelope(
     worktreeId: event.worktreeId,
     connectionId: null,
     hasExplicitPrompt: event.hasExplicitPrompt,
+    submittedPromptDigest: options.isReplay ? undefined : event.submittedPromptDigest,
     promptInteractionKey: event.promptInteractionKey,
     hookEventName: event.hookEventName,
     providerPromptId: event.providerPromptId,

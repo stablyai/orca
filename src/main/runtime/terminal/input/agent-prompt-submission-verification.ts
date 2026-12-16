@@ -19,6 +19,7 @@ export type AgentPromptActivity = Readonly<{
   workingSequence: number
   /** Hook turn start, pinned across same-state pings and available without a window/title. */
   explicitWorkingStartedAt: number | null
+  historicalHookStart?: boolean
   /** Post-Enter pane bytes can prove delivery when no turn-start edge is observable. */
   outputSequence: number
   status: 'working' | 'permission' | 'idle' | null
@@ -31,7 +32,7 @@ export type AgentPromptWaitTextCache = {
 
 export type AgentPromptTurnStartEvidence =
   | { kind: 'lifecycle'; workingSequence: number }
-  | { kind: 'hook'; workingStartedAt: number }
+  | { kind: 'hook'; workingStartedAt: number; historical?: boolean }
 
 type AgentPromptVerificationOptions = {
   baseline: AgentPromptActivity
@@ -176,11 +177,16 @@ function agentPromptEffectAccepted(
       }) ?? true
     )
   }
-  if (allowHookEvidence && observedHookWorkingAfterBaseline(baseline, current)) {
+  if (
+    allowHookEvidence &&
+    (!current.historicalHookStart || acceptTurnStart) &&
+    observedHookWorkingAfterBaseline(baseline, current)
+  ) {
     return (
       acceptTurnStart?.({
         kind: 'hook',
-        workingStartedAt: current.explicitWorkingStartedAt!
+        workingStartedAt: current.explicitWorkingStartedAt!,
+        historical: current.historicalHookStart
       }) ?? true
     )
   }

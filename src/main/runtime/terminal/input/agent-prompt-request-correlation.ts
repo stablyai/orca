@@ -1,3 +1,4 @@
+import { submittedPromptDigest } from '../../../../shared/agent-hook-listener/submitted-prompt-digest'
 import type { AgentPromptTurnStartEvidence } from './agent-prompt-submission-verification'
 
 /** Attribute each PTY-wide turn to the oldest eligible queued prompt; one turn cannot settle multiple requests. */
@@ -12,7 +13,32 @@ export type AgentPromptRequestBaseline = {
   baselineExplicitWorkingStartedAt: number | null
 }
 
-type RegisteredRequest = AgentPromptRequestBaseline & { hookStart?: number }
+type RegisteredRequest = AgentPromptRequestBaseline & {
+  promptHash?: string
+  hookStart?: number
+  matchedPrompt?: boolean
+}
+
+type HookStart = { generation: number; at: number; assigned: boolean; promptHash?: string }
+
+function reserveHookStart(requests: RegisteredRequest[], start: HookStart): void {
+  const eligible = requests.filter(
+    (request) =>
+      request.generation === start.generation &&
+      request.hookStart === undefined &&
+      start.at > (request.baselineExplicitWorkingStartedAt ?? 0)
+  )
+  const matches = start.promptHash
+    ? eligible.filter((request) => request.promptHash === start.promptHash)
+    : []
+  const owner = matches[0] ?? eligible[0]
+  if (owner) {
+    owner.hookStart = start.at
+    // A terminal-wide edge alone cannot prove a particular receipt after the agent went idle.
+    owner.matchedPrompt = matches.length === 1 && eligible.every((request) => request.promptHash)
+    start.assigned = true
+  }
+}
 
 type TurnStartClaim = {
   generation: number
@@ -25,10 +51,7 @@ type TurnStartClaim = {
 export class AgentPromptRequestCorrelation {
   private readonly requestsByPty = new Map<string, RegisteredRequest[]>()
   private readonly claimsByPty = new Map<string, TurnStartClaim[]>()
-  private readonly latestHookByPty = new Map<
-    string,
-    { generation: number; at: number; assigned: boolean }
-  >()
+  private readonly latestHookByPty = new Map<string, HookStart>()
   private readonly awaitingHookPtys = new Set<string>()
 
   needsHookStart(ptyId?: string): boolean {
@@ -44,29 +67,28 @@ export class AgentPromptRequestCorrelation {
   }
 
   // A caller may retry after its agent went idle. Reserve each start once, even without a watcher.
-  observeHookStart(ptyId: string, generation: number, startedAt: number | null): number | null {
+  observeHookStart(
+    ptyId: string,
+    generation: number,
+    startedAt: number | null,
+    promptHash?: string
+  ): number | null {
     const prior = this.latestHookByPty.get(ptyId)
     const last = prior?.generation === generation ? prior.at : null
     if (startedAt === null || startedAt <= (last ?? 0)) {
       return last
     }
-    const request = this.requestsByPty
-      .get(ptyId)
-      ?.find(
-        (candidate) =>
-          candidate.generation === generation &&
-          candidate.hookStart === undefined &&
-          startedAt > (candidate.baselineExplicitWorkingStartedAt ?? 0)
-      )
-    if (request) {
-      request.hookStart = startedAt
+    const start = { generation, at: startedAt, assigned: false, promptHash }
+    this.latestHookByPty.set(ptyId, start)
+    const requests = this.requestsByPty.get(ptyId)
+    if (requests) {
+      reserveHookStart(requests, start)
       this.updateHookInterest(ptyId)
     }
-    this.latestHookByPty.set(ptyId, { generation, at: startedAt, assigned: !!request })
     return startedAt
   }
 
-  register(ptyId: string, request: AgentPromptRequestBaseline): void {
+  register(ptyId: string, request: AgentPromptRequestBaseline, prompt?: string): void {
     const requests = this.requestsByPty.get(ptyId) ?? []
     const existing = requests.findIndex(
       (candidate) =>
@@ -75,18 +97,24 @@ export class AgentPromptRequestCorrelation {
     if (existing !== -1) {
       requests.splice(existing, 1)
     }
-    // A hook may arrive between Enter and registration during a held-prompt check.
+    requests.push({ ...request, promptHash: submittedPromptDigest(prompt) })
+    // A hook can arrive between Enter and registration. Reconsider only an unclaimed reservation.
     const last = this.latestHookByPty.get(ptyId)
-    const registered: RegisteredRequest = { ...request }
     if (
       last?.generation === request.generation &&
-      !last.assigned &&
       last.at > (request.baselineExplicitWorkingStartedAt ?? 0)
     ) {
-      registered.hookStart = last.at
-      last.assigned = true
+      const owner = requests.find(
+        (candidate) => candidate.generation === last.generation && candidate.hookStart === last.at
+      )
+      if (owner) {
+        owner.hookStart = undefined
+        owner.matchedPrompt = undefined
+      }
+      if (owner || !last.assigned) {
+        reserveHookStart(requests, last)
+      }
     }
-    requests.push(registered)
     if (requests.length > REQUESTS_PER_PTY_LIMIT) {
       requests.splice(0, requests.length - REQUESTS_PER_PTY_LIMIT)
     }
@@ -149,7 +177,11 @@ export class AgentPromptRequestCorrelation {
       claim = this.findClaim(ptyId, generation, requestId)
     } else {
       this.observeHookStart(ptyId, generation, evidence.workingStartedAt)
-      if (request.hookStart === undefined || request.hookStart > evidence.workingStartedAt) {
+      if (
+        request.hookStart === undefined ||
+        request.hookStart > evidence.workingStartedAt ||
+        (evidence.historical && !request.matchedPrompt)
+      ) {
         return false
       }
       claim = { generation, kind: 'hook', value: request.hookStart, requestId }

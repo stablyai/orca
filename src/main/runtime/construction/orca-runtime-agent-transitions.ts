@@ -213,13 +213,11 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     super(...args)
     this.servedOrcaProfileId = args[2]?.servedOrcaProfileId ?? null
     this.automation.botChat = (bot, id) => botChatTakingMail(this, bot, id)
+    const transitions = this.agentTransitions
     // Subscribe before phone push and worker turn-stops so in-flight switches register synchronously.
-    this.agentTransitions.subscribe((change) => this.terminalUsageLimit.observe(change))
-    this.subscribePromptHooks(this.agentTransitions)
-    this.agentTransitions.subscribeHostLists((change) =>
-      this.terminalAgentPhonePush.observe(change)
-    )
-    followAgentPhasesForBots(this.agentTransitions, this.botChangeNotices, {
+    transitions.subscribe((change) => this.terminalUsageLimit.observe(change))
+    transitions.subscribeHostLists((change) => this.terminalAgentPhonePush.observe(change))
+    followAgentPhasesForBots(transitions, this.botChangeNotices, {
       hasBots: () => this.bots.list().length > 0,
       botOfWorkspace: (worktreeId) => this.botOfWorkspace(worktreeId),
       botOfPane: (paneKey) => {
@@ -258,11 +256,9 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
         return botId ? { botIds: [botId], kinds: ['workers'] } : null
       }
     )
-    this.agentTransitions.subscribe((change) =>
-      this.terminalWorkerApprovals.observePaneChange(change)
-    )
-    this.agentTransitions.subscribe((change) => this.terminalWorkerTurnStops.observe(change))
-    this.agentTransitions.subscribe((change) => this.workerAutoReleaseActivity.observePane(change))
+    transitions.subscribe((change) => this.terminalWorkerApprovals.observePaneChange(change))
+    transitions.subscribe((change) => this.terminalWorkerTurnStops.observe(change))
+    transitions.subscribe((change) => this.workerAutoReleaseActivity.observePane(change))
     const saveMovedWorkerSessions = watchMovedWorkerResumeSessions(
       this,
       () => this._orchestrationDb
@@ -311,6 +307,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
       }
     })
     const subscribe = store.subscribeEnrichedStatus?.bind(store)
+    const detachPrompts = subscribe?.((row) => this.observePromptHookStart(row))
     const detachTitles = subscribe
       ? subscribeHookStatusTitles({ subscribeEnrichedStatus: subscribe }, this)
       : () => {}
@@ -318,6 +315,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
       detachCrew()
       detachRows()
       this.crewChanges.notify(new Set(['status', 'names']))
+      detachPrompts?.()
       detachTitles()
       detachTransitions()
       store.setHookRowWorkspace?.(null)
