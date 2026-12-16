@@ -41,7 +41,7 @@ const ACT =
 const FIELD =
   'rounded-md border border-input bg-background text-xs text-foreground outline-none focus:ring-1 focus:ring-ring'
 const LOC =
-  'min-w-0 truncate rounded px-1 font-mono text-2xs text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+  'block max-w-full truncate text-left font-mono text-xs text-muted-foreground hover:text-foreground'
 const RAIL = 'ml-[9px] flex min-w-0 flex-col gap-1.5 border-l border-panel-border pl-4'
 
 export const groupComments = (g: PRCommentGroup): PRComment[] =>
@@ -171,7 +171,7 @@ export function ReviewCommentThread(
         ? () => setEdit({ id: c.id, draft: c.body, saving: false })
         : undefined
     const onDel = mut && onDeleteComment ? () => onDeleteComment(c) : undefined
-    const cls = cn('flex min-w-0 items-center', isRoot ? 'gap-2 text-xs' : 'gap-1.5 text-xs')
+    const cls = cn('flex min-w-0 items-center text-xs', isRoot ? 'gap-2' : 'gap-1.5')
     const av = isRoot ? 'size-[18px] shrink-0 text-3xs' : 'size-4 shrink-0 text-3xs'
     return (
       <div className={cls}>
@@ -184,19 +184,19 @@ export function ReviewCommentThread(
             {t('pullRequestSidebar.botTag', 'bot')}
           </span>
         )}
-        {isRoot && (
-          <CommentLocationLabel comment={c} className={LOC} onOpenLocation={onOpenLocation} />
-        )}
-        <span className="ml-auto shrink-0 text-2xs tabular-nums text-muted-foreground/70">
-          {formatPrCommentRelativeTime(c.createdAt, now, t)}
+        {/* One trailing group for every row, so root, reply and event times end at the same x. */}
+        <span className="ml-auto flex shrink-0 items-center gap-2">
+          <span className="text-2xs tabular-nums text-muted-foreground/70">
+            {formatPrCommentRelativeTime(c.createdAt, now, t)}
+          </span>
+          <CopyButton text={buildCopyText(c)} />
+          <CommentMoreMenu
+            comment={c}
+            botAuthorOverrides={bots}
+            onStartEdit={onEd}
+            onDelete={onDel}
+          />
         </span>
-        <CopyButton text={buildCopyText(c)} />
-        <CommentMoreMenu
-          comment={c}
-          botAuthorOverrides={bots}
-          onStartEdit={onEd}
-          onDelete={onDel}
-        />
       </div>
     )
   }
@@ -213,6 +213,16 @@ export function ReviewCommentThread(
   return (
     <div className="flex min-w-0 flex-col gap-1 py-0.5" data-testid="pr-activity-thread">
       {head(root, true)}
+      {root.path && (
+        <div className="min-w-0 pl-[26px]">
+          <CommentLocationLabel
+            comment={root}
+            className={LOC}
+            onOpenLocation={onOpenLocation}
+            fullPath
+          />
+        </div>
+      )}
       <div className={RAIL} data-testid="pr-thread-rail">
         {list.map((c, i) => (
           <div

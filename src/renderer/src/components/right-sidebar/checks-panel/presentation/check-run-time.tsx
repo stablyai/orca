@@ -31,7 +31,7 @@ function parseTime(value: string | undefined): number | null {
   return Number.isFinite(ms) ? ms : null
 }
 
-function formatAge(ageMs: number, t: Translate = translate, intlLocale?: string): string {
+export function formatAge(ageMs: number, t: Translate = translate, intlLocale?: string): string {
   // A provider clock slightly ahead of ours must not read as a future run.
   if (ageMs < MINUTE_MS) {
     return t('auto.components.right.sidebar.checks.panel.runTime.justNow', 'just now')

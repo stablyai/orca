@@ -10,9 +10,10 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SkeletonBar } from '@/components/ui/skeleton-bar'
 import { cn } from '@/lib/class-names'
-import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -20,12 +21,7 @@ import { appStoreActions } from '@/store/actions'
 import { classifyCheckOutcome } from '../../../../../../shared/source-control/checks/provider-check-summary'
 import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
 import { CHECK_COLOR, CHECK_ICON, checkPresentationKey } from './check-presentation'
-import {
-  checkRunDurationMs,
-  formatElapsed,
-  formatRunDuration,
-  useCheckRunNow
-} from './check-run-time'
+import { CheckTimeTip, checkTimeLine, checkWord } from './check-row-time-tip'
 import { useChecksListState } from '../refresh/use-checks-list-state'
 import { callSidebarGitHub } from '../review-data/use-pull-request-sidebar-details'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
@@ -58,69 +54,6 @@ function checkRank(c: PRCheckDetail): number {
         : 6
 }
 
-/** Status word and native-title copy per rank; passed rows carry no word. */
-function checkStatus(
-  check: PRCheckDetail,
-  rank: number,
-  nowMs: number,
-  t: Translate,
-  intlLocale: string
-): { word: string | null; title: string | undefined } {
-  const ran = checkRunDurationMs(check)
-  const dur = ran !== null && ran >= 1000 ? formatRunDuration(ran, intlLocale) : null
-  const startedMs = check.startedAt ? Date.parse(check.startedAt) : Number.NaN
-  const elapsed = Number.isFinite(startedMs) ? formatElapsed(nowMs - startedMs, intlLocale) : null
-  const conclusion = check.conclusion?.toLowerCase()
-  const failedAfter =
-    dur && t('pullRequestSidebar.checkFailedAfter', 'Failed after {{duration}}', { duration: dur })
-  // Awaiting approval is not queued, and neutral or allowed-failure runs are not skipped: no word.
-  const [word, timed] =
-    conclusion === 'action_required'
-      ? [null, null]
-      : check.gitlabAllowedFailure && conclusion === 'neutral'
-        ? [null, failedAfter]
-        : rank === 0
-          ? [t('pullRequestSidebar.checkFailed', 'Failed'), failedAfter]
-          : rank === 1
-            ? [
-                t('pullRequestSidebar.checkRunning', 'Running'),
-                elapsed &&
-                  t('pullRequestSidebar.checkRunningFor', 'Running for {{duration}}', {
-                    duration: elapsed
-                  })
-              ]
-            : rank === 2
-              ? [t('pullRequestSidebar.queued', 'Queued'), null]
-              : rank === 3
-                ? [
-                    t('pullRequestSidebar.checkCancelled', 'Cancelled'),
-                    dur &&
-                      t('pullRequestSidebar.checkCancelledAfter', 'Cancelled after {{duration}}', {
-                        duration: dur
-                      })
-                  ]
-                : rank === 4 && conclusion === 'skipped'
-                  ? [t('pullRequestSidebar.checkSkipped', 'Skipped'), null]
-                  : rank === 5
-                    ? [
-                        null,
-                        dur &&
-                          t('pullRequestSidebar.checkPassedIn', 'Passed in {{duration}}', {
-                            duration: dur
-                          })
-                      ]
-                    : [null, null]
-  const commit = check.notLatestCommitSha
-    ? t(
-        'auto.components.right.sidebar.checks.panel.runTime.notLatestCommitDetail',
-        'Ran on commit {{sha}}, not the latest commit',
-        { sha: check.notLatestCommitSha.slice(0, 8) }
-      )
-    : null
-  const lines = [timed, commit].filter(Boolean)
-  return { word, title: lines.length ? lines.join('\n') : undefined }
-}
-
 type Model = Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
 
 export function ChecksPropertyRow(p: { model: Model; coldChecks: boolean }) {
@@ -147,8 +80,6 @@ export function ChecksPropertyRow(p: { model: Model; coldChecks: boolean }) {
   })
   const { rows, detailsByCheckKey, requestCheckDetails, resolvedWorktreeId } = list
   const intlLocale = useIntlLocale()
-  // Only a running check's title ages, so the clock runs only while one is listed.
-  const nowMs = useCheckRunNow(rows.some((r) => r.check.status === 'in_progress'))
   const openEditor = (row: (typeof rows)[number]) => {
     if (!resolvedWorktreeId) {
       return
@@ -301,57 +232,69 @@ export function ChecksPropertyRow(p: { model: Model; coldChecks: boolean }) {
             const k = checkPresentationKey(row.check)
             const RIcon = CHECK_ICON[k] ?? CircleDashed
             const failedRow = isFail(row.check)
-            const status = checkStatus(row.check, checkRank(row.check), nowMs, t, intlLocale)
+            const rank = checkRank(row.check)
+            const word = checkWord(row.check, rank, t)
+            // Whether a line exists never depends on the clock; the open tooltip reads the time.
+            const hasTip = checkTimeLine(row.check, rank, 0, t, intlLocale) !== null
             const onRow = (e: React.MouseEvent) =>
               row.key === '__pipeline__'
                 ? row.check.url && openAppHttpLink(row.check.url, { event: e })
                 : openEditor(row)
             return (
-              <div key={row.key} title={status.title} className={cn('group/chk', ROW_CLS)}>
-                <button
-                  type="button"
-                  className={`flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded text-left ${FOCUS}`}
-                  onClick={onRow}
-                >
-                  <RIcon
-                    className={cn(
-                      'size-3.5 shrink-0',
-                      CHECK_COLOR[k] ?? 'text-muted-foreground',
-                      k === 'pending' && SPIN
-                    )}
-                  />
-                  <span
-                    className={cn(
-                      'min-w-0 flex-1 truncate text-foreground',
-                      failedRow && 'font-medium'
-                    )}
-                  >
-                    {row.check.name}
-                  </span>
-                  {status.word && (
-                    <span
-                      className={cn(
-                        'shrink-0 text-right',
-                        failedRow ? CHECK_COLOR[k] : 'text-muted-foreground'
-                      )}
+              <Tooltip key={row.key}>
+                <TooltipTrigger asChild>
+                  <div className={cn('group/chk', ROW_CLS)}>
+                    <button
+                      type="button"
+                      className={`flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded text-left ${FOCUS}`}
+                      onClick={onRow}
                     >
-                      {status.word}
-                    </span>
-                  )}
-                </button>
-                {row.check.url ? (
-                  <button
-                    type="button"
-                    aria-label={openLbl}
-                    className={cn(EXT_BTN, !failedRow && EXT_HOVER_ONLY)}
-                    onClick={(e) => openAppHttpLink(row.check.url!, { event: e })}
-                  >
-                    <ExternalLink className="size-3" />
-                  </button>
-                ) : (
-                  <span className="size-5 shrink-0" />
+                      <RIcon
+                        className={cn(
+                          'size-3.5 shrink-0',
+                          CHECK_COLOR[k] ?? 'text-muted-foreground',
+                          k === 'pending' && SPIN
+                        )}
+                      />
+                      <span
+                        className={cn(
+                          'min-w-0 flex-1 truncate text-foreground',
+                          failedRow && 'font-medium'
+                        )}
+                      >
+                        {row.check.name}
+                      </span>
+                      {word && (
+                        <span
+                          className={cn(
+                            'shrink-0 text-right',
+                            failedRow ? CHECK_COLOR[k] : 'text-muted-foreground'
+                          )}
+                        >
+                          {word}
+                        </span>
+                      )}
+                    </button>
+                    {row.check.url ? (
+                      <button
+                        type="button"
+                        aria-label={openLbl}
+                        className={cn(EXT_BTN, !failedRow && EXT_HOVER_ONLY)}
+                        onClick={(e) => openAppHttpLink(row.check.url!, { event: e })}
+                      >
+                        <ExternalLink className="size-3" />
+                      </button>
+                    ) : (
+                      <span className="size-5 shrink-0" />
+                    )}
+                  </div>
+                </TooltipTrigger>
+                {hasTip && (
+                  <TooltipContent side="left" sideOffset={4}>
+                    <CheckTimeTip check={row.check} rank={rank} />
+                  </TooltipContent>
                 )}
-              </div>
+              </Tooltip>
             )
           })}
           {hiddenCount > 0 && (

@@ -27,7 +27,7 @@ import { HostedReviewUnlinkMenuItem } from '@/components/source-control/HostedRe
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
+import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { useNow } from '@/lib/window-activity/use-now'
 import type { CopyTranslate } from '../../../../../../shared/i18n/english-translate'
 import { formatPrCommentRelativeTime } from '../../../../../../shared/source-control/review-comments/pr-comment-time'
@@ -87,6 +87,8 @@ function HeaderRefreshButton(p: {
 
 const FULL_DATE_OPTIONS: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }
 const SPIN = 'animate-spin motion-reduce:animate-none'
+const TITLE_BOX = '-mx-1 mt-1.5 flex items-start gap-1.5 rounded-[5px] px-1 py-0.5'
+const TITLE_TEXT = 'min-w-0 flex-1 break-words text-lg font-semibold leading-snug text-foreground'
 
 export function formatPullRequestHeaderAge(
   iso: string | null | undefined,
@@ -102,7 +104,7 @@ export function formatPullRequestHeaderAge(
 export function PullRequestSidebarHeader(props: {
   review: ChecksPanelReview
   model: Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
-  titleInputRef: React.RefObject<HTMLInputElement | null>
+  titleInputRef: React.RefObject<HTMLTextAreaElement | null>
   author?: string | null
   authorAvatarUrl?: string | null
   onBack?: () => void
@@ -294,48 +296,58 @@ export function PullRequestSidebarHeader(props: {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      {/* Edit and read share one box, type and width, so the title wraps the same and nothing moves. */}
       {model.editingTitle ? (
-        <div className="-mx-1 mt-1.5 flex items-center gap-1">
-          <ImeInput
+        <div className={cn(TITLE_BOX, 'relative ring-1 ring-ring')}>
+          <ImeTextarea
             ref={titleInputRef}
+            rows={1}
             aria-label={editTitleLabel}
-            className="min-w-0 flex-1 rounded-md border border-border bg-background px-[3px] py-px text-lg font-semibold leading-snug text-foreground outline-none focus:ring-1 focus:ring-ring"
+            className={cn(
+              TITLE_TEXT,
+              'resize-none overflow-hidden border-0 bg-transparent p-0 outline-none [field-sizing:content]'
+            )}
             value={model.titleDraft}
-            onChange={(e) => model.setTitleDraft(e.target.value)}
+            // A title is one line; pasted line breaks become spaces.
+            onChange={(e) => model.setTitleDraft(e.target.value.replace(/[\r\n]+/g, ' '))}
             onKeyDown={model.handleTitleKeyDown}
             disabled={model.titleSaving}
           />
-          <Button
-            {...iconBtn}
-            variant="ghost"
-            aria-label={t('auto.components.right.sidebar.ChecksPanel.2ab7fd4b6d', 'Save')}
-            onClick={() => void model.handleSaveTitle()}
-            disabled={model.titleSaving}
-          >
-            <SaveIcon
-              className={cn('size-3.5', model.titleSaving ? SPIN : 'text-status-success')}
-            />
-          </Button>
-          <Button
-            {...iconBtn}
-            variant="ghost-muted"
-            aria-label={t('auto.components.right.sidebar.ChecksPanel.058039787c', 'Cancel')}
-            onClick={model.handleCancelEdit}
-            disabled={model.titleSaving}
-          >
-            <X className="size-3.5" />
-          </Button>
+          <span className="size-3 shrink-0" />
+          <div className="absolute end-0 top-full z-10 mt-1 flex gap-0.5 rounded-md border border-border bg-popover p-0.5 shadow-sm">
+            <Button
+              {...iconBtn}
+              variant="ghost"
+              aria-label={t('auto.components.right.sidebar.ChecksPanel.2ab7fd4b6d', 'Save')}
+              onClick={() => void model.handleSaveTitle()}
+              disabled={model.titleSaving}
+            >
+              <SaveIcon
+                className={cn('size-3.5', model.titleSaving ? SPIN : 'text-status-success')}
+              />
+            </Button>
+            <Button
+              {...iconBtn}
+              variant="ghost-muted"
+              aria-label={t('auto.components.right.sidebar.ChecksPanel.058039787c', 'Cancel')}
+              onClick={model.handleCancelEdit}
+              disabled={model.titleSaving}
+            >
+              <X className="size-3.5" />
+            </Button>
+          </div>
         </div>
       ) : (
         <button
           type="button"
-          className="group/title -mx-1 mt-1.5 flex cursor-pointer items-start gap-1.5 rounded-[5px] px-1 py-0.5 text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className={cn(
+            TITLE_BOX,
+            'group/title cursor-pointer text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
+          )}
           title={editTitleLabel}
           onClick={model.handleStartEdit}
         >
-          <span className="min-w-0 flex-1 break-words text-lg font-semibold leading-snug text-foreground">
-            {review.title}
-          </span>
+          <span className={TITLE_TEXT}>{review.title}</span>
           <Pencil className="mt-1.5 size-3 shrink-0 text-muted-foreground/70 transition-opacity can-hover:opacity-0 group-hover/title:opacity-100" />
         </button>
       )}

@@ -40,7 +40,7 @@ export function PullRequestHeaderWithActions({
 }: {
   model: Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
   actions: HostedReviewActionModel
-  titleInputRef: React.RefObject<HTMLInputElement | null>
+  titleInputRef: React.RefObject<HTMLTextAreaElement | null>
   aiBlocker: PullRequestPrimaryAiAction | null
   hasPendingChecks: boolean
   onBack?: () => void

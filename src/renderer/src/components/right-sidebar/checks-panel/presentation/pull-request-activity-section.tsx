@@ -96,12 +96,13 @@ function buildFeed(
   const author = item?.author ?? null
   const base = item?.baseRefName ?? pr?.baseRefName ?? review.baseRefName ?? null
   if (review.state === 'merged') {
+    const at = item?.mergedAt ?? null
     add(
       'e:m',
       'merged',
-      Number.MAX_SAFE_INTEGER,
+      ms(at, Number.MAX_SAFE_INTEGER),
       t('pullRequestSidebar.eventMergedInto', 'Merged into'),
-      { code: base }
+      { code: base, at }
     )
   } else if (pr?.autoMergeEnabled && pr?.mergeQueueRequired) {
     add(
@@ -142,11 +143,11 @@ function buildFeed(
   )
   const dec = review.reviewDecision
   const revList = revs.length
-    ? revs.map((r) => [r.login, r.state] as const)
+    ? revs.map((r) => [r.login, r.state, r.submittedAt ?? null] as const)
     : dec === 'APPROVED' || dec === 'CHANGES_REQUESTED'
-      ? [[null, dec] as const]
+      ? [[null, dec, null] as const]
       : []
-  for (const [actor, st] of revList) {
+  for (const [actor, st, at] of revList) {
     const ok = st === 'APPROVED'
     const txt = actor
       ? ok
@@ -155,7 +156,7 @@ function buildFeed(
       : ok
         ? t('components.native-chat.notices.autoReviewApproved', 'Approved')
         : t('auto.components.github.pr.merge.state.c606463dc2', 'Changes requested')
-    add(`e:r:${actor ?? 'd'}:${st}`, ok ? 'ok' : 'bad', baseT + 1, txt, { actor })
+    add(`e:r:${actor ?? 'd'}:${st}`, ok ? 'ok' : 'bad', ms(at, baseT + 1), txt, { actor, at })
   }
   const createdAt = item?.createdAt ?? null
   const pre = author ? t('pullRequestSidebar.eventOpenedBy', 'Opened by') : undefined

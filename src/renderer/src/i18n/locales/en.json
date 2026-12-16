@@ -35618,9 +35618,10 @@
     "checkRunning": "Running",
     "checkCancelled": "Cancelled",
     "checkSkipped": "Skipped",
-    "checkFailedAfter": "Failed after {{duration}}",
-    "checkRunningFor": "Running for {{duration}}",
-    "checkCancelledAfter": "Cancelled after {{duration}}",
-    "checkPassedIn": "Passed in {{duration}}"
+    "checkPassed": "Passed",
+    "checkRunningTime": "Running for {{duration}} · started {{age}}",
+    "checkFinishedTime": "{{status}} after {{duration}} · finished {{age}}",
+    "checkFinishedAge": "{{status}} · finished {{age}}",
+    "checkFinishedAfter": "{{status}} after {{duration}}"
   }
 }
