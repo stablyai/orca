@@ -9,14 +9,16 @@ export function usePalettePendingEnter({
   deferredQuery,
   scope,
   taskSourceUrl,
+  taskItems,
+  handleSelectTask,
   settingsStatus,
   resultsReady,
   inputRef,
   listRef
 }: WorktreeJumpPaletteController) {
-  const pendingEnter = useRef(false)
+  const pendingEnter = useRef<'select' | 'createWorkspace' | null>(null)
   const cancel = useCallback(() => {
-    pendingEnter.current = false
+    pendingEnter.current = null
   }, [])
 
   // A close and reopen can share the same mounted input and query.
@@ -44,15 +46,34 @@ export function usePalettePendingEnter({
       if (!pendingEnter.current) {
         return
       }
+      const action = pendingEnter.current
       cancel()
       const row = listRef.current?.querySelector<HTMLElement>(
         '[cmdk-item][aria-selected="true"]:not([aria-disabled="true"])'
       )
-      if (row && (taskSourceUrl || row.dataset.value !== CREATE_WORKTREE_ITEM_ID)) {
-        row.click()
+      if (!row || (!taskSourceUrl && row.dataset.value === CREATE_WORKTREE_ITEM_ID)) {
+        return
       }
+      if (action === 'createWorkspace') {
+        const task = taskItems.find((item) => item.id === row.dataset.value)
+        if (task) {
+          handleSelectTask(task.result, true)
+          return
+        }
+      }
+      row.click()
     })
-  }, [cancel, deferredQuery, listRef, query, resultsReady, settingsStatus, taskSourceUrl])
+  }, [
+    cancel,
+    deferredQuery,
+    handleSelectTask,
+    listRef,
+    query,
+    resultsReady,
+    settingsStatus,
+    taskItems,
+    taskSourceUrl
+  ])
 
   return {
     cancel,
@@ -65,7 +86,8 @@ export function usePalettePendingEnter({
       ) {
         event.preventDefault()
         event.stopPropagation()
-        pendingEnter.current = true
+        const createWorkspace = navigator.userAgent.includes('Mac') ? event.metaKey : event.ctrlKey
+        pendingEnter.current = createWorkspace ? 'createWorkspace' : 'select'
       }
     }
   }
