@@ -71,28 +71,28 @@ export type AntigravityAccountRead = {
   snapshotGen: number
 }
 
-export function beforeHostUsage(read: AntigravityAccountRead | null) {
+export function beforeUsage(
+  read: Pick<AntigravityAccountRead, 'readDirect' | 'isStillValid' | 'login' | 'recorder'> | null
+) {
   if (!read?.readDirect) {
     return undefined
   }
   const { readDirect, isStillValid } = read
-  return async () => {
+  return async (target: LocalAccountRuntimeTarget) => {
     if (!isStillValid()) {
       return false
     }
     let direct
     try {
-      direct = await readDirect()
+      direct = await readDirect(target)
     } catch {
       return isStillValid()
     }
-    if (!isStillValid()) {
+    if (!isStillValid() || !direct) {
       return false
     }
-    if (direct) {
-      read.login = direct.login
-      read.recorder = direct.recorder
-    }
+    read.login = direct.login
+    read.recorder = direct.recorder
     return true
   }
 }
@@ -181,7 +181,7 @@ export function stampAttributedAntigravityReading(
 }
 
 export function fetchAntigravityReadingForTarget(options: {
-  beforeHostUsage?: () => Promise<boolean | void>
+  beforeUsage?: (target: LocalAccountRuntimeTarget) => Promise<boolean | void>
   signal: AbortSignal
   target: LocalAccountRuntimeTarget
   targetKey: string
@@ -198,7 +198,7 @@ export function fetchAntigravityReadingForTarget(options: {
       options.isStillValid()
         ? fetchAntigravityRateLimits({
             signal: options.signal,
-            beforeHostUsage: options.beforeHostUsage,
+            beforeUsage: options.beforeUsage,
             target: options.target,
             networkProxySettings: options.networkProxySettings,
             ...(reducedDarwinHost

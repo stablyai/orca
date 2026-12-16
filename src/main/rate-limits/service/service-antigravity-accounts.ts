@@ -221,7 +221,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     })
     const raw = await readingFetch.fetchAntigravityReadingForTarget({
       signal: antigravitySignal,
-      beforeHostUsage: readingFetch.beforeHostUsage(read),
+      beforeUsage: readingFetch.beforeUsage(read),
       target,
       targetKey,
       networkProxySettings: this.networkProxySettingsResolver?.(),
