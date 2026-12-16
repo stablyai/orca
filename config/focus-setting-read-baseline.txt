@@ -269,6 +269,7 @@
 32 src/renderer/src/store/slices/jira/jira-connection-actions.ts
 8 src/renderer/src/store/slices/jira/jira-issue-read-actions.ts
 6 src/renderer/src/store/slices/jira/jira-read-coordination.ts
+1 src/renderer/src/store/slices/jira/jira.ts
 3 src/renderer/src/store/slices/linear/linear-async-actions.ts
 2 src/renderer/src/store/slices/linear/linear-cache.ts
 5 src/renderer/src/store/slices/linear/linear-custom-view-detail-actions.ts

@@ -63,7 +63,8 @@ export const createEditorSlice: StateCreator<AppState, [], [], EditorSlice> = (s
       'rebaseFromBase',
       'fetchBranch',
       'activateMarkdownLink'
-    ]
+    ],
+    { activateMarkdownLink: () => undefined }
   ),
   ...createGitBranchCompareActions(set, get),
   ...createFileSearchActions(set, get),

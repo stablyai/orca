@@ -11,6 +11,7 @@ import { createLinearIssueListActions } from './linear-issue-list-actions'
 import { createLinearProjectIssueActions } from './linear-project-issue-actions'
 import { createLinearProjectListActions } from './linear-project-list-actions'
 import { createLinearTeamActions } from './linear-team-actions'
+import { createLinearStatusActions } from './linear-slice-status-actions'
 import type { LinearSlice } from './linear-slice-contract'
 
 export const createLinearSlice: StateCreator<AppState, [], [], LinearSlice> = (set, get) => ({
@@ -32,7 +33,6 @@ export const createLinearSlice: StateCreator<AppState, [], [], LinearSlice> = (s
   ...deferAsyncActions(
     () => import('./linear-async-actions').then((m) => m.createLinearAsyncActions(set, get)),
     [
-      'checkLinearConnection',
       'testLinearConnection',
       'connectLinear',
       'selectLinearWorkspace',
@@ -43,7 +43,6 @@ export const createLinearSlice: StateCreator<AppState, [], [], LinearSlice> = (s
       'listLinearCustomViewProjects'
     ],
     {
-      checkLinearConnection: () => undefined,
       testLinearConnection: (error) => ({
         ok: false,
         error: error instanceof Error ? error.message : 'Test failed'
@@ -56,6 +55,8 @@ export const createLinearSlice: StateCreator<AppState, [], [], LinearSlice> = (s
         collectionWithWorkspaceError(emptyLinearCollection(), workspaceId, error)
     }
   ),
+  // Not deferred: its module already ships at boot, and a failed chunk must not leave status "Checking".
+  ...createLinearStatusActions(set, get),
   ...createLinearIssueDetailActions(set, get),
   ...createLinearIssueCacheActions(set, get),
   ...createLinearIssueListActions(set, get),
