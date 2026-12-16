@@ -22856,6 +22856,7 @@
         "orcaBrowserFailed": "无法在 Orca 浏览器中打开 {{value0}}"
       },
       "contextUsage": {
+        "compactions": "压缩次数",
         "label": "上下文 {{used}}/{{window}} token，已用 {{percent}}%",
         "title": "上下文",
         "estimated": "根据上一次响应的估算值",

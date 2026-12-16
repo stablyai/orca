@@ -7,6 +7,8 @@ import {
   type AgentSessionContextUsed,
   type AgentSessionContextWindow
 } from './agent-session-context-usage'
+import { isAgentSessionCompactionRow } from './agent-session-compaction'
+import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
 import type { AgentSessionOptionsResult } from '../options/protocol/agent-session-options-result'
 import { readAgentJournalTurn } from '../lifecycle/records/agent-session-turn-record'
@@ -16,6 +18,7 @@ import {
 } from './agent-session-context-clear'
 
 export type StructuredAgentContextUsage = {
+  compactionCount?: number
   /** Null, with the window, when the provider states only a percentage. */
   usedTokens: number | null
   windowTokens: number | null
@@ -84,14 +87,32 @@ export function selectStructuredAgentSessionContextUsage(
   journalEpoch?: string | null,
   live?: AgentSessionContextUsage | null
 ): StructuredAgentContextUsage | null {
-  return selectStructuredAgentContextUsage(
-    journalItems,
-    support?.current,
+  const floor =
     support?.contextFloor && (!journalEpoch || support.contextFloor.epoch === journalEpoch)
       ? support.contextFloor.sequence
-      : 0,
-    live
-  )
+      : 0
+  const usage = selectStructuredAgentContextUsage(journalItems, support?.current, floor, live)
+  if (!usage) {
+    return null
+  }
+  const saved = support?.current.compactions
+  const cleared = Math.max(floor, latestAgentSessionContextClearSequence(journalItems))
+  // Only add live completions newer than the host snapshot, even when older pages load.
+  const current =
+    saved && (!journalEpoch || saved.epoch === journalEpoch) && saved.latestSequence > cleared
+      ? saved
+      : undefined
+  let compactionCount = current?.count ?? 0
+  for (const item of journalItems) {
+    if (
+      item.sequence > (current?.latestSequence ?? cleared) &&
+      isAgentSessionCompactionRow(item.body) &&
+      isRootAgentJournalItem(item)
+    ) {
+      compactionCount++
+    }
+  }
+  return { ...usage, compactionCount }
 }
 
 function mergeLiveContextUsage(

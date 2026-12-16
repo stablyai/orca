@@ -22996,6 +22996,7 @@
         "orcaBrowserFailed": "Orca 브라우저에서 {{value0}}을(를) 열지 못했습니다"
       },
       "contextUsage": {
+        "compactions": "압축 횟수",
         "label": "컨텍스트 {{used}}/{{window}} 토큰, {{percent}}% 사용",
         "percentLabel": "컨텍스트 {{percent}}% 사용",
         "title": "컨텍스트",

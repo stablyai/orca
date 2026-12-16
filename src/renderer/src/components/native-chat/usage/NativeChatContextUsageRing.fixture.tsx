@@ -3,6 +3,7 @@ import { summarizeContextUsage } from '../../../../../shared/native-chat/native-
 import { NativeChatContextUsageRing } from './NativeChatContextUsageRing'
 
 const usage = summarizeContextUsage({
+  compactionCount: 3,
   usedTokens: 607_700,
   windowTokens: 1_000_000,
   percentage: 61,
@@ -37,6 +38,7 @@ export const percentOnly = defineFixture({
     <div className="flex h-40 items-end justify-end bg-background p-4">
       <NativeChatContextUsageRing
         usage={summarizeContextUsage({
+          compactionCount: 0,
           usedTokens: null,
           windowTokens: null,
           percentage: 37,
