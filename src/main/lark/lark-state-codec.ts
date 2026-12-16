@@ -13,6 +13,7 @@ export type LarkThreadRecord = {
   botId: string
   createdAt: number
   updatedAt: number
+  lastHandledCreateTime?: string
 }
 
 export type LarkSeenPerson = {
@@ -40,7 +41,8 @@ const LarkThreadRecordSchema = lazyZodSchema(() =>
     chatId: z.string(),
     botId: z.string(),
     createdAt: z.number(),
-    updatedAt: z.number()
+    updatedAt: z.number(),
+    lastHandledCreateTime: z.string().optional()
   })
 )
 

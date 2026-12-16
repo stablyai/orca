@@ -5,6 +5,7 @@ import { isLarkTransientError } from './lark-http-transport'
 import type { LarkRestClient } from './lark-rest-client'
 import { pairKey, type LarkPendingStatusCard } from './lark-state-codec'
 import type { LarkStateStore } from './lark-state-store'
+import { recordLarkSentReply } from './lark-topic-history'
 
 // Coordinate DELETE and final PATCH ownership per card across concurrent inbound, activity, and drain paths.
 const recallsInFlight = new WeakMap<LarkStateStore, Set<string>>()
@@ -287,9 +288,12 @@ export async function settleTurnEndStatusCard(params: {
     replyInThreadDisabled,
     ...(cardId
       ? {
+          statusCardMessageId: cardId,
           updateStatusCard: (card) =>
             updateOrRecallStatusCard(client, stateStore, turn.appId, cardId, card)
         }
       : {})
-  }).catch((error: unknown) => console.warn('[lark-bridge] direct turn-end delivery failed', error))
+  })
+    .then((sentId) => recordLarkSentReply(sentId, markdown))
+    .catch((error: unknown) => console.warn('[lark-bridge] direct turn-end delivery failed', error))
 }

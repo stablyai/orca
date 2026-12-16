@@ -170,13 +170,18 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     const paneMove: AutomaticPaneMoveDeps = {
       isSwitchingEnabled: () => settings().automaticAccountSwitching === true,
       continuesAfterUsageLimit: () => continuesAfterUsageLimit(settings()),
-      beforeIdleMove: (paneKey) => this.terminalWorkerTurnStops.reportRestingPane(paneKey, true),
       phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
       restartRefusalBeforeStop: (pty) => this.restartRefusalBeforeStop(pty),
       restartAgentPaneInPlace: (...args) => this.restartAgentPaneInPlace(...args)
     }
     const paneMover = new AutomaticPaneMover(paneMove)
     this.requireStore().onSettingsChanged?.((updates) => {
+      if (
+        'activeClaudeManagedAccountId' in updates ||
+        'activeClaudeManagedAccountIdsByRuntime' in updates
+      ) {
+        this.claudeSelectionEpoch += 1
+      }
       if ('automaticAccountSwitching' in updates && updates.automaticAccountSwitching !== true) {
         paneMover.clearHolderSnapshots()
       }
@@ -196,11 +201,6 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         (await this.resolveRuntimeFileTarget(`id:${id}`)).worktree.path,
       requireStore: () => this.requireStore(),
       onAntigravityAccountSwitched: (change) => this.onAntigravityAccountSwitched(change),
-      onAutomaticClaudeAccountSelected: () => {
-        this.claudeSelectionEpoch += 1
-      },
-      paneMover,
-      paneMove,
       terminalRuntime: {
         ptysById: this.ptysById,
         ptyController: () => this.ptyController,

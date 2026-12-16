@@ -138,7 +138,7 @@ export async function beginSubmissionHandover(
       body
     })
     await loadProviderHandoff()
-    await rideAlong.claim(ctx.fence, turnScope)
+    await rideAlong.claim(ctx.fence, turnScope, attempt?.signal)
   } catch (error) {
     attempt?.end()
     release?.()
@@ -165,7 +165,7 @@ export async function beginSubmissionHandover(
       body
     })
     await loadProviderHandoff()
-    await rideAlong.claim(fence, AGENT_JOURNAL_THREAD_SCOPE)
+    await rideAlong.claim(fence, AGENT_JOURNAL_THREAD_SCOPE, attempt?.signal)
     if (!baselineCaptured) {
       await ensurePreDispatchBaseline(true)
     }
