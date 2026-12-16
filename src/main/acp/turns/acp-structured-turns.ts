@@ -241,14 +241,14 @@ export class AcpStructuredTurns {
     if (this.flight.active) {
       this.flight.cancelForSteer('stop')
     } else {
-      interruptAcpUnpromptedTurn(this.deps)
+      interruptAcpUnpromptedTurn(this.deps, 'interrupt')
     }
   }
 
   /** Earlier admitted steers retain their native queue and settlement while the host holds new input. */
   interruptForPermissionTransition(): void {
     if (!this.flight.active) {
-      interruptAcpUnpromptedTurn(this.deps)
+      interruptAcpUnpromptedTurn(this.deps, 'preempt')
       return
     }
     this.flight.interruptActive('stop')
