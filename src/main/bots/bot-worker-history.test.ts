@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
-import { workerLaunchSelections } from '../../../../main/runtime/orchestration/workers/launch/worker-launch-observation'
-import { BotChatTreeReadSchema } from '../../../../shared/bots/bot-chat-tree-schema'
-import { workerHistory } from './bot-worker-history'
+import { workerLaunchSelections } from '../runtime/orchestration/workers/launch/worker-launch-observation'
+import { BotChatTreeReadSchema } from '../../shared/bots/bot-chat-tree-schema'
+import { workerHistory } from '../../renderer/src/components/bots/bot-worker-history'
 
 it('does not count host-admitted or legacy observed settings as provider-reported', () => {
   const selections = workerLaunchSelections(
