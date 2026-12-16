@@ -52,6 +52,9 @@ export async function runDueAutomations(input: {
       continue
     }
     try {
+      if (automation.once && automation.bot?.fallbackSetup && ctx.deferForQuota?.(automation)) {
+        continue
+      }
       await (automation.once
         ? runOnceDue(ctx, automation.id, now, onceRuns)
         : runScheduledOccurrence(ctx, input.captureTarget(automation), now))

@@ -10,21 +10,6 @@ import { AutomationRunNotFoundError } from '../../persistence/scheduling-automat
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { AutomationRunWriter } from './run-writer'
 
-/** The run's chat record names the provider's session id, which the usage index keys exactly (#55925). */
-function resolveRunProviderSessionId(
-  run: AutomationRun,
-  provider: 'claude' | 'codex'
-): string | null {
-  if (run.sessionKind !== 'chat' || !run.chatSessionId) {
-    return null
-  }
-  const record = readAgentSessionRecordStore()?.getRecord(run.chatSessionId)
-  if (record?.provider !== provider) {
-    return null
-  }
-  return agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle.nativeId ?? null
-}
-
 function createUnavailableAutomationUsage(
   collectedAt: number,
   provider: AutomationRunUsage['provider'],
@@ -96,7 +81,16 @@ export async function collectAutomationRunUsage({
       'Remote automation usage is not available from local usage logs.'
     )
   }
-  if (automation.agentId === 'claude') {
+  // The chat that actually ran can belong to this occurrence's backup.
+  const record =
+    run.sessionKind === 'chat' && run.chatSessionId
+      ? readAgentSessionRecordStore()?.getRecord(run.chatSessionId)
+      : undefined
+  const agent = record?.provider ?? automation.agentId
+  const providerSessionId = record
+    ? (agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle.nativeId ?? null)
+    : null
+  if (agent === 'claude') {
     if (!claudeUsage) {
       return unavailable('claude', 'scan_failed', 'Claude usage store is unavailable.')
     }
@@ -104,7 +98,7 @@ export async function collectAutomationRunUsage({
       .getAutomationRunUsage({
         worktreeId: run.workspaceId,
         terminalSessionId: run.terminalSessionId,
-        providerSessionId: resolveRunProviderSessionId(run, 'claude'),
+        providerSessionId,
         startedAt: run.startedAt,
         completedAt: collectedAt
       })
@@ -112,7 +106,7 @@ export async function collectAutomationRunUsage({
         unavailable('claude', 'scan_failed', 'Claude usage was unavailable when this run finished.')
       )
   }
-  if (automation.agentId === 'codex') {
+  if (agent === 'codex') {
     if (!codexUsage) {
       return unavailable('codex', 'scan_failed', 'Codex usage store is unavailable.')
     }
@@ -120,7 +114,7 @@ export async function collectAutomationRunUsage({
       .getAutomationRunUsage({
         worktreeId: run.workspaceId,
         terminalSessionId: run.terminalSessionId,
-        providerSessionId: resolveRunProviderSessionId(run, 'codex'),
+        providerSessionId,
         startedAt: run.startedAt,
         completedAt: collectedAt
       })

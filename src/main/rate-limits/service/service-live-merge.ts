@@ -1,6 +1,9 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
-import { isStaleClaudeUsageWindow } from '../providers/claude/claude-usage-window'
+import {
+  isSameClaudeUsageWindow,
+  isStaleClaudeUsageWindow
+} from '../providers/claude/claude-usage-window'
 import { isClaudeNonSubscriptionUsage } from '../providers/claude/claude-usage-result'
 import { hasKnownProvenanceChange, withoutResetWindows } from './service-result-policy'
 import { MIN_REFETCH_MS } from './service-types'
@@ -95,10 +98,18 @@ export function mergeFetchAlongsideLive(options: {
     liveWin: ProviderRateLimits['session'],
     beforeWin: ProviderRateLimits['session'] | undefined,
     settledWin: ProviderRateLimits['session']
-  ) =>
-    liveWin && (liveWin !== beforeWin || isStaleClaudeRollback(liveWin, settledWin))
-      ? liveWin
-      : settledWin
+  ) => {
+    if (!liveWin) {
+      return settledWin
+    }
+    // Stamping a retained window can copy it without recording a new sample.
+    const inherited =
+      liveWin === beforeWin ||
+      (liveWin.observedAt !== undefined &&
+        liveWin.observedAt === (beforeWin?.observedAt ?? before?.updatedAt) &&
+        isSameClaudeUsageWindow(liveWin, beforeWin ?? null))
+    return !inherited || isStaleClaudeRollback(liveWin, settledWin) ? liveWin : settledWin
+  }
   return {
     ...settled,
     session: pickWindow(live.session, before?.session, settled.session),

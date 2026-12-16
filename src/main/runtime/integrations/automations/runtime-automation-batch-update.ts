@@ -1,5 +1,5 @@
 import type { AutomationUpdateInput } from '../../../../shared/automations/automation-definition'
-import { botAutomationSetup } from '../../../../shared/bots/bot-agent-setup'
+import { botAutomationSetup, withoutBackupsOn } from '../../../../shared/bots/bot-agent-setup'
 import { assertHostBotsEnabled } from '../../../bots/bot-team-policy'
 import type {
   AutomationBatchUpdate,
@@ -14,7 +14,7 @@ import {
 
 /** Why only these fields: target, run-context and session changes need the checks only a single
  *  `update` performs, so the batch path cannot carry them (except stripping a gone `bot.chat` or
- *  recording a bot's current agent). */
+ *  recording a bot's current agent and the backups it leaves usable). */
 export type RuntimeAutomationBatchUpdate = {
   id: string
   updates: Pick<AutomationUpdateInput, 'enabled' | 'createdBy' | 'agentId'> & {
@@ -114,6 +114,10 @@ export async function updateRuntimeAutomations(
         patch.agentId = agent
         if (bot) {
           patch.workspaceId = botAutomationTarget(bot).workspaceId
+          const nextBot = withoutBackupsOn(current.bot, agent)
+          if (nextBot !== current.bot) {
+            patch.bot = nextBot
+          }
         }
       } else {
         patch.agentId = updates.agentId

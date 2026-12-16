@@ -13,6 +13,7 @@ export type AutomationServiceOptions = {
   allowRemoteHostScheduling?: boolean
   terminalLauncher?: Launch.AutomationTerminalLauncher
   botDispatcher?: Launch.AutomationBotLauncher
+  deferForQuota?: (automation: Automation) => boolean
   onRunRefused?: (automation: Automation, error: string) => void
   /** A run that never started its agent: a launch step timed out or a restart stranded it. One
    *  notice per automation, so repeated failures update it instead of stacking. */

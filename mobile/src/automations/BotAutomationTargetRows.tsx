@@ -10,6 +10,7 @@ import {
   botResultsToChoice,
   botResultsToOf,
   withBotResultsPlace,
+  withBotRunsIn,
   type BotResultsToChoice
 } from '../../../src/shared/automations/bot-automation-target-edit'
 import { botAutomationSetup } from '../../../src/shared/bots/bot-agent-setup'
@@ -193,14 +194,7 @@ export function BotAutomationTargetRows(props: {
             if (next === RUNS_IN_SAVED_CHAT) {
               return
             }
-            // A run in a chat stays on that chat's agent, so its own agent goes.
-            const { agentSetup, ...rest } = target
-            onChange({
-              ...rest,
-              runsIn: next === 'chat' ? 'chat' : 'new',
-              chat: undefined,
-              ...(next === 'new' && agentSetup ? { agentSetup } : {})
-            })
+            onChange(withBotRunsIn(target, next === 'chat' ? 'chat' : 'new'))
           }}
         />
         {inChat ? (

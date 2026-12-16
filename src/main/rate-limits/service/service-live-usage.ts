@@ -108,7 +108,11 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       ) {
         return null
       }
-      return isSameClaudeUsageWindow(current ?? null, incoming) ? (current ?? null) : incoming
+      return current &&
+        current.observedAt === undefined &&
+        isSameClaudeUsageWindow(current, incoming)
+        ? current
+        : incoming
     }
     const incomingSession = mapClaudeUsageWindow(event.fiveHour ?? undefined, 300)
     const incomingWeekly = mapClaudeUsageWindow(event.sevenDay ?? undefined, 10080)
@@ -132,9 +136,13 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
     const inherited = previous ? withoutResetWindows(previous, now) : null
     // Statusline posts carry no plan; keep the one read for this same login, with its account.
     const sameLogin = inherited?.usageMetadata?.authProvenance === snapshot.provenance
-    // Partial statusline payloads leave unreported windows unchanged.
-    const session = freshSession ?? inherited?.session ?? null
-    const weekly = freshWeekly ?? inherited?.weekly ?? null
+    // A partial report does not refresh the observation time of the other windows.
+    const retain = (window: RateLimitWindow | null | undefined, at: number | undefined) =>
+      window && window.observedAt === undefined && at !== undefined
+        ? { ...window, observedAt: at }
+        : (window ?? null)
+    const session = freshSession ?? retain(inherited?.session, inherited?.updatedAt)
+    const weekly = freshWeekly ?? retain(inherited?.weekly, inherited?.updatedAt)
     // Stale posts that repeat the surviving window must not refresh live-feed age.
     const droppedStale = (incomingSession && !freshSession) || (incomingWeekly && !freshWeekly)
     if (
@@ -153,8 +161,8 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
           : null
       this.liveClaudeUsage = {
         provider: 'claude',
-        session: freshSession ?? priorLive?.session ?? null,
-        weekly: freshWeekly ?? priorLive?.weekly ?? null,
+        session: freshSession ?? retain(priorLive?.session, priorLive?.updatedAt),
+        weekly: freshWeekly ?? retain(priorLive?.weekly, priorLive?.updatedAt),
         updatedAt: now,
         error: null,
         status: 'ok',
@@ -176,12 +184,14 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       previous?.status === 'ok' &&
       previous.usageMetadata?.source === 'live-session' &&
       (cacheId || now - previous.updatedAt < LIVE_CLAUDE_INGEST_DEDUPE_MS) &&
+      !(freshSession && previous.session?.observedAt !== undefined) &&
+      !(freshWeekly && previous.weekly?.observedAt !== undefined) &&
       isSameClaudeUsageWindow(previous.session, session) &&
       isSameClaudeUsageWindow(previous.weekly, weekly)
     ) {
       return
     }
-    const fableWeekly = sameLogin ? (inherited.fableWeekly ?? null) : null
+    const fableWeekly = sameLogin ? retain(inherited.fableWeekly, inherited.updatedAt) : null
     const liveByLimit = new Map([
       ['five_hour', [session, previous?.session]],
       ['seven_day', [weekly, previous?.weekly]],

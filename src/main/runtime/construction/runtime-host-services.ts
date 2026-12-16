@@ -247,6 +247,8 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
     this.onClaudeAccountSelected(change)
   )
 
+  subscriptionReadings = () => this.accounts.usageRateLimits()
+
   protected abstract onClaudeAccountSelected(
     ...change: Parameters<ClaudeAccountSelectedHandler>
   ): ReturnType<ClaudeAccountSelectedHandler>

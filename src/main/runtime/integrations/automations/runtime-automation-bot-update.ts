@@ -82,18 +82,16 @@ export async function patchBotAutomationUpdate(
     : store.getBots?.().find((entry) => entry.id === current.bot.botId)
   // A new target decides the agent and is refused with a setup in a chat; any other edit, such as
   // pausing it, keeps the saved one as it is.
+  const effectiveTarget = patch.bot && withSavedHome(patch.bot, current.bot)
   const agent = !bot
     ? current.agentId
-    : patch.bot
-      ? botAutomationAgent(patch.bot, bot)
+    : effectiveTarget
+      ? botAutomationAgent(effectiveTarget, bot)
       : botAutomationSetup(current.bot, bot).agent
   assertNoBotOwnedSettings(updates, agent)
-  patch.bot &&= await withCheckedBotChat(
-    withSavedHome(patch.bot, current.bot),
-    bot,
-    lookups.botChat,
-    current.bot
-  )
+  if (effectiveTarget) {
+    patch.bot = await withCheckedBotChat(effectiveTarget, bot, lookups.botChat, current.bot)
+  }
   if (bot) {
     assertBotHearsEventTriggers(lookups.webhooks.hearing(bot), updates.on)
     patch.agentId = agent
