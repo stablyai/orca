@@ -24,7 +24,8 @@ const count = (value: unknown): number =>
 export async function sumAntigravityTranscriptUsage(
   lines: AsyncIterable<string>,
   from: number,
-  to: number
+  to: number,
+  takeFirstSecond = true
 ): Promise<AntigravityWindowUsage> {
   const sum: AntigravityWindowUsage = {
     steps: 0,
@@ -47,8 +48,9 @@ export async function sumAntigravityTranscriptUsage(
       continue
     }
     const at = 'created_at' in step ? Date.parse(String(step.created_at)) : Number.NaN
-    // Second precision: a step stamped in the window's first second still belongs to it.
-    if (!Number.isFinite(at) || at < Math.floor(from / 1000) * 1000 || at > to) {
+    // Second precision: a run's step stamped in its first second still belongs to it.
+    const start = takeFirstSecond ? Math.floor(from / 1000) * 1000 : from
+    if (!Number.isFinite(at) || at < start || at > to) {
       continue
     }
     sum.steps += 1
@@ -93,7 +95,8 @@ export async function readAntigravityWindowUsage(
   chat: StructuredAgentSessionGoneRun['record'],
   conversationId: string,
   from: number,
-  to: number
+  to: number,
+  takeFirstSecond = true
 ): Promise<AntigravityWindowUsage | null> {
   if (!isSafeAntigravityConversationId(conversationId)) {
     return null
@@ -113,5 +116,8 @@ export async function readAntigravityWindowUsage(
   // One source per conversation: a full transcript repeats the compact one's steps.
   // Bounded too: a stalled read would hold the single-flight usage pass until restart.
   const signal = AbortSignal.timeout(TRANSCRIPT_READ_TIMEOUT_MS)
-  return sumAntigravityTranscriptUsage(transcriptLines(found.source.files, signal), from, to)
+  return sumAntigravityTranscriptUsage(
+    transcriptLines(found.source.files, signal),
+    from, to, takeFirstSecond
+  )
 }

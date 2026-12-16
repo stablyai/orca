@@ -73,6 +73,17 @@ function parseUsage(value: unknown): AutomationRunUsage | null {
   }
 }
 
+/** When the chat's newest recorded turn ended; null when none is recorded. */
+export function readBotTurnLastEndedAt(
+  { db }: OrchestrationDbConnection,
+  { sessionId }: { sessionId: string }
+): number | null {
+  const row: Row | undefined = db
+    .prepare('SELECT MAX(ended_at) AS ended_at FROM bot_turn_usage WHERE session_id = ?')
+    .get(sessionId)
+  return typeof row?.ended_at === 'number' ? row.ended_at : null
+}
+
 /** Hit rates per bot over the window. */
 export function readBotTurnPromptCache(
   { db }: OrchestrationDbConnection,
