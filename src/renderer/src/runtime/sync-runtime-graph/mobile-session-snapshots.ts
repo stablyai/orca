@@ -227,7 +227,8 @@ export function buildMobileSessionTabSnapshots(
     const hasCrossPlacedTabs = openFileIndexes.crossPlacedWorkspaces.has(worktreeId)
     const content = {
       activeGroupId:
-        hasCrossPlacedTabs && !tabGroups?.some((group) => group.id === inputs.activeGroupId)
+        (tabGroups || hasCrossPlacedTabs) &&
+        !tabGroups?.some((group) => group.id === inputs.activeGroupId)
           ? null
           : inputs.activeGroupId,
       activeTabId: active?.id ?? null,

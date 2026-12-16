@@ -230,8 +230,11 @@ function harness(
     }
   }
   /** A plain layout write from outside the service (another window, a phone). */
-  const write = (command: Parameters<typeof applyLayoutCommand>[1]) => {
-    const applied = applyLayoutCommand(model, command, context)
+  const write = (
+    command: Parameters<typeof applyLayoutCommand>[1],
+    visibility?: ReturnType<typeof layoutGroupsVisibility>
+  ) => {
+    const applied = applyLayoutCommand(model, command, { ...context, visibility })
     if (!applied.ok) {
       throw new Error(applied.code)
     }
@@ -299,6 +302,19 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     expect(h.holders.get('pty-b')).toBe(MAIN_WINDOW_KEY)
     expect(h.closed).toEqual([tabWindow])
     expect(h.service.claimsSnapshot().claims).toEqual([])
+    h.assertInvariants()
+  })
+
+  it('keeps the receiving window’s panel when a second copy returns', async () => {
+    const panelTabKey = 'plugin:acme.board/board'
+    const panel = { type: 'openPluginPanelTab', workspace: WS, panelTabKey } as const
+    const h = harness({ more: () => [{ ...panel, tabId: 'detached' }] })
+    const windowKey = await h.popOut('detached')
+    const groupId = h.groupOf(h.a)
+    const visible = layoutGroupsVisibility(h.layout(), new Set([groupId]))
+    h.write({ ...panel, groupId, tabId: 'home' }, visible)
+    await h.service.release(windowKey)
+    expect(h.layout().groups.map((group) => group.tabOrder)).toEqual([[h.a, h.b, h.c, 'home']])
     h.assertInvariants()
   })
 

@@ -9,6 +9,7 @@ import { ownerOfGroup } from '../../../shared/window-ownership/window-group-clai
 import {
   activeGroupOf,
   claimedGroupsOf,
+  closeFoldedTabs,
   groupClaim,
   joinable,
   moveSteps,
@@ -19,6 +20,7 @@ import {
   type HeldInput
 } from './window-group-commit'
 import { groupOfTab, ownershipLevelsOf } from './window-group-ownership'
+import { incomingPanelDuplicates } from './window-group-panel-tabs'
 
 /**
  * §6.3: a whole group moves into a tab window as it is (a new split there, keeping its place and its
@@ -37,6 +39,22 @@ export async function moveIntoTabWindow(
   const claim = claimedGroupsOf(state, windowKey)[0]
   if (!layout || !target || !claim) {
     return { ok: false, code: 'commit_failed' }
+  }
+  const folds = incomingPanelDuplicates(ctx, ws, layout, tabIds, windowKey)
+  if (folds.length > 0) {
+    const closed = await closeFoldedTabs(ctx, ws, claim.workspaceKey, folds, held, 'claim', {
+      liveTarget: windowKey
+    })
+    if (!closed.ok || folds.length === tabIds.length) {
+      return closed
+    }
+    return moveIntoTabWindow(
+      ctx,
+      ws,
+      tabIds.filter((id) => !folds.includes(id)),
+      windowKey,
+      held
+    )
   }
   const whole = layout.groups.filter(
     (group) =>
@@ -121,18 +139,5 @@ export async function joinGroup(
       return moved
     }
   }
-  for (const tabId of folds) {
-    const closed = await runCommit(
-      ctx,
-      ws,
-      { type: 'closeTabs', workspace: workspaceKey, tabIds: [tabId] },
-      noClaimChange,
-      held,
-      'claim'
-    )
-    if (!closed.ok) {
-      return closed
-    }
-  }
-  return { ok: true }
+  return closeFoldedTabs(ctx, ws, workspaceKey, folds, held, 'claim')
 }

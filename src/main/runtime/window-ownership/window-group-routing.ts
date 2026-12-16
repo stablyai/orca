@@ -11,6 +11,7 @@ import {
   claimedGroupsOf,
   finishHeld,
   noClaimChange,
+  ownerOfWorkspace,
   quiesceTabs,
   reportQuiesceTabsFailure,
   runCommit,
@@ -18,6 +19,7 @@ import {
   type Committed,
   type GroupTransferContext
 } from './window-group-commit'
+import { incomingPanelDuplicates } from './window-group-panel-tabs'
 
 /** The tabs a cross-owner command moves, whose panes hold input during the transfer. */
 export function movedTabIdsOf(command: GroupLayoutCommand): string[] {
@@ -108,6 +110,19 @@ export async function executeSplitWorkspaceCommand(
     try {
       // Re-validated after quiesce: a destination that closed or changed hands meanwhile refuses.
       if (destination === destinationOf() && (!destination || ports.windows.isLive(destination))) {
+        const layout = crossesOwners && ports.layout.readWorkspace?.(ws)
+        if (
+          layout &&
+          incomingPanelDuplicates(
+            ctx,
+            ws,
+            layout,
+            moved,
+            destination ?? ownerOfWorkspace(state, ws)
+          ).length > 0
+        ) {
+          return { ok: false, code: 'tab_exists' }
+        }
         const anchor = anchorOf()
         committed = await runCommit(
           ctx,

@@ -12,6 +12,7 @@ import type { TransferReason } from '../../../shared/window-ownership/window-own
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
 import {
   claimedGroupsOf,
+  closeFoldedTabs,
   finishHeld,
   noClaimChange,
   ownerOfWorkspace,
@@ -25,6 +26,7 @@ import {
   type HeldInput
 } from './window-group-commit'
 import { groupOfTab, ownershipLevelsOf } from './window-group-ownership'
+import { incomingPanelDuplicates } from './window-group-panel-tabs'
 
 /**
  * §6.2/S8: claimed tabs go back to the workspace's owner. A window's lone popped-out group returns into
@@ -50,8 +52,18 @@ export async function moveBack(
   for (const holder of new Set(claimed.values())) {
     heldAtStart.set(holder, claimedGroupsOf(state, holder))
   }
+  const folds = incomingPanelDuplicates(ctx, ws, initial, tabIds, ownerOfWorkspace(state, ws))
+  if (folds.length > 0) {
+    const closed = await closeFoldedTabs(ctx, ws, initial.worktreeId, folds, held, reason, extra)
+    if (!closed.ok || folds.length === tabIds.length) {
+      return closed
+    }
+  }
   const byGroup = new Map<string, string[]>()
   for (const tabId of tabIds) {
+    if (folds.includes(tabId)) {
+      continue
+    }
     const groupId = groupOfTab(initial, tabId)
     if (groupId && claimed.has(groupId)) {
       byGroup.set(groupId, [...(byGroup.get(groupId) ?? []), tabId])
