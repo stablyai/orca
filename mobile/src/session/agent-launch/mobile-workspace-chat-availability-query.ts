@@ -19,7 +19,6 @@ import {
   findFolderWorkspaceCandidateRepos,
   resolveFolderWorkspaceHost
 } from '../../../../src/shared/folder-workspaces/folder-workspace-execution-host'
-import { projectMatchesRepo } from '../../../../src/shared/project/project-repo-match'
 import { useRouteRelaysCapability } from '../../worktree/execution-hosts/workspace-server-context'
 import { isFloatingWorkspaceWorktreeId } from '../floating-workspace'
 import {
@@ -58,83 +57,109 @@ function windowsPreferenceRunsOnHost(
   return preference.kind === 'windows-host' || !globalWslDefault
 }
 
-type WorkspaceNativeCheckInput = {
-  repoId: string | null
-  globalWslDefault: boolean
-}
-
-// Verifies folder host ownership and Windows-drive WSL runtime preference before merging host chat availability.
-export const workspaceNativeForChatAvailabilityQuery = defineHostQuery({
-  family: 'workspace.nativeForChatAvailability',
+const NO_INPUT = {}
+const catalogFreshness = {
   staleTime: 60_000,
   signal: { events: ['reposChanged'] },
-  retry: false,
-  fetch: async (client, target, input: WorkspaceNativeCheckInput) => {
-    const worktreeId = target.worktree ?? ''
-    if (!worktreeId.startsWith('folder:')) {
-      if (!input.repoId) {
-        return !input.globalWslDefault
+  retry: false
+} as const
+
+const projectPreferencesQuery = defineHostQuery({
+  family: 'agents.projectPreferences',
+  ...catalogFreshness,
+  fetch: async (client) => {
+    const projects = newTabProjectListRead.interpret(
+      await newTabProjectListRead.request(client, { deferInlineIcons: true })
+    )
+    const byRepo = new Map<string, LocalWindowsRuntimePreference>()
+    for (const project of projects) {
+      const preference = normalizeProjectRuntimePreference(project.localWindowsRuntimePreference)
+      // Preserve the first projectMatchesRepo match, including source repo aliases.
+      for (const id of [project.id, ...project.sourceRepoIds]) {
+        if (!byRepo.has(id)) {
+          byRepo.set(id, preference)
+        }
       }
-      const projects = newTabProjectListRead.interpret(await newTabProjectListRead.request(client))
-      const project = projects.find((entry) => projectMatchesRepo(entry, input.repoId!))
-      return windowsPreferenceRunsOnHost(
-        normalizeProjectRuntimePreference(project?.localWindowsRuntimePreference),
-        input.globalWslDefault
-      )
     }
+    return byRepo
+  }
+})
+
+const folderCatalogQuery = defineHostQuery({
+  family: 'agents.folderCatalog',
+  ...catalogFreshness,
+  fetch: async (client) => {
     const [folders, groups, repos] = await Promise.all([
       newTabFolderWorkspaceListRead.request(client),
       newTabFolderProjectGroupListRead.request(client),
-      newTabFolderRepoListRead.request(client)
+      newTabFolderRepoListRead.request(client, { deferInlineIcons: true })
     ])
-    const catalog = {
+    return {
       folderWorkspaces: newTabFolderWorkspaceListRead.interpret(folders),
       projectGroups: newTabFolderProjectGroupListRead.interpret(groups),
       repos: newTabFolderRepoListRead.interpret(repos)
     }
-    const folderId = worktreeId.slice('folder:'.length)
-    const matching = catalog.folderWorkspaces.filter((workspace) => workspace.id === folderId)
-    if (matching.length !== 1 || parseWslUncPath(matching[0].folderPath) !== null) {
-      return false
-    }
-    if (resolveFolderWorkspaceHost(catalog, folderId).kind !== 'local') {
-      return false
-    }
-    if (!isWindowsDrivePath(matching[0].folderPath)) {
-      return true
-    }
-    const projects = newTabProjectListRead.interpret(await newTabProjectListRead.request(client))
-    const localRepos = findFolderWorkspaceCandidateRepos(
-      {
-        ...catalog,
-        repos: catalog.repos.filter(
-          (repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
-        )
-      },
-      folderId
-    )
-    // Repo-less Windows-drive folders run on the Windows host, matching resolveFolderWorkspace.
-    if (localRepos.length === 0) {
-      return true
-    }
-    const preferences = localRepos.map((repo) =>
-      normalizeProjectRuntimePreference(
-        projects.find((project) => projectMatchesRepo(project, repo.id))
-          ?.localWindowsRuntimePreference
-      )
-    )
-    const [first] = preferences
-    const runsWith = (p: LocalWindowsRuntimePreference) =>
-      p.kind === 'wsl' ? `wsl:${p.distro}` : p.kind
-    const agreed =
-      first.kind !== 'inherit-global' &&
-      preferences.every((preference) => runsWith(preference) === runsWith(first))
-    return windowsPreferenceRunsOnHost(
-      agreed ? first : { kind: 'inherit-global' },
-      input.globalWslDefault
-    )
   }
 })
+
+type FolderCatalog = Awaited<ReturnType<typeof folderCatalogQuery.fetch>>
+
+// A warm reopen can reuse ownership and candidate repos until the catalog changes.
+const folderChecks = new WeakMap<FolderCatalog, Map<string, boolean | string[]>>()
+
+function folderRuntimeCheck(catalog: FolderCatalog, folderId: string): boolean | string[] {
+  let checks = folderChecks.get(catalog)
+  if (!checks) {
+    checks = new Map()
+    folderChecks.set(catalog, checks)
+  }
+  const cached = checks.get(folderId)
+  if (cached !== undefined) {
+    return cached
+  }
+  const result = resolveFolderRuntime(catalog, folderId)
+  checks.set(folderId, result)
+  return result
+}
+
+function resolveFolderRuntime(catalog: FolderCatalog, folderId: string): boolean | string[] {
+  const matching = catalog.folderWorkspaces.filter((workspace) => workspace.id === folderId)
+  if (matching.length !== 1 || parseWslUncPath(matching[0].folderPath) !== null) {
+    return false
+  }
+  if (resolveFolderWorkspaceHost(catalog, folderId).kind !== 'local') {
+    return false
+  }
+  if (!isWindowsDrivePath(matching[0].folderPath)) {
+    return true
+  }
+  const localRepos = findFolderWorkspaceCandidateRepos(
+    {
+      ...catalog,
+      repos: catalog.repos.filter(
+        (repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+      )
+    },
+    folderId
+  )
+  // Repo-less Windows-drive folders run on the Windows host, matching resolveFolderWorkspace.
+  return localRepos.length === 0 || localRepos.map((repo) => repo.id)
+}
+
+function runsOnHost(
+  repoIds: string[],
+  byRepo: ReadonlyMap<string, LocalWindowsRuntimePreference>,
+  globalWslDefault: boolean
+): boolean {
+  const preferences = repoIds.map((id) => byRepo.get(id) ?? { kind: 'inherit-global' as const })
+  const [first] = preferences
+  const runsWith = (p: LocalWindowsRuntimePreference) =>
+    p.kind === 'wsl' ? `wsl:${p.distro}` : p.kind
+  const agreed =
+    first.kind !== 'inherit-global' &&
+    preferences.every((preference) => runsWith(preference) === runsWith(first))
+  return windowsPreferenceRunsOnHost(agreed ? first : { kind: 'inherit-global' }, globalWslDefault)
+}
 
 export function useMobileNewTabChatAvailability(args: {
   client: RpcClient | null
@@ -192,16 +217,46 @@ export function useMobileNewTabChatAvailability(args: {
     args.hasSettings &&
     !target.exec.startsWith('ssh:') &&
     !repoIsNonNative
-  const workspaceNativeInput = useMemo(
-    () => ({ repoId: detectedRepo?.id ?? null, globalWslDefault }),
-    [detectedRepo?.id, globalWslDefault]
-  )
-  const workspaceNative = useHostQuery(
-    workspaceNativeForChatAvailabilityQuery,
-    { hostId: args.hostId, client },
-    target,
-    workspaceNativeInput,
-    { enabled: workspaceNativeCheckEnabled }
+  const host = { hostId: args.hostId, client }
+  const catalogTarget = { exec: target.exec }
+  const checkFolder = workspaceNativeCheckEnabled && isFolderWorkspace
+  const folders = useHostQuery(folderCatalogQuery, host, catalogTarget, NO_INPUT, {
+    enabled: checkFolder,
+    subscribed: checkFolder
+  })
+  const folderCatalog =
+    checkFolder && !folders.isFetching && folders.isSuccess ? folders.data : undefined
+  const runtimeCheck = useMemo(() => {
+    if (!workspaceNativeCheckEnabled) {
+      return false
+    }
+    if (isFolderWorkspace) {
+      return (
+        folderCatalog && folderRuntimeCheck(folderCatalog, args.worktreeId.slice('folder:'.length))
+      )
+    }
+    return detectedRepo?.id ? [detectedRepo.id] : !globalWslDefault
+  }, [
+    workspaceNativeCheckEnabled,
+    isFolderWorkspace,
+    folderCatalog,
+    args.worktreeId,
+    detectedRepo?.id,
+    globalWslDefault
+  ])
+  const checkProjects = Array.isArray(runtimeCheck)
+  const projects = useHostQuery(projectPreferencesQuery, host, catalogTarget, NO_INPUT, {
+    enabled: checkProjects,
+    subscribed: checkProjects
+  })
+  const preferences =
+    checkProjects && !projects.isFetching && projects.isSuccess ? projects.data : undefined
+  const workspaceNative = useMemo(
+    () =>
+      Array.isArray(runtimeCheck)
+        ? preferences && runsOnHost(runtimeCheck, preferences, globalWslDefault)
+        : runtimeCheck,
+    [runtimeCheck, preferences, globalWslDefault]
   )
   const canUseAvailability =
     supportsChatOnlyAvailability &&
@@ -209,7 +264,7 @@ export function useMobileNewTabChatAvailability(args: {
     args.detectedReady &&
     !target.exec.startsWith('ssh:') &&
     !repoIsNonNative &&
-    (!needsWorkspaceNativeCheck || workspaceNative.data === true)
+    (!needsWorkspaceNativeCheck || workspaceNative === true)
   // Wait for detection (and any open-triggered refresh/wake) so idle-stopped WSL hosts wake first and non-native workspaces never subscribe.
   const availabilityEnabled = connected && open && canUseAvailability && args.detectionSettled
   const availability = useMobileStructuredAgentAvailability(client, availabilityEnabled)
@@ -246,7 +301,8 @@ export function useMobileNewTabChatAvailability(args: {
     return agents
   }, [availability, canUseAvailability])
   const waiting =
-    (workspaceNativeCheckEnabled && workspaceNative.isLoading) ||
+    (checkFolder && folders.isFetching) ||
+    (checkProjects && projects.isFetching) ||
     (canUseAvailability && (!args.detectionSettled || availability.state === 'pending'))
   return { availableChatAgents, waiting }
 }
