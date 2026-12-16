@@ -11,7 +11,6 @@ export type ProtectionOwner = {
   navigating: boolean
   currentEdited: boolean
   currentPost: boolean
-  provenNonPost: boolean
   pendingSameDocPostCount: number | 'unknown' | null
   mediaGranted: boolean
   unavailable: boolean
@@ -20,6 +19,7 @@ export type ProtectionOwner = {
   pdf: boolean | null
   subframes: WeakMap<Electron.WebFrameMain, SubframeProtection>
   resetProvenZeroPost: () => void
+  refresh: (signal?: AbortSignal, timeoutMs?: number) => Promise<boolean>
   changed: () => void
 }
 
@@ -103,4 +103,62 @@ export function evaluateGuestDiscardProtection(
     return result('unknown', 'observer')
   }
   return result('discardable', 'clean')
+}
+
+const REFRESH_CHALLENGE_TIMEOUT_MS = 500
+
+/** Re-challenges every live frame before discard so silent state changes (e.g. shadow-DOM PiP) veto close. */
+export function createGuestProtectionRefresher(args: {
+  readProtection: () => BrowserGuestDiscardProtection
+  challengeAllFrames: () => boolean
+}) {
+  const waiters = new Set<() => void>()
+  const notify = (): void => {
+    for (const check of Array.from(waiters)) {
+      check()
+    }
+  }
+  const refresh = (
+    signal?: AbortSignal,
+    timeoutMs = REFRESH_CHALLENGE_TIMEOUT_MS
+  ): Promise<boolean> => {
+    if (signal?.aborted || args.readProtection().protection !== 'discardable') {
+      return Promise.resolve(false)
+    }
+    if (!args.challengeAllFrames()) {
+      return Promise.resolve(false)
+    }
+    return new Promise<boolean>((resolve) => {
+      let settled = false
+      const finish = (ok: boolean): void => {
+        if (settled) {
+          return
+        }
+        settled = true
+        clearTimeout(timer)
+        waiters.delete(check)
+        signal?.removeEventListener('abort', onAbort)
+        resolve(ok)
+      }
+      const onAbort = (): void => finish(false)
+      const check = (): void => {
+        if (signal?.aborted) {
+          finish(false)
+          return
+        }
+        const current = args.readProtection()
+        if (current.protection === 'discardable') {
+          finish(true)
+        } else if (current.protection !== 'unknown') {
+          finish(false)
+        }
+      }
+      const timer = setTimeout(() => finish(false), timeoutMs)
+      timer.unref?.()
+      waiters.add(check)
+      signal?.addEventListener('abort', onAbort, { once: true })
+      check()
+    })
+  }
+  return { notify, refresh, clear: () => notify() }
 }

@@ -7,7 +7,8 @@ import {
 import {
   installBrowserGuestDiscardProtection,
   noteBrowserGuestFormData,
-  readBrowserGuestDiscardProtection
+  readBrowserGuestDiscardProtection,
+  refreshBrowserGuestDiscardProtection
 } from './browser-guest-discard-protection'
 
 type FakeFrame = {
@@ -337,25 +338,44 @@ describe('browser guest discard protection across subframes', () => {
         reason: 'frames'
       })
 
-      // Child commits POST -> repeated parent replaceState scans pageState only on first update (provenNonPost) and does not latch parent.
+      // Child commits POST -> parent fragment jump / replaceState must not permanently latch parent,
+      // and a fragment jump (1->1) on a POST document must still latch on a subsequent replaceState (1->0).
       setLoading(false)
       setPostPageState(true)
       emitter.emit('did-frame-navigate', {}, 'https://post.example/res', 200, 'OK', false, 6, 30)
       verifyClean(child)
       noteBrowserGuestFormData(guest, 'form-data')
-      resetHistoryReads()
-      for (let i = 0; i < 6; i += 1) {
-        emitter.emit('did-start-navigation', {
-          isMainFrame: true,
-          isSameDocument: true,
-          frame: mainFrame
-        })
-        emitter.emit('did-navigate-in-page', {}, `https://example.com/#s${i}`, true, 1, 1)
-      }
-      expect(getHistoryReads()).toBe(2)
+      emitter.emit('did-start-navigation', {
+        isMainFrame: true,
+        isSameDocument: true,
+        frame: mainFrame
+      })
+      emitter.emit('did-navigate-in-page', {}, 'https://example.com/#s0', true, 1, 1)
+
+      // Child fragment jump keeps body count 1->1; later child replaceState drops 1->0 and MUST latch POST.
+      emitter.emit('did-start-navigation', {
+        isMainFrame: false,
+        isSameDocument: true,
+        frame: child
+      })
+      emitter.emit('did-navigate-in-page', {}, 'https://post.example/res#frag', false, 6, 30)
+      emitter.emit('did-start-navigation', {
+        isMainFrame: false,
+        isSameDocument: true,
+        frame: child
+      })
+      setPostPageState(false)
+      emitter.emit('did-navigate-in-page', {}, 'https://post.example/res?after', false, 6, 30)
+      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
+        protection: 'protected',
+        reason: 'post'
+      })
 
       // Newly discovered frame with no state must report unknown/frames (never protected/post),
       // and a sibling replaceState while parent is navigating must still be challenged on settle.
+      setPostPageState(true)
+      emitter.emit('did-frame-navigate', {}, 'https://post.example/res2', 200, 'OK', false, 6, 30)
+      verifyClean(child)
       const unchallenged = createFakeFrame(6, 31, mainFrame)
       mainFrame.frames = [child, unchallenged]
       mainFrame.framesInSubtree = [mainFrame, child, unchallenged]
@@ -431,6 +451,73 @@ describe('browser guest discard protection across subframes', () => {
         protection: 'discardable',
         reason: 'clean'
       })
+    } finally {
+      dispose()
+      vi.useRealTimers()
+    }
+  })
+
+  it('refreshes every live frame before discard and vetoes shadow-DOM PiP or missing replies', async () => {
+    vi.useFakeTimers()
+    const { guest, emitter, mainFrame, reply, verifyClean } = createFakeGuest()
+    const dispose = installBrowserGuestDiscardProtection(guest, () => {})
+    try {
+      verifyClean(mainFrame)
+      const child = createFakeFrame(7, 40, mainFrame)
+      mainFrame.frames = [child]
+      mainFrame.framesInSubtree = [mainFrame, child]
+      emitter.emit('frame-created', {}, { frame: child })
+      verifyClean(child)
+
+      // Refresh catches silent shadow-DOM PiP reported on the fresh challenge.
+      const pipRefresh = refreshBrowserGuestDiscardProtection(guest)
+      reply(mainFrame, {
+        generation: mainFrame.challenges.at(-1)!,
+        dirty: false,
+        pictureInPicture: false,
+        contentType: 'text/html'
+      })
+      reply(child, {
+        generation: child.challenges.at(-1)!,
+        dirty: false,
+        pictureInPicture: true,
+        contentType: 'text/html'
+      })
+      expect(await pipRefresh).toBe(false)
+
+      // Once PiP clears, missing child reply still times out and vetoes discard.
+      reply(child, {
+        generation: child.challenges.at(-1)!,
+        dirty: false,
+        pictureInPicture: false,
+        contentType: 'text/html'
+      })
+      const timeoutRefresh = refreshBrowserGuestDiscardProtection(guest, undefined, 100)
+      reply(mainFrame, {
+        generation: mainFrame.challenges.at(-1)!,
+        dirty: false,
+        pictureInPicture: false,
+        contentType: 'text/html'
+      })
+      vi.advanceTimersByTime(120)
+      expect(await timeoutRefresh).toBe(false)
+
+      // When both frames answer clean on the fresh challenge, refresh admits discard.
+      verifyClean(child)
+      const cleanRefresh = refreshBrowserGuestDiscardProtection(guest)
+      reply(mainFrame, {
+        generation: mainFrame.challenges.at(-1)!,
+        dirty: false,
+        pictureInPicture: false,
+        contentType: 'text/html'
+      })
+      reply(child, {
+        generation: child.challenges.at(-1)!,
+        dirty: false,
+        pictureInPicture: false,
+        contentType: 'text/html'
+      })
+      expect(await cleanRefresh).toBe(true)
     } finally {
       dispose()
       vi.useRealTimers()

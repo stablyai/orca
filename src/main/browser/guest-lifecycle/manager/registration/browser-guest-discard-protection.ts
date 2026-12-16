@@ -15,6 +15,7 @@ import {
 } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import {
   createGuestFormDataTracker,
+  createGuestProtectionRefresher,
   evaluateGuestDiscardProtection,
   type ProtectionOwner
 } from './browser-guest-post-latch'
@@ -45,6 +46,19 @@ export function readBrowserGuestDiscardAdmission(
   return readBrowserGuestIdleProtection(guest, readBrowserGuestDiscardProtection(guest), proactive)
 }
 
+/** Sends a fresh challenge to every live frame before discard and vetoes missing or protected replies. */
+export function refreshBrowserGuestDiscardProtection(
+  guest: Electron.WebContents,
+  signal?: AbortSignal,
+  timeoutMs?: number
+): Promise<boolean> {
+  const owner = owners.get(guest)
+  if (!owner) {
+    return Promise.resolve(false)
+  }
+  return owner.refresh(signal, timeoutMs)
+}
+
 export function installBrowserGuestDiscardProtection(
   guest: Electron.WebContents,
   changed: () => void
@@ -58,13 +72,13 @@ export function installBrowserGuestDiscardProtection(
     navigating: false,
     currentEdited: false,
     currentPost: false,
-    provenNonPost: false,
     pendingSameDocPostCount: null,
     mediaGranted: false,
     pictureInPicture: null,
     pdf: null,
     subframes: new WeakMap(),
-    resetProvenZeroPost: formData.reset
+    resetProvenZeroPost: formData.reset,
+    refresh: () => Promise.resolve(false)
   }
   owners.set(guest, owner)
   let published: BrowserGuestDiscardProtection | undefined
@@ -88,27 +102,42 @@ export function installBrowserGuestDiscardProtection(
     markFallbackPost: () => {
       owner.currentPost = true
     },
+    onSubframeReport: () => refresher.notify(),
     publish
   })
   const invalidate = (): void => {
     owner.generation = owner.dirty = owner.pictureInPicture = owner.pdf = null
     // Preserve per-document subframe edit/POST latches across transient unresponsiveness or cancelled navigations.
     subframes.invalidateChallenges()
+    refresher.notify()
     publish(true)
   }
-  const snapshot = (): void => {
+  const snapshot = (): boolean => {
     if (guest.isDestroyed() || guest.isCrashed() || owner.navigating || owner.unavailable) {
-      return
+      return false
     }
     owner.generation = randomUUID()
     owner.dirty = owner.pictureInPicture = owner.pdf = null
     publish(true)
     try {
       guest.mainFrame.send(BROWSER_GUEST_PROTECTION_CHALLENGE, owner.generation)
+      return true
     } catch {
       // Missing observers stay protected until a real readiness event rebinds them.
+      return false
     }
   }
+  const refresher = createGuestProtectionRefresher({
+    readProtection: () => readBrowserGuestDiscardProtection(guest),
+    challengeAllFrames: () => {
+      const children = readChildFrames(guest)
+      if (children === null || !snapshot()) {
+        return false
+      }
+      return subframes.challengeAllForRefresh(children)
+    }
+  })
+  owner.refresh = refresher.refresh
   const report = (event: Electron.IpcMainEvent, channel: string, payload: unknown): void => {
     if (
       channel !== BROWSER_GUEST_PROTECTION_REPORT ||
@@ -156,6 +185,7 @@ export function installBrowserGuestDiscardProtection(
       'contentType' in payload && typeof payload.contentType === 'string'
         ? payload.contentType === 'application/pdf'
         : null
+    refresher.notify()
     publish()
   }
   // Only the current document protects; restored back/forward entries reload on demand.
@@ -168,7 +198,6 @@ export function installBrowserGuestDiscardProtection(
     } else if (
       details.isMainFrame &&
       !owner.currentPost &&
-      !owner.provenNonPost &&
       owner.pendingSameDocPostCount === null &&
       !owner.currentEdited
     ) {
@@ -185,12 +214,12 @@ export function installBrowserGuestDiscardProtection(
   const committed = (): void => {
     owner.currentEdited = false
     owner.currentPost = false
-    owner.provenNonPost = false
     owner.pendingSameDocPostCount = null
     formData.reset()
     owner.mediaGranted = false
     owner.subframes = new WeakMap()
     subframes.reset()
+    refresher.notify()
     publish()
   }
   const settled = (): void => {
@@ -230,8 +259,6 @@ export function installBrowserGuestDiscardProtection(
       owner.pendingSameDocPostCount = null
       if (formData.didDropPostBody(beforeCount)) {
         owner.currentPost = true
-      } else {
-        owner.provenNonPost = true
       }
     }
     publish()
@@ -252,6 +279,7 @@ export function installBrowserGuestDiscardProtection(
     if (owners.get(guest) === owner) {
       owners.delete(guest)
     }
+    refresher.clear()
     guest.off('ipc-message', report)
     guest.off('dom-ready', settled)
     guest.off('did-stop-loading', loadStopped)

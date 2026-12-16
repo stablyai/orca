@@ -196,9 +196,13 @@ function NativeChatImageTileContent({
   }, [isCoverTile, paneVisible])
 
   const previewable = Boolean(source) && (external || effectiveContext !== null)
-  // Keep the interactive zoom/copy button mounted once displaySrc exists, even while a thumbnail encodes.
+  // Keep the interactive zoom/copy button mounted once displaySrc exists, unless the image failed or exceeded pixel limits.
   const showPreview =
-    previewable && active && Boolean(displaySrc) && displaySrc !== thumbnailErrorSrc
+    previewable &&
+    active &&
+    Boolean(displaySrc) &&
+    displaySrc !== thumbnailErrorSrc &&
+    !thumbnail.blocked
 
   if (!previewable) {
     return (
@@ -252,6 +256,7 @@ function NativeChatImageTileContent({
             src={renderedSrc}
             alt={label}
             decoding="async"
+            draggable={!thumbnail.isThumbnail}
             onError={() => {
               if (thumbnail.isThumbnail && displaySrc && fallbackToOriginalSrc !== displaySrc) {
                 setFallbackToOriginalSrc(displaySrc)

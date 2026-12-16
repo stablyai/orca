@@ -6,7 +6,6 @@ export type SubframeProtection = {
   dirty: boolean | null
   edited: boolean
   post: boolean
-  provenNonPost: boolean
   pendingSameDocPostCount: number | 'unknown' | null
   navigating: boolean
   pictureInPicture: boolean | null
@@ -132,7 +131,6 @@ export function createSubframeState(
     dirty: null,
     edited: existing?.edited ?? false,
     post: existing?.post ?? false,
-    provenNonPost: existing?.provenNonPost ?? false,
     pendingSameDocPostCount: existing?.pendingSameDocPostCount ?? null,
     navigating: false,
     pictureInPicture: null,

@@ -35,8 +35,8 @@ export function syncBrowserClientPagePaintRetention(page: BrowserClientRetainedR
   if (browserGuestActivity.get(page.identity.browserPageId)?.webview === page.webview) {
     setBrowserGuestVisible(page.identity.browserPageId, shown)
   }
-  // Hide normal inactive attached pages with display:none so Chromium drops compositor tiles without 1x1 resize churn.
-  const hiddenFromLayout = page.status === 'attached' && !visible && !retained && !blank
+  // Hide normal inactive attached pages (including unleased pages inside an opacity:0 sibling-retained tab) with display:none.
+  const hiddenFromLayout = page.status === 'attached' && !shown && !retained && !blank
   // A preset can outsize the pane; the body-level host must not paint or take input past the scroller's client box, which leaves its scrollbars uncovered.
   const scroller = visible ? container!.closest('[data-browser-page-scroller]') : null
   const clipInsets = scroller

@@ -125,6 +125,22 @@ describe('native chat thumbnail static-format verification, geometry, and real a
     })
     expect(coverCenter).toEqual({ sx: 1380, sy: 0, sw: 1080, sh: 1080, dw: 256, dh: 256 })
 
+    // Tall screenshot matching one target edge still crops without upscaling; exact-aspect small image skips.
+    expect(
+      computeThumbnailDrawPlan(256, 16_384, {
+        targetWidth: 256,
+        targetHeight: 256,
+        crop: 'cover-center'
+      })
+    ).toEqual({ sx: 0, sy: 8064, sw: 256, sh: 256, dw: 256, dh: 256 })
+    expect(
+      computeThumbnailDrawPlan(100, 100, {
+        targetWidth: 256,
+        targetHeight: 256,
+        crop: 'cover-center'
+      })
+    ).toBeNull()
+
     const hugeDataUrl = `data:image/png;base64,${'A'.repeat(100_000)}`
     const key = await computeCompactThumbnailCacheKey(hugeDataUrl, nonSquare)
     expect(key).not.toBeNull()
@@ -132,7 +148,10 @@ describe('native chat thumbnail static-format verification, geometry, and real a
   })
 
   it('actually fetches, decodes, closes bitmap before encode, and returns a live thumbnail blob URL', async () => {
-    const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16])
+    // Valid JPEG SOI + SOF0 segment declaring 3840x2160 within shared raster preview limits.
+    const jpegBytes = new Uint8Array([
+      0xff, 0xd8, 0xff, 0xc0, 0x00, 0x0b, 0x08, 0x08, 0x70, 0x0f, 0x00, 0x01, 0x01, 0x11, 0x00
+    ])
     const close = vi.fn()
     let closedBeforeConvert = false
     const drawImage = vi.fn()
@@ -144,10 +163,8 @@ describe('native chat thumbnail static-format verification, geometry, and real a
     const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:thumb-created')
     const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
     vi.stubGlobal('fetch', fetchMock)
-    vi.stubGlobal(
-      'createImageBitmap',
-      vi.fn(async () => ({ width: 3840, height: 2160, close }))
-    )
+    const createBitmapMock = vi.fn(async () => ({ width: 3840, height: 2160, close }))
+    vi.stubGlobal('createImageBitmap', createBitmapMock)
     vi.stubGlobal(
       'OffscreenCanvas',
       class {
@@ -169,8 +186,55 @@ describe('native chat thumbnail static-format verification, geometry, and real a
     expect(closedBeforeConvert).toBe(true)
     expect(createObjectURL).toHaveBeenCalledTimes(1)
     expect(handle.url).toBe('blob:thumb-created')
+    expect(handle.blocked).toBe(false)
     handle.release()
     expect(revokeObjectURL).not.toHaveBeenCalled()
+
+    // An 8192x8192 PNG exceeds MAX_RASTER_IMAGE_PREVIEW_PIXELS and must return blocked before createImageBitmap.
+    const hugePng = new Uint8Array([
+      0x89,
+      0x50,
+      0x4e,
+      0x47,
+      0x0d,
+      0x0a,
+      0x1a,
+      0x0a,
+      0,
+      0,
+      0,
+      13,
+      ...asciiBytes('IHDR'),
+      0,
+      0,
+      0x20,
+      0,
+      0,
+      0,
+      0x20,
+      0,
+      8,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      ...pngChunk('IDAT', 4)
+    ])
+    fetchMock.mockResolvedValueOnce(new Response(new Blob([hugePng], { type: 'image/png' })))
+    const blockedReq = acquireNativeChatImageThumbnail('blob:huge-8192-png', {
+      targetWidth: 256,
+      targetHeight: 256,
+      crop: 'cover-center'
+    })
+    const blockedHandle = await blockedReq.promise
+    expect(blockedHandle.blocked).toBe(true)
+    expect(blockedHandle.url).toBeNull()
+    expect(createBitmapMock).toHaveBeenCalledTimes(1)
+    blockedHandle.release()
   })
 
   it('drops abandoned queued thumbnail requests immediately when canceled while decode slots are busy', async () => {

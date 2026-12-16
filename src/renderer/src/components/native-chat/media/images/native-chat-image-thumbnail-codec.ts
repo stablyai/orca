@@ -1,3 +1,9 @@
+import { readRasterImageDimensions } from '../../../../../../shared/file-preview/raster-image-dimensions'
+import {
+  isRasterImagePreviewDimensions,
+  RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES
+} from '../../../../../../shared/file-preview/raster-image-preview-limits'
+
 export type ThumbnailCropMode = 'cover-center' | 'cover-top-left' | 'contain'
 
 export type ThumbnailGeometry = {
@@ -116,22 +122,48 @@ export function isConfirmedStaticPng(bytes: Uint8Array): boolean {
   return false
 }
 
-export async function isConfirmedStaticRasterBlob(blob: Blob): Promise<boolean> {
+export type RasterBlobInspection = 'static' | 'skip' | 'blocked'
+
+async function readBlobHead(blob: Blob, limit: number): Promise<Uint8Array> {
+  return new Uint8Array(await blob.slice(0, Math.min(blob.size, limit)).arrayBuffer())
+}
+
+/** Validates static raster magic bytes and header dimensions against shared preview limits before decode. */
+export async function inspectRasterBlobForThumbnail(blob: Blob): Promise<RasterBlobInspection> {
   const mime = blob.type.split(';', 1)[0]?.trim().toLowerCase() ?? ''
-  if (mime === 'image/jpeg' || mime === 'image/jpg') {
-    return isConfirmedStaticJpeg(new Uint8Array(await blob.slice(0, 4).arrayBuffer()))
+  let bytes = await readBlobHead(blob, 65_536)
+  const isStatic =
+    mime === 'image/jpeg' || mime === 'image/jpg'
+      ? isConfirmedStaticJpeg(bytes)
+      : mime === 'image/bmp'
+        ? isConfirmedStaticBmp(bytes)
+        : mime === 'image/webp'
+          ? isConfirmedStaticWebp(bytes)
+          : mime === 'image/png'
+            ? isConfirmedStaticPng(bytes)
+            : false
+  let dimensions = readRasterImageDimensions(bytes)
+  // Real JPEG ICC/MPF headers can exceed 64 KiB before SOF; widen up to the shared header limit.
+  if (
+    !dimensions &&
+    (mime === 'image/jpeg' || mime === 'image/jpg') &&
+    isStatic &&
+    blob.size > bytes.length
+  ) {
+    bytes = await readBlobHead(blob, RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES)
+    dimensions = readRasterImageDimensions(bytes)
   }
-  if (mime === 'image/bmp') {
-    return isConfirmedStaticBmp(new Uint8Array(await blob.slice(0, 4).arrayBuffer()))
+  if (dimensions && !isRasterImagePreviewDimensions(dimensions)) {
+    return 'blocked'
   }
-  if (mime === 'image/webp') {
-    return isConfirmedStaticWebp(new Uint8Array(await blob.slice(0, 32).arrayBuffer()))
+  if (!isStatic) {
+    return 'skip'
   }
-  if (mime === 'image/png') {
-    return isConfirmedStaticPng(new Uint8Array(await blob.slice(0, 65_536).arrayBuffer()))
-  }
-  // Skip GIF, SVG, APNG, AVIF, and unknown MIME types so animations and vectors are preserved.
-  return false
+  return dimensions ? 'static' : 'blocked'
+}
+
+export async function isConfirmedStaticRasterBlob(blob: Blob): Promise<boolean> {
+  return (await inspectRasterBlobForThumbnail(blob)) === 'static'
 }
 
 function quantizeDimension(px: number, step: number, min: number, max: number): number {
@@ -204,34 +236,27 @@ export function computeThumbnailDrawPlan(
       dh: Math.max(1, Math.round(bitmapHeight * scale))
     }
   }
-  // Never upscale if either source dimension is already within the physical target box.
-  if (bitmapWidth <= geometry.targetWidth || bitmapHeight <= geometry.targetHeight) {
-    return null
-  }
+  // Crop to target aspect first, cap scale at 1 (no upscaling), and skip only when neither crop nor resize is needed.
   const srcAspect = bitmapWidth / bitmapHeight
   const dstAspect = geometry.targetWidth / geometry.targetHeight
+  let sx = 0
+  let sy = 0
+  let sw = bitmapWidth
+  let sh = bitmapHeight
   if (srcAspect > dstAspect) {
-    const sw = Math.max(1, Math.round(bitmapHeight * dstAspect))
-    const sx = geometry.crop === 'cover-top-left' ? 0 : Math.floor((bitmapWidth - sw) / 2)
-    return {
-      sx,
-      sy: 0,
-      sw,
-      sh: bitmapHeight,
-      dw: geometry.targetWidth,
-      dh: geometry.targetHeight
-    }
+    sw = Math.min(bitmapWidth, Math.max(1, Math.round(bitmapHeight * dstAspect)))
+    sx = geometry.crop === 'cover-top-left' ? 0 : Math.floor((bitmapWidth - sw) / 2)
+  } else if (srcAspect < dstAspect) {
+    sh = Math.min(bitmapHeight, Math.max(1, Math.round(bitmapWidth / dstAspect)))
+    sy = geometry.crop === 'cover-top-left' ? 0 : Math.floor((bitmapHeight - sh) / 2)
   }
-  const sh = Math.max(1, Math.round(bitmapWidth / dstAspect))
-  const sy = geometry.crop === 'cover-top-left' ? 0 : Math.floor((bitmapHeight - sh) / 2)
-  return {
-    sx: 0,
-    sy,
-    sw: bitmapWidth,
-    sh,
-    dw: geometry.targetWidth,
-    dh: geometry.targetHeight
+  const scale = Math.min(1, geometry.targetWidth / sw, geometry.targetHeight / sh)
+  const dw = Math.max(1, Math.round(sw * scale))
+  const dh = Math.max(1, Math.round(sh * scale))
+  if (sw >= bitmapWidth && sh >= bitmapHeight && dw >= sw && dh >= sh) {
+    return null
   }
+  return { sx, sy, sw, sh, dw, dh }
 }
 
 /** Draws the crop plan onto a scaled canvas and releases the source ImageBitmap before async encoding. */

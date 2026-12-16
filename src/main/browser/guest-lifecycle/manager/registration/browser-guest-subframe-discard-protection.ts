@@ -25,17 +25,26 @@ export function createSubframeProtectionController(args: {
   getSubframes: () => WeakMap<Electron.WebFrameMain, SubframeProtection>
   formData: GuestFormDataTracker
   markFallbackPost: () => void
+  onSubframeReport: () => void
   publish: () => void
 }) {
-  const { guest, isGuestBlocked, getSubframes, formData, markFallbackPost, publish } = args
+  const {
+    guest,
+    isGuestBlocked,
+    getSubframes,
+    formData,
+    markFallbackPost,
+    onSubframeReport,
+    publish
+  } = args
   const frames = createSubframeFrameIndex(guest, getSubframes)
 
   const snapshotSubframe = (
     frame: Electron.WebFrameMain,
     options?: { deferPublish?: boolean; retryAttempt?: number }
-  ): void => {
+  ): boolean => {
     if (guest.isDestroyed() || guest.isCrashed() || isGuestBlocked()) {
-      return
+      return false
     }
     frames.index(frame)
     const subframes = getSubframes()
@@ -50,12 +59,15 @@ export function createSubframeProtectionController(args: {
     if (!options?.deferPublish) {
       scheduler.schedulePublish()
     }
+    let sent = true
     try {
       frame.send(BROWSER_GUEST_PROTECTION_CHALLENGE, state.generation)
     } catch {
       state.generation = null
+      sent = false
     }
     scheduler.scheduleRetry()
+    return sent
   }
 
   const scheduler = createSubframeScheduler({
@@ -155,8 +167,6 @@ export function createSubframeProtectionController(args: {
     // Latch POST on this frame only if its same-document update dropped a POST body (or pageState is unknown).
     if (formData.didDropPostBody(beforeCount)) {
       state.post = true
-    } else {
-      state.provenNonPost = true
     }
     scheduler.schedulePublish()
   }
@@ -177,6 +187,16 @@ export function createSubframeProtectionController(args: {
       scheduler.clearRetry()
       // Preserve per-document edited/POST latches across transient unresponsiveness until real commit/detachment.
       clearSubframeChallenges(frames.tracked, getSubframes())
+    },
+    challengeAllForRefresh: (children: readonly Electron.WebFrameMain[]): boolean => {
+      frames.reconcile(children)
+      let allSent = true
+      for (const child of children) {
+        if (!snapshotSubframe(child, { deferPublish: true })) {
+          allSent = false
+        }
+      }
+      return allSent
     },
     snapshotSubframes: (
       mode: 'missing' | 'rechallenge' | 'reset',
@@ -235,12 +255,7 @@ export function createSubframeProtectionController(args: {
       frames.index(frame)
       const subframes = getSubframes()
       const existing = subframes.get(frame)
-      if (
-        existing?.post ||
-        existing?.provenNonPost ||
-        existing?.pendingSameDocPostCount != null ||
-        existing?.edited
-      ) {
+      if (existing?.post || existing?.pendingSameDocPostCount != null || existing?.edited) {
         return
       }
       const count = formData.readCount()
@@ -270,6 +285,7 @@ export function createSubframeProtectionController(args: {
       const state = subframes.get(senderFrame)
       if (!isGuestBlocked() && state && applySubframeReportPayload(state, payload)) {
         frames.unanswered.delete(senderFrame)
+        onSubframeReport()
         scheduler.schedulePublish()
       }
     },

@@ -1,6 +1,7 @@
 import { redactBrowserHistorySnapshot } from '../../../shared/browser/navigation/browser-history-redaction'
 import { getBrowserPageIdleDiscard } from './browser-page-idle-discard'
 import { browserGuestShowsFormPost, canFreeBrowserGuest } from './browser-guest-freeing'
+import { refreshBrowserGuestDiscardProtection } from './manager/registration/browser-guest-discard-protection'
 import { pages, retiredGuests, type History, type Page } from './browser-page-memory-state'
 import {
   attemptBrowserGuestUnload,
@@ -65,6 +66,13 @@ export async function reserveBrowserPageDiscard(
   page.discardAbort = abortController
   let committed = false
   try {
+    // Re-challenge every live frame before unload so silent state (e.g. shadow-DOM PiP) vetoes discard.
+    if (
+      !(await refreshBrowserGuestDiscardProtection(guest, abortController.signal)) ||
+      abortController.signal.aborted
+    ) {
+      return false
+    }
     const outcome = await attemptBrowserGuestUnload(guest, {
       signal: abortController.signal,
       canClose: () =>

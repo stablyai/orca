@@ -25,6 +25,7 @@ vi.mock('../../window/visibility/renderer-publication-throttle', () => ({
 }))
 vi.mock('./manager/registration/browser-guest-discard-protection', () => ({
   readBrowserGuestDiscardProtection: () => ({ protection: 'discardable' }),
+  refreshBrowserGuestDiscardProtection: async () => true,
   noteBrowserGuestFormData: () => {}
 }))
 function startNavigation(guest: Electron.WebContents, url = 'https://example.test/b'): void {

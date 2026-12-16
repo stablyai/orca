@@ -1,6 +1,7 @@
 import { BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
 import { browserGuestShowsFormPost } from '../../guest-lifecycle/browser-guest-freeing'
+import { refreshBrowserGuestDiscardProtection } from '../../guest-lifecycle/manager/registration/browser-guest-discard-protection'
 import { attemptBrowserGuestUnload } from '../../guest-lifecycle/navigation/browser-guest-unload-policy'
 import { noteBrowserPageGuestEvicted } from '../../extensions/tabs-and-windows/browser-extension-unloaded-pages'
 import type { BrowserClientPageMemorySaverHost } from './browser-client-page-freed-operations'
@@ -66,6 +67,16 @@ export async function probeAndFreeBrowserClientPage(input: {
   }
   input.probing.set(browserPageId, probeEntry)
   try {
+    // Re-challenge every live frame before unload so silent state (e.g. shadow-DOM PiP) vetoes discard.
+    if (
+      !(await refreshBrowserGuestDiscardProtection(guest, abortController.signal)) ||
+      abortController.signal.aborted ||
+      input.lifetimeSignal.aborted ||
+      !input.canClose() ||
+      browserGuestShowsFormPost(guest)
+    ) {
+      return false
+    }
     const outcome = await attemptBrowserGuestUnload(guest, {
       signal: abortController.signal,
       canClose: () => input.canClose() && !browserGuestShowsFormPost(guest),

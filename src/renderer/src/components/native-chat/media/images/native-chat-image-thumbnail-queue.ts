@@ -1,6 +1,9 @@
 import {
+  computeThumbnailDrawPlan,
+  drawAndEncodeThumbnailPlan,
   formatThumbnailGeometryKey,
   hashThumbnailSourceFallback,
+  inspectRasterBlobForThumbnail,
   type ThumbnailGeometry
 } from './native-chat-image-thumbnail-codec'
 
@@ -239,4 +242,49 @@ export function prepareCompactThumbnailCacheKey(
     }
     return `data:${src.length}:${hex}\0${geomKey}`
   })
+}
+
+export type ThumbnailJobResult = { url: string | null; byteSize: number; blocked: boolean }
+
+/** Fetches, validates header dimensions, decodes, crops, and encodes a thumbnail within the decode slot queue. */
+export async function generateThumbnailWithSlot(
+  src: string,
+  geometry: ThumbnailGeometry,
+  signal: AbortSignal
+): Promise<ThumbnailJobResult> {
+  if (!(await acquireThumbnailDecodeSlot(signal))) {
+    return { url: null, byteSize: 0, blocked: false }
+  }
+  let bitmap: ImageBitmap | null = null
+  try {
+    const response = await fetch(src, { signal })
+    if (!response.ok || signal.aborted) {
+      return { url: null, byteSize: 0, blocked: false }
+    }
+    const blob = await response.blob()
+    if (signal.aborted) {
+      return { url: null, byteSize: 0, blocked: false }
+    }
+    const inspection = await inspectRasterBlobForThumbnail(blob)
+    if (signal.aborted || inspection !== 'static') {
+      return { url: null, byteSize: 0, blocked: !signal.aborted && inspection === 'blocked' }
+    }
+    bitmap = await createImageBitmap(blob)
+    const plan = computeThumbnailDrawPlan(bitmap.width, bitmap.height, geometry)
+    if (!plan || signal.aborted) {
+      return { url: null, byteSize: 0, blocked: false }
+    }
+    const activeBitmap = bitmap
+    bitmap = null
+    const thumbBlob = await drawAndEncodeThumbnailPlan(activeBitmap, plan)
+    if (!thumbBlob || thumbBlob.size === 0 || signal.aborted) {
+      return { url: null, byteSize: 0, blocked: false }
+    }
+    return { url: URL.createObjectURL(thumbBlob), byteSize: thumbBlob.size, blocked: false }
+  } catch {
+    return { url: null, byteSize: 0, blocked: false }
+  } finally {
+    bitmap?.close()
+    releaseThumbnailDecodeSlot()
+  }
 }
