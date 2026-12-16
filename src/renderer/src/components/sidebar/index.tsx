@@ -33,6 +33,7 @@ import { useWorkspaceRevealBodyRedirect } from './worktree-list/navigation/use-w
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { SidebarLoadingStatus } from './SidebarLoadingStatus'
 import { SidebarActivityBody } from './sidebar-activity-body'
 import { LocalGitToolchainScanBanner } from '../repo/toolchain/LocalGitToolchainScanBanner'
 import { SeveredTerminalDaemonBanner } from '../maintenance/terminal-daemon/SeveredTerminalDaemonBanner'
@@ -60,6 +61,12 @@ import { setWorkspaceListRegionPresent } from '@/components/app-rail/workspace-l
 import { SidebarModalHost } from './SidebarModalHost'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { appStoreActions } from '@/store/actions'
+
+const MainSidebarBotsSection = lazyWithRetry(() =>
+  import('@/components/bots/SidebarBotsSectionContent').then((module) => ({
+    default: module.SidebarBotsSectionContent
+  }))
+)
 
 const SidebarBotsSection = lazyWithRetry(() =>
   import('@/components/bots/SidebarBotsSection').then((module) => ({
@@ -222,8 +229,8 @@ function Sidebar({
       projectsCollapsed={projectsCollapsed}
       projectsFirst={projectsFirst}
     >
-      <React.Suspense fallback={null}>
-        <SidebarBotsSection onOpenBot={closeWorkspaceBoard} reorderable />
+      <React.Suspense fallback={<SidebarLoadingStatus section="bots" />}>
+        <MainSidebarBotsSection onOpenBot={closeWorkspaceBoard} reorderable />
       </React.Suspense>
     </SidebarBotsSplit>
   ) : null
@@ -248,7 +255,7 @@ function Sidebar({
       )}
       {projectScoped ? null : (
         <React.Suspense
-          fallback={sidebarBody === 'agents' ? <div className="min-h-0 flex-1" /> : null}
+          fallback={sidebarBody === 'agents' ? <SidebarLoadingStatus section="activity" /> : null}
         >
           <ActivityThreadCollapseContext.Provider value={agentsCollapseState}>
             <SidebarActivityBody
@@ -335,7 +342,7 @@ function Sidebar({
               >
                 <SidebarContentViewport>
                   {botScoped ? (
-                    <React.Suspense fallback={null}>
+                    <React.Suspense fallback={<SidebarLoadingStatus section="bots" />}>
                       <SidebarBotsSection onOpenBot={closeWorkspaceBoard} windowScoped />
                     </React.Suspense>
                   ) : workspaceScoped || projectScoped ? (

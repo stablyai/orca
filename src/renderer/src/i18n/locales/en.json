@@ -161,6 +161,8 @@
       "quitDuringMoveDescription": "A project is moving to its WSL host. Quit anyway? The move will be undone at next launch.",
       "quitDuringMoveConfirm": "Quit anyway"
     },
+    "loadingActivity": "Loading activity…",
+    "loadingBots": "Loading bots…",
     "startupWorktreeRefresh": {
       "loading": "Loading workspaces…"
     },

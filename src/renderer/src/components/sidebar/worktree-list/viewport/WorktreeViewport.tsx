@@ -1,5 +1,10 @@
-import React, { Suspense, useRef } from 'react'
+import React, { Suspense, useCallback, useRef, useState } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
+import { SidebarLoadingStatus } from '@/components/sidebar/SidebarLoadingStatus'
+import { useTranslate } from '@/i18n/use-translate'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { useWorktreeNativeDrag } from '../drag/use-native-drag'
 import type { VirtualizedWorktreeViewportProps } from './viewport-props'
 import { useWorktreeViewportKeyboardNavigation } from './use-keyboard-navigation'
 import { useWorktreeSidebarScrollSuppression } from './use-scroll-suppression'
@@ -14,26 +19,86 @@ const Viewport = lazyWithPreload(
 
 export const preloadWorktreeViewport = Viewport.preload
 
-// Keep keyboard navigation live from the first row, even while its cards load.
+const WORKTREE_SIDEBAR_SCROLL_STYLE: React.CSSProperties = {
+  // TanStack Virtual owns scroll correction. Native overflow anchoring fights it and causes jumps.
+  overflowAnchor: 'none'
+}
+
+function WorktreeViewportFallback(): React.JSX.Element | null {
+  // Only the main window already shows this status during startup.
+  const completed = useAppStoreKey('startupWorktreeRefreshCompleted')
+  return completed || isSecondaryAppWindow() ? <SidebarLoadingStatus section="workspaces" /> : null
+}
+
+// The shortcut and its focus target must mount together, even while the cards load.
 export const WorktreeViewport = React.memo(function WorktreeViewport(
   props: VirtualizedWorktreeViewportProps
 ) {
+  const t = useTranslate()
   const scrollRef = useRef<HTMLDivElement>(null)
+  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
+  const setScrollRootRef = useCallback((node: HTMLDivElement | null) => {
+    scrollRef.current = node
+    setScrollElement(node)
+  }, [])
+  const nativeDragRef = useRef<ReturnType<typeof useWorktreeNativeDrag>>(null)
   const scrollSuppression = useWorktreeSidebarScrollSuppression(scrollRef)
+  const { markDirectScrollInput } = scrollSuppression
   const keyboardNav = useWorktreeViewportKeyboardNavigation({
     props,
     scrollRef,
-    markDirectScrollInput: scrollSuppression.markDirectScrollInput
+    markDirectScrollInput
   })
+  const handleScrollPointerDown = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      const scrollbarWidth = event.currentTarget.offsetWidth - event.currentTarget.clientWidth
+      if (scrollbarWidth <= 0) {
+        return
+      }
+      const rect = event.currentTarget.getBoundingClientRect()
+      if (event.clientX >= rect.right - scrollbarWidth) {
+        markDirectScrollInput()
+      }
+    },
+    [markDirectScrollInput]
+  )
 
   return (
-    <Suspense fallback={<div className="relative min-h-0 flex-1" />}>
-      <Viewport
-        viewport={props}
-        scrollRef={scrollRef}
-        scrollSuppression={scrollSuppression}
-        keyboardNav={keyboardNav}
-      />
-    </Suspense>
+    <div
+      data-worktree-sidebar-container
+      data-contextual-tour-target="workspace-list"
+      className="relative min-h-0 flex-1"
+    >
+      <div
+        ref={setScrollRootRef}
+        data-worktree-sidebar
+        tabIndex={0}
+        role="listbox"
+        aria-label={t('auto.components.sidebar.WorktreeList.bfbedc547b', 'Worktrees')}
+        aria-orientation="vertical"
+        aria-multiselectable="true"
+        {...keyboardNav.containerProps}
+        onPointerDown={handleScrollPointerDown}
+        onTouchMove={markDirectScrollInput}
+        onWheel={markDirectScrollInput}
+        onDragOver={(event) => nativeDragRef.current?.handleWorktreeDragOver(event)}
+        onDrop={(event) => nativeDragRef.current?.handleWorktreeDrop(event)}
+        className="worktree-sidebar-scrollbar h-full overflow-y-auto overflow-x-hidden pl-1 outline-none not-data-[pointer-focus]:focus-visible:ring-1 not-data-[pointer-focus]:focus-visible:ring-ring not-data-[pointer-focus]:focus-visible:ring-inset pt-px"
+        style={WORKTREE_SIDEBAR_SCROLL_STYLE}
+      >
+        {scrollElement && (
+          <Suspense fallback={<WorktreeViewportFallback />}>
+            <Viewport
+              viewport={props}
+              scrollRef={scrollRef}
+              scrollElement={scrollElement}
+              scrollSuppression={scrollSuppression}
+              keyboardPreview={keyboardNav.keyboardPreview}
+              nativeDragRef={nativeDragRef}
+            />
+          </Suspense>
+        )}
+      </div>
+    </div>
   )
 })

@@ -1,6 +1,7 @@
 import { useRuntimeProjectViewport } from '@/hooks/ipc-events/workspace-catalog/runtime-project-viewport'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import React, { useCallback, useMemo, useState } from 'react'
+import React, { useImperativeHandle, useLayoutEffect, useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
@@ -8,9 +9,9 @@ import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/m
 import { useProjectHeaderHostContexts } from './use-project-header-host-contexts'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { useWorktreeListScrollToTop } from './use-scroll-to-top'
 import { WorktreeListScrollToTopButton } from './WorktreeListScrollToTopButton'
 import { renderWorktreeSidebarDropIndicators } from './drop-indicators'
-import { useWorktreeListScrollToTop } from './use-scroll-to-top'
 import { getActiveDescendantOptionId } from '../navigation/active-descendant-option'
 import { useDraggedSubtreeRanges, useLineageRowProjection } from '../listing/lineage-row-projection'
 import { useFolderWorkspacePathStatusRows } from '../listing/use-folder-path-statuses'
@@ -26,7 +27,7 @@ import { useWorktreeDragSession } from '../drag/use-session'
 import { useWorktreeDocumentDrop } from '../drag/use-document-drop'
 import { useWorktreeLineageDropCommit } from '../drag/use-lineage-drop-commit'
 import { withKeyboardPreview } from '../navigation/use-keyboard'
-import type { useWorktreeViewportKeyboardNavigation } from './use-keyboard-navigation'
+import type { SidebarKeyboardPreview } from '../navigation/sidebar-keyboard-cycle-state'
 import { useWorktreeRowGeometry } from './use-row-geometry'
 import { useWorktreeListVirtualizer } from './use-virtualizer'
 import { useWorktreeNativeDrag } from '../drag/use-native-drag'
@@ -43,23 +44,22 @@ import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-owners
 
 const EMPTY_HOST_OPTIONS: NonNullable<VirtualizedWorktreeViewportProps['hostOptions']> = []
 
-const WORKTREE_SIDEBAR_SCROLL_STYLE: React.CSSProperties = {
-  // Why: TanStack Virtual owns scroll correction; native overflow anchoring fights it and causes jumps.
-  overflowAnchor: 'none'
-}
-
 const EMPTY_DRAG_UNITS_BY_ROW: ReadonlyMap<number, { identity: string }> = new Map()
 
 export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktreeViewport({
   viewport: props,
   scrollRef,
   scrollSuppression,
-  keyboardNav
+  scrollElement,
+  keyboardPreview,
+  nativeDragRef
 }: {
   viewport: VirtualizedWorktreeViewportProps
   scrollRef: React.RefObject<HTMLDivElement | null>
   scrollSuppression: WorktreeSidebarScrollSuppression
-  keyboardNav: ReturnType<typeof useWorktreeViewportKeyboardNavigation>
+  scrollElement: HTMLDivElement
+  keyboardPreview: SidebarKeyboardPreview | null
+  nativeDragRef: React.RefObject<ReturnType<typeof useWorktreeNativeDrag> | null>
 }) {
   const t = useTranslate()
   useUiLanguageRevision()
@@ -78,8 +78,6 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     scrollOffsetRef,
     scrollAnchorRef
   } = props
-  // Why: callback-ref only mutates scrollRef; state re-runs the scroll-to-top listener attach.
-  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
   const settings = useAppStoreKey('settings')
   const ownershipIndex = useWindowOwnershipIndex()
   const lineageParentIdentities = useAppStoreWithHostStatuses(selectSidebarLineageParentIdentities)
@@ -100,8 +98,8 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   const programmaticScrollMarks = useMemo(() => createProgrammaticScrollMarks(), [])
 
   const rowProps = useMemo(
-    () => withKeyboardPreview(props, keyboardNav.keyboardPreview),
-    [keyboardNav.keyboardPreview, props]
+    () => withKeyboardPreview(props, keyboardPreview),
+    [keyboardPreview, props]
   )
 
   const renderRows = rows
@@ -282,43 +280,42 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     scrollRef
   })
 
-  // Keep the ref callback stable so React cannot invoke null teardown mid-drag on ordinary renders.
+  useImperativeHandle(nativeDragRef, () => nativeDrag, [nativeDrag])
+
   const { cancelPendingRevealFrames, clearRevealHighlightFrame, clearRevealHighlightTimeout } =
     reveal
   const { clearWorktreeDrag } = runtime
-  const setScrollRootRef = useCallback(
-    (node: HTMLDivElement | null) => {
-      if (node === null && scrollRef.current !== null) {
-        // Why: drag previews, autoscroll frames, and reveal snapshots are tied to the scroll root; clear them before it unmounts.
-        cancelPendingRevealFrames()
-        clearRevealHighlightFrame()
-        clearRevealHighlightTimeout()
-        clearWorktreeDrag()
-      }
-      scrollRef.current = node
-      setScrollElement(node)
-    },
-    [
-      cancelPendingRevealFrames,
-      clearRevealHighlightFrame,
-      clearRevealHighlightTimeout,
-      clearWorktreeDrag,
-      scrollRef
-    ]
-  )
-  const handleScrollPointerDown = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
-      const scrollbarWidth = event.currentTarget.offsetWidth - event.currentTarget.clientWidth
-      if (scrollbarWidth <= 0) {
-        return
-      }
-      const rect = event.currentTarget.getBoundingClientRect()
-      if (event.clientX >= rect.right - scrollbarWidth) {
-        markDirectScrollInput()
-      }
-    },
-    [markDirectScrollInput]
-  )
+  useLayoutEffect(() => {
+    return () => {
+      cancelPendingRevealFrames()
+      clearRevealHighlightFrame()
+      clearRevealHighlightTimeout()
+      clearWorktreeDrag()
+    }
+  }, [
+    cancelPendingRevealFrames,
+    clearRevealHighlightFrame,
+    clearRevealHighlightTimeout,
+    clearWorktreeDrag
+  ])
+
+  const activeDescendant = getActiveDescendantOptionId({
+    activeWorktreeId: props.focusedWorktree?.id ?? rowProps.activeWorktreeId,
+    activeWorkspaceExecutionHostId: props.focusedWorktree
+      ? (props.focusedWorkspaceExecutionHostId ?? null)
+      : rowProps.activeWorkspaceExecutionHostId,
+    primaryActiveRowKey: primaryActive.primaryActiveWorktreeRow?.rowKey,
+    pinnedDisplayPolicy,
+    renderRows,
+    virtualItems
+  })
+  useLayoutEffect(() => {
+    if (!activeDescendant) {
+      return
+    }
+    scrollElement.setAttribute('aria-activedescendant', activeDescendant)
+    return () => scrollElement.removeAttribute('aria-activedescendant')
+  }, [activeDescendant, scrollElement])
 
   const draggingWorktreeId = runtime.worktreeDragState.draggingWorktreeId
   const hiddenDragRanges = useDraggedSubtreeRanges(projection, draggingWorktreeId)
@@ -357,52 +354,25 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   })
 
   return (
-    <div
-      data-worktree-sidebar-container
-      data-contextual-tour-target="workspace-list"
-      className="relative min-h-0 flex-1"
-    >
+    <>
       <div
-        ref={setScrollRootRef}
-        data-worktree-sidebar
-        tabIndex={0}
-        role="listbox"
-        aria-label={t('auto.components.sidebar.WorktreeList.bfbedc547b', 'Worktrees')}
-        aria-orientation="vertical"
-        aria-multiselectable="true"
-        aria-activedescendant={getActiveDescendantOptionId({
-          activeWorktreeId: props.focusedWorktree?.id ?? rowProps.activeWorktreeId,
-          activeWorkspaceExecutionHostId: props.focusedWorktree
-            ? (props.focusedWorkspaceExecutionHostId ?? null)
-            : rowProps.activeWorkspaceExecutionHostId,
-          primaryActiveRowKey: primaryActive.primaryActiveWorktreeRow?.rowKey,
-          pinnedDisplayPolicy,
-          renderRows,
-          virtualItems
-        })}
-        {...keyboardNav.containerProps}
-        onPointerDown={handleScrollPointerDown}
-        onTouchMove={markDirectScrollInput}
-        onWheel={markDirectScrollInput}
-        onDragOver={nativeDrag.handleWorktreeDragOver}
-        onDrop={nativeDrag.handleWorktreeDrop}
-        className="worktree-sidebar-scrollbar h-full overflow-y-auto overflow-x-hidden pl-1 outline-none not-data-[pointer-focus]:focus-visible:ring-1 not-data-[pointer-focus]:focus-visible:ring-ring not-data-[pointer-focus]:focus-visible:ring-inset pt-px"
-        style={WORKTREE_SIDEBAR_SCROLL_STYLE}
+        role="presentation"
+        data-worktree-sidebar-content
+        className="relative w-full"
+        style={{ height: `${virtualization.virtualizer.getTotalSize()}px` }}
       >
-        <div
-          role="presentation"
-          data-worktree-sidebar-content
-          className="relative w-full"
-          style={{ height: `${virtualization.virtualizer.getTotalSize()}px` }}
-        >
-          {renderWorktreeSidebarDropIndicators({
-            headerDrag,
-            worktreeDragState: runtime.worktreeDragState
-          })}
-          {renderWorktreeVirtualRows(rowContext, virtualItems, t)}
-        </div>
+        {renderWorktreeSidebarDropIndicators({
+          headerDrag,
+          worktreeDragState: runtime.worktreeDragState
+        })}
+        {renderWorktreeVirtualRows(rowContext, virtualItems, t)}
       </div>
-      {showScrollToTop ? <WorktreeListScrollToTopButton onClick={scrollToTop} /> : null}
-    </div>
+      {showScrollToTop && scrollElement.parentElement
+        ? createPortal(
+            <WorktreeListScrollToTopButton onClick={scrollToTop} />,
+            scrollElement.parentElement
+          )
+        : null}
+    </>
   )
 })

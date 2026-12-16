@@ -32,6 +32,7 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import { createHostScopedRepoOf } from '../../../../../shared/sidebar-list/feed/sidebar-feed-index'
+import { SidebarLoadingStatus } from '../SidebarLoadingStatus'
 import { ScopedWindowSidebarList } from './ScopedWindowSidebarList'
 
 const SidebarBotsSection = lazyWithRetry(() =>
@@ -257,7 +258,7 @@ export function TabWindowSidebarHost({
 
   if (scope.kind === 'bot' && botScopedClaims) {
     return (
-      <React.Suspense fallback={null}>
+      <React.Suspense fallback={<SidebarLoadingStatus section="bots" />}>
         <SidebarBotsSection
           onOpenBot={onOpenBot}
           windowScoped

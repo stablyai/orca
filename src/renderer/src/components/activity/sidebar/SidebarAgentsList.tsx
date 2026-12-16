@@ -10,6 +10,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { hasActivityThreadWorkspace } from '@/components/activity/thread-list/activity-thread-actions'
 import { useActivityThreadActionBindings } from '@/components/activity/thread-list/use-activity-thread-action-bindings'
+import { SidebarLoadingStatus } from '@/components/sidebar/SidebarLoadingStatus'
 import { SidebarActivityList } from './sidebar-activity-list-preload'
 import { useAgentPaneThreads } from '@/components/activity/threads/use-agent-pane-threads'
 import { getFocusedAgentPaneKeyForWorktree } from '@/components/sidebar/workspace-card/activity/focused-agent-row-highlight'
@@ -200,7 +201,7 @@ function SidebarAgentsListBody({
           />
         </div>
       ) : null}
-      <React.Suspense fallback={<div className="min-h-0 flex-1" />}>
+      <React.Suspense fallback={<SidebarLoadingStatus section="activity" />}>
         <SidebarActivityList
           activityFilterInputRef={activityFilterInputRef}
           query={query}
