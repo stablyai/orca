@@ -5,27 +5,27 @@ import type { TerminalCursorContext } from './terminal-composer-draft'
 // inside a rule: `↑ N more` / `↓ N more` when scrolled, and Pi's working, retry or compaction status
 // (`── ⠋ Working... ───`) in the top rule. Pi shows no placeholder, so any undimmed text between the
 // rules is the user's draft. No regex: esbuild keeps `─` in regex literals, breaking the ASCII orcad bundle.
-function isPiEditorRule(row: string | undefined): boolean {
-  const trimmed = row?.trimEnd() ?? ''
-  return trimmed.startsWith('─') && trimmed.endsWith('─')
+function piRuleWidth(row:string | undefined):number {
+  const trimmed=row?.trimEnd() ?? ''
+  return trimmed.startsWith('─') && trimmed.endsWith('─') ? terminalDisplayWidth(trimmed) : 0
 }
 
 /** The rows between Pi's rules, cursor-anchored. A draft row can look like a rule (`intro`, `──────`,
  *  `rest`), so only a rule as wide as the one closing the editor from below bounds it. */
 function piEditorSpan(context: TerminalCursorContext): { top: number; bottom: number } | null {
-  const bottom = context.rowsBelow.findIndex(isPiEditorRule)
+  let width=0
+  const bottom=context.rowsBelow.findIndex(row=>{
+    width=piRuleWidth(row)
+    return width>0
+  })
   if (bottom === -1) {
     return null
   }
-  const width = terminalDisplayWidth((context.rowsBelow[bottom] ?? '').trimEnd())
   const cursorIndex = context.rows.length - 1
   let top = cursorIndex
   while (
     top >= 0 &&
-    !(
-      isPiEditorRule(context.rows[top]) &&
-      terminalDisplayWidth((context.rows[top] ?? '').trimEnd()) >= width
-    )
+    piRuleWidth(context.rows[top])<width
   ) {
     top -= 1
   }
