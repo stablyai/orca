@@ -1,3 +1,4 @@
+import { getWorktreeTerminalTabIds } from '@/components/terminal/tab-lifecycle/terminal-close-target'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 
@@ -17,14 +18,14 @@ export type PinnedTabCloseConfirmRequest = {
 
 /** True when the request's terminal tab has left the store without the user's answer. */
 export function isPinnedTabCloseRequestStale(
-  state: Pick<AppState, 'tabsByWorktree'>,
+  state: Pick<AppState, 'tabsByWorktree' | 'unifiedTabsByWorktree'>,
   request: PinnedTabCloseConfirmRequest | null
 ): boolean {
   const target = request?.terminalTab
   if (!target) {
     return false
   }
-  return !(state.tabsByWorktree?.[target.worktreeId] ?? []).some((tab) => tab.id === target.tabId)
+  return !getWorktreeTerminalTabIds(state, target.worktreeId).includes(target.tabId)
 }
 
 export type PinnedTabCloseConfirmSlice = {

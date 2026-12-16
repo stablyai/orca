@@ -1,3 +1,4 @@
+import { makeUnifiedTab } from './tab-group.test-fixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createTestStore } from '../../testing/app-store-test-fixture'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
@@ -81,4 +82,27 @@ describe('withdrawStalePinnedTabCloseRequests', () => {
 
     expect(store.getState().pinnedTabCloseConfirm?.tabLabel).toBe('editor')
   })
+})
+
+it('keeps a unified terminal open when a queued terminal exits', () => {
+  const store = createTestStore()
+  const onCancel = vi.fn()
+  store.setState({
+    tabsByWorktree: { wt: [terminal('queued')] },
+    unifiedTabsByWorktree: {
+      wt: [makeUnifiedTab({ id: 'host', entityId: 'live', worktreeId: 'wt', groupId: 'g' })]
+    }
+  })
+  for (const tabId of ['live', 'queued']) {
+    store.getState().requestPinnedTabCloseConfirm({
+      tabLabel: tabId,
+      onConfirm: vi.fn(),
+      onCancel: () => onCancel(tabId),
+      terminalTab: { worktreeId: 'wt', tabId }
+    })
+  }
+  store.setState({ tabsByWorktree: {} })
+  store.getState().withdrawStalePinnedTabCloseRequests()
+  expect(onCancel.mock.calls).toEqual([['queued']])
+  expect(store.getState().pinnedTabCloseConfirm?.tabLabel).toBe('live')
 })

@@ -1,3 +1,4 @@
+import { SEAM_TAB_MAP_FIELDS } from '@/store/workspace-layout/seam-record-fields'
 import { useEffect, useId, useState } from 'react'
 import {
   Dialog,
@@ -10,11 +11,9 @@ import {
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-import { useAppStore } from '@/store'
-import { isPinnedTabCloseRequestStale } from '@/store/slices/tabs/pinned-tab-close-confirm'
 
 export default function PinnedTabCloseDialogSurface(): React.JSX.Element {
   const t = useTranslate()
@@ -26,14 +25,15 @@ export default function PinnedTabCloseDialogSurface(): React.JSX.Element {
   const [dontAskAgain, setDontAskAgain] = useState(false)
   const [previousRequest, setPreviousRequest] = useState(request)
   // Why: a PTY exit or cleanup can remove the tab while its prompt is open; nothing else withdraws it.
-  const requestTabGone = useAppStore((state) =>
-    isPinnedTabCloseRequestStale(state, state.pinnedTabCloseConfirm)
-  )
   useEffect(() => {
-    if (requestTabGone) {
-      appStoreActions.withdrawStalePinnedTabCloseRequests()
+    if (!request) {
+      return
     }
-  }, [requestTabGone])
+    const withdraw = () => appStoreActions.withdrawStalePinnedTabCloseRequests()
+    const unsubscribe = subscribeAppStoreKeys(SEAM_TAB_MAP_FIELDS, withdraw)
+    withdraw()
+    return unsubscribe
+  }, [request])
 
   const tabLabel = request?.tabLabel.trim()
   const unsentNotes = request?.unsentNotes === true
