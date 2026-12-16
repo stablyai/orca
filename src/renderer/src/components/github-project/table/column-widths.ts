@@ -17,7 +17,11 @@ type MinimumPair = {
   savedA: number
   savedB: number
 }
-type WidthMap = Record<string, FieldWidths | MinimumPair[]>
+type ViewLayout = {
+  minimum?: MinimumPair[]
+  overrides?: { fieldId: string; weight: number; previous?: number }[]
+}
+type WidthMap = Record<string, FieldWidths | ViewLayout>
 export type ColumnLayout = { widths: FieldWidths; minimum?: MinimumPair[] }
 
 function readMap(): WidthMap {
@@ -44,8 +48,19 @@ function writeMap(map: WidthMap): void {
 }
 
 // View keys contain a literal ':' between the project and view IDs.
-function minimumKey(scopeKey: string): string {
-  return `minimum.${encodeURIComponent(scopeKey)}`
+function layoutKey(scopeKey: string): string {
+  return `layout.${encodeURIComponent(scopeKey)}`
+}
+
+function isViewLayout(value: FieldWidths | ViewLayout | undefined): value is ViewLayout {
+  return Array.isArray(value?.minimum) || Array.isArray(value?.overrides)
+}
+
+function readWidths(map: WidthMap, scopeKey: string): FieldWidths {
+  const value = map[scopeKey]
+  return value && typeof value === 'object' && !Array.isArray(value) && !isViewLayout(value)
+    ? value
+    : {}
 }
 
 function isPositiveWidth(value: number): boolean {
@@ -54,9 +69,21 @@ function isPositiveWidth(value: number): boolean {
 
 export function loadColumnWidths(scopeKey: string): ColumnLayout {
   const map = readMap()
-  const value = map[scopeKey]
-  const widths = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
-  const pairs = map[minimumKey(scopeKey)]
+  const widths = readWidths(map, scopeKey)
+  const entry = map[layoutKey(scopeKey)]
+  const layout = isViewLayout(entry) ? entry : undefined
+  if (Array.isArray(layout?.overrides)) {
+    for (const override of layout.overrides) {
+      if (
+        typeof override?.fieldId === 'string' &&
+        isPositiveWidth(override.weight) &&
+        widths[override.fieldId] === override.previous
+      ) {
+        widths[override.fieldId] = override.weight
+      }
+    }
+  }
+  const pairs = layout?.minimum
   // Older versions write the widths alone. Ignore stale history for any pair they changed.
   const minimum = Array.isArray(pairs)
     ? pairs.filter(
@@ -75,10 +102,22 @@ export function loadColumnWidths(scopeKey: string): ColumnLayout {
 
 export function saveColumnWidths(scopeKey: string, { widths, minimum }: ColumnLayout): void {
   const map = readMap()
-  const key = minimumKey(scopeKey)
-  map[scopeKey] = widths
+  const key = layoutKey(scopeKey)
+  const layout: ViewLayout = {}
   if (minimum?.length) {
-    map[key] = minimum
+    layout.minimum = minimum
+  }
+  // Older builds reject weights below 60. Leave the last compatible layout intact on rollback.
+  if (Object.values(widths).some((weight) => weight < MIN_COLUMN_WIDTH)) {
+    const previous = readWidths(map, scopeKey)
+    layout.overrides = Object.entries(widths)
+      .filter(([id, weight]) => weight !== previous[id])
+      .map(([fieldId, weight]) => ({ fieldId, weight, previous: previous[fieldId] }))
+  } else {
+    map[scopeKey] = widths
+  }
+  if (layout.minimum || layout.overrides?.length) {
+    map[key] = layout
   } else {
     delete map[key]
   }
