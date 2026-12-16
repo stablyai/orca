@@ -1,10 +1,11 @@
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { resolveStatusBarUsageTemplate } from '../../../../../shared/status-bar/status-bar-usage-format'
 import {
-  buildUsageFormatValues,
-  getUsageFormatResetTimestamps,
-  renderUsageFormatTemplate
-} from './usage-format-template'
+  resolveClaudeAccountsUsageTemplate,
+  resolveStatusBarUsageTemplate
+} from '../../../../../shared/status-bar/status-bar-usage-format'
+import type { ClaudeAccountUsageReading } from './claude-account-usage-format'
+import { getUsageFormatResetTimestamps } from './usage-format-template'
+import { ClaudeAccountsUsageText, CustomUsageText } from './custom-usage-text'
 import { AlertTriangle } from 'lucide-react'
 import { antigravityChatBillingSource } from '@/components/provider-accounts/antigravity-chat-billing-words'
 import React from 'react'
@@ -37,7 +38,7 @@ import { formatBareUsagePercentage } from './usage-percentage-label'
 import { formatUsageChipTitle } from './usage-chip-title'
 import { ApiSpendChip } from './ApiSpendChip'
 import { formatBalanceOnlyLabel, formatCompactExtraUsage } from './format-compact-extra-usage'
-import { useTranslate, useIntlLocale } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import {
   getStatusBarCountdownResetTimestamps,
   getStatusBarUsageSections
@@ -190,29 +191,6 @@ function isExtraUsageActive(p: ProviderRateLimits): boolean {
   )
 }
 
-function CustomUsageText({
-  template,
-  limits,
-  display,
-  now
-}: {
-  template: string
-  limits: ProviderRateLimits
-  display: UsagePercentageDisplay
-  now?: number
-}): React.JSX.Element {
-  const locale = useIntlLocale()
-  const t = useTranslate()
-  return (
-    <span className="whitespace-pre tabular-nums">
-      {renderUsageFormatTemplate(
-        template,
-        buildUsageFormatValues(limits, { display, now, locale, t })
-      )}
-    </span>
-  )
-}
-
 type ProviderSegmentProps = {
   p: ProviderRateLimits | null
   /** Narrow bar: one percentage per window, no mini bar or status text. */
@@ -223,6 +201,8 @@ type ProviderSegmentProps = {
   barMode?: StatusBarUsageMode
   /** Remote host the readings come from; the chip tooltip would otherwise hide the row's. */
   hostLabel?: string
+  /** Claude only: saved-account readings for the opt-in per-account Usage format. */
+  accountReadings?: readonly ClaudeAccountUsageReading[]
   countdownActive?: boolean
   /** Off-layout copy read only for its width: tooltips can't change width, so it builds none. */
   measuring?: boolean
@@ -245,6 +225,7 @@ export function ProviderSegment({
   mode = 'verbose',
   barMode = mode,
   hostLabel,
+  accountReadings,
   countdownActive = true,
   measuring = false
 }: ProviderSegmentProps): React.JSX.Element {
@@ -252,6 +233,11 @@ export function ProviderSegment({
   const provider = p?.provider ?? 'claude'
   const usageFormat = useAppStoreKey('statusBarUsageFormat')
   const template = resolveStatusBarUsageTemplate(usageFormat, provider)
+  const accountTemplate =
+    provider === 'claude' && accountReadings?.length
+      ? resolveClaudeAccountsUsageTemplate(usageFormat)
+      : null
+  const shownAccountReadings = accountTemplate ? (accountReadings ?? []) : []
   const statusLabel = p ? getProviderUsageStatusLabel(p, t) : ''
   // Why: not a problem; the CLI updates its own login the next time it runs.
   const calm = p ? isUsageWaitingForCli(p) : false
@@ -266,9 +252,14 @@ export function ProviderSegment({
   const now = useResetCountdownClock(
     !p
       ? []
-      : template
-        ? getUsageFormatResetTimestamps(p)
-        : getStatusBarCountdownResetTimestamps(p, mode),
+      : [
+          ...(template
+            ? getUsageFormatResetTimestamps(p)
+            : getStatusBarCountdownResetTimestamps(p, mode)),
+          ...shownAccountReadings.flatMap((reading) =>
+            getUsageFormatResetTimestamps(reading.limits)
+          )
+        ],
     countdownActive
   )
   const activeNow = countdownActive ? now : undefined
@@ -426,6 +417,14 @@ export function ProviderSegment({
         </>
       ) : null}
       {isStale && <AlertTriangle size={11} className="text-muted-foreground/80" />}
+      {accountTemplate ? (
+        <ClaudeAccountsUsageText
+          template={accountTemplate}
+          readings={shownAccountReadings}
+          display={display}
+          now={activeNow}
+        />
+      ) : null}
     </span>
   )
 }

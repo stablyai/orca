@@ -27,6 +27,7 @@ import { getUsageChipDescription } from './usage/UsageErrorAlert'
 import {
   USAGE_ROW_LEVELS,
   chooseUsageRowLayout,
+  countFittingUsageAccounts,
   type UsageChipFacts,
   type UsageRowLayout
 } from './composition/status-bar-usage-collapse'
@@ -34,6 +35,8 @@ import { useUsageRowWidths } from './composition/use-usage-row-widths'
 import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-label'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
 import { isOwnerNotSetUpPlaceholder } from './usage/owner-usage-rate-limits'
+import { useClaudeAccountUsageReadings } from './accounts/use-claude-account-usage-readings'
+import { ClaudeAccountsUsageMeasures } from './usage/custom-usage-text'
 
 type StatusBarController = NonNullable<ReturnType<typeof useStatusBarController>>
 
@@ -70,6 +73,7 @@ export function StatusBarUsageArea({
     usageMenuOpen,
     usagePercentageDisplay
   } = controller
+  const claudeAccountReadings = useClaudeAccountUsageReadings(ownerUsage)
   const levelMode = (level: number) =>
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
   const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => ({
@@ -89,6 +93,11 @@ export function StatusBarUsageArea({
   const shownProviders = rosterProviders.filter((p) => !usageLayout.collapsed.includes(p.provider))
   const hiddenProviders = rosterProviders.filter((p) => usageLayout.collapsed.includes(p.provider))
   const showUnitLabel = shownProviders.some((p) => usageChipShowsPercentage(p, usageMode, t))
+  // Why after the layout: account texts only take room the chosen row leaves, so they never collapse it.
+  const shownAccountReadings = claudeAccountReadings?.slice(
+    0,
+    usageWidths ? countFittingUsageAccounts(usageWidths, chipFacts, usageLayout) : 0
+  )
   // Why: chips show errors as bare alerts, so the menu button carries their messages for keyboard users.
   const alertDescriptionId = useId()
   const alertDescription = rosterProviders
@@ -154,6 +163,7 @@ export function StatusBarUsageArea({
                       mode={usageMode}
                       barMode={statusBarUsageMode}
                       hostLabel={remoteOwner?.label}
+                      accountReadings={shownAccountReadings}
                     />
                   ))}
                   {hiddenProviders.length > 0 ? (
@@ -319,6 +329,13 @@ export function StatusBarUsageArea({
               </span>
             ))
           )}
+          {claudeAccountReadings?.length ? (
+            <ClaudeAccountsUsageMeasures
+              readings={claudeAccountReadings}
+              display={usagePercentageDisplay}
+              compactBar={compactBar}
+            />
+          ) : null}
           <span data-measure-more="" className="inline-flex">
             <UsageOverflowChip
               hidden={[]}

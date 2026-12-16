@@ -16,6 +16,10 @@ export type UsageRowWidths = {
   moreChipWidth: number
   /** Per provider, its chip width at each level. */
   chips: Record<string, readonly [number, number, number]>
+  /** Opt-in saved Claude account texts in roster order; the same at every level. */
+  accounts?: readonly number[]
+  /** Gap before each account text inside the Claude chip. */
+  accountGap?: number
 }
 
 export type UsageChipFacts = {
@@ -68,6 +72,28 @@ export function chooseUsageRowLayout(
     widths.unitLabelWidth
   )
   return { level: 2, collapsed }
+}
+
+/** Leading saved-account texts that fit beside the chosen row; they give way before any chip changes. */
+export function countFittingUsageAccounts(
+  widths: UsageRowWidths,
+  chips: readonly UsageChipFacts[],
+  layout: UsageRowLayout
+): number {
+  if (layout.collapsed.length > 0) {
+    return 0
+  }
+  const room = widths.available - STALE_LABEL_SLACK_PX
+  let used = rowWidth(widths, chips, layout.level)
+  let count = 0
+  for (const width of widths.accounts ?? []) {
+    used += width + (widths.accountGap ?? 0)
+    if (used > room) {
+      break
+    }
+    count += 1
+  }
+  return count
 }
 
 /** Collapse calm chips from the roster’s end before urgent chips until the overflow and replacement chip fit. */

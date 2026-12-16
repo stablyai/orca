@@ -35,14 +35,22 @@ export function readUsageRowWidths(area: HTMLElement): UsageRowWidths {
       widths[level] = widthOf(element)
     }
   }
+  const accountsRow = area.querySelector('[data-measure-accounts]')
   return {
     available:
       widthOf(area) - horizontalChrome(trigger) - (refresh ? widthOf(refresh) + rowGap : 0),
     chipGap,
     unitLabelWidth: widthOf(area.querySelector('[data-measure-unit]')),
     moreChipWidth: widthOf(area.querySelector('[data-measure-more]')),
-    chips
+    chips,
+    accounts: Array.from(area.querySelectorAll('[data-measure-account]'), widthOf),
+    accountGap: accountsRow ? Number.parseFloat(getComputedStyle(accountsRow).columnGap) || 0 : 0
   }
+}
+
+function sameList(a: readonly number[] = [], b: readonly number[] = []): boolean {
+  const close = (x: number, y: number) => Math.abs(x - y) < 0.5
+  return a.length === b.length && b.every((width, index) => close(a[index] ?? -1, width))
 }
 
 function sameWidths(a: UsageRowWidths | null, b: UsageRowWidths): boolean {
@@ -56,6 +64,8 @@ function sameWidths(a: UsageRowWidths | null, b: UsageRowWidths): boolean {
     close(a.chipGap, b.chipGap) &&
     close(a.unitLabelWidth, b.unitLabelWidth) &&
     close(a.moreChipWidth, b.moreChipWidth) &&
+    close(a.accountGap ?? 0, b.accountGap ?? 0) &&
+    sameList(a.accounts, b.accounts) &&
     providers.length === Object.keys(a.chips).length &&
     providers.every((provider) =>
       b.chips[provider]!.every((width, level) => close(a.chips[provider]?.[level] ?? -1, width))
@@ -64,7 +74,8 @@ function sameWidths(a: UsageRowWidths | null, b: UsageRowWidths): boolean {
 }
 
 /** The elements whose natural widths the row's form is chosen from. */
-const MEASURED_ELEMENTS = '[data-measure-chip],[data-measure-unit],[data-measure-more]'
+const MEASURED_ELEMENTS =
+  '[data-measure-chip],[data-measure-unit],[data-measure-more],[data-measure-account]'
 
 /**
  * Natural widths for choosing the usage row's form. Why not measure the shown row: a choice that

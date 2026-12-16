@@ -16670,7 +16670,10 @@
           "reset": "Reset",
           "previewLabel": "Preview",
           "previewBuiltin": "Leave empty to use Orca’s built-in format.",
+          "claudeAccountsLabel": "Saved Claude accounts (optional)",
+          "claudeAccountsDescription": "Repeated in the Claude chip for each saved account that is not in use and already has a reading. Leave empty to show only the account in use.",
           "placeholder": {
+            "account": "saved Claude account: its custom name, else a short code",
             "provider": "provider name",
             "plan": "plan (Codex)",
             "windows": "window percentage",

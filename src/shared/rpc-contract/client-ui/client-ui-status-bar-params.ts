@@ -42,7 +42,8 @@ const StatusBarUsageFormat = lazyZodSchema(() =>
         muse: z.string().optional(),
         deepseek: z.string().optional()
       })
-      .optional()
+      .optional(),
+    claudeAccounts: z.string().optional()
   })
 )
 
