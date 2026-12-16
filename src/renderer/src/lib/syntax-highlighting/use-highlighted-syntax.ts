@@ -62,7 +62,11 @@ function finishedKey(theme: SyntaxColorScheme, language: string, source: string)
 }
 
 /** Tokens cover the highlighted prefix; code.slice(highlightedLength) stays plain until later renders. */
-export function useHighlightedSyntax(code: string, language: string): SyntaxProgress | null {
+export function useHighlightedSyntax(
+  code: string,
+  language: string,
+  streaming = false
+): SyntaxProgress | null {
   const theme = useSyntaxColorScheme()
   const source =
     code.length > MAX_HIGHLIGHTED_CODE_LENGTH ? code.slice(0, MAX_HIGHLIGHTED_CODE_LENGTH) : code
@@ -89,6 +93,12 @@ export function useHighlightedSyntax(code: string, language: string): SyntaxProg
     () => (highlighter ? createIncrementalSyntaxTokenizer(highlighter, theme) : null),
     [highlighter, theme]
   )
+  useEffect(
+    () => () => {
+      tokenize?.dispose()
+    },
+    [tokenize]
+  )
   // Short blocks finish here and paint in color at once; longer ones continue below.
   const started = useMemo(
     () =>
@@ -101,17 +111,29 @@ export function useHighlightedSyntax(code: string, language: string): SyntaxProg
     progress: SyntaxProgress
   } | null>(null)
   const progress = continued?.after === started ? continued.progress : started
+  const alreadyComplete = Boolean(progress && progress.highlightedLength >= source.length)
 
   useEffect(() => {
-    if (!tokenize || !started || started.highlightedLength >= source.length) {
+    if (!tokenize || !started || alreadyComplete) {
       return
     }
     return scheduleSyntaxHighlighting((budgetMs) => {
       const next = tokenize(source, budgetMs)
-      setContinued({ after: started, progress: next })
+      setContinued((prev) =>
+        prev && prev.after === started && prev.progress.highlightedLength >= next.highlightedLength
+          ? prev
+          : { after: started, progress: next }
+      )
       return next.highlightedLength >= source.length
     })
-  }, [source, started, tokenize])
+  }, [source, started, tokenize, alreadyComplete])
+
+  // Dispose LiveTokenizer state as soon as a static/closed block finishes highlighting, while still mounted.
+  useEffect(() => {
+    if (!streaming && alreadyComplete && progress) {
+      tokenize?.dispose()
+    }
+  }, [streaming, alreadyComplete, progress, tokenize])
 
   const latest = useRef({ theme, language, source, progress })
   useEffect(() => {

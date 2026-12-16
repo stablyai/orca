@@ -22,8 +22,7 @@ import { TerminalPaneLazyOverlays } from './TerminalPaneLazyOverlays'
 import type { TerminalPaneController } from './use-terminal-pane-controller'
 // oxfmt-ignore
 import { canCloseTerminalPane, terminalPaneCloseLabel } from '../layout/close/terminal-pane-close-affordance'
-import { useAppStore } from '@/store/index'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
@@ -122,8 +121,9 @@ export function TerminalPaneSurface({
     activePaneRuntimeEnvironmentId
   )
   const hasPaneHeader = showsPaneHeaders({ showSplitButton })
-  const chatMatchesTerminal = useAppStore(
-    (state) => state.settings?.nativeChatAppearance?.matchTerminalInterface === true
+  const chatMatchesTerminal = useAppStoreKey(
+    'settings',
+    (settings) => settings?.nativeChatAppearance?.matchTerminalInterface === true
   )
   const documentDark = useDocumentDarkTheme()
   const chatPaneHeader =

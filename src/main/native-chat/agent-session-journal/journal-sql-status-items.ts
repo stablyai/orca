@@ -11,6 +11,7 @@ import {
   resolveJournalDomainDisplay,
   journalDomainDisplayTurnState
 } from './journal-domain-item-display'
+import { parseAgentSessionLaunchedAccountJson } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlScope } from './journal-sql-scope'
 import type { JournalStatusItem, JournalStatusItemSelection } from './journal-status-items'
@@ -34,6 +35,10 @@ export function* sqlJournalStatusItems(
   switch (selection.kind) {
     case 'clear':
       predicates.push('context_clear=1')
+      // The visible-position index walks the whole chat when it has never been cleared.
+      if (hasJournalLookupIndex(scope.db, 'journal_items_context_clear')) {
+        indexedBy = 'INDEXED BY journal_items_context_clear'
+      }
       single = true
       break
     case 'boundary':
@@ -288,5 +293,12 @@ export function sqlJournalStatusItem(
     row.wire_json,
     stopStates && journalDomainDisplayTurnState(item, stopStates)
   )
-  return { item, displayed, hidden: Boolean(row.hidden), fence: Number(row.fence) }
+  const launchAccount = parseAgentSessionLaunchedAccountJson(row.launch_account_json)
+  return {
+    item,
+    displayed,
+    hidden: Boolean(row.hidden),
+    fence: Number(row.fence),
+    ...(launchAccount ? { launchAccount } : {})
+  }
 }

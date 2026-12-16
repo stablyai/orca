@@ -7,6 +7,7 @@ import { NativeChatAttachmentPreviewHeader } from '../files/NativeChatAttachment
 import { useNativeChatAttachmentPreviewActions } from '../files/use-native-chat-attachment-preview-actions'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { createAttachmentTextPreviewHook } from '../../../../../../shared/attachment-text/use-attachment-text-preview'
@@ -54,7 +55,14 @@ async function exportTextAttachment({
     if (action === 'copy') {
       const content = await source.copyText()
       source.assertCurrent()
-      await window.api.ui.writeClipboardText(content)
+      // Only clipboard write failures toast here; read and staleness errors stay in the banner.
+      const written = await copyClipboardText({
+        text: content,
+        failureMessage: t('components.native-chat.composerWorkspace.copyFailed', 'Failed to copy')
+      })
+      if (!written) {
+        return
+      }
       source.assertCurrent()
       onCopied()
       toast.success(

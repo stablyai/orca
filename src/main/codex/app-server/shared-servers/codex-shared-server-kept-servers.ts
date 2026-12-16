@@ -112,9 +112,14 @@ export class CodexKeptServers {
     run: CodexPooledRun
   ): CodexSharedServer {
     const key = codexSharedRelayServerKey(relay.info.chatKey) ?? spec.key
+    // Never inherit the reattaching chat's current selection onto a pre-restart pooled server.
+    const launchAccount = {
+      route: 'unknown' as const,
+      codexHome: null
+    }
     const server = this.host.track(
       new CodexSharedServer(
-        { ...spec, key },
+        { ...spec, key, launchAccount },
         (freed) => this.host.freed(freed),
         undefined,
         this.host.sweep(),

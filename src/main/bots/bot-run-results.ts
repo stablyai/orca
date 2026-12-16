@@ -17,6 +17,7 @@ import type { ConnectorResult } from '../connector-cloud/connector-cloud-request
 import type { ConnectorBotPostBody } from '../connector-cloud/connector-replies'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
 import { missedItsThread, type AutomationLaunch } from '../automations/launch/automation-launch'
+import { automationRunOperationId } from '../automations/launch/automation-run-operation'
 import type { BotRunResults } from '../automations/bot-automation-launch'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
@@ -26,7 +27,7 @@ import {
   runtimeBotOwnerNotice,
   type BotOwnerNoticeDeps
 } from './bot-could-not-finish'
-import { chatThatTookIt } from './bot-automation-sessions'
+import { chatTookRunResult } from './bot-automation-sessions'
 import { botSessionAgent } from './bot-preamble'
 import { requireStructuredHost, runtimeBotChats } from './bot-chat-session'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -40,12 +41,8 @@ import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import { automationHome } from './bot-conversation-acts-for'
 import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { resultPlaceValue } from '../automations/bot-automation-place-refs'
-import {
-  botTurnStartFailureFlags,
-  watchBotTurnEnds,
-  type BotRunUnavailable,
-  type BotTurnEnd
-} from './bot-run-turn-watch'
+import { botTurnFailureFields } from './bot-turn-failure-fields'
+import { watchBotTurnEnds, type BotRunUnavailable, type BotTurnEnd } from './bot-run-turn-watch'
 import { orcaSignInServer } from './orca-sign-in-server'
 import {
   hostNotSignedIn,
@@ -58,7 +55,13 @@ export type BotRunCompletion = Awaited<NonNullable<AutomationLaunch['completion'
 
 export type BotRunDeliveryDependencies = BotOwnerNoticeDeps &
   resultNote.BotRunNoteDependencies & {
-    sendToChat(bot: Bot, home: BotHomeOf, text: string, from: AgentMessageSource): Promise<unknown>
+    sendToChat(
+      bot: Bot,
+      home: BotHomeOf,
+      text: string,
+      from: AgentMessageSource,
+      messageId: string
+    ): Promise<unknown>
     /** Null when Orca Cloud is not connected. */
     postAsBot(
       bot: Bot,
@@ -86,7 +89,7 @@ export type BotRunDeliveryDependencies = BotOwnerNoticeDeps &
 
 export type BotRunResult = {
   automation: Pick<Automation, 'id' | 'name' | 'dtstart' | 'bot'>
-  run: Pick<AutomationRun, 'id' | 'trigger'>
+  run: Pick<AutomationRun, 'id' | 'trigger' | 'createdAt'>
   bot: Bot
   target: Pick<AutomationBotTarget, 'runsIn' | 'resultsTo' | 'letBotReact'> & {
     /** A run that answers in its event's thread without taking it: its result is posted there. */
@@ -151,13 +154,13 @@ export async function deliverBotRunResult(
       },
       result.sessionId
     )
-    const error = COPY.failed(ended.outcome)
-    await resultNote.leave(deps, result, 'couldNotFinish', ended.message.trim() || error)
     const agent = botSessionAgent(bot.agent, deps.sessionProvider?.(result.sessionId))
+    const { error = COPY.failed(ended.outcome), ...failed } = botTurnFailureFields(ended, agent)
+    await resultNote.leave(deps, result, 'couldNotFinish', ended.message.trim() || error)
     const why =
       ended.error ??
       structuredAgentSessionRefusalLine(ended.refusal, tuiAgentDisplayName(agent) ?? undefined)
-    return { status: 'dispatch_failed', error: why ?? error, ...botTurnStartFailureFlags(ended) }
+    return { status: 'dispatch_failed', ...failed, error: why ?? error }
   }
   const raw = ended.message.trim()
   const quiet = isQuietBotResult(raw)
@@ -231,7 +234,8 @@ export async function deliverBotRunResult(
         bot,
         deps.homeOf(bot, automation.bot),
         COPY.chatResult(automation.name, message),
-        resultNote.runSender(result.sessionId, automation.name)
+        resultNote.runSender(result.sessionId, automation.name),
+        automationRunOperationId(result.run, 'run-result')
       )
       return completed
     } catch (error) {
@@ -293,8 +297,8 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
     deliver: (result) =>
       deliverBotRunResult(
         {
-          sendToChat: async (bot, home, text, from) =>
-            chatThatTookIt(await chats.sendToChat(bot.id, home, text, from)),
+          sendToChat: (bot, home, text, from, messageId) =>
+            chatTookRunResult(chats.sendToChat(bot.id, home, text, from, { messageId }), messageId),
           noteToChat: resultNote.runtimeNoteToChat(runtime, chats),
           homeOf: (bot, target) => automationHome(runtime, bot, target),
           postAsBot: (bot, body) => runtime.getConnectorCloud()?.postAsBot(bot.id, body) ?? null,

@@ -249,7 +249,12 @@ export function finalizeDaemonPtyEnvironment(
   stripPiProcessOwnerEnv(env)
   // A live daemon pins this runtime across app updates; callers cannot name the host executable.
   for (const key of Object.keys(env)) {
-    if (key.toUpperCase() === 'ORCA_AGENT_HOOK_NODE') {
+    const upper = key.toUpperCase()
+    if (
+      upper === 'ORCA_AGENT_HOOK_NODE' ||
+      upper === 'ORCA_TERMINAL_HOST_BIN' ||
+      upper === 'ORCA_APP_RESOURCES_PATH'
+    ) {
       delete env[key]
     }
   }
