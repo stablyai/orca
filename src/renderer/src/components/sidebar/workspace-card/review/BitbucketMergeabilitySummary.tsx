@@ -8,10 +8,20 @@ export function BitbucketMergeabilitySummary({
   summary?: BitbucketMergeability
 }): React.JSX.Element {
   const t = useTranslate()
+  const occurrences = new Map<string, number>()
   const checks =
     summary?.checks
       .filter((check) => check.blocking || check.status !== 'PASSED')
-      .map((check) => ({ ...check, ...presentBitbucketMergeabilityCheck(check, t) })) ?? []
+      .map((check) => {
+        const identity = JSON.stringify([check.type, check.label, check.detail])
+        const occurrence = occurrences.get(identity) ?? 0
+        occurrences.set(identity, occurrence + 1)
+        return {
+          ...check,
+          ...presentBitbucketMergeabilityCheck(check, t),
+          key: `${identity}:${occurrence}`
+        }
+      }) ?? []
   return (
     <div className="space-y-2 text-xs" aria-live="polite">
       <div className="font-medium text-foreground">
@@ -22,10 +32,7 @@ export function BitbucketMergeabilitySummary({
             : t('bitbucket.mergeability.unknown', 'Merge readiness unknown')}
       </div>
       {checks.map((check) => (
-        <div
-          key={`${check.label}:${check.detail ?? ''}`}
-          className="space-y-0.5 border-l border-border pl-2"
-        >
+        <div key={check.key} className="space-y-0.5 border-l border-border pl-2">
           <div
             className={
               check.blocking

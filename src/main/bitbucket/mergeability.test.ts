@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { parseBitbucketMergeability } from './mergeability'
+import { parseBitbucketMergeability, withBitbucketMergeability } from './mergeability'
 
 const passed = [
   {
@@ -153,4 +153,43 @@ test('preserves provider text and emits structured reasons without authored Engl
   })
   expect(checks[2].label).toBe('merge_queue_check')
   expect(checks[2].detail).toBeUndefined()
+})
+
+test('nonblocking Git ineligibility never establishes readiness or legacy mergeability', () => {
+  const impossible = {
+    ...passed[2],
+    status: 'FAILED',
+    reason: 'merge_impossible',
+    required: false
+  }
+  const data = { values: [...passed.slice(0, 2), impossible] }
+  const result = withBitbucketMergeability(
+    {
+      number: 42,
+      title: 'Seeded review',
+      state: 'open',
+      url: 'https://bitbucket.org/seeded/widgets/pull-requests/42',
+      status: 'success',
+      updatedAt: '',
+      mergeable: 'UNKNOWN'
+    },
+    data
+  )
+  expect(result.bitbucketMergeability?.state).toBe('unknown')
+  expect(result.bitbucketMergeability?.complete).toBe(false)
+  expect(result.mergeable).toBe('UNKNOWN')
+  expect(
+    parseBitbucketMergeability({
+      values: [
+        ...data.values,
+        {
+          type: 'custom_pre_merge_check',
+          status: 'FAILED',
+          blocking: true,
+          required: true,
+          check: { name: 'Security scan' }
+        }
+      ]
+    }).state
+  ).toBe('blocked')
 })
