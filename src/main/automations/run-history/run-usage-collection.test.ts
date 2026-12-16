@@ -184,3 +184,45 @@ it('keeps a chat run launched on an agent without usage unsupported after a swit
 
   expect(usage).toMatchObject({ provider: null, unavailableReason: 'provider_unsupported' })
 })
+
+it('marks a measured run in a reused chat as continuing its session, and one in a fresh chat as not', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: BOT_RUN_COMPLETED_AT })
+  const known = {
+    status: 'known' as const,
+    provider: 'claude' as const,
+    model: null,
+    inputTokens: 100,
+    outputTokens: 10,
+    cacheReadTokens: 50_000,
+    cacheWriteTokens: 0,
+    reasoningOutputTokens: null,
+    totalTokens: 50_110,
+    estimatedCostUsd: null,
+    estimatedCostSource: null,
+    providerSessionId: BOT_CLAUDE_SESSION_ID,
+    attribution: 'provider_session_time_window' as const,
+    collectedAt: BOT_RUN_COMPLETED_AT,
+    unavailableReason: null,
+    unavailableMessage: null
+  }
+  const continued = async (chatCreatedAt: number) => {
+    const view = agentSessionConversationView({
+      ...agentSessionRecordFixture(),
+      createdAt: chatCreatedAt
+    })
+    vi.mocked(readAgentSessionRecordStore).mockReturnValue({
+      getRecord: () => view,
+      listRecords: () => [view]
+    })
+    const usage = await collectAutomationRunUsage({
+      automation: { ...AUTOMATION, reuseSession: true },
+      run: CHAT_RUN,
+      claudeUsage: { getAutomationRunUsage: async () => known },
+      codexUsage: null
+    })
+    return usage.continuedSession
+  }
+  // The automation sent this run into the chat its previous run used.
+  expect(await continued(CHAT_RUN.createdAt - 1)).toBe(true)
+  expect(await continued(CHAT_RUN.createdAt)).toBe(false)
+})

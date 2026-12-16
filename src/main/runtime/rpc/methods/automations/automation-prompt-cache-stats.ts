@@ -13,6 +13,7 @@ import {
 import { summarizeWorkerPromptCache } from '../../../orchestration/workers/usage/worker-dispatch-usage'
 import { recordAndReadWorkerUsage } from './worker-usage-read'
 import { orchestrationReader } from '../../../orchestration/db/reader-worker/orchestration-reader-client'
+import { botTurnUsageRecording } from '../../../../bots/bot-turn-usage-recorder'
 
 /** This host's prompt cache hit rates per source and agent, and per automation, bot and worker
  *  agent, for Stats & Usage. */
@@ -28,9 +29,8 @@ export const AUTOMATION_PROMPT_CACHE_STATS_METHOD = defineMethod({
     const botName = (botId: string): string | null => bots.get(botId) ?? null
     const db = runtime.getOrchestrationDb()
     const now = Date.now()
-    const [workers, botTurnsByProvider, botTurnsByBot] = await Promise.all([
+    const [workers, botTurns] = await Promise.all([
       recordAndReadWorkerUsage(runtime),
-      orchestrationReader().read(db, 'botTurnPromptCacheByProvider', { now }),
       orchestrationReader().read(db, 'botTurnPromptCache', { now })
     ])
     const workerAgents = summarizeWorkerPromptCache(workers.recorded)
@@ -43,7 +43,7 @@ export const AUTOMATION_PROMPT_CACHE_STATS_METHOD = defineMethod({
           summary
         })),
         // Bot chat turns; a bot's automation runs are already counted with bots above.
-        ...botTurnsByProvider.map(({ provider, summary }) => ({
+        ...botTurns.byProvider.map(({ provider, summary }) => ({
           source: 'bots' as const,
           agent: provider ?? PROMPT_CACHE_OTHER_AGENT,
           summary
@@ -52,7 +52,7 @@ export const AUTOMATION_PROMPT_CACHE_STATS_METHOD = defineMethod({
       // A bot's chat turns join its automations' item.
       items: mergePromptCacheItems([
         ...automationPromptCacheItems(automations, botName),
-        ...botTurnsByBot.map(({ botId, summary }) => ({
+        ...botTurns.byBot.map(({ botId, summary }) => ({
           kind: 'bot' as const,
           key: botId,
           label: botName(botId) ?? botId,
@@ -65,8 +65,8 @@ export const AUTOMATION_PROMPT_CACHE_STATS_METHOD = defineMethod({
           summary
         }))
       ]),
-      // Run and worker usage is collected after they finish: the client asks again meanwhile.
-      pending: workers.pending || automationUsagePending(runs, now)
+      // Run, worker and bot turn usage is collected after they finish: the client asks again meanwhile.
+      pending: workers.pending || automationUsagePending(runs, now) || botTurnUsageRecording()
     }
   }
 })

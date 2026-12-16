@@ -89,34 +89,25 @@ export function readBotTurnLastEndedAt(
 
 type Turn = { botId: string; resumed: boolean; usage: AutomationRunUsage }
 
-/** Hit rates over the window, per group the key names. */
-function readBotTurnSummaries(
-  { db }: OrchestrationDbConnection,
-  now: number,
+/** Hit rates of `turns`, per group the key names. */
+function summarizeTurns(
+  turns: readonly Turn[],
   keyOf: (turn: Turn) => string
 ): { turn: Turn; summary: PromptCacheSummary }[] {
-  const rows: Row[] = db
-    .prepare('SELECT bot_id, resumed, usage FROM bot_turn_usage WHERE ended_at >= ?')
-    .all(now - BOT_TURN_USAGE_WINDOW_MS)
   const groups = new Map<string, Turn[]>()
-  for (const row of rows) {
-    const usage = parseUsage(row.usage)
-    if (typeof row.bot_id !== 'string' || !usage) {
-      continue
-    }
-    const turn = { botId: row.bot_id, resumed: row.resumed === 1, usage }
+  for (const turn of turns) {
     const key = keyOf(turn)
-    const turns = groups.get(key)
-    if (turns) {
-      turns.push(turn)
+    const group = groups.get(key)
+    if (group) {
+      group.push(turn)
     } else {
       groups.set(key, [turn])
     }
   }
-  return [...groups.values()].map((turns) => ({
-    turn: turns[0],
+  return [...groups.values()].map((group) => ({
+    turn: group[0],
     summary: summarizePromptCache(
-      turns.map(({ resumed, usage }) => ({
+      group.map(({ resumed, usage }) => ({
         resumed,
         tokens: usage.status === 'known' ? promptCacheTokens(usage) : null
       }))
@@ -124,23 +115,31 @@ function readBotTurnSummaries(
   }))
 }
 
-/** Hit rates per bot over the window. */
+/** Hit rates over the window per bot and per provider, from one read so both count the same turns;
+ *  a null provider names none Orca meters. */
 export function readBotTurnPromptCache(
-  connection: OrchestrationDbConnection,
+  { db }: OrchestrationDbConnection,
   { now }: { now: number }
-): { botId: string; summary: PromptCacheSummary }[] {
-  return readBotTurnSummaries(connection, now, (turn) => turn.botId).map(({ turn, summary }) => ({
-    botId: turn.botId,
-    summary
-  }))
-}
-
-/** Hit rates per provider over the window, for Stats & Usage; null names no provider Orca meters. */
-export function readBotTurnPromptCacheByProvider(
-  connection: OrchestrationDbConnection,
-  { now }: { now: number }
-): { provider: string | null; summary: PromptCacheSummary }[] {
-  return readBotTurnSummaries(connection, now, (turn) => turn.usage.provider ?? '').map(
-    ({ turn, summary }) => ({ provider: turn.usage.provider, summary })
-  )
+): {
+  byBot: { botId: string; summary: PromptCacheSummary }[]
+  byProvider: { provider: string | null; summary: PromptCacheSummary }[]
+} {
+  const rows: Row[] = db
+    .prepare('SELECT bot_id, resumed, usage FROM bot_turn_usage WHERE ended_at >= ?')
+    .all(now - BOT_TURN_USAGE_WINDOW_MS)
+  const turns = rows.flatMap((row): Turn[] => {
+    const usage = parseUsage(row.usage)
+    return typeof row.bot_id === 'string' && usage
+      ? [{ botId: row.bot_id, resumed: row.resumed === 1, usage }]
+      : []
+  })
+  return {
+    byBot: summarizeTurns(turns, (turn) => turn.botId).map(({ turn, summary }) => ({
+      botId: turn.botId,
+      summary
+    })),
+    byProvider: summarizeTurns(turns, (turn) => turn.usage.provider ?? '').map(
+      ({ turn, summary }) => ({ provider: turn.usage.provider, summary })
+    )
+  }
 }
