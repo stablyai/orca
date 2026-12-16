@@ -1,6 +1,7 @@
+import type { InheritedSshConfigFields } from '../../../shared/remote-runtime/ssh/ssh-target-source'
 import { resolveSshConfigHomePath } from './ssh-config-path-expansion'
 
-export type SshConfigHost = {
+export type SshConfigHost = InheritedSshConfigFields & {
   host: string
   hostname?: string
   port?: number | string
@@ -33,7 +34,8 @@ export function applySshConfigValue(
   key: string,
   value: string,
   rawValue: string,
-  targets: readonly SshConfigHost[]
+  targets: readonly SshConfigHost[],
+  inherited = false
 ): void {
   if (targets.length === 0) {
     return
@@ -73,6 +75,9 @@ export function applySshConfigValue(
     case 'identityagent': {
       const resolvedPath = resolveSshConfigHomePath(value)
       for (const host of targets) {
+        if (host.identityAgent === undefined && inherited) {
+          host.inheritedIdentityAgent = true
+        }
         host.identityAgent ??= resolvedPath
       }
       break
@@ -90,9 +95,12 @@ export function applySshConfigValue(
     // Why: ssh keeps only the first of ProxyJump/ProxyCommand across matching blocks; a ProxyJump host sets proxy_command to none.
     case 'proxycommand':
       for (const host of targets) {
-        if (!activeSshConfigProxy(host.proxyJump)) {
+        if (host.proxyCommand === undefined && !activeSshConfigProxy(host.proxyJump)) {
+          if (inherited && activeSshConfigProxy(rawValue.trim())) {
+            host.inheritedProxy = true
+          }
           // ProxyCommand is a shell snippet; preserve its quotes and # characters.
-          host.proxyCommand ??= rawValue.trim()
+          host.proxyCommand = rawValue.trim()
         }
       }
       break
@@ -103,8 +111,11 @@ export function applySshConfigValue(
       break
     case 'proxyjump':
       for (const host of targets) {
-        if (host.proxyCommand === undefined) {
-          host.proxyJump ??= value
+        if (host.proxyCommand === undefined && host.proxyJump === undefined) {
+          if (inherited && activeSshConfigProxy(value)) {
+            host.inheritedProxy = true
+          }
+          host.proxyJump = value
         }
       }
       break

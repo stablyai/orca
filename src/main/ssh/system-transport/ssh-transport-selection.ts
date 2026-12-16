@@ -33,12 +33,12 @@ export function shouldUseSystemSshTransport(
   target: SshTarget,
   resolved: TransportResolvedConfig | null
 ): boolean {
-  if (isOpenSshConfigBackedTarget(target) && resolved) {
+  if (isOpenSshConfigBackedTarget(target) && (resolved || target.inheritedProxy)) {
     return (
       process.env.ORCA_SSH_FORCE_SYSTEM_TRANSPORT === '1' ||
-      resolved.proxyUseFdpass === true ||
-      resolved.proxyCommand != null ||
-      resolved.proxyJump != null
+      resolved?.proxyUseFdpass === true ||
+      resolved?.proxyCommand != null ||
+      resolved?.proxyJump != null
     )
   }
   return (
@@ -58,7 +58,7 @@ export async function requiresSystemSshForSecurityKey(
   const resolvedPaths = resolveIdentityFilePaths(target, resolved)
   // Use ssh -G identity candidates, including built-in defaults; guess defaults only when config resolution failed.
   const identityPaths =
-    resolvedPaths.length === 0 && !resolved && !target.identityFile && !target.identityFileNone
+    resolvedPaths.length === 0 && !resolved && !target.identityFileNone
       ? listDefaultIdentityFilePaths()
       : resolvedPaths
   for (const keyPath of identityPaths) {

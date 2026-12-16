@@ -484,16 +484,26 @@ describe('ssh config defaults from top-level lines and wildcard Host blocks', ()
         user: 'deploy',
         port: 2200,
         proxyJump: 'bastion',
-        identityAgent: '/tmp/agent.sock'
+        inheritedProxy: true,
+        identityAgent: '/tmp/agent.sock',
+        inheritedIdentityAgent: true
       },
-      { host: 'bastion', hostname: '10.0.0.9', port: 2222, identityAgent: '/tmp/agent.sock' },
+      {
+        host: 'bastion',
+        hostname: '10.0.0.9',
+        port: 2222,
+        identityAgent: '/tmp/agent.sock',
+        inheritedIdentityAgent: true
+      },
       {
         host: 'db.corp',
         hostname: 'db.corp.example.com',
         user: 'deploy',
         port: 2200,
         proxyJump: 'bastion',
-        identityAgent: '/tmp/agent.sock'
+        inheritedProxy: true,
+        identityAgent: '/tmp/agent.sock',
+        inheritedIdentityAgent: true
       }
     ])
   })
@@ -522,8 +532,8 @@ describe('ssh config defaults from top-level lines and wildcard Host blocks', ()
       { host: 'own', identityFile: '/keys/own' },
       { host: 'own.corp', identityFile: '/keys/own' },
       { host: 'web2', identityFile: '/keys/%n.key' },
-      { host: 'plain', identityFile: '/keys/late' },
-      { host: 'a.corp', identityFile: '/keys/corp' },
+      { host: 'plain', identityFile: '/keys/late', inheritedIdentityFile: true },
+      { host: 'a.corp', identityFile: '/keys/corp', inheritedIdentityFile: true },
       // A wildcard key with tokens makes the first key unknown, so later wildcard keys stay out.
       { host: 'tok1' }
     ])
@@ -582,7 +592,13 @@ describe('ssh config defaults from top-level lines and wildcard Host blocks', ()
     writeFile(home, '.ssh/match.conf', 'Host *\n  User matched\n')
 
     expect(loadUserSshConfig()).toEqual([
-      { host: 'web1', user: 'webuser', port: 2300, identityAgent: '/tmp/named.sock' },
+      {
+        host: 'web1',
+        user: 'webuser',
+        port: 2300,
+        identityAgent: '/tmp/named.sock',
+        inheritedIdentityAgent: true
+      },
       { host: 'db.corp', port: 2300, hostname: 'db.corp.example.com' },
       { host: 'web2', user: 'webuser', port: 2300, identityAgent: '/tmp/named.sock' },
       { host: 'web3', user: 'webuser', port: 2300 },

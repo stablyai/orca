@@ -192,7 +192,7 @@ function parseSshConfigLines(
       continue
     }
     if (filledKey !== 'identityfile') {
-      applySshConfigValue(key, value, rawValue, wildcardTargets)
+      applySshConfigValue(key, value, rawValue, wildcardTargets, true)
       continue
     }
     const resolvedPath = /%|\$\{/.test(value) ? null : resolveSshConfigHomePath(value)
@@ -205,8 +205,9 @@ function parseSshConfigLines(
 
   for (const host of hosts) {
     const wildcardIdentityFile = wildcardIdentityFiles.get(host)
-    if (wildcardIdentityFile) {
-      host.identityFile ??= wildcardIdentityFile
+    if (wildcardIdentityFile && host.identityFile === undefined) {
+      host.identityFile = wildcardIdentityFile
+      host.inheritedIdentityFile = true
     }
     // `IdentityFile none` only means no key when no line names a real one.
     if (host.identityFile || wildcardIdentityFile === null) {
@@ -314,6 +315,9 @@ export function sshConfigHostsToTargets(
       host: effectiveHost,
       port: entry.port ?? 22,
       username: entry.user ?? '',
+      inheritedIdentityFile: entry.inheritedIdentityFile,
+      inheritedIdentityAgent: entry.inheritedIdentityAgent,
+      inheritedProxy: entry.inheritedProxy,
       identityFile: entry.identityFile,
       identityFileNone: entry.identityFileNone,
       identityAgent: entry.identityAgent,

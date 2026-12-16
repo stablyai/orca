@@ -1,5 +1,12 @@
 import type { SshTarget } from './ssh-types'
 
+/** Shared credentials only name a live SSH config setting, never a stored login override. */
+export type InheritedSshConfigFields = {
+  inheritedIdentityFile?: true
+  inheritedIdentityAgent?: true
+  inheritedProxy?: true
+}
+
 /** Missing source is ambiguous; recognize only the old import shape: label/configHost hold the alias, host holds resolved HostName. */
 export function isLegacyConfigImportTarget(
   target: Pick<SshTarget, 'label' | 'configHost' | 'host'>

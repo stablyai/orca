@@ -18,7 +18,10 @@ export function resolveEffectiveProxy(
   target: SshTarget,
   resolved: SshResolvedConfig | null
 ): EffectiveProxy | undefined {
-  if (isOpenSshConfigBackedTarget(target) && resolved) {
+  if (isOpenSshConfigBackedTarget(target) && (resolved || target.inheritedProxy)) {
+    if (!resolved) {
+      return undefined
+    }
     if (resolved.proxyCommand) {
       return { kind: 'proxy-command', command: resolved.proxyCommand }
     }

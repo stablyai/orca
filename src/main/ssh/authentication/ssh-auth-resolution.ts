@@ -69,12 +69,17 @@ function resolveDefaultAgentSocket(): string | undefined {
 }
 
 export function resolveAgentSocket(
-  target: Pick<SshTarget, 'identityAgent' | 'configHost' | 'source' | 'host'>,
+  target: Pick<
+    SshTarget,
+    'identityAgent' | 'inheritedIdentityAgent' | 'configHost' | 'source' | 'host'
+  >,
   resolved: Pick<SshResolvedConfig, 'identityAgent'> | null
 ): string | undefined {
   // ssh -G resolves raw OpenSSH tokens such as %d in imported targets; prefer that result.
+  const disabled = !resolved && target.identityAgent?.toLowerCase() === 'none'
+  const fallback = target.inheritedIdentityAgent && !disabled ? undefined : target.identityAgent
   const configuredIdentityAgent = isOpenSshConfigBackedTarget(target)
-    ? (resolved?.identityAgent ?? target.identityAgent)
+    ? (resolved?.identityAgent ?? fallback)
     : (target.identityAgent ?? resolved?.identityAgent)
   if (configuredIdentityAgent != null) {
     const trimmed = configuredIdentityAgent.trim()
@@ -93,21 +98,15 @@ function resolveExplicitPrivateKeyPaths(
   const resolvedIdentities = (resolved?.identityFile ?? []).filter(
     (identityFile) => !EXPANDED_DEFAULT_KEY_PATHS.includes(identityFile)
   )
-  if (isOpenSshConfigBackedTarget(target) && resolved) {
-    return resolvedIdentities
-  }
-  if (target.identityFile) {
-    return [target.identityFile]
-  }
-  return resolvedIdentities
+  return resolveIdentityFilePaths(target, resolved ? { identityFile: resolvedIdentities } : null)
 }
 
 export function resolveIdentityFilePaths(
   target: SshTarget,
   resolved: Pick<SshResolvedConfig, 'identityFile'> | null
 ): string[] {
-  if (isOpenSshConfigBackedTarget(target) && resolved) {
-    return resolved.identityFile
+  if (isOpenSshConfigBackedTarget(target) && (resolved || target.inheritedIdentityFile)) {
+    return resolved?.identityFile ?? []
   }
   if (target.identityFile) {
     return [target.identityFile]
@@ -175,7 +174,7 @@ export function resolvePrivateKeys(
   skipped?: SkippedIdentityFiles
 ): PrivateKeyFile[] {
   const keyPaths = resolveIdentityFilePaths(target, resolved)
-  if (keyPaths.length > 0 || resolved || target.identityFile || target.identityFileNone) {
+  if (keyPaths.length > 0 || resolved || target.identityFileNone) {
     return readPrivateKeys(keyPaths, skipped)
   }
   const defaultKey = findDefaultKeyFile(skipped)
