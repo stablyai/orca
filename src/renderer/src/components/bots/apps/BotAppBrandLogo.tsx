@@ -1,6 +1,7 @@
 // Brand marks for Orca's own connectors, the MCP apps Add to <bot> lists and well-known tools, on the tile each brand
 // is drawn on (LOGO_TILES.brand; white otherwise). GitHub keeps its monochrome mark: the connector's own icon.
 import React, { useContext, type ComponentType } from 'react'
+import { MessageSquare } from 'lucide-react'
 import airtableLogo from '@/assets/connector-brands/airtable.svg'
 import atlassianLogo from '@/assets/connector-brands/atlassian.svg'
 import clickupLogo from '@/assets/connector-brands/clickup.svg'
@@ -59,6 +60,7 @@ const BRANDS: Readonly<Record<string, BotAppBrand>> = {
   telegram: { logo: telegramLogo, Icon: TelegramIcon },
   imessage: { logo: imessageLogo },
   lark: { logo: larkLogo, Icon: LarkIcon },
+  dingtalk: { Icon: MessageSquare },
   google: { logo: googleLogo, Icon: GoogleIcon },
   linear: { Icon: LinearIcon },
   github: { Icon: GitHubIcon },

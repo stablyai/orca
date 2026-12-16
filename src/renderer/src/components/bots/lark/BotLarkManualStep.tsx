@@ -9,12 +9,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { LarkRegion } from '../../../../../shared/connector-bot-lark-contract'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
-import {
-  CopyFieldRow,
-  LarkErrorAlert,
-  RegionPicker,
-  type LarkStepCommon
-} from './BotLarkSetupSteps'
+import { CopyFieldRow } from '../CopyFieldRow'
+import { LarkErrorAlert, RegionPicker, type LarkStepCommon } from './BotLarkSetupSteps'
 import {
   isLarkAppAlreadyLinkedError,
   larkAppSettingsUrl,
