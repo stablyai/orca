@@ -85,6 +85,8 @@ export async function connectCandidateRustPtyHost(params: {
       endpoint,
       binaryPath: params.binaryPath,
       claimController: false,
+      // Match HOST_READY_TIMEOUT_MS on cold start so Gatekeeper/Defender scans don't downgrade to a private host.
+      timeoutMs: 8_000,
       onClosed: handleClosed
     })
   }

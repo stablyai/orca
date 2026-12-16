@@ -1,4 +1,5 @@
 import { supersedeVirtualizedScrollAnchorRestore } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
+import { isProjectSectionGroupKey } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { getSidebarRowRevealAncestorKeys } from './reveal-ancestors'
 import type { WorktreeOccurrencePlan } from '../../../../../../shared/sidebar-list/lineage/worktree-occurrence-plan'
 import type React from 'react'
@@ -226,15 +227,19 @@ export function preparePendingSidebarRowReveal(
   args: PendingSidebarRevealArgs,
   request: PendingSidebarRowReveal
 ): boolean {
-  const isProjectHeaderTarget =
-    request.rowKey.startsWith('project-group:') ||
-    request.rowKey.startsWith('project:') ||
-    request.rowKey.startsWith('repo:')
+  const isProjectHeaderTarget = isProjectSectionGroupKey(request.rowKey)
   if (isProjectHeaderTarget && args.groupBy !== 'repo') {
     return false
   }
 
   supersedeVirtualizedScrollAnchorRestore(args.scrollRef.current)
+  if (
+    isProjectHeaderTarget &&
+    args.renderRows.some((row) => rowKeyMatchesRenderRow(row, request.rowKey))
+  ) {
+    return true
+  }
+
   let toggledAncestor = false
   for (const groupKey of getSidebarRowRevealAncestorKeys({
     rowKey: request.rowKey,
@@ -245,6 +250,19 @@ export function preparePendingSidebarRowReveal(
     if (args.collapsedGroups.has(groupKey)) {
       args.toggleGroup(groupKey)
       toggledAncestor = true
+    }
+  }
+  // An ancestor can expose a copy on an open host. Check again before opening another.
+  if (isProjectHeaderTarget && !toggledAncestor) {
+    for (const row of args.renderRows) {
+      if (
+        row.type === 'host-header' &&
+        row.collapsedHeaderKeys?.includes(request.rowKey) &&
+        args.collapsedGroups.has(row.key)
+      ) {
+        args.toggleGroup(row.key)
+        return false
+      }
     }
   }
   return !toggledAncestor

@@ -170,7 +170,6 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   copyConversation = copyClaudeConversation
   catchUpGoneRun = catchUpClaudeGoneRun
   reconcileAtRestHistory = this.atRestHistory.reconcile
-  proveExternalHistoryAdvance = this.atRestHistory.proveAdvance
   forgetAtRestHistory = this.atRestHistory.forget
   stopProviderNaming = (): void => this.naming?.stop()
   nameProviderConversation: StructuredAgentSessionAdapter['nameProviderConversation'] = (input) =>
@@ -293,10 +292,14 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
       ...this.deps
     })
 
-  closeSession: NonNullable<StructuredAgentSessionAdapter['closeSession']> = (id, _, options) =>
-    this.releaseAcquisition({ sessionId: id, closeOptions: options }).finally(() => {
-      if (!isKillDeliveredExitReceipt(this.settledExitErrors.get(id))) {
-        this.settledExitErrors.delete(id)
+  closeSession: NonNullable<StructuredAgentSessionAdapter['closeSession']> = (
+    sessionId,
+    _,
+    options
+  ) =>
+    this.releaseAcquisition({ sessionId, closeOptions: options }).finally(() => {
+      if (!isKillDeliveredExitReceipt(this.settledExitErrors.get(sessionId))) {
+        this.settledExitErrors.delete(sessionId)
       }
     })
 

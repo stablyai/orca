@@ -9,6 +9,7 @@ import { useEditorTabTarget } from './use-editor-tab-target'
 import { renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { renamedFileName } from '../../../../../shared/file-names/renamed-file-name'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { STATUS_COLORS } from '../../../lib/source-control/paths/git-path-decoration'
@@ -115,12 +116,11 @@ export default function EditorFileTab({
       setIsRenaming(false)
       return
     }
-    const newName = input.value.trim()
+    const newName = renamedFileName(input.value, basename(file.filePath))
     // Consume Enter’s trailing blur so one action cannot rename twice against the old path.
     renameCancelledRef.current = true
     setIsRenaming(false)
-    const oldName = basename(file.filePath)
-    if (!newName || newName === oldName) {
+    if (!newName) {
       return
     }
     const worktreePath = getUntitledFileRoot(file, worktree?.path ?? null)

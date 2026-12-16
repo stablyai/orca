@@ -500,7 +500,9 @@
       "photosAccessDenied": "請在「設定」中允許 Orca 加入照片",
       "imageTooLarge": "影像過大",
       "previousImage": "上一張圖片",
-      "nextImage": "下一張圖片"
+      "nextImage": "下一張圖片",
+      "imageLoading": "正在載入圖片",
+      "imageLoadFailed": "無法載入圖片"
     },
     "nativeChatProse": {
       "attachedImage": "附加的圖片",
@@ -516,7 +518,6 @@
       "durationSeconds": "{{seconds}} 秒",
       "edited": "編輯了",
       "editing": "正在編輯",
-      "exitCode": "結束碼 {{exitCode}}",
       "fetched": "取得了",
       "fetching": "正在取得",
       "listed": "列出了",
@@ -540,7 +541,8 @@
       "triedSearchWeb": "嘗試搜尋網頁",
       "task": "任務",
       "scheduling": "正在排程",
-      "scheduled": "已排程"
+      "scheduled": "已排程",
+      "opensDetails": "開啟詳情"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "重試載入完整訊息",
@@ -1414,7 +1416,9 @@
     },
     "eventRow": {
       "running": "執行中",
-      "failed": "失敗"
+      "failed": "失敗",
+      "failedValue": "失敗",
+      "doneValue": "完成"
     },
     "workerApproval": {
       "allowFor": "要允許 {{worker}} 使用 {{tool}} 嗎？",
@@ -1593,6 +1597,46 @@
       "serverUnsupported": "此伺服器目前尚無法切換代理程式",
       "hostUnreachable": "無法連線至 {{host}}",
       "loadFailed": "無法載入代理"
+    },
+    "turnSummary": {
+      "fileEdited": "已編輯 1 個檔案",
+      "filesEdited": "已編輯 {{value0}} 個檔案",
+      "fileRead": "已讀取 1 個檔案",
+      "filesRead": "已讀取 {{value0}} 個檔案",
+      "search": "1 次搜尋",
+      "searches": "{{value0}} 次搜尋",
+      "folderListed": "已列出 1 個資料夾",
+      "foldersListed": "已列出 {{value0}} 個資料夾",
+      "command": "1 個命令",
+      "commands": "{{value0}} 個命令",
+      "webSearch": "1 次網路搜尋",
+      "webSearches": "{{value0}} 次網路搜尋",
+      "browserStep": "1 步瀏覽器操作",
+      "browserSteps": "{{value0}} 步瀏覽器操作",
+      "integrationCall": "1 次整合呼叫",
+      "integrationCalls": "{{value0}} 次整合呼叫",
+      "agent": "1 個代理程式",
+      "agents": "{{value0}} 個代理程式",
+      "planUpdated": "已更新計畫",
+      "tool": "1 個工具",
+      "tools": "{{value0}} 個工具",
+      "failed": "{{value0}} 項失敗"
+    },
+    "toolSheet": {
+      "failed": "失敗",
+      "done": "已完成",
+      "stopped": "已停止",
+      "exitCode": "結束碼 {{value0}}",
+      "copyFailed": "複製失敗",
+      "copyCommand": "複製命令",
+      "copyOutput": "複製輸出",
+      "command": "命令",
+      "output": "輸出",
+      "openFile": "開啟檔案",
+      "copyAnswer": "複製回答",
+      "headOnly": "僅顯示開頭部分。重新開啟以載入其餘內容。",
+      "asked": "要求",
+      "answer": "回答"
     }
   },
   "common": {
@@ -1646,7 +1690,8 @@
     },
     "agentSpinner": {
       "monitoring": "監控背景任務",
-      "unconfirmed": "無法確認"
+      "unconfirmed": "無法確認",
+      "sleeping": "休眠中"
     },
     "agentStateDot": {
       "monitoring": "監控背景任務",
@@ -9281,7 +9326,10 @@
         "moved": "此連結已在其他地方更新。請重新開啟「分享機器人」檢視。",
         "unavailable": "Orca Cloud 暫不支援分享機器人。",
         "avatarRefused": "Orca Cloud 拒絕了此機器人的頭像。請換一張圖片後重試。",
-        "tooLarge": "此機器人太大，無法分享。請去掉部分記憶或技能後重試。"
+        "tooLarge": "此機器人太大，無法分享。請去掉部分記憶或技能後重試。",
+        "unreachable": "無法連線到 Orca Cloud。請檢查網路連線，然後重試。",
+        "newerSchema": "請更新 Orca 以開啟這個分享的機器人。",
+        "packageInvalid": "無法開啟這個分享的機器人。請向分享者索取新連結。"
       },
       "reconnect": "請重新登入 Orca 以分享。",
       "flag": {

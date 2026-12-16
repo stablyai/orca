@@ -11,9 +11,11 @@ import {
 } from './worktree-sleep-resume-records'
 import {
   hookStatusResumeCommand,
+  matchesHookStatusClear,
   quitResumeRecords,
   resumeStatusFromHookRow,
-  type PaneLaunchConfigOf
+  type PaneLaunchConfigOf,
+  type TrackedHookStatus
 } from './hook-status-resume-records'
 import type { ResumeRecordStatus } from '../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { applyWindowLayoutCommand } from '../layout/runtime-layout-apply'
@@ -156,10 +158,7 @@ export abstract class OrcaRuntimeWithWorktreeSleepResumeRecording extends OrcaRu
   }
 
   /** Each pane's last hook status, which a status without a provider session inherits it from. */
-  private readonly previousHookStatusByPaneKey = new Map<
-    string,
-    ResumeRecordStatus & { stateStartedAt?: number }
-  >()
+  private readonly previousHookStatusByPaneKey = new Map<string, TrackedHookStatus>()
   private hookStatusResumeWrites: Promise<void> = Promise.resolve()
 
   protected abstract getPtyRecordForPaneKey(
@@ -205,27 +204,14 @@ export abstract class OrcaRuntimeWithWorktreeSleepResumeRecording extends OrcaRu
   forgetHookStatusResume(clear: AgentStatusClearIpcPayload): void {
     if (!('paneKey' in clear)) {
       for (const [paneKey, status] of this.previousHookStatusByPaneKey) {
-        if (status.connectionId === clear.connectionId) {
+        if (matchesHookStatusClear(status, clear)) {
           this.previousHookStatusByPaneKey.delete(paneKey)
         }
       }
       return
     }
     const status = this.previousHookStatusByPaneKey.get(clear.paneKey)
-    const refused = clear.refusedResume
-    if (
-      status &&
-      (!refused ||
-        (!!refused.expectedStatus &&
-          status.updatedAt <= refused.expectedStatus.receivedAt &&
-          status.stateStartedAt === refused.expectedStatus.stateStartedAt &&
-          status.agentType === refused.agent &&
-          agentProviderSessionsEqual(
-            status.agentType,
-            status.providerSession,
-            refused.providerSession
-          )))
-    ) {
+    if (status && matchesHookStatusClear(status, clear)) {
       this.previousHookStatusByPaneKey.delete(clear.paneKey)
     }
   }
