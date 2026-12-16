@@ -14,6 +14,7 @@ import { withReceiptNext } from '../receipt-next-text'
 import {
   findRunOlderRuntimeWillUnbind,
   olderRuntimeUnboundRunNext,
+  requireRunSenderRuntime,
   requireSharedRunRuntime
 } from '../recovery/older-runtime-run-binding'
 import { ORCHESTRATION_SHARED_RUNS_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
@@ -72,6 +73,12 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
     }
     printResult(result, json, (r) => `Using Run ${r.run.id}: ${r.run.objective}`)
   },
+
+  'orchestration run-grant-sender': (context) =>
+    changeRunSender(context, 'orchestration.runSenderGrant'),
+
+  'orchestration run-revoke-sender': (context) =>
+    changeRunSender(context, 'orchestration.runSenderRevoke'),
 
   'orchestration run-current': async ({ flags, client, cwd, json }) => {
     const from = await resolveCoordinatorTerminalHandle(flags, cwd, client)
@@ -140,6 +147,7 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
         legacy: number
         created_at: string
       }
+      senders?: { sender: string; current: boolean }[]
       removedWork?: RunRemovedWork
     }>('orchestration.runShow', {
       id: getRequiredStringFlag(flags, 'id'),
@@ -149,7 +157,7 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
     const serverFlag = followUpServerFlag(flags)
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, {
-        fields: (r) => ({ ...runFields(r.run), removedWork: r.removedWork }),
+        fields: (r) => ({ ...runFields(r.run), senders: r.senders, removedWork: r.removedWork }),
         text: (_, r) =>
           removed
             ? formatRemovedWorkListing(r.run.id, r.removedWork, cursor, serverFlag)
@@ -165,6 +173,33 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
           `${formatRunRemovedWorkLine(r.run.id, r.removedWork, serverFlag)}`
     )
   }
+}
+
+async function changeRunSender(
+  { flags, client, cwd, json }: Parameters<CommandHandler>[0],
+  method: 'orchestration.runSenderGrant' | 'orchestration.runSenderRevoke'
+): Promise<void> {
+  await requireRunSenderRuntime(client)
+  const from = await resolveCoordinatorTerminalHandle(flags, cwd, client)
+  const result = await client.call<{
+    run: string
+    revoked?: boolean
+    senders: { sender: string; current: boolean }[]
+  }>(method, {
+    sender: getRequiredStringFlag(flags, 'sender'),
+    run: getPresentStringFlag(flags, 'run'),
+    from
+  })
+  printResult(result, json, (r) => {
+    const senders = r.senders.map((entry) => `${entry.sender}${entry.current ? '' : ' (lapsed)'}`)
+    const change =
+      r.revoked === undefined
+        ? `Granted sender access in Run ${r.run}.`
+        : r.revoked
+          ? `Revoked sender access in Run ${r.run}.`
+          : `No sender grant to revoke in Run ${r.run}.`
+    return `${change} Senders: ${senders.length > 0 ? senders.join(', ') : 'none'}`
+  })
 }
 
 function runFields(run: { id: string; objective: string; legacy?: number; shared?: number }) {

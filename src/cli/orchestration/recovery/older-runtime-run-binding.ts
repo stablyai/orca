@@ -3,6 +3,7 @@ import type { RuntimeClient } from '../../runtime/client'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   ORCHESTRATION_RETAINED_RUN_BINDINGS_RUNTIME_CAPABILITY,
+  ORCHESTRATION_RUN_SENDERS_RUNTIME_CAPABILITY,
   ORCHESTRATION_SHARED_RUNS_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_START_IMPLICIT_RUN_RUNTIME_CAPABILITY
 } from '../../../shared/orchestration/orchestration-runtime-capabilities'
@@ -19,6 +20,15 @@ export async function requireSharedRunRuntime(client: RuntimeClient): Promise<vo
     throw new RuntimeClientError(
       'incompatible_runtime',
       `This Orca server does not support ${ORCHESTRATION_SHARED_RUNS_RUNTIME_CAPABILITY}. Update the host before creating a shared Run. No Run was created.`
+    )
+  }
+}
+
+export async function requireRunSenderRuntime(client: RuntimeClient): Promise<void> {
+  if (await runtimeLacks(client, ORCHESTRATION_RUN_SENDERS_RUNTIME_CAPABILITY)) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      `This Orca server does not support ${ORCHESTRATION_RUN_SENDERS_RUNTIME_CAPABILITY}. Update the host before granting Run senders. Nothing changed.`
     )
   }
 }
