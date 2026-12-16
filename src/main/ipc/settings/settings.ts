@@ -60,7 +60,18 @@ export function registerSettingsHandlers(
     withEffectiveSharedCodexServersSetting(
       await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
     )
-  ipcMain.handle('settings:get', readSettings)
+  // A full settings snapshot must never publish a Bots toggle that can still roll back.
+  let pendingBotsToggle: Promise<void> | undefined
+  const settledSettings = async (): Promise<GlobalSettings> => {
+    while (pendingBotsToggle) {
+      await pendingBotsToggle
+    }
+    return withEffectiveSharedCodexServersSetting(store.getSettings())
+  }
+  ipcMain.handle('settings:get', async () => {
+    await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
+    return settledSettings()
+  })
 
   ipcMain.handle(
     'settings:set-perf-notice-off',
@@ -100,13 +111,18 @@ export function registerSettingsHandlers(
   })
 
   ipcMain.handle('settings:set', async (event, args: Partial<GlobalSettings>) => {
-    const { handleSettingsSet } = await import('./settings-set-handler')
-    const { sanitizedArgs, before, result } = await handleSettingsSet(
-      store,
-      agentAwakeService,
-      event,
-      args
-    )
+    const { handleSettingsSet, isBotsToggle } = await import('./settings-set-handler')
+    const write = handleSettingsSet(store, agentAwakeService, event, args)
+    if (isBotsToggle(args)) {
+      const clear = (): void => {
+        if (pendingBotsToggle === settled) {
+          pendingBotsToggle = undefined
+        }
+      }
+      const settled = write.then(clear, clear)
+      pendingBotsToggle = settled
+    }
+    const { sanitizedArgs, before, result } = await write
     if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
       const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')
       applyAppIcon(result.appIcon)
@@ -116,7 +132,7 @@ export function registerSettingsHandlers(
         await import('../../ai-vault-search/session-search-enablement')
       applySessionSearchSettingsChange(before, result)
     }
-    return withEffectiveSharedCodexServersSetting(store.getSettings())
+    return settledSettings()
   })
 
   ipcMain.handle(

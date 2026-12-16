@@ -28,6 +28,10 @@ import { normalizeGiteaApiBaseUrlSetting } from '../../../shared/source-control/
 import { normalizeDefaultWorktreeHostId } from '../../../shared/execution-host/default-worktree-host'
 import { applySettingsUpdateSideEffects } from './settings-update-side-effects'
 
+export function isBotsToggle(updates: Partial<GlobalSettings>): boolean {
+  return 'botsEnabled' in updates && Object.keys(updates).length === 1
+}
+
 export async function handleSettingsSet(
   store: Store,
   agentAwakeService: AgentAwakeService | undefined,
@@ -142,12 +146,12 @@ export async function handleSettingsSet(
   }
   // No-op UI saves must not inflate settings_changed adoption telemetry.
   const before = store.getSettings()
+  const botsToggle = isBotsToggle(sanitizedArgs)
   const updateOptions = {
     notifyListeners: true,
-    originWebContentsId: event.sender.id
+    // A newer settings request can supersede the sender's reply while Skip or Undo waits for disk.
+    originWebContentsId: botsToggle ? undefined : event.sender.id
   }
-  // Skip and Undo report success only after the Bots preference reaches disk.
-  const botsToggle = 'botsEnabled' in sanitizedArgs && Object.keys(sanitizedArgs).length === 1
   const result = saveConsent
     ? await saveConsent(event.sender.id)
     : 'alwaysForceDeleteWorktrees' in sanitizedArgs ||
