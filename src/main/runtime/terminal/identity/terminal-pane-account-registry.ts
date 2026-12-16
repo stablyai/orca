@@ -281,15 +281,17 @@ export function warmTerminalPaneAccounts(): Promise<boolean> {
   return read
 }
 
-export async function flushTerminalPaneAccounts(): Promise<void> {
+async function drainWrites(): Promise<void> {
   while (flushInFlight) {
     await flushInFlight
   }
+}
+
+export async function flushTerminalPaneAccounts(): Promise<void> {
+  await drainWrites()
   if (pending.size > 0) {
     scheduleFlush()
-    while (flushInFlight) {
-      await flushInFlight
-    }
+    await drainWrites()
   }
 }
 
