@@ -6,7 +6,8 @@ import {
   MessageSquare,
   ShieldAlert,
   ShieldOff,
-  SquarePen
+  SquarePen,
+  Users
 } from 'lucide-react'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { DialogDescription } from '@/components/ui/dialog'
@@ -161,13 +162,36 @@ function rowWords(
         warn: true
       }
     case 'approves': {
-      const { firstName } = botAccessGrantFacts(grant)
+      const individuals = grant.people.filter((p) => !p.role && !p.group)
+      if (individuals.length === grant.people.length) {
+        const { firstName } = botAccessGrantFacts(grant)
+        return {
+          text: firstName
+            ? t('bots.access.confirmApproveOne', BOT_ACCESS_COPY.confirmApproveOne, {
+                person: firstName
+              })
+            : t('bots.access.confirmApproveMany', BOT_ACCESS_COPY.confirmApproveMany),
+          Icon: ShieldAlert
+        }
+      }
+      if (individuals.length === 0) {
+        return {
+          text: t('bots.access.confirmApproveOwnerOnly', BOT_ACCESS_COPY.confirmApproveOwnerOnly),
+          Icon: ShieldAlert
+        }
+      }
+      if (individuals.length === 1) {
+        const person =
+          botAccessGrantFacts({ ...grant, people: individuals }).firstName ?? individuals[0].name
+        return {
+          text: t('bots.access.confirmApproveOnlyOne', BOT_ACCESS_COPY.confirmApproveOnlyOne, {
+            person
+          }),
+          Icon: ShieldAlert
+        }
+      }
       return {
-        text: firstName
-          ? t('bots.access.confirmApproveOne', BOT_ACCESS_COPY.confirmApproveOne, {
-              person: firstName
-            })
-          : t('bots.access.confirmApproveMany', BOT_ACCESS_COPY.confirmApproveMany),
+        text: t('bots.access.confirmApproveOnlyInvited', BOT_ACCESS_COPY.confirmApproveOnlyInvited),
         Icon: ShieldAlert
       }
     }
@@ -184,28 +208,36 @@ function AccessFacts({ grant }: { grant: BotAccessConfirm }): React.JSX.Element 
   const place = useBotAccessPlace(grant.details.bot.hostId)
   const { tone, rows } = useAccessConfirm(grant)
   const roles = grant.people.filter((p) => p.role).map((p) => p.name)
-  const roleWarning =
-    roles.length > 0
-      ? t('bots.access.confirmRoleWarning', BOT_ACCESS_COPY.confirmRoleWarning, {
-          roles: roles.join(', '),
-          server: grant.workspace || grant.connector,
+  const groups = grant.people.filter((p) => p.group).map((p) => p.name)
+  const scopeNote =
+    groups.length === 1
+      ? t('bots.access.confirmGroupScopeOne', BOT_ACCESS_COPY.confirmGroupScopeOne, {
+          groups: groups[0],
           name: grant.botName
         })
-      : null
+      : groups.length > 1
+        ? t('bots.access.confirmGroupScopeMany', BOT_ACCESS_COPY.confirmGroupScopeMany, {
+            groups: groups.join(', '),
+            name: grant.botName
+          })
+        : roles.length > 0
+          ? t('bots.access.confirmRoleScope', BOT_ACCESS_COPY.confirmRoleScope, {
+              roles: roles.join(', '),
+              server: grant.workspace || grant.connector,
+              name: grant.botName
+            })
+          : null
   return (
     <div className="mt-0.5 min-w-0">
       {/* The description keeps its own type; the tone and weight sit on the line inside it. */}
       <DialogDescription asChild>
-        <p className="flex items-center gap-2">
+        <p className="flex items-center gap-2.5">
           <ShieldAlert className={cn('size-4 shrink-0', TONE[tone].icon)} aria-hidden />
           <span className={cn('min-w-0 text-sm leading-5 font-medium', TONE[tone].ink)}>
             {t('bots.access.confirmWarning', BOT_ACCESS_COPY.confirmWarning, place)}
           </span>
         </p>
       </DialogDescription>
-      {roleWarning ? (
-        <p className={cn('mt-2 text-xs leading-5', TONE[tone].ink)}>{roleWarning}</p>
-      ) : null}
       <ul className="mt-2.5 flex flex-col gap-2 text-sm leading-5">
         {rows.map((row) => {
           const { text, Icon, warn } = rowWords(t, grant, row)
@@ -222,6 +254,12 @@ function AccessFacts({ grant }: { grant: BotAccessConfirm }): React.JSX.Element 
           )
         })}
       </ul>
+      {scopeNote ? (
+        <p className="mt-3 flex items-start gap-2.5 border-t border-border pt-2.5 text-[13px] leading-[18px] text-muted-foreground">
+          <Users className="mt-px size-4 shrink-0" aria-hidden />
+          <span className="min-w-0">{scopeNote}</span>
+        </p>
+      ) : null}
     </div>
   )
 }
@@ -252,6 +290,9 @@ export function useConfirmBotAccess(): (
             workspace: grant.workspace
           })
         : grant.connector
+      const allGroups = count > 1 && grant.people.every((p) => p.group)
+      const allRoles = count > 1 && grant.people.every((p) => p.role)
+      const hasMixed = count > 1 && grant.people.some((p) => p.group || p.role)
       return confirm({
         surface: 'security',
         // The first name, so a long name can't wrap the title; the full one is in the line under it.
@@ -260,10 +301,24 @@ export function useConfirmBotAccess(): (
               person: firstName,
               name: grant.botName
             })
-          : translate('bots.access.titleMany', BOT_ACCESS_COPY.titleMany, {
-              count,
-              name: grant.botName
-            }),
+          : allGroups
+            ? translate('bots.access.titleManyGroups', BOT_ACCESS_COPY.titleManyGroups, {
+                count,
+                name: grant.botName
+              })
+            : allRoles
+              ? translate('bots.access.titleManyRoles', BOT_ACCESS_COPY.titleManyRoles, {
+                  count,
+                  name: grant.botName
+                })
+              : hasMixed
+                ? translate('bots.access.titleMixed', BOT_ACCESS_COPY.titleMixed, {
+                    name: grant.botName
+                  })
+                : translate('bots.access.titleMany', BOT_ACCESS_COPY.titleMany, {
+                    count,
+                    name: grant.botName
+                  }),
         media: <AccessTile key={opened} grant={grant} />,
         subtitle: <AccessWho grant={grant} place={place} />,
         details: <AccessFacts key={opened} grant={grant} />,
