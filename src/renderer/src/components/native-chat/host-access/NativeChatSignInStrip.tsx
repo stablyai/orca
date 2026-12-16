@@ -7,6 +7,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   readAntigravityChatSignInSnapshot,
+  readAntigravityChatSignInStarts,
   type AntigravityChatSignInView
 } from '@/runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status'
 import { useAntigravityChatAuthDetection } from '@/runtime/provider-accounts/sign-in/antigravity-chat-auth-detection'
@@ -57,7 +58,7 @@ const promptDismissSignature = (
   prompt: AntigravityChatSignInPrompt,
   view: AntigravityChatSignInView
 ): string =>
-  `${hostSignInRevision(host)}|${prompt}|${view.error ?? ''}|${view.flow?.error ?? ''}|${view.flow?.flowId ?? ''}|${view.flow?.phase ?? ''}`
+  `${hostSignInRevision(host)}|${readAntigravityChatSignInStarts(host)}|${prompt}|${view.error ?? ''}|${view.flow?.error ?? ''}|${view.flow?.flowId ?? ''}|${view.flow?.phase ?? ''}`
 
 function emitDismissalChange(): void {
   dismissalListeners.forEach((listener) => listener())
@@ -100,19 +101,22 @@ export function useAntigravityChatSignInStrip(
     key === null ? null : (dismissedByHost.get(key) ?? null)
   )
   const prompt = host ? antigravityChatSignInPrompt(view, { sessionActive }) : null
+  const signature = host && prompt ? promptDismissSignature(host, prompt, view) : null
   useEffect(() => {
-    if (key !== null && (view.auth === 'signedIn' || prompt === 'signingIn')) {
+    if (
+      key !== null &&
+      dismissedSignature !== null &&
+      (view.auth === 'signedIn' ||
+        prompt === 'signingIn' ||
+        (signature !== null && signature !== dismissedSignature))
+    ) {
       clearDismissedForHost(key)
     }
-  }, [key, view.auth, prompt])
+  }, [key, dismissedSignature, view.auth, prompt, signature])
   if (!host || prompt === null) {
     return null
   }
-  if (
-    options?.dismissible &&
-    prompt !== 'signingIn' &&
-    dismissedSignature === promptDismissSignature(host, prompt, view)
-  ) {
+  if (options?.dismissible && prompt !== 'signingIn' && dismissedSignature === signature) {
     return null
   }
   return prompt === 'signingIn' || isAntigravityGoogleMethod(method)
