@@ -216,16 +216,14 @@ function canBeTableContentRow(line: BlockLine): boolean {
 }
 
 function splitTableCells(trimmed: string, pipes = findUnescapedPipes(trimmed)): string[] {
-  const raw: string[] = []
-  let s = 0
-  for (const pipe of pipes) {
-    raw.push(trimmed.slice(s, pipe))
-    s = pipe + 1
+  const cells:string[]=[]
+  let start=0
+  for(const pipe of pipes){
+    if(pipe!==0) cells.push(trimmed.slice(start,pipe).trim())
+    start=pipe+1
   }
-  raw.push(trimmed.slice(s))
-  const start = trimmed.startsWith('|') && !raw[0].trim() ? 1 : 0
-  const dropEnd = raw.length > start && !raw.at(-1)!.trim() && pipes.at(-1) === trimmed.length - 1
-  return raw.slice(start, dropEnd ? -1 : undefined).map((cell) => cell.trim())
+  if(start<trimmed.length || !pipes.length) cells.push(trimmed.slice(start).trim())
+  return cells
 }
 
 function isTableDelimiter(trimmed: string, pipes = findUnescapedPipes(trimmed)): boolean {
