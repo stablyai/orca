@@ -24,17 +24,17 @@ import { useMemo } from 'react'
 export function useWorktreeJumpPaletteController({
   visible,
   lingering,
-  resultsReady,
+  paintReady,
   revealResultsNow,
   createLookupGuard
 }: {
   visible: boolean
   lingering: boolean
-  resultsReady: boolean
+  paintReady: boolean
   revealResultsNow: () => void
   createLookupGuard: WorktreePaletteRequestGuard
 }) {
-  const storeState = useWorktreeJumpPaletteStoreState({ visible, lingering, resultsReady })
+  const storeState = useWorktreeJumpPaletteStoreState({ visible, lingering, paintReady })
   const localState = useWorktreeJumpPaletteLocalState({ createLookupGuard, visible })
   // Showing only bots, every other section keeps the inputs it had, so none of its work reruns.
   const scoped = localState.scope === 'bots'

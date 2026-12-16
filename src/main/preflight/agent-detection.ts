@@ -28,10 +28,10 @@ import {
   isCommandAvailable
 } from '../ipc/preflight/preflight-command-exec'
 import {
-  _resetGlabOnlyCache,
-  readDefaultDistroGlab,
+  _resetHostedCliOnlyCache,
+  readNativeAbsentHostedClisFromDefaultDistro,
   WSL_PREFLIGHT_CACHE_TTL_MS
-} from './default-wsl-glab-preflight'
+} from './default-wsl-hosted-cli-preflight'
 import {
   detectRemoteWindowsTerminalCapabilities,
   type RemoteWindowsTerminalCapabilities
@@ -49,38 +49,16 @@ export {
   detectInstalledAgentsWithShellPathHydration
 } from './installed-agent-detection'
 
-type ProviderCliStatus = { installed: boolean; authenticated: boolean }
-
-export type PreflightStatus = {
-  git: { installed: boolean }
-  gh: ProviderCliStatus
-  // Optional for older git/gh-only clients; GitLab consumers gate on authenticated.
-  glab?: ProviderCliStatus
-  bitbucket?: { configured: boolean; authenticated: boolean; account: string | null }
-  azureDevOps?: {
-    configured: boolean
-    authenticated: boolean
-    account: string | null
-    baseUrl: string | null
-    tokenConfigured: boolean
-  }
-  gitea?: {
-    configured: boolean
-    authenticated: boolean
-    account: string | null
-    baseUrl: string | null
-    baseUrlFromEnv?: boolean
-    tokenConfigured: boolean
-  }
-}
+import type { PreflightStatus, ProviderCliStatus } from './preflight-status'
+export type { PreflightStatus }
 
 export { detectRemoteWindowsTerminalCapabilities }
 export type { RemoteWindowsTerminalCapabilities }
 
 const LOCAL_UNREADY_PREFLIGHT_TTL_MS = 30_000
 let cachedLocal: { result: PreflightStatus; expiresAt: number } | null = null
-// Statuses whose native probe found no glab at all, as opposed to one that failed to run.
-const nativeGlabAbsent = new WeakSet<PreflightStatus>()
+// Statuses whose native probe found no CLI at all, as opposed to one that failed to run.
+const nativeAbsentClis = new WeakMap<PreflightStatus, Record<'gh' | 'glab', boolean>>()
 const MAX_WSL_PREFLIGHT_DISTRO_ENTRIES = 128
 const cachedByWslDistro = new Map<string, { result: PreflightStatus; expiresAt: number }>()
 const preflightInFlight = new Map<string, Promise<PreflightStatus>>()
@@ -100,7 +78,7 @@ function preflightCacheKey(wslTarget: WslPreflightTarget | null): string {
 export function _resetPreflightCache(): void {
   cachedLocal = null
   cachedByWslDistro.clear()
-  _resetGlabOnlyCache()
+  _resetHostedCliOnlyCache()
   preflightInFlight.clear()
   latestPreflightRun.clear()
   // In-flight probes must not repopulate the cleared cache.
@@ -202,22 +180,24 @@ export async function runPreflightCheck(
   context?: PreflightRuntimeContext
 ): Promise<PreflightStatus> {
   const status = await readPreflightStatus(force, context)
-  if (!nativeGlabAbsent.has(status) || !isWindowsHostDefault(context)) {
+  const nativeAbsent = nativeAbsentClis.get(status)
+  if (!nativeAbsent || !isWindowsHostDefault(context)) {
     return status
   }
-  // A cwd-less glab call whose host copy is missing runs in the default distro; report that copy.
+  // A cwd-less hosted CLI call whose host copy is missing runs in the default distro; report that copy.
   const distro = await defaultWslCliDistroAsync()
   if (!distro) {
     return status
   }
   const fullEntry = cachedByWslDistro.get(preflightCacheKey({ distro }))
-  try {
-    const glab = await readDefaultDistroGlab(distro, force, fullEntry, isGlabAuthenticated)
-    return { ...status, glab }
-  } catch {
-    // A stopped distro is not booted for a background read (E9); the next read asks again.
-    return status
-  }
+  const hosted = await readNativeAbsentHostedClisFromDefaultDistro(
+    status,
+    nativeAbsent,
+    distro,
+    force,
+    fullEntry
+  )
+  return { ...status, ...hosted }
 }
 
 async function readPreflightStatus(
@@ -339,8 +319,8 @@ async function executePreflightCheck(
     azureDevOps,
     gitea
   }
-  if (glab.absent) {
-    nativeGlabAbsent.add(status)
+  if (gh.absent || glab.absent) {
+    nativeAbsentClis.set(status, { gh: gh.absent === true, glab: glab.absent === true })
   }
   return status
 }

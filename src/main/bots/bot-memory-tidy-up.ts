@@ -17,6 +17,7 @@ import {
 import type { BotMemoryHistoryRow } from '../../shared/bots/bot-memory-history'
 import { tidyUpSupported, type Bot } from '../../shared/bot-types'
 import { lookAroundSupported } from '../../shared/bots/bot-look-around'
+import { journalRowReplyText } from '../../shared/agent-session/view/messages/antigravity-invented-user-turn'
 import { nativeChatProseToMarkdown } from '../../shared/native-chat/transcript/row-content/native-chat-prose'
 import type { NativeChatTurnJournal } from '../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
@@ -262,14 +263,18 @@ export function ownerChatLines(
   since: number
 ): TidyUpChat['lines'] {
   const ownerTurns = ownerOnlyTurns(journal)
-  return journal.items.flatMap(({ body, observedAt, turnScope }) => {
+  return journal.items.flatMap(({ itemId, body, observedAt, turnScope }) => {
     if (body.kind !== 'message' || observedAt < since) {
       return []
     }
     const owner = isUntaggedUserMessage(body)
     const turn = turnScope?.kind === 'turn' ? turnScope.turnItemId : null
     const reply = body.role === 'assistant' && turn !== null && ownerTurns.has(turn)
-    const text = nativeChatProseToMarkdown(body.blocks).trim()
+    const text = journalRowReplyText(
+      itemId,
+      body.role,
+      nativeChatProseToMarkdown(body.blocks)
+    ).trim()
     return text && (owner || reply)
       ? [{ by: owner ? ('owner' as const) : ('bot' as const), text }]
       : []
