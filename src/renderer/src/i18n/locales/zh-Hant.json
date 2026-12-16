@@ -6107,7 +6107,7 @@
               "e42c5bae67": "GitHub 表示此 PR 可以合併，且檢查已通過",
               "cbf0113af6": "GitHub 表示此 PR 可以合併",
               "autoMergeOn": "自動合併已開啟",
-              "viewerMergeDenied": "您的 GitHub 帳戶無法合併到此存放庫"
+              "viewerMergeDenied": "你的 GitHub 帳戶無法合併到此存放庫"
             }
           }
         },
@@ -29521,8 +29521,8 @@
     "hint": "若要在 WSL 中執行代理程式，請改在對應的 WSL 主機上新增該專案。",
     "addedTitle": "{{name}} 在 Windows 上執行",
     "pinnedBody": "Orca 不再於 WSL 中執行儲存在 Windows 磁碟機上的專案，因此此專案的 Git、終端機和代理程式都會在 Windows 上執行。若也要在 {{distro}} 中執行代理程式，請一併將該資料夾新增至 {{distro}}。",
-    "leaveProject": "無法再次選取 WSL；您可以改在對應的 WSL 主機上新增該專案。",
-    "leaveDefault": "無法再次選取 WSL；您可以改在對應的 WSL 主機上新增專案。使用預設值的專案也會離開 WSL。"
+    "leaveProject": "無法再次選取 WSL；你可以改在對應的 WSL 主機上新增該專案。",
+    "leaveDefault": "無法再次選取 WSL；你可以改在對應的 WSL 主機上新增專案。使用預設值的專案也會離開 WSL。"
   },
   "wslDriveUnc": {
     "label": "位置",
