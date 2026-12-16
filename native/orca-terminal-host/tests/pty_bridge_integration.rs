@@ -799,6 +799,20 @@ fn listen_preserves_meta_512k_replay_ring_and_pending_exit_across_controller_dro
         }));
         assert_eq!(hello1["ok"], true, "hello1 failed: {hello1}");
 
+        let legacy_claim = json!({"op": "hello", "token": token, "claimController": true});
+        for finish in ["abortHandover", "resumeStream"] {
+            assert_eq!(ctrl1.call(json!({"op": "prepareHandover"}))["ok"], true);
+            assert_eq!(ctrl1.call(json!({"op": finish}))["ok"], true);
+            let mut delayed = ListenClient::connect(&socket_path);
+            assert_eq!(delayed.call(legacy_claim.clone())["error"], "handover_expired");
+            assert_eq!(ctrl1.call(json!({"op": "ping"}))["ok"], true);
+        }
+        assert_eq!(ctrl1.call(json!({"op": "prepareHandover"}))["ok"], true);
+        let mut successor = ListenClient::connect(&socket_path);
+        assert_eq!(successor.call(legacy_claim)["ok"], true);
+        assert_eq!(successor.call(json!({"op": "resumeStream"}))["ok"], true);
+        ctrl1 = successor;
+
         // Oversized meta (> 16 KiB) must be rejected before spawning.
         let oversized = ctrl1.call(json!({
             "op": "spawn",
@@ -891,7 +905,7 @@ fn listen_preserves_meta_512k_replay_ring_and_pending_exit_across_controller_dro
     let hello2 = ctrl2.call(json!({
         "op": "hello",
         "token": token,
-        "claimController": true,
+        "claimController": false,
         "startBuffered": true
     }));
     assert_eq!(hello2["ok"], true, "hello2 failed: {hello2}");

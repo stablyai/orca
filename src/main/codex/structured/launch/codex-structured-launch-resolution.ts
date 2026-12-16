@@ -21,16 +21,23 @@ import {
 // follows the selection, as Claude chats do.
 
 import {
-  agentSessionAccountHome,
   agentSessionAccountHomesEqual,
   requireLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  verifyCodexLaunchAccountBinding,
+  type CodexPreparedLaunchAccount
+} from './codex-structured-launch-account'
+export {
+  classifyPreparedCodexLaunchAccount,
+  codexRunAccount,
+  type CodexPreparedLaunchAccount
+} from './codex-structured-launch-account'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { moveCodexThreadIntoAccountHome } from '../../history/resume/codex-thread-account-move'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { resolveCodexCommandAsync } from '../../../codex-cli/command'
-import { CODEX_STRUCTURED_AGENT } from './codex-structured-agent-definition'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type { CodexStructuredLaunch } from '../session-lifecycle/codex-structured-session-state'
 import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
@@ -59,7 +66,7 @@ export type CodexStructuredLaunchPartDeps = {
   prepareLaunchAccountHome?: (
     record: AgentSessionRecord,
     launchDirectory: string
-  ) => Promise<AgentSessionAccountHome | null>
+  ) => Promise<AgentSessionAccountHome | CodexPreparedLaunchAccount | null>
   resolveCommand?: (options?: {
     pathEnv?: string | null
     homePath?: string
@@ -133,23 +140,6 @@ async function readCodexStructuredInvocation(
   return { ...invocation, environment }
 }
 
-/** The host compares this with the selection to move an idle chat to a newly picked account. */
-export function codexRunAccount(
-  launch: Pick<CodexStructuredLaunch, 'codexHome'>,
-  relay?: { readonly reattached: boolean; readonly rebuilt?: boolean }
-): {
-  accountHome?: AgentSessionAccountHome
-  reattached?: true
-} {
-  const reattached = relay?.reattached === true || relay?.rebuilt === true
-  if (reattached) {
-    return { reattached: true }
-  }
-  return launch.codexHome
-    ? { accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, launch.codexHome) }
-    : {}
-}
-
 export function withLaunchModel(
   resolved: CodexStructuredLaunch,
   options: Readonly<Record<string, string>> | undefined
@@ -182,7 +172,14 @@ export function codexStructuredLaunchPart(
     const model = record.options?.model
     const visuals = await basis.visuals()
     const launchDirectory = await basis.launchDirectory()
-    const selectedHome = await deps.prepareLaunchAccountHome?.(record, launchDirectory)
+    const preparedSelection = await deps.prepareLaunchAccountHome?.(record, launchDirectory)
+    const preparedAccount: CodexPreparedLaunchAccount | null =
+      preparedSelection && 'home' in preparedSelection ? preparedSelection : null
+    const selectedHome: AgentSessionAccountHome | null | undefined = preparedAccount
+      ? preparedAccount.home
+      : preparedSelection && !('home' in preparedSelection)
+        ? preparedSelection
+        : null
     const accountHome = selectedHome
       ? requireLegacyAgentSessionAccountHome(selectedHome)
       : recordHome
@@ -202,6 +199,7 @@ export function codexStructuredLaunchPart(
       linkedSkillsSection(linkedSkills.projects, [])
     )
     const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
+    const launchAccount = verifyCodexLaunchAccountBinding(preparedAccount, codexHome)
     const profile = record.options?.[CODEX_PROFILE_SESSION_OPTION_ID]
     const profileConfig = profile ? await readCodexProfileThreadConfig(codexHome, profile) : null
     // The profile's servers reach the thread as its config, so they are the owner's as config.toml's are.
@@ -264,6 +262,7 @@ export function codexStructuredLaunchPart(
         // Before the user's args: a later -c table replaces this one, so their hooks.state wins.
         args: [...prefixArgs, ...codexOrcaHooksOffArgs(codexHome), ...args, 'app-server'],
         codexHome: accountHome.path,
+        launchAccount,
         resumeThreadId,
         ...(supersedeIfUnsaved ? { supersedeIfUnsaved } : {}),
         // Own settings leaves a new thread to config and a resumed thread to its saved policy.

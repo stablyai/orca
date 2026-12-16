@@ -194,7 +194,6 @@
 2 src/renderer/src/components/native-chat/pane/ownership/use-structured-agent-session-host-label.ts:wildcard
 1 src/renderer/src/components/native-chat/pane/routing/NativeChatSurfaceHost.tsx:wildcard
 1 src/renderer/src/components/native-chat/pane/routing/StructuredAgentSessionPaneOverlayLayer.tsx:wildcard
-1 src/renderer/src/components/native-chat/session/attention/StructuredAgentSessionAttentionBridge.tsx:wildcard
 1 src/renderer/src/components/native-chat/session/options/controls/NativeChatHarnessSwitcherPopover.tsx:wildcard
 1 src/renderer/src/components/native-chat/slack-mirror/native-chat-slack-mirror.ts:wildcard
 1 src/renderer/src/components/native-chat/tools/runs/NativeChatBrowserPageButton.tsx:wildcard
@@ -283,7 +282,6 @@
 1 src/renderer/src/components/settings/agents/launch/AgentLaunchSettingsSection.tsx:wildcard
 1 src/renderer/src/components/settings/appearance/AppearancePane.tsx:wildcard
 2 src/renderer/src/components/settings/bots/BotSettingsGroups.tsx:wildcard
-1 src/renderer/src/components/settings/bots/BotsSettingsPane.tsx:wildcard
 1 src/renderer/src/components/settings/bots/bot-settings-computers.ts:wildcard
 1 src/renderer/src/components/settings/bots/bot-settings-server-detail.ts:wildcard
 1 src/renderer/src/components/settings/bots/use-bot-home-file.ts:wildcard
@@ -365,7 +363,6 @@
 1 src/renderer/src/components/sidebar/workspace-card/slots/worktree-card-slot-jump.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-card/surface/WorktreeCardStatusSlot.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-card/surface/worktree-card-title-status.tsx:wildcard
-2 src/renderer/src/components/sidebar/workspace-card/template/WorktreeCardsIntroNotice.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-creation/folder/folder-workspace-composer-path-status.ts:wildcard
 2 src/renderer/src/components/sidebar/workspace-status/presentation/use-workspace-board-statuses.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-visibility/dialog/WorktreeVisibilityDialog.tsx:wildcard
@@ -452,17 +449,14 @@
 1 src/renderer/src/components/terminal-pane/parking/lifecycle/use-terminal-tab-cold-parking.ts:wildcard
 1 src/renderer/src/components/terminal-pane/provider-notices/agent-presence/agent-terminal-presence.ts:wildcard
 1 src/renderer/src/components/terminal-pane/provider-notices/claude-account-shell/ClaudeOldTerminalBanner.tsx:wildcard
-1 src/renderer/src/components/terminal-pane/provider-notices/claude-theme-sync/claude-theme-sync-offer.ts:wildcard
 1 src/renderer/src/components/terminal-pane/provider-notices/codex-server-isolation/codex-terminal-server-isolation-notice.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/attach/main-pane-attach-miss.ts:wildcard
-1 src/renderer/src/components/terminal-pane/pty-connection/attach/main-pane-attach.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/emulation/native-windows-pane-policy.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/geometry/pane-windows-pty-model.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/notifications/agent-task-complete-notify.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/notifications/agent-task-complete-settings.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/output/hidden-graphics-delivery.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/predictive-echo/remote-echo-settings-sync.ts:wildcard
-1 src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-request.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-wait.ts:wildcard
 3 src/renderer/src/components/terminal-pane/pty-transport/recovery/server-outage/RemoteServerOutageNotice.tsx:wildcard
 1 src/renderer/src/components/terminal-pane/pty-transport/recovery/server-outage/remote-server-outage.ts:wildcard
@@ -540,7 +534,6 @@
 1 src/renderer/src/lib/agent-session/launch/startup/agent-startup-delayed-delivery.ts:wildcard
 1 src/renderer/src/lib/agent-session/launch/structured-agent-session-launch-create-message.test-fixture.ts:wildcard
 1 src/renderer/src/lib/agent-session/launch/structured-agent-session-launch-surface.ts:wildcard
-1 src/renderer/src/lib/agent-session/messaging/paste/agent-paste-draft.ts:wildcard
 1 src/renderer/src/lib/agent-session/open/bot-thread-open-navigation.ts:wildcard
 1 src/renderer/src/lib/agent-session/open/chat-open-intent.ts:wildcard
 1 src/renderer/src/lib/agent-session/resume/host-mirror-handle-gap-wait.ts:wildcard

@@ -500,7 +500,9 @@
       "photosAccessDenied": "请在“设置”中允许 Orca 添加照片",
       "imageTooLarge": "图片过大",
       "previousImage": "上一张图片",
-      "nextImage": "下一张图片"
+      "nextImage": "下一张图片",
+      "imageLoading": "正在载入图片",
+      "imageLoadFailed": "无法载入图片"
     },
     "nativeChatProse": {
       "attachedImage": "附件图片",
@@ -1646,7 +1648,8 @@
     },
     "agentSpinner": {
       "monitoring": "监控后台任务",
-      "unconfirmed": "无法确认"
+      "unconfirmed": "无法确认",
+      "sleeping": "休眠中"
     },
     "agentStateDot": {
       "monitoring": "监控后台任务",
@@ -2238,15 +2241,23 @@
         "commandDescription": "从最新回复为此聊天创建分支"
       },
       "usage": {
-        "description": "显示此聊天所用 Codex 账户的用量",
+        "description": "显示此聊天的账号和用量",
         "sharedAccount": "当前共享账户",
-        "failed": "无法加载 Codex 用量，请重试",
+        "failed": "无法加载 {{provider}} 用量。",
         "codexVersion": "此 Codex 版本不报告用量，请更新 Codex",
         "apiKeyAuth": "使用 API 密钥时无法查看 Codex 用量，请使用 ChatGPT 账户登录 Codex 以查看用量",
-        "title": "Codex 用量",
-        "loading": "正在加载 Codex 用量…",
+        "title": "{{provider}} 用量",
+        "loading": "正在加载 {{provider}} 用量…",
         "account": "此聊天使用的账户",
-        "retry": "重试"
+        "retry": "重试",
+        "noQuota": "无法获取此账号的配额。",
+        "claudeAccount": "Claude 账号",
+        "googleAccount": "已保存的 Google 账号",
+        "customAuth": "API 密钥或自定义端点",
+        "geminiKey": "Gemini API 密钥",
+        "signedOut": "未登录",
+        "unknown": "账号不可用",
+        "payPerUse": "按量付费"
       },
       "workerDock": {
         "coordinator": "等待协调者",
@@ -2292,6 +2303,15 @@
         "role": {
           "generalPurpose": "通用"
         }
+      },
+      "botContext": {
+        "soul": "已应用更新后的灵魂",
+        "memory": "记忆已在此聊天之外编辑"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} 项更改",
+        "changes_other": "{{count}} 项更改",
+        "tidiedMemory": "已整理记忆"
       }
     },
     "hostOfflineBanner": {
@@ -4231,6 +4251,7 @@
       "chat": "聊天",
       "cli": "CLI",
       "cliOnly": "仅限 CLI",
+      "chatOnly": "仅限聊天",
       "saveChangesTo": "要保存对 {{name}} 的更改吗？",
       "saveChangesToNotes": "要保存对 {{count}} 份笔记的更改吗？",
       "editsOnPhone": "你的编辑仅保存在此手机上",
@@ -7300,7 +7321,8 @@
       "peerNeedsNewerOrca": "将其机器人加入群组需要更新的版本。",
       "memberAgents_one": "{{count}} 个智能体",
       "stoppedBeforeReply": "回复前已停止",
-      "noReply": "已结束，没有回复"
+      "noReply": "已结束，没有回复",
+      "continuedInNextMessage": "已在你的下一条消息中继续"
     },
     "templates": {
       "title": "Bot 模板",
@@ -9073,7 +9095,10 @@
         "moved": "此链接已在其他地方更新。请重新打开“分享 bot”查看",
         "unavailable": "Orca Cloud 暂不支持分享 bot",
         "avatarRefused": "Orca Cloud 拒绝了此 bot 的头像。请换一张图片后重试",
-        "tooLarge": "此 bot 太大，无法分享。请去掉部分记忆或技能后重试"
+        "tooLarge": "此 bot 太大，无法分享。请去掉部分记忆或技能后重试",
+        "unreachable": "无法连接到 Orca Cloud。请检查网络连接后重试。",
+        "newerSchema": "请更新 Orca 以打开这个共享 bot。",
+        "packageInvalid": "无法打开这个共享 bot。请向分享者索取新链接。"
       },
       "reconnect": "请重新登录 Orca 以分享",
       "flag": {

@@ -28,6 +28,7 @@ import { Collapse } from '@/components/ui/collapse'
 import { DiffSectionSaveConflictBar } from './DiffSectionSaveConflictBar'
 import { onDiffModelEdit, useDiffModelLineEnding } from '../monaco-view/diff-model-line-ending'
 import { isEditableDiffSection } from './diff-section-types'
+import { isEditorContentAtBaseline } from '../../model-lifetime/buffer-text/editor-content-dirty-state'
 import { appStoreActions } from '@/store/actions'
 
 export const DiffSectionItem = memo(function DiffSectionItem({
@@ -94,7 +95,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   const lineNumberOptionsSubRef = useRef<{ dispose: () => void } | null>(null)
   const hasLineCommentAction = Boolean(worktreeId || onAddLineComment)
 
-  const { disposeDiffModels, setSectionRootNode } = useDiffSectionModelLifecycle({
+  const { disposeDiffModels } = useDiffSectionModelLifecycle({
     modelPathBase,
     collapsed: section.collapsed
   })
@@ -269,9 +270,15 @@ export const DiffSectionItem = memo(function DiffSectionItem({
             return s
           }
 
-          const savedModifiedContent =
-            s.diffResult?.kind === 'text' ? s.diffResult.modifiedContent : s.modifiedContent
-          const dirty = current !== savedModifiedContent
+          // Monaco holds a file with one line ending throughout, so an undone edit in a file that
+          // mixes them never matches the loaded text exactly. Compare the way editor tabs do.
+          const dirty = !isEditorContentAtBaseline(
+            current,
+            s.diffResult?.kind === 'text'
+              ? s.diffResult
+              : { content: s.modifiedContent, isBinary: false },
+            false
+          )
           if (s.modifiedContent === current && s.dirty === dirty) {
             return s
           }
@@ -307,7 +314,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   const sectionPreviewTarget = previewTarget?.(section) ?? null
 
   return (
-    <div ref={setSectionRootNode} className="border-b border-border">
+    <div className="border-b border-border">
       <DiffSectionHeader
         path={section.path}
         dirty={section.dirty}
@@ -336,6 +343,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
       )}
       <Collapse open={!section.collapsed}>
         <DiffSectionBody
+          key={modelPathBase}
           section={section}
           index={index}
           sectionBodyHeight={sectionBodyHeight}

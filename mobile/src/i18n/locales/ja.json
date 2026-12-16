@@ -500,7 +500,9 @@
       "photosAccessDenied": "設定で Orca に写真の追加を許可してください",
       "imageTooLarge": "この画像は大きすぎます",
       "previousImage": "前の画像",
-      "nextImage": "次の画像"
+      "nextImage": "次の画像",
+      "imageLoading": "画像を読み込み中",
+      "imageLoadFailed": "画像を読み込めませんでした"
     },
     "nativeChatProse": {
       "attachedImage": "添付画像",
@@ -1646,7 +1648,8 @@
     },
     "agentSpinner": {
       "monitoring": "バックグラウンドタスクを監視中",
-      "unconfirmed": "確認できませんでした"
+      "unconfirmed": "確認できませんでした",
+      "sleeping": "スリープ中"
     },
     "agentStateDot": {
       "monitoring": "バックグラウンドタスクを監視中",
@@ -2238,15 +2241,23 @@
         "commandDescription": "このチャットを最新の応答から分岐"
       },
       "usage": {
-        "description": "このチャットの Codex アカウントの使用量を表示",
+        "description": "このチャットのアカウントと使用量を表示",
         "sharedAccount": "現在の共有アカウント",
-        "failed": "Codex の使用量を読み込めませんでした。もう一度お試しください。",
+        "failed": "{{provider}} の使用量を読み込めませんでした。",
         "codexVersion": "このバージョンの Codex は使用量を報告しません。Codex を更新してください。",
         "apiKeyAuth": "APIキーでは Codex の使用量を確認できません。使用量を表示するには、ChatGPT アカウントで Codex にサインインしてください。",
-        "title": "Codex の使用量",
-        "loading": "Codex の使用量を読み込み中…",
+        "title": "{{provider}} の使用量",
+        "loading": "{{provider}} の使用量を読み込み中…",
         "account": "このチャットで使用するアカウント",
-        "retry": "再試行"
+        "retry": "再試行",
+        "noQuota": "このアカウントの利用枠は確認できません。",
+        "claudeAccount": "Claude アカウント",
+        "googleAccount": "保存済みの Google アカウント",
+        "customAuth": "API キーまたはカスタムエンドポイント",
+        "geminiKey": "Gemini API キー",
+        "signedOut": "未ログイン",
+        "unknown": "アカウントを確認できません",
+        "payPerUse": "従量課金"
       },
       "workerDock": {
         "coordinator": "コーディネーターの応答待ち",
@@ -2292,6 +2303,15 @@
         "role": {
           "generalPurpose": "汎用"
         }
+      },
+      "botContext": {
+        "soul": "更新したソウルを適用しました",
+        "memory": "このチャットの外でメモリーが編集されました"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} 件の変更",
+        "changes_other": "{{count}} 件の変更",
+        "tidiedMemory": "メモリーを整理しました"
       }
     },
     "hostOfflineBanner": {
@@ -4231,6 +4251,7 @@
       "chat": "チャット",
       "cli": "CLI",
       "cliOnly": "CLI のみ",
+      "chatOnly": "チャットのみ",
       "saveChangesTo": "{{name}} の変更を保存しますか？",
       "saveChangesToNotes": "{{count}} 件のノートの変更を保存しますか？",
       "editsOnPhone": "編集内容はこのスマートフォンにしかありません。",
@@ -7347,7 +7368,8 @@
       "moreCount_one": "他 {{count}} 件",
       "membersHere_one": "{{names}} が参加しています。",
       "stoppedBeforeReply": "返信する前に停止しました",
-      "noReply": "返信なしで終了しました"
+      "noReply": "返信なしで終了しました",
+      "continuedInNextMessage": "次のメッセージで続行しました"
     },
     "templates": {
       "title": "ボットテンプレート",
@@ -9022,7 +9044,10 @@
         "moved": "このリンクは別の場所で更新されました。確認するには「ボットを共有」をもう一度開いてください。",
         "unavailable": "Orca Cloud はまだボットの共有に対応していません。",
         "avatarRefused": "Orca Cloud がボットの画像を受け付けませんでした。別の画像を選んでから、もう一度お試しください。",
-        "tooLarge": "このボットは大きすぎて共有できません。メモリーやスキルの一部を除外してから、もう一度お試しください。"
+        "tooLarge": "このボットは大きすぎて共有できません。メモリーやスキルの一部を除外してから、もう一度お試しください。",
+        "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",
+        "newerSchema": "この共有ボットを開くには、Orca をアップデートしてください。",
+        "packageInvalid": "この共有ボットを開けませんでした。共有した人に新しいリンクを依頼してください。"
       },
       "reconnect": "共有するには、もう一度 Orca にサインインしてください。",
       "flag": {

@@ -1,5 +1,6 @@
 // What a bot's Codex chat, or a chat with a Codex profile, adds to a structured launch.
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
+import type { CodexLaunchAccountBinding } from '../../app-server/codex-app-server-connection-types'
 
 export type CodexBotLaunchOptions = {
   /** Given to a new thread only: a resumed one keeps those it started with. */
@@ -17,4 +18,6 @@ export type CodexBotLaunchOptions = {
   linkedSkillsRoot?: string
   /** Codex turned the roots down, so the bot's turns list the skills, with paths, instead. */
   linkedSkillsRefused?: () => void
+  /** Verified launch account binding for this Codex spawn. */
+  launchAccount?: CodexLaunchAccountBinding
 }
