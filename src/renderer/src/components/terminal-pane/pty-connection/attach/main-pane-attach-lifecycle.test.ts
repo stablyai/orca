@@ -1,3 +1,4 @@
+import type * as React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../../shared/terminal/daemon/newer-daemon-hold'
 import {
@@ -30,7 +31,8 @@ const mocks = vi.hoisted(() => {
   }
 })
 
-vi.mock('react', () => ({
+vi.mock('react', async (importOriginal) => ({
+  ...(await importOriginal<typeof React>()),
   useCallback: <T extends (...args: never[]) => unknown>(fn: T): T => fn
 }))
 
