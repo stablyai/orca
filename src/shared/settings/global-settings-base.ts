@@ -69,6 +69,8 @@ type DesktopWindowSettings = {
   showMenuBarIcon?: boolean
   /** Linux: disables titlebar dragging and keeps only the close button. */
   linuxTilingWindowMode?: boolean
+  /** Exclude Orca application windows from OS screen captures and screen sharing. */
+  excludeWindowFromScreenCapture?: boolean
 }
 
 /** Settings groups owned by their feature modules and composed into GlobalSettings. */

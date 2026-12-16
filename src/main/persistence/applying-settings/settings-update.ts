@@ -91,6 +91,10 @@ export function updateSettings(
   if ('linuxTilingWindowMode' in updates) {
     sanitizedUpdates.linuxTilingWindowMode = updates.linuxTilingWindowMode === true
   }
+  if ('excludeWindowFromScreenCapture' in updates) {
+    sanitizedUpdates.excludeWindowFromScreenCapture =
+      updates.excludeWindowFromScreenCapture === true
+  }
   if ('artifactSharingEnabled' in updates) {
     sanitizedUpdates.artifactSharingEnabled = updates.artifactSharingEnabled === true
   }

@@ -3355,6 +3355,18 @@
         "readFailed": "Could not read config: {{message}}",
         "readFileFallback": "Could not read config file"
       }
+    },
+    "privacy": {
+      "excludeWindowFromScreenCapture": {
+        "title": "Exclude window from screen capture",
+        "description": "Prevent Orca windows from appearing in screenshots and screen sharing.",
+        "keywords": {
+          "capture": "screen capture",
+          "screenshot": "screenshot",
+          "sharing": "screen sharing",
+          "recording": "recording"
+        }
+      }
     }
   },
   "menu": {

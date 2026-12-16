@@ -104,7 +104,9 @@ export function renderPrivacySettingsSection(
       )}
       searchEntries={navigation.getSectionSearchEntries('privacy')}
     >
-      {view.isSectionMounted('privacy') ? <PrivacyPane settings={model.settings} /> : null}
+      {view.isSectionMounted('privacy') ? (
+        <PrivacyPane settings={model.settings} updateSettings={model.updateSettings} />
+      ) : null}
     </SettingsSection>
   )
 }
