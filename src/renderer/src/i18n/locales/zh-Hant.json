@@ -7745,7 +7745,7 @@
             "noUsageData": "無用量資料",
             "detailed": "詳細",
             "compact": "精簡",
-            "notChecked": "未檢查",
+            "notChecked": "尚無用量資料",
             "modelWeeklyLimit": "{{model}} 每週上限：{{usage}}",
             "resetsIn": "{{duration}}後重設",
             "resetsNow": "現在重設",
@@ -28342,6 +28342,7 @@
       "remove": "移除…"
     },
     "usageRead": {
+      "updatesOnRun": "下次執行 {{agent}} 時更新。",
       "reading": "正在讀取用量…",
       "failed": "Orca 無法讀取此帳號的用量",
       "signInHold": "請重新登入此帳號以讀取其用量",
@@ -30352,7 +30353,10 @@
         "issuePermissionDenied": "你沒有權限編輯此議題。請檢查 GitLab 權杖範圍。",
         "jobLogPermissionDenied": "你沒有權限讀取此作業的日誌。請檢查 GitLab 權杖範圍。",
         "jobProjectNotFound": "找不到此作業的 GitLab 專案。",
-        "jobLogFailed": "無法載入作業日誌：{{detail}}"
+        "jobLogFailed": "無法載入作業日誌：{{detail}}",
+        "issueSearchUpdateRequired": "搜尋議題需要較新版本的 Orca 伺服器。請更新伺服器後再試一次。",
+        "mrInvolvementUpdateRequired": "篩選你參與的合併請求需要較新版本的 Orca 伺服器。請更新伺服器後再試一次。",
+        "readyForReviewUpdateRequired": "將合併請求標記為可供審查需要較新版本的 Orca 伺服器。請更新伺服器後再試一次。"
       }
     },
     "startPoint": {
@@ -35675,5 +35679,14 @@
   "rightSidebar": {
     "loadingNamedPanel": "正在載入「{{panel}}」…",
     "loadingPanel": "正在載入面板…"
+  },
+  "projectSetup": {
+    "absolutePath": "專案路徑必須是絕對路徑",
+    "folderAlreadyLinked": "這個資料夾已連結到其他專案。",
+    "folderRequired": "資料夾專案必須連結到所選主機上的資料夾。",
+    "ambiguousSourceFolder": "無法確定哪個資料夾是來源。請重新選取專案。",
+    "destinationLinkUnconfirmed": "無法確認目標主機上的資料夾連結。",
+    "sourceLinkUnconfirmed": "已新增目標資料夾，但無法確認來源資料夾的連結。請重新連線至來源主機，再試一次這項設定。",
+    "folderLinkUpdateRequired": "請先更新這台主機上的 Orca，才能連結資料夾專案。"
   }
 }

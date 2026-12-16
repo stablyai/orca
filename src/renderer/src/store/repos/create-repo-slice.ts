@@ -9,7 +9,6 @@ import { createFolderWorkspaceCatalogActions } from '../folder-workspaces/folder
 import { createFolderPathStatusActions } from '../folder-workspaces/folder-path-status-actions'
 import { createNestedRepositoryActions } from '../project-groups/nested-repository-operations'
 import { createProjectGroupBatchUpdateAction } from '../project-groups/project-group-batch-update'
-import { createFolderWorkspaceMutationActions } from '../folder-workspaces/folder-workspace-mutations'
 import { createRepoRemovalActions } from './repo-removal'
 import { createLazyActionGroup } from '../slices/worktrees/lazy-core-slice-actions'
 import { createRepoOrderingActions } from './repo-ordering'
@@ -24,7 +23,6 @@ export const createRepoSlice: StateCreator<AppState, [], [], RepoSlice> = (set, 
   const folderWorkspaceCatalogActions = createFolderWorkspaceCatalogActions(set, get)
   const folderPathStatusActions = createFolderPathStatusActions(set, get)
   const nestedRepositoryOperations = createNestedRepositoryActions(set, get)
-  const folderWorkspaceMutations = createFolderWorkspaceMutationActions(set, get)
   const repoRemoval = createRepoRemovalActions(set, get)
   // Already-async add/setup/update/group actions load on first call, off the renderer boot graph.
   const deferred = createLazyActionGroup(() =>
@@ -32,6 +30,7 @@ export const createRepoSlice: StateCreator<AppState, [], [], RepoSlice> = (set, 
       createDeferredRepoActions(set, get)
     )
   )
+  const folderWorkspaceMutations = createLazyFolderWorkspaceMutations(set, get)
   const repoOrdering = createRepoOrderingActions(set, get)
   return {
     repos: [],
@@ -69,9 +68,7 @@ export const createRepoSlice: StateCreator<AppState, [], [], RepoSlice> = (set, 
     cancelNestedRepoScan: nestedRepositoryOperations.cancelNestedRepoScan,
     importNestedRepos: nestedRepositoryOperations.importNestedRepos,
     createProjectGroup: deferred((actions) => actions.createProjectGroup),
-    createFolderWorkspace: folderWorkspaceMutations.createFolderWorkspace,
-    updateFolderWorkspace: folderWorkspaceMutations.updateFolderWorkspace,
-    deleteFolderWorkspace: folderWorkspaceMutations.deleteFolderWorkspace,
+    ...folderWorkspaceMutations,
     // Stays eager: a plain delegate to the eager batch update.
     updateProjectGroup: (groupId, updates, options) =>
       get().updateProjectGroups([{ groupId, updates, hostId: options?.hostId }]),
@@ -94,5 +91,29 @@ export const createRepoSlice: StateCreator<AppState, [], [], RepoSlice> = (set, 
     updateRepo: deferred((actions) => actions.updateRepo),
     setActiveRepo: repoOrdering.setActiveRepo,
     reorderRepos: repoOrdering.reorderRepos
+  }
+}
+
+/** Folder create/update/delete load on first call. Update and delete snapshot the store at call
+ *  time, and resolve false if their chunk fails to load: callers fire them with `void`. */
+function createLazyFolderWorkspaceMutations(
+  set: Parameters<StateCreator<AppState>>[0],
+  get: Parameters<StateCreator<AppState>>[1]
+): Pick<RepoSlice, 'createFolderWorkspace' | 'updateFolderWorkspace' | 'deleteFolderWorkspace'> {
+  const deferred = createLazyActionGroup(() =>
+    import('../folder-workspaces/folder-workspace-mutations').then(
+      ({ createFolderWorkspaceMutationActions }) => createFolderWorkspaceMutationActions(set, get)
+    )
+  )
+  const notChanged = (action: string) => (error: unknown) => {
+    console.error(`Failed to ${action} folder workspace:`, error)
+    return false
+  }
+  const update = deferred((actions) => actions.updateFolderWorkspace, notChanged('update'))
+  const remove = deferred((actions) => actions.deleteFolderWorkspace, notChanged('delete'))
+  return {
+    createFolderWorkspace: deferred((actions) => actions.createFolderWorkspace),
+    updateFolderWorkspace: (...args) => update(get(), ...args),
+    deleteFolderWorkspace: (...args) => remove(get(), ...args)
   }
 }

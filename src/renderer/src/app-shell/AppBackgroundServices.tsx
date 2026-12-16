@@ -1,6 +1,5 @@
-import { Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
+import { LazyBackgroundService } from './LazyBackgroundService'
 import { AiVaultTabTitleSyncGate } from '../lib/agent-session/history/title-sync/AiVaultTabTitleSyncGate'
 import { TerminalSessionNameSyncGate } from '../lib/agent-session/history/session-names/TerminalSessionNameSyncGate'
 import { SavedHostScopeWidenGate } from '../components/sidebar/worktree-list/listing/SavedHostScopeWidenGate'
@@ -43,27 +42,6 @@ const BotSlackIconsPublisher = lazy(() =>
 const AgentListVerdictPublisher = lazy(
   () => import('../components/activity/paired-clients/agent-list-verdict-publisher')
 )
-
-const renderNoFallback = (): null => null
-
-/** Isolate a headless lazy service so a spent chunk-load failure never takes down the app root. */
-function LazyBackgroundService({
-  boundaryId,
-  children
-}: {
-  boundaryId: string
-  children: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <RecoverableRenderErrorBoundary
-      boundaryId={boundaryId}
-      surface="app-root"
-      fallback={renderNoFallback}
-    >
-      <Suspense fallback={null}>{children}</Suspense>
-    </RecoverableRenderErrorBoundary>
-  )
-}
 
 /** Isolate high-churn subscriptions from App rendering; services outlive their consuming surfaces. */
 export function AppBackgroundServices(): React.JSX.Element {

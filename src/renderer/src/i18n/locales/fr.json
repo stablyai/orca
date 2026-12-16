@@ -7414,7 +7414,7 @@
             "noUsageData": "Aucune donnée d'utilisation",
             "detailed": "Détaillé",
             "compact": "Compact",
-            "notChecked": "Non vérifié",
+            "notChecked": "Pas encore de données d'utilisation",
             "modelWeeklyLimit": "Limite hebdomadaire {{model}} : {{usage}}",
             "resetsIn": "Réinitialisation dans {{duration}}",
             "resetsNow": "Réinitialisation maintenant",
@@ -28549,6 +28549,7 @@
       "remove": "Retirer…"
     },
     "usageRead": {
+      "updatesOnRun": "Mise à jour à la prochaine exécution de {{agent}}.",
       "reading": "Lecture de l'utilisation…",
       "failed": "Orca n'a pas pu lire l'utilisation de ce compte",
       "signInHold": "Reconnectez-vous à ce compte pour lire son utilisation",
@@ -30888,7 +30889,10 @@
         "issuePermissionDenied": "Vous n'avez pas l'autorisation de modifier cette issue. Vérifiez les scopes de votre token GitLab.",
         "jobLogPermissionDenied": "Vous n'avez pas l'autorisation de lire le journal de ce job. Vérifiez les scopes de votre token GitLab.",
         "jobProjectNotFound": "Impossible de trouver le projet GitLab de ce job.",
-        "jobLogFailed": "Échec du chargement du journal du job : {{detail}}"
+        "jobLogFailed": "Échec du chargement du journal du job : {{detail}}",
+        "issueSearchUpdateRequired": "La recherche d’issues nécessite un serveur Orca plus récent. Mettez à jour le serveur et réessayez.",
+        "mrInvolvementUpdateRequired": "Le filtrage des merge requests qui vous concernent nécessite un serveur Orca plus récent. Mettez à jour le serveur et réessayez.",
+        "readyForReviewUpdateRequired": "Marquer une merge request comme prête nécessite un serveur Orca plus récent. Mettez à jour le serveur et réessayez."
       }
     },
     "startPoint": {
@@ -36191,5 +36195,14 @@
       "hostAsleep": "{{host}} est en veille. Ces redirections fonctionneront à nouveau dès son réveil : ouvrez un terminal dessus pour le réveiller.",
       "hostNeedsUpdate": "{{host}} doit être mis à jour sur {{machine}} pour que ces redirections fonctionnent."
     }
+  },
+  "projectSetup": {
+    "absolutePath": "Le chemin du projet doit être un chemin absolu",
+    "folderAlreadyLinked": "Ce dossier est déjà lié à un autre projet.",
+    "folderRequired": "Un projet de dossier doit être lié à un dossier sur l’hôte sélectionné.",
+    "ambiguousSourceFolder": "Impossible d’identifier un dossier source unique. Sélectionnez de nouveau le projet.",
+    "destinationLinkUnconfirmed": "Impossible de confirmer le lien du dossier sur l’hôte de destination.",
+    "sourceLinkUnconfirmed": "La destination a été ajoutée, mais le lien de la source n’a pas pu être confirmé. Reconnectez la source et relancez cette configuration.",
+    "folderLinkUpdateRequired": "Mettez à jour Orca sur cet hôte pour lier des projets de dossier."
   }
 }

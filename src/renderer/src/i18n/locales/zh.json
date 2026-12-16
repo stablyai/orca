@@ -6674,7 +6674,7 @@
             "noUsageData": "无使用数据",
             "detailed": "详细",
             "compact": "精简",
-            "notChecked": "未检查",
+            "notChecked": "暂无用量数据",
             "modelWeeklyLimit": "{{model}} 每周上限：{{usage}}",
             "resetsIn": "{{duration}}后重置",
             "resetsNow": "现在重置",
@@ -28035,6 +28035,7 @@
       "remove": "移除…"
     },
     "usageRead": {
+      "updatesOnRun": "下次运行 {{agent}} 时更新。",
       "reading": "正在读取用量…",
       "failed": "Orca 无法读取此账号的用量",
       "signInHold": "请重新登录此账号以读取其用量",
@@ -30242,7 +30243,10 @@
         "issuePermissionDenied": "你没有权限编辑此议题。请检查 GitLab 令牌范围",
         "jobLogPermissionDenied": "你没有权限读取此作业的日志。请检查 GitLab 令牌范围",
         "jobProjectNotFound": "找不到此作业的 GitLab 项目",
-        "jobLogFailed": "加载作业日志失败：{{detail}}"
+        "jobLogFailed": "加载作业日志失败：{{detail}}",
+        "issueSearchUpdateRequired": "搜索议题需要更新版本的 Orca 服务器，请更新服务器后重试",
+        "mrInvolvementUpdateRequired": "按你的参与筛选合并请求需要更新版本的 Orca 服务器，请更新服务器后重试",
+        "readyForReviewUpdateRequired": "将合并请求标记为就绪需要更新版本的 Orca 服务器，请更新服务器后重试"
       }
     },
     "startPoint": {
@@ -35554,5 +35558,14 @@
       "hostAsleep": "{{host}} 已休眠。唤醒后，这些转发将恢复正常：在其上打开终端即可唤醒。",
       "hostNeedsUpdate": "需要先在 {{machine}} 上更新 {{host}}，这些转发才能正常工作。"
     }
+  },
+  "projectSetup": {
+    "absolutePath": "项目路径必须为绝对路径",
+    "folderAlreadyLinked": "此文件夹已关联到其他项目",
+    "folderRequired": "文件夹项目必须关联到所选主机上的文件夹",
+    "ambiguousSourceFolder": "无法确定唯一的源文件夹，请重新选择项目",
+    "destinationLinkUnconfirmed": "无法确认目标主机上的文件夹关联",
+    "sourceLinkUnconfirmed": "已添加目标，但无法确认源的关联。请重新连接源后重试此设置",
+    "folderLinkUpdateRequired": "请更新此主机上的 Orca 以关联文件夹项目"
   }
 }

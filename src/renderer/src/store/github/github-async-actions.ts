@@ -1,6 +1,7 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
 import { createProjectActions } from './projects/project-actions'
+import { createProjectRowActions } from './projects/project-row-actions'
 import { createWorkItemCountActions } from './work-items/work-item-count-actions'
 import { createWorkItemAggregateActions } from './work-items/work-item-aggregate-actions'
 import { createPullRequestActions } from './pull-requests/pull-request-actions'
@@ -18,6 +19,7 @@ type Get = Parameters<StateCreator<AppState>>[1]
 export function createGitHubAsyncActions(set: Set, get: Get) {
   return {
     ...createProjectActions(set, get),
+    ...createProjectRowActions(set, get),
     ...createWorkItemAggregateActions(get),
     ...createWorkItemCountActions(get),
     ...createPullRequestActions(set, get),
