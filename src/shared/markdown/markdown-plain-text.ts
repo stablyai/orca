@@ -21,12 +21,14 @@ export function markdownPlainText(markdown: string): string {
   const blocks = collectBlockLines(markdown)
   const tableRows = markdown.includes('|') ? findTableRows(blocks) : new Set<number>()
   const refDefs = new Set<string>()
+  if(markdown.includes(']:')) {
   for (let i = 0; i < blocks.length; i += 1) {
     const match = !blocks[i].isCode && !tableRows.has(i) ? LINK_REF_DEF.exec(blocks[i].text) : null
     if (match) {
       blocks[i].definition=true
       refDefs.add(match[1].trim().toLowerCase())
     }
+  }
   }
   const parts: string[] = []
   let paragraph: string[] = []
