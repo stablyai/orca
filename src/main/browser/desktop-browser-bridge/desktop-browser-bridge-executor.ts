@@ -43,6 +43,8 @@ export type DesktopBrowserBridgeExecutorDeps = {
     workspaceId: string | null
     page: string | null
   }): Promise<string | null>
+  /** Maps a copied workspace tab id to its `browserPageId` before scope verification. */
+  resolvePageAlias?(page: string): string | Promise<string>
   worktreeIdForPage(browserPageId: string): string | null
   /** Host-driven workspaces lose programmatic clipboard reads. */
   markWorkspaceDriven(workspaceId: string): void
@@ -212,7 +214,11 @@ async function scopeRequest(
   ) {
     throw outOfScope()
   }
-  const page = typeof params.page === 'string' && params.page.length > 0 ? params.page : null
+  const rawPage = typeof params.page === 'string' && params.page.length > 0 ? params.page : null
+  const page = rawPage ? ((await deps.resolvePageAlias?.(rawPage)) ?? rawPage) : null
+  if (page && page !== rawPage) {
+    params.page = page
+  }
   if (!requestedWorkspaceId && !page) {
     throw new BridgeRefusal(
       DESKTOP_BROWSER_BRIDGE_SCOPE_CODE,
@@ -222,9 +228,9 @@ async function scopeRequest(
   const workspaceId = await deps.resolveWorkspace({ workspaceId: requestedWorkspaceId, page })
   const mountedWorkspaceId = page ? deps.worktreeIdForPage(page) : null
   if (!workspaceId || (mountedWorkspaceId && mountedWorkspaceId !== workspaceId)) {
-    // Do not reveal whether a forbidden page exists.
-    throw page
-      ? new BridgeRefusal('browser_tab_not_found', `Browser page ${page} was not found`)
+    // Do not reveal whether a forbidden page exists (nor leak an alias's resolved page id).
+    throw rawPage
+      ? new BridgeRefusal('browser_tab_not_found', `Browser page ${rawPage} was not found`)
       : outOfScope()
   }
   params.worktree = `id:${workspaceId}`

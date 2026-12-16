@@ -1,0 +1,127 @@
+import type { Stats } from 'node:fs'
+import { lstat, readdir } from 'node:fs/promises'
+import * as path from 'node:path'
+import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import {
+  fromWindowsWslNameChars,
+  isWslUncPath,
+  joinWslUncGitPath
+} from '../../../../shared/file-access/wsl-paths'
+import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
+import { gitReportedPath } from '../git-pathspec'
+
+const GUARD_CONCURRENCY = 16
+
+type ItemInTheWay = { gitPath: string; isDirectory: boolean }
+
+export type RestoreDiscardRequest = {
+  /** Every path the user asked to discard; naming a file exactly discards that file. */
+  requestedPaths: readonly string[]
+  /** Requested paths Git cleans recursively, which discards everything beneath them. */
+  untrackedPaths: readonly string[]
+}
+
+function toGitPathSet(
+  requestPaths: readonly string[],
+  worktreePath: string,
+  options: GitRuntimeOptions
+): Set<string> {
+  return new Set(
+    requestPaths.map((requestPath) =>
+      gitReportedPath(requestPath, worktreePath, options).replace(/\/+$/, '')
+    )
+  )
+}
+
+function parentGitPaths(gitPath: string): string[] {
+  const parents: string[] = []
+  for (let slash = gitPath.indexOf('/'); slash > 0; slash = gitPath.indexOf('/', slash + 1)) {
+    parents.push(gitPath.slice(0, slash))
+  }
+  return parents
+}
+
+function ignoreAbsence(error: unknown): undefined {
+  if (!isDefinitiveAbsence(error)) {
+    throw error
+  }
+  return undefined
+}
+
+/** Git restore force-removes whatever occupies a tracked path or its parent folders, including ignored files, so refuse unless this discard removes all of it anyway. */
+export function guardTrackedRestore(
+  worktreePath: string,
+  indexFilePaths: Iterable<string>,
+  discard: RestoreDiscardRequest,
+  options: GitRuntimeOptions
+): () => Promise<boolean> {
+  const hostWorktree = resolveWorktreeHostPath(worktreePath, options) ?? worktreePath
+  const toHostPath = (gitPath: string): string =>
+    joinWslUncGitPath(hostWorktree, gitPath) ?? path.resolve(hostWorktree, gitPath)
+  const toGitName = isWslUncPath(hostWorktree)
+    ? fromWindowsWslNameChars
+    : (name: string): string => name
+  const files = [...indexFilePaths]
+  const requestedFiles = toGitPathSet(discard.requestedPaths, worktreePath, options)
+  const cleanedTrees = toGitPathSet(discard.untrackedPaths, worktreePath, options)
+
+  const isDiscarded = (gitPath: string, isDirectory: boolean): boolean =>
+    (!isDirectory && requestedFiles.has(gitPath)) ||
+    [gitPath, ...parentGitPaths(gitPath)].some((candidate) => cleanedTrees.has(candidate))
+
+  const holdsUndiscardedContent = async (gitDirectory: string): Promise<boolean> => {
+    const entries = await readdir(toHostPath(gitDirectory), { withFileTypes: true }).catch(
+      ignoreAbsence
+    )
+    for (const entry of entries ?? []) {
+      const gitPath = `${gitDirectory}/${toGitName(entry.name)}`
+      const isDirectory = entry.isDirectory()
+      if (isDiscarded(gitPath, isDirectory)) {
+        continue
+      }
+      if (!isDirectory || (await holdsUndiscardedContent(gitPath))) {
+        return true
+      }
+    }
+    return false
+  }
+
+  return async () => {
+    // Sibling files share parent folders; look each one up once per restore.
+    const parentStats = new Map<string, Stats | undefined>()
+    const parents = new Set(files.flatMap(parentGitPaths))
+    await forEachWithConcurrency([...parents], GUARD_CONCURRENCY, async (parent) => {
+      parentStats.set(parent, await lstat(toHostPath(parent)).catch(ignoreAbsence))
+    })
+
+    const findItemInTheWay = async (file: string): Promise<ItemInTheWay | undefined> => {
+      for (const parent of parentGitPaths(file)) {
+        const stats = parentStats.get(parent)
+        if (!stats) {
+          return undefined
+        }
+        if (!stats.isDirectory()) {
+          return { gitPath: parent, isDirectory: false }
+        }
+      }
+      const stats = await lstat(toHostPath(file)).catch(ignoreAbsence)
+      return stats?.isDirectory() ? { gitPath: file, isDirectory: true } : undefined
+    }
+
+    await forEachWithConcurrency(files, GUARD_CONCURRENCY, async (file) => {
+      const item = await findItemInTheWay(file)
+      if (
+        item &&
+        !isDiscarded(item.gitPath, item.isDirectory) &&
+        (!item.isDirectory || (await holdsUndiscardedContent(item.gitPath)))
+      ) {
+        throw new Error(
+          `Cannot restore "${file}" because "${item.gitPath}" is in the way. Move it, then try again.`
+        )
+      }
+    })
+    return true
+  }
+}

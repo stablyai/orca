@@ -1,0 +1,139 @@
+// Buttoned prompt cards of desktop connectors (Feishu/Lark, Telegram): one card per prompt, closed
+// when the prompt is answered in Orca, superseded, or its turn ends. The card is recorded before it
+// is posted, so one whose prompt settles mid-post is closed as soon as the post returns.
+import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
+import type { ConversationEvent } from './external-conversation-events'
+
+export type PromptCardRetirement = { kind: 'answered'; answeredWith?: string } | { kind: 'closed' }
+
+export type PromptCardOps<C> = {
+  /** Null when shown without buttons; rejects when nothing was shown. */
+  post: (prompt: ConnectorPrompt) => Promise<C | null>
+  retire: (cards: readonly C[], why: PromptCardRetirement) => Promise<void>
+}
+
+type Slot<C> = {
+  externalId: string
+  promptId: string
+  /** Null while posting, or when the post showed no buttons (a note, a text fallback). */
+  card: C | null
+  retired: PromptCardRetirement | null
+}
+
+export class ConnectorPromptCards<C> {
+  private readonly slots = new Map<string, Slot<C>>()
+  private readonly latestTurnAt = new Map<string, number>()
+
+  constructor(private readonly cardKey: (card: C) => string) {}
+
+  /** Applies a seam event to the cards; true when the event needs no further handling. */
+  async handle(event: ConversationEvent, ops: PromptCardOps<C>): Promise<boolean> {
+    const { externalId } = event.conversation
+    if (event.kind === 'turn-started') {
+      const prev = this.latestTurnAt.get(externalId)
+      if (prev === undefined || event.at > prev) {
+        this.latestTurnAt.set(externalId, event.at)
+      }
+      return true
+    }
+    if (event.kind === 'turn-ended') {
+      // A late end for an older turn must not close the newer turn's live prompt.
+      const latest = this.latestTurnAt.get(externalId)
+      if (latest === undefined || (event.turnId !== null && event.turnId >= latest)) {
+        await this.retire(externalId, () => true, { kind: 'closed' }, ops)
+      }
+      return false
+    }
+    if (event.kind !== 'prompt') {
+      return false
+    }
+    const { promptId } = event.prompt
+    if (event.answered) {
+      const why = { kind: 'answered' as const, answeredWith: event.answeredWith }
+      await this.retire(externalId, (id) => id === promptId, why, ops)
+      return true
+    }
+    const key = `${externalId}\n${promptId}`
+    if (this.slots.has(key)) {
+      return true
+    }
+    const slot: Slot<C> = { externalId, promptId, card: null, retired: null }
+    this.slots.set(key, slot)
+    await this.retire(externalId, (id) => id !== promptId, { kind: 'closed' }, ops)
+    let card: C | null
+    try {
+      card = slot.retired ? null : await ops.post(event.prompt)
+    } catch (error) {
+      // Nothing was shown, so a repeat of the event posts again.
+      if (this.slots.get(key) === slot) {
+        this.slots.delete(key)
+      }
+      throw error
+    }
+    if (card && slot.retired) {
+      await ops.retire([card], slot.retired)
+    } else {
+      slot.card = card
+    }
+    return true
+  }
+
+  /** The open card a button tap belongs to. */
+  find(key: string): C | undefined {
+    for (const slot of this.slots.values()) {
+      if (slot.card && this.cardKey(slot.card) === key) {
+        return slot.card
+      }
+    }
+    return undefined
+  }
+
+  /** Forgets a card that was answered from it or refused as stale; false when it was already gone. */
+  drop(card: C): boolean {
+    const key = this.cardKey(card)
+    for (const [slotKey, slot] of this.slots) {
+      if (slot.card && this.cardKey(slot.card) === key) {
+        this.slots.delete(slotKey)
+        slot.retired = { kind: 'closed' }
+        return true
+      }
+    }
+    return false
+  }
+
+  /** Forgets every conversation whose externalId starts with the prefix (all when omitted). */
+  clear(externalIdPrefix = ''): void {
+    for (const [key, slot] of this.slots) {
+      if (slot.externalId.startsWith(externalIdPrefix)) {
+        this.slots.delete(key)
+        slot.retired = { kind: 'closed' }
+      }
+    }
+    for (const externalId of this.latestTurnAt.keys()) {
+      if (externalId.startsWith(externalIdPrefix)) {
+        this.latestTurnAt.delete(externalId)
+      }
+    }
+  }
+
+  private async retire(
+    externalId: string,
+    match: (promptId: string) => boolean,
+    why: PromptCardRetirement,
+    ops: PromptCardOps<C>
+  ): Promise<void> {
+    const cards: C[] = []
+    for (const [key, slot] of this.slots) {
+      if (slot.externalId === externalId && match(slot.promptId)) {
+        this.slots.delete(key)
+        slot.retired = why
+        if (slot.card) {
+          cards.push(slot.card)
+        }
+      }
+    }
+    if (cards.length > 0) {
+      await ops.retire(cards, why)
+    }
+  }
+}

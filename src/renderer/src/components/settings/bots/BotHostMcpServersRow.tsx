@@ -3,41 +3,106 @@
 import React, { useState } from 'react'
 import { Plug } from 'lucide-react'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
 import { botToolErrorMessage } from '@/components/bots/bot-tools-client'
 import { changed } from '@/components/bots/bot-tools-revision'
 import type { Bot } from '../../../../../shared/bot-types'
+import {
+  isMcpServerOnInWorkspace,
+  normalizeMcpAgentId
+} from '../../../../../shared/mcp-servers/mcp-servers'
+import { openMcpServersSettings } from '../navigation/open-mcp-servers-settings'
 import { useMcpServers, useStableMcpTarget } from '../mcp-servers/use-mcp-servers'
-import { mcpServerTitle } from '../mcp-servers/mcp-server-words'
+import { mcpAgentLabel, mcpAgentProblemText, mcpServerTitle } from '../mcp-servers/mcp-server-words'
 
-function HostServerNames({ bot }: { bot: Bot }): React.JSX.Element {
+function HostServerNames({
+  bot,
+  workspaceKey
+}: {
+  bot: Bot
+  workspaceKey: string | null
+}): React.JSX.Element {
   const t = useTranslate()
   const target = useStableMcpTarget(botTarget(bot))
   const { list } = useMcpServers(target)
-  // Only the ones this bot's agent gets: a server can be off for an agent.
+  const agentId = normalizeMcpAgentId(bot.agent)
+  const agentProblem = list?.agentProblems?.[agentId] ?? list?.agentProblems?.[bot.agent]
+
+  if (agentProblem) {
+    const problemText = mcpAgentProblemText(agentId, agentProblem, t)
+    return (
+      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <span
+          aria-hidden
+          className={cn(
+            'size-1.5 shrink-0 rounded-full',
+            agentProblem.kind === 'blocked' ? 'bg-status-warning' : 'bg-muted-foreground/40'
+          )}
+        />
+        <span className="truncate" title={problemText}>
+          {problemText}
+        </span>
+      </span>
+    )
+  }
+
+  if (!list) {
+    return <span className="block truncate text-xs text-muted-foreground" />
+  }
+
+  // Servers enabled for this bot's agent and effective workspace (bound project repo or bot home folder).
+  // When workspaceKey is absent (e.g. shared view or older host), avoid evaluating `later`-only eligibility.
+  const agentAllowed = list.servers.filter((server) => !server.agentsOff.includes(agentId))
   const names =
-    list?.servers
-      .filter((server) => !server.agentsOff.includes(bot.agent))
-      .map((server) => mcpServerTitle(server.name)) ?? []
+    workspaceKey === null
+      ? null
+      : agentAllowed
+          .filter((server) => isMcpServerOnInWorkspace(server.workspaces, workspaceKey))
+          .map((server) => mcpServerTitle(server.name))
+
+  let text: string
+  if (list.servers.length === 0) {
+    text = t('settings.bots.tools.hostMcpNone', 'None on this host yet')
+  } else if (agentAllowed.length === 0) {
+    text = t('settings.bots.tools.hostMcpOffForAgent', 'All host servers are off for {{agent}}', {
+      agent: mcpAgentLabel(agentId)
+    })
+  } else if (names === null) {
+    text = t(
+      'settings.bots.tools.hostMcpHostDefault',
+      'Uses this host’s MCP server workspace settings'
+    )
+  } else if (names.length > 0) {
+    text = names.join(', ')
+  } else {
+    text = t(
+      'settings.bots.tools.hostMcpWorkspaceOnly',
+      'Host servers are limited to specific workspaces'
+    )
+  }
+
   return (
-    <span className="block truncate text-xs text-muted-foreground">
-      {list && names.length === 0
-        ? t('settings.bots.tools.hostMcpNone', 'None on this host yet')
-        : names.join(', ')}
+    <span className="block truncate text-xs text-muted-foreground" title={text}>
+      {text}
     </span>
   )
 }
 
 export function BotHostMcpServersRow({
   bot,
-  enabled
+  enabled,
+  workspaceKey
 }: {
   bot: Bot
   enabled: boolean
+  workspaceKey: string | null
 }): React.JSX.Element {
   const t = useTranslate()
+  const target = useStableMcpTarget(botTarget(bot))
   const [saving, setSaving] = useState(false)
   const title = t('settings.bots.tools.hostMcp', 'Your MCP servers')
   const set = (next: boolean): void => {
@@ -54,10 +119,20 @@ export function BotHostMcpServersRow({
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium">{title}</span>
-        <HostServerNames bot={bot} />
+        <HostServerNames bot={bot} workspaceKey={workspaceKey} />
       </span>
+      <Button
+        type="button"
+        variant="link-muted"
+        size="inlineText"
+        className="shrink-0"
+        onClick={() => openMcpServersSettings(target)}
+      >
+        {t('settings.bots.tools.hostMcpManage', 'Manage')}
+      </Button>
       <Switch
         checked={enabled}
+        disabled={saving}
         pending={saving ? 'saving' : undefined}
         aria-label={title}
         onCheckedChange={set}

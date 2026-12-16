@@ -43,6 +43,8 @@ export type PluginMarketplaceSourceState = {
 
 export type PluginMarketplaceListing = {
   marketplaceSourceId: string
+  /** The Git URL Orca reads the catalog from, never the catalog's own claim. */
+  marketplaceUrl: string
   marketplaceName: string
   marketplaceOwner: string
   marketplaceCommit: string
@@ -120,6 +122,21 @@ export function offeredCatalogRelease(
   return hostVersion ? selectPluginCatalogRelease(releases, hostVersion) : releases[0]
 }
 
+/** A listing as the plugins view receives it: release records without their image records, since
+ *  it shows only `images`. `release` stays one of `releases`, so IPC still sends it once. */
+export function pluginViewListing(listing: PluginMarketplaceListing): PluginMarketplaceListing {
+  const { release, releases } = listing
+  if (!releases) {
+    return listing
+  }
+  const shown = releases.map(({ images: _images, ...rest }) => rest)
+  return {
+    ...listing,
+    releases: shown,
+    ...(release ? { release: shown[releases.indexOf(release)] ?? release } : {})
+  }
+}
+
 export function pluginCatalogListingDetails(
   release: PluginCatalogRelease | undefined
 ): PluginCatalogListingDetails {
@@ -164,6 +181,7 @@ export function pluginMarketplaceListing(input: {
   const addedAt = estimatePluginAddedAt(entry.releases, official)
   return {
     marketplaceSourceId: source.id,
+    marketplaceUrl: source.source.url,
     marketplaceName: snapshot.marketplace.name,
     marketplaceOwner: snapshot.marketplace.owner,
     marketplaceCommit: snapshot.marketplaceCommit,

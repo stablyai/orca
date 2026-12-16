@@ -71,7 +71,7 @@ const getTerminalTypographySearchEntryCatalog = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.terminal.search.e3dae5017c', 'Font ligatures'),
     description: translate(
       'auto.components.settings.terminal.search.893aa92997',
-      'Render programming ligatures (e.g. => → ≠ ≥) for fonts that ship them. "Auto" enables ligatures only for known ligature fonts (Fira Code, JetBrains Mono, Cascadia Code, Iosevka, etc.).'
+      'Combine characters into symbols when supported. Auto recognizes fonts such as Fira Code and JetBrains Mono.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
@@ -113,7 +113,7 @@ export const getTerminalRenderingSearchEntries = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.terminal.search.b1061a2826', 'GPU acceleration'),
     description: translate(
       'auto.components.settings.terminal.search.8f9f953de7',
-      'Controls whether the terminal uses xterm.js WebGL rendering. Auto tries WebGL when the renderer is supported, with conservative fallback for software or unknown GPU renderers.'
+      'Auto tries WebGL and falls back to the DOM for software or unknown GPUs.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
@@ -136,7 +136,7 @@ export const getTerminalRenderingSearchEntries = createLocalizedCatalog(() => [
     ),
     description: translate(
       'auto.components.settings.terminal.search.minimumContrast.description',
-      'Improve text readability or preserve the colors chosen by terminal programs.'
+      'Improve readability or keep the app’s original colors.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
@@ -177,6 +177,30 @@ export const getTerminalRenderingSearchEntries = createLocalizedCatalog(() => [
         'colors'
       )
     ]
+  },
+  ...getTerminalBoldBrightSearchEntry()
+])
+
+export const getTerminalBoldBrightSearchEntry = createLocalizedCatalog(() => [
+  {
+    title: translate(
+      'components.settings.TerminalRendering.boldBrightTitle',
+      'Bold text in bright colors'
+    ),
+    description: translate(
+      'components.settings.TerminalRendering.boldBrightDescription',
+      'Use brighter versions of the eight base ANSI colors for bold text.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
+      ...translateSearchKeyword('components.settings.terminal.search.bold', 'bold'),
+      ...translateSearchKeyword('components.settings.terminal.search.bright', 'bright'),
+      ...translateSearchKeyword('components.settings.terminal.search.ansi', 'ansi'),
+      ...translateSearchKeyword(
+        'auto.components.settings.terminal.search.minimumContrast.colors',
+        'colors'
+      )
+    ]
   }
 ])
 
@@ -196,10 +220,10 @@ export const getTerminalCursorSearchEntries = createLocalizedCatalog(() => [
     ]
   },
   {
-    title: translate('auto.components.settings.terminal.search.b03d01fd49', 'Blinking Cursor'),
+    title: translate('auto.components.settings.terminal.search.b03d01fd49', 'Blinking cursor'),
     description: translate(
       'auto.components.settings.terminal.search.a27f6edf52',
-      'Uses the blinking variant of the selected cursor shape.'
+      'Make the selected cursor shape blink.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),

@@ -1,3 +1,8 @@
+import { isRecord } from '../../agent-status/child-work/agent-status-child-work-value-guards'
+import { getRuntimePathBasename } from '../../file-access/cross-platform-path'
+import { firstMarkdownPlainLine } from '../../markdown/markdown-plain-line'
+import { clipAtWord, sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import { extractString } from '../../text/trimmed-string'
 import { nativeChatCommandLanguage } from './native-chat-command-language'
 import { isNativeChatFileCountPath } from './native-chat-edit-patch-files'
 import { nativeChatToolCategory } from './native-chat-tool-icon'
@@ -6,7 +11,13 @@ import {
   nativeChatPlainCommandInput,
   nativeChatToolInputText
 } from './native-chat-tool-input-text'
-import { createToolInputDisplay, summarizeToolInput } from './native-chat-tool-summary'
+import {
+  createNormalizedToolInputDisplay,
+  createToolInputDisplay,
+  normalizeToolInput,
+  summarizeToolInput
+} from './native-chat-tool-summary'
+import { MAX_TOOL_PREVIEW_LENGTH } from './native-chat-tool-preview-prefix'
 import type { NativeChatToolCallBlock, NativeChatToolResultBlock } from '../native-chat-types'
 
 /** Shared desktop/mobile tool verbs; desktop translates the English record. */
@@ -34,7 +45,12 @@ export const NATIVE_CHAT_TOOL_ROW_VERB_COPY = {
   triedFetch: 'Tried to fetch',
   searchingWeb: 'Searching the web',
   searchedWeb: 'Searched the web',
-  triedSearchWeb: 'Tried to search the web'
+  triedSearchWeb: 'Tried to search the web',
+  updatingPlan: 'Updating the plan',
+  updatedPlan: 'Updated the plan',
+  task: 'Task',
+  scheduling: 'Scheduling',
+  scheduled: 'Scheduled'
 } as const
 
 export type NativeChatToolRowVerb = keyof typeof NATIVE_CHAT_TOOL_ROW_VERB_COPY
@@ -66,20 +82,159 @@ function phaseVerb<T extends NativeChatToolRowVerb>(
   return phase.failed ? verbs.failed : null
 }
 
+const FINISHED_PLAN_STEP_STATUSES = new Set(['done', 'completed', 'skipped', 'failed'])
+
+// Reuse parsed plan step across re-renders (e.g. result arrival or BotLookSteps) for immutable input objects.
+const planStepByInput = new WeakMap<object, string | null>()
+
+/** The titled step a plan update is on: the in-progress one, else the first unfinished one, or '' for a finished/empty list. */
+function currentPlanStep(input: Record<string, unknown>): string | null {
+  const cached = planStepByInput.get(input)
+  if (cached !== undefined) {
+    return cached
+  }
+  // Antigravity's transcript sends `steps` as the list's JSON text.
+  const steps = normalizeToolInput(input.steps)
+  let result: string | null = null
+  if (Array.isArray(steps)) {
+    let firstUnfinished: string | null = null
+    for (const entry of steps) {
+      if (!isRecord(entry)) {
+        continue
+      }
+      const status = entry.status
+      if (status === 'in_progress') {
+        const title = extractString(entry.title)
+        if (title !== null) {
+          firstUnfinished = title
+          break
+        }
+        continue
+      }
+      if (
+        firstUnfinished === null &&
+        (typeof status !== 'string' || !FINISHED_PLAN_STEP_STATUSES.has(status))
+      ) {
+        const title = extractString(entry.title)
+        if (title !== null) {
+          firstUnfinished = title
+        }
+      }
+    }
+    result = firstUnfinished ?? ''
+  }
+  planStepByInput.set(input, result)
+  return result
+}
+
+function taskIdOrAction(input: Record<string, unknown>): string | null {
+  const taskId = extractString(input.TaskId)
+  return taskId ? getRuntimePathBasename(taskId) || taskId : extractString(input.Action)
+}
+
+// The row shows only the opening words, so it reads only the field's start, which also bounds the
+// Markdown pass on a huge plan or reason.
+const PLAN_OPENING_SCAN_LIMIT = 1_000
+// Lines that hold only Markdown structure: a code fence, a rule, an HTML tag or comment, a table row.
+const PLAN_STRUCTURE_LINE = /^\s*(?:`{3,}|~{3,}|<|\||(?:[-*_]\s*){3,}$)/
+
+/** First line of words in a plan review's Markdown field, or '' when absent (e.g. Grok). */
+function markdownOpeningLine(field: 'plan' | 'reason') {
+  return (input: Record<string, unknown>): string => {
+    const text = input[field]
+    return typeof text === 'string'
+      ? firstMarkdownPlainLine(sliceAtCodeUnitLimit(text, PLAN_OPENING_SCAN_LIMIT), {
+          skipLine: PLAN_STRUCTURE_LINE
+        })
+      : ''
+  }
+}
+
+const planOpeningLine = markdownOpeningLine('plan')
+const reasonOpeningLine = markdownOpeningLine('reason')
+
+type NativeChatTaskRow = {
+  running: NativeChatToolRowVerb
+  completed: NativeChatToolRowVerb
+  target: (input: Record<string, unknown>) => string | null
+}
+
+// Antigravity's plan, task and schedule tools name a step, a task or a prompt rather than prose.
+const ANTIGRAVITY_TASK_ROWS = new Map<string, NativeChatTaskRow>([
+  ['update_steps', { running: 'updatingPlan', completed: 'updatedPlan', target: currentPlanStep }],
+  // agy sends the review reason as Markdown in `reason`; an absent reason falls back to the bare verb.
+  [
+    'enter_plan_mode',
+    { running: 'updatingPlan', completed: 'updatedPlan', target: reasonOpeningLine }
+  ],
+  // agy and Qwen Code send the plan as Markdown in `plan`; Grok's input carries none.
+  [
+    'exit_plan_mode',
+    { running: 'updatingPlan', completed: 'updatedPlan', target: planOpeningLine }
+  ],
+  ['manage_task', { running: 'task', completed: 'task', target: taskIdOrAction }],
+  [
+    'schedule',
+    {
+      running: 'scheduling',
+      completed: 'scheduled',
+      target: (input) => extractString(input.Prompt)
+    }
+  ]
+])
+
+// Claude's WebFetch and Antigravity's read_url_content fetch one URL rather than search.
+const WEB_FETCH_ROW_WORDS = new Set(['webfetch', 'read_url_content'])
+
 /** What a tool row says: the verb for its category and state, and the target it names. */
 export function nativeChatToolLineLabel(
   call: NativeChatToolCallBlock,
   result?: NativeChatToolResultBlock
 ): NativeChatToolLineLabel {
-  const display = createToolInputDisplay(call.input)
   const category = nativeChatToolCategory(call.name, call.mcpIdentity)
   const command = category === 'unknown'
+  const taskRow =
+    category === 'mcpToolCall'
+      ? undefined
+      : ANTIGRAVITY_TASK_ROWS.get(call.name.trim().toLowerCase())
   const running = call.state === 'running'
   const completed =
     call.state !== 'failed' &&
     !result?.isError &&
     (call.state === 'completed' || result !== undefined)
   const failed = call.state === 'failed' || result?.isError === true
+
+  if (taskRow) {
+    const verb = running ? taskRow.running : completed ? taskRow.completed : null
+    const input = normalizeToolInput(call.input)
+    const taskTarget = isRecord(input) ? taskRow.target(input) : null
+    if (taskTarget !== null) {
+      const target = taskTarget ? clipAtWord(taskTarget, MAX_TOOL_PREVIEW_LENGTH) : ''
+      return {
+        verb,
+        target,
+        title: target,
+        command: false,
+        filePath: null,
+        fullCommand: null,
+        commandDetail: null,
+        commandLanguage: null
+      }
+    }
+    const fallback = createNormalizedToolInputDisplay(input)
+    return {
+      verb,
+      target: fallback.label,
+      title: fallback.filePath ?? fallback.label,
+      command: false,
+      filePath: null,
+      fullCommand: null,
+      commandDetail: null,
+      commandLanguage: null
+    }
+  }
+
+  const display = createToolInputDisplay(call.input)
   const phase = { running, completed, failed }
   let fullCommand: string | null = null
   let commandDetail: string | null = null
@@ -120,7 +275,7 @@ export function nativeChatToolLineLabel(
     } else if (completed) {
       verb = read ? 'read' : 'edited'
     }
-    target = filePath?.split(/[\\/]/).findLast((part) => part.length > 0) ?? target
+    target = (filePath && getRuntimePathBasename(filePath)) || target
   } else if (category === 'subAgentActivity') {
     verb = 'subagent'
     target = nativeChatToolInputText(call.input, 'description') ?? target
@@ -130,7 +285,7 @@ export function nativeChatToolLineLabel(
   } else if (category === 'listFiles') {
     verb = phaseVerb(phase, { running: 'listing', completed: 'listed', failed: 'triedList' })
   } else if (category === 'webSearch') {
-    if (call.name.trim().toLowerCase() === 'webfetch') {
+    if (WEB_FETCH_ROW_WORDS.has(call.name.trim().toLowerCase())) {
       const url = nativeChatToolInputText(call.input, 'url') ?? target
       target = url.replace(/^[a-z][a-z\d+.-]*:\/\//i, '')
       title = url

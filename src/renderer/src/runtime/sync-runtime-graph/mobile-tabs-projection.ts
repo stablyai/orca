@@ -2,20 +2,14 @@ import type { AppState } from '@/store/types'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import { isIndexKey } from '@/store/record-transitions/keyed-record-index-keys'
 import { graphState } from './graph-state'
-import type { TabsProjectionCacheEntry } from './types'
+import type { BucketProjectionCache, BucketProjectionCacheEntry } from './types'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 
-function tabsProjectionEntry(
-  worktreeId: string,
-  tabs: NonNullable<AppState['tabsByWorktree'][string]>,
-  previous: TabsProjectionCacheEntry | undefined
-): TabsProjectionCacheEntry {
-  if (previous?.tabs === tabs) {
-    return previous
-  }
-  const projection = JSON.stringify(
+function projectTerminalTabBucket(tabs: NonNullable<AppState['tabsByWorktree'][string]>): string {
+  // Exclude main-derived terminal `title`; main already tracks each PTY's live OSC title for mobile frames.
+  return JSON.stringify(
     tabs.map((tab) => ({
       id: tab.id,
-      title: tab.title,
       quickCommandLabel: tab.quickCommandLabel,
       aiVaultTitle: tab.aiVaultTitle,
       generatedTitle: tab.generatedTitle,
@@ -23,18 +17,49 @@ function tabsProjectionEntry(
       launchAgent: tab.launchAgent
     }))
   )
-  return { worktreeId, tabs, projection }
 }
 
-/** A revision that moves only when a mobile-visible tab field, or the workspace set or order, changed. */
-export function buildRuntimeMobileTabsProjection(
-  tabsByWorktree: AppState['tabsByWorktree']
+function projectUnifiedTabBucket(
+  tabs: NonNullable<AppState['unifiedTabsByWorktree'][string]>
+): string {
+  // Exclude main-derived terminal `label` so terminal title ticks do not republish the window graph.
+  return JSON.stringify(
+    tabs.map((tab) => {
+      if (tab.contentType !== 'terminal') {
+        return tab
+      }
+      const { label: _label, ...rest } = tab
+      void _label
+      return rest
+    })
+  )
+}
+
+function projectionEntry<TBucket>(
+  worktreeId: string,
+  bucket: TBucket,
+  previous: BucketProjectionCacheEntry<TBucket> | undefined,
+  projectBucket: (bucket: TBucket) => string
+): BucketProjectionCacheEntry<TBucket> {
+  if (previous?.bucket === bucket) {
+    return previous
+  }
+  return { worktreeId, bucket, projection: projectBucket(bucket) }
+}
+
+function buildBucketProjectionRevision<
+  TSource extends Readonly<Record<string, TBucket | undefined>>,
+  TBucket
+>(
+  source: TSource,
+  cached: BucketProjectionCache<TSource, TBucket> | null,
+  setCache: (next: BucketProjectionCache<TSource, TBucket>) => void,
+  projectBucket: (bucket: TBucket) => string
 ): number {
-  const cached = graphState.cachedTabsProjection
-  if (cached?.source === tabsByWorktree) {
+  if (cached?.source === source) {
     return cached.revision
   }
-  const changes = cached ? readRecordChanges(tabsByWorktree, cached.source) : null
+  const changes = cached ? readRecordChanges(source, cached.source) : null
   // Records list integer-like keys first, which an appended Map entry can't mirror; rebuild then.
   if (cached && changes?.kind === 'addressed' && !changes.added.some(isIndexKey)) {
     // Annotated writes name the buckets they replaced; reproject only those.
@@ -44,33 +69,67 @@ export function buildRuntimeMobileTabsProjection(
     const replaced = [...changes.keys].filter((key) => !added.has(key))
     for (const worktreeId of [...replaced, ...changes.added]) {
       const previous = cached.entries.get(worktreeId)
-      const tabs = Object.hasOwn(tabsByWorktree, worktreeId)
-        ? tabsByWorktree[worktreeId]
-        : undefined
-      if (!tabs) {
+      const bucket = Object.hasOwn(source, worktreeId) ? source[worktreeId] : undefined
+      if (!bucket) {
         cached.entries.delete(worktreeId)
         continue
       }
-      const entry = tabsProjectionEntry(worktreeId, tabs, previous)
+      const entry = projectionEntry(worktreeId, bucket, previous, projectBucket)
       changed ||= entry.projection !== previous?.projection
       cached.entries.set(worktreeId, entry)
     }
-    cached.source = tabsByWorktree
+    cached.source = source
     cached.revision += changed ? 1 : 0
     return cached.revision
   }
-  const entries = new Map<string, TabsProjectionCacheEntry>()
+  const entries = new Map<string, BucketProjectionCacheEntry<TBucket>>()
   const previousOrder = cached ? [...cached.entries.values()] : []
   let changed = !cached
   let index = 0
-  for (const [worktreeId, tabs] of Object.entries(tabsByWorktree)) {
+  for (const [worktreeId, bucket] of ownWorkspaceEntries(source)) {
+    if (!bucket) {
+      continue
+    }
     const prior = previousOrder[index++]
-    const entry = tabsProjectionEntry(worktreeId, tabs, cached?.entries.get(worktreeId))
+    const entry = projectionEntry(
+      worktreeId,
+      bucket,
+      cached?.entries.get(worktreeId),
+      projectBucket
+    )
     changed ||= prior?.worktreeId !== worktreeId || prior.projection !== entry.projection
     entries.set(worktreeId, entry)
   }
   changed ||= index !== previousOrder.length
   const revision = (cached?.revision ?? 0) + (changed ? 1 : 0)
-  graphState.cachedTabsProjection = { source: tabsByWorktree, entries, revision }
+  setCache({ source, entries, revision })
   return revision
+}
+
+/** A revision that moves only when a non-main-derived mobile-visible tab field, or the workspace set or order, changed. */
+export function buildRuntimeMobileTabsProjection(
+  tabsByWorktree: AppState['tabsByWorktree']
+): number {
+  return buildBucketProjectionRevision(
+    tabsByWorktree,
+    graphState.cachedTabsProjection,
+    (next) => {
+      graphState.cachedTabsProjection = next
+    },
+    projectTerminalTabBucket
+  )
+}
+
+/** A revision that moves when unified tab layout/metadata changes, ignoring main-derived terminal labels. */
+export function buildRuntimeMobileUnifiedTabsProjection(
+  unifiedTabsByWorktree: AppState['unifiedTabsByWorktree']
+): number {
+  return buildBucketProjectionRevision(
+    unifiedTabsByWorktree,
+    graphState.cachedUnifiedTabsProjection,
+    (next) => {
+      graphState.cachedUnifiedTabsProjection = next
+    },
+    projectUnifiedTabBucket
+  )
 }

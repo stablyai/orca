@@ -26,19 +26,46 @@ export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeW
     return this.workspaceActivityFacts.snapshot()
   }
 
-  override syncWindowGraph(...args: Parameters<Runtime['syncWindowGraph']>) {
+  protected override installWindowGraph(...args: Parameters<Runtime['installWindowGraph']>) {
     const previousTabs = this.tabs
     const previousLeaves = this.leaves
-    const result = super.syncWindowGraph(...args)
+    const result = super.installWindowGraph(...args)
+    const delta = this.lastInstallActivityDelta
+    this.lastInstallActivityDelta = null
+    if (delta !== null) {
+      if (delta.anyTabMovedOrRemoved) {
+        this.workspaceActivityFacts.resyncAgentPanes()
+      }
+      if (delta.leafPtyChangedWorktrees.size > 0) {
+        this.refreshWorkspaces(delta.leafPtyChangedWorktrees)
+      }
+      return result
+    }
     // Only a tab moving workspace can change where an agent row is attributed.
-    const moved = [...this.tabs.values()].some(
-      (tab) => previousTabs.get(tab.tabId)?.worktreeId !== tab.worktreeId
-    )
-    if (moved || [...previousTabs.keys()].some((tabId) => !this.tabs.has(tabId))) {
-      this.workspaceActivityFacts.resyncAgentPanes()
+    if (previousTabs !== this.tabs) {
+      let movedOrRemoved = false
+      for (const tab of this.tabs.values()) {
+        if (previousTabs.get(tab.tabId)?.worktreeId !== tab.worktreeId) {
+          movedOrRemoved = true
+          break
+        }
+      }
+      if (!movedOrRemoved) {
+        for (const tabId of previousTabs.keys()) {
+          if (!this.tabs.has(tabId)) {
+            movedOrRemoved = true
+            break
+          }
+        }
+      }
+      if (movedOrRemoved) {
+        this.workspaceActivityFacts.resyncAgentPanes()
+      }
     }
     // Refresh on graph replacement so stopped PTYs without panes stop counting immediately; previousLeaves remains intact.
-    this.refreshWorkspaces(leafPtyChangedWorktrees(previousLeaves, this.leaves))
+    if (previousLeaves !== this.leaves) {
+      this.refreshWorkspaces(leafPtyChangedWorktrees(previousLeaves, this.leaves))
+    }
     return result
   }
 
@@ -70,6 +97,31 @@ export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeW
   protected override notifyMobileSessionTabsRemoved(worktreeId: string): void {
     super.notifyMobileSessionTabsRemoved(worktreeId)
     this.workspaceActivityFacts.refreshWorkspace(worktreeId)
+  }
+
+  protected override emitAbsorbedMobileSessionAliases(
+    absorbedAliases: ReadonlyMap<string, readonly string[]>,
+    changedWorktrees: Set<string>
+  ): void {
+    super.emitAbsorbedMobileSessionAliases(absorbedAliases, changedWorktrees)
+    for (const worktreeId of absorbedAliases.keys()) {
+      this.workspaceActivityFacts.refreshWorkspace(worktreeId)
+    }
+  }
+
+  protected override emitChangedMobileSessionTabWorktrees(
+    worktreeIds: Iterable<string>,
+    delivery?: 'reconciliation',
+    desktopChatOnly?: boolean
+  ): void {
+    super.emitChangedMobileSessionTabWorktrees(worktreeIds, delivery, desktopChatOnly)
+    // Version-only desktop chat repairs do not change runtime tab membership or sidebar facts.
+    if (delivery === 'reconciliation' && desktopChatOnly) {
+      return
+    }
+    for (const worktreeId of worktreeIds) {
+      this.workspaceActivityFacts.refreshWorkspace(worktreeId)
+    }
   }
 
   override onPtyExit(...args: Parameters<Runtime['onPtyExit']>): ReturnType<Runtime['onPtyExit']> {
@@ -141,8 +193,8 @@ export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeW
     const key = worktreeIdentityKey(worktreeId)
     const owns = (id: string): boolean => id === worktreeId || worktreeIdentityKey(id) === key
     let unverifiable = false
-    for (const surfaces of [this.leaves.values(), this.ptysById.values()]) {
-      for (const surface of surfaces) {
+    for (const group of this.leavesByPtyId.values()) {
+      for (const surface of group) {
         if (surface.ptyId === null || !owns(surface.worktreeId)) {
           continue
         }
@@ -151,6 +203,16 @@ export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeW
         } else if (surface.connected && !this.isClosing(surface.ptyId)) {
           return 'live'
         }
+      }
+    }
+    for (const surface of this.ptysById.values()) {
+      if (surface.ptyId === null || !owns(surface.worktreeId)) {
+        continue
+      }
+      if (this.getPtyLivenessVerdict(surface.ptyId)?.status === 'unverifiable') {
+        unverifiable = true
+      } else if (surface.connected && !this.isClosing(surface.ptyId)) {
+        return 'live'
       }
     }
     return unverifiable ? 'unverifiable' : null

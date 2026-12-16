@@ -1,16 +1,18 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../../types'
-import { withStructuredChatSleptAt } from './structured-chat-slept-at'
 import {
-  withoutStructuredSessionLaunchDirectory,
-  withStructuredSessionLaunchDirectory
+  applyStructuredChatSleptAtWrites,
+  type StructuredChatSleptAtWrite
+} from './structured-chat-slept-at'
+import {
+  applyStructuredSessionLaunchDirectoryWrites,
+  type StructuredSessionLaunchDirectoryWrite
 } from './structured-session-launch-directories'
 
 /** A status projection's sleep and launch-directory side facts, applied in order. */
 export type StructuredChatCompanionWrite =
-  | { kind: 'slept-at'; paneKey: string; sleptAt: number | null | undefined }
-  | { kind: 'launch-directory'; tabId: string; sessionId: string; launchDirectory: string }
-  | { kind: 'clear-launch-directory'; tabId: string; sessionId: string }
+  | ({ kind: 'slept-at' } & StructuredChatSleptAtWrite)
+  | StructuredSessionLaunchDirectoryWrite
 
 export type StructuredChatCompanionWritesSlice = {
   /** One store write per projection, so a reconnect snapshot does not notify once per chat. */
@@ -27,27 +29,25 @@ export const createStructuredChatCompanionWritesSlice: StateCreator<
     if (!writes.length) {
       return
     }
-    set((state) => {
-      let sleptAt = state.structuredChatSleptAtByPaneKey
-      let directories = state.structuredSessionLaunchDirectoryByTabId
-      for (const write of writes) {
-        if (write.kind === 'slept-at') {
-          sleptAt = withStructuredChatSleptAt(sleptAt, write.paneKey, write.sleptAt)
-        } else if (write.kind === 'launch-directory') {
-          directories = withStructuredSessionLaunchDirectory(
-            directories,
-            write.tabId,
-            write.sessionId,
-            write.launchDirectory
-          )
-        } else {
-          directories = withoutStructuredSessionLaunchDirectory(
-            directories,
-            write.tabId,
-            write.sessionId
-          )
-        }
+    const sleptAtWrites: StructuredChatSleptAtWrite[] = []
+    const directoryWrites: StructuredSessionLaunchDirectoryWrite[] = []
+    for (const write of writes) {
+      if (write.kind === 'slept-at') {
+        sleptAtWrites.push(write)
+      } else {
+        directoryWrites.push(write)
       }
+    }
+    set((state) => {
+      const sleptAt = sleptAtWrites.length
+        ? applyStructuredChatSleptAtWrites(state.structuredChatSleptAtByPaneKey, sleptAtWrites)
+        : state.structuredChatSleptAtByPaneKey
+      const directories = directoryWrites.length
+        ? applyStructuredSessionLaunchDirectoryWrites(
+            state.structuredSessionLaunchDirectoryByTabId,
+            directoryWrites
+          )
+        : state.structuredSessionLaunchDirectoryByTabId
       if (
         sleptAt === state.structuredChatSleptAtByPaneKey &&
         directories === state.structuredSessionLaunchDirectoryByTabId

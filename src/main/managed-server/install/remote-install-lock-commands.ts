@@ -7,6 +7,12 @@ import {
 } from '../../ssh/remote-host/ssh-remote-platform'
 import * as exitedOwnerSteal from './remote-install-lock-exited-owner'
 import {
+  isLocalInstallOwner,
+  localInstallGateStatement,
+  posixLocalTakeoverEligibility,
+  posixPublishLocalLock
+} from './remote-install-local-gate'
+import {
   posixCurrentBootIdentityAssignment,
   posixReadBootIdentity,
   posixWriteBootIdentity,
@@ -40,6 +46,18 @@ export function tryCreateInstallLockCommand(
   owner?: InstallLockOwnerFile
 ): string {
   if (!isWindowsRemoteHost(host)) {
+    if (isLocalInstallOwner(owner)) {
+      return [
+        'local_gate_held=0;',
+        localInstallGateStatement(host, lockDir, 'echo BUSY; exit 0', {
+          required: true,
+          afterLock: 'local_gate_held=1;'
+        }),
+        posixCurrentBootIdentityAssignment(host, 'current_boot_id'),
+        posixPublishLocalLock(lockDir, owner),
+        'echo OK'
+      ].join(' ')
+    }
     return [
       `if mkdir ${quotePosixShell(lockDir)} 2>/dev/null; then`,
       posixCurrentBootIdentityAssignment(host, 'current_boot_id'),
@@ -105,45 +123,41 @@ export function orphanInstallLockCommand(host: RemoteHostPlatform, lockDir: stri
 }
 
 // Replacement owner tokens let displaced holders detect takeover.
-export function tryStealInstallLockCommand(
+export function posixStealInstallLockCommand(
   host: RemoteHostPlatform,
   lockDir: string,
   staleAfterSeconds: number,
   owner?: InstallLockOwnerFile,
   exitedOwner?: exitedOwnerSteal.InstallLockExitedOwner,
-  /** POSIX only: a flock-backed lock generation whose holder a probe found gone. */
-  exitedHolder?: InstallLockHolderExit
-): string {
-  if (!isWindowsRemoteHost(host)) {
-    return posixStealInstallLockCommand(
-      host,
-      lockDir,
-      staleAfterSeconds,
-      owner,
-      exitedOwner,
-      exitedHolder
-    )
-  }
-  return windowsStealInstallLockCommand(lockDir, staleAfterSeconds, owner, exitedOwner)
-}
-
-function posixStealInstallLockCommand(
-  host: RemoteHostPlatform,
-  lockDir: string,
-  staleAfterSeconds: number,
-  owner?: InstallLockOwnerFile,
-  exitedOwner?: exitedOwnerSteal.InstallLockExitedOwner,
+  /** A flock-backed lock generation whose holder a probe found gone. */
   exitedHolder?: InstallLockHolderExit
 ): string {
   const escapedLockDir = quotePosixShell(lockDir)
   const holder = posixHolderStealParts(lockDir, owner, exitedHolder)
   const escapedStealLockPrefix = quotePosixShell(`${lockDir}.steal`)
+  const localOwner = isLocalInstallOwner(owner) ? owner : undefined
+  const localOwnership = localOwner
+    ? posixLocalTakeoverEligibility(lockDir, localOwner, staleAfterSeconds)
+    : ''
+  const replaced = `if [ "$current_rebooted" = 1 ]; then echo REBOOT_OK; elif [ "$current_exited" = 1 ]; then echo EXITED_OWNER_OK;${holder.reason} else echo OK; fi;`
   return [
+    ...(localOwner
+      ? [
+          'local_gate_held=0;',
+          localInstallGateStatement(host, lockDir, 'echo BUSY; exit 0', {
+            required: true,
+            afterLock: 'local_gate_held=1;'
+          })
+        ]
+      : []),
     posixCurrentBootIdentityAssignment(host, 'current_boot_id'),
     `${posixReadBootIdentity(lockDir, 'recorded_boot_id')}`,
     'rebooted=0;',
     'if [ -n "$recorded_boot_id" ] && [ -n "$current_boot_id" ] && [ "$recorded_boot_id" != "$current_boot_id" ]; then rebooted=1; fi;',
     `${posixLockIdentityAssignment(lockDir, 'lock_key')} && mtime=\${lock_key%%:*} && now=$(date +%s) && age=$((now - mtime)) || age=0;`,
+    // Snapshot the generation before checking its owner. A later generation must fail the recheck.
+    localOwner ? '' : localInstallGateStatement(host, lockDir, 'echo BUSY; exit 0'),
+    localOwnership,
     exitedOwnerSteal.posixCheck(lockDir, exitedOwner, 'age', 'exited'),
     ...(holder.check ? [holder.check] : []),
     `if [ "\${age:-0}" -le ${staleAfterSeconds} ] 2>/dev/null && [ "$rebooted" != 1 ] && [ "$exited" != 1 ]${holder.gate}; then echo BUSY; else`,
@@ -170,89 +184,119 @@ function posixStealInstallLockCommand(
     `if [ "$current_key" = "$lock_key" ] && { [ "\${current_age:-0}" -gt ${staleAfterSeconds} ] 2>/dev/null || [ "$current_rebooted" = 1 ] || [ "$current_exited" = 1 ]${holder.claim}; }; then`,
     `lock_tombstone=${escapedLockDir}.tombstone.$$.$(date +%s);`,
     `if [ ! -e "$lock_tombstone" ] && mv ${escapedLockDir} "$lock_tombstone" 2>/dev/null; then`,
-    `if mkdir ${escapedLockDir} 2>/dev/null; then`,
-    posixWriteBootIdentity(lockDir, 'current_boot_id'),
-    ...posixWriteOwner(lockDir, owner),
-    `if [ "$current_rebooted" = 1 ]; then echo REBOOT_OK; elif [ "$current_exited" = 1 ]; then echo EXITED_OWNER_OK;${holder.reason} else echo OK; fi;`,
-    'else echo BUSY; fi; else echo BUSY; fi;',
+    ...(localOwner
+      ? [posixPublishLocalLock(lockDir, localOwner), replaced]
+      : [
+          `if mkdir ${escapedLockDir} 2>/dev/null; then`,
+          posixWriteBootIdentity(lockDir, 'current_boot_id'),
+          ...posixWriteOwner(lockDir, owner),
+          replaced,
+          'else echo BUSY; fi;'
+        ]),
+    'else echo BUSY; fi;',
     'else echo BUSY; fi;',
     'else echo BUSY; fi; fi'
   ].join(' ')
 }
 
-function windowsStealInstallLockCommand(
+function windowsStealStalenessStatements(
+  lockDir: string,
+  exitedOwner?: exitedOwnerSteal.InstallLockExitedOwner
+): string[] {
+  return [
+    `$lock = ${powerShellLiteral(lockDir)}`,
+    'try {',
+    ...windowsCurrentBootIdentityStatements('$currentBootId'),
+    ...windowsReadBootIdentityStatements('$lock', '$recordedBootId'),
+    '$rebooted = (-not [string]::IsNullOrWhiteSpace($recordedBootId)) -and (-not [string]::IsNullOrWhiteSpace($currentBootId)) -and ($recordedBootId -cne $currentBootId)',
+    '$item = Get-Item -LiteralPath $lock -ErrorAction Stop',
+    '$mtime = ([DateTimeOffset]$item.LastWriteTimeUtc).ToUnixTimeSeconds()',
+    '$lockIdentity = "${mtime}:$($item.CreationTimeUtc.Ticks)"',
+    '$now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()',
+    exitedOwnerSteal.windowsCheck(exitedOwner, '($now - $mtime)', '$exited')
+  ]
+}
+
+export const WINDOWS_INSTALL_LOCK_STALE = 'STALE'
+
+/** Read-only: spares a busy lock the script upload the steal needs. The steal rechecks under its mutex. */
+export function windowsInstallLockStaleProbeCommand(
   lockDir: string,
   staleAfterSeconds: number,
-  owner?: InstallLockOwnerFile,
   exitedOwner?: exitedOwnerSteal.InstallLockExitedOwner
 ): string {
   return powerShellCommand(
     [
-      `$lock = ${powerShellLiteral(lockDir)}`,
-      'try {',
-      ...windowsCurrentBootIdentityStatements('$currentBootId'),
-      ...windowsReadBootIdentityStatements('$lock', '$recordedBootId'),
-      '$rebooted = (-not [string]::IsNullOrWhiteSpace($recordedBootId)) -and (-not [string]::IsNullOrWhiteSpace($currentBootId)) -and ($recordedBootId -cne $currentBootId)',
-      '$item = Get-Item -LiteralPath $lock -ErrorAction Stop',
-      '$mtime = ([DateTimeOffset]$item.LastWriteTimeUtc).ToUnixTimeSeconds()',
-      '$lockIdentity = "${mtime}:$($item.CreationTimeUtc.Ticks)"',
-      '$now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()',
-      exitedOwnerSteal.windowsCheck(exitedOwner, '($now - $mtime)', '$exited'),
-      `if ((($now - $mtime) -le ${staleAfterSeconds}) -and (-not $rebooted) -and (-not $exited)) { 'BUSY' } else {`,
-      '$stealRoot = "$lock.steal"',
-      '$stealGeneration = 0',
-      '$steal = "$stealRoot.$stealGeneration"',
-      '$ownsSteal = $false',
-      '$lockTombstone = $null',
-      'try {',
-      'while (-not $ownsSteal) {',
-      'try {',
-      '$stealStream = [System.IO.File]::Open($steal, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)',
-      '$stealStream.Dispose()',
-      '$ownsSteal = $true',
-      'break',
-      '} catch {',
-      'try {',
-      '$stealItem = Get-Item -LiteralPath $steal -ErrorAction Stop',
-      '$stealMtime = ([DateTimeOffset]$stealItem.LastWriteTimeUtc).ToUnixTimeSeconds()',
-      '$stealAge = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - $stealMtime',
-      'if ($stealAge -le 120) { break }',
-      '$stealGeneration++',
-      '$steal = "$stealRoot.$stealGeneration"',
-      '} catch { break }',
-      '}',
-      '}',
-      "if (-not $ownsSteal) { 'BUSY' } else {",
-      '$current = Get-Item -LiteralPath $lock -ErrorAction Stop',
-      '$currentMtime = ([DateTimeOffset]$current.LastWriteTimeUtc).ToUnixTimeSeconds()',
-      '$currentIdentity = "${currentMtime}:$($current.CreationTimeUtc.Ticks)"',
-      '$currentNow = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()',
-      ...windowsReadBootIdentityStatements('$lock', '$currentRecordedBootId'),
-      '$currentRebooted = (-not [string]::IsNullOrWhiteSpace($currentRecordedBootId)) -and (-not [string]::IsNullOrWhiteSpace($currentBootId)) -and ($currentRecordedBootId -cne $currentBootId)',
-      ...exitedOwnerSteal.windowsClaimCheck(exitedOwner),
-      `if (($currentIdentity -eq $lockIdentity) -and ((($currentNow - $currentMtime) -gt ${staleAfterSeconds}) -or $currentRebooted -or $currentExited)) {`,
-      '$lockTombstone = "$lock.tombstone.$PID.$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())"',
-      'Move-Item -LiteralPath $lock -Destination $lockTombstone -ErrorAction Stop',
-      '$successorStream = $null',
-      `try { $null = New-Item -ItemType Directory -Path $lock -ErrorAction Stop; $successorOwner = Join-Path $lock '.owner'; $successorStream = [System.IO.File]::Open($successorOwner, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None); ${windowsWriteBootIdentityStatement('$lock', '$currentBootId')}; ${windowsWriteOwner(owner)}if ($currentRebooted) { 'REBOOT_OK' } elseif ($currentExited) { 'EXITED_OWNER_OK' } else { 'OK' } } catch { 'BUSY' } finally { if ($null -ne $successorStream) { $successorStream.Dispose() } }`,
-      "} else { 'BUSY' }",
-      '}',
-      "} catch { 'BUSY' } finally {",
-      'if ($ownsSteal) {',
-      '$stealParent = Split-Path -Parent $stealRoot',
-      '$stealLeaf = Split-Path -Leaf $stealRoot',
-      'Get-ChildItem -LiteralPath $stealParent -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name.StartsWith($stealLeaf + ".", [StringComparison]::Ordinal) } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue',
-      '}',
-      'if ($null -ne $lockTombstone) { Remove-Item -LiteralPath $lockTombstone -Recurse -Force -ErrorAction SilentlyContinue }',
-      ...exitedOwnerSteal.windowsRelease(exitedOwner),
-      '}',
-      '}',
+      ...windowsStealStalenessStatements(lockDir, exitedOwner),
+      `if ((($now - $mtime) -le ${staleAfterSeconds}) -and (-not $rebooted) -and (-not $exited)) { 'BUSY' } else { '${WINDOWS_INSTALL_LOCK_STALE}' }`,
       "} catch { 'BUSY' }"
     ].join('; ')
   )
 }
 
-function posixLockAgeSecondsAssignment(lockDir: string): string {
+/** Over cmd.exe's command-line limit once encoded; run it with runWindowsScriptFile. */
+export function windowsStealInstallLockScript(
+  lockDir: string,
+  staleAfterSeconds: number,
+  owner?: InstallLockOwnerFile,
+  exitedOwner?: exitedOwnerSteal.InstallLockExitedOwner
+): string {
+  return [
+    ...windowsStealStalenessStatements(lockDir, exitedOwner),
+    `if ((($now - $mtime) -le ${staleAfterSeconds}) -and (-not $rebooted) -and (-not $exited)) { 'BUSY' } else {`,
+    '$stealRoot = "$lock.steal"',
+    '$stealGeneration = 0',
+    '$steal = "$stealRoot.$stealGeneration"',
+    '$ownsSteal = $false',
+    '$lockTombstone = $null',
+    'try {',
+    'while (-not $ownsSteal) {',
+    'try {',
+    '$stealStream = [System.IO.File]::Open($steal, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)',
+    '$stealStream.Dispose()',
+    '$ownsSteal = $true',
+    'break',
+    '} catch {',
+    'try {',
+    '$stealItem = Get-Item -LiteralPath $steal -ErrorAction Stop',
+    '$stealMtime = ([DateTimeOffset]$stealItem.LastWriteTimeUtc).ToUnixTimeSeconds()',
+    '$stealAge = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - $stealMtime',
+    'if ($stealAge -le 120) { break }',
+    '$stealGeneration++',
+    '$steal = "$stealRoot.$stealGeneration"',
+    '} catch { break }',
+    '}',
+    '}',
+    "if (-not $ownsSteal) { 'BUSY' } else {",
+    '$current = Get-Item -LiteralPath $lock -ErrorAction Stop',
+    '$currentMtime = ([DateTimeOffset]$current.LastWriteTimeUtc).ToUnixTimeSeconds()',
+    '$currentIdentity = "${currentMtime}:$($current.CreationTimeUtc.Ticks)"',
+    '$currentNow = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()',
+    ...windowsReadBootIdentityStatements('$lock', '$currentRecordedBootId'),
+    '$currentRebooted = (-not [string]::IsNullOrWhiteSpace($currentRecordedBootId)) -and (-not [string]::IsNullOrWhiteSpace($currentBootId)) -and ($currentRecordedBootId -cne $currentBootId)',
+    ...exitedOwnerSteal.windowsClaimCheck(exitedOwner),
+    `if (($currentIdentity -eq $lockIdentity) -and ((($currentNow - $currentMtime) -gt ${staleAfterSeconds}) -or $currentRebooted -or $currentExited)) {`,
+    '$lockTombstone = "$lock.tombstone.$PID.$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())"',
+    'Move-Item -LiteralPath $lock -Destination $lockTombstone -ErrorAction Stop',
+    '$successorStream = $null',
+    `try { $null = New-Item -ItemType Directory -Path $lock -ErrorAction Stop; $successorOwner = Join-Path $lock '.owner'; $successorStream = [System.IO.File]::Open($successorOwner, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None); ${windowsWriteBootIdentityStatement('$lock', '$currentBootId')}; ${windowsWriteOwner(owner)}if ($currentRebooted) { 'REBOOT_OK' } elseif ($currentExited) { 'EXITED_OWNER_OK' } else { 'OK' } } catch { 'BUSY' } finally { if ($null -ne $successorStream) { $successorStream.Dispose() } }`,
+    "} else { 'BUSY' }",
+    '}',
+    "} catch { 'BUSY' } finally {",
+    'if ($ownsSteal) {',
+    '$stealParent = Split-Path -Parent $stealRoot',
+    '$stealLeaf = Split-Path -Leaf $stealRoot',
+    'Get-ChildItem -LiteralPath $stealParent -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name.StartsWith($stealLeaf + ".", [StringComparison]::Ordinal) } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue',
+    '}',
+    'if ($null -ne $lockTombstone) { Remove-Item -LiteralPath $lockTombstone -Recurse -Force -ErrorAction SilentlyContinue }',
+    ...exitedOwnerSteal.windowsRelease(exitedOwner),
+    '}',
+    '}',
+    "} catch { 'BUSY' }"
+  ].join('; ')
+}
+
+export function posixLockAgeSecondsAssignment(lockDir: string): string {
   return `${posixLockMtimeSecondsAssignment(lockDir, 'mtime')} && now=$(date +%s) && age=$((now - mtime))`
 }
 

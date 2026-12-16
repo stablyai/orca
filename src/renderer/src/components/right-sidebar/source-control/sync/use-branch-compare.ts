@@ -1,15 +1,24 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { requireGitOwnerTarget } from './worktree-git-owner-target'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
+import {
+  installWindowVisibilityInterval,
+  isWindowVisible
+} from '@/lib/window-activity/window-visibility-interval'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
-import { getRuntimeGitBranchCompare } from '@/runtime/source-control/git/runtime-git-diff-client'
+import {
+  getRuntimeGitBranchCompareNotingWslRefusal,
+  wslBranchCompareRefusals
+} from './wsl-status-refusals'
+import { useWslRefusalRecovery } from './use-refresh-on-host-contact'
 import { useAppStore } from '@/store/index'
 import { createLoadingBranchCompareSummary } from '@/store/slices/editor/git/branch-compare-state'
 import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-status-types'
 import { shouldClearBranchCompareForMissingBase } from '../../../../../../shared/source-control/decisions/source-control-base-ref-resolution'
 import { slowTaskRequiredIdleMs } from '../../../../lib/source-control/refresh/coalesced-poll-runner'
 import { useBranchCompareRefreshTriggers } from './use-branch-compare-refresh-triggers'
+import { runWithFinally } from '@/lib/run-with-finally'
+import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 
 // Slow polls idle for their own duration; explicit mutation/base/manual refreshes remain immediate.
 export const BRANCH_REFRESH_INTERVAL_MS = 30_000
@@ -67,7 +76,7 @@ export function useSourceControlBranchCompare({
           preserveExistingSummary: !!summary && summary.baseRef === compareBaseRef
         })
       try {
-        const result = await getRuntimeGitBranchCompare(
+        const result = await getRuntimeGitBranchCompareNotingWslRefusal(
           {
             // Compare on the repo owner, which may differ from the focused host.
             target: requireGitOwnerTarget(activeRepoTarget),
@@ -85,7 +94,11 @@ export function useSourceControlBranchCompare({
             ...createLoadingBranchCompareSummary(compareBaseRef),
             compareRef: branchName,
             status: 'error',
-            errorMessage: error instanceof Error ? error.message : 'Branch compare failed'
+            // Without Electron's "Error invoking remote method …: SomeError:" wrapper.
+            errorMessage:
+              error instanceof Error
+                ? (unwrapIpcErrorMessage(error.message) ?? error.message)
+                : 'Branch compare failed'
           },
           entries: []
         })
@@ -154,11 +167,10 @@ export function useSourceControlBranchCompare({
       clearBranchComparePollTimer()
       branchCompareInFlightRef.current = true
       const startedAt = Date.now()
-      const runPromise = (async (): Promise<void> => {
+      const runPromise = runWithFinally(
         // Serialize comparisons and collapse skipped ticks into one trailing refresh to bound Git subprocesses.
-        try {
-          await runBranchCompare(kind)
-        } finally {
+        () => runBranchCompare(kind),
+        async () => {
           const endedAt = Date.now()
           branchCompareLastRunEndedAtRef.current = endedAt
           branchCompareLastRunDurationRef.current = endedAt - startedAt
@@ -175,7 +187,7 @@ export function useSourceControlBranchCompare({
             scheduleBranchComparePoll()
           }
         }
-      })()
+      )
       branchCompareRunPromiseRef.current = runPromise
       await runPromise.finally(() => {
         if (branchCompareRunPromiseRef.current === runPromise) {
@@ -213,6 +225,13 @@ export function useSourceControlBranchCompare({
     recoverBranchCompareRef.current = recoverBranchCompare
     startBranchCompareRef.current = startBranchCompare
   }, [recoverBranchCompare, refreshBranchCompare, startBranchCompare])
+
+  // A stopped WSL distro refused this compare; once that distro runs, replace its error (STA-25107).
+  useWslRefusalRecovery(wslBranchCompareRefusals, activeWorktreeId, () => {
+    if (isBranchVisible && compareBaseRef && !isFolder && isWindowVisible()) {
+      void refreshBranchCompareRef.current()
+    }
+  })
 
   useBranchCompareRefreshTriggers({
     activeWorktreeId,

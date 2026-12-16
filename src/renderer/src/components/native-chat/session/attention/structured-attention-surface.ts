@@ -6,19 +6,40 @@ import type {
   AgentAttentionSurfaceAdmission,
   AgentAttentionSurfaceSubject
 } from '@/attention/agent-attention-contract'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import { structuredAgentSessionPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { isTabOnScreen, isWorkspaceOnScreen } from '@/attention/agent-auto-ack-targets'
 import { isWorkspaceNotificationMutedBySidebarFilters } from '@/attention/hidden-workspace-notification-mute'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { StructuredTab } from '../status/structured-agent-session-tabs'
 import {
-  findTabByIdOrChatAlias,
+  findTabByChatPaneKey,
   isStructuredTab
 } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { readBotBackgroundSessionTabs } from '../../../bots/bot-background-sessions'
+import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 
 type StoreSnapshot = ReturnType<typeof useAppStore.getState>
+
+type WorkspaceTabs = StoreSnapshot['unifiedTabsByWorktree']
+
+// Repeated attention scans usually address the same tab. Keep one lookup per immutable snapshot.
+const lastViewedTab = new WeakMap<WorkspaceTabs, { id: string; tab: Tab | undefined }>()
+
+function viewedTab(unifiedTabsByWorktree: WorkspaceTabs, id: string): Tab | undefined {
+  const last = lastViewedTab.get(unifiedTabsByWorktree)
+  if (last?.id === id) {
+    return last.tab
+  }
+  for (const tabs of Object.values(unifiedTabsByWorktree)) {
+    const tab = tabs.find((candidate) => candidate.id === id)
+    if (tab) {
+      lastViewedTab.set(unifiedTabsByWorktree, { id, tab })
+      return tab
+    }
+  }
+  lastViewedTab.set(unifiedTabsByWorktree, { id, tab: undefined })
+  return undefined
+}
 
 function structuredTabsIn(state: StoreSnapshot, workspaceId: string): StructuredTab[] {
   return [
@@ -34,12 +55,8 @@ function findSubjectTab(
   workspaceId: string,
   surfaceKey: string
 ): StructuredTab | null {
-  const parsed = parsePaneKey(surfaceKey)
-  if (!parsed) {
-    return null
-  }
-  const tab = findTabByIdOrChatAlias(structuredTabsIn(state, workspaceId), parsed.tabId)
-  if (!tab || structuredAgentSessionPaneKey(tab.id, tab.entityId) !== surfaceKey) {
+  const tab = findTabByChatPaneKey(structuredTabsIn(state, workspaceId), surfaceKey)
+  if (!tab || chatPaneKey(tab.entityId) !== surfaceKey) {
     return null
   }
   return tab
@@ -49,15 +66,11 @@ function admitStructuredSession(
   state: StoreSnapshot,
   subject: AgentAttentionSurfaceSubject
 ): AgentAttentionSurfaceAdmission {
-  const parsed = parsePaneKey(subject.surfaceKey)
-  if (!parsed) {
-    return { admitted: false, cause: 'unknown-surface' }
-  }
-  const tab = findTabByIdOrChatAlias(structuredTabsIn(state, subject.workspaceId), parsed.tabId)
+  const tab = findTabByChatPaneKey(structuredTabsIn(state, subject.workspaceId), subject.surfaceKey)
   if (!tab) {
     return { admitted: false, cause: 'unknown-surface' }
   }
-  return structuredAgentSessionPaneKey(tab.id, tab.entityId) === subject.surfaceKey
+  return chatPaneKey(tab.entityId) === subject.surfaceKey
     ? { admitted: true, groupId: tab.id }
     : { admitted: false, cause: 'superseded-surface' }
 }
@@ -88,14 +101,11 @@ export function createStructuredAttentionSurface(state: StoreSnapshot): AgentAtt
     isWorkspaceMuted: (workspaceId) =>
       isWorkspaceNotificationMutedBySidebarFilters(state, readRuntimeStatuses(), workspaceId),
     resolveViewedSubjectKey: (groupId) => {
-      // A stand-in is viewed through the room that shows its session.
-      const tab = [
-        ...Object.values(state.unifiedTabsByWorktree).flat(),
-        ...readBotBackgroundSessionTabs()
-      ].find((candidate) => candidate.id === groupId)
-      return tab && isStructuredTab(tab)
-        ? structuredAgentSessionPaneKey(tab.id, tab.entityId)
-        : null
+      // Stand-ins can change independently of the workspace tabs.
+      const tab =
+        viewedTab(state.unifiedTabsByWorktree, groupId) ??
+        readBotBackgroundSessionTabs().find((candidate) => candidate.id === groupId)
+      return tab && isStructuredTab(tab) ? chatPaneKey(tab.entityId) : null
     }
   }
 }

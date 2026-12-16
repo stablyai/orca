@@ -26,6 +26,7 @@ import {
   subscriptionOf,
   type ComposioWebhookSubscription
 } from './composio-api-answers'
+import { getMainHttpClient, type MainHttpClient } from '../network/http-client'
 
 const API = 'https://backend.composio.dev/api/v3.1'
 // The bot connects apps only through Orca's Connect card, so Composio never hands it a raw link.
@@ -56,12 +57,16 @@ export {
   ComposioUnavailableError
 } from './composio-api-errors'
 
-type Fetch = typeof fetch
+type Fetch = MainHttpClient['fetch']
+
+// Omit credentials: the API key is the only auth, and the desktop session may hold unrelated cookies.
+const mainClientFetch: Fetch = (url, init) =>
+  getMainHttpClient().fetch(url, { ...init, credentials: 'omit' })
 
 export class ComposioApi {
   constructor(
     private readonly key: string,
-    private readonly fetchImpl: Fetch = fetch
+    private readonly fetchImpl: Fetch = mainClientFetch
   ) {}
 
   private async call<T>(
@@ -71,6 +76,7 @@ export class ComposioApi {
     retried = false
   ): Promise<T> {
     let response: Response
+    let text: string
     try {
       response = await this.fetchImpl(`${API}${path}`, {
         method: init.method ?? 'GET',
@@ -81,10 +87,11 @@ export class ComposioApi {
         ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
         signal: AbortSignal.timeout(TIMEOUT_MS)
       })
+      text = await response.text()
     } catch {
       throw new ComposioUnavailableError('Composio didn’t answer. Check your connection.')
     }
-    const json = parseJson(await response.text())
+    const json = parseJson(text)
     // 403 is one endpoint the key may not use; only 401 says the key itself is refused.
     if (response.status === 401) {
       throw new ComposioKeyRejectedError()

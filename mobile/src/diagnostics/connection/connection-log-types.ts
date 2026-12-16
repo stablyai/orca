@@ -1,16 +1,11 @@
-import 'zod'
-import '../../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
-import '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
-import '../../transport/connection/mobile-runtime-host-platform'
-import '../../../../src/shared/validation/zod-salvage'
-import '../../transport/hosts/host-status-reply-schema'
-
+import type { RelayOriginKind } from '../../../../src/shared/remote-runtime/relay/client/relay-origin-kind'
 export type ConnectionLogLevel = 'info' | 'success' | 'warn' | 'error'
 
 export type MobileConnectionDiagnosticPath = 'lan' | 'tailscale' | 'relay'
 
 export type ConnectionDiagnosticCode =
   | 'native-render-failed'
+  | 'js-thread-stalled'
   | 'client-session-started'
   | 'app-resumed'
   | 'network-changed'
@@ -26,6 +21,8 @@ export type ConnectionDiagnosticCode =
   | 'relay-connected'
   | 'direct-connected'
   | 'relay-credential-unavailable'
+  | 'relay-hedge-fired'
+  | 'relay-hedge-aborted'
   | 'host-open-failed'
   // OTA web shell lifecycle; diagnostics only, never read as connection failures.
   | 'web-shell-flow'
@@ -43,7 +40,12 @@ export type ConnectionLogEntry = {
   path?: MobileConnectionDiagnosticPath
   // Carry the relay close code separately so diagnostics need not parse detail.
   relayCloseCode?: number
+  /** Which kind of relay origin closed (edge, GCE cell, front door, director); never a URL. */
+  relayOriginKind?: RelayOriginKind
   relayCredentialRejected?: boolean
+  // Identical repeats fold into one entry: ts is the last sighting, firstTs the first.
+  repeatCount?: number
+  firstTs?: number
 }
 
 export type ConnectionLogSink = (entry: ConnectionLogEntry) => void
