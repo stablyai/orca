@@ -160,12 +160,7 @@ function connectDeferredSessionReattach(
   const abandonPendingSerializer = (): Promise<void> =>
     pendingSerializer.abandon(outputCallbacks.generation)
   const startFreshInstead = (): Promise<HeldPaneReopenOutcome> =>
-    reopenPaneAfterMissingReattach(
-      session,
-      coldRestoreStartup,
-      resumedAgent,
-      deferredReattachSessionId
-    )
+    reopenPaneAfterMissingReattach(session, coldRestoreStartup, resumedAgent)
   const retrySameTarget = (extra?: ReattachOptions): Promise<HeldPaneReopenOutcome> =>
     connectDeferredSessionReattach(session, deferredReattachSessionId, { ...options, ...extra })
   const retryHeldPane = (): Promise<boolean> => retrySameTarget().then(({ reopened }) => reopened)

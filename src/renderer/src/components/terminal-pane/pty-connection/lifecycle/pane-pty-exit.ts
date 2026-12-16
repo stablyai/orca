@@ -231,7 +231,13 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
     const panes = session.manager.getPanes()
     if (panes.length <= 1) {
       const runFallback = (): void => {
-        if (session.disposed) {
+        const activeTransport = session.deps.paneTransportsRef.current.get(session.pane.id)
+        const activePtyId = session.transport.getPtyId()
+        if (
+          session.disposed ||
+          (activeTransport && activeTransport !== session.transport) ||
+          (activePtyId !== null && activePtyId !== ptyId)
+        ) {
           return
         }
         if (keepsUntouchedFreshPane(session, ptyId)) {
@@ -250,7 +256,8 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
           {
             worktreeId: session.deps.worktreeId,
             tabId: session.deps.tabId,
-            leafId: session.manager.getLeafId(session.pane.id)
+            leafId: session.manager.getLeafId(session.pane.id),
+            exitedPtyId: ptyId
           },
           runFallback,
           session.waitTeardowns

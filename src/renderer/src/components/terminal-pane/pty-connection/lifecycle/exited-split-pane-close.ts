@@ -75,6 +75,7 @@ export function expectExitedSolePaneClose(
     worktreeId: string
     tabId: string
     leafId: string | null
+    exitedPtyId?: string
   },
   onFallback: () => void,
   waitTeardowns?: (() => void)[]
@@ -114,7 +115,7 @@ export function expectExitedSolePaneClose(
   }
   const teardown = (): void => finish(true)
   const unsubscribe = subscribeAppStoreKeys(
-    ['tabsByWorktree', 'terminalPaneStartsByPaneKey'],
+    ['tabsByWorktree', 'terminalLayoutsByTabId', 'terminalPaneStartsByPaneKey'],
     () => {
       const next = useAppStore.getState()
       const stillPresent = next.tabsByWorktree?.[pane.worktreeId]?.some(
@@ -125,7 +126,11 @@ export function expectExitedSolePaneClose(
         runAsAutomaticDeselection(onEmptied)
         return
       }
-      if (keptOrRestartedByMain(next.terminalPaneStartsByPaneKey?.[paneKey]?.status)) {
+      const boundPtyId = next.terminalLayoutsByTabId?.[pane.tabId]?.ptyIdsByLeafId?.[pane.leafId!]
+      if (
+        (pane.exitedPtyId && boundPtyId && boundPtyId !== pane.exitedPtyId) ||
+        keptOrRestartedByMain(next.terminalPaneStartsByPaneKey?.[paneKey]?.status)
+      ) {
         finish(true)
       }
     }

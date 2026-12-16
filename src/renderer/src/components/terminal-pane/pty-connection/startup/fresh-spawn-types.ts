@@ -17,8 +17,6 @@ export type FreshSpawnOptions = {
   forceBlankRestoredViewport?: boolean
   /** Main started the pane without resuming the requested agent session. */
   onAgentResumeUnavailable?: () => void
-  /** Bound PTY ID that just answered `terminal_pane_not_live`, so main-start fallback never reattaches it unchanged. */
-  missedPtyId?: string
 }
 
 export type ColdRestoreAgentResumeStartup = PendingStartupCommand & {

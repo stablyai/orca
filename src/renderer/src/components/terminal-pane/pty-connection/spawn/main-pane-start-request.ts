@@ -19,7 +19,7 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 type MainPaneStartHandlers = {
   /** Runs once main's start for the pane ends: the pane is bound to its terminal. */
-  attach: (info?: { waitedForStart: boolean }) => void
+  attach: () => void
   /** Main handed a twin's start back: start it as today. */
   today?: () => void
   /** Main refused the start, or showed it failed. */
@@ -49,14 +49,7 @@ export function startPaneThroughMain(
     {
       // Main's reply lands after the frame that shows the pane starting, or bound when it was live.
       apply: (result) => {
-        if (
-          session.disposed ||
-          waitsForMainPaneStart(
-            session,
-            () => handlers.attach({ waitedForStart: true }),
-            handlers.refused
-          )
-        ) {
+        if (session.disposed || waitsForMainPaneStart(session, handlers.attach, handlers.refused)) {
           return
         }
         if (result?.exited && handlers.exited) {
@@ -64,7 +57,7 @@ export function startPaneThroughMain(
           return
         }
         adoptMainBinding(session, useAppStore.getState())
-        handlers.attach({ waitedForStart: false })
+        handlers.attach()
       },
       asToday: handlers.today ?? (() => refused('host_not_owned')),
       refused
@@ -78,8 +71,7 @@ export const ROUTED_START_WAIT_TIMEOUT_MS = 15_000
 /** Delegate window-initiated wake/restart/missing-reattach starts to main; today handles panes outside main’s ownership. */
 export function startPaneThroughMainThenAttach(
   session: ConnectPanePtySession,
-  today: () => Promise<string | null>,
-  missedPtyId?: string
+  today: () => Promise<string | null>
 ): Promise<string | null> {
   if (!mainStartsPane(session)) {
     return today()
@@ -142,7 +134,7 @@ export function startPaneThroughMainThenAttach(
       finish(today())
     }
     const sent = startPaneThroughMain(session, {
-      attach: (info) => {
+      attach: () => {
         if (session.disposed || attached) {
           return
         }
@@ -154,12 +146,6 @@ export function startPaneThroughMainThenAttach(
           return
         }
         const ptyId = session.deps.restoredPtyIdByLeafId?.[session.pane.leafId] ?? null
-        if (!info?.waitedForStart && missedPtyId && ptyId === missedPtyId) {
-          // Main did not start a replacement (consumed no-op): never loop back into pty:spawn on the same dead ID.
-          showPaneTerminalEnded(session)
-          finish(null)
-          return
-        }
         if (ptyId) {
           // Even after the bounded wait surfaced failure, a late-resolving start still attaches its terminal (R3-1)
           // and clears the timeout failure card (S7).
