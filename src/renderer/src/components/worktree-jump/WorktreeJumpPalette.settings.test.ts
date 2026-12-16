@@ -11,12 +11,17 @@ it('never activates the previous query, even if its selection could otherwise ru
     query: 'theme',
     deferredQuery: 'terminal',
     waitingForSettings: false,
-    explicitSelection: false,
+    selectedItemId: 'new-terminal',
+    explicitSelection: null,
     droppedNavigation: false
   }
   expect(getPaletteEnterAction(search)).toBe('discard')
   expect(
-    getPaletteEnterAction({ ...search, waitingForSettings: true, explicitSelection: true })
+    getPaletteEnterAction({
+      ...search,
+      waitingForSettings: true,
+      explicitSelection: { query: 'terminal', itemId: 'new-terminal' }
+    })
   ).toBe('discard')
 })
 
@@ -25,12 +30,23 @@ it('only defers the implicit default while ranking, and abandons it after lost n
     query: 'terminal',
     deferredQuery: 'terminal',
     waitingForSettings: true,
-    explicitSelection: false,
+    selectedItemId: 'new-terminal',
+    explicitSelection: null,
     droppedNavigation: false
   }
   expect(getPaletteEnterAction(search)).toBe('defer')
   expect(getPaletteEnterAction({ ...search, droppedNavigation: true })).toBe('discard')
-  expect(getPaletteEnterAction({ ...search, explicitSelection: true })).toBe('activate')
+  const explicitSelection = { query: 'terminal', itemId: 'new-terminal' }
+  expect(getPaletteEnterAction({ ...search, explicitSelection })).toBe('activate')
+  expect(
+    getPaletteEnterAction({
+      ...search,
+      explicitSelection: { ...explicitSelection, query: 'browser' }
+    })
+  ).toBe('defer')
+  expect(
+    getPaletteEnterAction({ ...search, explicitSelection, selectedItemId: 'terminal-settings' })
+  ).toBe('defer')
 })
 
 it('renews the wait on the same suspended import across timeouts', async () => {

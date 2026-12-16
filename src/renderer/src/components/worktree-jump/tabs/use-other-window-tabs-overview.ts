@@ -65,9 +65,10 @@ export function useOtherWindowTabsOverview(session: object | null): {
     }
   }, [request])
 
+  const current = state?.request === request ? state : null
   return {
-    entries: request && state?.request.session === session ? state.entries : EMPTY_OVERVIEW,
-    ready: !request || state?.request === request
+    entries: current?.entries ?? EMPTY_OVERVIEW,
+    ready: !request || current !== null
   }
 }
 

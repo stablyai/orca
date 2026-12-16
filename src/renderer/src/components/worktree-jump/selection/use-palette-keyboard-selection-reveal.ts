@@ -21,11 +21,13 @@ export function usePaletteKeyboardSelectionReveal(
     listRef,
     inputRef,
     setSelectedItemId,
+    query,
+    deferredQuery,
     resultsReady,
     visible,
     commandSelectedItemId: selectedItemId,
     listEntryRenderKeys,
-    selectionMovedByUserRef
+    explicitSelectionRef
   }: WorktreeJumpPaletteController,
   cancelPendingActivation: () => void
 ) {
@@ -52,7 +54,9 @@ export function usePaletteKeyboardSelectionReveal(
   }, [dialogElement, inputRef, listRef, resultsReady, selectedItemId, selectedIndex, visible])
   useLayoutEffect(() => {
     const list = listRef.current
-    const retained = previousId.current === selectedItemId && selectionMovedByUserRef.current
+    const retained =
+      previousId.current === selectedItemId &&
+      explicitSelectionRef.current?.itemId === selectedItemId
     previousId.current = selectedItemId
     if ((!keyboardMoveRef.current && !retained) || !list || !selectedItemId) {
       return
@@ -64,20 +68,38 @@ export function usePaletteKeyboardSelectionReveal(
     } else {
       selected?.scrollIntoView({ block: 'nearest' })
     }
-  }, [listRef, selectedItemId, selectedIndex, selectionMovedByUserRef])
+  }, [listRef, selectedItemId, selectedIndex, explicitSelectionRef])
+
+  function selectExplicitly(itemId: string): void {
+    explicitSelectionRef.current = itemId ? { query, itemId } : null
+    setSelectedItemId(itemId)
+  }
 
   return {
+    onValueChange: (itemId: string) => {
+      if (query !== deferredQuery) {
+        return
+      }
+      if (keyboardMoveRef.current) {
+        selectExplicitly(itemId)
+      } else {
+        setSelectedItemId(itemId)
+      }
+    },
     // Bubble phase skips keys claimed by the emoji picker or Filter menu.
     onKeyDown: (event: React.KeyboardEvent) => {
       keyboardMoveRef.current =
+        query === deferredQuery &&
         event.target === inputRef.current &&
         !event.defaultPrevented &&
         !isImeCompositionKeyDown(event) &&
         isPaletteNavigationKey(event)
       if (keyboardMoveRef.current) {
-        // cmdk skips onValueChange when navigation lands on the implicit highlight.
-        setSelectedItemId(selectedItemId)
-        selectionMovedByUserRef.current = true
+        // cmdk calls onValueChange synchronously unless navigation confirms the current row.
+        selectExplicitly(selectedItemId)
+        queueMicrotask(() => {
+          keyboardMoveRef.current = false
+        })
       }
     },
     onPointerSelection: (event: MouseEvent) => {
@@ -87,9 +109,11 @@ export function usePaletteKeyboardSelectionReveal(
         event.target.closest<HTMLElement>(ENABLED_ITEM)?.dataset.value
       if (id) {
         cancelPendingActivation()
-        selectionMovedByUserRef.current = true
-        // cmdk skips onValueChange when the pointer confirms an implicit highlight.
-        setSelectedItemId(id)
+        if (query !== deferredQuery) {
+          event.stopPropagation()
+          return
+        }
+        selectExplicitly(id)
       }
     }
   }

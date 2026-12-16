@@ -1,20 +1,27 @@
+export type ExplicitPaletteSelection = { query: string; itemId: string }
+
 export function getPaletteEnterAction({
   query,
   deferredQuery,
   waitingForSettings,
+  selectedItemId,
   explicitSelection,
   droppedNavigation
 }: {
   query: string
   deferredQuery: string
   waitingForSettings: boolean
-  explicitSelection: boolean
+  selectedItemId: string | null
+  explicitSelection: ExplicitPaletteSelection | null
   droppedNavigation: boolean
 }): 'activate' | 'defer' | 'discard' {
   if (query !== deferredQuery) {
     return 'discard'
   }
-  if (!waitingForSettings || explicitSelection) {
+  if (
+    !waitingForSettings ||
+    (explicitSelection?.query === query && explicitSelection.itemId === selectedItemId)
+  ) {
     return 'activate'
   }
   return droppedNavigation ? 'discard' : 'defer'

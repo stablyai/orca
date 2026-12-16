@@ -61,7 +61,7 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
   setQuery,
   setSelectedItemId,
   setExpandedSectionCaps,
-  selectionMovedByUserRef,
+  explicitSelectionRef,
   taskSourceUrl,
   inputRef,
   listRef,
@@ -146,14 +146,14 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
   // Before paint, so a reopen never flashes the list where it was left.
   useLayoutEffect(() => {
     if (openSession) {
-      selectionMovedByUserRef.current = false
+      explicitSelectionRef.current = null
       listRef.current?.scrollTo(0, 0)
       inputRef.current?.focus()
     }
-  }, [inputRef, listRef, openSession, selectionMovedByUserRef])
+  }, [inputRef, listRef, openSession, explicitSelectionRef])
   const commandSelectedItemId =
     selectedItemId === CREATE_WORKTREE_ITEM_ID &&
-    !selectionMovedByUserRef.current &&
+    explicitSelectionRef.current?.itemId !== CREATE_WORKTREE_ITEM_ID &&
     taskItems.length
       ? (taskItems[0]?.id ?? selectedItemId)
       : getNextWorktreePaletteSelection({
@@ -164,12 +164,11 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
           showCreateAction,
           autoSelectCreateAction: taskSourceUrl !== null
         })
-  const handleCommandSelectionChange = useCallback(
-    (nextItemId: string) => {
-      setSelectedItemId(nextItemId)
-    },
-    [setSelectedItemId]
-  )
+  useLayoutEffect(() => {
+    if (explicitSelectionRef.current?.itemId !== commandSelectedItemId) {
+      explicitSelectionRef.current = null
+    }
+  }, [commandSelectedItemId, explicitSelectionRef])
   const listedDomainParserStatus = useListedDomainParserReady()
   const settingsReady = settingsStatus === 'ready'
   const previousSources = useRef({ listedDomainParserStatus, settingsReady })
@@ -181,7 +180,7 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
       previousSources.current.listedDomainParserStatus !== listedDomainParserStatus ||
       previousSources.current.settingsReady !== settingsReady
     previousSources.current = { listedDomainParserStatus, settingsReady }
-    if (sourceChanged && selectionMovedByUserRef.current) {
+    if (sourceChanged && explicitSelectionRef.current) {
       return
     }
     if (!deferredQuery.trim()) {
@@ -212,7 +211,7 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
   const handleQueryChange = useCallback(
     (nextQuery: string) => {
       latestQueryRef.current = nextQuery
-      selectionMovedByUserRef.current = false
+      explicitSelectionRef.current = null
       setQuery(nextQuery)
       setSelectedItemId('')
       setExpandedSectionCaps({})
@@ -221,7 +220,7 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
     [
       latestQueryRef,
       listRef,
-      selectionMovedByUserRef,
+      explicitSelectionRef,
       setExpandedSectionCaps,
       setQuery,
       setSelectedItemId
@@ -276,7 +275,6 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
     hasAnyOpenTabs,
     hasAnyMiddleResults,
     commandSelectedItemId,
-    handleCommandSelectionChange,
     handleQueryChange,
     focusFallbackSurface,
     requestBrowserFocus,

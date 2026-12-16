@@ -94,7 +94,7 @@ export function WorktreeJumpPaletteSurface({
         loop: true,
         inert: !visible,
         value: resultsReady ? controller.commandSelectedItemId : '',
-        onValueChange: controller.handleCommandSelectionChange,
+        onValueChange: keyboardSelectionReveal.onValueChange,
         className:
           'jump-palette-command bg-transparent [&_[cmdk-item]]:px-3 [&_[cmdk-item]]:py-2.5',
         onKeyDown: keyboardSelectionReveal.onKeyDown,
@@ -221,7 +221,10 @@ export function WorktreeJumpPaletteSurface({
         <PaletteFilterChips
           model={controller.filterModel}
           filter={controller.filter}
-          onFilterChange={handleFilterChange}
+          onFilterChange={(filter) => {
+            handleFilterChange(filter)
+            controller.focusPaletteInput()
+          }}
         />
       )}
       <CommandList

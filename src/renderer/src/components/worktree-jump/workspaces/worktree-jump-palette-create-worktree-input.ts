@@ -17,7 +17,7 @@ export type WorktreeJumpPaletteCreateWorktreeInput = Pick<
     | 'createWorktreeName'
     | 'liveQueryRef'
     | 'preserveCreateLookupOnCloseRef'
-    | 'selectionMovedByUserRef'
+    | 'explicitSelectionRef'
     | 'skipRestoreFocusRef'
     | 'taskSourceUrl'
   > &

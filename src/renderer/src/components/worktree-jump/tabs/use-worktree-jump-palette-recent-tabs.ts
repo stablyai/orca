@@ -33,7 +33,7 @@ type WorktreeJumpPaletteRecentTabsInput = WorktreeJumpPaletteStoreState &
     WorktreeJumpPaletteLocalState,
     | 'openSession'
     | 'showingRecents'
-    | 'selectionMovedByUserRef'
+    | 'explicitSelectionRef'
     | 'autoSelectedItemIdRef'
     | 'setSelectedItemId'
   >
@@ -64,7 +64,7 @@ export function useWorktreeJumpPaletteRecentTabs({
   openSession,
   resultsReady,
   showingRecents,
-  selectionMovedByUserRef,
+  explicitSelectionRef,
   filter,
   autoSelectedItemIdRef,
   setSelectedItemId
@@ -226,7 +226,7 @@ export function useWorktreeJumpPaletteRecentTabs({
       otherWindowOverview,
       attentionReady: !recentOrderAttentionIncomplete
     })
-    if (!order.length || selectionMovedByUserRef.current) {
+    if (!order.length || explicitSelectionRef.current) {
       return
     }
     setSelectedItemId((current) =>
@@ -236,7 +236,7 @@ export function useWorktreeJumpPaletteRecentTabs({
     autoSelectedItemIdRef,
     filter,
     showingRecents,
-    selectionMovedByUserRef,
+    explicitSelectionRef,
     openSession,
     openTabRecentRows,
     otherWindowOverview,

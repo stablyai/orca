@@ -11,12 +11,17 @@ export function subscribeCmdJRowIndexJump(listener: () => void): () => void {
   }
 }
 
+function cancelPendingJump(): void {
+  consumeCmdJRowIndex(useAppStore.getState().modalData)
+}
+
 export function emitCmdJRowIndexJump(index: number): void {
   const { activeModal, modalData } = useAppStore.getState()
   if (activeModal !== 'worktree-palette') {
     return
   }
   pending.set(modalData, index)
+  window.addEventListener('blur', cancelPendingJump, { once: true })
   notify()
 }
 
@@ -34,6 +39,7 @@ export function consumeCmdJRowIndex(session: object): boolean {
   if (!pending.delete(session)) {
     return false
   }
+  window.removeEventListener('blur', cancelPendingJump)
   notify()
   return true
 }

@@ -19,7 +19,7 @@ export function usePalettePendingEnter({
   waitingForSettings,
   settingsUnavailable,
   resultsReady,
-  selectionMovedByUserRef,
+  explicitSelectionRef,
   selectedItemId,
   commandSelectedItemId,
   listRef,
@@ -102,7 +102,7 @@ export function usePalettePendingEnter({
       if (isPaletteNavigationKey(event) || event.key === 'PageUp' || event.key === 'PageDown') {
         cancel()
         droppedNavigation.current = skeleton
-        if (skeleton) {
+        if (skeleton || query !== deferredQuery) {
           event.stopPropagation()
         }
         return
@@ -114,10 +114,9 @@ export function usePalettePendingEnter({
         query,
         deferredQuery,
         waitingForSettings,
-        explicitSelection:
-          resultsReady &&
-          selectionMovedByUserRef.current &&
-          selectedItemId === commandSelectedItemId,
+        selectedItemId:
+          resultsReady && selectedItemId === commandSelectedItemId ? selectedItemId : null,
+        explicitSelection: explicitSelectionRef.current,
         droppedNavigation: droppedNavigation.current
       })
       cancel()

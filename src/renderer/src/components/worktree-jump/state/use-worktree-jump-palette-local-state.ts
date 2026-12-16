@@ -1,4 +1,5 @@
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
+import type { ExplicitPaletteSelection } from '../selection/palette-enter-action'
 import type { PaletteSettingsState } from './palette-settings-load'
 import type { WorktreePaletteRequestGuard } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import { prepareCmdJMiddleQuery } from '@/components/cmd-j/palette-results'
@@ -55,8 +56,7 @@ export function useWorktreeJumpPaletteLocalState({
   const [selectedItemId, setSelectedItemId] = useState('')
   const latestQueryRef = useRef('')
   const autoSelectedItemIdRef = useRef<string | null>(null)
-  // Create is armed by an explicit keyboard/pointer move, except for task URLs.
-  const selectionMovedByUserRef = useRef(false)
+  const explicitSelectionRef = useRef<ExplicitPaletteSelection | null>(null)
   const [filterSelection, setFilter] = useState<PaletteFilterSelection>(
     readWorktreeJumpPaletteOpeningFilter
   )
@@ -114,7 +114,7 @@ export function useWorktreeJumpPaletteLocalState({
     setSelectedItemId,
     latestQueryRef,
     autoSelectedItemIdRef,
-    selectionMovedByUserRef,
+    explicitSelectionRef,
     filterSelection,
     setFilter,
     dialogElement,

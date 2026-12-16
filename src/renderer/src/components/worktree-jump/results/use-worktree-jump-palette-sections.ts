@@ -119,7 +119,6 @@ export function useWorktreeJumpPaletteSections({
   )
 
   const openTabsCap = PALETTE_SECTION_RENDER_CAP + (expandedSectionCaps['open-tabs'] ?? 0)
-  const typedWorktreeCap = PALETTE_SECTION_RENDER_CAP + (expandedSectionCaps.worktrees ?? 0)
   const middleCap = PALETTE_SECTION_RENDER_CAP + (expandedSectionCaps.middle ?? 0)
   const middleIndexById = useMemo(
     () => new Map(middleItems.map((item, index) => [item.id, index])),
@@ -140,30 +139,24 @@ export function useWorktreeJumpPaletteSections({
     hasQuery && (middleIndexById.get(selectedItemId) ?? -1) >= middleCap ? selectedItemId : null
   const retainedOpenTabId =
     (openTabIndexById.get(selectedItemId) ?? -1) >= tabCap ? selectedItemId : null
+  const visibleTabCount = Math.min(tabs.length, tabCap)
+  const baseWorktreeCap = hasQuery
+    ? PALETTE_SECTION_RENDER_CAP
+    : Math.min(
+        visibleTabCount === 0 ? EMPTY_QUERY_ROW_BUDGET : EMPTY_QUERY_WORKTREE_CAP,
+        Math.max(1, EMPTY_QUERY_ROW_BUDGET - visibleTabCount)
+      )
+  const worktreeCap = baseWorktreeCap + (expandedSectionCaps.worktrees ?? 0)
   const retainedWorktreeId =
-    hasQuery && (worktreeIndexById.get(selectedItemId ?? '') ?? -1) >= typedWorktreeCap
-      ? selectedItemId
-      : null
+    (worktreeIndexById.get(selectedItemId) ?? -1) >= worktreeCap ? selectedItemId : null
 
   const paletteSections = useMemo(() => {
     const retainOpenTab = (item: { id: string }): boolean => item.id === retainedOpenTabId
-    const retainWorktree = (item: { id: string }): boolean => item.id === retainedWorktreeId
+    const retainWorktree = retainedWorktreeId
+      ? (item: { id: string }): boolean => item.id === retainedWorktreeId
+      : undefined
     const openTabs = capPaletteSection<PaletteItem>(tabs, tabCap, retainOpenTab)
-    const baseWorktreeCap = hasQuery
-      ? Infinity
-      : Math.min(
-          openTabs.visible.length === 0 ? EMPTY_QUERY_ROW_BUDGET : EMPTY_QUERY_WORKTREE_CAP,
-          Math.max(1, EMPTY_QUERY_ROW_BUDGET - openTabs.visible.length)
-        )
-    const worktreeCap = hasQuery
-      ? typedWorktreeCap
-      : baseWorktreeCap + (expandedSectionCaps.worktrees ?? 0)
-    const worktrees = hasQuery
-      ? capPaletteSection(worktreeItems, worktreeCap, retainWorktree)
-      : {
-          visible: worktreeItems.slice(0, worktreeCap),
-          overflowCount: Math.max(0, worktreeItems.length - worktreeCap)
-        }
+    const worktrees = capPaletteSection(worktreeItems, worktreeCap, retainWorktree)
     const projectTargets = capPaletteSection(
       hasQuery ? projectTargetItems : [],
       PALETTE_SECTION_RENDER_CAP + (expandedSectionCaps.projects ?? 0)
@@ -246,7 +239,7 @@ export function useWorktreeJumpPaletteSections({
     retainedMiddleId,
     retainedOpenTabId,
     retainedWorktreeId,
-    typedWorktreeCap,
+    worktreeCap,
     worktreeItems
   ])
 
