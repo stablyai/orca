@@ -57,7 +57,7 @@ function makeItems(count: number): AgentJournalRenderItem[] {
   })
 }
 
-function loadDeepOwner(sessionId: string) {
+function loadDeepOwner(sessionId: string, working?: boolean) {
   const owner = getStructuredAgentSessionReadOwner(sessionId, TARGET)
   const deactivate = owner.activate(EFFECTS)
   const oldest = { epoch: 'epoch-1', sequence: 1 }
@@ -72,6 +72,7 @@ function loadDeepOwner(sessionId: string) {
       fence: 1,
       direction: 'tail',
       items: makeItems(DEEP_COUNT),
+      working,
       removedItemIds: [],
       submissions: [],
       window: { oldest, newest, nextCursor: newest },
@@ -126,8 +127,11 @@ describe('structured read owner parked history retention', () => {
     expect(second.owner.getSnapshot().state.items.length).toBe(NATIVE_CHAT_INITIAL_LIMIT)
   })
 
-  it('protects a failed restore through trimming until the bookmark clears', () => {
-    const { owner, deactivate } = loadDeepOwner('bookmark')
+  it.each([
+    { working: false, rows: 75 },
+    { working: undefined, rows: 300 }
+  ])('keeps the $rows-row initial window until the bookmark clears', ({ working, rows }) => {
+    const { owner, deactivate } = loadDeepOwner('bookmark', working)
     owner.retainHistory()(true)
     deactivate()
 
@@ -135,7 +139,7 @@ describe('structured read owner parked history retention', () => {
     owner.retainHistory()()
     owner.trimHistory()
     retry()
-    expect(owner.createWarmSnapshot?.()?.state.items).toHaveLength(75)
+    expect(owner.createWarmSnapshot?.()?.state.items).toHaveLength(rows)
 
     const restored = owner.activate({ ...EFFECTS, hasReadingPosition: () => false })
     restored()

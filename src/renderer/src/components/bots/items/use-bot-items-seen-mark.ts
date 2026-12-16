@@ -4,18 +4,8 @@ import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import { noteBotItemsSeen, readBotItemsSeen } from '@/lib/bot-items-seen'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botItemEventId, parseBotItemEventId } from '../../../../../shared/bots/bot-items'
-import { BoundedMap } from '../../../../../shared/collections/bounded-map'
-import {
-  KEPT_COMPACT_ITEM_LISTS,
-  openedMarkByRead,
-  type BotItemsOpenedMark
-} from './bot-items-kept-cache'
+import { openedMarks, openedMarkByRead, sharedBotItemsOpenedMark } from './bot-items-kept-cache'
 import type { BotItemsRead } from './use-bot-items'
-
-/** Each bot's mark as this window's last open moved it: a kept read from before that open is older. */
-const openedMarks = new BoundedMap<string, BotItemsOpenedMark>({
-  maxEntries: KEPT_COMPACT_ITEM_LISTS
-})
 
 function laterMark(read: string | null, opened: string | undefined): string | null {
   if (read === null || opened === undefined) {
@@ -60,7 +50,7 @@ export function useMarkBotItemsOpened(
       return
     }
     const key = botRefKey({ hostId, id })
-    const mark = openedMarks.peek(key) ?? openedMarkByRead.get(read) ?? {}
+    const mark = sharedBotItemsOpenedMark(key, read)
     openedMarks.set(key, mark)
     openedMarkByRead.set(read, mark)
     if (sent.current) {

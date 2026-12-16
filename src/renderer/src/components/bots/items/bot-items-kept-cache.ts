@@ -2,13 +2,17 @@ import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import type { BotItemsWhose } from '../../../../../shared/bots/bot-chat-people'
 import { BOT_ITEM_LIMITS, type BotItem } from '../../../../../shared/bots/bot-items'
 import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
+import { BoundedMap } from '../../../../../shared/collections/bounded-map'
 import { createBotHostKeptValues } from '../bot-host-read-entry'
 
 /** Bots whose last Items list stays after their tabs close. */
 export const KEPT_ITEM_LISTS = 8
 export const KEPT_COMPACT_ITEM_LISTS = 64
 // The list can outlive the per-bot marks when opens and cache releases land in different orders.
-export type BotItemsOpenedMark = { eventId?: string }
+type BotItemsOpenedMark = { eventId?: string }
+export const openedMarks = new BoundedMap<string, BotItemsOpenedMark>({
+  maxEntries: KEPT_COMPACT_ITEM_LISTS
+})
 export const openedMarkByRead = new WeakMap<BotItemsListRead, BotItemsOpenedMark>()
 export const EMPTY_SCOPED_BOT_ITEMS_READ: BotItemsListRead = {
   items: [],
@@ -52,14 +56,40 @@ export function compactBotItemsForKeep(read: BotItemsListRead): BotItemsListRead
   return compact
 }
 
-const activeScopedReads = new Map<string, { count: number; value: BotItemsListRead | null }>()
-const keptScopedReads = createBotHostKeptValues<BotItemsListRead>(
+type ScopedRead = {
+  botKey: string
+  mark: BotItemsOpenedMark
+  count: number
+  value: BotItemsListRead | null
+}
+const activeScopedReads = new Map<string, ScopedRead>()
+const keptScopedReads = createBotHostKeptValues<ScopedRead>(
   KEPT_ITEM_LISTS,
-  compactBotItemsForKeep,
+  (scope) => ({ ...scope, value: scope.value && compactBotItemsForKeep(scope.value) }),
   KEPT_COMPACT_ITEM_LISTS
 )
 
+// A group can cache a list before the bot's own tab moves its mark, and outlive the bounded map.
+export function sharedBotItemsOpenedMark(
+  botKey: string,
+  read: BotItemsListRead | null
+): BotItemsOpenedMark {
+  const opened = openedMarks.peek(botKey)
+  if (opened) {
+    return opened
+  }
+  for (const scopes of [activeScopedReads, keptScopedReads]) {
+    for (const scope of scopes.values()) {
+      if (scope.botKey === botKey) {
+        return scope.mark
+      }
+    }
+  }
+  return (read && openedMarkByRead.get(read)) ?? {}
+}
+
 export function acquireActiveScopedBotItemsRead(
+  botKey: string,
   key: string,
   fallback: BotItemsListRead | null
 ): {
@@ -69,23 +99,33 @@ export function acquireActiveScopedBotItemsRead(
 } {
   const existing = activeScopedReads.get(key)
   const keptSeed = keptScopedReads.take(key)
-  const initial = fallback ?? existing?.value ?? keptSeed
-  const record = existing ?? { count: 0, value: initial }
+  const initial = fallback ?? existing?.value ?? keptSeed?.value ?? null
+  const record = existing ?? {
+    botKey,
+    mark: keptSeed?.mark ?? sharedBotItemsOpenedMark(botKey, initial),
+    count: 0,
+    value: initial
+  }
   record.count += 1
-  if (initial && !record.value) {
-    record.value = initial
+  if (initial) {
+    record.value ??= initial
+    openedMarkByRead.set(initial, record.mark)
   }
   activeScopedReads.set(key, record)
   return {
     initial,
     update: (value) => {
+      openedMarkByRead.set(value, record.mark)
       record.value = value
     },
     release: (finalFallback) => {
       record.count -= 1
       if (record.count <= 0 && activeScopedReads.get(key) === record) {
         activeScopedReads.delete(key)
-        keptScopedReads.keepClosed(key, record.value ?? finalFallback)
+        record.value ??= finalFallback
+        if (record.value) {
+          keptScopedReads.keepClosed(key, record)
+        }
       }
     }
   }

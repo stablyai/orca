@@ -100,7 +100,7 @@ export function useNativeChatHistoryJump({
       signal: AbortSignal
     ): Promise<HistoryJumpResult> => {
       const budget = target.kind === 'item' ? target.budget : undefined
-      let retriedSubagent = false
+      let retryAfterActivation = target.kind === 'subagent' || (target.kind === 'item' && !budget)
       let pages = 0
       for (;;) {
         if (signal.aborted) {
@@ -126,9 +126,9 @@ export function useNativeChatHistoryJump({
         if (signal.aborted) {
           return 'aborted'
         }
-        // A reused warm slot can request its spawn before the parent activates the reader.
-        if (result === 'superseded' && target.kind === 'subagent' && !retriedSubagent) {
-          retriedSubagent = true
+        // Warm links can page before the parent activates the reader. Bookmarks own their retries.
+        if (result === 'superseded' && retryAfterActivation) {
+          retryAfterActivation = false
           await nextCommit(signal)
           continue
         }

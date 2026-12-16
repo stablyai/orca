@@ -191,6 +191,7 @@ export function useBotChatItems(
     const key = scopeKey
     let live = true
     const scopeLease = acquireActiveScopedBotItemsRead(
+      botRefKey({ hostId, id }),
       key,
       kept.current?.key === key ? kept.current.value : null
     )

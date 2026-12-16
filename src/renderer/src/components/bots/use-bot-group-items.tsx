@@ -248,7 +248,9 @@ export function useBotGroupItems(
   members: readonly Bot[],
   filter: Pick<BotItemFilter, 'botIds' | 'needsYou'>,
   now: number,
-  chatIdsOf?: (bot: Bot) => readonly string[] | null
+  chatIdsOf?: (bot: Bot) => readonly string[] | null,
+  // Disconnects prune the visible filter, but only a new selection should cancel the whole page.
+  selectedBotIds?: BotItemFilter['botIds']
 ): BotGroupItems {
   const { byBot, report } = useMemberReads()
   const memberFilters = useMemo(
@@ -354,7 +356,7 @@ export function useBotGroupItems(
   const { loadMoreClosed, botOfUid } = useGroupPagedClosedItems(
     shownReads,
     memberScopes,
-    filter,
+    { botIds: selectedBotIds ?? filter.botIds, needsYou: filter.needsYou },
     botByUid,
     memberClosed
   )

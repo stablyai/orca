@@ -70,28 +70,29 @@ it("a superseded page doesn't spend a return's restore budget", async () => {
   expect(loads - 1).toBe(NATIVE_CHAT_RESTORE_MAX_PAGES)
 })
 
-it('resumes a superseded subagent jump with the newly activated reader', async () => {
+it.each([
+  { kind: 'subagent', agentId: 'child' },
+  { kind: 'item', id: 'linked' }
+] as const)('resumes a superseded $kind jump with the newly activated reader', async (target) => {
   let active = false
-  let spawned = false
+  let loaded = false
   const jump = renderHook(() =>
     useNativeChatHistoryJump({
-      step: () => (spawned ? 'landed' : 'page'),
+      step: () => (loaded ? 'landed' : 'page'),
       sessionKey: 'reused',
       isVisible: true,
       loadEarlier: async () => {
         if (!active) {
           return 'superseded'
         }
-        spawned = true
+        loaded = true
         return 'applied'
       }
     })
   )
   const results: HistoryJumpResult[] = []
   await act(async () => {
-    jump.result.current.start({ kind: 'subagent', agentId: 'child' }, (result) =>
-      results.push(result)
-    )
+    jump.result.current.start(target, (result) => results.push(result))
     active = true
   })
   expect(results).toEqual(['landed'])

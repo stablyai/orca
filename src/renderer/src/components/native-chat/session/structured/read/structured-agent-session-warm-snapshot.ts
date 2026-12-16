@@ -9,6 +9,7 @@ import { isNativeChatOrcaCard } from '../../../../../../../shared/native-chat/na
 import { projectNativeChatTranscriptMessages } from '../../../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
 import { nativeChatRowRendersContent } from '../../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import { projectStructuredAgentSessionMessages } from '../../../conversation/projection/structured-agent-session-message-projection'
+import { NATIVE_CHAT_INITIAL_LIMIT } from '../../../viewport/history/native-chat-pagination'
 import type { StructuredAgentSessionReadSnapshot } from './structured-agent-session-read-owner-contract'
 
 export const MAX_WARM_SNAPSHOT_ENTRY_BYTES = 512 * 1024
@@ -109,9 +110,11 @@ export function buildCompactWarmReadSnapshot(
       : undefined
   let withoutProvider: StructuredAgentSessionReadSnapshot | null = null
   // A shorter tail would put bookmarks beyond the three-page restore budget. Prefer cold hydration.
-  const steps = preserveInitialPage
-    ? [AGENT_SESSION_INITIAL_HISTORY_LIMIT]
-    : WARM_SNAPSHOT_OWN_ITEM_STEPS
+  const initialLimit =
+    state.latestTurn === undefined && state.working === undefined
+      ? NATIVE_CHAT_INITIAL_LIMIT
+      : AGENT_SESSION_INITIAL_HISTORY_LIMIT
+  const steps = preserveInitialPage ? [initialLimit] : WARM_SNAPSHOT_OWN_ITEM_STEPS
   for (const ownLimit of steps) {
     const trimmed = trimStructuredAgentSessionHistory(state, ownLimit)
     if (preserveInitialPage && trimmed.hasOlder && trimmed.items.length < ownLimit) {

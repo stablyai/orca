@@ -106,7 +106,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
         : undefined,
     [group.hostId, groupChatIds, scope]
   )
-  const merged = useBotGroupItems(members, filter, clock, memberChatIds)
+  const merged = useBotGroupItems(members, filter, clock, memberChatIds, botIds)
   const allGroups = useBotGroups(scope === 'all')
   const pictures = useBotGroupFacePictures()
   const facePictures = useMemo(() => shareGroupAvatarUploads(pictures), [pictures])

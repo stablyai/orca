@@ -87,6 +87,10 @@ export function createBotHostKeptValues<T>(
       compact.delete(key)
       return kept
     },
+    *values(): IterableIterator<T> {
+      yield* full.values()
+      yield* compact.values()
+    },
     peek: (key: string): T | undefined => full.get(key) ?? compact.get(key),
     has: (key: string): boolean => full.has(key) || compact.has(key),
     keepClosed: (key: string, value: T | null): void => {
