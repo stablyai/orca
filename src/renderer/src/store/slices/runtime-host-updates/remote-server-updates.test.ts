@@ -433,7 +433,7 @@ it('binds desktop updater mutations to expectedEnvironmentRuntimeId with zero pr
   })
 })
 
-it('updates an SSH-managed server over SSH, holds it for terminals, and leaves Update anyway to its row', async () => {
+it('updates an SSH-managed server over SSH, holds it for terminals, and sends Update anyway only from its own row', async () => {
   const { state, call, list, getStatus } = setup()
   list.mockResolvedValue([
     publicRuntimeEnvironment({

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
   orcadUpdateAnywayConfirmation,
@@ -116,13 +116,16 @@ export function useManagedServerLifecycle({
     'remoteServerUpdates',
     (entries) => entries.get(environment.id)?.phase === 'updated'
   )
+  const wasUpdatedFromDialog = useRef(updatedFromDialog)
   useEffect(() => {
     void loadStatus()
   }, [loadStatus])
   useEffect(() => {
-    if (updatedFromDialog) {
+    // Only the change to 'updated'; the mount load above already covers an entry that was updated.
+    if (updatedFromDialog && !wasUpdatedFromDialog.current) {
       void loadStatus()
     }
+    wasUpdatedFromDialog.current = updatedFromDialog
   }, [loadStatus, updatedFromDialog])
 
   const run = async (action: ManagedServerAction): Promise<void> => {

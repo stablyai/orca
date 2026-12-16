@@ -4,7 +4,10 @@ import { Check, CircleAlert, Loader2 } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
 import { cn } from '@/lib/class-names'
-import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import {
+  isRemoteServerBatchUpdatable,
+  type RemoteServerUpdateEntry
+} from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { isRemoteServerCurrentButOlderThanClient } from '../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
 import {
   getRemoteServerUpdateEntryLabel,
@@ -175,7 +178,8 @@ export function RemoteServerAboutRow({
         ) : null}
       </div>
       <div className="col-start-3 row-start-1 row-end-3 flex justify-end @max-xs/about-servers:row-end-2">
-        {entry.phase === 'available' || failed ? (
+        {/* Same rule as Update all: a row held for terminals waits for Update anyway in the dialog. */}
+        {isRemoteServerBatchUpdatable(entry) ? (
           <ServerRestartButton
             label={
               failed
