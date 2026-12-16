@@ -8,6 +8,7 @@ import {
 import { steerCodexTurn } from './codex-structured-turn-steer'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
+import { isAgentSessionOptionRejectedError } from '../../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import { turnInputFor } from './codex-structured-message-options'
 import { reportedCodexPermissionMode } from '../threads/codex-structured-thread-open'
 import { admitCodexTurnPermission } from './codex-structured-turn-permission'
@@ -139,6 +140,19 @@ export async function startCodexTurn(
     if (host.permissions && mode) {
       host.permissions.appliedMode = mode
     }
+    const prepared =
+      mode === 'auto'
+        ? host.permissions?.preparedAuto
+        : mode === 'ask' || mode === 'accept-edits'
+          ? host.permissions?.preparedAsk
+          : undefined
+    const reportedSandbox =
+      permission.sandboxPolicy ??
+      (permission.permissions && prepared?.kind === 'profile'
+        ? prepared.reportedSandbox
+        : undefined)
+    const policyWritten =
+      permission.sandboxPolicy !== undefined || permission.permissions !== undefined
     return {
       kind: 'sent' as const,
       response: host.connection
@@ -176,10 +190,10 @@ export async function startCodexTurn(
         .then((answer) => {
           const applied = reportedCodexPermissionMode({
             ...permission,
-            sandbox: permission.sandboxPolicy
+            sandbox: reportedSandbox
           })
           // Successful fresh-turn policy is applied evidence, not a provider readback.
-          if (applied && host.reportedOptions) {
+          if (policyWritten && host.reportedOptions) {
             host.reportedOptions.reportedPermissionMode = applied
           }
           return answer
@@ -246,17 +260,23 @@ export async function dispatchCodexTurn(
     if (error instanceof StructuredAgentSessionInputNotAdmitted) {
       throw error
     }
-    if (isCodexAppServerRequestError(error) || isCodexAppServerUnsupportedError(error)) {
-      // Codex answered and declined, so no echo for this write can arrive.
+    if (
+      isAgentSessionOptionRejectedError(error) ||
+      isCodexAppServerRequestError(error) ||
+      isCodexAppServerUnsupportedError(error)
+    ) {
+      // No turn was written (or Codex declined before starting one), so keep pending context and disarm.
       session.dispatchEchoes.disarm(input.clientMessageId)
       // Declined requests recorded no input; carried stopped messages remain owed.
       return {
         state: 'rejected',
         ...codexDispatchRejection(
-          agentSessionFailureFact('providerRejected', {
-            detail: providerDiagnosticOf(error),
-            neverReachedAgent: true
-          })
+          isAgentSessionOptionRejectedError(error) && error.rejection
+            ? error.rejection
+            : agentSessionFailureFact('providerRejected', {
+                detail: providerDiagnosticOf(error),
+                neverReachedAgent: true
+              })
         )
       }
     }

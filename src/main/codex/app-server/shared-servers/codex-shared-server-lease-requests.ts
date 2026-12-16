@@ -46,21 +46,57 @@ export type CodexLeaseRequestOwner = {
   abandon: (threadId: string) => void
 }
 
+const suppressedLeaseEnv = new WeakMap<object, Set<string>>()
+const sharedServerSkillRootsByConnection = new WeakMap<object, readonly string[]>()
+
+/** Drops per-chat env keys (such as a degraded scratch folder) from this shared lease's opens. */
+export function suppressCodexLeaseEnvKeys(connection: object, keys: readonly string[]): void {
+  const existing = suppressedLeaseEnv.get(connection) ?? new Set<string>()
+  for (const key of keys) {
+    existing.add(key)
+  }
+  suppressedLeaseEnv.set(connection, existing)
+}
+
+/** Records the process-wide skill roots key of a shared server lease (omitted for isolated scopes). */
+export function noteCodexSharedServerSkillRoots(
+  connection: object,
+  skillRoots: readonly string[]
+): void {
+  sharedServerSkillRootsByConnection.set(connection, skillRoots)
+}
+
+export function codexSharedServerSkillRoots(connection: object): readonly string[] | undefined {
+  return sharedServerSkillRootsByConnection.get(connection)
+}
+
+function isExcludedInConfig(config: Record<string, unknown>, key: string): boolean {
+  const exclude = config['shell_environment_policy.exclude']
+  if (Array.isArray(exclude) && exclude.includes(key)) {
+    return true
+  }
+  return config[`shell_environment_policy.filters.${key}`] === 'exclude'
+}
+
 function withLeaseTag(
   params: Record<string, unknown> | undefined,
   leaseId: string,
-  chatEnv: Readonly<Record<string, string>>
+  chatEnv: Readonly<Record<string, string>>,
+  suppressed?: ReadonlySet<string>
 ): Record<string, unknown> {
+  const config: Record<string, unknown> =
+    typeof params?.config === 'object' && params.config !== null && !Array.isArray(params.config)
+      ? { ...params.config }
+      : {}
+  const effectiveChatEnv = Object.entries(chatEnv).filter(
+    ([key]) => !suppressed?.has(key) && !isExcludedInConfig(config, key)
+  )
   const policy = Object.fromEntries(
-    Object.entries({ ...chatEnv, [CODEX_SHARED_LEASE_ENV]: leaseId }).map(([key, value]) => [
+    [...effectiveChatEnv, [CODEX_SHARED_LEASE_ENV, leaseId] as const].map(([key, value]) => [
       `shell_environment_policy.set.${key}`,
       value
     ])
   )
-  const config =
-    typeof params?.config === 'object' && params.config !== null && !Array.isArray(params.config)
-      ? params.config
-      : {}
   return {
     ...params,
     config: { ...config, ...policy }
@@ -109,7 +145,9 @@ export async function sendCodexLeaseRequest(
     host.connection
   const sent = via.request(
     method,
-    opensThread ? withLeaseTag(params, owner.id, owner.chatEnv) : params,
+    opensThread
+      ? withLeaseTag(params, owner.id, owner.chatEnv, suppressedLeaseEnv.get(owner))
+      : params,
     {
       // Opens stay untimed at the transport; turn/starts keep a 120 s ceiling so heard-but-unanswered
       // starts cannot retain dispatcher waiters or lease closures indefinitely.

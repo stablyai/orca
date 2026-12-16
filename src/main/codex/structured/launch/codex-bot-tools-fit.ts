@@ -3,8 +3,15 @@ import {
   withoutCodexMcpConflicts
 } from '../../../bots/bot-tools-codex-conflicts'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import {
+  LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
+  NATIVE_CHAT_SCRATCH_DIR_ENV
+} from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import { suppressCodexLeaseEnvKeys } from '../../app-server/shared-servers/codex-shared-server-lease-requests'
 import { openCodexThread, type CodexOpenedThread } from '../threads/codex-structured-thread-open'
+import { withCodexPermissionProfile } from './codex-structured-auto-sandbox'
+import type { CodexInstalledDerivedAsk } from './codex-structured-permission-profile'
 import { prepareCodexThreadSkills } from './codex-structured-skill-roots'
 
 type Connection = Pick<CodexAppServerConnection, 'request'>
@@ -31,10 +38,22 @@ function warnLeftOut(log: Log, names: readonly string[]): void {
 export async function withCodexBotToolsAndSkills<
   T extends {
     cwd: string
+    readOnly?: unknown
     threadConfig?: Record<string, unknown>
     linkedSkillsRefused?: () => void
   } & Parameters<typeof prepareCodexThreadSkills>[1]
->(connection: Connection, launch: T, log: Log): Promise<T> {
+>(
+  connection: Connection,
+  launch: T,
+  log: Log
+): Promise<
+  T & {
+    permissionProfile?: string
+    installedDerivedAsk?: CodexInstalledDerivedAsk
+    omitSandboxOnOpen?: boolean
+    visualsDegraded?: boolean
+  }
+> {
   const skills = await prepareCodexThreadSkills(connection, launch, log)
   if (!skills.rootsTaken) {
     launch.linkedSkillsRefused?.()
@@ -45,9 +64,22 @@ export async function withCodexBotToolsAndSkills<
     warnLeftOut(log, fitted.leftOut)
     threadConfig = fitted.threadConfig
   }
-  return threadConfig === launch.threadConfig && !skills.threadConfig
-    ? launch
-    : { ...launch, threadConfig: { ...threadConfig, ...skills.threadConfig } }
+  const fittedLaunch =
+    threadConfig === launch.threadConfig && !skills.threadConfig
+      ? launch
+      : { ...launch, threadConfig: { ...threadConfig, ...skills.threadConfig } }
+  const resolved = await withCodexPermissionProfile(connection, fittedLaunch, {
+    attempted: skills.configReadAttempted === true,
+    ...(skills.configRead !== undefined ? { value: skills.configRead } : {}),
+    ...(skills.configReadError !== undefined ? { error: skills.configReadError } : {})
+  })
+  if (skills.visualsDegraded) {
+    suppressCodexLeaseEnvKeys(connection, [
+      NATIVE_CHAT_SCRATCH_DIR_ENV,
+      LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
+    ])
+  }
+  return skills.visualsDegraded ? { ...resolved, visualsDegraded: true } : resolved
 }
 
 /** Bounds the one `config/read` after a refused open, as the skill setup's read is bounded. */

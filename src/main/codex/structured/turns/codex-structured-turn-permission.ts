@@ -1,7 +1,15 @@
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { codexStopTarget } from './codex-structured-turn-open-wait'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import {
+  isAbortSignalReason,
+  waitForPromiseWithSignal
+} from '../../../../shared/concurrency/abort-signal-reason'
+import {
+  agentSessionFailureFact,
+  providerDiagnosticOf
+} from '../../../../shared/agent-session/failures/agent-session-failure'
+import { AgentSessionOptionRejectedError } from '../../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import {
   StructuredAgentSessionInputNotAdmitted,
   type StructuredAgentSessionAdmitFreshInput,
@@ -9,7 +17,11 @@ import {
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
-import { readCodexAutoSandbox } from '../launch/codex-structured-auto-sandbox'
+import {
+  readCodexAskPermission,
+  readCodexAutoSandbox,
+  type CodexTurnPreparedPermission
+} from '../launch/codex-structured-auto-sandbox'
 import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import type { CodexSandboxPolicy } from '../launch/codex-structured-sandbox-policy'
 
@@ -18,24 +30,54 @@ type PermissionHost = Pick<CodexSession, 'readOnly'> & {
   permissions?: CodexSession['permissions']
 }
 
+function isAskMode(mode: AgentChatPermissionChoice): boolean {
+  return mode === 'ask' || mode === 'accept-edits'
+}
+
 /** Prepared outside the host serialize so a configuration request never holds up accepting sends. */
 export async function prepareCodexTurnPermission(
   session: PermissionHost,
   mode: AgentChatPermissionChoice,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  platform: NodeJS.Platform = process.platform
 ): Promise<void> {
   const state = session.permissions
   if (!state) {
     return
   }
-  const auto =
-    mode !== 'auto'
-      ? undefined
-      : state.acquiredMode === 'auto' && state.launchSandboxIntact
-        ? state.acquiredSandbox
-        : await waitForPromiseWithSignal(readCodexAutoSandbox(session.connection, state), signal)
+  let auto: CodexTurnPreparedPermission | undefined
+  let ask: CodexTurnPreparedPermission | undefined
+  if (mode === 'auto') {
+    if (state.acquiredMode === 'auto' && state.launchSandboxIntact) {
+      auto = state.acquiredPermissionProfile
+        ? {
+            kind: 'profile',
+            permissions: state.acquiredPermissionProfile,
+            ...(state.acquiredSandbox ? { reportedSandbox: state.acquiredSandbox } : {})
+          }
+        : state.preserveThreadPermissionOnAuto
+          ? { kind: 'inherit' }
+          : state.acquiredSandbox
+            ? { kind: 'sandbox', sandboxPolicy: state.acquiredSandbox }
+            : undefined
+    } else {
+      auto = await waitForPromiseWithSignal(
+        readCodexAutoSandbox(session.connection, state, platform),
+        signal
+      )
+    }
+  } else if (isAskMode(mode)) {
+    ask =
+      session.readOnly || state.readOnly
+        ? { kind: 'sandbox', sandboxPolicy: { type: 'readOnly' } }
+        : await waitForPromiseWithSignal(
+            readCodexAskPermission(session.connection, state, mode),
+            signal
+          )
+  }
   signal?.throwIfAborted()
   state.preparedAuto = auto
+  state.preparedAsk = ask
   state.preparedMode = mode
 }
 
@@ -44,36 +86,63 @@ export function codexPermissionRequiresAcquisition(
   mode: AgentChatPermissionChoice
 ): boolean {
   const state = session.permissions
-  return (
-    mode === 'auto' &&
-    !!state &&
-    !state.preparedAuto &&
-    !(state.acquiredMode === 'auto' && state.launchSandboxIntact)
-  )
+  if (!state) {
+    return false
+  }
+  if (mode === 'auto') {
+    return !state.preparedAuto && !(state.acquiredMode === 'auto' && state.launchSandboxIntact)
+  }
+  if (isAskMode(mode)) {
+    if (state.preparedMode === mode) {
+      return !state.preparedAsk
+    }
+    return Boolean(state.acquiredPermissionProfile || state.installedDerivedAsk)
+  }
+  return false
 }
 
 export function codexTurnPermission(
   session: PermissionHost,
   mode: AgentChatPermissionChoice
-): { approvalPolicy?: string; approvalsReviewer?: string; sandboxPolicy?: CodexSandboxPolicy } {
+): {
+  approvalPolicy?: string
+  approvalsReviewer?: string
+  sandboxPolicy?: CodexSandboxPolicy
+  permissions?: string
+} {
   if (mode === 'own') {
     return {}
   }
   const state = session.permissions
   const { sandbox, ...approval } = codexStructuredPermissionPolicy(mode)
-  const sandboxPolicy: CodexSandboxPolicy | undefined =
-    sandbox === 'read-only'
-      ? { type: 'readOnly' }
-      : sandbox === 'danger-full-access'
-        ? { type: 'dangerFullAccess' }
-        : state?.preparedAuto
-  if (mode === 'auto' && codexPermissionRequiresAcquisition(session, mode)) {
-    throw new Error('Auto policy requires acquisition')
+  if (codexPermissionRequiresAcquisition(session, mode)) {
+    throw new Error(`${mode === 'auto' ? 'Auto' : 'Ask'} policy requires acquisition`)
   }
-  if (state && sandboxPolicy && mode !== state.acquiredMode) {
+  let sandboxPolicy: CodexSandboxPolicy | undefined
+  let permissions: string | undefined
+  if (sandbox === 'read-only') {
+    if (state?.preparedAsk?.kind === 'profile') {
+      permissions = state.preparedAsk.permissions
+    } else if (state?.preparedAsk?.kind === 'sandbox') {
+      sandboxPolicy = state.preparedAsk.sandboxPolicy
+    } else {
+      sandboxPolicy = { type: 'readOnly' }
+    }
+  } else if (sandbox === 'danger-full-access') {
+    sandboxPolicy = { type: 'dangerFullAccess' }
+  } else if (state?.preparedAuto?.kind === 'profile') {
+    permissions = state.preparedAuto.permissions
+  } else if (state?.preparedAuto?.kind === 'sandbox') {
+    sandboxPolicy = state.preparedAuto.sandboxPolicy
+  }
+  if (state && (sandboxPolicy || permissions) && mode !== state.acquiredMode) {
     state.launchSandboxIntact = false
   }
-  return { ...approval, ...(sandboxPolicy ? { sandboxPolicy } : {}) }
+  return {
+    ...approval,
+    ...(sandboxPolicy ? { sandboxPolicy } : {}),
+    ...(permissions ? { permissions } : {})
+  }
 }
 
 /** Preparation is frame-local; only the final host callback decides and synchronously writes. */
@@ -87,7 +156,8 @@ export async function admitCodexTurnPermission(
   ) => Extract<StructuredAgentSessionInputAdmission, { kind: 'sent' }>,
   signal?: AbortSignal
 ): Promise<unknown> {
-  let prepared = false
+  let preparedFor: AgentChatPermissionChoice | undefined
+  let pendingPrepare: AgentChatPermissionChoice | undefined
   const enqueue: Parameters<StructuredAgentSessionAdmitFreshInput>[0] = (
     chosen,
     _inheritRunning,
@@ -95,7 +165,8 @@ export async function admitCodexTurnPermission(
   ) => {
     // A read-only thread's approvals are answered by Orca's allow-list, which sees them only under Ask.
     const mode = session.readOnly ? 'ask' : chosen
-    if (mode === 'auto' && !prepared) {
+    if ((mode === 'auto' || isAskMode(mode)) && preparedFor !== mode) {
+      pendingPrepare = mode
       return { kind: 'prepare' }
     }
     if (
@@ -106,7 +177,7 @@ export async function admitCodexTurnPermission(
       return { kind: 'acquire', reason: 'permission' }
     }
     if (codexPermissionRequiresAcquisition(session, mode)) {
-      return { kind: 'acquire', reason: 'auto' }
+      return { kind: 'acquire', reason: mode === 'auto' ? 'auto' : 'permission' }
     }
     return write(codexTurnPermission(session, mode), body, mode)
   }
@@ -115,8 +186,26 @@ export async function admitCodexTurnPermission(
       ? await admit(enqueue)
       : enqueue(session.permissions?.acquiredMode ?? 'ask', false)
     if (admission.kind === 'prepare') {
-      await prepareCodexTurnPermission(session, 'auto', signal)
-      prepared = true
+      const target = pendingPrepare ?? 'auto'
+      try {
+        await prepareCodexTurnPermission(session, target, signal)
+      } catch (error) {
+        if (
+          error instanceof StructuredAgentSessionInputNotAdmitted ||
+          isAbortSignalReason(signal, error)
+        ) {
+          throw error
+        }
+        throw new AgentSessionOptionRejectedError(
+          error,
+          'optionRejected',
+          agentSessionFailureFact('providerRejected', {
+            detail: providerDiagnosticOf(error),
+            neverReachedAgent: true
+          })
+        )
+      }
+      preparedFor = target
       continue
     }
     if (admission.kind === 'acquire') {
@@ -141,6 +230,16 @@ export function codexNativeResumeRequirement(
 ): NonNullable<StructuredAgentSessionAdapter['permissionModeRequiresAcquisition']> {
   const running = codexRunningPermissionMode(sessions)
   return (sessionId, mode) => {
+    const permissions = sessions.get(sessionId)?.permissions
+    if (
+      permissions &&
+      isAskMode(mode) &&
+      permissions.preparedMode !== undefined &&
+      isAskMode(permissions.preparedMode) &&
+      !permissions.preparedAsk
+    ) {
+      return true
+    }
     const current = running(sessionId)
     return mode === 'own' && current !== undefined && current !== 'own'
   }
