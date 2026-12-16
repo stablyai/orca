@@ -46,6 +46,47 @@ export default function activate(orca) {
 
   orca.panels.handle('draft.send', (input) => ({ received: Boolean(input?.question) }))
 
+  async function openPreview(activation, signal) {
+    const { instanceId } = await orca.host.call(
+      'desktop.showPanel',
+      { activation, panelId: 'draft' },
+      { signal }
+    )
+    if (!instanceId) {
+      throw new Error('Missing preview identity')
+    }
+    return instanceId
+  }
+
+  orca.commands.register('recover', async (args, { signal }) => {
+    const activation = args?.desktopActivation
+    if (!activation || !orca.host.has('desktop.panelLoadFailed')) {
+      return 'Use Desktop… to recover a failed preview.'
+    }
+    for (const id of [...pending.keys()].toReversed()) {
+      const instanceId = pending.get(id)?.recipient
+      if (!instanceId) {
+        continue
+      }
+      const { failed } = await orca.host.call('desktop.panelLoadFailed', { instanceId }, { signal })
+      if (!failed) {
+        continue
+      }
+      const current = () => !signal.aborted && pending.get(id)?.recipient === instanceId
+      if (!current()) {
+        return
+      }
+      const recipient = await openPreview(activation, signal)
+      if (!current()) {
+        return
+      }
+      pending.get(id).recipient = recipient
+      orca.panels.post('draft.available', null, { panel: recipient })
+      return
+    }
+    return 'No failed preview is available.'
+  })
+
   orca.commands.register('draft', async (args, { signal }) => {
     const activation = args?.desktopActivation
     if (!activation || !orca.host.has('desktop.availability')) {
@@ -59,18 +100,7 @@ export default function activate(orca) {
     if (selection.kind === 'cancelled' || signal.aborted) {
       return
     }
-    let recipient
-    if (support.floatingPanel) {
-      const opened = await orca.host.call(
-        'desktop.showPanel',
-        { activation, panelId: 'draft' },
-        { signal }
-      )
-      recipient = opened.instanceId
-      if (!recipient) {
-        throw new Error('Missing preview identity')
-      }
-    }
+    const recipient = support.floatingPanel ? await openPreview(activation, signal) : undefined
     if (signal.aborted) {
       return
     }

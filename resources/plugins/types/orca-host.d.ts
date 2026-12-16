@@ -154,7 +154,13 @@ declare module 'orca/host' {
       result: { kind: "cancelled" } | { kind: "text"; text: string } | { kind: "image"; png: string; width: number; height: number }
       surfaces: "worker"
     }
-    /** Each invocation opens an independent isolated window for a declared HTML panel. Earlier drafts stay open until closed or revoked. Pass args.desktopActivation immediately or after a successful pick, before the command returns. Match instanceId to panel.id in plugin.request handlers. Wait for a preview acknowledgement before discarding the selection. Since host API 1.11. */
+    /** Check one instanceId from desktop.showPanel. A failed initial navigation is visible to the same plugin for 30 seconds or until lock, suspend or revocation. False includes startup, success, cancellation, ordinary close and unknown IDs. Retry only on user request with a fresh desktop activation. Since host API 1.11. */
+    "desktop.panelLoadFailed": {
+      params: { instanceId: string }
+      result: { failed: boolean }
+      surfaces: "worker"
+    }
+    /** Each invocation opens an independent isolated window for a declared HTML panel. Earlier drafts stay open until closed or revoked. Pass args.desktopActivation immediately or after a successful pick, before the command returns. Opening confirms presentation. Check desktop.panelLoadFailed for navigation failures. Match instanceId to panel.id in plugin.request handlers. Wait for a preview acknowledgement before discarding the selection. Since host API 1.11. */
     "desktop.showPanel": {
       params: { activation: string; panelId: string }
       result: { opened: true; instanceId: string }

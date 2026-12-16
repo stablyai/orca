@@ -38,10 +38,19 @@ export const PLUGIN_DESKTOP_API = {
     params: lazyZodSchema(() => z.strictObject({ activation: z.string().uuid() })),
     result: desktopPickResult
   }),
+  'desktop.panelLoadFailed': spec({
+    ...desktop,
+    summary:
+      'Check one instanceId from desktop.showPanel. A failed initial navigation is visible to the same plugin for 30 seconds or until lock, suspend or revocation. False includes startup, success, cancellation, ordinary close and unknown IDs. Retry only on user request with a fresh desktop activation.',
+    capability: 'desktop:panel',
+    mutation: false,
+    params: lazyZodSchema(() => z.strictObject({ instanceId: z.string().min(1).max(64) })),
+    result: lazyZodSchema(() => z.object({ failed: z.boolean() }))
+  }),
   'desktop.showPanel': spec({
     ...desktop,
     summary:
-      'Each invocation opens an independent isolated window for a declared HTML panel. Earlier drafts stay open until closed or revoked. Pass args.desktopActivation immediately or after a successful pick, before the command returns. Match instanceId to panel.id in plugin.request handlers. Wait for a preview acknowledgement before discarding the selection.',
+      'Each invocation opens an independent isolated window for a declared HTML panel. Earlier drafts stay open until closed or revoked. Pass args.desktopActivation immediately or after a successful pick, before the command returns. Opening confirms presentation. Check desktop.panelLoadFailed for navigation failures. Match instanceId to panel.id in plugin.request handlers. Wait for a preview acknowledgement before discarding the selection.',
     capability: 'desktop:panel',
     mutation: true,
     params: lazyZodSchema(() =>

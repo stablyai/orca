@@ -44,7 +44,7 @@ export async function prepareFloatingPanel(
   current: () => boolean,
   signal: AbortSignal,
   locale: string,
-  onClosed: () => void
+  onClosed: (loadFailed: boolean) => void
 ): Promise<FloatingPanel> {
   const owner = `floating:${randomUUID()}`
   const unavailable = new Error('Floating plugin panel unavailable')
@@ -73,6 +73,7 @@ export async function prepareFloatingPanel(
     minimizable: false,
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
   })
+  let loadFailed = false
   const close = (): void => {
     if (!window.isDestroyed()) {
       window.destroy()
@@ -82,7 +83,7 @@ export async function prepareFloatingPanel(
   window.once('closed', () => {
     signal.removeEventListener('abort', close)
     service.panels.revokeOwner(owner)
-    onClosed()
+    onClosed(loadFailed)
   })
   try {
     const view = new WebContentsView({ webPreferences: prefs })
@@ -183,17 +184,30 @@ export async function prepareFloatingPanel(
         }
         signal.removeEventListener('abort', close)
         presented = true
+        const failLoad = (): void => {
+          loadFailed = liveSession()
+          close()
+        }
         guest.once('did-navigate', (_event, url, status) => {
           if (url !== frame.url || status >= 400) {
-            close()
+            failLoad()
           }
         })
         // Even without IPC, plugin HTML can write to the shared origin as soon as it loads.
-        void guest.loadURL(frame.url).then(() => {
-          if (!connected()) {
-            close()
+        void guest.loadURL(frame.url).then(
+          () => {
+            if (!connected()) {
+              close()
+            }
+          },
+          (error: unknown) => {
+            if (error instanceof Error && 'errno' in error && error.errno === -3) {
+              close()
+            } else {
+              failLoad()
+            }
           }
-        }, close)
+        )
       },
       close
     }

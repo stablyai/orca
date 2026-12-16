@@ -34,7 +34,8 @@ Methods whose capability is `none` need no capability but still need the plugin 
 | [`events.subscribe`](#eventssubscribe) | none | panel, editor | no | 1.2 | Delivers a workspace, agent or editor event to this panel as `orca.on(event)`; needs the event's read capability, when it has one. The frame APIs call it for you. |
 | [`desktop.availability`](#desktopavailability) | none | worker | no | 1.11 | Local desktop support. False on headless and remote hosts. OS privacy grants are checked at pick time. Keep a sidebar fallback. |
 | [`desktop.pick`](#desktoppick) | `desktop:pick` | worker | yes | 1.11 | Once per local desktop command, pass args.desktopActivation. On macOS 14+, grant Accessibility and Screen Recording even for element text so the helper can verify the target. The person picks element text, PNG (base64, up to 720 KiB) or local OCR text. Escape returns cancelled. No coordinates or files. |
-| [`desktop.showPanel`](#desktopshowpanel) | `desktop:panel` | worker | yes | 1.11 | Each invocation opens an independent isolated window for a declared HTML panel. Earlier drafts stay open until closed or revoked. Pass args.desktopActivation immediately or after a successful pick, before the command returns. Match instanceId to panel.id in plugin.request handlers. Wait for a preview acknowledgement before discarding the selection. |
+| [`desktop.panelLoadFailed`](#desktoppanelloadfailed) | `desktop:panel` | worker | no | 1.11 | Check one instanceId from desktop.showPanel. A failed initial navigation is visible to the same plugin for 30 seconds or until lock, suspend or revocation. False includes startup, success, cancellation, ordinary close and unknown IDs. Retry only on user request with a fresh desktop activation. |
+| [`desktop.showPanel`](#desktopshowpanel) | `desktop:panel` | worker | yes | 1.11 | Each invocation opens an independent isolated window for a declared HTML panel. Earlier drafts stay open until closed or revoked. Pass args.desktopActivation immediately or after a successful pick, before the command returns. Opening confirms presentation. Check desktop.panelLoadFailed for navigation failures. Match instanceId to panel.id in plugin.request handlers. Wait for a preview acknowledgement before discarding the selection. |
 | [`statusBar.update`](#statusbarupdate) | none | worker | no | 1.2 | Changes one of the plugin's `contributes.statusBarItems` (named by `id`): fields given replace their current value, `visible: false` hides it. Desktop app only; lasts until Orca restarts, and is hidden while the plugin is disabled. A plugin with `main` and status bar items has its worker started when it is enabled and kept running while it stays enabled, so a worker can poll and update its items without an event or a hook. |
 | [`appearance.read`](#appearanceread) | `appearance:write` | worker | no | 1.4 | Reads the current desktop appearance revision for a conditional update. |
 | [`appearance.apply`](#appearanceapply) | `appearance:write` | worker | yes | 1.4 | Publishes owned app/editor and terminal colors and selects them in the desktop. Returns publication, not renderer acknowledgement. |
@@ -220,9 +221,17 @@ Once per local desktop command, pass args.desktopActivation. On macOS 14+, grant
 (params: { activation: string }) => { kind: "cancelled" } | { kind: "text"; text: string } | { kind: "image"; png: string; width: number; height: number }
 ```
 
+### `desktop.panelLoadFailed`
+
+Check one instanceId from desktop.showPanel. A failed initial navigation is visible to the same plugin for 30 seconds or until lock, suspend or revocation. False includes startup, success, cancellation, ordinary close and unknown IDs. Retry only on user request with a fresh desktop activation.
+
+```ts
+(params: { instanceId: string }) => { failed: boolean }
+```
+
 ### `desktop.showPanel`
 
-Each invocation opens an independent isolated window for a declared HTML panel. Earlier drafts stay open until closed or revoked. Pass args.desktopActivation immediately or after a successful pick, before the command returns. Match instanceId to panel.id in plugin.request handlers. Wait for a preview acknowledgement before discarding the selection.
+Each invocation opens an independent isolated window for a declared HTML panel. Earlier drafts stay open until closed or revoked. Pass args.desktopActivation immediately or after a successful pick, before the command returns. Opening confirms presentation. Check desktop.panelLoadFailed for navigation failures. Match instanceId to panel.id in plugin.request handlers. Wait for a preview acknowledgement before discarding the selection.
 
 ```ts
 (params: { activation: string; panelId: string }) => { opened: true; instanceId: string }

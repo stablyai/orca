@@ -15,6 +15,7 @@ import {
 } from '../workers/host-api/plugin-host-call-scope'
 import type { PluginDesktopCommands } from '../workers/host-api/plugin-host-desktop-bindings'
 import type { ReservedHostCall } from '../workers/host-api/plugin-host-method-bind'
+import { PanelLoadFailures } from './panel-load-failures'
 import { DesktopActivation } from './desktop-activation'
 import { PluginDesktopShortcuts } from './plugin-desktop-shortcuts'
 import type { FloatingPanel } from './plugin-floating-panel'
@@ -24,6 +25,7 @@ type PanelOwner = { key: string; revision: string; close(): void }
 export class DesktopCommands implements PluginDesktopCommands {
   private activation?: DesktopActivation
   private readonly panels = new Set<PanelOwner>()
+  private readonly failedLoads = new PanelLoadFailures()
   private readonly shortcuts: PluginDesktopShortcuts
   private readonly stop: () => void
   private readonly focus: DesktopFocus
@@ -41,7 +43,7 @@ export class DesktopCommands implements PluginDesktopCommands {
       if (contentPacksChanged) {
         this.shortcuts.refresh()
       }
-      for (const owner of [this.activation, ...this.panels]) {
+      for (const owner of [this.activation, ...this.panels, ...this.failedLoads.owners()]) {
         if (!owner) {
           continue
         }
@@ -229,27 +231,40 @@ export class DesktopCommands implements PluginDesktopCommands {
           current,
           signal,
           locale,
-          () => {
+          (loadFailed) => {
             if (owner) {
               this.panels.delete(owner)
+              if (loadFailed && panel) {
+                this.failedLoads.record(panel.instanceId, key, grant.revision)
+              }
             }
           }
         )
         return { opened: true, instanceId: panel.instanceId }
       },
-      discard: () => panel?.close(),
+      discard: () => {
+        panel?.close()
+        if (owner) {
+          this.panels.delete(owner)
+        }
+      },
       release: {
         verify: recheck,
         commit: () => {
           if (!panel) {
             throw new PluginHostCallError('cancelled', 'Panel unavailable')
           }
-          panel.present()
           owner = { key, revision: grant.revision, close: panel.close }
           this.panels.add(owner)
+          panel.present()
         }
       }
     }
+  }
+
+  panelLoadFailed(key: string, instanceId: string): boolean {
+    const plugin = this.service.findApprovedPlugin(key)
+    return !!plugin && this.failedLoads.has(instanceId, key, pluginApprovedRevision(plugin))
   }
 
   forgetShortcuts(key: string): void {
@@ -257,6 +272,7 @@ export class DesktopCommands implements PluginDesktopCommands {
   }
 
   revoke(key: string): void {
+    this.failedLoads.clear(key)
     if (this.activation?.key === key) {
       this.activation.cancel()
       this.activation = undefined
@@ -278,6 +294,7 @@ export class DesktopCommands implements PluginDesktopCommands {
   private readonly suspend = (): void => this.reset()
 
   private reset(locked?: boolean): void {
+    this.failedLoads.clear()
     this.focus.invalidate(locked)
     this.activation?.cancel()
     this.activation = undefined

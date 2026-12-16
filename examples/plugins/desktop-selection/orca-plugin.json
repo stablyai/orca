@@ -12,7 +12,10 @@
     "panels": [
       { "id": "draft", "title": "Selection draft", "icon": "plug", "entry": "panel.html" }
     ],
-    "commands": [{ "id": "draft", "title": "Draft a bug report" }]
+    "commands": [
+      { "id": "draft", "title": "Draft a bug report" },
+      { "id": "recover", "title": "Recover newest failed preview" }
+    ]
   },
   "capabilities": [
     { "kind": "desktop:shortcut" },

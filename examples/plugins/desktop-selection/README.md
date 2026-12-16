@@ -11,6 +11,14 @@ Picking requires macOS 14 or newer, Accessibility and Screen Recording access fo
 
 A desktop command receives a short-lived `args.desktopActivation`. Use it during that invocation only. A worker is trusted Node code. Review it before installation, including how it handles content after you share it. The picker controls disclosure through Orca's API and cannot sandbox a worker.
 
+## Recover a failed preview
+
+If a floating window disappears while loading, open **Selection draft** in Plugins. Next to **Recover newest failed preview**, choose **Desktop…** and run once. The command opens a fresh window for the most recent selection whose preview failed to load. It skips slow or successful previews and leaves other drafts alone. You can retry another failure the same way. The original 30-second deadline still applies, including the time needed to load the replacement. No selection goes to the sidebar during recovery.
+
+`desktop.showPanel` confirms presentation. The worker checks `desktop.panelLoadFailed` with the original `instanceId` before requesting a new window. Orca records an initial navigation error or a rejected document such as a 404, even if the error arrives before the worker receives the ID. It keeps only the failure metadata for up to 30 seconds. Locking, suspending or revoking the plugin clears that record.
+
+Closing a window, cancelling, slow startup and errors in a successfully loaded page do not enable recovery. If there is no eligible draft, the command opens nothing. Acknowledgement, expiry or a worker restart removes the temporary selection. Recovery cannot restore edits from a closed window.
+
 ## Recover system shortcuts
 
 If Orca cannot read `plugin-desktop-shortcuts.json` during uninstall, it keeps the original file and records removed plugin keys in `plugin-desktop-shortcuts.json.pending-removals` in the same profile. Quit Orca, back up both files and repair the JSON or restore read access. Leave the pending file in place. On startup Orca removes those keys from the repaired file before registering shortcuts. Assign a new shortcut explicitly after reinstalling a plugin.
