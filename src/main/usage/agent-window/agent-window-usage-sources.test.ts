@@ -1,3 +1,4 @@
+import { appendFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -5,7 +6,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { antigravitySessionSlotDir } from '../../antigravity/sessions/antigravity-session-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { appendFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { collectAgentWindowUsage } from './agent-window-usage'
 import {
   readAntigravityTurnUsage,
@@ -331,17 +331,29 @@ describe('Claude chat window usage with usage tracking off', () => {
 
 describe('Antigravity bot turns read at the same time', () => {
   it('still counts each step for one turn', async () => {
-    const brain = mkdtempSync(join(tmpdir(), 'agy-brain-'))
+    const dataDir = mkdtempSync(join(tmpdir(), 'agy-turns-'))
+    vi.mocked(getProfileUserDataPath).mockReturnValue(dataDir)
     try {
       const id = '11111111-2222-4333-8444-555555555555'
-      const logs = join(brain, id, '.system_generated', 'logs')
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reader uses only the chat's id and homes.
+      const chat = {
+        sessionId: 'chat-4',
+        accountHome: { variable: 'GEMINI_HOME', path: join(dataDir, 'account-home') }
+      } as unknown as Parameters<typeof readAntigravityTurnUsage>[0]
+      const logs = join(
+        antigravitySessionSlotDir(dataDir, 'chat-4'),
+        'brain',
+        id,
+        '.system_generated',
+        'logs'
+      )
       mkdirSync(logs, { recursive: true })
       const numbered = (index: number, createdAt: string, input: number) =>
         JSON.stringify({ step_index: index, created_at: createdAt, input_tokens: input })
       const transcript = join(logs, 'transcript.jsonl')
       const at = (time: string) => Date.parse(`2026-06-01T${time}Z`)
       writeFileSync(transcript, numbered(1, '2026-06-01T09:59:30Z', 4_000))
-      await readAntigravityTurnUsage(id, [brain], at('09:59:00'), at('10:00:00.300'))
+      await readAntigravityTurnUsage(chat, id, at('09:59:00'), at('10:00:00.300'))
       // The next turn's first step lands in the second the first turn ended in.
       appendFileSync(
         transcript,
@@ -353,13 +365,13 @@ describe('Antigravity bot turns read at the same time', () => {
       )
       // Two later turns end before the first of them has been read.
       const [second, third] = await Promise.all([
-        readAntigravityTurnUsage(id, [brain], at('10:00:00.301'), at('10:00:00.600')),
-        readAntigravityTurnUsage(id, [brain], at('10:00:00.601'), at('10:00:30'))
+        readAntigravityTurnUsage(chat, id, at('10:00:00.301'), at('10:00:00.600')),
+        readAntigravityTurnUsage(chat, id, at('10:00:00.601'), at('10:00:30'))
       ])
       expect(second?.inputTokens).toBe(6_000)
       expect(third?.inputTokens).toBe(1_000)
     } finally {
-      rmSync(brain, { recursive: true, force: true })
+      rmSync(dataDir, { recursive: true, force: true })
     }
   })
 })
