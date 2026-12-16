@@ -255,6 +255,16 @@ describe('nativeChatSelectionText and copyNativeChatSelection', () => {
     expect(quote(first, 1, first, first.length)).toBe('irst')
     expect(quote(first, 0, reset, 0)).toBe('0. First')
     expect(quote(first, 0, next, next.length)).toBe('0. First\n\n0. Reset\n\n1. Next')
+
+    root.innerHTML = '<ul><li>lead</li><li><ul><li>child</li></ul>after</li></ul>'
+    const lead = firstText(root.querySelector('li')!)
+    const child = firstText(root.querySelector('li li')!)
+    const after = root.querySelector('ul > li:nth-child(2)')!.lastChild
+    if (!(after instanceof Text)) {
+      throw new Error('Expected text after the nested list')
+    }
+    expect(quote(lead, 0, child, 0)).toBe('- lead')
+    expect(quote(lead, 0, after, after.length)).toBe('- lead\n-\n  - child\nafter')
   })
 
   it('preserves bullet, nested, and numbered list markers when quoting a selection', () => {

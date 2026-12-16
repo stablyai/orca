@@ -130,6 +130,7 @@ function serializeRangeWithFormulas(
   }
   const out: SelectionText = {
     parts: [],
+    pendingMarkers: [],
     lastChar: '',
     lineBreaks: 0,
     space: false,
@@ -183,7 +184,7 @@ const HIDDEN_SELECTOR =
 
 /** Separators are held as pending state so adjacent block edges share one break, like native copy. */
 type SelectionText = {
-  pendingMarker?: string
+  pendingMarkers: string[]
   parts: string[]
   lastChar: string
   lineBreaks: number
@@ -270,11 +271,11 @@ function appendSelectionText(
   }
   const lineBreaks = LINE_BLOCK_TAGS.has(node.tagName) ? 1 : 0
   out.lineBreaks = Math.max(out.lineBreaks, lineBreaks)
-  // Delay the marker until selected content survives visibility and boundary checks.
-  if (node.tagName === 'LI') {
-    out.pendingMarker = selectionIncludesListItemStart(node, range, contained)
-      ? listItemMarker(node)
-      : undefined
+  // Keep ancestor markers pending until the first visible text, even inside a nested list.
+  const queueMarker =
+    node.tagName === 'LI' && selectionIncludesListItemStart(node, range, contained)
+  if (queueMarker) {
+    out.pendingMarkers.push(listItemMarker(node))
   }
   if (isClosedDetails(node)) {
     const summary = firstDirectSummary(node, out.caches)
@@ -288,8 +289,8 @@ function appendSelectionText(
   } else {
     appendSelectedChildren(node, range, out)
   }
-  if (node.tagName === 'LI') {
-    out.pendingMarker = undefined
+  if (queueMarker) {
+    out.pendingMarkers.pop()
   }
   out.lineBreaks = Math.max(out.lineBreaks, node.tagName === 'P' ? 2 : lineBreaks)
 }
@@ -307,9 +308,13 @@ function appendText(out: SelectionText, value: string): void {
       out.parts.push(' ')
     }
   }
-  if (out.pendingMarker) {
-    out.parts.push(out.pendingMarker)
-    out.pendingMarker = undefined
+  if (out.pendingMarkers.length) {
+    const current = out.pendingMarkers.pop()!
+    for (const ancestor of out.pendingMarkers) {
+      out.parts.push(ancestor.trimEnd(), '\n')
+    }
+    out.parts.push(current)
+    out.pendingMarkers.length = 0
   }
   out.parts.push(value)
   out.lastChar = value.slice(-1)
