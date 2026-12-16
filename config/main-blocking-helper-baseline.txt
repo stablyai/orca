@@ -1123,6 +1123,7 @@
 1 src/main/runtime/orchestration/federation/remote-owned/remote-owned-calls.ts
 2 src/main/runtime/orchestration/federation/remote-owned/remote-owned-route.ts
 5 src/main/runtime/orchestration/federation/remote-owned/remote-owned-start.ts
+2 src/main/runtime/orchestration/federation/remote-owned/remote-stop-proof-settlement.ts # one lifecycle transaction reconciling a remote dispatch's proven terminal state and interruption Task half on workerStop, around orchestration DB writes that were already synchronous
 15 src/main/runtime/orchestration/legacy-remote-home/federated-worker-start-reconcile.ts
 1 src/main/runtime/orchestration/legacy-remote-home/legacy-remote-home-db-methods.ts
 5 src/main/runtime/orchestration/legacy-remote/federated-dispatch-observation-fence.ts
