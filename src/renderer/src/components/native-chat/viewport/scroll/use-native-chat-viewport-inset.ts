@@ -5,6 +5,8 @@ export const NATIVE_CHAT_VIEWPORT_ATTR = 'data-native-chat-viewport'
 export const NATIVE_CHAT_DOCK_TRANSCRIPT_ATTR = 'data-native-chat-dock-transcript'
 export const NATIVE_CHAT_VIEWPORT_BOTTOM_INSET_VAR = '--native-chat-viewport-bottom-inset'
 export const NATIVE_CHAT_SCROLLBAR_TRACK_RESERVE_VAR = '--native-chat-scrollbar-track-reserve'
+// The scroller's own per-side classic track (0 for overlay bars), which the mask keeps unmasked.
+export const NATIVE_CHAT_SCROLLBAR_TRACK_VAR = '--native-chat-scrollbar-track'
 
 const OVERLAY_TRACK_MIN = 'calc(var(--spacing) * 3)'
 
@@ -171,6 +173,7 @@ export function useNativeChatViewportInset({
       presses.abort()
       wrapper.style.removeProperty(NATIVE_CHAT_VIEWPORT_BOTTOM_INSET_VAR)
       pane.style.removeProperty(NATIVE_CHAT_SCROLLBAR_TRACK_RESERVE_VAR)
+      scroller.style.removeProperty(NATIVE_CHAT_SCROLLBAR_TRACK_VAR)
     }
   }, [enabled, viewportRef, scrollRef])
 
@@ -209,6 +212,7 @@ export function useNativeChatViewportInset({
           : 0
         nextReserve =
           classicTrack > 0 ? `max(${classicTrack}px, ${OVERLAY_TRACK_MIN})` : OVERLAY_TRACK_MIN
+        scroller?.style.setProperty(NATIVE_CHAT_SCROLLBAR_TRACK_VAR, `${classicTrack}px`)
       }
 
       const scale = paneOffsetHeight > 0 ? paneRect.height / paneOffsetHeight : 1
