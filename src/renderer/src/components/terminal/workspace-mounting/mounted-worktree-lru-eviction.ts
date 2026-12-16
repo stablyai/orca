@@ -186,6 +186,7 @@ export function reconcileMountedWorktreeLruEviction(
     getMembershipRevision(mountedWorktreeIds),
     mountedWorktreeIds.size,
     controller.renderedActiveWorktreeId,
+    controller.shownWorktreeIds,
     startupHeldWorktreeId,
     controller.effectiveParkedTerminalWorktreeIds,
     controller.forceParkedTerminalWorktreeIds,
@@ -222,6 +223,7 @@ export function reconcileMountedWorktreeLruEviction(
     // Check cheap worktree-level protections before touching per-tab parking or exemption checks.
     if (
       id === controller.renderedActiveWorktreeId ||
+      controller.shownWorktreeIds.has(id) ||
       id === startupHeldWorktreeId ||
       !controller.effectiveParkedTerminalWorktreeIds.has(id) ||
       controller.forceParkedTerminalWorktreeIds.has(id) ||
