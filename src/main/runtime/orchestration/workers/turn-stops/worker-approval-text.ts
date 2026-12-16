@@ -32,10 +32,10 @@ export function describeCoordinatorAnswer(
   const approveForSession = allowedActions.includes('allowForSession') && !personOnly
   const approve = approveOnce || approveForSession
   const deny = allowedActions.includes('deny')
-  const approveCommand = `\`orchestration approve --dispatch ${dispatchId} --prompt ${approvalId} --reason '<reason>'\``
+  const approveBase = `orchestration approve --dispatch ${dispatchId} --prompt ${approvalId} --reason '<reason>'`
   const commands = [
-    ...(approveOnce ? [approveCommand] : []),
-    ...(approveForSession ? [`${approveCommand} --for-session (allow for this session)`] : []),
+    ...(approveOnce ? [`\`${approveBase}\``] : []),
+    ...(approveForSession ? [`\`${approveBase} --for-session\` (allow for this session)`] : []),
     ...(deny
       ? [
           `\`orchestration deny --dispatch ${dispatchId} --prompt ${approvalId} --reason '<what to do instead>'\``

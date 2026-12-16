@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentJournalApprovalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+import { claudeApprovalItem } from '../../../../claude/structured/journal/claude-structured-prompt-items'
 import { codexApprovalItem } from '../../../../codex/structured/prompts/codex-structured-prompt-items'
 import {
   CODEX_MCP_ELICITATION_METHOD,
@@ -83,6 +84,42 @@ describe('worker approval relay options', () => {
     expect(workerApprovalOption(item.options, 'allowForSession')).toBeNull()
   })
 
+  it('omits allowForSession for a non-plan Claude prompt with no suggestions, and exposes it when suggestions exist', () => {
+    const basePrompt = {
+      requestId: 'req-1',
+      promptKey: 'bash-1',
+      toolUseId: 'tu-1',
+      toolName: 'Bash',
+      kind: 'approval' as const,
+      displayName: 'Bash',
+      input: { command: 'ls' },
+      questionIds: [],
+      settle: () => undefined
+    }
+    const withoutSuggestions = claudeApprovalItem({ ...basePrompt, suggestions: [] })
+    expect(workerApprovalActions(withoutSuggestions.options)).toEqual(['allow', 'deny'])
+    expect(openPayload(withoutSuggestions).allowedActions).toEqual(['allow', 'deny'])
+    expect(workerApprovalOption(withoutSuggestions.options, 'allowForSession')).toBeNull()
+
+    const withSuggestions = claudeApprovalItem({
+      ...basePrompt,
+      suggestions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'localSettings' }]
+    })
+    expect(workerApprovalActions(withSuggestions.options)).toEqual([
+      'allow',
+      'allowForSession',
+      'deny'
+    ])
+    expect(openPayload(withSuggestions).allowedActions).toEqual([
+      'allow',
+      'allowForSession',
+      'deny'
+    ])
+    expect(workerApprovalOption(withSuggestions.options, 'allowForSession')?.id).toBe(
+      'allowForSession'
+    )
+  })
+
   it('keeps both allow actions out when cross-line redaction touched the prompt', () => {
     const item: AgentJournalApprovalItem = {
       ...codexApprovalItemWithPersist(['session']),
@@ -160,11 +197,13 @@ describe('answering allowForSession for a Codex chat worker', () => {
 })
 
 describe('coordinator approval wording', () => {
-  it('offers the session-scoped approve command only when the card offers it', () => {
+  it('offers the session-scoped approve command inside its code span only when the card offers it', () => {
     const withSession = openPayload(codexApprovalItemWithPersist(['session']))
     const lines = describeCoordinatorAnswer(withSession, { dispatchId: 'ctx_1' })
     expect(lines.join('\n')).toContain('Allow for this session')
-    expect(lines.join('\n')).toContain('--for-session')
+    expect(lines).toContain(
+      "`orchestration approve --dispatch ctx_1 --prompt item_1 --reason '<reason>' --for-session` (allow for this session)"
+    )
     const withoutSession = openPayload(codexApprovalItemWithPersist())
     expect(
       describeCoordinatorAnswer(withoutSession, { dispatchId: 'ctx_1' }).join('\n')

@@ -57,7 +57,21 @@ describe('parseArgs', () => {
     [['bot', 'look-around', 'set', '--off=true'], 'off'],
     [['bot', 'look-around', 'set', '--every-day=true'], 'every-day'],
     [['bot', 'item', 'list', '--everyone=false'], 'everyone'],
-    [['mcp', 'exec', '--agent', 'codex', '--outside-workspace=true'], 'outside-workspace']
+    [['mcp', 'exec', '--agent', 'codex', '--outside-workspace=true'], 'outside-workspace'],
+    [
+      [
+        'orchestration',
+        'approve',
+        '--dispatch',
+        'ctx_1',
+        '--prompt',
+        'item_1',
+        '--reason',
+        'ok',
+        '--for-session=false'
+      ],
+      'for-session'
+    ]
   ])('refuses a value for the switch in %j', (argv, flag) => {
     const paths = COMMAND_SPECS.map((spec) => spec.path)
     const parsed = parseArgs(argv, paths, COMMAND_SPECS)
@@ -65,6 +79,28 @@ describe('parseArgs', () => {
     expect(() => validateCommandAndFlags(COMMAND_SPECS, parsed)).toThrow(
       `--${flag} does not take a value.`
     )
+  })
+
+  it('accepts bare --for-session on orchestration approve', () => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const parsed = parseArgs(
+      [
+        'orchestration',
+        'approve',
+        '--dispatch',
+        'ctx_1',
+        '--prompt',
+        'item_1',
+        '--reason',
+        'ok',
+        '--for-session'
+      ],
+      paths,
+      COMMAND_SPECS
+    )
+
+    expect(parsed.flags.get('for-session')).toBe(true)
+    expect(() => validateCommandAndFlags(COMMAND_SPECS, parsed)).not.toThrow()
   })
 
   it('refuses a value for every switch a usage line shows bare', () => {

@@ -63,7 +63,12 @@ export function claudeApprovalItem(prompt: ClaudePendingPrompt): AgentJournalApp
     // Claude's deny carries a message, so the person's words reach the asking agent as its reason.
     declineFeedback: true,
     detail: detail || null,
-    options: (planSubject ? PLAN_APPROVAL_OPTIONS : APPROVAL_OPTIONS).map((option) => ({
+    options: (planSubject
+      ? PLAN_APPROVAL_OPTIONS
+      : prompt.suggestions.length > 0
+        ? APPROVAL_OPTIONS
+        : APPROVAL_OPTIONS.filter((option) => option.id !== 'allowForSession')
+    ).map((option) => ({
       ...option
     })),
     resolution: { ...PENDING }

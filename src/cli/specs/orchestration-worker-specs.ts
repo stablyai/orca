@@ -119,6 +119,7 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
       'from',
       'retry-request'
     ],
+    booleanFlags: ['for-session'],
     identityFlagRoles: { from: 'caller' },
     notes: [
       "Refused unless the user turned on Let coordinators approve worker permission prompts in Orca's settings on the machine running the worker; the escalation shows this command only then.",
