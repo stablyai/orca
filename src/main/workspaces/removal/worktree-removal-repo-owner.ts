@@ -45,9 +45,10 @@ export function resolveWorktreeRemovalRepoOwner(
 
 export function assertWorktreeRemovalProjectStillOrphaned(
   store: WorktreeRemovalRepoSource,
-  repoId: string
+  repoId: string,
+  hostId?: ExecutionHostId
 ): void {
-  if (resolveWorktreeRemovalRepoOwner(store, repoId).kind !== 'missing') {
+  if (resolveWorktreeRemovalRepoOwner(store, repoId, hostId).kind !== 'missing') {
     throw new Error(
       `Project ${repoId} is tracked again; refresh projects before removing this workspace.`
     )
