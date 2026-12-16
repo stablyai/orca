@@ -83,9 +83,13 @@ function mergeRateLimitWindow(
   return win
     ? {
         ...current,
-        ...('used_percent' in win && { usedPercent: win.used_percent }),
-        ...('window_minutes' in win && { minutes: win.window_minutes }),
-        ...('resets_at' in win && { resetsAt: win.resets_at })
+        ...(Number.isFinite(win.used_percent) && { usedPercent: win.used_percent }),
+        ...((win.window_minutes === null || Number.isFinite(win.window_minutes)) && {
+          minutes: win.window_minutes
+        }),
+        ...((win.resets_at === null || Number.isFinite(win.resets_at)) && {
+          resetsAt: win.resets_at
+        })
       }
     : current
 }

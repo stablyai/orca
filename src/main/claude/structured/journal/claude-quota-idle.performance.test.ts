@@ -136,6 +136,33 @@ it.each([false, true])(
   }
 )
 
+it('attributes a new send’s pre-echo rejection while the previous display turn is open', () => {
+  const { send } = claudeTurn()
+  send({ type: 'system', subtype: 'init' }, NOW)
+  send({ type: 'rate_limit_event', rate_limit_info: fableReport }, NOW + 1, {
+    startedSend: { clientMessageId: 'send-b' }
+  })
+  expect(turnOf()?.turnId).toBe('prompt-1')
+  send(
+    {
+      type: 'user',
+      uuid: 'echo-b',
+      message: { role: 'user', content: [{ type: 'text', text: 'second prompt' }] }
+    },
+    NOW + 2,
+    { startsTurn: true, clientMessageId: 'send-b' }
+  )
+  send(fableQuota, NOW + 3)
+  send(idle, NOW + 4)
+  const turnItemId = journal
+    .items()
+    .find((item) => readAgentJournalTurn(item.body)?.turnId === 'echo-b')?.itemId
+  expect(turnItemId).toBeDefined()
+  for (const cut of quotaCuts()) {
+    expect(cut).toMatchObject({ turnItemId, blockers: [fableBlocker], resetsAt: RESET })
+  }
+})
+
 it('keeps an empty-parent child rejection out of a root 500 failure cut', () => {
   const { send } = claudeTurn()
   send(

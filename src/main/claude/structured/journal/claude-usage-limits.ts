@@ -136,7 +136,8 @@ export class ClaudeUsageLimits {
     if (message.type !== 'rate_limit_event') {
       return
     }
-    if (!attempt && userItemId) {
+    const openUserItemId = attempt && 'userItemId' in attempt ? attempt.userItemId : undefined
+    if (userItemId && userItemId !== openUserItemId) {
       this.pending ??= { userItemId, token: {} }
       attempt = this.pending.token
     }

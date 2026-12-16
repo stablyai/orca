@@ -135,20 +135,23 @@ describe('codex rollout turn-end failure and rate-limit reset', () => {
     expect(transcript.rateLimits?.primary).toEqual({ usedPercent: 100, resetsAt: 1800000000 })
   })
 
-  it('retains a reversed window’s duration and its reset through a sparse rollout update', () => {
+  it.each([
+    { initial: 99, patch: { used_percent: 100 } },
+    { initial: 100, patch: { used_percent: '100', window_minutes: '300', resets_at: 'bad' } }
+  ])('retains a reversed window after sparse rollout patch $patch', ({ initial, patch }) => {
     const transcript = createCodexSubagentTranscriptState()
     applyCodexParentTranscript(transcript, new Map(), [
       ev({
         type: 'token_count',
         rate_limits: {
           primary: {
-            used_percent: 99,
+            used_percent: initial,
             window_minutes: 10080,
             resets_at: RESET_SEC
           }
         }
       }),
-      ev({ type: 'token_count', rate_limits: { primary: { used_percent: 100 } } }),
+      ev({ type: 'token_count', rate_limits: { primary: patch } }),
       ev({
         type: 'task_complete',
         turn_id: 'turn',
