@@ -2,7 +2,6 @@ import { translate } from '@/i18n/i18n'
 import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { browserCreateFailureCode } from '@/runtime/browser/creation/web-runtime-browser-create-failure-code'
 import type { WebRuntimeBrowserCreationFailureInfo } from '@/runtime/browser/creation/web-runtime-browser-creation-context'
-import { isQuietBrowserCreationEnd } from '@/runtime/browser/creation/web-runtime-browser-creation-failure'
 import { SEARCH_ENGINE_LABELS } from '../../../../../shared/browser/navigation/browser-url'
 import type { WorkspaceBrowserTabIntent } from './workspace-browser-tab-open'
 
@@ -115,16 +114,6 @@ export function remoteOpenFailure(
     { kind: 'host-error', stage, code },
     failure
   )
-}
-
-/** Whether a failed open ends without a report, judged as a remote create's end with the failure it
- *  reported or carries: a failed cleanup reports even for a request a newer one replaced. */
-export function isQuietOpenFailure(
-  error: unknown,
-  isCurrentRequest: (() => boolean) | undefined,
-  creationFailure = error instanceof WorkspaceBrowserOpenError ? error.creationFailure : null
-): boolean {
-  return isQuietBrowserCreationEnd(error, creationFailure, isCurrentRequest)
 }
 
 /** The toast's one-line cause for a failed open, so a report names it; null when there is none. */

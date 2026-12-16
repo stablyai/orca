@@ -11,6 +11,7 @@ import {
   materializedBrowserLinkOutcome
 } from './workspace-browser-link-open'
 import { createWebRuntimeSessionBrowserTab } from '@/runtime/browser/creation/web-runtime-browser-creation'
+import { isQuietBrowserCreationEnd } from '@/runtime/browser/creation/web-runtime-browser-creation-failure'
 import type { WebRuntimeBrowserCreationFailureInfo } from '@/runtime/browser/creation/web-runtime-browser-creation-context'
 import { resolveWebRuntimeBrowserClientTargetGroup } from '@/runtime/browser/creation/web-runtime-browser-client-target-group'
 import { useAppStore } from '@/store/index'
@@ -28,7 +29,6 @@ import {
   clientCreateFailure,
   hostUnavailableFailure,
   intentPresentation,
-  isQuietOpenFailure,
   NOT_WEB_LINK,
   openFailure,
   remoteOpenFailure,
@@ -288,7 +288,7 @@ export async function openWorkspaceBrowserTab(
   }).catch((error: unknown) => error)
   if (outcome !== true) {
     // Closing the staged tab while it opened ends the open quietly, as a newer request does.
-    if (!isQuietOpenFailure(outcome, isCurrentRequest, failure)) {
+    if (!isQuietBrowserCreationEnd(outcome, failure, isCurrentRequest)) {
       throw remoteOpenFailure(presentation.error, failure, outcome === false ? null : outcome)
     }
     request.onLinkOutcome?.({ status: 'superseded' })
@@ -304,13 +304,12 @@ export async function openWorkspaceBrowserTabForLink(
   try {
     await openWorkspaceBrowserTab({
       ...request,
-      onLinkOutcome: (result) => {
-        outcome = result
-      }
+      onLinkOutcome: (result) => (outcome = result)
     })
   } catch (error) {
+    const failure = error instanceof WorkspaceBrowserOpenError ? error.creationFailure : null
     // The open is awaited, so a newer choice can land before even an immediate failure arrives.
-    if (isQuietOpenFailure(error, request.linkContext.isCurrentRequest)) {
+    if (isQuietBrowserCreationEnd(error, failure, request.linkContext.isCurrentRequest)) {
       return { status: 'superseded' }
     }
     // A failure that knows its reason keeps it, so the toast can name it.

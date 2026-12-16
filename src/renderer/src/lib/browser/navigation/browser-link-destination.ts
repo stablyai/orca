@@ -8,6 +8,8 @@ import type { LinkOpenIntent } from '../../links/placement/link-open-intent'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../workspace/ownership/worktree-runtime-owner'
 import { resolveLinkOpenSidePlacement } from '../../links/placement/adjacent-link-open-group'
 import { opensLinksAsTab } from '../../../../../shared/browser/navigation/browser-link-opening-settings'
+import { isTabClosePending } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import { isBrowserTabPublicationWanted } from '@/store/slices/browser/tabs/browser-tab-publication'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '@/store/types'
 import type {
@@ -224,16 +226,23 @@ export function selectBrowserLinkDestination(
   const matchesPage = createBrowserLinkPageMatcher(state, destination)
   const matchingGroups = new Set<string>()
   const liveGroups = liveLinkOpenGroupIds(state, worktreeId)
+  // A tab main is closing, or a page a newer request replaced before it showed, is going away:
+  // reusing it would lose this open too, and it must not rank against the pages that stay.
   for (const tab of wrappersByWorkspace.values()) {
-    if (!tab || !matchesHost(tab.executionHostId) || !liveGroups.has(tab.groupId)) {
+    if (
+      !tab ||
+      isTabClosePending(tab.id) ||
+      !matchesHost(tab.executionHostId) ||
+      !liveGroups.has(tab.groupId)
+    ) {
       continue
     }
     const workspace = workspaces.get(tab.entityId)
     if (!workspace) {
       continue
     }
-    const matchingPages = (state.browserPagesByWorkspace[workspace.id] ?? []).filter((page) =>
-      matchesPage(workspace, page)
+    const matchingPages = (state.browserPagesByWorkspace[workspace.id] ?? []).filter(
+      (page) => isBrowserTabPublicationWanted(page.id) && matchesPage(workspace, page)
     )
     const pagesById = new Map(matchingPages.map((page) => [page.id, page]))
     const page =

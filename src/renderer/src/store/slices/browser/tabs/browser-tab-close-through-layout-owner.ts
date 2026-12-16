@@ -14,7 +14,6 @@ import {
   type RecentlyClosedTabPosition
 } from '../../tabs/recently-closed-tab-position'
 import { closeContentTabThroughLayoutOwner } from '../../tabs/content-tab-close-through-layout-owner'
-import { isBrowserTabUnpublished } from './browser-tab-publication'
 import type { BrowserSliceGet, RemoteBrowserPageHandle } from '../browser-slice-contract'
 
 /** A browser tab as the window drew it when it asked main to close it. */
@@ -85,9 +84,6 @@ export function closeBrowserTabThroughLayoutOwner(
   return closeContentTabThroughLayoutOwner(get, entry, {
     nextActiveTabId,
     recordClose: reason,
-    ...(reason === 'cleanup' && isBrowserTabUnpublished(browserTabId)
-      ? { keepSelection: true }
-      : {}),
     ...(shownPageUrl && shownPageUrl.length <= MAX_CLOSED_PAGE_URL_LENGTH
       ? { closedPageUrl: shownPageUrl }
       : {}),

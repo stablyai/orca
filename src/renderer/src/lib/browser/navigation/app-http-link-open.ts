@@ -163,7 +163,6 @@ export function openUnhandledJiraIssueLink(
   if (
     event.defaultPrevented ||
     (event.button !== 0 && event.button !== 1) ||
-    event.altKey ||
     // macOS Ctrl+click opens the context menu.
     (mac && event.button === 0 && event.ctrlKey && !event.metaKey)
   ) {
@@ -193,7 +192,8 @@ export function openUnhandledJiraIssueAnchor(
   anchor: HTMLAnchorElement,
   opensBrowser = false
 ): void {
-  if (!anchor.hasAttribute('download')) {
+  // An anchor's Alt+click and download keep the browser's own save.
+  if (!event.altKey && !anchor.hasAttribute('download')) {
     openUnhandledJiraIssueLink(event, anchor.href, opensBrowser)
   }
 }

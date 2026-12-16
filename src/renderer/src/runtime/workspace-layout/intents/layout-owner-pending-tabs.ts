@@ -3,8 +3,11 @@
 /** The tab main's frame shows (its own id for a repeat open), or null when main refused. */
 type Outcome = string | null
 
-/** An open, with the group it asked for, or a close; `cleansFile`: a closeFile waits on it. */
-type PendingAsk = { kind: 'open'; groupId?: string } | { kind: 'close'; cleansFile?: true }
+/** An open, with the group it asked for, or a close; `cleansFile`: a closeFile waits on it.
+ *  A close can suggest a neighbor if the active tab disappears and no recent tab survives. */
+type PendingAsk =
+  | { kind: 'open'; groupId?: string }
+  | { kind: 'close'; cleansFile?: true; nextActiveTabId?: string }
 
 type PendingTab = {
   worktreeId: string
@@ -88,6 +91,13 @@ export function pendingTabGroupId(tabId: string): string | undefined {
 /** Whether main has yet to answer this tab's close: a repeat close joins it, sending nothing. */
 export function isTabClosePending(tabId: string): boolean {
   return pending.get(tabId)?.ask.kind === 'close'
+}
+
+export function pendingCloseNextActiveTabId(worktreeId: string, tabId: string): string | undefined {
+  const entry = pending.get(tabId)
+  return entry?.worktreeId === worktreeId && entry.ask.kind === 'close'
+    ? entry.ask.nextActiveTabId
+    : undefined
 }
 
 /** Notes that a closeFile's cleanup waits on this tab's pending close. */

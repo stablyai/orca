@@ -7,6 +7,7 @@ import type { TabsSlice } from '@/store/slices/tabs/tabs-slice-contract'
 import { removeGroupLayoutLeaf } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
 import { mainHoldsEmptyGroups } from '../server/empty-group-holders'
+import { isTabClosePending } from '../intents/layout-owner-pending-tabs'
 
 /** Describe the sole tab’s new group beside its sibling. None for the workspace’s only group. state may predate tab creation, as editor opens do. */
 export function newGroupSplitOf(
@@ -25,7 +26,9 @@ export function newGroupSplitOf(
   )
 }
 
-/** As `newGroupSplitOf`, against a candidate group list and layout tree without mutating the store. */
+/** As `newGroupSplitOf`, against a candidate group list and layout tree without mutating the store.
+ *  Include the split if the group could disappear before the open reaches main. Skip neighbors that
+ *  could disappear too. */
 export function newGroupSplitIn(
   state: WorktreeOperationRouteState,
   worktreeId: string,
@@ -35,16 +38,16 @@ export function newGroupSplitIn(
   tabId: string
 ): { split: NewGroupSplit } | null {
   const group = groups.find((entry) => entry.id === groupId)
-  if (!group || group.tabOrder.some((id) => id !== tabId) || !layout) {
+  if (!group || group.tabOrder.some((id) => id !== tabId && !isTabClosePending(id)) || !layout) {
     return null
   }
-  if (mainHoldsEmptyGroups(state, worktreeId)) {
-    return splitBeside(layout, groupId)
-  }
   // An older server never got the window's empty groups, so the split names none of them.
+  const keepsEmptyGroups = mainHoldsEmptyGroups(state, worktreeId)
   let held: TabGroupLayoutNode | null = layout
   for (const other of groups) {
-    if (held && other.id !== groupId && other.tabOrder.length === 0) {
+    const gone =
+      other.tabOrder.length > 0 ? other.tabOrder.every(isTabClosePending) : !keepsEmptyGroups
+    if (held && other.id !== groupId && gone) {
       held = removeGroupLayoutLeaf(held, other.id)
     }
   }

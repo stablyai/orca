@@ -147,11 +147,6 @@ export function isBrowserTabPublicationWanted(pageId: string): boolean {
   return !p || isWanted(p)
 }
 
-/** Whether this browser tab still holds a page that never got its address. */
-export function isBrowserTabUnpublished(tabId: string): boolean {
-  return [...publications.values()].some((p) => p.tabId === tabId)
-}
-
 /** The tab closing or the page going away (by tab or page id): it never gets its address, and the
  *  close already asked for stays the only one. */
 export function abandonBrowserTabPublication(id: string): void {

@@ -35,6 +35,7 @@ import {
 } from './frame-slice-live-titles'
 import type { AppState } from '../../types'
 import type { WorkspaceLayoutCache } from '../workspace-layout-cache'
+import { pendingCloseNextActiveTabId } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 
 export type LayoutFrameSliceInput = {
   /** Workspace key → its layout as the last frame published it. */
@@ -89,9 +90,11 @@ function stampExecutionHosts(
   )
 }
 
-/** A group shows the view's tab, else its most recently active surviving tab, else its first. */
+/** Keep the current or most recent tab. If neither survives, try the closing tab's neighbor before
+ *  the first tab. */
 function withShownTabs(
-  groupsByWorktree: AppState['groupsByWorktree']
+  groupsByWorktree: AppState['groupsByWorktree'],
+  viewGroups: DesktopLayoutView['groups']
 ): AppState['groupsByWorktree'] {
   return Object.fromEntries(
     Object.entries(groupsByWorktree).map(([key, groups]) => [
@@ -101,7 +104,10 @@ function withShownTabs(
           return group
         }
         const recent = group.recentTabIds ?? []
-        const activeTabId = recent.at(-1) ?? group.tabOrder[0]!
+        const closed = viewGroups[key]?.[group.id]?.activeTabId
+        const next = closed ? pendingCloseNextActiveTabId(key, closed) : undefined
+        const activeTabId =
+          recent.at(-1) ?? (next && group.tabOrder.includes(next) ? next : group.tabOrder[0]!)
         const recentTabIds =
           recent.at(-1) === activeTabId
             ? recent
@@ -212,7 +218,7 @@ function buildLayoutFrameSlicesTitledBy(
     terminalLayoutsByTabId,
     activeTabIdByWorktree,
     ...editorTabs,
-    groupsByWorktree: withShownTabs(editorTabs.groupsByWorktree),
+    groupsByWorktree: withShownTabs(editorTabs.groupsByWorktree, view.groups),
     openFiles,
     editorDrafts: editor.state.editorDrafts,
     markdownFrontmatterVisible: editor.state.markdownFrontmatterVisible,
