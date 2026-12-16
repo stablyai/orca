@@ -153,15 +153,16 @@ export function createIncrementalSyntaxTokenizer(
 
   const tokenize: IncrementalSyntaxTokenizer = Object.assign(
     (code: string, budgetMs: number): SyntaxProgress => {
+      let matched = matchingPreservedPrefix(code, preserved)
       if (!code.startsWith(completed) || state?.isDisposed) {
-        if (lastRendered && (!preserved || lastRendered.code.length >= preserved.code.length)) {
+        // An edit can match more of the latest partial render than the longer released document.
+        const latest = matchingPreservedPrefix(code, lastRendered)
+        if (latest && latest.length >= (matched?.length ?? 0)) {
           preserved = lastRendered
-        } else if (lines.length > 0 && (!preserved || completed.length >= preserved.code.length)) {
-          preserved = { code: completed, lines, degraded }
+          matched = latest
         }
         clearGrammarCursor()
       }
-      const matched = matchingPreservedPrefix(code, preserved)
       if (matched && matched.length === code.length) {
         return recordRendered(code, {
           lines: matched.lines,

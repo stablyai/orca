@@ -248,10 +248,14 @@ export function createBotHostRead<T>(
   }
 
   const requestMore = (bot: BotRef): Promise<T | null> => {
-    const entry = entryFor(bot)
+    const key = botRefKey(bot)
+    const entry = entries.get(key)
+    if (!entry || entry.listeners.size === 0) {
+      return Promise.resolve(null)
+    }
     return new Promise((tell) => {
       entry.more.push(tell)
-      schedule(botRefKey(bot), entry, true)
+      schedule(key, entry, true)
     })
   }
 

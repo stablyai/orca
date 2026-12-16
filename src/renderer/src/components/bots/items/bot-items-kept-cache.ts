@@ -1,3 +1,5 @@
+import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import type { BotItemsWhose } from '../../../../../shared/bots/bot-chat-people'
 import { BOT_ITEM_LIMITS, type BotItem } from '../../../../../shared/bots/bot-items'
 import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
 import { createBotHostKeptValues } from '../bot-host-read-entry'
@@ -5,6 +7,19 @@ import { createBotHostKeptValues } from '../bot-host-read-entry'
 /** Bots whose last Items list stays after their tabs close. */
 export const KEPT_ITEM_LISTS = 8
 export const KEPT_COMPACT_ITEM_LISTS = 64
+export const EMPTY_SCOPED_BOT_ITEMS_READ: BotItemsListRead = {
+  items: [],
+  counts: {},
+  seenEventId: 'e0'
+}
+
+export function scopedBotItemsReadKey(
+  bot: BotRef,
+  chats: readonly string[] | null,
+  whose: BotItemsWhose
+): string {
+  return JSON.stringify([botRefKey(bot), chats, whose])
+}
 
 export function compactBotItemsForKeep(read: BotItemsListRead): BotItemsListRead {
   const open: BotItem[] = []

@@ -7,6 +7,7 @@ import type { AppState } from '@/store/types'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
 import {
+  CHAT_TREE_CAPS,
   botOwnChatTree,
   orderBotChats,
   type BotChatTreeChat,
@@ -14,6 +15,9 @@ import {
   type BotChatTreeWorker
 } from '../../../../shared/bots/bot-chat-tree'
 import { botChatTreeCursor, mergeShownFinished } from '../../../../shared/bots/bot-chat-tree-model'
+import { shownRowCount } from '../../../../shared/list-overflow'
+import { ellipsizeCodeUnits } from '../../../../shared/text/surrogate-safe-text-slice'
+import { copyUtf16SuffixToOwnedString } from '../../../../shared/text/owned-utf16-suffix'
 import { createBotHostRead, useBotHostRead, type BotHostReadState } from './use-bot-host-read'
 import { useBotHostReadState } from './use-bot-host-read-state'
 import { onBotDocumentVisibilityChange } from './bot-visibility-listener'
@@ -26,11 +30,27 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 const CHAT_TREE_MIN_READ_GAP_MS = 1000
 const KEPT_CHAT_TREES = 20
 const KEPT_COMPACT_CHAT_TREES = 64
+const COMPACT_WORKER_SUMMARY_MAX = 160
+
+function compactChatTreeWorker(worker: BotChatTreeWorker): BotChatTreeWorker {
+  if (!worker.summary || worker.summary.length <= COMPACT_WORKER_SUMMARY_MAX) {
+    return worker
+  }
+  const summary = ellipsizeCodeUnits(worker.summary, COMPACT_WORKER_SUMMARY_MAX - 1)
+  return { ...worker, summary: copyUtf16SuffixToOwnedString(summary, summary.length) }
+}
 
 function compactChatTreeForKeep(read: BotChatTreeRead): BotChatTreeRead {
   return {
     workspaceChats: read.workspaceChats,
-    chats: read.chats.map((chat) => (chat.finished.length > 0 ? { ...chat, finished: [] } : chat))
+    chats: read.chats.map((chat) => {
+      const count = shownRowCount(chat.finishedTotal, CHAT_TREE_CAPS.finishedShown)
+      const finished = chat.finished.slice(0, count).map(compactChatTreeWorker)
+      return finished.length === chat.finished.length &&
+        finished.every((worker, index) => worker === chat.finished[index])
+        ? chat
+        : { ...chat, finished }
+    })
   }
 }
 

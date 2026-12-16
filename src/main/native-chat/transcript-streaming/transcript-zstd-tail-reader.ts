@@ -175,6 +175,9 @@ export async function readZstdNativeChatTranscriptTailFile<L = NativeChatTurnLif
     for await (const rawLine of lines) {
       signal?.throwIfAborted()
       const offset = lineOffset
+      if (endOffset !== undefined && offset >= endOffset) {
+        break
+      }
       lineOffset += rawLine.byteLength
       if (caching && lineOffset > MAX_CACHE_BYTES) {
         caching = false
@@ -183,9 +186,6 @@ export async function readZstdNativeChatTranscriptTailFile<L = NativeChatTurnLif
       }
       if (!rawLine.terminated && !includeTrailing) {
         continue
-      }
-      if (endOffset !== undefined && offset >= endOffset) {
-        break
       }
       if (rawLine.line === OVERSIZED_SENTINEL) {
         oversized++

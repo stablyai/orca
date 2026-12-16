@@ -255,6 +255,17 @@ describe('orchestration db perf contracts', () => {
       // Once reads and writes stop for 60s, the idle shrink timer releases the page cache once.
       await vi.advanceTimersByTimeAsync(60_000)
       expect(countShrinks()).toBe(1)
+
+      // Background non-prune maintenance probes alone must not rearm idle shrinking.
+      await vi.advanceTimersByTimeAsync(2 * 60_000)
+      expect(countShrinks()).toBe(1)
+
+      // A subsequent read-only burst after idle must rearm the timer and shrink once quiet again.
+      db.getDispatchContextById('post-idle-read-burst')
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(countShrinks()).toBe(1)
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(countShrinks()).toBe(2)
     } finally {
       await maintenance.stop()
     }

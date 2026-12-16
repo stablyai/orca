@@ -4,7 +4,11 @@ import type {
   StructuredAgentSessionReadOwner,
   StructuredAgentSessionReadSnapshot
 } from './structured-agent-session-read-owner-contract'
-import { estimateWarmReadSnapshotBytes } from './structured-agent-session-warm-snapshot'
+import {
+  buildCompactWarmReadSnapshot,
+  estimateWarmReadSnapshotBytes,
+  MAX_WARM_SNAPSHOT_ENTRY_BYTES
+} from './structured-agent-session-warm-snapshot'
 
 const owners = new Map<string, StructuredAgentSessionReadOwner>()
 // Why: reopening a chat soon after its view was released paints this kept transcript at once and resumes from its
@@ -14,15 +18,44 @@ export const KEPT_RELEASED_READ_OWNERS = 6
 export const KEPT_PARKED_RELEASED_READ_OWNERS = 2
 // Retain compact byte-bounded warm tails across the former 16-chat working set so recent chats still reopen warm.
 export const KEPT_WARM_WORKING_SET_READ_OWNERS = 16
-const MAX_WARM_SNAPSHOT_TOTAL_BYTES = 4 * 1024 * 1024
 const KEPT_WARM_TAIL_SNAPSHOTS = KEPT_WARM_WORKING_SET_READ_OWNERS - KEPT_RELEASED_READ_OWNERS
+const MAX_WARM_SNAPSHOT_TOTAL_BYTES = 4 * 1024 * 1024
+const TARGET_WARM_SNAPSHOT_SHARE_BYTES = Math.floor(
+  MAX_WARM_SNAPSHOT_TOTAL_BYTES / KEPT_WARM_TAIL_SNAPSHOTS
+)
 const released = new Map<string, StructuredAgentSessionReadOwner>()
 
 const warmSnapshots = new BoundedMap<string, StructuredAgentSessionReadSnapshot>({
   maxEntries: KEPT_WARM_TAIL_SNAPSHOTS,
   maxBytes: MAX_WARM_SNAPSHOT_TOTAL_BYTES,
-  sizeOf: (snapshot) => estimateWarmReadSnapshotBytes(snapshot)
+  maxEntryBytes: MAX_WARM_SNAPSHOT_ENTRY_BYTES,
+  sizeOf: estimateWarmReadSnapshotBytes
 })
+
+function fairShare(
+  snapshot: StructuredAgentSessionReadSnapshot
+): StructuredAgentSessionReadSnapshot {
+  if (estimateWarmReadSnapshotBytes(snapshot) <= TARGET_WARM_SNAPSHOT_SHARE_BYTES) {
+    return snapshot
+  }
+  return buildCompactWarmReadSnapshot(snapshot, TARGET_WARM_SNAPSHOT_SHARE_BYTES) ?? snapshot
+}
+
+function admitWarmSnapshot(key: string, candidate: StructuredAgentSessionReadSnapshot): void {
+  warmSnapshots.delete(key)
+  if (
+    warmSnapshots.retainedBytes + estimateWarmReadSnapshotBytes(candidate) >
+    MAX_WARM_SNAPSHOT_TOTAL_BYTES
+  ) {
+    // Rewrite in LRU order so a smaller tier can save a chat without changing eviction priority.
+    for (const [storedKey, stored] of warmSnapshots.entries()) {
+      warmSnapshots.set(storedKey, fairShare(stored))
+    }
+    candidate = fairShare(candidate)
+  }
+  warmSnapshots.set(key, candidate)
+}
+
 export function structuredReadOwnerKey(
   sessionId: string,
   target: RuntimeClientTarget | null,
@@ -208,7 +241,7 @@ export function forgetStructuredReadOwner(
       try {
         const compact = oldOwner.createWarmSnapshot?.()
         if (compact) {
-          warmSnapshots.set(oldKey, compact)
+          admitWarmSnapshot(oldKey, compact)
         }
         if (oldOwner.evict) {
           oldOwner.evict()

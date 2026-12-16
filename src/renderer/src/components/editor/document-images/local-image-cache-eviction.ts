@@ -40,6 +40,9 @@ export function evictForLocalImageAdmission(args: {
     key,
     now
   )
+  if (pinnedBytes + byteLength > maxPinnedBytes) {
+    return false
+  }
   let projectedTotalBytes = pinnedBytes + graceBytes + unpinnedBytes + byteLength
   let projectedUnpinnedBytes = unpinnedBytes + (pinned || oversizedUnpinned ? 0 : byteLength)
   let projectedUnpinnedEntries = unpinnedEntries + (pinned || oversizedUnpinned ? 0 : 1)

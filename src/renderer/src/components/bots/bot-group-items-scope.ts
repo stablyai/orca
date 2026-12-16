@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { botRefKey } from '@/lib/bot-hosts'
 import { useBotOthersWorkScope } from '@/lib/bot-own-work'
 import type { Bot } from '../../../../shared/bot-types'
@@ -8,11 +8,7 @@ import {
   botNeedChat,
   botWorkerChatMap
 } from '../../../../shared/bots/bot-group-items-scope'
-import {
-  botItemsByDispatch,
-  botItemsClosedInTimeOrder,
-  botItemsNeedingOwner
-} from '../../../../shared/bots/bot-item-groups'
+import { botItemsByDispatch, botItemsNeedingOwner } from '../../../../shared/bots/bot-item-groups'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import { botActivityRowWaitsOnOwner, botNeedsYouCount } from '../../../../shared/bots/bot-now'
 import { scopeBotActivityForStatus } from '../../../../shared/bots/bot-others-work'
@@ -27,6 +23,7 @@ import { useBotActivity } from './use-bot-activity'
 import { useBotChatTree } from './use-bot-chat-tree'
 import type { BotHostReadState } from './use-bot-host-read'
 import { useBotNeedsYouCount, useBotNow, type BotNeedView } from './use-bot-now'
+import { runGroupClosedPageLoad, type GroupClosedMemberRead } from './bot-group-closed-page-load'
 
 export type ResolvedNeedChat = { chatId: string | null; chat: BotChatTreeChat | null }
 
@@ -151,11 +148,6 @@ export function useScopedMemberNow(
   )
 }
 
-type GroupClosedMemberRead = {
-  bot: Bot
-  list: Pick<BotItemsShownList, 'closedEndAt' | 'closedEnded' | 'items' | 'loadMoreClosed'>
-}
-
 export function useGroupPagedClosedItems<T extends GroupClosedMemberRead>(
   shownReads: readonly T[],
   members: readonly Bot[],
@@ -176,104 +168,16 @@ export function useGroupPagedClosedItems<T extends GroupClosedMemberRead>(
       return null
     }
     return (): Promise<BotItemsClosedPage> =>
-      new Promise<BotItemsClosedPage>((resolve, reject) => {
-        type PageEntry = {
-          closed: BotItem[]
-          more: boolean
-          endAt: number | null
-          bot: Bot
-          fetched: readonly BotItem[] | null
-        }
-        const total = shownReads.length
-        const keys = shownReads.map((read) => botRefKey(read.bot))
-        const results = Array.from<PageEntry | undefined>({ length: total })
-        const resolved = Array.from({ length: total }, () => false)
-        let settled = false
-
-        const cleanup = (): void => {
-          activeLoadsRef.current.delete(reconcile)
-        }
-        const fail = (reason: unknown): void => {
-          if (settled) {
-            return
-          }
-          settled = true
-          cleanup()
-          reject(reason)
-        }
-        const tryFinish = (): void => {
-          if (settled) {
-            return
-          }
-          const activePages: PageEntry[] = []
-          for (let i = 0; i < total; i += 1) {
-            if (!memberKeysRef.current.has(keys[i]!)) {
-              continue
-            }
-            if (!resolved[i]) {
-              return
-            }
-            activePages.push(results[i]!)
-          }
-          settled = true
-          cleanup()
-          // Publish ownership only once all required still-current reads succeed.
-          for (const page of activePages) {
-            page.fetched?.forEach((item) => pagedOwners.current.set(item.uid, page.bot))
-          }
-          resolve({
-            items: botItemsClosedInTimeOrder(activePages),
-            more: activePages.some((member) => member.more)
-          })
-        }
-        const reconcile = (): void => {
-          if (!mountedRef.current) {
-            fail(new Error('group_closed_page_cancelled'))
-            return
-          }
-          tryFinish()
-        }
-        activeLoadsRef.current.add(reconcile)
-
-        for (let i = 0; i < total; i += 1) {
-          const read = shownReads[i]!
-          const memberKey = keys[i]!
-          const closed = memberClosed(read)
-          if (!read.list.loadMoreClosed) {
-            results[i] = { ...closed, bot: read.bot, fetched: null }
-            resolved[i] = true
-            continue
-          }
-          const loadMember = read.list.loadMoreClosed
-          void Promise.resolve()
-            .then(() => loadMember())
-            .then(
-              (page) => {
-                results[i] = {
-                  closed: [...closed.closed, ...page.items],
-                  more: page.more,
-                  endAt: null,
-                  bot: read.bot,
-                  fetched: page.items
-                }
-                resolved[i] = true
-                tryFinish()
-              },
-              (reason: unknown) => {
-                // Reject promptly when a still-current member fails; ignore departed members.
-                if (memberKeysRef.current.has(memberKey)) {
-                  fail(reason)
-                } else {
-                  resolved[i] = true
-                  tryFinish()
-                }
-              }
-            )
-        }
-        tryFinish()
+      runGroupClosedPageLoad({
+        shownReads,
+        memberClosed,
+        memberKeysRef,
+        mountedRef,
+        activeLoads: activeLoadsRef.current,
+        pagedOwners: pagedOwners.current
       })
   }, [shownReads, memberClosed])
-  useEffect(() => {
+  useLayoutEffect(() => {
     memberKeysRef.current = memberKeys
     for (const [uid, owner] of pagedOwners.current) {
       if (botByUid.has(uid) || !memberKeys.has(botRefKey(owner))) {
@@ -284,7 +188,7 @@ export function useGroupPagedClosedItems<T extends GroupClosedMemberRead>(
       reconcile()
     }
   }, [botByUid, memberKeys])
-  useEffect(() => {
+  useLayoutEffect(() => {
     mountedRef.current = true
     const owners = pagedOwners.current
     const activeLoads = activeLoadsRef.current

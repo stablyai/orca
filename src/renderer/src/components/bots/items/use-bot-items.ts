@@ -30,8 +30,10 @@ import { useBotHostReadState } from '../use-bot-host-read-state'
 import {
   acquireActiveScopedBotItemsRead,
   compactBotItemsForKeep,
+  EMPTY_SCOPED_BOT_ITEMS_READ,
   KEPT_COMPACT_ITEM_LISTS,
-  KEPT_ITEM_LISTS
+  KEPT_ITEM_LISTS,
+  scopedBotItemsReadKey
 } from './bot-items-kept-cache'
 
 export { KEPT_ITEM_LISTS }
@@ -44,6 +46,7 @@ const ITEMS_KINDS: readonly BotChangeKind[] = ['items', 'workers']
 
 /** Rows need no description, done means or close note: the opened item reads its own. */
 const SUMMARY = { summary: true }
+const noMoreItems = async (): Promise<BotItemsRead | null> => null
 
 /** The list call for a bot (or some of its chats, or one person's), every read a summary. */
 function listCall(
@@ -150,13 +153,6 @@ export function useStableBotItemChats(chatIds: readonly string[] | null): readon
   return useMemo(() => (key === null ? null : key === '' ? [] : key.split('\n')), [key])
 }
 
-function scopedReadKey(bot: BotRef, chats: readonly string[] | null, whose: BotItemsWhose): string {
-  return JSON.stringify([botRefKey(bot), chats, whose])
-}
-
-const EMPTY_SEEN_EVENT_ID = 'e0'
-const EMPTY_SCOPED_READ: BotItemsRead = { items: [], counts: {}, seenEventId: EMPTY_SEEN_EVENT_ID }
-
 /** These chats' items, or one person's, while the filter shows them, with their own counts and Closed
  *  pages; re-read on change, one read at a time. */
 export function useBotChatItems(
@@ -174,30 +170,37 @@ export function useBotChatItems(
 } {
   const { hostId, id } = bot
   const chats = useStableBotItemChats(chatIds)
-  type Scoped = { chats: readonly string[] | null; whose: BotItemsWhose; value: BotItemsRead }
+  const scopeKey = scopedBotItemsReadKey({ hostId, id }, chats, whose)
+  type Scoped = { key: string; value: BotItemsRead }
   const [read, setRead] = useState<Scoped | null>(null)
   // Keyed by scope, like `landed`: a failure is the scope's that failed, never the next pick's.
   const [failedKey, setFailedKey] = useState<string | null>(null)
   const [landedKey, setLandedKey] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
-  const moreRef = useRef<() => Promise<BotItemsRead | null>>(async () => null)
-  // The last read of this scope outlives a Retry, so it keeps its loaded Closed depth.
+  const moreRef = useRef<() => Promise<BotItemsRead | null>>(noMoreItems)
+  // The last read of this exact full scope outlives a Retry, so it keeps its loaded Closed depth.
   const kept = useRef<Scoped | null>(null)
   useEffect(() => {
     if ((chats === null && whose === 'default') || chats?.length === 0) {
+      kept.current = null
+      moreRef.current = noMoreItems
+      setRead(null)
+      setFailedKey(null)
+      setLandedKey(null)
       return
     }
     const call = listCall({ hostId, id }, chats, whose)
-    const key = scopedReadKey({ hostId, id }, chats, whose)
+    const key = scopeKey
     let live = true
     const scopeLease = acquireActiveScopedBotItemsRead(
       key,
-      kept.current?.chats === chats && kept.current.whose === whose ? kept.current.value : null
+      kept.current?.key === key ? kept.current.value : null
     )
     let last: BotItemsRead | null = scopeLease.initial
-    if (last) {
-      setRead({ chats, whose, value: last })
-    }
+    kept.current = last ? { key, value: last } : null
+    setRead(kept.current)
+    setFailedKey((failed) => (failed === key ? failed : null))
+    setLandedKey((landed) => (landed === key ? landed : null))
     let missed = false
     // One read out at a time; asks during it share one more after it, so the last to land is newest.
     let reading = false
@@ -221,9 +224,9 @@ export function useBotChatItems(
       const land = (value: BotItemsRead): void => {
         if (live && value !== last) {
           last = value
-          kept.current = { chats, whose, value }
+          kept.current = { key, value }
           scopeLease.update(value)
-          setRead({ chats, whose, value })
+          setRead(kept.current)
         }
       }
       loadBotItemsList(call, last, ask, { show: land, live: () => live, pageUnmoved: true })
@@ -281,22 +284,23 @@ export function useBotChatItems(
     return () => {
       live = false
       stop()
+      moreRef.current = noMoreItems
       const inflight = [...inFlightMore]
       inFlightMore.clear()
       inflight.forEach((told) => told(null))
       more.splice(0).forEach((told) => told(null))
       scopeLease.release(last)
     }
-  }, [hostId, id, chats, whose, attempt])
+  }, [hostId, id, chats, whose, scopeKey, attempt])
   const retry = useCallback(() => setAttempt((value) => value + 1), [])
   const readMore = useCallback(() => moreRef.current(), [])
   if (chats !== null && chats.length === 0) {
-    return { read: EMPTY_SCOPED_READ, failed: false, landed: true, retry, readMore }
+    return { read: EMPTY_SCOPED_BOT_ITEMS_READ, failed: false, landed: true, retry, readMore }
   }
   return {
-    read: read && read.chats === chats && read.whose === whose ? read.value : null,
-    failed: failedKey === scopedReadKey({ hostId, id }, chats, whose),
-    landed: landedKey === scopedReadKey({ hostId, id }, chats, whose),
+    read: read?.key === scopeKey ? read.value : null,
+    failed: failedKey === scopeKey,
+    landed: landedKey === scopeKey,
     retry,
     readMore
   }

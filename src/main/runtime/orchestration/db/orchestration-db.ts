@@ -180,6 +180,7 @@ class OrchestrationDbCore {
       }
     )
     hardenOrchestrationDatabaseFiles(dbPath)
+    this.db.onActivity(() => this.idleShrink.noteActivity(this.getShrinkableDb))
     this.idleShrink.schedule(this.getShrinkableDb)
   }
 
@@ -245,6 +246,7 @@ class OrchestrationDbCore {
 
   close(): void {
     this.closed = true
+    this.db.onActivity(null)
     this.idleShrink.clear()
     for (const listener of this.closeListeners) {
       listener()

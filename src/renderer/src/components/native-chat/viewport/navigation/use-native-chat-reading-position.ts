@@ -110,8 +110,8 @@ export function useNativeChatReadingPosition({
     /** Older pages left to this return, across its retries. */
     budget: { pages: number }
   ) => void
-  /** History never became readable this reveal (every try superseded): the view opens as it would unbookmarked. */
-  onGiveUp: () => void
+  /** One fallback after the final attempt, sharing the remaining page allowance. */
+  onGiveUp: (budget: { pages: number }) => void
 }): () => boolean {
   const tab = useContext(NativeChatViewTabContext)
   const key = positionMemoryKey(positionKey)
@@ -260,15 +260,17 @@ export function useNativeChatReadingPosition({
               return
             }
             restoringRef.current = null
-            if (result === 'failed' || result === 'superseded' || result === 'budget-exhausted') {
-              // History didn't load or budget stopped before proving absence; keep the bookmark.
-              if (result === 'superseded' || result === 'budget-exhausted') {
-                // Kept for a later remount; this view is past restoring, so a reveal won't pull the reader back.
+            if (result !== 'landed' && result !== 'aborted') {
+              latest.current.onGiveUp(budget)
+              if (result === 'failed') {
+                return
+              }
+              if (result !== 'missing') {
+                // Keep the bookmark for remount without retrying on every reveal.
                 freshMountRef.current = false
                 gaveUpRef.current = true
-                latest.current.onGiveUp()
+                return
               }
-              return
             }
             // Landed, confirmed gone, or the reader moved on: the bookmark has done its job.
             freshMountRef.current = false
@@ -286,5 +288,5 @@ export function useNativeChatReadingPosition({
       cancelAnimationFrame(frame)
     }
   }, [isVisible, ready, tab, key])
-  return useCallback(() => restoringRef.current !== null, [])
+  return useCallback(() => restoringRef.current !== null || gaveUpRef.current, [])
 }

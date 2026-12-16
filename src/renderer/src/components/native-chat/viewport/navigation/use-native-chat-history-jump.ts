@@ -12,7 +12,7 @@ export type NativeChatHistoryJumpTarget =
   | { kind: 'rail'; id: string }
   /** `budget` counts down the older pages it may read, shared by every try; spent, it is `budget-exhausted`. */
   | { kind: 'item'; id: string; offset?: number; sequence?: number; budget?: { pages: number } }
-  | { kind: 'subagent'; agentId: string }
+  | { kind: 'subagent'; agentId: string; budget?: { pages: number } }
 
 /** What the committed transcript can do for a target now; `failed` means a page could not load, `budget-exhausted` means the page limit stopped before proving absence. */
 export type HistoryJumpResult =
@@ -99,7 +99,7 @@ export function useNativeChatHistoryJump({
       target: NativeChatHistoryJumpTarget,
       signal: AbortSignal
     ): Promise<HistoryJumpResult> => {
-      const budget = target.kind === 'item' ? target.budget : undefined
+      const budget = target.kind === 'rail' ? undefined : target.budget
       for (let pages = 0; ; pages += 1) {
         if (signal.aborted) {
           return 'aborted'
@@ -128,11 +128,12 @@ export function useNativeChatHistoryJump({
           // Nothing was read; the retry gets the page back.
           budget.pages += 1
         }
-        if (result === 'superseded' || result === 'failed') {
-          return result
+        if (result === 'exhausted') {
+          return 'missing'
         }
         if (result !== 'applied') {
-          return 'missing'
+          // A sliding anchor can stall a page while older history still exists.
+          return result === 'unchanged' ? 'failed' : result
         }
         await nextCommit(signal)
         if (signal.aborted) {
