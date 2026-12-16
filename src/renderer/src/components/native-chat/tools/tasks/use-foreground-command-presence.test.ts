@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { StructuredSessionRunningCommand } from '../../../../../../shared/agent-session/view/structured-session-foreground-commands'
+import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  structuredSessionRunningCommands,
+  type StructuredSessionRunningCommand
+} from '../../../../../../shared/agent-session/view/structured-session-foreground-commands'
 import { useForegroundCommandPresence } from './use-foreground-command-presence'
 
 const command = (id: string): StructuredSessionRunningCommand => ({
@@ -112,4 +116,64 @@ it('waits with no timer in a hidden pane and clears its timer on unmount', () =>
   expect(vi.getTimerCount()).toBe(1)
   view.unmount()
   expect(vi.getTimerCount()).toBe(0)
+})
+
+it('lets the grace run out while the transcript keeps changing beside a background task', () => {
+  const row = (itemId: string, body: AgentJournalRenderItem['body']): AgentJournalRenderItem => ({
+    itemId,
+    revision: 1,
+    sequence: 1,
+    observedAt: 0,
+    body,
+    turnScope: { kind: 'turn', turnItemId: 'turn' }
+  })
+  const shell = (state: 'running' | 'completed') =>
+    row('build', {
+      kind: 'tool-call',
+      name: 'Bash',
+      input: { command: 'make' },
+      callId: 'c1',
+      state
+    })
+  const turn = row('turn', { kind: 'turn', turnId: 't', state: 'running' })
+  const task = row('task', {
+    kind: 'message',
+    role: 'assistant',
+    blocks: [
+      {
+        type: 'background-task',
+        taskId: 'k',
+        kind: 'command',
+        label: 'serve',
+        state: 'working',
+        parentToolUseId: 'c0'
+      }
+    ]
+  })
+  const note = (n: number) =>
+    row(`note-${n}`, {
+      kind: 'message',
+      role: 'assistant',
+      blocks: [{ type: 'text', text: `${n}` }]
+    })
+  const view = renderHook(
+    ({ rows }: { rows: AgentJournalRenderItem[] }) =>
+      useForegroundCommandPresence(structuredSessionRunningCommands(rows, 't', 'turn').running, {
+        live: true,
+        visible: true,
+        movedToBackground: () => false
+      }).map((shown) => shown.id),
+    { initialProps: { rows: [turn, task, shell('running')] } }
+  )
+  advance(1_000)
+  expect(view.result.current).toEqual(['c1'])
+
+  view.rerender({ rows: [turn, task, shell('completed')] })
+  advance(400)
+  // A revision mid-grace (streamed text) must not restart it.
+  view.rerender({ rows: [turn, task, shell('completed'), note(1)] })
+  advance(199)
+  expect(view.result.current).toEqual(['c1'])
+  advance(1)
+  expect(view.result.current).toEqual([])
 })

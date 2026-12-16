@@ -130,5 +130,7 @@ export function structuredSessionRunningCommands(
       })
     }
   }
-  return found.length || moved.size ? { running: found.toReversed(), moved } : NO_RUNNING_COMMANDS
+  // A fresh empty list would re-arm the island's grace on every revision.
+  const running = found.length ? found.toReversed() : NO_RUNNING_COMMANDS.running
+  return running.length || moved.size ? { running, moved } : NO_RUNNING_COMMANDS
 }

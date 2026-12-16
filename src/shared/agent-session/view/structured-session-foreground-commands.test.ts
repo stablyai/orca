@@ -116,4 +116,9 @@ it('drops a Claude command once its background task is listed, before the call r
   const found = structuredSessionRunningCommands(listed, 't2', 'turn-2')
   expect(found.running.map((command) => command.id)).toEqual(['c5'])
   expect(found.moved).toEqual(new Set(['c1']))
+  // Nothing left running: the shared empty list, so the island's grace is not re-armed.
+  const alone = listed.filter((row) => row.itemId !== 'exec')
+  expect(structuredSessionRunningCommands(alone, 't2', 'turn-2').running).toBe(
+    structuredSessionRunningCommands([], null).running
+  )
 })

@@ -174,8 +174,6 @@ export const WorkerDockRow = memo(function WorkerDockRow({
         <ActivityRowButton
           data-worker-dock-open={rowId}
           aria-label={label}
-          // The main agent's own command has nothing to open: a labelled entry, not a button.
-          role={row?.foreground ? 'group' : undefined}
           aria-disabled={row && !row.foreground ? undefined : true}
           aria-expanded={expandedDetail ? true : wasExpanded ? false : undefined}
           aria-controls={expandedDetail ? detailId : undefined}
