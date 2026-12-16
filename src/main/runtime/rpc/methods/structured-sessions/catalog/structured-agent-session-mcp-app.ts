@@ -14,6 +14,7 @@ import {
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
 import type { StructuredAgentSessionMcpApps } from '../../../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { mcpAppDocumentPage } from '../../../../../../shared/native-chat/mcp-apps/mcp-app-document-pages'
+import { resolveMcpAppCompletion } from '../../../../../native-chat/mcp-apps/mcp-app-previews'
 import { readMcpAppSnapshot } from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
 import { McpAppConfirmationRequired } from '../../../../../native-chat/mcp-apps/mcp-app-confirmation'
 import {
@@ -85,7 +86,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
       if (!app || (revision !== undefined && revision !== app.revision)) {
         return { ok: false, reason: 'not-an-app' }
       }
-      const snapshot = await readMcpAppSnapshot(app)
+      const snapshot = await readMcpAppSnapshot(await resolveMcpAppCompletion(app))
       if (!snapshot) {
         return { ok: false, reason: 'gone' }
       }

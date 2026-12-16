@@ -28,7 +28,7 @@ function readAppVersion(): Promise<string> {
   return appVersion
 }
 
-type Loaded = { snapshot: McpAppSnapshot; appVersion: string } | 'unavailable' | null
+type Loaded = { snapshot: McpAppSnapshot; appVersion: string } | null
 
 /** Mount near the viewport, then keep the frame mounted so the app's state survives scrolling away. */
 function NativeChatMcpApp({
@@ -44,14 +44,16 @@ function NativeChatMcpApp({
   const [expanded, setExpanded] = useState(!collapsed)
   const boxRef = useRef<HTMLDivElement | null>(null)
   const [near, setNear] = useState(false)
-  const [loadedRevision, setLoadedRevision] = useState(app.revision)
+  const [loadedRevision, setLoadedRevision] = useState<string | null | undefined>(null)
+  const [failed, setFailed] = useState(false)
   const [loaded, setLoaded] = useState<Loaded>(null)
   const [contextRevision, setContextRevision] = useState(0)
   const [opened, setOpened] = useState(0)
   const isVisible = useNativeChatPaneVisible()
   // A failed read is tried again when the chat shows again, as well as from its button.
-  if (!isVisible && loaded === 'unavailable') {
-    setLoaded(null)
+  if (!isVisible && failed) {
+    setFailed(false)
+    setLoadedRevision(null)
   }
   const row = useMemo<McpAppRow>(
     () => ({
@@ -78,7 +80,12 @@ function NativeChatMcpApp({
   }, [near, expanded])
 
   useEffect(() => {
-    if (!expanded || !near || !isVisible || (loaded && loadedRevision === row.revision)) {
+    if (
+      (!expanded && !loaded) ||
+      !near ||
+      !isVisible ||
+      ((loaded || failed) && loadedRevision === row.revision)
+    ) {
       return
     }
     let current = true
@@ -86,37 +93,24 @@ function NativeChatMcpApp({
       ([snapshot, version]) => {
         if (current) {
           setLoadedRevision(row.revision)
-          setLoaded(snapshot ? { snapshot, appVersion: version } : 'unavailable')
+          setFailed(!snapshot)
+          if (snapshot) {
+            setLoaded({ snapshot, appVersion: version })
+          }
         }
       },
       () => {
         if (current) {
           setLoadedRevision(row.revision)
-          setLoaded('unavailable')
+          setFailed(true)
         }
       }
     )
     return () => {
       current = false
     }
-  }, [expanded, isVisible, loadedRevision, loaded, near, row])
+  }, [expanded, failed, isVisible, loadedRevision, loaded, near, row])
 
-  const context = <McpAppContextControl key="context" row={row} revision={contextRevision} />
-  if (loaded === 'unavailable') {
-    return (
-      <div ref={boxRef} className="mt-1">
-        {context}
-        <p className="flex items-center gap-2 text-xs text-chat-foreground-faint">
-          {t('components.native-chat.mcpApp.unavailable', 'The {{server}} app is unavailable', {
-            server: app.server
-          })}
-          <Button size="xs" variant="ghost" onClick={() => setLoaded(null)}>
-            {t('components.native-chat.mcpApp.retry', 'Try again')}
-          </Button>
-        </p>
-      </div>
-    )
-  }
   return (
     <div ref={boxRef} className="mt-1">
       {!expanded ? (
@@ -126,7 +120,24 @@ function NativeChatMcpApp({
           })}
         </Button>
       ) : null}
-      {context}
+      <McpAppContextControl row={row} revision={contextRevision} />
+      {failed ? (
+        <p className="flex items-center gap-2 text-xs text-chat-foreground-faint">
+          {t('components.native-chat.mcpApp.unavailable', 'The {{server}} app is unavailable', {
+            server: app.server
+          })}
+          <Button
+            size="xs"
+            variant="ghost"
+            onClick={() => {
+              setFailed(false)
+              setLoadedRevision(null)
+            }}
+          >
+            {t('components.native-chat.mcpApp.retry', 'Try again')}
+          </Button>
+        </p>
+      ) : null}
       {/* Keep the same document across collapse. A hidden chat still retires it. */}
       <div hidden={!expanded}>
         {loaded ? (
@@ -142,7 +153,7 @@ function NativeChatMcpApp({
             appVersion={loaded.appVersion}
             themeScope={boxRef}
           />
-        ) : expanded ? (
+        ) : expanded && !failed ? (
           <div
             role="status"
             aria-label={t('components.native-chat.mcpApp.loading', 'Loading the {{server}} app', {

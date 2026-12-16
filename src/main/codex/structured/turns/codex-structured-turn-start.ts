@@ -234,7 +234,7 @@ export async function dispatchCodexTurn(
     answeredAt = session.dispatchEchoes.tick()
   }
   // Taken only once the write may have reached Codex; a send admitted again carries it then.
-  using context = reserveMcpAppModelContext(input.sessionId)
+  using context = await reserveMcpAppModelContext(input.sessionId)
   try {
     answer = await startCodexTurn(session, {
       ...input,

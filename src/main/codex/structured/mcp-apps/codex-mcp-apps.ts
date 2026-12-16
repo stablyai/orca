@@ -96,8 +96,15 @@ export class CodexMcpAppCapture {
   cancelPreviews(): void {
     this.previews.cancelAll()
   }
-  preview(threadId: string, turnId: string | null, id: string): AgentJournalMcpApp | undefined {
-    return this.previews.current(codexTurnItemKey(threadId, turnId, id))
+  preview(
+    event: { threadId: string; method: string },
+    turnId: string | null,
+    id: string
+  ): AgentJournalMcpApp | undefined {
+    const key = codexTurnItemKey(event.threadId, turnId, id)
+    return event.method === 'item/completed'
+      ? this.previews.completing(key)
+      : this.previews.current(key)
   }
   constructor(private readonly request: () => CodexMcpRequest | null) {}
 
@@ -107,14 +114,14 @@ export class CodexMcpAppCapture {
     threadId: string,
     turnId: string | null,
     item: CodexThreadItem,
-    attach: (mcpApp: AgentJournalMcpApp) => void
+    attach: (mcpApp: AgentJournalMcpApp, previous?: string) => void
   ): void {
     const row = JSON.stringify([threadId, item.id])
     const writer = {}
     keep(rowWriters, row, writer, 4096)
     const request = this.request()
     const ui = isRecord(item.mcpAppUi) ? item.mcpAppUi : {}
-    const preview = this.preview(threadId, turnId, item.id)
+    const preview = this.previews.current(codexTurnItemKey(threadId, turnId, item.id))
     const resourceUri = readMcpAppResourceUri(
       ui.resourceUri ?? item.mcpAppResourceUri ?? preview?.resourceUri
     )
@@ -175,9 +182,9 @@ export class CodexMcpAppCapture {
     let capture = captures.get(key)
     if (running) {
       if (!capture) {
-        this.previews.start(key, run, (app) => {
+        this.previews.start(key, run, (app, previous) => {
           if (rowWriters.get(row) === writer) {
-            attach(app)
+            attach(app, previous)
           }
         })
       }

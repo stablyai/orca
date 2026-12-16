@@ -5,7 +5,7 @@ import {
   reserveMcpAppModelContext
 } from './mcp-app-model-context'
 
-it('preserves later context across a delayed send acknowledgement and a stale removal', () => {
+it('preserves later context across a delayed send acknowledgement and a stale removal', async () => {
   const session = 'delayed-context'
   const update = (text: string) =>
     setMcpAppModelContext(session, { itemId: 'row', server: 'server', tool: 'tool', text })
@@ -14,7 +14,7 @@ it('preserves later context across a delayed send acknowledgement and a stale re
   if (!first || first === 'not-removed') {
     throw new Error('Missing context')
   }
-  using send = reserveMcpAppModelContext(session)
+  using send = await reserveMcpAppModelContext(session, async () => true)
   expect(send?.text).toContain('\nA\n')
   update('A')
   send?.delivered()
@@ -22,7 +22,7 @@ it('preserves later context across a delayed send acknowledgement and a stale re
   expect(inspectMcpAppModelContext(session, 'row')).toMatchObject({ text: 'A', inFlight: false })
 })
 
-it('blocks removal from handoff until every writer declines or delivery consumes the entry', () => {
+it('blocks removal from handoff until every writer declines or delivery consumes the entry', async () => {
   const session = 'dispatch-race'
   const update = () =>
     setMcpAppModelContext(session, { itemId: 'row', server: 'server', tool: 'tool', text: 'A' })
@@ -33,22 +33,22 @@ it('blocks removal from handoff until every writer declines or delivery consumes
   }
   const remove = () => inspectMcpAppModelContext(session, 'row', entry.id)
   {
-    using first = reserveMcpAppModelContext(session)
+    using first = await reserveMcpAppModelContext(session, async () => true)
     {
-      using second = reserveMcpAppModelContext(session)
+      using second = await reserveMcpAppModelContext(session, async () => true)
       expect(second?.text).toBe(first?.text)
       expect(remove()).toBe('not-removed')
     }
     expect(remove()).toBe('not-removed')
   }
   expect(remove()).toBeNull()
-  expect(reserveMcpAppModelContext(session)).toBeNull()
+  expect(await reserveMcpAppModelContext(session, async () => true)).toBeNull()
   update()
   const next = inspectMcpAppModelContext(session, 'row')
   if (!next || next === 'not-removed') {
     throw new Error('Missing context')
   }
-  using send = reserveMcpAppModelContext(session)
+  using send = await reserveMcpAppModelContext(session, async () => true)
   send?.delivered()
   expect(inspectMcpAppModelContext(session, 'row', next.id)).toBe('not-removed')
 })
@@ -64,5 +64,42 @@ it('isolates updates from a later view that reuses the same tool row', () => {
   expect(inspectMcpAppModelContext(session, 'item', undefined, 'next')).toBeNull()
   expect(inspectMcpAppModelContext(session, 'item', first.id, 'next')).toBe('not-removed')
   setMcpAppModelContext(session, { ...row, viewId: 'next', text: '' })
-  expect(inspectMcpAppModelContext(session, 'item', first.id, 'first')).toBeNull()
+  expect(inspectMcpAppModelContext(session, 'item', undefined, 'first')).toBeNull()
+})
+
+it('discards replaced views and refuses stale context after a concurrent removal', async () => {
+  const session = 'replaced'
+  const row = { itemId: 'item', server: 's', tool: 't' }
+  setMcpAppModelContext(session, { ...row, viewId: 'old', text: 'private' })
+  setMcpAppModelContext(session, { ...row, itemId: 'other', viewId: 'new', text: 'current' })
+  using send = await reserveMcpAppModelContext(
+    session,
+    async (_, id, view) => id === 'other' && view === 'new'
+  )
+  expect(send?.text).toContain('current')
+  expect(send?.text).not.toContain('private')
+  expect(inspectMcpAppModelContext(session, 'item', undefined, 'old')).toBeNull()
+  send?.delivered()
+  setMcpAppModelContext(session, { ...row, viewId: 'new', text: 'removed' })
+  const pending = reserveMcpAppModelContext(session, async () => true)
+  setMcpAppModelContext(session, { ...row, viewId: 'new', text: '' })
+  expect(await pending).toBeNull()
+})
+
+it('never sends a superseded view while another row is being checked', async () => {
+  const session = 'overlap'
+  const row = { itemId: 'a', server: 'server', tool: 'tool', viewId: 'old', text: 'private' }
+  setMcpAppModelContext(session, row)
+  setMcpAppModelContext(session, { ...row, itemId: 'b', text: 'valid' })
+  const delayed = Promise.withResolvers<boolean>()
+  const pending = reserveMcpAppModelContext(
+    session,
+    async (_, item) => item === 'a' || delayed.promise
+  )
+  await Promise.resolve()
+  setMcpAppModelContext(session, { ...row, viewId: 'next', text: '' })
+  delayed.resolve(true)
+  using send = await pending
+  expect(send?.text).toContain('valid')
+  expect(send?.text).not.toContain('private')
 })

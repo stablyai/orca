@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest'
 import { callBytes } from './mcp-app-snapshot'
-import { McpAppPreviews } from './mcp-app-previews'
+import { McpAppPreviews, resolveMcpAppCompletion } from './mcp-app-previews'
 
 it('never attaches a late preview after its row has completed', async () => {
   const previews = new McpAppPreviews()
@@ -76,4 +76,62 @@ it('terminates published previews on settlement or loss of the snapshot store', 
       revision: expect.not.stringMatching(/^running$/)
     })
   }
+})
+
+it('keeps background previews through root settlement and cancels them at session end', async () => {
+  const previews = new McpAppPreviews()
+  const cancelled: string[] = []
+  for (const key of ['root', 'child']) {
+    const ready = Promise.withResolvers<void>()
+    previews.start(
+      key,
+      async () => ({
+        server: 's',
+        tool: 't',
+        snapshotPath: 'missing',
+        documentPath: 'missing',
+        resourceUri: 'ui://demo'
+      }),
+      (app) => {
+        if (app.cancelled) {
+          cancelled.push(key)
+        }
+        ready.resolve()
+      },
+      key === 'child'
+    )
+    await ready.promise
+  }
+  previews.cancelAll('root')
+  expect(cancelled).toEqual(['root'])
+  expect(previews.current('child')).toBeDefined()
+  previews.cancelAll('session')
+  expect(cancelled).toEqual(['root', 'child'])
+})
+
+it('leaves the first completed row terminal when the final rewrite cannot land', async () => {
+  const previews = new McpAppPreviews()
+  const ready = Promise.withResolvers<void>()
+  previews.start(
+    'call',
+    async () => ({
+      server: 's',
+      tool: 't',
+      snapshotPath: 'missing',
+      documentPath: 'missing',
+      resourceUri: 'ui://demo',
+      viewId: 'view',
+      revision: 'running'
+    }),
+    () => ready.resolve()
+  )
+  await ready.promise
+  const saved = previews.completing('call')
+  if (!saved) {
+    throw new Error('Missing completion')
+  }
+  const submitted = previews.finish('call', { content: [] }, undefined, async () => null)
+  expect(saved.revision).not.toBe('running')
+  expect(await resolveMcpAppCompletion(saved)).toMatchObject({ cancelled: true, viewId: 'view' })
+  expect(await submitted).toEqual(saved)
 })

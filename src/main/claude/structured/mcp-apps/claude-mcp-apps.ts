@@ -66,22 +66,26 @@ export class ClaudeMcpAppCapture {
   }
 
   private readonly previews = new McpAppPreviews()
-  cancelPreviews(): void {
-    this.previews.cancelAll()
+  cancelPreviews(scope: 'root' | 'session'): void {
+    this.previews.cancelAll(scope)
+  }
+  completing(id: string): AgentJournalMcpApp | undefined {
+    return this.previews.completing(id)
   }
   preview(id: string): AgentJournalMcpApp | undefined {
     return this.previews.current(id)
   }
   start(
     call: { id: string; name: string; input: unknown },
-    attach: (app: AgentJournalMcpApp) => void
+    parent: string | null,
+    attach: (app: AgentJournalMcpApp, previous?: string) => void
   ): void {
     if (!call.name.startsWith('mcp__') || captures.has(this.captureKey(call.id))) {
       return
     }
     const source = this.source()
     if (source && claudeSupportsMcpApps(source.capabilities)) {
-      this.previews.start(call.id, () => this.capture(source, call, null), attach)
+      this.previews.start(call.id, () => this.capture(source, call, null), attach, parent !== null)
     }
   }
 
