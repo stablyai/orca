@@ -134,17 +134,22 @@ export function botChatTreeForViewer(
           ...chats
         ]
   const shown = new Set(withHome.map((chat) => chat.chatId))
-  return {
-    chats: withHome,
-    // These are project workspaces outside the shared agent's workspace scope.
-    ...(viewer.person === 'owner' && !viewer.teammateReads && tree.workspaceLinks
-      ? { workspaceLinks: tree.workspaceLinks }
-      : {}),
-    workspaceChats: Object.fromEntries(
-      Object.entries(tree.workspaceChats).flatMap(([workspace, chatId]) => {
+  const projectWorkspaces = (entries: Readonly<Record<string, string>>): Record<string, string> =>
+    Object.fromEntries(
+      Object.entries(entries).flatMap(([workspace, chatId]) => {
         const id = viewerChatId(chatId, viewer.person)
         return !isUnmadeHome(chatId) || shown.has(id) ? [[workspace, id] as const] : []
       })
     )
+  return {
+    chats: withHome,
+    workspaceChats: projectWorkspaces(tree.workspaceChats),
+    // These are project workspaces outside the shared agent's workspace scope.
+    ...(viewer.person === 'owner' && !viewer.teammateReads && tree.workspaceLinks
+      ? { workspaceLinks: tree.workspaceLinks }
+      : {}),
+    ...(tree.workspaceChatsByHost
+      ? { workspaceChatsByHost: projectWorkspaces(tree.workspaceChatsByHost) }
+      : {})
   }
 }

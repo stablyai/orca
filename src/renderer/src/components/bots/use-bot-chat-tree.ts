@@ -9,9 +9,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import {
   botOwnChatTree,
   orderBotChats,
-  type BotChatTreeChat,
   type BotChatTreeRead,
-  type BotChatWorkspaceLink,
   type BotChatTreeWorker
 } from '../../../../shared/bots/bot-chat-tree'
 import { botChatTreeCursor, mergeShownFinished } from '../../../../shared/bots/bot-chat-tree-model'
@@ -67,12 +65,10 @@ export function useKeptBotChatTree(bot: Bot | null, folded: boolean) {
   return useSyncExternalStore(subscribe, snapshot, snapshot)
 }
 
-export type BotChatTree = {
-  /** Home first, then waiting on you, replying, newest; closed last. */
-  chats: BotChatTreeChat[]
-  /** Each of the bot's workspaces by the chat it sits under. */
-  workspaceChats: Record<string, string>
-  workspaceLinks?: BotChatWorkspaceLink[]
+export type BotChatTree = Pick<
+  BotChatTreeRead,
+  'chats' | 'workspaceChats' | 'workspaceChatsByHost' | 'workspaceLinks'
+> & {
   /** Reads the chat's next 8 finished workers onto its list. */
   loadMore: (chatId: string) => void
   /** Whether the chats have been read. */
@@ -322,6 +318,7 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
   return {
     chats,
     workspaceChats: read?.workspaceChats ?? NO_WORKSPACES,
+    ...(read?.workspaceChatsByHost ? { workspaceChatsByHost: read.workspaceChatsByHost } : {}),
     workspaceLinks: read?.workspaceLinks,
     loadMore,
     state,
@@ -337,8 +334,13 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
 export function useBotOwnChatTree(bot: Bot | null): BotChatTree {
   const tree = useBotChatTree(bot)
   const own = useMemo(
-    () => botOwnChatTree({ chats: tree.chats, workspaceChats: tree.workspaceChats }),
-    [tree.chats, tree.workspaceChats]
+    () =>
+      botOwnChatTree({
+        chats: tree.chats,
+        workspaceChats: tree.workspaceChats,
+        workspaceChatsByHost: tree.workspaceChatsByHost
+      }),
+    [tree.chats, tree.workspaceChats, tree.workspaceChatsByHost]
   )
   return own.chats === tree.chats ? tree : { ...tree, ...own }
 }

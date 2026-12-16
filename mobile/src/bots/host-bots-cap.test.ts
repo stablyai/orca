@@ -128,7 +128,8 @@ function build(opts: {
               hostBotTreeKey('local', `bot-${opts.linkedProjectOf}`),
               {
                 chats: [chat],
-                workspaceChats: {},
+                workspaceChats: { project: 'home' },
+                workspaceChatsByHost: { 'local\0project': 'home' },
                 workspaceLinks: [
                   { chatId: 'sample-chat', workspaceId: 'project', instanceId: 'sample-root' }
                 ]

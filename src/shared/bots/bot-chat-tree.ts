@@ -91,13 +91,15 @@ export type BotChatTreeChat = {
   failedTotal: number
 }
 
-/** `bots.chatTree`'s full read. */
 export type BotChatWorkspaceLink = { chatId: string; workspaceId: string; instanceId: string }
 
+/** `bots.chatTree`'s full read. */
 export type BotChatTreeRead = {
   chats: BotChatTreeChat[]
   /** Every workspace under the bot, by the chat it sits under (Home Chat when none has it). */
   workspaceChats: Record<string, string>
+  /** Host-qualified Dispatch placement (`${hostId}\0${worktreeId}` -> chatId), unpaginated; absent from older hosts. */
+  workspaceChatsByHost?: Record<string, string>
   /** Visual links to existing project workspaces on the bot's host. */
   workspaceLinks?: BotChatWorkspaceLink[]
 }
@@ -233,7 +235,11 @@ export function normalizeBotChatFolds(value: unknown): Record<string, BotChatFol
  *  waits on the owner keeps a row. With no Home Chat to take them, nothing moves. Finished workers
  *  past the room's shown page stay out: Home's Show more reads only Home's. */
 export function botOwnChatTree<
-  T extends { chats: BotChatTreeChat[]; workspaceChats: Readonly<Record<string, string>> }
+  T extends {
+    chats: BotChatTreeChat[]
+    workspaceChats: Readonly<Record<string, string>>
+    workspaceChatsByHost?: Readonly<Record<string, string>>
+  }
 >(tree: T): T {
   const rooms = tree.chats.filter((chat) => isBotGroupMemberSession(chat.chatId))
   const home = tree.chats.find((chat) => chat.origin === 'home' && !chat.closed)
@@ -260,11 +266,20 @@ export function botOwnChatTree<
       roomIds.has(chatId) ? home.chatId : chatId
     ])
   )
+  const workspaceChatsByHost = tree.workspaceChatsByHost
+    ? Object.fromEntries(
+        Object.entries(tree.workspaceChatsByHost).map(([workspace, chatId]) => [
+          workspace,
+          roomIds.has(chatId) ? home.chatId : chatId
+        ])
+      )
+    : undefined
   return {
     ...tree,
     chats: tree.chats.flatMap((chat) =>
       roomIds.has(chat.chatId) ? [] : chat === home ? [merged] : [chat]
     ),
-    workspaceChats
+    workspaceChats,
+    ...(workspaceChatsByHost ? { workspaceChatsByHost } : {})
   }
 }

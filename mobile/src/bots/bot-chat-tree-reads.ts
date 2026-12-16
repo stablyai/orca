@@ -14,6 +14,7 @@ export type HostBotChatTree = {
   /** Home first, then waiting on you, replying, newest; closed last. */
   chats: BotChatTreeChat[]
   workspaceChats: Readonly<Record<string, string>>
+  workspaceChatsByHost?: Readonly<Record<string, string>>
   workspaceLinks?: BotChatTreeRead['workspaceLinks']
 }
 
@@ -156,6 +157,7 @@ function withTree(
     last &&
     areStructurallyEqual(last.chats, chats) &&
     areStructurallyEqual(last.workspaceChats, value.workspaceChats) &&
+    areStructurallyEqual(last.workspaceChatsByHost, value.workspaceChatsByHost) &&
     areStructurallyEqual(last.workspaceLinks, value.workspaceLinks)
   ) {
     return previous

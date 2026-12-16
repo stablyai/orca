@@ -1,3 +1,4 @@
+import type { BotSidebarWorkspaceLike } from '../../../src/shared/bots/bot-sidebar-chat-groups'
 import { getBotWorkerWorktrees } from '../../../src/shared/bots/bot-homes'
 import type { BotSidebarView } from '../../../src/shared/bots/bot-sidebar-view'
 import { getFolderWorkspaceChildWorktrees } from '../../../src/shared/folder-workspace-child-worktrees'
@@ -109,7 +110,7 @@ export function hostBotWorkerCounts(
 }
 
 /** One worker's workspace by its id, and its lines: its own first, then its children's. */
-export type HostBotWorkerBranch = { id: string; lines: WorkspaceListItem[] }
+export type HostBotWorkerBranch = BotSidebarWorkspaceLike & { lines: WorkspaceListItem[] }
 
 /** A bot's worker lines under its row, each worker followed by its own children. */
 export function hostBotWorkerLines(args: {
@@ -215,6 +216,18 @@ export function hostBotWorkerLines(args: {
     allLines: byRoot.flatMap(({ lines }) => lines),
     projectHiddenLines: byRoot.flatMap(({ lines, linked }) => (linked ? [] : lines)),
     lines: shown.flatMap(({ lines }) => lines),
-    branches: shown.flatMap(({ root, lines }) => (root ? [{ id: root.worktreeId, lines }] : []))
+    branches: shown.flatMap(({ root, lines }) =>
+      root
+        ? [
+            {
+              id: root.worktreeId,
+              hostId: hostOf(root),
+              instanceId: root.worktreeInstanceId,
+              botOwner: root.botOwner,
+              lines
+            }
+          ]
+        : []
+    )
   }
 }

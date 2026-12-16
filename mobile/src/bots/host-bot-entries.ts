@@ -163,7 +163,8 @@ export function drawHostBotEntries(
       listsUnder && !query
         ? hostBotChatItems({
             ...placement,
-            branches: branches.map((branch) => ({ id: branch.id, lines: branch.lines.map(place) })),
+            branches: branches.map((branch) => ({ ...branch, lines: branch.lines.map(place) })),
+            botHostId: hostId,
             home: drawnHome,
             homeIdentity: identity(home.row),
             hostKey,

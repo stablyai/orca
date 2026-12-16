@@ -1,14 +1,25 @@
 import type { BotChatWorkspaceLink } from './bot-chat-tree'
+import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
+import { botWorkspaceHostKey } from './bot-workspace-chats'
+
+export type BotSidebarWorkspaceLinkIdentity = {
+  id: string
+  hostId?: string
+  instanceId?: string
+}
+
+export function botSidebarWorkspaceLinkKey(row: BotSidebarWorkspaceLinkIdentity): string {
+  return botWorkspaceHostKey(row.hostId ?? LOCAL_EXECUTION_HOST_ID, row.id)
+}
 
 export function placeLinkedWorkspaces<T>(
   links: readonly BotChatWorkspaceLink[] | undefined,
   catalog: readonly T[],
-  workspaceChats: Readonly<Record<string, string>>,
-  identityOf: (row: T) => { id: string; instanceId?: string } | undefined
-): { roots: T[]; workspaceChats: Record<string, string>; linkedChats: Set<string> } {
+  identityOf: (row: T) => BotSidebarWorkspaceLinkIdentity | undefined
+) {
   const placement = {
     roots: new Array<T>(),
-    workspaceChats: { ...workspaceChats },
+    workspaceLinksByHost: new Map<string, BotChatWorkspaceLink>(),
     linkedChats: new Set<string>()
   }
   if (!links?.length) {
@@ -24,7 +35,7 @@ export function placeLinkedWorkspaces<T>(
     if (link?.instanceId === identity.instanceId) {
       const { chatId } = link
       placement.roots.push(row)
-      placement.workspaceChats[identity.id] = chatId
+      placement.workspaceLinksByHost.set(botSidebarWorkspaceLinkKey(identity), link)
       placement.linkedChats.add(chatId)
     }
   }

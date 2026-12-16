@@ -11,7 +11,8 @@ import {
   splitOlderBotSidebarChats,
   type OlderBotSidebarChats
 } from '../../../../shared/bots/bot-sidebar-older-chats'
-import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeChat, BotChatWorkspaceLink } from '../../../../shared/bots/bot-chat-tree'
+import { createWorkspaceOriginChatResolver } from '../../../../shared/bots/bot-sidebar-chat-groups'
 import type { BotSidebarChatView } from '../../../../shared/bots/bot-sidebar-tree'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -73,6 +74,8 @@ export function useBotSidebarOlderChats(input: {
   /** Every root workspace of the bot, sleeping ones too: attention under a hidden root still holds. */
   workspaces: readonly Worktree[]
   workspaceChats: Readonly<Record<string, string>>
+  workspaceChatsByHost?: Readonly<Record<string, string>>
+  workspaceLinksByHost?: ReadonlyMap<string, BotChatWorkspaceLink>
   lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
   /** Host-side live workspaces (`botLiveWorkspaceIds`). */
   liveLineIds: ReadonlySet<string>
@@ -130,6 +133,9 @@ export function useBotSidebarOlderChats(input: {
         readChats: input.readChats,
         workspaces,
         workspaceChats: input.workspaceChats,
+        workspaceChatsByHost: input.workspaceChatsByHost,
+        workspaceLinksByHost: input.workspaceLinksByHost,
+        botHostId: bot.hostId,
         childrenOf,
         identityOf: getWorktreeHostIdentity
       }
@@ -146,6 +152,8 @@ export function useBotSidebarOlderChats(input: {
     input.readChats,
     workspaces,
     input.workspaceChats,
+    input.workspaceChatsByHost,
+    input.workspaceLinksByHost,
     childrenOf
   ])
   // The clock only counts how many fold times have passed, so a tick re-renders nothing until one does.
@@ -200,8 +208,16 @@ export function useBotSidebarOlderChats(input: {
       chatsByLine.set(line.id, chats)
       childrenOf(line).forEach((child) => walk(child, chatId))
     }
+    const resolveOriginChat = createWorkspaceOriginChatResolver(
+      input.readChats,
+      workspaces,
+      input.workspaceChats,
+      input.workspaceChatsByHost,
+      bot.hostId,
+      input.workspaceLinksByHost
+    )
     for (const line of workspaces) {
-      const chatId = input.workspaceChats[line.id]
+      const chatId = resolveOriginChat(line)
       if (chatId === undefined) {
         walk(line, null)
       } else if ((baseTimes.get(chatId) ?? Number.POSITIVE_INFINITY) <= now) {
@@ -209,7 +225,18 @@ export function useBotSidebarOlderChats(input: {
       }
     }
     return chatsByLine
-  }, [dueCount, now, workspaces, input.workspaceChats, baseTimes, childrenOf])
+  }, [
+    dueCount,
+    now,
+    workspaces,
+    input.readChats,
+    input.workspaceChats,
+    input.workspaceChatsByHost,
+    input.workspaceLinksByHost,
+    bot.hostId,
+    baseTimes,
+    childrenOf
+  ])
   const watchedIds = useMemo(() => [...watched.keys()], [watched])
   // Nothing is read while fewer than two chats are due; a write re-reads only the workspaces it changed.
   const [readAttention] = useState(createWatchedAttentionReader)

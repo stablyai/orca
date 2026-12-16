@@ -15201,16 +15201,12 @@
           "sources": "目录来源…"
         },
         "PluginManager": {
-          "verified": "已验证",
-          "unverified": "未验证",
           "catalogLoading": "目录",
           "catalogFailedTitle": "无法加载插件目录",
           "catalogFailedBody": "已安装的插件仍可正常使用",
           "retry": "重试",
-          "sourceFailedTitle": "无法加载此目录",
           "sourceFailedBody": "已安装的插件仍可正常使用",
           "sources": "来源…",
-          "sourceStaleTitle": "无法刷新此目录",
           "sourceStaleBody": "显示的是 {{value0}} 的副本",
           "shownOf": "{{value0}} / {{value1}}",
           "installed": "已安装",
@@ -21033,10 +21029,7 @@
           "clearSearch": "清除搜索",
           "notInstalled": "未安装"
         },
-        "PluginListGroup": {
-          "showAll": "再显示 {{value0}} 个",
-          "showAllTotal": "显示全部 {{value0}} 个插件"
-        },
+        "PluginListGroup": {},
         "PluginListRow": {
           "official": "官方"
         }
@@ -21513,11 +21506,7 @@
         },
         "PluginCatalogHighlights": {
           "justNow": "刚刚",
-          "added": "{{value0}}添加",
-          "featured": "精选",
-          "featuredDetail": "每个类别中安装量最多的一个",
-          "newlyAdded": "最近添加",
-          "newlyAddedDetail": "来自你的所有目录"
+          "added": "{{value0}}添加"
         },
         "PluginsPage": {
           "close": "关闭插件"
@@ -29116,7 +29105,8 @@
     },
     "chart": {
       "clickToZoom": "点击工作区以放大查看",
-      "folderSizes": "文件夹大小"
+      "folderSizes": "文件夹大小",
+      "moreItems": "另有 {{value0}} 项"
     },
     "window": {
       "errorDescription": "关闭并重新打开空间分析以重试",

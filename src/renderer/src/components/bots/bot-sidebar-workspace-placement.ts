@@ -14,11 +14,10 @@ export function sidebarWorkspacePlacement(
   hostId: ExecutionHostId,
   links: readonly BotChatWorkspaceLink[] | undefined,
   catalog: Readonly<Record<string, readonly Worktree[]>> | undefined,
-  parents: ReadonlyMap<string, readonly Worktree[]> | undefined,
-  workspaceChats: Record<string, string>
+  parents: ReadonlyMap<string, readonly Worktree[]> | undefined
 ) {
   if (!catalog || !links?.length) {
-    return { roots: NO_LINKED_ROOTS, workspaceChats, linkedChats: undefined }
+    return { roots: NO_LINKED_ROOTS, linkedChats: undefined, workspaceLinksByHost: undefined }
   }
   const children = new Set<string>()
   for (const siblings of parents?.values() ?? []) {
@@ -38,5 +37,5 @@ export function sidebarWorkspacePlacement(
       parseExecutionHostId(worktree.hostId)?.kind !== 'ssh' &&
       worktreeOwnerHostIds(worktree).includes(hostId)
   )
-  return placeLinkedWorkspaces(links, eligible, workspaceChats, (worktree) => worktree)
+  return placeLinkedWorkspaces(links, eligible, (worktree) => worktree)
 }

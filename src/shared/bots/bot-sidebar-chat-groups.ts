@@ -1,5 +1,16 @@
 import type { WorktreeStatus } from '../worktree/row-display/worktree-status-rollup'
-import { CHAT_TREE_CAPS, type BotChatTreeChat, type BotChatTreeWorker } from './bot-chat-tree'
+import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
+import {
+  CHAT_TREE_CAPS,
+  type BotChatTreeChat,
+  type BotChatTreeWorker,
+  type BotChatWorkspaceLink
+} from './bot-chat-tree'
+import {
+  botSidebarWorkspaceLinkKey,
+  type BotSidebarWorkspaceLinkIdentity
+} from './bot-linked-workspace-placement'
+import { botWorkspaceHostKey } from './bot-workspace-chats'
 
 export type BotSidebarChatGroup<T> = { chat: BotChatTreeChat; workspaces: T[] }
 
@@ -18,7 +29,7 @@ export function withViewerChatTabs(
 }
 
 /** The chats the sidebar lists: Home always, on any agent, owned or shared, made yet or not; the rest
- *  only with an open tab (an older host doesn't say, so its open chats all list). */
+ *  with an open tab or a linked workspace (an older host doesn't say, so its open chats all list). */
 export function botSidebarListedChats(
   chats: readonly BotChatTreeChat[],
   linkedChats?: ReadonlySet<string>
@@ -55,15 +66,145 @@ export function botLineLive(
   return live.size > 0 ? live : EMPTY_LINE_LIVE
 }
 
+export type BotSidebarWorkspaceLike = BotSidebarWorkspaceLinkIdentity & {
+  identity?: { executionHostId: string }
+  botOwner?: { how?: string; released?: true; originChatSessionId?: string }
+}
+
+function workspaceHostKey(workspace: BotSidebarWorkspaceLike): string {
+  return workspace.identity?.executionHostId ?? workspace.hostId ?? LOCAL_EXECUTION_HOST_ID
+}
+
+/** Translates a host emitted by the bot's runtime (`local` means `botHostId`) into viewer host coordinates. */
+function botRuntimeHostToViewer(host: string, botHostId: string): string {
+  return host === LOCAL_EXECUTION_HOST_ID ? botHostId : host
+}
+
+/** Maps each chat's root id and current /clear successor session id to its root chatId. */
+export function botChatIdBySession(
+  chats: readonly Pick<BotChatTreeChat, 'chatId' | 'liveSessionId'>[]
+): Map<string, string> {
+  const bySession = new Map<string, string>()
+  for (const chat of chats) {
+    bySession.set(chat.chatId, chat.chatId)
+    if (chat.liveSessionId) {
+      bySession.set(chat.liveSessionId, chat.chatId)
+    }
+  }
+  return bySession
+}
+
+function addHostClaim(map: Map<string, Set<string>>, worktreeId: string, host: string): void {
+  const hosts = map.get(worktreeId)
+  if (hosts) {
+    hosts.add(host)
+  } else {
+    map.set(worktreeId, new Set([host]))
+  }
+}
+
+/** Host-aware origin chat resolver: unpaginated host Dispatch > durable CLI origin > unambiguous workspaceChats (#70885). */
+export function createWorkspaceOriginChatResolver(
+  chats: readonly BotChatTreeChat[],
+  workspaces: readonly BotSidebarWorkspaceLike[],
+  workspaceChats: Readonly<Record<string, string>>,
+  workspaceChatsByHost?: Readonly<Record<string, string>>,
+  botHostId: string = LOCAL_EXECUTION_HOST_ID,
+  workspaceLinksByHost?: ReadonlyMap<string, BotChatWorkspaceLink>
+): (workspace: BotSidebarWorkspaceLike) => string | undefined {
+  const chatIdBySession = botChatIdBySession(chats)
+  const hostsById = new Map<string, Set<string>>()
+  for (const workspace of workspaces) {
+    addHostClaim(hostsById, workspace.id, workspaceHostKey(workspace))
+  }
+  const viewerDispatchByHost = workspaceChatsByHost ? new Map<string, string>() : null
+  if (workspaceChatsByHost && viewerDispatchByHost) {
+    for (const [key, chatId] of Object.entries(workspaceChatsByHost)) {
+      const sep = key.indexOf('\0')
+      if (sep > 0) {
+        const host = botRuntimeHostToViewer(key.slice(0, sep), botHostId)
+        const worktreeId = key.slice(sep + 1)
+        addHostClaim(hostsById, worktreeId, host)
+        viewerDispatchByHost.set(botWorkspaceHostKey(host, worktreeId), chatId)
+      }
+    }
+  }
+  // Fallback Dispatch index only used when talking to an older host without `workspaceChatsByHost`.
+  const visibleDispatchByHost = workspaceChatsByHost
+    ? null
+    : new Map<string, { chatId: string; at: number }>()
+  for (const chat of chats) {
+    for (const worker of [...chat.running, ...chat.finished]) {
+      const worktreeId = worker.worktreeId ?? worker.placedWorktreeId
+      if (!worktreeId) {
+        continue
+      }
+      const host = botRuntimeHostToViewer(worker.hostId ?? LOCAL_EXECUTION_HOST_ID, botHostId)
+      addHostClaim(hostsById, worktreeId, host)
+      if (!visibleDispatchByHost || !worker.dispatchId) {
+        continue
+      }
+      const key = botWorkspaceHostKey(host, worktreeId)
+      const at = worker.settledAt ?? worker.startedAt
+      const current = visibleDispatchByHost.get(key)
+      if (!current || current.at < at) {
+        visibleDispatchByHost.set(key, { chatId: chat.chatId, at })
+      }
+    }
+  }
+  return (workspace) => {
+    const link = workspaceLinksByHost?.get(botSidebarWorkspaceLinkKey(workspace))
+    if (link && link.instanceId === workspace.instanceId) {
+      return link.chatId
+    }
+    const host = workspaceHostKey(workspace)
+    const hostKey = botWorkspaceHostKey(host, workspace.id)
+    const multiHost = (hostsById.get(workspace.id)?.size ?? 0) > 1
+    if (viewerDispatchByHost) {
+      const match = viewerDispatchByHost.get(hostKey)
+      if (match !== undefined) {
+        return match
+      }
+    } else if (!multiHost && Object.hasOwn(workspaceChats, workspace.id)) {
+      return workspaceChats[workspace.id]
+    } else {
+      const visibleDispatch = visibleDispatchByHost?.get(hostKey)
+      if (visibleDispatch) {
+        return visibleDispatch.chatId
+      }
+    }
+    const owner = workspace.botOwner
+    if (owner?.how === 'created' && !owner.released && owner.originChatSessionId) {
+      const resolved = chatIdBySession.get(owner.originChatSessionId)
+      if (resolved !== undefined) {
+        return resolved
+      }
+      // Hidden worker origins on the bot's own host remap to their starter in `workspaceChats`; deleted/other-host origins fall back to Home.
+      if (host !== botHostId || multiHost) {
+        return undefined
+      }
+    }
+    // Suppress host-unqualified fallback whenever multiple hosts claim the same workspace id, or
+    // for workspaces outside the bot's own host when complete `workspaceChatsByHost` was supplied.
+    if (multiHost || (viewerDispatchByHost && host !== botHostId)) {
+      return undefined
+    }
+    return workspaceChats[workspace.id]
+  }
+}
+
 /** The sidebar's chats (`botSidebarListedChats`) in the panel's order, each with the bot workspaces its
  *  workers have, live ones first. One no chat has goes under Home Chat; one whose chat is not listed is
  *  left out, unless the viewer's own work in it is live: then it goes under Home Chat too. */
-export function groupBotWorkspacesByChat<T extends { id: string }>(
+export function groupBotWorkspacesByChat<T extends BotSidebarWorkspaceLike>(
   chats: readonly BotChatTreeChat[],
   workspaces: readonly T[],
   workspaceChats: Readonly<Record<string, string>>,
   lineLive: BotLineLive = EMPTY_LINE_LIVE,
-  linkedChats?: ReadonlySet<string>
+  workspaceChatsByHost?: Readonly<Record<string, string>>,
+  botHostId?: string,
+  linkedChats?: ReadonlySet<string>,
+  workspaceLinksByHost?: ReadonlyMap<string, BotChatWorkspaceLink>
 ): BotSidebarChatGroup<T>[] {
   const open = botSidebarListedChats(chats, linkedChats)
   const listed = [
@@ -72,13 +213,21 @@ export function groupBotWorkspacesByChat<T extends { id: string }>(
   ]
   const groups = listed.map((chat): BotSidebarChatGroup<T> => ({ chat, workspaces: [] }))
   const byChatId = new Map(groups.map((group) => [group.chat.chatId, group]))
+  const resolveOriginChat = createWorkspaceOriginChatResolver(
+    chats,
+    workspaces,
+    workspaceChats,
+    workspaceChatsByHost,
+    botHostId,
+    workspaceLinksByHost
+  )
   // Within a chat, a workspace waiting on the owner leads, then running ones; Smart order otherwise.
   const ranked = rankBotWorkspacesByLive(chats, workspaces, lineLive)
   const homeId = chats.find((chat) => chat.origin === 'home' && !chat.closed)?.chatId
   // Only the viewer's own live lines move: a teammate's running worker stays with its chat.
   const home = homeId === undefined ? undefined : byChatId.get(homeId)
   for (const workspace of ranked) {
-    const chatId = workspaceChats[workspace.id] ?? homeId
+    const chatId = resolveOriginChat(workspace) ?? homeId
     const group = chatId === undefined ? undefined : byChatId.get(chatId)
     ;(group ?? (lineLive.has(workspace.id) ? home : undefined))?.workspaces.push(workspace)
   }

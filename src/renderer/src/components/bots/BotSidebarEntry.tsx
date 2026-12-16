@@ -9,6 +9,7 @@ import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
 import type { Bot } from '../../../../shared/bot-types'
+import type { BotChatWorkspaceLink } from '../../../../shared/bots/bot-chat-tree'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { getLineageGroupKey } from '../../../../shared/sidebar-list/sections/group-keys'
@@ -109,7 +110,6 @@ export function BotSidebarEntry({
   const listsUnderRow = !windowMarkerKey && botListsUnderRow({ folded, hostDown: offline })
   const tree = useBotOwnChatTree(listsUnderRow ? bot : null)
   const kept = useKeptBotChatTree(offline || windowMarkerKey ? null : bot, folded)
-  const { workspaceChats } = tree
   const links = kept?.workspaceLinks ?? tree.workspaceLinks
   const catalog = useAppStoreKeyWhen(
     Boolean(links?.length),
@@ -123,8 +123,8 @@ export function BotSidebarEntry({
 
   const hostId = bot.hostId
   const placement = useMemo(
-    () => sidebarWorkspacePlacement(hostId, links, catalog, parents, workspaceChats),
-    [hostId, links, catalog, parents, workspaceChats]
+    () => sidebarWorkspacePlacement(hostId, links, catalog, parents),
+    [hostId, links, catalog, parents]
   )
   const { ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
     useBotSidebarEntryWorkspaces(bot, home, ignoreSleepingWorkers, placement.roots)
@@ -204,7 +204,8 @@ export function BotSidebarEntry({
         >
           <BotSidebarList
             bot={bot}
-            chatTree={{ ...tree, workspaceChats: placement.workspaceChats }}
+            chatTree={tree}
+            workspaceLinksByHost={placement.workspaceLinksByHost}
             linkedChats={placement.linkedChats}
             workspaces={workspaces}
             allWorkspaces={ordered}
@@ -228,6 +229,7 @@ export function BotSidebarList({
   bot,
   chatTree,
   linkedChats,
+  workspaceLinksByHost,
   workspaces,
   allWorkspaces,
   lineageChildrenByParentIdentity,
@@ -241,6 +243,7 @@ export function BotSidebarList({
   bot: Bot
   chatTree: ReturnType<typeof useBotOwnChatTree>
   linkedChats: ReadonlySet<string> | undefined
+  workspaceLinksByHost: ReadonlyMap<string, BotChatWorkspaceLink> | undefined
   workspaces: Worktree[]
   /** Every worker line, sleeping ones too, for what the fold of old chats must see. */
   allWorkspaces: readonly Worktree[]
@@ -293,6 +296,7 @@ export function BotSidebarList({
         lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
         activeLine={activeLine}
         linkedChats={linkedChats}
+        workspaceLinksByHost={workspaceLinksByHost}
         lineLive={lineLive}
         steps={chatSteps}
         onStep={setChatSteps}

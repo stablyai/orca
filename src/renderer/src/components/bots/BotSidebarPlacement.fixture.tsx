@@ -159,7 +159,8 @@ function foldedPlacement(transition: 'reconnect' | 'close' | 'visibility' | 'sec
                 ok: true,
                 result: {
                   chats: [{ ...side, closed, tab: !closed }],
-                  workspaceChats: {},
+                  workspaceChats: { [workspace.id]: 'other-chat' },
+                  workspaceChatsByHost: { [`local\0${workspace.id}`]: 'other-chat' },
                   workspaceLinks: !closed && linked ? [link] : []
                 }
               })
@@ -215,6 +216,14 @@ function foldedPlacement(transition: 'reconnect' | 'close' | 'visibility' | 'sec
         linked = true
         emitBotsChangedWindowEvent(bot.hostId, { botIds: [bot.id], kinds: ['workspaceLinks'] })
         await waitForFold(frame, 'working')
+        frame.querySelector<HTMLButtonElement>('button[aria-label][aria-expanded="false"]')?.click()
+        const chatSelector = `[data-bot-sidebar-chat="${side.chatId}"][aria-expanded="true"]`
+        for (let attempt = 0; attempt < 60 && !frame.querySelector(chatSelector); attempt++) {
+          await new Promise((resolve) => setTimeout(resolve, 50))
+        }
+        if (!frame.querySelector(chatSelector)) {
+          throw new Error('The explicit workspace did not open its linked chat')
+        }
       }
     }
   })
