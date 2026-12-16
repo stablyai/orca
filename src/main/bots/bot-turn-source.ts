@@ -86,7 +86,10 @@ function hasStringField(record: object, key: string): boolean {
 /** A whole-file write lists every line it kept as added: with no before image, only a file it
  *  created when the record had no facts shows which lines it added. */
 function wholeFileRewrite(input: unknown, changeKind: string, hadFacts: boolean): boolean {
-  if ((!hadFacts && changeKind === 'added') || typeof input !== 'object' || input === null) {
+  if (changeKind === 'added') {
+    return hadFacts
+  }
+  if (typeof input !== 'object' || input === null) {
     return false
   }
   return (
