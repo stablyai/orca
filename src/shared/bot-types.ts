@@ -263,3 +263,7 @@ export function partitionPersistedBots(
 }
 
 export { botFolderName } from './bots/bot-folder-name'
+
+export function botNativeMemoryOn(bot?: { nativeMemory?: { on: boolean } | undefined }): boolean {
+  return bot?.nativeMemory?.on ?? true
+}

@@ -1,6 +1,6 @@
 // When a bot's items change, journals the ones that closed since its last pass, one pass per bot
 // at a time and on its memory queue, so journal writes never interleave with a tidy-up's.
-import type { Bot } from '../../shared/bot-types'
+import { botNativeMemoryOn, type Bot } from '../../shared/bot-types'
 import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
 import { type BotHomeFilesystem, botHomeFolder, localBotHomeFilesystem } from './bot-home'
 import type { BotItemClose } from './bot-items-reads'
@@ -89,7 +89,7 @@ export function createBotMemoryJournal(deps: {
         }
       }
       for (const bot of deps.bots()) {
-        if (wanted.has(bot.id)) {
+        if (wanted.has(bot.id) && botNativeMemoryOn(bot)) {
           run(bot)
         }
       }

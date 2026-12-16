@@ -1,5 +1,5 @@
 // A host's structured-session wiring for bots: preambles, own tools, the turn context, and look-around turns.
-import type { Bot, BotAgent } from '../../shared/bot-types'
+import { botNativeMemoryOn, type Bot, type BotAgent } from '../../shared/bot-types'
 import {
   createBotProviderSwitchWiring,
   type BotProviderSwitchSyncOptions
@@ -164,7 +164,9 @@ export function botStructuredSessionWiring(
     },
     deps.recentChats,
     deps.unansweredQuestionNote,
-    (botId) => botById(botId)?.name ?? null
+    (botId) => botById(botId)?.name ?? null,
+    undefined,
+    (id) => botNativeMemoryOn(botById(id))
   )
   // The host's bots at install move their saved values out now, not when each next launches.
   deps.botsAtInstall?.forEach((bot) => {

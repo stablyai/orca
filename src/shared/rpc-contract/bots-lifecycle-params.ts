@@ -188,6 +188,7 @@ export const BotUpdate = lazyZodSchema(() =>
         // Only the changed fields; the host merges them into the saved setting.
         lookAround: BotLookAroundSchema.omit({ since: true }).partial().optional(),
         // Only the changed fields, like Look around.
+        nativeMemory: z.strictObject({ on: z.boolean() }).optional(),
         tidyUp: z
           .object({
             on: z.boolean().optional(),

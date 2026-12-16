@@ -30,6 +30,7 @@ export type BotTurnEndMemory = {
   given: ReadonlyMap<string, Given>
   update: (sessionId: string, fields: Partial<Omit<Given, 'botId' | 'folder'>>) => void
   readTopics: (folder: string) => Promise<BotMemoryTopics>
+  isNativeMemoryEnabled?: (botId: string) => boolean
 }
 
 // The bot's own SOUL.md or MEMORY.md edit is what its next turn already knows; any other change
@@ -40,7 +41,7 @@ export type BotTurnEndMemory = {
 // the turn's edit rows.
 /** The turn end's work, for the chat's next read to wait on; null when the session isn't a bot's. */
 export function endBotTurnMemory(
-  { fs, chats, record, given, update, readTopics }: BotTurnEndMemory,
+  { fs, chats, record, given, update, readTopics, isNativeMemoryEnabled }: BotTurnEndMemory,
   sessionId: string,
   turnId: string,
   readItems: (since: number | null) => Promise<TurnEndedRows>,
@@ -52,6 +53,25 @@ export function endBotTurnMemory(
   }
   const { memoryAtStart, topicsAtStart, receiptAtStart } = entry
   update(sessionId, { memoryAtStart: null, topicsAtStart: null, receiptAtStart: null })
+  if (isNativeMemoryEnabled && !isNativeMemoryEnabled(entry.botId)) {
+    return (async () => {
+      const soul = await fs.readText(join(entry.folder, 'SOUL.md'))
+      const since = given.get(sessionId)?.scannedThrough ?? entry.scannedThrough
+      const journal = await readItems(since)
+      const { items } = journal
+      const turn = since === null ? items : items.filter((item) => item.sequence > since)
+      const scanned = journal.head ?? items.reduce((max, item) => Math.max(max, item.sequence), 0)
+      const botWroteSoul =
+        since !== null &&
+        turnRows(journal, turnId, turn).some(({ body }) =>
+          writesHomeFile(body, entry.folder, 'SOUL.md')
+        )
+      update(sessionId, {
+        scannedThrough: scanned,
+        ...(botWroteSoul ? { soul: fingerprint(soul) } : {})
+      })
+    })().catch(() => {})
+  }
   return record
     .after(
       entry.botId,

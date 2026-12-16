@@ -3,7 +3,7 @@
 // run is one History row whose Undo puts MEMORY.md back. Files in memory/ are written first.
 import { randomUUID } from 'node:crypto'
 import { botMemoryDate } from '../../shared/bot-memory-lines'
-import { tidyUpSupported, type Bot } from '../../shared/bot-types'
+import { botNativeMemoryOn, tidyUpSupported, type Bot } from '../../shared/bot-types'
 import { botTidyUp, type TidyNowRefusal } from '../../shared/bots/bot-tidy-up'
 import {
   type BackgroundRunWatch,
@@ -74,7 +74,7 @@ export class BotTidyUpRunner {
 
   /** None of the bot's conversations is running a turn, and it may tidy at all. */
   private idle(bot: Bot): boolean {
-    return !bot.paused && tidyUpSupported(bot.agent) && !this.busy(bot)
+    return !bot.paused && botNativeMemoryOn(bot) && tidyUpSupported(bot.agent) && !this.busy(bot)
   }
 
   private busy(bot: Bot): boolean {

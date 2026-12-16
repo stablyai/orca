@@ -116,13 +116,17 @@ export function botTurnHomeUpdate(
   files: BotHomeFiles,
   topics: BotMemoryTopics,
   memoryRecord: number,
-  personTurn: boolean
+  personTurn: boolean,
+  nativeMemory = true
 ) {
   const soul = fingerprint(files.soul)
   const memory = fingerprint(files.memory)
   const memoryNow =
-    memory !== entry.memory ? botMemoryUpdateText(entry.memoryText, files.memory) : null
-  const topicsNow = entry.topics ? botMemoryTopicsUpdateText(entry.topics, topics) : null
+    nativeMemory && memory !== entry.memory
+      ? botMemoryUpdateText(entry.memoryText, files.memory)
+      : null
+  const topicsNow =
+    nativeMemory && entry.topics ? botMemoryTopicsUpdateText(entry.topics, topics) : null
   const soulNow = soul !== entry.soul ? botSoulUpdateText(files.soul, personTurn) : null
   // The row names only a file that differs from what the chat last had, not a resume's resend.
   const hadSoul = entry.soul ?? entry.lastHad.soul
@@ -134,13 +138,16 @@ export function botTurnHomeUpdate(
   return {
     updates: [soulNow, memoryNow, topicsNow],
     note: changed.length > 0 ? botContextNoteBody({ botId: entry.botId, changed }) : null,
-    given: () => ({
-      soul,
-      memory,
-      memoryText: botMemoryKnown(entry.memoryText, files.memory),
-      memoryRecord,
-      topics
-    })
+    given: () =>
+      !nativeMemory
+        ? { soul }
+        : {
+            soul,
+            memory,
+            memoryText: botMemoryKnown(entry.memoryText, files.memory),
+            memoryRecord,
+            topics
+          }
   }
 }
 

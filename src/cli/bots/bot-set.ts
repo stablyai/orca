@@ -9,6 +9,27 @@ import { callBots, findBot } from './bot'
 export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot set': async ({ flags, client, json }) => {
     const selector = getRequiredStringFlag(flags, 'bot')
+    if (flags.has('native-memory')) {
+      const value = getRequiredStringFlag(flags, 'native-memory')
+      if ((value !== 'on' && value !== 'off') || flags.has('model') || flags.has('effort')) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          'Use --native-memory on or off separately from model changes.'
+        )
+      }
+      const bot = await findBot(client, selector)
+      const result = await callBots<{ bot: Bot }>(client, 'bots.update', {
+        botId: bot.id,
+        updates: { nativeMemory: { on: value === 'on' } }
+      })
+      printResult(
+        result,
+        json,
+        ({ bot: updated }) =>
+          `Native memory ${updated.nativeMemory?.on === false ? 'off' : 'on'} for ${updated.name}. Start a fresh chat to exclude earlier context.`
+      )
+      return
+    }
     const edit = getBotAgentSetupEdit(flags)
     if (edit?.kind !== 'set') {
       throw new RuntimeClientError('invalid_argument', 'Pass --model, --effort or both.')

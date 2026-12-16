@@ -55,11 +55,13 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'set'],
-    summary: 'Set the model or reasoning effort an existing bot uses',
-    usage: 'orca bot set --bot <name> [--model <id>] [--effort <level>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort'],
+    summary: 'Set a bot’s model, reasoning effort or native memory',
+    usage:
+      'orca bot set --bot <name> [--native-memory on|off] [--model <id>] [--effort <level>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort', 'native-memory'],
     notes: [
-      'Pass --model, --effort or both. A choice you leave out keeps its current value.',
+      'Owners can pass --native-memory off alone to stop native memory injection and tidy-up. Files and existing context stay in place. Use on to resume.',
+      'For model changes pass --model, --effort or both. A choice you leave out keeps its current value.',
       'On hosts that sync bot settings to open chats, chats using the bot’s defaults pick up the change on their next turn.'
     ]
   },
