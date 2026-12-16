@@ -338,11 +338,12 @@ it('publishes the live owner lookup atomically and drops it across stale connect
   const releaseSecond = subscribeOwnerAccounts(host, second)
   await Promise.resolve()
   const [initial] = transport.ownerStreams
+  initial.onResponse(response({ type: 'snapshot', snapshot }))
   initial.onResponse(response({ type: 'switching', switching }))
-  expect(first).not.toHaveBeenCalled()
+  expect(readOwnerAccounts(host)?.pausedAccounts).toBeUndefined()
   initial.onResponse(ready(switching))
-  expect(first).toHaveBeenCalledTimes(1)
-  expect(second).toHaveBeenCalledTimes(1)
+  expect(first).toHaveBeenCalledTimes(2)
+  expect(second).toHaveBeenCalledTimes(2)
   expect(readOwnerAccounts(host)).toMatchObject({
     snapshot,
     pausedAccounts: { codex: new Set(['backup']) }
@@ -370,10 +371,23 @@ it('publishes the live owner lookup atomically and drops it across stale connect
   )
   initial.onResponse(response({ type: 'snapshot', rosterRevision: 2, snapshot }))
   applyOwnerAccountsSnapshot(host, snapshot, token)
-  expect(first).toHaveBeenCalledTimes(7)
-  expect(second).toHaveBeenCalledTimes(7)
+  expect(first).toHaveBeenCalledTimes(8)
+  expect(second).toHaveBeenCalledTimes(8)
   expect(readOwnerAccounts(host)?.pausedAccounts).toBe(lookup)
+  const lost = { code: 'connection_closed', message: 'Recoverable transport loss' }
+  initial.onError?.(lost)
+  expect(readOwnerAccounts(host)?.failure).toBe('unreachable')
+  const replay = { ...snapshot, codex: { ...snapshot.codex, activeAccountId: 'backup' } }
+  initial.onResponse(response({ type: 'ready', snapshot: replay, switching }))
+  expect(readOwnerAccounts(host)).toMatchObject({
+    snapshot: replay,
+    pausedAccounts: lookup,
+    failure: null
+  })
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(transport.ownerStreams).toHaveLength(1)
   initial.onClose?.()
+  initial.onResponse(ready(switching))
   expect(readOwnerAccounts(host)?.pausedAccounts).toBeUndefined()
   initial.onResponse(response({ type: 'switching', switching }))
   expect(readOwnerAccounts(host)?.pausedAccounts).toBeUndefined()
@@ -395,6 +409,7 @@ it('publishes the live owner lookup atomically and drops it across stale connect
   transport.ownerStreams[3].onResponse(ready({ ...switching, pausedAccounts: { codex: [false] } }))
   expect(readOwnerAccounts(host)?.pausedAccounts).toBeUndefined()
   transport.ownerStreams[3].onResponse(ready(switching))
+  transport.ownerStreams[3].onError?.(lost)
   transport.ownerStreams[3].onResponse({
     ...response(null),
     ok: false,
@@ -467,41 +482,53 @@ it('reads local pause IDs only for the enabled desktop owner', async () => {
   expect(transport.subscriptions).toEqual([])
 })
 
-it('shares one pause stream with both native chat controls', async () => {
-  const transport = bridge()
-  const environmentId = 'chat-accounts'
-  const target = { kind: 'environment' as const, environmentId }
-  markRuntimeEnvironmentCompatible(environmentId, status)
-  await loadWindowsTerminalCapabilities({ target })
-  const measured = bridge()
-  const chatAction = { target, canSwitch: async () => true }
-  render(
-    <TooltipProvider>
-      <ClaudeSwitcherMenu claude={usage('claude')} chatAction={chatAction} />
-      <AntigravityChatSwitcherMenu chatAction={chatAction} />
-    </TooltipProvider>
-  )
-  await act(async () => measured.ownerStreams[0].onResponse(ready(switching)))
-  const [claude, antigravity] = screen.getAllByRole('button', { name: 'Switch account' })
-  const user = userEvent.setup()
-  for (const [trigger, provider] of [
-    [claude, 'claude'],
-    [antigravity, 'antigravity']
-  ] as const) {
-    await user.click(trigger)
-    expect(trigger.getAttribute('aria-expanded'), provider).toBe('true')
-    const row = screen.getByRole('menuitem', { name: new RegExp(`${provider}-backup`) })
-    expect(within(row).getByRole('img', { name: 'Paused' })).toBeDefined()
-    await act(async () => {
-      press(row, 'Escape')
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
+it.each([false, true])(
+  'keeps cold Antigravity chat passive and uses the observed host (enabled=%s)',
+  async (enabled) => {
+    bridge()
+    const environmentId = `chat-accounts-${enabled}`
+    const target = { kind: 'environment' as const, environmentId }
+    markRuntimeEnvironmentCompatible(environmentId, status)
+    await loadWindowsTerminalCapabilities({ target })
+    const measured = bridge()
+    const chatAction = { target, canSwitch: async () => true }
+    const chat = (observed: boolean) => (
+      <TooltipProvider>
+        {observed && <ClaudeSwitcherMenu claude={usage('claude')} chatAction={chatAction} />}
+        <AntigravityChatSwitcherMenu chatAction={chatAction} />
+      </TooltipProvider>
+    )
+    const cold = render(chat(false))
+    await act(async () => {})
+    cold.unmount()
+    const { rerender } = render(chat(false))
+    await act(async () => {})
+    expect(measured.subscriptions).not.toContain('accounts.subscribe')
+    expect(measured.calls).not.toContain('settings.get')
+
+    rerender(chat(true))
+    await act(async () =>
+      measured.ownerStreams[0].onResponse(ready(enabled ? switching : undefined))
+    )
+    const [claude, antigravity] = screen.getAllByRole('button', { name: 'Switch account' })
+    const user = userEvent.setup()
+    for (const [trigger, provider] of [
+      [claude, 'claude'],
+      [antigravity, 'antigravity']
+    ] as const) {
+      await user.click(trigger)
+      expect(trigger.getAttribute('aria-expanded'), provider).toBe('true')
+      const row = screen.getByRole('menuitem', { name: new RegExp(`${provider}-backup`) })
+      expect(Boolean(within(row).queryByRole('img', { name: 'Paused' }))).toBe(enabled)
+      await act(async () => {
+        press(row, 'Escape')
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      })
+    }
+    expect(measured.ownerStreams).toHaveLength(1)
+    expect(measured.calls).not.toContain('settings.get')
+    expect(measured.direct).not.toHaveBeenCalled()
+    rerender(chat(false))
+    expect(measured.releases).toContain('accounts.subscribe')
   }
-  expect(measured.subscriptions).toEqual([
-    'accounts.subscribe',
-    'accounts.antigravityLoginSubscribe'
-  ])
-  expect(measured.calls).toEqual(Array(3).fill('accounts.antigravityList'))
-  expect(measured.direct).not.toHaveBeenCalled()
-  expect(transport.calls).toContain('status.get')
-})
+)

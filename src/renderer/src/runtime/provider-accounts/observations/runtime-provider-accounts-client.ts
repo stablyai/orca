@@ -107,13 +107,14 @@ export function watchProviderAccounts(
 
   let closed = false
   let unsubscribe: (() => void) | null = null
-  let receivedSnapshot = false
+  let receivedReady = false
+  let ended = false
   let failed = false
   let latest: ProviderAccountsSnapshot | undefined
   let rosterRevision: number | undefined
   // Missing first snapshot otherwise looks perpetually loading; surface an error.
   const firstSnapshotTimer = window.setTimeout(() => {
-    if (!closed && !receivedSnapshot && !failed) {
+    if (!closed && !ended && !latest && !failed) {
       handlers.onError(new Error('Timed out waiting for remote provider accounts.'))
     }
   }, REMOTE_ACCOUNTS_FIRST_SNAPSHOT_TIMEOUT_MS)
@@ -127,7 +128,7 @@ export function watchProviderAccounts(
       },
       {
         onResponse: (response) => {
-          if (closed) {
+          if (closed || ended) {
             return
           }
           const typed = response as RuntimeRpcResponse<ProviderAccountsSubscriptionMessage>
@@ -151,14 +152,14 @@ export function watchProviderAccounts(
             return
           }
           if (message.type === 'switching') {
-            const paused = receivedSnapshot ? readPausedAccounts(message.switching) : undefined
+            const paused = receivedReady ? readPausedAccounts(message.switching) : undefined
             if (paused !== undefined) {
               handlers.onSwitching?.(paused)
             }
             return
           }
           if ((message.type === 'ready' || message.type === 'snapshot') && message.snapshot) {
-            receivedSnapshot = true
+            receivedReady ||= message.type === 'ready'
             latest = message.snapshot
             rosterRevision = readAccountsRosterRevision(message)
             handlers.onSnapshot(
@@ -168,15 +169,16 @@ export function watchProviderAccounts(
           }
         },
         onError: (error) => {
-          if (!closed) {
+          if (!closed && !ended) {
             handlers.onError(new Error(error.message))
           }
         },
         onClose: () => {
-          if (closed) {
+          if (closed || ended) {
             return
           }
-          if (!receivedSnapshot) {
+          ended = true
+          if (!latest) {
             if (!failed) {
               handlers.onError(new Error('Remote provider account subscription closed.'))
             }

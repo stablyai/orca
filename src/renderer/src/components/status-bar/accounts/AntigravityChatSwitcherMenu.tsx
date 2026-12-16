@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import {
   DropdownMenu,
@@ -8,12 +8,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { wslHostDistroForTarget } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import {
-  accountOwnerFor,
-  wslHostDistroForTarget
-} from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
-import { useAccountOwnerUsage } from '../usage/use-owner-usage-rate-limits'
+  readObservedOwnerPausedAccounts,
+  observedOwnerPauseChanged
+} from '@/runtime/provider-accounts/observations/owner-accounts-stream'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
 import { selectAntigravityAccount } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
 import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
@@ -94,14 +95,31 @@ export function AntigravityChatSwitcherMenu({
   const distro = useAppStoreKey('runtimeEnvironments', (environments) =>
     wslHostDistroForTarget(owner, environments)
   )
-  const accountOwner = useMemo(() => accountOwnerFor(owner, distro), [owner, distro])
-  const { pausedAccounts } = useAccountOwnerUsage(
-    accountOwner,
-    useAppStoreKey('rateLimits'),
-    null,
-    {
-      includeAntigravity: false
-    }
+  const environmentId = owner.kind === 'environment' && !distro ? owner.environmentId : null
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      environmentId
+        ? observedOwnerPauseChanged.on(listener, toRuntimeExecutionHostId(environmentId))
+        : () => {},
+    [environmentId]
+  )
+  const read = useCallback(
+    () => (environmentId ? readObservedOwnerPausedAccounts(environmentId)?.antigravity : undefined),
+    [environmentId]
+  )
+  const remotePaused = useSyncExternalStore(subscribe, read, read)
+  const localPaused = useAppStoreKeyWhen(
+    owner.kind === 'local',
+    'settings',
+    (settings) =>
+      settings?.automaticAccountSwitching === true
+        ? settings.pausedAccounts?.antigravity
+        : undefined,
+    undefined
+  )
+  const paused = useMemo(
+    () => (localPaused ? new Set(localPaused) : remotePaused),
+    [localPaused, remotePaused]
   )
   const [open, setOpen] = useState(false)
   const [switching, setSwitching] = useState(false)
@@ -176,11 +194,7 @@ export function AntigravityChatSwitcherMenu({
                 label={label}
                 detail={detail}
                 active={active}
-                paused={
-                  HOST.runtime === 'host' &&
-                  account.id !== null &&
-                  pausedAccounts?.antigravity?.has(account.id)
-                }
+                paused={HOST.runtime === 'host' && account.id !== null && paused?.has(account.id)}
                 disabled={switching || active}
                 onSelect={(event) => {
                   event.preventDefault()

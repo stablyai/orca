@@ -6,6 +6,8 @@ import {
   AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
   type AutomaticAccountSwitchProvider
 } from '../../../../../shared/agent-accounts/automatic-switch-providers'
+import { hostWindowEvent } from '@/lib/host-window-event'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { PausedAccounts } from '../../../../../shared/settings/paused-accounts'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
@@ -56,6 +58,7 @@ type CachedOwnerState = { state: OwnerAccountsState; cachedAt: number }
 
 // One accounts stream per host, shared by every reader while mounted; bounded cache prevents empty-bar flashes across focus switches.
 const streams = new Map<string, Stream>()
+export const observedOwnerPauseChanged = hostWindowEvent('orca:observed-owner-pause-changed')
 const lastKnownStates = new Map<string, CachedOwnerState>()
 
 function readCachedState(environmentId: string): OwnerAccountsState | null {
@@ -106,19 +109,36 @@ function isAccountsManagedByDesktopError(error: unknown): boolean {
   return message.length > 0 && isHostAccountsManagedByDesktopMessage(message)
 }
 
+export function readObservedOwnerPausedAccounts(
+  environmentId: string
+): PausedAccountLookup | undefined {
+  const stream = streams.get(environmentId)
+  return stream?.live ? stream.state?.pausedAccounts : undefined
+}
+
+function notifyPauseChange(environmentId: string, previous: PausedAccountLookup | undefined): void {
+  if (previous !== readObservedOwnerPausedAccounts(environmentId)) {
+    observedOwnerPauseChanged.emit(toRuntimeExecutionHostId(environmentId))
+  }
+}
+
 function publish(environmentId: string, stream: Stream, state: OwnerAccountsState): void {
+  const previous = readObservedOwnerPausedAccounts(environmentId)
   stream.state = state
   stream.live = state.failure === null && state.snapshot !== null
   rememberCachedState(environmentId, state)
+  notifyPauseChange(environmentId, previous)
   stream.listeners.forEach((listener) => listener())
 }
 
 function replacePausedAccounts(
+  environmentId: string,
   stream: Stream,
   state: OwnerAccountsState,
   pausedAccounts: PausedAccountLookup | undefined
 ): void {
   stream.state = { ...state, pausedAccounts }
+  notifyPauseChange(environmentId, state.pausedAccounts)
   stream.listeners.forEach((listener) => listener())
 }
 
@@ -137,15 +157,15 @@ function snapshotState(
 function connect(environmentId: string, stream: Stream): void {
   let closed = false
   let disconnected = false
-  const timers: ReturnType<typeof setTimeout>[] = []
+  let retry: ReturnType<typeof setTimeout> | undefined
   // Each open makes the host refresh stale usage.
   const reopen = (): void => {
     if (!closed) {
       stop()
-      stream.live = false
       if (stream.state?.pausedAccounts) {
-        replacePausedAccounts(stream, stream.state, undefined)
+        replacePausedAccounts(environmentId, stream, stream.state, undefined)
       }
+      stream.live = false
       connect(environmentId, stream)
     }
   }
@@ -157,22 +177,27 @@ function connect(environmentId: string, stream: Stream): void {
         snapshot: stream.state?.snapshot ?? null,
         failure: 'unreachable'
       })
-      timers.push(setTimeout(reopen, RECONNECT_DELAY_MS))
+      retry = setTimeout(reopen, RECONNECT_DELAY_MS)
     }
   }
   const managedByDesktop = (): void => {
-    if (!closed && !disconnected) {
+    if (!closed) {
       // Stop polling: this WSL runtime delegates account ownership to its managing desktop.
       stop()
       publish(environmentId, stream, { snapshot: null, failure: 'accounts-managed-by-desktop' })
     }
   }
-  timers.push(setTimeout(reopen, STALE_REOPEN_MS))
+  const stale = setTimeout(reopen, STALE_REOPEN_MS)
   const watcher = watchProviderAccounts(
     { kind: 'environment', environmentId },
     {
       onSnapshot: (snapshot, pausedAccounts) => {
-        if (!closed && !disconnected) {
+        // A surviving shared-control handle can replay its ready after a recoverable error.
+        if (!closed && (!disconnected || pausedAccounts !== undefined)) {
+          if (disconnected) {
+            disconnected = false
+            clearTimeout(retry)
+          }
           const lookup =
             pausedAccounts === undefined
               ? stream.live
@@ -187,6 +212,7 @@ function connect(environmentId: string, stream: Stream): void {
       onSwitching: (pausedAccounts) => {
         if (!closed && !disconnected && stream.live && stream.state?.snapshot) {
           replacePausedAccounts(
+            environmentId,
             stream,
             stream.state,
             pausedAccounts ? indexPausedAccounts(pausedAccounts) : undefined
@@ -206,7 +232,8 @@ function connect(environmentId: string, stream: Stream): void {
   )
   const stop = (): void => {
     closed = true
-    timers.forEach(clearTimeout)
+    clearTimeout(stale)
+    clearTimeout(retry)
     watcher.close()
   }
   stream.close = stop
@@ -233,10 +260,12 @@ export function subscribeOwnerAccounts(environmentId: string, listener: () => vo
       if (current.live && current.state?.failure === null && current.state.snapshot !== null) {
         rememberCachedState(environmentId, current.state)
       }
+      const previous = readObservedOwnerPausedAccounts(environmentId)
       streams.delete(environmentId)
       current.state = null
       current.live = false
       current.close()
+      notifyPauseChange(environmentId, previous)
     }
   }
 }
