@@ -19,6 +19,11 @@ import type {
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatToolGlyph } from './MobileNativeChatToolIcon'
+import {
+  MobileNativeChatLaunchedTaskResult,
+  useMobileNativeChatLaunchedTask,
+  type MobileNativeChatLaunchedTaskValue
+} from './mobile-native-chat-launched-tasks'
 import { MobileNativeChatToolLineSheet } from './MobileNativeChatToolLineSheet'
 import { ToolLineDetail } from './MobileNativeChatToolLineDetail'
 import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
@@ -83,6 +88,7 @@ function MobileNativeChatToolLineSheetHost({
   openFile,
   memberId,
   disclosureKey,
+  taskResult,
   fontScale
 }: {
   visible: boolean
@@ -100,6 +106,7 @@ function MobileNativeChatToolLineSheetHost({
   openFile?: () => void
   memberId?: string
   disclosureKey?: string
+  taskResult: MobileNativeChatLaunchedTaskValue['result'] | null
   fontScale: number
 }): React.JSX.Element {
   const t = useMobileTranslation()
@@ -157,6 +164,9 @@ function MobileNativeChatToolLineSheetHost({
             output={{ ...sheetOutput, headOnly: false }}
             fontScale={fontScale}
           />
+          {taskResult ? (
+            <MobileNativeChatLaunchedTaskResult result={taskResult} fontScale={fontScale} />
+          ) : null}
         </>
       )}
     </MobileNativeChatToolLineSheet>
@@ -222,10 +232,12 @@ export function MobileNativeChatToolLine({
   const valueType = chatMetaType(fontScale)
   const iconSize = TOOL_GLYPH_SIZE * fontScale
   const duration = call ? mobileNativeChatStepDuration(call.durationMs, t) : null
+  // A step that left a task running reads as that task: its row says how the task stands.
+  const task = useMobileNativeChatLaunchedTask(call?.callId, t)
   const lifecycle = call ? agentJournalToolCallLifecycle(call) : undefined
   const status = failed
     ? 'failed'
-    : lifecycle === 'running'
+    : lifecycle === 'running' || task?.running
       ? 'running'
       : lifecycle === 'interrupted'
         ? 'stopped'
@@ -289,6 +301,8 @@ export function MobileNativeChatToolLine({
               <Text style={[styles.lineMeta, valueType]}>
                 {t('chat.subagentGroup.stateStopped', 'stopped')}
               </Text>
+            ) : task ? (
+              <Text style={[styles.lineMeta, valueType]}>{task.words}</Text>
             ) : duration ? (
               <Text style={[styles.lineMeta, valueType]}>{duration}</Text>
             ) : null}
@@ -320,6 +334,7 @@ export function MobileNativeChatToolLine({
           openFile={openFile}
           memberId={memberId}
           disclosureKey={disclosureKey}
+          taskResult={task?.result ?? null}
           fontScale={fontScale}
         />
       ) : null}

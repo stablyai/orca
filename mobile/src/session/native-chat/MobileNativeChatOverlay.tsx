@@ -1,4 +1,5 @@
 import { MobileNativeChatLiveSheetProvider } from './input/live-rail/mobile-native-chat-live-sheet-context'
+import { MobileNativeChatLaunchedTasksProvider } from './transcript/tool-results/mobile-native-chat-launched-tasks'
 import type { ChatAccountSignIn } from '../../accounts/sign-in/use-chat-account-sign-in'
 import { slackPeopleOf } from '../../../../src/shared/connectors/slack-mention-tokens'
 import { MobileQueuedMessageComposerContext } from './input/queued-messages/mobile-queued-message-composer-context'
@@ -379,7 +380,11 @@ export function MobileNativeChatOverlayContent({
   )
   return (
     <MobileMarkdownSlackPeopleContext.Provider value={slackPeople}>
-      <MobileNativeChatLiveSheetProvider>{chat}</MobileNativeChatLiveSheetProvider>
+      <MobileNativeChatLiveSheetProvider>
+        <MobileNativeChatLaunchedTasksProvider rows={session.messages}>
+          {chat}
+        </MobileNativeChatLaunchedTasksProvider>
+      </MobileNativeChatLiveSheetProvider>
       {agySheet.sheet}
     </MobileMarkdownSlackPeopleContext.Provider>
   )

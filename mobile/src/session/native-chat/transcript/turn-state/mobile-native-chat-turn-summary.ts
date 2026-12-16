@@ -19,7 +19,7 @@ import { buildEditSummaries } from '../../../../../../src/shared/native-chat/too
 import { pairToolBlocks } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-pairs'
 import { nativeChatToolRunOutcome } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-outcome'
 import { agentJournalToolCallLifecycle } from '../../../../../../src/shared/agent-session/journal/agent-journal-tool-call-lifecycle'
-import { normalizeBackgroundTaskState } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
+import { isSettledBackgroundTaskState } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
 import { normalizeSubagentState } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import { isNativeChatOrcaCard } from '../../../../../../src/shared/native-chat/native-chat-orca-card'
 import { isStoppedBeforeStartBlock } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-stopped-before-start'
@@ -28,6 +28,7 @@ import {
   type NativeChatToolCategory
 } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-icon'
 import type { Translate } from '../../../../i18n/mobile-i18n'
+import { backgroundTaskFailed } from './mobile-native-chat-told-by-steps'
 
 export type MobileNativeChatTurnSummary = {
   /** Kinds of step and their counts: edits first, then in the order the turn first used them. */
@@ -37,8 +38,9 @@ export type MobileNativeChatTurnSummary = {
 
 /** A background command or subagent group that finished fine folds with its settled turn. */
 function finishedFine(block: NativeChatBlock): boolean {
+  // Stopped is as finished as done: only work still running, or failed, has news after the turn.
   if (isBackgroundTaskBlock(block)) {
-    return normalizeBackgroundTaskState(block.state) === 'done'
+    return isSettledBackgroundTaskState(block.state) && !backgroundTaskFailed(block)
   }
   return (
     isSubagentGroupBlock(block) &&
@@ -47,8 +49,8 @@ function finishedFine(block: NativeChatBlock): boolean {
   )
 }
 
-/** On a phone a finished background command or subagent folds with its turn; one still running,
- *  failed or stopped stays out of the fold, as Orca cards always do. */
+/** On a phone a finished or stopped background command or subagent folds with its turn; one still
+ *  running or failed stays out of the fold, as Orca cards always do. */
 export function mobileNativeChatOutlivesTurn(message: NativeChatMessage, shared: boolean): boolean {
   if (!shared || isNativeChatOrcaCard(message)) {
     return shared

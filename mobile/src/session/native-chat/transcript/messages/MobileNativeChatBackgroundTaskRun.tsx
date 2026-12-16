@@ -176,9 +176,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     marginRight: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT - spacing.xsm
   },
+  // A step like any other: the agent's words are the only black text in a turn.
   label: {
     flexShrink: 1,
-    color: colors.textPrimary
+    color: colors.textSecondary
   },
   command: {
     fontFamily: typography.monoFamily,
