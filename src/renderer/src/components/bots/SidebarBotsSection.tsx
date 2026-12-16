@@ -380,6 +380,7 @@ export function SidebarBotsSection({
                           onShortcutWorkersChange={onShortcutWorkersChange}
                           {...rename}
                           selection={entrySelection}
+                          previewActive={keyboardPreview?.botEntryKey === entry.id}
                         />
                       )
                     }}

@@ -31,6 +31,8 @@ import {
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
 import { useBotLineLive, useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { observeBotActiveLine } from './bot-auto-unfold-memory'
 import { setBotSidebarChildren } from './bot-sidebar-child-presence'
 import { useBotSidebarPaging } from './bot-sidebar-paging'
@@ -73,7 +75,8 @@ export function BotSidebarEntry({
   alwaysExpanded = false,
   ignoreSleepingWorkers = false,
   onShortcutWorkersChange,
-  selection
+  selection,
+  previewActive = false
 }: {
   bot: Bot
   home: FolderWorkspace
@@ -86,6 +89,8 @@ export function BotSidebarEntry({
   ignoreSleepingWorkers?: boolean
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
   selection?: BotSidebarRowSelection
+  /** A held-key cycle is previewing this row; its card stays lit even when a chat row owns the selection. */
+  previewActive?: boolean
 }): React.JSX.Element {
   // A disconnected server's row keeps its place in a drag but can't start one: nothing can save it.
   const offline = useBotHostOffline(bot.hostId)
@@ -98,6 +103,14 @@ export function BotSidebarEntry({
     collapsedGroups.has(groupKey)
   )
   const folded = alwaysExpanded ? false : foldedInStore
+  // A chat row owns the highlight only for an agent session tab in this bot's home; an editor tab keeps the card lit.
+  const chatRowActive = useAppStore((s) => {
+    const key = s.activeWorkspaceKey ?? s.activeWorktreeId
+    if (!key || physicalWorkspaceOf(key) !== homeKey) {
+      return false
+    }
+    return selectFrontTab(s)?.contentType === 'agent-session'
+  })
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
   const { ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
@@ -145,7 +158,8 @@ export function BotSidebarEntry({
       <BotRow
         bot={bot}
         home={home}
-        isActive={isActive}
+        // Let a chat row own the highlight only when its list shows and one of the bot's chats is the front tab.
+        isActive={isActive && !(listsUnderRow && chatRowActive && !previewActive)}
         onOpen={onOpen}
         windowMarkerKey={windowMarkerKey}
         dragHandle={drag !== undefined && !offline}
