@@ -12,6 +12,15 @@ import type { AgentType } from '../../../../shared/agent-status/contracts/agent-
 import { structuredAgentSessionDeliveryNotices } from './session/structured/delivery/structured-agent-session-delivery-notices'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  agentSessionFailureFact,
+  type AgentSessionFailureFact
+} from '../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import {
+  NativeChatHostSetupContext,
+  type NativeChatHostSetup
+} from './host-access/native-chat-host-setup'
 
 // The window is active: these checks cover Waiting, not the New divider's away state.
 vi.mock('@/lib/window-activity/use-window-active', () => ({
@@ -212,6 +221,115 @@ it('drops Waiting and keeps the failure on the message when the send is refused'
   cleanup()
   render(userRow(notice!))
   expect(screen.getByText(notice!.text!)).toBeTruthy()
+})
+
+function rejectedWithFact(
+  clientMessageId: string,
+  reason: string,
+  rejection: AgentSessionFailureFact
+): AgentJournalSubmission {
+  return {
+    clientMessageId,
+    fence: 1,
+    payloadFingerprint: 'f',
+    dispatchState: 'rejected',
+    providerItemId: null,
+    reason,
+    rejection,
+    submittedAt: 1,
+    resolvedAt: 2
+  }
+}
+
+function userRowInSetup(
+  recorded: NativeChatMessage,
+  deliveryNotice: NativeChatDeliveryNotice,
+  setup: NativeChatHostSetup
+): React.JSX.Element {
+  return (
+    <TooltipProvider>
+      <NativeChatHostSetupContext.Provider value={setup}>
+        <NativeChatUserMessageRow
+          message={recorded}
+          markdown="Old message"
+          prose={[]}
+          rowRef={{ current: null }}
+          onRefolded={() => {}}
+          deliveryNotice={deliveryNotice}
+        />
+      </NativeChatHostSetupContext.Provider>
+    </TooltipProvider>
+  )
+}
+
+it('keeps the historical failed agent and drops current setup on a rejected notSignedIn delivery notice', () => {
+  const reason = agentSessionFailureWords(agentSessionFailureFact('notSignedIn'), {
+    surface: 'rejection',
+    agentName: 'Pi'
+  }).reason
+  const recorded = row(agentJournalSubmissionKey('c-pi'), 'user', 'Old message')
+  const notices = structuredAgentSessionDeliveryNotices({
+    pending: [],
+    submissions: [rejectedWithFact('c-pi', reason, agentSessionFailureFact('notSignedIn'))],
+    agentName: 'OpenCode 2',
+    startFailures: []
+  })
+  const notice = notices.get(recorded.id)!
+  expect(notice.text).toContain('Sign in to Pi')
+  expect(notice.text).not.toContain('OpenCode 2')
+  expect(notice.signIn).toMatchObject({ agentName: 'Pi' })
+  const signIn = vi.fn()
+  const setup: NativeChatHostSetup = {
+    signIn: { signingIn: false, signIn, loginCommand: 'opencode2 auth login' },
+    install: null,
+    signInAccountLabel: 'Work codex',
+    switchedToSignInAccount: true
+  }
+  render(userRowInSetup(recorded, notice, setup))
+  expect(screen.getByText("Not sent: Pi isn't signed in.")).toBeTruthy()
+  expect(screen.queryByText('Signed in. Send again.')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull()
+  expect(screen.queryByText(/Work codex|Orca switched/)).toBeNull()
+  expect(signIn).not.toHaveBeenCalled()
+  cleanup()
+  render(
+    userRowInSetup(recorded, notice, {
+      ...setup,
+      signIn: { signingIn: false, signedIn: true, signIn }
+    })
+  )
+  expect(screen.getByText("Not sent: Pi isn't signed in.")).toBeTruthy()
+  expect(screen.queryByText('Signed in. Send again.')).toBeNull()
+})
+
+it('keeps foreign rejected notSignedIn wording without the current setup or login target', () => {
+  const reason = 'Please authenticate from its own window.'
+  const recorded = row(agentJournalSubmissionKey('c-foreign'), 'user', 'Old message')
+  const notices = structuredAgentSessionDeliveryNotices({
+    pending: [],
+    submissions: [rejectedWithFact('c-foreign', reason, agentSessionFailureFact('notSignedIn'))],
+    agentName: 'OpenCode 2',
+    startFailures: []
+  })
+  const notice = notices.get(recorded.id)!
+  expect(notice.text).toBe(reason)
+  expect(notice.signIn).toBeUndefined()
+  expect(notice.failureKind).toBeUndefined()
+  const signIn = vi.fn()
+  render(
+    userRowInSetup(recorded, notice, {
+      signIn: { signingIn: false, signedIn: true, signIn },
+      install: null,
+      signInAccountLabel: 'Work codex',
+      switchedToSignInAccount: true
+    })
+  )
+  expect(screen.getByText(reason)).toBeTruthy()
+  expect(
+    screen.queryByText(/OpenCode 2|Work codex|Orca switched|Signed in\. Send again\./)
+  ).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull()
+  expect(signIn).not.toHaveBeenCalled()
 })
 
 it('names the target agent while sending and waiting during a cross-agent switch', () => {

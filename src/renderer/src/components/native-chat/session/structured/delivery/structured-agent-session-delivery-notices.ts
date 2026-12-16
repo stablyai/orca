@@ -3,6 +3,7 @@ import {
   readWholeAgentSessionFailureFact,
   type AgentSessionFailureFact
 } from '../../../../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionNotSignedInHostAgentName } from '../../../../../../../shared/agent-session/failures/agent-session-availability-sentences'
 import { agentSessionFailureStatedByRow } from '../../../../../../../shared/agent-session/failures/agent-session-visible-failures'
 import { classifyDispatchRejection } from '../../../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { agentJournalSubmissionKey } from '../../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -116,6 +117,23 @@ export function structuredAgentSessionDeliveryNotices(args: {
       // A failed start's words, unless its row carries them; other sentences quote their own.
       const fact = readWholeAgentSessionFailureFact(submission.rejection)
       const statedByRow = agentSessionFailureStatedByRow(fact, args.startFailures)
+      const notSignedInReason =
+        fact?.kind === 'notSignedIn' && !statedByRow ? submission.reason?.trim() : undefined
+      const storedNotSignedInAgentName =
+        notSignedInReason !== undefined && notSignedInReason !== ''
+          ? agentSessionNotSignedInHostAgentName(notSignedInReason)
+          : undefined
+      const foreignNotSignedInReason =
+        notSignedInReason !== undefined &&
+        notSignedInReason !== '' &&
+        storedNotSignedInAgentName === undefined
+          ? notSignedInReason
+          : undefined
+      const failureAgentName = storedNotSignedInAgentName ?? agentName
+      const historicalNotSignedIn =
+        notSignedInReason !== undefined &&
+        (foreignNotSignedInReason !== undefined ||
+          (storedNotSignedInAgentName !== undefined && storedNotSignedInAgentName !== agentName))
       const detail =
         fact &&
         classifyDispatchRejection({ reason: null, rejection: fact }).category === 'startFailed' &&
@@ -123,15 +141,26 @@ export function structuredAgentSessionDeliveryNotices(args: {
           ? agentSessionFailureDetailText(fact)
           : undefined
       notices.set(id, {
-        failureKind: statedByRow ? undefined : fact?.kind,
-        ...(fact?.kind === 'notSignedIn' && !statedByRow
-          ? { signIn: { agentName, ...(fact.account ? { account: fact.account } : {}) } }
+        failureKind: statedByRow || historicalNotSignedIn ? undefined : fact?.kind,
+        ...(fact?.kind === 'notSignedIn' && !statedByRow && foreignNotSignedInReason === undefined
+          ? {
+              signIn: {
+                agentName: failureAgentName,
+                ...(fact.account ? { account: fact.account } : {}),
+                ...(historicalNotSignedIn ? { historical: true } : {})
+              }
+            }
           : {}),
-        text: agentSessionWriteNoticeText(
-          statedByRow
-            ? agentSessionWriteNotDoneParts('send')
-            : structuredAgentSessionRejectionParts(submission.reason, 'send', fact, { agentName })
-        ),
+        text:
+          foreignNotSignedInReason !== undefined
+            ? foreignNotSignedInReason
+            : agentSessionWriteNoticeText(
+                statedByRow
+                  ? agentSessionWriteNotDoneParts('send')
+                  : structuredAgentSessionRejectionParts(submission.reason, 'send', fact, {
+                      agentName: failureAgentName
+                    })
+              ),
         ...(detail ? { detail } : {})
       })
     }

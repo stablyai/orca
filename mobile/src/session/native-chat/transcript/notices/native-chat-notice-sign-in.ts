@@ -27,6 +27,29 @@ export function nativeChatNoticeSignIn(input: {
   const { failure, names, lineText, failureDetail, rowId, t } = input
   const hostAgentName = failure ? agentSessionNotSignedInHostAgentName(lineText) : undefined
   const agentName = hostAgentName ?? names.agentName
+  const failureWords = failureDetail?.trim() !== lineText.trim() ? failureDetail : undefined
+  const storedText =
+    failure && hostAgentName === undefined && lineText.trim() !== '' ? lineText.trim() : undefined
+  const historicalNotice =
+    failure !== null &&
+    (storedText !== undefined || (hostAgentName !== undefined && hostAgentName !== names.agentName))
+  if (historicalNotice) {
+    const shownText =
+      storedText ??
+      t('chat.notice.notSignedIn', "{{agent}} isn't signed in.", {
+        agent: agentName ?? ''
+      })
+    const hostWords =
+      storedText !== undefined || lineText.trim() === shownText ? undefined : lineText
+    return {
+      signIn: null,
+      shownText,
+      detail:
+        [hostWords, failureWords].filter((words): words is string => Boolean(words)).join('\n\n') ||
+        undefined,
+      signedIn: false
+    }
+  }
   const managedAgent =
     failure?.account === 'managed' ? agentSessionSetupFor(agentName)?.agent : undefined
   const accountSignIn = names.accountSignIn
@@ -39,7 +62,6 @@ export function nativeChatNoticeSignIn(input: {
       ? agentSessionSignInCommand(agentName, { account: failure.account, remote: true })
       : null
   const runInTerminal = names.onRunInTerminal
-  const failureWords = failureDetail?.trim() !== lineText.trim() ? failureDetail : undefined
   if (onHost && rowId !== undefined && accountSignIn?.signedInRow === rowId) {
     return {
       signIn: null,
@@ -66,14 +88,10 @@ export function nativeChatNoticeSignIn(input: {
     }
   }
   // One sentence says what's wrong; the host's longer words stay under Details.
-  const storedText =
-    hostAgentName === undefined && lineText.trim() !== '' ? lineText.trim() : undefined
-  const shownText =
-    storedText ??
-    t('chat.notice.notSignedIn', "{{agent}} isn't signed in.", {
-      agent: agentName ?? ''
-    })
-  const hostWords = storedText !== undefined || lineText.trim() === shownText ? undefined : lineText
+  const shownText = t('chat.notice.notSignedIn', "{{agent}} isn't signed in.", {
+    agent: agentName ?? ''
+  })
+  const hostWords = lineText.trim() === shownText ? undefined : lineText
   return {
     signIn: {
       onPress: onHost,

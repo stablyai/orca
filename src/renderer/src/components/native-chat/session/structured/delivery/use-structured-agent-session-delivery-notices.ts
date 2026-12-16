@@ -104,6 +104,7 @@ function sameNoticesKept(
       before.failureKind === notice.failureKind &&
       before.signIn?.agentName === notice.signIn?.agentName &&
       before.signIn?.account === notice.signIn?.account &&
+      before.signIn?.historical === notice.signIn?.historical &&
       before.waiting === notice.waiting &&
       (before.onRetry === undefined) === (notice.onRetry === undefined) &&
       (before.onSendAgain === undefined) === (notice.onSendAgain === undefined) &&
