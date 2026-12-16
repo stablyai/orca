@@ -230,7 +230,7 @@ export function applyJournalDomainQueueCommand(
     }
     case 'queue-steer': {
       const prior = current(operation.messageId)
-      const deliveryMode = operation.keepQueued ? prior?.card.deliveryMode : 'steer'
+      const deliveryMode = operation.keepQueued ? 'queue' : 'steer'
       if (
         prior?.card.state === 'waiting' &&
         !prior.card.body.command &&

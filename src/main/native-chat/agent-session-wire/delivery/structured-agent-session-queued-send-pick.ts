@@ -13,6 +13,7 @@ import type { StructuredAgentSessionMutationContext } from '../operations/struct
 import type { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { canSteerStructuredQueuedMessage } from './structured-agent-session-queued-gate'
+import { queuePauseHolding } from '../../agent-session-journal/queued-messages/queued-message-pause'
 import {
   filterSupportedSwitchOptions,
   providerDisplayName
@@ -40,6 +41,36 @@ export function queuedCardPicksOtherAgent(
     row.targetSelection.agent !== record.provider &&
     (context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
   )
+}
+
+/** An automation run is not the person's words: Send gives it its own turn, never the running one. */
+export function queuedRunOwnsTurn(row: QueuedMessageRow): boolean {
+  return row.body.origin === 'automation-run'
+}
+
+/** Why an automation run's Send can't wait for the running turn: a returned run is resent once
+ *  it ends, and a queue pause would keep a released run from going after it. */
+export async function queuedRunSendRefusal(
+  journal: Pick<SqlAgentSessionJournal, 'queuedMessages'>,
+  row: QueuedMessageRow,
+  work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
+): Promise<AgentSessionWireRefusal | null> {
+  if (!queuedRunOwnsTurn(row) || !queuedSendBusy(work)) {
+    return null
+  }
+  if (row.state === 'returned') {
+    return refuseUnclassified(
+      'agent_session_operation_invalid',
+      'Send this message again once the current turn ends.'
+    )
+  }
+  const pauses = await journal.queuedMessages.pauses()
+  return queuePauseHolding(pauses, { ...row, state: 'waiting', holdReason: null })
+    ? refuseUnclassified(
+        'agent_session_operation_invalid',
+        'The queue is paused. Resume it to run this after the current turn.'
+      )
+    : null
 }
 
 /** A running turn, or submissions it owes, that a manual Send would have to steer into. */
