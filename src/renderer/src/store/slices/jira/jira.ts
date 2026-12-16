@@ -1,9 +1,7 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
-import { createJiraCollectionReadActions } from './jira-collection-read-actions'
-import { createJiraConnectionActions } from './jira-connection-actions'
+import { deferAsyncActions } from '../../lazy-async-slice-actions'
 import { createJiraIssuePatchAction } from './jira-issue-patch-action'
-import { createJiraIssueReadActions } from './jira-issue-read-actions'
 import type { JiraSlice } from './jira-slice-contract'
 
 export const createJiraSlice: StateCreator<AppState, [], [], JiraSlice> = (set, get) => ({
@@ -14,8 +12,20 @@ export const createJiraSlice: StateCreator<AppState, [], [], JiraSlice> = (set, 
   jiraIssueCache: {},
   jiraIssueSummaryCache: {},
   jiraSearchCache: {},
-  ...createJiraConnectionActions(set, get),
-  ...createJiraIssueReadActions(set, get),
-  ...createJiraCollectionReadActions(set, get),
+  ...deferAsyncActions(
+    () => import('./jira-async-actions').then((m) => m.createJiraAsyncActions(set, get)),
+    [
+      'checkJiraConnection',
+      'readJiraStatus',
+      'connectJira',
+      'testJiraConnection',
+      'selectJiraSite',
+      'disconnectJira',
+      'lookupJiraIssueSummary',
+      'fetchJiraIssue',
+      'searchJiraIssues',
+      'listJiraIssues'
+    ]
+  ),
   ...createJiraIssuePatchAction(set)
 })
