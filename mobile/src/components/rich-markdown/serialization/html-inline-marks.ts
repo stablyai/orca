@@ -2,17 +2,19 @@ import {
   endsBreak,
   escapeTrailBs,
   oddTrailBs,
+  hasRawUnder,
   isWrapBreak,
   trimEdges
 } from './html-emphasis-delimiter'
 import {
   LINE_BREAK_TAG,
   codeMarkdown,
-  encodeTextMarks,
+  encodeStarRun,
   anchorMd,
   imgMd,
   markTag,
   oneLine,
+  textAfterBareUrl,
   textContent,
   type InlineLineBreaks
 } from './html-inline-elements'
@@ -34,7 +36,6 @@ const M_BLOCKED = 4
 export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks, spell = false): string {
   const parts: string[] = []
   const kinds: number[] = []
-  const openMarks: { openIdx: number; delim: string }[] = []
   let marks: number[] | null = null
   let markKind: 'strong' | 'em' | 'strike' | null = null
   let code = '',
@@ -83,8 +84,10 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks, spell
   }
 
   const hasOddBs = (): boolean => {
-    bsOdd = oddTrailBs(parts, bsIdx, bsOdd)
-    bsIdx = parts.length
+    if (parts.length !== bsIdx) {
+      bsOdd = oddTrailBs(parts, bsIdx, bsOdd)
+      bsIdx = parts.length
+    }
     return bsOdd
   }
 
@@ -101,19 +104,17 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks, spell
     // Before oneLine: the `&lt;br>` it writes is markup, not text to encode.
     const literal = spell ? encodeLinkLabelText(raw) : encodeLiteralEntitiesOutsideCode(raw)
     let value = breaks === 'newline' ? literal : oneLine(literal)
-    if (starDepth > 0 || underDepth > 0) {
-      const [encoded, textUnder] = encodeTextMarks({
+    if (underDepth > 0 && value.includes('_') && hasRawUnder(value)) {
+      hasUnder = true
+    }
+    if (starDepth > 0 && value.includes('*')) {
+      value = encodeStarRun(
         value,
-        parts,
-        kinds,
-        openMarks,
-        starDepth,
-        underDepth,
+        parts.at(-1) ?? '',
+        kinds.at(-1) ?? PART_OTHER,
         markKind,
-        hasWs: ws.length > 0
-      })
-      value = encoded
-      hasUnder ||= textUnder
+        ws.length > 0
+      )
     }
     emitChunk(value, false, false, PART_PLAIN)
   }
@@ -149,7 +150,6 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks, spell
     // Save parity cache after `hasOddBs()` so discarded empty marks retain the scanned prefix parity.
     const sBsIdx = bsIdx
     const sBsOdd = bsOdd
-    const delim = kind === 'strike' ? '~~' : preserved ? expUnder : strong ? '**' : '*'
 
     const preIdx = parts.length
     parts.push('', preserved ? expUnder : '')
@@ -168,10 +168,8 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks, spell
       }
     }
     stepDepth(1)
-    openMarks.push({ openIdx, delim })
     visit(el.childNodes)
     flushPending()
-    openMarks.pop()
     if (ws) {
       pushChunk(ws, PART_PLAIN)
       ws = ''
@@ -212,6 +210,7 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks, spell
       return
     }
 
+    const delim = kind === 'strike' ? '~~' : preserved ? expUnder : strong ? '**' : '*'
     const blockSep = sPrevBlock && sEmitted && !sPrevBreak ? LINE_BREAK_TAG : ''
     const needsBs = !blockSep && !outerWs && !lead && oddBs
     parts[preIdx] = blockSep && !lead ? blockSep : needsBs ? '\\' : `${blockSep || outerWs}${lead}`
@@ -247,7 +246,7 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks, spell
       if (child.nodeType === Node.TEXT_NODE) {
         if (child.textContent) {
           flushCode()
-          text += child.textContent
+          text += textAfterBareUrl(child, parts)
         }
         continue
       }

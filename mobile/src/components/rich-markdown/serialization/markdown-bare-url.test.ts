@@ -1,78 +1,67 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import { openEditorSurface as surface } from '../document/rich-markdown-editor-host.test-support'
 import { currentMarkdown } from '../editing/editor-content'
 
-function links(markdown: string): Array<{ href: string | null; text: string | null }> {
-  const { editor } = surface(markdown)
-  return Array.from(editor.querySelectorAll('a')).map((link) => ({
-    href: link.getAttribute('href'),
-    text: link.textContent
-  }))
-}
+// Each note is one main already saved unchanged, so it must still save byte for byte.
+it('ends a bare URL link before its trailing punctuation and saves the note as written', () => {
+  const notes: [markdown: string, addresses: string[]][] = [
+    ['Visit https://example.com/guide.', ['https://example.com/guide']],
+    [
+      'See (https://example.com/guide), [https://example.com/a] or https://x.test/b?!',
+      ['https://example.com/guide', 'https://example.com/a', 'https://x.test/b']
+    ],
+    [
+      'https://en.wikipedia.org/wiki/Foo_(bar) and (https://x.test/a_(b)). Also http://[::1]',
+      ['https://en.wikipedia.org/wiki/Foo_(bar)', 'https://x.test/a_(b)', 'http://[::1]']
+    ],
+    [
+      '- **https://site.test/page.** and <https://x.test/Mr.>',
+      ['https://site.test/page', 'https://x.test/Mr.']
+    ],
+    [
+      '| https://x.test/a, |\n| --- |\n| https://x.test/b" |',
+      ['https://x.test/a', 'https://x.test/b']
+    ],
+    // Stars and underscores that cannot close the emphasis there stay as written, not as `&#42;`.
+    ['2*3 https://x.test/b** z*', ['https://x.test/b']],
+    ['__https://x.test/b*_. z__', ['https://x.test/b']],
+    [
+      '*a https://x.test/b~~, c* and *https://x.test/a\\* more*',
+      ['https://x.test/b', 'https://x.test/a\\*']
+    ],
+    // Text spelled like a character reference is never cut in half.
+    ['https://x.test/a&amp;amp;.', ['https://x.test/a&amp;']]
+  ]
+  for (const [markdown, addresses] of notes) {
+    const { scope, editor } = surface(markdown)
+    const links = Array.from(editor.querySelectorAll('a'))
 
-describe('bare URLs in phone notes', () => {
-  it('leaves trailing sentence punctuation and unmatched closing brackets outside the link', () => {
-    expect(links('Visit https://example.com/guide.')).toEqual([
-      { href: 'https://example.com/guide', text: 'https://example.com/guide' }
-    ])
-    expect(links('See (https://example.com/guide) and [https://example.com/a] here')).toEqual([
-      { href: 'https://example.com/guide', text: 'https://example.com/guide' },
-      { href: 'https://example.com/a', text: 'https://example.com/a' }
-    ])
-    expect(links('See https://example.com/guide, then https://x.test/a; done!')).toEqual([
-      { href: 'https://example.com/guide', text: 'https://example.com/guide' },
-      { href: 'https://x.test/a', text: 'https://x.test/a' }
-    ])
-    expect(links('Read https://x.test/a?! and https://x.test/b).')).toEqual([
-      { href: 'https://x.test/a', text: 'https://x.test/a' },
-      { href: 'https://x.test/b', text: 'https://x.test/b' }
-    ])
-  })
-
-  it('keeps balanced parentheses that belong to the address', () => {
-    expect(links('https://en.wikipedia.org/wiki/Foo_(bar)')).toEqual([
-      {
-        href: 'https://en.wikipedia.org/wiki/Foo_(bar)',
-        text: 'https://en.wikipedia.org/wiki/Foo_(bar)'
-      }
-    ])
-    expect(links('See (https://x.test/a_(b)) and https://x.test/a_(b)) now')).toEqual([
-      { href: 'https://x.test/a_(b)', text: 'https://x.test/a_(b)' },
-      { href: 'https://x.test/a_(b)', text: 'https://x.test/a_(b)' }
-    ])
-    expect(links('https://x.test/a_(b).')).toEqual([
-      { href: 'https://x.test/a_(b)', text: 'https://x.test/a_(b)' }
-    ])
-  })
-
-  it('saves the note unchanged after trimming the link address', () => {
-    const markdown =
-      'See (https://example.com/guide) and **https://site.test/page** .\n\nVisit https://example.com/guide.'
-    const { scope } = surface(markdown)
-
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(addresses)
+    expect(links.map((link) => link.textContent)).toEqual(addresses)
     expect(currentMarkdown(scope)).toBe(markdown)
-  })
+  }
+  // Main already rewrote a reference in a bare URL as its character.
+  const { scope, editor } = surface('https://x.test/a&amp;. or https://x.test/b&#46;&#x2a;')
+  expect(Array.from(editor.querySelectorAll('a'), (link) => link.getAttribute('href'))).toEqual([
+    'https://x.test/a&',
+    'https://x.test/b'
+  ])
+  expect(currentMarkdown(scope)).toBe('https://x.test/a&. or https://x.test/b.*')
+})
 
-  it.each(['2*3 https://x.test/b** z*', '__https://x.test/b*_. z__'])(
-    'keeps %s byte-identical around trailing emphasis punctuation',
-    (markdown) => {
-      expect(currentMarkdown(surface(markdown).scope)).toBe(markdown)
-    }
+// Raw, the star would close the new bold early; the reader must get the same link and tail back.
+it('spells out a star after a bare URL once formatting added around it would let it close', () => {
+  const { scope, editor } = surface('Tip https://x.test/b*. Next')
+  const link = editor.querySelector('a')!
+  const range = document.createRange()
+  range.setStartBefore(link)
+  range.setEnd(link.nextSibling!, 2)
+  range.surroundContents(document.createElement('b'))
+
+  const saved = currentMarkdown(scope)
+  expect(saved).toBe('Tip **https://x.test/b&#42;.** Next')
+  expect(surface(saved).html).toBe(
+    '<p>Tip <strong><a href="https://x.test/b" data-bare-url="https://x.test/b" data-bare-url-tail="*.">https://x.test/b</a>*.</strong> Next</p>'
   )
-
-  it('keeps complete trailing character references inside the link', () => {
-    expect(links('https://x.test/a&amp;.')).toEqual([
-      { href: 'https://x.test/a&', text: 'https://x.test/a&' }
-    ])
-    expect(links('https://x.test/a&amp;')).toEqual([
-      { href: 'https://x.test/a&', text: 'https://x.test/a&' }
-    ])
-  })
-
-  it('keeps escaped emphasis delimiters inside the link', () => {
-    expect(surface('*https://x.test/a\\* more*').html).toBe(
-      '<p><em><a href="https://x.test/a\\*" data-bare-url="https://x.test/a\\*">https://x.test/a\\*</a> more</em></p>'
-    )
-  })
 })

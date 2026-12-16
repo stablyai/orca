@@ -11,7 +11,9 @@ import {
 import { routeMarkdownHref } from '../../markdown/links/markdown-href-routing'
 import { flanking, isSpaceAt } from './markdown-emphasis-boundaries'
 import {
+  bareUrlLinkEnd,
   createParenCloseLookup,
+  MAX_ENTITY_LENGTH,
   scanUrl,
   scanImg,
   scanLink,
@@ -25,6 +27,9 @@ export const WORKSPACE_IMAGE_PATH_ATTRIBUTE = 'data-workspace-path'
 
 /** Holds the URL a bare-URL link was rendered from. */
 export const BARE_URL_LINK_ATTRIBUTE = 'data-bare-url'
+
+/** Holds the punctuation the source had right after a bare URL, which the reader took as that URL's end rather than as markup. */
+export const BARE_URL_TAIL_ATTRIBUTE = 'data-bare-url-tail'
 
 /** Marks a list item's line break that came from the source, with the wrapped lines' indent measured from the marker's content column. */
 export const WRAP_INDENT_ATTRIBUTE = 'data-wrap-indent'
@@ -40,6 +45,15 @@ function imageSourceAttribute(href: string): string {
       ? WORKSPACE_IMAGE_PATH_ATTRIBUTE
       : 'src'
   return `${name}="${escapeAttr(href)}"`
+}
+
+/** A bare URL's link and the punctuation left after it, as the page holds them. */
+export function bareUrlHtml(url: string, tail: string): string {
+  const link = escapeLiteralHtml(url)
+  const href = link.replace(/\r\n?|\n/g, ' ')
+  const text = escapeLiteralHtml(tail)
+  const tailAttribute = text ? ` ${BARE_URL_TAIL_ATTRIBUTE}="${text}"` : ''
+  return `<a href="${href}" ${BARE_URL_LINK_ATTRIBUTE}="${href}"${tailAttribute}>${link}</a>${text}`
 }
 
 function linkTarget(target: string): [string, string] {
@@ -170,25 +184,29 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
       })
     } else if (code0 === 104 /* h: https?:// */) {
       flushPlainUpTo(start)
-      const { end: urlEnd, scanEnd } = scanUrl(
+      const urlEnd = scanUrl(
         text,
         end,
         stream?.open() ? (ch, s, e) => stream!.url(ch, s, e, lineId, underscoreId) : null
       )
       const rawUrl = text.slice(start, urlEnd)
       if (!insideLink && urlEnd > end) {
-        const href = escapeAttr(rawUrl)
-        appendChunk(
-          `<a href="${href}" ${BARE_URL_LINK_ATTRIBUTE}="${href}">${escapeHtml(rawUrl)}</a>`
-        )
+        // Split as shown, so a character reference is never cut in half.
+        const url = decodeMarkdownEntities(rawUrl)
+        // `<url>` gives the address exactly, however its `<` is spelled.
+        const exact =
+          text.charCodeAt(urlEnd) === 62 &&
+          decodeMarkdownEntities(
+            text.slice(Math.max(0, start - MAX_ENTITY_LENGTH), start)
+          ).endsWith('<')
+        const linkEnd = exact ? url.length : bareUrlLinkEnd(url)
+        // The tail stays literal text, never delimiters: the rest of the line reads as it did with the tail in the link.
+        appendChunk(bareUrlHtml(url.slice(0, linkEnd), url.slice(linkEnd)))
       } else {
         appendChunk(escapeHtml(rawUrl))
       }
-      if (scanEnd > urlEnd) {
-        appendChunk(escapeHtml(text.slice(urlEnd, scanEnd)))
-      }
       lastWasBreak = false
-      pattern.lastIndex = lastIndex = scanEnd
+      pattern.lastIndex = lastIndex = urlEnd
     } else {
       const ch: '*' | '_' | '~' = code0 === 42 ? '*' : code0 === 95 ? '_' : '~'
       if (ch === '~' && token.length !== 2 && token.length !== 4) {

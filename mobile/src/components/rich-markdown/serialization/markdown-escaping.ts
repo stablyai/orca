@@ -106,6 +106,10 @@ export function escapeAttr(value: string): string {
 }
 
 const ENTITY_AT = new RegExp(`&(${ENTITY});`, 'iy')
+const ENTITY_AT_END = new RegExp(`&(?:${ENTITY});$`, 'i')
+
+/** Whether the text ends in something the reader decodes, or would once written back: `&amp;`, `&#46;`. */
+export const endsWithEntity = (value: string): boolean => ENTITY_AT_END.test(value)
 
 // Streams just enough decoded characters to inspect the URL scheme without decoding full 1.5 MiB URLs.
 // Strips ASCII controls everywhere and leading spaces only, so workspace filenames with spaces stay valid.

@@ -2,12 +2,20 @@ import {
   createRawMarkdownCodeSpanScanner,
   type MarkdownCodeSpanScanner
 } from '../../../../../src/shared/markdown/markdown-code-span-runs'
-import { encodeStars, hasRawUnder, isBareUrl } from './html-emphasis-delimiter'
+import { encodeStars, isBareUrl } from './html-emphasis-delimiter'
 import { createParenCloseLookup, scanLink } from './markdown-inline-scanners'
 import { codeFenceFor } from './markdown-code-fence'
-import { encodeImageAltText, encodeLiteralEntities } from './markdown-escaping'
-import { WORKSPACE_IMAGE_PATH_ATTRIBUTE } from './markdown-inline-render'
-import { safeBareUrlTrailLength, type InlineOpenMark } from './markdown-bare-url-trailing'
+import {
+  encodeImageAltText,
+  encodeLiteralEntities,
+  encodeLiteralEntitiesOutsideCode
+} from './markdown-escaping'
+import {
+  BARE_URL_TAIL_ATTRIBUTE,
+  WORKSPACE_IMAGE_PATH_ATTRIBUTE,
+  bareUrlHtml,
+  renderInline
+} from './markdown-inline-render'
 
 export type InlineLineBreaks = 'newline' | 'cell' | 'item'
 export const LINE_BREAK_TAG = '<br />'
@@ -124,6 +132,66 @@ export function anchorMd(
   return [`[${text}](${href}${titleMarkdown(el)})`, resetBsAt]
 }
 
+// The `*`, `_` and `~` tails the write in progress put back on their URLs, each as the reader must show it again.
+// Null while a write leaves them as text instead.
+let rejoinedTails: string[] | null = []
+
+/**
+ * A text node's text, less the punctuation the reader left after the bare URL before it. That punctuation goes back
+ * on the URL just written, as the source had it and ahead of any escaping, unless either was edited since.
+ */
+export function textAfterBareUrl(node: Node, parts: string[]): string {
+  const text = node.textContent ?? ''
+  const link = node.previousSibling
+  const tail = link instanceof Element && link.getAttribute(BARE_URL_TAIL_ATTRIBUTE)
+  if (!tail || !text.startsWith(tail) || !isBareUrl(link)) {
+    return text
+  }
+  const url = link.textContent ?? ''
+  const closable = /[*_~]/.test(tail)
+  if (parts.at(-1) !== encodeLiteralEntitiesOutsideCode(url) || (closable && !rejoinedTails)) {
+    return text
+  }
+  if (closable) {
+    rejoinedTails?.push(bareUrlHtml(url, tail))
+  }
+  parts[parts.length - 1] = encodeLiteralEntitiesOutsideCode(url + tail)
+  return text.slice(tail.length)
+}
+
+/**
+ * Runs a write, and runs it again with emphasis characters after bare URLs left as text when the reader would not
+ * take one of them back as that URL's tail: formatting added since the note was read can let it close a mark.
+ * When neither way reads back, the tails stay on their URLs.
+ */
+export function keepingBareUrlTails(write: () => string, breaks: InlineLineBreaks): string {
+  rejoinedTails = []
+  try {
+    const markdown = write()
+    const tails = rejoinedTails
+    const readsBack = (written: string): boolean => {
+      const html = renderInline(written, breaks !== 'newline')
+      let from = 0
+      for (const tail of tails) {
+        from = html.indexOf(tail, from)
+        if (from === -1) {
+          return false
+        }
+        from += tail.length
+      }
+      return true
+    }
+    if (tails.length === 0 || readsBack(markdown)) {
+      return markdown
+    }
+    rejoinedTails = null
+    const asText = write()
+    return readsBack(asText) ? asText : markdown
+  } finally {
+    rejoinedTails = []
+  }
+}
+
 export function encodeStarRun(
   value: string,
   prev: string,
@@ -135,36 +203,4 @@ export function encodeStarRun(
   const skipClose: 0 | 1 | 2 =
     !hasWs && prevKind === 3 && exp !== 0 && prev.length === exp && prev[0] === '*' ? exp : 0
   return encodeStars(value, skipClose, !hasWs && prevKind === 2 && (prev === '_' || prev === '__'))
-}
-
-export type EncodeTextMarksState = {
-  value: string
-  parts: string[]
-  kinds: number[]
-  openMarks: readonly InlineOpenMark[]
-  starDepth: number
-  underDepth: number
-  markKind: 'strong' | 'em' | 'strike' | null
-  hasWs: boolean
-}
-
-export function encodeTextMarks(state: EncodeTextMarksState): [string, boolean] {
-  const { parts, kinds, openMarks, starDepth, underDepth, markKind, hasWs } = state
-  let value = state.value
-  const trailLen =
-    !hasWs && /^https?:\/\//i.test(parts.at(-1) ?? '')
-      ? safeBareUrlTrailLength(parts, openMarks, value)
-      : 0
-  const underValue = trailLen > 0 ? value.slice(trailLen) : value
-  const hasUnder = underDepth > 0 && underValue.includes('_') && hasRawUnder(underValue)
-  if (starDepth > 0 && value.includes('*')) {
-    if (trailLen > 0) {
-      const head = value.slice(0, trailLen)
-      const tail = value.slice(trailLen)
-      value = head + (tail.includes('*') ? encodeStarRun(tail, head, 0, markKind, false) : tail)
-    } else {
-      value = encodeStarRun(value, parts.at(-1) ?? '', kinds.at(-1) ?? 1, markKind, hasWs)
-    }
-  }
-  return [value, hasUnder]
 }
