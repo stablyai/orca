@@ -180,7 +180,7 @@ export function RepositoryForkSyncSection({
           { key: 'auto.components.settings.repository.search.syncFork', fallback: 'sync fork' },
           {
             key: 'auto.components.settings.repository.search.keepForkUpToDate',
-            fallback: 'keep fork up to date'
+            fallback: 'Keep Fork Up to Date'
           },
           {
             key: 'auto.components.settings.repository.search.fastForward',
@@ -212,7 +212,7 @@ export function RepositoryForkSyncSection({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.RepositoryForkSyncSection.longDescription',
-              'When this fork is behind upstream, Orca can safely fast-forward its default branch. Orca skips the update if the branch has local-only commits or conflicts.'
+              'Fast-forward the fork’s default branch from upstream unless it has local-only commits or conflicts.'
             )}
           </p>
           <p className="text-xs text-muted-foreground">

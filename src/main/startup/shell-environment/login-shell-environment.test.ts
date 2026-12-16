@@ -3,8 +3,15 @@ import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as hydrateShellPath from './hydrate-shell-path'
-import { withLaunchPath } from './hydrate-shell-path'
-import { captureLoginShellEnvironment } from './login-shell-environment'
+import {
+  _resetHydrateShellPathCache,
+  configureWindowsShellPathHydration,
+  withLaunchPath
+} from './hydrate-shell-path'
+import {
+  captureLoginShellEnvironment,
+  loginShellEnvironmentRevision
+} from './login-shell-environment'
 
 vi.mock('./hydrate-shell-path', async (actual) => {
   const module = await actual<typeof hydrateShellPath>()
@@ -16,6 +23,8 @@ let dir: string | null = null
 
 afterEach(() => {
   process.env.PATH = launchPath
+  vi.restoreAllMocks()
+  _resetHydrateShellPathCache()
   if (dir) {
     rmSync(dir, { recursive: true, force: true })
     dir = null
@@ -56,4 +65,71 @@ it.skipIf(process.platform === 'win32')('a cached read builds no probe env', asy
   await captureLoginShellEnvironment({ shellOverride, spawner, cachedOnly: true })
   expect(spawner).toHaveBeenCalledTimes(1)
   expect(vi.mocked(withLaunchPath)).toHaveBeenCalledTimes(1)
+})
+
+function fallbackShellSpawner(fallbackShell: string, primaryWorks: () => boolean) {
+  return vi.fn(async (shell: string) => {
+    if (shell === fallbackShell) {
+      return { ORCA_PROBE: 'fallback-shell' }
+    }
+    return primaryWorks() ? { ORCA_PROBE: 'primary' } : null
+  })
+}
+
+it('a fallback-shell probe never replaces a primary capture', async () => {
+  const fallbackShell = 'C:\\fallback-a\\powershell.exe'
+  configureWindowsShellPathHydration('pwsh.exe', null, fallbackShell)
+  let primaryWorks = true
+  const spawner = fallbackShellSpawner(fallbackShell, () => primaryWorks)
+  expect((await captureLoginShellEnvironment({ spawner })).env.ORCA_PROBE).toBe('primary')
+  const revision = loginShellEnvironmentRevision()
+
+  primaryWorks = false
+  await captureLoginShellEnvironment({ spawner, startedAfter: Date.now() })
+
+  expect(spawner.mock.calls.map(([shell]) => shell)).toContain(fallbackShell)
+  const cached = await captureLoginShellEnvironment({ spawner, cachedOnly: true })
+  expect(cached.env.ORCA_PROBE).toBe('primary')
+  expect(loginShellEnvironmentRevision()).toBe(revision)
+})
+
+it('keepCaptured never reprobes a fallback-shell capture on a polling schedule', async () => {
+  const fallbackShell = 'C:\\fallback-b\\powershell.exe'
+  configureWindowsShellPathHydration('pwsh.exe', null, fallbackShell)
+  const spawner = fallbackShellSpawner(fallbackShell, () => false)
+  expect((await captureLoginShellEnvironment({ spawner })).env.ORCA_PROBE).toBe('fallback-shell')
+  const probesAtStartup = spawner.mock.calls.length
+
+  let now = Date.now()
+  vi.spyOn(Date, 'now').mockImplementation(() => now)
+  // An hour of the fastest rate-limit poll (30 s), each reading the env as hostShellEnvironment does.
+  for (let poll = 0; poll < 120; poll++) {
+    now += 30_000
+    await captureLoginShellEnvironment({ spawner, refreshAfterMs: 10_000, keepCaptured: true })
+  }
+
+  expect(spawner.mock.calls.length - probesAtStartup).toBe(0)
+})
+
+it('recaptures while the primary shell keeps failing reuse the newest attempt within the window', async () => {
+  const fallbackShell = 'C:\\fallback-c\\powershell.exe'
+  configureWindowsShellPathHydration('pwsh.exe', null, fallbackShell)
+  let primaryWorks = true
+  const spawner = fallbackShellSpawner(fallbackShell, () => primaryWorks)
+  let now = Date.now()
+  vi.spyOn(Date, 'now').mockImplementation(() => now)
+  await captureLoginShellEnvironment({ spawner })
+  primaryWorks = false
+  spawner.mockClear()
+
+  // recaptureHostShellEnvironment's 10 s window, triggered every 2 s for two minutes.
+  for (let trigger = 0; trigger < 60; trigger++) {
+    now += 2_000
+    await captureLoginShellEnvironment({ spawner, startedAfter: now - 10_000 })
+  }
+
+  // One run per 10 s window (12), each spawning the failing primary shell and the fallback shell.
+  expect(spawner).toHaveBeenCalledTimes(24)
+  const cached = await captureLoginShellEnvironment({ spawner, cachedOnly: true })
+  expect(cached.env.ORCA_PROBE).toBe('primary')
 })

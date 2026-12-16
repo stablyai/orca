@@ -19,6 +19,7 @@ import type {
 } from '../../../src/shared/bots/bot-sidebar-tree'
 import type { botGroupStatusOf } from '../../../src/shared/bots/bot-group-status'
 import type { botFoldLiveStatus } from '../../../src/shared/bots/bot-sidebar-workspaces'
+import { hostKeyOfBot } from './host-bot-store'
 
 export type MobileBotAvatarSource =
   /** `color` is its tile's, drawn behind the transparent picture; absent, the mascots' own sky blue. */
@@ -26,14 +27,12 @@ export type MobileBotAvatarSource =
   /** A picture in hand, such as one just picked. */
   | { kind: 'image'; uri: string }
   /** A bot's uploaded picture, drawn once read; until then, `text`. */
-  | { kind: 'upload'; botId: string; avatar: string; text: string }
+  | { kind: 'upload'; hostKey: string; botId: string; avatar: string; text: string }
   | { kind: 'text'; text: string }
 
 /** What a bot's row draws over its home folder's row. */
 export type MobileBotRowFacts = {
   botId: string
-  /** Its chats were read: only its live and unread ones list under it, so it has no fold of its own. */
-  listsChats?: true
   avatar: MobileBotAvatarSource
   /** Rolled up with its workspaces, for the bot's own screen. */
   status: BotRowStatus
@@ -98,7 +97,8 @@ export type MobileBotChatLineFacts = {
 /** The bot's mascot, its upload, or its emoji or initial, as the desktop draws it. */
 export function mobileBotAvatarSource(
   /** No id: a draft, whose upload no host can answer yet. */
-  bot: Pick<Bot, 'name' | 'avatar' | 'avatarColor' | 'avatarOutfit'> & { id?: string }
+  bot: Pick<Bot, 'name' | 'avatar' | 'avatarColor' | 'avatarOutfit'> & { id?: string },
+  hostKey?: string
 ): MobileBotAvatarSource {
   const parsed = parseBotAvatar(bot.avatar)
   const outfit = wornBotOutfit(bot.avatarOutfit)
@@ -111,7 +111,16 @@ export function mobileBotAvatarSource(
     }
   }
   if (parsed?.kind === 'upload' && bot.avatar && bot.id) {
-    return { kind: 'upload', botId: bot.id, avatar: bot.avatar, text: botFallback(bot) }
+    const resolvedHostKey = hostKey ?? hostKeyOfBot(bot)
+    if (resolvedHostKey) {
+      return {
+        kind: 'upload',
+        hostKey: resolvedHostKey,
+        botId: bot.id,
+        avatar: bot.avatar,
+        text: botFallback(bot)
+      }
+    }
   }
   return { kind: 'text', text: botFallback(bot) }
 }

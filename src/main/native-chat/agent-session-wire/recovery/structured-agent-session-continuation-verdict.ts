@@ -72,30 +72,109 @@ type SubmissionWait = (
   budgetMs?: number
 ) => Promise<ContinuationSubmission | undefined>
 
-function awaitWithSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T | undefined> {
+const SETTLEMENT_RETRY_INITIAL_MS = 50
+const SETTLEMENT_RETRY_MAX_MS = 500
+
+type SignalAwaitResult<T> = { ok: true; value: T } | { ok: false }
+
+function awaitWithSignal<T>(
+  promise: Promise<T>,
+  signal?: AbortSignal
+): Promise<SignalAwaitResult<T>> {
   if (!signal) {
-    return promise.catch(() => undefined)
+    return promise.then(
+      (value) => ({ ok: true as const, value }),
+      () => ({ ok: false as const })
+    )
   }
   if (signal.aborted) {
     void promise.catch(() => undefined)
-    return Promise.resolve(undefined)
+    return Promise.resolve({ ok: false })
   }
-  return new Promise<T | undefined>((resolve) => {
+  return new Promise<SignalAwaitResult<T>>((resolve) => {
     const onAbort = (): void => {
-      resolve(undefined)
+      resolve({ ok: false })
     }
     signal.addEventListener('abort', onAbort, { once: true })
     void promise.then(
       (value) => {
         signal.removeEventListener('abort', onAbort)
-        resolve(value)
+        resolve({ ok: true, value })
       },
       () => {
         signal.removeEventListener('abort', onAbort)
-        resolve(undefined)
+        resolve({ ok: false })
       }
     )
   })
+}
+
+function waitDelayWithSignal(ms: number, signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) {
+    return Promise.resolve(false)
+  }
+  return new Promise<boolean>((resolve) => {
+    const onAbort = (): void => {
+      clearTimeout(timer)
+      resolve(false)
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve(true)
+    }, ms)
+    timer.unref?.()
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+/** Re-wait with capped backoff when a bounded wait returns undefined early (e.g. full waiter pool). */
+async function awaitWithinBudget(
+  wait: SubmissionWait,
+  sessionId: string,
+  clientMessageId: string,
+  signal: AbortSignal | undefined,
+  deadlineAt: number | undefined,
+  initialBudgetMs: number | undefined,
+  keepOpenUntilDeadline: boolean
+): Promise<ContinuationSubmission | undefined> {
+  let retryDelayMs = SETTLEMENT_RETRY_INITIAL_MS
+  let nextBudgetMs = initialBudgetMs
+  let finalCheck = false
+  while (!signal?.aborted) {
+    let pending: Promise<ContinuationSubmission | undefined>
+    try {
+      pending = wait(sessionId, clientMessageId, signal, nextBudgetMs)
+    } catch {
+      return undefined
+    }
+    const attempt = await awaitWithSignal(pending, signal)
+    if (
+      !attempt.ok ||
+      attempt.value !== undefined ||
+      finalCheck ||
+      !keepOpenUntilDeadline ||
+      deadlineAt === undefined ||
+      signal?.aborted
+    ) {
+      return attempt.ok ? attempt.value : undefined
+    }
+    const remainingMs = deadlineAt - performance.now()
+    if (!(remainingMs > 0)) {
+      return undefined
+    }
+    if (!(await waitDelayWithSignal(Math.min(remainingMs, retryDelayMs), signal))) {
+      return undefined
+    }
+    retryDelayMs = Math.min(retryDelayMs * 2, SETTLEMENT_RETRY_MAX_MS)
+    const afterSleepMs = deadlineAt - performance.now()
+    if (!(afterSleepMs > 0)) {
+      finalCheck = true
+      nextBudgetMs = 0
+    } else {
+      nextBudgetMs = afterSleepMs
+    }
+  }
+  return undefined
 }
 
 /** Initial acceptance is usually pending; settled provider state decides. */
@@ -110,23 +189,35 @@ export async function settledVerdict(
   if (signal?.aborted) {
     return verdictOf(sessionId, fallback)
   }
-  const deadlineAt = budgetMs === undefined ? undefined : Date.now() + budgetMs
-  const settled = await awaitWithSignal(
-    deps.awaitSettlement(sessionId, clientMessageId, signal, budgetMs),
-    signal
+  const deadlineAt =
+    budgetMs !== undefined && Number.isFinite(budgetMs) ? performance.now() + budgetMs : undefined
+  const settled = await awaitWithinBudget(
+    deps.awaitSettlement,
+    sessionId,
+    clientMessageId,
+    signal,
+    deadlineAt,
+    budgetMs,
+    fallback?.dispatchState === undefined || fallback.dispatchState === 'pending'
   )
   const verdict = verdictOf(sessionId, settled ?? fallback)
   if (verdict.outcome !== 'unknown' || !settled || signal?.aborted) {
     return verdict
   }
-  const remainingMs = deadlineAt === undefined ? undefined : Math.max(0, deadlineAt - Date.now())
+  const remainingMs =
+    deadlineAt === undefined ? undefined : Math.max(0, deadlineAt - performance.now())
   if (remainingMs === 0) {
     return verdict
   }
   // Handed over during a turn that ended without it (Claude's post-restart startup turn); the next turn may still take it.
-  const dispatched = await awaitWithSignal(
-    deps.awaitDispatched(sessionId, clientMessageId, signal, remainingMs),
-    signal
+  const dispatched = await awaitWithinBudget(
+    deps.awaitDispatched,
+    sessionId,
+    clientMessageId,
+    signal,
+    deadlineAt,
+    remainingMs,
+    true
   )
   return dispatched ? verdictOf(sessionId, dispatched) : verdict
 }

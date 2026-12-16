@@ -17,8 +17,10 @@ import {
 } from '@/runtime/repo-hooks/runtime-hooks-client'
 import {
   confirmScriptContent,
+  HOOK_TRUST_ABORTED,
   isDesktopHookRepoTrusted,
-  SKIP,
+  raceHookTrustAbort,
+  skipHookApproval,
   RUN_ANY,
   type HookTrustApproval,
   type HookTrustContext,
@@ -163,6 +165,71 @@ export function confirmCreatedWorktreeSetupContent(
   })
 }
 
+/** Prompt to review and approve a repo's orca.yaml script from a post-delete toast or settings. */
+export function reviewOrcaYamlApproval(
+  getState: () => AppState,
+  repoId: string,
+  scriptKind: 'setup' | 'archive',
+  hostId?: ExecutionHostId,
+  review: Extract<SkippedSetupReview, 'deleted-archive' | 'settings'> = 'settings',
+  runtimeOwnerEnvironmentId?: string | null,
+  signal?: AbortSignal
+): Promise<HookTrustApproval> {
+  return enqueueTrustPrompt(async () => {
+    if (signal?.aborted) {
+      return skipHookApproval('cancelled')
+    }
+    const state = getState()
+    let resolvedHostId: ExecutionHostId
+    let scriptContent: string
+    try {
+      resolvedHostId = hookRepoOwnerHostId(state, repoId, hostId, runtimeOwnerEnvironmentId)
+      if (!findHookRepo(state, repoId, resolvedHostId)) {
+        return skipHookApproval('inspection-failed')
+      }
+      const trustKind: OrcaHookTrustKind = review === 'settings' ? 'archive' : scriptKind
+      if (isDesktopHookRepoTrusted(state, repoId, 'workspace', trustKind, resolvedHostId)) {
+        return RUN_ANY
+      }
+      const group = state.projectGroups.find((entry) => projectGroupHookTrustKey(entry) === repoId)
+      const result = await raceHookTrustAbort(
+        group
+          ? checkRuntimeGroupHooks(getRepoExecutionHostId(group), group.id)
+          : checkRuntimeHooks(resolvedHostId, repoId, {}),
+        signal
+      )
+      if (result === HOOK_TRUST_ABORTED || signal?.aborted) {
+        return skipHookApproval('cancelled')
+      }
+      // Why: malformed or empty orca.yaml returns status='ok' with hasHooks=true, hooks=null; fail closed on Approve.
+      if (result.status === 'error' || (result.hasHooks && !result.hooks)) {
+        return skipHookApproval('inspection-failed')
+      }
+      const yamlHooks = (result.hooks as OrcaHooks | null) ?? null
+      scriptContent =
+        scriptKind === 'setup'
+          ? getSetupTrustContent(yamlHooks)
+          : (yamlHooks?.scripts?.archive ?? '').trim()
+    } catch {
+      return skipHookApproval('inspection-failed')
+    }
+    const latest = getState()
+    // Why: if the captured owner disappeared mid-read, confirming could trust a same-ID repo on another host.
+    return !findHookRepo(latest, repoId, resolvedHostId)
+      ? skipHookApproval('inspection-failed')
+      : confirmScriptContent(
+          latest,
+          repoId,
+          scriptKind,
+          scriptContent,
+          resolvedHostId,
+          undefined,
+          signal,
+          review
+        )
+  })
+}
+
 export async function ensureHooksApproved(
   // Read current trust when dequeued so earlier prompts’ decisions apply.
   stateOrGetter: AppState | (() => AppState),
@@ -178,7 +245,7 @@ export async function ensureHooksApproved(
 ): Promise<HookTrustApproval> {
   return enqueueTrustPrompt(async () => {
     if (isCancelled() || signal?.aborted) {
-      return SKIP
+      return skipHookApproval('cancelled')
     }
     const state = typeof stateOrGetter === 'function' ? stateOrGetter() : stateOrGetter
     if (isDesktopHookRepoTrusted(state, repoId, context, scriptKind, hostId)) {
@@ -199,7 +266,7 @@ export async function ensureHooksApproved(
           return RUN_ANY
         }
         if (result.status === 'error') {
-          return SKIP
+          return skipHookApproval('inspection-failed')
         }
         if (result.source === 'none') {
           return RUN_ANY
@@ -228,7 +295,7 @@ export async function ensureHooksApproved(
               scriptKind === 'setup' && createSource ? { createSource } : {}
             )
         if (result.status === 'error') {
-          return SKIP
+          return skipHookApproval('inspection-failed')
         }
         const yamlHooks = (result.hooks as OrcaHooks | null) ?? null
         scriptContent =
@@ -240,7 +307,7 @@ export async function ensureHooksApproved(
       }
     } catch {
       // Fail closed: if we cannot inspect the script, we cannot trust it.
-      return SKIP
+      return skipHookApproval('inspection-failed')
     }
 
     return confirmScriptContent(

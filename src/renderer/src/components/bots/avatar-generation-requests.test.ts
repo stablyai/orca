@@ -118,7 +118,7 @@ describe('avatar generation requests', () => {
     await land(made)
     await flush()
 
-    expect(at.landed).toHaveBeenCalledWith({ png: 'CROPPED', description: 'a fox' }, false)
+    expect(at.landed).toHaveBeenCalledWith({ png: 'CROPPED', description: 'a fox' }, true)
     expect(mocks.uploadBotAvatar).toHaveBeenCalledTimes(1)
     expect(mocks.uploadBotAvatar).toHaveBeenCalledWith({ hostId: 'local', id: 'b1' }, 'CROPPED', {
       revision: 0,

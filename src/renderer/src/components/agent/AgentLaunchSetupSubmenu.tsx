@@ -133,7 +133,7 @@ export function AgentLaunchSetupSubmenu({
         {renderAnchor(
           <Button
             ref={segment}
-            variant="menu-segment"
+            variant="menu-segment-flush"
             size="icon"
             // Why: stretch to the row so compact omnibox rows keep their height.
             className="h-auto min-h-6 self-stretch"
@@ -213,14 +213,12 @@ export function AgentLaunchSetupSubmenu({
             }
           }
           // Nested option menus and pointer grace may move focus outside this portal.
-          if (
-            !(
-              event.target instanceof Element &&
-              event.target.closest('[role="menuitem"]') &&
-              menu?.contains(event.target) &&
-              !row?.contains(event.target)
-            )
-          ) {
+          if (!(
+            event.target instanceof Element &&
+            event.target.closest('[role="menuitem"]') &&
+            menu?.contains(event.target) &&
+            !row?.contains(event.target)
+          )) {
             event.preventDefault()
           }
         }}

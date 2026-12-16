@@ -70,7 +70,9 @@ export function describeApprovalClosed(approval: WorkerApprovalPayload): string 
           ...(outcome?.reasonDelivered
             ? []
             : [
-                "The agent's answer could not carry the reason, so it was sent to the worker as mail."
+                outcome?.decision === 'allow'
+                  ? "The agent's answer could not carry the reason, so it is only offered to the worker as mail while the dispatch runs."
+                  : "The agent's answer could not carry the reason, so it was sent to the worker as mail."
               ])
         ]
       : []),

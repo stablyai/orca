@@ -145,7 +145,10 @@ function parseModelKey(normalized: string): string | null {
     return null
   }
   const { family, major, minor } = groups
-  return minor === undefined ? `claude-${family}-${major}` : `claude-${family}-${major}-${minor}`
+  // Aliases such as claude-sonnet-4-0 and claude-opus-4.0 name the major release.
+  return minor === undefined || minor === '0'
+    ? `claude-${family}-${major}`
+    : `claude-${family}-${major}-${minor}`
 }
 
 export function normalizeModelForPricing(model: string | null): string | null {

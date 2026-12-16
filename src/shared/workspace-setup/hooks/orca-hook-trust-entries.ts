@@ -7,6 +7,9 @@ export type OrcaHookTrustKind = Exclude<keyof PersistedTrustedOrcaHookRepo, 'all
 
 const ORCA_HOOK_TRUST_KINDS = [
   'setup',
+  'initialize',
+  'refresh',
+  'commands',
   'archive',
   'issueCommand',
   'vmRecipe'

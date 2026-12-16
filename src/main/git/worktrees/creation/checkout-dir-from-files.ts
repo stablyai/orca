@@ -20,7 +20,11 @@ async function readGitfileTarget(
   if (!pointer) {
     return undefined
   }
-  return isAbsolute(pointer) ? toHostPath(pointer) : join(dirname(dotGit), pointer)
+  if (isAbsolute(pointer)) {
+    return toHostPath(pointer)
+  }
+  // Git resolves it from the physical checkout, so `..` leaves a symlink's target.
+  return join(await checkedIo(() => realpath(dirname(dotGit))), pointer)
 }
 
 /** A linked git dir's checkout, from its `gitdir` file, only when that checkout's `.git` file points back. */

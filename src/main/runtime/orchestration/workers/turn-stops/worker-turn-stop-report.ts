@@ -1,8 +1,8 @@
-import { createHash } from 'node:crypto'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { hasOutboundCoordinatorReport } from '../../db/messages/dispatch-outbound-coordinator-report'
 import { rejectedReportInTurn } from '../../db/messages/rejected-worker-report'
+import { shortHash } from '../../db/messages/short-hash'
 import type {
   DispatchContextRow,
   RemoteDispatchAttachmentRow
@@ -51,6 +51,8 @@ export type WorkerTurnStop = {
   turnStartedAfterSequence?: number
   /** Why the worker went away, for an `exited`, `lost` or `start-failed` stop. */
   cause?: string
+  /** Optional sanitized warning attached to a `start-failed` stop. */
+  warning?: string
   /** An exited chat: mail starts it again, keeping its history. */
   restartsOnMail?: true
   /** What the worker left behind, such as the workspace of a start that failed. */
@@ -94,6 +96,8 @@ export type WorkerRequestError = {
   detail?: string
   /** The shared failure kind, when the failure was typed. */
   kind?: string
+  /** Minimum CLI release from `modelUnavailableUpdate`, when the error sentence already advises updating. */
+  agentUpdate?: string
   /** A usage limit's reset and, when Orca continues the worker by itself, when (epoch ms). */
   usageLimit?: UsageLimitFacts
   /** Orca automatically continued this worker once after the error; normal status notice, not an action alert. */
@@ -319,10 +323,6 @@ export function failedLeadTurnFence(since: number): string {
 
 export function isFailedLeadTurnFence(fence: string | null): fence is string {
   return fence?.startsWith(FAILED_LEAD_FENCE_PREFIX) === true
-}
-
-function shortHash(parts: unknown[]): string {
-  return createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 24)
 }
 
 /** A stable message id: writing the same report twice is a no-op. */

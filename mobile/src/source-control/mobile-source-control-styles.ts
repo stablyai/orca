@@ -59,6 +59,20 @@ const baseStylesSheet = themedStyleSheet((colors) => ({
     color: colors.textSecondary,
     fontSize: typography.metaSize
   },
+  // ↑ to push, ↓ to pull: icons and numbers on one line that never wraps under the branch.
+  syncCounts: {
+    marginLeft: 'auto',
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm
+  },
+  syncCount: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  syncCountText: {
+    color: colors.textSecondary,
+    fontSize: typography.metaSize,
+    fontVariant: ['tabular-nums']
+  },
   // One quiet line for every state and error above the list: no boxes, no borders.
   feedbackLine: {
     flexDirection: 'row',

@@ -1,10 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, type ClipboardEvent } from 'react'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { APP_MENU_PASTE_EVENT } from '@/lib/clipboard/menu/app-menu-paste'
 import { copyCsvSelection, pasteCsvSelection } from './csv-cell-clipboard'
 import type { CsvCellSelection } from '../../grid/csv-cell-selection'
 import type { CsvCellEditSession } from '../../grid/csv-grid-interaction'
 import type { CsvCellEdit, CsvTextDocument } from '../../document/csv-text-document'
 import { CsvPreviewError } from '../../csv-preview-error'
+
+/** Plain-HTTP paired web lacks navigator.clipboard.readText; reading returns '' and would clear cells. */
+export function canReadCsvClipboardProgrammatically(): boolean {
+  return (
+    !isPairedWebClientWindow() ||
+    (typeof navigator !== 'undefined' && typeof navigator.clipboard?.readText === 'function')
+  )
+}
 
 export function useCsvClipboard({
   document,
@@ -57,13 +66,16 @@ export function useCsvClipboard({
   const ownsFocus = (): boolean =>
     globalThis.document.activeElement?.getAttribute('data-csv-owner') === ownerId
   const paste = async (requireOwnerFocus = false): Promise<void> => {
-    if (!document || !selection) {
+    if (!document || !selection || !canReadCsvClipboardProgrammatically()) {
       return
     }
     const initialRevision = revision.current
     try {
-      const text = await window.api.ui.readClipboardText()
-      if (!mounted.current || (requireOwnerFocus && !ownsFocus())) {
+      const { text, hasImage, filePaths } = await window.api.ui.readClipboardPasteContent({
+        imageProbe: 'without-text'
+      })
+      const holdsOnlyImageOrFiles = text === '' && (hasImage === true || filePaths.length > 0)
+      if (holdsOnlyImageOrFiles || !mounted.current || (requireOwnerFocus && !ownsFocus())) {
         return
       }
       if (initialRevision !== revision.current) {
@@ -110,7 +122,9 @@ export function useCsvClipboard({
       return
     }
     event.preventDefault()
-    pasteText(event.clipboardData.getData('text/plain'))
+    if (event.clipboardData.types.includes('text/plain')) {
+      pasteText(event.clipboardData.getData('text/plain'))
+    }
   }
   useEffect(() => {
     const handle = (event: Event): void => {

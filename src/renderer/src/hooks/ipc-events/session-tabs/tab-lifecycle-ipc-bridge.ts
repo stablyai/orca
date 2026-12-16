@@ -1,12 +1,15 @@
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 import { replayAppKeyDown } from '@/lib/keyboard/app-keyboard-router'
-import { resolveFloatingWorkspaceBrowserWorkspaceId } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
-import {
-  dispatchFloatingWorkspaceGuestClose,
-  dispatchFloatingWorkspaceGuestSelectIndex
-} from '@/components/floating-terminal/workspace/floating-workspace-guest-bridge'
+import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 
-import { useAppStore } from '../../../store/index'
+export function switchRecentTabFromShortcut(): void {
+  if (isModalBackdropShown()) {
+    return
+  }
+  dispatchWorkspaceTabCommand({ type: 'previous-recent' })
+}
 
 export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(
@@ -32,6 +35,10 @@ export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
   )
   unsubs.push(
     window.api.ui.onCloseActiveTab((payload) => {
+      // Why: main already consumed the guest's key, so drop it while a modal covers the tabs.
+      if (isModalBackdropShown()) {
+        return
+      }
       dispatchWorkspaceTabCommand({
         type: 'close',
         ...(payload?.sourceId
@@ -42,27 +49,10 @@ export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
   )
 
   unsubs.push(
-    window.api.ui.onCloseFloatingItem(({ sourceId }) => {
-      // Resolve main’s page ID to its floating browser workspace, then use the mounted panel’s pin/reclaim-aware close; stale IDs no-op.
-      const workspaceId = resolveFloatingWorkspaceBrowserWorkspaceId(
-        useAppStore.getState(),
-        sourceId
-      )
-      if (!workspaceId) {
-        return
-      }
-      dispatchFloatingWorkspaceGuestClose({ sourceId: workspaceId })
-    })
-  )
-  unsubs.push(
     window.api.ui.onSelectFloatingIndex(({ index }) => {
-      dispatchFloatingWorkspaceGuestSelectIndex({ index })
+      activateTabNumberShortcut(index, FLOATING_TERMINAL_WORKTREE_ID)
     })
   )
 
-  unsubs.push(
-    window.api.ui.onSwitchRecentTab(() => {
-      dispatchWorkspaceTabCommand({ type: 'previous-recent' })
-    })
-  )
+  unsubs.push(window.api.ui.onSwitchRecentTab(switchRecentTabFromShortcut))
 }

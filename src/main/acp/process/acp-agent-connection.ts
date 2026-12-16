@@ -26,7 +26,8 @@ import { resolveAcpPeerOptions, type AcpPeerOptions } from '../transport/acp-pee
 import { AcpSessionRuntime, type AcpSessionCallOptions } from '../protocol/acp-session-runtime'
 import { redactString, redactTextTail } from '../../../shared/observability/redactor'
 import type { AcpSessionRuntimeOptions } from '../protocol/acp-session-runtime-options'
-import { keptAcpSession, type AcpKeptSession, type AcpRelayedProcess } from './acp-kept-session'
+import { keptAcpSession, type AcpKeptSession } from './acp-kept-session'
+import type { AcpRelayedProcess } from './acp-kept-agent'
 
 export type AcpSignInWatch = {
   /** Returns a valid link, null for a malformed sign-in line, or undefined for other output. */

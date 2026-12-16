@@ -7,9 +7,6 @@ import {
   type AgyCredentialPresence
 } from '../../../antigravity/agy-credential-presence'
 import type { WslResult, WslSpec } from '../../../wsl/execution/wsl-runner'
-import { agySharesHostCredentialInputs } from '../../../antigravity/agy-launch-credential-authority'
-import { envValue } from '../../../antigravity/antigravity-chat-credential'
-import { isAgySignInSelector } from '../../../antigravity/antigravity-agy-orca-home-environment'
 
 export const ANTIGRAVITY_SIGNED_OUT_REASON =
   'Antigravity usage is not available. Sign in with `agy` to report this account’s quota.'
@@ -25,9 +22,16 @@ const MISSING_KEYRING_TOOL_REASON =
 // At least 8s so wsl-runner gives the login-env probe its full 4s budget (matching `agy -p /usage`).
 const WSL_CREDENTIAL_CHECK_TIMEOUT_MS = 8_000
 
-// agy inside WSL always uses its file store; verify the token file exists before spawning `agy -p /usage`.
-const WSL_CREDENTIAL_CHECK_SCRIPT =
-  'test -e "$HOME/.gemini/antigravity-cli/antigravity-oauth-token"'
+// agy inside WSL always uses its file store; verify the token file its unified session flag selects
+// exists before spawning agy's usage probe.
+const WSL_CREDENTIAL_CHECK_SCRIPT = [
+  'cli="$HOME/.gemini/antigravity-cli"',
+  'u=${AGY_UNIFIED_LOGIN:-}',
+  'u=${u#"${u%%[![:space:]]*}"}',
+  'u=${u%"${u##*[![:space:]]}"}',
+  'case "$u" in \'\'|1|[Tt][Rr][Uu][Ee]|[Oo][Nn]) unified=1 ;; *) unified=0 ;; esac',
+  'if [ "$unified" = 1 ] && [ -e "$cli/antigravity-oauth-token-unified-session" ]; then test -e "$cli/antigravity-oauth-token-unified"; else test -e "$cli/antigravity-oauth-token"; fi'
+].join('\n')
 
 export type AntigravityCredentialPresenceCheck = (options: {
   homePath: string
@@ -37,37 +41,6 @@ export type AntigravityCredentialPresenceCheck = (options: {
 }) => Promise<AgyCredentialPresence>
 
 export type WslAntigravityRunner = (spec: WslSpec) => Promise<WslResult>
-
-/** Probes on another credential authority can still supply display usage. */
-export function ownsAntigravityQuotaCredential(
-  env: NodeJS.ProcessEnv,
-  homePath: string,
-  platform: NodeJS.Platform = process.platform
-): boolean {
-  if (
-    Object.entries(env).some(
-      ([key, value]) =>
-        value?.trim() &&
-        (isAgySignInSelector(key, platform) ||
-          (platform === 'win32' ? key.toUpperCase() : key).startsWith('AGY_ACP_'))
-    ) ||
-    [
-      'AGY_TOKEN',
-      'GEMINI_API_KEY',
-      'GOOGLE_API_KEY',
-      'GOOGLE_APPLICATION_CREDENTIALS',
-      'GOOGLE_GEMINI_BASE_URL',
-      'GOOGLE_GENAI_USE_VERTEXAI'
-    ].some((key) => envValue(env, key, platform)?.trim())
-  ) {
-    return false
-  }
-  try {
-    return agySharesHostCredentialInputs(env, homePath, platform)
-  } catch {
-    return false
-  }
-}
 
 export function antigravityUsageUnavailable(
   message: string,

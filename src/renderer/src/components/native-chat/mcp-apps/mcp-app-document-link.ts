@@ -1,0 +1,111 @@
+import { MCP_APP_DOCUMENT_HANDSHAKE } from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app-document'
+
+const HANDSHAKE_TIMEOUT_MS = 5_000
+const MAX_UNCONFIRMED_MESSAGES = 256
+
+export type McpAppDocumentLink = {
+  post: (message: unknown) => void
+  /** The document has handed over its port. */
+  connected: () => boolean
+  dispose: () => void
+}
+
+/**
+ * Binds the bridge to the document the frame first loaded, not to its window, which outlives it.
+ * The app's messages arrive on `window`; each is delivered only once that document confirms over
+ * its private port that it is still the one running.
+ */
+export function attachMcpAppDocumentLink(
+  frame: HTMLIFrameElement,
+  proof: string,
+  deliver: (data: unknown) => void,
+  onStop: (reason: 'missing' | 'navigated') => void
+): McpAppDocumentLink {
+  let port: MessagePort | undefined
+  let disposed = false
+  let loaded = false
+  let handshakeTimer: ReturnType<typeof setTimeout> | undefined
+  let nextProbe = 0
+  const unconfirmed = new Map<number, unknown>()
+
+  const dispose = (): void => {
+    disposed = true
+    clearTimeout(handshakeTimer)
+    window.removeEventListener('message', receive)
+    frame.removeEventListener('load', onLoad)
+    if (port) {
+      port.onmessage = null
+      port.close()
+      port = undefined
+    }
+    unconfirmed.clear()
+  }
+  const stop = (reason: 'missing' | 'navigated'): void => {
+    dispose()
+    onStop(reason)
+  }
+  function receive(event: MessageEvent): void {
+    if (disposed || event.source === null || event.source !== frame.contentWindow) {
+      return
+    }
+    if (!port) {
+      const candidate = event.ports[0]
+      const data: unknown = event.data
+      const handshake =
+        typeof data === 'object' &&
+        data !== null &&
+        'orca' in data &&
+        data.orca === MCP_APP_DOCUMENT_HANDSHAKE &&
+        'proof' in data &&
+        data.proof === proof
+      if (!handshake || event.ports.length !== 1 || !candidate) {
+        for (const transferred of event.ports) {
+          transferred.close()
+        }
+        stop('missing')
+        return
+      }
+      clearTimeout(handshakeTimer)
+      port = candidate
+      port.onmessage = (reply: MessageEvent) => {
+        const answer: unknown = reply.data
+        if (disposed || typeof answer !== 'object' || answer === null) {
+          return
+        }
+        if ('closed' in answer && answer.closed === true) {
+          stop('navigated')
+          return
+        }
+        const probe = 'alive' in answer ? answer.alive : undefined
+        if (typeof probe === 'number' && unconfirmed.has(probe)) {
+          const message = unconfirmed.get(probe)
+          unconfirmed.delete(probe)
+          deliver(message)
+        }
+      }
+      return
+    }
+    if (unconfirmed.size >= MAX_UNCONFIRMED_MESSAGES) {
+      return
+    }
+    unconfirmed.set(nextProbe, event.data)
+    port.postMessage({ alive: nextProbe++ })
+  }
+  function onLoad(): void {
+    if (loaded) {
+      stop(port ? 'navigated' : 'missing')
+    } else if (!port) {
+      // The handshake and the frame's load event arrive in either order.
+      handshakeTimer = setTimeout(() => stop('missing'), HANDSHAKE_TIMEOUT_MS)
+    }
+    loaded = true
+  }
+
+  window.addEventListener('message', receive)
+  frame.addEventListener('load', onLoad)
+  return {
+    dispose,
+    connected: () => port !== undefined,
+    post: (message) => port?.postMessage({ message, origin: window.location.origin })
+  }
+}

@@ -1,4 +1,5 @@
-import { type BrowserWindow, ipcMain } from 'electron'
+import type { BrowserWindow } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
 import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
 import type { Store } from '../../persistence/loading-store/store'
@@ -51,10 +52,10 @@ import {
 } from './repo-clone-abort-state'
 
 export function registerRepoCloneHandlers(
-  mainWindow: BrowserWindow,
+  mainWindow: BrowserWindow | null,
   store: Store,
   enqueueMetadata: RepositoryMetadataOwner['enqueueRepositoryMetadata'],
-  ipc: Pick<typeof ipcMain, 'handle'> = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle('repos:cloneAbort', async () => {
     abortActiveDesktopClones()
@@ -82,7 +83,7 @@ export function registerRepoCloneHandlers(
     checkCloneTarget(args, findLocalSaved, LOCAL_EXECUTION_HOST_ID)
   )
 
-  ipc.handle('repos:clone', async (_event, args: CloneTargetArgs): Promise<Repo> => {
+  ipc.handle('repos:clone', async (event, args: CloneTargetArgs): Promise<Repo> => {
     const clonePath = deriveValidatedClonePath(args)
     // Register before canonicalization and lock wait so Cancel can abort at any pre-spawn point.
     const pendingController = new AbortController()
@@ -155,7 +156,7 @@ export function registerRepoCloneHandlers(
               proc.stderr!.on('data', (chunk: Buffer) => {
                 const text = chunk.toString()
                 stderrTail = (stderrTail + text).slice(-4096)
-                emitCloneProgressFromText(mainWindow, text)
+                emitCloneProgressFromText(event.sender, text)
               })
 
               const finishClone = async (

@@ -1,11 +1,15 @@
 // Derive usage-limit cuts from journal rows on each read for Continue; never store derived state.
 
+import type { AgentSessionLatestTurn } from '../../../agent-session/agent-session-wire'
 import { readAgentJournalTurn } from '../../../agent-session/lifecycle/records/agent-session-turn-record'
 import { isRootAgentJournalItem } from '../../../agent-session/journal/agent-session-journal-producer'
 import { readAgentSessionFailureFact } from '../../../agent-session/failures/agent-session-failure'
 import type { AgentJournalRenderItem } from '../../../agent-session/journal/agent-session-journal-types'
 import type { AgentJournalCardSubmission } from '../../../agent-session/requests/agent-session-queued-submission'
-import type { AgentSessionUsageLimit } from '../../../agent-session/failures/agent-session-usage-limit'
+import type {
+  AgentSessionUsageLimit,
+  AgentSessionUsageLimitWindow
+} from '../../../agent-session/failures/agent-session-usage-limit'
 import type { UsageLimitContinueIdentity } from '../../../agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import { findInNativeChatTurn, latestNativeChatTurnSinceRequest } from './native-chat-orca-stop-cut'
 
@@ -28,6 +32,8 @@ export function nativeChatUsageLimitOfRow(
 export type NativeChatUsageLimitCut = {
   turnItemId: string
   resetsAt?: number
+  /** Which limit the turn hit, as its usage-limit row says; read, never stored. */
+  window?: AgentSessionUsageLimitWindow
   turnEndedAt?: number
 }
 
@@ -63,7 +69,8 @@ function usageLimitCutFromLatest(
   return {
     turnItemId: latest.turnItem.itemId,
     ...(limit.resetsAt !== undefined ? { resetsAt: limit.resetsAt } : {}),
-    turnEndedAt: latest.turnItem.recoveredAt ?? turn?.completedAt
+    ...(limit.window ? { window: limit.window } : {}),
+    turnEndedAt: turn?.completedAt ?? latest.turnItem.recoveredAt
   }
 }
 
@@ -71,11 +78,12 @@ function usageLimitCutFromLatest(
 export function latestNativeChatUsageLimitCut(
   items: readonly AgentJournalRenderItem[],
   submissions: readonly AgentJournalCardSubmission[],
-  bodyOf?: Parameters<typeof latestNativeChatTurnSinceRequest>[2]
+  bodyOf?: Parameters<typeof latestNativeChatTurnSinceRequest>[2],
+  latestTurn?: AgentSessionLatestTurn | null
 ): NativeChatUsageLimitCut | null {
   return usageLimitCutFromLatest(
     items,
-    latestNativeChatTurnSinceRequest(items, submissions, bodyOf)
+    latestNativeChatTurnSinceRequest(items, submissions, bodyOf, undefined, { latestTurn })
   )
 }
 
@@ -85,12 +93,14 @@ export function latestNativeChatUsageLimitCut(
 export function latestUnresolvedNativeChatUsageLimitCut(
   items: readonly AgentJournalRenderItem[],
   submissions: readonly AgentJournalCardSubmission[],
-  bodyOf?: Parameters<typeof latestNativeChatTurnSinceRequest>[2]
+  bodyOf?: Parameters<typeof latestNativeChatTurnSinceRequest>[2],
+  latestTurn?: AgentSessionLatestTurn | null
 ): NativeChatUsageLimitCut | null {
   return usageLimitCutFromLatest(
     items,
     latestNativeChatTurnSinceRequest(items, submissions, bodyOf, undefined, {
-      ignoreUnconfirmedPending: true
+      ignoreUnconfirmedPending: true,
+      latestTurn
     })
   )
 }
@@ -99,11 +109,13 @@ export function latestUnresolvedNativeChatUsageLimitCut(
  *  usage-limit notice is still current even when no cut takes it (a command, or a Stop's verdict). */
 export function latestNativeChatTurnItemIdSinceSend(
   items: readonly AgentJournalRenderItem[],
-  submissions: readonly AgentJournalCardSubmission[]
+  submissions: readonly AgentJournalCardSubmission[],
+  latestTurn?: AgentSessionLatestTurn | null
 ): string | null {
   return (
     latestNativeChatTurnSinceRequest(items, submissions, undefined, undefined, {
-      countCommandTurns: true
+      countCommandTurns: true,
+      latestTurn
     })?.turnItem.itemId ?? null
   )
 }

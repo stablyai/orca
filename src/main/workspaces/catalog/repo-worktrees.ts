@@ -99,19 +99,20 @@ async function listRoutedRepoWorktrees(
   return preserveFolderUpgradeWorktreePath(repo, worktrees)
 }
 
-// Path-only callers skip the expensive per-worktree sparse-checkout probe.
+/**
+ * Path-only callers skip the expensive per-worktree sparse-checkout probe. `strict`: a failed Git
+ * scan rejects instead of reading as no worktrees, for callers that must not treat it as absence.
+ */
 export async function listRepoWorktreeGraph(
   repo: Repo,
-  options?: LocalRepoWorktreeListOptions
+  options?: LocalRepoWorktreeListOptions,
+  { strict = false }: { strict?: boolean } = {}
 ): Promise<GitWorktreeInfo[]> {
-  if (isFolderRepo(repo)) {
-    return [createFolderWorktree(repo)]
-  }
-  assertLocalGitRoute(repo)
-  const worktrees = hasLocalRepoWorktreeListOptions(options)
-    ? await listWorktreeGraph(repo.path, options)
-    : await listWorktreeGraph(repo.path)
-  return preserveFolderUpgradeWorktreePath(repo, worktrees)
+  return listRoutedRepoWorktrees(
+    repo,
+    options,
+    strict ? listVisibleWorktreeGraphSharedStrict : listWorktreeGraph
+  )
 }
 
 /** Fast-path membership check against a current catalog observation; false means fall back to a live scan. */

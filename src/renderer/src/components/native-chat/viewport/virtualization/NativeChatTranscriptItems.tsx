@@ -52,7 +52,12 @@ export function NativeChatTranscriptItems({
   // A streamed text revision draws the same rows, so its keys are its base's.
   const keySlots = stageBesideStreamedText(slots)
   const rowKeys = useMemo(() => keySlots.map(nativeChatSlotKey), [keySlots])
-  const replyReveals = useNativeChatReplyReveals(transcriptKey, rowKeys, loadedMessageIds)
+  const replyReveals = useNativeChatReplyReveals(
+    transcriptKey,
+    rowKeys,
+    loadedMessageIds,
+    context.heldTextSession
+  )
   const placed = useNativeChatTimedRows(slots, timedRows)
   const rowContext = useMemo(
     () => (placed ? { ...context, timedRows: placed.afterMessage } : context),
@@ -205,7 +210,7 @@ export function NativeChatTranscriptRowStack({
   context: NativeChatTranscriptRowContext
 }): React.JSX.Element {
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <NativeChatWaitingTranscriptItems slots={slots} context={context} agentMail={false} />
     </div>
   )

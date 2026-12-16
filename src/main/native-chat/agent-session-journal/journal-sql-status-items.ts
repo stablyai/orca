@@ -4,12 +4,14 @@ import {
   JOURNAL_PERSON_PROMPT_ROWS
 } from './database/journal-async-question-index'
 import { hasJournalLookupIndex } from './journal-sql-index-presence'
+import { AGENT_SESSION_REPLY_BOUNDARY_FRAME } from '../../../shared/agent-session/journal/agent-session-reply-boundary'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publication/history/agent-session-item-presentation-contract'
 import {
   readJournalDomainStopStates,
   resolveJournalDomainDisplay,
   journalDomainDisplayTurnState
 } from './journal-domain-item-display'
+import { parseAgentSessionLaunchedAccountJson } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlScope } from './journal-sql-scope'
 import type { JournalStatusItem, JournalStatusItemSelection } from './journal-status-items'
@@ -23,7 +25,8 @@ export function* sqlJournalStatusItems(
   selection: JournalStatusItemSelection
 ): Iterable<JournalStatusItem> {
   const raw = selection.kind === 'boundary' && selection.raw
-  const predicates = ['session_id=?', 'epoch=?', ...(raw ? [] : ['hidden=0'])]
+  // Unary + on a parameter preserves the value and keeps SQLite from recompiling each ordered read.
+  const predicates = ['session_id=+?', 'epoch=+?', ...(raw ? [] : ['hidden=0'])]
   const params: (string | number)[] = [...scope.prefix]
   let ascending = false
   let single = false
@@ -33,6 +36,10 @@ export function* sqlJournalStatusItems(
   switch (selection.kind) {
     case 'clear':
       predicates.push('context_clear=1')
+      // The visible-position index walks the whole chat when it has never been cleared.
+      if (hasJournalLookupIndex(scope.db, 'journal_items_context_clear')) {
+        indexedBy = 'INDEXED BY journal_items_context_clear'
+      }
       single = true
       break
     case 'boundary':
@@ -131,6 +138,43 @@ export function* sqlJournalStatusItems(
       params.push(selection.turnItemId)
       ascending = true
       break
+    case 'reply-boundaries': {
+      // Bound journal_items_kind strictly to this turn even when a newer command turn (e.g. /compact) followed.
+      const turnOrdinal =
+        selection.afterOrdinal ??
+        Number(
+          scope.db
+            .prepare(
+              'SELECT ordinal FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?'
+            )
+            .get(...scope.prefix, selection.turnItemId)?.ordinal
+        )
+      if (!Number.isFinite(turnOrdinal)) {
+        return
+      }
+      predicates.push(
+        "root=1 AND kind='status' AND turn_item_id=?",
+        `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.providerFrame.provider') END)=?`,
+        `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.providerFrame.kind') END)=?`,
+        'ordinal>=?',
+        'ordinal<=?',
+        '(sequence,sequence_index,ordinal)<(?,?,?)'
+      )
+      params.push(
+        selection.turnItemId,
+        AGENT_SESSION_REPLY_BOUNDARY_FRAME.provider,
+        AGENT_SESSION_REPLY_BOUNDARY_FRAME.kind,
+        turnOrdinal,
+        selection.before.ordinal,
+        selection.before.sequence,
+        selection.before.sequenceIndex,
+        selection.before.ordinal
+      )
+      indexedBy = 'INDEXED BY journal_items_kind'
+      // Most turns carry zero or one reply boundary; start with a 1-row page.
+      limit = 1
+      break
+    }
     case 'tools':
       predicates.push(
         selection.running
@@ -174,7 +218,12 @@ export function* sqlJournalStatusItems(
   if (maxRows !== undefined) {
     limit = Math.min(1, maxRows)
   }
-  const columns = raw ? ['sequence', 'ordinal'] : ['sequence', 'sequence_index', 'ordinal']
+  const columns =
+    selection.kind === 'reply-boundaries'
+      ? ['ordinal']
+      : raw
+        ? ['sequence', 'ordinal']
+        : ['sequence', 'sequence_index', 'ordinal']
   const order = columns.map((column) => `${column} ${ascending ? 'ASC' : 'DESC'}`).join(',')
   let after: number[] | undefined
   let fetched = 0
@@ -194,7 +243,7 @@ export function* sqlJournalStatusItems(
       .prepare(`SELECT item_id,sequence,sequence_index,ordinal
       FROM journal_items ${indexedBy}
       WHERE ${predicates.join(' AND ')}${cursor}
-      ${unordered ? '' : `ORDER BY ${order}`} LIMIT ?`)
+      ${unordered ? '' : `ORDER BY ${order}`} LIMIT +?`)
       .all(...params, ...(after ?? []), pageLimit)
     fetched += rows.length
     for (const row of rows) {
@@ -245,5 +294,12 @@ export function sqlJournalStatusItem(
     row.wire_json,
     stopStates && journalDomainDisplayTurnState(item, stopStates)
   )
-  return { item, displayed, hidden: Boolean(row.hidden), fence: Number(row.fence) }
+  const launchAccount = parseAgentSessionLaunchedAccountJson(row.launch_account_json)
+  return {
+    item,
+    displayed,
+    hidden: Boolean(row.hidden),
+    fence: Number(row.fence),
+    ...(launchAccount ? { launchAccount } : {})
+  }
 }

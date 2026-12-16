@@ -80,4 +80,18 @@ describe('Composio HTTP client', () => {
       ['https://backend.composio.dev/api/v3.1/toolkits?sort_by=usage&limit=1', 'omit']
     ])
   })
+
+  it('turns a body-read failure into ComposioUnavailableError', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.error(
+          new DOMException('The operation was aborted due to timeout', 'TimeoutError')
+        )
+      }
+    })
+    const api = new ComposioApi('key', async () => new Response(body, { status: 200 }))
+    const error = await api.apps({ limit: 1 }).catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(ComposioUnavailableError)
+    expect(error).toMatchObject({ message: 'Composio didn’t answer. Check your connection.' })
+  })
 })

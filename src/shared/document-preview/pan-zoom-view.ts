@@ -14,10 +14,16 @@ export function getPanZoomFitScale(
   content: PanZoomSize,
   viewport: PanZoomSize,
   padding = PAN_ZOOM_SURFACE_PADDING,
-  upscale = false
+  upscale = false,
+  insets: PanZoomInsets = NO_INSETS
 ): number {
-  const availableWidth = viewport.width - padding * 2
-  const availableHeight = viewport.height - padding * 2
+  const innerWidth = viewport.width - insets.left - insets.right
+  const innerHeight = viewport.height - insets.top - insets.bottom
+  const basisWidth = innerWidth > 0 ? innerWidth : viewport.width
+  const basisHeight = innerHeight > 0 ? innerHeight : viewport.height
+  // Shrink padding continuously below 4x padding so fitted scale stays monotonic on short stages.
+  const availableWidth = basisWidth - Math.min(padding, basisWidth / 4) * 2
+  const availableHeight = basisHeight - Math.min(padding, basisHeight / 4) * 2
   if (content.width <= 0 || content.height <= 0 || availableWidth <= 0 || availableHeight <= 0) {
     return 1
   }

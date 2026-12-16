@@ -154,11 +154,14 @@ export class CodexAccountRegistration {
       activeCodexManagedAccountId: activeSelection.host,
       activeCodexManagedAccountIdsByRuntime: activeSelection
     })
-    await this.dependencies.configMirror.safeSyncToManagedHomes()
-    this.dependencies.runtimeHome.clearLastWrittenAuthJson(accountId)
-    this.dependencies.runtimeHome.syncForCurrentSelection(accountTarget)
-    // Reauthentication can change identity, so refresh quota without reusing the old account cache.
-    this.startQuotaRefresh(undefined, accountTarget)
+    try {
+      await this.dependencies.configMirror.safeSyncToManagedHomes()
+      this.dependencies.runtimeHome.clearLastWrittenAuthJson(accountId)
+      this.dependencies.runtimeHome.syncForCurrentSelection(accountTarget)
+    } finally {
+      // Reauthentication can change identity, so refresh quota without reusing the old account cache.
+      this.startQuotaRefresh(undefined, accountTarget)
+    }
     return this.dependencies.selection.snapshot()
   }
 

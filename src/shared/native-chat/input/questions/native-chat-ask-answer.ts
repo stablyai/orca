@@ -40,6 +40,26 @@ export function quotedByQueuedAnswer(
   return queuedTexts.some((text) => text.startsWith(quote) || text.includes(`\n\n${quote}`))
 }
 
+/** The person's steers the host still holds, read as the queue cards they stand for: a turn may
+ *  run for minutes before it takes one in. */
+export function heldSteerQueuedCards(
+  messages: readonly NativeChatMessage[]
+): Pick<QueuedMessageCard, 'messageId' | 'text' | 'hold'>[] {
+  return messages.flatMap((message) =>
+    message.steers && message.queuedMessageId && isPendingNativeChatUserMessage(message)
+      ? [
+          {
+            messageId: message.queuedMessageId,
+            text: message.blocks
+              .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+              .join('\n'),
+            hold: 'turn' as const
+          }
+        ]
+      : []
+  )
+}
+
 /** A handed-off queue answer keeps its questions held until delivery settles. */
 export function withoutPendingQueuedAnswers(
   contributors: AsyncQuestionContributor[],

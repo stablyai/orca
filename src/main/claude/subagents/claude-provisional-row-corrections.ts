@@ -16,7 +16,9 @@ import type { ClaudeSubagentLinkageSource } from './claude-subagent-linkage'
 
 export type ClaudeRowStamp = (
   identity: AgentJournalItemIdentity,
-  body: AgentJournalItemBody
+  body: AgentJournalItemBody,
+  /** A late rewrite keeps the scope its row was first written in. */
+  turnScope?: AgentJournalTurnScope
 ) => StructuredAgentSessionItemAppendOptions
 
 const MAX_OUTSTANDING_CORRECTIONS = 256
@@ -56,14 +58,14 @@ export class ClaudeProvisionalRowCorrections {
 
   stampFor(parentToolUseId: string | null): ClaudeRowStamp {
     if (parentToolUseId === null) {
-      return (identity) => {
+      return (identity, _body, turnScope = this.deps.turnScope()) => {
         this.supersede(identity)
-        return { turnScope: this.deps.turnScope() }
+        return { turnScope }
       }
     }
-    return (identity, body) => {
+    return (identity, body, turnScope = this.deps.turnScope()) => {
       const provisional = this.deps.linkageFor(parentToolUseId).kind === 'pending'
-      const options = { ...this.stamp(parentToolUseId), turnScope: this.deps.turnScope() }
+      const options = { ...this.stamp(parentToolUseId), turnScope }
       if (provisional) {
         this.remember(parentToolUseId, identity, body, options)
       } else {

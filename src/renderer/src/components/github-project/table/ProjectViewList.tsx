@@ -209,7 +209,8 @@ export default function ProjectViewList({
         {groups.map((g) => {
           const expanded = !collapsed.has(g.key)
           return (
-            <div key={g.key}>
+            // Keep frozen cells and resize handles from painting over the sticky header.
+            <div key={g.key} className="isolate">
               {table.selectedView.groupByFields[0] ? (
                 <ProjectGroupHeader
                   group={g}

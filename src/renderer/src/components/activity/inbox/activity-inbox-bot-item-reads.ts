@@ -3,14 +3,23 @@
 // seen cursor on its host also advances once every listed item of that bot is read.
 import { useAppStore } from '@/store'
 import { botRefKey } from '@/lib/bot-hosts'
-import { markBotItemsSeen, readBotItemsSeen } from '@/lib/bot-items-seen'
+import {
+  markBotItemsSeen,
+  readBotItemsCleared,
+  readBotItemsSeen,
+  resendBotItemsCleared
+} from '@/lib/bot-items-seen'
 import { queueBotItemMarkPrunes } from '@/lib/bot-item-mark-host-sync'
 import { isBotItemsReadCurrent } from '@/components/bots/items/use-bot-items'
 import { botHostTakes } from '@/components/bots/bot-host-capability'
 import { BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
-import { botItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
+import {
+  botItemEventId,
+  isBotItemSnoozed,
+  type BotItem
+} from '../../../../../shared/bots/bot-items'
 import {
   botItemMarkKeysByBot,
   type BotItemActivityMark
@@ -86,6 +95,29 @@ export function botItemsInNeedsYou(
   return { items, open, deadline: nextWake < Infinity ? nextWake : null }
 }
 
+/**
+ * Whether a fresh read of the bot's items, from a host live now, shows the item out of Needs you: not listed,
+ * another status, or snoozed. A kept, behind or failed read, or an offline host's last one (it may have changed
+ * since), shows nothing, so a kept row keeps its question.
+ */
+export function botItemLeftNeedsYou(
+  list: {
+    read: { items: readonly BotItem[] } | null
+    landed: boolean
+    pending: boolean
+    refreshFailed: boolean
+  },
+  uid: string,
+  now: number,
+  hostLive: boolean
+): boolean {
+  if (!hostLive || !list.read || !list.landed || list.pending || list.refreshFailed) {
+    return false
+  }
+  const item = list.read.items.find((candidate) => candidate.uid === uid)
+  return !item || item.status !== 'needs_you' || isBotItemSnoozed(item, now)
+}
+
 export const itemEntryKey = (bot: Bot, item: BotItem): string =>
   `item:${botRefKey(bot)}:${item.uid}`
 
@@ -104,10 +136,12 @@ export function buildBotItemEntries(
     }
     // An older host keeps no mark the inbox can read: its items are to-dos, listed until answered.
     const todo = seen === null
+    const botCleared = readBotItemsCleared(bot)
     for (const item of items ?? []) {
       const key = itemEntryKey(bot, item)
       const mark = readBotItemMark(marks, bot, item)
-      if (!todo && isBotItemCleared(mark, item) && openedKey !== key) {
+      const cleared = !todo && isBotItemCleared(mark, item, botCleared)
+      if (cleared && openedKey !== key) {
         continue
       }
       entries.push({
@@ -117,6 +151,7 @@ export function buildBotItemEntries(
         bot,
         item,
         read: !isBotItemUnread(item, seen, mark),
+        ...(cleared ? { openedOnly: true as const } : {}),
         ...(todo ? { todo: true as const } : {})
       })
     }
@@ -125,7 +160,7 @@ export function buildBotItemEntries(
 }
 
 /** The bot's report, when its list is current as of now: only such a list may move shared state. */
-function currentBotItems(
+export function currentBotItems(
   itemsByBot: BotItemsByBot,
   bot: Bot
 ): (BotItemsNeedingYou & { items: BotItem[]; open: BotItem[] }) | null {
@@ -147,13 +182,16 @@ export function advanceBotItemCursors(
   marks: BotItemActivityMarks
 ): void {
   for (const bot of bots) {
+    // A clear a failed or offline send left out goes again once the bot list shows its host without it.
+    resendBotItemsCleared(bot)
     const state = currentBotItems(itemsByBot, bot)
     if (!state?.items.length || state.seen === null) {
       continue
     }
+    const botCleared = readBotItemsCleared(bot)
     const done = state.items.every((item) => {
       const mark = readBotItemMark(marks, bot, item)
-      return isBotItemCleared(mark, item) || !isBotItemUnread(item, state.seen, mark)
+      return isBotItemCleared(mark, item, botCleared) || !isBotItemUnread(item, state.seen, mark)
     })
     if (!done) {
       continue

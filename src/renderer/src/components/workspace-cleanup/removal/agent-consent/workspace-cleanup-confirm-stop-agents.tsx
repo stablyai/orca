@@ -5,8 +5,6 @@ import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/co
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WorkspaceCleanupGroup } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-groups'
-import '../../candidate-evidence/workspace-cleanup-host-indexes'
 import { getWorkspaceCleanupCandidateIdentity } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
 import {
   getWorkspaceCleanupCandidateAccessibleName,
@@ -18,12 +16,10 @@ import type { WorkspaceCleanupAgentStopRequest } from './use-workspace-cleanup-a
 
 export function WorkspaceCleanupConfirmStopAgents({
   request: { candidates, unverifiedCandidate },
-  activeGroup,
   onBack,
   onConfirm
 }: {
   request: WorkspaceCleanupAgentStopRequest
-  activeGroup: WorkspaceCleanupGroup
   onBack: () => void
   onConfirm: () => void
 }): React.JSX.Element {
@@ -100,13 +96,10 @@ export function WorkspaceCleanupConfirmStopAgents({
             onClick={() => {
               onBack()
               if (unverifiedCandidate) {
-                focusWorkspaceCleanupConfirmOpener(
-                  {
-                    kind: 'retry',
-                    identity: getWorkspaceCleanupCandidateIdentity(unverifiedCandidate)
-                  },
-                  activeGroup
-                )
+                focusWorkspaceCleanupConfirmOpener({
+                  kind: 'retry',
+                  identity: getWorkspaceCleanupCandidateIdentity(unverifiedCandidate)
+                })
               }
             }}
           >

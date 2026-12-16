@@ -8,6 +8,24 @@ import {
   type OrcadReclaimHintRuntime
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
 
+/** Same-boot Linux PIDs in another PID namespace are invisible locally; never treat absence as exit. */
+export function isSameBootForeignLinuxPidNamespace(
+  holder: OrcadPeerMachine,
+  self: OrcadPeerMachine,
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  return (
+    platform === 'linux' &&
+    Boolean(
+      holder.bootId &&
+      self.bootId &&
+      holder.bootId === self.bootId &&
+      holder.linuxPidNs &&
+      holder.linuxPidNs !== self.linuxPidNs
+    )
+  )
+}
+
 /** Match machine identity, then legacy boot identity; identity-less records require local-only storage. */
 export function orcadLockHolderLocality(
   holder: OrcadPeerMachine,
@@ -15,10 +33,17 @@ export function orcadLockHolderLocality(
   dataRootIsOnLocalDisk: () => boolean,
   platform: NodeJS.Platform = process.platform
 ): 'local' | 'foreign' | 'unknown' {
+  if (
+    holder.machineIdentity &&
+    self.machineIdentity &&
+    holder.machineIdentity !== self.machineIdentity
+  ) {
+    return 'foreign'
+  }
+  if (isSameBootForeignLinuxPidNamespace(holder, self, platform)) {
+    return 'unknown'
+  }
   if (holder.machineIdentity && self.machineIdentity) {
-    if (holder.machineIdentity !== self.machineIdentity) {
-      return 'foreign'
-    }
     return orcadPeerIsLiveCloneMachine(holder, self, dataRootIsOnLocalDisk, platform)
       ? 'unknown'
       : 'local'
@@ -32,16 +57,32 @@ export function orcadLockHolderLocality(
 export type OrcadPeerMachine = {
   machineIdentity?: string
   bootId?: string
+  linuxPidNs?: string
   /** Latest of the record's own timestamp and its heartbeat mtime. */
   writtenAtMs?: number
   bootStartedAtMs?: number
   nowMs?: number
 }
 
-export function currentOrcadPeerMachine(): OrcadPeerMachine {
-  const machineIdentity = profileStateAccessMachineIdentity()
-  const bootId = readOrcadProcessIncarnation(process.pid)?.bootId
-  return { ...(machineIdentity ? { machineIdentity } : {}), ...(bootId ? { bootId } : {}) }
+export function currentOrcadPeerMachine(
+  overrides: {
+    machineIdentity?: () => string | null
+    bootId?: () => string | null
+    linuxPidNs?: () => string | null
+  } = {}
+): OrcadPeerMachine {
+  const machineIdentity = (overrides.machineIdentity ?? profileStateAccessMachineIdentity)()
+  const incarnation =
+    overrides.bootId && overrides.linuxPidNs ? null : readOrcadProcessIncarnation(process.pid)
+  const bootId = overrides.bootId ? overrides.bootId() : (incarnation?.bootId ?? null)
+  const linuxPidNs = overrides.linuxPidNs
+    ? overrides.linuxPidNs()
+    : (incarnation?.linuxPidNs ?? null)
+  return {
+    ...(machineIdentity ? { machineIdentity } : {}),
+    ...(bootId ? { bootId } : {}),
+    ...(linuxPidNs ? { linuxPidNs } : {})
+  }
 }
 
 /** PIDs require a provable machine and boot match; unknown peers are never assumed exited. */

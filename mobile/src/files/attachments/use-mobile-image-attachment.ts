@@ -1,13 +1,18 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { CLIPBOARD_IMAGE_TOO_LARGE_ERROR } from '../../../../src/shared/clipboard/clipboard-image'
 import { translate } from '../../i18n/mobile-i18n'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { useMediaPicker } from '../../platform/media-picking/media-picker'
 import {
   ImageLibraryPermissionError,
+  MobileFileTooLargeError,
   type MobileImageSource
 } from '../../platform/media-picking/media-picker-contract'
-import { attachMobileImageToTerminal } from './mobile-image-attachment'
+import {
+  attachMobileImageToTerminal,
+  PartialMobileImageAttachmentError
+} from './mobile-image-attachment'
 import { fitMobileAgentImage } from './mobile-agent-image-fit'
 
 type CurrentRef<T> = {
@@ -45,6 +50,18 @@ type AttachmentAttempt = { cancelFrame: (() => void) | null }
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+function formatAttachedCountSummary(attachedCount: number): string {
+  const names =
+    attachedCount === 1
+      ? translate('session.queuedMessageCardRow.images_one', '{{count}} image', {
+          count: attachedCount
+        })
+      : translate('session.queuedMessageCardRow.images_other', '{{count}} images', {
+          count: attachedCount
+        })
+  return translate('chat.receipt.attachedFiles', 'Attached: {{names}}', { names })
 }
 
 export function useMobileImageAttachment({
@@ -136,28 +153,22 @@ export function useMobileImageAttachment({
           return
         }
         onError()
-        if (connState !== 'connected') {
-          showToast(
-            translate('session.useImageAttachment.disconnected', 'Attach failed (disconnected)'),
-            1500
-          )
-          return
-        }
-        if (error instanceof ImageLibraryPermissionError) {
-          showToast(
-            translate('session.useImageAttachment.permissionDenied', 'Photo permission denied'),
-            1500
-          )
-          return
-        }
-        if (getErrorMessage(error) === 'Clipboard image is too large') {
-          showToast(
-            translate('session.useImageAttachment.imageTooLarge', 'Image too large to attach'),
-            1500
-          )
-          return
-        }
-        showToast(translate('session.useImageAttachment.attachFailed', 'Attach failed'), 1500)
+        const attachedCount =
+          error instanceof PartialMobileImageAttachmentError ? error.attachedCount : 0
+        const rootError = error instanceof PartialMobileImageAttachmentError ? error.cause : error
+        const reason =
+          connState !== 'connected'
+            ? translate('session.useImageAttachment.disconnected', 'Attach failed (disconnected)')
+            : rootError instanceof ImageLibraryPermissionError
+              ? translate('session.useImageAttachment.permissionDenied', 'Photo permission denied')
+              : rootError instanceof MobileFileTooLargeError ||
+                  getErrorMessage(rootError) === CLIPBOARD_IMAGE_TOO_LARGE_ERROR
+                ? translate('session.useImageAttachment.imageTooLarge', 'Image too large to attach')
+                : translate('session.useImageAttachment.attachFailed', 'Attach failed')
+        showToast(
+          attachedCount > 0 ? `${formatAttachedCountSummary(attachedCount)} · ${reason}` : reason,
+          attachedCount > 0 ? 2500 : 1500
+        )
       } finally {
         finish(attempt)
       }

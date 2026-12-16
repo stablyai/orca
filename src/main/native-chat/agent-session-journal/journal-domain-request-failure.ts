@@ -58,7 +58,11 @@ export class JournalDomainRequestFailure {
     return row ? readJournalStoredItem(this.scope.db, this.scope.prefix, row.payload_json) : null
   }
 
-  request(kind: JournalRequestMark['kind'], id: string): JournalRequestMark | null {
+  request(
+    kind: JournalRequestMark['kind'],
+    id: string,
+    includeCommandTurn = false
+  ): JournalRequestMark | null {
     const submission = kind === 'refused-send' ? journalDomainSubmission(this.scope, id) : undefined
     const itemId = kind === 'turn' ? this.canonical(id) : this.submissionItemId(id)
     if (!itemId) {
@@ -99,11 +103,20 @@ export class JournalDomainRequestFailure {
       }
     }
     const turn = readAgentJournalTurn(item.body)
-    if (
-      !turn ||
-      isStructuredAgentSessionCommandTurn(turn, (key) => this.item(this.canonical(key))?.body)
-    ) {
+    if (!turn) {
       return null
+    }
+    if (isStructuredAgentSessionCommandTurn(turn, (key) => this.item(this.canonical(key))?.body)) {
+      return includeCommandTurn
+        ? {
+            kind,
+            id: item.itemId,
+            fence,
+            mark: turn.state,
+            turnState: turn.state,
+            commandTurn: true
+          }
+        : null
     }
     const opener = turn.userItemId && this.canonical(turn.userItemId)
     const input = opener ? journalDomainInputForItem(this.scope, opener) : undefined

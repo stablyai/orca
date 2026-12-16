@@ -87,10 +87,16 @@ function slotInput(
     workers = NO_WORKERS,
     timedRows,
     foldedRequestMail,
+    resolvedAskMessageIds,
     unfoldBotUpdates
   }: Pick<
     NativeChatTranscriptSlotsInput,
-    'botChat' | 'workers' | 'timedRows' | 'foldedRequestMail' | 'unfoldBotUpdates'
+    | 'botChat'
+    | 'workers'
+    | 'timedRows'
+    | 'foldedRequestMail'
+    | 'resolvedAskMessageIds'
+    | 'unfoldBotUpdates'
   > = {}
 ): NativeChatTranscriptSlotsInput {
   return {
@@ -108,7 +114,8 @@ function slotInput(
     botChat,
     unfoldBotUpdates,
     timedRows,
-    foldedRequestMail
+    foldedRequestMail,
+    resolvedAskMessageIds
   }
 }
 
@@ -135,10 +142,24 @@ function shape(slots: readonly NativeChatTranscriptSlot[]): string[] {
   })
 }
 
-it('leaves item bookkeeping out of a bot chat, and keeps it elsewhere', () => {
-  const messages = [row('you', 'user', 'Watch the release.'), commentNote('n1'), moveNote('n2')]
-  expect(shape(slotsOf(messages))).toEqual(['you'])
-  expect(shape(slotsOf(messages, { botChat: false }))).toContain('n1')
+it('hides item comments and status moves and keeps Needs you asks on desktop bot chat, paired hosts, and group rooms', () => {
+  const ownerComment = note('owner-c', {
+    noteId: 'owner-c',
+    by: 'owner',
+    entries: [{ ...ITEM, status: 'working', event: 'commented', text: 'Ship it.' }]
+  })
+  const messages = [
+    row('you', 'user', 'Watch the release.'),
+    commentNote('n1'),
+    ownerComment,
+    moveNote('n2'),
+    askNote('n3', 'e3')
+  ]
+  expect(shape(slotsOf(messages, { botChat: true }))).toEqual(['you', 'needs-you:item-7'])
+  expect(shape(slotsOf(messages, { botChat: false }))).toEqual(['you', 'needs-you:item-7'])
+  expect(
+    shape(buildNativeChatTranscriptSlots({ ...slotInput(messages), botChat: undefined }))
+  ).toEqual(['you', 'needs-you:item-7'])
 })
 
 it('keeps structured and legacy asks in the transcript after later owner writes', () => {
@@ -258,7 +279,7 @@ it('folds a long run into one slot whatever its length', () => {
   expect(slots[0]?.kind === 'message' && slots[0].updates?.length).toBe(500)
 })
 
-it('leaves failed requests and timed approvals in order and treats hidden request mail as a boundary', () => {
+it('leaves failed requests and timed approvals in order and skips hidden request mail without splitting folds', () => {
   const hidden = mail('pointer')
   const from = hidden.from!
   hidden.from = {
@@ -303,7 +324,92 @@ it('leaves failed requests and timed approvals in order and treats hidden reques
         }
       )
     )
-  ).toEqual(['one', 'two', 'approval-anchor', 'request-failed', 'fold:three,four'])
+  ).toEqual(['fold:one,two', 'approval-anchor', 'request-failed', 'fold:three,four'])
+})
+
+it('folds sent requests and importDone with adjacent starts while keeping action cards and open asks outside', () => {
+  const reopened: NativeChatMessage = { ...mail('reopened', 'Quill'), agentStart: true }
+  const sentRequest: NativeChatMessage = {
+    ...row('handed-to', 'system', 'Handed to Search'),
+    blocks: [
+      {
+        type: 'text',
+        text: 'Handed to Search',
+        presentation: 'bot-request',
+        botRequest: {
+          toBotId: 'b2',
+          toBotName: 'Search',
+          purpose: 'handoff',
+          subject: 'PR 892: review fixes',
+          messageId: 'msg-sent'
+        }
+      }
+    ]
+  }
+  const sentSession: NativeChatMessage = {
+    ...row('sent-session', 'system', 'Handed to Audit: Check logs'),
+    blocks: [
+      {
+        type: 'text',
+        text: 'Handed to Audit: Check logs',
+        presentation: 'sent-session-request',
+        sentSessionRequest: {
+          purpose: 'handoff',
+          recipient: 'Audit',
+          subject: 'Check logs'
+        }
+      }
+    ]
+  }
+  const imported: NativeChatMessage = {
+    ...row('import-done', 'system', 'Import finished'),
+    blocks: [
+      {
+        type: 'text',
+        text: 'Import finished',
+        presentation: 'bot-import-done',
+        botImportDone: {
+          app: 'OpenClaw',
+          name: 'Relay',
+          botId: 'b1',
+          created: [],
+          stayed: [],
+          paused: 0
+        }
+      }
+    ]
+  }
+  const offer: NativeChatMessage = {
+    ...row('offer', 'system', 'Connect Slack'),
+    blocks: [
+      {
+        type: 'text',
+        text: 'Connect Slack',
+        presentation: 'connector-offer',
+        connectorOffer: { botId: 'b1', source: 'slack' }
+      }
+    ]
+  }
+  expect(
+    shape(
+      slotsOf([
+        reopened,
+        sentRequest,
+        sentSession,
+        askNote('ask', 'q1'),
+        imported,
+        mail('m1'),
+        offer,
+        mail('m2')
+      ])
+    )
+  ).toEqual([
+    'fold:reopened,handed-to,sent-session',
+    'needs-you:item-7',
+    'fold:import-done,m1',
+    'offer',
+    'm2'
+  ])
 })
 
 it('keeps a loaded fold key when an earlier page joins it and a worker row is merged', () => {
@@ -320,4 +426,151 @@ it('keeps a loaded fold key when an earlier page joins it and a worker row is me
   expect(nativeChatSlotKey(after[0]!)).toBe('one')
   expect(nativeChatSlotIndexOf(after, 'two')).toBe(0)
   expect(shape(after)).toEqual(['fold:previous-page,two'])
+})
+
+it('estimates folded updates, handoffs, and clamped Needs you rows as one line despite long bodies', () => {
+  const longBody = 'Long update body line.\n'.repeat(100)
+  const imported: NativeChatMessage = {
+    ...row('import-lead', 'system', longBody),
+    blocks: [
+      {
+        type: 'text',
+        text: longBody,
+        presentation: 'bot-import-done',
+        botImportDone: {
+          app: 'OpenClaw',
+          name: 'Relay',
+          botId: 'b1',
+          created: [],
+          stayed: [],
+          paused: 0
+        }
+      }
+    ]
+  }
+  const handoff: NativeChatMessage = {
+    ...row('handoff', 'system', longBody),
+    blocks: [
+      {
+        type: 'text',
+        text: longBody,
+        presentation: 'sent-session-request',
+        sentSessionRequest: {
+          purpose: 'handoff',
+          recipient: 'Audit',
+          subject: 'Check logs'
+        }
+      }
+    ]
+  }
+  const askWithLongBody: NativeChatMessage = {
+    ...askNote('long-ask', 'q-long'),
+    blocks: [{ type: 'text', text: longBody }]
+  }
+  const reply = row('long-reply', 'assistant', longBody)
+
+  const slots = slotsOf([
+    imported,
+    mail('m-fold'),
+    reply,
+    askWithLongBody,
+    row('you', 'user', 'On it.'),
+    handoff
+  ])
+  expect(shape(slots)).toEqual([
+    'fold:import-lead,m-fold',
+    'long-reply',
+    'needs-you:item-7',
+    'you',
+    'handoff'
+  ])
+  expect(slots[0]!.estimatedHeight).toBe(28)
+  expect(slots[1]!.estimatedHeight).toBeGreaterThan(200)
+  expect(slots[2]!.estimatedHeight).toBe(28)
+  expect(slots[4]!.estimatedHeight).toBe(28)
+})
+
+it('folds botContext, tidyUp, agent status notes, and resolved asks into one unbroken update fold while leaving open asks standalone', () => {
+  const contextNotice = row('ctx-1', 'system', 'Updated soul applied', {
+    blocks: [
+      {
+        type: 'text',
+        text: 'Updated soul applied · Memory edited outside this chat',
+        presentation: 'bot-context',
+        botContext: { botId: 'b1', changed: ['soul', 'memory'] }
+      }
+    ]
+  })
+  const tidyNotice = row('tidy-1', 'system', 'Tidied memory · 2 changes', {
+    blocks: [
+      {
+        type: 'text',
+        text: 'Tidied memory · 2 changes',
+        presentation: 'bot-tidy-up',
+        tidyUp: { botId: 'b1', changes: 2 }
+      }
+    ]
+  })
+  const agentStatus = note('status-1', {
+    noteId: 'w-status-1',
+    by: 'bot',
+    entries: [{ ...ITEM, status: 'working', event: 'status', from: 'planned', to: 'working' }]
+  })
+  const resolvedStructuredAsk = askNote('ask-resolved', 'e1')
+  const resolvedLegacyAsk = askNote('ask-legacy-resolved')
+  const openAsk = askNote('ask-open', 'e9')
+  const messages = [
+    mail('m1'),
+    agentStatus,
+    resolvedStructuredAsk,
+    contextNotice,
+    tidyNotice,
+    resolvedLegacyAsk,
+    mail('m2'),
+    openAsk,
+    mail('m3')
+  ]
+  const resolved = new Set(['ask-resolved', 'ask-legacy-resolved'])
+  expect(shape(slotsOf(messages, { resolvedAskMessageIds: resolved }))).toEqual([
+    'fold:m1,status-1,ask-resolved,ctx-1,tidy-1,ask-legacy-resolved,m2',
+    'needs-you:item-7',
+    'm3'
+  ])
+})
+
+it('renders pre-change transcripts cleanly: restores agent status moves, keeps legacy asks working, and hides owner/teammate notes', () => {
+  const legacyOwnerMove = note('legacy-owner-move', {
+    noteId: 'm-old-1',
+    by: 'owner',
+    entries: [{ ...ITEM, status: 'done', event: 'status', from: 'working', to: 'done' }]
+  })
+  const legacyTeammateComment = note('legacy-teammate-comment', {
+    noteId: 'm-old-2',
+    by: 'owner',
+    entries: [{ ...ITEM, status: 'working', event: 'commented', text: 'Looks good to me.' }]
+  })
+  const legacyBotCreated = note('legacy-bot-made', {
+    noteId: 'w-old-1',
+    by: 'bot',
+    entries: [{ ...ITEM, status: 'working', event: 'made' }]
+  })
+  const legacyAskWithoutId = askNote('legacy-ask-no-id')
+  const messages = [
+    row('you', 'user', 'Check the release.'),
+    legacyOwnerMove,
+    legacyTeammateComment,
+    legacyBotCreated,
+    mail('worker-1'),
+    legacyAskWithoutId
+  ]
+  // Before live status loads, legacy ask stays standalone while agent status folds with worker mail.
+  expect(shape(slotsOf(messages))).toEqual([
+    'you',
+    'fold:legacy-bot-made,worker-1',
+    'needs-you:item-7'
+  ])
+  // Once live status confirms legacy ask moved on, it folds into the same update group.
+  expect(
+    shape(slotsOf(messages, { resolvedAskMessageIds: new Set(['legacy-ask-no-id']) }))
+  ).toEqual(['you', 'fold:legacy-bot-made,worker-1,legacy-ask-no-id'])
 })

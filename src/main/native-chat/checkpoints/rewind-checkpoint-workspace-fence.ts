@@ -1,98 +1,28 @@
-import { realpath } from 'node:fs/promises'
-import path from 'node:path'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { parseWslPath, resolveWslGuestRealDirAsync } from '../../wsl/filesystem/unc-path-access'
-import { runCheckpointGit } from './git-checkpoint-env'
-import { resolveLocalGitTopLevel } from './git-checkpoint-repo-probe'
+import {
+  ACTIVE_RESTORE_SCOPE_TIMEOUT_MS,
+  ACTIVE_RESTORE_WAIT_TIMEOUT_MS,
+  canReuseCachedScope,
+  createRestoreFenceDeadline,
+  isWorkspaceRestoreWaitTimeoutError,
+  normalizeWorkspaceWslDistro,
+  resolveWorkspaceScope,
+  WORKSPACE_RESTORE_WAIT_TIMEOUT_MESSAGE,
+  workspaceScopesOverlap,
+  WorkspaceRestoreWaitTimeoutError,
+  type WorkspaceScope
+} from './rewind-checkpoint-workspace-scope'
 
-const WSL_TOP_LEVEL_PROBE_TIMEOUT_MS = 5_000
-
-export type WorkspaceScope = {
-  wslDistro: string | null
-  cwd: string
-  root: string
-}
-
-function normalizePosixPath(target: string): string {
-  const normalized = path.posix.normalize(target)
-  return normalized.length > 1 ? normalized.replace(/\/+$/, '') : normalized
-}
-
-function posixPathContains(parent: string, child: string): boolean {
-  if (parent === child) {
-    return true
-  }
-  return parent === '/' ? child.startsWith('/') : child.startsWith(`${parent}/`)
-}
-
-function localPathContains(parent: string, child: string): boolean {
-  const normalizedParent = process.platform === 'win32' ? parent.toLowerCase() : parent
-  const normalizedChild = process.platform === 'win32' ? child.toLowerCase() : child
-  const relative = path.relative(normalizedParent, normalizedChild)
-  return (
-    relative === '' ||
-    (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith(`..${path.sep}`))
-  )
-}
-
-function pathsOverlap(a: string, b: string, isWsl: boolean): boolean {
-  return isWsl
-    ? posixPathContains(a, b) || posixPathContains(b, a)
-    : localPathContains(a, b) || localPathContains(b, a)
-}
-
-export function normalizeWorkspaceWslDistro(cwd: string, wslDistro: string | null): string | null {
-  return (parseWslPath(cwd)?.distro ?? wslDistro)?.toLowerCase() ?? null
-}
-
-/** Resolve canonical workspace path and worktree top-level for overlap checks across symlinks and subdirs. */
-export async function resolveWorkspaceScope(
-  cwd: string,
-  wslDistro: string | null,
-  options?: { resolveWslTopLevel?: boolean; resolveWslRealPath?: boolean; signal?: AbortSignal }
-): Promise<WorkspaceScope> {
-  const parsedWsl = parseWslPath(cwd)
-  const effectiveDistro = (parsedWsl?.distro ?? wslDistro)?.toLowerCase() ?? null
-  if (effectiveDistro !== null) {
-    const rawDistro = parsedWsl?.distro ?? wslDistro ?? effectiveDistro
-    let linuxCwd = normalizePosixPath(parsedWsl ? parsedWsl.linuxPath : cwd)
-    if (options?.resolveWslRealPath && process.platform === 'win32' && !options.signal?.aborted) {
-      const realGuest = await resolveWslGuestRealDirAsync(rawDistro, linuxCwd).catch(() => null)
-      if (realGuest) {
-        linuxCwd = normalizePosixPath(realGuest)
-      }
-    }
-    let root = linuxCwd
-    if (options?.resolveWslTopLevel && !options.signal?.aborted) {
-      const result = await runCheckpointGit(
-        {
-          cwd,
-          wslDistro: rawDistro,
-          ...(options.signal ? { signal: options.signal } : {}),
-          timeoutMs: WSL_TOP_LEVEL_PROBE_TIMEOUT_MS
-        },
-        ['rev-parse', '--show-toplevel'],
-        { allowNonZeroExit: true }
-      ).catch(() => null)
-      const topLevel = result?.exitCode === 0 ? result.stdout.trim() : ''
-      if (topLevel.startsWith('/')) {
-        root = normalizePosixPath(topLevel)
-      }
-    }
-    return { wslDistro: effectiveDistro, cwd: linuxCwd, root }
-  }
-  const canonicalCwd = await realpath(cwd).catch(() => path.resolve(cwd))
-  const topLevel = await resolveLocalGitTopLevel(canonicalCwd)
-  const canonicalRoot = topLevel ? await realpath(topLevel).catch(() => topLevel) : canonicalCwd
-  return { wslDistro: null, cwd: canonicalCwd, root: canonicalRoot }
-}
-
-export function workspaceScopesOverlap(a: WorkspaceScope, b: WorkspaceScope): boolean {
-  if (a.wslDistro !== b.wslDistro) {
-    return false
-  }
-  const isWsl = a.wslDistro !== null
-  return pathsOverlap(a.root, b.root, isWsl) || pathsOverlap(a.cwd, b.cwd, isWsl)
+export {
+  ACTIVE_RESTORE_SCOPE_TIMEOUT_MS,
+  ACTIVE_RESTORE_WAIT_TIMEOUT_MS,
+  isWorkspaceRestoreWaitTimeoutError,
+  normalizeWorkspaceWslDistro,
+  resolveWorkspaceScope,
+  WORKSPACE_RESTORE_WAIT_TIMEOUT_MESSAGE,
+  workspaceScopesOverlap,
+  WorkspaceRestoreWaitTimeoutError,
+  type WorkspaceScope
 }
 
 type ActiveWorkspaceTask = {
@@ -107,32 +37,116 @@ type ActiveWorkspaceRestore = {
   done: Promise<void>
 }
 
+export type WorkspaceRestoreFenceOptions = {
+  scope?: WorkspaceScope | null
+  scopeHasWslRealPath?: boolean
+  timeoutMs?: number
+  onScope?: (scope: WorkspaceScope) => void
+}
+
+export type WorkspaceOverlapCheckOptions = WorkspaceRestoreFenceOptions & {
+  signal?: AbortSignal
+  workspaceId?: string
+}
+
 export class WorkspaceLockMap {
   private readonly activeTasks = new Set<ActiveWorkspaceTask>()
   private readonly activeRestores = new Set<ActiveWorkspaceRestore>()
 
-  hasActiveRestore(): boolean {
-    return this.activeRestores.size > 0
+  hasActiveRestore(excludingSessionId?: string): boolean {
+    return this.hasOtherActiveRestore(excludingSessionId)
+  }
+
+  private hasOtherActiveRestore(excludingSessionId?: string): boolean {
+    if (this.activeRestores.size === 0) {
+      return false
+    }
+    if (excludingSessionId === undefined) {
+      return true
+    }
+    for (const entry of this.activeRestores) {
+      if (entry.sessionId !== excludingSessionId) {
+        return true
+      }
+    }
+    return false
+  }
+
+  private collectBlockingRestores(
+    scope: WorkspaceScope | null,
+    excludingSessionId?: string,
+    workspaceId?: string
+  ): Promise<void>[] {
+    const blocking: Promise<void>[] = []
+    for (const entry of this.activeRestores) {
+      if (excludingSessionId !== undefined && entry.sessionId === excludingSessionId) {
+        continue
+      }
+      const sameWorkspace =
+        workspaceId !== undefined &&
+        entry.workspaceId !== undefined &&
+        entry.workspaceId === workspaceId
+      if (sameWorkspace || (scope !== null && workspaceScopesOverlap(scope, entry.scope))) {
+        blocking.push(entry.done)
+      }
+    }
+    return blocking
+  }
+
+  private resolveScopeBounded(
+    cwd: string,
+    wslDistro: string | null,
+    signal: AbortSignal,
+    options?: WorkspaceRestoreFenceOptions
+  ): Promise<WorkspaceScope> {
+    if (canReuseCachedScope(options?.scope, true, options?.scopeHasWslRealPath)) {
+      return Promise.resolve(options.scope)
+    }
+    return waitForPromiseWithSignal(
+      resolveWorkspaceScope(cwd, wslDistro, { resolveWslRealPath: true, signal }),
+      signal
+    )
   }
 
   async hasOverlappingActiveRestore(
     cwd: string,
     wslDistro: string | null,
-    excludingSessionId?: string
+    excludingSessionId?: string,
+    options?: WorkspaceOverlapCheckOptions
   ): Promise<boolean> {
-    if (this.activeRestores.size === 0) {
+    if (options?.signal?.aborted || !this.hasOtherActiveRestore(excludingSessionId)) {
       return false
     }
-    const scope = await resolveWorkspaceScope(cwd, wslDistro, { resolveWslRealPath: true })
-    for (const entry of this.activeRestores) {
-      if (excludingSessionId !== undefined && entry.sessionId === excludingSessionId) {
-        continue
-      }
-      if (workspaceScopesOverlap(scope, entry.scope)) {
-        return true
-      }
+    if (
+      options?.workspaceId !== undefined &&
+      this.collectBlockingRestores(null, excludingSessionId, options.workspaceId).length > 0
+    ) {
+      return true
     }
-    return false
+    const budget = createRestoreFenceDeadline(
+      options?.signal,
+      options?.timeoutMs ?? ACTIVE_RESTORE_SCOPE_TIMEOUT_MS
+    )
+    let scope: WorkspaceScope
+    try {
+      scope = await this.resolveScopeBounded(cwd, wslDistro, budget.signal, options)
+      options?.onScope?.(scope)
+    } catch (error) {
+      if (options?.signal?.aborted) {
+        return false
+      }
+      if (budget.timedOut()) {
+        if (!this.hasOtherActiveRestore(excludingSessionId)) {
+          return false
+        }
+        // Fail closed when scope cannot be resolved while another restore is active.
+        throw new WorkspaceRestoreWaitTimeoutError()
+      }
+      throw error
+    } finally {
+      budget.cleanup()
+    }
+    return this.collectBlockingRestores(scope, excludingSessionId, options?.workspaceId).length > 0
   }
 
   async waitForActiveRestore(
@@ -140,59 +154,64 @@ export class WorkspaceLockMap {
     wslDistro: string | null,
     signal?: AbortSignal,
     excludingSessionId?: string,
-    workspaceId?: string
+    workspaceId?: string,
+    options?: WorkspaceRestoreFenceOptions
   ): Promise<void> {
-    if (this.activeRestores.size === 0 || signal?.aborted) {
+    if (signal?.aborted || !this.hasOtherActiveRestore(excludingSessionId)) {
       return
     }
-    let scope: WorkspaceScope | null = null
-    if (cwd !== null) {
-      try {
-        const resolve = resolveWorkspaceScope(cwd, wslDistro, {
-          resolveWslRealPath: true,
-          ...(signal ? { signal } : {})
-        })
-        scope = await (signal ? waitForPromiseWithSignal(resolve, signal) : resolve)
-      } catch (error) {
+    const budget = createRestoreFenceDeadline(
+      signal,
+      options?.timeoutMs ?? ACTIVE_RESTORE_WAIT_TIMEOUT_MS
+    )
+    try {
+      let scope: WorkspaceScope | null = null
+      if (cwd !== null) {
+        try {
+          scope = await this.resolveScopeBounded(cwd, wslDistro, budget.signal, options)
+          options?.onScope?.(scope)
+        } catch (error) {
+          if (signal?.aborted) {
+            return
+          }
+          if (budget.timedOut()) {
+            if (!this.hasOtherActiveRestore(excludingSessionId)) {
+              return
+            }
+            throw new WorkspaceRestoreWaitTimeoutError()
+          }
+          throw error
+        }
+      }
+      if (signal?.aborted || (scope === null && workspaceId === undefined)) {
+        return
+      }
+      for (;;) {
+        const blocking = this.collectBlockingRestores(scope, excludingSessionId, workspaceId)
+        if (blocking.length === 0) {
+          return
+        }
+        try {
+          await waitForPromiseWithSignal(Promise.all(blocking), budget.signal)
+        } catch (error) {
+          if (signal?.aborted) {
+            return
+          }
+          if (budget.timedOut()) {
+            if (this.collectBlockingRestores(scope, excludingSessionId, workspaceId).length === 0) {
+              return
+            }
+            // Keep the restore fence registered until runRestore settles; fail closed on timeout.
+            throw new WorkspaceRestoreWaitTimeoutError()
+          }
+          throw error
+        }
         if (signal?.aborted) {
           return
         }
-        throw error
       }
-    }
-    if (signal?.aborted || (scope === null && workspaceId === undefined)) {
-      return
-    }
-    for (;;) {
-      const blocking: Promise<void>[] = []
-      for (const entry of this.activeRestores) {
-        if (excludingSessionId !== undefined && entry.sessionId === excludingSessionId) {
-          continue
-        }
-        const sameWorkspace =
-          workspaceId !== undefined &&
-          entry.workspaceId !== undefined &&
-          entry.workspaceId === workspaceId
-        if (sameWorkspace || (scope !== null && workspaceScopesOverlap(scope, entry.scope))) {
-          blocking.push(entry.done)
-        }
-      }
-      if (blocking.length === 0) {
-        return
-      }
-      try {
-        await (signal
-          ? waitForPromiseWithSignal(Promise.all(blocking), signal)
-          : Promise.all(blocking))
-      } catch (error) {
-        if (signal?.aborted) {
-          return
-        }
-        throw error
-      }
-      if (signal?.aborted) {
-        return
-      }
+    } finally {
+      budget.cleanup()
     }
   }
 
@@ -227,14 +246,21 @@ export class WorkspaceLockMap {
     cwd: string,
     wslDistro: string | null,
     task: () => Promise<T>,
-    waitSignal?: AbortSignal
+    waitSignal?: AbortSignal,
+    options?: { scope?: WorkspaceScope | null; onScope?: (scope: WorkspaceScope) => void }
   ): Promise<T> {
     if (waitSignal?.aborted) {
       throw waitSignal.reason ?? new Error('aborted')
     }
-    const scope = await (waitSignal
-      ? waitForPromiseWithSignal(resolveWorkspaceScope(cwd, wslDistro), waitSignal)
-      : resolveWorkspaceScope(cwd, wslDistro))
+    const scope =
+      options?.scope ??
+      (await (waitSignal
+        ? waitForPromiseWithSignal(
+            resolveWorkspaceScope(cwd, wslDistro, { signal: waitSignal }),
+            waitSignal
+          )
+        : resolveWorkspaceScope(cwd, wslDistro)))
+    options?.onScope?.(scope)
     if (waitSignal?.aborted) {
       throw waitSignal.reason ?? new Error('aborted')
     }

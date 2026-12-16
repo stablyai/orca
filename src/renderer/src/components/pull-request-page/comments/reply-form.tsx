@@ -12,6 +12,7 @@ import {
 } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { MentionOption } from '../page-types'
 import { MentionTextarea } from '../mentions/textarea'
 
@@ -68,9 +69,8 @@ export function CommentReplyForm({
     } catch (error) {
       if (mountedRef.current) {
         toast.error(
-          error instanceof Error
-            ? error.message
-            : translate('auto.components.PullRequestPage.5821aab360', 'Failed to post reply.')
+          readIpcErrorDetail(error) ??
+            translate('auto.components.PullRequestPage.5821aab360', 'Failed to post reply.')
         )
       }
     } finally {
