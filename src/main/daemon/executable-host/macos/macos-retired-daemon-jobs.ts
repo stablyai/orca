@@ -1,9 +1,11 @@
 import { join } from 'node:path'
-import { runProcess } from '@orca/process-host'
+import { PassThrough, type Readable } from 'node:stream'
+import { runProcess, spawnProcess } from '@orca/process-host'
 import {
   mapWithConcurrency,
   mapWithConcurrencyUntilFailure
 } from '../../../../shared/concurrency/map-with-concurrency'
+import { SearchSubprocessLineAccumulator } from '../../../../shared/process-streams/search-subprocess-lines'
 import { resolveDaemonUnixSocketPath } from '../../endpoint/publication/daemon-socket-endpoint-path'
 import {
   getDaemonPidPath,
@@ -30,12 +32,43 @@ export type RetiredMacDaemonJob = {
   canonicalPidPath: string
 }
 
-async function launchctl(args: string[]): Promise<string | null> {
+// Only the current profile's rows should count against runProcess's capture limit.
+function profileJobRows(stdout: Readable, prefix: string): Readable {
+  const matches = new PassThrough()
+  // A PID, status and exact Orca label fit in a fraction of this, even with a role suffix.
+  const lines = new SearchSubprocessLineAccumulator(4096, 'discard')
+  const keep = (line: string): void => {
+    if (line.trimStart().split(/\s+/, 3)[2]?.startsWith(prefix)) {
+      matches.write(`${line}\n`)
+    }
+  }
+  stdout.on('data', (chunk: Buffer) => lines.push(chunk, keep))
+  stdout.once('error', () => matches.destroy())
+  stdout.once('end', () => {
+    const last = lines.finish()
+    if (last) {
+      keep(last)
+    }
+    matches.end()
+  })
+  return matches
+}
+
+async function launchctl(args: string[], prefix?: string): Promise<string | null> {
+  let listing: Readable | undefined
   const result = await runProcess({
     program: '/bin/launchctl',
     args,
     timeoutMs: 3_000,
-    maxOutputBytes: 128 * 1024
+    maxOutputBytes: 128 * 1024,
+    launch: prefix
+      ? (spec) => {
+          const child = spawnProcess({ ...spec, stdio: 'pipe' })
+          listing = child.stdout
+          child.stdout = profileJobRows(listing, prefix)
+          return { child, withdrawPendingLaunch: () => {} }
+        }
+      : undefined
   })
   if (
     args[0] === 'print' &&
@@ -47,7 +80,12 @@ async function launchctl(args: string[]): Promise<string | null> {
   ) {
     return null
   }
-  if (result.code !== 0 || result.timedOut || result.outputTruncated) {
+  if (
+    result.code !== 0 ||
+    result.timedOut ||
+    result.outputTruncated ||
+    (listing && !listing.readableEnded)
+  ) {
     throw new Error('Could not inspect macOS terminal services for restart recovery')
   }
   return result.stdout
@@ -64,7 +102,7 @@ export type MacDaemonJobListing = {
 async function readMacDaemonJobs(userDataPath: string): Promise<MacDaemonJobListing[]> {
   const prefix = macDaemonJobLabel(userDataPath, 0).slice(0, -1)
   const jobs: MacDaemonJobListing[] = []
-  for (const line of (await launchctl(['list']))?.split('\n') ?? []) {
+  for (const line of (await launchctl(['list'], prefix))?.split('\n') ?? []) {
     const [rawPid, , label] = line.trim().split(/\s+/)
     if (!label?.startsWith(prefix)) {
       continue

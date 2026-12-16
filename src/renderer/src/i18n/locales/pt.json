@@ -28012,6 +28012,19 @@
     "shared": {
       "useDaemonActions": {
         "restartFailed": "Não foi possível reiniciar o serviço do terminal.",
+        "serviceChanged": "O serviço do terminal mudou. Confira novamente a solicitação de reinicialização.",
+        "relayDone": "O relay de agentes foi reiniciado.",
+        "relayExpired": "A solicitação para reiniciar o relay expirou. O serviço do terminal já foi reiniciado.",
+        "relayFailed": "O serviço do terminal foi reiniciado, mas não foi possível reiniciar o relay de agentes.",
+        "relayTitle": "Reiniciar o relay de agentes?",
+        "relayRetryFailed": "Não foi possível conectar ao relay de agentes. Tente novamente.",
+        "relayReview": "Verifique o relay novamente sem reiniciar seus terminais. O Orca pedirá sua confirmação antes de parar os agentes em execução.",
+        "relayConfirm": "Ao reiniciar o relay, os agentes que ele executa serão interrompidos. O trabalho não salvo será perdido. Seus terminais continuarão abertos.",
+        "checkRelay": "Verificar relay",
+        "restartRelay": "Reiniciar relay",
+        "checkingRelay": "Verificando…",
+        "adoptedTitle": "Reiniciar o serviço do terminal em execução?",
+        "adoptedDescription": "O Orca se conectou a um serviço de terminal existente. Reiniciá-lo encerrará todos os terminais e agentes desse serviço, inclusive os que não têm uma aba aberta. O trabalho não salvo será perdido.",
         "killAllSessionsDescription": "Encerra todas as sessões de terminal e seus agentes, inclusive as sem aba aberta. O trabalho não salvo é perdido.",
         "someSessionsUnchecked": "Não foi possível verificar algumas sessões."
       }

@@ -26664,6 +26664,19 @@
     "shared": {
       "useDaemonActions": {
         "restartFailed": "Der Terminaldienst konnte nicht neu gestartet werden.",
+        "serviceChanged": "Der Terminaldienst hat sich geändert. Prüfe noch einmal, ob du ihn neu starten möchtest.",
+        "relayDone": "Das Agenten-Relay wurde neu gestartet.",
+        "relayExpired": "Die Anfrage zum Neustart des Relays ist abgelaufen. Der Terminaldienst wurde bereits neu gestartet.",
+        "relayFailed": "Der Terminaldienst wurde neu gestartet, das Agenten-Relay jedoch nicht.",
+        "relayTitle": "Agenten-Relay neu starten?",
+        "relayRetryFailed": "Das Agenten-Relay ist nicht erreichbar. Versuche es erneut.",
+        "relayReview": "Prüfe das Relay erneut, ohne deine Terminals neu zu starten. Orca fragt nach, bevor es laufende Agenten stoppt.",
+        "relayConfirm": "Beim Neustart des Relays werden die darüber laufenden Agenten gestoppt. Nicht gespeicherte Arbeit geht verloren. Deine Terminals bleiben geöffnet.",
+        "checkRelay": "Relay prüfen",
+        "restartRelay": "Relay neu starten",
+        "checkingRelay": "Wird geprüft…",
+        "adoptedTitle": "Laufenden Terminaldienst neu starten?",
+        "adoptedDescription": "Orca hat sich mit einem bestehenden Terminaldienst verbunden. Ein Neustart beendet alle zugehörigen Terminals und Agenten, auch solche ohne geöffneten Tab. Nicht gespeicherte Arbeit geht verloren.",
         "killAllSessionsDescription": "Beendet jede Terminalsitzung und ihre Agenten, auch solche ohne geöffneten Tab. Nicht gespeicherte Arbeit geht verloren.",
         "someSessionsUnchecked": "Einige Sitzungen konnten nicht geprüft werden."
       }

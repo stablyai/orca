@@ -26063,6 +26063,19 @@
     "shared": {
       "useDaemonActions": {
         "restartFailed": "No se pudo reiniciar el servicio de terminal.",
+        "serviceChanged": "El servicio de terminal ha cambiado. Revisa de nuevo la solicitud de reinicio.",
+        "relayDone": "Se ha reiniciado el relé de agentes.",
+        "relayExpired": "La solicitud de reinicio del relé ha caducado. El servicio de terminal ya se ha reiniciado.",
+        "relayFailed": "El servicio de terminal se ha reiniciado, pero el relé de agentes no.",
+        "relayTitle": "¿Reiniciar el relé de agentes?",
+        "relayRetryFailed": "No se pudo contactar con el relé de agentes. Vuelve a intentarlo.",
+        "relayReview": "Vuelve a comprobar el relé sin reiniciar tus terminales. Orca te pedirá confirmación antes de detener a los agentes en ejecución.",
+        "relayConfirm": "Al reiniciar el relé se detendrán los agentes que se ejecutan en él. Se perderá el trabajo sin guardar. Tus terminales seguirán abiertos.",
+        "checkRelay": "Comprobar relé",
+        "restartRelay": "Reiniciar relé",
+        "checkingRelay": "Comprobando…",
+        "adoptedTitle": "¿Reiniciar el servicio de terminal en ejecución?",
+        "adoptedDescription": "Orca se ha conectado a un servicio de terminal existente. Al reiniciarlo se cerrarán sus terminales y se detendrán sus agentes, incluso los que no tengan una pestaña abierta. Se perderá el trabajo sin guardar.",
         "killAllSessionsDescription": "Termina todas las sesiones de terminal y sus agentes, incluidas las que no tienen una pestaña abierta. Se pierde el trabajo sin guardar.",
         "someSessionsUnchecked": "No se pudieron comprobar algunas sesiones."
       }

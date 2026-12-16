@@ -26686,6 +26686,19 @@
     "shared": {
       "useDaemonActions": {
         "restartFailed": "Impossible de redémarrer le service du terminal.",
+        "serviceChanged": "Le service du terminal a changé. Vérifiez à nouveau la demande de redémarrage.",
+        "relayDone": "Le relais des agents a redémarré.",
+        "relayExpired": "La demande de redémarrage du relais a expiré. Le service du terminal a déjà redémarré.",
+        "relayFailed": "Le service du terminal a redémarré, mais pas le relais des agents.",
+        "relayTitle": "Redémarrer le relais des agents ?",
+        "relayRetryFailed": "Impossible de joindre le relais des agents. Réessayez.",
+        "relayReview": "Vérifiez à nouveau le relais sans redémarrer vos terminaux. Orca vous demandera confirmation avant d’arrêter les agents en cours d’exécution.",
+        "relayConfirm": "Le redémarrage du relais arrêtera les agents qui s’y exécutent. Tout travail non enregistré sera perdu. Vos terminaux resteront ouverts.",
+        "checkRelay": "Vérifier le relais",
+        "restartRelay": "Redémarrer le relais",
+        "checkingRelay": "Vérification…",
+        "adoptedTitle": "Redémarrer le service du terminal en cours d’exécution ?",
+        "adoptedDescription": "Orca s’est connecté à un service de terminal existant. Le redémarrage de ce service fermera ses terminaux et arrêtera ses agents, y compris ceux sans onglet ouvert. Tout travail non enregistré sera perdu.",
         "killAllSessionsDescription": "Termine chaque session de terminal et ses agents, y compris ceux sans onglet ouvert. Le travail non enregistré est perdu.",
         "someSessionsUnchecked": "Certaines sessions n’ont pas pu être vérifiées."
       }

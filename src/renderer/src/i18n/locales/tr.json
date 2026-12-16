@@ -26603,6 +26603,19 @@
     "shared": {
       "useDaemonActions": {
         "restartFailed": "Terminal hizmeti yeniden başlatılamadı.",
+        "serviceChanged": "Terminal hizmeti değişti. Yeniden başlatma isteğini tekrar gözden geçirin.",
+        "relayDone": "Ajan aktarıcısı yeniden başlatıldı.",
+        "relayExpired": "Aktarıcıyı yeniden başlatma isteğinin süresi doldu. Terminal hizmeti zaten yeniden başlatıldı.",
+        "relayFailed": "Terminal hizmeti yeniden başlatıldı ancak ajan aktarıcısı yeniden başlatılamadı.",
+        "relayTitle": "Ajan aktarıcısı yeniden başlatılsın mı?",
+        "relayRetryFailed": "Ajan aktarıcısına ulaşılamadı. Tekrar deneyin.",
+        "relayReview": "Terminallerinizi yeniden başlatmadan aktarıcıyı tekrar kontrol edin. Orca, çalışan ajanları durdurmadan önce onayınızı ister.",
+        "relayConfirm": "Aktarıcı yeniden başlatıldığında üzerinde çalışan ajanlar durdurulur. Kaydedilmemiş çalışmalar kaybolur. Terminalleriniz açık kalır.",
+        "checkRelay": "Aktarıcıyı kontrol et",
+        "restartRelay": "Aktarıcıyı yeniden başlat",
+        "checkingRelay": "Kontrol ediliyor…",
+        "adoptedTitle": "Çalışan terminal hizmeti yeniden başlatılsın mı?",
+        "adoptedDescription": "Orca mevcut bir terminal hizmetine bağlandı. Hizmeti yeniden başlatmak, açık sekmesi olmayanlar da dahil olmak üzere bu hizmete bağlı tüm terminalleri ve ajanları sonlandırır. Kaydedilmemiş çalışmalar kaybolur.",
         "killAllSessionsDescription": "Açık sekmesi olmayanlar dahil her terminal oturumunu ve ajanlarını sonlandırır. Kaydedilmemiş çalışmalar kaybolur.",
         "someSessionsUnchecked": "Bazı oturumlar kontrol edilemedi."
       }

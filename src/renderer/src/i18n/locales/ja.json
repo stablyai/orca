@@ -25620,6 +25620,19 @@
     "shared": {
       "useDaemonActions": {
         "restartFailed": "ターミナルサービスを再起動できませんでした。",
+        "serviceChanged": "ターミナルサービスが変更されました。再起動の内容をもう一度確認してください。",
+        "relayDone": "Agent リレーの再起動が完了しました。",
+        "relayExpired": "リレーの再起動リクエストの有効期限が切れました。ターミナルサービスは再起動済みです。",
+        "relayFailed": "ターミナルサービスは再起動しましたが、Agent リレーは再起動できませんでした。",
+        "relayTitle": "Agent リレーを再起動しますか?",
+        "relayRetryFailed": "Agent リレーに接続できませんでした。もう一度お試しください。",
+        "relayReview": "ターミナルを再起動せずにリレーを再確認します。実行中の Agent を停止する前に、Orca が確認を求めます。",
+        "relayConfirm": "リレーを再起動すると、リレーで実行中の Agent が停止し、未保存の作業は失われます。ターミナルは開いたままです。",
+        "checkRelay": "リレーを確認",
+        "restartRelay": "リレーを再起動",
+        "checkingRelay": "確認中…",
+        "adoptedTitle": "実行中のターミナルサービスを再起動しますか?",
+        "adoptedDescription": "Orca は既存のターミナルサービスに接続しました。再起動すると、タブが開いていないものも含め、このサービスのすべてのターミナルと Agent が終了します。未保存の作業は失われます。",
         "killAllSessionsDescription": "すべてのターミナルセッションとその Agent を終了します（タブが開いていないものも含む）。未保存の作業は失われます。",
         "someSessionsUnchecked": "一部のセッションを確認できませんでした。"
       }
