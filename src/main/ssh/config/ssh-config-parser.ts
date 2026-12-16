@@ -163,7 +163,7 @@ function parseSshConfigLines(
     literalAuth.record(key, value, rawValue, current.named)
     applySshConfigValue(key, value, rawValue, current.named)
     // Saved targets have no FD-passing flag. Only ssh -G knows the effective proxy transport.
-    if (key === 'proxyusefdpass') {
+    if (key === 'proxyusefdpass' || current.block?.globs.length === 0) {
       continue
     }
     current.inherited ??= matcher.match(current.block, current.scopeLines)

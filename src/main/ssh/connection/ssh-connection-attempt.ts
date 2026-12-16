@@ -8,7 +8,11 @@ import {
 import type { SshCredentialKind } from './ssh-connection-callbacks'
 import { collectKeyboardInteractiveResponses } from '../authentication/ssh-keyboard-interactive'
 import { resolveEffectiveProxy, spawnProxyCommand } from '../system-transport/ssh-proxy-command'
-import { resolveWithSshG, type SshResolvedConfig } from '../config/ssh-g-config-resolution'
+import {
+  alternateHomeSshConfigPath,
+  resolveWithSshG,
+  type SshResolvedConfig
+} from '../config/ssh-g-config-resolution'
 import { createCancelledConnectAttemptError } from './reconnect/ssh-connect-attempt-cancellation'
 import {
   requiresSystemSshForSecurityKey,
@@ -122,6 +126,10 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
       : await requiresSystemSshForSecurityKey(this.target, resolved)
     if (!this.isCurrentConnectAttempt(connectGeneration)) {
       throw createCancelledConnectAttemptError()
+    }
+    // System ssh uses passwd home and could silently bypass the inherited HOME proxy.
+    if (!resolved && this.target.inheritedProxy && alternateHomeSshConfigPath()) {
+      throw new Error('Could not resolve the SSH proxy from the alternate HOME config.')
     }
     if (usesConfiguredSystemTransport || requiresSecurityKeyTransport) {
       await this.doSystemSshProbeWithControlMasterRetry(connectGeneration, resolved)

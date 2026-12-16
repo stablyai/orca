@@ -3,6 +3,7 @@ import { parseSshConfigDirective, splitOpenSshArguments } from './ssh-config-arg
 import { compileSshHostGlob, matchesSshHostGlobBytes, type SshHostGlob } from './ssh-host-glob'
 
 export type SshConfigHostBlock = {
+  rawValue: string
   /** Concrete aliases the block names and does not negate; these become import targets. */
   aliases: string[]
   globs: SshHostGlob[]
@@ -12,7 +13,13 @@ export type SshConfigHostBlock = {
 }
 
 export function parseSshConfigHostBlock(rawValue: string): SshConfigHostBlock {
-  const block: SshConfigHostBlock = { aliases: [], globs: [], negated: [], catchAll: false }
+  const block: SshConfigHostBlock = {
+    rawValue,
+    aliases: [],
+    globs: [],
+    negated: [],
+    catchAll: false
+  }
   for (const pattern of splitOpenSshArguments(rawValue)) {
     if (pattern.startsWith('!')) {
       block.negated.push(compileSshHostGlob(pattern.slice(1)))
@@ -66,7 +73,11 @@ function globWorkPerCharacter(globs: readonly SshHostGlob[]): number {
 // Config import is synchronous. Keep 20 common patterns over 10k aliases within the budget.
 const MAX_GLOB_WORK = 3_000_000
 
-type IncludeScope<T> = { candidates: readonly T[]; cost: number; unknown: boolean }
+type IncludeScope<T> = {
+  candidates: readonly T[]
+  unknown: boolean
+  matches?: Map<string, readonly T[]>
+}
 export type HostBlockMatch<T> = { targets: readonly T[]; unknown: boolean }
 
 export function createHostBlockMatcher<T extends { host: string }>(
@@ -77,7 +88,12 @@ export function createHostBlockMatcher<T extends { host: string }>(
   skippedGlobBlocks(): number
 } {
   const multibyte = new Map<string, string>()
+  const costs = new WeakMap<readonly T[], number>()
   function aliasWork(targets: readonly T[]): number {
+    const prior = costs.get(targets)
+    if (prior !== undefined) {
+      return prior
+    }
     let bytes = 0
     for (const { host } of targets) {
       const text = multibyte.get(host) ?? toWildmatchBytes(host)
@@ -87,12 +103,13 @@ export function createHostBlockMatcher<T extends { host: string }>(
       // A glob check has a fixed cost even on short aliases.
       bytes += Math.max(12, text.length)
     }
+    costs.set(targets, bytes)
     return bytes
   }
 
   let remaining = MAX_GLOB_WORK
   let skipped = 0
-  const all: IncludeScope<T> = { candidates: hosts, cost: aliasWork(hosts), unknown: false }
+  const all: IncludeScope<T> = { candidates: hosts, unknown: false }
   const scopes = new Map<readonly string[], IncludeScope<T>>()
 
   function filter(
@@ -101,7 +118,7 @@ export function createHostBlockMatcher<T extends { host: string }>(
     named?: ReadonlySet<string>
   ): readonly T[] | null {
     const work =
-      scope.cost *
+      aliasWork(scope.candidates) *
       (globWorkPerCharacter(block.globs) + globWorkPerCharacter(block.negated) + (named ? 1 : 0))
     if (work > remaining) {
       remaining = 0
@@ -124,38 +141,43 @@ export function createHostBlockMatcher<T extends { host: string }>(
     let candidates: readonly T[] = literal
       ? literal.aliases.flatMap((alias) => hostsByAlias.get(alias) ?? [])
       : hosts
-    let cost = candidates === hosts ? all.cost : aliasWork(candidates)
     const unknown = blocks.includes(null)
     for (const block of blocks) {
       if (!block || block === literal || block.catchAll) {
         continue
       }
-      const narrowed = filter({ candidates, cost, unknown }, block, new Set(block.aliases))
+      const narrowed = filter({ candidates, unknown }, block, new Set(block.aliases))
       if (!narrowed) {
-        return { candidates, cost, unknown: true }
+        return { candidates, unknown: true }
       }
       candidates = narrowed
-      cost = aliasWork(candidates)
     }
-    return { candidates, cost, unknown }
+    return { candidates, unknown }
   }
 
   return {
     match(block, scopeLines) {
-      if (block && block.globs.length === 0) {
-        return { targets: [], unknown: false }
-      }
       let scope = all
       if (scopeLines?.length) {
         scope = scopes.get(scopeLines) ?? resolveInclude(scopeLines)
         scopes.set(scopeLines, scope)
       }
       // A mixed catch-all (Host * db) covers the full scope. The parser applies named values first.
-      if (!block || block.catchAll) {
+      if (!block || block.catchAll || scope.candidates.length === 0) {
         return { targets: scope.candidates, unknown: !block || scope.unknown }
       }
+      // Repeated headers in the same Include scope spend the glob budget only once.
+      const cached = scope.matches?.get(block.rawValue)
+      if (cached) {
+        return { targets: cached, unknown: scope.unknown }
+      }
       const matched = filter(scope, block)
-      return { targets: matched ?? scope.candidates, unknown: !matched || scope.unknown }
+      if (!matched) {
+        return { targets: scope.candidates, unknown: true }
+      }
+      scope.matches ??= new Map()
+      scope.matches.set(block.rawValue, matched)
+      return { targets: matched, unknown: scope.unknown }
     },
     skippedGlobBlocks: () => skipped
   }

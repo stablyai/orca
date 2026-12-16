@@ -255,14 +255,14 @@ export class SshConnectionStore {
     })
   }
 
-  private async buildSshRouteSnapshot(retryUnresolved = false): Promise<SshRouteSnapshot> {
+  private async buildSshRouteSnapshot(refreshServices = false): Promise<SshRouteSnapshot> {
     const config = loadUserSshConfigWithText()
     const fingerprint = this.routeSnapshotFingerprint(config)
     const latest = this.latestRouteSnapshot
     if (
       latest?.fingerprint === fingerprint &&
       Date.now() - latest.builtAt < ROUTE_SNAPSHOT_TTL_MS &&
-      !(retryUnresolved && latest.configHosts.some((host) => typeof host.port === 'string'))
+      !(refreshServices && config.hosts.some((host) => typeof host.port === 'string'))
     ) {
       return latest
     }

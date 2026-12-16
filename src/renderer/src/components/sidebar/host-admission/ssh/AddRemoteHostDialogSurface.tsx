@@ -239,7 +239,7 @@ export function AddRemoteHostDialog({
         if (result.kind === 'already-synced' || result.kind === 'incomplete') {
           setRetryIncomplete(result.kind === 'incomplete')
           // Reuse the loader to retain filtering and generation guards against in-flight searches.
-          await loadSshConfigHosts(configSearchQuery.current)
+          await loadSshConfigHosts(configSearchQuery.current, { refresh: true })
         }
       },
       () => setIsBulkImporting(false)

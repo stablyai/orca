@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import type { BaseAgent, ParsedKey } from 'ssh2'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { inheritedAgentFallback } from '../../../shared/remote-runtime/ssh/ssh-target-source'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
 import { createIdentityFilteredAgent } from './ssh-agent-identity-filter'
 import { loadSsh2 } from './ssh2-module-load'
@@ -82,8 +83,8 @@ export function resolveAgentSocket(
 ): string | undefined {
   // ssh -G resolves raw OpenSSH tokens such as %d in imported targets; prefer that result.
   let fallback = target.identityAgent
-  if (target.inheritedIdentityAgent && (resolved || fallback?.toLowerCase() !== 'none')) {
-    fallback = resolved ? undefined : target.fallbackIdentityAgent
+  if (target.inheritedIdentityAgent) {
+    fallback = resolved ? undefined : inheritedAgentFallback(fallback, target.fallbackIdentityAgent)
   }
   const configuredIdentityAgent = isOpenSshConfigBackedTarget(target)
     ? (resolved?.identityAgent ?? fallback)

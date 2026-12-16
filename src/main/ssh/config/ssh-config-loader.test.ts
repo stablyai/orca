@@ -568,6 +568,28 @@ describe('ssh config defaults from top-level lines and wildcard Host blocks', ()
     ])
   })
 
+  it('reuses repeated globs within each Include without dropping later defaults', () => {
+    const home = makeHome()
+    writeFile(
+      home,
+      '.ssh/config',
+      [
+        'Host h1*',
+        '  Include first.conf',
+        'Host h2*',
+        '  Include second.conf',
+        'Host *',
+        '  Port 2202',
+        ...Array.from({ length: 1000 }, (_, i) => `Host h${i}`)
+      ].join('\n')
+    )
+    writeFile(home, '.ssh/first.conf', 'Host h*\n  Port 2200\n'.repeat(1500))
+    writeFile(home, '.ssh/second.conf', 'Host h*\n  Port 2201\n'.repeat(1500))
+
+    const hosts = loadUserSshConfig()
+    expect([hosts[101].port, hosts[215].port, hosts[827].port]).toEqual([2200, 2201, 2202])
+  })
+
   it('scopes Includes under literal, glob and Match blocks, and keeps top-level lines after an Include global', () => {
     const home = makeHome()
     writeFile(

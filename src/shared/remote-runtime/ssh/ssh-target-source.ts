@@ -9,6 +9,14 @@ export type InheritedSshConfigFields = {
   inheritedProxy?: true
 }
 
+/** A shared opt-out is restrictive even if live SSH config lookup fails. */
+export function inheritedAgentFallback(
+  agent: string | undefined,
+  literal: string | undefined
+): string | undefined {
+  return agent?.toLowerCase() === 'none' ? agent : literal
+}
+
 /** Missing source is ambiguous; recognize only the old import shape: label/configHost hold the alias, host holds resolved HostName. */
 export function isLegacyConfigImportTarget(
   target: Pick<SshTarget, 'label' | 'configHost' | 'host'>
