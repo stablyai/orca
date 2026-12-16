@@ -257,7 +257,14 @@ export function settleClaudeIdle(
   const evidence = turn.usageLimitEvidence
   const identity = turn.identity
   if (!turn.command && identity && evidence?.cause === 'quota') {
-    const row = usageLimits.result({}, at, true, evidence, undefined, turn.usageLimitAttempt)
+    const row = usageLimits.result(
+      {},
+      evidence.observedAt ?? at,
+      true,
+      evidence,
+      undefined,
+      turn.usageLimitAttempt
+    )
     if (
       row &&
       (!evidence.admitted ||

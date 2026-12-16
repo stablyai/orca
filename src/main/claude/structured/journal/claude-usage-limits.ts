@@ -95,6 +95,7 @@ function messageText(message: Record<string, unknown>): string {
 
 export type ClaudeUsageLimitEvidence = {
   cause: 'quota' | 'other' | 'untyped'
+  observedAt?: number
   general?: AgentSessionUsageLimit
   admitted?: AgentSessionUsageLimit
 }
@@ -192,19 +193,16 @@ export class ClaudeUsageLimits {
         at
       )
     }
-    const exact = line?.blockers?.[0]
-    if (refused && decision !== 'other' && exact?.provider === 'claude') {
-      rejections.set(exact.scope, rejections.get(exact.scope) ?? exact.resetsAt)
-    }
     const general = pooled ?? evidence?.general ?? (line && !line.blockers ? line : undefined)
     const limit =
       decision === 'other' || !refused
         ? null
-        : (general ?? this.limit(rejections, at, null) ?? (decision === 'quota' ? {} : null))
+        : (general ?? this.limit(rejections, at, line) ?? (decision === 'quota' ? {} : null))
     const row = limit ? this.row(text, limit) : null
     if (root && turn?.isOpen && (cause !== 'untyped' || refused)) {
       turn.usageLimitEvidence = {
         cause: row ? 'quota' : decision,
+        observedAt: at,
         ...(evidence?.admitted ? { admitted: evidence.admitted } : {}),
         ...(row && general ? { general } : {})
       }
@@ -250,9 +248,7 @@ export class ClaudeUsageLimits {
     }
     const raw = info.rateLimitType
     const scope = typeof raw === 'string' ? CLAUDE_LIMIT_SCOPES.get(raw) : undefined
-    const key =
-      scope ??
-      (typeof raw === 'string' && raw.length <= 128 ? `unknown:${raw}` : UNTRACKED_REJECTION)
+    const key = typeof raw === 'string' && raw.length <= 128 ? raw : UNTRACKED_REJECTION
     const overage =
       info.overageStatus === 'allowed' ||
       info.overageStatus === 'allowed_warning' ||
@@ -279,30 +275,30 @@ export class ClaudeUsageLimits {
   }
 
   private limit(rejections: Rejections, at: number, line: AgentSessionUsageLimit | null) {
-    for (const [scope, reset] of rejections) {
+    for (const [key, reset] of rejections) {
       if (reset !== undefined && reset <= at) {
-        rejections.delete(scope)
+        rejections.delete(key)
       }
+    }
+    const scope = line?.blockers?.[0]?.scope
+    if (scope === '5h' || scope === '7d') {
+      const key = scope === '5h' ? 'five_hour' : 'seven_day'
+      rejections.set(key, rejections.get(key) ?? line?.resetsAt)
     }
     if (rejections.size === 0) {
       return null
     }
-    const exact = line?.blockers?.[0]
-    const buckets = new Map(rejections)
-    if (exact?.provider === 'claude' && buckets.get(exact.scope) === undefined) {
-      buckets.set(exact.scope, exact.resetsAt)
-    }
-    if ([...buckets.keys()].some((key) => typeof key === 'symbol' || key.startsWith('unknown:'))) {
-      const resets = [...buckets.values()]
+    const buckets = [...rejections].map(([key, resetsAt]) => ({
+      provider: 'claude',
+      scope: typeof key === 'string' ? CLAUDE_LIMIT_SCOPES.get(key) : undefined,
+      resetsAt
+    }))
+    if (buckets.some(({ scope }) => scope === undefined)) {
+      const resets = [...rejections.values()]
       return resets.every((reset) => reset !== undefined) ? { resetsAt: Math.max(...resets) } : {}
     }
-    return usageLimitFromBlockers(
-      [...buckets].map(([scope, resetsAt]) => ({
-        provider: 'claude',
-        scope,
-        resetsAt
-      }))
-    )
+    // A scope waits for the latest active reset, with any unknown reset keeping it unresolved.
+    return usageLimitFromBlockers(buckets)
   }
 
   private row(providerText: string, usageLimit: AgentSessionUsageLimit): ClaudeUsageLimitRow {

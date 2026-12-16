@@ -67,30 +67,26 @@ const limitAssistant = (text: string) => ({
   message: { content: [{ type: 'text', text }] }
 })
 
-it("keeps an explicit CLI line's own scope when a prior attempt reported the same bucket", () => {
+it.each([
+  [-1, 7200],
+  [3600, 3600]
+])('merges a CLI reset after pruning cached reset %+i', (cached, expected) => {
   const limits = new ClaudeUsageLimits()
-  limits.observe(
-    {
-      type: 'rate_limit_event',
-      rate_limit_info: {
-        status: 'rejected',
-        rateLimitType: 'five_hour',
-        resetsAt: NOW / 1000 + 3600
-      }
-    },
-    NOW
-  )
+  const attempt = {}
+  limits.observe(rejection('five_hour', 'rejected', NOW / 1000 + cached), NOW - 2000, attempt)
   const row = limits.assistant(
     limitAssistant('You’ve hit your session limit · resets 2am (UTC)'),
-    NOW
-  )
-  expect(readAgentSessionFailureFact(row?.failure)).toMatchObject({
-    kind: 'usageLimitReached',
-    usageLimit: {
-      window: 'session',
-      resetsAt: NOW + 7200 * 1000,
-      blockers: [{ provider: 'claude', scope: '5h', resetsAt: NOW + 7200 * 1000 }]
+    NOW,
+    {
+      usageLimitAttempt: attempt,
+      isOpen: true,
+      usageLimitEvidence: null
     }
+  )
+  expect(row?.failure.usageLimit).toEqual({
+    window: 'session',
+    resetsAt: NOW + expected * 1000,
+    blockers: [{ provider: 'claude', scope: '5h', resetsAt: NOW + expected * 1000 }]
   })
 })
 
@@ -200,4 +196,21 @@ it('retains distinct unknown rejection times conservatively', () => {
     usageLimit: {}
   })
   expect(readAgentSessionFailureFact(row?.failure)?.usageLimit?.resetsAt).toBeUndefined()
+})
+
+it('keeps each ordinary weekly rejection until its own raw meter allows work', () => {
+  const limits = new ClaudeUsageLimits()
+  const attempt = {}
+  limits.observe(rejection('seven_day_opus', 'rejected', NOW / 1000 + 120), NOW, attempt)
+  limits.observe(rejection('seven_day_sonnet', 'rejected', NOW / 1000 + 60), NOW, attempt)
+  const read = () =>
+    limits.result({}, NOW, true, { cause: 'quota' }, undefined, attempt)?.failure.usageLimit
+  const expected = {
+    window: 'weeklyModel',
+    resetsAt: NOW + 120_000,
+    blockers: [{ provider: 'claude', scope: 'ordinaryWeekly', resetsAt: NOW + 120_000 }]
+  }
+  expect(read()).toEqual(expected)
+  limits.observe(rejection('seven_day_sonnet', 'allowed'), NOW, attempt)
+  expect(read()).toEqual(expected)
 })
