@@ -22,9 +22,8 @@ import {
 import { cn } from '@/lib/class-names'
 import { withoutPendingCodexAutomationCard } from '../../../../../shared/agent-session/view/messages/codex-automation-cards'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
-import { readGitHubCalloutKind } from '../../../../../shared/github/markdown/github-callouts'
 import { NativeChatMarkdownCodeBlockContext } from './native-chat-markdown-code-block-context'
-import { NativeChatBlockquote } from './NativeChatBlockquote'
+import { withNativeChatQuoteCopy } from './NativeChatBlockquote'
 import { useNativeChatVisualMarkdownExtension } from '../media/visuals/native-chat-visual-markdown-extension'
 import {
   useNativeChatFileLinkExists,
@@ -47,11 +46,6 @@ import {
 import { isBoldOnlyParagraph } from './native-chat-bold-paragraph'
 import { useNativeChatInsightQuotes, withInsightCallouts } from './native-chat-insight-callout'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
-import {
-  QUOTE_CONTAINER_COLUMN_PROPERTY,
-  readQuoteContainerColumn,
-  remarkNativeChatQuoteContainerColumn
-} from './native-chat-blockquote-container-column'
 import { createNativeChatItemLinkExtension } from './native-chat-markdown-item-links'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
 import {
@@ -273,7 +267,6 @@ function createNativeChatImageExtension(
     renderImages
   )
   const Anchor = documentComponents.a
-  const DocumentBlockquote = documentComponents.blockquote
   const chat = withFileDestinations(
     visualExtension,
     mentionNames,
@@ -282,42 +275,16 @@ function createNativeChatImageExtension(
     slackPeople
   )
   const base = documentVariant ? withInsightCallouts(chat) : chat
-  return {
+  const extension: CommentMarkdownExtension = {
     ...base,
     ...(documentVariant
       ? {
-          remarkPlugins: [
-            ...base.remarkPlugins,
-            remarkNativeChatListItemNumbers,
-            remarkNativeChatQuoteContainerColumn
-          ],
-          sanitizeAttributes: {
-            ...base.sanitizeAttributes,
-            li: ['value'],
-            blockquote: [
-              ...(base.sanitizeAttributes.blockquote ?? []),
-              QUOTE_CONTAINER_COLUMN_PROPERTY
-            ]
-          }
+          remarkPlugins: [...base.remarkPlugins, remarkNativeChatListItemNumbers],
+          sanitizeAttributes: { ...base.sanitizeAttributes, li: ['value'] }
         }
       : {}),
     components: {
       ...(documentVariant ? NATIVE_CHAT_TEXT_BLOCK_COMPONENTS : {}),
-      ...(documentVariant && typeof DocumentBlockquote === 'function'
-        ? {
-            blockquote: (props) => (
-              <NativeChatBlockquote
-                position={props.node?.position}
-                containerColumn={readQuoteContainerColumn(
-                  props.node?.properties[QUOTE_CONTAINER_COLUMN_PROPERTY]
-                )}
-                callout={readGitHubCalloutKind(props.node?.properties.dataCallout) !== null}
-              >
-                <DocumentBlockquote {...props} />
-              </NativeChatBlockquote>
-            )
-          }
-        : {}),
       ...base.components,
       img: ({ src, alt }) =>
         renderImages ? (
@@ -371,6 +338,9 @@ function createNativeChatImageExtension(
       }
     }
   }
+  return documentVariant
+    ? withNativeChatQuoteCopy(extension, documentComponents.blockquote)
+    : extension
 }
 
 export function NativeChatMarkdown({
