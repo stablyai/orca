@@ -34532,7 +34532,7 @@
       },
       "manual": {
         "devConsole": "{{service}} Developer Console を開く",
-        "step1Tail": "<strong>Create Custom App</strong> をクリックし、名前を <strong>{{name}}</strong> にしてください。",
+        "step1Tail": "<strong>Create Custom App</strong> をクリックして名前を <strong>{{name}}</strong> にするか、既存のアプリを使ってください。",
         "step2": "<strong>Add Features</strong> で <strong>Bot</strong> を有効にします。<strong>Permissions & Scopes</strong> で次の権限 JSON を一括インポートしてください：",
         "copyPermissions": "権限 JSON をコピー",
         "step3": "<strong>Credentials & Basic Info</strong> で <strong>App ID</strong> と <strong>App Secret</strong> を下に貼り付け、<strong>接続</strong> をクリックしてください。",
