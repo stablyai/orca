@@ -32,6 +32,7 @@ export type NavBarScrollProps = {
 /** Scroll-only bottom hairline state shared by a sticky header and its scrollable list. */
 export function useNavBarScrollDivider() {
   const scrollY = useRef(new Animated.Value(0)).current
+  const syncScrollOffset = useCallback((y: number) => scrollY.setValue(y), [scrollY])
   const reset = useCallback(() => {
     scrollY.setValue(0)
   }, [scrollY])
@@ -63,13 +64,14 @@ export function useNavBarScrollDivider() {
     () => ({
       dividerOpacity,
       reset,
+      syncScrollOffset,
       scrollProps: {
         ref,
         onScroll,
         scrollEventThrottle: 16
       } satisfies NavBarScrollProps
     }),
-    [dividerOpacity, onScroll, ref, reset]
+    [dividerOpacity, onScroll, ref, reset, syncScrollOffset]
   )
 }
 
