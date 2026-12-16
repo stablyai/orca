@@ -118,6 +118,7 @@ export async function resolveLarkTopicTurnContext(params: {
   let senderName = routed.senderName
   let historyFailed = false
   let usedWatermark = false
+  let resettingChat = false
   if (routed.isGroup && routed.event.threadId) {
     const key = { source: 'lark' as const, externalId }
     let hasLinkedChat = false
@@ -130,6 +131,7 @@ export async function resolveLarkTopicTurnContext(params: {
           ? (await seam.goneChats.linkedChatOf(host, key).catch(() => null)) !== 'gone'
           : linked
     }
+    resettingChat = !hasLinkedChat
     const watermarkCreateTime = hasLinkedChat ? existingThread?.lastHandledCreateTime : undefined
     usedWatermark = watermarkCreateTime !== undefined
     const history = await readLarkTopicHistory({ ...params, watermarkCreateTime })
@@ -159,14 +161,22 @@ export async function resolveLarkTopicTurnContext(params: {
     note = bareMentionNote(context)
   }
   const markAccepted = () => {
-    if (routed.isGroup && !historyFailed) {
-      stateStore.recordThreadHandled(
-        routed.app.appId,
-        containerId,
-        routed.event.createTime,
-        params.now()
-      )
+    if (!routed.isGroup) {
+      return
     }
+    if (historyFailed) {
+      if (resettingChat) {
+        stateStore.recordThreadHandled(routed.app.appId, containerId, null, params.now())
+      }
+      return
+    }
+    stateStore.recordThreadHandled(
+      routed.app.appId,
+      containerId,
+      routed.event.createTime ?? (resettingChat ? null : undefined),
+      params.now(),
+      resettingChat
+    )
   }
   return { text, context, senderName, note, usedWatermark, markAccepted }
 }
