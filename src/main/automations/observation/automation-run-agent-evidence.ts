@@ -22,7 +22,7 @@ type AutomationRunStatusRow = AgentTurnStatusRow &
   Partial<
     Pick<
       ParsedAgentStatusPayload,
-      'mainAgent' | 'lastAssistantMessage' | 'lastAssistantMessageIsToolOutput'
+      'agentType' | 'mainAgent' | 'lastAssistantMessage' | 'lastAssistantMessageIsToolOutput'
     >
   >
 
@@ -100,13 +100,29 @@ export function judgeHeldRunTurn(
 export type RunAgentReply = { text: string; truncated: boolean }
 
 /** This run's latest finished turn: whether it was cut off, and what the agent answered. */
-export type RunAgentTurn = { interrupted: boolean; reply: RunAgentReply | null }
+export type RunAgentTurn = { interrupted: boolean; reply: RunAgentReply | null; needsSignIn?: true }
+
+const CLAUDE_LOGIN_ERROR = /^(?:Login reached its time limit|Not logged in) · Please run \/login$/
 
 /** A run watched with its agent's status evidence; `turn` is its latest captured finished turn. */
 export type JudgedRun = {
   evidence: AutomationRunAgentEvidence
   run: AutomationRun
   turn: () => RunAgentTurn | null
+}
+
+// A quoted error is still a valid reply. Only fall back to the terminal if no turn was reported.
+export function endsAtClaudeLogin(judged: JudgedRun, tail: readonly string[]): boolean {
+  const end = tail.findLastIndex((line) => line.trim().length > 0)
+  if (end < 1 || tail[end].trim() !== 'Not logged in · run /login') {
+    return false
+  }
+  const message = tail[end - 1].trim()
+  return (
+    message.startsWith('⏺ ') &&
+    CLAUDE_LOGIN_ERROR.test(message.slice(2)) &&
+    judged.evidence.agentCommandsForRun(judged.run).includes('claude')
+  )
 }
 
 /** The run's latest finished turn. Its reply is the full accepted one, else the status preview,
@@ -124,16 +140,24 @@ export function runAgentTurn(
   if (!paneKey || !row) {
     return null
   }
-  const interrupted = turnInterrupted(row)
+  const turn: RunAgentTurn = { interrupted: turnInterrupted(row), reply: null }
+  if (
+    row.agentType === 'claude' &&
+    row.mainAgent?.outcome === 'failure' &&
+    row.mainAgent.failure?.error === 'authentication_failed' &&
+    CLAUDE_LOGIN_ERROR.test(row.mainAgent.failure.message?.trim() ?? '')
+  ) {
+    turn.needsSignIn = true
+  }
   const leadTurnKey = mainAgentDoneAt(row)
   const accepted =
     leadTurnKey === undefined ? undefined : evidence.getAcceptedReply(paneKey, leadTurnKey)
   if (accepted?.trim()) {
-    return { interrupted, reply: { text: accepted, truncated: false } }
+    turn.reply = { text: accepted, truncated: false }
+  } else if (!row.lastAssistantMessageIsToolOutput && row.lastAssistantMessage?.trim()) {
+    turn.reply = { text: row.lastAssistantMessage, truncated: true }
   }
-  // Tool stdout is not the agent's answer.
-  const preview = row.lastAssistantMessageIsToolOutput ? undefined : row.lastAssistantMessage
-  return { interrupted, reply: preview?.trim() ? { text: preview, truncated: true } : null }
+  return turn
 }
 
 /** Holds this run's latest finished turn as its status changes, so the clear when the agent exits
