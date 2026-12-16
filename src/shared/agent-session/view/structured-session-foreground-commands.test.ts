@@ -56,27 +56,26 @@ const rows = [
 ]
 
 it('lists only the main agent’s running shell calls in the live turn, oldest first', () => {
-  const found = structuredSessionRunningCommands(rows, 't2', 'turn-2')
+  const found = structuredSessionRunningCommands(rows, 't2', 'turn-2').running
   expect(found.map((command) => [command.id, command.title, command.titleIsCommand])).toEqual([
     ['c1', 'Build the app', false],
     ['c5', 'pnpm test', true]
   ])
   // Older hosts name no turn record; the turn row itself still bounds the walk.
-  expect(structuredSessionRunningCommands(rows, 't2').map((command) => command.id)).toEqual([
-    'c1',
-    'c5'
-  ])
+  expect(structuredSessionRunningCommands(rows, 't2').running.map((command) => command.id)).toEqual(
+    ['c1', 'c5']
+  )
 })
 
 it('lists nothing once the turn has ended, even for a call the provider never settled', () => {
   expect(structuredSessionRunningCommands(rows, null, 'turn-2')).toBe(
     structuredSessionRunningCommands([], null)
   )
-  expect(structuredSessionRunningCommands(rows, null)).toEqual([])
+  expect(structuredSessionRunningCommands(rows, null).running).toEqual([])
 })
 
 it('stops at the first loaded row when the turn’s start is not loaded', () => {
-  expect(structuredSessionRunningCommands(rows.slice(3), 't2', 'turn-2')).toHaveLength(2)
+  expect(structuredSessionRunningCommands(rows.slice(3), 't2', 'turn-2').running).toHaveLength(2)
 })
 
 it('lists a Codex command once: from its journal row, never also from the roster', () => {
@@ -95,6 +94,26 @@ it('lists a Codex command once: from its journal row, never also from the roster
   expect(view.tasks).toEqual([])
   expect(view.show).toBe(false)
   expect(
-    structuredSessionRunningCommands(rows, 't2', 'turn-2').filter((command) => command.id === 'c5')
+    structuredSessionRunningCommands(rows, 't2', 'turn-2').running.filter(
+      (command) => command.id === 'c5'
+    )
   ).toHaveLength(1)
+})
+
+it('drops a Claude command once its background task is listed, before the call returns', () => {
+  const task = {
+    type: 'background-task' as const,
+    taskId: 'task-1',
+    kind: 'command' as const,
+    label: 'Build the app',
+    state: 'working' as const,
+    parentToolUseId: 'c1'
+  }
+  const listed = [
+    ...rows,
+    item('task', { kind: 'message', role: 'assistant', blocks: [task] }, { agentId: 'task-1' })
+  ]
+  const found = structuredSessionRunningCommands(listed, 't2', 'turn-2')
+  expect(found.running.map((command) => command.id)).toEqual(['c5'])
+  expect(found.moved).toEqual(new Set(['c1']))
 })

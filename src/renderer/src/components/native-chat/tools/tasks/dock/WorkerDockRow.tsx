@@ -165,17 +165,23 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     >
       <div
         // `isolate` keeps the status mark's z-index (below) inside this row header.
-        className="group/worker relative isolate flex min-w-0 rounded-md hover:bg-accent has-focus-visible:bg-accent"
+        className={cn(
+          'group/worker relative isolate flex min-w-0 rounded-md has-focus-visible:bg-accent',
+          !row?.foreground && 'hover:bg-accent'
+        )}
       >
         {/* The open button stretches over the row header, so a press anywhere there opens or toggles it. */}
         <ActivityRowButton
           data-worker-dock-open={rowId}
           aria-label={label}
+          // The main agent's own command has nothing to open: a labelled entry, not a button.
+          role={row?.foreground ? 'group' : undefined}
           aria-disabled={row && !row.foreground ? undefined : true}
           aria-expanded={expandedDetail ? true : wasExpanded ? false : undefined}
           aria-controls={expandedDetail ? detailId : undefined}
           className={cn(
             expandedDetail ? 'pb-1 pt-2' : detail ? 'py-2' : 'py-1.5',
+            row?.foreground && 'enabled:cursor-default',
             'after:absolute after:inset-0 after:rounded-md focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring'
           )}
           onClick={(event) => {

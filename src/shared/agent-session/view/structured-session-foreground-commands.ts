@@ -75,7 +75,13 @@ export type StructuredSessionRunningCommand = {
   startedAt: number
 }
 
-const NO_RUNNING_COMMANDS: readonly StructuredSessionRunningCommand[] = []
+export type StructuredSessionRunningCommands = {
+  running: readonly StructuredSessionRunningCommand[]
+  /** Calls the provider moved to the background, whose own rows now stand for them. */
+  moved: ReadonlySet<string>
+}
+
+const NO_RUNNING_COMMANDS: StructuredSessionRunningCommands = { running: [], moved: new Set() }
 
 /** The main agent's shell calls still running in the live turn, oldest first. Walks the loaded rows
  *  back only to the turn's start (or the first loaded row). */
@@ -83,8 +89,9 @@ export function structuredSessionRunningCommands(
   items: readonly AgentJournalRenderItem[],
   turnId: string | null,
   turnItemId?: string
-): readonly StructuredSessionRunningCommand[] {
+): StructuredSessionRunningCommands {
   const found: StructuredSessionRunningCommand[] = []
+  const moved = new Set<string>()
   for (let index = turnId === null ? -1 : items.length - 1; index >= 0; index -= 1) {
     const item = items[index]!
     const { body, turnScope } = item
@@ -97,10 +104,17 @@ export function structuredSessionRunningCommands(
     ) {
       break
     }
+    // Claude lists a moved command's task before its call returns; the walk meets the task first.
+    for (const block of body.kind === 'message' ? body.blocks : []) {
+      if (block.type === 'background-task' && block.parentToolUseId) {
+        moved.add(block.parentToolUseId)
+      }
+    }
     if (
       body.kind === 'tool-call' &&
       body.state === 'running' &&
       body.callId &&
+      !moved.has(body.callId) &&
       isRootAgentJournalItem(item) &&
       isCommandToolName(body.name)
     ) {
@@ -116,5 +130,5 @@ export function structuredSessionRunningCommands(
       })
     }
   }
-  return found.length ? found.toReversed() : NO_RUNNING_COMMANDS
+  return found.length || moved.size ? { running: found.toReversed(), moved } : NO_RUNNING_COMMANDS
 }

@@ -5,7 +5,8 @@ import type { StructuredSessionBackgroundTasksView } from '../../../../../shared
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import {
   codexPrimaryCommandTaskId,
-  type StructuredSessionRunningCommand
+  type StructuredSessionRunningCommand,
+  type StructuredSessionRunningCommands
 } from '../../../../../shared/agent-session/view/structured-session-foreground-commands'
 import { useForegroundCommandPresence } from '../tools/tasks/use-foreground-command-presence'
 import { NativeChatStructuredSessionStatus } from '../tools/tasks/NativeChatStructuredSessionStatus'
@@ -34,7 +35,7 @@ export function useStructuredNativeChatSubagents({
   controller: {
     subagentRoster?: StructuredAgentSubagentRoster
     backgroundTasks: StructuredSessionBackgroundTasksView
-    runningCommands: readonly StructuredSessionRunningCommand[]
+    runningCommands: StructuredSessionRunningCommands
     turnId: string | null
     stopBackgroundTask: (taskId?: string) => Promise<AgentSessionCancelResult | null>
     prompts: readonly StructuredPromptItem[]
@@ -50,17 +51,16 @@ export function useStructuredNativeChatSubagents({
   // A command awaiting the user's approval is journaled as running before it starts.
   const approving = controller.prompts.some((item) => !item.agentId)
   const commands = useForegroundCommandPresence(
-    approving ? NO_COMMANDS : controller.runningCommands,
+    approving ? NO_COMMANDS : controller.runningCommands.running,
     {
       live: controller.turnId !== null && !approving,
       visible: isVisible,
-      movedToBackground: (id) => {
-        const ids = [id, codexPrimaryCommandTaskId(id)]
-        return [
+      movedToBackground: (id) =>
+        controller.runningCommands.moved.has(id) ||
+        [
           ...background.tasks.map((task) => task.id),
           ...(background.children ?? []).map((child) => child.providerId)
-        ].some((listed) => listed !== undefined && ids.includes(listed))
-      }
+        ].some((listed) => listed === id || listed === codexPrimaryCommandTaskId(id))
     }
   )
   const hasWork = Boolean(
