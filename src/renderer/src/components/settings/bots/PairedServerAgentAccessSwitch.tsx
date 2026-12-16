@@ -1,12 +1,9 @@
 import { Info, Laptop, Server } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import {
-  SETTINGS_INSET_ROW_RULES,
-  SettingsInsetGroup,
-  SettingsInsetRow
-} from '@/components/bots/settings-view/BotSettingsRows'
-import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
+import { SettingsInsetRow } from '@/components/bots/settings-view/BotSettingsRows'
+import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
+import { SETTINGS_GROUP_BLOCK_CLASS, SettingsGroupInsetList } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
 import { hostPlatformDisplayName } from '../../../../../shared/execution-host/host-platform-label'
 import type { PairedServerListItem } from '../../../../../shared/rpc-contract/paired-server-asks-params'
@@ -39,6 +36,7 @@ export function PairedServerAgentAccessSwitch({
   const Icon = platform && DESKTOP_PLATFORMS.has(platform) ? Laptop : Server
   return (
     <SettingsInsetRow
+      className="text-sm"
       icon={<Icon />}
       title={server}
       detail={
@@ -85,33 +83,29 @@ export function PairedServerAgentAccessSection({
     'When off, agents need approval for each message.'
   )
   return (
-    <SettingsInsetGroup
-      title={
-        <>
-          {title}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label={tooltip}
-                className="grid size-4 place-items-center rounded text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              >
-                <Info className="size-3" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={6} className="max-w-xs">
-              {tooltip}
-            </TooltipContent>
-          </Tooltip>
-        </>
-      }
-    >
-      <SettingsGroupScrollRows
-        rowCount={servers.length}
-        label={title}
-        inset
-        rowsClassName={SETTINGS_INSET_ROW_RULES}
-      >
+    <section className={SETTINGS_GROUP_BLOCK_CLASS}>
+      <SettingsSubsectionHeader
+        title={
+          <span className="inline-flex items-center gap-1.5">
+            {title}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={tooltip}
+                  className="grid size-4 place-items-center rounded text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                >
+                  <Info className="size-3" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={6} className="max-w-xs">
+                {tooltip}
+              </TooltipContent>
+            </Tooltip>
+          </span>
+        }
+      />
+      <SettingsGroupInsetList rowCount={servers.length} label={title}>
         {servers.map((server) => (
           <PairedServerAgentAccessSwitch
             key={server.environmentId}
@@ -123,7 +117,7 @@ export function PairedServerAgentAccessSection({
             onCheckedChange={(allowed) => onChange(server, allowed)}
           />
         ))}
-      </SettingsGroupScrollRows>
-    </SettingsInsetGroup>
+      </SettingsGroupInsetList>
+    </section>
   )
 }
