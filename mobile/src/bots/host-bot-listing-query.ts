@@ -12,7 +12,7 @@ import { botRelayFeeds, relayInstall } from './host-bots-read'
 import { mergeHostBotListing, type HostBotListing } from './host-bot-listing'
 import * as reads from './host-bot-listing-read'
 
-type Answer = { listing: HostBotListing; missingGroups: boolean; errors: number }
+type Answer = { listing: HostBotListing; groupMisses: number; errors: number }
 const pending = new WeakMap<Query.QueryKey, reads.ListingFacts>()
 const clients = new WeakMap<RpcClient, number>()
 let nextClient = 0
@@ -97,7 +97,9 @@ export function listingOptions(
     async queryFn({ client: cache, queryKey }) {
       const state = cache.getQueryState<Answer>(queryKey)
       const previous = state?.data
-      const facts = (previous && pending.get(queryKey)) ?? reads.ALL_FACTS
+      const requested = pending.get(queryKey)
+      const facts = (previous && requested) ?? reads.ALL_FACTS
+      const misses = requested && requested !== reads.NO_FACTS ? 0 : (previous?.groupMisses ?? 0)
       pending.delete(queryKey)
       const assertCurrent = () => {
         const install = relayInstall(feed, exec)
@@ -118,7 +120,7 @@ export function listingOptions(
       return {
         listing: mergeHostBotListing(previous?.listing, reply, facts.threads),
         errors: state?.errorUpdateCount ?? 0,
-        missingGroups: reply.kind === 'listed' && !reply.groups
+        groupMisses: reply.kind === 'listed' && !reply.groups ? misses + 1 : 0
       }
     }
   }
@@ -128,7 +130,8 @@ export function deadlineFor(key: Query.QueryKey, result: Query.UseQueryResult<An
   const { data, error, dataUpdatedAt, errorUpdatedAt, fetchStatus } = result
   const count = data?.listing.kind === 'listed' ? data.listing.needsYouChangeInMs : undefined
   const countsAt = count === undefined ? Infinity : Math.max(count, 0) + 1000
-  const groupsAt = data?.missingGroups ? refresh.HOST_REFRESH_FALLBACK_MS : Infinity
+  const retryGroups = data?.groupMisses && data.groupMisses <= MAX_RETRIES
+  const groupsAt = retryGroups ? refresh.HOST_REFRESH_FALLBACK_MS : Infinity
   const failures = result.errorUpdateCount - (data?.errors ?? 0)
   const scheduled = Math.min(countsAt, groupsAt)
   const noDeadline = !error && (!data || scheduled === Infinity)

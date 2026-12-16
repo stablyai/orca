@@ -353,8 +353,7 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
       ]
       const { client, setConnState } = createAutoAnsweringClient()
       activeClient = client
-      const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      queryClient = cache
+      queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
       const local = LOCAL_EXECUTION_HOST_ID
       const detailRead = () => readHostBots(client, hostBotsKey('host-1'))
       const relays = Array.from({ length: 5 }, (_, i) => `runtime:server-${i}` as const)
@@ -378,7 +377,7 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
       const groups = answered === 3 ? [{ id: 'saved', name: 'Saved' }] : []
       const saved = { kind: 'listed', hostId, installationId: hostId, bots: [], groups }
       disk = answered === 3 ? [saved] : []
-      let missingGroups = answered === 3 ? hostId : ''
+      let partialHost = answered === 3 ? hostId : ''
       let expires = 0
       let install = ''
       let hold = bots
@@ -402,9 +401,8 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
         if (method === 'worktree.ps') {
           await rows.promise
         }
-        const partial =
-          exec === missingGroups && ['bots.groups.list', 'bots.chats.own'].includes(method)
-        if (partial || (method === 'bots.list' && exec === fail)) {
+        const miss = exec === partialHost && ['bots.groups.list', 'bots.chats.own'].includes(method)
+        if (miss || (method === 'bots.list' && exec === fail)) {
           throw new Error('unavailable')
         }
         if (method === 'bots.list') {
@@ -434,9 +432,9 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
       const show = (hidden = false, second = false) =>
         tick(() => {
           const probe = createElement(Probe, { hidden })
-          const tree = createElement(QueryClientProvider, { client: cache }, probe, second && probe)
-          renderer ??= create(createElement(QueryClientProvider, { client: cache }))
-          renderer.update(tree)
+          const provider = { client: queryClient! }
+          renderer ??= create(createElement(QueryClientProvider, provider))
+          renderer.update(createElement(QueryClientProvider, provider, probe, second && probe))
         })
       const emit = (type: string, kinds?: string[], subscriptionId = 'a') =>
         client.streams
@@ -479,9 +477,8 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
       await show(true)
       await show()
       await pull()
-      expect(calls.splice(0).sort()).toEqual(
-        hosts.flatMap((host) => core.map((method) => `${host}/${method}`)).sort()
-      )
+      const expected = hosts.flatMap((host) => core.map((method) => `${host}/${method}`))
+      expect(calls.splice(0).sort()).toEqual(expected.sort())
       if (answered !== 0) {
         await tick(() => emit('ready', undefined, 'switch'))
         expect(takeStarts().sort()).toEqual([...hosts].sort())
@@ -497,58 +494,53 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
       expect(starts('folderWorkspace.list')).toEqual([local])
       expect(starts('bots.chats.own')).toEqual([local])
       expect(takeStarts()).toEqual([local, local])
-      const expectFirst = (n: number) => expect(takeStarts()).toEqual(Array(n).fill(first))
-      await tick(() => screen.newBot.created(first))
-      expectFirst(1)
+      const expectRelayReads = (action: Promise<void>, n = 1) =>
+        action.then(() => expect(takeStarts()).toEqual(Array(n).fill(first)))
+      const createBot = () => tick(() => screen.newBot.created(first))
+      await expectRelayReads(createBot())
       down = true
-      await relayChanged()
-      expectFirst(0)
+      await expectRelayReads(relayChanged(), 0)
       fail = first
       down = false
-      await relayChanged()
-      expectFirst(1)
-      await pull()
-      expectFirst(1)
-      const exhaust = async (expected: number) => {
+      await expectRelayReads(relayChanged())
+      await expectRelayReads(pull())
+      const exhaust = async () => {
         for (const ms of [3000, 6000, 12000, 24000, 48000, 96000]) {
           await advance(ms)
         }
-        expectFirst(expected)
       }
-      await exhaust(5)
+      await expectRelayReads(exhaust(), 5)
       fail = ''
-      await pull()
-      expectFirst(1)
+      await expectRelayReads(pull())
       focusManager.setFocused(false)
       await tick(() => focusManager.setFocused(true))
       expect(takeStarts().sort()).toEqual([...hosts].sort())
-      missingGroups = first
+      partialHost = first
       install = '-replacement'
-      await relayChanged()
-      expectFirst(1)
+      await expectRelayReads(relayChanged())
       const server = () => screen.bots.find((entry) => entry.hostId === first)
       expect(server()).not.toHaveProperty('groups')
-      const find = vi.spyOn(cache.getQueryCache(), 'find')
+      const find = vi.spyOn(queryClient.getQueryCache(), 'find')
       const timeout = vi.spyOn(globalThis, 'setTimeout')
       await tick(() => emit('botsChanged', ['status']))
       expect(find).not.toHaveBeenCalled()
       expect(timeout.mock.calls.filter(([, ms]) => ms && ms > 2500 && ms <= 3000)).toHaveLength(0)
       vi.restoreAllMocks()
-      calls.length = 0
-      missingGroups = ''
+      expect(takeStarts()).toEqual([local])
+      await expectRelayReads(exhaust(), 5)
+      await expectRelayReads(createBot())
+      partialHost = ''
       expires = Date.now() + 8000
       await advance(4000)
-      await tick(() => screen.newBot.created(first))
-      expectFirst(2)
+      await expectRelayReads(createBot(), 2)
       fail = first
       await advance(5000)
-      await exhaust(6)
+      await expectRelayReads(exhaust(), 6)
       expect(server()).toMatchObject({ kind: 'listed', groups: [], ownChats: {} })
       fail = ''
       expires = 0
-      await pull()
-      expectFirst(0)
-      missingGroups = first
+      await expectRelayReads(pull(), 0)
+      partialHost = first
       setConnState('reconnecting')
       await show()
       generation = Date.now()
@@ -559,7 +551,7 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
       expect(takeStarts().sort()).toEqual([...hosts].sort())
       expect(server()).toMatchObject({ groups: [], ownChats: {} })
       fail = first
-      await exhaust(6)
+      await expectRelayReads(exhaust(), 6)
       hold = old
       const stale = detailRead()
       await advance(10)
