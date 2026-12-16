@@ -36,6 +36,7 @@ import {
 } from '../hydration/mirror-settle'
 import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcrumb'
 import { recordDraft } from '@/store/record-transitions/keyed-record-transitions'
+import { restatesPriorDoneSegment } from './done-segment-restatement'
 
 /** Commit a reconciliation patch and return a receipt for its host evidence. */
 export function applyWebSessionTabsStorePatch(
@@ -165,20 +166,29 @@ export function applyWebSessionTabsStorePatch(
               }
             }
           }
+          const priorRow = state.agentStatusByPaneKey.get(notificationStatus.paneKey)
+          // Why: a live frame restating an announced turn end (e.g. without its agent) is not a new
+          // completion; forwarding it would announce the same end again under a new identity.
+          const restatedDone = restatesPriorDoneSegment(
+            priorRow,
+            notificationStatus,
+            turnCompletedAt
+          )
           // Why: a hydrated `done` unlike this renderer's prior row ended while the host was unreachable.
           const notifyCompletion =
-            allowCompletionNotification ||
-            (!clientOwnedNotification &&
-              !isSeenHostReplay(
-                {
-                  isReplay: true,
-                  stateStartedAt: notificationStatus.stateStartedAt,
-                  turnCompletedAt,
-                  turnEndedAt: notificationStatus.turnEndedAt
-                },
-                notificationStatus.state,
-                state.agentStatusByPaneKey.get(notificationStatus.paneKey)
-              ))
+            !restatedDone &&
+            (allowCompletionNotification ||
+              (!clientOwnedNotification &&
+                !isSeenHostReplay(
+                  {
+                    isReplay: true,
+                    stateStartedAt: notificationStatus.stateStartedAt,
+                    turnCompletedAt,
+                    turnEndedAt: notificationStatus.turnEndedAt
+                  },
+                  notificationStatus.state,
+                  priorRow
+                )))
           if (!notifyCompletion && notificationStatus.state !== 'working') {
             if (notificationStatus.state === 'done') {
               recordAgentFinishDropped('host-replay-skipped', {

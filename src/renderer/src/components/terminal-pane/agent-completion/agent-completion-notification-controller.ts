@@ -12,6 +12,7 @@ import {
   AGENT_DONE_QUIET_MS,
   createAuthBlockQuietGate
 } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
+import { hookCompletionTitle } from './agent-completion-hook-title'
 
 type CompletionSource = 'hook' | 'title' | 'process-exit'
 
@@ -248,7 +249,7 @@ export function createAgentCompletionNotificationController({
     state.lastAttentionToken = token
     // Why: the visual "needs input" row is driven by the lifecycle hook, the OS banner by the dispatch below.
     options.dispatchHookLifecycle?.(payload)
-    options.dispatchAttention?.(payload.agentType ?? options.paneKey, {
+    options.dispatchAttention?.(hookCompletionTitle(options, payload), {
       source: 'hook',
       agentStatus: payload
     })
