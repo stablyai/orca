@@ -20,7 +20,7 @@ import type { RelayControlRecovery } from '../authentication/relay-coordinated-b
 import { RelayOriginPool } from '../origin-lifecycle/relay-origin-pool'
 import { RelayRegionRefresh } from '../region-selection/relay-region-refresh'
 import { relayRenewalDelayMs } from './relay-renewal-jitter'
-import { RelayRenewalOrigin, renewRelayAuthorization } from './relay-renewal-origin'
+import * as renewalOrigin from './relay-renewal-origin'
 import { RelayWallClockTimer } from './relay-wall-clock-timer'
 
 export class RelaySessionBroker {
@@ -30,7 +30,7 @@ export class RelaySessionBroker {
   private readonly regionRefresh: RelayRegionRefresh | null
   private authorization: RelayAuthorization | null = null
   private readonly refreshTimer: RelayWallClockTimer
-  private readonly renewalOrigin = new RelayRenewalOrigin()
+  private readonly renewalOrigin = new renewalOrigin.RelayRenewalOrigin()
   private closed = false
 
   private constructor(options: RelaySessionBrokerOptions) {
@@ -255,23 +255,27 @@ export class RelaySessionBroker {
   }
 
   private scheduleRefresh(): void {
-    const authorization = this.authorization
-    if (!authorization || this.closed) {
+    const auth = this.authorization
+    if (!auth || this.closed) {
       return
     }
     const now = (this.options.now ?? Date.now)()
-    const random = this.options.random ?? Math.random
-    const delay = relayRenewalDelayMs(authorization.expiresAt, now, random)
+    const delay = relayRenewalDelayMs(auth.expiresAt, now, this.options.random ?? Math.random)
     this.refreshTimer.schedule(delay, () => void this.refreshAuthorization())
   }
 
   private async refreshAuthorization(): Promise<void> {
     // After an unanswered relay-token exchange, retries alternate with the director's authOrigin.
     const authOrigin = this.originPool.activeAssignment?.authOrigin
+    const retry = () => void this.refreshAuthorization()
     try {
       const via = this.renewalOrigin.next(authOrigin)
-      const result = await renewRelayAuthorization(this.options, via)
+      const result = await renewalOrigin.renewRelayAuthorization(this.options, via)
       this.assertCurrent()
+      if (result.kind === 'deferred') {
+        this.refreshTimer.schedule(0, retry)
+        return
+      }
       if (result.kind === 'refused') {
         this.closeNow(result.hostCloseReason)
         return
@@ -283,14 +287,12 @@ export class RelaySessionBroker {
       this.scheduleRefresh()
     } catch (error) {
       this.renewalOrigin.failed(error, authOrigin)
-      const expiry = this.authorization?.expiresAt ?? 0
-      const now = (this.options.now ?? Date.now)()
-      if (!this.closed && this.options.isCurrent() && now <= expiry + 60_000) {
-        const random = this.options.random ?? Math.random
-        this.refreshTimer.schedule(
-          5_000 + Math.floor(random() * 10_001),
-          () => void this.refreshAuthorization()
-        )
+      const exp = this.authorization?.expiresAt ?? 0
+      const delay = this.isCurrent()
+        ? renewalOrigin.relayRenewalRetryDelayMs(exp, this.options, error)
+        : null
+      if (delay !== null) {
+        this.refreshTimer.schedule(delay, retry)
         return
       }
       this.closeNow()

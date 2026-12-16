@@ -1,3 +1,7 @@
+import { clearLocalImageUrlHolds, retireLocalImageUrl } from './local-image-blob-revocation'
+
+export { holdLocalImageUrl } from './local-image-blob-revocation'
+
 const pinnedKeys = new Map<string, number>()
 const graceUntil = new Map<string, number>()
 let gracePruneTimer: ReturnType<typeof setTimeout> | null = null
@@ -28,6 +32,7 @@ export function isLocalImageCacheKeyPinned(key: string): boolean {
 }
 
 export function clearLocalImageCachePins(): void {
+  clearLocalImageUrlHolds()
   pinnedKeys.clear()
   graceUntil.clear()
   deferredPruneEpoch += 1
@@ -242,7 +247,7 @@ export function evictLocalImageCacheKey(
   clearLocalImageGrace(key)
   evictedKeys.push(key)
   if (url) {
-    URL.revokeObjectURL(url)
+    retireLocalImageUrl(url)
   }
   return byteLength
 }

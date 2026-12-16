@@ -143,7 +143,7 @@ export function VoiceCleanupSettings({
           label={t('components.settings.voice.cleanup.label', 'AI cleanup')}
           description={t(
             'components.settings.voice.cleanup.description',
-            'Fixes punctuation, numbers and spoken corrections before text lands. Sends the text to {{agent}}, never audio.',
+            'Send text, never audio, to {{agent}} to fix punctuation, numbers and spoken corrections.',
             { agent: agentLabel || t('components.settings.voice.cleanup.anAgent', 'an AI agent') }
           )}
           checked={on}
@@ -201,7 +201,7 @@ export function VoiceCleanupSettings({
               }}
               description={t(
                 'settings.chat.names.customCommandDescription',
-                'Command line shared by recipes that select Custom command. Use {prompt} to pass the input as an argument; otherwise it is piped to stdin.'
+                'Shared by Custom command recipes. Pass input with {prompt} or omit it to use stdin.'
               )}
             />
           </div>

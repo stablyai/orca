@@ -33,6 +33,11 @@
         "remaining": "Remaining",
         "heading": "Usage percentages",
         "description": "Usage bars on Home and Accounts show how much of each limit is used or left. Saved on this phone."
+      },
+      "files": {
+        "compactFolders": "Compact folders",
+        "heading": "Files",
+        "compactFoldersDescription": "Show nested folders in one row, like src/main/kotlin."
       }
     },
     "aboutScreen": {
@@ -1437,7 +1442,8 @@
     },
     "agentSpinner": {
       "monitoring": "Monitoring background tasks",
-      "unconfirmed": "Couldn’t confirm"
+      "unconfirmed": "Couldn’t confirm",
+      "sleeping": "Sleeping"
     },
     "agentStateDot": {
       "monitoring": "Monitoring background tasks",
@@ -4391,7 +4397,9 @@
       "photosAccessDenied": "Allow Orca to add photos in Settings",
       "imageTooLarge": "This image is too large",
       "previousImage": "Previous image",
-      "nextImage": "Next image"
+      "nextImage": "Next image",
+      "imageLoading": "Loading image",
+      "imageLoadFailed": "Couldn't load image"
     },
     "nativeChatVisual": {
       "defaultTitle": "Visualization",
@@ -8579,7 +8587,10 @@
         "moved": "This link was updated somewhere else. Open Share bot again to see it.",
         "unavailable": "Orca Cloud doesn’t accept bot shares yet.",
         "avatarRefused": "Orca Cloud refused the bot’s picture. Pick another picture, then try again.",
-        "tooLarge": "This bot is too large to share. Leave out some memory or skills, then try again."
+        "tooLarge": "This bot is too large to share. Leave out some memory or skills, then try again.",
+        "unreachable": "Couldn't reach Orca Cloud. Check your connection and try again.",
+        "newerSchema": "Update Orca to open this shared bot.",
+        "packageInvalid": "This shared bot couldn't be opened. Ask the person who shared it for a new link."
       },
       "reconnect": "Sign in to Orca again to share.",
       "flag": {

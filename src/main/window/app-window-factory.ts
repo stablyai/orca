@@ -32,6 +32,7 @@ import { usesNativeTitleBarOverlay } from './presentation/window-title-bar-overl
 import { applyAsyncWindowIcon } from './desktop-integration/async-window-icon'
 import {
   clampUIZoomLevel,
+  setUIZoomLevelIfChanged,
   uiZoomFactorFromLevel
 } from '../../shared/app-lifecycle/windows/ui-zoom-level'
 import { ensureAppWindowChromeIpcInstalled } from './app-window-chrome-ipc'
@@ -216,7 +217,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
       const level = clampUIZoomLevel(
         options.getInitialZoomLevel?.() ?? resolveMainWindowZoomLevel(nativeSettings)
       )
-      window.webContents.setZoomLevel(level)
+      setUIZoomLevelIfChanged(window.webContents, level)
       if (!companion) {
         syncWindowChrome(window, uiZoomFactorFromLevel(level))
       }

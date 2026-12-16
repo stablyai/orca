@@ -10,7 +10,6 @@ import {
   CHAT_TREE_CAPS,
   botOwnChatTree,
   orderBotChats,
-  type BotChatTreeChat,
   type BotChatTreeRead,
   type BotChatTreeWorker
 } from '../../../../shared/bots/bot-chat-tree'
@@ -42,7 +41,7 @@ function compactChatTreeWorker(worker: BotChatTreeWorker): BotChatTreeWorker {
 
 function compactChatTreeForKeep(read: BotChatTreeRead): BotChatTreeRead {
   return {
-    workspaceChats: read.workspaceChats,
+    ...read,
     chats: read.chats.map((chat) => {
       const count = shownRowCount(chat.finishedTotal, CHAT_TREE_CAPS.finishedShown)
       const finished = chat.finished.slice(0, count).map(compactChatTreeWorker)
@@ -68,11 +67,7 @@ const chatTreeRead = createBotHostRead<BotChatTreeRead>(
   }
 )
 
-export type BotChatTree = {
-  /** Home first, then waiting on you, replying, newest; closed last. */
-  chats: BotChatTreeChat[]
-  /** Each of the bot's workspaces by the chat it sits under. */
-  workspaceChats: Record<string, string>
+export type BotChatTree = BotChatTreeRead & {
   /** Reads the chat's next 8 finished workers onto its list. */
   loadMore: (chatId: string) => void
   /** Whether the chats have been read. */
@@ -322,6 +317,7 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
   return {
     chats,
     workspaceChats: read?.workspaceChats ?? NO_WORKSPACES,
+    ...(read?.workspaceChatsByHost ? { workspaceChatsByHost: read.workspaceChatsByHost } : {}),
     loadMore,
     state,
     refreshFailed,
@@ -336,8 +332,13 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
 export function useBotOwnChatTree(bot: Bot | null): BotChatTree {
   const tree = useBotChatTree(bot)
   const own = useMemo(
-    () => botOwnChatTree({ chats: tree.chats, workspaceChats: tree.workspaceChats }),
-    [tree.chats, tree.workspaceChats]
+    () =>
+      botOwnChatTree({
+        chats: tree.chats,
+        workspaceChats: tree.workspaceChats,
+        workspaceChatsByHost: tree.workspaceChatsByHost
+      }),
+    [tree.chats, tree.workspaceChats, tree.workspaceChatsByHost]
   )
   return own.chats === tree.chats ? tree : { ...tree, ...own }
 }

@@ -1,6 +1,7 @@
 import {
   clearLocalImageCachePins,
   clearLocalImageGrace,
+  evictLocalImageCacheKey,
   isLocalImageCacheKeyPinned,
   measureLocalImageCacheUsage,
   protectLocalImageGrace,
@@ -11,19 +12,24 @@ import {
 import {
   BLOB_URL_REVOCATION_GRACE_MS,
   monotonicNow,
+  retireLocalImageUrl,
   revokeAllPendingBlobUrls,
   scheduleBlobUrlRevocation
 } from './local-image-blob-revocation'
 import {
   clearLocalImageCacheKeyListeners,
   notifyLocalImageCacheKeyListeners as notifyKeyListeners,
-  notifyLocalImageCacheKeysListeners as notifyKeysListeners
+  notifyLocalImageCacheKeysListeners as notifyKeysListeners,
+  requestLocalImageRetry
 } from './local-image-cache-key-listeners'
 import { evictForLocalImageAdmission } from './local-image-cache-eviction'
 import { isCommittedAgentSessionAttachmentPath } from '../../../../../shared/agent-session/agent-session-attachments'
 
 export { isPendingLocalImageRevocation } from './local-image-blob-revocation'
-export { subscribeToLocalImageCacheKey } from './local-image-cache-key-listeners'
+export {
+  getLocalImageRetryRevision,
+  subscribeToLocalImageCacheKey
+} from './local-image-cache-key-listeners'
 
 const BLOB_URL_CACHE_MAX_SIZE = 48
 // Reusable unpinned cache ceiling; active pinned views share a higher cap so visible images and 50 MiB attachments still display.
@@ -69,7 +75,7 @@ export function localImageBlobFits(key: string, byteLength: number): boolean {
 
 export function cacheLocalImageBlob(key: string, url: string, byteLength: number): boolean {
   if (byteLength > BLOB_URL_CACHE_PINNED_MAX_BYTES) {
-    URL.revokeObjectURL(url)
+    retireLocalImageUrl(url)
     return false
   }
   const now = monotonicNow()
@@ -92,13 +98,13 @@ export function cacheLocalImageBlob(key: string, url: string, byteLength: number
     evictedKeys
   })
   if (!admitted) {
-    URL.revokeObjectURL(url)
+    retireLocalImageUrl(url)
     scheduleLocalImageGracePrune(now, blobUrlCache, pruneImageCache)
     notifyKeysListeners(evictedKeys)
     return false
   }
   if (previousUrl !== undefined && previousUrl !== url) {
-    URL.revokeObjectURL(previousUrl)
+    retireLocalImageUrl(previousUrl)
   }
   blobUrlCacheBytes.delete(key)
   blobUrlCacheBytes.set(key, byteLength)
@@ -154,11 +160,21 @@ export function isImmutableLocalImageCacheKey(key: string): boolean {
   return isCommittedAgentSessionAttachmentPath(key.slice(key.lastIndexOf('\0') + 1))
 }
 
+export function retryLocalImage(key: string, url: string | undefined): void {
+  if (blobUrlCache.get(key) !== url) {
+    return
+  }
+  if (url) {
+    evictLocalImageCacheKey(blobUrlCache, blobUrlCacheBytes, key, [])
+  }
+  requestLocalImageRetry(key)
+}
+
 export function invalidateLocalImageCache(): void {
-  const staleEntries: [string, string][] = []
+  const staleEntries: [string, string, number][] = []
   for (const [key, url] of blobUrlCache) {
     if (!isImmutableLocalImageCacheKey(key)) {
-      staleEntries.push([key, url])
+      staleEntries.push([key, url, blobUrlCacheBytes.get(key) ?? 0])
       blobUrlCache.delete(key)
       blobUrlCacheBytes.delete(key)
       clearLocalImageGrace(key)

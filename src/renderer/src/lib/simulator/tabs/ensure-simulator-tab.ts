@@ -15,12 +15,12 @@ import {
 import { isExecutionHostAliasForWorktree } from '../../workspace/ownership/worktree-execution-host-alias'
 import { folderWorkspaceToWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import {
-  frameDrawnServerOfSimulatorTab,
   noteSimulatorTabCreatedHere,
   openingSimulatorTabId,
   openSimulatorTabThroughLayoutOwner
 } from './simulator-tab-layout-owner'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { frameDrawnServerEnvironmentId } from '@/runtime/workspace-layout/frames/paired-server-workspace'
 import { SIMULATOR_DEFAULT_TAB_LABEL } from './simulator-tab-label'
 
 type EnsureSimulatorTabOptions = {
@@ -137,7 +137,7 @@ export function ensureSimulatorTab(
       ? findReusableRightSplitGroupId(store.layoutByWorktree[worktreeId], sourceGroupId)
       : null
   // Paired-server frame groups belong to another host; use the group beside which this desktop would split.
-  const serverEnvironmentId = frameDrawnServerOfSimulatorTab(store, worktreeId)
+  const serverEnvironmentId = frameDrawnServerEnvironmentId(store, worktreeId)
   const rightSplit =
     options?.placement === 'rightSplit' &&
     shouldSurface &&

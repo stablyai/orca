@@ -75,7 +75,7 @@ export function SetProjectLocationDialog({
             key={activeOption.id}
             option={activeOption}
             projectName={projectName}
-            projectKind={projectKind}
+            projectKind={activeOption.folderLink ? 'folder' : projectKind}
             defaultCloneUrl={defaultCloneUrl}
             exitHostBrowser={exitHostBrowser}
             onReady={onReady}
@@ -270,7 +270,7 @@ function SetProjectLocationDialogBody({
           isSubmitting={isSubmitting}
           onBack={() => setView('choose')}
           onPathChange={setSetupPath}
-          onKindChange={setSetupKind}
+          onKindChange={projectKind === 'git' ? setSetupKind : undefined}
           onBrowse={() => openHostBrowser('existing')}
           onSubmit={() => void handleExistingSubmit()}
         />
