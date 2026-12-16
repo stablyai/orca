@@ -34,6 +34,9 @@ export type XcodeDeviceInput =
 type DeviceSession = { key: string; screen: XcodeScreenSize | null }
 
 const NOT_APPROVED_RE = /isn't approved to use Xcode's tools/i
+const APPROVAL_PENDING_RE = /waiting for the user to approve/i
+// Long enough for Xcode to record the request, short enough to answer before the CLI's runtime timeout.
+const APPROVAL_REQUEST_TIMEOUT_MS = 15_000
 const TOOL_TIMEOUT_MS = 120_000
 const ORCA_SESSION_PREFIX = 'Orca '
 const DEVICE_IN_USE_RE = /already in use by a different session with key '([^']+)'/
@@ -172,6 +175,12 @@ export class XcodeDeviceInteraction {
         await this.requestApproval(client)
         return this.callTool(name, args, true)
       }
+      if (APPROVAL_PENDING_RE.test(text)) {
+        throw new EmulatorError(
+          'emulator_input_blocked',
+          "Xcode's Device Hub is open, and Xcode needs you to allow Orca to drive the simulator. Approve Orca from the Xcode MCP icon in the menu bar, then try again."
+        )
+      }
       throw new EmulatorError('emulator_error', `Xcode ${name} failed: ${text}`)
     }
     if (response.structuredContent && typeof response.structuredContent === 'object') {
@@ -195,7 +204,7 @@ export class XcodeDeviceInteraction {
     // The empty workspace never resolves a run destination, so the open call errors after approval; that is fine.
     await client
       .callTool({ name: 'XcodeOpenWorkspace', arguments: { path: workspace } }, undefined, {
-        timeout: TOOL_TIMEOUT_MS
+        timeout: APPROVAL_REQUEST_TIMEOUT_MS
       })
       .catch(() => {})
   }
