@@ -145,7 +145,7 @@ export async function captureMcpAppSnapshot(
 
 /** Only this app's files inside this host's store; null for any other path or a gone file. */
 export async function readMcpAppSnapshot(
-  app: Pick<AgentJournalMcpApp, 'snapshotPath' | 'documentPath'>
+  app: Pick<AgentJournalMcpApp, 'snapshotPath' | 'documentPath' | 'cancelled'>
 ): Promise<McpAppSnapshot | null> {
   const store = getAgentSessionAttachmentStore()
   const inStore = (path: string, extension: string): boolean =>
@@ -163,23 +163,34 @@ export async function readMcpAppSnapshot(
     ])
     return isRecord(call)
       ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this host wrote it from a checked snapshot.
-        { ...(call as Omit<McpAppSnapshot, 'html'>), html }
+        {
+          ...(call as Omit<McpAppSnapshot, 'html'>),
+          html,
+          ...(app.cancelled ? { result: null, cancelled: 'The tool ended without a result.' } : {})
+        }
       : null
   } catch {
     return null
   }
 }
 
-function callBytes(call: Omit<McpAppSnapshot, 'html'>): Buffer | null {
+const oversize = 'The tool result exceeds the app size limit.'
+const cancellationBytes = Buffer.byteLength(JSON.stringify({ cancelled: oversize })) - 1
+
+export function callBytes(call: Omit<McpAppSnapshot, 'html'>): Buffer | null {
   const encoded = JSON.stringify(call)
-  if (Buffer.byteLength(encoded) <= MCP_APP_MAX_SNAPSHOT_BYTES) {
+  const size = Buffer.byteLength(encoded)
+  if (!call.result && !call.cancelled && size + cancellationBytes > MCP_APP_MAX_SNAPSHOT_BYTES) {
+    return null
+  }
+  if (size <= MCP_APP_MAX_SNAPSHOT_BYTES) {
     return Buffer.from(encoded)
   }
   // Never send truncated JSON, or leave the guest waiting for an oversized result.
   const fallback = JSON.stringify({
     ...call,
     result: null,
-    cancelled: 'The tool result exceeds the app size limit.'
+    cancelled: oversize
   })
   return Buffer.byteLength(fallback) <= MCP_APP_MAX_SNAPSHOT_BYTES ? Buffer.from(fallback) : null
 }

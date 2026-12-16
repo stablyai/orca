@@ -227,7 +227,11 @@ export function journalClaudeMessage(
       if (ctx.tools.get(tool.id) !== tool) {
         return
       }
-      const body = { ...toolBody, mcpApp }
+      const body = {
+        ...toolBody,
+        mcpApp,
+        ...(mcpApp.cancelled && toolBody.kind === 'tool-call' ? { state: 'failed' as const } : {})
+      }
       writeMcpAppRow(ctx.sink, toolIdentity, body, stamp(toolIdentity, body, toolOptions.turnScope))
     })
     changed = true

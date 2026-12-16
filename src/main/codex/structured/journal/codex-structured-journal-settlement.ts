@@ -92,6 +92,9 @@ export function settleCodexJournalSession(input: {
   if (!admission.accepted) {
     return admission
   }
+  for (const active of input.activeItems.values()) {
+    active.appPreview?.forget()
+  }
   for (const { threadId, turnId } of turnOrdinalsToForget) {
     input.ordinals.forgetTurn(threadId, turnId)
   }
@@ -169,6 +172,7 @@ export function settleCodexJournalTurn(input: {
   }
   for (const active of activeItemsToForget) {
     input.streams.forget(active.threadId, active.itemId)
+    input.activeItems.get(active.key)?.appPreview?.forget()
     input.activeItems.delete(active.key)
   }
   for (const key of pendingPromptsToForget) {

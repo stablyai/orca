@@ -102,18 +102,6 @@ function NativeChatMcpApp({
   }, [expanded, isVisible, loadedRevision, loaded, near, row])
 
   const context = <McpAppContextControl row={row} revision={contextRevision} />
-  if (!expanded) {
-    return (
-      <>
-        <Button size="xs" variant="ghost" onClick={() => setExpanded(true)}>
-          {t('components.native-chat.mcpApp.showNamed', 'Show {{server}} app', {
-            server: app.server
-          })}
-        </Button>
-        {context}
-      </>
-    )
-  }
   if (loaded === 'unavailable') {
     return (
       <p className="mt-1 flex items-center gap-2 text-xs text-chat-foreground-faint">
@@ -128,31 +116,40 @@ function NativeChatMcpApp({
   }
   return (
     <div ref={boxRef} className="mt-1">
-      {context}
-      {/* A hidden chat keeps no app running; showing it again starts the app anew. */}
-      {loaded ? (
-        <NativeChatMcpAppFrame
-          key={opened}
-          onRetired={() => setLoaded((current) => (current === loaded ? null : current))}
-          onContextChanged={() => setContextRevision((n) => n + 1)}
-          onCollapse={() => setExpanded(false)}
-          onReopen={() => setOpened((count) => count + 1)}
-          row={row}
-          app={app}
-          snapshot={loaded.snapshot}
-          appVersion={loaded.appVersion}
-          themeScope={boxRef}
-        />
-      ) : (
-        <div
-          role="status"
-          aria-label={t('components.native-chat.mcpApp.loading', 'Loading the {{server}} app', {
+      {!expanded ? (
+        <Button size="xs" variant="ghost" onClick={() => setExpanded(true)}>
+          {t('components.native-chat.mcpApp.showNamed', 'Show {{server}} app', {
             server: app.server
           })}
-          className="w-full rounded-md bg-muted/30"
-          style={{ height: MCP_APP_RESERVED_HEIGHT }}
-        />
-      )}
+        </Button>
+      ) : null}
+      {context}
+      {/* Keep the same document across collapse. A hidden chat still retires it. */}
+      <div hidden={!expanded}>
+        {loaded ? (
+          <NativeChatMcpAppFrame
+            key={opened}
+            onRetired={() => setLoaded((current) => (current === loaded ? null : current))}
+            onContextChanged={() => setContextRevision((n) => n + 1)}
+            onCollapse={() => setExpanded(false)}
+            onReopen={() => setOpened((count) => count + 1)}
+            row={row}
+            app={app}
+            snapshot={loaded.snapshot}
+            appVersion={loaded.appVersion}
+            themeScope={boxRef}
+          />
+        ) : expanded ? (
+          <div
+            role="status"
+            aria-label={t('components.native-chat.mcpApp.loading', 'Loading the {{server}} app', {
+              server: app.server
+            })}
+            className="w-full rounded-md bg-muted/30"
+            style={{ height: MCP_APP_RESERVED_HEIGHT }}
+          />
+        ) : null}
+      </div>
     </div>
   )
 }

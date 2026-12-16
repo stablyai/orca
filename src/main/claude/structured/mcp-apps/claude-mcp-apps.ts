@@ -66,6 +66,9 @@ export class ClaudeMcpAppCapture {
   }
 
   private readonly previews = new McpAppPreviews()
+  cancelPreviews(): void {
+    this.previews.cancelAll()
+  }
   preview(id: string): AgentJournalMcpApp | undefined {
     return this.previews.current(id)
   }
@@ -89,10 +92,7 @@ export class ClaudeMcpAppCapture {
     attach: (mcpApp: AgentJournalMcpApp) => void
   ): void {
     const source = this.source()
-    if (!call.name.startsWith('mcp__') || !source) {
-      return
-    }
-    if (!claudeSupportsMcpApps(source.capabilities)) {
+    if (!call.name.startsWith('mcp__') && !this.preview(call.id)) {
       return
     }
     const key = this.captureKey(call.id)
@@ -102,7 +102,9 @@ export class ClaudeMcpAppCapture {
       const result = failed ? { ...value, content: value?.content ?? [], isError: true } : value
       const cancelled = result ? undefined : 'The tool ended without a result.'
       capture = this.previews.finish(call.id, result, cancelled, () =>
-        this.capture(source, call, result, cancelled)
+        source && claudeSupportsMcpApps(source.capabilities)
+          ? this.capture(source, call, result, cancelled)
+          : Promise.resolve(null)
       )
       rememberCapture(key, capture)
     }

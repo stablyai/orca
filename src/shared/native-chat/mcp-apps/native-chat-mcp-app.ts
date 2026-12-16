@@ -57,6 +57,7 @@ export type AgentJournalMcpApp = {
   /** The call's input, result and the app's policy; the document lives apart, once per content. */
   viewId?: string
   revision?: string
+  cancelled?: boolean
   snapshotPath: string
   documentPath: string
   prefersBorder?: boolean

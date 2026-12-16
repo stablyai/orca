@@ -86,6 +86,16 @@ export class CodexMcpAppCapture {
   private queued = 0
 
   private readonly previews = new McpAppPreviews()
+  trackPreview(threadId: string, turnId: string | null, item: CodexThreadItem) {
+    if (item.type !== 'mcpToolCall') {
+      return undefined
+    }
+    const key = codexTurnItemKey(threadId, turnId, item.id)
+    return { current: () => this.previews.current(key), forget: () => this.previews.forget(key) }
+  }
+  cancelPreviews(): void {
+    this.previews.cancelAll()
+  }
   preview(threadId: string, turnId: string | null, id: string): AgentJournalMcpApp | undefined {
     return this.previews.current(codexTurnItemKey(threadId, turnId, id))
   }
@@ -110,7 +120,6 @@ export class CodexMcpAppCapture {
     )
     const { server, tool } = item
     if (
-      !request ||
       !resourceUri ||
       item.type !== 'mcpToolCall' ||
       typeof server !== 'string' ||
@@ -138,7 +147,7 @@ export class CodexMcpAppCapture {
         : value
     const cancelled = running || result ? undefined : 'The tool ended without a result.'
     const run = (): Promise<AgentJournalMcpApp | null> => {
-      if (this.queued >= MAX_QUEUED_CAPTURES) {
+      if (!request || this.queued >= MAX_QUEUED_CAPTURES) {
         return Promise.resolve(null)
       }
       this.queued++

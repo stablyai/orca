@@ -207,6 +207,7 @@ export class CodexJournalItems {
   }
 
   dispose(): void {
+    this.deps.mcpApps?.cancelPreviews()
     this.streams.dispose()
     this.identities.clear()
     this.details.clear()
@@ -230,6 +231,7 @@ export class CodexJournalItems {
       : item
     this.streams.track(threadId, turnId, retainedItem, identity, startedAt)
     this.activeItems.set(codexStructuredItemKey(threadId, item.id), {
+      appPreview: this.deps.mcpApps?.trackPreview(threadId, turnId, item),
       threadId,
       turnId,
       identity,
@@ -303,6 +305,7 @@ export class CodexJournalItems {
             return published
           }
         }
+        evicted.appPreview?.forget()
         this.streams.forget(evicted.threadId, evicted.item.id)
         this.suppress(evicted.threadId, evicted.turnId ?? 'outside-turn')
       }

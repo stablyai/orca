@@ -28,14 +28,13 @@ async function appOfRow(
   ctx: RpcContext,
   sessionId: string,
   itemId: string,
-  viewId: string | undefined,
-  legacyRead = false
+  viewId: string | undefined
 ): Promise<AgentJournalMcpApp | null> {
   const host = await requireInstalledStructuredHost(ctx, sessionId, true)
   const item = await host.historyItem(sessionId, itemId)
   const app = item?.body.kind === 'tool-call' ? item.body.mcpApp : undefined
   // Codex reuses item IDs. Never carry an approval or context across two views.
-  return app && (app.viewId === viewId || (legacyRead && viewId === undefined)) ? app : null
+  return app && app.viewId === viewId ? app : null
 }
 
 async function agentOf(ctx: RpcContext, sessionId: string): Promise<StructuredAgentSessionMcpApps> {
@@ -79,13 +78,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
       { sessionId, itemId, viewId, htmlOffset, revision },
       ctx
     ): Promise<AgentSessionMcpAppDocumentResult> => {
-      const app = await appOfRow(
-        ctx,
-        sessionId,
-        itemId,
-        viewId,
-        htmlOffset === undefined && revision === undefined
-      )
+      const app = await appOfRow(ctx, sessionId, itemId, viewId)
       if (!app || (revision !== undefined && revision !== app.revision)) {
         return { ok: false, reason: 'not-an-app' }
       }
@@ -128,7 +121,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
       answer(async () => {
         const app = (await appOfRow(ctx, sessionId, itemId, viewId)) ?? notAnApp()
         if (inspect || removeIf !== undefined) {
-          return inspectMcpAppModelContext(sessionId, itemId, removeIf)
+          return inspectMcpAppModelContext(sessionId, itemId, removeIf, app.viewId)
         }
         const text = [
           ...(content ?? []).map((block) => block.text),
@@ -139,7 +132,13 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
         }
         // Only agents that answer app requests carry the context into their turns.
         await agentOf(ctx, sessionId)
-        setMcpAppModelContext(sessionId, { itemId, server: app.server, tool: app.tool, text })
+        setMcpAppModelContext(sessionId, {
+          itemId,
+          viewId: app.viewId,
+          server: app.server,
+          tool: app.tool,
+          text
+        })
         return null
       }) satisfies Promise<AgentSessionMcpAppModelContextResult>
   }),
