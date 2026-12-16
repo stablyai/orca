@@ -54,6 +54,7 @@ export function sameAutomaticSwitchSettings(
     automaticAccountSwitchAfter(latest, provider) ===
       automaticAccountSwitchAfter(before, provider) &&
     latest.accountCooldowns?.[provider] === before.accountCooldowns?.[provider] &&
+    latest.accountFallbackCooldowns?.[provider] === before.accountFallbackCooldowns?.[provider] &&
     latest.automaticAccountSwitchHandledCuts?.[provider] ===
       before.automaticAccountSwitchHandledCuts?.[provider] &&
     samePausedAccountIds(latest.pausedAccounts?.[provider], before.pausedAccounts?.[provider]) &&
@@ -86,24 +87,17 @@ export function recordHandledSwitchCuts(
   }
 }
 
-export function restoreAutomaticSwitchStatePatch(
-  latest: Pick<
-    AutomaticAccountSwitchSettings,
-    'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
-  >,
-  before: Pick<
-    AutomaticAccountSwitchSettings,
-    'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
-  >,
-  recorded: Pick<
-    AutomaticAccountSwitchSettings,
-    'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
-  >,
-  provider: AutomaticAccountSwitchProvider
-): Pick<
+type SwitchStatePatch = Pick<
   AutomaticAccountSwitchSettings,
-  'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
-> | null {
+  'accountCooldowns' | 'automaticAccountSwitchHandledCuts' | 'accountFallbackCooldowns'
+>
+
+export function restoreAutomaticSwitchStatePatch(
+  latest: SwitchStatePatch,
+  before: SwitchStatePatch,
+  recorded: SwitchStatePatch,
+  provider: AutomaticAccountSwitchProvider
+): SwitchStatePatch | null {
   if (
     latest.accountCooldowns?.[provider] !== recorded.accountCooldowns?.[provider] ||
     latest.automaticAccountSwitchHandledCuts?.[provider] !==
@@ -111,18 +105,24 @@ export function restoreAutomaticSwitchStatePatch(
   ) {
     return null
   }
-  return {
-    accountCooldowns: restoreAutomaticAccountSwitchProviderMap(
-      latest.accountCooldowns,
-      provider,
-      before.accountCooldowns?.[provider]
-    ),
-    automaticAccountSwitchHandledCuts: restoreAutomaticAccountSwitchProviderMap(
+  const r = restoreAutomaticAccountSwitchProviderMap
+  const fb = recorded.accountFallbackCooldowns?.[provider]
+  const patch: SwitchStatePatch = {
+    accountCooldowns: r(latest.accountCooldowns, provider, before.accountCooldowns?.[provider]),
+    automaticAccountSwitchHandledCuts: r(
       latest.automaticAccountSwitchHandledCuts,
       provider,
       before.automaticAccountSwitchHandledCuts?.[provider]
     )
   }
+  if (fb !== undefined && latest.accountFallbackCooldowns?.[provider] === fb) {
+    patch.accountFallbackCooldowns = r(
+      latest.accountFallbackCooldowns,
+      provider,
+      before.accountFallbackCooldowns?.[provider]
+    )
+  }
+  return patch
 }
 
 export async function persistRejectedSwitchAccounts(

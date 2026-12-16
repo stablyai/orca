@@ -55,6 +55,7 @@ export type HostAutomaticSwitchAdapterDeps = {
     provider: OrderedAccountProvider
   ) => ReturnType<RuntimeAccountController['hostAccountSelection']>
   usageRateLimits: () => RateLimitService | null
+  hasRecoveredAfter?: (provider: OrderedAccountProvider, key: string, since: number) => boolean
   structuredAgentLaunchEnv: (
     provider: OrderedAccountProvider,
     settings: AccountSwitchSettings
@@ -173,6 +174,12 @@ export function createHostAutomaticSwitchAdapters(
                 store.updateSettings?.(patch)
               },
               rateLimits: deps.usageRateLimits(),
+              ...(deps.hasRecoveredAfter
+                ? {
+                    hasRecoveredAfter: (key: string, since: number) =>
+                      deps.hasRecoveredAfter!(provider, key, since)
+                  }
+                : {}),
               markSignedOut: (id, signedOutAt) => selection.markAccountSignedOut(id, signedOutAt),
               now: Date.now,
               launchEnv: () => ({

@@ -163,13 +163,14 @@ it('selects later accounts in order wrapping around, honors cooldowns and fresh 
       ).resolves.toMatchObject({ id: 'a' })
 
       const pickFromB = (
-        observations: Parameters<typeof selectNextHostAccount>[0]['observations']
+        observations: Parameters<typeof selectNextHostAccount>[0]['observations'],
+        cooldowns?: Record<string, number>
       ) =>
         selectNextHostAccount({
           provider: 'claude',
           settings,
           observations,
-          cooldowns: undefined,
+          cooldowns,
           launchEnv: {},
           activeAccount: { id: 'b', home: homeOf('b') },
           affectedChats: affected,
@@ -211,44 +212,22 @@ it('selects later accounts in order wrapping around, honors cooldowns and fresh 
         ])
       await expect(pickFromB(roomOnA(NOW))).resolves.toMatchObject({ id: 'a' })
       await expect(pickFromB(roomOnA(NOW - 10 * HOUR))).resolves.toMatchObject({ id: 'c' })
-    }
-  )
-})
 
-it('ends a guessed cooldown once a reading taken after it began shows room, but not a provider reset', async () => {
-  await withClaudeAccounts(
-    ['a', 'b', 'c'],
-    ['a', 'b', 'c'],
-    async ({ homeOf, transcriptPath, settings }) => {
-      // c's guess began an hour ago (default length 5h, 4h left); a is the fallback pick.
+      // A guessed cooldown ends once a reading after its start shows room, unlike a provider reset.
       const until = NOW + 4 * HOUR
-      const pick = (readingAt: number, usedPercent: number, guessed: boolean) => {
+      const pickWithGuess = (readingAt: number, usedPercent: number, guessed: boolean) => {
         settings.accountFallbackCooldowns = guessed ? { claude: { c: until } } : undefined
-        return selectNextHostAccount({
-          provider: 'claude',
-          settings,
-          observations: indexAccountUsageObservations(null, [
+        return pickFromB(
+          indexAccountUsageObservations(null, [
             { accountId: 'c', rateLimits: sessionReading('c', usedPercent, 2, readingAt) }
           ]),
-          cooldowns: { c: until },
-          launchEnv: {},
-          activeAccount: { id: 'b', home: homeOf('b') },
-          affectedChats: [
-            {
-              record: agentSessionRecordFixture({
-                sessionId: 'cut-chat',
-                accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: homeOf('b') }
-              }),
-              transcriptPath
-            }
-          ],
-          now: NOW
-        })
+          { c: until }
+        )
       }
-      await expect(pick(NOW, 0, true)).resolves.toMatchObject({ id: 'c' })
-      await expect(pick(NOW, 0, false)).resolves.toMatchObject({ id: 'a' })
-      await expect(pick(NOW - 2 * HOUR, 0, true)).resolves.toMatchObject({ id: 'a' })
-      await expect(pick(NOW, 100, true)).resolves.toMatchObject({ id: 'a' })
+      await expect(pickWithGuess(NOW, 0, true)).resolves.toMatchObject({ id: 'c' })
+      await expect(pickWithGuess(NOW, 0, false)).resolves.toMatchObject({ id: 'a' })
+      await expect(pickWithGuess(NOW - 2 * HOUR, 0, true)).resolves.toMatchObject({ id: 'a' })
+      await expect(pickWithGuess(NOW, 100, true)).resolves.toMatchObject({ id: 'a' })
     }
   )
 })

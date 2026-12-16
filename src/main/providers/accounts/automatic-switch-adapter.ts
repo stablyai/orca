@@ -11,7 +11,15 @@ import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle
 import type { AgentProviderSessionMetadata } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import {
+  USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
+  type HostUsageLimitCut
+} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import {
+  createProviderRecoveryCheck,
+  DEFAULT_ACCOUNT_COOLDOWN_MS
+} from '../../../shared/settings/account-fallback-cooldowns'
+import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import type { RuntimePtyWorktreeRecord } from '../../runtime/terminal/records/runtime-terminal-state-records'
 
 export const MANAGED_ACCOUNT_LANES: Record<OrderedAccountProvider, ManagedAccountLane> = {
@@ -56,31 +64,47 @@ export function switchCutMatchesSelection(cut: AutomaticAccountSwitchCut, id: st
         (sourceProof?.kind !== 'system' && launchedAccountId === id)
 }
 
+export const isEligibleSwitchChain = (chain: number): boolean =>
+  chain >= 0 && chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
+
 export function provenManagedSwitchCooldown(
   provider: OrderedAccountProvider,
   affected: readonly AutomaticAccountSwitchCut[],
   onward: boolean,
   now: number,
   cutResetAt: (cut: AutomaticAccountSwitchCut['cut'], now: number) => number,
-  sourceKey: () => string
+  sourceKey: () => string,
+  recovery?: {
+    rateLimits?: Pick<RateLimitService, 'cachedAccountUsage'> | null
+    hasRecoveredAfter?: (key: string, since: number) => boolean
+  }
 ): { sourceKey: string | undefined; resetAt: number; guessed: boolean } {
   if (onward) {
     return { sourceKey: undefined, resetAt: 0, guessed: false }
   }
   const proven = affected.filter(isProvenChargeCut)
   const resetSource = proven.length > 0 ? proven : affected
+  const explicit = resetSource.filter((e) => e.cut.resetsAt !== undefined)
+  const deadlineSource = explicit.length > 0 ? explicit : resetSource
   const allSystem = proven.length > 0 && proven.every((e) => e.sourceProof?.kind === 'system')
-  return {
-    sourceKey:
-      proven.length === 0
-        ? undefined
-        : allSystem
-          ? HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]
-          : sourceKey(),
-    resetAt: Math.max(0, ...resetSource.map((e) => cutResetAt(e.cut, now))),
-    // Why: judged on the cuts that set resetAt, so an excluded cut's reset cannot unmark a guess.
-    guessed: resetSource.every((e) => e.cut.resetsAt === undefined)
-  }
+  const key =
+    proven.length === 0
+      ? undefined
+      : allSystem
+        ? HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]
+        : sourceKey()
+  const resetAt = Math.max(0, ...deadlineSource.map((e) => cutResetAt(e.cut, now)))
+  const guessed = explicit.length === 0
+  const stale =
+    guessed &&
+    key !== undefined &&
+    recovery !== undefined &&
+    createProviderRecoveryCheck(
+      provider,
+      recovery.rateLimits?.cachedAccountUsage(provider, true),
+      recovery.hasRecoveredAfter
+    )(key, resetAt - DEFAULT_ACCOUNT_COOLDOWN_MS)
+  return { sourceKey: stale ? undefined : key, resetAt, guessed: guessed && !stale }
 }
 
 export type AutomaticSwitchProvider = AgentSessionRecord['provider']
@@ -181,7 +205,13 @@ export type AutomaticSwitchTerminalAdapter = {
   paneAccount(pane: AutomaticSwitchTerminalPane): string | null | undefined
   accountRevision?(): number
   hostAccount(): string | null
-  noteOffHostLimit?(accountId: string | null, resetAt: number, now: number, group?: string): void
+  noteOffHostLimit?(
+    accountId: string | null,
+    resetAt: number,
+    now: number,
+    group?: string,
+    guessed?: boolean
+  ): void
   isAccountSpent?(
     accountId: string | null,
     cooldowns: Readonly<Record<string, number>> | undefined,

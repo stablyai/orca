@@ -6,20 +6,19 @@ import {
   readHandledSwitchRoot,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
+import { recordManagedSwitchState } from './automatic-switch-source-recording'
 import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import {
   markAntigravityVaultAccountSignedOut,
+  restoreAutomaticSwitchStatePatch,
   stopOnwardSwitchCuts,
   type AccountSwitchSettings,
   type AutomaticAccountSwitchSkipReason
 } from './automatic-switch-reason'
 import type { AccountSwitchStatePatch } from './automatic-account-switch'
 import {
-  recordManagedSwitchState,
-  restoreManagedSwitchStatePatch
-} from './automatic-switch-fallback-marks'
-import {
+  isEligibleSwitchChain,
   switchCutMatchesSelection,
   type AutomaticAccountSwitchCut,
   type AutomaticAccountSwitchSkip,
@@ -122,7 +121,7 @@ export function filterManagedSwitchCuts(
 ): { onward: boolean; pending: AutomaticAccountSwitchCut[] } {
   const eligible = cuts.filter((c) => {
     if (
-      c.cut.chain !== 0 ||
+      !isEligibleSwitchChain(c.cut.chain) ||
       c.cut.turnEndedAt <= after ||
       c.cut.turnEndedAt > now ||
       !isCurrent(c)
@@ -291,7 +290,7 @@ export function createManagedRollbackRecorder(
       )
       deps.saveState(rec)
       undo = () => {
-        const patch = restoreManagedSwitchStatePatch(deps.settings(), before, rec, provider)
+        const patch = restoreAutomaticSwitchStatePatch(deps.settings(), before, rec, provider)
         if (patch) {
           deps.saveState(patch)
         }

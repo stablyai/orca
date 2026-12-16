@@ -189,7 +189,12 @@ export async function installOnJournal(
       onState: delivery.reconcile
     })
   }
-  subscribeAccountRecoveryFeed(host, store, deps.usageLimitAutoContinue?.noteTurnSucceeded)
+  const stopAccountRecovery = subscribeAccountRecoveryFeed(
+    host,
+    store,
+    deps.usageLimitAutoContinue?.noteTurnSucceeded,
+    deps.usageLimitAutoContinue?.subscribeFallbackCooldownUsageRecovery
+  )
   const turnContextHost = host
   subscribeTurnContextFeeds(turnContextHost, deps.turnContext, (sessionId, clientMessageId, body) =>
     writeStructuredAgentSessionOrcaNote(turnContextHost, sessionId, clientMessageId, body)
@@ -251,6 +256,7 @@ export async function installOnJournal(
     setStructuredAgentSessionHost(host)
     turnAttention?.start()
   } catch (error) {
+    stopAccountRecovery()
     turnAttention?.stop()
     stopTurnAttention?.()
     detachCatalog?.()
@@ -270,6 +276,7 @@ export async function installOnJournal(
       deps.logger
     ),
     stopBackgroundWork: () => {
+      stopAccountRecovery()
       turnAttention?.stop()
       stopTurnAttention?.()
       const namingStopped = providerNaming.stop()

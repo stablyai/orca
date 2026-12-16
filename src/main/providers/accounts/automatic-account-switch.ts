@@ -71,6 +71,7 @@ type Deps = {
   settings: () => AccountSwitchSettings
   saveState: (patch: AccountSwitchStatePatch) => void
   rateLimits: Pick<RateLimitService, 'cachedAccountUsage'> | null
+  hasRecoveredAfter?: (key: string, since: number) => boolean
   markSignedOut?: (accountId: string, signedOutAt: number) => Promise<void> | void
   launchEnv: () => NodeJS.ProcessEnv
   launchHome: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome | null>
@@ -113,7 +114,6 @@ export async function switchAccountAfterLimit(
     provider === 'claude'
       ? (p: string) => timed(hasClaudeNonSubscriptionSettingsEnv(p)).then((r) => !r.ok || r.value)
       : undefined
-  // Record verified source cooldowns independently of current selection, backups, or switch outcome.
   settings = await recordManagedSourceCooldowns(provider, cuts, after, now, accounts, isCurrent, {
     ...deps,
     skipHome
@@ -242,7 +242,8 @@ export async function switchAccountAfterLimit(
       onward,
       now,
       cutCooldownResetAt,
-      () => hostCooldownAccountKey(provider, id, covered)
+      () => hostCooldownAccountKey(provider, id, covered),
+      deps
     )
     return await commitAtCut(trigger, async () => {
       if (!current() || deps.now() >= deadlineAt) {
@@ -257,7 +258,6 @@ export async function switchAccountAfterLimit(
         deps,
         () => current() && deps.now() < deadlineAt,
         superseded,
-        // No cut named a reset, so the cooldown is a guess that fresher evidence of room may end.
         guessed
       )
       let [moved, settled] = [false, false]

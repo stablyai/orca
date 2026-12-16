@@ -9,12 +9,19 @@ import { applyJournalDomainSubmission } from './journal-domain-submission-admiss
 import { applyJournalDomainDispatch } from './journal-domain-dispatch'
 import { applyJournalDomainItem } from './journal-domain-item'
 import { readJournalDomainDispatchItem } from './journal-domain-dispatch-placement'
+import { readJournalSqlUsageLimitCut } from './journal-sql-status-cuts'
+import { JournalSqlStatusContext } from './journal-sql-status-context'
 import { journalDomainSubmission } from './journal-domain-status-inputs'
 import { JournalSqlScope } from './journal-sql-scope'
+import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import { codexTurnLifecycleIdentity } from '../../codex/structured/journal/codex-structured-journal-translation-turns'
 import { codexProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { AgentJournalSubmissionSchema } from '../../../shared/agent-session/journal/agent-session-journal-submission-schema'
 import { savedRewindKeys } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
@@ -93,8 +100,7 @@ function journal() {
       },
       now++
     )
-  /** The agent took the message as a steer and answered it in `turnId`. */
-  const acceptSteer = (id: string, turnId: string) =>
+  const acceptSteer = (id: string, turnId: string, via: 'start' | 'steer' = 'steer') =>
     applyJournalDomainDispatch(
       db,
       target,
@@ -105,7 +111,7 @@ function journal() {
           fence: 1,
           state: 'accepted',
           providerIdentity: { provider: 'orca', clientMessageId: id },
-          answeredInTurn: { turn: codexTurnLifecycleIdentity('chat', turnId), via: 'steer' }
+          answeredInTurn: { turn: codexTurnLifecycleIdentity('chat', turnId), via }
         }
       },
       now++
@@ -134,7 +140,55 @@ function journal() {
   const answeringTurn = (id: string) =>
     journalDomainSubmission(new JournalSqlScope(db, target.sessionId, target.epoch), id)
       ?.answeredInTurn?.turnItemId
-  return { send, openTurn, acceptSteer, stopSteer, submission, scope, answeringTurn }
+  const failAtLimit = (turnId: string, opener: string, resetsAt: number) => {
+    const identity = codexTurnLifecycleIdentity('chat', turnId)
+    const turnScope = { kind: 'turn' as const, turnItemId: agentJournalItemKey(identity) }
+    const fact = agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt } })
+    const status = {
+      kind: 'status' as const,
+      ...agentSessionFailureWords(fact, { surface: 'row' })
+    }
+    const turn = {
+      kind: 'turn' as const,
+      turnId,
+      state: 'completed' as const,
+      outcome: 'failure' as const,
+      completedAt: now,
+      userItemId: agentJournalSubmissionKey(opener)
+    }
+    applyJournalDomainItem(
+      db,
+      target,
+      { kind: 'item', identity, body: turn, options: { turnScope: { kind: 'thread' }, fence: 1 } },
+      now++
+    )
+    applyJournalDomainItem(
+      db,
+      target,
+      {
+        kind: 'item',
+        identity: { provider: 'orca', clientMessageId: `${turnId}-limit` },
+        body: status,
+        options: { turnScope, fence: 1 }
+      },
+      now++
+    )
+  }
+  const usageLimitCut = () =>
+    readJournalSqlUsageLimitCut(
+      new JournalSqlStatusContext(new JournalSqlScope(db, target.sessionId, target.epoch))
+    )
+  return {
+    send,
+    openTurn,
+    acceptSteer,
+    stopSteer,
+    failAtLimit,
+    usageLimitCut,
+    submission,
+    scope,
+    answeringTurn
+  }
 }
 
 describe('a steer answered in a turn', () => {
@@ -148,6 +202,16 @@ describe('a steer answered in a turn', () => {
     chat.acceptSteer('m2', 't1')
     expect(chat.answeringTurn('m2')).toBeDefined()
     expect(chat.scope('m2')).toEqual(before)
+
+    // A follow-up steer answered inside the turn must not mask that turn's usage-limit cut.
+    chat.acceptSteer('m1', 't1', 'start')
+    const resetsAt = 1_800_003_600_000
+    chat.failAtLimit('t1', 'm1', resetsAt)
+    expect(chat.usageLimitCut()).toMatchObject({
+      turnItemId: agentJournalItemKey(codexTurnLifecycleIdentity('chat', 't1')),
+      resetsAt,
+      chain: 0
+    })
   })
 
   it('moves into the turn when that turn began after the message was sent', () => {

@@ -20,7 +20,13 @@ import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/c
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { agyCooldownKey, type AgyQuotaGroup } from '../../antigravity/agy-quota-group'
-import { nextFallbackCooldownMarks } from '../../../shared/settings/account-fallback-cooldowns'
+import {
+  applyManagedCooldownUpdates,
+  createProviderRecoveryCheck,
+  DEFAULT_ACCOUNT_COOLDOWN_MS
+} from '../../../shared/settings/account-fallback-cooldowns'
+import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
+import { USAGE_LIMIT_CONTINUE_CHAIN_LIMIT } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { AccountSwitchStatePatch } from './automatic-account-switch'
 import { isProvenChargeCut, type AutomaticAccountSwitchCut } from './automatic-switch-adapter'
 import type { AccountSwitchSettings } from './automatic-switch-reason'
@@ -83,18 +89,24 @@ export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwi
   deps: {
     settings: () => T
     saveState: (patch: AccountSwitchStatePatch) => void
+    rateLimits?: Pick<RateLimitService, 'cachedAccountUsage'> | null
     skipHome?: (homePath: string) => Promise<boolean>
+    hasRecoveredAfter?: (key: string, since: number) => boolean
   }
 ): Promise<T> {
-  const existing = deps.settings().accountCooldowns?.[provider]
-  const updates: Record<string, number> = {}
-  // Accounts a current cut named a provider reset for; their deadlines are never guesses.
-  const provided = new Set<string>()
+  const hasRecovered = createProviderRecoveryCheck(
+    provider,
+    deps.rateLimits?.cachedAccountUsage(provider, true),
+    deps.hasRecoveredAfter
+  )
+  const explicitUpdates: Record<string, number> = {}
+  const guessedUpdates: Record<string, number> = {}
   const skippedHomes = new Map<string, boolean>()
   for (const entry of cuts) {
     if (
       entry.onward ||
-      entry.cut.chain !== 0 ||
+      entry.cut.chain < 0 ||
+      entry.cut.chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT ||
       entry.cut.turnEndedAt <= after ||
       entry.cut.turnEndedAt > now ||
       !isCurrent(entry)
@@ -113,40 +125,30 @@ export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwi
     if (!key) {
       continue
     }
-    if (entry.cut.resetsAt !== undefined) {
-      provided.add(key)
-    }
     const until = cutCooldownResetAt(entry.cut, now)
-    if (Number.isFinite(until) && until > Math.max(now, existing?.[key] ?? 0, updates[key] ?? 0)) {
-      updates[key] = until
+    if (!Number.isFinite(until) || until <= now) {
+      continue
+    }
+    if (entry.cut.resetsAt !== undefined) {
+      if (until > (explicitUpdates[key] ?? 0)) {
+        explicitUpdates[key] = until
+      }
+    } else if (
+      !hasRecovered(key, until - DEFAULT_ACCOUNT_COOLDOWN_MS) &&
+      until > (guessedUpdates[key] ?? 0)
+    ) {
+      guessedUpdates[key] = until
     }
   }
-  if (Object.keys(updates).length > 0) {
-    const before = deps.settings()
-    const { accountCooldowns } = nextAutomaticAccountSwitchState(
-      before,
-      provider,
-      undefined,
-      0,
-      [],
-      now,
-      updates
-    )
-    // Why: a guessed deadline carries its mark from the write that sets it, so room or a
-    // successful turn can end it even when no switch commits after this.
-    let marks: Pick<AccountSwitchStatePatch, 'accountFallbackCooldowns'> = before
-    for (const [key, until] of Object.entries(updates)) {
-      marks = {
-        accountFallbackCooldowns: nextFallbackCooldownMarks(
-          marks,
-          provider,
-          accountCooldowns?.[provider],
-          key,
-          provided.has(key) ? undefined : until
-        )
-      }
-    }
-    deps.saveState({ accountCooldowns, ...marks })
+  const patch = applyManagedCooldownUpdates(
+    deps.settings(),
+    provider,
+    explicitUpdates,
+    guessedUpdates,
+    now
+  )
+  if (patch) {
+    deps.saveState(patch)
   }
   return deps.settings()
 }
@@ -256,5 +258,30 @@ export function pruneRemovedAgyCooldownsOnStore(
     store.updateSettings?.({
       accountCooldowns: { ...existing, antigravity: pruned }
     })
+  }
+}
+
+export function recordManagedSwitchState(
+  before: AccountSwitchSettings,
+  provider: OrderedAccountProvider,
+  sourceKey: string | undefined,
+  resetAt: number,
+  handledIds: readonly string[],
+  at: number,
+  guessed: boolean
+) {
+  const handled = nextAutomaticAccountSwitchState(before, provider, undefined, 0, handledIds, at)
+  const updates = sourceKey !== undefined ? { [sourceKey]: resetAt } : {}
+  const cooldowns = applyManagedCooldownUpdates(
+    before,
+    provider,
+    guessed ? {} : updates,
+    guessed ? updates : {},
+    at,
+    true
+  )!
+  return {
+    automaticAccountSwitchHandledCuts: handled.automaticAccountSwitchHandledCuts,
+    ...cooldowns
   }
 }

@@ -10,7 +10,10 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
 import { automaticAccountSwitchAfter } from '../../../../shared/settings/host-owned-settings'
 import { cooldownHolds } from '../../../../shared/settings/account-fallback-cooldowns'
-import { noteTurnSucceededOnAccount } from './account-recovery-turn-feed'
+import {
+  createAccountRecoveryDeps,
+  type AccountRecoveryOptions
+} from './account-recovery-turn-feed'
 import {
   continuesAfterUsageLimit,
   lowerSwitchFloorForCut
@@ -261,13 +264,17 @@ export function earliestOtherCoolingDownAccountResetAt(
   return undefined
 }
 
+type UsageRateLimits = Pick<
+  RateLimitService,
+  'cachedAccountUsage' | 'cachedAntigravityAccounts' | 'cachedUsageRevision'
+> &
+  Partial<Pick<RateLimitService, 'onStateChange'>>
+
 export function usageLimitAutoContinueSwitchDeps(
   settings: () => Partial<AccountSwitchSettings>,
-  rateLimits: () => Pick<
-    RateLimitService,
-    'cachedAccountUsage' | 'cachedAntigravityAccounts' | 'cachedUsageRevision'
-  > | null,
-  updateSettings?: (patch: Partial<GlobalSettings>) => void
+  rateLimits: () => UsageRateLimits | null,
+  updateSettings?: (patch: Partial<GlobalSettings>) => void,
+  recovery?: AccountRecoveryOptions
 ) {
   const cache = new Map<
     string,
@@ -276,7 +283,7 @@ export function usageLimitAutoContinueSwitchDeps(
   return {
     isEnabled: () => continuesAfterUsageLimit(settings()),
     isAutomaticAccountSwitchingOn: () => settings().automaticAccountSwitching === true,
-    noteTurnSucceeded: noteTurnSucceededOnAccount(settings, updateSettings),
+    ...createAccountRecoveryDeps(settings, rateLimits, updateSettings, recovery),
     allowSwitchForCut: (provider: string | undefined, turnEndedAt?: number) => {
       const floors = provider
         ? lowerSwitchFloorForCut(provider, settings(), turnEndedAt)

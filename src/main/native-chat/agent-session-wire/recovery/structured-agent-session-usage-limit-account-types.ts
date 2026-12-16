@@ -10,6 +10,8 @@ export type UsageLimitAccountSwitching = {
   automaticSwitchAdapters?: ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter>
   /** A turn succeeded on the account `record` launched under; must not throw. */
   noteTurnSucceeded?: (record: AgentSessionRecord, succeededAt: number) => void
+  /** Subscribes to rate-limit state updates that clear recovered fallback cooldowns. */
+  subscribeFallbackCooldownUsageRecovery?: () => () => void
 }
 
 export type UsageLimitAccountUsage = {

@@ -1,4 +1,7 @@
-import { offHostLimitRecorder } from '../../terminal/recovery/terminal-usage-limit-cooldown'
+import {
+  offHostLimitRecorder,
+  type CooldownStore
+} from '../../terminal/recovery/terminal-usage-limit-cooldown'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
@@ -46,18 +49,16 @@ export type AutomaticTerminalRuntime = {
     getClaudeAccountsSnapshot(mode?: 'folders'): ClaudeRateLimitAccountsState
   }
   readonly store: () =>
-    | {
-        getSettings(): Partial<
+    | CooldownStore<
+        Partial<
           Pick<
             GlobalSettings,
             | 'activeClaudeManagedAccountId'
             | 'activeClaudeManagedAccountIdsByRuntime'
             | 'claudeManagedAccounts'
-            | 'accountCooldowns'
           >
         >
-        updateSettings?(patch: Pick<GlobalSettings, 'accountCooldowns'>): void
-      }
+      >
     | undefined
   isReattachedPty(pty: RuntimePtyWorktreeRecord): boolean
   getPtyRecordForPaneKey?(paneKey: string): RuntimePtyWorktreeRecord | undefined

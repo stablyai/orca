@@ -167,7 +167,11 @@ export function resolvePublishedUsageLimitState(args: {
     return undefined
   }
   const published = publishedUsageLimitContinue(cut, hold, state)
-  const canSwitch = cut.chain === 0 && published?.state === 'scheduled' && !published.limitedAccount
+  const chainEligible =
+    args.record?.provider === 'antigravity'
+      ? cut.chain === 0
+      : cut.chain >= 0 && cut.chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
+  const canSwitch = chainEligible && published?.state === 'scheduled' && !published.limitedAccount
   const earlier =
     canSwitch &&
     !hold.unknownReset &&
