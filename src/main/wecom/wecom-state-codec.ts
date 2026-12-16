@@ -17,6 +17,7 @@ export type WeComReplyBinding = {
   streamStartedAt?: number
   /** True once the platform acked the placeholder, so finishing it is the cheaper answer. */
   placeholderAccepted?: boolean
+  acknowledged?: number
   createdAt: number
 }
 
@@ -31,6 +32,7 @@ const ReplyBindingSchema = lazyZodSchema(() =>
     streamId: z.string().min(1).optional(),
     streamStartedAt: z.number().optional(),
     placeholderAccepted: z.boolean().optional(),
+    acknowledged: z.int().nonnegative().optional(),
     createdAt: z.number()
   })
 )

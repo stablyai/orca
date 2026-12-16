@@ -129,7 +129,12 @@ export class WeComStateStore {
   updateReplyBinding(
     externalId: string,
     deliveryId: string,
-    patch: Partial<Pick<WeComReplyBinding, 'streamId' | 'streamStartedAt' | 'placeholderAccepted'>>
+    patch: Partial<
+      Pick<
+        WeComReplyBinding,
+        'acknowledged' | 'streamId' | 'streamStartedAt' | 'placeholderAccepted'
+      >
+    >
   ): void {
     const key = pairKey(externalId, deliveryId)
     const existing = this.replyBindings.get(key)

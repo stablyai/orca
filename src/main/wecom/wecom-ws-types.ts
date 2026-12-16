@@ -5,6 +5,7 @@ export type WeComMixedItem = {
   msgtype?: string
   text?: { content?: string }
   image?: unknown
+  file?: unknown
 }
 
 export type WeComInboundBody = {
@@ -18,6 +19,9 @@ export type WeComInboundBody = {
   msgtype?: string
   create_time?: number
   text?: { content?: string }
+  quote?: WeComInboundBody
+  image?: unknown
+  file?: unknown
   mixed?: { msg_item?: WeComMixedItem[] }
   /** The platform's own speech-to-text transcript, when it made one. */
   voice?: { content?: string }

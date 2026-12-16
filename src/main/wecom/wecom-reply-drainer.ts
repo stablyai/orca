@@ -8,7 +8,8 @@ import {
   drainLocalReplies,
   localReplyText
 } from '../external-conversations/local-connector-replies'
-import { sendWeComAnswer, type WeComReplySender } from './wecom-bridge-delivery'
+import { deliverWeComParts } from './wecom-parts'
+import { sendWeComAnswer, type WeComPost, type WeComReplySender } from './wecom-bridge-delivery'
 import { parseWeComConversationExternalId } from './wecom-message-text'
 import { WECOM_REPLY_BINDING_TTL_MS, type WeComStateStore } from './wecom-state-store'
 
@@ -23,6 +24,7 @@ type FilledRow = JournalConnectorReplyRow & { fill: NonNullable<JournalConnector
 export type WeComReplyDrainerDeps = {
   stateStore: WeComStateStore
   replyJournal: () => ConnectorReplyJournal | null
+  post?: WeComPost
   send: WeComReplySender
   listBotIds: () => string[]
   /**
@@ -215,22 +217,45 @@ export class WeComReplyDrainer {
         return false
       }
       try {
-        await sendWeComAnswer(this.deps.send, {
-          wecomBotId,
-          reqId: binding.reqId,
+        await deliverWeComParts(
           text,
-          ...(binding.streamId && binding.streamStartedAt !== undefined
-            ? {
-                stream: {
-                  id: binding.streamId,
-                  startedAt: binding.streamStartedAt,
-                  // The receipt decides; without one, what the binding remembered decides.
-                  accepted: accepted ?? binding.placeholderAccepted === true
-                }
+          binding.acknowledged ?? 0,
+          async (content, index) => {
+            const current = this.deps.stateStore.getReplyBinding(
+              row.conversation.externalId,
+              row.deliveryId
+            )
+            if (this.stopped || current?.reqId !== binding.reqId) {
+              throw new Error('wecom_stale_binding')
+            }
+            if (index > 0) {
+              if (!this.deps.post) {
+                throw new Error('wecom_not_connected')
               }
-            : {}),
-          now
-        })
+              return this.deps.post(wecomBotId, parsed.conversationId, content)
+            }
+            await sendWeComAnswer(this.deps.send, {
+              wecomBotId,
+              reqId: binding.reqId,
+              text: content,
+              ...(binding.streamId && binding.streamStartedAt !== undefined
+                ? {
+                    stream: {
+                      id: binding.streamId,
+                      startedAt: binding.streamStartedAt,
+                      // The receipt decides; without one, what the binding remembered decides.
+                      accepted: accepted ?? binding.placeholderAccepted === true
+                    }
+                  }
+                : {}),
+              now
+            })
+          },
+          (acknowledged) =>
+            this.deps.stateStore.updateReplyBinding(row.conversation.externalId, row.deliveryId, {
+              acknowledged
+            })
+        )
       } catch (error: unknown) {
         this.attempts.set(key, (this.attempts.get(key) ?? 0) + 1)
         if ((this.attempts.get(key) ?? 0) >= MAX_DELIVERY_ATTEMPTS) {

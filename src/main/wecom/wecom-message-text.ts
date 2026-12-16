@@ -71,8 +71,7 @@ export function extractWeComMessageText(body: WeComInboundBody): string | null {
     if (!text) {
       return null
     }
-    // The bot cannot read pictures, so it is told here rather than in a second message.
-    return pictures > 0 ? `${text}\n[${pictures} image(s) not readable here]` : text
+    return pictures > 0 ? `${text}\n[${pictures} image(s)]` : text
   }
   if (ATTACHMENT_ONLY_TYPES.has(msgtype)) {
     return null

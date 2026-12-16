@@ -1,10 +1,7 @@
 // Host coordinator for WeCom AI bots: one long connection per BotID, on the host that owns the
 // credential file. The SDK owns heartbeats and backoff, so this class never schedules a retry of
 // its own and a network close can never become two competing backoffs.
-import type {
-  ConnectorWeComBotStatus,
-  WeComFailureReason
-} from '../../shared/connector-bot-wecom-contract'
+import type { ConnectorWeComBotStatus } from '../../shared/connector-bot-wecom-contract'
 import { WeComBridge } from './wecom-bridge'
 import { WeComCallbackAdmission } from './wecom-callback-admission'
 import { pairWeComOwner, type WeComOwnerPairingDeps } from './wecom-owner-pairing'
@@ -15,6 +12,7 @@ import {
 } from './wecom-credential-store'
 import type { WeComHostServiceDeps } from './wecom-host-service-types'
 
+import { WeComMedia } from './wecom-media'
 import { WeComRouter } from './wecom-router'
 import { defaultWeComStateStorePath, WeComStateStore } from './wecom-state-store'
 
@@ -23,13 +21,7 @@ import { weComConnectorOn } from './wecom-switch'
 import type { WeComEventBody, WeComInboundBody } from './wecom-ws-types'
 import { WeComWsClient, type WeComConnectionUpdate } from './wecom-ws-client'
 
-type LiveBot = {
-  credential: WeComBotCredential
-  client: WeComWsClient
-  connectionState: ConnectorWeComBotStatus['connectionState']
-  failureReason?: WeComFailureReason
-  lastInboundMessageAt?: number
-}
+import { weComStatus, type LiveBot } from './wecom-status'
 
 export class WeComHostService {
   private readonly deps: WeComHostServiceDeps
@@ -88,10 +80,21 @@ export class WeComHostService {
         pairWeComOwner(this.ownerPairing, credential, senderUserId),
       ...(deps.now ? { now: deps.now } : {})
     })
+    const media = new WeComMedia(deps.userDataPath)
+    void media.cleanup()
     this.bridge = new WeComBridge({
+      media,
+      active: ({ credential }) => this.live.get(credential.wecomBotId)?.credential === credential,
       seam: () => deps.seam?.() ?? null,
       host: () => deps.host?.() ?? {},
       stateStore: this.stateStore,
+      post: async (id, chat, text) => {
+        const client = this.getClient(id)
+        if (!client) {
+          throw new Error('wecom_not_connected')
+        }
+        await client.post(chat, text)
+      },
       send: async (wecomBotId, reqId, body) => {
         const client = this.live.get(wecomBotId)?.client
         if (!client) {
@@ -99,7 +102,7 @@ export class WeComHostService {
         }
         await client.reply(reqId, body)
       },
-      listBotIds: () => [...this.live.keys()],
+      listBotIds: () => this.connectedBotIds(),
       replyJournal: () => deps.replyJournal?.() ?? null,
       ...(deps.placeholderWaitMs !== undefined
         ? { placeholderWaitMs: deps.placeholderWaitMs }
@@ -288,23 +291,7 @@ export class WeComHostService {
     const stored = botId
       ? await this.credentialStore.getBotsForBot(botId)
       : await this.credentialStore.listBots()
-    return stored.map(
-      ({ secret: _secret, updatedAt: _updatedAt, installationId: _id, ...meta }) => {
-        const live = this.live.get(meta.wecomBotId)
-        return {
-          ...meta,
-          connectionState: live?.connectionState ?? 'disconnected',
-          ...(live?.failureReason ? { failureReason: live.failureReason } : {}),
-          // The only way to become the owner is this code, so it is minted whenever none is paired.
-          ...(!meta.ownerWecomUserId
-            ? { pairingCode: this.router.ensurePairingCode(meta.wecomBotId) }
-            : {}),
-          ...(live?.lastInboundMessageAt !== undefined
-            ? { lastInboundMessageAt: live.lastInboundMessageAt }
-            : {})
-        }
-      }
-    )
+    return weComStatus(stored, this.live, this.router)
   }
 
   private recordState(

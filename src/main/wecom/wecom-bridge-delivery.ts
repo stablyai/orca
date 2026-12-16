@@ -8,6 +8,7 @@ export const WECOM_STREAM_FINISH_DEADLINE_MS = 9 * 60 * 1_000
 /** The platform caps a message at 20480 bytes of UTF-8. */
 export const WECOM_REPLY_MAX_BYTES = 20_480
 
+export type WeComPost = (bot: string, chat: string, text: string) => Promise<void>
 export type WeComReplySender = (
   wecomBotId: string,
   reqId: string,

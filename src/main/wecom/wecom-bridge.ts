@@ -1,4 +1,6 @@
 // Bridges an admitted WeCom message into Orca's external conversation seam and owns the reply window.
+import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
+import type { WeComMedia } from './wecom-media'
 import { weComReplyAccount } from '../../shared/connector-bot-wecom-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
@@ -10,6 +12,7 @@ import {
   weComStreamId,
   WECOM_PLACEHOLDER_WAIT_MS,
   withinPlaceholderBudget,
+  type WeComPost,
   type WeComReplySender
 } from './wecom-bridge-delivery'
 import { WeComReplyDrainer } from './wecom-reply-drainer'
@@ -23,6 +26,9 @@ export type WeComBridgeDeps = {
   seam: () => ExternalConversationSeam | null
   host: () => ExternalConversationHost
   stateStore: WeComStateStore
+  media?: WeComMedia
+  active?: (routed: WeComRoutedMessage) => boolean
+  post?: WeComPost
   send: WeComReplySender
   listBotIds: () => string[]
   replyJournal: () => ConnectorReplyJournal | null
@@ -48,6 +54,7 @@ export class WeComBridge {
       stateStore: deps.stateStore,
       replyJournal: deps.replyJournal,
       send: deps.send,
+      post: deps.post,
       listBotIds: deps.listBotIds,
       placeholderOutcome: (externalId, deliveryId) =>
         this.placeholderReceipt(externalId, deliveryId),
@@ -152,10 +159,17 @@ export class WeComBridge {
       .catch(() => undefined)
 
     const key: ConversationKey = { source: 'wecom', externalId }
+    const text = (await this.deps.media?.prepare(routed.body, routed.text)) ?? routed.text
+    if (this.deps.active && !this.deps.active(routed)) {
+      this.forgetPlaceholder(externalId, routed.msgid)
+      this.deps.stateStore.forgetReplyBinding(externalId, routed.msgid)
+      return
+    }
     const asker = {
+      name: routed.senderName,
       userId: routed.senderUserId,
       role: routed.role,
-      text: routed.text,
+      text,
       context: [],
       place: {
         kind: routed.isGroup ? ('channel' as const) : ('direct_message' as const),
@@ -163,18 +177,19 @@ export class WeComBridge {
       }
     }
     const reply = { account: weComReplyAccount(wecomBotId) }
-    const target = { kind: 'bot-chat' as const, botId: routed.bot.id }
+    const target = { kind: 'bot' as const, botId: routed.bot.id }
     const host = this.deps.host()
     try {
-      await (seam.linkedChat(key, routed.bot.id)
-        ? seam.send(host, key, routed.msgid, { text: routed.text, asker, reply })
-        : seam.start(host, key, routed.msgid, {
-            agent: routed.bot.agent,
-            target,
-            prompt: routed.text,
-            asker,
-            reply
-          }))
+      const delivered = await deliverLocalMessage(seam, host, key, routed.msgid, {
+        agent: routed.bot.agent,
+        target,
+        prompt: text,
+        asker,
+        reply
+      })
+      if (delivered.outcome === 'refused') {
+        throw new Error('wecom_delivery_refused')
+      }
     } catch (error: unknown) {
       this.deps.stateStore.forgetReplyBinding(externalId, routed.msgid)
       console.warn('[wecom] could not start a turn; telling the asker', {

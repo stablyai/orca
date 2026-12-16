@@ -48,16 +48,11 @@ function fieldOf(value: unknown, key: string): unknown {
 }
 
 function asError(reason: unknown): Error {
-  if (reason instanceof Error) {
-    return reason
-  }
   const errcode = fieldOf(reason, 'errcode')
   // The SDK rejects a refused reply with the ack frame itself; its message may echo our own content,
-  // so only the platform's code and message are kept.
+  // so only the platform's code is kept.
   return new Error(
-    typeof errcode === 'number'
-      ? `wecom_reply_failed:${errcode}:${String(fieldOf(reason, 'errmsg') ?? '')}`
-      : 'wecom_reply_failed'
+    typeof errcode === 'number' ? `wecom_reply_failed:${errcode}` : 'wecom_reply_failed'
   )
 }
 
@@ -167,6 +162,18 @@ export class WeComWsClient {
       client?.disconnect()
     } catch {
       // A socket the platform already closed needs no goodbye.
+    }
+  }
+
+  async post(chatId: string, content: string): Promise<void> {
+    const client = this.client
+    if (!client || this.state !== 'connected') {
+      throw new Error('wecom_not_connected')
+    }
+    try {
+      await client.sendMessage(chatId, { msgtype: 'markdown', markdown: { content } })
+    } catch {
+      throw new Error('wecom_post_failed')
     }
   }
 

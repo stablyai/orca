@@ -86,11 +86,15 @@ export const BOT_WECOM_METHODS = [
         const previous = saved.find((entry) => entry.wecomBotId === wecomBotId)
         // Re-saving a binding rotates its Secret; it never un-pairs the owner WeCom already confirmed.
         const stored = await host?.credentialStore.getBot(wecomBotId)
-        const confirmedOwner = stored?.ownerWecomUserId ?? previous?.ownerWecomUserId
+        if (stored && stored.botId !== botId) {
+          return fail('wecom_bot_already_linked')
+        }
+        const confirmedOwner = stored?.ownerWecomUserId
         const confirmedOwnerName = stored?.ownerName ?? previous?.ownerName
         const credential: WeComBotCredential = {
           wecomBotId,
           secret,
+          installationId: stored?.installationId,
           botId,
           ...(confirmedOwner ? { ownerWecomUserId: confirmedOwner } : {}),
           ...(confirmedOwnerName ? { ownerName: confirmedOwnerName } : {}),
@@ -134,8 +138,11 @@ export const BOT_WECOM_METHODS = [
     permission: 'accounts-admin',
     share: 'not-shared',
     params: BotWeComBot,
-    handler: ({ wecomBotId }, ctx) =>
+    handler: ({ botId, wecomBotId }, ctx) =>
       weComRpc.withHost(ctx, async (host) => {
+        if ((await host.credentialStore.getBot(wecomBotId))?.botId !== botId) {
+          return fail('wecom_bot_not_found')
+        }
         const reconnected = await host.reconnectBot(wecomBotId)
         return reconnected ? ok(undefined) : fail('wecom_bot_not_found')
       })
@@ -147,6 +154,10 @@ export const BOT_WECOM_METHODS = [
     params: BotWeComBot,
     handler: ({ botId, wecomBotId }, ctx) =>
       weComRpc.withHost(ctx, async (host) => {
+        const saved = await host.credentialStore.getBot(wecomBotId)
+        if (saved && saved.botId !== botId) {
+          return fail('wecom_bot_not_found')
+        }
         await host.disconnectBot(wecomBotId, { deleteCredentials: true })
         await ctx.runtime.bots
           .update(botId, (bot) => ({
