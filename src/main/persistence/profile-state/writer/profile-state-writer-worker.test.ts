@@ -282,6 +282,21 @@ describe('persistent profile state write worker', () => {
     })
   })
 
+  it('fences the first lazy write against an intervening revision even during close', async () => {
+    const f = fixture()
+    const authority = new ProfileStateWorkerAuthority(f.initialization, { workerPath })
+    const other = new ProfileStateSqliteAuthority(f.path, f.profileId)
+    other.writeSerializedDomains([{ domain: 'settings', payload: '{"other":true}' }])
+    other.close()
+    const stale = authority.writeSerializedDomains([
+      { domain: 'settings', payload: '{"stale":true}' }
+    ])
+    const closed = authority.close()
+    await expect(stale).rejects.toMatchObject({ code: 'profile-state-revision-conflict' })
+    await closed
+    expect(readState(f.path, f.profileId)).toEqual({ settings: { other: true } })
+  })
+
   it('keeps assertWritable valid and reopens cleanly during an in-flight idle stop', async () => {
     const f = fixture()
     const originalClose = ProfileStateWriteWorkerClient.prototype.close
@@ -298,11 +313,13 @@ describe('persistent profile state write worker', () => {
         workerPath,
         writerIdleStopMs: 0
       })
-      await authority.ready
+      await authority.writeSerializedDomains([{ domain: 'settings', payload: '{"before":true}' }])
       await closeStarted.promise
       expect(() => authority.assertWritable()).not.toThrow()
-      await authority.writeSerializedDomains([{ domain: 'settings', payload: '{"reopened":true}' }])
-      await authority.close()
+      const write = authority.writeSerializedDomains([
+        { domain: 'settings', payload: '{"reopened":true}' }
+      ])
+      await Promise.all([write, authority.close()])
       expect(readState(f.path, f.profileId)).toEqual({ settings: { reopened: true } })
     } finally {
       closeSpy.mockRestore()

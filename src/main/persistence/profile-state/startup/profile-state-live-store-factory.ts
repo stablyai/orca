@@ -24,7 +24,7 @@ import { ProfileStateWriterError } from '../writer/profile-state-writer-errors'
 // Startup waits on this copy; a stalled disk must fall back to skipping the repairs, not hang the boot.
 const STARTUP_BACKUP_TIMEOUT_MS = 30_000
 
-/** Publish state only after a worker owns its exact bootstrap revision. */
+/** Hand off the admitted revision, including when the first write opens the worker. */
 export async function createLiveProfileStateStore(
   options: ProfileStateStoreFactoryOptions & {
     assignOnboardingAgentSurfaceCohort?: () => OnboardingAgentSurfaceCohort
@@ -44,7 +44,11 @@ export async function createLiveProfileStateStore(
   )
   let workerReady = false
   try {
-    await authority.ready
+    // Newly created and migrated databases were just validated. Existing files still need
+    // the worker's off-main integrity check, schema upgrades and writable revision fence.
+    if (prepared.classification === 'sqlite-only' || prepared.classification === 'both') {
+      await authority.assertCurrentRevision()
+    }
     workerReady = true
     // COMPAT(profile-pre-migration-backup): profile copy before the layout repairs at load; remove one release after the window-owned path is deleted.
     const skipLayoutOwnerLoadRepairs =

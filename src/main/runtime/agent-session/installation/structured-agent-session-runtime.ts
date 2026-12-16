@@ -63,17 +63,23 @@ export function formatStructuredAgentSessionInstallTimeout(stage?: string): stri
 
 /** Shares one awake deadline across the early startup record-store open and chat-host install. */
 export async function ensureStructuredAgentSessionHostAfterStartupOpen(
-  startupOpened: Promise<unknown> | null | undefined,
+  startupOpened: Promise<boolean> | undefined,
   ensureHost: (request?: StructuredAgentSessionHostRequest) => Promise<void>
-): Promise<void> {
+): Promise<boolean> {
   if (!startupOpened) {
     await ensureHost()
-    return
+    return true
   }
   const startedAt = awakeNow()
-  await withinAwakeDeadline(startupOpened, STRUCTURED_AGENT_SESSION_INSTALL_WAIT_MS, () =>
-    formatStructuredAgentSessionInstallTimeout(describeInstallStage('opening chat record store'))
+  const persisted = await withinAwakeDeadline(
+    startupOpened,
+    STRUCTURED_AGENT_SESSION_INSTALL_WAIT_MS,
+    () =>
+      formatStructuredAgentSessionInstallTimeout(describeInstallStage('opening chat record store'))
   )
+  if (persisted === false) {
+    return false
+  }
   const remainingMs = STRUCTURED_AGENT_SESSION_INSTALL_WAIT_MS - (awakeNow() - startedAt)
   if (remainingMs <= 0) {
     throw new AwakeDeadlineError(
@@ -81,6 +87,7 @@ export async function ensureStructuredAgentSessionHostAfterStartupOpen(
     )
   }
   await ensureHost({ installWaitMs: remainingMs })
+  return true
 }
 
 /** Background work that must not outlive the app or server: once it is shutting down, the host is

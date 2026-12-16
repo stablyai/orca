@@ -19,7 +19,8 @@ import { journalDatabasePath, journalDomainDatabasePath } from './journal-host-d
 import { agentSessionTabTableFromStored } from '../../../runtime/agent-session/records/agent-session-tab-table'
 import type { JournalSqlStoredRecords } from '../journal-sql-database-read'
 
-type InstalledRecords = LoadedAgentSessionStoreState & Pick<JournalSqlStoredRecords, 'deletedChats'>
+type InstalledRecords = LoadedAgentSessionStoreState &
+  Pick<JournalSqlStoredRecords, 'deletedChats' | 'hasSavedChats'>
 
 /** The runtime owns workers, never a writable connection or a retained chat projection. */
 type JournalSqlDatabaseOptions = {
@@ -71,6 +72,7 @@ export class JournalSqlDatabase {
       options,
       this.readOnly ? null : stateDirectory
     )
+    writer.isBusy = () => this.activity.active || this.sending.active || this.maintenance.active
   }
 
   static async open(

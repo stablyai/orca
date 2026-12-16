@@ -289,6 +289,10 @@ export class AdvertisedUrlWatcher {
     }
   }
 
+  hasTrackedPtys(): boolean {
+    return this.ptyToWorktree.size > 0 || this.pending.size > 0
+  }
+
   getTrackedWorktreeIds(): Set<string> {
     return collectTrackedAdvertisedUrlWorktreeIds(this.cache, this.scanSnapshots)
   }

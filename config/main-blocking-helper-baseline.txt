@@ -478,7 +478,6 @@
 7 src/main/filesystem/owner-only-durable-file-write.ts # Windows only: the addon load (realpathSync, once per process) and a sync DACL read per staged file, plus a second after a failed check; I/O is async
 4 src/main/filesystem/rolling-file-backup.ts # stageRollingFileBackup + commit (same sync copy and rename); the staged-copy rmSync moved into removeFileWithWindowsRetry so Windows AV locks are retried
 1 src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry-path.ts
-2 src/main/foreign-sqlite-readers/foreign-sqlite-reader-spawn.ts # +1: readOpenCodeGoCredential; +1: readForeignBrowserHistory moves browser history SQLite reads off main; only sync step is the entry stat at worker spawn
 6 src/main/gemini/hook-service.ts
 4 src/main/git/command-runner/host-routing/git-command-resolution.ts
 1 src/main/git/command-runner/host-routing/wsl-aware-spawn.ts
@@ -832,7 +831,7 @@
 3 src/main/orcad/host-lifecycle/managed-stop/orcad-managed-stop-decision.ts
 4 src/main/orcad/host-lifecycle/managed-stop/orcad-managed-stop-request.ts
 3 src/main/orcad/host-lifecycle/managed-stop/orcad-stop-request-listener.ts
-5 src/main/orcad/host-lifecycle/orcad-lifecycle.ts
+4 src/main/orcad/host-lifecycle/orcad-lifecycle.ts
 3 src/main/orcad/host-runtime/orcad-entry.ts
 5 src/main/orcad/host-runtime/orcad-host-adapters.ts
 2 src/main/orcad/host-runtime/orcad-runtime-rpc.ts
@@ -1043,7 +1042,6 @@
 4 src/main/runtime/agent-senders/runtime-agent-sender-history-triggers.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 1 src/main/runtime/agent-senders/runtime-agent-sender-worker-history.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 2 src/main/runtime/agent-session/environment/structured-session-child-env.ts
-1 src/main/runtime/agent-session/installation/runtime-structured-agent-host.ts # startLocalAgentSessionRecordStoreOpen moved here from runtime-identity-state (one-shot startup open)
 1 src/main/runtime/agent-session/installation/structured-agent-runtime-registrations.ts
 1 src/main/runtime/agent-session/installation/structured-agent-session-host-assembly.ts
 1 src/main/runtime/agent-session/installation/structured-agent-session-runtime.ts
@@ -1053,7 +1051,6 @@
 1 src/main/runtime/agent-session/records/agent-session-record-store-slot.ts
 8 src/main/runtime/agent-session/records/agent-session-runtime-end-record.ts
 2 src/main/runtime/agent-session/records/agent-session-store-transactions.ts
-1 src/main/runtime/agent-session/records/local-agent-session-record-store-startup-open.ts
 1 src/main/runtime/browser/commands/browser-profiles.ts
 1 src/main/runtime/client/settings/runtime-client-settings.ts
 3 src/main/runtime/construction/desktop-workspace-services.ts

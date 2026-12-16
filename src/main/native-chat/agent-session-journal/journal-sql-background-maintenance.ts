@@ -110,6 +110,10 @@ export class JournalSqlBackgroundMaintenance {
     this.timer = undefined
   }
 
+  get active(): boolean {
+    return this.running !== undefined
+  }
+
   async settled(): Promise<void> {
     await this.running
   }

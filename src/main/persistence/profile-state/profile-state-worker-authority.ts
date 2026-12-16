@@ -35,11 +35,11 @@ export type ProfileStateWorkerAuthorityOptions = {
 /** Main owns backup scheduling; the worker owns every live SQL command while it runs. */
 export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
   readonly asynchronous = true
-  private writer: ProfileStateWriteWorkerClient | null
+  private writer: ProfileStateWriteWorkerClient | null = null
   private stoppedRevision: number | undefined
   private stopping: Promise<void> | undefined
   private readonly idleStop: ProfileStateIdleWriterStop
-  private inFlight = 0
+  private readonly inFlight = new Set<Promise<unknown>>()
   private readonly reopenPolicy = new ProfileStateWriterReopenPolicy()
   private stoppedFailure: Error | undefined
   private backups: ProfileStateBackupRotation
@@ -53,12 +53,10 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
       delay: () => this.options.writerIdleStopMs,
       maxDelay: () => this.options.writerIdleStopMaxMs,
       getWriter: () => this.writer,
-      shouldSchedule: () => Boolean(this.closing || this.inFlight > 0),
+      shouldSchedule: () => Boolean(this.closing || this.inFlight.size > 0),
       stop: (writer) => this.stopIdleWriter(writer)
     })
-    this.writer = this.createWriter(initialization)
     this.backups = this.createBackups()
-    this.idleStop.scheduleAfterReady()
   }
 
   get ready(): Promise<void> {
@@ -70,12 +68,12 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
   }
 
   assertWritable(): void {
-    if (this.writer && !this.stopping) {
-      this.writer.assertWritable()
-    } else if (this.stoppedFailure) {
+    if (this.stoppedFailure) {
       throw this.stoppedFailure
     } else if (this.closing) {
       throw closedProfileStateWriterError()
+    } else if (!this.stopping) {
+      this.writer?.assertWritable()
     }
   }
 
@@ -136,6 +134,7 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
   drainBackups(cancel = false): Promise<void> {
     if (cancel) {
       // Only final and maintenance flushes cancel backups; their write must not wait out a backoff.
+      this.idleStop.cancel()
       this.reopenPolicy.bypassBackoffOnce()
       this.backups.stop()
     }
@@ -144,7 +143,6 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
 
   close(options: { compactOnClose?: boolean } = {}): Promise<void> {
     this.idleStop.cancel()
-    this.writer?.stopAdmission()
     this.closing ??= this.finishClose(options.compactOnClose !== false)
     return this.closing
   }
@@ -153,7 +151,7 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
     this.assertWritable()
     await this.close({ compactOnClose: false })
     const writer = this.writer
-    const revision = writer ? writer.acknowledgedRevision : this.requireStoppedRevision()
+    const revision = writer ? writer.acknowledgedRevision : this.lastRevision
     let consumed = false
     return {
       resume: async () => {
@@ -192,6 +190,8 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
 
   private async finishClose(compactOnClose: boolean): Promise<void> {
     this.backups.stop()
+    // Include commands already admitted while the writer was starting or retiring.
+    await Promise.allSettled(this.inFlight)
     // A stop already under way owns the writer; let it finish before deciding what is left to close.
     const writerClosed = this.stopping
       ? this.stopping.then(() => this.writer?.close({ compactOnClose }))
@@ -215,12 +215,15 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
   }
 
   private run<T>(command: (writer: ProfileStateWriteWorkerClient) => Promise<T>): Promise<T> {
+    if (this.closing) {
+      return Promise.reject(closedProfileStateWriterError())
+    }
     this.idleStop.cancel()
-    this.inFlight += 1
     const writer = this.writer
     const result = writer && !this.stopping ? command(writer) : this.reopen().then(command)
+    this.inFlight.add(result)
     return result.finally(() => {
-      this.inFlight -= 1
+      this.inFlight.delete(result)
       this.idleStop.schedule()
     })
   }
@@ -234,16 +237,12 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
     if (this.stoppedFailure) {
       throw this.stoppedFailure
     }
-    if (this.closing) {
-      throw closedProfileStateWriterError()
-    }
     this.reopenPolicy.admit()
-    const writer = this.createWriter(
-      { ...this.initialization, revision: this.requireStoppedRevision() },
-      false
-    )
+    const writer = this.createWriter({ ...this.initialization, revision: this.lastRevision }, false)
     this.writer = writer
-    this.reopenPolicy.recordAttempt()
+    if (this.stoppedRevision !== undefined) {
+      this.reopenPolicy.recordAttempt()
+    }
     try {
       await writer.ready
     } catch (error) {
@@ -264,7 +263,7 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
       return
     }
     this.writer = null
-    void writer.abort().catch(() => {})
+    this.stopping = writer.abort().finally(() => (this.stopping = undefined))
   }
 
   private createWriter(
@@ -309,7 +308,7 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
   private stopIdleWriter(writer: ProfileStateWriteWorkerClient): void {
     const stopping = this.idleStop.close(
       writer,
-      () => this.writer === writer && !this.closing && this.inFlight === 0 && !this.stopping,
+      () => this.writer === writer && !this.closing && this.inFlight.size === 0 && !this.stopping,
       (revision) => {
         if (this.writer === writer) {
           this.writer = null
@@ -323,10 +322,7 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
     }
   }
 
-  private requireStoppedRevision(): number {
-    if (this.stoppedRevision === undefined) {
-      throw new Error('Profile state writer stopped without an acknowledged revision')
-    }
-    return this.stoppedRevision
+  private get lastRevision(): number {
+    return this.stoppedRevision ?? this.initialization.revision
   }
 }

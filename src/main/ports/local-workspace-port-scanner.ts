@@ -27,9 +27,21 @@ const MAX_PORTS = 200
 export async function scanWorkspacePorts(
   worktrees: readonly WorkspacePortProbe[],
   urlWatcher: Pick<AdvertisedUrlWatcher, 'lookup' | 'reconcileWorkspaces'> &
-    Partial<Pick<AdvertisedUrlWatcher, 'getTrackedWorktreeIds'>> = advertisedUrlWatcher,
+    Partial<
+      Pick<AdvertisedUrlWatcher, 'getTrackedWorktreeIds' | 'hasTrackedPtys'>
+    > = advertisedUrlWatcher,
   options: WorkspacePortScanOptions = {}
 ): Promise<WorkspacePortScanResult> {
+  if (
+    !options.requireMetadata &&
+    worktrees.length === 0 &&
+    !options.probeCache?.probes.length &&
+    !urlWatcher.hasTrackedPtys?.() &&
+    !urlWatcher.getTrackedWorktreeIds?.().size
+  ) {
+    return { platform: process.platform, scannedAt: Date.now(), ports: [] }
+  }
+
   const cooldown = getWorkspacePortScanCooldown()
   if (cooldown.isCoolingDown) {
     return makeUnavailableWorkspacePortScan(
