@@ -56,11 +56,19 @@ export async function resolveCreateParentFields(
       cwd: args.cwd,
       environment: explicitParent.parentEnvironment
     })
-    // As an inferred parent does: the server stamps the bot (and chat) that created it.
-    const botOwner = client.isRemote
-      ? await resolveRemoteActorBotOwner(client, remoteCallerContext(args.callerTerminalHandle))
+    // Under the acting bot's own home, the server stamps the bot (and chat) that created it, as an
+    // inferred parent does; under anything else, that parent's lineage decides whose it is.
+    const actor = client.isRemote
+      ? await resolveRemoteActor(client, remoteCallerContext(args.callerTerminalHandle))
       : undefined
-    return { crossStoreParent, noParent, ...(botOwner ? { botOwner } : {}) }
+    const ownHome =
+      actor?.parent?.installationId === crossStoreParent.installationId &&
+      actor.parent.workspaceKey === crossStoreParent.workspaceKey
+    return {
+      crossStoreParent,
+      noParent,
+      ...(ownHome && actor.botOwner ? { botOwner: actor.botOwner } : {})
+    }
   }
   const targetParent = {
     parentWorktree: explicitParent.parentWorktree,
@@ -197,22 +205,22 @@ async function resolveRemoteNoParentBotOwner(
   client: RuntimeClient,
   ctx: RemoteCallerContext
 ): Promise<Record<string, unknown>> {
-  const botOwner = await resolveRemoteActorBotOwner(client, ctx)
+  const botOwner = (await resolveRemoteActor(client, ctx))?.botOwner
   return botOwner ? { botOwner: { ...botOwner, placement: 'top-level' as const } } : {}
 }
 
-/** The bot acting through this terminal or chat, as this machine's Orca names it, for a server's create. */
-async function resolveRemoteActorBotOwner(
+/** The workspace and bot acting through this terminal or chat, as this machine's Orca names them. */
+async function resolveRemoteActor(
   client: RuntimeClient,
   ctx: RemoteCallerContext
-): Promise<WorkspaceBotOwner | undefined> {
+): Promise<{ parent?: CrossStoreParentRef; botOwner?: WorkspaceBotOwner } | undefined> {
   if (!ctx.envParentWorkspace && !ctx.callerTerminalHandle && !ctx.callerAgentSessionId) {
     return undefined
   }
   const ms = CALLER_PARENT_INFERENCE_BUDGET_MS
   const local = new RuntimeClient(client.userDataPath, ms, null, null)
   const r = await local
-    .call<{ botOwner?: WorkspaceBotOwner } | { reason: string }>(
+    .call<{ parent?: CrossStoreParentRef; botOwner?: WorkspaceBotOwner } | { reason: string }>(
       'worktree.resolveCallerParent',
       ctx,
       { timeoutMs: ms }
@@ -221,7 +229,7 @@ async function resolveRemoteActorBotOwner(
       (res) => res.result,
       () => null
     )
-  return r && !('reason' in r) ? r.botOwner : undefined
+  return r && !('reason' in r) ? r : undefined
 }
 
 /** `worktree set`'s parent; one in another environment is sent as a verified cross-store ref. */

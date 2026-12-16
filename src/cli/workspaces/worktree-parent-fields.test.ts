@@ -93,36 +93,43 @@ describe('paired CLI worktree create --no-parent owner forwarding', () => {
     })
   })
 
-  it("forwards the creating chat's botOwner when a bot chat names its home as the parent of a server's workspace", async () => {
-    process.env[ORCA_AGENT_SESSION_ID_ENV] = 'sess-bug-chat'
-    const stamp = {
-      installationId: 'inst-alpha',
-      botId: 'agent-nova',
-      how: 'created' as const,
-      chatId: 'sess-bug-chat'
+  it.each([
+    ['its own home', BOT_HOME_PARENT, true],
+    ["another bot's home", { ...BOT_HOME_PARENT, workspaceKey: 'folder:home-other' }, false]
+  ])(
+    "forwards the creating chat's botOwner only when a bot chat names %s as a server workspace's parent",
+    async (_name, actorHome, stamped) => {
+      process.env[ORCA_AGENT_SESSION_ID_ENV] = 'sess-bug-chat'
+      const stamp = {
+        installationId: 'inst-alpha',
+        botId: 'agent-nova',
+        how: 'created' as const,
+        chatId: 'sess-bug-chat'
+      }
+      vi.spyOn(RuntimeClient.prototype, 'call').mockImplementation(async (method, params) => {
+        expect(method).toBe('worktree.resolveCallerParent')
+        expect(WorktreeResolveCallerParent.parse(params).callerAgentSessionId).toBe('sess-bug-chat')
+        // The acting chat's own workspace (its bot's home) and the stamp for that bot.
+        return stub({ result: { parent: actorHome, source: 'env-workspace', botOwner: stamp } })
+      })
+      const remoteClient = stub<RuntimeClient>({ isRemote: true, userDataPath: '/tmp/orca-cli' })
+
+      const parentFields = await resolveCreateParentFields(remoteClient, {
+        explicitParent: {
+          parentWorktree: 'folder:home-nova',
+          parentEnvironment: { route: 'local', name: 'local' }
+        },
+        inferredParent: undefined,
+        cwd: '/tmp',
+        flags: new Map(),
+        cwdContext: {},
+        callerTerminalHandle: undefined,
+        noParent: false
+      })
+
+      const parsedCreate = WorktreeCreate.parse({ repo: 'repo-demo', ...parentFields })
+      expect(parsedCreate.crossStoreParent).toEqual(BOT_HOME_PARENT)
+      expect(parsedCreate.botOwner).toEqual(stamped ? stamp : undefined)
     }
-    vi.spyOn(RuntimeClient.prototype, 'call').mockImplementation(async (method, params) => {
-      expect(method).toBe('worktree.resolveCallerParent')
-      expect(WorktreeResolveCallerParent.parse(params).callerAgentSessionId).toBe('sess-bug-chat')
-      return stub({ result: { botOwner: stamp } })
-    })
-    const remoteClient = stub<RuntimeClient>({ isRemote: true, userDataPath: '/tmp/orca-cli' })
-
-    const parentFields = await resolveCreateParentFields(remoteClient, {
-      explicitParent: {
-        parentWorktree: 'folder:home-nova',
-        parentEnvironment: { route: 'local', name: 'local' }
-      },
-      inferredParent: undefined,
-      cwd: '/tmp',
-      flags: new Map(),
-      cwdContext: {},
-      callerTerminalHandle: undefined,
-      noParent: false
-    })
-
-    const parsedCreate = WorktreeCreate.parse({ repo: 'repo-demo', ...parentFields })
-    expect(parsedCreate.crossStoreParent).toEqual(BOT_HOME_PARENT)
-    expect(parsedCreate.botOwner).toEqual(stamp)
-  })
+  )
 })
