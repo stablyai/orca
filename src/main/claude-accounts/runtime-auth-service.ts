@@ -229,14 +229,20 @@ export class ClaudeRuntimeAuthService {
       throw new Error('Claude profile discovery changed during refresh')
     }
     this.pendingProfileDiscovery = discovery !== null && !discovery.complete
-    const ids = discovery
-      ? discovery.homes
-          .map((home) => basename(dirname(home)))
-          .filter(
-            (accountId) =>
-              !removingAtDiscovery.has(accountId) && !this.removingProfileAccounts.has(accountId)
-          )
-      : [...(accountIds ?? [])]
+    const managedHostAccountIds = new Set(
+      this.store
+        .getSettings()
+        .claudeManagedAccounts.filter((account) => account.managedAuthRuntime !== 'wsl')
+        .map((account) => account.id)
+    )
+    const ids = (
+      discovery ? discovery.homes.map((home) => basename(dirname(home))) : [...(accountIds ?? [])]
+    ).filter(
+      (accountId) =>
+        managedHostAccountIds.has(accountId) &&
+        !removingAtDiscovery.has(accountId) &&
+        !this.removingProfileAccounts.has(accountId)
+    )
     let failed = false
     await Promise.all(ids.map((accountId) => this.refreshProfileSetting(accountId)))
     if (discoveryGeneration !== this.profileDiscoveryGeneration) {
