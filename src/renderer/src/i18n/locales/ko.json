@@ -3452,7 +3452,7 @@
           "claudeOauthTokenUnavailable": "Claude OAuth 액세스 토큰을 사용할 수 없습니다",
           "claudePlanUsageUnavailable": "이 Claude CLI 세션에서는 Claude 플랜 사용량을 볼 수 없습니다.",
           "claudeRateLimited": "지금은 Claude 사용량 요청이 제한되어 있습니다.",
-          "claudeUsageUnavailable": "현재 Claude 사용량을 사용할 수 없습니다.",
+          "claudeUsageUnavailable": "현재 Claude 사용량을 확인할 수 없습니다.",
           "claudeWaitingCredentialRotate": "실행 중인 Claude 터미널이 자격 증명을 교체할 때까지 Claude 사용량 새로고침이 대기 중입니다.",
           "cliExitedBeforeStatus": "상태를 받기 전에 CLI가 종료되었습니다",
           "cliExitedBeforeUsage": "/usage가 표시되기 전에 CLI가 종료되었습니다",
@@ -6203,7 +6203,7 @@
             "c22ea609fd": "포트",
             "3a87d54dfb": "워크스페이스 포트가 감지되지 않았습니다.",
             "c174bbbfed": "워크스페이스 포트를 검색하는 중...",
-            "2b84c4d11f": "{{value0}} 워크스페이스 · {{value1}} 외부",
+            "2b84c4d11f": "워크스페이스 {{value0}}개 · 외부 {{value1}}개",
             "portsAria_one": "포트, 워크스페이스 포트 {{count}}개",
             "portsAria_other": "포트, 워크스페이스 포트 {{count}}개",
             "portsTooltipWithExternal_one": "포트 — 워크스페이스 포트 {{count}}개 · 외부 {{externalCount}}개",
@@ -6268,8 +6268,8 @@
             "moreSshHostMatches_other": "{{count}}개 더 일치합니다. 계속 입력해 범위를 좁히세요.",
             "moreSshHosts_one": "SSH 호스트 {{count}}개 더 찾기…",
             "moreSshHosts_other": "SSH 호스트 {{count}}개 중에서 찾기…",
-            "runtime_unavailable_transport_up": "Orca를 사용할 수 없습니다.",
-            "runtime_workspace_window_closed": "워크스페이스 창이 닫혔습니다."
+            "runtime_unavailable_transport_up": "Orca 사용 불가",
+            "runtime_workspace_window_closed": "워크스페이스 창 닫힘"
           },
           "CaffeinateStatusSegment": {
             "active": "활성",
@@ -6412,7 +6412,7 @@
             "0582df6d2e": "스캔",
             "2af2174d6d": "취소",
             "5691353a21": "중지 중",
-            "0583c806ac": "워크스페이스 디스크 사용량은 스캔되지 않습니다.",
+            "0583c806ac": "워크스페이스 디스크 사용량이 스캔되지 않았습니다.",
             "39786e3b73": "워크스페이스 크기를 스캔하는 중입니다.",
             "3d8d47ce77": "{{value0}} · 마지막 결과가 유지됨"
           },
@@ -6519,10 +6519,10 @@
             "7ad719c4bf": "제한됨",
             "e740f92596": "새로고침 실패",
             "8418ec448d": "{{value0}} 사용량을 새로고침할 수 없습니다. 에이전트 세션은 여전히 로그인되어 있을 수 있습니다.",
-            "7ec6e030a0": "다음 항목이 지금 만료됨",
+            "7ec6e030a0": "다음 항목 지금 만료",
             "d1e442a9e5": "지금 만료됨",
-            "6cf9eaed10": "다음 항목이 {{value0}} 후 만료됨",
-            "20ad66aed1": "{{value0}} 후 만료됨",
+            "6cf9eaed10": "다음 항목 {{value0}} 후 만료",
+            "20ad66aed1": "{{value0}} 후 만료",
             "0d8d7cfe15": "Claude 세션 대기 중",
             "1804cd8c3f": "로그인 새로고침 중",
             "f8f0f9d8cc": "네트워크 문제",
@@ -6532,7 +6532,7 @@
             "42fdd4da1d": "Claude 로그인을 새로고침 중입니다. 에이전트 세션은 여전히 로그인되어 있을 수 있습니다.",
             "c06c1d215d": "네트워크 요청 실패로 Claude 사용량을 새로고침할 수 없습니다.",
             "cabdc2a9e0": "Claude 로그인 자격 증명을 읽을 수 없습니다.",
-            "a7517cccb6": "현재 Claude 사용량을 사용할 수 없습니다.",
+            "a7517cccb6": "현재 Claude 사용량을 확인할 수 없습니다.",
             "e2c6a4f917": "Grok을 실행하여 새로고침",
             "d1b7f509ac": "Orca를 실행하는 컴퓨터의 터미널에서 grok을 실행하고 시작될 때까지 기다리세요. 메시지가 표시되면 로그인을 완료한 후 사용량 조회를 다시 시도하세요. 채팅 메시지를 보낼 필요는 없습니다.",
             "f90b3d7a16": "Kimi를 실행하여 새로고침",
@@ -6827,7 +6827,7 @@
           },
           "usageChipTitle": {
             "apiSpendTokens": "토큰",
-            "apiSpendTokensToday": "오늘 토큰",
+            "apiSpendTokensToday": "토큰(오늘)",
             "apiSpendToday": "오늘",
             "apiSpendTokensText": "오늘 {{amount}} 토큰",
             "apiSpendText": "오늘 {{amount}}",
@@ -10620,8 +10620,8 @@
           "updateServer": "업데이트",
           "updatingServers": "서버 업데이트 중…",
           "sshTunnelRequired": "SSH 터널 필요",
-          "serverWorkspaceWindowClosed": "워크스페이스 창이 닫혔습니다.",
-          "serverRuntimeUnavailable": "Orca를 사용할 수 없습니다.",
+          "serverWorkspaceWindowClosed": "워크스페이스 창 닫힘",
+          "serverRuntimeUnavailable": "Orca 사용 불가",
           "serverRuntimeUnavailableDescription": "SSH 전송이 연결되었지만 Orca 런타임이 응답하지 않았습니다. 호스트가 아직 실행 중일 수 있습니다.",
           "serverReconnecting": "다시 연결하는 중",
           "accessRevoked": "{{value0}}이(가) 더 이상 이 컴퓨터를 허용하지 않습니다. 새 액세스 링크로 다시 페어링하세요.",
@@ -17683,7 +17683,7 @@
           "ac1eb64952": "Android",
           "711e6f4b47": "iOS",
           "e75647ace0": "휴대폰 카메라로 이 다운로드용 QR 코드를 스캔하세요. 이미 Orca Mobile이 있나요? 페어링 QR 코드를 보려면 2단계로 이동하세요.",
-          "0d9b33299e": "앱 다운로드.",
+          "0d9b33299e": "앱을 다운로드하세요.",
           "92ddfdfa1f": "1/2단계",
           "ff48d9d520": "다른 기기와 페어링",
           "f9cbf4bb53": "기기 연결 권한 해제",
@@ -17830,7 +17830,7 @@
           "relay-note": "페어링은 Orca Relay를 통해 계속 작동합니다. 허용하면 더 빠른 로컬 연결이 추가될 뿐입니다."
         },
         "MobileRelayMintFailureNotice": {
-          "retryingTitle": "Orca 릴레이를 다시 시도하는 중…",
+          "retryingTitle": "Orca Relay 다시 시도 중…",
           "unavailableTitle": "이 데스크톱에서는 Orca Relay를 사용할 수 없습니다.",
           "title": "Relay 페어링 코드를 생성할 수 없습니다.",
           "retryingBody": "새로운 페어링 코드를 생성합니다. 원격 연결에서는 잠시 시간이 걸릴 수 있습니다.",
@@ -17844,8 +17844,8 @@
           "reconnectBody": "Orca Relay를 사용하려면 다시 로그인하거나 LAN을 사용하여 Tailscale 또는 동일한 Wi-Fi를 통해 페어링하세요.",
           "notEntitledTitle": "이 Orca 계정에는 Orca Relay가 포함되어 있지 않습니다.",
           "rateLimitedBody": "Orca Relay가 사용 중입니다. 1분 정도 기다렸다가 다시 시도하거나, LAN을 사용해 Tailscale 또는 동일한 Wi‑Fi로 페어링하세요.",
-          "signInTitle": "Orca 릴레이를 사용하려면 Orca 계정이 필요합니다.",
-          "signInBody": "Orca 릴레이를 사용하려면 설정 > Orca 계정에서 로그인하거나, Tailscale 또는 같은 Wi‑Fi에서 LAN으로 페어링하세요."
+          "signInTitle": "Orca Relay를 사용하려면 Orca 계정이 필요합니다.",
+          "signInBody": "Orca Relay를 사용하려면 설정 > Orca 계정에서 로그인하거나, Tailscale 또는 같은 Wi‑Fi에서 LAN으로 페어링하세요."
         },
         "relayClockSkewMessage": {
           "message": "컴퓨터 시계가 약 {{seconds}}초 어긋나 있습니다. 자동 시간 설정을 켠 다음 다시 시도하세요."
@@ -17865,7 +17865,7 @@
           "cliBody": "이 컴퓨터의 명령줄에서 생성되었습니다. 직접 <code>orca pair</code>를 실행하지 않았다면 액세스를 취소하세요.",
           "pairedLoopbackBody": "{{deviceName}}이(가) 이 컴퓨터에서 연결되었습니다. 예상한 연결이 아니라면 액세스를 취소하세요.",
           "pairedPublicBody": "{{deviceName}}이(가) 외부 네트워크에서 연결되었습니다. 예상한 연결이 아니라면 액세스를 취소하세요.",
-          "pairedRelayBody": "{{deviceName}}이(가) Orca 릴레이를 통해 연결되었습니다.",
+          "pairedRelayBody": "{{deviceName}}이(가) Orca Relay를 통해 연결되었습니다.",
           "pairedLocalNetworkBody": "{{deviceName}}이(가) 로컬 네트워크에서 연결되었습니다.",
           "revokeError": "액세스를 취소하지 못했습니다. 설정을 열어 연결된 기기를 확인하세요.",
           "manage": "관리",
@@ -19790,7 +19790,7 @@
             "759f32af29": "다운로드 중",
             "4300f38145": "{{value0}}{{value1}}에서 다운로드 중",
             "572046436a": "원격 브라우저",
-            "b313a7275b": "원격 브라우저 열기",
+            "b313a7275b": "원격 브라우저 여는 중",
             "9f6f2e8c19": "다운로드한 파일 경로를 사용할 수 없습니다.",
             "0c79b7634d": "다운로드한 파일을 열 수 없습니다. 파일이 이동되었거나 삭제되었을 수 있습니다.",
             "397d9dc923": "다운로드한 파일을 표시할 수 없습니다. 파일이 이동되었거나 삭제되었을 수 있습니다.",
@@ -19802,7 +19802,7 @@
             "09a9489aa5": "표시",
             "2a4c4b8e1f": "복사",
             "b71dc3d930": "다시 연결",
-            "fileUrlUnsupported": "이 브라우저 탭은 로컬 파일을 열 수 없습니다. 대신 파일에서 \"측면으로 미리보기 열기\"를 사용하세요.",
+            "fileUrlUnsupported": "이 브라우저 탭은 로컬 파일을 열 수 없습니다. 대신 파일에서 미리보기를 나란히 여세요.",
             "addToDictionary": "사전에 추가",
             "undo": "실행 취소",
             "redo": "다시 실행",
@@ -25874,7 +25874,7 @@
       "failedToThisComputer": "이 컴퓨터에서 이 페이지를 열 수 없습니다."
     },
     "sshRoute": {
-      "preparingTitle": "SSH 호스트를 통해 연결",
+      "preparingTitle": "SSH 호스트를 통해 연결 중",
       "errorTitle": "SSH 브라우저 라우팅을 사용할 수 없습니다.",
       "errorDescription": "이 워크스페이스의 페이지는 SSH 호스트를 통해 탐색하지만 라우팅을 설정할 수 없습니다.",
       "retry": "다시 시도",
@@ -26805,7 +26805,7 @@
   },
   "featureTips": {
     "voice": {
-      "unassignedInstruction": "초점이 맞춰진 창에서 음성 받아쓰기를 시작하기 전에 받아쓰기 단축키를 할당하세요.",
+      "unassignedInstruction": "포커스가 있는 창에서 음성 받아쓰기를 시작하기 전에 받아쓰기 단축키를 지정하세요.",
       "shortcutInstruction": "터미널, 편집기 또는 에이전트 프롬프트에 포커스를 두고 <shortcut/> 키를 눌러 음성 받아쓰기를 시작하세요. 중지하려면 <shortcut/> 키를 다시 누르세요.",
       "changeInSettings": "<link>설정 → 음성</link>에서 언제든 모델, 받아쓰기 모드 또는 단축키를 변경할 수 있습니다.",
       "title": "어떤 창에서든 받아쓰기",
