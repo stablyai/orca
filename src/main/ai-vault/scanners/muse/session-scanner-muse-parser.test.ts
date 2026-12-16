@@ -23,11 +23,18 @@ function museEventLine(payloadType: string, payload: unknown, recordedAt: number
   })
 }
 
-it('keeps distinct runs with the same prompt when their times are outside the Date range', () => {
+it('pairs an intent with one started fallback when matching times exceed the Date range', () => {
   const content = ['first', 'second'].map((id) =>
     museEventLine(
       'runtime.session',
       { kind: 'run', run_id: id, event: { kind: 'started', prompt: 'Check again' } },
+      1e20
+    )
+  )
+  content.unshift(
+    museEventLine(
+      'runtime.user_intent.accepted',
+      { intent_id: 'accepted', refill_blocks: [{ kind: 'text', text: 'Check again' }] },
       1e20
     )
   )
