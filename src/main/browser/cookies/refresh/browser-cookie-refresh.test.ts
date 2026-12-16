@@ -137,3 +137,53 @@ it.each([
     rmSync(directory, { recursive: true, force: true })
   }
 })
+
+it.each(['dark', 'light'])(
+  'keeps a sign-out protected when only the theme cookie writes successfully (%s)',
+  async (theme) => {
+    directory = mkdtempSync(join(tmpdir(), 'orca-cookie-refresh-'))
+    const partition = 'persist:partial'
+    const domain = 'example.net'
+    const preference = { domain, name: 'theme', value: 'dark' }
+    const initialSize = jar.length
+    jar.push(preference, { domain, name: 'sid', value: 'login' })
+    try {
+      const publish = await stageBrowserCookieImport(browser, partition, {}, [domain], 0)
+      await publish!()
+      jar.pop()
+      const record = (await readCookieImportRecord(partition))!
+      const plan = await prepareCookieRefresh(browser, partition, { record, includeChanged: true })
+      if ('result' in plan) {
+        throw new Error('Expected a refresh plan')
+      }
+      preference.value = theme
+      const staged: PublishCookieRecord[] = []
+      await finishCookieRefresh(
+        partition,
+        plan,
+        {
+          ok: true,
+          profileId: '',
+          summary: {
+            totalCookies: 2,
+            importedCookies: 1,
+            skippedCookies: 1,
+            writeRejectedCookies: 1,
+            domains: [domain]
+          }
+        },
+        () => true,
+        (commit) => staged.push(commit)
+      )
+      await staged[0]!()
+      const published = (await readCookieImportRecord(partition))!
+      expect(await prepareCookieRefresh(browser, partition, { record: published })).toMatchObject({
+        keptChangedSites: ['example.net'],
+        targets: []
+      })
+    } finally {
+      jar.length = initialSize
+      rmSync(directory, { recursive: true, force: true })
+    }
+  }
+)

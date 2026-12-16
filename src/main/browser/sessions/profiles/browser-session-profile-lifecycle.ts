@@ -173,9 +173,11 @@ export async function clearBrowserProfileCookies(
       const current = ctx.profiles.get(profileId)
       if (current && current.partition === profile.partition) {
         persistProfileSource(ctx, { ...current, source: null })
-        ctx.onProfilesChanged()
       }
       await deleteCookieImportRecord(profile.partition)
+      if (ctx.profiles.get(profileId)?.partition === profile.partition) {
+        ctx.onProfilesChanged()
+      }
     } finally {
       // Replay is already disabled. Startup retries cleanup of the consumed entry.
       await ctx.clearPendingCookieImport(profile.partition).catch((error) => {

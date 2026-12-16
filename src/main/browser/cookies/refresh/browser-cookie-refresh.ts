@@ -241,17 +241,18 @@ export async function finishCookieRefresh(
   const refreshedSites = writtenTargets.filter((s) =>
     siteValuesDiffer(plan.before.get(s) ?? [], after.get(s) ?? [])
   )
-  const changed = new Set(plan.changed)
-  const sitesToUpdate = writtenTargets.filter(
-    (s) =>
-      (plan.includeChanged && changed.has(s)) ||
-      siteValuesDiffer(plan.before.get(s) ?? [], after.get(s) ?? [], true)
-  )
   const refreshed = new Set(refreshedSites)
   const incomplete =
     (summary.writeRejectedCookies ?? 0) > 0 ||
     summary.warning?.code === 'cookies-undecryptable' ||
     (summary.partitionSkippedCookies ?? 0) > 0
+  const changed = new Set(plan.changed)
+  // A partial write may have renewed a preference but failed to restore a signed-out session.
+  const sitesToUpdate = writtenTargets.filter((s) =>
+    changed.has(s)
+      ? !incomplete
+      : siteValuesDiffer(plan.before.get(s) ?? [], after.get(s) ?? [], true)
+  )
   const refresh: NonNullable<BrowserCookieImportSummary['refresh']> = {
     refreshedSites,
     // Failures are counted across the batch, so no unchanged site is provably current.

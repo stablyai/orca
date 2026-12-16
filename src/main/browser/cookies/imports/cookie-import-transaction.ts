@@ -24,18 +24,21 @@ export async function runCookieImportTransaction(
     if (invalid) {
       return invalid
     }
+    if (!result.ok) {
+      return result
+    }
+    const { importedCookies, refresh } = result.summary
     if (
       admission.targetProfileId &&
-      result.ok &&
-      result.summary.importedCookies > 0 &&
-      (result.summary.refresh?.refreshedSites.length ?? 1) > 0
+      importedCookies > 0 &&
+      (!refresh || refresh.refreshedSites.length > 0)
     ) {
       browserSessionRegistry.updateProfileSource(admission.targetProfileId, {
         ...badge,
         importedAt: Date.now()
       })
-    } else if (result.ok && result.summary.refresh?.recordRevision) {
-      // Publishing a revision invalidates open refresh controls even when the badge stays put.
+    } else if (refresh ? refresh.recordRevision : importedCookies > 0) {
+      // Route imports and refreshes can replace a revision without updating a local badge.
       browserSessionRegistry.onProfilesChanged?.()
     }
     return result
