@@ -18,6 +18,8 @@ export type PureClientDesktopOverlay = {
 export type PureClientDesktopOverlayPatch = {
   readonly browserPagesSet?: Readonly<Record<string, readonly BrowserPage[]>>
   readonly browserPagesRemove?: readonly string[]
+  /** Per workspace in browserPagesSet: stand-in page ids whose saved page (if any) main keeps. */
+  readonly browserPagesKeepSaved?: Readonly<Record<string, readonly string[]>>
   readonly browserTabMetaSet?: Readonly<Record<string, PureClientDesktopBrowserTabMeta>>
   readonly browserTabMetaRemove?: readonly string[]
   readonly draftsSet?: Readonly<Record<string, PersistedOpenFile>>

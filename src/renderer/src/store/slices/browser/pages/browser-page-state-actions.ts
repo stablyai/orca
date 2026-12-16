@@ -26,6 +26,17 @@ import {
   browserCertificateFailureEqual,
   browserPageEqual
 } from '@/runtime/web-session-tabs-sync/snapshots/state-equality-tabs'
+import type { BrowserPage } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+
+/** Once a server-shell stand-in shows anything else it is a real page, even if it later returns
+ *  to the same URL; only the untouched stand-in must stay out of the desktop overlay. */
+function withoutLeftShellFallback(page: BrowserPage, nextUrl: string): BrowserPage {
+  if (page.shellFallbackUrl === undefined || page.shellFallbackUrl === nextUrl) {
+    return page
+  }
+  const { shellFallbackUrl: _left, ...rest } = page
+  return rest
+}
 
 // Navigation and page-state writes replace one workspace's browser bucket. Naming it in the record's
 // change journal lets journal readers (the bot sidebar attention reader) skip a scan of every
@@ -224,7 +235,7 @@ export function createBrowserPageStateActions(
         const nextPages = (s.browserPagesByWorkspace[workspace.id] ?? []).map((entry) =>
           entry.id === pageId
             ? {
-                ...entry,
+                ...withoutLeftShellFallback(entry, nextPageUrl),
                 url: nextPageUrl,
                 title: normalizeBrowserTitle(entry.title, nextPageUrl, entry.docLocation),
                 // Document guests are inert; loading=true would never clear.

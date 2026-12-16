@@ -2,7 +2,10 @@
 // layout delivers whole, as main's own frames attach theirs.
 
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { PureClientDesktopOverlay } from '../../../shared/workspace-session/pure-client-desktop-overlay'
+import type {
+  PureClientDesktopBrowserTabMeta,
+  PureClientDesktopOverlay
+} from '../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedBrowserPage } from '../../../shared/workspace-session/workspace-session-state-types'
 
 /**
@@ -24,32 +27,61 @@ function pagesTheServerLists(
   })
 }
 
-/** A window that receives a desktop-only tab whole (startup, a returning group, a new window)
- *  draws its saved URL instead of a blank page that would then replace the saved one. */
+/** The profile this desktop chose for its own tab; the server's shell copy may be older. */
+function withSavedProfile(
+  tab: PublishedWorkspaceLayout['browserTabs'][number],
+  meta: PureClientDesktopBrowserTabMeta | undefined
+): PublishedWorkspaceLayout['browserTabs'][number] {
+  if (meta?.sessionProfileId === undefined && meta?.sessionPartition === undefined) {
+    return tab
+  }
+  return {
+    ...tab,
+    ...(meta.sessionProfileId !== undefined ? { sessionProfileId: meta.sessionProfileId } : {}),
+    ...(meta.sessionPartition !== undefined ? { sessionPartition: meta.sessionPartition } : {})
+  }
+}
+
+/**
+ * A window that receives a desktop-only tab whole (startup, a returning group, a new window) draws
+ * the page this desktop saved, in the profile it saved, instead of a blank page that would then
+ * replace the saved one. Pages the server itself lists for such a tab are dropped: only this
+ * desktop decides where its own webview goes.
+ */
 export function withDesktopOverlayPages(
   layout: PublishedWorkspaceLayout,
   overlay: PureClientDesktopOverlay | null | undefined
 ): PublishedWorkspaceLayout {
-  const savedByTab = overlay?.browserPagesByWorkspace
-  if (!savedByTab) {
+  const serverPages = layout.browserPagesByWorkspace
+  let pagesByTab: Record<string, PersistedBrowserPage[]> | undefined
+  let tabsChanged = false
+  const browserTabs = layout.browserTabs.map((tab) => {
+    if (tab.clientHost?.desktopOnly !== true) {
+      return tab
+    }
+    const saved = overlay?.browserPagesByWorkspace?.[tab.id]
+    const pages = saved?.length ? pagesTheServerLists(saved, tab.pageIds) : []
+    if (pages.length === 0) {
+      if (serverPages && tab.id in serverPages) {
+        pagesByTab ??= { ...serverPages }
+        delete pagesByTab[tab.id]
+      }
+      return tab
+    }
+    pagesByTab ??= { ...serverPages }
+    pagesByTab[tab.id] = pages.map((page) => ({ ...page, browserRuntimeEnvironmentId: null }))
+    const withProfile = withSavedProfile(tab, overlay?.browserTabMetaByWorkspace?.[tab.id])
+    tabsChanged ||= withProfile !== tab
+    return withProfile
+  })
+  if (!pagesByTab && !tabsChanged) {
     return layout
   }
-  let attached: Record<string, PersistedBrowserPage[]> | undefined
-  for (const tab of layout.browserTabs) {
-    const saved = savedByTab[tab.id]
-    if (tab.clientHost?.desktopOnly !== true || !saved?.length) {
-      continue
-    }
-    const pages = pagesTheServerLists(saved, tab.pageIds)
-    if (pages.length === 0) {
-      continue
-    }
-    attached ??= {}
-    attached[tab.id] = pages.map((page) => ({ ...page, browserRuntimeEnvironmentId: null }))
+  return {
+    ...layout,
+    ...(tabsChanged ? { browserTabs } : {}),
+    ...(pagesByTab ? { browserPagesByWorkspace: pagesByTab } : {})
   }
-  return attached
-    ? { ...layout, browserPagesByWorkspace: { ...layout.browserPagesByWorkspace, ...attached } }
-    : layout
 }
 
 export type DesktopOverlayReader = () => PureClientDesktopOverlay | null

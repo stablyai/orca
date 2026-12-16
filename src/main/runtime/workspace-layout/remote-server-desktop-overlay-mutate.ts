@@ -89,6 +89,38 @@ export function migrateStoredSessionIntoOverlay(
   }
 }
 
+/** A stand-in the renderer drew from the server's shell keeps the page saved under its id (this
+ *  window's first, then any window's) and is dropped when none is saved; it is never saved itself. */
+function withSavedStandIns(
+  entry: PersistedServerOverlay,
+  windowKey: string,
+  wsId: string,
+  pages: readonly BrowserPage[],
+  keepSaved: PureClientDesktopOverlayPatch['browserPagesKeepSaved']
+): readonly BrowserPage[] {
+  const standInIds = new Set(keepSaved?.[wsId] ?? [])
+  if (standInIds.size === 0) {
+    return pages
+  }
+  const buckets = [entry.byWindow[windowKey], ...Object.values(entry.byWindow)]
+  const savedPage = (id: string): BrowserPage | undefined => {
+    for (const bucket of buckets) {
+      const page = bucket?.browserPages[wsId]?.find((saved) => saved.id === id)
+      if (page) {
+        return page
+      }
+    }
+    return undefined
+  }
+  return pages.flatMap((page) => {
+    if (!standInIds.has(page.id)) {
+      return [page]
+    }
+    const saved = savedPage(page.id)
+    return saved ? [saved] : []
+  })
+}
+
 export function applyOverlayPatchToEntry(
   entry: PersistedServerOverlay,
   windowKey: string,
@@ -130,7 +162,8 @@ export function applyOverlayPatchToEntry(
     }
     clearStale('drafts', tabKey)
   }
-  for (const [wsId, pages] of Object.entries(patch.browserPagesSet ?? {})) {
+  for (const [wsId, sentPages] of Object.entries(patch.browserPagesSet ?? {})) {
+    const pages = withSavedStandIns(entry, windowKey, wsId, sentPages, patch.browserPagesKeepSaved)
     if (pages.length > 0) {
       if (!sameOverlayPages(bucket.browserPages[wsId], pages)) {
         bucket.browserPages[wsId] = pages

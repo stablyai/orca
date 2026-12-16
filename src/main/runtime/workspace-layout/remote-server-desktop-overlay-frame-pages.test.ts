@@ -113,6 +113,34 @@ describe('withDesktopOverlayPages', () => {
     expect(withDesktopOverlayPages(base, overlay)).toBe(base)
   })
 
+  it('restores the profile this desktop saved for the tab along with its pages', () => {
+    const attached = withDesktopOverlayPages(layout(), {
+      ...overlay,
+      browserTabMetaByWorkspace: {
+        mine: { sessionProfileId: 'work', sessionPartition: 'persist:work' },
+        server: { sessionProfileId: 'not-ours' }
+      }
+    })
+    const mine = attached.browserTabs.find((tab) => tab.id === 'mine')
+    expect(mine?.sessionProfileId).toBe('work')
+    expect(mine?.sessionPartition).toBe('persist:work')
+    expect(attached.browserTabs.find((tab) => tab.id === 'server')).toEqual(layout().browserTabs[1])
+  })
+
+  it('drops pages the server lists for a desktop-only tab this desktop saved nothing for', () => {
+    const base = {
+      ...layout(),
+      browserPagesByWorkspace: {
+        mine: [page('p-1', 'mine', 'https://server-chose.test/')],
+        server: [page('s-1', 'server', 'https://server.test/')]
+      }
+    }
+    const attached = withDesktopOverlayPages(base, null)
+    expect(attached.browserPagesByWorkspace).toEqual({
+      server: [page('s-1', 'server', 'https://server.test/')]
+    })
+  })
+
   it('leaves the layout untouched without an overlay', () => {
     const base = layout()
     expect(withDesktopOverlayPages(base, null)).toBe(base)

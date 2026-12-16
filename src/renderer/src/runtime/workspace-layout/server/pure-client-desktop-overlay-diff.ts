@@ -116,14 +116,20 @@ export function diffBrowserOverlayEntries(
   sentMeta: Map<string, PureClientDesktopBrowserTabMeta>
 ): Pick<
   PureClientDesktopOverlayPatch,
-  'browserPagesSet' | 'browserPagesRemove' | 'browserTabMetaSet' | 'browserTabMetaRemove'
+  | 'browserPagesSet'
+  | 'browserPagesRemove'
+  | 'browserPagesKeepSaved'
+  | 'browserTabMetaSet'
+  | 'browserTabMetaRemove'
 > {
   const browserPagesSet: Record<string, readonly BrowserPage[]> = {}
   const browserPagesRemove: string[] = []
+  const browserPagesKeepSaved: Record<string, string[]> = {}
   const browserTabMetaSet: Record<string, PureClientDesktopBrowserTabMeta> = {}
   const browserTabMetaRemove: string[] = []
   const activePageWorktreeById = new Map<string, string>()
   const heldWorkspaceIds = new Set<string>()
+  const keepSaved: Record<string, string[]> = {}
   const rawChanged: Record<string, BrowserPage[]> = {}
   for (const [wsId, pages] of Object.entries(state.browserPagesByWorkspace)) {
     if (!pages || pages.length === 0 || !areDesktopPages(state, pages)) {
@@ -137,10 +143,16 @@ export function diffBrowserOverlayEntries(
       continue
     }
     // Saving the stand-in would replace a page the overlay may still hold for this tab; removing
-    // the tab's entry would lose it the same way. Hold both until the page shows something.
-    if (pages.some(isUnchangedShellFallback)) {
+    // the tab's entry would lose it the same way. A tab with nothing else is held whole until the
+    // page shows something; otherwise its other pages are saved and main keeps the stand-in's
+    // saved page.
+    const standInIds = pages.filter(isUnchangedShellFallback).map((page) => page.id)
+    if (standInIds.length === pages.length) {
       heldWorkspaceIds.add(wsId)
       continue
+    }
+    if (standInIds.length > 0) {
+      keepSaved[wsId] = standInIds
     }
     activePageWorktreeById.set(wsId, worktreeId)
     const prev = sentPages.get(wsId)
@@ -168,6 +180,9 @@ export function diffBrowserOverlayEntries(
     for (const [wsId, pages] of Object.entries(persisted ?? {})) {
       if (pages.length > 0) {
         browserPagesSet[wsId] = pages
+        if (keepSaved[wsId]) {
+          browserPagesKeepSaved[wsId] = keepSaved[wsId]
+        }
       }
     }
   }
@@ -206,6 +221,7 @@ export function diffBrowserOverlayEntries(
   return {
     ...(Object.keys(browserPagesSet).length > 0 ? { browserPagesSet } : {}),
     ...(browserPagesRemove.length > 0 ? { browserPagesRemove } : {}),
+    ...(Object.keys(browserPagesKeepSaved).length > 0 ? { browserPagesKeepSaved } : {}),
     ...(Object.keys(browserTabMetaSet).length > 0 ? { browserTabMetaSet } : {}),
     ...(browserTabMetaRemove.length > 0 ? { browserTabMetaRemove } : {})
   }

@@ -57,6 +57,7 @@ export function projectHydratedBrowserSession(
       }
       // Salvage can leave an empty page array; hydrate it like a missing array.
       const storedPages = persistedPagesByWorkspace[tab.id]
+      const desktopOnly = tab.clientHost?.desktopOnly === true
       const persistedPages: PersistedBrowserPage[] = storedPages?.length
         ? storedPages
         : [
@@ -65,7 +66,8 @@ export function projectHydratedBrowserSession(
               id: tab.activePageId ?? tab.pageIds?.[0] ?? createBrowserUuid(),
               workspaceId: tab.id,
               worktreeId,
-              url: normalizeUrl(tab.url),
+              // The server never chooses where this desktop's webview goes: its shell URL is not ours.
+              url: desktopOnly ? ORCA_BROWSER_BLANK_URL : normalizeUrl(tab.url),
               title: tab.title,
               loading: false,
               faviconUrl: tab.faviconUrl ?? null,
@@ -89,7 +91,6 @@ export function projectHydratedBrowserSession(
         }
         // Reassert creation’s URL fence for old/handwritten sessions; persisted grants died with their originating process.
         const url = page.docLocation ? ORCA_BROWSER_BLANK_URL : normalizeUrl(page.url)
-        const desktopOnly = tab.clientHost?.desktopOnly === true
         return {
           ...persistedPage,
           workspaceId: tab.id,

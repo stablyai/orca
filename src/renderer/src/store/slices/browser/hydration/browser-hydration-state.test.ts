@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { WorkspaceSessionState } from '../../../../../../shared/workspace-session/workspace-session-state-types'
+import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
 import { projectHydratedBrowserSession } from './browser-hydration-state'
 
 const WT = 'repo-1::/work/one'
@@ -89,8 +90,11 @@ describe('drawing this desktop’s own tab from a server frame', () => {
     expect(restored.browserPagesByWorkspace['server-tab']?.[0]).not.toHaveProperty(
       'browserRuntimeEnvironmentId'
     )
+    // The server's shell names https://example.test/; the server never picks where this
+    // desktop's webview goes, so the stand-in stays blank.
+    expect(pages?.[0]?.url).toBe(ORCA_BROWSER_BLANK_URL)
     // Only the desktop-only stand-in is held back from replacing the page the overlay saved.
-    expect(pages?.[0]?.shellFallbackUrl).toBe(pages?.[0]?.url)
+    expect(pages?.[0]?.shellFallbackUrl).toBe(ORCA_BROWSER_BLANK_URL)
     expect(restored.browserPagesByWorkspace['server-tab']?.[0]).not.toHaveProperty(
       'shellFallbackUrl'
     )

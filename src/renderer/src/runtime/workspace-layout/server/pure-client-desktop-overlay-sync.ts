@@ -78,10 +78,7 @@ export function createPureClientDesktopOverlaySync(
       flushedDrafts = state.editorDrafts
       draftPatch = diffDraftOverlayEntries(state, environmentId, sentDrafts, !initializedSent)
     }
-    let browserPatch: Pick<
-      PureClientDesktopOverlayPatch,
-      'browserPagesSet' | 'browserPagesRemove' | 'browserTabMetaSet' | 'browserTabMetaRemove'
-    > = {}
+    let browserPatch: ReturnType<typeof diffBrowserOverlayEntries> = {}
     if (
       !initializedSent ||
       state.browserPagesByWorkspace !== flushedPages ||

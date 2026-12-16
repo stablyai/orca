@@ -247,4 +247,25 @@ describe('createPureClientDesktopOverlaySync', () => {
     overlaySync.sync({ ...base, browserPagesByWorkspace: { [BROWSER_TAB_ID]: [blank] } }, true)
     expect(patches[0]?.browserPagesSet?.[BROWSER_TAB_ID]?.[0]?.url).toBe('about:blank')
   })
+
+  it('saves the other pages of a tab whose stand-in is held, and asks main to keep its saved page', () => {
+    const patches: PureClientDesktopOverlayPatch[] = []
+    const overlaySync = createPureClientDesktopOverlaySync(ENV_ID, {
+      debounceMs: 0,
+      sendPatch: (_envId, patch) => {
+        patches.push(patch)
+      }
+    })
+    const base = makeBaseState()
+    const first = base.browserPagesByWorkspace[BROWSER_TAB_ID]![0]!
+    const standIn: BrowserPage = { ...first, url: 'about:blank', shellFallbackUrl: 'about:blank' }
+    const added: BrowserPage = { ...first, id: 'page-2', url: 'https://added.example/' }
+    overlaySync.sync(
+      { ...base, browserPagesByWorkspace: { [BROWSER_TAB_ID]: [standIn, added] } },
+      true
+    )
+    const patch = patches.find((p) => p.browserPagesSet?.[BROWSER_TAB_ID])
+    expect(patch?.browserPagesSet?.[BROWSER_TAB_ID]?.map((p) => p.id)).toEqual([PAGE_ID, 'page-2'])
+    expect(patch?.browserPagesKeepSaved).toEqual({ [BROWSER_TAB_ID]: [PAGE_ID] })
+  })
 })
