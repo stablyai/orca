@@ -35092,7 +35092,6 @@
       "notFound": "El bot ya no está disponible.",
       "failed": "No se pudo abrir el bot en una ventana nueva.",
       "moveBackFailed": "No se pudo devolver el bot a la ventana principal.",
-      "moveBackToMainWindow": "Devolver a la ventana principal",
       "openCountInNewWindow_one": "Abrir {{count}} bot en una ventana nueva",
       "openCountInNewWindow_many": "Abrir {{count}} bots en una ventana nueva",
       "openCountInNewWindow_other": "Abrir {{count}} bots en una ventana nueva"

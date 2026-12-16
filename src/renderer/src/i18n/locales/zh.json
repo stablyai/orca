@@ -34412,7 +34412,6 @@
       "notFound": "bot 已不可用。",
       "failed": "无法在新窗口中打开 bot。",
       "moveBackFailed": "无法将 bot 移回主窗口。",
-      "moveBackToMainWindow": "移回主窗口",
       "openCountInNewWindow_one": "在新窗口中打开 {{count}} 个 bot",
       "openCountInNewWindow_other": "在新窗口中打开 {{count}} 个 bot"
     },

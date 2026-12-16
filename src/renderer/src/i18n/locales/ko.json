@@ -34491,7 +34491,6 @@
       "notFound": "봇을 더 이상 사용할 수 없습니다.",
       "failed": "새 창에서 봇을 열 수 없습니다.",
       "moveBackFailed": "봇을 기본 창으로 되돌릴 수 없습니다.",
-      "moveBackToMainWindow": "기본 창으로 되돌리기",
       "openCountInNewWindow_one": "봇 {{count}}개를 새 창에서 열기",
       "openCountInNewWindow_other": "봇 {{count}}개를 새 창에서 열기"
     },

@@ -34272,7 +34272,6 @@
       "notFound": "Bot artık kullanılabilir değil.",
       "failed": "Bot yeni pencerede açılamadı.",
       "moveBackFailed": "Bot ana pencereye geri taşınamadı.",
-      "moveBackToMainWindow": "Ana pencereye geri taşı",
       "openCountInNewWindow_one": "{{count}} Botu Yeni Pencerede Aç",
       "openCountInNewWindow_other": "{{count}} Botu Yeni Pencerede Aç"
     },

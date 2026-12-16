@@ -34549,7 +34549,6 @@
       "notFound": "ボットは利用できなくなりました。",
       "failed": "ボットを新規ウィンドウで開けませんでした。",
       "moveBackFailed": "ボットをメインウィンドウに戻せませんでした。",
-      "moveBackToMainWindow": "メインウィンドウに戻す",
       "openCountInNewWindow_one": "{{count}} 件のボットを新規ウィンドウで開く",
       "openCountInNewWindow_other": "{{count}} 件のボットを新規ウィンドウで開く"
     },

@@ -34154,7 +34154,6 @@
       "notFound": "Bot is no longer available.",
       "failed": "Could not open bot in a new window.",
       "moveBackFailed": "Could not move bot back to main window.",
-      "moveBackToMainWindow": "Move back to main window",
       "openCountInNewWindow_one": "Open {{count}} Bot in New Window",
       "openCountInNewWindow_other": "Open {{count}} Bots in New Window"
     },

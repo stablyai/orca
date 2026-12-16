@@ -33974,7 +33974,6 @@
       "notFound": "機器人已無法使用。",
       "failed": "無法在新視窗中開啟機器人。",
       "moveBackFailed": "無法將機器人移回主視窗。",
-      "moveBackToMainWindow": "移回主視窗",
       "openCountInNewWindow_one": "在新視窗中開啟 {{count}} 個機器人",
       "openCountInNewWindow_other": "在新視窗中開啟 {{count}} 個機器人"
     },
