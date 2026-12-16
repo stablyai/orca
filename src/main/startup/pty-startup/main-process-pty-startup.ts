@@ -8,7 +8,7 @@ import { track } from '../../telemetry/client'
 import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
 import { getLocalPtyProvider } from '../../ipc/pty/provider/registry'
 import { hasInProcessTerminalSessions } from '../../ipc/pty/provider/kill-all'
-import { isHostStoppingOrShuttingDown } from '../quit/host-shutdown-state'
+import { isHostQuitPending, isHostStoppingOrShuttingDown } from '../quit/host-shutdown-state'
 import {
   getDaemonEndpointFacts,
   getDaemonLifecycleEpoch,
@@ -163,6 +163,9 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       shouldKillOnAbort: options.shouldKillOnAbort,
       onCommitted: options.onCommitted
     })
+    if (!getDaemonProvider()) {
+      return
+    }
     if (process.platform === 'linux' && !state.isServeMode) {
       void initializeAppProviderOwnerScope(getDaemonEndpointFacts()?.pidPath ?? null)
     }
@@ -222,18 +225,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
         store: state.store,
         hasRetainedCodexPane
       })
-      // If the fail-open gate already opened or a fallback PTY already started, never register or swap providers.
-      if (
-        signal.aborted ||
-        isHostStoppingOrShuttingDown() ||
-        startupEpoch !== getDaemonLifecycleEpoch() ||
-        getDaemonProvider() !== null ||
-        hasInProcessTerminalSessions()
-      ) {
-        return
-      }
-      if (deferStartup) {
-        void repairExistingDaemonHistoryDirPermissions()
+      const armDeferredStartup = (): void => {
         registerDeferredDaemonProviderInitializer(
           async (ctx: DeferredDaemonInitContext) => {
             try {
@@ -252,16 +244,32 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
           },
           { onTimeout: reportDaemonError }
         )
+      }
+      const shouldInstall = (): boolean => {
+        if (
+          signal.aborted ||
+          startupEpoch !== getDaemonLifecycleEpoch() ||
+          getDaemonProvider() !== null ||
+          hasInProcessTerminalSessions()
+        ) {
+          return false
+        }
+        if (isHostQuitPending()) {
+          // Admission stays fenced until a veto. Committed teardown drops this initializer.
+          armDeferredStartup()
+          return false
+        }
+        return !isHostStoppingOrShuttingDown()
+      }
+      if (!shouldInstall()) {
         return
       }
-      await runDaemonPtyProviderStartup(signal, {
-        lazy: false,
-        shouldInstall: () =>
-          !signal.aborted &&
-          !isHostStoppingOrShuttingDown() &&
-          startupEpoch === getDaemonLifecycleEpoch() &&
-          !hasInProcessTerminalSessions()
-      })
+      if (deferStartup) {
+        void repairExistingDaemonHistoryDirPermissions()
+        armDeferredStartup()
+        return
+      }
+      await runDaemonPtyProviderStartup(signal, { lazy: false, shouldInstall })
     },
     // Restored PTYs need live ORCA_AGENT_HOOK_* endpoint state before reconnecting.
     startAgentHookServer: async () => {

@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
+import { sameEndpointIdentity } from '../endpoint/identity/daemon-endpoint-incarnation'
+import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { probeDaemonSocket as probeSocket } from './daemon-launch-paths'
@@ -63,15 +65,17 @@ export type OrphanedDaemonCleanupResult = {
 export async function cleanupDaemonForProtocol(
   runtimeDir: string,
   protocolVersion: number,
-  /** When set, stop only if the authenticated endpoint owner is this pid; never fall back to a pid kill. */
-  expectedOwnerPid?: number,
+  /** Targeted stops require an authenticated match and never fall back to a PID kill. */
+  expectedOwner?: number | DaemonEndpointIdentity,
   options?: {
     isCanceled?: () => boolean
+    onShutdownDispatched?: () => void
     /** Atomically retire via `shutdownIfIdle`; never kill live sessions or fall back to PID kill. */ idleOnly?: boolean
     /** Reuse an already-connected adoption client so disconnecting it does not race idle self-retirement. */ existingClient?: DaemonClient
     /** Known incumbent PID used to verify process exit before treating an unconfirmed dead socket as retired. */ observedPid?: number
   }
 ): Promise<OrphanedDaemonCleanupResult> {
+  const expectedOwnerPid = typeof expectedOwner === 'number' ? expectedOwner : expectedOwner?.pid
   const socketPath = getDaemonSocketPath(runtimeDir, protocolVersion)
   const tokenPath = getDaemonTokenPath(runtimeDir, protocolVersion)
   const pidPath = getDaemonPidPath(runtimeDir, protocolVersion)
@@ -90,7 +94,9 @@ export async function cleanupDaemonForProtocol(
     options?.observedPid ?? expectedOwnerPid ?? matchingClient?.getDaemonIdentity()?.pid
   // Capture pre-v24 PID ownership BEFORE probing the endpoint so a post-probe replacement is never removed.
   const preProbeLegacyPid =
-    !idleOnly && protocolVersion < CLEAN_DISCONNECT_PROTOCOL_VERSION
+    !idleOnly &&
+    typeof expectedOwner !== 'object' &&
+    protocolVersion < CLEAN_DISCONNECT_PROTOCOL_VERSION
       ? await readLegacyPidRecord(pidPath)
       : null
 
@@ -137,8 +143,12 @@ export async function cleanupDaemonForProtocol(
     if (!reusableClient) {
       await client.ensureConnected()
     }
-    observedPid ??= client.getDaemonIdentity()?.pid
-    if (expectedOwnerPid !== undefined && client.getDaemonIdentity()?.pid !== expectedOwnerPid) {
+    const owner = client.getDaemonIdentity()
+    observedPid ??= owner?.pid
+    if (
+      (expectedOwnerPid !== undefined && owner?.pid !== expectedOwnerPid) ||
+      (typeof expectedOwner === 'object' && (!owner || !sameEndpointIdentity(expectedOwner, owner)))
+    ) {
       throw new DaemonEndpointOwnershipError(
         'Daemon cleanup aborted: the endpoint is owned by a different daemon than expected'
       )
@@ -174,14 +184,19 @@ export async function cleanupDaemonForProtocol(
       if (options?.isCanceled?.()) {
         throw new Error('Daemon cleanup canceled')
       }
+      if (!client.isConnected()) {
+        throw new DaemonConnectionLostError('Daemon disconnected before shutdown')
+      }
       // One shutdown RPC avoids racing per-session kills against daemon exit.
-      await client.request('shutdown', { killSessions: true }).catch(() => {
+      const shutdown = client.request('shutdown', { killSessions: true }).catch(() => {
         // Shutdown may close the socket before replying.
       })
       didRequestShutdown = true
+      options?.onShutdownDispatched?.()
+      await shutdown
     }
   } catch (error) {
-    if (options?.isCanceled?.()) {
+    if (didRequestShutdown || options?.isCanceled?.()) {
       throw error
     }
     if (idleOnly) {

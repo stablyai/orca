@@ -1,3 +1,4 @@
+import { assertProviderSpawnAllowed } from '../startup/quit/host-shutdown-state'
 import { connectedRelayClient } from './provider-relay-connected-client'
 import { traceProviderRelayLaunchFallback } from './provider-relay-capability-fallback'
 import { settleUnansweredSpawn, spawnSettlingUnanswered } from './provider-relay-unanswered-spawn'
@@ -247,6 +248,7 @@ async function launchRelayed(
       if (relay.only === 'reattach') {
         return null
       }
+      assertProviderSpawnAllowed()
       const client = await current()
       // An agent given one daemon start's tool front never runs under another start.
       await refuseMovedProviderRelayFront(chatKey, front, client?.getDaemonIdentity()?.launchNonce)
@@ -257,6 +259,7 @@ async function launchRelayed(
       const { spec, identity: spawnedBy } = prepared
       const channel = providerRelayChannel(prepared.client)
       relay.assertBeforeSpawn?.()
+      assertProviderSpawnAllowed()
       const spawned = await spawnSettlingUnanswered(
         channel,
         chatKey,

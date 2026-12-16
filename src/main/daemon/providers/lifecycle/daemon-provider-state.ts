@@ -1,3 +1,4 @@
+import { bindDeferredTerminalLimit } from './daemon-deferred-terminal-limit'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
 import { hasInProcessTerminalSessions } from '../../../ipc/pty/provider/kill-all'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
@@ -82,6 +83,7 @@ export function installDaemonProvider(
 ): void {
   disconnectRetainedRelays()
   retainedRelays = retained
+  bindDeferredTerminalLimit(newAdapter)
   clearDeferredDaemonProviderInitializer()
   spawner = newSpawner
   replaceDaemonProvider(newAdapter)
@@ -124,10 +126,9 @@ export const getRetainedRelayClients = (): Set<DaemonClient> => retainedRelays
 
 /** Degraded providers spawn fresh terminals in-process until their routing recovers to the daemon. */
 export function daemonOwnsFreshPersistentPtys(): boolean {
-  return (
-    adapter !== null &&
-    !(adapter instanceof DegradedDaemonPtyProvider && adapter.routesFreshSpawnsToLocalProvider)
-  )
+  return adapter
+    ? !(adapter instanceof DegradedDaemonPtyProvider && adapter.routesFreshSpawnsToLocalProvider)
+    : isDeferredDaemonInitPending()
 }
 
 /** True when any daemon adapter (including degraded, which keeps live sessions) is installed or deferred init is eligible. */
@@ -135,15 +136,7 @@ export const canRecoverPersistentLocalPtys = (): boolean =>
   adapter !== null || isDeferredDaemonInitPending()
 
 /** Endpoint coordinates of the daemon this process installed, for out-of-band health probes. */
-export type DaemonEndpointFacts = {
-  runtimeDir: string
-  socketPath: string
-  tokenPath: string
-  pidPath: string
-  protocolVersion: number
-}
-
-export function getDaemonEndpointFacts(): DaemonEndpointFacts | null {
+export function getDaemonEndpointFacts() {
   if (!adapter) {
     return null
   }
@@ -156,6 +149,8 @@ export function getDaemonEndpointFacts(): DaemonEndpointFacts | null {
     protocolVersion: PROTOCOL_VERSION
   }
 }
+
+export type DaemonEndpointFacts = NonNullable<ReturnType<typeof getDaemonEndpointFacts>>
 
 /** Read the daemon's build from its record: it may outlive the app version now running. */
 export const readDaemonPidRecord = (): ParsedDaemonPid | null =>
@@ -203,9 +198,11 @@ export async function disconnectDaemon(): Promise<void> {
   await shutdownLazyRelayClient()
 }
 
-/** Kill the daemon and all its sessions. Use for full cleanup only. */
-export async function shutdownDaemon(): Promise<void> {
-  await cancelDeferredDaemonProviderInit('shutdown-kill')
+/** Uninstall has already stopped its approved targets and must never kill through stale handles. */
+export async function shutdownDaemon(
+  mode: 'kill' | 'release-after-uninstall' = 'kill'
+): Promise<void> {
+  await cancelDeferredDaemonProviderInit(mode === 'kill' ? 'shutdown-kill' : 'disconnect')
   let primaryRuntimeDir: string | null = null
   try {
     primaryRuntimeDir = getDaemonRuntimeDirPath()
@@ -215,9 +212,11 @@ export async function shutdownDaemon(): Promise<void> {
   adapter?.dispose()
   adapter = null
   disconnectRetainedRelays()
-  await spawner?.shutdown()
+  if (mode === 'kill') {
+    await spawner?.shutdown()
+  }
   spawner = null
-  await shutdownLazyRelayClient({ killDaemon: true, primaryRuntimeDir })
+  await shutdownLazyRelayClient({ killDaemon: mode === 'kill', primaryRuntimeDir })
 }
 
 /** Returns null unless every daemon generation answered (or deferred startup is proven empty); with `ptyIds`, asks about those terminals alone. */

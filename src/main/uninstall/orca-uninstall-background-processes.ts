@@ -131,7 +131,7 @@ export async function runTerminalDaemon(
     if (current.some((target) => !entry.targets.includes(target))) {
       throw new Error('A different terminal daemon started. Review the uninstall plan again.')
     }
-    await host.stopTerminalDaemon()
+    await host.stopTerminalDaemon(entry.targets)
     return { ...entry, state: 'removed', detail: null }
   } catch (error) {
     return { ...entry, state: 'error', detail: errorText(error) }

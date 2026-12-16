@@ -3,7 +3,10 @@ import {
   getInFlightDaemonProviderInit,
   isDeferredDaemonInitPending
 } from '../../../daemon/providers/lifecycle/daemon-provider-state'
-import { settledDaemonRestart } from '../../../daemon/providers/lifecycle/daemon-restart-state'
+import {
+  LocalPtyProviderChangedError,
+  settledDaemonRestart
+} from '../../../daemon/providers/lifecycle/daemon-restart-state'
 import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
 
 import type { ResolvedPtyHost } from './registry'
@@ -19,12 +22,7 @@ export class LocalPtyHostShuttingDownError extends Error {
   }
 }
 
-export class LocalPtyProviderChangedError extends Error {
-  constructor() {
-    super('Local terminal provider changed during spawn preflight')
-    this.name = 'LocalPtyProviderChangedError'
-  }
-}
+export { LocalPtyProviderChangedError }
 
 export function createLocalPtyStartupPromises(options?: PtyIpcSessionOptions) {
   let cachedInFlightPair: {

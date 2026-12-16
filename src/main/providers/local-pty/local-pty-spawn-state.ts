@@ -1,3 +1,4 @@
+import { takePtySpawnRetirement } from '../../pty/rust-pty-host/rust-pty-spawn-retirement'
 import type { PtySpawnResult } from '../pty/spawn-result'
 import {
   pendingLocalPtySpawns,
@@ -66,12 +67,23 @@ export function cancelAllPendingLocalPtySpawns(): void {
   }
 }
 
+// Capture disposal before shell fallback can replace the original Rust spawn error.
+export function trackLocalPtySpawnRetirement(error: unknown): never {
+  const retirement = takePtySpawnRetirement(error)
+  if (retirement) {
+    pendingSpawnPromises.add(retirement)
+    const forget = () => pendingSpawnPromises.delete(retirement)
+    void retirement.then(forget, forget)
+  }
+  throw error
+}
+
 export async function cancelAndDrainPendingLocalPtySpawns(): Promise<void> {
   cancelAllPendingLocalPtySpawns()
-  if (pendingSpawnPromises.size === 0) {
-    return
+  // A rejected spawn can register its disposal while the first batch is settling.
+  while (pendingSpawnPromises.size > 0) {
+    await Promise.allSettled(pendingSpawnPromises)
   }
-  await Promise.allSettled(pendingSpawnPromises)
 }
 
 export function reattachLocalPty(id: string, cols: number, rows: number): PtySpawnResult | null {

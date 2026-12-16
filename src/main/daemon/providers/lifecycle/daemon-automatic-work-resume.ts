@@ -1,5 +1,4 @@
 import { readFile } from 'node:fs/promises'
-import { randomUUID } from 'node:crypto'
 import {
   decideStartupAutomaticWorkMode,
   parseAutomaticWorkRunMarker
@@ -29,9 +28,10 @@ import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import { isDeferredDaemonInitPending } from './daemon-provider-state'
-
-// A passive preview can be exchanged for live authority only in the host process that issued it.
-const deferredTerminalLimitNonce = randomUUID()
+import {
+  deferredTerminalLimitToken,
+  resolveTerminalLimitNonce
+} from './daemon-deferred-terminal-limit'
 
 type LocalDaemons = { current: DaemonPtyAdapter; legacy: readonly DaemonPtyAdapter[] }
 
@@ -100,24 +100,15 @@ export async function localTerminalLimit(
     if (update === undefined && isDeferredDaemonInitPending()) {
       const policy = new HostTerminalPolicy()
       try {
-        return { ...(await policy.status(deferredTerminalLimitNonce)), deferred: true }
+        return { ...(await policy.status(deferredTerminalLimitToken())), deferred: true }
       } finally {
         policy.dispose()
       }
     }
     return null
   }
-  if (update && update.daemonNonce === deferredTerminalLimitNonce) {
-    const liveStatus = await daemons.current.terminalLimit()
-    if (!liveStatus) {
-      return null
-    }
-    return (
-      (await daemons.current.terminalLimit({
-        maxTerminals: update.maxTerminals,
-        daemonNonce: liveStatus.daemonNonce
-      })) ?? null
-    )
-  }
-  return (await daemons.current.terminalLimit(update)) ?? null
+  const request = update
+    ? { ...update, daemonNonce: resolveTerminalLimitNonce(update.daemonNonce) }
+    : undefined
+  return (await daemons.current.terminalLimit(request)) ?? null
 }

@@ -1,3 +1,4 @@
+import { assertProviderSpawnAllowed } from '../startup/quit/host-shutdown-state'
 import { spawnProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
 import { dirname } from 'node:path'
@@ -71,6 +72,7 @@ export function spawnProviderProcess(
   spawnImpl: ProviderProcessSpawner = spawnProcess,
   allowHost = true
 ): ProviderChild {
+  assertProviderSpawnAllowed()
   const bootId = spec.supervised ? providerOwnershipBootId() : null
   if (bootId !== null) {
     const ownerSpec = scopedOwnerSpec(spec)

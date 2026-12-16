@@ -4,10 +4,7 @@ import {
   rebindLocalProviderListeners,
   unbindLocalProviderListeners
 } from '../../../ipc/pty/provider/listener-lifecycle'
-import {
-  isHostShuttingDown,
-  isHostStoppingOrShuttingDown
-} from '../../../startup/quit/host-shutdown-state'
+import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import {
   DaemonEndpointOwnershipError,
@@ -87,11 +84,10 @@ async function runRestartDaemon(
 ): Promise<RestartDaemonResult> {
   const startLifecycleEpoch = getDaemonLifecycleEpoch()
   const startShutdownSeq = getFullDaemonShutdownSeq()
-  const isTeardownCommitted = (): boolean =>
+  const isRestartCanceled = (): boolean =>
     getDaemonLifecycleEpoch() !== startLifecycleEpoch ||
     getFullDaemonShutdownSeq() !== startShutdownSeq ||
-    isHostShuttingDown()
-  const isRestartCanceled = (): boolean => isTeardownCommitted() || isHostStoppingOrShuttingDown()
+    isHostStoppingOrShuttingDown()
   if (!getDaemonProvider()) {
     await getInFlightDaemonProviderInit()
   }
@@ -126,7 +122,6 @@ async function runRestartDaemon(
   // Manual restart explicitly clears crash-loop containment so the UI can recover a wedged host.
   currentSpawner.resetRespawnWindow()
   const currentOnly = getCurrentDaemonAdapter(currentAdapter)
-  // Fan out exits before teardown: daemon shutdown does not deliver session exits to the renderer.
   const fallbackKilledCount =
     currentAdapter instanceof DegradedDaemonPtyProvider
       ? await currentAdapter.shutdownFallbackSessions(isRestartCanceled)
@@ -141,15 +136,18 @@ async function runRestartDaemon(
   const killedCount =
     new Set([...currentOnly.getActiveSessionIds(), ...currentDaemonSessionIds]).size +
     fallbackKilledCount
-  // The host goes away under its sessions; no stop was asked of them.
-  const restartExit = { replacedByRestart: true as const, cause: HOST_LOST_EXIT_CAUSE }
-  currentOnly.fanoutSyntheticExits(-1, restartExit)
-  if (currentAdapter instanceof DegradedDaemonPtyProvider) {
-    currentAdapter.fanoutCurrentDaemonSyntheticExits(-1, restartExit)
+  let notified = false
+  const endCurrentSessions = (): void => {
+    if (notified) {
+      return
+    }
+    notified = true
+    const restartExit = { replacedByRestart: true as const, cause: HOST_LOST_EXIT_CAUSE }
+    currentOnly.fanoutSyntheticExits(-1, restartExit)
+    if (currentAdapter instanceof DegradedDaemonPtyProvider) {
+      currentAdapter.fanoutCurrentDaemonSyntheticExits(-1, restartExit)
+    }
   }
-
-  // Unbind only after synthetic exits have reached renderer listeners.
-  unbindLocalProviderListeners()
 
   let launched = false
   let newCurrent: DaemonPtyAdapter | undefined
@@ -167,10 +165,12 @@ async function runRestartDaemon(
       runtimeDir,
       PROTOCOL_VERSION,
       expectedDaemonPid,
-      { isCanceled: isRestartCanceled }
+      { isCanceled: isRestartCanceled, onShutdownDispatched: endCurrentSessions }
     )
     let killedRelayCount = primaryCleanup.killedRelayCount ?? 0
     if (primaryCleanup.cleaned) {
+      // A verified stale-process kill bypasses the shutdown RPC.
+      endCurrentSessions()
       endProviderRelaysOfStoppedHost(primaryRelayHost)
     }
     assertActive()
@@ -218,7 +218,11 @@ async function runRestartDaemon(
       await newProvider.discoverLegacySessions()
     }
     assertActive()
+    // Keep the original provider and its listeners intact through every vetoable await.
+    endCurrentSessions()
+    unbindLocalProviderListeners()
     disposeProviderSubscriptionsOnly(currentAdapter)
+    currentOnly.retireForRestart()
     replaceDaemonProvider(newProvider)
     committed = true
     rebindLocalProviderListeners()
@@ -238,10 +242,6 @@ async function runRestartDaemon(
       } finally {
         if (getFullDaemonShutdownSeq() !== startShutdownSeq) {
           await currentSpawner.shutdown().catch(() => {})
-        }
-        // A vetoed before-quit resumes on the authoritative provider.
-        if (!isTeardownCommitted()) {
-          rebindLocalProviderListeners()
         }
       }
     }

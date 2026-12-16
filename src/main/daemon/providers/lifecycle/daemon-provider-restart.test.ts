@@ -1,16 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  describeTerminalExitCause,
-  resolveUnreportedExitCause,
-  type TerminalExitCause
-} from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { restartDaemon } from './daemon-provider-restart'
 
-const exits: { code: number; cause?: TerminalExitCause }[] = []
+const sessions = new Set<string>()
 const adapter = {
-  getActiveSessionIds: () => ['session-1'],
-  fanoutSyntheticExits: (code: number, exit: { cause?: TerminalExitCause }) =>
-    exits.push({ code, ...exit })
+  getActiveSessionIds: () => [...sessions],
+  fanoutSyntheticExits: () => sessions.clear()
 }
 const ensureRunning = vi.fn(async () => {
   throw new Error('stop after cleanup')
@@ -63,20 +57,16 @@ vi.mock('../../launch/daemon-protocol-cleanup', () => ({
 
 describe('daemon restart', () => {
   beforeEach(() => {
-    exits.length = 0
+    sessions.clear()
+    sessions.add('session-1')
     stoppedRelayHosts.length = 0
     vi.clearAllMocks()
   })
 
-  it('ends its sessions as host loss, not as a stop that was never confirmed', async () => {
-    cleanupDaemonForProtocol.mockRejectedValueOnce(new Error('stop after fan-out'))
-    await expect(restartDaemon()).rejects.toThrow('stop after fan-out')
-    expect(exits).toHaveLength(1)
-    // As the runtime reads it: a missing cause falls back to the bare code.
-    const [exit] = exits
-    expect(describeTerminalExitCause(exit.cause ?? resolveUnreportedExitCause(exit.code))).toBe(
-      'Agent process lost; its terminal host or session is gone'
-    )
+  it('preserves live sessions if cleanup aborts before dispatching shutdown', async () => {
+    cleanupDaemonForProtocol.mockRejectedValueOnce(new Error('Daemon cleanup canceled'))
+    await expect(restartDaemon()).rejects.toThrow('Daemon cleanup canceled')
+    expect([...sessions]).toEqual(['session-1'])
   })
 
   it('ends the relayed agents of each daemon it stopped, whose relayExit cannot come', async () => {

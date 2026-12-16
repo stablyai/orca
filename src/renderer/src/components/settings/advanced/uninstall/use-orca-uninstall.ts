@@ -6,12 +6,11 @@ import type {
   OrcaUninstallRunStepArgs,
   OrcaUninstallStep
 } from '../../../../../../shared/uninstall/orca-uninstall-types'
+import { markOrcaUninstallStepFailed } from '../../../../../../shared/uninstall/orca-uninstall-steps'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
 import {
-  markOrcaUninstallStepFailed,
   mergeOrcaUninstallStepResult,
-  runOrcaUninstallSteps,
   shouldRemoveHookScriptsAfterAgentRetry
 } from './orca-uninstall-plan-state'
 
@@ -37,7 +36,7 @@ export function orcaUninstallRetryKey(step: OrcaUninstallStep, id?: string): str
 const failureDetail = (): string =>
   translate('settings.uninstall.stepFailed', 'Orca could not finish this step.')
 
-/** Loads the plan on mount (the collapsed summary names every part) and drives the step runner. */
+/** Main owns cleanup through Settings unmounts. This view observes progress and submits retries. */
 export function useOrcaUninstall(): OrcaUninstallModel {
   const mountedRef = useMountedRef()
   const [plan, setPlan] = useState<OrcaUninstallPlan | null>(null)
@@ -60,6 +59,9 @@ export function useOrcaUninstall(): OrcaUninstallModel {
       (next) => {
         if (mountedRef.current && generation === loadGeneration.current) {
           applyPlan(next)
+          if (next.completed) {
+            setPhase('done')
+          }
         }
       },
       (error) => {
@@ -86,10 +88,16 @@ export function useOrcaUninstall(): OrcaUninstallModel {
       // Fence admission in main and reconfirm if any destructive target changed since preview; fail closed on errors.
       let committed: Awaited<ReturnType<typeof window.api.orcaUninstall.commitPlan>>
       try {
-        committed = await window.api.orcaUninstall.commitPlan(planId)
+        committed = await window.api.orcaUninstall.commitPlan(planId, (next, step) => {
+          if (mountedRef.current) {
+            applyPlan(next)
+            setRunningStep(step)
+          }
+        })
       } catch (error) {
         console.error('[uninstall] failed to validate uninstall plan:', error)
         if (mountedRef.current) {
+          setRunningStep(null)
           toast.error(failureDetail())
           setLoadFailed(true)
           setPhase('idle')
@@ -111,20 +119,8 @@ export function useOrcaUninstall(): OrcaUninstallModel {
         return
       }
       applyPlan(committed.plan)
-      await runOrcaUninstallSteps(
-        committed.plan,
-        (args) => window.api.orcaUninstall.runStep({ ...args, planId }),
-        failureDetail(),
-        (next, step) => {
-          if (mountedRef.current) {
-            applyPlan(next)
-            setRunningStep(step)
-          }
-        }
-      )
-      if (mountedRef.current) {
-        setPhase('done')
-      }
+      setRunningStep(null)
+      setPhase('done')
     })()
   }, [applyPlan, mountedRef, phase, plan])
 

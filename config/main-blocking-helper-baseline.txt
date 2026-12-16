@@ -398,7 +398,7 @@
 8 src/main/daemon/launch/daemon-replacement-preflight.ts
 6 src/main/daemon/launch/daemon-spawner.ts
 2 src/main/daemon/launch/daemon-stale-kill.ts
-3 src/main/daemon/launch/local-terminal-daemon-stop.ts
+1 src/main/daemon/launch/local-terminal-daemon-stop.ts
 1 src/main/daemon/observability/daemon-file-log.ts
 2 src/main/daemon/permissions/daemon-tcc-attribution.ts
 10 src/main/daemon/process-scopes/daemon-cgroup-scope.ts

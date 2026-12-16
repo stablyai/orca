@@ -58,6 +58,12 @@ export function isHostUninstallFenced(): boolean {
   return hostUninstallFenced || hostUninstallValidationFences > 0
 }
 
+export function assertProviderSpawnAllowed(): void {
+  if (isHostUninstallFenced()) {
+    throw new Error('Provider startup canceled during uninstall')
+  }
+}
+
 export function acquireHostUninstallValidationFence(): () => void {
   hostUninstallValidationFences += 1
   launchController.abort(new Error('Daemon startup canceled during uninstall'))

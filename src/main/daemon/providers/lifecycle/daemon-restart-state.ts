@@ -1,3 +1,10 @@
+export class LocalPtyProviderChangedError extends Error {
+  constructor() {
+    super('Local terminal provider changed during spawn preflight')
+    this.name = 'LocalPtyProviderChangedError'
+  }
+}
+
 export type RestartDaemonResult = {
   killedCount: number
 }

@@ -17,6 +17,7 @@ import { relayRuntimeDirFor } from '../../daemon/provider-relay/lazy-relay-daemo
 import { initDaemonPtyProvider } from '../../daemon/providers/lifecycle/daemon-provider-init'
 import {
   canRecoverPersistentLocalPtys,
+  daemonOwnsFreshPersistentPtys,
   canStartDeferredDaemonForManualRestart,
   disconnectDaemon,
   ensureDaemonPtyProviderInitialized,
@@ -135,6 +136,7 @@ describe('deferred desktop daemon startup and lazy single-flight initialization'
 
     expect(initDaemonPtyProvider).not.toHaveBeenCalled()
     expect(getDaemonProvider()).toBeNull()
+    expect(daemonOwnsFreshPersistentPtys()).toBe(true)
     expect(isDeferredDaemonInitPending()).toBe(true)
     expect(canRecoverPersistentLocalPtys()).toBe(true)
     expect(getInFlightDaemonProviderInit()).toBeUndefined()
@@ -217,6 +219,30 @@ describe('deferred desktop daemon startup and lazy single-flight initialization'
     }
   })
 
+  it('retries interrupted eager adoption on the first launch after a quit veto', async () => {
+    state.store = createMockStore({ restored: { ptyIdsByLeafId: { leaf: 'local-pty' } } })
+    const provider = createFakeDaemonProvider()
+    const adopting = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    vi.mocked(initDaemonPtyProvider).mockImplementation(async (_signal, options) => {
+      adopting.resolve()
+      await resume.promise
+      if (options?.shouldInstall?.()) {
+        installDaemonProvider(null, provider)
+      }
+    })
+    const services = startTerminalRuntimeStartupServices()
+    await adopting.promise
+    markHostQuitPending()
+    resume.resolve()
+    await services.localPtyReady
+    expect(getDaemonProvider()).toBeNull()
+    clearHostQuitPending()
+    const { getLocalPtyStartupPromise } = createLocalPtyStartupPromises()
+    await getLocalPtyStartupPromise()
+    expect(getDaemonProvider()).toBe(provider)
+  })
+
   it('never spawns during quit on a deferred boot and aborts in-flight lazy init on shutdown', async () => {
     const services = startTerminalRuntimeStartupServices()
     await services.localPtyReady
@@ -282,6 +308,7 @@ describe('deferred desktop daemon startup and lazy single-flight initialization'
 
     // First demand fails: automatic retries are suppressed, while manual restart recovery remains available.
     expect(await ensureDaemonPtyProviderInitialized()).toBeNull()
+    expect(daemonOwnsFreshPersistentPtys()).toBe(false)
     expect(isDeferredDaemonInitPending()).toBe(false)
     expect(await ensureDaemonPtyProviderInitialized()).toBeNull()
     expect(calls).toBe(1)

@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import { getDaemonPidPath } from './daemon-spawner'
 import { daemonRuntimeDirFor, relayRuntimeDirFor } from '../endpoint/publication/daemon-runtime-dir'
@@ -45,17 +46,29 @@ export async function isLocalTerminalDaemonLive(userDataPath: string): Promise<b
 }
 
 /** Pin confirmation to the observed generations, including replacements on the same socket. */
-export async function listLocalTerminalDaemonTargets(userDataPath: string): Promise<string[]> {
+async function readLocalTerminalDaemons(userDataPath: string) {
   const live = await liveDaemonProtocols(userDataPath)
   return Promise.all(
     live.map(async ({ dir, protocol, relay }) => {
       const record = parseDaemonPidFile(await readFile(getDaemonPidPath(dir, protocol), 'utf8'))
-      if (!record || !Number.isSafeInteger(record.pid) || record.pid <= 0) {
+      if (
+        !record ||
+        !Number.isSafeInteger(record.pid) ||
+        record.pid <= 0 ||
+        record.startedAtMs === null ||
+        !record.launchNonce
+      ) {
         throw new Error('Could not verify the running terminal daemon.')
       }
-      return JSON.stringify([relay, protocol, record.pid, record.startedAtMs, record.launchNonce])
+      const { pid, startedAtMs, launchNonce } = record
+      const target = JSON.stringify([relay, protocol, pid, startedAtMs, launchNonce])
+      return { dir, protocol, relay, target, identity: { pid, startedAtMs, launchNonce } }
     })
   )
+}
+
+export async function listLocalTerminalDaemonTargets(userDataPath: string): Promise<string[]> {
+  return (await readLocalTerminalDaemons(userDataPath)).map(({ target }) => target)
 }
 
 // The job is already stopped once its daemon exits (KeepAlive is off); boot it out so no label is left.
@@ -78,30 +91,24 @@ async function bootOutMacDaemonJobs(userDataPath: string): Promise<void> {
   }
 }
 
-/**
- * Ends every terminal daemon generation of this profile and the terminals it runs, through each
- * daemon's own shutdown request (verified pid kill when it cannot answer). Throws unless none is left.
- */
-export async function stopLocalTerminalDaemons(userDataPath: string): Promise<void> {
-  const runtimeDirs = profileRuntimeDirs(userDataPath)
-  let firstError: unknown = null
-  for (const runtimeDir of runtimeDirs) {
-    const live = (await listLiveDaemonProtocols(runtimeDir, KNOWN_PROTOCOLS)) ?? KNOWN_PROTOCOLS
-    for (const protocolVersion of live) {
-      await cleanupDaemonForProtocol(runtimeDir, protocolVersion).catch((error: unknown) => {
-        firstError ??= error
-      })
-    }
+export async function stopLocalTerminalDaemons(
+  userDataPath: string,
+  approvedTargets: readonly string[],
+  onPrimaryShutdown?: (protocol: number, identity: DaemonEndpointIdentity) => void
+): Promise<void> {
+  const live = await readLocalTerminalDaemons(userDataPath)
+  if (live.some(({ target }) => !approvedTargets.includes(target))) {
+    throw new Error('A different terminal daemon started. Review the uninstall plan again.')
+  }
+  for (const { dir, protocol, relay, identity } of live) {
+    await cleanupDaemonForProtocol(dir, protocol, identity, {
+      onShutdownDispatched: relay ? undefined : () => onPrimaryShutdown?.(protocol, identity)
+    })
   }
   if (process.platform === 'darwin') {
     await bootOutMacDaemonJobs(userDataPath)
   }
-  for (const runtimeDir of runtimeDirs) {
-    const left = await listLiveDaemonProtocols(runtimeDir, KNOWN_PROTOCOLS)
-    if (left === null || left.length > 0) {
-      throw firstError instanceof Error
-        ? firstError
-        : new Error('The terminal background process is still running.')
-    }
+  if (await isLocalTerminalDaemonLive(userDataPath)) {
+    throw new Error('The terminal background process is still running.')
   }
 }

@@ -1,90 +1,50 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it } from 'vitest'
 import { daemonRuntimeDirFor, relayRuntimeDirFor } from '../endpoint/publication/daemon-runtime-dir'
-import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
+import { DaemonRelayServer } from '../server/daemon-relay-server'
+import { DaemonClient } from '../transport/client/daemon-client'
+import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
+import {
+  isLocalTerminalDaemonLive,
+  listLocalTerminalDaemonTargets,
+  stopLocalTerminalDaemons
+} from './local-terminal-daemon-stop'
 
-const listLiveDaemonProtocols = vi.fn()
-const cleanupDaemonForProtocol = vi.fn()
-const listMacDaemonJobVersions = vi.fn()
-const listMacHandoverDaemonJobLabels = vi.fn()
-const listMacRustDaemonJobLabels = vi.fn()
-const listMacRelayDaemonJobLabels = vi.fn()
-const releaseMacDaemonJob = vi.fn()
-
-vi.mock('./daemon-generation-liveness', () => ({
-  listLiveDaemonProtocols: (...args: unknown[]) => listLiveDaemonProtocols(...args)
-}))
-vi.mock('./daemon-protocol-cleanup', () => ({
-  cleanupDaemonForProtocol: (...args: unknown[]) => cleanupDaemonForProtocol(...args)
-}))
-vi.mock('../executable-host/macos/macos-retired-daemon-jobs', () => ({
-  listMacDaemonJobVersions: (...args: unknown[]) => listMacDaemonJobVersions(...args),
-  listMacHandoverDaemonJobLabels: (...args: unknown[]) => listMacHandoverDaemonJobLabels(...args),
-  listMacRustDaemonJobLabels: (...args: unknown[]) => listMacRustDaemonJobLabels(...args),
-  listMacRelayDaemonJobLabels: (...args: unknown[]) => listMacRelayDaemonJobLabels(...args)
-}))
-vi.mock('../executable-host/macos/macos-daemon-job-state', () => ({
-  releaseMacDaemonJob: (...args: unknown[]) => releaseMacDaemonJob(...args)
-}))
-
-describe('local-terminal-daemon-stop', () => {
-  const userDataPath = '/tmp/orca-profile'
-  const primaryDir = daemonRuntimeDirFor(userDataPath)
-  const relayDir = relayRuntimeDirFor(primaryDir)
-
-  beforeEach(() => {
-    vi.clearAllMocks()
-    listMacDaemonJobVersions.mockResolvedValue([])
-    listMacHandoverDaemonJobLabels.mockResolvedValue([])
-    listMacRustDaemonJobLabels.mockResolvedValue([])
-    listMacRelayDaemonJobLabels.mockResolvedValue([])
-    releaseMacDaemonJob.mockResolvedValue(true)
-    cleanupDaemonForProtocol.mockResolvedValue({ cleaned: true, killedCount: 0 })
+it('uninstall refuses an unapproved relay and a replacement behind the approved PID record', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-stop-'))
+  const dir = relayRuntimeDirFor(daemonRuntimeDirFor(root))
+  const socketPath = getDaemonSocketPath(dir)
+  const tokenPath = getDaemonTokenPath(dir)
+  const pidPath = getDaemonPidPath(dir)
+  const startedAtMs = 1_700_000_000_000
+  const server = new DaemonRelayServer({
+    socketPath,
+    tokenPath,
+    pidPath,
+    startedAtMs,
+    launchNonce: 'replacement'
   })
+  const client = new DaemonClient({ socketPath, tokenPath })
+  const publish = (launchNonce: string) =>
+    writeFile(pidPath, JSON.stringify({ pid: process.pid, startedAtMs, launchNonce }))
+  try {
+    await mkdir(dir, { recursive: true, mode: 0o700 })
+    await server.start()
+    await client.ensureConnected()
+    await publish('original')
+    await expect(stopLocalTerminalDaemons(root, [])).rejects.toThrow()
+    const targets = await listLocalTerminalDaemonTargets(root)
+    await expect(stopLocalTerminalDaemons(root, targets)).rejects.toThrow()
+    await expect(client.request('listSessions', undefined)).resolves.toMatchObject({ sessions: [] })
 
-  it('reports live when only a relay daemon is running', async () => {
-    listLiveDaemonProtocols.mockImplementation(async (dir: string) =>
-      dir === relayDir ? [PROTOCOL_VERSION] : []
-    )
-    const { isLocalTerminalDaemonLive } = await import('./local-terminal-daemon-stop')
-    await expect(isLocalTerminalDaemonLive(userDataPath)).resolves.toBe(true)
-    expect(listLiveDaemonProtocols).toHaveBeenCalledWith(primaryDir, expect.any(Array))
-    expect(listLiveDaemonProtocols).toHaveBeenCalledWith(relayDir, expect.any(Array))
-  })
-
-  it('sweeps both primary and relay runtime dirs and boots out macOS relay jobs', async () => {
-    let relayStopped = false
-    listLiveDaemonProtocols.mockImplementation(async (dir: string) => {
-      if (dir === relayDir) {
-        return relayStopped ? [] : [PROTOCOL_VERSION]
-      }
-      return []
-    })
-    cleanupDaemonForProtocol.mockImplementation(async (dir: string) => {
-      if (dir === relayDir) {
-        relayStopped = true
-      }
-      return { cleaned: true, killedCount: 0 }
-    })
-    listMacHandoverDaemonJobLabels.mockResolvedValue([
-      `com.stablyai.orca.terminal.0123456789abcdef.v${PROTOCOL_VERSION}.primary-ho`
-    ])
-    listMacRelayDaemonJobLabels.mockResolvedValue([
-      `com.stablyai.orca.terminal.0123456789abcdef.v${PROTOCOL_VERSION}.relay`
-    ])
-
-    const { stopLocalTerminalDaemons } = await import('./local-terminal-daemon-stop')
-    await stopLocalTerminalDaemons(userDataPath)
-
-    expect(cleanupDaemonForProtocol).toHaveBeenCalledWith(relayDir, PROTOCOL_VERSION)
-    if (process.platform === 'darwin') {
-      expect(releaseMacDaemonJob).toHaveBeenCalledWith(
-        expect.stringContaining(`.v${PROTOCOL_VERSION}.primary-ho`),
-        expect.any(Number)
-      )
-      expect(releaseMacDaemonJob).toHaveBeenCalledWith(
-        expect.stringContaining(`.v${PROTOCOL_VERSION}.relay`),
-        expect.any(Number)
-      )
-    }
-  })
+    await publish('replacement')
+    await stopLocalTerminalDaemons(root, await listLocalTerminalDaemonTargets(root))
+    expect(await isLocalTerminalDaemonLive(root)).toBe(false)
+  } finally {
+    client.disconnect()
+    await server.shutdown()
+    await rm(root, { recursive: true, force: true })
+  }
 })
