@@ -109,7 +109,7 @@ describe('Windows shell discovery operation-count contract (#57994)', () => {
     vi.setSystemTime(nextTestClockMs)
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
     for (const key of WINDOWS_ENV_KEYS) {
-      vi.stubEnv(key, key === 'ProgramFiles' ? 'C:\\Program Files' : '')
+      vi.stubEnv(key, key === 'ProgramFiles' || key === 'PROGRAMFILES' ? 'C:\\Program Files' : '')
     }
     setGitBashAvailabilityCacheForTests(null)
     fsSpies.existsSync.mockClear()
