@@ -32018,7 +32018,6 @@
         "place": "{{index}} / {{total}}",
         "next": "다음 항목",
         "loading": "항목 로드 중…",
-        "subWhere": "항목 {{number}} · {{chat}}",
         "showEarlier": "이전 활동 보기"
       },
       "activity": {

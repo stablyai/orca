@@ -31820,7 +31820,6 @@
         "place": "{{index}} / {{total}}",
         "next": "下一個項目",
         "loading": "正在載入項目…",
-        "subWhere": "項目 {{number}} · {{chat}}",
         "showEarlier": "顯示較早的"
       },
       "activity": {

@@ -191,8 +191,10 @@ function EventBody({
           ) : (
             <>
               {' '}
-              {glyph('mr-1')}
-              <b className={BOT_ITEM_ACTOR}>{statusWord(data.to, t)}</b>
+              <b className={cn(BOT_ITEM_ACTOR, 'inline-block max-w-full')}>
+                {glyph('mr-1')}
+                {statusWord(data.to, t)}
+              </b>
             </>
           )}
         </>

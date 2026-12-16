@@ -32076,7 +32076,6 @@
         "previous": "前の項目",
         "place": "{{index}} / {{total}}",
         "next": "次の項目",
-        "subWhere": "項目 {{number}} · {{chat}}",
         "showEarlier": "以前のものを表示"
       },
       "activity": {
