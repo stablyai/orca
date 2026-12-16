@@ -67,24 +67,35 @@ export function releasePendingWebglPrewarm(lease: symbol): void {
 
 export function reserveHiddenWebglPrewarm(
   candidates: PrewarmCandidate[],
-  tryAttach: (pane: ManagedPaneInternal) => boolean,
+  tryAttach: (pane: ManagedPaneInternal, transferSlot?: () => boolean) => boolean,
   lease: symbol,
-  focusedPending: boolean
+  focusedPending: boolean,
+  orderedManagers: PrewarmManager[]
 ): void {
   let spare =
     maxRetainedHiddenWebglContexts('tab') -
     retainedEntries.reduce((sum, entry) => sum + liveContextCount(entry), 0)
-  if (!focusedPending) {
-    pendingFocus.delete(lease)
-  } else if (spare > pendingFocus.size) {
+  const lateFocus = !focusedPending && pendingFocus.delete(lease) ? orderedManagers[0] : undefined
+  if (focusedPending && spare > pendingFocus.size) {
     pendingFocus.add(lease)
   }
+  // A real hide can spend the reserved slot. Only trade a sibling from this prewarm.
+  const transferSlot = (): boolean =>
+    reclaimRetentionTier(retainedEntries, 1, createFrameStateReader(), {
+      speculative: true,
+      speculativeOwners: new Set(orderedManagers.slice(1))
+    }) === 0
+
   for (const { owner, pane } of candidates) {
-    if (spare <= pendingFocus.size) {
+    const full = spare <= pendingFocus.size
+    if (full && (owner !== lateFocus || pane.id !== owner.getActivePane()?.id)) {
       break
     }
-    if (tryAttach(pane)) {
+    if (tryAttach(pane, full ? transferSlot : undefined)) {
       recordPrewarmedPane(owner, pane)
+      if (full) {
+        break
+      }
       spare -= 1
     }
   }

@@ -114,9 +114,14 @@ export function reclaimRetentionTier(
   retainedEntries: RetainedHiddenEntry[],
   excess: number,
   frameState: GetFrameState,
-  options: { speculative: boolean; incoming?: RetainedHiddenEntry; preservePosition?: boolean }
+  options: {
+    speculative: boolean
+    speculativeOwners?: ReadonlySet<HiddenWebglRetentionOwner>
+    incoming?: RetainedHiddenEntry
+    preservePosition?: boolean
+  }
 ): number {
-  const { speculative, incoming, preservePosition } = options
+  const { speculative, speculativeOwners, incoming, preservePosition } = options
   // Keep spare slots warm for the focused split. Whole-owner eviction applies to ordinary real tabs.
   while (!speculative && excess > 0) {
     const index = retainedEntries.findIndex(
@@ -139,7 +144,10 @@ export function reclaimRetentionTier(
   for (const state of frameEvictionOrder) {
     for (let i = 0; i < retainedEntries.length && excess > 0;) {
       const entry = retainedEntries[i]
-      if (entry.speculative !== speculative) {
+      if (
+        entry.speculative !== speculative ||
+        (speculativeOwners && !speculativeOwners.has(entry.owner))
+      ) {
         i += 1
         continue
       }

@@ -17,8 +17,12 @@ import {
 
 export type SchedulePanePrewarm = (tabId: string, manager: PrewarmManager) => () => void
 
-function tryPrewarm(pane: ManagedPaneInternal): boolean {
-  if (pane.webglAttachFailedSinceRecovery || !clearPaneWebglContextLossForRetry(pane)) {
+function tryPrewarm(pane: ManagedPaneInternal, transferSlot?: () => boolean): boolean {
+  if (
+    pane.webglAttachFailedSinceRecovery ||
+    !clearPaneWebglContextLossForRetry(pane) ||
+    (transferSlot && !transferSlot())
+  ) {
     return false
   }
   // Only this reservation can attach. Titles, fits and rebuilds stay deferred while hidden.
@@ -36,6 +40,7 @@ function prewarmHiddenPaneRendering(
   lease: symbol,
   focusedPending: boolean
 ): boolean {
+  let pending = false
   const active: PrewarmCandidate[] = []
   const siblings: PrewarmCandidate[] = []
   for (const owner of managers) {
@@ -45,21 +50,25 @@ function prewarmHiddenPaneRendering(
         setWebglPaneSuspended(pane.terminal, false)
         return
       }
+      if (isPaneAwaitingWebglAddon(pane)) {
+        pending = true
+        return
+      }
       // Lazy construction can fail after its original reservation.
       if (pane.webglAttachFailedSinceRecovery) {
         setWebglPaneSuspended(pane.terminal, true)
       }
       if (!pane.gpuRenderingEnabled || !shouldUseTerminalWebgl(pane)) {
         restoreDomRendererIfMissing(pane.terminal)
-      } else if (pane.webglAttachmentDeferred && !isPaneAwaitingWebglAddon(pane)) {
+      } else if (pane.webglAttachmentDeferred) {
         const candidates = pane.id === activeId ? active : siblings
         candidates.push({ owner, pane })
       }
     })
   }
   const candidates = [...active, ...siblings]
-  reserveHiddenWebglPrewarm(candidates, tryPrewarm, lease, focusedPending)
-  return candidates.some(({ pane }) => isPaneAwaitingWebglAddon(pane))
+  reserveHiddenWebglPrewarm(candidates, tryPrewarm, lease, focusedPending, managers)
+  return pending || candidates.some(({ pane }) => isPaneAwaitingWebglAddon(pane))
 }
 
 // Collect all group effects in this commit before spending the worktree's spare slots.
