@@ -2,7 +2,7 @@ import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-l
 import { isWorkspaceScopedPluginContext } from '../../../../../shared/plugins/contributions/plugin-command-contribution'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import type { AppState } from '@/store/types'
 
 /** Only these statuses back the Adds rows with Orca's live registrations, so a "try it" does what it says. */
@@ -30,9 +30,21 @@ export function pluginCommandUnavailableReason(
 
 /** The right sidebar paints only over an open workspace, so leaving Settings must land on one. */
 export function pluginPanelUnavailableReason(
-  state: Pick<AppState, 'previousViewBeforeSettings' | 'activeWorktreeId'>
+  state: Pick<
+    AppState,
+    | 'previousViewBeforeSettings'
+    | 'activeWorktreeId'
+    | 'activePendingCreationId'
+    | 'pendingWorktreeCreations'
+  >
 ): string | null {
-  if (!canShowRightSidebarForView(state.previousViewBeforeSettings) || !state.activeWorktreeId) {
+  const workspace = {
+    activeView: state.previousViewBeforeSettings,
+    activeWorktreeId: state.activeWorktreeId,
+    activePendingCreationId: state.activePendingCreationId,
+    pendingWorktreeCreations: state.pendingWorktreeCreations
+  }
+  if (!state.activeWorktreeId || !selectWorkspaceShown(workspace, state.activeWorktreeId)) {
     return translate(
       'auto.components.settings.PluginContributionActionPanel.needsWorkspace',
       'Needs an open workspace'

@@ -20,7 +20,7 @@ export function usePluginPanelCreateRowItems(
     detail: panel.pluginName,
     icon: <PluginPanelGlyph panel={panel} className="size-4" />,
     run: () => {
-      openPluginPanelTab(panel, { groupId })
+      void openPluginPanelTab(panel, { groupId })
     }
   }))
 }

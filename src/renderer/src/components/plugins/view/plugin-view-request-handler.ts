@@ -8,8 +8,12 @@ import {
 } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { canRevealPluginPanel } from '@/lib/plugins/panels/plugin-panel-launcher-availability'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
-import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import {
+  selectWorkspaceShown,
+  selectWorktreeCreationSurfaceShown
+} from '@/lib/workspace/creation/worktree-creation-surface'
 import { useAppStore } from '@/store/index'
 import {
   selectFolderWorkspaces,
@@ -37,7 +41,7 @@ import {
 } from './plugin-view-tab-panel'
 import {
   leaveSettingsForPluginPanel,
-  openPluginPanelTabAndWait
+  openPluginPanelTab
 } from '@/lib/plugins/panels/show-plugin-panel'
 import { endPluginShotReplay, replayPluginPanel } from './plugin-view-replay'
 import { showWorkspaceForFile } from './plugin-view-editor-workspace'
@@ -68,7 +72,9 @@ const NO_EDITOR_WORKSPACE_MESSAGE =
 function showWorkspace(requestId: string): Failure | null {
   const shown = useAppStore.getState()
   const pick =
-    canShowRightSidebarForView(shown.activeView) && !shown.activeWorktreeId
+    shown.activeView === 'terminal' &&
+    !shown.activeWorktreeId &&
+    !selectWorktreeCreationSurfaceShown(shown)
       ? pickWorkspaceToShow(selectWorktreesByRepo(shown), selectFolderWorkspaces(shown))
       : null
   if (pick) {
@@ -79,7 +85,7 @@ function showWorkspace(requestId: string): Failure | null {
     })
   }
   const next = useAppStore.getState()
-  if (!canShowRightSidebarForView(next.activeView) || !next.activeWorktreeId) {
+  if (!next.activeWorktreeId || !selectWorkspaceShown(next, next.activeWorktreeId)) {
     return fail(requestId, PLUGIN_VIEW_NO_WORKSPACE_CODE, NO_WORKSPACE_MESSAGE)
   }
   return null
@@ -102,7 +108,11 @@ async function openPanel(
   if (!known()) {
     return fail(requestId, 'panel_unavailable', `This window does not list ${tabKey} yet.`)
   }
-  if (!capture && useAppStore.getState().activeView === 'settings') {
+  const shown = useAppStore.getState()
+  if (!capture && shown.activeView === 'settings') {
+    if (!canRevealPluginPanel(shown)) {
+      return fail(requestId, PLUGIN_VIEW_NO_WORKSPACE_CODE, NO_WORKSPACE_MESSAGE)
+    }
     if (!(await leaveSettingsForPluginPanel()) || !known()) {
       return fail(requestId, 'panel_unavailable', 'The panel could not be opened from Settings.')
     }
@@ -124,7 +134,7 @@ async function openPanel(
   }
   if (tabPanel) {
     // Main can refuse the request or show an existing tab instead.
-    return (await openPluginPanelTabAndWait(tabPanel))
+    return (await openPluginPanelTab(tabPanel))
       ? { requestId, ok: true }
       : fail(requestId, 'panel_unavailable', PLUGIN_VIEW_TAB_PANEL_NOT_OPENED_MESSAGE)
   }

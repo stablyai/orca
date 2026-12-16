@@ -5,11 +5,19 @@ import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { isFrameDrawnServerWorkspace } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { openContentTabThroughLayoutOwner } from '@/runtime/workspace-layout/intents/layout-owner-content-tab-open'
-import { afterPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import {
+  afterPendingTab,
+  isTabClosePending
+} from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
-import { isPluginTabPanel } from '@/store/plugins/panel-tabs/plugin-tab-panels'
+import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import {
+  collectPluginTabPanels,
+  isPluginTabPanel
+} from '@/store/plugins/panel-tabs/plugin-tab-panels'
 import type { AppState } from '@/store/types'
 import { noteDesktopCreatedServerTab } from '@/store/workspace-layout/frames/desktop-created-server-tabs'
 
@@ -40,22 +48,22 @@ export function activatePluginPanelTab(worktreeId: string, tabId: string): void 
   appStoreActions.setActiveTabType('agent-session', worktreeId)
 }
 
-/** The tab the panel has or is asked for (main may still be drawing it), or null with no workspace. */
-function beginPluginPanelTabOpen(
-  panel: Pick<ShownPluginPanel, 'tabKey' | 'title'>,
-  target: PluginPanelTabTarget
-): string | null {
+function isCurrentPanelTab(worktreeId: string, tabKey: string, tabId: string): boolean {
   const state = useAppStore.getState()
-  const worktreeId = target.worktreeId ?? state.activeWorktreeId
-  if (!worktreeId) {
-    return null
-  }
-  const existing = findPluginPanelTab(state, worktreeId, panel.tabKey)
-  if (existing) {
-    activatePluginPanelTab(worktreeId, existing.id)
-    return existing.id
-  }
-  const groupId = target.groupId ?? state.activeGroupIdByWorktree[worktreeId]
+  return (
+    selectWorkspaceShown(state, worktreeId) &&
+    findPluginPanelTab(state, worktreeId, tabKey)?.id === tabId &&
+    !isTabClosePending(tabId)
+  )
+}
+
+function createPluginPanelTab(
+  panel: Pick<ShownPluginPanel, 'tabKey' | 'title'>,
+  worktreeId: string,
+  targetGroupId?: string
+): string {
+  const state = useAppStore.getState()
+  const groupId = targetGroupId ?? state.activeGroupIdByWorktree[worktreeId]
   const drawHere = (tabId?: string): string => {
     // Why re-read: an earlier open may have drawn the tab while main was answering this one.
     const drawn = findPluginPanelTab(useAppStore.getState(), worktreeId, panel.tabKey)
@@ -81,8 +89,13 @@ function beginPluginPanelTabOpen(
       groupId: groupId ?? appStoreActions.ensureWorktreeRootGroup(worktreeId)
     },
     facts: { label: panel.title },
-    shown: (shownId) => activatePluginPanelTab(worktreeId, shownId),
-    drawHere: () => drawHere(tabId)
+    shown: (shownId) => {
+      if (isCurrentPanelTab(worktreeId, panel.tabKey, shownId)) {
+        activatePluginPanelTab(worktreeId, shownId)
+      }
+    },
+    drawHere: () =>
+      selectWorkspaceShown(useAppStore.getState(), worktreeId) ? drawHere(tabId) : null
   })
   if (sent) {
     return tabId
@@ -98,34 +111,31 @@ function beginPluginPanelTabOpen(
   return drawnId
 }
 
-/** Opens a tab panel in a workspace (the active one by default), or shows the tab it already
- *  has there. False when there is no workspace to open it in. */
-export function openPluginPanelTab(
-  panel: Pick<ShownPluginPanel, 'tabKey' | 'title'>,
-  target: PluginPanelTabTarget = {}
-): boolean {
-  return beginPluginPanelTabOpen(panel, target) !== null
-}
-
-/** As `openPluginPanelTab`, settling once the tab is drawn: false too when main refused it. */
-export function openPluginPanelTabAndWait(
+/** Resolves once the requested panel is drawn in the visible workspace. */
+export async function openPluginPanelTab(
   panel: Pick<ShownPluginPanel, 'tabKey' | 'title'>,
   target: PluginPanelTabTarget = {}
 ): Promise<boolean> {
-  const tabId = beginPluginPanelTabOpen(panel, target)
-  if (!tabId) {
-    return Promise.resolve(false)
+  const state = useAppStore.getState()
+  const worktreeId = target.worktreeId ?? state.activeWorktreeId
+  if (!worktreeId || !selectWorkspaceShown(state, worktreeId)) {
+    return false
   }
-  return new Promise((resolve) => afterPendingTab(tabId, (shownId) => resolve(shownId !== null)))
-}
-
-function revealPluginPanel(panel: ShownPluginPanel): boolean {
-  if (isPluginTabPanel(panel)) {
-    return openPluginPanelTab(panel)
+  const existing = findPluginPanelTab(state, worktreeId, panel.tabKey)
+  if (existing && isTabClosePending(existing.id)) {
+    // A close can either drop or keep the tab. Re-read after its selection cleanup.
+    await new Promise<void>((resolve) => afterPendingTab(existing.id, () => resolve()))
+    const current = collectPluginTabPanels(usePluginPanelsStore.getState().plugins).find(
+      (candidate) => candidate.tabKey === panel.tabKey
+    )
+    return current ? openPluginPanelTab(current, { ...target, worktreeId }) : false
   }
-  appStoreActions.setRightSidebarTab(panel.tabKey)
-  appStoreActions.setRightSidebarOpen(true)
-  return true
+  if (existing) {
+    activatePluginPanelTab(worktreeId, existing.id)
+  }
+  const tabId = existing?.id ?? createPluginPanelTab(panel, worktreeId, target.groupId)
+  const shownId = await new Promise<string | null>((resolve) => afterPendingTab(tabId, resolve))
+  return shownId !== null && isCurrentPanelTab(worktreeId, panel.tabKey, shownId)
 }
 
 export async function leaveSettingsForPluginPanel(): Promise<boolean> {
@@ -154,5 +164,10 @@ export async function showPluginPanel(panel: ShownPluginPanel): Promise<boolean>
       return false
     }
   }
-  return revealPluginPanel(panel)
+  if (isPluginTabPanel(panel)) {
+    return openPluginPanelTab(panel)
+  }
+  appStoreActions.setRightSidebarTab(panel.tabKey)
+  appStoreActions.setRightSidebarOpen(true)
+  return true
 }

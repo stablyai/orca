@@ -95,6 +95,16 @@ describe('openPluginPanelTab', () => {
     expect(unnamed.ok ? 'applied' : unnamed.code).toBe('invalid_params')
   })
 
+  it('only persists panel ids allowed by the manifest', () => {
+    const context = testContext()
+    const key = (id: string) => `plugin:acme.board/${id}`
+    const { model } = build(context, [openBoard({ panelTabKey: key('a'.repeat(64)) })])
+    for (const id of ['a'.repeat(65), 'constructor']) {
+      const result = applyLayoutCommand(model, openBoard({ panelTabKey: key(id) }), context)
+      expect(result).toMatchObject({ ok: false, code: 'invalid_params' })
+    }
+  })
+
   it('gives a second workspace its own tab of the same panel', () => {
     const context = testContext()
     const { model, results } = build(context, [openBoard(), openBoard({ workspace: OTHER_WS })])

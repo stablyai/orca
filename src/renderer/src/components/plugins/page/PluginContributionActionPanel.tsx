@@ -25,7 +25,12 @@ export function PluginContributionActionPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const unavailableReason = useAppStoreFields(
-    ['previousViewBeforeSettings', 'activeWorktreeId'],
+    [
+      'previousViewBeforeSettings',
+      'activeWorktreeId',
+      'activePendingCreationId',
+      'pendingWorktreeCreations'
+    ],
     pluginPanelUnavailableReason
   )
   return (

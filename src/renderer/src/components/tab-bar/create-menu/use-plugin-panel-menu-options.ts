@@ -37,7 +37,7 @@ export function usePluginPanelMenuOptions(
         return
       }
       if (option.pluginPanel) {
-        openPluginPanelTab(option.pluginPanel, { worktreeId, groupId })
+        void openPluginPanelTab(option.pluginPanel, { worktreeId, groupId })
       }
     }
   }
