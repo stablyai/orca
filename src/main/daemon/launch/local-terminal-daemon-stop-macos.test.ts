@@ -20,12 +20,12 @@ vi.mock('@orca/process-host', async (importOriginal) => ({
   runProcess: vi.fn()
 }))
 
-it.skipIf(process.platform === 'win32')(
-  'pins an endpointless launchd job at preview and blocks finish after a replacement',
-  async () => {
+it.skipIf(process.platform === 'win32').each([73, PROTOCOL_VERSION])(
+  'pins an endpointless v%i launchd job at preview and blocks finish after a replacement',
+  async (protocol) => {
     const root = await mkdtemp(join(tmpdir(), 'orca-retired-'))
     const dir = daemonRuntimeDirFor(root)
-    const label = macDaemonJobLabel(root, PROTOCOL_VERSION, 'primary-ho')
+    const label = macDaemonJobLabel(root, protocol, 'primary-ho')
     const pid = 2_000_000_000
     const start = 1_700_000_000_000
     let nonce = 'confirmed'
@@ -39,11 +39,11 @@ it.skipIf(process.platform === 'win32')(
       vi.mocked(processHost.runProcess).mockImplementation(async ({ args }) => {
         const argv = [
           '--socket',
-          getDaemonSocketPath(dir),
+          getDaemonSocketPath(dir, protocol),
           '--token',
-          getDaemonTokenPath(dir),
+          getDaemonTokenPath(dir, protocol),
           '--pid-record',
-          getDaemonPidPath(dir),
+          getDaemonPidPath(dir, protocol),
           '--launch-nonce',
           nonce,
           '--login-session-watch'
@@ -56,24 +56,9 @@ it.skipIf(process.platform === 'win32')(
       })
       const targets = await listLocalTerminalDaemonTargets(root)
       expect(targets).toEqual([
-        JSON.stringify([
-          false,
-          PROTOCOL_VERSION,
-          pid,
-          start,
-          'confirmed',
-          String(start),
-          'primary-ho'
-        ])
+        JSON.stringify([false, protocol, pid, start, 'confirmed', String(start), 'primary-ho'])
       ])
-      const draining = JSON.stringify([
-        false,
-        PROTOCOL_VERSION,
-        pid,
-        start + 100,
-        nonce,
-        String(start)
-      ])
+      const draining = JSON.stringify([false, protocol, pid, start + 100, nonce, String(start)])
       expect(isTerminalDaemonTargetListed(draining, targets)).toBe(true)
       nonce = 'replacement'
       expect(

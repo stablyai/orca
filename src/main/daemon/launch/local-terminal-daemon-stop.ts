@@ -132,7 +132,7 @@ function requireDaemonTarget(value: unknown): DaemonTarget {
       }
       if (
         processStart === String(startedAtMs) &&
-        protocol === PROTOCOL_VERSION &&
+        KNOWN_PROTOCOLS.includes(protocol) &&
         (slot === 'primary' || slot === 'primary-ho' || slot === 'relay' || slot === 'relay-ho') &&
         relay === slot.startsWith('relay')
       ) {
@@ -178,9 +178,10 @@ export async function listLocalTerminalDaemonTargets(userDataPath: string): Prom
       ) {
         continue
       }
+      const dir = relay ? relayDir : primary
       const owner =
-        job.protocol === PROTOCOL_VERSION && !job.suffix?.startsWith('rust')
-          ? await discoverRetiredMacDaemon(userDataPath, relay ? relayDir : primary, job.suffix)
+        KNOWN_PROTOCOLS.includes(job.protocol) && !job.suffix?.startsWith('rust')
+          ? await discoverRetiredMacDaemon(userDataPath, dir, job.suffix, job.protocol)
           : null
       if (!owner || owner.pid !== job.pid) {
         throw new UnverifiedTerminalDaemonError(
@@ -285,10 +286,7 @@ export async function stopLocalTerminalDaemons(
           dir,
           protocol,
           slot === 'primary' ? undefined : slot,
-          {
-            owner: identity,
-            isCanceled: () => false
-          }
+          { owner: identity, isCanceled: () => false, exactStart: true }
         )
       }
       if (!(await approvedProcessExited(pid, start))) {

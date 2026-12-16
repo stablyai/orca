@@ -1,5 +1,6 @@
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
+import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { getPsProcessIdentityAsync } from '../../endpoint/identity/daemon-process-identity-query'
 import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
@@ -90,13 +91,29 @@ export async function recoverConfirmedMacPrimaries(
 ): Promise<void> {
   const userDataPath = getAppEnvironment().getPath('userData')
   for (const { protocol, suffix, owner } of confirmed) {
-    if (
-      !(await recoverRetiredMacDaemonJob(userDataPath, runtimeDir, protocol, suffix, {
-        owner,
-        isCanceled,
-        exactStart: true
-      }))
-    ) {
+    const blocksLaunch = protocol === PROTOCOL_VERSION && !suffix
+    const recovered = await recoverRetiredMacDaemonJob(userDataPath, runtimeDir, protocol, suffix, {
+      owner,
+      isCanceled,
+      exactStart: true
+    }).catch((error: unknown) => {
+      if (blocksLaunch || isCanceled() || error instanceof DaemonEndpointOwnershipError) {
+        throw error
+      }
+      console.warn('[daemon] Retired macOS terminal service recovery failed', error)
+      return false
+    })
+    if (isCanceled()) {
+      throw new Error('Daemon restart canceled during shutdown')
+    }
+    if (recovered) {
+      continue
+    }
+    // An unchanged job can still parent a protected detached terminal host.
+    const current = blocksLaunch
+      ? null
+      : await discoverRetiredMacDaemon(userDataPath, runtimeDir, suffix, protocol)
+    if (!current || !sameEndpointIdentity(owner, current)) {
       throw new DaemonEndpointOwnershipError(
         'The retired macOS terminal service changed before restart'
       )
