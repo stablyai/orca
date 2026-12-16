@@ -28,6 +28,8 @@ function outside(rect: Box, box: Box): boolean {
 }
 
 export type NativeChatFindGeometry = {
+  /** The transcript's view above its end fade. */
+  view: () => Box
   /** Fully inside the transcript's view and every scroll box around it, and not under the bar. */
   inView: (match: Range, bar: Box | null) => boolean
   /** Cut off by a box that cannot scroll (a folded prompt, a truncated label): never shown. */
@@ -72,6 +74,7 @@ export function nativeChatFindGeometry(transcript: Element): NativeChatFindGeome
     return { top: rect.top, bottom: rect.bottom - fade, left: rect.left, right: rect.right }
   }
   return {
+    view,
     inView: (match, bar) => {
       const rect = match.getBoundingClientRect()
       return (
