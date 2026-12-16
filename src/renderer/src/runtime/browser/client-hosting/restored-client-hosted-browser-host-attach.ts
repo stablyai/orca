@@ -35,6 +35,8 @@ const reclaimRetries = new Map<
 const adoptionChecks = new Set<string>()
 // A loss reported while a preparation is in flight may be of the host that preparation is about to return.
 const lostWhilePreparing = new Set<string>()
+// An adopted page asked for hosting during a preparation that may yet answer without a host.
+const askedWhilePreparing = new Set<string>()
 
 /** A host that fails while the link stays up has no contact edge to bring it back. Main says when one is lost, and a failed reclaim is tried again, backing off to a minute, until the pages are hosted, closed or out of contact (#70299). */
 export function installBrowserClientHostReclaim(
@@ -47,6 +49,7 @@ export function installBrowserClientHostReclaim(
   return () => {
     stop?.()
     reclaimSource = null
+    askedWhilePreparing.clear()
     for (const environmentId of reclaimRetries.keys()) {
       forgetReclaim(environmentId)
     }
@@ -77,10 +80,8 @@ async function reclaimBrowserClientHost(environmentId: string, lost = false): Pr
     return
   }
   if (preparingEnvironmentIds.has(environmentId)) {
-    // Only a reported loss can be of the host that preparation returns; any other ask is answered by it.
-    if (lost) {
-      lostWhilePreparing.add(environmentId)
-    }
+    // Only a reported loss can be of the host that preparation returns; any other ask waits for its answer.
+    ;(lost ? lostWhilePreparing : askedWhilePreparing).add(environmentId)
     return
   }
   if (pending?.timer) {
@@ -205,6 +206,7 @@ async function prepareBrowserClientHost(
   }
   preparingEnvironmentIds.add(environmentId)
   let failure: { error: unknown } | null = null
+  let hosting = false
   try {
     // Registry reuses live leases and reserves no page state; this only claims hosting duty.
     const placement = await window.api.runtimeEnvironments.prepareBrowserClientHostPlacement({
@@ -213,8 +215,9 @@ async function prepareBrowserClientHost(
       // While recovering, an unanswered probe is a failure to retry, not a server placement.
       ...(reclaimRetries.has(environmentId) ? { requireStatus: true } : {})
     })
-    if (placement.kind !== 'client') {
-      // Unanswered probes no longer throw; log failed relaunch recovery explicitly.
+    hosting = placement.kind === 'client'
+    if (!hosting) {
+      // Outside a reclaim an unanswered probe answers server placement; log failed relaunch recovery explicitly.
       console.warn(
         '[restored-client-hosted-browser] no client host for restored pages; preparation answered',
         placement.kind,
@@ -234,14 +237,24 @@ async function prepareBrowserClientHost(
     preparingEnvironmentIds.delete(environmentId)
   }
   const lost = lostWhilePreparing.delete(environmentId)
+  const asked = askedWhilePreparing.delete(environmentId)
   const awaitingPreference = environmentIdsAwaitingRepreparation.get(environmentId)
   if (awaitingPreference) {
     environmentIdsAwaitingRepreparation.delete(environmentId)
+    // The queued preparation inherits what this one owed: a loss makes it a reclaim, an ask waits on.
+    if (lost && reclaimSource && !reclaimRetries.has(environmentId)) {
+      reclaimRetries.set(environmentId, { attempts: 0 })
+    }
+    if (asked) {
+      askedWhilePreparing.add(environmentId)
+    }
     await prepareBrowserClientHost(environmentId, awaitingPreference)
   } else if (failure || lost) {
     retryReclaimAfterFailure(environmentId, failure?.error)
   } else if (reclaimRetries.has(environmentId)) {
     noteReclaimHosted(environmentId)
+  } else if (asked && !hosting) {
+    void reclaimBrowserClientHost(environmentId)
   }
 }
 
