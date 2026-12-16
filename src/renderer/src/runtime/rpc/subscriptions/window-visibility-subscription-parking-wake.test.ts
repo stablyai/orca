@@ -1,4 +1,5 @@
-// A hidden window's parked streams resume for a host's agent-attention notice, then park again (#70636).
+// A hidden window's parked stream for one host resumes for that host's agent-attention notice, as
+// background traffic, and parks again; no other host's stream opens or closes (#70636).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   installWindowVisibilitySubscriptionParking,
@@ -27,14 +28,14 @@ function setVisible(visible: boolean): void {
 
 function liveSpec() {
   const unsubscribe = vi.fn()
-  const generations: number[] = []
+  const starts: { visibilityGeneration: number; background: boolean | undefined }[] = []
   const spec: WindowVisibilitySubscriptionSpec = {
-    subscribe: vi.fn(async (_isCurrent, { visibilityGeneration }) => {
-      generations.push(visibilityGeneration)
+    subscribe: vi.fn(async (_isCurrent, { visibilityGeneration, background }) => {
+      starts.push({ visibilityGeneration, background })
       return { unsubscribe }
     })
   }
-  return { spec, unsubscribe, generations }
+  return { spec, unsubscribe, starts }
 }
 
 describe('window visibility subscription parking wake', () => {
@@ -47,55 +48,64 @@ describe('window visibility subscription parking wake', () => {
     vi.useRealTimers()
   })
 
-  it('resumes parked streams while hidden and parks them again after the hold', async () => {
-    const { spec, unsubscribe, generations } = liveSpec()
+  it("resumes only the woken host's stream, in the background, and parks it after the hold", async () => {
+    const hostA = liveSpec()
+    const hostB = liveSpec()
     const onVisibilityResume = vi.fn()
-    const parking = installWindowVisibilitySubscriptionParking([spec], { onVisibilityResume })
+    const parking = installWindowVisibilitySubscriptionParking([hostA.spec, hostB.spec], {
+      onVisibilityResume
+    })
     await vi.advanceTimersByTimeAsync(0)
-    expect(spec.subscribe).toHaveBeenCalledTimes(1)
-
     setVisible(false)
     await vi.advanceTimersByTimeAsync(500)
-    expect(unsubscribe).toHaveBeenCalledTimes(1)
+    expect(hostA.unsubscribe).toHaveBeenCalledTimes(1)
+    expect(hostB.unsubscribe).toHaveBeenCalledTimes(1)
 
-    parking.wakeWhileHidden(10_000)
+    parking.wakeWhileHidden([0], 10_000)
     await vi.advanceTimersByTimeAsync(0)
-    // The wake is a resume: the host answers with a fresh inventory the resume path reconciles.
-    expect(spec.subscribe).toHaveBeenCalledTimes(2)
-    expect(generations[1]).toBeGreaterThan(0)
+    expect(hostA.spec.subscribe).toHaveBeenCalledTimes(2)
+    expect(hostA.starts[1]).toEqual({
+      visibilityGeneration: expect.any(Number),
+      background: true
+    })
+    expect(hostA.starts[1]!.visibilityGeneration).toBeGreaterThan(0)
     expect(onVisibilityResume).toHaveBeenCalledWith({
-      visibilityGeneration: generations[1],
+      visibilityGeneration: hostA.starts[1]!.visibilityGeneration,
       restartingSpecIndexes: [0]
     })
 
     await vi.advanceTimersByTimeAsync(9_999)
-    expect(unsubscribe).toHaveBeenCalledTimes(1)
+    expect(hostA.unsubscribe).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(1)
-    // The usual hide grace runs after the hold; the wake must not have widened it.
-    await vi.advanceTimersByTimeAsync(500)
-    expect(unsubscribe).toHaveBeenCalledTimes(2)
+    expect(hostA.unsubscribe).toHaveBeenCalledTimes(2)
+    // Host B never opened or closed for host A's wake.
+    expect(hostB.spec.subscribe).toHaveBeenCalledTimes(1)
+    expect(hostB.unsubscribe).toHaveBeenCalledTimes(1)
 
-    // The next reveal resumes under a newer generation than the wake's.
+    // A reveal restarts both as the user's streams, under a newer generation than the wake's.
     setVisible(true)
     await vi.advanceTimersByTimeAsync(0)
-    expect(spec.subscribe).toHaveBeenCalledTimes(3)
-    expect(generations[2]).toBeGreaterThan(generations[1])
+    expect(hostA.starts[2]).toEqual({
+      visibilityGeneration: expect.any(Number),
+      background: false
+    })
+    expect(hostB.starts[1]!.background).toBe(false)
     parking()
   })
 
-  it('extends one hold for repeated notices instead of restarting streams', async () => {
+  it('extends one hold for repeated notices instead of restarting the stream', async () => {
     const { spec, unsubscribe } = liveSpec()
     const parking = installWindowVisibilitySubscriptionParking([spec])
     setVisible(false)
     await vi.advanceTimersByTimeAsync(500)
 
-    parking.wakeWhileHidden(10_000)
+    parking.wakeWhileHidden([0], 10_000)
     await vi.advanceTimersByTimeAsync(6_000)
-    parking.wakeWhileHidden(10_000)
+    parking.wakeWhileHidden([0], 10_000)
     await vi.advanceTimersByTimeAsync(6_000)
     expect(spec.subscribe).toHaveBeenCalledTimes(2)
     expect(unsubscribe).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(4_500)
+    await vi.advanceTimersByTimeAsync(4_000)
     expect(unsubscribe).toHaveBeenCalledTimes(2)
     parking()
   })
@@ -104,7 +114,7 @@ describe('window visibility subscription parking wake', () => {
     const { spec, unsubscribe } = liveSpec()
     const parking = installWindowVisibilitySubscriptionParking([spec])
     await vi.advanceTimersByTimeAsync(0)
-    parking.wakeWhileHidden(10_000)
+    parking.wakeWhileHidden([0], 10_000)
     await vi.advanceTimersByTimeAsync(0)
     expect(spec.subscribe).toHaveBeenCalledTimes(1)
 
@@ -115,18 +125,34 @@ describe('window visibility subscription parking wake', () => {
     parking()
   })
 
-  it('keeps streams live through the hold when the window hides during it', async () => {
+  it('keeps a held stream through a park that lands during its hold', async () => {
+    const hostA = liveSpec()
+    const hostB = liveSpec()
+    const parking = installWindowVisibilitySubscriptionParking([hostA.spec, hostB.spec])
+    await vi.advanceTimersByTimeAsync(0)
+    setVisible(false)
+    // Inside the hide grace both streams are still live; the wake holds A alone.
+    parking.wakeWhileHidden([0], 10_000)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(hostA.unsubscribe).not.toHaveBeenCalled()
+    expect(hostB.unsubscribe).toHaveBeenCalledTimes(1)
+    expect(hostA.spec.subscribe).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(9_500)
+    expect(hostA.unsubscribe).toHaveBeenCalledTimes(1)
+    parking()
+  })
+
+  it('leaves a held stream live when the window comes back during the hold', async () => {
     const { spec, unsubscribe } = liveSpec()
     const parking = installWindowVisibilitySubscriptionParking([spec])
     setVisible(false)
     await vi.advanceTimersByTimeAsync(500)
-    parking.wakeWhileHidden(10_000)
+    parking.wakeWhileHidden([0], 10_000)
+    await vi.advanceTimersByTimeAsync(0)
     setVisible(true)
-    setVisible(false)
-    await vi.advanceTimersByTimeAsync(5_000)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(spec.subscribe).toHaveBeenCalledTimes(2)
     expect(unsubscribe).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(5_500)
-    expect(unsubscribe).toHaveBeenCalledTimes(2)
     parking()
   })
 
@@ -135,7 +161,7 @@ describe('window visibility subscription parking wake', () => {
     const parking = installWindowVisibilitySubscriptionParking([spec])
     setVisible(false)
     await vi.advanceTimersByTimeAsync(500)
-    parking.wakeWhileHidden(10_000)
+    parking.wakeWhileHidden([0], 10_000)
     await vi.advanceTimersByTimeAsync(0)
     parking()
     expect(unsubscribe).toHaveBeenCalledTimes(2)

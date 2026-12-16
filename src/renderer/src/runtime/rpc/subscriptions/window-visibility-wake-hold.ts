@@ -1,31 +1,76 @@
-/** A timed span in which parking treats a hidden window as shown; `onEnd` lets parking re-decide. */
-export type WindowVisibilityWakeHold = {
-  active: () => boolean
-  /** Starts the span, or restarts it from now when one is already running. */
-  extend: (holdMs: number) => void
-  cancel: () => void
+import type { SubscriptionEntry } from './window-visibility-subscription-entry'
+import type { WindowVisibilitySubscriptionParking } from './window-visibility-subscription-parking'
+
+/** `wakeWhileHidden` resumes only the named parked specs, as background streams, and parks them again after `holdMs`. */
+export type WakeableWindowVisibilitySubscriptionParking = WindowVisibilitySubscriptionParking & {
+  wakeWhileHidden: WindowVisibilityWakes['wake']
 }
 
-export function createWindowVisibilityWakeHold(onEnd: () => void): WindowVisibilityWakeHold {
-  let timer: ReturnType<typeof setTimeout> | null = null
-  const cancel = (): void => {
-    if (timer !== null) {
-      clearTimeout(timer)
-      timer = null
-    }
+/** Wakes of single parked specs while the window is hidden, each held live for a span. */
+export type WindowVisibilityWakes = {
+  /** Held specs stay live through a park; their hold's end parks them. */
+  isHeld: (index: number) => boolean
+  wake: (specIndexes: readonly number[], holdMs: number) => void
+  clear: () => void
+}
+
+export function createWindowVisibilityWakes(deps: {
+  entries: readonly SubscriptionEntry[]
+  canWake: () => boolean
+  visibilityGeneration: () => number
+  /** Whether the window is shown, or still inside its hide grace with every stream live. */
+  isEffectivelyVisible: () => boolean
+  onVisibilityResume?: (args: {
+    visibilityGeneration: number
+    restartingSpecIndexes: readonly number[]
+  }) => void
+  start: (index: number) => void
+  stop: (index: number) => void
+}): WindowVisibilityWakes {
+  const holds = new Map<number, ReturnType<typeof setTimeout>>()
+  const hold = (index: number, holdMs: number): void => {
+    clearTimeout(holds.get(index))
+    const timer = setTimeout(
+      () => {
+        holds.delete(index)
+        if (!deps.isEffectivelyVisible()) {
+          deps.stop(index)
+        }
+      },
+      Math.max(0, holdMs)
+    )
+    holds.set(index, timer)
   }
   return {
-    active: () => timer !== null,
-    extend: (holdMs) => {
-      cancel()
-      timer = setTimeout(
-        () => {
-          timer = null
-          onEnd()
-        },
-        Math.max(0, holdMs)
-      )
+    isHeld: (index) => holds.has(index),
+    wake: (specIndexes, holdMs) => {
+      if (!deps.canWake()) {
+        return
+      }
+      const woken = specIndexes.filter((index) => deps.entries[index] !== undefined)
+      for (const index of woken) {
+        hold(index, holdMs)
+      }
+      const restarting = woken.filter((index) => !deps.entries[index].desired)
+      if (restarting.length === 0) {
+        return
+      }
+      // Only these specs resume; every other host's stream stays exactly as parked.
+      const visibilityGeneration = deps.visibilityGeneration()
+      deps.onVisibilityResume?.({ visibilityGeneration, restartingSpecIndexes: restarting })
+      for (const index of restarting) {
+        const entry = deps.entries[index]
+        entry.visibilityGeneration = visibilityGeneration
+        entry.background = true
+        entry.desired = true
+        deps.start(index)
+      }
     },
-    cancel
+    clear: () => {
+      for (const timer of holds.values()) {
+        clearTimeout(timer)
+      }
+      holds.clear()
+    }
   }
 }
