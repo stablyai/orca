@@ -66,7 +66,9 @@ const EXPECTED_CHROME: Record<string, string[]> = {
     'showInstalled',
     'shownOf',
     'sources',
-    'updatesTitle'
+    'updatesTitle',
+    'results',
+    'allPlugins'
   ],
   PluginFilterPopover: ['catalog', 'catalogLabel', 'clear', 'kind'],
   PluginListEmptyStates: ['clearBoth', 'noFilterMatches'],
@@ -230,9 +232,9 @@ function firstBlockedPath(path: string): string {
 }
 
 describe('translatable plugin chrome', () => {
-  it('is exactly the reviewed set of 90 paths', () => {
+  it('is exactly the reviewed set of 92 paths', () => {
     expect(translatablePluginChromePaths().sort()).toEqual([...EXPECTED_PATHS].sort())
-    expect(EXPECTED_PATHS).toHaveLength(90)
+    expect(EXPECTED_PATHS).toHaveLength(92)
   })
 
   it.each(EXPECTED_PATHS)('%s is live English plugin chrome outside protected copy', (path) => {
