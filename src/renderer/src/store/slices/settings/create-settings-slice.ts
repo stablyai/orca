@@ -165,6 +165,8 @@ async function persistSettingsUpdates(
   if (updates.experimentalAppRail === true && updates.experimentalActivityCenter === true) {
     return write.finally(async () => {
       if (!shouldPublish()) {
+        // An older host snapshot must publish before we reconcile the durable rail values.
+        await ownerHydration.awaitOwnerWorktreeVisibilityDefaultsHydration(get)
         await refreshAppRailSettings(set, get().settings, updates)
       }
     })
@@ -260,34 +262,40 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
       if (!shouldPublish()) {
         return true
       }
-      const nextSettings = await window.api.settings.setActiveRuntimeEnvironmentPreference({
-        environmentId: nextId
-      })
-      bumpProviderRuntimeSessionGeneration()
-      // Why: this is a focus change, so keep other host state while hydrating only the new owner's default.
-      const focusedSettings =
-        (nextSettings as GlobalSettings | undefined) ??
-        (get().settings ? { ...get().settings!, activeRuntimeEnvironmentId: nextId } : null)
-      if (focusedSettings) {
-        const atStart = get().worktreeVisibilityDefaultsByHost
-        const hydrated = await hydrateOwnerWorktreeVisibilityDefaults(focusedSettings, atStart)
-        if (!shouldPublish()) {
-          return true
+      const settleHostSettings =
+        ownerHydration.registerPendingOwnerWorktreeVisibilityDefaultsHydration(get)
+      try {
+        const nextSettings = await window.api.settings.setActiveRuntimeEnvironmentPreference({
+          environmentId: nextId
+        })
+        bumpProviderRuntimeSessionGeneration()
+        // Why: this is a focus change, so keep other host state while hydrating only the new owner's default.
+        const focusedSettings =
+          (nextSettings as GlobalSettings | undefined) ??
+          (get().settings ? { ...get().settings!, activeRuntimeEnvironmentId: nextId } : null)
+        if (focusedSettings) {
+          const atStart = get().worktreeVisibilityDefaultsByHost
+          const hydrated = await hydrateOwnerWorktreeVisibilityDefaults(focusedSettings, atStart)
+          if (!shouldPublish()) {
+            return true
+          }
+          set((state) => ({
+            settings: hydrated.settings,
+            worktreeVisibilityDefaultsByHost: ownerHydration.mergeHydratedOwnerDefaults(
+              state.worktreeVisibilityDefaultsByHost,
+              atStart,
+              hydrated.defaultsByHost
+            ),
+            worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId:
+              hydrated.supportedRuntimeEnvironmentId,
+            worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId:
+              hydrated.sourceDefaultsSupportedRuntimeEnvironmentId
+          }))
+        } else {
+          set({ settings: null })
         }
-        set((state) => ({
-          settings: hydrated.settings,
-          worktreeVisibilityDefaultsByHost: ownerHydration.mergeHydratedOwnerDefaults(
-            state.worktreeVisibilityDefaultsByHost,
-            atStart,
-            hydrated.defaultsByHost
-          ),
-          worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId:
-            hydrated.supportedRuntimeEnvironmentId,
-          worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId:
-            hydrated.sourceDefaultsSupportedRuntimeEnvironmentId
-        }))
-      } else {
-        set({ settings: null })
+      } finally {
+        settleHostSettings()
       }
       // Hydrate only the newly focused host’s catalog; downstream host merges preserve other hosts.
       await get().fetchRepos({ runtimeEnvironmentId: nextId })
