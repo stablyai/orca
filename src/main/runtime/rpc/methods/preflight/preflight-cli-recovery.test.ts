@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { quotePosixShell } from '../../../../../shared/shell/launch/shell-argument-quoting'
 import { resolveSelectedLocalCommand } from '../../../../ipc/command-path/command-path-resolver'
+import * as preflightCommands from '../../../../ipc/preflight/preflight-command-exec'
+import * as keychain from '../../../../macos-keychain/lock-state'
 import { _resetPreflightCache, runPreflightCheck } from '../../../../preflight/agent-detection'
 import {
   _resetHydrateShellPathCache,
@@ -105,6 +107,45 @@ it('recovers a missing gh and signed-out glab on a later check on the same serve
     }
   })
 })
+
+it.skipIf(process.platform === 'win32')(
+  'rechecks a carried-forward GitHub login after the Keychain unlocks even when GitLab is ready',
+  async () => {
+    const binPath = await mkdtemp(join(tmpdir(), 'orca-preflight-locked-'))
+    onTestFinished(() => rm(binPath, { recursive: true, force: true }))
+    vi.stubEnv('PATH', binPath)
+    vi.stubEnv('GH_HOST', 'github.com')
+    vi.stubEnv('GH_TOKEN', undefined)
+    vi.stubEnv('GITHUB_TOKEN', undefined)
+    await useFixtureShell(binPath)
+    await Promise.all(['git', 'gh', 'glab'].map((name) => writeCli(binPath, name, true)))
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(0)
+    const ready = { gh: { authenticated: true }, glab: { authenticated: true } }
+    await expect(runPreflightCheck()).resolves.toMatchObject(ready)
+
+    await writeCli(binPath, 'gh', false)
+    const exec = preflightCommands.execLocalPreflightCommandOrThrow
+    const status = vi.spyOn(preflightCommands, 'execLocalPreflightCommandOrThrow')
+    const lock = vi.spyOn(keychain, 'readMacOSKeychainLock').mockResolvedValue('locked')
+    try {
+      status.mockImplementation((binary, args, options) =>
+        binary === join(binPath, 'gh') && args[1] === 'status'
+          ? Promise.reject(Object.assign(new Error('timeout'), { timedOut: true }))
+          : exec(binary, args, options)
+      )
+      await expect(runPreflightCheck(true)).resolves.toMatchObject(ready)
+    } finally {
+      status.mockRestore()
+      lock.mockRestore()
+    }
+    vi.setSystemTime(30_000)
+    await expect(runPreflightCheck()).resolves.toMatchObject({
+      gh: { authenticated: false },
+      glab: { authenticated: true }
+    })
+  }
+)
 
 it.skipIf(process.platform === 'win32')(
   'joins an ongoing shell refresh and revalidates the ready CLI against the new PATH',

@@ -32,6 +32,8 @@ export type HostedCliAuthProbeTarget = {
 
 // A stored-token read takes ~0.1s; a short budget keeps a hung keyring inside the 15s remote preflight call.
 const STORED_TOKEN_READ_TIMEOUT_MS = 2_000
+// An inconclusive lock check must leave time for a local token read on the first preflight.
+const GH_LOCK_CHECK_TIMEOUT_MS = 1_000
 
 function isTimeout(error: unknown): boolean {
   return error instanceof Error && 'timedOut' in error && error.timedOut === true
@@ -90,7 +92,7 @@ async function configuredGhHost(): Promise<string | null> {
   }
 }
 
-async function shouldSkipGhTokenRead(signal: AbortSignal, ghVersion?: string): Promise<boolean> {
+async function shouldSkipGhTokenRead(ghVersion?: string): Promise<boolean> {
   const env = process.env
   const cloud = Boolean(env.GH_TOKEN || env.GITHUB_TOKEN)
   const enterprise = Boolean(env.GH_ENTERPRISE_TOKEN || env.GITHUB_ENTERPRISE_TOKEN)
@@ -110,7 +112,12 @@ async function shouldSkipGhTokenRead(signal: AbortSignal, ghVersion?: string): P
   if ((cloud && enterprise) || (env.GH_HOST && matches(env.GH_HOST))) {
     return false
   }
-  if ((await readMacOSKeychainLock(undefined, signal)) !== 'locked') {
+  const lock = await withTimeout(
+    readMacOSKeychainLock(undefined, AbortSignal.timeout(GH_LOCK_CHECK_TIMEOUT_MS)),
+    GH_LOCK_CHECK_TIMEOUT_MS,
+    'timeout'
+  )
+  if (lock !== 'locked') {
     return false
   }
   if (env.GH_HOST || (!cloud && !enterprise)) {
@@ -123,7 +130,8 @@ async function shouldSkipGhTokenRead(signal: AbortSignal, ghVersion?: string): P
 // Local auth must use the verified binary, bypassing dead PATH shims; WSL resolves inside its guest (#22975).
 export async function isGhAuthenticated(
   probe: HostedCliAuthProbeTarget,
-  previousAuthenticated?: boolean
+  previousAuthenticated?: boolean,
+  onInconclusive?: () => void
 ): Promise<boolean> {
   const ghHost = process.env.GH_HOST?.trim() || 'github.com'
   const wslDistro = probe.wslTarget?.distro
@@ -154,19 +162,20 @@ export async function isGhAuthenticated(
       // Version and status can each take 5s of the remote caller's 15s. Charge the lock
       // and hosts.yml checks to the existing token budget so a slow probe can't add 3s.
       const deadline = performance.now() + STORED_TOKEN_READ_TIMEOUT_MS
-      const signal = AbortSignal.timeout(STORED_TOKEN_READ_TIMEOUT_MS)
       const skip = await withTimeout(
-        shouldSkipGhTokenRead(signal, probe.ghVersion),
+        shouldSkipGhTokenRead(probe.ghVersion),
         STORED_TOKEN_READ_TIMEOUT_MS,
         true
       )
       const timeoutMs = Math.ceil(deadline - performance.now())
       // Retrying a blocked keychain read can immediately open a second macOS unlock dialog.
-      if (skip || signal.aborted || timeoutMs <= 0) {
-        return previousAuthenticated ?? false
+      const stored =
+        skip || timeoutMs <= 0
+          ? undefined
+          : await hasStoredToken(probe.binary ?? 'gh', ['auth', 'token'], { timeoutMs })
+      if (stored === undefined) {
+        onInconclusive?.()
       }
-      // gh 2.17+; only an expiring token makes it call out, as auth status does.
-      const stored = await hasStoredToken(probe.binary ?? 'gh', ['auth', 'token'], { timeoutMs })
       return stored ?? previousAuthenticated ?? false
     }
     // Some nonzero auth results retain success markers; preserve compatibility with partial output.
