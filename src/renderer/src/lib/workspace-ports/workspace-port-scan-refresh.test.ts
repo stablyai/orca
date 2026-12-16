@@ -91,6 +91,22 @@ it('keeps an overlapping poll publishable until a quiet scan actually publishes'
   expect(poll.isCurrent()).toBe(false)
 })
 
+it('lets a visible caller publish a pending manual scan after its opener closes', async () => {
+  setWorkspacePortScanTargets([local])
+  const args = { ...createPublisher(), runtimeTarget: local }
+  const opener = new AbortController()
+  vi.mocked(runWorkspacePortScanForTarget).mockResolvedValueOnce(latest)
+  const opening = refreshWorkspacePortScanForTarget({ ...args, signal: opener.signal })
+  opener.abort()
+  const visible = refreshWorkspacePortScanForTarget({
+    ...args,
+    mode: 'visible',
+    signal: new AbortController().signal
+  })
+  await Promise.all([opening, visible])
+  expect(args.getWorkspacePortScansByKey()).toEqual({ 'local:all': latest })
+})
+
 it('lets a poll publish a quiet manual scan after its opener closes', async () => {
   setWorkspacePortScanTargets([remote])
   const publisher = createPublisher()

@@ -43,7 +43,11 @@ export function considerAdvertisedUrl(args: {
   }
   const key = cacheKey(args.worktreeId, port)
   const existing = args.cache.get(key)
-  if (existing && !shouldReplace(existing, candidate)) {
+  if (
+    existing &&
+    ((existing.ptyId === candidate.ptyId && existing.origin === candidate.origin) ||
+      !shouldReplace(existing, candidate))
+  ) {
     existing.lastSeenAt = args.timestamp
     return []
   }

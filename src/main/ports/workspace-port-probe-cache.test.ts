@@ -437,6 +437,20 @@ describe('workspace-port-probe-cache', () => {
     return { store, target, request, listener }
   }
 
+  it('excludes retained linked checkouts when a Git project reopens as a folder', () => {
+    const store = createStore()
+    const repo = makeRepo({ id: 'repo', kind: 'git', path: workDir })
+    store.addRepo(repo)
+    const linked = hostWorktreeTarget({ id: `repo::${join(workDir, 'linked')}`, hostId: 'local' })
+    const root = hostWorktreeTarget({ id: `repo::${workDir}`, hostId: 'local' })
+    store.setWorktreeMeta(linked, {})
+    store.setWorktreeMeta(root, {})
+    expect(hasStoreWorkspacePortProbe(store, linked.id)).toBe(true)
+
+    store.updateRepo(repo, { kind: 'folder' })
+    expect(getStoreWorkspacePortProbes(store)).toMatchObject([{ id: root.id, path: workDir }])
+  })
+
   it('allows RPC Stop only while the stored folder still owns the runtime task root', async () => {
     const store = createStore()
     const repo = makeRepo({ kind: 'folder', path: join(workDir, 'project') })
@@ -562,6 +576,7 @@ describe('workspace-port-probe-cache', () => {
     watcher.ingest('other', 'ready on https://other.local:3000\n')
     const older = scanWorkspacePorts([app, other], watcher)
     await scanWorkspacePorts([app], watcher, { repoId: 'repo' })
+    watcher.ingest('app', 'ready on https://app.local:5173\n')
     delayed.resolve({ metadataAvailable: true, ports: [listener, sibling] })
     expect((await older).ports).toMatchObject([
       { protocol: 'https', advertisedUrl: 'https://other.local:3000' },

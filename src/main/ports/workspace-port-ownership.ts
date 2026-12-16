@@ -13,6 +13,7 @@ import type {
   WorkspacePortProbe,
   WorkspacePortScanResult
 } from '../../shared/workspace/ports/workspace-ports'
+import { isRuntimeFolderWorkspaceIdForRepo } from '../runtime/workspaces/catalog/runtime-folder-workspace'
 import { advertisedUrlWatcher } from './advertised-url-watcher'
 import { normalizeWorkspacePortProbes } from './local-workspace-port-attribution'
 import {
@@ -59,7 +60,11 @@ function buildStoreWorkspacePortProbes(
     ) {
       continue
     }
-    const worktreePath = isFolderRepo(repo) ? meta.taskFolderRoot || repo.path : parsed.worktreePath
+    const folder = isFolderRepo(repo)
+    if (folder && !isRuntimeFolderWorkspaceIdForRepo(repo, worktreeId)) {
+      continue
+    }
+    const worktreePath = folder ? meta.taskFolderRoot || repo.path : parsed.worktreePath
     probes.push({
       id: worktreeId,
       hostId: meta.hostId,

@@ -93,8 +93,8 @@ export function startWorkspacePortScan(
   }
   // Only coalesce with the latest scan. Explicit refreshes must observe changes since opening.
   if (host.pending?.request.isCurrent() && (!fresh || (polling && host.pending.fresh))) {
-    // A quiet opener can disappear before the result. Give the poll its own publication path.
-    const joinQuiet = polling && host.pending.mode === 'manual' && !host.pending.fresh
+    // The opener can close before the result. Each caller decides whether to publish.
+    const joinQuiet = host.pending.mode === 'manual' && !host.pending.fresh
     if (host.pending.mode === mode || joinQuiet) {
       if (polling) {
         host.pollGeneration = host.generation
