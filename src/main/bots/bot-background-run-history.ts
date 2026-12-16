@@ -4,6 +4,8 @@
 export type LookAroundRun = {
   sessionId: string
   startedAt: number
+  /** The upkeep slot this run served, even if the host woke the following day. */
+  scheduledAt?: number
   endedAt?: number
   error?: string
   /** Its failure reached the owner as a notification; only a failed turn can. */
@@ -33,13 +35,9 @@ export function withBackgroundRun<S extends BackgroundRuns>(
   sessionId: string,
   now: number,
   max: number,
-  ephemeral = false
+  details: Pick<LookAroundRun, 'ephemeral' | 'scheduledAt'> = {}
 ): S {
-  const entry: LookAroundRun = {
-    sessionId,
-    startedAt: now,
-    ...(ephemeral ? { ephemeral: true as const } : {})
-  }
+  const entry: LookAroundRun = { sessionId, startedAt: now, ...details }
   const all: LookAroundRun[] = [...state.runs, entry]
   // Runs a sleeping host cut short go first, so retries never push out what really happened.
   const over = all.length - max
@@ -56,6 +54,18 @@ export function withBackgroundRun<S extends BackgroundRuns>(
 /** Cut short by the host's sleep or a usage limit: the run never used its slot up. */
 function missedRun(run: LookAroundRun): boolean {
   return run.asleep === true || run.usageLimited !== undefined
+}
+
+/** A failed or abandoned attempt must still allow a retry when the owner moves the schedule. */
+export function completedScheduledRunSince(runs: readonly LookAroundRun[], since: number): boolean {
+  return runs.some(
+    (run) =>
+      run.scheduledAt !== undefined &&
+      run.scheduledAt >= since &&
+      run.endedAt !== undefined &&
+      run.error === undefined &&
+      !missedRun(run)
+  )
 }
 
 /** After a run the host's sleep cut short, the slot is tried again no sooner than this. */

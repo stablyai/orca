@@ -14,7 +14,10 @@ import type {
 import { DaemonClient } from '../transport/client/daemon-client'
 import { automaticWorkMarkerPathFor } from '../admission/automatic-work-run-marker-store'
 import { legacyRestoreRecordsPathFor } from '../admission/legacy-restore-records'
-import { resolveDaemonUnixSocketPath } from '../endpoint/publication/daemon-socket-endpoint-path'
+import {
+  ensureDaemonSocketDirAsync,
+  resolveDaemonUnixSocketPath
+} from '../endpoint/publication/daemon-socket-endpoint-path'
 
 const REBIND_TIMEOUT_MS = 8_000
 const REBIND_RETRY_MS = 40
@@ -47,25 +50,10 @@ export function reportHandoverSucceeded(
   )
 }
 
-export function canHandOverWindowsSource(
-  client: Pick<DaemonClient, 'getDaemonIdentity'>,
-  platform: NodeJS.Platform = process.platform
-): boolean {
-  return platform !== 'win32' || client.getDaemonIdentity()?.windowsReleasableHostJob === true
-}
-
-export function sameProtocolIncumbentDeclineReason(
-  client: Pick<DaemonClient, 'getDaemonIdentity'>,
-  expectedIncumbentPid?: number
-): string | null {
-  if (
-    expectedIncumbentPid !== undefined &&
-    client.getDaemonIdentity()?.pid !== expectedIncumbentPid
-  ) {
-    return 'endpoint is already owned by a replacement daemon'
-  }
-  return canHandOverWindowsSource(client) ? null : 'windows_host_job_unreleasable'
-}
+export {
+  canHandOverWindowsSource,
+  sameProtocolIncumbentDeclineReason
+} from './daemon-live-handover-gate'
 
 export async function checkCanImportHandover(
   client: Pick<DaemonClient, 'request'>
@@ -202,6 +190,19 @@ export function stagingEndpointsFor(runtimeDir: string, socketPath: string) {
     stagingSocket,
     stagingTokenPath,
     stagingPidPath,
+    ensureStagingSocketDir: async () => {
+      if (process.platform === 'win32') {
+        return
+      }
+      try {
+        await ensureDaemonSocketDirAsync(stagingSocket)
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error)
+        throw new Error(`Staging daemon socket directory preparation failed: ${detail}`, {
+          cause: error
+        })
+      }
+    },
     cleanupStaging: () =>
       removePathsBestEffort([
         ...(process.platform !== 'win32' ? [stagingSocket] : []),

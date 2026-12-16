@@ -819,7 +819,7 @@ describe('restored panes and initial activation tabs start in main, never throug
     expect(session.startFreshSpawn).not.toHaveBeenCalled()
     expect(session.deps.onPaneProcessDied).toHaveBeenCalledTimes(1)
 
-    // A reloaded saved-shell tab main does not restart: its Restart asks startPane, which main rules spent.
+    // A reloaded saved-shell tab main does not restart: its Restart goes straight to a window fresh spawn.
     mocks.storeState.tabsByWorktree[WORKTREE_ID] = [
       { id: TAB_ID, ptyId: 'pty-exited', shellOverride: 'powershell.exe' }
     ]
@@ -829,7 +829,6 @@ describe('restored panes and initial activation tabs start in main, never throug
     runDeferredSessionAttach(restarted)
     await flushAsync()
 
-    expect(mocks.layoutApplyCalls.at(-1)?.command).toMatchObject({ type: 'startPane' })
     expect(restarted.startFreshSpawn).toHaveBeenCalledTimes(1)
     expect(restarted.deps.onPaneProcessDied).not.toHaveBeenCalled()
   })

@@ -170,6 +170,59 @@ function nativePathsCoverSession(
   )
 }
 
+export type PreparedOrcaJournalDiscovery =
+  | {
+      status: 'ready'
+      dbPath: string
+      rootDir: string
+      rows: OrcaJournalDiscoveryRow[]
+      dbIssues: AiVaultScanIssue[]
+    }
+  | {
+      status: 'access-failed'
+      dbPath: string
+      rootDir: string
+      issue: AiVaultScanIssue
+    }
+
+/** Read local journal metadata once so native slot discovery and journal filtering share it. */
+export async function prepareOrcaJournalDiscovery(
+  options: AiVaultScanOptions
+): Promise<PreparedOrcaJournalDiscovery | null> {
+  const dbPath = options.orcaJournalDbPath
+  if (!dbPath) {
+    return null
+  }
+  const rootDir = dirname(dbPath)
+  try {
+    await access(dbPath, constants.R_OK)
+  } catch (error) {
+    throwIfAiVaultScanCancelled(options.signal)
+    if (!isMissingTranscriptPathError(error)) {
+      return {
+        status: 'access-failed',
+        dbPath,
+        rootDir,
+        issue: {
+          agent: 'devin',
+          kind: 'scope',
+          path: dbPath,
+          ...scanIssueTextFromError(error)
+        }
+      }
+    }
+    return null
+  }
+  const dbIssues: AiVaultScanIssue[] = []
+  const rows = await discoverOrcaJournalRowsViaWorker({
+    dbPath,
+    folderWorkspacePathsById: options.folderWorkspacePathsById,
+    issues: dbIssues,
+    signal: options.signal
+  })
+  return { status: 'ready', dbPath, rootDir, rows, dbIssues }
+}
+
 /** Discover local journal-backed chats lacking a searchable native transcript, without reading bodies. */
 export async function orcaJournalDiscoveries(
   options: AiVaultScanOptions,
@@ -177,28 +230,18 @@ export async function orcaJournalDiscoveries(
   issues: AiVaultScanIssue[],
   nativeDiscoveries: readonly SessionFileDiscovery[],
   // Files an Unlimited scan streamed out of discovery instead of listing.
-  streamedPaths?: ReadonlyMap<AiVaultAgent, readonly string[]>
+  streamedPaths?: ReadonlyMap<AiVaultAgent, readonly string[]>,
+  prepared?: PreparedOrcaJournalDiscovery | null
 ): Promise<SessionFileDiscovery[]> {
-  const dbPath = options.orcaJournalDbPath
-  if (!dbPath) {
+  const resolved = prepared === undefined ? await prepareOrcaJournalDiscovery(options) : prepared
+  if (!resolved) {
     return []
   }
-  const rootDir = dirname(dbPath)
+  const { dbPath, rootDir } = resolved
   const sqliteContainer = { path: dbPath, fullyEnumerated: false }
-  try {
-    await access(dbPath, constants.R_OK)
-  } catch (error) {
-    throwIfAiVaultScanCancelled(options.signal)
-    if (!isMissingTranscriptPathError(error)) {
-      recordSessionScanIssue(issues, {
-        agent: 'devin',
-        kind: 'scope',
-        path: dbPath,
-        ...scanIssueTextFromError(error)
-      })
-      return [{ agent: 'devin', rootDir, orcaJournal: true, sqliteContainer, files: [] }]
-    }
-    return []
+  if (resolved.status === 'access-failed') {
+    recordSessionScanIssue(issues, resolved.issue)
+    return [{ agent: 'devin', rootDir, orcaJournal: true, sqliteContainer, files: [] }]
   }
   const { indexByAgent, exhaustiveByAgent } = nativeSearchableCoverage(
     nativeDiscoveries,
@@ -208,13 +251,7 @@ export async function orcaJournalDiscoveries(
   const scoped = (options.scopePaths?.length ?? 0) > 0
   const inScope = scoped ? createAiVaultScopeCwdMatcher(options.scopePaths ?? []) : null
   const scopeOnly = scopeOnlyScan(options)
-  const dbIssues: AiVaultScanIssue[] = []
-  const rawRows = await discoverOrcaJournalRowsViaWorker({
-    dbPath,
-    folderWorkspacePathsById: options.folderWorkspacePathsById,
-    issues: dbIssues,
-    signal: options.signal
-  })
+  const { rows: rawRows, dbIssues } = resolved
   for (const issue of dbIssues) {
     recordSessionScanIssue(issues, issue)
   }

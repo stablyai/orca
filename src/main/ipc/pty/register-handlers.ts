@@ -5,6 +5,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { LocalPtyProvider } from '../../providers/local-pty/local-pty-provider'
+import { DegradedDaemonPtyProvider } from '../../daemon/providers/routing/degraded-daemon-pty-provider'
 import type { TerminalStartupCwdMissingDirFallback } from '../../../shared/shell/launch/terminal-startup-cwd'
 import { localProvider } from './provider/registry'
 import { finishPtyShutdown } from './provider/liveness'
@@ -95,8 +96,8 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
     }
   }
   const ipcMain = getPtyIpc()
-  const { getLocalPtyStartupPromise, getLocalPtyProviderStartupPromise } =
-    createLocalPtyStartupPromises(options)
+  const startupPromises = createLocalPtyStartupPromises(options)
+  const { getLocalPtyProviderStartupPromise } = startupPromises
 
   clearPtyIpcChannels(ipcMain)
 
@@ -140,8 +141,7 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
     cwd: string | undefined,
     missingDirFallback?: TerminalStartupCwdMissingDirFallback,
     connectionId?: string | null
-  ): string | undefined =>
-    resolvePtySpawnStartupCwdImpl(store, worktreeId, cwd, missingDirFallback, connectionId)
+  ) => resolvePtySpawnStartupCwdImpl(store, worktreeId, cwd, missingDirFallback, connectionId)
   const prepareCodexResumeHomeBound = (
     resumeArgs: Parameters<typeof prepareCodexResumeHome>[1]
   ): ReturnType<typeof prepareCodexResumeHome> =>
@@ -157,8 +157,7 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
     runtime,
     store,
     adoptStablePane: adoptStablePaneBound,
-    getLocalPtyStartupPromise,
-    getLocalPtyProviderStartupPromise,
+    ...startupPromises,
     prepareCodexResumeHome: prepareCodexResumeHomeBound,
     resolveCodexResumeLaunch,
     noCodexResumeLaunch,
@@ -206,7 +205,7 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
     getSelectedCodexHomePath,
     prepareClaudeAuth,
     options,
-    getLocalPtyStartupPromise,
+    ...startupPromises,
     adoptStablePane: adoptStablePaneBound,
     assertWorkspaceAcceptsNewPty,
     resolvePtySpawnStartupCwd,
@@ -245,32 +244,32 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
 /** Binds a (re)created main window as the default PTY holder without touching other windows. */
 export function attachMainPtyWindow(
   mainWindow: PtyRendererDelivery,
-  options?: {
-    isRecoveryReloadInFlight?: (webContentsId: number) => boolean
-  }
+  options?: Pick<PtyIpcSessionOptions, 'isRecoveryReloadInFlight'>
 ): void {
   const session = installedPtySession
   if (!session) {
     throw new Error('PTY IPC must be installed before attaching the main window')
   }
-  const isRecoveryReloadInFlight =
-    options?.isRecoveryReloadInFlight ?? session.options?.isRecoveryReloadInFlight
+  const isRecovery = options?.isRecoveryReloadInFlight ?? session.options?.isRecoveryReloadInFlight
   session.setDefaultWindow(mainWindow)
 
   // Only in-process PTYs are reload orphans; daemon sessions intentionally survive.
   clearDidFinishLoadHandler()
-  if (isPtyRendererWindowLive(mainWindow) && localProvider instanceof LocalPtyProvider) {
-    const lp = localProvider
+  const inProcessProvider = () =>
+    localProvider instanceof DegradedDaemonPtyProvider ? localProvider.fallback : localProvider
+  const lp = inProcessProvider()
+  if (isPtyRendererWindowLive(mainWindow) && lp instanceof LocalPtyProvider) {
     const mainWebContents = mainWindow.webContents
-    const mainWebContentsId = mainWebContents.id
+    const canSweep = (id: string) =>
+      (session.ptyWindowHolders.resolveLiveWindow(id) ?? mainWindow) === mainWindow
     const finishLoadHandler = () => {
-      // Keep generations monotonic but skip recovery sweeps until restore re-adopts live PTYs (#5787).
-      const generation = lp.advanceGeneration()
-      if (isRecoveryReloadInFlight?.(mainWebContentsId)) {
-        return
+      if (inProcessProvider() === lp) {
+        // Keep generations monotonic but skip recovery sweeps until restore re-adopts live PTYs (#5787).
+        const generation = lp.advanceGeneration()
+        if (!isRecovery?.(mainWebContents.id)) {
+          lp.killOrphanedPtys(generation - 1, canSweep)
+        }
       }
-      // The retained onExit callback releases ownership only after physical process exit.
-      lp.killOrphanedPtys(generation - 1)
     }
     setDidFinishLoadHandler(finishLoadHandler, mainWebContents)
     mainWebContents.on('did-finish-load', finishLoadHandler)
