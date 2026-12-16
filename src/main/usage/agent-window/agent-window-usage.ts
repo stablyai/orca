@@ -18,6 +18,13 @@ export function agentUsageProvider(
   return agentId === 'claude' || agentId === 'codex' ? agentId : null
 }
 
+/** The agent a chat runs, from its record on this host. */
+export function chatProvider(chatSessionId: string | null | undefined): string | null {
+  return chatSessionId
+    ? (readAgentSessionRecordStore()?.getRecord(chatSessionId)?.provider ?? null)
+    : null
+}
+
 /** A chat's provider-native session id (Claude's session id, Codex's thread id), when it runs that provider. */
 export function chatProviderSessionId(
   chatSessionId: string | null | undefined,

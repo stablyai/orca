@@ -26,6 +26,9 @@ export type WorkerDispatchAwaitingUsage = {
   worktreeId: string | null
   orcaSessionId: string | null
   resumed: boolean
+  /** A later Dispatch continued the worker's session soon enough that a whole-session meter
+   *  would count its turns as this Dispatch's. */
+  continuedSoon: boolean
   startedAt: number | null
   completedAt: number | null
 }
@@ -34,6 +37,8 @@ type Row = Record<string, unknown>
 
 /** Rows are recorded after settling so the agent's usage log has its last turn (#30337). */
 const SETTLE_DELAY_MS = 20_000
+/** How long after a Dispatch ends a whole-session meter still takes the session as its. */
+const SESSION_METER_TAIL_MS = 5 * 60_000
 /** Older Dispatches are left unrecorded: their usage logs may be gone. */
 const WORKER_USAGE_WINDOW_MS = 30 * 24 * 60 * 60_000
 
@@ -46,28 +51,74 @@ function timestampMs(value: string | null): number | null {
   return Number.isFinite(ms) ? ms : null
 }
 
-/** The worker row for this Dispatch, or for the Dispatch it follows up. */
+// A reuse start names no agent; its launch receipt names the one already running there.
+const WORKER_AGENT_EXPR = `CASE WHEN json_valid(start_options) THEN COALESCE(
+    json_extract(start_options, '$.launch.effective.agent'),
+    json_extract(start_options, '$.agent'),
+    json_extract(start_options, '$.launch.requested.agent')
+  ) END`
+
+/** The agent and worktree from this Dispatch's worker row, else from the Dispatches it follows up. */
 function workerStart(
   { db }: OrchestrationDbConnection,
   dispatchId: string
-): { agent: string | null; worktreeId: string | null } | null {
+): { agent: string | null; worktreeId: string | null } {
   const start = db.prepare(
-    `SELECT CASE WHEN json_valid(start_options) THEN json_extract(start_options, '$.agent') END AS agent,
-            ${WORKER_DISPATCH_WORKTREE_EXPR} AS worktree_id
+    `SELECT ${WORKER_AGENT_EXPR} AS agent, ${WORKER_DISPATCH_WORKTREE_EXPR} AS worktree_id
        FROM worker_dispatches WHERE dispatch_id = ?`
   )
   const followed = db.prepare('SELECT follow_up_of_dispatch_id FROM dispatch_contexts WHERE id = ?')
+  const found: { agent: string | null; worktreeId: string | null } = {
+    agent: null,
+    worktreeId: null
+  }
   const seen = new Set<string>()
-  for (let id: string | null = dispatchId; id && !seen.has(id);) {
+  for (let id: string | null = dispatchId; id && !seen.has(id) && !found.agent;) {
     seen.add(id)
     const row: Row | undefined = start.get(id)
-    if (row) {
-      return { agent: text(row.agent), worktreeId: text(row.worktree_id) }
-    }
+    found.agent = text(row?.agent)
+    found.worktreeId ??= text(row?.worktree_id)
     const prior: Row | undefined = followed.get(id)
     id = text(prior?.follow_up_of_dispatch_id)
   }
-  return null
+  return found
+}
+
+function assignee(row: Row): ['assignee_orca_session_id' | 'assignee_handle', string | null] {
+  const session = text(row.assignee_orca_session_id)
+  return session
+    ? ['assignee_orca_session_id', session]
+    : ['assignee_handle', text(row.assignee_handle)]
+}
+
+/** A later Dispatch to the same assignee began before a whole-session meter stops taking the
+ *  session as this one's, so the session's totals would include its turns. */
+function continuedSoon({ db }: OrchestrationDbConnection, row: Row): boolean {
+  const [column, value] = assignee(row)
+  const completedAt = timestampMs(text(row.completed_at))
+  if (!value || completedAt === null) {
+    return false
+  }
+  return (
+    db
+      .prepare(
+        `SELECT 1 FROM dispatch_contexts
+          WHERE id <> ? AND (${column} = ? OR follow_up_of_dispatch_id = ?)
+            AND (julianday(created_at) > julianday(?)
+              OR (julianday(created_at) = julianday(?) AND rowid > ?))
+            AND julianday(created_at) <= julianday(?)
+          LIMIT 1`
+      )
+      .get(
+        text(row.id),
+        value,
+        text(row.id),
+        text(row.created_at),
+        text(row.created_at),
+        Number(row.row_order),
+        toSqliteUtcTimestamp(completedAt + SESSION_METER_TAIL_MS)
+      ) !== undefined
+  )
 }
 
 /** A follow-up continues its worker's session, as does any Dispatch to an assignee an earlier one had. */
@@ -75,10 +126,7 @@ function continuesEarlierDispatch({ db }: OrchestrationDbConnection, row: Row): 
   if (text(row.follow_up_of_dispatch_id)) {
     return true
   }
-  const session = text(row.assignee_orca_session_id)
-  const [column, value] = session
-    ? ['assignee_orca_session_id', session]
-    : ['assignee_handle', text(row.assignee_handle)]
+  const [column, value] = assignee(row)
   if (!value) {
     return false
   }
@@ -124,10 +172,11 @@ export function readWorkerDispatchesAwaitingUsage(
     return [
       {
         id,
-        agent: start?.agent ?? null,
-        worktreeId: start?.worktreeId ?? null,
+        agent: start.agent,
+        worktreeId: start.worktreeId,
         orcaSessionId: text(row.assignee_orca_session_id),
         resumed: continuesEarlierDispatch(connection, row),
+        continuedSoon: continuedSoon(connection, row),
         startedAt: timestampMs(text(row.dispatched_at) ?? text(row.created_at)),
         completedAt: timestampMs(text(row.completed_at))
       }

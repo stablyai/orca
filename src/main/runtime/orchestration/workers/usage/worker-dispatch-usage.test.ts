@@ -3,21 +3,22 @@ import type { AutomationRunUsage } from '../../../../../shared/automations/histo
 import type { AutomationUsageInput } from '../../../../../shared/backend/backend-service-contract'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
+import { toSqliteUtcTimestamp } from '../../db/utc-timestamp'
 import { readWorkerDispatchUsage, summarizeWorkerPromptCache } from './worker-dispatch-usage'
 import { recordSettledWorkerUsage } from './worker-usage-recorder'
 
-const HOUR = 60 * 60_000
+const MINUTE = 60_000
 const NOW = Date.parse('2026-06-01T12:00:00Z')
 
-function known(read: number): AutomationRunUsage {
+function known(provider: 'claude' | 'codex', read: number): AutomationRunUsage {
   return {
     status: 'known',
-    provider: 'claude',
+    provider,
     model: null,
-    inputTokens: 10_000,
+    inputTokens: provider === 'codex' ? 100_000 : 10_000,
     outputTokens: 500,
     cacheReadTokens: read,
-    cacheWriteTokens: 100_000 - 10_000 - read,
+    cacheWriteTokens: provider === 'codex' ? null : 90_000 - read,
     reasoningOutputTokens: null,
     totalTokens: null,
     estimatedCostUsd: null,
@@ -37,72 +38,74 @@ afterEach(() => {
   }
 })
 
-function settle(db: OrchestrationDb, dispatchId: string, completedAt: number): void {
-  db.db
-    .prepare(
-      "UPDATE dispatch_contexts SET status = 'completed', dispatched_at = ?, completed_at = ? WHERE id = ?"
-    )
-    .run(
-      new Date(completedAt - HOUR / 2).toISOString(),
-      new Date(completedAt).toISOString(),
-      dispatchId
-    )
-}
-
 describe('worker Dispatch usage', () => {
-  it('records each settled Dispatch once and splits first from resumed per agent', async () => {
+  it('records each settled Dispatch once, and measures only Dispatches with a session to themselves', async () => {
     const db = new OrchestrationDb(':memory:')
     dbs.push(db)
-    const task = db.createTask({ runId: 'run_legacy_local', spec: 'worker task' })
-    const first = createRootDispatch(db, task.id, 'term_worker')
-    db.db
-      .prepare(
-        `INSERT INTO worker_dispatches (dispatch_id, state, stage, worktree_id, start_options)
-         VALUES (?, 'succeeded', 'accepted', 'wt-1', ?)`
-      )
-      .run(first.id, JSON.stringify({ agent: 'claude' }))
-    settle(db, first.id, NOW - 3 * HOUR)
+    const dispatch = (
+      handle: string,
+      createdMinutesAgo: number,
+      completedMinutesAgo: number,
+      start: object | null,
+      followUpOf?: string
+    ): string => {
+      const task = db.createTask({ runId: 'run_legacy_local', spec: `task for ${handle}` })
+      const { id } = createRootDispatch(db, task.id, handle)
+      db.db
+        .prepare(
+          `UPDATE dispatch_contexts SET status = 'completed', created_at = ?, dispatched_at = ?,
+             completed_at = ?, follow_up_of_dispatch_id = ? WHERE id = ?`
+        )
+        .run(
+          toSqliteUtcTimestamp(NOW - createdMinutesAgo * MINUTE),
+          new Date(NOW - createdMinutesAgo * MINUTE).toISOString(),
+          new Date(NOW - completedMinutesAgo * MINUTE).toISOString(),
+          followUpOf ?? null,
+          id
+        )
+      if (start) {
+        db.db
+          .prepare(
+            `INSERT INTO worker_dispatches (dispatch_id, state, stage, worktree_id, start_options)
+             VALUES (?, 'succeeded', 'accepted', 'wt-1', ?)`
+          )
+          .run(id, JSON.stringify(start))
+      }
+      return id
+    }
+    const first = dispatch('term_a', 240, 180, { agent: 'claude' })
     // A follow-up has no worker row of its own: its agent is the worker's it follows.
-    const nextTask = db.createTask({ runId: 'run_legacy_local', spec: 'follow-up task' })
-    const followUp = createRootDispatch(db, nextTask.id, 'term_other')
-    db.db
-      .prepare('UPDATE dispatch_contexts SET follow_up_of_dispatch_id = ? WHERE id = ?')
-      .run(first.id, followUp.id)
-    settle(db, followUp.id, NOW - 2 * HOUR)
-    // The same terminal handed a new task continues its session too, created the same second.
-    const lastTask = db.createTask({ runId: 'run_legacy_local', spec: 'retained task' })
-    const retained = createRootDispatch(db, lastTask.id, 'term_worker')
-    db.db
-      .prepare('UPDATE dispatch_contexts SET created_at = ? WHERE id = ?')
-      .run(db.getDispatchContextById(first.id)?.created_at ?? '', retained.id)
-    db.db
-      .prepare(
-        `INSERT INTO worker_dispatches (dispatch_id, state, stage, worktree_id, start_options)
-         VALUES (?, 'succeeded', 'accepted', 'wt-1', ?)`
-      )
-      .run(retained.id, JSON.stringify({ agent: 'claude' }))
-    settle(db, retained.id, NOW - HOUR)
+    dispatch('term_b', 120, 90, null, first)
+    // A reuse start names no agent; its launch receipt names the one running there.
+    dispatch('term_c', 60, 50, { agent: null, launch: { effective: { agent: 'codex' } } })
+    // Two Dispatches to one terminal created the same second, the later within the meter's tail.
+    dispatch('term_d', 30, 29, { agent: 'claude' })
+    dispatch('term_d', 30, 20, { agent: 'claude' })
 
     const inputs: AutomationUsageInput[] = []
-    const reads = [80_000, 90_000, 30_000]
-    const clients = {
-      claudeUsage: {
-        getAutomationRunUsage: async (input: AutomationUsageInput) => {
-          inputs.push(input)
-          return known(reads.shift() ?? 0)
-        }
-      },
-      codexUsage: null
-    }
+    const client = (provider: 'claude' | 'codex') => ({
+      getAutomationRunUsage: async (input: AutomationUsageInput) => {
+        inputs.push(input)
+        return known(provider, 60_000)
+      }
+    })
+    const clients = { claudeUsage: client('claude'), codexUsage: client('codex') }
     await recordSettledWorkerUsage(db, clients, NOW)
     await recordSettledWorkerUsage(db, clients, NOW)
 
-    expect(inputs).toHaveLength(3)
-    expect(inputs.map((input) => input.worktreeId)).toEqual(['wt-1', 'wt-1', 'wt-1'])
-    const [claude] = summarizeWorkerPromptCache(readWorkerDispatchUsage(db, { now: NOW }))
-    expect(claude.agent).toBe('claude')
-    // Newest first: the two resumed Dispatches were collected before the first one.
-    expect(claude.summary.resumed).toMatchObject({ runs: 2, cacheReadTokens: 170_000 })
-    expect(claude.summary.first).toMatchObject({ runs: 1, cacheReadTokens: 30_000 })
+    // Only the first Dispatch and the reuse start had a session to themselves.
+    expect(inputs).toHaveLength(2)
+    const byAgent = new Map(
+      summarizeWorkerPromptCache(readWorkerDispatchUsage(db, { now: NOW })).map((entry) => [
+        entry.agent,
+        entry.summary
+      ])
+    )
+    expect(byAgent.get('claude')).toMatchObject({
+      first: { runs: 1, cacheReadTokens: 60_000 },
+      resumed: { runs: 0 },
+      unknownRuns: 3
+    })
+    expect(byAgent.get('codex')).toMatchObject({ first: { runs: 1 }, unknownRuns: 0 })
   })
 })
