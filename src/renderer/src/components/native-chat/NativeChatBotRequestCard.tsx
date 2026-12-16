@@ -22,6 +22,7 @@ import {
 } from '../../../../shared/bots/bot-request-card-view'
 import type { BotCardCopyValues } from '../../../../shared/native-chat/bot-cards/bot-card-copy'
 import { NativeChatEventRow } from './messages/events/NativeChatEventRow'
+import { useNativeChatClippedLine } from './queue/use-native-chat-clipped-line'
 import { NativeChatClientAskRequestCard } from './NativeChatClientAskRequestCard'
 import {
   NATIVE_CHAT_INLINE_NAME,
@@ -149,7 +150,11 @@ function KnownBotRequestCard({
   const say = useRequestCopy()
   const view = botRequestCardView(card, reading, status, say)
   const subject = view.sent ? card.subject : ''
-  return (
+  const [clipped, measureSubject] = useNativeChatClippedLine(false, 'multiline')
+  const [holdSubject, setHoldSubject] = useState(false)
+  const detail = view.sent ? view.answer : view.line
+  const fullSubject = !view.sent || clipped || holdSubject ? card.subject : ''
+  const row = (
     <NativeChatEventRow
       icon={REQUEST_ICON}
       badge={view.badge}
@@ -158,16 +163,14 @@ function KnownBotRequestCard({
       alwaysShowChevron
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
       details={
-        view.sent ? (
-          view.answer ? (
-            <p className="whitespace-pre-wrap">{view.answer}</p>
-          ) : null
-        ) : (
+        detail || fullSubject ? (
           <>
-            <p>{view.line}</p>
-            {card.subject ? <p className="text-chat-foreground-faint">{card.subject}</p> : null}
+            {detail ? <p className="whitespace-pre-wrap">{detail}</p> : null}
+            {fullSubject ? (
+              <p className={detail ? 'text-chat-foreground-faint' : undefined}>{fullSubject}</p>
+            ) : null}
           </>
-        )
+        ) : null
       }
     >
       <span className="flex min-w-0 grow items-center gap-x-1 @max-[20em]/event-row:flex-wrap @max-[20em]/event-row:py-1 @max-[20em]/event-row:text-xs @max-[20em]/event-row:leading-5">
@@ -193,9 +196,10 @@ function KnownBotRequestCard({
         )}
         {subject ? (
           <span
+            ref={measureSubject}
             className={cn(
               NATIVE_CHAT_ROW_SHARE,
-              '@max-[20em]/event-row:max-w-full @max-[20em]/event-row:basis-full'
+              '@max-[20em]/event-row:line-clamp-2 @max-[20em]/event-row:max-w-full @max-[20em]/event-row:basis-full @max-[20em]/event-row:whitespace-normal @max-[20em]/event-row:[overflow-wrap:anywhere]'
             )}
             title={subject}
           >
@@ -207,5 +211,19 @@ function KnownBotRequestCard({
         ) : null}
       </span>
     </NativeChatEventRow>
+  )
+  // Widening the pane can reveal the entire subject. Keep the focused disclosure until focus leaves.
+  return (
+    <div
+      className="contents"
+      onFocus={clipped ? () => setHoldSubject(true) : undefined}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          setHoldSubject(false)
+        }
+      }}
+    >
+      {row}
+    </div>
   )
 }
