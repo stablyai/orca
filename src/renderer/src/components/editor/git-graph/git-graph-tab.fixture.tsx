@@ -20,7 +20,12 @@ export const longPathError = defineFixture({
   },
   render: () => (
     <div className="h-[200px]">
-      <GitGraphTab worktreeId={worktree.id} tabId="git-graph" />
+      <GitGraphTab
+        worktreeId={worktree.id}
+        tabId="git-graph"
+        fileId={`${worktree.id}::git-graph`}
+        executionHostId="local"
+      />
     </div>
   ),
   interact: () => new Promise((resolve) => setTimeout(resolve, 400))

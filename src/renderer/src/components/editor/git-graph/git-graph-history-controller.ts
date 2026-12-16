@@ -10,8 +10,8 @@ import { translate } from '@/i18n/i18n'
 import { readGitCommandFailureMessage } from '@/components/right-sidebar/source-control/commit/git-command-failure-message'
 import {
   gitGraphHistoryFilterFor,
-  gitGraphHistoryInputsChanged,
   resolveGitGraphHistoryHost,
+  subscribeGitGraphHistoryChanges,
   type GitGraphHistoryControllerOptions
 } from './git-graph-history-host'
 import type {
@@ -57,11 +57,11 @@ export class GitGraphHistoryController {
   attach(): () => void {
     this.visible++
     if (!this.unsubscribe) {
-      this.unsubscribe = useAppStore.subscribe((state, previous) => {
-        if (gitGraphHistoryInputsChanged(state, previous, this.worktreeId)) {
-          this.synchronize()
-        }
-      })
+      this.unsubscribe = subscribeGitGraphHistoryChanges(
+        this.worktreeId,
+        () => this.executionHostId,
+        (repositoryChanged) => this.synchronize(repositoryChanged)
+      )
       window.addEventListener(GIT_GRAPH_REFRESH_EVENT, this.onRefresh)
     }
     this.synchronize()
@@ -73,7 +73,7 @@ export class GitGraphHistoryController {
     }
   }
 
-  private synchronize(): void {
+  private synchronize(repositoryChanged = false): void {
     const state = useAppStore.getState()
     this.executionHostId = resolveGitGraphHistoryHost(
       this.worktreeId,
@@ -83,10 +83,13 @@ export class GitGraphHistoryController {
     )
     const scope = gitGraphScope(this.worktreeId, state, this.executionHostId)
     const filter = this.options.refs ?? gitGraphHistoryFilterFor(this.worktreeId)
-    if (
-      gitGraphOwnerKey(scope) === gitGraphOwnerKey(this.scope) &&
-      (filter === this.filter || JSON.stringify(filter) === JSON.stringify(this.filter))
-    ) {
+    const sameOwner = gitGraphOwnerKey(scope) === gitGraphOwnerKey(this.scope)
+    const sameFilter =
+      filter === this.filter || JSON.stringify(filter) === JSON.stringify(this.filter)
+    if (sameOwner && sameFilter) {
+      if (repositoryChanged) {
+        this.invalidate()
+      }
       return
     }
     this.actions.cancel()
@@ -134,9 +137,7 @@ export class GitGraphHistoryController {
     this.navigation++
     this.view.setState({ selectedId, revealId: undefined })
   }
-  clearReveal = (): void => {
-    this.view.setState({ revealId: undefined })
-  }
+  clearReveal = (): void => this.view.setState({ revealId: undefined })
   refresh = (): Promise<GitHistoryResult | undefined> => {
     this.generation++
     this.pending = undefined

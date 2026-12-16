@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { SourceControlBranchPicker } from '../branches/SourceControlBranchPicker'
 import { BulkActionBar } from '../commit/bulk-action-bar'
 import { SourceControlHeaderToolbar } from './header-toolbar'
@@ -20,6 +21,7 @@ import { SourceControlOperationRow } from './panel-operation-row'
 import { TaskFolderUnifiedSourceControl } from './TaskFolderUnifiedSourceControl'
 import { useTaskFolderSourceControlRoute } from './use-task-folder-source-control-route'
 import { ProjectSecretsMissingBanner } from './ProjectSecretsMissingBanner'
+import { ALL_CHANGES_SCOPE } from './change-scope'
 
 export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
   const { activeWorktree, currentWorktreeId, model, worktreePath } = props
@@ -73,6 +75,20 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
     isGitHistoryVisible,
     graphExecutionHostId
   )
+  const setChangeScope = model.setChangeScope
+  const graphPicked =
+    model.changeScope.kind === 'commit' && model.changeScope.pickedFromGraphPage === true
+  useEffect(() => {
+    if (
+      !isGitHistoryVisible ||
+      !graphPicked ||
+      graphSupport.support === true ||
+      graphSupport.settled !== true
+    ) {
+      return
+    }
+    setChangeScope(ALL_CHANGES_SCOPE)
+  }, [graphPicked, graphSupport.settled, graphSupport.support, isGitHistoryVisible, setChangeScope])
   // A folder card's header owns filter, Graph and overflow; the selected panel's file-list header does.
   const scope = useSourceControlScope()
   const embedded = scope !== null

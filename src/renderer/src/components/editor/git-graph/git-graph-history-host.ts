@@ -27,6 +27,60 @@ export function gitGraphHistoryInputsChanged(
   )
 }
 
+function changedKnown<T>(previous: T | undefined, next: T | undefined): boolean {
+  return previous !== undefined && next !== undefined && previous !== next
+}
+
+export function gitGraphHistoryRepositoryChanged(
+  state: ReturnType<typeof useAppStore.getState>,
+  previous: ReturnType<typeof useAppStore.getState>,
+  worktreeId: string,
+  executionHostId?: ExecutionHostId,
+  inputsChanged = true
+): boolean {
+  const compare = state.gitBranchCompareSummaryByWorktree?.[worktreeId]
+  const previousCompare = previous.gitBranchCompareSummaryByWorktree?.[worktreeId]
+  const headChanged = changedKnown(
+    previous.gitStatusHeadByWorktree?.[worktreeId],
+    state.gitStatusHeadByWorktree?.[worktreeId]
+  )
+  const compareChanged =
+    changedKnown(previousCompare?.baseOid, compare?.baseOid) ||
+    changedKnown(previousCompare?.headOid, compare?.headOid)
+  if (headChanged || compareChanged) {
+    return true
+  }
+  if (!inputsChanged) {
+    return false
+  }
+  const scope = gitGraphScope(worktreeId, state, executionHostId)
+  const previousScope = gitGraphScope(worktreeId, previous, executionHostId)
+  return (
+    changedKnown(previousScope?.worktree.head, scope?.worktree.head) ||
+    changedKnown(previousScope?.worktree.branch, scope?.worktree.branch)
+  )
+}
+
+export function subscribeGitGraphHistoryChanges(
+  worktreeId: string,
+  getExecutionHostId: () => ExecutionHostId | undefined,
+  onChange: (repositoryChanged: boolean) => void
+): () => void {
+  return useAppStore.subscribe((state, previous) => {
+    const inputsChanged = gitGraphHistoryInputsChanged(state, previous, worktreeId)
+    const repositoryChanged = gitGraphHistoryRepositoryChanged(
+      state,
+      previous,
+      worktreeId,
+      getExecutionHostId(),
+      inputsChanged
+    )
+    if (inputsChanged || repositoryChanged) {
+      onChange(repositoryChanged)
+    }
+  })
+}
+
 export function resolveGitGraphHistoryHost(
   worktreeId: string,
   state: ReturnType<typeof useAppStore.getState>,

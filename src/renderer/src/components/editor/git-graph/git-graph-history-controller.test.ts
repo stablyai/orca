@@ -5,18 +5,34 @@ const storeState = vi.hoisted(() => {
   const value: {
     openFiles: unknown[]
     gitGraphFiltersByWorktree: Record<string, string>
+    gitStatusHeadByWorktree: Record<string, string>
   } = {
     openFiles: [],
-    gitGraphFiltersByWorktree: {}
+    gitGraphFiltersByWorktree: {},
+    gitStatusHeadByWorktree: {}
   }
-  return { value }
+  const listeners: ((state: typeof value, previous: typeof value) => void)[] = []
+  return { value, listeners }
 })
 
 vi.mock('@/runtime/source-control/git/runtime-git-status-client', () => ({
   getRuntimeGitHistory
 }))
 vi.mock('@/store', () => ({
-  useAppStore: { getState: () => storeState.value, subscribe: vi.fn(() => () => {}) }
+  useAppStore: {
+    getState: () => storeState.value,
+    subscribe: (
+      listener: (state: typeof storeState.value, previous: typeof storeState.value) => void
+    ) => {
+      storeState.listeners.push(listener)
+      return () => {
+        const index = storeState.listeners.indexOf(listener)
+        if (index !== -1) {
+          storeState.listeners.splice(index, 1)
+        }
+      }
+    }
+  }
 }))
 vi.mock('@/lib/source-control/graph/git-graph-tab', () => ({
   gitGraphScope: (_worktreeId: string, _state: unknown, executionHostId?: string) => ({
@@ -32,7 +48,12 @@ const { GitGraphHistoryController } = await import('./git-graph-history-controll
 
 beforeEach(() => {
   getRuntimeGitHistory.mockReset()
-  storeState.value = { openFiles: [], gitGraphFiltersByWorktree: {} }
+  storeState.listeners.length = 0
+  storeState.value = {
+    openFiles: [],
+    gitGraphFiltersByWorktree: {},
+    gitStatusHeadByWorktree: {}
+  }
   vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn() })
 })
 
@@ -120,6 +141,35 @@ describe('GitGraphHistoryController embedded refs', () => {
     await controller.refresh()
     expect(getRuntimeGitHistory.mock.calls[1]?.[1]).toMatchObject({ wakeWslDistro: true })
 
+    detach()
+    controller.dispose()
+  })
+
+  it('invalidates history when the repository head changes', async () => {
+    storeState.value.gitStatusHeadByWorktree = { 'repo-1::/repo': 'head-1' }
+    getRuntimeGitHistory.mockResolvedValue({
+      items: [],
+      hasIncomingChanges: false,
+      hasOutgoingChanges: false,
+      hasMore: false,
+      limit: 50
+    })
+    const controller = new GitGraphHistoryController('repo-1::/repo', { refs: 'all' })
+    const detach = controller.attach()
+    await controller.settledResult()
+    expect(getRuntimeGitHistory).toHaveBeenCalledTimes(1)
+
+    const previous = storeState.value
+    storeState.value = {
+      ...previous,
+      gitStatusHeadByWorktree: { 'repo-1::/repo': 'head-2' }
+    }
+    for (const listener of storeState.listeners) {
+      listener(storeState.value, previous)
+    }
+    await controller.settledResult()
+
+    expect(getRuntimeGitHistory).toHaveBeenCalledTimes(2)
     detach()
     controller.dispose()
   })

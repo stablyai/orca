@@ -25,12 +25,50 @@ import { GIT_GRAPH_TAB_CAPABILITY } from '../../../../../shared/source-control/r
 import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import {
+  canonicalExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   getSshTargetIdForExecutionHost,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { getOpenFileExecutionHostId } from '../../workspace/ownership/unified-tab-host-ownership'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
 
 type ScopeState = WorktreeOperationRouteState &
   Pick<ReturnType<typeof useAppStore.getState>, 'repos' | 'worktreesByRepo'>
+
+const GIT_GRAPH_TAB_SUFFIX = '::git-graph'
+const GIT_GRAPH_TAB_HOST_SEPARATOR = '@'
+
+export function gitGraphTabId(
+  worktreeId: string,
+  executionHostId?: ExecutionHostId,
+  qualifyLocal = false
+): string {
+  const host =
+    executionHostId && (qualifyLocal || executionHostId !== LOCAL_EXECUTION_HOST_ID)
+      ? `${GIT_GRAPH_TAB_HOST_SEPARATOR}${encodeURIComponent(executionHostId)}`
+      : ''
+  return `${worktreeId}${GIT_GRAPH_TAB_SUFFIX}${host}`
+}
+
+export function gitGraphTabExecutionHostId(
+  entityId: string,
+  worktreeId: string
+): ExecutionHostId | null {
+  const prefix = `${worktreeId}${GIT_GRAPH_TAB_SUFFIX}${GIT_GRAPH_TAB_HOST_SEPARATOR}`
+  if (!entityId.startsWith(prefix)) {
+    return null
+  }
+  try {
+    return canonicalExecutionHostId(decodeURIComponent(entityId.slice(prefix.length)))
+  } catch {
+    return null
+  }
+}
+
+function gitGraphFileExecutionHostId(file: OpenFile): ExecutionHostId {
+  return gitGraphTabExecutionHostId(file.id, file.worktreeId) ?? getOpenFileExecutionHostId(file)
+}
 
 export function gitGraphScopeInputs(state: ReturnType<typeof useAppStore.getState>) {
   return {
@@ -144,11 +182,21 @@ export async function openGitGraph(
     return
   }
   const state = useAppStore.getState()
-  const existing = state.unifiedTabsByWorktree?.[worktreeId]?.find(
-    (tab) => tab.contentType === 'git-graph'
+  const hostId = scope.route.executionHostId ?? LOCAL_EXECUTION_HOST_ID
+  const existingFile = state.openFiles.find(
+    (file) =>
+      file.mode === 'git-graph' &&
+      file.worktreeId === worktreeId &&
+      gitGraphFileExecutionHostId(file) === hostId
   )
-  const id = existing?.entityId ?? `${worktreeId}::git-graph`
+  const preferredId = existingFile?.id ?? gitGraphTabId(worktreeId, hostId)
+  const occupied = state.openFiles.find((file) => file.id === preferredId)
+  const id =
+    !existingFile && occupied && gitGraphFileExecutionHostId(occupied) !== hostId
+      ? gitGraphTabId(worktreeId, hostId, true)
+      : preferredId
   const label = translate('gitGraph.title', 'Git Graph')
+  const sshTargetId = getSshTargetIdForExecutionHost(hostId)
   if (state.openFiles.some((file) => file.id === id)) {
     const placementHasTab =
       state.unifiedTabsByWorktree?.[placementWorkspaceId]?.some(
@@ -173,6 +221,7 @@ export async function openGitGraph(
       relativePath: label,
       worktreeId,
       runtimeEnvironmentId: scope.route.runtimeEnvironmentId,
+      ...(sshTargetId ? { externalSshTargetId: sshTargetId } : {}),
       language: 'plaintext',
       operationProvenance: {
         generation: captureWorktreeOperationGenerationSnapshot(scope.route),

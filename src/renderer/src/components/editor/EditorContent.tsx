@@ -1,4 +1,6 @@
 import { GitGraphTab } from './git-graph/git-graph-tab'
+import { gitGraphTabExecutionHostId } from '@/lib/source-control/graph/git-graph-tab'
+import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { PullRequestTab } from '../right-sidebar/checks-panel/ChecksPanel'
 import type { ActivePluginCustomEditor } from '@/store/plugins/file-editors/plugin-custom-editors'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
@@ -145,9 +147,14 @@ export function EditorContent({
   if (activeFile.mode === 'git-graph') {
     return (
       <GitGraphTab
-        key={activeFile.worktreeId}
+        key={activeFile.id}
         worktreeId={activeFile.worktreeId}
         tabId={viewStateScopeId}
+        fileId={activeFile.id}
+        executionHostId={
+          gitGraphTabExecutionHostId(activeFile.id, activeFile.worktreeId) ??
+          getOpenFileExecutionHostId(activeFile)
+        }
       />
     )
   }

@@ -1,9 +1,13 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, describe, it, vi } from 'vitest'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SourceControlPanelReadyProps } from './panel-props'
 
-const mocks = vi.hoisted(() => ({ callRuntimeRpc: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  callRuntimeRpc: vi.fn(),
+  setChangeScope: vi.fn(),
+  graphSupport: { support: false as boolean | null, settled: true }
+}))
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
 vi.mock('./panel-content', () => ({
@@ -15,7 +19,7 @@ vi.mock('./ProjectSecretsMissingBanner', () => ({ ProjectSecretsMissingBanner: (
 vi.mock('./TaskFolderPrStatusBadge', () => ({ TaskFolderPrStatusBadge: () => null }))
 vi.mock('../sync/git-graph-open-button', () => ({
   GitGraphOpenButton: () => null,
-  useGitGraphSupport: () => ({ support: false })
+  useGitGraphSupport: () => mocks.graphSupport
 }))
 vi.mock('../../../wsl-host-stopped/use-stopped-wsl-host', () => ({
   useWslHostReadOutage: () => null
@@ -54,7 +58,15 @@ const props = {
   activeWorktree,
   currentWorktreeId: activeWorktree.id,
   worktreePath: activeWorktree.path,
-  model: { selectedKeys: new Set(), filterQuery: '', diffCommentCount: 0, scope: null }
+  model: {
+    selectedKeys: new Set(),
+    filterQuery: '',
+    diffCommentCount: 0,
+    scope: null,
+    changeScope: { kind: 'all' },
+    isGitHistoryVisible: false,
+    setChangeScope: mocks.setChangeScope
+  }
 } as unknown as SourceControlPanelReadyProps
 
 describe("a Git-rooted Task Folder's Source Control when the unified read never worked", () => {
@@ -76,5 +88,30 @@ describe("a Git-rooted Task Folder's Source Control when the unified read never 
     )
 
     await screen.findByText('single-repo view')
+  })
+
+  it('returns to All changes when graph support is lost for a graph-picked commit', async () => {
+    mocks.setChangeScope.mockClear()
+    const graphPickedProps = {
+      ...props,
+      model: {
+        ...props.model,
+        isGitHistoryVisible: true,
+        changeScope: {
+          kind: 'commit',
+          commit: { id: 'c1', parentIds: [], subject: 'c1', message: 'c1' },
+          pickedBaseOid: null,
+          pickedFromBranchPage: false,
+          pickedFromGraphPage: true
+        }
+      }
+    } as unknown as SourceControlPanelReadyProps
+    render(
+      <TooltipProvider>
+        <SourceControlPanelReady {...graphPickedProps} />
+      </TooltipProvider>
+    )
+
+    await waitFor(() => expect(mocks.setChangeScope).toHaveBeenCalledWith({ kind: 'all' }))
   })
 })

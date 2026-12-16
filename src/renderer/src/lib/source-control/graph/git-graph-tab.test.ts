@@ -21,7 +21,7 @@ vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (import
 
 const { useAppStore: store } = await import('@/store/index')
 const { drawTabsFromMain } = await import('@/store/slices/tabs/tabs-drawn-from-main.test-fixture')
-const { openGitGraph } = await import('./git-graph-tab')
+const { gitGraphTabExecutionHostId, gitGraphTabId, openGitGraph } = await import('./git-graph-tab')
 const { editorTabWorkspace } = await import('@/store/slices/editor/tabs/workspace-editor-files')
 
 const CHILD = 'repo-1::/repo'
@@ -47,6 +47,21 @@ async function seedFolder(): Promise<void> {
   })
   main = await drawTabsFromMain(store)
 }
+
+it('qualifies graph tab ids only for non-local hosts', () => {
+  expect(gitGraphTabId(CHILD)).toBe(`${CHILD}::git-graph`)
+  expect(gitGraphTabId(CHILD, 'local')).toBe(`${CHILD}::git-graph`)
+  const remote = gitGraphTabId(CHILD, 'ssh:host-a')
+  expect(remote).not.toBe(`${CHILD}::git-graph`)
+  expect(gitGraphTabId(CHILD, 'ssh:host-b')).not.toBe(remote)
+  expect(gitGraphTabExecutionHostId(remote, CHILD)).toBe('ssh:host-a')
+  expect(gitGraphTabExecutionHostId(`${CHILD}::git-graph`, CHILD)).toBeNull()
+  const qualifiedLocal = gitGraphTabId(CHILD, 'local', true)
+  expect(qualifiedLocal).not.toBe(`${CHILD}::git-graph`)
+  expect(gitGraphTabExecutionHostId(qualifiedLocal, CHILD)).toBe('local')
+  const runtime = gitGraphTabId(CHILD, 'runtime:wsl%3Aenv')
+  expect(gitGraphTabExecutionHostId(runtime, CHILD)).toBe('runtime:wsl%3Aenv')
+})
 
 /** Opens the graph, then waits for main's answer and the frame that draws it. */
 async function open(...args: Parameters<typeof openGitGraph>): Promise<void> {
@@ -106,4 +121,38 @@ it('places a child graph in the split target when the folder does not show it ye
   expect(
     state.unifiedTabsByWorktree['folder:F'].find((tab) => tab.entityId === `${CHILD}::git-graph`)
   ).toMatchObject({ groupId: splitGroupId })
+})
+
+it('keeps graph tabs for the same worktree id separate across hosts', async () => {
+  store.setState(store.getInitialState(), true)
+  store.setState({
+    activeWorktreeId: 'folder:F',
+    repos: [
+      { ...repo('repo-1', '/repo'), executionHostId: 'ssh:host-a' },
+      { ...repo('repo-1', '/repo'), executionHostId: 'ssh:host-b' }
+    ],
+    worktreesByRepo: {
+      'repo-1': [
+        makeWorktree({ id: CHILD, repoId: 'repo-1', path: '/repo', hostId: 'ssh:host-a' }),
+        makeWorktree({ id: CHILD, repoId: 'repo-1', path: '/repo', hostId: 'ssh:host-b' })
+      ]
+    }
+  })
+  main = await drawTabsFromMain(store)
+
+  await open(CHILD, undefined, 'folder:F', 'ssh:host-a')
+  await open(CHILD, undefined, 'folder:F', 'ssh:host-b')
+  await open(CHILD, undefined, 'folder:F', 'ssh:host-a')
+
+  const state = store.getState()
+  const graphIds = state.openFiles
+    .filter((file) => file.mode === 'git-graph')
+    .map((file) => file.id)
+    .sort()
+  expect(graphIds).toEqual(
+    [gitGraphTabId(CHILD, 'ssh:host-a'), gitGraphTabId(CHILD, 'ssh:host-b')].sort()
+  )
+  expect(
+    state.unifiedTabsByWorktree['folder:F']?.filter((tab) => tab.contentType === 'git-graph')
+  ).toHaveLength(2)
 })
