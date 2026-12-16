@@ -141,7 +141,7 @@ export function BunAotRuntimeExperimentalSetting({
         title={t('settings.experimental.bunAotRuntime.title', 'Bun AOT runtime')}
         description={t(
           'settings.experimental.bunAotRuntime.description',
-          'Downloads a native ahead-of-time compiled runtime on demand for background helpers (daemon, scanner, backend) to cut memory and startup time.'
+          'Download a native runtime for faster startup and lower memory use.'
         )}
         keywords={searchEntry.keywords}
         className="space-y-3 py-3"
@@ -153,7 +153,7 @@ export function BunAotRuntimeExperimentalSetting({
             <p className="text-xs text-muted-foreground">
               {t(
                 'settings.experimental.bunAotRuntime.copy',
-                'Downloads a compiled Bun AOT helper runtime on demand (~88 MB) and runs Orca background helpers natively to reduce RAM usage and startup latency. Requires a restart; turn off anytime to revert to the standard Electron runtime.'
+                'Download Bun AOT (~88 MB) to start background helpers faster and use less memory. Restart to apply. Turn off to switch back to Electron.'
               )}
             </p>
             {status?.activeInSession ? (

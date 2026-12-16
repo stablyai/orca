@@ -1,4 +1,3 @@
-import { useTranslation } from 'react-i18next'
 import { ModalBoundary, OverlayBoundary } from './root-surfaces/app-root-surface-boundaries'
 import { OnboardingLanguageLoading } from '../components/onboarding/OnboardingLanguageLoading'
 import { useLanguageReadiness } from '../i18n/language-readiness'
@@ -11,10 +10,12 @@ import { CrashReportDialog } from '../components/crash-report/CrashReportDialog'
 import { MarkdownTemplatePicker } from '../components/editor/markdown/documents/MarkdownTemplatePicker'
 import RecentTabSwitcher from '../components/tab-bar/recent-switcher/RecentTabSwitcher'
 import { SkillFreshnessUpdateDialogHost } from '../components/skills/freshness/SkillFreshnessUpdateDialogHost'
-import { StarNagAgentValueMomentObserver } from '../components/star-nag/StarNagAgentValueMomentObserver'
+import {
+  SecondaryStarNagRunObserver,
+  StarNagAgentValueMomentObserver
+} from '../components/star-nag/StarNagAgentValueMomentObserver'
 import { NativeChatResumeToasts } from '../components/native-chat-recovery/toast/NativeChatResumeToastHost'
 import { McpStaleTerminalsStartupOffer } from '../components/settings/mcp-servers/McpStaleTerminalsStartupOffer'
-import { StarNagToastHost } from '../components/star-nag/StarNagToastHost'
 import { LanguagePackDiscoveryHost } from '../components/languages/LanguagePackDiscoveryHost'
 import { PluginInstallTrustDialogHost } from '../components/plugins/dialogs/PluginInstallTrustDialogHost'
 import { TelemetryFirstLaunchSurface } from '../components/onboarding/telemetry/TelemetryFirstLaunchSurface'
@@ -34,10 +35,10 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { shouldMountUpdateCardForStatus } from './root-surfaces/update-notification-visibility'
 import { useLazyModalMounts } from './root-surfaces/use-lazy-modal-mounts'
 import { AppNotificationCards } from './root-surfaces/AppNotificationCards'
+import { WorktreeJumpPalette } from '@/components/worktree-jump/worktree-jump-palette-preload'
+import { NewWorkspaceComposerModal } from '@/components/new-workspace/composer/new-workspace-composer-modal-preload'
+import { WorkspaceDialogLoading } from './root-surfaces/WorkspaceDialogLoading'
 import { usePreloadAfterInputQuiet } from './startup/use-preload-after-input-quiet'
-import { WorktreeJumpPalette } from '../components/worktree-jump/worktree-jump-palette-preload'
-import { NewWorkspaceComposerModal } from '../components/new-workspace/composer/new-workspace-composer-modal-preload'
-import { NewWorkspaceComposerLoadingFallback } from '../components/new-workspace/composer/NewWorkspaceComposerLoadingFallback'
 import { AiVaultSessionHistoryDialog } from '../components/right-sidebar/ai-vault/session-list/agent-session-history-dialog-preload'
 import { usePrefetchAvatarCapability } from '../components/bots/avatar-generation-capability-store'
 import { useLocalAgentCliUpdateCheck } from '../components/agent-cli-update/use-local-agent-cli-update-check'
@@ -77,11 +78,6 @@ const WorkspaceCleanupSetupDialog = lazyWithRetry(
   { reloadKey: 'workspace-cleanup-setup-dialog' }
 )
 
-function preloadWorkspaceShortcuts(): void {
-  WorktreeJumpPalette.preload()
-  NewWorkspaceComposerModal.preload()
-}
-
 /** Keep root overlays in stable sibling order; fetch gated chunks only when their surfaces can appear. Memoized so active-workspace App renders skip every root overlay. */
 export const AppRootSurfaces = memo(function AppRootSurfaces({
   floatingWorkspace,
@@ -91,11 +87,8 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
   onboardingGate: OnboardingGate
 }): React.JSX.Element {
   const t = useTranslate()
-  // Memoized: subscribe so a language change still repaints its labels.
-  useTranslation()
   const languageReady = useLanguageReadiness((state) => state.ready)
   const { mountedLazyModalIds, shouldMountAddRepoDialog } = useLazyModalMounts()
-  usePreloadAfterInputQuiet(preloadWorkspaceShortcuts)
   usePrefetchAvatarCapability()
   useLocalAgentCliUpdateCheck()
   const activeView = useAppStoreKey('activeView')
@@ -108,6 +101,8 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
   const telemetryOptedIn = useAppStore(surfaceSettings.selectAppRootSurfaceTelemetryOptedIn)
   const statusBarVisible = useAppStoreKey('statusBarVisible')
   const persistedUIReady = useAppStoreKey('persistedUIReady')
+  usePreloadAfterInputQuiet(WorktreeJumpPalette.preload, persistedUIReady)
+  usePreloadAfterInputQuiet(NewWorkspaceComposerModal.preload, persistedUIReady)
   const petVisible = useAppStoreKey('petVisible')
   const shouldMountUpdateCard = useAppStoreKey('updateStatus', (updateStatus) =>
     shouldMountUpdateCardForStatus(updateStatus)
@@ -153,11 +148,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         </Suspense>
       ) : null}
       {activeModal === 'new-workspace-composer' ? (
-        <Suspense fallback={<NewWorkspaceComposerLoadingFallback />}>
-          <ModalBoundary boundaryId="modal.new-workspace-composer" resetKey>
+        <ModalBoundary boundaryId="modal.new-workspace-composer" resetKey>
+          <Suspense fallback={<WorkspaceDialogLoading modal="new-workspace-composer" />}>
             <NewWorkspaceComposerModal />
-          </ModalBoundary>
-        </Suspense>
+          </Suspense>
+        </ModalBoundary>
       ) : null}
       <Suspense fallback={null}>
         {shouldMountAddRepoDialog ? (
@@ -228,14 +223,6 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
             <QuickOpen />
           </ModalBoundary>
         ) : null}
-        {mountedLazyModalIds.has('worktree-palette') ? (
-          <ModalBoundary
-            boundaryId="modal.worktree-palette"
-            resetKey={activeModal === 'worktree-palette'}
-          >
-            <WorktreeJumpPalette />
-          </ModalBoundary>
-        ) : null}
         {mountedLazyModalIds.has('setup-guide') ? (
           <ModalBoundary boundaryId="modal.setup-guide" resetKey={activeModal === 'setup-guide'}>
             <SetupGuideModal />
@@ -252,6 +239,16 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
           </ModalBoundary>
         ) : null}
       </Suspense>
+      {mountedLazyModalIds.has('worktree-palette') ? (
+        <ModalBoundary
+          boundaryId="modal.worktree-palette"
+          resetKey={activeModal === 'worktree-palette'}
+        >
+          <Suspense fallback={<WorkspaceDialogLoading modal="worktree-palette" />}>
+            <WorktreeJumpPalette />
+          </Suspense>
+        </ModalBoundary>
+      ) : null}
       {persistedUIReady && !isSecondaryAppWindow() && (
         <Suspense fallback={null}>
           <SetupGuideTelemetryObserver />
@@ -276,15 +273,17 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         shouldMountUpdateCard={shouldMountUpdateCard}
         chatUiHereCornerCardOpen={onboardingGate.chatUiHereCornerCardOpen}
         onChatUiHereCornerCardClose={() => onboardingGate.setChatUiHereCornerCardOpen(false)}
+        onboardingClosedAt={onboardingGate.onboarding?.closedAt}
       />
       <OverlayBoundary boundaryId="overlay.native-chat-resume-on-restart" resetKey={activeView}>
         <NativeChatResumeToasts />
         <McpStaleTerminalsStartupOffer />
       </OverlayBoundary>
-      <OverlayBoundary boundaryId="overlay.star-nag-toast" resetKey={activeView}>
-        <StarNagToastHost />
-      </OverlayBoundary>
-      <StarNagAgentValueMomentObserver />
+      {isSecondaryAppWindow() ? (
+        <SecondaryStarNagRunObserver />
+      ) : (
+        <StarNagAgentValueMomentObserver />
+      )}
       <LanguagePackDiscoveryHost
         onboardingKnown={onboardingGate.onboarding !== null}
         onboardingVisible={onboardingGate.shouldRender}

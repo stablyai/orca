@@ -33,7 +33,7 @@ const popoverToneVariants = cva('', {
       // The callout arrow sits outside the box.
       inverted:
         'overflow-visible rounded-lg bg-foreground p-2.5 text-xs text-background shadow-floating',
-      menu: cn('overflow-hidden backdrop-blur-2xl', MENU_SURFACE_CLASS),
+      menu: cn('overflow-hidden', MENU_SURFACE_CLASS),
       // Opaque floating panel with solid lift and no inner padding, for rich content with sticky headers and scroll fades.
       // Why --foreground: the fill follows a theme's --popover, so text-foreground labels inside must follow its pair.
       panel:

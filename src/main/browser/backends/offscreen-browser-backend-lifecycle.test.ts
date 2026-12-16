@@ -1,7 +1,8 @@
 import { EventEmitter } from 'node:events'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ExtensionPageStart from '../extensions/profile-sessions/browser-extension-page-start'
-import { OffscreenPageIdleClock } from './offscreen-page-idle-freeing'
+import { OffscreenPageIdleClock, probeOffscreenPageIdleFree } from './offscreen-page-idle-freeing'
+import { installBrowserGuestUnloadPolicy } from '../guest-lifecycle/navigation/browser-guest-unload-policy'
 
 const mocks = vi.hoisted(() => {
   const state: { extensionsReady: Promise<void> | null } = { extensionsReady: null }
@@ -85,6 +86,11 @@ class MockBrowserWindow {
 }
 
 vi.mock('electron', () => ({ BrowserWindow: mocks.BrowserWindow }))
+vi.mock('../guest-lifecycle/manager/registration/browser-guest-discard-protection', () => ({
+  readBrowserGuestDiscardAdmission: () => ({ protection: 'discardable' }),
+  refreshBrowserGuestDiscardProtection: async () => true,
+  noteBrowserGuestFormData: () => {}
+}))
 vi.mock('../sessions/profiles/browser-session-registry', () => ({
   browserSessionRegistry: {
     getDefaultProfile: vi.fn(() => ({ id: 'default', partition: 'persist:orca-browser' })),
@@ -118,23 +124,57 @@ describe('OffscreenBrowserBackend lifecycle', () => {
     })
   })
 
-  it('lets a paused idle check stay quiescent until navigation starts a new idle period', () => {
+  it('keeps a stalled unload idle after a late refusal until navigation', async () => {
     vi.useFakeTimers()
-    const guest = new MockWebContents(42)
+    const win = new MockBrowserWindow()
+    const events = win.webContents
+    const closing = Promise.withResolvers<void>()
+    Object.assign(events, {
+      close: () => closing.resolve(),
+      navigationHistory: {
+        getAllEntries: () => [{ url: 'https://example.com/', title: '' }],
+        getEntryAtIndex: () => ({ pageState: 'BAAAACgAAAA=' }),
+        getActiveIndex: () => 0
+      }
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal offscreen window with a pending native close.
+    const browserWindow = win as unknown as Electron.BrowserWindow
+    const uninstall = installBrowserGuestUnloadPolicy(browserWindow.webContents)
     const clock = new OffscreenPageIdleClock(() => 100)
-    const onIdle = vi.fn()
+    const browserPageId = 'offscreen-page'
+    const onIdle = (): void =>
+      probeOffscreenPageIdleFree({
+        browserPageId,
+        worktreeId: 'wt',
+        win: browserWindow,
+        onIdle,
+        isCurrent: () => true,
+        isEnabled: () => true,
+        isSaved: () => true,
+        browserManager: { isAgentUsingPage: () => false, getPopupPages: () => [] },
+        bridge: null,
+        freedPages: new Map(),
+        unloadProbes: new Map(),
+        idleClock: clock,
+        releasePage: () => {}
+      })
     try {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: idle clock only observes navigation and the existing lease signal.
-      clock.track('offscreen-page', guest as never, onIdle)
+      clock.track(browserPageId, browserWindow.webContents, onIdle)
       vi.advanceTimersByTime(100)
-      expect(onIdle).toHaveBeenCalledTimes(1)
-      vi.advanceTimersByTime(2_000)
-      expect(onIdle).toHaveBeenCalledTimes(1)
-      guest.emit('did-navigate')
-      vi.advanceTimersByTime(100)
-      expect(onIdle).toHaveBeenCalledTimes(2)
+      await closing.promise
+      events.emit('unresponsive')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(clock.isWaiting(browserPageId)).toBe(false)
+      const reply = new Event('-before-unload-fired', { cancelable: true })
+      events.emit(reply.type, reply, false)
+      events.emit('responsive')
+      expect(reply.defaultPrevented).toBe(true)
+      expect(clock.isWaiting(browserPageId)).toBe(false)
+      events.emit('did-navigate')
+      expect(clock.isWaiting(browserPageId)).toBe(true)
     } finally {
-      clock.untrack('offscreen-page')
+      clock.untrack(browserPageId)
+      uninstall()
       vi.useRealTimers()
     }
   })

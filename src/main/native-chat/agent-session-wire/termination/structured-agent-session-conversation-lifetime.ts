@@ -28,7 +28,10 @@ import {
   drainStructuredAgentSessionProviderEvidence,
   type StructuredAgentSessionStopEnding
 } from './structured-agent-session-host-stop-event'
-import type * as Host from '../host/structured-agent-session-host-types'
+import type {
+  StructuredAgentSessionHostSession,
+  StructuredAgentSessionProviderChildIdentity
+} from '../host/structured-agent-session-host-types'
 import { StructuredAgentSessionIdleSweep } from './structured-agent-session-idle-sweep'
 import '../operations/structured-agent-session-mutation-admission'
 import { AGENT_SESSION_NOT_ATTACHED } from '../operations/structured-agent-session-mutation-refusals'
@@ -43,6 +46,7 @@ import {
 } from './structured-agent-session-workspace-sleep-stop'
 import type { StructuredAgentSessionExpiredStartup } from '../startup/structured-agent-session-startup-tracking'
 import { recordStructuredAgentSessionOpenFailure } from '../startup/structured-agent-session-start-failure-row'
+import { openFailureCause } from '../startup/structured-agent-session-failure-text'
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
 
 export function createStructuredAgentSessionConversationLifetime(
@@ -132,7 +136,6 @@ export function createStructuredAgentSessionConversationLifetime(
         return null
       }
       await (admit && admitClosingStructuredAgentSession(host, sessionId, admit))
-      host.cancelStartRetry?.(sessionId)
       readRefusals.forget(sessionId)
       const record = deps().store.getConversation(sessionId)
       if (!record) {
@@ -219,7 +222,7 @@ export function createStructuredAgentSessionConversationLifetime(
      *  replaced, stopped or closed child only retires its owner. */
     failStartingChild: (
       sessionId: string,
-      failed: Host.StructuredAgentSessionProviderChildIdentity,
+      failed: StructuredAgentSessionProviderChildIdentity,
       verdict: AgentSessionStartFailure,
       openMs: number
     ): Promise<void> =>
@@ -247,9 +250,7 @@ export function createStructuredAgentSessionConversationLifetime(
         // The stop, the only close a direct attach's failed open gets, runs however recording ends.
         try {
           if (!host.context().runtimeState.startFlights.ownsChild(sessionId, failed)) {
-            // A start whose own exit settled first keeps that exit's wording; only a request
-            // deadline, the more specific explanation, outranks it. The verdict alone decides retry.
-            const cause = exited && !failure.requestTimeout ? { exit: ended?.failure } : { failure }
+            const cause = openFailureCause(exited, ended?.failure, failure)
             // A failed read or write of the row is only logged.
             await recordStructuredAgentSessionOpenFailure(session, failed, cause, () =>
               structuredAgentSessionFailureWordsContext(deps().store.getRecord(sessionId))
@@ -273,7 +274,7 @@ export function createStructuredAgentSessionConversationLifetime(
       host.context().runtimeState.startupAttempts.dispose()
     },
     /** Reuse open handles without waiting for startup; serialize new opens. Use before await because close may drop them. */
-    conversation: async (sessionId: string): Promise<Host.StructuredAgentSessionHostSession> => {
+    conversation: async (sessionId: string): Promise<StructuredAgentSessionHostSession> => {
       const open = sessions.get(sessionId)
       if (open) {
         readRefusals.forget(sessionId)
@@ -311,12 +312,10 @@ export function createStructuredAgentSessionConversationLifetime(
     ) => {
       if (!admit) {
         cutClosingStructuredAgentSession(host, sessionId)
-        host.cancelStartRetry?.(sessionId, cause)
       }
       return serialize(sessionId, async () => {
         if (admit) {
           await admitClosingStructuredAgentSession(host, sessionId, admit, keepPersonInputAfter)
-          host.cancelStartRetry?.(sessionId, cause)
         }
         readRefusals.forget(sessionId)
         if (deps().store.selectWritableRecord(sessionId).kind !== 'unreadable') {
