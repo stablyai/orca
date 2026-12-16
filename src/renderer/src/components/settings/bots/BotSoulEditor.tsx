@@ -138,15 +138,13 @@ export function BotSoulEditor({
       >
         <div
           className={cn(
-            '@container/soul flex min-h-0 flex-1 flex-col overflow-hidden rounded-[10px] transition-colors',
-            effectiveMode === 'edit'
-              ? 'border border-border bg-background focus-within:border-ring'
-              : 'bg-foreground/[0.035]'
+            '@container/soul flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xs transition-colors',
+            effectiveMode === 'edit' && 'focus-within:border-ring'
           )}
         >
-          <div className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-border/60 px-2 py-1.5 @min-[260px]/soul:px-3">
+          <div className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-border px-2 py-1.5 @min-[260px]/soul:px-3">
             <div className="flex items-center gap-1">
-              <code className="font-mono text-xs text-foreground/85">{SOUL_FILE}</code>
+              <code className="font-mono text-xs">{SOUL_FILE}</code>
               {onOpenAsFile ? (
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -180,7 +178,7 @@ export function BotSoulEditor({
             </div>
           </TabsContent>
           <TabsContent value="edit" className="min-h-0">
-            <div className="flex h-full px-4 py-3.5">
+            <div className="flex h-full bg-background px-4 py-3.5">
               <Textarea
                 ref={textareaRef}
                 variant="composite"
@@ -210,7 +208,7 @@ export function BotSoulEditor({
             </div>
           </TabsContent>
 
-          <div className="flex min-h-8 shrink-0 flex-wrap items-center justify-between gap-x-2 border-t border-border/60 px-3 py-1 text-2xs text-muted-foreground">
+          <div className="flex min-h-8 shrink-0 flex-wrap items-center justify-between gap-x-2 border-t border-border px-3 py-1 text-2xs text-muted-foreground">
             <span className="tabular-nums">
               {t('settings.bots.soulStats', 'Lines {{lines}} · Words {{words}}', { lines, words })}
             </span>

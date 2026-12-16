@@ -33687,7 +33687,6 @@
     "settingsView": {
       "project": "プロジェクト",
       "boundProject": "連携プロジェクト",
-      "boundProjectDetail": "任意。未設定にすると、この bot はスタンドアロンのフォルダー bot として動作します。",
       "standaloneBot": "なし（単独）",
       "secretGrantDetail": "bot のオーナーが承認した実行で、この bot がこのプロジェクトシークレットを使用できるようにします。",
       "pathCopied": "パスをコピーしました",
@@ -33723,8 +33722,7 @@
       "itemsStale": {
         "days": "{{days}} 日",
         "never": "なし",
-        "title": "項目を停滞とみなすまでの期間",
-        "shortTitle": "停滞とみなすまで"
+        "title": "項目を停滞とみなすまでの期間"
       },
       "memoryFiles_one": "{{count}} ファイル",
       "memoryFiles_other": "{{count}} ファイル",

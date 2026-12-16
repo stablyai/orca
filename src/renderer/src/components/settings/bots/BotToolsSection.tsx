@@ -1,9 +1,10 @@
 import React, { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronDown, Plus, Puzzle, Trash2, Wrench } from 'lucide-react'
+import { Plus, Puzzle, Trash2, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { BotConnectorRowFrame, ConnectorStatus } from '@/components/bots/BotConnectorRow'
+import { BotFoldChevron } from '@/components/bots/BotFoldChevron'
 import { ConnectorPageBrowserPicker } from '@/components/bots/ConnectorPageBrowserPicker'
 import { AddBotToolDialog } from '@/components/bots/AddBotToolDialog'
 import { BotToolFinishSignIn } from '@/components/bots/BotToolFinishSignIn'
@@ -127,7 +128,7 @@ function OwnToolRow(props: {
       trailing={signInPicker}
       defaultOpen={signIn.started}
     >
-      <div className="flex flex-wrap items-center gap-2 pt-4">
+      <div className="flex flex-wrap items-center gap-2 pt-2">
         <p className="min-w-0 grow basis-44 font-mono text-xs leading-5 wrap-anywhere text-muted-foreground select-text">
           {tool.detail}
         </p>
@@ -156,7 +157,7 @@ function OwnToolRow(props: {
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
-                variant="ghost"
+                variant="ghost-muted-destructive"
                 size="icon-xs"
                 aria-label={t('settings.bots.tools.remove', 'Remove')}
                 disabled={busy}
@@ -234,10 +235,7 @@ function InheritedToolsRow(props: {
               : props.tools.map((tool) => botToolTitle(tool.name)).join(', ')}
           </span>
         </span>
-        <ChevronDown
-          className="size-4 shrink-0 text-muted-foreground motion-safe:transition-transform group-data-[state=open]:rotate-180"
-          aria-hidden
-        />
+        <BotFoldChevron open={open} className="size-4 group-hover:text-foreground" />
       </button>
       <div id={panelId} hidden={!open} className="pr-4 pb-3 pl-15">
         <ul className="flex flex-col gap-0.5">

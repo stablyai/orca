@@ -68,7 +68,9 @@ export function BotShareHero({
         </span>
       ) : (
         <DialogDescription className="mt-1 max-w-[380px] [overflow-wrap:anywhere]">
-          <span>{purpose || t('bots.share.noPurpose', 'No purpose yet')}</span>
+          <span className="text-pretty">
+            {purpose || t('bots.share.noPurpose', 'No purpose yet')}
+          </span>
         </DialogDescription>
       )}
     </div>

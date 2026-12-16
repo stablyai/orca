@@ -33531,8 +33531,7 @@
       "itemsStale": {
         "days": "{{days}} days",
         "never": "Never",
-        "title": "Mark items stale after",
-        "shortTitle": "Stale after"
+        "title": "Mark items stale after"
       },
       "memoryFiles_one": "{{count}} file",
       "memoryFiles_other": "{{count}} files",
@@ -33552,7 +33551,6 @@
       "sharingOn": "On",
       "project": "Project",
       "boundProject": "Bound project",
-      "boundProjectDetail": "Optional. Leave unset to keep this bot as a standalone folder bot.",
       "standaloneBot": "None (standalone)",
       "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs."
     },

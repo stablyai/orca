@@ -33660,8 +33660,7 @@
       "itemsStale": {
         "days": "{{days}}일",
         "never": "안 함",
-        "title": "항목을 오래됨으로 표시하는 기간",
-        "shortTitle": "오래됨으로 표시하는 기간"
+        "title": "항목을 오래됨으로 표시하는 기간"
       },
       "memoryFiles_one": "파일 {{count}}개",
       "memoryFiles_other": "파일 {{count}}개",
@@ -33677,7 +33676,6 @@
       "sharingOn": "켜짐",
       "project": "프로젝트",
       "boundProject": "연결된 프로젝트",
-      "boundProjectDetail": "선택 사항입니다. 연결하지 않으면 프로젝트 없이 자체 폴더로 동작합니다.",
       "standaloneBot": "연결 안 함",
       "secretGrantDetail": "봇 소유자가 승인한 실행에서 이 봇이 이 프로젝트 시크릿을 사용할 수 있게 합니다.",
       "tidyUpShort": {

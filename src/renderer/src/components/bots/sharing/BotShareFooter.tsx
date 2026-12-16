@@ -135,7 +135,7 @@ export function Footer({
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             disabled={phase.kind === 'stopping'}
             onClick={() => (start === 'stop' ? onClose() : setPhase({ kind: 'idle' }))}
           >
@@ -190,7 +190,7 @@ export function Footer({
   let primary: React.ReactNode
   if (read.kind === 'loading') {
     second = (
-      <Button type="button" variant="outline" onClick={onClose}>
+      <Button type="button" variant="ghost" onClick={onClose}>
         {t('bots.share.cancel', 'Cancel')}
       </Button>
     )
@@ -230,7 +230,7 @@ export function Footer({
     }
   } else {
     second = (
-      <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
+      <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
         {t('bots.share.cancel', 'Cancel')}
       </Button>
     )

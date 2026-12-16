@@ -99,9 +99,9 @@ export function BotLookAroundSection({
   const state = upNext?.state
   const running = starting || state?.running === true
   return (
-    <section className="space-y-4 wrap-anywhere">
+    <section className="space-y-1 wrap-anywhere">
       <SettingsSubsectionHeader
-        className="flex-nowrap"
+        className="flex-nowrap pb-2"
         title={t('settings.bots.lookAround.title', 'Look around')}
         description={lookAroundLine(setting, state?.lastLookedAt)}
         action={

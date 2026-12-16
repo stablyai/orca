@@ -59,18 +59,16 @@ export function BotSharingGroup({
   const shares = useTeamSharingOffered() ? bot.shares : undefined
   const state = botSharingState(shares, read.kind === 'read' ? read.link : undefined)
   return (
-    <SettingsInsetGroup>
-      <SettingsInsetRow
-        icon={state.teammates.length > 0 ? <Users /> : state.link ? <Link2 /> : <Share2 />}
-        title={t('bots.settingsView.sharing', 'Sharing')}
-        value={botSharingValue(state, {
-          on: t('bots.settingsView.sharingOn', 'On'),
-          off: t('bots.settingsPage.off', 'Off')
-        })}
-        page="sharing"
-        onOpen={() => open('sharing')}
-      />
-    </SettingsInsetGroup>
+    <SettingsInsetRow
+      icon={state.teammates.length > 0 ? <Users /> : state.link ? <Link2 /> : <Share2 />}
+      title={t('bots.settingsView.sharing', 'Sharing')}
+      value={botSharingValue(state, {
+        on: t('bots.settingsView.sharingOn', 'On'),
+        off: t('bots.settingsPage.off', 'Off')
+      })}
+      page="sharing"
+      onOpen={() => open('sharing')}
+    />
   )
 }
 

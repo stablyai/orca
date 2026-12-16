@@ -6,6 +6,7 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { ChevronLeft, CloudOff } from 'lucide-react'
 import { BreadcrumbButton } from '@/components/ui/breadcrumb-button'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
@@ -89,15 +90,21 @@ function Crumb({
       aria-label={title}
       className="flex h-11 min-w-0 shrink-0 items-center gap-1 border-b border-border pr-2.5 pl-1.5 text-[13px]"
     >
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={back}
-        title={back}
-        onClick={() => go(page ? 'root' : 'exit')}
-      >
-        <ChevronLeft />
-      </Button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={back}
+            onClick={() => go(page ? 'root' : 'exit')}
+          >
+            <ChevronLeft />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={4}>
+          {back}
+        </TooltipContent>
+      </Tooltip>
       <BreadcrumbButton onClick={() => go('exit')}>{bot.name}</BreadcrumbButton>
       {sep}
       {page ? (
@@ -294,7 +301,7 @@ export function BotSettingsView({
         }}
         className={cn(
           '@container/settings-view flex min-w-0 flex-col',
-          host === 'panel' ? 'min-h-0 flex-1' : 'mx-auto w-full max-w-[680px]'
+          host === 'panel' ? 'min-h-0 flex-1' : 'mx-auto w-full max-w-[720px]'
         )}
       >
         <Crumb bot={bot} page={page} host={host} go={(to) => void go(to)} />
@@ -309,7 +316,7 @@ export function BotSettingsView({
             'flex min-w-0 flex-col gap-[18px] outline-none',
             host === 'panel'
               ? 'scrollbar-sleek min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 pt-3.5 pb-6'
-              : 'pt-2 pb-6'
+              : 'pt-5 pb-6'
           )}
         >
           {offline ? (
@@ -341,10 +348,15 @@ export function BotSettingsView({
               </fieldset>
             ) : (
               <div
-                data-bot-settings-root
-                className={cn('flex min-w-0 flex-col gap-3', offline ? 'opacity-60' : null)}
+                data-bot-settings-root={host === 'panel' ? '' : undefined}
+                data-bot-settings-page={host === 'page' ? '' : undefined}
+                className={cn(
+                  'flex min-w-0 flex-col gap-3 data-bot-settings-page:gap-6',
+                  offline ? 'opacity-60' : null
+                )}
               >
                 <BotSettingsRoot
+                  host={host}
                   bot={bot}
                   home={home}
                   update={update}

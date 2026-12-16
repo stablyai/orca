@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import {
-  ChevronDown,
+  ChevronRight,
   GitPullRequest,
   Laptop,
   Mail,
@@ -214,15 +214,15 @@ export function BotAccessDetails({
     <div className="mt-2.5">
       <Collapsible open={reachOpen} onOpenChange={setReachOpen}>
         <CollapsibleTrigger variant="row">
-          <span className="min-w-0 wrap-anywhere">
+          <span className="flex items-center gap-1.5 text-[13px] wrap-anywhere">
+            <ChevronRight
+              className="size-3.5 shrink-0 text-muted-foreground motion-safe:transition-transform group-data-[state=open]:rotate-90"
+              aria-hidden
+            />
             {copy(t, 'reachHeading', { name: bot.name })}
           </span>
-          <ChevronDown
-            className="size-4 shrink-0 text-muted-foreground motion-safe:transition-transform group-data-[state=open]:rotate-180"
-            aria-hidden
-          />
         </CollapsibleTrigger>
-        <CollapsibleContent>
+        <CollapsibleContent animation="height">
           <BotAccessReachList
             bot={bot}
             connector={connector}

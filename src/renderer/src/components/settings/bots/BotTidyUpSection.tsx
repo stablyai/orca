@@ -65,9 +65,9 @@ export function BotTidyUpSection({
   const last = view?.last ?? null
   const running = starting || view?.running === true
   return (
-    <section className="space-y-4 wrap-anywhere">
+    <section className="space-y-1 wrap-anywhere">
       <SettingsSubsectionHeader
-        className="flex-nowrap"
+        className="flex-nowrap pb-2"
         title={t('settings.bots.tidyUp.title', 'Memory upkeep')}
         description={
           setting.on
