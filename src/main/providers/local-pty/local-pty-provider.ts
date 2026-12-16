@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import { randomUUID } from 'node:crypto'
 import { observePtyForeground } from '../../pty/process-retirement/pty-master-foreground-observation'
 import type * as pty from 'node-pty'
@@ -85,8 +86,8 @@ export class LocalPtyProvider implements IPtyProvider {
   writeWithSettlement(id: string, data: string): WriteSettlement {
     return writeLocalPty(id, data) ? WRITE_ACCEPTED : writeRefused('provider_refused_write')
   }
-  resize(id: string, cols: number, rows: number): void {
-    resizeLocalPty(id, cols, rows)
+  resize(id: string, cols: number, rows: number, cell?: PtyCellSize): void {
+    resizeLocalPty(id, cols, rows, cell)
   }
 
   pauseProducer(id: string): void {
