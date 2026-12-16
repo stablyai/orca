@@ -29,6 +29,18 @@ function asTrimmedString(value: unknown): string | undefined {
   return trimmed || undefined
 }
 
+/** Top-level keys parseOrcaYaml reads. Keep inspection's "unknown key" check in sync with this list. */
+export const ORCA_YAML_TOP_LEVEL_KEYS = [
+  'scripts',
+  'setupAgentStartupPolicy',
+  'issueCommand',
+  'defaultTabs',
+  'commands',
+  'secrets',
+  'environmentRecipes',
+  'worktree'
+] as const
+
 export const ORCA_VM_RECIPE_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
 export const ORCA_VM_RECIPE_ID_RULE =
   'Use 1-64 lowercase letters, numbers, dots, underscores, or hyphens, starting with a letter or number.'
