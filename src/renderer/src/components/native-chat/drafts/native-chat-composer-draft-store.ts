@@ -266,7 +266,9 @@ export function clearNativeChatComposerDraftIfUnchanged(
   const current = readNativeChatComposerDraft(scopeKey)
   if (
     current.text !== sent.text ||
-    !sameNativeChatComposerDraftImages(current.images, sent.images)
+    !sameNativeChatComposerDraftImages(current.images, sent.images) ||
+    // Why: keepImages drops the document, so a re-picked skill with the same text must survive.
+    (options?.keepImages && !sameNativeChatComposerDraftDocument(current.document, sent.document))
   ) {
     return false
   }

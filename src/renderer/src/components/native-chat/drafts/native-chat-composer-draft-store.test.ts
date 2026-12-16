@@ -43,4 +43,38 @@ describe('clearNativeChatComposerDraftIfUnchanged', () => {
     expect(cleared).toMatchObject({ text: '', images })
     expect(cleared.document).toBeUndefined()
   })
+
+  it('keeps a document changed since /restart was sent even when text and images match', () => {
+    const scope = structuredAgentSessionDraftScopeKey('restart-document-changed-session')
+    const images = [{ id: 'i3', path: '/tmp/shot.png' }]
+    const sentDocument = {
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: '/restart' }] }]
+    }
+    updateNativeChatComposerDraft(
+      scope,
+      { text: '/restart', document: sentDocument, images },
+      'immediate'
+    )
+    const submitted = readNativeChatComposerDraft(scope)
+    const repicked = {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [{ type: 'skillChip', attrs: { name: 'restart' } }]
+        }
+      ]
+    }
+    updateNativeChatComposerDraft(scope, { document: repicked }, 'immediate')
+
+    expect(clearNativeChatComposerDraftIfUnchanged(scope, submitted, { keepImages: true })).toBe(
+      false
+    )
+    expect(readNativeChatComposerDraft(scope)).toMatchObject({
+      text: '/restart',
+      images,
+      document: repicked
+    })
+  })
 })
