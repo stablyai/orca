@@ -2,6 +2,11 @@ import {
   watchProviderAccounts,
   type ProviderAccountsSnapshot
 } from './runtime-provider-accounts-client'
+import {
+  AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
+  type AutomaticAccountSwitchProvider
+} from '../../../../../shared/agent-accounts/automatic-switch-providers'
+import type { PausedAccounts } from '../../../../../shared/settings/paused-accounts'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   ACCOUNTS_MANAGED_BY_DESKTOP_ERROR_CODE,
@@ -19,10 +24,26 @@ export type OwnerAccountsFailure =
   | 'usage-not-published'
   | 'accounts-managed-by-desktop'
 
+export type PausedAccountLookup = Partial<
+  Record<AutomaticAccountSwitchProvider, ReadonlySet<string>>
+>
+
+export function indexPausedAccounts(pausedAccounts: PausedAccounts): PausedAccountLookup {
+  const lookup: PausedAccountLookup = {}
+  for (const provider of AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS) {
+    const ids = pausedAccounts[provider]
+    if (ids?.length) {
+      lookup[provider] = new Set(ids)
+    }
+  }
+  return lookup
+}
+
 /** What a host last published about its accounts and usage, and whether it still vouches for it. */
 export type OwnerAccountsState = {
   snapshot: ProviderAccountsSnapshot | null
   failure: OwnerAccountsFailure | null
+  pausedAccounts?: PausedAccountLookup
 }
 
 type Stream = {
@@ -55,7 +76,10 @@ function rememberCachedState(environmentId: string, state: OwnerAccountsState): 
     return
   }
   lastKnownStates.delete(environmentId)
-  lastKnownStates.set(environmentId, { state, cachedAt: Date.now() })
+  lastKnownStates.set(environmentId, {
+    state: { snapshot: state.snapshot, failure: null },
+    cachedAt: Date.now()
+  })
   if (lastKnownStates.size > MAX_CACHED_HOSTS) {
     const oldest = lastKnownStates.keys().next().value
     if (oldest !== undefined) {
@@ -89,23 +113,45 @@ function publish(environmentId: string, stream: Stream, state: OwnerAccountsStat
   stream.listeners.forEach((listener) => listener())
 }
 
-function snapshotState(snapshot: ProviderAccountsSnapshot): OwnerAccountsState {
+function replacePausedAccounts(
+  stream: Stream,
+  state: OwnerAccountsState,
+  pausedAccounts: PausedAccountLookup | undefined
+): void {
+  stream.state = { ...state, pausedAccounts }
+  stream.listeners.forEach((listener) => listener())
+}
+
+function snapshotState(
+  snapshot: ProviderAccountsSnapshot,
+  pausedAccounts?: PausedAccountLookup
+): OwnerAccountsState {
   // Why: a host that predates published usage answers without it; say so, never spin, and keep its roster.
-  return { snapshot, failure: snapshot.rateLimits ? null : 'usage-not-published' }
+  return {
+    snapshot,
+    failure: snapshot.rateLimits ? null : 'usage-not-published',
+    ...(pausedAccounts ? { pausedAccounts } : {})
+  }
 }
 
 function connect(environmentId: string, stream: Stream): void {
   let closed = false
+  let disconnected = false
   const timers: ReturnType<typeof setTimeout>[] = []
   // Each open makes the host refresh stale usage.
   const reopen = (): void => {
     if (!closed) {
       stop()
+      stream.live = false
+      if (stream.state?.pausedAccounts) {
+        replacePausedAccounts(stream, stream.state, undefined)
+      }
       connect(environmentId, stream)
     }
   }
   const lost = (): void => {
-    if (!closed) {
+    if (!closed && !disconnected) {
+      disconnected = true
       // Why: losing contact must not erase what the host already vouched for.
       publish(environmentId, stream, {
         snapshot: stream.state?.snapshot ?? null,
@@ -115,7 +161,7 @@ function connect(environmentId: string, stream: Stream): void {
     }
   }
   const managedByDesktop = (): void => {
-    if (!closed) {
+    if (!closed && !disconnected) {
       // Stop polling: this WSL runtime delegates account ownership to its managing desktop.
       stop()
       publish(environmentId, stream, { snapshot: null, failure: 'accounts-managed-by-desktop' })
@@ -125,9 +171,26 @@ function connect(environmentId: string, stream: Stream): void {
   const watcher = watchProviderAccounts(
     { kind: 'environment', environmentId },
     {
-      onSnapshot: (snapshot) => {
-        if (!closed) {
-          publish(environmentId, stream, snapshotState(snapshot))
+      onSnapshot: (snapshot, pausedAccounts) => {
+        if (!closed && !disconnected) {
+          const lookup =
+            pausedAccounts === undefined
+              ? stream.live
+                ? stream.state?.pausedAccounts
+                : undefined
+              : pausedAccounts
+                ? indexPausedAccounts(pausedAccounts)
+                : undefined
+          publish(environmentId, stream, snapshotState(snapshot, lookup))
+        }
+      },
+      onSwitching: (pausedAccounts) => {
+        if (!closed && !disconnected && stream.live && stream.state?.snapshot) {
+          replacePausedAccounts(
+            stream,
+            stream.state,
+            pausedAccounts ? indexPausedAccounts(pausedAccounts) : undefined
+          )
         }
       },
       // Why: timeout, closed stream and RPC failure all mean the owner's usage is unverifiable.
@@ -171,6 +234,8 @@ export function subscribeOwnerAccounts(environmentId: string, listener: () => vo
         rememberCachedState(environmentId, current.state)
       }
       streams.delete(environmentId)
+      current.state = null
+      current.live = false
       current.close()
     }
   }
@@ -198,6 +263,10 @@ export function applyOwnerAccountsSnapshot(
 ): void {
   const stream = streams.get(environmentId)
   if (stream && stream === startedOn) {
-    publish(environmentId, stream, snapshotState(snapshot))
+    publish(
+      environmentId,
+      stream,
+      snapshotState(snapshot, stream.live ? stream.state?.pausedAccounts : undefined)
+    )
   }
 }

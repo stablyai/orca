@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import {
   DropdownMenu,
@@ -8,6 +8,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  accountOwnerFor,
+  wslHostDistroForTarget
+} from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
+import { useAccountOwnerUsage } from '../usage/use-owner-usage-rate-limits'
 import { useTranslate } from '@/i18n/use-translate'
 import { selectAntigravityAccount } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
 import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
@@ -85,6 +91,18 @@ export function AntigravityChatSwitcherMenu({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [owner] = useState(chatAction.target)
+  const distro = useAppStoreKey('runtimeEnvironments', (environments) =>
+    wslHostDistroForTarget(owner, environments)
+  )
+  const accountOwner = useMemo(() => accountOwnerFor(owner, distro), [owner, distro])
+  const { pausedAccounts } = useAccountOwnerUsage(
+    accountOwner,
+    useAppStoreKey('rateLimits'),
+    null,
+    {
+      includeAntigravity: false
+    }
+  )
   const [open, setOpen] = useState(false)
   const [switching, setSwitching] = useState(false)
   const focusHandoff = useStatusBarMenuFocusHandoff()
@@ -158,6 +176,11 @@ export function AntigravityChatSwitcherMenu({
                 label={label}
                 detail={detail}
                 active={active}
+                paused={
+                  HOST.runtime === 'host' &&
+                  account.id !== null &&
+                  pausedAccounts?.antigravity?.has(account.id)
+                }
                 disabled={switching || active}
                 onSelect={(event) => {
                   event.preventDefault()
