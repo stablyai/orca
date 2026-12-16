@@ -38,10 +38,9 @@ function reopenKeyboard(field: HTMLElement): void {
 
 // An empty field has no autocorrected word to tap, so a hide there is Back, even right after the focusing tap.
 function isEmptyTextField(field: HTMLElement): boolean {
-  return (
-    (field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement) &&
-    field.value === ''
-  )
+  return field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement
+    ? field.value === ''
+    : field.isContentEditable && field.textContent === ''
 }
 
 function isInteractiveTarget(target: Node): boolean {
