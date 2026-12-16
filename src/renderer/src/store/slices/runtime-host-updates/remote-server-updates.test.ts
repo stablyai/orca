@@ -432,3 +432,84 @@ it('binds desktop updater mutations to expectedEnvironmentRuntimeId with zero pr
     error: null
   })
 })
+
+it('updates only managed SSH hosts offered a bundle and keeps each host outcome', async () => {
+  const { state, call, list, getStatus, getVersion } = setup()
+  const managedIds = ['ready', 'busy', 'failed', 'current']
+  list.mockResolvedValue(
+    managedIds.map((id) =>
+      publicRuntimeEnvironment({
+        id,
+        orcadDeployment: {
+          kind: 'ssh',
+          sshTargetId: id,
+          sshTargetGeneration: 1,
+          localPort: 6700,
+          remotePort: 6768
+        }
+      })
+    )
+  )
+  const managedStatus = vi.fn(async ({ selector }: { selector: string }) => ({
+    sshTargetId: selector,
+    activeVersion: selector === 'current' ? 'bundle-new' : 'bundle-old',
+    activeAppVersion: selector === 'current' ? '1.4.276' : '1.4.270',
+    availableUpdate: selector === 'current' ? null : 'bundle-new',
+    recovery: null,
+    migration: null,
+    terminals: { liveSessions: 0 }
+  }))
+  const update = vi.fn(async ({ selector }: { selector: string }) => {
+    if (selector === 'busy') {
+      return {
+        outcome: 'deferred',
+        candidateVersion: 'bundle-new',
+        code: 'orcad_update_chats_running',
+        reason: 'Native chats are running'
+      }
+    }
+    if (selector === 'failed') {
+      throw new Error('Fixture SSH transport failed')
+    }
+    return { outcome: 'updated', activeVersion: 'bundle-new' }
+  })
+  vi.stubGlobal('window', {
+    api: {
+      runtimeEnvironments: {
+        list,
+        getStatus,
+        call,
+        managedOrcad: { getStatus: managedStatus, update }
+      },
+      updater: { getVersion }
+    }
+  })
+
+  const check = await state().refreshRemoteServerUpdates()
+  expect(state().remoteServerUpdates.get('ready')).toMatchObject({
+    phase: 'available',
+    targetVersion: '1.4.276'
+  })
+  expect(state().remoteServerUpdates.get('current')).toMatchObject({ phase: 'current' })
+  await state().startRemoteServerUpdates([], check)
+  expect(update).not.toHaveBeenCalled()
+  await state().startRemoteServerUpdates(managedIds, check)
+
+  expect(
+    update.mock.calls.map(([args]) => args).sort((a, b) => a.selector.localeCompare(b.selector))
+  ).toEqual([{ selector: 'busy' }, { selector: 'failed' }, { selector: 'ready' }])
+  expect(call).not.toHaveBeenCalled()
+  expect(state().remoteServerUpdates.get('ready')).toMatchObject({
+    phase: 'updated',
+    currentVersion: '1.4.276'
+  })
+  expect(state().remoteServerUpdates.get('busy')).toMatchObject({
+    phase: 'deferred',
+    error: expect.any(String)
+  })
+  expect(state().remoteServerUpdates.get('failed')).toMatchObject({
+    phase: 'failed',
+    error: 'Fixture SSH transport failed'
+  })
+  expect(state().remoteServerUpdates.get('current')).toMatchObject({ phase: 'current' })
+})

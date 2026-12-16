@@ -38,6 +38,8 @@ export function getRemoteServerUpdatePhaseLabel(
       return t('auto.components.settings.RemoteServerUpdateStatus.restarting', 'Restarting…')
     case 'updated':
       return t('auto.components.settings.RemoteServerUpdateStatus.updated', 'Updated')
+    case 'deferred':
+      return t('auto.components.settings.RemoteServerUpdateStatus.deferred', 'Update deferred')
     case 'failed':
       return t('auto.components.settings.RemoteServerUpdateStatus.failed', 'Update failed')
   }
@@ -70,6 +72,7 @@ function phaseIcon(phase: RemoteServerUpdatePhase): React.JSX.Element {
       return <Wrench />
     case 'offline':
       return <ServerOff />
+    case 'deferred':
     case 'failed':
       return <AlertCircle />
     case 'available':

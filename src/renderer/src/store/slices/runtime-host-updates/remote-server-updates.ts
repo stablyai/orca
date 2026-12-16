@@ -5,12 +5,12 @@ import { isListedRemoteServer } from '../../../../../shared/remote-runtime/host-
 import type { UpdateCheckOptions } from '../../../../../shared/updater/update-status-types'
 import {
   checkingRemoteServerUpdateEntry,
-  inspectRemoteServerUpdate,
   runRemoteServerUpdate,
   type RemoteServerUpdateEntry
 } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { runRemoteServerUpdateBatch } from '@/runtime/hosts/updates/remote-server-update-batch'
 import { createTransport, ownsEntry, replaceOwnEntry } from './remote-server-update-store-transport'
+import { inspectServerUpdate, runManagedSshUpdate } from './managed-ssh-server-updates'
 
 const MAX_CONCURRENT_REMOTE_SERVER_UPDATES = 2
 
@@ -142,10 +142,10 @@ const createSlice = (
       await Promise.allSettled(
         environments.map(async (environment) => {
           const own = initial.get(environment.id)!
-          const entry = await inspectRemoteServerUpdate(
+          const entry = await inspectServerUpdate(
             environment,
             clientVersion,
-            createTransport(undefined, ownsEntry(get, own)),
+            ownsEntry(get, own),
             checkOptions
           )
           const previousEntry = previous.get(environment.id)
@@ -193,14 +193,14 @@ const createSlice = (
     ) {
       return
     }
-    const selected = new Set(environmentIds ?? [])
+    const selected = environmentIds ? new Set(environmentIds) : null
     const checkOptions = expectedCheck
       ? expectedCheck.options
       : state.remoteServerUpdateCheckOptions
     const entries = [...state.remoteServerUpdates.values()].filter(
       (entry) =>
         (entry.phase === 'available' || entry.phase === 'failed') &&
-        (selected.size === 0 || selected.has(entry.environmentId)) &&
+        (!selected || selected.has(entry.environmentId)) &&
         !isRuntimeHostPairingRefused(state.runtimeStatusByEnvironmentId.get(entry.environmentId))
     )
     if (entries.length === 0) {
@@ -232,6 +232,16 @@ const createSlice = (
         MAX_CONCURRENT_REMOTE_SERVER_UPDATES,
         async (entry) => {
           let shown = queued.get(entry.environmentId)!
+          if (!ownsEntry(get, shown)()) {
+            return
+          }
+          if (entry.managedSshOffer) {
+            const starting = { ...shown, phase: 'checking-update' as const }
+            replaceOwnEntry(get, set, shown, starting)
+            const outcome = await runManagedSshUpdate(entry, ownsEntry(get, starting))
+            replaceOwnEntry(get, set, starting, outcome)
+            return
+          }
           await runRemoteServerUpdate(
             entry,
             createTransport(pairings, undefined, entry.runtimeId?.trim() || undefined),
@@ -296,10 +306,10 @@ const createSlice = (
           owned.map(async ([environment, own]) => {
             let next: RemoteServerUpdateEntry
             try {
-              next = await inspectRemoteServerUpdate(
+              next = await inspectServerUpdate(
                 environment,
                 (await clientVersion) ?? '',
-                createTransport(undefined, ownsEntry(get, own)),
+                ownsEntry(get, own),
                 checkOptions
               )
             } catch (error) {

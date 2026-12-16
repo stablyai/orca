@@ -20,6 +20,7 @@ export type RemoteServerUpdatePhase =
   | 'downloaded'
   | 'restarting'
   | 'updated'
+  | 'deferred'
   | 'failed'
 
 export type RemoteServerUpdateEntry = {
@@ -36,6 +37,7 @@ export type RemoteServerUpdateEntry = {
   error: string | null
   /** This desktop updates it over SSH, not through the host's own updater. */
   managedOverSsh?: boolean
+  managedSshOffer?: { sshTargetId: string; bundledVersion: string }
   /** True when the paired host reported Linux with no Electron desktop window (headless orcad). */
   isLinuxOrcad?: boolean
   /** This app's version when it was compared; read through getRemoteServerNewerThanClientVersion. */

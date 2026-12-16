@@ -14930,6 +14930,7 @@
           "offline": "Offline",
           "queued": "Queued",
           "checkingUpdate": "Checking update…",
+          "deferred": "Update deferred",
           "downloading": "Downloading…",
           "restarting": "Restarting…",
           "updated": "Updated",

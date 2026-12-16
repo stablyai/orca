@@ -32,6 +32,7 @@ function statusDotClass(entry: RemoteServerUpdateEntry): string {
         ? 'bg-muted-foreground'
         : 'bg-status-success'
     case 'manual':
+    case 'deferred':
       return 'bg-status-warning'
     case 'offline':
       return 'border border-muted-foreground'
