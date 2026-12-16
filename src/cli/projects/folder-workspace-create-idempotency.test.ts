@@ -36,6 +36,11 @@ const PROJECT_GROUP_SELECTOR_CASES = [
     name: 'the current group',
     selector: ['--project-group', 'current'],
     replay: ['--project-group', 'group-1']
+  },
+  {
+    name: 'a valueless selector before another flag and a later valid selector',
+    selector: ['--project-group', '--name', 'Task', '--project-group', 'Team'],
+    replay: ['--project-group', '--name', 'Task', '--project-group', 'group-1']
   }
 ]
 
