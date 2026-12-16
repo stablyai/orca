@@ -259,20 +259,16 @@ export class RuntimeRepositoryCloneController {
     const finishExisting = async (existing: Repo) => {
       const conversion = await resolveClonedFolderConversion(store, existing)
       const current = findSaved()
-      if (!current) {
+      if (!current || current.id !== existing.id || current.path !== existing.path) {
         return undefined
       }
-      const canConvert =
+      const convert =
         conversion &&
-        current.id === existing.id &&
-        current.path === existing.path &&
         isFolderRepo(current) &&
         findExtraFolderWorkspaceIds(current, store.getAllWorktreeMeta()).length === 0
-      const converted = canConvert
-        ? store.updateRepo(current, { kind: 'git', ...conversion })
-        : null
+      const updated = convert ? store.updateRepo(current, { kind: 'git', ...conversion }) : null
       // Recloning invalidates cached worktree and authorized-root answers.
-      return this.finalizeRegisteredRepo(store, converted ?? current)
+      return this.finalizeRegisteredRepo(store, updated ?? current)
     }
     const existing = findSaved()
     const restored = existing && (await finishExisting(existing))
@@ -287,11 +283,12 @@ export class RuntimeRepositoryCloneController {
       kind: 'git',
       executionHostId: LOCAL_EXECUTION_HOST_ID
     })
-    // A concurrent add can finish while we inspect the new checkout.
-    const concurrent = findSaved()
-    const registered = concurrent && (await finishExisting(concurrent))
-    if (registered) {
-      return registered
+    // A registration can be replaced while folder conversion yields. Never await after the last empty lookup.
+    for (let concurrent = findSaved(); concurrent; concurrent = findSaved()) {
+      const registered = await finishExisting(concurrent)
+      if (registered) {
+        return registered
+      }
     }
     const repo: Repo = {
       id: randomUUID(),

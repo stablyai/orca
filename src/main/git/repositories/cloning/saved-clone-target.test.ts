@@ -77,6 +77,16 @@ describe('reuseSavedCloneTarget', () => {
     const changedPort = 'ssh://git@ssh.dev.azure.com:2222/v3/org/Proj/Repo'
     git(path, 'remote', 'set-url', 'origin', changedPort)
     await expect(decide(project, changedPort)).rejects.toThrow('different repository')
+    const refreshed = saved(path, {
+      ...project,
+      gitRemoteIdentity: {
+        remoteName: 'origin',
+        canonicalKey: 'ssh.dev.azure.com/v3/org/Proj/Repo',
+        remoteUrl: changedPort
+      }
+    })
+    await expect(decide(refreshed, changedPort)).resolves.toBe(refreshed)
+    await expect(decide(refreshed, origin)).rejects.toThrow('different repository')
     const replacement = 'git@ssh.dev.azure.com:v3/org/Proj/Other'
     git(path, 'remote', 'set-url', 'origin', replacement)
     await expect(decide(project, replacement)).resolves.toBe(project)
