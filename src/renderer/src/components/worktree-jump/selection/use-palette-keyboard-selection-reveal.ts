@@ -9,13 +9,26 @@ export function isPaletteNavigationKey(event: React.KeyboardEvent): boolean {
   return MOVE_KEYS.has(event.key) || (event.ctrlKey && VIM_MOVE_KEYS.has(event.key))
 }
 
+function revealSelection(list: HTMLElement | null, itemId: string): void {
+  if (!list || !itemId) {
+    return
+  }
+  const selected = list.querySelector(`[cmdk-item][data-value="${CSS.escape(itemId)}"]`)
+  if (selected && selected === list.querySelector(ENABLED_ITEM)) {
+    list.scrollTop = 0
+  } else {
+    selected?.scrollIntoView({ block: 'nearest' })
+  }
+}
+
 /** cmdk scrolls before the controlled selection lands. A rerank can also move the same row. */
 export function usePaletteKeyboardSelectionReveal(
   {
     dialogElement,
     listRef,
     inputRef,
-    setSelectedItemId,
+    selectExplicitly,
+    openSession,
     query,
     deferredQuery,
     resultsReady,
@@ -27,7 +40,25 @@ export function usePaletteKeyboardSelectionReveal(
   cancelPendingActivation: () => void
 ) {
   const keyboardMoveRef = useRef(false)
+  const keyboardRevealRef = useRef<string | null>(null)
   const [reassertSelection, setReassertSelection] = useState(false)
+
+  function cancelKeyboardMove(): void {
+    keyboardMoveRef.current = false
+    keyboardRevealRef.current = null
+  }
+  useLayoutEffect(() => {
+    // A batched reopen can keep cmdk's uncommitted move even when the controlled value is unchanged.
+    if (openSession && keyboardRevealRef.current) {
+      setReassertSelection(true)
+    }
+    cancelKeyboardMove()
+    if (!openSession) {
+      return
+    }
+    window.addEventListener('blur', cancelKeyboardMove)
+    return () => window.removeEventListener('blur', cancelKeyboardMove)
+  }, [openSession])
   // cmdk reapplies the controlled value only when the prop changes after its own fallback.
   useLayoutEffect(() => {
     if (reassertSelection) {
@@ -53,34 +84,34 @@ export function usePaletteKeyboardSelectionReveal(
         element.removeAttribute('aria-activedescendant')
       }
     }
-  }, [dialogElement, inputRef, listRef, resultsReady, selectedItemId, selectedIndex, visible])
+  }, [
+    dialogElement,
+    inputRef,
+    listRef,
+    openSession,
+    resultsReady,
+    selectedItemId,
+    selectedIndex,
+    visible
+  ])
   useLayoutEffect(() => {
-    const list = listRef.current
+    const keyboardTarget = keyboardRevealRef.current
+    keyboardRevealRef.current = null
     const retained =
       previousId.current === selectedItemId &&
       explicitSelectionRef.current?.itemId === selectedItemId
     previousId.current = selectedItemId
-    if ((!keyboardMoveRef.current && !retained) || !list || !selectedItemId) {
-      return
+    if (visible && (retained || keyboardTarget === selectedItemId)) {
+      revealSelection(listRef.current, selectedItemId)
     }
-    keyboardMoveRef.current = false
-    const selected = list.querySelector(`[cmdk-item][data-value="${CSS.escape(selectedItemId)}"]`)
-    if (selected === list.querySelector(ENABLED_ITEM)) {
-      list.scrollTop = 0
-    } else {
-      selected?.scrollIntoView({ block: 'nearest' })
-    }
-  }, [listRef, selectedItemId, selectedIndex, explicitSelectionRef])
-
-  function selectExplicitly(itemId: string): void {
-    explicitSelectionRef.current = itemId ? { query, itemId } : null
-    setSelectedItemId(itemId)
-  }
+  }, [listRef, selectedItemId, selectedIndex, explicitSelectionRef, visible])
 
   return {
     value: reassertSelection ? undefined : resultsReady ? selectedItemId : '',
     onValueChange: (itemId: string) => {
       if (keyboardMoveRef.current && query === deferredQuery) {
+        keyboardMoveRef.current = false
+        keyboardRevealRef.current = itemId
         selectExplicitly(itemId)
       } else if (itemId !== selectedItemId && itemId !== explicitSelectionRef.current?.itemId) {
         // cmdk resets to the first DOM row on search changes, even if recents rank above it.
@@ -94,12 +125,19 @@ export function usePaletteKeyboardSelectionReveal(
         // cmdk calls onValueChange synchronously unless navigation confirms the current row.
         selectExplicitly(selectedItemId)
         queueMicrotask(() => {
-          keyboardMoveRef.current = false
+          if (keyboardMoveRef.current) {
+            keyboardMoveRef.current = false
+            revealSelection(listRef.current, selectedItemId)
+          }
         })
       }
     },
+    onBlur: () => {
+      cancelKeyboardMove()
+      cancelPendingActivation()
+    },
     onPointerSelection: (event: MouseEvent) => {
-      keyboardMoveRef.current = false
+      cancelKeyboardMove()
       const id =
         event.target instanceof Element &&
         event.target.closest<HTMLElement>(ENABLED_ITEM)?.dataset.value

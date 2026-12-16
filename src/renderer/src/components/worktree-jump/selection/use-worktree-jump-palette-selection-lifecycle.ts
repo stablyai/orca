@@ -62,6 +62,7 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
   skipRestoreFocusRef,
   latestQueryRef,
   liveQueryRef,
+  query,
   setQuery,
   setSelectedItemId,
   setExpandedSectionCaps,
@@ -217,6 +218,10 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
     }
     prefetchCreateWorkspaceBaseForComposer()
   }, [commandSelectedItemId, prefetchCreateWorkspaceBaseForComposer, visible])
+  function selectExplicitly(itemId: string): void {
+    explicitSelectionRef.current = itemId ? { query, itemId } : null
+    setSelectedItemId(itemId)
+  }
   const handleQueryChange = useCallback(
     (nextQuery: string) => {
       latestQueryRef.current = nextQuery
@@ -284,6 +289,7 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
     hasAnyOpenTabs,
     hasAnyMiddleResults,
     commandSelectedItemId,
+    selectExplicitly,
     handleQueryChange,
     focusFallbackSurface,
     requestBrowserFocus,

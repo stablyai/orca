@@ -94,7 +94,7 @@ export function WorktreeJumpPaletteSurface({
         onValueChange: keyboardSelectionReveal.onValueChange,
         className:
           'jump-palette-command bg-transparent [&_[cmdk-item]]:px-3 [&_[cmdk-item]]:py-2.5',
-        onBlur: pendingEnter.cancel,
+        onBlur: keyboardSelectionReveal.onBlur,
         onKeyDown: (event) => {
           if (
             event.defaultPrevented ||

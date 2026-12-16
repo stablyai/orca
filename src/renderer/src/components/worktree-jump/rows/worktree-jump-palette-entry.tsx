@@ -65,7 +65,7 @@ export function WorktreeJumpPaletteEntry({
             controller.listRef.current?.querySelectorAll<HTMLElement>('[cmdk-item]') ?? []
           )[previousIndex]?.getAttribute('data-value')
           if (expandedItemId) {
-            controller.setSelectedItemId(expandedItemId)
+            controller.selectExplicitly(expandedItemId)
           }
           controller.inputRef.current?.focus()
         }}
