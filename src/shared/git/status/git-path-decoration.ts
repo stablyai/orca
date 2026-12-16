@@ -51,14 +51,12 @@ export function buildFolderStatusMap(
       continue
     }
 
-    const segments = entry.path.split('/').filter(Boolean)
-    if (segments.length <= 1) {
-      continue
+    let path = entry.path
+    if (path.startsWith('/') || path.endsWith('/') || path.includes('//')) {
+      path = path.split('/').filter(Boolean).join('/')
     }
-
-    let currentPath = ''
-    for (const segment of segments.slice(0, -1)) {
-      currentPath = currentPath ? `${currentPath}/${segment}` : segment
+    for (let slash = path.indexOf('/'); slash >= 0; slash = path.indexOf('/', slash + 1)) {
+      const currentPath = path.slice(0, slash)
       const existing = folderStatuses.get(currentPath)
       if (!existing || STATUS_PRIORITY[entry.status] > STATUS_PRIORITY[existing]) {
         folderStatuses.set(currentPath, entry.status)
