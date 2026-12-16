@@ -51,7 +51,9 @@ export async function prepareKimiTextTaskPolicy(
     if (!frontmatter) {
       throw new Error('Invalid text task agent file')
     }
-    const profile = object.parse(parseYaml(frontmatter[1]))
+    const profile = object.parse(
+      parseYaml(frontmatter[1], { maxAliasCount: 50, logLevel: 'error' })
+    )
     if (profile.name == null || (typeof profile.name === 'string' && !profile.name.trim())) {
       profile.name = (file.value.split(/[\\/]/).pop() ?? '').replace(/\.[^.]*$/, '')
     }

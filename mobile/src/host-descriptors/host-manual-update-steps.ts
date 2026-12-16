@@ -7,7 +7,6 @@ export function hostManualUpdateSteps(
   support: HostUpdateSupport | undefined,
   capabilities: readonly string[],
   t: Translate,
-  hostName?: string,
   hostPlatform?: NodeJS.Platform
 ): string | null {
   if (!support || support.installMode === 'interactive') {
@@ -33,8 +32,7 @@ export function hostManualUpdateSteps(
   ) {
     return t(
       'host.edit.updateStepsServerOld',
-      'Update {{server}} once on the server. After that you can update it from here.',
-      { server: hostName || 'this server' }
+      "This server is on an older version that doesn't support cross-machine updates. Update it once on the server itself, then you can update it from here."
     )
   }
   return t('host.edit.updateStepsServer', 'Update Orca on the server, then restart it.')

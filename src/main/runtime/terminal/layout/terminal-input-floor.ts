@@ -198,8 +198,9 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
     this.remoteDesktopFloor.recordHostReclaimTarget(ptyId, cols, rows)
   }
 
-  async applyRemoteDesktopLayout(ptyId: string): Promise<boolean> {
-    return this.remoteDesktopFloor.applyLayout(ptyId)
+  // Passive callers (takeBack false) leave a held phone fit in place.
+  async applyRemoteDesktopLayout(ptyId: string, takeBack = true): Promise<boolean> {
+    return this.remoteDesktopFloor.applyLayout(ptyId, takeBack)
   }
 
   // Why: attachment only records geometry. Passive hydration/reconnect must not

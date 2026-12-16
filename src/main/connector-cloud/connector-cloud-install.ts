@@ -36,6 +36,7 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
 import { threadMuteSaves, threadMuteSaving } from './connector-thread-mute-saves'
 import { readThreadMute } from '../external-conversations/external-conversation-link-writes'
+import { backfillOpaqueSlackPlaces } from '../external-conversations/external-conversation-slack-place-backfill'
 import type { ExternalConversationLinkStore } from '../external-conversations/external-conversation-links'
 
 // A slow GitHub read holds the first hello only this long; a later answer still says a new one.
@@ -131,6 +132,17 @@ export function createConnectorCloud({
   })
   // Batches held when Orca last quit go out when due.
   prWaker.resume()
+  if ((store.getBots?.() ?? []).length > 0) {
+    setImmediate(() => {
+      try {
+        if (backfillOpaqueSlackPlaces(store) > 0) {
+          runtime.notifyBotsChanged({ kinds: ['threads'] })
+        }
+      } catch (error) {
+        console.warn('[connectors] startup Slack coordinate backfill failed', error)
+      }
+    }).unref?.()
+  }
   const muteDeps = threadMuteDeps(runtime, store)
   return new ConnectorCloud({
     userDataPath,

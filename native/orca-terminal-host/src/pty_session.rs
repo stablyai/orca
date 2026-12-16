@@ -750,8 +750,18 @@ impl PtySession {
                                     revents: 0,
                                 };
                                 // SAFETY: raw_fd is owned by `drain_file` for this entire thread's lifetime.
-                                let _ =
+                                let rc =
                                     unsafe { libc::poll(&mut pfd, 1, WRITE_DRAIN_POLL_TIMEOUT_MS) };
+                                if rc < 0 {
+                                    if io::Error::last_os_error().kind()
+                                        == io::ErrorKind::Interrupted
+                                    {
+                                        continue;
+                                    }
+                                    session.notify_input_closed("write_poll_error");
+                                    session.reset_write_queue();
+                                    return;
+                                }
                                 if (pfd.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL))
                                     != 0
                                 {

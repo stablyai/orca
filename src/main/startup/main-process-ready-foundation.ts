@@ -16,6 +16,7 @@ import { browserSiteDisplayController } from '../browser/site-settings/display/b
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
 import { initializeTeamCapabilities } from '../orca-profiles/cloud-auth/initialize-team-capabilities'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import { prepareFirstRunEducationState } from './profile-startup/onboarding-settlement'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { loadWslMoveFenceAndMovedChats } from '../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-startup'
 import { mayHaveWslDriveUncConversions } from '../wsl/filesystem/wsl-drive-unc-conversion-journal'
@@ -160,7 +161,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   // Why before the store loads: its pane normalization tells a moved project's retained rows from
   // a rival host's, and no handler or runtime may give a moving project a new terminal.
   // Saved drive answers first: the fence and the move prune read them and never a drive.
-  const classifyProjectDrives = await loadWslMappedDriveStartup(userDataPath)
+  const classifyProjectDrives = await loadWslMappedDriveStartup(userDataPath, state.isServeMode)
   await loadWslMoveFenceAndMovedChats(userDataPath)
   const profileState = await createProfileStateStoreForStartup({
     userDataPath: getProfileUserDataPath(),
@@ -291,13 +292,10 @@ export async function initializeReadyFoundation(): Promise<void> {
     }
   })
   applyAppIcon(nativeSettings.getSettings().appIcon)
-  if (!app.isPackaged) {
-    const { shouldSuppressDevEducation, suppressDevEducationForStore } =
-      await import('./profile-startup/dev-education-suppression')
-    if (shouldSuppressDevEducation({ isDev: true })) {
-      suppressDevEducationForStore(store)
-    }
-  }
+  await prepareFirstRunEducationState(store, {
+    isDev: !app.isPackaged,
+    isServeMode: state.isServeMode
+  })
   // Install the proxy resolver before partitions materialize.
   setBrowserNetworkProxySettingsResolver(() => nativeSettings.getSettings())
   installPreviewProtocolHandlers()
@@ -323,5 +321,5 @@ export async function initializeReadyFoundation(): Promise<void> {
   })
   browserSiteDisplayController.followZoomSettings(nativeSettings)
   browserManager.setSiteDisplayController(browserSiteDisplayController)
-  await whenBrowserSessionsReadyForRestoredTabs()
+  await whenBrowserSessionsReadyForRestoredTabs(store)
 }

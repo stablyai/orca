@@ -19,9 +19,11 @@ import { antigravityChildToolAgentId, antigravityChildUpdate } from './antigravi
 import {
   ANTIGRAVITY_LOST_MODELS_MESSAGE,
   antigravityExecutorErrorWords,
+  antigravityPredictionDeniedPromptWords,
   antigravityVerificationPromptWords,
   isAntigravityMissingPlanModelError,
   isAntigravityPlaceholderModel,
+  isAntigravityPredictionPermissionDeniedText,
   isAntigravityProviderFailureNotice,
   isAntigravityUnknownModelIdError,
   isAntigravityUnknownPlaceholderModelError,
@@ -201,9 +203,16 @@ function noticeFailure(notice: string, at: number) {
   }
   const words = antigravityExecutorErrorWords(notice)
   const quota = antigravityQuotaFailure(notice, at)
-  return quota
-    ? { ...(words ?? { failureDetail: notice.replace(/^\u26a0\s*/, '') }), ...quota }
-    : words
+  if (quota) {
+    return { ...(words ?? { failureDetail: notice.replace(/^\u26a0\s*/, '') }), ...quota }
+  }
+  if (isAntigravityPredictionPermissionDeniedText(notice)) {
+    return {
+      ...(words ?? { failureDetail: notice.replace(/^\u26a0\s*/, ''), failureFrame: notice }),
+      predictionPermissionDenied: true as const
+    }
+  }
+  return words
 }
 
 // agy lists a user's own `goal` beside its built-in and marks neither, so any namesake withholds it.
@@ -221,6 +230,9 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     antigravityQuestionForm(method, params) ??
     antigravityQuestionRequest(method, params) ??
     warnedApproval(method, params),
+  // agy cannot run a prompt when open returns no model catalog.
+  needsModelList: true,
+  emptyModelListMessage: ANTIGRAVITY_LOST_MODELS_MESSAGE,
   // Calls past WaitMsBeforeAsync, subagents and schedules finish after end_turn (#40447).
   reactiveWakeups: true,
   // agy emits usage_update once per model step; wakeups inside an open prompt start a new step.
@@ -280,8 +292,17 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
       return quota
     }
     const verificationFrame = antigravityVerificationPromptWords(dataWords, error.message)
-    return verificationFrame !== undefined
-      ? { stopReason: 'error', providerFailure: true, failureFrame: verificationFrame }
+    if (verificationFrame !== undefined) {
+      return { stopReason: 'error', providerFailure: true, failureFrame: verificationFrame }
+    }
+    const predictionDeniedFrame = antigravityPredictionDeniedPromptWords(dataWords, error.message)
+    return predictionDeniedFrame !== undefined
+      ? {
+          stopReason: 'error',
+          providerFailure: true,
+          failureFrame: predictionDeniedFrame,
+          predictionPermissionDenied: true as const
+        }
       : undefined
   },
   providerRetry: (update) => {

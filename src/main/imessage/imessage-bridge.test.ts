@@ -6,6 +6,7 @@ import {
   start as openJournal
 } from '../external-conversations/connector-reply-matrix.test-fixture'
 import type { ConversationWatchListener } from '../external-conversations/external-conversation-events'
+import { enqueueFilledJournalConnectorReply } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies'
 import { createIMessageBridge, type BridgeDeps } from './imessage-bridge'
 import { disconnect } from './imessage-state'
 import { lockLogin, workerCommands } from './imessage-worker'
@@ -209,3 +210,79 @@ it.each([
     expect(await commands()({ kind: 'open' })).toEqual({})
   }
 )
+
+it('retains an iMessage report event and retries enqueue on the next poll after journal failure', async () => {
+  const { reader, add } = fixture()
+  disconnect(reader.state, reader.connection, reader.target)
+  let now = start
+  const sent: string[] = []
+  const call = workerCommands(
+    reader.state,
+    reader.path,
+    async (_target, text) => {
+      sent.push(text)
+      add(text, 1, now)
+      add(text, 0, now + 50)
+    },
+    () => now
+  )
+  const { binding } = await call({
+    kind: 'open',
+    setup: { ...reader.target, botId: 'scout', address: 'self@example.test' }
+  })
+  const rig = openJournal({ bot: true })
+  let failEnqueue = true
+  const journal = {
+    ...rig.journal,
+    enqueueFilled: async (entry: Parameters<typeof enqueueFilledJournalConnectorReply>[1]) => {
+      if (failEnqueue) {
+        failEnqueue = false
+        throw new Error('transient_sqlite_busy')
+      }
+      return enqueueFilledJournalConnectorReply(rig.db, entry)
+    }
+  }
+  let emit: ConversationWatchListener = () => {}
+  const bridge = createIMessageBridge(binding!, {
+    bot: () => ({ id: 'scout', name: 'Scout', agent: 'claude', members: [], paused: false }),
+    call,
+    host: () => ({}),
+    journal: () => journal,
+    now: () => now,
+    seam: {
+      signal: new AbortController().signal,
+      watch: (_, listener) => {
+        emit = listener
+        return () => {}
+      },
+      linkedChat: () => ({ worktreeId: 'workspace', sessionId: 'chat-1' }),
+      start: async (_, conversation) => ({ conversation, initial: { outcome: 'accepted' } }),
+      send: async () => ({ outcome: 'accepted' }),
+      answer: async () => ({ outcome: 'accepted' }),
+      cancel: async () => ({ outcome: 'accepted' })
+    }
+  })
+  try {
+    add('initial ask', 1, now)
+    add('initial ask', 0, now + 50)
+    await bridge.poll()
+    now += 2_000
+    emit({
+      kind: 'turn-ended',
+      conversation: { source: 'imessage', externalId: `imessage:${binding!.generation}` },
+      worktreeId: 'workspace',
+      paneKey: 'pane:chat-1',
+      turnId: 9,
+      stopReason: 'success',
+      origin: 'delivery',
+      lastAssistantMessage: 'Retried report text',
+      at: now
+    })
+    await vi.waitFor(() => expect(failEnqueue).toBe(false))
+    expect(sent).toEqual([])
+    await bridge.poll()
+    expect(sent).toEqual(['[Scout] Retried report text'])
+  } finally {
+    bridge.stop()
+  }
+})

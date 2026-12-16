@@ -1,3 +1,7 @@
+import {
+  invalidateLocalTaskFolderRootsIndex,
+  invalidateWorktreeMetaStructureIndex
+} from './worktree-meta-structure-index'
 import { randomUUID } from 'node:crypto'
 import type { DiffCommentBaseMutation } from '../../../../shared/file-review/diff-comment-mutation'
 import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-attachments/workspace-attachment-mutation'
@@ -37,6 +41,7 @@ type AppliedWorktreeMetaUpdate = {
   updated: WorktreeMeta
   meta: WorktreeMetaUpdateInput
   preservesWorktreeMetaKeys: boolean
+  preservesTaskFolderRoots: boolean
   preservesExternalConversationLinks: boolean
   preservesUnreadState: boolean
   preservesWindowTitleFields: boolean
@@ -100,6 +105,12 @@ function applyWorktreeMetaUpdateForHost(
   }
   const preservesWorktreeMetaKeys =
     hadLegacyKey || Boolean(legacy && legacy.hostId !== executionHostId)
+  const afterLegacy = state.worktreeMeta[worktreeId]
+  const preservesTaskFolderRoots =
+    preservesWorktreeMetaKeys &&
+    (beforeLegacy?.hostId ?? LOCAL_EXECUTION_HOST_ID) ===
+      (afterLegacy?.hostId ?? LOCAL_EXECUTION_HOST_ID) &&
+    beforeLegacy?.taskFolderRoot === afterLegacy?.taskFolderRoot
   const singleWorkspaceUnmoved =
     !migrated &&
     identityKeys.length <= 1 &&
@@ -126,6 +137,7 @@ function applyWorktreeMetaUpdateForHost(
   const options: StateWriteOptions = {
     ...baseWriteOptions,
     ...(preservesWorktreeMetaKeys ? { preservesWorktreeMetaKeys: true } : {}),
+    ...(preservesTaskFolderRoots ? { preservesTaskFolderRoots: true } : {}),
     ...(preservesWindowTitleFields ? { preservesWindowTitleFields: true } : {}),
     notifiesWorktreeMetaListeners: true
   }
@@ -138,6 +150,7 @@ function applyWorktreeMetaUpdateForHost(
     updated,
     meta,
     preservesWorktreeMetaKeys,
+    preservesTaskFolderRoots,
     preservesExternalConversationLinks: singleWorkspaceUnmoved && !changedExternalConversations,
     preservesUnreadState: Boolean(baseWriteOptions?.preservesUnreadState),
     preservesWindowTitleFields,
@@ -198,6 +211,7 @@ export function setWorktreeMetaBatchForHost(
   const applied: AppliedWorktreeMetaUpdate[] = []
   let migratedOnFailure = false
   let preservesWorktreeMetaKeys = true
+  let preservesTaskFolderRoots = true
   let preservesExternalConversationLinks = true
   let preservesUnreadState = true
   let preservesWindowTitleFields = true
@@ -210,9 +224,16 @@ export function setWorktreeMetaBatchForHost(
         entry.meta,
         () => {
           migratedOnFailure = true
+          // The refused row can notify metadata listeners before the batch reaches finally.
+          if (!preservesWorktreeMetaKeys) {
+            invalidateWorktreeMetaStructureIndex(runtime.state.worktreeMeta)
+          } else {
+            invalidateLocalTaskFolderRootsIndex(runtime.state.worktreeMeta)
+          }
         }
       )
       applied.push(result)
+      preservesTaskFolderRoots &&= result.preservesTaskFolderRoots
       if (!result.preservesWorktreeMetaKeys) {
         preservesWorktreeMetaKeys = false
       }
@@ -233,6 +254,9 @@ export function setWorktreeMetaBatchForHost(
         ? { preservesWorktreeMetaKeys }
         : {
             ...(preservesWorktreeMetaKeys ? { preservesWorktreeMetaKeys: true } : {}),
+            ...(applied.length === entries.length && preservesTaskFolderRoots
+              ? { preservesTaskFolderRoots: true }
+              : {}),
             ...(preservesExternalConversationLinks
               ? { preservesExternalConversationLinks: true }
               : {}),

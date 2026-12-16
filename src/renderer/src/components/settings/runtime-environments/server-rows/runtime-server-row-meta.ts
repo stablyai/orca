@@ -110,18 +110,26 @@ export function getRuntimeServerProblemLine(
   // Until the host reports one, the hint stays so an outdated row keeps a cue.
   if (
     remoteUpdate?.phase === 'manual' &&
-    !(remoteUpdate.managedOverSsh && managedUpdateAvailable)
+    !(remoteUpdate.managedOverSsh && managedUpdateAvailable) &&
+    // An older server's row says "Manual update" beside its version instead.
+    !isOldOrcadManualUpdate(remoteUpdate)
   ) {
     return {
-      text: isOldOrcadManualUpdate(remoteUpdate)
-        ? t(
-            'auto.components.settings.RemoteServerUpdateStatus.oldOrcadUpdateHelp',
-            'Update {{name}} once on the server. After that you can update it from here.',
-            { name: remoteUpdate.name }
-          )
-        : t('auto.components.settings.serverList.manualUpdate', 'Update Orca on the server host'),
+      text: t('auto.components.settings.serverList.manualUpdate', 'Update Orca on the server host'),
       destructive: false
     }
   }
   return null
+}
+
+/** An older server needs one manual update before remote updates work; its row labels that. */
+export function getRuntimeServerOldManualUpdate(
+  remoteUpdate: RemoteServerUpdateEntry | undefined,
+  managedUpdateAvailable: boolean
+): RemoteServerUpdateEntry | null {
+  return remoteUpdate?.phase === 'manual' &&
+    !(remoteUpdate.managedOverSsh && managedUpdateAvailable) &&
+    isOldOrcadManualUpdate(remoteUpdate)
+    ? remoteUpdate
+    : null
 }
