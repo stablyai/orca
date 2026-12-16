@@ -55,8 +55,33 @@ function didAutomationPrecheckCrash(result: AutomationPrecheckResult): boolean {
   return (
     result.exitCode === null ||
     COMMAND_DID_NOT_RUN_EXIT_CODES.has(result.exitCode) ||
+    result.uncaughtException === true ||
     UNCAUGHT_EXCEPTION_LINES.some((line) => line.test(result.stderr))
   )
+}
+
+const MAX_SCANNED_PARTIAL_LINE_CHARS = 512
+
+/** Watches all of a precheck's stderr for an uncaught-exception line, since only its tail is kept
+ *  and a long traceback can push its header out of that tail. */
+export function createPrecheckUncaughtExceptionScanner(): {
+  write: (text: string) => void
+  seen: () => boolean
+} {
+  let partial = ''
+  let seen = false
+  const test = (line: string): boolean => UNCAUGHT_EXCEPTION_LINES.some((re) => re.test(line))
+  return {
+    write: (text) => {
+      if (seen) {
+        return
+      }
+      const lines = `${partial}${text}`.split('\n')
+      partial = (lines.pop() ?? '').slice(-MAX_SCANNED_PARTIAL_LINE_CHARS)
+      seen = lines.some(test)
+    },
+    seen: () => seen || test(partial)
+  }
 }
 
 /** The final status of a scheduled run whose precheck did not pass. */

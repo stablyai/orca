@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { AutomationPrecheckResult } from '../history/automation-run'
 import {
   automationPrecheckStopStatus,
-  formatAutomationPrecheckFailure
+  createPrecheckUncaughtExceptionScanner,
+  formatAutomationPrecheckFailure,
+  MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS
 } from './automation-precheck'
 
 function result(overrides: Partial<AutomationPrecheckResult>): AutomationPrecheckResult {
@@ -60,5 +62,30 @@ describe('automationPrecheckStopStatus', () => {
         result({ exitCode: null, error: 'SSH target is not connected.' })
       )
     ).toBe('skipped_precheck')
+  })
+})
+
+describe('createPrecheckUncaughtExceptionScanner', () => {
+  it('keeps a crash whose traceback header the kept stderr tail cut', () => {
+    const stderr = `${PYTHON_TRACEBACK.slice(0, 40)}ValueError: ${'a'.repeat(5000)}\n`
+    const scanner = createPrecheckUncaughtExceptionScanner()
+    // The header arrives split across chunks, as a pipe may deliver it.
+    for (let at = 0; at < stderr.length; at += 7) {
+      scanner.write(stderr.slice(at, at + 7))
+    }
+    const tail = stderr.slice(-MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS)
+    expect(automationPrecheckStopStatus(result({ stderr: tail, stderrTruncated: true }))).toBe(
+      'skipped_precheck'
+    )
+    expect(scanner.seen()).toBe(true)
+    expect(
+      automationPrecheckStopStatus(
+        result({ stderr: tail, stderrTruncated: true, uncaughtException: true })
+      )
+    ).toBe('precheck_failed')
+
+    const quiet = createPrecheckUncaughtExceptionScanner()
+    quiet.write(`No open pull requests.\n${'x'.repeat(5000)}`)
+    expect(quiet.seen()).toBe(false)
   })
 })

@@ -125,6 +125,8 @@ export type AutomationPrecheckResult = {
   stderr: string
   stdoutTruncated: boolean
   stderrTruncated: boolean
+  /** Set at run time when stderr printed an uncaught-exception line, even one its kept tail cut. */
+  uncaughtException?: true
   error: string | null
   startedAt: number
   completedAt: number
