@@ -1,3 +1,4 @@
+import { isRecord } from '../../../agent-status/child-work/agent-status-child-work-value-guards'
 import {
   normalizeAgentStatusPayload,
   type ParsedAgentStatusPayload
@@ -5,12 +6,38 @@ import {
 import type { ToolSnapshot } from '../../listener-event'
 import { clearPaneTurnCacheState, type HookListenerState } from '../../listener-state'
 import { resolvePrompt, resolveToolState } from '../../prompt-fields'
-import { readString } from '../../tool-input-preview'
+import { readString, toolUpdate } from '../../tool-input-preview'
+
+const LUMO_TOOLS = new Map([
+  ['filesystem__fs_read', { name: 'Read', inputKey: 'path' }],
+  ['filesystem__fs_write', { name: 'Write', inputKey: 'path' }],
+  ['filesystem__fs_edit', { name: 'Edit', inputKey: 'path' }],
+  ['filesystem__fs_search', { name: 'Search', inputKey: 'query' }],
+  ['bash__run', { name: 'Bash', inputKey: 'command' }],
+  ['web__fetch', { name: 'WebFetch', inputKey: 'url' }]
+])
 
 export function extractLumoToolFields(
   eventName: unknown,
   hookPayload: Record<string, unknown>
 ): ToolSnapshot {
+  if (eventName === 'pre_tool') {
+    const toolName = readString(hookPayload, 'tool')
+    const tool = toolName ? LUMO_TOOLS.get(toolName) : undefined
+    return toolUpdate(
+      {
+        toolName: tool?.name ?? toolName,
+        toolInput:
+          tool && isRecord(hookPayload.args)
+            ? readString(hookPayload.args, tool.inputKey)
+            : undefined
+      },
+      { hasToolInputField: true }
+    )
+  }
+  if (eventName === 'post_tool') {
+    return toolUpdate({}, { hasToolInputField: true })
+  }
   return eventName === 'turn_end'
     ? { lastAssistantMessage: readString(hookPayload, 'last_message') }
     : {}
@@ -27,10 +54,11 @@ export function normalizeLumoEvent(
     clearPaneTurnCacheState(state, paneKey)
     return null
   }
-  if (eventName !== 'user_prompt' && eventName !== 'turn_end' && eventName !== 'session_end') {
+  const resetOnNewTurn = eventName === 'user_prompt'
+  const working = resetOnNewTurn || eventName === 'pre_tool' || eventName === 'post_tool'
+  if (!working && eventName !== 'turn_end' && eventName !== 'session_end') {
     return null
   }
-  const resetOnNewTurn = eventName === 'user_prompt'
   const snapshot = resolveToolState(state, paneKey, extractLumoToolFields(eventName, hookPayload), {
     resetOnNewTurn
   })
@@ -40,8 +68,10 @@ export function normalizeLumoEvent(
   }
   return normalizeAgentStatusPayload({
     agentType: 'lumo',
-    state: resetOnNewTurn ? 'working' : 'done',
+    state: working ? 'working' : 'done',
     prompt,
+    toolName: working ? snapshot.toolName : undefined,
+    toolInput: working ? snapshot.toolInput : undefined,
     lastAssistantMessage: snapshot.lastAssistantMessage
   })
 }

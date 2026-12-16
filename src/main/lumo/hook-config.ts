@@ -2,7 +2,14 @@ import { createManagedCommandMatcher } from '../agent-hooks/installation/command
 import { MANAGED_HOOK_TIMEOUT_MILLISECONDS } from '../agent-hooks/installation/configuration/hook-config-schema'
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 
-export const LUMO_HOOK_EVENTS = ['session_start', 'user_prompt', 'turn_end', 'session_end'] as const
+export const LUMO_HOOK_EVENTS = [
+  'session_start',
+  'user_prompt',
+  'pre_tool',
+  'post_tool',
+  'turn_end',
+  'session_end'
+] as const
 
 const isManagedCommand = createManagedCommandMatcher('lumo-hook.sh')
 
