@@ -56,7 +56,7 @@ export function createClaudeJournalTranslator(
     turnSuperseded: () => corrections.abandon(),
     endOpenWork: (session, at, settles) => {
       if (settles) {
-        deps.mcpApps?.cancelPreviews()
+        deps.mcpApps?.cancelPreviews('root')
       }
       endClaudeStreams(streamedThinking, streamedText, streamedBlocks, session, at, settles)
     },
@@ -155,6 +155,7 @@ export function createClaudeJournalTranslator(
     prompts.retryPendingCancellations()
     flush()
     corrections.abandon()
+    deps.mcpApps?.cancelPreviews('session')
     backgroundTasks.settleSession()
     turnActivity.reset()
     pluginInput.settleClaudeInterruptedTurn(turn, observedAt, failed, stopCheck)
@@ -288,7 +289,7 @@ export function createClaudeJournalTranslator(
       adoptKeptClaudeWork(turn, tools, kept, backgroundTasks, subagents, toolOrigins)
     },
     dispose: () => {
-      deps.mcpApps?.cancelPreviews()
+      deps.mcpApps?.cancelPreviews('session')
       delivery.dispose()
       flush()
       context.dispose()

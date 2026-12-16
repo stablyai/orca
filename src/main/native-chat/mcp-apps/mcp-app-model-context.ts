@@ -1,5 +1,6 @@
 // What a chat's MCP Apps told its agent since the last turn: the next turn carries it once, after which it is in the agent's history.
 
+import { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
 import { randomUUID } from 'node:crypto'
 import type { McpAppContextInspection } from '../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
 
@@ -14,14 +15,31 @@ export type McpAppModelContextUpdate = {
   text: string
 }
 
+type CurrentView = (sessionId: string, itemId: string, viewId?: string) => Promise<boolean>
+
+const currentView: CurrentView = async (sessionId, itemId, viewId) => {
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    throw new Error('No active host')
+  }
+  const item = await host.historyItem(sessionId, itemId)
+  return (
+    host === getStructuredAgentSessionHost() &&
+    item?.body.kind === 'tool-call' &&
+    !!item.body.mcpApp &&
+    item.body.mcpApp.viewId === viewId
+  )
+}
+
 class McpAppModelContext {
   private readonly latest = new Map<
     string,
-    { id: string; raw: string; quoted: string; writers: number }
+    { id: string; itemId: string; viewId?: string; raw: string; quoted: string; writers: number }
   >()
 
-  inspect(key: string, removeIf?: string): McpAppContextInspection {
-    const entry = this.latest.get(key)
+  inspect(key: string, removeIf?: string, viewId?: string): McpAppContextInspection {
+    const saved = this.latest.get(key)
+    const entry = saved?.viewId === viewId ? saved : undefined
     if (removeIf !== undefined) {
       if (!entry || entry.id !== removeIf || entry.writers > 0) {
         return 'not-removed'
@@ -34,7 +52,7 @@ class McpAppModelContext {
 
   /** Replaces this app's context; empty text clears it. */
   set({ itemId, viewId, server, tool, text }: McpAppModelContextUpdate): void {
-    const key = JSON.stringify([itemId, viewId])
+    const key = itemId
     this.latest.delete(key)
     if (text.trim() === '') {
       return
@@ -44,6 +62,8 @@ class McpAppModelContext {
     const body = text.replaceAll('</mcp-app-context', '<\\/mcp-app-context')
     this.latest.set(key, {
       id: randomUUID(),
+      itemId,
+      viewId,
       writers: 0,
       raw: text,
       quoted: `<mcp-app-context id="${id}">\nThe ${server} app (${tool}) in this chat reports:\n${body}\n</mcp-app-context>`
@@ -61,11 +81,32 @@ class McpAppModelContext {
   }
 
   /** `delivered` clears what was read, not what an app set since. */
-  reserve(): McpAppModelContextSend | null {
-    if (this.latest.size === 0) {
+  async reserve(sessionId: string, owns: CurrentView): Promise<McpAppModelContextSend | null> {
+    const read = new Map(this.latest)
+    const current = await Promise.all(
+      [...read.values()].map(({ itemId, viewId }) =>
+        owns(sessionId, itemId, viewId).catch(() => null)
+      )
+    )
+    if (contexts.get(sessionId) !== this) {
       return null
     }
-    const read = new Map(this.latest)
+    let index = 0
+    for (const [key, entry] of read) {
+      const valid = current[index++]
+      if (this.latest.get(key) !== entry) {
+        read.delete(key)
+      } else if (!valid) {
+        read.delete(key)
+        // A failed lookup prevents delivery but keeps the entry for a later turn.
+        if (valid === false) {
+          this.latest.delete(key)
+        }
+      }
+    }
+    if (read.size === 0) {
+      return null
+    }
     for (const entry of read.values()) {
       entry.writers++
     }
@@ -119,7 +160,7 @@ export function inspectMcpAppModelContext(
 ): McpAppContextInspection {
   const context = contexts.get(sessionId)
   const text = context
-    ? context.inspect(JSON.stringify([itemId, viewId]), removeIf)
+    ? context.inspect(itemId, removeIf, viewId)
     : removeIf === undefined
       ? null
       : 'not-removed'
@@ -134,12 +175,22 @@ export function dropMcpAppModelContext(sessionId: string): void {
 
 /** The chat's pending app context, kept until the turn that carries it reaches the agent's
  *  history, so a send that is retried before any write still carries it. */
-export function reserveMcpAppModelContext(
-  sessionId: string | undefined
-): McpAppModelContextSend | null {
-  const context = sessionId === undefined ? undefined : contexts.get(sessionId)
-  const send = context?.reserve()
-  return send && sessionId !== undefined && context
+export async function reserveMcpAppModelContext(
+  sessionId: string | undefined,
+  owns: CurrentView = currentView
+): Promise<McpAppModelContextSend | null> {
+  if (sessionId === undefined) {
+    return null
+  }
+  const context = contexts.get(sessionId)
+  if (!context) {
+    return null
+  }
+  const send = await context.reserve(sessionId, owns)
+  if (context.empty() && contexts.get(sessionId) === context) {
+    contexts.delete(sessionId)
+  }
+  return send
     ? {
         ...send,
         delivered: () => {

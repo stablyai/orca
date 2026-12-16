@@ -14,6 +14,7 @@ import {
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
 import type { StructuredAgentSessionMcpApps } from '../../../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { mcpAppDocumentPage } from '../../../../../../shared/native-chat/mcp-apps/mcp-app-document-pages'
+import { resolveMcpAppCompletion } from '../../../../../native-chat/mcp-apps/mcp-app-previews'
 import { readMcpAppSnapshot } from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
 import { McpAppConfirmationRequired } from '../../../../../native-chat/mcp-apps/mcp-app-confirmation'
 import {
@@ -22,7 +23,10 @@ import {
   setMcpAppModelContext
 } from '../../../../../native-chat/mcp-apps/mcp-app-model-context'
 import { defineMethod, type RpcContext } from '../../../core'
-import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
+import {
+  requireInstalledStructuredHost,
+  requireStructuredSessionHost
+} from '../creation/structured-agent-session-gate'
 
 async function appOfRow(
   ctx: RpcContext,
@@ -82,7 +86,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
       if (!app || (revision !== undefined && revision !== app.revision)) {
         return { ok: false, reason: 'not-an-app' }
       }
-      const snapshot = await readMcpAppSnapshot(app)
+      const snapshot = await readMcpAppSnapshot(await resolveMcpAppCompletion(app))
       if (!snapshot) {
         return { ok: false, reason: 'gone' }
       }
@@ -123,6 +127,9 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     handler: ({ sessionId, itemId, viewId, content, structuredContent, inspect, removeIf }, ctx) =>
       answer(async () => {
         const app = (await appOfRow(ctx, sessionId, itemId, viewId)) ?? notAnApp()
+        if (removeIf !== undefined) {
+          requireStructuredSessionHost(ctx, sessionId)
+        }
         if (inspect || removeIf !== undefined) {
           return inspectMcpAppModelContext(sessionId, itemId, removeIf, app.viewId)
         }

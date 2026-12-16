@@ -169,7 +169,7 @@ export async function dispatchClaudeTurn(
   const acceptsResult = claudeDispatchInvokesSlashCommand(content)
   // A command keeps its own words; the apps' context waits for the next prompt, as it does for a
   // send that never reached Claude.
-  using appContext = acceptsResult ? null : reserveMcpAppModelContext(input.sessionId)
+  using appContext = acceptsResult ? null : await reserveMcpAppModelContext(input.sessionId)
   content = withClaudeMcpAppContext(content, appContext?.text)
   const sentUuid =
     input.sentUuid ??

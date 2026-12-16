@@ -7,19 +7,31 @@ import type {
 import { estimateStructuredAgentSessionItemBytes } from '../agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
 
 /** A snapshot finishes after its tool row was written, so it lands only on that row, never on one
- *  a rewind removed meanwhile. A refused write leaves the plain row. */
+ *  a rewind removed meanwhile. A completed preview already carries a terminal fallback. */
 export function writeMcpAppRow(
   sink: StructuredAgentSessionEventSink,
   identity: AgentJournalItemIdentity,
   body: AgentJournalItemBody,
-  options: StructuredAgentSessionItemAppendOptions
+  options: StructuredAgentSessionItemAppendOptions,
+  previous?: string
 ): void {
   if (sink.tryReviseResolvedItemAndPublish) {
-    sink.tryReviseResolvedItemAndPublish(
-      estimateStructuredAgentSessionItemBytes(identity, body),
-      { kind: 'literal-if-present', identity, body },
-      options
-    )
+    const bytes = estimateStructuredAgentSessionItemBytes(identity, body)
+    const revise = sink.tryReviseResolvedItemAndPublish
+    const resolution = { kind: 'literal-if-present' as const, identity, body }
+    const admission = revise(bytes, resolution, options)
+    const revision = previous ?? (body.kind === 'tool-call' ? body.mcpApp?.revision : undefined)
+    if (!admission.accepted && admission.reason === 'backpressure' && revision && sink.written) {
+      // A retry can outlive the turn. Only replace the matching terminal fallback.
+      void sink
+        .written()
+        .then((barrier) => {
+          if (barrier.ok) {
+            revise(bytes, { ...resolution, expectedAppRevision: revision }, options)
+          }
+        })
+        .catch(() => {})
+    }
     return
   }
   sink.appendItem(identity, body, options)
