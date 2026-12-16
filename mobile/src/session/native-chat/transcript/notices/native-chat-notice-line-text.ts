@@ -87,6 +87,7 @@ export function noticeLineText(
       'savedConversationMissing',
       'autoPermissionUnavailable',
       'claudeBackgroundSessionOwned',
+      'claudeBotAccountUnavailable',
       'pluginInputRequired',
       'modelUnavailable',
       'providerUnavailable',
