@@ -21,7 +21,10 @@ import {
   setMcpAppModelContext
 } from '../../../../../native-chat/mcp-apps/mcp-app-model-context'
 import { defineMethod, type RpcContext } from '../../../core'
-import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
+import {
+  requireInstalledStructuredHost,
+  requireStructuredSessionHost
+} from '../creation/structured-agent-session-gate'
 
 async function appOfRow(
   ctx: RpcContext,
@@ -104,6 +107,9 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     handler: ({ sessionId, itemId, content, structuredContent, inspect, removeIf }, ctx) =>
       answer(async () => {
         const app = (await appOfRow(ctx, sessionId, itemId)) ?? notAnApp()
+        if (removeIf !== undefined) {
+          requireStructuredSessionHost(ctx, sessionId)
+        }
         if (inspect || removeIf !== undefined)
           return inspectMcpAppModelContext(sessionId, itemId, removeIf)
         const text = [
