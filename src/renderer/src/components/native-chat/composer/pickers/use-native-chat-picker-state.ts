@@ -31,6 +31,7 @@ import type {
 } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { nativeChatPickerCommands } from '../../../../../../shared/native-chat/input/commands/native-chat-skill-visibility'
+import { isNativeChatPickedSkillDraft } from '../../../../../../shared/native-chat/input/commands/native-chat-side-chat-command'
 import { useNativeChatSkills } from './use-native-chat-skills'
 import { useNativeChatSendClassification } from './use-native-chat-send-classification'
 import { useNativeChatPreferredSuggestion } from './use-native-chat-preferred-suggestion'
@@ -216,8 +217,7 @@ export function useNativeChatPickerState(args: {
 
   const handleDraftOrCaretChange = useCallback(
     (value: string, nextCaret: number) => {
-      const firstToken = value.split(/\s/, 1)[0] ?? ''
-      if (skillOriginRef.current && firstToken !== skillOriginRef.current) {
+      if (skillOriginRef.current && !isNativeChatPickedSkillDraft(skillOriginRef.current, value)) {
         skillOriginRef.current = null
       }
       if (!dismissed || dismissed.context !== dismissalContext) {
@@ -271,7 +271,7 @@ export function useNativeChatPickerState(args: {
     skillOriginRef.current = null
   }, [])
   const isPickedSkill = useCallback(
-    (value: string) => skillOriginRef.current === (value.split(/\s/, 1)[0] ?? ''),
+    (value: string) => isNativeChatPickedSkillDraft(skillOriginRef.current, value),
     []
   )
   return {

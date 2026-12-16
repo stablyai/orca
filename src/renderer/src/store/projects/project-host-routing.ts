@@ -6,6 +6,7 @@ import type {
 import type { DeferredCatalogIcons } from '../../../../shared/repository/appearance/deferred-catalog-icons'
 import type { ProjectHostSetupProjection } from '../../../../shared/project/host-setup/project-host-setup-projection'
 import {
+  PROJECT_FOLDER_LINK_RUNTIME_CAPABILITY,
   PROJECT_HOST_SETUP_RUNTIME_CAPABILITY,
   WORKSPACE_RUN_CONTEXT_RUNTIME_CAPABILITY
 } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
@@ -154,12 +155,21 @@ export async function fetchProjectHostSetupCompatibility(
 }
 
 export async function assertProjectHostSetupMutationRuntimeCapabilities(
-  target: RuntimeClientTarget
+  target: RuntimeClientTarget,
+  folderLink = false
 ): Promise<void> {
   if (target.kind !== 'environment') {
     return
   }
   await assertProjectHostSetupRuntimeCapability(target)
+  if (folderLink) {
+    await assertRuntimeEnvironmentCapability(
+      target.environmentId,
+      PROJECT_FOLDER_LINK_RUNTIME_CAPABILITY,
+      'Update Orca on this host to link folder projects.',
+      15_000
+    )
+  }
   await assertRuntimeEnvironmentCapability(
     target.environmentId,
     WORKSPACE_RUN_CONTEXT_RUNTIME_CAPABILITY,
@@ -185,7 +195,8 @@ export function upsertProjectHostSetup(
 /** Local named/twin setup edits send real host identity; paired requests stay by-ID because client runtime hostIds cannot name server-side twins. */
 export async function prepareProjectHostSetupMutation<T extends ProjectHostSetupTarget>(
   setups: readonly ProjectHostSetup[],
-  args: T
+  args: T,
+  pinFolder = false
 ): Promise<{ target: RuntimeClientTarget; hostArgs: T }> {
   const matches = setups.filter(
     (entry) =>
@@ -200,7 +211,11 @@ export async function prepareProjectHostSetupMutation<T extends ProjectHostSetup
     throw new Error(`Project host setup ${args.setupId} exists on several hosts; name one`)
   }
   const target = setup ? getProjectSetupRuntimeTarget(setup.hostId) : { kind: 'local' as const }
-  await assertProjectHostSetupMutationRuntimeCapabilities(target)
+  await assertProjectHostSetupMutationRuntimeCapabilities(target, pinFolder)
+  // Folder links require a modern endpoint. Its schema maps the client runtime ID to its local host.
+  if (pinFolder && setup && target.kind === 'environment') {
+    return { target, hostArgs: { ...args, hostId: setup.hostId } }
+  }
   if (!setup || target.kind === 'environment') {
     return { target, hostArgs: { ...args, hostId: undefined } }
   }

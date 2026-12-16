@@ -3,7 +3,17 @@ import type { JournalConnectorReplyRow } from '../../shared/agent-session/journa
 import type { Bot } from '../../shared/bot-types'
 import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
-import { parseTelegramConversationExternalId } from './telegram-addressing'
+import type { ConversationEvent } from '../external-conversations/external-conversation-events'
+import {
+  enqueueLocalTurnReply,
+  localFailureText,
+  LOCAL_REPORT_DELIVERY_PREFIX,
+  localOwnedTurnReplyProse
+} from '../external-conversations/local-connector-replies'
+import {
+  parseTelegramConversationExternalId,
+  type TelegramConversationTarget
+} from './telegram-addressing'
 import { TelegramApiError } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { deliverTelegramAnswer, telegramReplyAccount } from './telegram-bridge-delivery'
@@ -74,6 +84,53 @@ export type DrainTelegramOutboxParams = {
   now: () => number
 }
 
+/** Persists or delivers a non-outbox Telegram turn-end reply (e.g. a worker report). */
+export async function handleTelegramTurnEndReply(input: {
+  client: TelegramBotApiClient | null
+  stateStore: TelegramStateStore
+  replyJournal: ConnectorReplyJournal | null | undefined
+  target: TelegramConversationTarget
+  bot: Bot | null
+  event: Extract<ConversationEvent, { kind: 'turn-ended' }>
+}): Promise<void> {
+  const { client, stateStore, replyJournal, target, bot, event } = input
+  const { externalId } = event.conversation
+  const ownedReply = localOwnedTurnReplyProse(event)
+  if (ownedReply) {
+    const queued = await enqueueLocalTurnReply(
+      replyJournal,
+      telegramReplyAccount(target.telegramBotId),
+      event
+    ).catch(() => false)
+    if (!queued && client) {
+      await deliverTelegramAnswer({
+        client,
+        stateStore,
+        externalId,
+        target,
+        markdown: ownedReply,
+        botName: bot?.name ?? 'Orca'
+      }).catch(() => undefined)
+    }
+    return
+  }
+  if (
+    client &&
+    event.origin === 'local' &&
+    bot?.telegramMirror &&
+    event.lastAssistantMessage?.trim()
+  ) {
+    await deliverTelegramAnswer({
+      client,
+      stateStore,
+      externalId,
+      target,
+      markdown: event.lastAssistantMessage,
+      botName: bot.name
+    }).catch(() => undefined)
+  }
+}
+
 /** Reads every page; false when a failure stopped it (a retry is then scheduled). */
 export async function drainTelegramOutboxForBot(p: DrainTelegramOutboxParams): Promise<boolean> {
   let after: string | null = null
@@ -114,8 +171,11 @@ async function drainAnswer(
   const externalId = first.conversation.externalId
   const target = parseTelegramConversationExternalId(externalId)!
   const fill = first.fill!
-  // A slot per message the answer covers, closed once: the first carries the reply target.
-  const fresh = group.filter((r) => !progress.rows.has(r.deliveryId))
+  // A slot per inbound message the answer covers; report rows have no slot of their own.
+  const fresh = group.filter(
+    (r) =>
+      !progress.rows.has(r.deliveryId) && !r.deliveryId.startsWith(LOCAL_REPORT_DELIVERY_PREFIX)
+  )
   if (fresh.length > 0) {
     const slot = await p.finishSlot(externalId, fresh.length)
     progress.slot ??= slot
@@ -133,7 +193,10 @@ async function drainAnswer(
             ? Math.max(1, Math.round((p.now() - progress.slot.startedAt) / 1000))
             : undefined
       const prose = fill.prose?.trim()
-      const sentence = prose || outcomeSentence(fill.outcome, botName, fill.toolsRan)
+      const sentence =
+        prose ||
+        localFailureText(fill, botName) ||
+        outcomeSentence(fill.outcome, botName, fill.toolsRan)
       await deliverTelegramAnswer({
         client: p.client,
         stateStore: p.stateStore,

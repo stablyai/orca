@@ -24,6 +24,7 @@ import {
   setWorktreeMetaBatchForHost as setWorktreeMetaBatchForHostOperation,
   setWorktreeMetaForHost as setWorktreeMetaForHostOperation
 } from '../worktree-metadata/worktree-identity-metadata'
+import type { WorktreeMetaUpdateInput } from '../worktree-metadata/worktree-meta-write-normalization'
 import * as saved from '../../profile-save-domains'
 import { releaseMatchingLineage } from './workspace-lineage-release'
 import { removeWorktreeMetaRowsBatch } from './worktree-metadata-removal'
@@ -31,6 +32,10 @@ import {
   pruneSessionlessMissingLocalWorktreeMetadataForRepo as pruneSessionlessMissingLocalWorktreeMetadataForRepoOperation,
   selectProbeableLocalWorktreeMetadataCandidates as selectProbeableLocalWorktreeMetadataCandidatesOperation
 } from '../../tracking-repos/missing-local-worktree-metadata-pruning'
+import {
+  findDeletedStaleWorktreeMeta,
+  removeStillStaleWorktreeMeta
+} from '../../tracking-repos/stale-worktree-meta-gc'
 import {
   captureNativeLocalWorktreeMetadataScanExpectation as captureNativeLocalWorktreeMetadataScanExpectationOperation,
   type LocalWorktreeMetadataPruneExpectation,
@@ -100,10 +105,7 @@ export class MetadataLineageOperations {
     )
   }
 
-  setWorktreeMeta(
-    target: HostWorktreeTarget,
-    meta: Partial<WorktreeMeta> & WorkspaceAttachmentMutation & DiffCommentBaseMutation
-  ): WorktreeMeta {
+  setWorktreeMeta(target: HostWorktreeTarget, meta: WorktreeMetaUpdateInput): WorktreeMeta {
     const { runtime, scheduling } = this[metadataLineageOperationsContext]
     return setWorktreeMetaForHostOperation(runtime, scheduling, target.id, target.hostId, meta)
   }
@@ -179,6 +181,20 @@ export class MetadataLineageOperations {
       )
     }
     return removed
+  }
+
+  /** Stats each idle row's folder and volume, so callers run it after profile load and startup. */
+  async gcStaleWorktreeMeta(): Promise<number> {
+    const { runtime, scheduling } = this[metadataLineageOperationsContext]
+    const now = Date.now()
+    const deleted = await findDeletedStaleWorktreeMeta(runtime.state, now)
+    const removed = removeStillStaleWorktreeMeta(runtime.state, deleted, now)
+    if (removed.length > 0) {
+      scheduleSave(scheduling, saved.WORKTREE_METADATA_PRUNE_DOMAINS, undefined, undefined, {
+        removedWorktreeMetaIds: new Set(removed)
+      })
+    }
+    return removed.length
   }
 
   getWorktreeLineage(worktreeId: string): WorktreeLineage | undefined {

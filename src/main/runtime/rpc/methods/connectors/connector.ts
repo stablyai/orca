@@ -33,6 +33,12 @@ import { botSessionAgent } from '../../../../bots/bot-preamble'
 import { botBackgroundCompletionStartsTurn } from '../../../../bots/bot-background-completion-wakeup'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { requireStructuredHost } from '../../../../bots/bot-chat-session'
+import {
+  localReplyAccount,
+  queueLocalReply
+} from '../../../../external-conversations/local-connector-replies'
+import { wakeReplyDrainers } from '../../../../external-conversations/connector-replies-filled'
+import { localTextOnlyRefusal } from '../connector-act-error'
 
 export function requireSeam(
   runtime: Pick<OrcaRuntimeService, 'getExternalConversationSeam'>
@@ -67,11 +73,28 @@ export const CONNECTOR_METHODS = [
         throw new Error(botRefusal)
       }
       const conversation = cloudConversation(target.key)
-      if (!conversation) {
+      if (!conversation && !localReplyAccount(target.key)) {
         throw new Error('not_a_cloud_conversation')
       }
       if (target.turnId === null) {
         throw new Error('no_current_turn')
+      }
+      if (!conversation) {
+        // Line notes need a pull request. The connector's own drainer posts the words, in order
+        // with the turn's final message.
+        if (review) {
+          throw localTextOnlyRefusal(target.key.source)
+        }
+        const journal = getStructuredAgentSessionHost()?.deps.store.connectorReplies()
+        await queueLocalReply(journal, {
+          paneKey,
+          replyId,
+          key: target.key,
+          text,
+          turnId: target.turnId
+        })
+        wakeReplyDrainers(context.runtime)
+        return { status: 'queued' as const, place: target.place, local: true as const }
       }
       const cloud = context.runtime.getConnectorCloud()
       const acknowledge =

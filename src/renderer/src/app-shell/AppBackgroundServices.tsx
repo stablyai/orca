@@ -7,7 +7,7 @@ import { WorkspacePortScanner } from '../components/ports/WorkspacePortScanner'
 import { SavedHostScopeWidenGate } from '../components/sidebar/worktree-list/listing/SavedHostScopeWidenGate'
 import { MacosTccPromptNoticeHost } from '../hooks/MacosTccPromptNoticeHost'
 import { RemoteHostBrowserControlNoticeHost } from '../components/browser-pane/remote-host-control/RemoteHostBrowserControlNoticeHost'
-import { useAppStore } from '../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ActiveWorkspaceSyncGate } from './ActiveWorkspaceSyncGate'
 import { StructuredAgentSessionAttentionBridge } from '../components/native-chat/session/attention/StructuredAgentSessionAttentionBridge'
 import { StructuredAgentSessionStatusBridge } from '../components/native-chat/session/status/StructuredAgentSessionStatusBridge'
@@ -25,9 +25,10 @@ const AgentListVerdictPublisher = lazy(
 
 /** Isolate high-churn subscriptions from App rendering; services outlive their consuming surfaces. */
 export function AppBackgroundServices(): React.JSX.Element {
-  const workspaceSessionReady = useAppStore((s) => s.workspaceSessionReady)
-  const dashboardPopoutEnabled = useAppStore(
-    (s) => s.settings?.experimentalAgentDashboardPopout === true
+  const workspaceSessionReady = useAppStoreKey('workspaceSessionReady')
+  const dashboardPopoutEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalAgentDashboardPopout === true
   )
   // A browser client lists its phones too, but the server it is paired to publishes for them.
   const desktop = !isPairedWebClientWindow()

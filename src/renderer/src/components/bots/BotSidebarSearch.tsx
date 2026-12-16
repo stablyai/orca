@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { botRefKey } from '@/lib/bot-hosts'
 import { holdSidebarBotsHeightForSearch } from '@/components/sidebar/SidebarBotsSplit'
 import type { Bot } from '../../../../shared/bot-types'
@@ -184,7 +184,10 @@ function BotSidebarSearchPanel({
   const [query, setQuery] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
   const requestedPurposes = useRef(false)
-  const hidePaused = useAppStore((s) => s.botSidebarView.hidePausedBots)
+  const hidePaused = useAppStoreKey(
+    'botSidebarView',
+    (botSidebarView) => botSidebarView.hidePausedBots
+  )
   const setView = appStoreActions.setBotSidebarView
   const readRowPurpose = useBotPurposeReader()
   const hasQuery = query.trim() !== ''

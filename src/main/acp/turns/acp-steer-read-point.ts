@@ -2,7 +2,9 @@ import type { SessionUpdate } from '../generated/acp-protocol.generated'
 import { hasStructuredPlanSteps } from '../timeline/acp-plan-update'
 
 /** A card that asks the person something, or a permission for a tool call. */
-export type AcpSteerReadRequest = { kind: 'question' } | { kind: 'permission'; toolCallId: string }
+export type AcpSteerReadRequest =
+  | { kind: 'question'; toolCallId?: string }
+  | { kind: 'permission'; toolCallId: string }
 
 /** Where an agent whose `usage_update` closes each model step reads a prompt sent mid-turn: at its
  *  next step. That step shows itself by its first output: text, a thought, a tool call not seen
@@ -102,9 +104,9 @@ export class AcpSteerReadPoint {
     return released
   }
 
-  /** A question card always shows a new step; a permission card does for a call not seen yet. */
+  /** A card shows a new step unless its tool call was already seen in the current prompt. */
   private observeRequest(request: AcpSteerReadRequest): boolean {
-    if (request.kind === 'permission') {
+    if (request.toolCallId !== undefined) {
       if (this.seen.has(request.toolCallId)) {
         return false
       }

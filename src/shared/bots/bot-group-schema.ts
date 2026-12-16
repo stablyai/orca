@@ -55,6 +55,8 @@ export const BotGroupTurnSchema = lazyZodSchema(() =>
     outcome: z.enum(AGENT_TURN_OUTCOMES).optional().catch(undefined),
     /** How long the turn worked, in milliseconds, saved beside `reply`. */
     durationMs: z.number().finite().nonnegative().optional().catch(undefined),
+    /** The later person post that joined this turn and took its reply from there on. */
+    continuedBy: z.string().optional().catch(undefined),
     /** Its answer to another member's request: sent as mail, so its own chat shows only the call. */
     answer: z.string().optional(),
     /** The members its reply named, saved as their hand-offs were reserved: a replay wakes none. */
@@ -126,6 +128,8 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
       z.object({ kind: z.literal('bot'), id: z.string(), name: z.string() })
     ]),
     text: z.string(),
+    /** Keep the sender's choice across remote delivery and pending-send recovery. */
+    followUps: z.enum(['steer', 'queue']).optional().catch(undefined),
     images: z.array(BotGroupMessageImageSchema).optional(),
     createdAt: z.number(),
     rootRequestId: z.string().optional(),
@@ -232,13 +236,6 @@ export function withBotGroupTurnAnswer(
   turn: Pick<BotGroupTurn, 'operationId' | 'answer' | 'reply'>,
   journalMessages: readonly NativeChatMessage[] = messages
 ): NativeChatMessage[] {
-  const words = messages
-    .flatMap((message) =>
-      message.role === 'assistant'
-        ? message.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
-        : []
-    )
-    .join('\n')
   const reply =
     turn.reply &&
     !journalMessages.some(
@@ -247,6 +244,20 @@ export function withBotGroupTurnAnswer(
       ? turn.reply
       : undefined
   const parts = botGroupTurnReplyParts(reply, turn.answer)
+  if (parts.length === 0) {
+    return messages
+  }
+  const prose: string[] = []
+  for (const message of messages) {
+    if (message.role === 'assistant') {
+      for (const block of message.blocks) {
+        if (block.type === 'text') {
+          prose.push(block.text)
+        }
+      }
+    }
+  }
+  const words = prose.join('\n')
   const added = parts
     .filter((text) => text.trim() && !holdsAnswer(words, text))
     .map((text, index, rows): NativeChatMessage => ({

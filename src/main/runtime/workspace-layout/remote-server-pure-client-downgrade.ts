@@ -282,8 +282,12 @@ export function syncActivatedSession(
 export function emitCommitListeners(
   listeners: ReadonlySet<(environmentId: string) => void>,
   envId: string,
-  logFailure: (what: string, error: unknown) => void
+  logFailure: (what: string, error: unknown) => void,
+  notify = true
 ): void {
+  if (!notify) {
+    return
+  }
   for (const listener of listeners) {
     try {
       listener(envId)
