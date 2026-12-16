@@ -27,7 +27,8 @@ export function usePalettePendingEnter({
   taskItems,
   handleSelectTask
 }: WorktreeJumpPaletteController) {
-  const rankingReady = resultsReady && !waitingForSettings && otherWindowOverview !== null
+  const rankingReady =
+    resultsReady && !waitingForSettings && otherWindowOverview !== null && query === deferredQuery
   const pending = useRef<PendingEnter>(null)
   const droppedNavigation = useRef(false)
   const cancel = useCallback(() => {
@@ -55,7 +56,7 @@ export function usePalettePendingEnter({
   }, [cancel, visible])
 
   useLayoutEffect(() => {
-    if (resultsReady) {
+    if (rankingReady) {
       droppedNavigation.current = false
     }
     if (includesSettings && settingsUnavailable) {
@@ -63,7 +64,7 @@ export function usePalettePendingEnter({
       return
     }
     const intent = pending.current
-    if (!intent || !rankingReady || query !== deferredQuery) {
+    if (!intent || !rankingReady) {
       return
     }
     // Let cmdk commit the ranked default before activating it.
@@ -87,13 +88,10 @@ export function usePalettePendingEnter({
     })
   }, [
     cancel,
-    deferredQuery,
     handleSelectTask,
     includesSettings,
     listRef,
-    query,
     rankingReady,
-    resultsReady,
     settingsUnavailable,
     taskItems
   ])
@@ -105,8 +103,8 @@ export function usePalettePendingEnter({
     onKeyDown: (event: React.KeyboardEvent, skeleton: boolean) => {
       if (isPaletteNavigationKey(event) || event.key === 'PageUp' || event.key === 'PageDown') {
         cancel()
-        droppedNavigation.current = skeleton
         if (skeleton || query !== deferredQuery) {
+          droppedNavigation.current = true
           event.preventDefault()
           event.stopPropagation()
         }

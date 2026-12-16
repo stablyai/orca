@@ -1,8 +1,9 @@
 import { WorktreeJumpPaletteTaskRow } from '../tasks/worktree-jump-palette-task-row'
+import { memo } from 'react'
 import type React from 'react'
 import { LayoutTemplate, Search } from 'lucide-react'
 import { flushSync } from 'react-dom'
-import { CommandItem } from '@/components/ui/command'
+import { CommandItem, CommandList } from '@/components/ui/command'
 import { cn } from '@/lib/class-names'
 import { PaletteCreateWorktreeRow } from '@/components/cmd-j/PaletteCreateWorktreeRow'
 import type { PaletteListEntry } from '../worktree-jump-palette-model'
@@ -19,6 +20,17 @@ import {
 } from './worktree-jump-palette-browser-simulator-rows'
 import { useTranslate } from '@/i18n/use-translate'
 import { WorktreeJumpPaletteExtraRow } from './worktree-jump-palette-extra-row'
+
+// Split-tab requests end on close. Keep the committed rows while the inert dialog fades.
+export const PaletteList = memo(
+  function PaletteList({
+    visible: _visible,
+    ...props
+  }: React.ComponentProps<typeof CommandList> & { visible: boolean }) {
+    return <CommandList variant="palette" animateHeight {...props} />
+  },
+  (_, next) => !next.visible
+)
 
 export function WorktreeJumpPaletteEntry({
   entry,

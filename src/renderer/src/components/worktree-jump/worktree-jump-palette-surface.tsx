@@ -5,7 +5,7 @@ import { useRef } from 'react'
 import { flushSync } from 'react-dom'
 import type React from 'react'
 import { X } from 'lucide-react'
-import { CommandDialog, CommandEmpty, CommandInput, CommandList } from '@/components/ui/command'
+import { CommandDialog, CommandEmpty, CommandInput } from '@/components/ui/command'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import PaletteFilterMenu, {
   type PaletteFilterMenuHandle
@@ -19,7 +19,7 @@ import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-ke
 import { usePalettePendingEnter } from './selection/use-palette-pending-enter'
 import { WorkspaceEmojiSuggestionPopover } from '@/components/workspace-emoji/WorkspaceEmojiSuggestionPopover'
 import type { WorktreeJumpPaletteController } from './use-worktree-jump-palette-controller'
-import { WorktreeJumpPaletteEntry } from './rows/worktree-jump-palette-entry'
+import { PaletteList, WorktreeJumpPaletteEntry } from './rows/worktree-jump-palette-entry'
 import { WorktreeJumpPaletteLoadingSkeleton } from './rows/worktree-jump-palette-loading-skeleton'
 import { usePaletteKeyboardSelectionReveal } from './selection/use-palette-keyboard-selection-reveal'
 import {
@@ -90,7 +90,7 @@ export function WorktreeJumpPaletteSurface({
       commandProps={{
         loop: true,
         inert: !visible,
-        value: keyboardSelectionReveal.value,
+        value: visible ? keyboardSelectionReveal.value : undefined,
         onValueChange: keyboardSelectionReveal.onValueChange,
         className:
           'jump-palette-command bg-transparent [&_[cmdk-item]]:px-3 [&_[cmdk-item]]:py-2.5',
@@ -227,10 +227,9 @@ export function WorktreeJumpPaletteSurface({
           }}
         />
       )}
-      <CommandList
+      <PaletteList
+        visible={visible}
         ref={controller.listRef}
-        variant="palette"
-        animateHeight
         aria-busy={showLoadingSkeleton || undefined}
         onPointerMoveCapture={keyboardSelectionReveal.onPointerSelection}
         onPointerDownCapture={keyboardSelectionReveal.onPointerSelection}
@@ -271,7 +270,7 @@ export function WorktreeJumpPaletteSurface({
             }}
           />
         )}
-      </CommandList>
+      </PaletteList>
       {includesSettings && (settingsStatus === 'slow' || settingsStatus === 'retrying') ? (
         <div className="mx-6 mb-2 text-xs text-muted-foreground" role="status">
           {t('onboarding.language.loadingSettings', 'Loading settings…')}
