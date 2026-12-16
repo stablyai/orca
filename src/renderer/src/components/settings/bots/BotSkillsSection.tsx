@@ -42,7 +42,12 @@ function RemoveButton({ onRemove }: { onRemove: () => void }): React.JSX.Element
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon-xs" aria-label={label} onClick={onRemove}>
+        <Button
+          variant="ghost-muted-destructive"
+          size="icon-xs"
+          aria-label={label}
+          onClick={onRemove}
+        >
           <Trash2 />
         </Button>
       </TooltipTrigger>

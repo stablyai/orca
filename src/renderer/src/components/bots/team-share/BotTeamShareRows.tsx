@@ -170,7 +170,7 @@ export function TeamSharePersonRow({
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
-            variant="ghost"
+            variant="ghost-muted-destructive"
             size="icon-xs"
             aria-label={t('bots.teamShare.removePerson', 'Remove {{name}}', { name })}
             onClick={() => onRemove(person)}

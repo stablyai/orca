@@ -14,10 +14,10 @@ export function BotFileChangedNotice({
   return (
     <div
       role="alert"
-      className="flex flex-wrap items-center gap-2.5 rounded-lg border border-status-warning-border bg-status-warning-background px-3 py-2 text-status-warning-text"
+      className="flex flex-wrap items-center gap-2 rounded-lg border border-status-warning-border bg-status-warning-background px-3 py-2 text-status-warning-text"
     >
       <TriangleAlert className="size-3.5 shrink-0" />
-      <p className="min-w-0 grow basis-32 text-xs leading-snug wrap-anywhere">
+      <p className="min-w-0 grow basis-32 text-xs leading-snug wrap-anywhere text-balance">
         {t('settings.bots.fileChangedOnDisk', '{{file}} changed on disk.', {
           file: fileName
         })}

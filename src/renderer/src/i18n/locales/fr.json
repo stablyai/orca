@@ -33643,7 +33643,6 @@
     "settingsView": {
       "project": "Projet",
       "boundProject": "Projet associé",
-      "boundProjectDetail": "Facultatif. Laissez vide pour conserver ce bot en tant que bot de dossier autonome.",
       "standaloneBot": "Aucun (autonome)",
       "secretGrantDetail": "Autoriser ce bot à utiliser ce secret du projet lors des exécutions approuvées par le propriétaire du bot.",
       "pathCopied": "Chemin copié",
@@ -33679,8 +33678,7 @@
       "itemsStale": {
         "days": "{{days}} jours",
         "never": "Jamais",
-        "title": "Marquer les éléments comme inactifs après",
-        "shortTitle": "Inactifs après"
+        "title": "Marquer les éléments comme inactifs après"
       },
       "memoryFiles_one": "{{count}} fichier",
       "memoryFiles_other": "{{count}} fichiers",

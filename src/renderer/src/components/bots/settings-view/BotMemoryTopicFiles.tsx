@@ -68,8 +68,8 @@ export function BotMemoryTopicFiles({
             <SettingsInsetRow
               key={name}
               icon={<FileText />}
-              title={name}
-              detail={lines(name)}
+              title={<code className="font-mono text-xs">{name}</code>}
+              value={lines(name)}
               indicator={openIcon}
               onOpen={open(name)}
             />
@@ -80,8 +80,8 @@ export function BotMemoryTopicFiles({
         <SettingsInsetGroup>
           <SettingsInsetRow
             icon={<History />}
-            title={BOT_MEMORY_ARCHIVE}
-            detail={lines(BOT_MEMORY_ARCHIVE)}
+            title={<code className="font-mono text-xs">{BOT_MEMORY_ARCHIVE}</code>}
+            value={lines(BOT_MEMORY_ARCHIVE)}
             indicator={openIcon}
             onOpen={open(BOT_MEMORY_ARCHIVE)}
           />

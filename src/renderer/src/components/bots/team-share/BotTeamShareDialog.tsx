@@ -279,7 +279,7 @@ function StepFrame({
       <div className="scrollbar-sleek flex min-h-0 flex-col overflow-y-auto px-6 pt-6 pb-4 max-sm:px-4 max-sm:pt-4">
         <div className="mb-4 flex shrink-0 items-start gap-3 pr-6">
           {tile ? <GiveAccessTile /> : null}
-          <div className="min-w-0">
+          <div className="min-w-0 text-pretty">
             <DialogTitle>{title}</DialogTitle>
           </div>
         </div>

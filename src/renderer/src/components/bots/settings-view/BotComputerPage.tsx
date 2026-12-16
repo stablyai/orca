@@ -93,7 +93,7 @@ export function BotComputerPage({
       <SettingsInsetRow
         icon={<Folder />}
         title={t('bots.settingsView.folder', 'Folder')}
-        detail={<span className="select-text">{botFolderDisplay(bot.folder)}</span>}
+        detail={<code className="select-text font-mono">{botFolderDisplay(bot.folder)}</code>}
         wrapDetail
         end={
           folderPath ? (

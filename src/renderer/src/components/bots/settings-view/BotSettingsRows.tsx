@@ -1,12 +1,33 @@
 // The settings view's inset groups and rows: a muted card of rows under a small heading, with an optional foot line.
 import { createContext, useContext } from 'react'
 import { ChevronRight } from 'lucide-react'
+import { SettingsGroup } from '@/components/settings/section-layout/SettingsGroup'
+import { Switch } from '@/components/ui/switch'
 import { SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/class-names'
 import type { BotSettingsPage } from './bot-settings-place'
 
 /** True while the bot's host is unreachable: rows still open their subpage; their end controls are off. */
 export const SettingsControlsOffContext = createContext(false)
+
+export function BotSettingsSwitch(props: React.ComponentProps<typeof Switch>): React.JSX.Element {
+  // Extend the pointer target into the row padding around the compact track.
+  return <Switch {...props} size="compact" className="after:absolute after:-inset-2" />
+}
+
+export function SettingsPageGroup({
+  title,
+  children
+}: {
+  title: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <SettingsGroup title={title} bodyClassName="px-0">
+      {children}
+    </SettingsGroup>
+  )
+}
 
 // Hairlines between rows start at the text, under an icon only when both rows have one.
 // Direct children mark themselves with `data-inset-row` (set by SettingsInsetRow) instead of
@@ -55,7 +76,7 @@ export function SettingsSelectTrigger({ label }: { label: string }): React.JSX.E
     <SelectTrigger
       size="xs"
       aria-label={label}
-      className="h-auto min-h-7 max-w-full text-left whitespace-normal @max-[440px]/settings-view:w-full"
+      className="h-auto min-h-7 max-w-full text-left whitespace-normal @max-[320px]/settings-view:w-full"
     >
       <span className="min-w-0 py-1">
         <SelectValue />
@@ -70,8 +91,8 @@ const WRAP_END = {
     end: '@max-[300px]/settings-view:basis-full @max-[300px]/settings-view:pl-6.5'
   },
   select: {
-    row: '@max-[440px]/settings-view:flex-wrap @max-[440px]/settings-view:gap-y-1 @max-[440px]/settings-view:pb-2',
-    end: 'min-w-0 max-w-[60%] @max-[440px]/settings-view:max-w-full @max-[440px]/settings-view:basis-full @max-[440px]/settings-view:pl-6.5'
+    row: '@max-[320px]/settings-view:flex-wrap @max-[320px]/settings-view:gap-y-1 @max-[320px]/settings-view:pb-2',
+    end: 'min-w-0 max-w-[60%] @max-[320px]/settings-view:max-w-full @max-[320px]/settings-view:basis-full @max-[320px]/settings-view:pl-6.5'
   }
 }
 
@@ -97,7 +118,7 @@ type SettingsInsetRowProps = {
 }
 
 const ROW =
-  'flex min-h-11 w-full min-w-0 items-center gap-2.5 py-2 pr-2.5 pl-3 in-data-bot-settings-root:min-h-9 in-data-bot-settings-root:py-1 text-left text-[13px] outline-none'
+  'flex min-h-11 w-full min-w-0 items-center gap-2.5 py-2 pr-2.5 pl-3 in-data-bot-settings-root:min-h-9 in-data-bot-settings-root:py-1.5 in-data-bot-settings-page:px-5 in-data-bot-settings-page:text-sm text-left text-[13px] outline-none'
 // A two-line row keeps the full padding in the compact root, so its text sits as far in as a one-line row's.
 const ROW_WITH_DETAIL = 'in-data-bot-settings-root:py-2'
 
@@ -146,7 +167,7 @@ function RowText({
         {value ? (
           <span
             className={cn(
-              'min-w-0 text-xs leading-4 wrap-anywhere text-muted-foreground',
+              'min-w-0 text-xs leading-4 wrap-anywhere text-muted-foreground in-data-bot-settings-page:text-settings-detail',
               typeof value === 'string' && 'line-clamp-2'
             )}
           >
@@ -177,6 +198,8 @@ export function SettingsInsetRow({
       <button
         type="button"
         data-inset-row=""
+        data-settings-row=""
+        data-settings-row-hover=""
         data-settings-page={page}
         data-row-icon={text.icon ? '' : undefined}
         onClick={onOpen}
@@ -195,6 +218,7 @@ export function SettingsInsetRow({
   return (
     <div
       data-inset-row=""
+      data-settings-row=""
       data-row-icon={text.icon ? '' : undefined}
       className={cn(
         ROW,
@@ -211,7 +235,7 @@ export function SettingsInsetRow({
           data-settings-page={page}
           onClick={onOpen}
           className={cn(
-            '-my-2 -ml-3 flex min-w-0 flex-1 items-center gap-2.5 self-stretch py-2 pl-3 in-data-bot-settings-root:-my-1 in-data-bot-settings-root:py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+            '-my-2 -ml-3 flex min-w-0 flex-1 items-center gap-2.5 self-stretch py-2 pl-3 in-data-bot-settings-root:-my-1.5 in-data-bot-settings-root:py-1.5 in-data-bot-settings-page:-ml-5 in-data-bot-settings-page:pl-5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
             text.detail ? 'in-data-bot-settings-root:-my-2 in-data-bot-settings-root:py-2' : null
           )}
         >

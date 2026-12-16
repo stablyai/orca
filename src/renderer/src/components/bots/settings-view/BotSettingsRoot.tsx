@@ -1,4 +1,4 @@
-// The settings view's root: the bot's card, then Agent, Schedule, Soul and memory, Access and Notifications, then Delete.
+// One set of controls for the compact panel and Settings › Bots.
 import { useContext, useState } from 'react'
 import {
   Activity,
@@ -18,7 +18,6 @@ import {
   Wrench
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAccessRequests } from '@/lib/bot-access-requests'
@@ -52,18 +51,19 @@ import { BotShareFlow } from '../sharing/BotShareFlow'
 import { BotSharedFromLine } from './BotSharedFromLine'
 import { BotSharingGroup } from './BotSharingPage'
 import { useBotComputerName } from './BotComputerPage'
-import type { BotSettingsPage } from './bot-settings-place'
-import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
+import type { BotSettingsHost, BotSettingsPage } from './bot-settings-place'
+import {
+  BotSettingsSwitch,
+  SettingsControlsOffContext,
+  SettingsInsetGroup,
+  SettingsInsetRow,
+  SettingsPageGroup
+} from './BotSettingsRows'
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
 import { BotProjectBindingGroup } from './BotProjectBindingGroup'
 import { appStoreActions } from '@/store/actions'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
-
-function BotSettingsSwitch(props: React.ComponentProps<typeof Switch>): React.JSX.Element {
-  // Extend the pointer target into the row padding around the compact track.
-  return <Switch {...props} size="compact" className="after:absolute after:-inset-2" />
-}
 
 function useAccessValues(bot: Bot): { connectors: string; whoCanAsk: string } {
   const t = useTranslate()
@@ -96,7 +96,7 @@ function ScheduleGroup({
   const lookAroundTitle = t('settings.bots.lookAround.title', 'Look around')
   const tidyUpTitle = t('settings.bots.tidyUp.title', 'Memory upkeep')
   return (
-    <SettingsInsetGroup title={t('bots.settingsView.schedule', 'Schedule')}>
+    <>
       {lookAroundSupported(bot.agent) ? (
         <SettingsInsetRow
           icon={<Eye />}
@@ -127,7 +127,7 @@ function ScheduleGroup({
           />
         }
       />
-    </SettingsInsetGroup>
+    </>
   )
 }
 
@@ -141,7 +141,7 @@ function SoulAndMemoryGroup({
   const t = useTranslate()
   const topicFiles = useBotMemoryTopicCount(home)
   return (
-    <SettingsInsetGroup title={t('bots.settingsView.soulAndMemory', 'Soul and memory')}>
+    <>
       <SettingsInsetRow
         icon={<Smile />}
         title={t('settings.bots.soul', 'Soul')}
@@ -155,7 +155,7 @@ function SoulAndMemoryGroup({
         page="memory"
         onOpen={() => open('memory')}
       />
-    </SettingsInsetGroup>
+    </>
   )
 }
 
@@ -181,7 +181,7 @@ function AccessGroup({
     t
   )
   return (
-    <SettingsInsetGroup title={t('bots.settingsView.access', 'Access')}>
+    <>
       <SettingsInsetRow
         icon={<Plug />}
         title={t('settings.bots.connectors', 'Connectors')}
@@ -214,7 +214,8 @@ function AccessGroup({
         page="skills"
         onOpen={() => open('skills')}
       />
-    </SettingsInsetGroup>
+      <BotSharingGroup bot={bot} open={open} />
+    </>
   )
 }
 
@@ -228,7 +229,7 @@ function NotificationsGroup({ bot, update }: { bot: Bot; update: Update }): Reac
   const toggleWorktreeNotificationsMuted = appStoreActions.toggleWorktreeNotificationsMuted
   const muteLabel = t('settings.bots.muteNotifications', 'Mute notifications')
   return (
-    <SettingsInsetGroup title={t('settings.bots.notifications', 'Notifications')}>
+    <>
       <SettingsInsetRow
         title={muteLabel}
         detail={t(
@@ -264,17 +265,19 @@ function NotificationsGroup({ bot, update }: { bot: Bot; update: Update }): Reac
           }
         />
       ))}
-    </SettingsInsetGroup>
+    </>
   )
 }
 
 export function BotSettingsRoot({
+  host,
   bot,
   home,
   update,
   open,
   onDeleted
 }: {
+  host: BotSettingsHost
   bot: Bot
   home: BotHome | null
   update: Update
@@ -290,6 +293,11 @@ export function BotSettingsRoot({
   const sharingOffered = useTeamSharingOffered()
   const [sharingCopy, setSharingCopy] = useState(false)
   const picture = useBotPictureSetting(bot, update)
+  const Group = host === 'page' ? SettingsPageGroup : SettingsInsetGroup
+  const hasSchedule = tidyUpSupported(bot.agent)
+  const scheduleTitle = hasSchedule
+    ? t('bots.settingsView.schedule', 'Schedule')
+    : t('bots.settingsView.items', 'Items')
   return (
     <>
       {sharingCopy ? <BotShareFlow bot={bot} onClose={() => setSharingCopy(false)} /> : null}
@@ -331,10 +339,10 @@ export function BotSettingsRoot({
         </div>
         <BotSharedFromLine bot={bot} />
       </div>
-      <SettingsInsetGroup title={t('settings.bots.agent', 'Agent')}>
+      <Group title={t('settings.bots.agent', 'Agent')}>
         <SettingsInsetRow
           icon={<BotIcon />}
-          title={t('settings.bots.agent', 'Agent')}
+          title={t('bots.settingsView.agent', 'Agent and model')}
           value={botAgentLabel(bot.agent)}
           page="agent"
           onOpen={() => open('agent')}
@@ -353,6 +361,7 @@ export function BotSettingsRoot({
           page="computer"
           onOpen={() => open('computer')}
         />
+        <BotProjectBindingGroup bot={bot} update={update} />
         <SettingsInsetRow
           icon={<Activity />}
           title={t('settings.bots.active', 'Active')}
@@ -364,14 +373,22 @@ export function BotSettingsRoot({
             />
           }
         />
-      </SettingsInsetGroup>
-      <BotProjectBindingGroup bot={bot} update={update} />
-      {tidyUpSupported(bot.agent) ? <ScheduleGroup bot={bot} update={update} open={open} /> : null}
-      <BotItemsSettingsGroup bot={bot} update={update} />
-      {home ? <SoulAndMemoryGroup home={home} open={open} /> : null}
-      <AccessGroup bot={bot} open={open} />
-      <BotSharingGroup bot={bot} open={open} />
-      <NotificationsGroup bot={bot} update={update} />
+      </Group>
+      <Group title={scheduleTitle}>
+        {hasSchedule ? <ScheduleGroup bot={bot} update={update} open={open} /> : null}
+        <BotItemsSettingsGroup bot={bot} update={update} />
+      </Group>
+      {home ? (
+        <Group title={t('bots.settingsView.soulAndMemory', 'Soul and memory')}>
+          <SoulAndMemoryGroup home={home} open={open} />
+        </Group>
+      ) : null}
+      <Group title={t('bots.settingsView.access', 'Access')}>
+        <AccessGroup bot={bot} open={open} />
+      </Group>
+      <Group title={t('settings.bots.notifications', 'Notifications')}>
+        <NotificationsGroup bot={bot} update={update} />
+      </Group>
       <div>
         <Button
           variant="ghost-destructive"

@@ -198,7 +198,7 @@ export function BotMemoryList({
 
   return (
     <div className="flex flex-col gap-3.5">
-      <div className="flex h-9 items-center gap-2 rounded-lg border border-border bg-background px-3 shadow-xs transition-colors focus-within:border-ring dark:bg-input/50">
+      <div className="flex h-9 items-center gap-1.5 rounded-lg border border-border bg-background px-2 shadow-xs transition-colors focus-within:border-ring dark:bg-input/50">
         <Plus className="size-3.5 shrink-0 text-muted-foreground" />
         <Input
           surface="embedded"
@@ -325,13 +325,13 @@ export function BotMemoryList({
                   <TooltipTrigger asChild>
                     <Button
                       type="button"
-                      variant="ghost-destructive"
+                      variant="ghost-muted-destructive"
                       size="icon-xs"
                       disabled={saving || editing !== null}
                       aria-label={forgetLabel}
                       onClick={() => void run('forget', () => edits.forget(fact.text))}
                     >
-                      <Trash2 className="size-3" />
+                      <Trash2 className="size-3.5" />
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent side="top" sideOffset={4}>

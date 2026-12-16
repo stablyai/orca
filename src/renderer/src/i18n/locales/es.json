@@ -34228,7 +34228,6 @@
     "settingsView": {
       "project": "Proyecto",
       "boundProject": "Proyecto vinculado",
-      "boundProjectDetail": "Opcional. Déjalo sin asignar para mantener este bot como un bot de carpeta independiente.",
       "standaloneBot": "Ninguno (independiente)",
       "secretGrantDetail": "Permitir que este bot use este secreto del proyecto en ejecuciones aprobadas por el propietario del bot.",
       "pathCopied": "Ruta copiada",
@@ -34264,8 +34263,7 @@
       "itemsStale": {
         "days": "{{days}} días",
         "never": "Nunca",
-        "title": "Marcar elementos como inactivos después de",
-        "shortTitle": "Inactivos tras"
+        "title": "Marcar elementos como inactivos después de"
       },
       "memoryFiles_one": "{{count}} archivo",
       "memoryFiles_other": "{{count}} archivos",

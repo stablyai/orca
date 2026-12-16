@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotRef } from '@/lib/bot-hosts'
 import {
@@ -48,7 +49,8 @@ function renderPanel(): void {
       host="panel"
       onExit={() => setBotSettingsPlace('panel', null)}
       onDeleted={() => {}}
-    />
+    />,
+    { wrapper: TooltipProvider }
   )
 }
 

@@ -6,7 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Select, SelectContent, SelectItem } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { BotProjectMark } from '../BotProjectPicker'
-import { SettingsInsetGroup, SettingsSelectTrigger, SettingsInsetRow } from './BotSettingsRows'
+import { SettingsSelectTrigger, SettingsInsetRow } from './BotSettingsRows'
 
 type BotProjectBindingGroupProps = {
   bot: Bot
@@ -42,15 +42,10 @@ export function BotProjectBindingGroup({
   }
 
   return (
-    <SettingsInsetGroup title={t('bots.settingsView.project', 'Project')}>
+    <>
       <SettingsInsetRow
-        icon={boundProject ? <BotProjectMark project={boundProject} /> : <FolderKanban />}
-        title={t('bots.settingsView.boundProject', 'Bound project')}
-        detail={t(
-          'bots.settingsView.boundProjectDetail',
-          'Optional. Leave unset to keep this bot as a standalone folder bot.'
-        )}
-        wrapDetail
+        icon={<FolderKanban />}
+        title={t('bots.settingsView.project', 'Project')}
         wrapEnd="select"
         end={
           <Select
@@ -101,6 +96,6 @@ export function BotProjectBindingGroup({
             />
           ))
         : null}
-    </SettingsInsetGroup>
+    </>
   )
 }

@@ -10,7 +10,7 @@ import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { matchesSettingsSearch } from '../search/settings-search'
-import { SettingsGroupHeader } from '../section-layout/SettingsGroup'
+import { SettingsGroup, SettingsGroupHeader } from '../section-layout/SettingsGroup'
 import { WorkspaceCleanupSettingsPane } from '../workspace-cleanup/WorkspaceCleanupSettingsPane'
 import { getWorkspaceCleanupSettingsSearchParts } from '../workspace-cleanup/workspace-cleanup-settings-search'
 import { useBotSettingsAccounts, useBotSettingsComputers } from './bot-settings-computers'
@@ -58,7 +58,7 @@ export function BotsSettingsPane({
   )
   return (
     <div className="space-y-10">
-      <div>
+      <SettingsGroup>
         {enableRow}
         {enabled ? (
           <SettingsSwitchRow
@@ -99,7 +99,7 @@ export function BotsSettingsPane({
             }
           />
         ) : null}
-      </div>
+      </SettingsGroup>
       {showCleanup ? (
         <div className="space-y-3">
           <SettingsGroupHeader
