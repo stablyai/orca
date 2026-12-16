@@ -1959,14 +1959,6 @@
         "confirm_other": "Cancel {{count}} stale items?"
       }
     },
-    "lark": {
-      "whoCanAsk": {
-        "loadFailed": "Could not load people from {{service}}. Try again.",
-        "noMatch": "No person matching “{{query}}”",
-        "noMatchDetail": "People {{name}} has seen in {{org}} appear here.",
-        "searchIn": "Search people in {{org}}"
-      }
-    },
     "new": {
       "parts": {
         "automations_one": "{{count}} automation",

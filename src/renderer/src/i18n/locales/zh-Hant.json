@@ -34506,13 +34506,9 @@
         "appAlreadyLinked": "此 {{service}} 應用程式已在另一台電腦上連線。請先在該處中斷連線，或使用個別的應用程式。"
       },
       "whoCanAsk": {
-        "searchIn": "搜尋 {{org}} 中的人員",
         "peopleIn": "{{org}} 中的人員",
-        "noMatch": "找不到符合「{{query}}」的人員",
-        "noMatchDetail": "{{name}} 在 {{org}} 中見過的人員會顯示於此。",
         "outsiders": "{{org}} 中的其他人會收到提示，說明只有擁有者或受邀人員可以提問。",
-        "notYet": "請重新連線 {{service}}，以從 {{org}} 新增人員。",
-        "loadFailed": "無法從 {{service}} 載入人員清單。請再試一次。"
+        "notYet": "請重新連線 {{service}}，以從 {{org}} 新增人員。"
       },
       "connection": {
         "diagnosticsCopied": "已將診斷資訊複製到剪貼簿",

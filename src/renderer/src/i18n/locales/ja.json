@@ -34577,13 +34577,9 @@
         "appAlreadyLinked": "この {{service}} アプリはすでに別のコンピューターで接続されています。そちらで接続を解除するか、別のアプリを使用してください。"
       },
       "whoCanAsk": {
-        "searchIn": "{{org}} のユーザーを検索",
         "peopleIn": "{{org}} のユーザー",
-        "noMatch": "「{{query}}」に一致するユーザーが見つかりません",
-        "noMatchDetail": "{{name}} が {{org}} で確認したユーザーがここに表示されます。",
         "outsiders": "{{org}} のその他のユーザーには、オーナーまたは招待された人のみが依頼できる旨が返信されます。",
-        "notYet": "{{org}} のユーザーを追加するには {{service}} に再接続してください。",
-        "loadFailed": "{{service}} からユーザーを読み込めませんでした。もう一度お試しください。"
+        "notYet": "{{org}} のユーザーを追加するには {{service}} に再接続してください。"
       },
       "connection": {
         "diagnosticsCopied": "診断情報をクリップボードにコピーしました",

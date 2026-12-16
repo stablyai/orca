@@ -34609,13 +34609,9 @@
         "appAlreadyLinked": "This {{service}} app is already connected on another computer. Disconnect it there, or use a separate app."
       },
       "whoCanAsk": {
-        "searchIn": "Search people in {{org}}",
         "peopleIn": "People in {{org}}",
-        "noMatch": "No person matching “{{query}}”",
-        "noMatchDetail": "People {{name}} has seen in {{org}} appear here.",
         "outsiders": "Everyone else in {{org}} is told that only the owner or invited people can ask.",
         "notYet": "Reconnect {{service}} to add people from {{org}}.",
-        "loadFailed": "Could not load people from {{service}}. Try again.",
         "groupTag": "Group",
         "addOneGroup": "Add 1 group",
         "addManyGroups": "Add {{count}} groups",

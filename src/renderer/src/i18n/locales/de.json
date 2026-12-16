@@ -34376,13 +34376,9 @@
         "appAlreadyLinked": "Diese {{service}}-App ist bereits auf einem anderen Computer verbunden. Trenne sie dort oder verwende eine separate App."
       },
       "whoCanAsk": {
-        "searchIn": "Personen in {{org}} suchen",
         "peopleIn": "Personen in {{org}}",
-        "noMatch": "Keine Person für „{{query}}“ gefunden",
-        "noMatchDetail": "Personen, die {{name}} in {{org}} gesehen hat, erscheinen hier.",
         "outsiders": "Alle anderen in {{org}} erhalten den Hinweis, dass nur der Eigentümer oder eingeladene Personen anfragen können.",
-        "notYet": "Verbinde {{service}} erneut, um Personen aus {{org}} hinzuzufügen.",
-        "loadFailed": "Personen aus {{service}} konnten nicht geladen werden. Erneut versuchen."
+        "notYet": "Verbinde {{service}} erneut, um Personen aus {{org}} hinzuzufügen."
       },
       "connection": {
         "diagnosticsCopied": "Diagnosedaten in die Zwischenablage kopiert",

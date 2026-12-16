@@ -34566,13 +34566,9 @@
         "appAlreadyLinked": "이 {{service}} 앱은 이미 다른 컴퓨터에 연결되어 있습니다. 그곳에서 연결을 해제하거나 별도의 앱을 사용하세요."
       },
       "whoCanAsk": {
-        "searchIn": "{{org}}에서 사람 검색",
         "peopleIn": "{{org}}의 사람",
-        "noMatch": "“{{query}}”와(과) 일치하는 사람이 없습니다",
-        "noMatchDetail": "{{name}}이(가) {{org}}에서 확인한 사람이 여기에 표시됩니다.",
         "outsiders": "{{org}}의 나머지 사용자에게는 소유자 또는 초대된 사람만 질문할 수 있다고 안내됩니다.",
-        "notYet": "{{org}}에서 사람을 추가하려면 {{service}}를 다시 연결하세요.",
-        "loadFailed": "{{service}}에서 사람을 불러오지 못했습니다. 다시 시도하세요."
+        "notYet": "{{org}}에서 사람을 추가하려면 {{service}}를 다시 연결하세요."
       },
       "connection": {
         "diagnosticsCopied": "진단 정보가 클립보드에 복사되었습니다",

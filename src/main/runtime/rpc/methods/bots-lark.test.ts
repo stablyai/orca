@@ -531,7 +531,7 @@ describe('BOT_LARK_METHODS', () => {
     const peopleRes = await callMethod('bots.lark.people', { appId: APP_ID, query: 'dan' }, ctx)
     expect(peopleRes).toEqual({
       ok: true,
-      value: { people: [{ openId: 'ou_daniel', name: 'Daniel Cho' }] }
+      value: { people: [{ openId: 'ou_daniel', name: 'Daniel Cho' }], groups: [], complete: true }
     })
 
     // checkApproval does not overwrite groupMsgStatus on auth_error.
