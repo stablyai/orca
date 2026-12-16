@@ -226,6 +226,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
             workspaceCwd: workspaceCwd
           })
         : null
+    const importSource = adoption?.importSource ?? adoption
     return {
       envelope: {
         sessionId: input.envelope.sessionId,
@@ -238,7 +239,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       agent: input.agent,
       accountHome: adoption ? adoption.accountHome : selectedAccountHome,
       ...(options ? { options } : {}),
-      ...(input.resumeFrom && adoption
+      ...(input.resumeFrom && adoption && importSource
         ? {
             adopt: structuredAgentSessionAdoptAttach({
               definition,
@@ -247,12 +248,12 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
                 ? {
                     conversationStore:
                       transcriptImport!.conversationStore({
-                        accountHome: adoption.accountHome,
+                        accountHome: importSource.accountHome,
                         launchEnv
                       }) ?? undefined
                   }
                 : {}),
-              transcriptPath: adoption.transcriptPath,
+              transcriptPath: importSource.transcriptPath,
               providerSessionId: input.resumeFrom.providerSessionId,
               workspaceCwd: adoption.folder,
               conversationName: adoption.conversationName

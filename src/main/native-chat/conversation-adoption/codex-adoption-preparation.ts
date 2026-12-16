@@ -20,7 +20,7 @@ export async function prepareCodexAdoption(
   if (!isLegacyAgentSessionAccountHome(source.accountHome)) {
     return source
   }
-  const transcriptPath = await indexedCodexAdoptionPath(
+  const { transcriptPath, hasParent } = await indexedCodexAdoptionPath(
     source.accountHome.path,
     providerSessionId,
     source.transcriptPath
@@ -72,5 +72,9 @@ export async function prepareCodexAdoption(
   if (!prepared || !(await stat(prepared.path)).isFile()) {
     throw new Error('The prepared conversation history is unavailable.')
   }
-  return { accountHome: { variable: 'CODEX_HOME', path: home }, transcriptPath: prepared.path }
+  return {
+    accountHome: { variable: 'CODEX_HOME', path: home },
+    transcriptPath: prepared.path,
+    ...(hasParent ? { importSource: { accountHome: source.accountHome, transcriptPath } } : {})
+  }
 }

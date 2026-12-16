@@ -30,6 +30,7 @@ export type StructuredAgentSessionAdoption = {
   /** The home where lookup actually found the transcript. */
   accountHome: AgentSessionAccountHome
   transcriptPath: string
+  importSource?: { accountHome: AgentSessionAccountHome; transcriptPath: string }
 }
 
 export type CommittedStructuredAgentSessionAdoptionReplay = {

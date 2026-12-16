@@ -15,23 +15,27 @@ import { readCodexRolloutBytes } from '../transcript-history/codex/codex-rollout
 import { splitTranscriptStreamLines } from '../transcript-streaming/transcript-stream-lines'
 
 export async function indexedCodexAdoptionPath(home: string, id: string, fallback: string) {
+  const original = { transcriptPath: fallback, hasParent: false }
   if (isWslUncPath(home) || parseCodexRolloutThreadId(fallback)?.threadId !== id.toLowerCase()) {
-    return fallback
+    return original
   }
   const status = await readCodexStateDbBackfillStatusOffMain(home)
   if (status.kind !== 'complete' && status.kind !== 'not-tracked' && status.kind !== 'incomplete') {
-    return fallback
+    return original
   }
   const thread = await readCodexStateThreadInfoFromWorker(status.stateDbPath, id)
   if (!thread.ok || !thread.rolloutPath) {
-    return fallback
+    return original
   }
   const root = join(home, 'sessions')
+  const canonicalRoot = await realpath(root)
   const candidate = thread.rolloutPath
   if (
     !isAbsolute(candidate) ||
     isWslUncPath(candidate) ||
-    !isDescendantOrEqualExact(toNamespacedPath(candidate), toNamespacedPath(root))
+    ![root, canonicalRoot].some((store) =>
+      isDescendantOrEqualExact(toNamespacedPath(candidate), toNamespacedPath(store))
+    )
   ) {
     throw new Error('The indexed conversation is outside its account storage.')
   }
@@ -42,10 +46,10 @@ export async function indexedCodexAdoptionPath(home: string, id: string, fallbac
     throw error
   })
   if (!target) {
-    return fallback
+    return original
   }
   if (
-    !(await isDescendantOrEqualAsync(target, await realpath(root))) ||
+    !(await isDescendantOrEqualAsync(target, canonicalRoot)) ||
     parseCodexRolloutThreadId(target)?.threadId !== id.toLowerCase() ||
     !(await stat(target)).isFile()
   ) {
@@ -57,8 +61,9 @@ export async function indexedCodexAdoptionPath(home: string, id: string, fallbac
       continue
     }
     const record = parseJsonObject(line)
-    if (record?.type === 'session_meta' && asRecord(record.payload)?.id === id) {
-      return target
+    const metadata = record?.type === 'session_meta' ? asRecord(record.payload) : null
+    if (metadata?.id === id) {
+      return { transcriptPath: target, hasParent: metadata.history_base != null }
     }
     break
   }
