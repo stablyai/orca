@@ -21,11 +21,16 @@ export function readUtf8CodePointAt(text: string, index: number): number {
   return (leadUnit - 0xd800) * 0x400 + (trailUnit - 0xdc00) + 0x10000
 }
 
+const NON_ASCII = /[^\x00-\x7f]/
+
 export function measureUtf8ByteLength(
   text: string,
   options: { stopAfterBytes?: number } = {}
 ): Utf8ByteLengthMeasurement {
   const stopAfterBytes = options.stopAfterBytes
+  if (text.length >= 128 && stopAfterBytes === undefined && !NON_ASCII.test(text)) {
+    return { byteLength: text.length, exceededLimit: false }
+  }
   let byteLength = 0
   for (let index = 0; index < text.length; index += 1) {
     const codePoint = readUtf8CodePointAt(text, index)
