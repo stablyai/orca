@@ -380,6 +380,46 @@ it('counts a read after the clock steps backward and ignores a notice from the o
   rig.stop()
 })
 
+it('rereads when a fresh notice follows a backward clock step', async () => {
+  const rig = badgeRig()
+  const open = ask(rig.store, 'Which release?', rig.at())
+  rig.badge.start()
+  await rig.flush()
+  expect(rig.applied).toEqual([1])
+  const oldAt = rig.at()
+
+  rig.store.ownerStatus({ uids: [open.uid], to: 'done' }, OWNER, rig.at())
+  rig.setNow(oldAt - 60 * 60 * 1000)
+  const current = rig.store.needsYou([BOT.botId], rig.at())
+  rig.emit({
+    kinds: ['items'],
+    needsYou: { ...current, at: rig.at(), counts: { bot: 9 } }
+  })
+  await rig.flush()
+  expect(rig.applied).toEqual([1, 0])
+  expect(rig.label()).toBe('')
+  rig.stop()
+})
+
+it('accepts a notice after the count reads are exhausted', async () => {
+  const rig = badgeRig()
+  ask(rig.store, 'Which release?', rig.at())
+  rig.failNextReads(4)
+  rig.badge.start()
+  await rig.flush()
+  expect(rig.applied).toEqual([])
+
+  await rig.fireSnooze()
+  await rig.fireSnooze()
+  await rig.fireSnooze()
+  expect(rig.scheduledDelay()).toBeNull()
+
+  rig.emitNeedsYou()
+  expect(rig.applied).toEqual([1])
+  expect(rig.label()).toBe('1')
+  rig.stop()
+})
+
 it('clears the badge when the last bot is deleted and retries a failed read', async () => {
   const rig = badgeRig()
   ask(rig.store, 'Which release?', rig.at())
