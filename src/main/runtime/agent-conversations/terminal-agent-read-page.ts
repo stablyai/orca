@@ -9,6 +9,7 @@ import type {
 import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
 import type { NativeChatTurnEvidence } from '../../native-chat/transcript-decoding/transcript-turn-evidence'
 import { readWorkerTranscript } from '../orchestration/workers/transcripts/worker-transcript-read'
+import { UNREADABLE_RECORD_PRESENTATION } from '../orchestration/workers/transcripts/worker-transcript-local-tail-read'
 import { AgentConversationRefusal } from './agent-conversation-refusal'
 import { MAX_ZSTD_TRANSCRIPT_DECOMPRESSED_BYTES } from '../../native-chat/transcript-streaming/transcript-zstd-decompression'
 import {
@@ -67,6 +68,9 @@ export async function readTerminalAgentPage(args: {
   const shortened = new Set(transcript.shortened ?? [])
   const entries = transcript.messages.flatMap((message, index): AgentReadEntry[] => {
     const entry = transcriptEntry(message)
+    if (entry && isUnreadableRecordPlaceholder(message)) {
+      return [{ ...entry, unreadable: true }]
+    }
     if (!shortened.has(index)) {
       return entry ? [entry] : []
     }
@@ -84,7 +88,7 @@ export async function readTerminalAgentPage(args: {
   const older = transcript.older ?? null
   return {
     entries,
-    limited: transcript.limited,
+    limited: transcript.limited || entries.some((entry) => entry.shortened || entry.unreadable),
     nextCursor: older
       ? encodeTerminalAgentReadCursor(
           orcaSessionId,
@@ -95,6 +99,12 @@ export async function readTerminalAgentPage(args: {
       : null,
     ...(state ? { state } : {})
   }
+}
+
+function isUnreadableRecordPlaceholder(message: NativeChatMessage): boolean {
+  return message.blocks.some(
+    (block) => block.type === 'text' && block.presentation === UNREADABLE_RECORD_PRESENTATION
+  )
 }
 
 /** The newest turn marker in the bytes read: a prompt with no end after it is `working`; `done`

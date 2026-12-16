@@ -1,4 +1,5 @@
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import { formatBytes } from '../../../../../shared/text/format-bytes'
 import {
   readNativeChatTranscriptTailFile,
   type NativeChatLineDecoder
@@ -71,7 +72,13 @@ export async function readTailLocalWorkerTranscriptPage(
     undefined,
     false,
     args.turnObserver?.observe,
-    windowed ? MAX_TRANSCRIPT_SCAN_BYTES : undefined
+    windowed
+      ? {
+          bytes: MAX_TRANSCRIPT_SCAN_BYTES,
+          placeholder: oversizedRecordPlaceholder,
+          ...(endingAt?.recordEnd !== undefined ? { insideRecordEnd: endingAt.recordEnd } : {})
+        }
+      : undefined
   )
   const after = await readLocalTranscriptSourceIdentity(filePath)
   // A record start ends a page exactly there; only an offset inside a record ends lower.
@@ -94,7 +101,7 @@ export async function readTailLocalWorkerTranscriptPage(
     return sourceChanged()
   }
   const dropped = page.messages.length - args.keep(page.messages)
-  const olderEdge = windowed ? olderPageEdge(page, dropped) : null
+  const olderEdge = windowed ? olderPageEdge(page, dropped, endingAt) : null
   let older: WorkerTranscriptOlderBoundary | null = null
   if (olderEdge) {
     const checkpoint = await readLocalTranscriptPathBoundaryCheckpoint(
@@ -131,12 +138,33 @@ export async function readTailLocalWorkerTranscriptPage(
   }
 }
 
+/** Marks the text block of a placeholder for a record too large to read. */
+export const UNREADABLE_RECORD_PRESENTATION = 'unreadable-record'
+
+/** A record too large to read keeps its place in a backward page. */
+function oversizedRecordPlaceholder(id: string, bytes: number): NativeChatMessage {
+  return {
+    id,
+    role: 'system',
+    blocks: [
+      {
+        type: 'text',
+        text: `(a transcript record too large to read was skipped: ${formatBytes(bytes)})`,
+        presentation: UNREADABLE_RECORD_PRESENTATION
+      }
+    ],
+    timestamp: null,
+    source: 'transcript'
+  }
+}
+
 /** Where the next older page ends, strictly below this one's end; null once the file start was
  *  read and nothing was dropped. */
 function olderPageEdge(
   page: TailPage,
-  dropped: number
-): Pick<WorkerTranscriptOlderBoundary, 'offset' | 'insideRecord'> | null {
+  dropped: number,
+  endingAt: WorkerTranscriptOlderBoundary | undefined
+): Pick<WorkerTranscriptOlderBoundary, 'offset' | 'insideRecord' | 'recordEnd'> | null {
   const { end, floor, oldestLineStart } = page.scan ?? { end: 0, floor: 0, oldestLineStart: 0 }
   // The oldest kept message: dropped and unscanned older messages stay for the next page.
   if (page.hasMore || dropped > 0 || (page.messages.length > 0 && oldestLineStart !== 0)) {
@@ -153,6 +181,13 @@ function olderPageEdge(
   if (page.consumedTo > floor && page.consumedTo < end) {
     return { offset: page.consumedTo }
   }
-  // No line starts in the window: one record longer than it, skipped one window per read.
-  return { offset: floor, insideRecord: true }
+  // No line starts in the window: one record longer than it, skipped one window per read. One
+  // byte above the floor is inside it even when it starts at the floor, so the next end is lower.
+  // Its line end is this window's end when the scan found one there, else an earlier window's.
+  const recordEnd = page.consumedTo > floor ? page.consumedTo - 1 : endingAt?.recordEnd
+  return {
+    offset: floor + 1,
+    insideRecord: true,
+    ...(recordEnd !== undefined ? { recordEnd } : {})
+  }
 }
