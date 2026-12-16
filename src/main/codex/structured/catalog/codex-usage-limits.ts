@@ -2,13 +2,11 @@ import {
   agentSessionFailureFact,
   providerDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { usageLimitResetsAt } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 import {
-  usageLimitResetsAt,
-  type AgentSessionUsageLimit,
-  type AgentSessionUsageLimitWindow
-} from '../../../../shared/agent-session/failures/agent-session-usage-limit'
-import { codexSpentRateLimitWindows } from '../../../../shared/agent-hook-listener/providers/codex/codex-turn-transcript'
-import type { CodexRateLimitWindowsSnapshot } from '../../../rate-limits/providers/codex/codex-rate-limit-window-classification'
+  codexUsageLimitFromSnapshot,
+  type CodexRolloutRateLimitsSnapshot
+} from '../../../../shared/agent-hook-listener/providers/codex/codex-turn-transcript'
 import {
   readCodexErrorAdditionalDetails,
   readCodexErrorInfo,
@@ -57,17 +55,12 @@ export function codexUsageLimitResetFromText(
   return reset > now ? usageLimitResetsAt(reset, now) : undefined
 }
 
-type CodexAccountRateLimits = CodexRateLimitWindowsSnapshot & {
-  rateLimitReachedType?: unknown
-  planType?: unknown
-}
-
 function record(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? { ...value } : null
 }
 
 export class CodexUsageLimits {
-  private snapshot: CodexAccountRateLimits = {}
+  private snapshot: CodexRolloutRateLimitsSnapshot = {}
 
   constructor(
     private readonly now: () => number = Date.now,
@@ -78,21 +71,33 @@ export class CodexUsageLimits {
   /** Consume usage reports without journaling them as generic frames. */
   observe(kind: string, payload: unknown): boolean {
     if (kind !== RATE_LIMITS_UPDATED) {
+      if (kind === 'notification:account/updated') {
+        this.snapshot = {}
+      }
       return false
     }
     const update = record(record(payload)?.rateLimits)
-    if (!update) {
+    if (!update || (update.limitId != null && update.limitId !== 'codex')) {
       return true
     }
-    if (update.limitId == null || update.limitId === 'codex') {
-      // Reports may omit unchanged fields.
-      this.snapshot = {
-        ...this.snapshot,
-        ...Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined))
+    for (const position of ['primary', 'secondary'] as const) {
+      const raw = record(update[position])
+      if (raw) {
+        this.snapshot[position] = {
+          ...this.snapshot[position],
+          ...('usedPercent' in raw && { usedPercent: raw.usedPercent }),
+          ...('resetsAt' in raw && { resetsAt: raw.resetsAt }),
+          ...('windowDurationMins' in raw && { minutes: raw.windowDurationMins })
+        }
+      } else if (update[position] === null) {
+        this.snapshot[position] = null
       }
-    } else if (update.rateLimitReachedType !== undefined) {
-      // Other buckets' windows are not the account's, but their reached type names the meter that ran out.
-      this.snapshot = { ...this.snapshot, rateLimitReachedType: update.rateLimitReachedType }
+    }
+    if (update.planType != null) {
+      this.snapshot.planType = update.planType
+    }
+    if (update.rateLimitReachedType !== undefined) {
+      this.snapshot.reached = update.rateLimitReachedType
     }
     return true
   }
@@ -107,60 +112,15 @@ export class CodexUsageLimits {
     const text = [message, additional && additional !== message ? additional : null]
       .filter((part): part is string => part !== null)
       .join('\n')
-    const limit = this.limit(text, failureAt)
+    const now = this.now()
+    const limit = codexUsageLimitFromSnapshot(
+      this.snapshot,
+      now,
+      this.localClock ? codexUsageLimitResetFromText(text, now, failureAt) : undefined
+    )
     return agentSessionFailureFact('usageLimitReached', {
       ...(limit ? { usageLimit: limit } : {}),
       detail: providerDiagnostic(text, 'person')
     })
-  }
-
-  /** All spent windows must reset; report the latest only if every reset is known. */
-  private limit(text: string, failureAt: number | undefined): AgentSessionUsageLimit | null {
-    const now = this.now()
-    const monthlyPlan = this.snapshot.planType === 'free' || this.snapshot.planType === 'go'
-    const reported = (
-      [
-        ['primary', monthlyPlan ? 43200 : 300],
-        ['secondary', 10080]
-      ] as const
-    ).flatMap(([position, fallback]) => {
-      const raw = this.snapshot[position]
-      if (!raw || typeof raw.usedPercent !== 'number' || !Number.isFinite(raw.usedPercent)) {
-        return []
-      }
-      const duration =
-        raw.windowDurationMins === undefined || raw.windowDurationMins === null
-          ? fallback
-          : raw.windowDurationMins
-      const window =
-        typeof duration === 'number' && Number.isFinite(duration) && duration > 0
-          ? duration >= 43200
-            ? undefined
-            : duration >= 10080
-              ? ('weekly' as const)
-              : ('session' as const)
-          : undefined
-      return [{ window, resetsAt: raw.resetsAt, usedPercent: raw.usedPercent }]
-    })
-    const spent = codexSpentRateLimitWindows(reported, now)
-    const reached = this.snapshot.rateLimitReachedType
-    const credits = typeof reached === 'string' && reached.endsWith('credits_depleted')
-    const window: AgentSessionUsageLimitWindow | undefined = credits
-      ? 'credits'
-      : spent.length === 1
-        ? spent[0]?.window
-        : undefined
-    const resets = spent.flatMap((entry) =>
-      typeof entry.resetsAt === 'number' ? [entry.resetsAt * 1000] : []
-    )
-    // Without a full report, the time the error itself names; the report wins when it has one.
-    const resetsAt =
-      (resets.length > 0 && resets.length === spent.length
-        ? usageLimitResetsAt(Math.max(...resets), now)
-        : undefined) ??
-      (this.localClock ? codexUsageLimitResetFromText(text, now, failureAt) : undefined)
-    return window || resetsAt
-      ? { ...(window ? { window } : {}), ...(resetsAt ? { resetsAt } : {}) }
-      : null
   }
 }

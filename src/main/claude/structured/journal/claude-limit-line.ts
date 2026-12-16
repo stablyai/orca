@@ -1,4 +1,5 @@
 import {
+  usageLimitFromBlockers,
   usageLimitResetsAt,
   type AgentSessionUsageLimit
 } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
@@ -8,7 +9,7 @@ import {
 // reset is "3pm" or "3:30pm" within a day, else "Nov 20, 3pm" or "Nov 20 at 3pm" (a year when not
 // this one).
 const LEGACY_LIMIT = /^Claude AI usage limit reached\|(\d{9,11})\s*$/i
-const HIT_LIMIT = /^You(?:'|\u2019)ve hit your (?:[\w-]+ )*limit\b/i
+const HIT_LIMIT = /^You(?:'|\u2019)ve hit your ((?:[\w-]+ )*)limit\b/i
 const RESET =
   /\bresets (?:([A-Z][a-z]{2}) (\d{1,2})(?:, (\d{4}))?(?:,| at) )?(\d{1,2})(?::(\d{2}))? ?(am|pm)\b(?: \(([^)]+)\))?/i
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
@@ -22,13 +23,17 @@ export function claudeLimitLine(text: string, now: number): AgentSessionUsageLim
     const resetsAt = usageLimitResetsAt(Number(legacy) * 1000, now)
     return resetsAt ? { resetsAt } : {}
   }
-  const hit = HIT_LIMIT.exec(trimmed)?.[0].toLowerCase()
-  if (!hit) {
+  const hit = HIT_LIMIT.exec(trimmed)?.[1]
+  if (hit === undefined) {
     return null
   }
-  const window = / session /.test(hit) ? 'session' : / weekly /.test(hit) ? 'weekly' : undefined
+  const label = hit.toLowerCase().trim()
+  const scope = label === 'session' ? '5h' : label === 'weekly' ? '7d' : undefined
   const resetsAt = usageLimitResetsAt(claudeResetAt(trimmed, now), now)
-  return { ...(window ? { window } : {}), ...(resetsAt ? { resetsAt } : {}) }
+  return (
+    usageLimitFromBlockers([{ provider: 'claude', scope, resetsAt }]) ??
+    (resetsAt ? { resetsAt } : {})
+  )
 }
 
 /** The line's reset as epoch ms, read in the zone it names, else this machine's (the CLI's own). */
