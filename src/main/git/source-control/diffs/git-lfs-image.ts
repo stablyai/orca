@@ -77,7 +77,7 @@ async function readUnstampedStorage(
     return stdout.split('\0')[0]
   } catch (error) {
     // Git reports a missing setting with exit code 1.
-    if ((error as { code?: number })?.code === 1) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 1) {
       return undefined
     }
     throw error
