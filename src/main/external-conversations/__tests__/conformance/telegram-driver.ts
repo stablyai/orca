@@ -191,6 +191,7 @@ export const telegramDriverFactory: ConformanceDriverFactory = {
 
     const stepCtx: TelegramStepContext = {
       runId,
+      dir,
       token: FAKE_TOKEN,
       fake,
       seamCtrl,

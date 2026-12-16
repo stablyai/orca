@@ -6,7 +6,8 @@ import {
 } from '../../shared/connectors/external-conversation-link'
 import {
   detectImageFileSignature,
-  IMAGE_SIGNATURE_BYTES
+  IMAGE_SIGNATURE_BYTES,
+  type ImageFileSignature
 } from '../../shared/file-content/image-file-signature'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { connectorPostAttempts } from '../external-conversations/connector-post-attempts'
@@ -22,6 +23,7 @@ export type OutboundFileItem = {
   readonly path: string
   readonly name: string
   readonly isImage: boolean
+  readonly imageMimeType?: ImageFileSignature['mimeType']
 }
 export type OutboundFileRefusalReason =
   | 'too_large'
@@ -49,12 +51,12 @@ const MB = 1024 * 1024
 const isLocal = (s: ConnectorSource): s is LocalConnectorSource =>
   s === 'lark' || s === 'telegram' || s === 'imessage'
 
-async function sniffIsImage(filePath: string): Promise<boolean> {
+async function sniffImageMime(filePath: string): Promise<ImageFileSignature['mimeType'] | null> {
   const fh = await open(filePath, 'r')
   try {
     const head = Buffer.alloc(IMAGE_SIGNATURE_BYTES)
     const { bytesRead } = await fh.read(head, 0, IMAGE_SIGNATURE_BYTES, 0)
-    return detectImageFileSignature(head.subarray(0, bytesRead)) !== null
+    return detectImageFileSignature(head.subarray(0, bytesRead))?.mimeType ?? null
   } finally {
     await fh.close()
   }
@@ -94,7 +96,9 @@ function refusalFor(
               'connector_post_unknown',
               `${s} didn't finish answering while sending ${name}, so it may have been sent. Check the chat before trying again.`
             ]
-          : ['connector_refused', `${s} refused ${name}.`]
+          : reason === 'chat_blocks_files'
+            ? ['connector_refused', `This ${s} chat doesn't allow sending files (${name}).`]
+            : ['connector_refused', `${s} refused ${name}.`]
   return new ConnectorActError(code, `${head}${tail}`)
 }
 
@@ -103,6 +107,8 @@ export async function sendLocalFiles(input: {
   runtime: ReplyDrainers & {
     larkHost?: SenderHost | null
     larkHostLifecycle?: { startIfConfigured(): Promise<SenderHost | null> } | null
+    telegramHost?: SenderHost | null
+    telegramHostLifecycle?: { startIfConfigured(): Promise<SenderHost | null> } | null
   }
   journal: ConnectorReplyJournal | null | undefined
   paneKey: string
@@ -137,14 +143,21 @@ export async function sendLocalFiles(input: {
         `Can't send ${f.name}: ${bad}. Nothing was posted.`
       )
     }
-    const isImage = info!.size <= limits.maxImageBytes && (await sniffIsImage(f.path))
-    prepared.push({ path: f.path, name: f.name, isImage })
+    const imageMime = info!.size <= limits.maxImageBytes ? await sniffImageMime(f.path) : null
+    prepared.push({
+      path: f.path,
+      name: f.name,
+      isImage: imageMime !== null,
+      ...(imageMime ? { imageMimeType: imageMime } : {})
+    })
   }
-  const host =
+  const [liveHost, lifecycle] =
     source === 'lark'
-      ? (runtime.larkHost ??
-        (await runtime.larkHostLifecycle?.startIfConfigured().catch(() => null)))
-      : null
+      ? [runtime.larkHost, runtime.larkHostLifecycle]
+      : source === 'telegram'
+        ? [runtime.telegramHost, runtime.telegramHostLifecycle]
+        : [null, null]
+  const host = liveHost ?? (await lifecycle?.startIfConfigured().catch(() => null))
   if (!host) {
     throw refusalFor(source, prepared[0]!.name, 'unreachable', false, [])
   }

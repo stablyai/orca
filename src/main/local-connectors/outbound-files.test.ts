@@ -345,21 +345,18 @@ describe('local connector outbound files (RPC -> shared owner -> Feishu REST)', 
     }
   })
 
-  it('refuses --file on Telegram and iMessage without mentioning Discord, and redirects Slack', async () => {
+  it('still refuses --file on iMessage without mentioning Discord, and redirects Slack', async () => {
     const filePath = join(dir, 'report.txt')
     writeFileSync(filePath, 'hello')
 
-    for (const key of [
-      { source: 'telegram' as const, externalId: 'telegram:1001:5001:dm' },
-      { source: 'imessage' as const, externalId: 'imessage:gen-1' }
-    ]) {
-      const res = await makeRpc(key)({ files: [filePath] })
-      expect(res.ok).toBe(false)
-      if (!res.ok) {
-        expect(res.error.code).toBe('local_connector_text_only')
-        expect(res.error.message).toContain('takes only --text')
-        expect(res.error.message).not.toContain('Discord')
-      }
+    const imessageRes = await makeRpc({ source: 'imessage', externalId: 'imessage:gen-1' })({
+      files: [filePath]
+    })
+    expect(imessageRes.ok).toBe(false)
+    if (!imessageRes.ok) {
+      expect(imessageRes.error.code).toBe('local_connector_text_only')
+      expect(imessageRes.error.message).toContain('takes only --text')
+      expect(imessageRes.error.message).not.toContain('Discord')
     }
 
     const slackRes = await makeRpc({ source: 'slack', externalId: 'T1:C1:1700.0001' })({
