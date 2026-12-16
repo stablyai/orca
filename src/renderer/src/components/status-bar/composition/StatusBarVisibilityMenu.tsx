@@ -82,6 +82,15 @@ export function StatusBarVisibilityMenu({
             {t('auto.components.status.bar.StatusBar.c0909c686e', 'Codex Usage')}
           </DropdownMenuCheckboxItem>
         )}
+        {!ownerUsage.remoteOwner && !isPairedWebClientWindow() && window.api?.rateLimits?.watchGeminiApp && (
+          <DropdownMenuCheckboxItem
+            checked={statusBarItems.includes('gemini-app')}
+            onCheckedChange={() => toggleStatusBarItem('gemini-app')}
+          >
+            <AgentIcon agent="gemini" size={14} />
+            {t('geminiAppUsage.title', 'Gemini App usage')}
+          </DropdownMenuCheckboxItem>
+        )}
         {isStatusBarItemAvailable('gemini', detectedAgentIds) && (
           <DropdownMenuCheckboxItem
             checked={statusBarItems.includes('gemini')}

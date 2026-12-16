@@ -79,6 +79,19 @@ export const getStatusBarToggles = createLocalizedCatalog(
       )
     },
     {
+      id: 'gemini-app',
+      title: translate('geminiAppUsage.title', 'Gemini App usage'),
+      description: translate(
+        'geminiAppUsage.description',
+        'Read current and weekly limits from the default Orca browser profile every 15 minutes.'
+      ),
+      keywords: ['Gemini App', 'Google', 'usage'],
+      toggleDescription: translate(
+        'geminiAppUsage.description',
+        'Read current and weekly limits from the default Orca browser profile every 15 minutes.'
+      )
+    },
+    {
       id: 'gemini',
       title: translate('auto.components.settings.appearance.search.585be839e9', 'Gemini usage'),
       description: translate(

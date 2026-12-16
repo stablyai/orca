@@ -1,3 +1,4 @@
+import { GeminiAppUsageRow, GeminiAppChip } from './usage/GeminiAppUsageRow'
 import React, { useId } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -48,6 +49,7 @@ export function StatusBarUsageArea({
   const {
     anyFetching,
     anyVisible,
+    geminiApp,
     canSignInFromUsageRow,
     handleManageAccounts,
     handleOpenProviderAccounts,
@@ -81,8 +83,14 @@ export function StatusBarUsageArea({
       usageChipShowsPercentage(p, levelMode(2), t)
     ]
   }))
+  const compactApp = (usageWidths?.available ?? Infinity) < 220
   const usageLayout: UsageRowLayout = usageWidths
-    ? chooseUsageRowLayout(usageWidths, chipFacts)
+    ? chooseUsageRowLayout(
+        geminiApp
+          ? { ...usageWidths, available: Math.max(0, usageWidths.available - (compactApp ? 60 : 158)) }
+          : usageWidths,
+        chipFacts
+      )
     : { level: 0, collapsed: [] }
   const usageMode = levelMode(usageLayout.level)
   const usageCompact = USAGE_ROW_LEVELS[usageLayout.level]?.compact ?? false
@@ -140,7 +148,14 @@ export function StatusBarUsageArea({
                   ) : null}
                   {showUnitLabel ? <UsageUnitLabel display={usagePercentageDisplay} /> : null}
                   {/* A picked machine with no usage still needs something to click. */}
-                  {rosterProviders.length === 0 ? (
+                  {geminiApp && (
+                    <GeminiAppChip
+                      usage={geminiApp}
+                      display={usagePercentageDisplay}
+                      compact={compactApp}
+                    />
+                  )}
+                  {!geminiApp && rosterProviders.length === 0 ? (
                     <span className="text-muted-foreground">
                       {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
                     </span>
@@ -195,6 +210,9 @@ export function StatusBarUsageArea({
                     remoteOwner === null ||
                     remoteOwner.environmentId !== null ||
                     remoteOwner.wslDistro !== undefined
+                  }
+                  extraRow={
+                    geminiApp && <GeminiAppUsageRow usage={geminiApp} display={usagePercentageDisplay} />
                   }
                   providers={rosterProviders}
                   display={usagePercentageDisplay}
