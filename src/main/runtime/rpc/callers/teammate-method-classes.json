@@ -748,7 +748,6 @@
     "automation.delete",
     "automation.list",
     "automation.promptCacheStats",
-    "automation.workerPromptCache",
     "automation.runNow",
     "automation.runs",
     "automation.show",

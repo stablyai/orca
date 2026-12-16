@@ -1,7 +1,4 @@
 import '../../../../../shared/remote-runtime/protocol/protocol-version'
-import { recordAndReadWorkerUsage } from './worker-usage-read'
-import { summarizeWorkerPromptCache } from '../../../orchestration/workers/usage/worker-dispatch-usage'
-import type { WorkerPromptCacheResult } from '../../../../../shared/agent-usage/prompt-cache/prompt-cache-stats'
 import { AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
 import type { AutomationOwnerPrecondition } from '../../../../../shared/automations/ownership/automation-owner-precondition'
 import { remoteRpcContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
@@ -258,16 +255,6 @@ export const AUTOMATION_METHODS = [
           waitingDeps
         )
       }
-    }
-  }),
-  defineMethod({
-    name: 'automation.workerPromptCache',
-    permission: 'workspace',
-    share: 'not-shared',
-    params: null,
-    handler: async (_params, { runtime }): Promise<WorkerPromptCacheResult> => {
-      const { recorded, pending } = await recordAndReadWorkerUsage(runtime)
-      return { agents: summarizeWorkerPromptCache(recorded), pending }
     }
   })
 ]
