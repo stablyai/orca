@@ -70,14 +70,20 @@ export async function collectAutomationRunUsage({
     )
   }
   const chatSessionId = run.sessionKind === 'chat' ? run.chatSessionId : null
+  const chatCreated = chatCreatedAt(chatSessionId)
+  const sharedChat = chatCreated !== null && chatCreated < run.createdAt
+  // A bot's run in a chat that had turns before it is counted as that chat's turn, with the bot.
+  if (sharedChat && automation.bot) {
+    return unavailableAgentUsage(
+      collectedAt,
+      provider,
+      'ambiguous_session',
+      "This run went to a bot chat that had turns before it, so its tokens count with the bot's."
+    )
+  }
   // Grok and agy are read over a time window of the chat; in a chat that had turns before the run,
   // a turn queued ahead of the run's would fall inside it.
-  const chatCreated = chatCreatedAt(chatSessionId)
-  if (
-    (provider === 'grok' || provider === 'antigravity') &&
-    chatCreated !== null &&
-    chatCreated < run.createdAt
-  ) {
+  if (sharedChat && (provider === 'grok' || provider === 'antigravity')) {
     return unavailableAgentUsage(
       collectedAt,
       provider,
