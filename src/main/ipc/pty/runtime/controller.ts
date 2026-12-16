@@ -1,6 +1,10 @@
 import { adoptMaterializedRuntimePtySpawn } from './spawn-early'
 import { createRuntimePtySpawnState } from './spawn-state'
-import { getProviderForPty, hasPtyProviderForInspection, localProvider } from '../provider/registry'
+import {
+  getLocalPtyProvider,
+  getProviderForPty,
+  hasPtyProviderForInspection
+} from '../provider/registry'
 import {
   getLocalAutomaticWorkStatus,
   localTerminalLimit,
@@ -114,13 +118,25 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
     },
     spawn: async (args) => {
       await awaitLocalPtyStartup(args.connectionId)
-
       return spawnPtyFromRuntimeController(deps, args)
     },
-    // Local owner only: an SSH host's gate belongs to that host's own runtime.
-    terminalLimit: (update) => localTerminalLimit(localProvider, update),
-    getAutomaticWorkStatus: () => getLocalAutomaticWorkStatus(localProvider),
-    resumeAutomaticWork: () => resumeLocalAutomaticWork(localProvider),
+    // Local owner only: read-only status stays passive on deferred idle boots; edits/resume acquire live authority.
+    terminalLimit: async (update) => {
+      if (update === undefined) {
+        await deps.getLocalPtyProviderStartupPromise(LOCAL_EXECUTION_HOST_ID)
+        return localTerminalLimit(getLocalPtyProvider(), undefined)
+      }
+      await awaitLocalPtyStartup(null)
+      return localTerminalLimit(getLocalPtyProvider(), update)
+    },
+    getAutomaticWorkStatus: async () => {
+      await deps.getLocalPtyProviderStartupPromise(LOCAL_EXECUTION_HOST_ID)
+      return getLocalAutomaticWorkStatus(getLocalPtyProvider())
+    },
+    resumeAutomaticWork: async (preview) => {
+      await awaitLocalPtyStartup(null)
+      return resumeLocalAutomaticWork(getLocalPtyProvider(), preview)
+    },
     write: (ptyId, data, inputKind) => writePtyFromRuntimeController(deps, ptyId, data, inputKind),
     writeWithSettlement: (ptyId, data, inputKind) =>
       writePtyFromRuntimeController(deps, ptyId, data, inputKind, { waitForSettlement: true }),
