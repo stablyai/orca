@@ -30,8 +30,18 @@ export function parseFormEncodedBody(body: string): Record<string, string> {
   return parsed
 }
 
+function parsePositiveContentLength(header: string | string[] | undefined): number {
+  const raw = Array.isArray(header) ? header[0] : header
+  if (!raw || !/^\d+$/.test(raw)) {
+    return 0
+  }
+  const parsed = Number(raw)
+  return Number.isSafeInteger(parsed) && parsed > 0 && parsed <= HOOK_REQUEST_MAX_BYTES ? parsed : 0
+}
+
 export function readRequestBody(req: IncomingMessage): Promise<unknown> {
   return new Promise((resolve, reject) => {
+    let singleChunk: Buffer | null = null
     let retained = Buffer.alloc(0)
     let byteLength = 0
     let settled = false
@@ -40,6 +50,8 @@ export function readRequestBody(req: IncomingMessage): Promise<unknown> {
       req.off('end', onEnd)
       req.off('error', onError)
       req.off('close', onClose)
+      singleChunk = null
+      retained = Buffer.alloc(0)
       // Absorb late IncomingMessage errors after cleanup so they cannot become unhandled.
       req.on('error', ignoreSettledRequestError)
     }
@@ -60,6 +72,9 @@ export function readRequestBody(req: IncomingMessage): Promise<unknown> {
       reject(error)
     }
     const onData = (chunk: Buffer): void => {
+      if (chunk.length === 0) {
+        return
+      }
       // Bound bytes, including after rejection; UTF-16 length would undercount non-ASCII bodies.
       const nextByteLength = byteLength + chunk.length
       if (nextByteLength > HOOK_REQUEST_MAX_BYTES) {
@@ -67,13 +82,32 @@ export function readRequestBody(req: IncomingMessage): Promise<unknown> {
         req.destroy()
         return
       }
+      if (byteLength === 0) {
+        singleChunk = chunk
+        byteLength = nextByteLength
+        return
+      }
       if (retained.length < nextByteLength) {
+        const declared =
+          retained.length === 0 ? parsePositiveContentLength(req.headers['content-length']) : 0
+        // Never reserve beyond HOOK_REQUEST_INITIAL_BUFFER_BYTES ahead of received bytes.
+        const initialCapacity =
+          retained.length === 0
+            ? declared > 0
+              ? Math.min(declared, HOOK_REQUEST_INITIAL_BUFFER_BYTES)
+              : HOOK_REQUEST_INITIAL_BUFFER_BYTES
+            : retained.length * 2
         const nextCapacity = Math.min(
           HOOK_REQUEST_MAX_BYTES,
-          Math.max(HOOK_REQUEST_INITIAL_BUFFER_BYTES, retained.length * 2, nextByteLength)
+          Math.max(initialCapacity, nextByteLength)
         )
         const next = Buffer.allocUnsafe(nextCapacity)
-        retained.copy(next, 0, 0, byteLength)
+        if (singleChunk) {
+          singleChunk.copy(next, 0, 0, byteLength)
+          singleChunk = null
+        } else {
+          retained.copy(next, 0, 0, byteLength)
+        }
         retained = next
       }
       chunk.copy(retained, byteLength)
@@ -81,7 +115,9 @@ export function readRequestBody(req: IncomingMessage): Promise<unknown> {
     }
     const onEnd = (): void => {
       try {
-        const body = retained.toString('utf8', 0, byteLength)
+        const body = singleChunk
+          ? singleChunk.toString('utf8', 0, byteLength)
+          : retained.toString('utf8', 0, byteLength)
         const contentType = req.headers['content-type'] ?? ''
         if (typeof contentType === 'string' && contentType.includes('application/json')) {
           settleResolve(body ? parseAgentHookJson(body) : {})

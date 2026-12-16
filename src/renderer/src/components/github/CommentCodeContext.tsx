@@ -168,7 +168,9 @@ export function CommentCodeContext({
     return null
   }
 
-  const source = contents.modified || contents.original
+  // Why: LEFT threads count lines of the removed (original) text.
+  const source =
+    comment.side === 'LEFT' ? contents.original : contents.modified || contents.original
   const codeContext = getPrCommentCodeContext({
     source,
     line,

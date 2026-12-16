@@ -92,8 +92,6 @@ export abstract class AgentHookServerHydration extends AgentHookServerMarkedExit
     }
     let hydrated = 0
     let dropped = 0
-    let prunedLegacyClaudeSubagents = 0
-    let scrubbedLegacyLaunchTokens = 0
     const ttlCutoff = Date.now() - HYDRATE_MAX_AGE_MS
     for (const [paneKey, rawEntry] of Object.entries(entries)) {
       const resolvedPaneKey = this.resolvePaneKeyAlias(paneKey)
@@ -123,17 +121,8 @@ export abstract class AgentHookServerHydration extends AgentHookServerMarkedExit
             this.persistedAuthorityCommitmentsByPaneKey.set(resolvedPaneKey, evidence)
           }
         }
-        if (
-          typeof rawResolvedEntry === 'object' &&
-          rawResolvedEntry !== null &&
-          typeof (rawResolvedEntry as Record<string, unknown>).launchToken === 'string'
-        ) {
-          scrubbedLegacyLaunchTokens += 1
-        }
         const hydratedPayload = dropHydratedIdleClaudeSubagents(entry.payload)
         if (hydratedPayload !== entry.payload) {
-          prunedLegacyClaudeSubagents +=
-            (entry.payload.subagents?.length ?? 0) - (hydratedPayload.subagents?.length ?? 0)
           entry.payload = hydratedPayload
         }
         if (entry.payload.state !== 'done') {

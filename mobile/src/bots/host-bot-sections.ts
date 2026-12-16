@@ -13,6 +13,7 @@ import { composeWorktreeHostIdentity } from '../../../src/shared/worktree/host-q
 import type {
   BotsListEndLine,
   Section,
+  WorkspaceListItem,
   Worktree
 } from '../worktree/workspace-list/workspace-list-types'
 import { resolveWorktreeHostId } from '../worktree/row-presentation/worktree-host-context-labels'
@@ -24,7 +25,8 @@ import {
   type HostBotSectionInputs
 } from './host-bot-entries'
 import { lazyHostBotLineage } from './host-bot-worker-lines'
-import { translate } from '../i18n/mobile-i18n'
+import type { Translate } from '../i18n/mobile-i18n'
+import { capHostBotEntries, type HostBotsCap } from './host-bots-cap'
 
 export type { HostBotListing } from './host-bot-listing'
 export type { HostBotSectionInputs } from './host-bot-entries'
@@ -35,6 +37,8 @@ export type HostBotSections = {
   listedIdentities: ReadonlySet<string>
   /** A search's paused bots the options hide, when they are its only bot matches. */
   pausedMatches?: number
+  /** The section's rows as a phone first draws a long list; the full rows stay in `sections`. */
+  capped?: HostBotsCap
 }
 
 const NO_BOTS: HostBotSections = { sections: [], listedIdentities: new Set() }
@@ -55,7 +59,7 @@ export function defaultNewBotHostId(listings: readonly HostBotListing[]): Execut
 /** The one Bots section over this computer and every server it relays, and the rows it lists,
  *  which the project list leaves out as the desktop's does. */
 export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSections {
-  const { listings } = inputs
+  const { listings, t } = inputs
   if (listings.length === 0) {
     return NO_BOTS
   }
@@ -87,12 +91,12 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
     ).forEach((identity) => listedIdentities.add(identity))
     unlisted(
       LOCAL_EXECUTION_HOST_ID,
-      translate('bots.list.offEnd', 'Bots are off on {{host}}.', { host: local.hostLabel }),
+      t('bots.list.offEnd', 'Bots are off on {{host}}.', { host: local.hostLabel }),
       false
     )
     // A search shows only what matches, so its line waits.
     return endLines.length > 0 && !searching
-      ? { sections: [botsSection({ count: 0, lines: endLines, data: [] })], listedIdentities }
+      ? { sections: [botsSection(t, { count: 0, lines: endLines, data: [] })], listedIdentities }
       : { sections: [], listedIdentities }
   }
   const lineageOf = lazyHostBotLineage(
@@ -116,13 +120,12 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
   )
   const drawn: DrawnBotEntry[] = []
   let total = 0
-  let shownTotal = 0
   for (const listing of listings) {
     const host = listing.hostLabel
     if (listing.kind === 'update-needed') {
       unlisted(
         listing.hostId,
-        translate('bots.list.updateToSee', 'Update Orca on {{host}} to see its bots.', { host }),
+        t('bots.list.updateToSee', 'Update Orca on {{host}} to see its bots.', { host }),
         true
       )
       continue
@@ -130,7 +133,7 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
     if (listing.kind === 'read-failed') {
       unlisted(
         listing.hostId,
-        translate('bots.list.readFailed', 'Couldn’t load the bots on {{host}}.', { host }),
+        t('bots.list.readFailed', 'Couldn’t load the bots on {{host}}.', { host }),
         false
       )
       continue
@@ -139,7 +142,7 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
       // Its bots aren't listed until it connects, and their homes don't show as folders meanwhile.
       unlisted(
         listing.hostId,
-        translate('bots.list.cantReach', 'Can’t reach {{host}}. Its bots show when it’s back.', {
+        t('bots.list.cantReach', 'Can’t reach {{host}}. Its bots show when it’s back.', {
           host
         }),
         true
@@ -151,7 +154,6 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
     drawn.push(...drawnHost.drawn)
     drawnHost.listed.forEach((identity) => listedIdentities.add(identity))
     total += drawnHost.total
-    shownTotal += drawnHost.shownTotal
     groupHomes(listing, hostRows).forEach((identity) => listedIdentities.add(identity))
   }
   const newBotHostId = defaultNewBotHostId(listings)
@@ -179,52 +181,99 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
   }
   const lines = searching
     ? pausedMatches > 0
-      ? [{ key: 'paused-matches', text: pausedMatchesLine(pausedMatches) }]
+      ? [{ key: 'paused-matches', text: pausedMatchesLine(pausedMatches, t) }]
       : []
     : [
         ...(total === 0 && newBotHostId
-          ? [{ key: 'no-bots', text: translate('bots.list.noBotsYet', 'No bots yet.') }]
+          ? [{ key: 'no-bots', text: t('bots.list.noBotsYet', 'No bots yet.') }]
           : []),
         ...endLines
       ]
+  // Paused bots fold into one section after the rest; a search lists its matches in place.
+  const isPaused = ({ entry }: DrawnBotEntry) => entry.kind === 'bot' && entry.bot.paused
+  const paused = searching ? [] : arranged.filter(isPaused)
+  const active = paused.length > 0 ? arranged.filter((entry) => !isPaused(entry)) : arranged
+  const sectionFolded = inputs.collapsedGroups.has(BOTS_GROUP_KEY)
+  const entryRows = sectionFolded ? [] : withBotDividers(active)
+  const pausedOpen = inputs.pausedOpen === true
+  const pausedItems =
+    sectionFolded || paused.length === 0
+      ? []
+      : [
+          pausedHeader(paused, pausedOpen),
+          ...(pausedOpen ? withBotDividers(paused).flatMap(({ items }) => items) : [])
+        ]
+  // A search shows every match.
+  const cap = searching ? null : capHostBotEntries(entryRows, Date.now())
+  const capped = cap ? { ...cap, data: [...cap.data, ...pausedItems] } : null
   return {
     sections: [
-      botsSection({
-        // Paused bots the options hide leave the count too, as on the desktop; a search counts its matches.
-        count: searching ? arranged.length : view.hidePausedBots ? shownTotal : total,
+      botsSection(t, {
+        // What the list shows: rows the options hide leave the count, as on the desktop; a search counts its matches.
+        count: arranged.length,
         lines,
         ...(newBotHostId ? { newBotHostId } : {}),
         // Groups are this computer's: New group counts its bots alone, whatever the search hides.
         botCount: local?.kind === 'listed' ? local.bots.length : 0,
         botPreview: arranged.flatMap(({ preview }) => preview ?? []),
-        data: inputs.collapsedGroups.has(BOTS_GROUP_KEY)
-          ? []
-          : arranged.flatMap(({ items }, index) =>
-              // Each bot or group after the first draws the divider above it.
-              items.map((item, at) =>
-                index > 0 && at === 0
-                  ? { row: item.row, view: { ...item.view, botDivider: true as const } }
-                  : item
-              )
-            )
+        data: [...entryRows.flatMap(({ items }) => items), ...pausedItems]
       })
     ],
-    listedIdentities
+    listedIdentities,
+    ...(capped ? { capped } : {})
   }
 }
 
-function botsSection(parts: {
-  count: number
-  lines: BotsListEndLine[]
-  newBotHostId?: ExecutionHostId
-  botCount?: number
-  botPreview?: NonNullable<Section['botPreview']>
-  data: Section['data']
-}): Section {
+/** Each bot or group after the first draws the divider above it. */
+function withBotDividers(
+  entries: readonly DrawnBotEntry[]
+): { entry: DrawnBotEntry; items: WorkspaceListItem[] }[] {
+  return entries.map((entry, index) => ({
+    entry,
+    items: entry.items.map((item, at) =>
+      index > 0 && at === 0
+        ? { row: item.row, view: { ...item.view, botDivider: true as const } }
+        : item
+    )
+  }))
+}
+
+/** The Paused section's header: how many, the first few faces, and what they need. */
+function pausedHeader(paused: readonly DrawnBotEntry[], open: boolean): WorkspaceListItem {
+  const first = paused[0].items[0]
+  return {
+    // The row it borrows is never drawn; not active, so the list's scroll never targets it.
+    row: { ...first.row, isActive: false },
+    view: {
+      sectionListKey: 'bots-paused',
+      botsPaused: {
+        count: paused.length,
+        open,
+        faces: paused.slice(0, 3).flatMap(({ items }) => {
+          const facts = items[0]?.view.botFacts
+          return facts ? [{ id: facts.botId, avatar: facts.avatar }] : []
+        }),
+        needs: paused.flatMap(({ preview }) => (preview ? [preview.needs] : []))
+      }
+    }
+  }
+}
+
+function botsSection(
+  t: Translate,
+  parts: {
+    count: number
+    lines: BotsListEndLine[]
+    newBotHostId?: ExecutionHostId
+    botCount?: number
+    botPreview?: NonNullable<Section['botPreview']>
+    data: Section['data']
+  }
+): Section {
   const { lines, botPreview = [], ...rest } = parts
   return {
     key: BOTS_GROUP_KEY,
-    title: translate('bots.section.title', 'Bots'),
+    title: t('bots.section.title', 'Bots'),
     ...rest,
     ...(lines.length > 0 ? { endLines: lines } : {}),
     botPreview
@@ -246,10 +295,10 @@ function groupHomes(listing: ListedHostBots, hostRows: readonly Worktree[]): str
   })
 }
 
-function pausedMatchesLine(count: number): string {
+function pausedMatchesLine(count: number, t: Translate): string {
   return count === 1
-    ? translate('bots.search.pausedMatches_one', '{{count}} paused match', { count })
-    : translate('bots.search.pausedMatches_other', '{{count}} paused matches', { count })
+    ? t('bots.search.pausedMatches_one', '{{count}} paused match', { count })
+    : t('bots.search.pausedMatches_other', '{{count}} paused matches', { count })
 }
 
 /** Whether a row stays in the project list: not one the Bots section lists. */

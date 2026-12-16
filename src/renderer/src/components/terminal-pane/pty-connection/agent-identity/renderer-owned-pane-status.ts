@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { readLiveRuntimePaneTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { resolveAgentStatusTerminalTitle } from '@/lib/agent-status/evidence/agent-status-terminal-title'
 import {
   normalizeCompatibleAgentTitleForOwner,
@@ -25,7 +26,11 @@ export function installRendererOwnedPaneStatus(session: ConnectPanePtySession): 
     if (!routing) {
       return
     }
-    const title = currentState.runtimePaneTitlesByTabId?.[session.deps.tabId]?.[session.pane.id]
+    const title = readLiveRuntimePaneTitle(
+      currentState.runtimePaneTitlesByTabId,
+      session.deps.tabId,
+      session.pane.id
+    )
     const authoritativePaneAgent = session.getAuthoritativePaneAgent()
     const agentType = resolveCompatibleAgentTypeForOwner(payload.agentType, authoritativePaneAgent)
     const statusPayload = agentType === payload.agentType ? payload : { ...payload, agentType }
@@ -73,10 +78,13 @@ export function installRendererOwnedPaneStatus(session: ConnectPanePtySession): 
       session.requiresFreshWorkingForAgentTaskCompleteNotification = false
     }
     const storedStatus = useAppStore.getState().agentStatusByPaneKey.get(session.cacheKey)
-    const notificationPayload =
-      typeof storedStatus?.stateStartedAt === 'number'
-        ? { ...statusPayload, stateStartedAt: storedStatus.stateStartedAt }
-        : statusPayload
+    const notificationPayload = {
+      ...statusPayload,
+      ...(storedStatus?.programStatus ? { programStatus: storedStatus.programStatus } : {}),
+      ...(typeof storedStatus?.stateStartedAt === 'number'
+        ? { stateStartedAt: storedStatus.stateStartedAt }
+        : {})
+    }
     // Why: hook lifecycle owns deferred side effects even when alerts are disabled.
     session.agentCompletionCoordinator.observeHookStatus(notificationPayload)
     if (payload.state === 'working' && session.pendingTerminalBellNotification) {

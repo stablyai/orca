@@ -6,6 +6,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import {
   beginLayoutFramePositions,
+  clearLayoutFrameResync,
   endLayoutFramePositions,
   layoutFramePositionKey,
   noteLayoutFrameEpoch,
@@ -17,7 +18,13 @@ import { framesDrawWorkspace } from './workspace-layout-frame-drawn-workspaces'
 /** Whose layout stream a sync shows, and which of the window's workspaces it draws. */
 export type LayoutFrameSource = {
   target: RuntimeClientTarget
+  /** Optional stream position key (defaults to layoutFramePositionKey(target)). */
+  positionKey?: string
+  /** Optional layout.subscribe params (e.g. { environmentId } for desktop-main paired fanout). */
+  subscribeParams?: { workspaces?: 'all' | string[]; environmentId?: string }
   draws: (state: AppState) => (key: string) => boolean
+  /** Which workspaces are this source's, drawn or not; defaults to `draws`. */
+  owns?: (state: AppState) => (key: string) => boolean
   /** Tabs this window draws that the source's frames never carry: every build keeps them as drawn. */
   heldTabs?: HeldDrawnTabs
   /** Frames under this window's ids; the local stream's already are. */
@@ -36,13 +43,17 @@ export function openLayoutFrameStream(
   receive: (frame: WorkspaceLayoutChangeFrame) => void,
   onOpen: (open: boolean) => void
 ): { close: () => void } {
-  const key = layoutFramePositionKey(source.target)
-  const local = source.target.kind === 'local'
+  const key = source.positionKey ?? layoutFramePositionKey(source.target)
+  const local = source.target.kind === 'local' && !source.subscribeParams?.environmentId
   let open = true
-  beginLayoutFramePositions(key)
+  let resyncStream: (() => void) | undefined
+  const onStall = (): void => {
+    resyncStream?.()
+  }
+  beginLayoutFramePositions(key, onStall)
   const stream = subscribeRuntimeLayout(
     source.target,
-    {},
+    source.subscribeParams ?? {},
     (frame) => {
       noteLayoutFrameEpoch(
         frame.type === 'snapshot' || frame.type === 'records' ? frame.epoch : undefined,
@@ -57,7 +68,7 @@ export function openLayoutFrameStream(
       if (status.state === 'connecting' && !open) {
         // The stream reopens after a loss; replies wait for its frames again.
         open = true
-        beginLayoutFramePositions(key)
+        beginLayoutFramePositions(key, resyncStream ? onStall : undefined)
         onOpen(true)
       } else if (status.state !== 'connecting' && status.state !== 'live') {
         open = false
@@ -67,10 +78,20 @@ export function openLayoutFrameStream(
       source.onStatus?.(status)
     },
     // After flush, check store before releasing replies: held tabs can still show the window’s tree.
-    (seq) => queueMicrotask(() => open && noteLayoutFramePosition(seq, key))
+    (seq, isSnapshot) =>
+      queueMicrotask(
+        () => open && noteLayoutFramePosition(seq, key, isSnapshot ? { snapshot: true } : undefined)
+      )
   )
+  resyncStream = stream.resync
+    ? () => stream.resync?.(new Error('layout stream stalled'))
+    : undefined
+  if (!resyncStream) {
+    clearLayoutFrameResync(key, onStall)
+  }
   return {
     close: () => {
+      clearLayoutFrameResync(key, onStall)
       stream.close()
       // A closed server stream sends no more frames: replies waiting on it show now.
       if (!local && open) {

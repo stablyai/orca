@@ -13,3 +13,16 @@ export function focusReachability(
     ? connector.reachability(record.distro, record.environmentId)
     : Promise.resolve('unreachable')
 }
+
+/** A focus entry or a due automation: lifts a park and may boot the distro. */
+export async function wakeWslHost(
+  connector: WslHostConnector,
+  record: { distro: string; environmentId: string },
+  parked: Set<string>
+): Promise<void> {
+  parked.delete(record.environmentId)
+  // No bridge in this process yet means nothing answers; skip the WSL round trip (#33110).
+  if ((await focusReachability(connector, record)) !== 'available') {
+    await connector.connect(record.distro)
+  }
+}

@@ -1,7 +1,9 @@
 // Bound nonconverging viewport refits to avoid stream churn, broken gestures and battery drain.
 
+import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { TerminalFrame } from '../../webview/terminal-webview-messages'
 import { translate } from '../../../i18n/mobile-i18n'
+import { terminalViewportUpdate } from '../../host-operations/mobile-terminal-operations'
 import type { MobileTerminalDiagnostics } from '../mobile-terminal-diagnostics'
 
 export const MAX_TERMINAL_VIEWPORT_RESUBSCRIBE_ATTEMPTS = 3
@@ -80,6 +82,7 @@ export function shouldResubscribeAfterViewportMeasure(args: {
 }
 
 type RetryGenerationToken = Readonly<Record<string, never>>
+type ObservedResize = { seq: number; cols: number; rows: number }
 
 // Refill only after a handle disappears and returns; ordinary list refreshes must not undo the retry bound.
 export class TerminalViewportResubscribeBudget {
@@ -87,6 +90,7 @@ export class TerminalViewportResubscribeBudget {
   private readonly absentSinceExhaustion = new Set<string>()
   private readonly announcedExhaustion = new Set<string>()
   private readonly retryGenerationByHandle = new Map<string, RetryGenerationToken>()
+  private readonly lastResizeByHandle = new Map<string, ObservedResize>()
 
   attempts(handle: string): number {
     return this.attemptsByHandle.get(handle) ?? 0
@@ -110,14 +114,23 @@ export class TerminalViewportResubscribeBudget {
     return this.retryGenerationByHandle.get(handle) === generation
   }
 
+  trackInFlightResize(handle: string, dims: TerminalViewportDims): () => boolean {
+    const seq = this.lastResizeByHandle.get(handle)?.seq ?? 0
+    return () => {
+      const r = this.lastResizeByHandle.get(handle)
+      return r != null && r.seq !== seq && (r.cols !== dims.cols || r.rows !== dims.rows)
+    }
+  }
+
   observeResize(
     handle: string,
     data: Readonly<Record<string, unknown>>,
     viewport: TerminalViewportDims | null
   ): readonly [number, number] {
     const { hostCols, hostRows } = readTerminalViewportDims(data)
-    const cols = hostCols ?? 80
-    const rows = hostRows ?? 24
+    const [cols, rows] = [hostCols ?? 80, hostRows ?? 24]
+    const seq = (this.lastResizeByHandle.get(handle)?.seq ?? 0) + 1
+    this.lastResizeByHandle.set(handle, { seq, cols, rows })
     if (viewport?.cols === cols && viewport.rows === rows) {
       this.markConverged(handle)
     }
@@ -125,7 +138,10 @@ export class TerminalViewportResubscribeBudget {
   }
 
   markConverged(handle: string): void {
-    this.forget(handle)
+    this.attemptsByHandle.delete(handle)
+    this.absentSinceExhaustion.delete(handle)
+    this.announcedExhaustion.delete(handle)
+    this.retryGenerationByHandle.delete(handle)
   }
 
   shouldAnnounceExhaustion(handle: string): boolean {
@@ -153,10 +169,8 @@ export class TerminalViewportResubscribeBudget {
   }
 
   forget(handle: string): void {
-    this.attemptsByHandle.delete(handle)
-    this.absentSinceExhaustion.delete(handle)
-    this.announcedExhaustion.delete(handle)
-    this.retryGenerationByHandle.delete(handle)
+    this.markConverged(handle)
+    this.lastResizeByHandle.delete(handle)
   }
 
   clear(): void {
@@ -164,6 +178,7 @@ export class TerminalViewportResubscribeBudget {
     this.absentSinceExhaustion.clear()
     this.announcedExhaustion.clear()
     this.retryGenerationByHandle.clear()
+    this.lastResizeByHandle.clear()
   }
 }
 
@@ -172,6 +187,7 @@ export type MutableRef<T> = { current: T }
 type TerminalFitWebView = {
   awaitReady: () => Promise<unknown>
   fitDimensions: (frame: { width: number; height: number }) => TerminalViewportDims | null
+  reflow?: (cols: number, rows: number, frame: TerminalFrame | null) => void
 }
 
 export type TerminalViewportFitPassArgs = {
@@ -181,6 +197,8 @@ export type TerminalViewportFitPassArgs = {
   hostRows: number | null
   displayMode?: string | null
   sentViewport: TerminalViewportDims | null
+  client?: Pick<RpcClient, 'sendRequest' | 'updateTerminalSubscriptionViewport'> | null
+  clientId?: string | null
   budget: TerminalViewportResubscribeBudget
   diagnostics: Pick<
     MobileTerminalDiagnostics,
@@ -259,14 +277,48 @@ export function runTerminalViewportFitPass(args: TerminalViewportFitPassArgs): v
       budget.markConverged(handle)
       return
     }
-    const resubscribe = (): void => {
-      if (
-        args.subscribeSeqRef.current.get(handle) !== seq ||
-        !budget.isRetryGenerationCurrent(handle, retryGeneration)
-      ) {
+    const isTargetCurrent = (): boolean => {
+      const cur = args.viewportRef.current
+      return (
+        args.subscribeSeqRef.current.get(handle) === seq &&
+        Boolean(args.getTerminalRef(handle)) &&
+        (!cur || (cur.cols === dims.cols && cur.rows === dims.rows))
+      )
+    }
+    const isRetryCurrent = (): boolean =>
+      isTargetCurrent() && budget.isRetryGenerationCurrent(handle, retryGeneration)
+    const applyViewportFit = async (): Promise<void> => {
+      if (!isRetryCurrent()) {
         return
       }
-      if (!args.getTerminalRef(handle)) {
+      // Prefer in-place updateViewport so initial fit never replays scrollback over the wire.
+      if (args.client && args.clientId != null) {
+        try {
+          const hadConflictingResize = budget.trackInFlightResize(handle, dims)
+          const reply = await terminalViewportUpdate.request(args.client, {
+            terminal: handle,
+            client: { id: args.clientId, type: 'mobile' as const },
+            viewport: dims
+          })
+          // Skip retryGeneration check here: the host's own Resized event may converge before the RPC reply arrives.
+          if (!isTargetCurrent()) {
+            return
+          }
+          const outcome = terminalViewportUpdate.interpret(reply)
+          // Converge only when applied without a newer conflicting host resize overwriting it.
+          if (outcome?.updated && outcome.applied && !hadConflictingResize()) {
+            args.client.updateTerminalSubscriptionViewport(handle, dims)
+            args
+              .getTerminalRef(handle)
+              ?.reflow?.(dims.cols, dims.rows, args.terminalFrameRef.current)
+            budget.markConverged(handle)
+            return
+          }
+        } catch {
+          // Fall through to legacy resubscribe.
+        }
+      }
+      if (!isRetryCurrent()) {
         return
       }
       diagnostics.streamResubscribing(handle, seq, dims, budget.attempts(handle), decision.delayMs)
@@ -279,9 +331,11 @@ export function runTerminalViewportFitPass(args: TerminalViewportFitPassArgs): v
     }
     if (decision.delayMs > 0) {
       // Keep input live during backoff; tear down only when retry fires.
-      args.scheduleDelayedAction(resubscribe, decision.delayMs)
+      args.scheduleDelayedAction(() => {
+        void applyViewportFit().catch(() => {})
+      }, decision.delayMs)
     } else {
-      resubscribe()
+      await applyViewportFit()
     }
   })()
 }

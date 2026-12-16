@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useInsertionEffect, useRef, useState, type RefObject } from 'react'
 import { isDictationUnderway, type DictationSession } from './dictation-session-machine'
 import { dispatchDictationControl } from './dictation-control-events'
 import { pressDictationTerminalEnter } from './dictation-insertion-target'
 import type { DictationKeptRecording } from './dictation-kept-recording'
+import { getUtf8ByteLength } from '../../../../shared/text/utf8-byte-limits'
 
 export type DictationQueuedSendKind = 'chat' | 'terminal'
 
@@ -21,11 +22,13 @@ export function useSendAfterDictation<Intent>(
 ): (intent?: Intent) => void {
   const pendingRef = useRef<{ intent?: Intent } | null>(null)
   const [landedTick, setLandedTick] = useState(0)
-  useEffect(() => {
+  // Why insertion: a chat hidden by Activity still commits this render but runs no other effects until shown; use-dictation-queued-send.test.tsx guards this across React upgrades.
+  useInsertionEffect(() => {
     const pending = pendingRef.current
     pendingRef.current = null
     if (pending) {
-      sendMessage(pending.intent)
+      // The send updates state, which an insertion effect may not.
+      queueMicrotask(() => sendMessage(pending.intent))
     }
   }, [landedTick, sendMessage])
   return (intent) => {
@@ -84,14 +87,23 @@ export function useDictationQueuedSend(
   /** Plain Enter typed in the pane being dictated into; true when it's held until the words land. */
   const queueTerminalEnter = useCallback(
     (eventTarget: EventTarget | null): boolean => {
-      const target = keptRef.current?.target
+      const kept = keptRef.current
+      const target = kept?.target
       // Only the pane's own terminal input: its search box and chat cover are portaled into the pane too.
       return (
+        kept !== null &&
         target?.kind === 'terminal' &&
         eventTarget instanceof HTMLElement &&
         eventTarget.classList.contains('xterm-helper-textarea') &&
         eventTarget.closest('.pane[data-pane-id]') === target.pane &&
-        queue('terminal', (stillQueued) => pressDictationTerminalEnter(target, stillQueued))
+        queue('terminal', (stillQueued) =>
+          // Runs after delivery settles, so the landed text is everything the pane must ingest first.
+          pressDictationTerminalEnter(
+            target,
+            stillQueued,
+            getUtf8ByteLength(kept.deliver.landedText())
+          )
+        )
       )
     },
     [keptRef, queue]

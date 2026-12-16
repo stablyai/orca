@@ -15,12 +15,12 @@ import {
   deferUntilWslDistroRunning,
   readSettledConfirmedRunningWslDistros
 } from '../discovery/wsl-background-distro-gate'
+import { readWslOrcadLivenessRunning } from './wsl-orcad-liveness-running-read'
 import type { WslDistroHolder } from '../discovery/wsl-distro-holder-types'
 import { readWslGuestIdentity } from '../execution/wsl-guest-process-identity'
 import type { WslOrcadConnection } from './wsl-orcad-connection-types'
 import type { WslOrcadConnectionManager } from './wsl-orcad-connection'
 import { defaultWslOrcadEnvironmentId } from './wsl-orcad-deploy'
-import { EXIT_SETTLE_MS } from './wsl-orcad-liveness-evidence'
 import { requireConfirmedRunning } from './wsl-orcad-connection-errors'
 import { WslOrcadLivenessSupervisor } from './wsl-orcad-liveness-supervisor'
 import { createWslOrcadHostTransport } from './wsl-orcad-host-transport'
@@ -49,14 +49,7 @@ export function createWslOrcadLivenessSupervisor(options: {
 }): WslOrcadLivenessSupervisor {
   return new WslOrcadLivenessSupervisor({
     manager: options.manager,
-    readRunning: ({ distro, exitedAt, probedAfter }) => {
-      const settled =
-        exitedAt === null || exitedAt === undefined ? undefined : exitedAt + EXIT_SETTLE_MS
-      return readSettledConfirmedRunningWslDistros(
-        distro,
-        probedAfter === undefined ? settled : Math.max(settled ?? -Infinity, probedAfter)
-      )
-    },
+    readRunning: readWslOrcadLivenessRunning,
     readIdentity: (distro, orcadPid) => readWslGuestIdentity(transportFor(distro), orcadPid),
     openWatch: (connection) =>
       probeThenWatchWslOrcadBridges(

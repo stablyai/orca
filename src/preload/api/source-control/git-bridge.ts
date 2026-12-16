@@ -1,4 +1,7 @@
 import type { GitBlameResult } from '../../../shared/git/blame/git-blame-types'
+import type { GitCommitOutcome } from '../../../shared/host-copy/host-copy'
+import type { DiscardStagedReceipt } from '../../../shared/source-control/listing/source-control-discard-all-sequence'
+import type { GitInspectionApi } from './git-inspection-api'
 import type {
   GitCommitAction,
   GitCommitActionResult
@@ -9,15 +12,18 @@ import type {
   GitForkSyncResult
 } from '../../../shared/git/remotes/git-fork-sync'
 import type {
+  GitAbortOperationRequest,
   ContinueRebaseAction,
   ContinueRebaseRequest,
   ContinueRebaseResult,
   GitStagingArea,
   RebaseFromBaseResult,
+  GitPullResult,
   GitUpstreamStatus
 } from '../../../shared/git/status/git-status-types'
 import type { ConflictResolution } from '../../../shared/source-control/listing/source-control-entry-actions'
 import type { GitPushTarget } from '../../../shared/worktree/types'
+import type { GitUpstreamDivergedProbeMode } from '../../../shared/git/remotes/git-upstream-status'
 import type { WorktreeAtRiskLocalFiles } from '../../../shared/worktree/removal/at-risk-local-files'
 import type { GitStageWorktreeScope } from '../../../shared/git/paths/git-stage-worktree-scope'
 import type {
@@ -26,6 +32,8 @@ import type {
   GitHistoryResult
 } from '../../../shared/git/history/git-history-types'
 import type { PreloadApi } from '../../api-types'
+
+type AbortArgs = { worktreePath: string; connectionId?: string } & GitAbortOperationRequest
 
 export const gitApi = {
   status: (args: {
@@ -86,10 +94,8 @@ export const gitApi = {
     ipcRenderer.invoke('git:conflictOperation', args),
   mutationInFlight: (args: { worktreePath: string; connectionId?: string }) =>
     ipcRenderer.invoke('git:mutationInFlight', args),
-  abortMerge: (args: { worktreePath: string; connectionId?: string }): Promise<void> =>
-    ipcRenderer.invoke('git:abortMerge', args),
-  abortRebase: (args: { worktreePath: string; connectionId?: string }): Promise<void> =>
-    ipcRenderer.invoke('git:abortRebase', args),
+  abortMerge: (args: AbortArgs): Promise<void> => ipcRenderer.invoke('git:abortMerge', args),
+  abortRebase: (args: AbortArgs): Promise<void> => ipcRenderer.invoke('git:abortRebase', args),
   continueRebase: (
     args: {
       worktreePath: string
@@ -99,15 +105,7 @@ export const gitApi = {
   ): Promise<ContinueRebaseResult> => ipcRenderer.invoke('git:continueRebase', args),
   rebaseAutoStash: (args: { worktreePath: string; connectionId?: string }): Promise<boolean> =>
     ipcRenderer.invoke('git:rebaseAutoStash', args),
-  diff: (args: {
-    worktreePath: string
-    filePath: string
-    staged: boolean
-    compareAgainstHead?: boolean
-    oldPath?: string
-    connectionId?: string
-    wakeWslDistro?: boolean
-  }) => ipcRenderer.invoke('git:diff', args),
+  diff: (args: Parameters<GitInspectionApi['diff']>[0]) => ipcRenderer.invoke('git:diff', args),
   branchCompare: (args: { worktreePath: string; baseRef: string; connectionId?: string }) =>
     ipcRenderer.invoke('git:branchCompare', args),
   commitCompare: (args: { worktreePath: string; commitId: string; connectionId?: string }) =>
@@ -116,12 +114,14 @@ export const gitApi = {
     worktreePath: string
     connectionId?: string
     pushTarget?: GitPushTarget
+    divergedProbeMode?: GitUpstreamDivergedProbeMode
   }): Promise<GitUpstreamStatus> => ipcRenderer.invoke('git:upstreamStatus', args),
   fetch: (args: {
     worktreePath: string
     worktreeId?: string
     connectionId?: string
     pushTarget?: GitPushTarget
+    forSync?: boolean
   }): Promise<void> => ipcRenderer.invoke('git:fetch', args),
   syncFork: (args: {
     worktreePath: string
@@ -141,40 +141,28 @@ export const gitApi = {
     worktreeId?: string
     connectionId?: string
     pushTarget?: GitPushTarget
-  }): Promise<void> => ipcRenderer.invoke('git:pull', args),
+    afterFetch?: boolean
+  }): Promise<GitPullResult> => ipcRenderer.invoke('git:pull', args),
   fastForward: (args: {
     worktreePath: string
     worktreeId?: string
     connectionId?: string
     pushTarget?: GitPushTarget
-  }): Promise<void> => ipcRenderer.invoke('git:fastForward', args),
+  }): Promise<GitPullResult> => ipcRenderer.invoke('git:fastForward', args),
   rebaseFromBase: (args: {
     worktreePath: string
     baseRef: string
     connectionId?: string
   }): Promise<RebaseFromBaseResult> => ipcRenderer.invoke('git:rebaseFromBase', args),
-  branchDiff: (args: {
-    worktreePath: string
-    compare: { baseRef: string; baseOid: string; headOid: string; mergeBase: string }
-    filePath: string
-    oldPath?: string
-    connectionId?: string
-    wakeWslDistro?: boolean
-  }) => ipcRenderer.invoke('git:branchDiff', args),
-  commitDiff: (args: {
-    worktreePath: string
-    commitOid: string
-    parentOid?: string | null
-    filePath: string
-    oldPath?: string
-    connectionId?: string
-    wakeWslDistro?: boolean
-  }) => ipcRenderer.invoke('git:commitDiff', args),
+  branchDiff: (args: Parameters<GitInspectionApi['branchDiff']>[0]) =>
+    ipcRenderer.invoke('git:branchDiff', args),
+  commitDiff: (args: Parameters<GitInspectionApi['commitDiff']>[0]) =>
+    ipcRenderer.invoke('git:commitDiff', args),
   commit: (args: {
     worktreePath: string
     message: string
     connectionId?: string
-  }): Promise<{ success: boolean; error?: string }> => ipcRenderer.invoke('git:commit', args),
+  }): Promise<GitCommitOutcome> => ipcRenderer.invoke('git:commit', args),
   createBranch: (args: {
     worktreePath: string
     name: string
@@ -191,11 +179,13 @@ export const gitApi = {
     commitId: string
     connectionId?: string
   }): Promise<GitCommitActionResult> => ipcRenderer.invoke('git:revert', args),
-  sequencerAbort: (args: {
-    worktreePath: string
-    operation: GitCommitAction
-    connectionId?: string
-  }): Promise<void> => ipcRenderer.invoke('git:sequencerAbort', args),
+  sequencerAbort: (
+    args: {
+      worktreePath: string
+      operation: GitCommitAction
+      connectionId?: string
+    } & GitAbortOperationRequest
+  ): Promise<void> => ipcRenderer.invoke('git:sequencerAbort', args),
   sequencerContinue: (args: {
     worktreePath: string
     operation: GitCommitAction
@@ -204,8 +194,7 @@ export const gitApi = {
   completeMerge: (args: {
     worktreePath: string
     connectionId?: string
-  }): Promise<{ success: boolean; error?: string }> =>
-    ipcRenderer.invoke('git:completeMerge', args),
+  }): Promise<GitCommitOutcome> => ipcRenderer.invoke('git:completeMerge', args),
   generateCommitMessage: (args: {
     worktreePath: string
     worktreeId?: string
@@ -276,7 +265,8 @@ export const gitApi = {
     worktreePath: string
     filePaths: string[]
     connectionId?: string
-  }): Promise<void> => ipcRenderer.invoke('git:bulkDiscard', args),
+    stagedPaths?: string[]
+  }): Promise<void | DiscardStagedReceipt> => ipcRenderer.invoke('git:bulkDiscard', args),
   remoteFileUrl: (args: {
     worktreePath: string
     relativePath: string

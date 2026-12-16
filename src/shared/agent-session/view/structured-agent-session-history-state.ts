@@ -15,12 +15,14 @@ import { foldStructuredAgentSubagentRosterPage } from './structured-agent-sessio
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import {
   noteStreamedTextRevision,
-  onlyStreamedTextChanged,
-  rowsBesideStreamedText
+  onlyStreamedTextChanged
 } from './structured-agent-session-streamed-text-rows'
 import { noteRevisedInPlace } from './revised-in-place-lists'
 import { admitAgentSessionBackgroundTaskState } from '../background-tasks/agent-session-background-task-state-admission'
-import { agentSessionHasOlderTranscript } from '../conversation-context/agent-session-context-clear'
+import {
+  agentSessionHasOlderTranscript,
+  isAgentSessionContextClear
+} from '../conversation-context/agent-session-context-clear'
 
 /** A frame without `hostNow` (older host) leaves the previous sample in place. */
 export function hostClockField(
@@ -204,15 +206,14 @@ export function liveItemsWithinWindow(
   return incoming.filter((item) => item.sequence >= head.sequence)
 }
 
-/** Whether older history stays offered after a merge. A trim leaves older rows behind the cursor,
- *  and streamed text moves no `/clear` divider, so a text-only revision keeps the last answer. */
+/** A pageable window has no loaded divider, so only an incoming divider can close it. */
 export function hasOlderAfterMerge(
-  previous: readonly AgentJournalRenderItem[],
   items: readonly AgentJournalRenderItem[],
+  incoming: readonly AgentJournalRenderItem[],
   trimmed: boolean,
   hadOlder: boolean
 ): boolean {
-  return !trimmed && rowsBesideStreamedText(items) === rowsBesideStreamedText(previous)
-    ? hadOlder
+  return hadOlder && !incoming.some((item) => isAgentSessionContextClear(item.body))
+    ? true
     : agentSessionHasOlderTranscript(items, trimmed || hadOlder)
 }

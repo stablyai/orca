@@ -19,6 +19,11 @@ import { hookIdOfActor, hookIdOfRule } from './webhook-names.js'
 import { WEBHOOK_NOTICE_CONDITIONS, WebhookHookIdSchema } from './webhook-messages.js'
 import { PrEventSchema } from './pr-event-messages.js'
 import {
+  ConnectorItemAskConversationSchema,
+  ItemAnswerFields,
+  isValidItemAnswer
+} from './item-ask-messages.js'
+import {
   ShareAcceptFields,
   ShareDeclinedFields,
   ShareResolvedFields,
@@ -176,6 +181,15 @@ const BareMention = z.literal(true).optional()
 // tell the agent how long it waited. An older machine ignores it.
 const AskedAt = EpochMsSchema.optional()
 
+// A choice button pressed on a bot's reply: its postId and 0-based choice index.
+// Sent only by a cloud listing `reply.choices.ref`; an older machine ignores it.
+export const ConnectorChoiceRefSchema = z.object({
+  postId: z.string().min(1).max(128),
+  index: z.number().int().nonnegative()
+})
+export type ConnectorChoiceRef = z.infer<typeof ConnectorChoiceRefSchema>
+const ChoiceRef = ConnectorChoiceRefSchema.optional()
+
 // What the cloud sends. The machine settles a kind or shape it cannot read as {outcome:'unsupported'}.
 export const ConnectorDeliverySchema = z.discriminatedUnion('kind', [
   z.object({
@@ -187,8 +201,12 @@ export const ConnectorDeliverySchema = z.discriminatedUnion('kind', [
     // A bot's: an older machine ignores it.
     asker: ConnectorAskerSchema.optional(),
     automations: TurnAutomations,
+    // An older cloud omitted this; a newer one says whether this start explicitly @mentioned the
+    // bot, so a machine can distinguish it from a legacy start.
+    mentioned: z.boolean().optional(),
     bareMention: BareMention,
-    askedAt: AskedAt
+    askedAt: AskedAt,
+    choice: ChoiceRef
   }),
   z.object({
     ...DeliveryBase,
@@ -201,6 +219,7 @@ export const ConnectorDeliverySchema = z.discriminatedUnion('kind', [
     // ignores it.
     mentioned: z.literal(true).optional(),
     askedAt: AskedAt,
+    choice: ChoiceRef,
     // Resume pressed on the failed turn `turnId` (its turn-started `at`): the machine continues the
     // chat only while its newest turn is still failed, else refuses NOT_FAILED_REFUSAL. Sent only
     // to a machine that lists resume.
@@ -268,7 +287,17 @@ export const ConnectorDeliverySchema = z.discriminatedUnion('kind', [
     .refine(isOnItsShare),
   z
     .object({ ...ShareDelivery, kind: z.literal('share_declined'), ...ShareDeclinedFields })
-    .refine(isOnItsShare)
+    .refine(isOnItsShare),
+  // Sent only to a machine that lists item.ask.card, on an isolated Slack delivery conversation key
+  // with the real Slack thread/DM carried in originConversation (item-ask-messages.ts).
+  z
+    .object({
+      ...DeliveryBase,
+      conversation: ConnectorItemAskConversationSchema,
+      kind: z.literal('item_answer'),
+      ...ItemAnswerFields
+    })
+    .refine(isValidItemAnswer)
 ])
 
 const absent = z.never().optional()
@@ -296,6 +325,7 @@ export const ConnectorDeliveryResultSchema = z.discriminatedUnion('outcome', [
   z.object({
     outcome: z.literal('accepted'),
     reopened: z.literal(true).optional(),
+    muted: z.literal(true).optional(),
     // The machine ran the automations the start or send carried, in its turn.
     inTurn: z.literal(true).optional()
   }),

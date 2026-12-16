@@ -311,8 +311,8 @@ export function WorkspaceAttachmentSearch({
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
                 <Button type="button" variant="ghost" size="xs">
-                  <ChevronDown className="size-3" />
                   {t('workspace.links.referenceType', 'Reference type')}
+                  <ChevronDown className="size-3" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">

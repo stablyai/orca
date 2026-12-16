@@ -12,6 +12,7 @@ import { readManagedHookEventsFromJson } from '../agent-hooks/installation/confi
 import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import { parseMuseSettingsText } from './hook-config-json'
+import { resolveXdgAppConfigDirectory } from '../../shared/agent-launch/environment/xdg-app-config-directory'
 
 const MUSE_SCRIPT_BASE = 'muse-hook'
 
@@ -35,9 +36,11 @@ export const MUSE_HOOK_EVENTS = [
 export const MUSE_MANAGED_HOOKS_FILE_NAME = 'muse-hooks.json'
 
 function getMuseConfigDir(home: string): string {
-  // Match the CLI's XDG_CONFIG_HOME resolution.
-  const xdg = process.env.XDG_CONFIG_HOME?.trim()
-  return xdg ? join(xdg, 'muse') : join(home, '.config', 'muse')
+  return resolveXdgAppConfigDirectory(
+    { XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME },
+    home,
+    'muse'
+  )
 }
 
 export function getMuseConfigPath(): string {

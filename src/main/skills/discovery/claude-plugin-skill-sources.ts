@@ -3,6 +3,7 @@ import { stablePathId } from './skill-discovery-classification'
 import type { SkillScanRoot } from './skill-discovery-sources'
 import { readPluginMetadataFile, safePluginLabel } from './plugin-skill-metadata'
 import { parseJsonObject } from '../../../shared/workspace-setup/setup-script-import-parsers'
+import { skillSourceLabel } from '../../../shared/host-copy/host-copy'
 
 export type SkillDiscoveryPathApi = Pick<
   typeof posix,
@@ -162,7 +163,9 @@ function resolveClaudePluginSkillInstalls(
       roots.set(skillsPath, {
         root: {
           id: `claude-plugin-${stablePathId(skillsPath)}`,
-          label: `Claude plugin ${safePluginLabel(pluginName || pathApi.basename(pluginId))}`,
+          ...skillSourceLabel('skillSourceClaudePlugin', {
+            plugin: safePluginLabel(pluginName || pathApi.basename(pluginId))
+          }),
           path: skillsPath,
           sourceKind: 'plugin',
           ...(pluginName ? { pluginName } : {}),

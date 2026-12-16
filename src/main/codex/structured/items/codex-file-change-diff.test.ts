@@ -5,6 +5,7 @@ import { projectCodexHistoryItem } from '../../history/journal-views/codex-histo
 import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { itemBlocks } from '../../../../shared/agent-session/view/structured-agent-session-item-blocks'
 import { agentJournalItemForWire } from '../../../native-chat/agent-session-wire/publication/history/agent-session-item-wire-form'
+import { diffFromToolCall } from '../../../../shared/native-chat/tools/native-chat-diff'
 import {
   buildEditCards,
   buildEditSummaries
@@ -97,6 +98,28 @@ describe('Codex multi-file fileChange', () => {
     expect(turnEdits(item && codexJournalItem(item).body).summary).toEqual([
       { path: '/w/b.txt', oldPath: null, changeKind: 'edited', added: 1, removed: 1 },
       { path: '/w/to.txt', oldPath: '/w/from.txt', changeKind: 'renamed', added: 1, removed: 1 }
+    ])
+  })
+
+  it('shows the rename destination of an unfinished change restored from rollout history', () => {
+    const item = codexRolloutItem({
+      type: 'file_change',
+      id: 'fc1',
+      changes: {
+        '/w/from.txt': {
+          type: 'update',
+          unified_diff: '@@ -1 +1 @@\n-x\n+y\n',
+          move_path: '/w/to.txt'
+        }
+      }
+    })
+    const body = item && codexJournalItem(item).body
+    if (body?.kind !== 'tool-call') {
+      throw new Error('expected a tool call')
+    }
+    expect(diffFromToolCall(body.name, body.input)?.slice(0, 2)).toEqual([
+      { kind: 'meta', text: '--- /w/from.txt' },
+      { kind: 'meta', text: '+++ /w/to.txt' }
     ])
   })
 

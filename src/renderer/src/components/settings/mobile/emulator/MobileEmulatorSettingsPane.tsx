@@ -20,6 +20,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { emulatorErrorText, emulatorMessageText } from '@/lib/simulator/launch/emulator-error-copy'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { appStoreActions } from '@/store/actions'
 
 type SimulatorDeviceRow = {
   name: string
@@ -75,8 +76,12 @@ function statusBadgeClassName(availability: EmulatorAvailability | null, enabled
 
 function availabilityDetail(
   availability: EmulatorAvailability | null,
+  enabled: boolean,
   t: Translate = translate
 ): string {
+  if (!enabled) {
+    return emulatorMessageText({ messageCode: 'disabled' })
+  }
   if (!availability) {
     return t(
       'auto.components.settings.MobileEmulatorSettingsPane.06b06429c6',
@@ -139,13 +144,16 @@ export function MobileEmulatorSettingsPane({
     }
   }, [])
 
+  // Probing runs adb, which can start the adb server, so check only while enabled.
   useEffect(() => {
-    void refreshAvailability()
-  }, [refreshAvailability])
+    if (enabled) {
+      void refreshAvailability()
+    }
+  }, [enabled, refreshAvailability])
 
   const devices = availability?.devices ?? []
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <SettingsGroup>
         <SearchableSetting
           title={t(
@@ -166,7 +174,7 @@ export function MobileEmulatorSettingsPane({
             )}
             description={t(
               'auto.components.settings.MobileEmulatorSettingsPane.f9af91ea26',
-              'Shows the New Mobile Emulator action and allows agents to attach to the active emulator.'
+              'Show New Mobile Emulator and let agents connect to the active emulator.'
             )}
             checked={enabled}
             onChange={() => updateSettings({ mobileEmulatorEnabled: !enabled })}
@@ -182,7 +190,7 @@ export function MobileEmulatorSettingsPane({
                   )}
                 </Label>
                 <p className="text-xs text-muted-foreground">
-                  {availabilityDetail(availability, t)}
+                  {availabilityDetail(availability, enabled, t)}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
@@ -202,7 +210,7 @@ export function MobileEmulatorSettingsPane({
                     'Refresh emulator availability'
                   )}
                   onClick={() => void refreshAvailability()}
-                  disabled={refreshing}
+                  disabled={refreshing || !enabled}
                 >
                   {refreshing ? (
                     <Loader2 className="size-3.5 animate-spin" />
@@ -218,7 +226,8 @@ export function MobileEmulatorSettingsPane({
                 availability={availability}
                 configuredPath={settings.androidSdkPath ?? null}
                 onSetAndroidSdkPath={async (path) => {
-                  await updateSettings({ androidSdkPath: path })
+                  // Rejects so the Locate/Clear toast reports a failed save instead of passing silently.
+                  await appStoreActions.updateSettingsOrThrow({ androidSdkPath: path })
                   await refreshAvailability()
                 }}
               />
@@ -231,6 +240,21 @@ export function MobileEmulatorSettingsPane({
             enabled={enabled}
             updateSettings={updateSettings}
           />
+
+          <div id={MOBILE_EMULATOR_SETTING_ANCHORS.androidClipboard}>
+            <SettingsSwitchRow
+              label={t('emulator.clipboard.label', 'Copy from Android to this computer')}
+              description={t(
+                'emulator.clipboard.description',
+                'Sync copied Android text to this computer for newly opened devices. Android shows a notice for each copy.'
+              )}
+              checked={settings.mobileEmulatorAndroidClipboardSync !== false}
+              disabled={!enabled}
+              onChange={(checked) =>
+                void updateSettings({ mobileEmulatorAndroidClipboardSync: checked })
+              }
+            />
+          </div>
         </SearchableSetting>
       </SettingsGroup>
 

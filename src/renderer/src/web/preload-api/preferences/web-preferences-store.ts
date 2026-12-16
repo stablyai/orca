@@ -10,14 +10,7 @@ import {
   normalizePRBotAuthorOverrides
 } from '../../../../../shared/source-control/review-comments/pr-bot-author-overrides'
 import { readStoredWebRuntimeEnvironment } from '../../pairing/web-runtime-environment'
-import {
-  mergeSettings,
-  stripRetiredWebChatSettings,
-  migrateStoredWebSettings,
-  needsChatUiChoiceCarry,
-  retainOriginalWebChatSetting,
-  runtimeChatPermissionSetting
-} from './web-preference-normalization'
+import * as prefNorm from './web-preference-normalization'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { followHostVoiceSettings } from '../agents/web-speech-api'
 import {
@@ -26,34 +19,20 @@ import {
 } from '../../runtime/client/web-runtime-session'
 import { zcodePlanSiteOwner, settingsForZcodePlanSiteOwner } from './web-zcode-plan-site'
 import * as cardPreferences from '../workspaces/web-worktree-card-style-sync'
+import { seedBrowserCohortDefaults } from './web-defaults-cohort'
 import { SETTINGS_STORAGE_KEY, UI_STORAGE_KEY, readJson, writeJson } from '../web-storage'
 
 export type WebSettingsApi = NonNullable<PreloadApi['settings']>
 type SettingsResult = { settings: Partial<GlobalSettings> }
 
-function isStoredSettingsObject(raw: string | null): boolean {
-  if (!raw) {
-    return false
-  }
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
-  } catch {
-    return false
-  }
-}
-
 export function getStoredSettings(): GlobalSettings {
   webRuntimeState.activeEnvironment ??= readStoredWebRuntimeEnvironment()
   const defaults = { ...getDefaultSettings('~'), artifactSharingEnabled: false } // Host grants it.
   const rawStoredSettings = window.localStorage.getItem(SETTINGS_STORAGE_KEY)
-  const hasStoredSettings = isStoredSettingsObject(rawStoredSettings)
+  const hasStoredSettings = prefNorm.isStoredSettingsObject(rawStoredSettings)
   const stored = readJson<Partial<GlobalSettings>>(SETTINGS_STORAGE_KEY, {})
-  const migratedStored = migrateStoredWebSettings(stored)
-  if (hasStoredSettings && typeof migratedStored.experimentalAppRail !== 'boolean') {
-    // Existing browser profiles keep the app rail off unless they explicitly chose it.
-    migratedStored.experimentalAppRail = false
-  }
+  const migratedStored = prefNorm.migrateStoredWebSettings(stored)
+  seedBrowserCohortDefaults(migratedStored, rawStoredSettings)
   delete migratedStored.nativeChatAutoContinueAfterUsageLimit
   if (
     hasStoredSettings &&
@@ -73,11 +52,16 @@ export function getStoredSettings(): GlobalSettings {
       stored.pluginAppThemeLight !== migratedStored.pluginAppThemeLight ||
       stored.pluginAppThemeDark !== migratedStored.pluginAppThemeDark ||
       stored.experimentalAppRail !== migratedStored.experimentalAppRail ||
-      needsChatUiChoiceCarry(stored) ||
+      stored.experimentalActivityCenter !== migratedStored.experimentalActivityCenter ||
+      stored.showMobileButton !== migratedStored.showMobileButton ||
+      stored.experimentalWorktreeCardV2 !== migratedStored.experimentalWorktreeCardV2 ||
+      stored.worktreeCardStyleInSettings !== migratedStored.worktreeCardStyleInSettings ||
+      stored.nativeChatComposerDetails !== migratedStored.nativeChatComposerDetails ||
+      prefNorm.needsChatUiChoiceCarry(stored) ||
       stored.uiLanguagePortugueseMigrationApplied !== true)
   ) {
     try {
-      writeJson(SETTINGS_STORAGE_KEY, retainOriginalWebChatSetting(migratedStored, stored))
+      writeJson(SETTINGS_STORAGE_KEY, prefNorm.retainOriginalWebChatSetting(migratedStored, stored))
       if (osc52ClipboardDefaultOnOverridesPersistedOff(stored)) {
         // readLocalWebUIState calls getStoredSettings; raw merge avoids recursive migration writes.
         writeJson(UI_STORAGE_KEY, {
@@ -90,7 +74,7 @@ export function getStoredSettings(): GlobalSettings {
       // localStorage must not stop the web client. The next settings read retries it.
     }
   }
-  const settings = mergeSettings(
+  const settings = prefNorm.mergeSettings(
     {
       ...defaults,
       activeRuntimeEnvironmentId: null
@@ -108,7 +92,7 @@ export function writeStoredSettings(
   explicitActiveRuntimeEnvironmentId?: string | null
 ): void {
   const stored = readJson<Partial<GlobalSettings>>(SETTINGS_STORAGE_KEY, {})
-  const durable = retainOriginalWebChatSetting(settings, stored)
+  const durable = prefNorm.retainOriginalWebChatSetting(settings, stored)
   delete durable.nativeChatAutoContinueAfterUsageLimit
   if (explicitActiveRuntimeEnvironmentId !== undefined) {
     durable.activeRuntimeEnvironmentId = explicitActiveRuntimeEnvironmentId
@@ -123,7 +107,7 @@ export function writeStoredSettings(
 }
 
 function settleRuntimeSettings(patch: Partial<GlobalSettings>): GlobalSettings {
-  const next = mergeSettings(getStoredSettings(), patch)
+  const next = prefNorm.mergeSettings(getStoredSettings(), patch)
   writeStoredSettings(next)
   return next
 }
@@ -180,7 +164,13 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
         result.settings.prBotAuthorOverrides
       )
     }
-    Object.assign(runtimeSettings, runtimeChatPermissionSetting(result.settings))
+    Object.assign(
+      runtimeSettings,
+      prefNorm.runtimeChatPermissionSetting(result.settings),
+      prefNorm.isSameRuntimeEnvironment(currentEnvironment, requestedEnvironment)
+        ? prefNorm.runtimeWorkspaceDirectorySettings(result.settings)
+        : {}
+    )
     chatSettings.publish(requestedEnvironment, result.settings)
     // Read-only host capability; a host without a sharing service omits it, which must not keep a stale local grant.
     runtimeSettings.artifactSharingEnabled = result.settings.artifactSharingEnabled === true
@@ -238,13 +228,21 @@ export async function syncRuntimeBackedSettings(
         updates.prBotAuthorOverrides
       )
     }
-    Object.assign(runtimeUpdates, await chatSettings.updates(updates, requestedEnvironment))
+    const workspaceDirUpdates = prefNorm.runtimeWorkspaceDirectorySettingUpdates(updates)
+    const hasWorkspaceDirUpdates = Object.keys(workspaceDirUpdates).length > 0
+    Object.assign(
+      runtimeUpdates,
+      workspaceDirUpdates,
+      await chatSettings.updates(updates, requestedEnvironment)
+    )
     if (Object.keys(runtimeUpdates).length > 0) {
       try {
         // Host-gated settings are written only to the host whose support was checked.
         const result =
+          hasWorkspaceDirUpdates ||
           typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean' ||
-          typeof runtimeUpdates.worktreeCardDetailsRow === 'boolean'
+          typeof runtimeUpdates.worktreeCardDetailsRow === 'boolean' ||
+          typeof runtimeUpdates.experimentalWorktreeCardV2 === 'boolean'
             ? await chatSettings.call<SettingsResult>(
                 requestedEnvironment,
                 'settings.update',
@@ -252,33 +250,28 @@ export async function syncRuntimeBackedSettings(
               )
             : await callRuntimeResult<SettingsResult>('settings.update', runtimeUpdates, 15_000)
         chatSettings.publish(requestedEnvironment, result.settings)
-        const runtimeSettings = stripRetiredWebChatSettings(result.settings)
-        delete runtimeSettings.nativeChatAutoContinueAfterUsageLimit
-        delete runtimeSettings.agentDefaultSurface
-        delete runtimeSettings.nativeChatProviders
+        const runtimeSettings = prefNorm.stripBrowserLocalRuntimeSettings(result.settings)
         delete runtimeSettings.activeRuntimeEnvironmentId
+        const sameEnvironment = prefNorm.isSameRuntimeEnvironment(
+          requireActiveEnvironmentOrNull(),
+          requestedEnvironment
+        )
         const updatedVisibilityDefaults = normalizeWorktreeVisibilityDefaults(
           runtimeSettings.worktreeVisibilityDefaults
         )
-        if (
-          requireActiveEnvironmentOrNull()?.id === requestedEnvironment.id &&
-          updatedVisibilityDefaults
-        ) {
+        if (sameEnvironment && updatedVisibilityDefaults) {
           webRuntimeState.worktreeVisibilityDefaultsRuntimeEnvironmentId = requestedEnvironment.id
           webRuntimeState.worktreeVisibilityDefaultsRuntimeValue = updatedVisibilityDefaults
         }
         delete runtimeSettings.worktreeVisibilityDefaults
-        // Host voice is read only through followHostVoiceSettings, which also checks this page can capture.
-        delete runtimeSettings.voice
-        // The host's own switches, not this browser's notification settings.
-        Reflect.deleteProperty(runtimeSettings, 'hostNotifications')
-        if (requireActiveEnvironmentOrNull()?.id !== requestedEnvironment.id) {
-          delete runtimeSettings.worktreeCardDetailsRow
+        if (!sameEnvironment) {
+          prefNorm.stripStaleEnvironmentRuntimeSettings(runtimeSettings)
         }
         return settleRuntimeSettings(runtimeSettings)
       } catch (error) {
         if (
           visibilityDefaults ||
+          hasWorkspaceDirUpdates ||
           typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean'
         ) {
           throw error
@@ -307,7 +300,7 @@ export async function updateRuntimePRBotAuthorOverride(args: {
     })
   }
   const local = getStoredSettings()
-  const next = mergeSettings(local, {
+  const next = prefNorm.mergeSettings(local, {
     prBotAuthorOverrides: applyPRBotAuthorOverride(
       local.prBotAuthorOverrides,
       args.author,

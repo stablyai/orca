@@ -2,8 +2,9 @@ import { isWindowsAbsolutePathLike } from '../../../../src/shared/file-access/cr
 import { formatImageDropPasteText } from '../../../../src/shared/terminal/input/image-path-paste'
 import { formatAgentImagePath } from '../../../../src/shared/native-chat/input/composer/agent-image-paste'
 import { MOBILE_CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS } from './mobile-clipboard-image-upload-chunk'
-import '../../transport/connection/stable-logical-rpc-client'
 import { isLogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
+import { isLogicalClientSuspendedError } from '../../transport/connection/logical-client-suspended-error'
+import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import {
   clipboardImageSaveAsTempFile,
   clipboardImageUploadAbort,
@@ -16,7 +17,7 @@ import {
 export const MOBILE_CLIPBOARD_IMAGE_MAX_BASE64_CHARS = 24 * 1024 * 1024
 
 export const MOBILE_CLIPBOARD_IMAGE_SINGLE_FRAME_FALLBACK_BASE64_CHARS = 256 * 1024
-const MOBILE_CLIPBOARD_IMAGE_UPLOAD_CUTOVER_MAX_RETRIES = 1
+const MOBILE_CLIPBOARD_IMAGE_UPLOAD_RECONNECT_MAX_RETRIES = 2
 
 const DATA_URL_PREFIX_RE = /^data:image\/[a-z0-9.+-]+;base64,/i
 const BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/
@@ -35,7 +36,12 @@ export function normalizeMobileClipboardImageBase64(data: string): string {
 export async function saveMobileClipboardImageAsTempFile(
   client: MobileClipboardImageRpcSender,
   imageData: string,
-  args?: { connectionId?: string | null; fileName?: string }
+  args?: {
+    connectionId?: string | null
+    fileName?: string
+    /** Resolves true once the connection is back. Without it only a connection move is retried. */
+    waitForReconnect?: () => Promise<boolean>
+  }
 ): Promise<string> {
   const contentBase64 = normalizeMobileClipboardImageBase64(imageData)
   const connectionId = args?.connectionId ?? null
@@ -49,14 +55,30 @@ export async function saveMobileClipboardImageAsTempFile(
       )
     } catch (error) {
       if (
-        !isLogicalClientCutoverError(error) ||
-        retry >= MOBILE_CLIPBOARD_IMAGE_UPLOAD_CUTOVER_MAX_RETRIES
+        retry >= MOBILE_CLIPBOARD_IMAGE_UPLOAD_RECONNECT_MAX_RETRIES ||
+        !(await canRetryUploadAfter(error, args?.waitForReconnect))
       ) {
         throw error
       }
       // Why: upload replay can create only temp state; terminal input is sent after this returns.
     }
   }
+}
+
+// A Wi-Fi/cellular switch drops or moves the connection under an upload; the same image goes again once it is back.
+async function canRetryUploadAfter(
+  error: unknown,
+  waitForReconnect: (() => Promise<boolean>) | undefined
+): Promise<boolean> {
+  if (!waitForReconnect) {
+    return isLogicalClientCutoverError(error)
+  }
+  return (
+    (isLogicalClientCutoverError(error) ||
+      isLogicalClientSuspendedError(error) ||
+      isRpcDeliveryUnknown(error)) &&
+    (await waitForReconnect())
+  )
 }
 
 async function uploadMobileClipboardImageTransaction(

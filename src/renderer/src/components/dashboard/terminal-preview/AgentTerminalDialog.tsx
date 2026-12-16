@@ -58,7 +58,7 @@ function AgentTerminalFrame({
           <AgentTypeIcon agentType={card.agentType} size={13} />
         </span>
         {title}
-        <span className="text-[11px] text-muted-foreground">
+        <span className="shrink-0 text-[11px] text-muted-foreground">
           {formatAgentTypeLabel(card.agentType)} ·{' '}
           {agentStateLabel(dashboardCardDisplayState(card))}
         </span>
@@ -147,8 +147,12 @@ export function AgentTerminalDialog({
             }
             focusHandoff.current = false
           }}
-          // Override max-width at the same breakpoint as DialogContent’s sm:max-w-lg default.
-          className="flex w-[calc(100vw-40px)] max-w-none flex-col gap-0 p-0 sm:max-w-none"
+          size="flush"
+          // Only a live terminal needs the window's width; text-only content keeps sm:max-w-lg.
+          className={cn(
+            'flex flex-col',
+            card.ptyId && 'w-[calc(100vw-40px)] max-w-none sm:max-w-none'
+          )}
           // Place the close control in the compact header; the default absolute offsets assume dialog padding.
           showCloseButton={false}
           // Let xterm consume Escape as interrupt without closing the dialog; outside clicks still dismiss.
@@ -167,9 +171,11 @@ export function AgentTerminalDialog({
           <AgentTerminalFrame
             card={card}
             title={
-              <DialogTitle className="text-[12px] leading-normal font-semibold">
-                {card.worktreeName}
-              </DialogTitle>
+              <div className="min-w-0">
+                <DialogTitle className="text-[12px] leading-normal font-semibold">
+                  {card.worktreeName}
+                </DialogTitle>
+              </div>
             }
             onOpenChange={changeOpen}
             onReveal={onReveal}

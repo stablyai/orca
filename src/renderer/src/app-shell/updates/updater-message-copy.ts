@@ -2,6 +2,7 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { LinuxPackageCommandUnavailableReason } from '../../../../shared/updater/update-status-types'
 import { isReleaseChannel, type ReleaseChannel } from '../../../../shared/updater/release-channel'
+import { PROFILE_STATE_LATEST_JSON_ROLLBACK_COMMAND } from '../../../../shared/updater/profile-state-build-compatibility'
 import {
   UPDATER_FAILURE_COPY,
   type UpdaterFailureCode
@@ -11,7 +12,6 @@ const CHANNEL_LABELS: Record<ReleaseChannel, (t: Translate) => string> = {
   stable: (t) => t('auto.components.settings.ReleaseChannelSection.stableLabel', 'Stable'),
   rc: (t) => t('auto.components.settings.ReleaseChannelSection.rcLabel', 'RC'),
   hourly: (t) => t('auto.components.settings.ReleaseChannelSection.hourlyLabel', 'Hourly'),
-  daily: (t) => t('auto.components.settings.ReleaseChannelSection.dailyLabel', 'Daily'),
   adhoc: (t) => t('auto.components.settings.ReleaseChannelSection.adhocLabel', 'Ad hoc')
 }
 
@@ -38,12 +38,52 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
       'updates.failure.automaticInstallCheckpointFailed',
       UPDATER_FAILURE_COPY.automaticInstallCheckpointFailed
     ),
+  restartToInstallFailedMac: () =>
+    translate(
+      'updates.failure.restartToInstallFailedMac',
+      UPDATER_FAILURE_COPY.restartToInstallFailedMac
+    ),
+  installerStartFailed: () =>
+    translate('updates.failure.installerStartFailed', UPDATER_FAILURE_COPY.installerStartFailed),
+  runningInstancesCheckFailed: () =>
+    translate(
+      'updates.failure.runningInstancesCheckFailed',
+      UPDATER_FAILURE_COPY.runningInstancesCheckFailed
+    ),
+  serveRestartPrepareFailed: () =>
+    translate(
+      'updates.failure.serveRestartPrepareFailed',
+      UPDATER_FAILURE_COPY.serveRestartPrepareFailed
+    ),
+  serveNotSupervised: () =>
+    translate('updates.failure.serveNotSupervised', UPDATER_FAILURE_COPY.serveNotSupervised),
+  serveUpdateIncomplete: (param) => {
+    const reason = param('reason')
+    return reason === null
+      ? null
+      : translate(
+          'updates.failure.serveUpdateIncomplete',
+          UPDATER_FAILURE_COPY.serveUpdateIncomplete,
+          { reason }
+        )
+  },
   releaseNotReady: () =>
     translate('updates.failure.releaseNotReady', UPDATER_FAILURE_COPY.releaseNotReady),
   updateServerUnreachable: () =>
     translate(
       'updates.failure.updateServerUnreachable',
       UPDATER_FAILURE_COPY.updateServerUnreachable
+    ),
+  daemonProtocolDowngrade: () =>
+    translate(
+      'updates.failure.daemonProtocolDowngrade',
+      UPDATER_FAILURE_COPY.daemonProtocolDowngrade
+    ),
+  profileStateRollbackRequired: () =>
+    translate(
+      'updates.failure.profileStateRollbackRequired',
+      UPDATER_FAILURE_COPY.profileStateRollbackRequired,
+      { command: PROFILE_STATE_LATEST_JSON_ROLLBACK_COMMAND }
     ),
   channelUnsupportedPlatform: (param) => {
     const channel = param('channel')
@@ -234,6 +274,14 @@ export function updaterMessageText(source: {
   messageParams?: unknown
 }): string {
   return codedText(source.messageCode, source.messageParams) ?? source.message
+}
+
+/** True when the message's code resolved to copy (prose), false when it falls back to raw text. */
+export function hasTranslatedUpdaterMessage(source: {
+  messageCode?: unknown
+  messageParams?: unknown
+}): boolean {
+  return codedText(source.messageCode, source.messageParams) !== null
 }
 
 /** The install-instructions result already names its reason; unknown reasons keep main's English. */

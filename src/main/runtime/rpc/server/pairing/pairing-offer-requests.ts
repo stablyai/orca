@@ -1,5 +1,8 @@
 /** Pairing offers requested by this host's owner: the desktop's Settings and `orca pair` mint the same offers. */
 import type { MobilePairingConnectionMode } from '../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+import type { MobileRelayMintFailure } from '../../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
+import type { PairingAdminRpcContext } from '../../core'
+import type { DesktopPairingNotification } from '../../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
 import type {
   PairingCreateOfferParams,
   PairingCreateOfferResult
@@ -11,6 +14,7 @@ import { NETWORK_EXPOSURE_FAILED_GUIDANCE } from './network/network-exposure-gui
 import { resolveAdvertisedPairingHostname } from './network/pairing-endpoint'
 import {
   getDefaultPairingAddress,
+  pinnedListenerAddress,
   type DefaultRouteInterfaceLookup
 } from './network/pairing-network-interfaces'
 import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
@@ -18,6 +22,7 @@ import type { RuntimeRpcPairing } from '../runtime-rpc-pairing'
 import {
   pairingUnavailable,
   type MobilePairingOffer,
+  type MobilePairingOfferArgs,
   type MobilePairingOfferAvailable,
   type PairingOfferUnavailable
 } from '../runtime-rpc-pairing-types'
@@ -27,18 +32,34 @@ export type PairingOfferServer = Pick<
   RuntimeRpcPairing,
   'getNetworkExposureBindHost' | 'ensureNetworkExposure' | 'createPairingOffer'
 > & {
-  createMobilePairingOffer(args: {
-    address?: string | null
-    connectionMode?: MobilePairingConnectionMode
-    name?: string
-    rotate?: boolean
-    offerTtlMs?: number
-    createdByDeviceId?: string
-  }): Promise<MobilePairingOffer>
+  createMobilePairingOffer(args: MobilePairingOfferArgs): Promise<MobilePairingOffer>
+  getBoundWebSocketHost(): string | null
 }
 
 const NO_PAIRING_ADDRESS_GUIDANCE =
   'No reachable network address is available for pairing. Connect to Wi‑Fi or Tailscale, or pick an address manually.'
+
+const LOOPBACK_PINNED_GUIDANCE =
+  'This Orca listens only on loopback, so nothing can dial it directly. Give an address that forwards to it, such as a tunnel or SSH port-forward.'
+
+function isLoopbackPinned(server: PairingOfferServer): boolean {
+  return pinnedListenerAddress(server.getNetworkExposureBindHost()) === null
+}
+
+function noPairingAddress(
+  server: PairingOfferServer,
+  scope: 'mobile' | 'runtime'
+): PairingOfferUnavailable {
+  if (!isLoopbackPinned(server)) {
+    return pairingUnavailable('invalid_advertised_endpoint', NO_PAIRING_ADDRESS_GUIDANCE)
+  }
+  return pairingUnavailable(
+    'invalid_advertised_endpoint',
+    scope === 'mobile'
+      ? `${LOOPBACK_PINNED_GUIDANCE} Or pair the phone through Orca Relay.`
+      : LOOPBACK_PINNED_GUIDANCE
+  )
+}
 
 // Only explicit this-computer intent plus a loopback address avoids widening; custom tunnel endpoints still need remote reach.
 function servesThisComputerOnly(reach: RuntimePairingReach | undefined, address: string): boolean {
@@ -63,6 +84,7 @@ export async function requestMobilePairingOffer(
   args: {
     address?: string
     connectionMode?: MobilePairingConnectionMode
+    localPath?: boolean
     rotate?: boolean
     // Unset leaves the offer without an expiry, as headless serve/orcad mint today.
     offerTtlMs?: number
@@ -73,15 +95,19 @@ export async function requestMobilePairingOffer(
   | PairingOfferUnavailable
   | (Omit<MobilePairingOfferAvailable, 'endpoint'> & { endpoint: string | null })
 > {
-  const ip = await pairingAddress(server, args.address, lookup)
+  const relayOnly = args.connectionMode !== 'local-only' && args.localPath === false
+  const ip = relayOnly ? null : await pairingAddress(server, args.address, lookup)
   // Relay works without a direct candidate; LAN-only must refuse when none is usable.
   if (!ip && args.connectionMode === 'local-only') {
-    return pairingUnavailable('invalid_advertised_endpoint', NO_PAIRING_ADDRESS_GUIDANCE)
+    return noPairingAddress(server, 'mobile')
   }
   // Reuse never-scanned tokens until explicit rotation; authenticated entries remain independent.
   const offer = await server.createMobilePairingOffer({
     address: ip,
     connectionMode: args.connectionMode,
+    // A Relay offer with no direct candidate advertises nothing a phone could dial, so it never
+    // widens the listener beyond loopback for it, now or at a later launch (#36632, #53751).
+    ...(ip ? {} : { exposure: 'as-bound' as const, reach: 'relay' as const }),
     rotate: args.rotate,
     name: `Mobile ${new Date().toLocaleDateString()}`,
     offerTtlMs: args.offerTtlMs,
@@ -108,7 +134,7 @@ export async function requestRuntimePairingOffer(
 ): Promise<ReturnType<PairingOfferServer['createPairingOffer']>> {
   const ip = await pairingAddress(server, args.address, lookup)
   if (!ip) {
-    return pairingUnavailable('invalid_advertised_endpoint', NO_PAIRING_ADDRESS_GUIDANCE)
+    return noPairingAddress(server, 'runtime')
   }
   // Widen before advertising remote reach; this-computer intent must not trigger the irreversible widening (STA-2370).
   const thisComputerOnly = servesThisComputerOnly(args.reach, ip)
@@ -137,6 +163,26 @@ export async function requestRuntimePairingOffer(
   })
 }
 
+// The terminal has no Relay notice: name the fix, and never suggest LAN to a loopback-only host.
+function ownerRelayGuidance(
+  failure: MobileRelayMintFailure | undefined,
+  loopbackPinned: boolean
+): string | null {
+  if (!failure) {
+    return null
+  }
+  if (failure.code === 'relay_signed_out') {
+    return 'Orca Relay needs this host signed in to Orca. Run `orca auth login` here, then retry.'
+  }
+  if (failure.code === 'relay_not_entitled') {
+    return 'Orca Relay isn’t included with the Orca account this host is signed in to.'
+  }
+  if (failure.stage === 'provider_missing') {
+    return 'Orca Relay isn’t running on this host yet. Retry in a moment; `orca auth status` shows whether this host is signed in.'
+  }
+  return loopbackPinned ? 'Orca Relay could not create a pairing invite. Retry.' : null
+}
+
 export async function createOwnerPairingOffer(
   server: PairingOfferServer,
   params: PairingCreateOfferParams,
@@ -156,7 +202,13 @@ export async function createOwnerPairingOffer(
       lookup
     )
     if (!offer.available) {
-      return { available: false, reason: offer.reason, guidance: offer.guidance }
+      return {
+        available: false,
+        reason: offer.reason,
+        guidance:
+          ownerRelayGuidance(offer.relayFailure, isLoopbackPinned(server)) ?? offer.guidance,
+        ...(offer.relayFailure ? { relayFailure: offer.relayFailure } : {})
+      }
     }
     return {
       available: true,
@@ -191,5 +243,33 @@ export async function createOwnerPairingOffer(
     webClientUrl: offer.webClientUrl,
     connectionMode: null,
     qr: null
+  }
+}
+
+export function createOwnerPairingAdminContext(args: {
+  server: PairingOfferServer
+  listDevices: PairingAdminRpcContext['listDevices']
+  revokeDevice: PairingAdminRpcContext['revokeDevice']
+  setOriginClientInstance: (deviceId: string, clientInstanceId: string) => void
+  onOfferCreated: (notification: DesktopPairingNotification) => void
+}): PairingAdminRpcContext {
+  return {
+    listDevices: args.listDevices,
+    revokeDevice: args.revokeDevice,
+    create: async (params, createdByDeviceId, createdByClientInstanceId) => {
+      const offer = await createOwnerPairingOffer(args.server, params, undefined, createdByDeviceId)
+      if (offer.available) {
+        if (createdByClientInstanceId) {
+          args.setOriginClientInstance(offer.deviceId, createdByClientInstanceId)
+        }
+        args.onOfferCreated({
+          kind: 'cli-offer-created',
+          deviceId: offer.deviceId,
+          scope: offer.scope,
+          createdAt: Date.now()
+        })
+      }
+      return offer
+    }
   }
 }

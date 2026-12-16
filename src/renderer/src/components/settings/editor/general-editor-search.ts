@@ -7,6 +7,9 @@ import { getVisibleEditorTypographySearchDescriptors } from './editor-typography
 import { getFormatOnSaveSearchEntry } from './EditorFormatOnSaveSetting'
 import { getInsertFinalNewlineSearchEntry } from './EditorInsertFinalNewlineSetting'
 import { getEndOfLineSearchEntry } from './EditorEndOfLineSetting'
+import { getEditorKeybindingsSearchEntry } from './EditorKeybindingsSetting'
+import { getJsonSchemasSearchEntry } from './EditorJsonSchemasSetting'
+import { getDiffEncodingSearchEntries } from './DiffFileEncodingSettings'
 
 export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
   generalSetting(GENERAL_SETTING_ANCHORS.formatOnSave, getFormatOnSaveSearchEntry()),
@@ -32,34 +35,49 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.general.search.66395fb7ff', 'Editor font family'),
     description: translate(
       'auto.components.settings.general.search.editorFontFamilyDesc',
-      'Font used by file editors and diff views, and by Markdown code when set. Leave empty to follow the terminal font.'
+      'Applies to editors, diffs and Markdown code. Leave blank to use the terminal font.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.general.search.e1ee631696', 'editor'),
-      ...translateSearchKeyword('auto.components.settings.general.search.editorFontKw', 'font'),
+      ...translateSearchKeyword('auto.components.settings.general.search.editorFontKw', 'font', {
+        aliases: ['cjk']
+      }),
+      ...translateSearchKeyword(
+        'auto.components.settings.appearance.search.8b36fb3f64',
+        'typography'
+      ),
+      ...translateSearchKeyword('settings.editor.search.family', 'family'),
       ...translateSearchKeyword('auto.components.settings.general.search.3ca5ab78a5', 'code')
     ]
   }),
   ...getVisibleEditorTypographySearchDescriptors(),
+  generalSetting(GENERAL_SETTING_ANCHORS.editorKeybindings, getEditorKeybindingsSearchEntry()),
   generalSetting(GENERAL_SETTING_ANCHORS.editorWrap, {
-    title: translate('auto.components.settings.general.search.e2947b3723', 'Editor word wrap'),
+    title: translate(
+      'auto.components.settings.general.search.e2947b3723',
+      'Wrap lines in the editor'
+    ),
     description: translate(
       'auto.components.settings.general.search.005be5c699',
       'Wrap long lines in file editors instead of requiring horizontal scrolling.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.general.search.e1ee631696', 'editor'),
-      ...translateSearchKeyword('auto.components.settings.general.search.3ca5ab78a5', 'code')
+      ...translateSearchKeyword('auto.components.settings.general.search.3ca5ab78a5', 'code'),
+      ...translateSearchKeyword('settings.general.search.keywords.word_wrap', 'word wrap'),
+      ...translateSearchKeyword('settings.general.search.keywords.wrap', 'wrap'),
+      ...translateSearchKeyword('settings.editor.search.horizontalScroll', 'horizontal scroll'),
+      ...translateSearchKeyword('settings.general.search.keywords.long_lines', 'long lines')
     ]
   }),
   generalSetting(GENERAL_SETTING_ANCHORS.collapseUnchanged, {
     title: translate(
       'auto.components.settings.general.search.aa367d753d',
-      'Collapse unchanged regions'
+      'Collapse unchanged lines'
     ),
     description: translate(
       'auto.components.settings.general.search.collapseUnchangedDesc',
-      'Show only changed lines and a little surrounding context in a file diff, hiding the rest behind expandable bands. The View All Changes diff always collapses this way.'
+      'Show changes with surrounding lines. Expand hidden lines as needed. View All Changes always collapses unchanged lines.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.general.search.3b5733573e', 'diff'),
@@ -74,6 +92,11 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.general.search.foldKw', 'fold')
     ]
   }),
+  generalSetting(GENERAL_SETTING_ANCHORS.diffFileEncoding, getDiffEncodingSearchEntries().selected),
+  generalSetting(
+    GENERAL_SETTING_ANCHORS.diffGuessFileEncoding,
+    getDiffEncodingSearchEntries().guess
+  ),
   generalSetting(GENERAL_SETTING_ANCHORS.diffView, {
     title: translate('auto.components.settings.general.search.aa1c06eb2c', 'Default diff view'),
     description: translate(
@@ -124,8 +147,9 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.general.search.a0014961ae', 'scroll')
     ]
   }),
+  generalSetting(GENERAL_SETTING_ANCHORS.jsonSchemas, getJsonSchemasSearchEntry()),
   generalSetting(GENERAL_SETTING_ANCHORS.inlineBlame, {
-    title: translate('settings.general.inlineBlameTitle', 'Inline git blame'),
+    title: translate('settings.general.inlineBlameTitle', 'Inline Git blame'),
     description: translate(
       'settings.general.inlineBlameDescription',
       'Show who last changed the cursor line, and when, at the end of the line.'
@@ -141,16 +165,19 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.general.search.0f9304f821', 'Default Markdown view'),
     description: translate(
       'auto.components.settings.general.search.markdownDefaultViewDesc',
-      'The view Markdown files open in. Right-click the view switcher in a Markdown tab to change it there.'
+      'Right-click a Markdown tab’s view switcher to change its opening view.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.general.search.d05f629d2c', 'markdown'),
+      ...translateSearchKeyword('auto.components.settings.browser.search.5448f4097b', 'default'),
       ...translateSearchKeyword('auto.components.settings.general.search.2b463f0bf9', 'view'),
       ...translateSearchKeyword(
         'auto.components.settings.general.search.markdownSourceKw',
         'source'
       ),
-      ...translateSearchKeyword('auto.components.settings.general.search.markdownRichKw', 'rich')
+      ...translateSearchKeyword('auto.components.settings.general.search.markdownRichKw', 'rich'),
+      ...translateSearchKeyword('auto.components.settings.general.search.e1ee631696', 'editor'),
+      ...translateSearchKeyword('auto.components.editor.IpynbViewer.3e4cbf15ea', 'Raw')
     ]
   }),
   generalSetting(GENERAL_SETTING_ANCHORS.spellcheck, {
@@ -160,7 +187,7 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
     ),
     description: translate(
       'auto.components.settings.general.search.4497e2e2bb',
-      'Show browser spelling underlines and suggestions while editing rich Markdown.'
+      'Show spelling errors and suggestions in the rich editor.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.general.search.f96cdaf37d', 'spellcheck'),
@@ -196,7 +223,7 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
   generalSetting(GENERAL_SETTING_ANCHORS.diffWhitespace, {
     title: translate(
       'auto.components.settings.GeneralEditorSettingsSection.0971ef5c63',
-      'Diff show whitespace'
+      'Show whitespace in diffs'
     ),
     description: translate(
       'auto.components.settings.GeneralEditorSettingsSection.94a479cef3',
@@ -218,7 +245,7 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
   generalSetting(GENERAL_SETTING_ANCHORS.diffWrap, {
     title: translate(
       'auto.components.settings.GeneralEditorSettingsSection.6f33c2a32f',
-      'Diff word wrap'
+      'Wrap lines in diffs'
     ),
     description: translate(
       'auto.components.settings.GeneralEditorSettingsSection.4aa4d9fb73',
@@ -237,3 +264,14 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
 export const getGeneralEditorSearchEntries = createLocalizedCatalog(() =>
   getGeneralEditorSearchDescriptors().map(({ entry }) => entry)
 )
+
+const getGeneralEditorSearchKeywordsByAnchor = createLocalizedCatalog(
+  () =>
+    new Map(
+      getGeneralEditorSearchDescriptors().map(({ sectionId, entry }) => [sectionId, entry.keywords])
+    )
+)
+
+export function getGeneralEditorSettingKeywords(sectionId: string): string[] | undefined {
+  return getGeneralEditorSearchKeywordsByAnchor().get(sectionId)
+}

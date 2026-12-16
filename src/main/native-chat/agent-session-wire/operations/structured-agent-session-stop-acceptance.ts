@@ -1,5 +1,6 @@
 // Commit Stop receipt/effects before interrupting; failed acceptance acts on nothing and retries never retarget.
 
+import { connectorStopCovers } from '../../agent-session-journal/connector-replies/journal-connector-stop-coverage'
 import { agentSessionFailureSentence } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import {
   refuse,
@@ -88,7 +89,8 @@ export async function acceptChatStop(
     const accepted = await ctx.journal.acceptStop(
       {
         ...input,
-        liveTurnId: (await contextStructuredAgentSessionCurrentWork(ctx)).activeTurnId()
+        liveTurnId: (await contextStructuredAgentSessionCurrentWork(ctx)).activeTurnId(),
+        ...(connectorStopCovers() ? { coversConnectorFollowUps: true as const } : {})
       },
       committedBefore ? undefined : receipt
     )

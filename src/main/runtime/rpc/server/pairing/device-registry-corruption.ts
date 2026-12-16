@@ -1,4 +1,4 @@
-import { readdirSync, renameSync } from 'node:fs'
+import { copyFileSync, readdirSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
 // Corrupt registries may recover from backup; absence cannot justify a client erasing its key.
@@ -15,11 +15,12 @@ export function corruptRegistryCopyExists(registryPath: string): boolean {
   }
 }
 
-/** True when this call moved the file aside; false when it was already gone. */
+/** Saves a backup copy without removing the canonical file, so a failed or interrupted
+ *  rewrite never leaves `orca-devices.json` missing. True when copied; false when absent. */
 export function quarantineCorruptRegistry(registryPath: string): boolean {
   const target = join(dirname(registryPath), `${corruptCopyPrefix(registryPath)}${Date.now()}`)
   try {
-    renameSync(registryPath, target)
+    copyFileSync(registryPath, target)
     return true
   } catch (error) {
     if (!isMissingFileError(error)) {
