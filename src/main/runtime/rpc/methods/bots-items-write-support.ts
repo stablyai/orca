@@ -26,6 +26,7 @@ import {
   settleBotItemQuestionOrigin
 } from '../../../bots/bot-item-question-origin-post'
 import { runtimeBotItemQuestionOrigin } from '../../../bots/bot-item-question-origin-runtime'
+import { startBotItemAutomations } from '../../../bots/bot-item-automation-runs'
 import { runtimeBotOwnerNotice } from '../../../bots/bot-could-not-finish'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../core'
@@ -130,6 +131,7 @@ export async function writeResult(
     }
     // Off the write's path: the CLI answers before the thread hears.
     void postBotItemQuestionToOrigin(origin, owner, item!, record, write)
+    startBotItemAutomations(runtime, item!, write, [writer.sessionId, writer.actor.chatId])
   }
   // A write from another chat of the bot owes the item's chat a mail.
   await runtime.botItems.sendOwedMail()

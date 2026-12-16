@@ -24,6 +24,7 @@ const KEYS: Record<AutomationRunCopyKey, string> = {
   webhook: 'components.native-chat.automationRun.webhook',
   gmail: 'components.native-chat.automationRun.gmail',
   calendar: 'components.native-chat.automationRun.calendar',
+  item: 'components.native-chat.automationRun.item',
   instructions: 'components.native-chat.automationRun.instructions',
   event: 'components.native-chat.automationRun.event',
   startError: 'components.native-chat.automationRun.startError',
@@ -118,6 +119,7 @@ const KEYS: Record<AutomationRunCopyKey, string> = {
   'what.linear.issue_moved': 'components.native-chat.automationRun.what.linear.issue_moved',
   'what.gmail.new_email': 'components.native-chat.automationRun.what.gmail.new_email',
   'what.calendar.starting_soon': 'components.native-chat.automationRun.what.calendar.starting_soon',
+  'what.item.needs_you': 'components.native-chat.automationRun.what.item.needs_you',
   'what.other': 'components.native-chat.automationRun.what.other'
 }
 
