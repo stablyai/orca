@@ -43,10 +43,12 @@ import {
 } from './diff-model-line-ending'
 import { useOpenFileNewModelLineEnding } from '../../model-lifetime/buffer-text/editor-new-model-line-ending'
 import { useDiffViewerEditorOptions } from './use-diff-viewer-editor-options'
+import { useDiffViewerOptionSync } from './use-diff-viewer-option-sync'
 import { diffModifiedFileText } from './diff-model-file-text'
 import { withoutByteOrderMark } from '../../../../../../shared/text/byte-order-mark'
 import { appStoreActions } from '@/store/actions'
 import { useEditorAutoFocusOwnerRef } from '../../commands/editor-command-owner-context'
+import { useMountedEditorPendingFocus } from '../../commands/pending-editor-focus-request'
 
 export default function DiffViewer({
   modelKey,
@@ -70,7 +72,8 @@ export default function DiffViewer({
   onContentChange,
   onSave,
   largeDiffRenderLimit,
-  largeDiffSaveContentAvailable
+  largeDiffSaveContentAvailable,
+  disposeModelsOnUnmount = false
 }: DiffViewerProps): React.JSX.Element {
   const t = useTranslate()
   const autoFocusOwnerRef = useEditorAutoFocusOwnerRef()
@@ -81,12 +84,10 @@ export default function DiffViewer({
     worktreeId,
     noteSource
   )
-  const addDiffComment = appStoreActions.addDiffComment
-  const deleteDiffComment = appStoreActions.deleteDiffComment
+  const { addDiffComment, deleteDiffComment, updateDiffComment, setScrollToDiffCommentId } =
+    appStoreActions
   const language = usePluginSyntaxLanguage(filePath, coreLanguage)
-  const updateDiffComment = appStoreActions.updateDiffComment
   const scrollToDiffCommentId = useAppStoreKey('scrollToDiffCommentId')
-  const setScrollToDiffCommentId = appStoreActions.setScrollToDiffCommentId
   const diffComments = useMemo(() => {
     const matchesPath = pathSpellingMatcher(
       relativePath,
@@ -152,11 +153,7 @@ export default function DiffViewer({
       body: string
     }): Promise<boolean> => {
       if (onAddLineComment) {
-        return onAddLineComment({
-          lineNumber,
-          startLine,
-          body
-        })
+        return onAddLineComment({ lineNumber, startLine, body })
       }
       if (!worktreeId) {
         return false
@@ -355,37 +352,37 @@ export default function DiffViewer({
     ]
   )
 
-  // Snapshot on layout cleanup before unmount, avoiding scroll-time writes.
-  useLayoutEffect(() => {
-    return () => snapshotDiffViewState(diffEditorRef.current, modelKey)
-  }, [modelKey])
-
-  useEffect(() => {
-    cancelAnimationFrame(wordWrapMountFrameRef.current)
-    const diffEditor = diffEditorRef.current
-    if (!diffEditor) {
-      return () => {
-        cancelAnimationFrame(wordWrapMountFrameRef.current)
-      }
-    }
-    lineNumberOptionsSubRef.current?.dispose()
-    lineNumberOptionsSubRef.current = applyDiffEditorLineNumberOptions(diffEditor, sideBySide)
-    wordWrapOptionsSubRef.current?.dispose()
-    wordWrapOptionsSubRef.current = syncDiffEditorOriginalWordWrap(diffEditor, diffWordWrap)
-    return () => {
-      cancelAnimationFrame(wordWrapMountFrameRef.current)
-      lineNumberOptionsSubRef.current?.dispose()
-      lineNumberOptionsSubRef.current = null
-      wordWrapOptionsSubRef.current?.dispose()
-      wordWrapOptionsSubRef.current = null
-    }
-  }, [diffWordWrap, sideBySide])
-
+  const focusMountedDiffEditor = useCallback(
+    () => (editable ? diffEditorRef.current?.getModifiedEditor() : diffEditorRef.current)?.focus(),
+    [editable]
+  )
+  useMountedEditorPendingFocus({
+    mounted: modifiedEditor !== null && !renderLimit.limited,
+    fileId: modelOwnerKey ?? modelKey,
+    worktreeId,
+    viewStateId: viewStateId ?? modelKey,
+    autoFocusOwnerRef,
+    focus: focusMountedDiffEditor
+  })
+  useLayoutEffect(
+    () => () => snapshotDiffViewState(diffEditorRef.current, modelKey, modelOwnerKey, viewStateId),
+    [modelKey, modelOwnerKey, viewStateId]
+  )
+  useDiffViewerOptionSync({
+    diffEditorRef,
+    wordWrapMountFrameRef,
+    lineNumberOptionsSubRef,
+    wordWrapOptionsSubRef,
+    sideBySide,
+    diffWordWrap,
+    transientModelKey: disposeModelsOnUnmount ? modelKey : null
+  })
   const editorOptions = useDiffViewerEditorOptions(language, editable, sideBySide, diffWordWrap)
 
   return (
     // Why: the overview ruler column is unpainted; it shows this editor surface, not the app's.
     <div
+      data-editor-monaco-surface={renderLimit.limited ? undefined : 'true'}
       className={`flex flex-col flex-1 min-h-0 ${renderLimit.limited ? '' : MONACO_CARD_INSET_CLASS}`}
     >
       <div className="flex-1 min-h-0 relative">
