@@ -3,10 +3,7 @@ import type { AutomationRunUsage } from '../../../shared/automations/history/aut
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { CHAT_RESPONSE_LEDGER_STARTED_AT, sumChatResponseUsage } from './chat-response-usage-ledger'
-import {
-  readAntigravityWindowUsage,
-  type AntigravityWindowUsage
-} from './antigravity-transcript-usage'
+import { readAntigravityWindowUsage } from './antigravity-transcript-usage'
 import { clineWindowUsage } from './cline-window-usage'
 import {
   chatProviderSessionIds,
@@ -130,7 +127,11 @@ async function antigravityWindowUsage(input: AgentWindowUsageInput): Promise<Aut
   const sums = await Promise.all(
     ids.map((id) => readAntigravityWindowUsage(chat, id, startedAt, windowEnd(input, completedAt)))
   )
-  const found = sums.filter((sum): sum is AntigravityWindowUsage => sum !== null && sum.steps > 0)
+  // Keep each sum beside its conversation so the result names one that wrote steps.
+  const found = ids.flatMap((id, index) => {
+    const sum = sums[index]
+    return sum && sum.steps > 0 ? [{ id, sum }] : []
+  })
   if (found.length === 0) {
     return unavailableAgentUsage(
       Date.now(),
@@ -139,12 +140,13 @@ async function antigravityWindowUsage(input: AgentWindowUsageInput): Promise<Aut
       'No Antigravity transcript steps matched this window.'
     )
   }
-  return knownUsage('antigravity', found.at(-1)?.model ?? null, ids.at(-1) ?? null, {
-    input: found.reduce((total, sum) => total + sum.inputTokens, 0),
-    cacheRead: found.reduce((total, sum) => total + sum.cacheReadTokens, 0),
+  const last = found.at(-1)
+  return knownUsage('antigravity', last?.sum.model ?? null, last?.id ?? null, {
+    input: found.reduce((total, { sum }) => total + sum.inputTokens, 0),
+    cacheRead: found.reduce((total, { sum }) => total + sum.cacheReadTokens, 0),
     // agy has no cache-write meter.
     cacheWrite: null,
-    output: found.reduce((total, sum) => total + sum.outputTokens, 0)
+    output: found.reduce((total, { sum }) => total + sum.outputTokens, 0)
   })
 }
 
