@@ -42,6 +42,7 @@ import type { AutomationCreateDestinationControl } from './use-automation-create
 <<<<<<< HEAD
 import { AutomationDraftDecision, type DraftDecision } from './AutomationDraftDecision'
 import { AutomationAgentHint } from './AutomationAgentHint'
+import { automationDraftKey, type AutomationEditBaseline } from './automation-draft-key'
 import { AutomationEditorDialogFooter } from './AutomationEditorDialogFooter'
 import { AutomationEditorDialogHeader } from './AutomationEditorDialogHeader'
 import { getAutomationPromptEditorRoot } from './AutomationEditorPromptEditor'
@@ -87,13 +88,6 @@ export type AutomationDraft = {
   savedBotAutomation?: { name: string; botId: string; on: readonly AutomationEventTrigger[] }
   /** Runs only on its events: saving keeps it without a schedule. */
   eventsOnly?: boolean
-}
-
-type AutomationEditBaseline = { draftKey: string; hostKey: string | null }
-
-function automationDraftKey(draft: AutomationDraft): string {
-  // Leaving Custom keeps its cron text, which no longer affects a non-custom schedule.
-  return JSON.stringify(draft.preset === 'custom' ? draft : { ...draft, customSchedule: '' })
 }
 
 type AutomationEditorDialogProps = {
@@ -299,9 +293,7 @@ export function AutomationEditorDialog({
             }
           }}
         />
-        {isCreateMode ? (
-          <AutomationAgentHint className="border-b border-border/50 px-5 py-2" />
-        ) : null}
+        {isCreateMode && <AutomationAgentHint className="border-b border-border/50 px-5 py-2" />}
 
         <div
           inert={isSaving}
