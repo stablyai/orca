@@ -24680,7 +24680,7 @@
         "back": "Back to chat",
         "collapse": "Collapse",
         "context": "Context for next message",
-        "contextError": "Could not update app context",
+        "contextError": "Could not update app context. Pending context may still be sent with your next message.",
         "contextNotRemoved": "Removal not confirmed. The context may have changed or already gone to the agent.",
         "contextSending": "Sending context",
         "contextUnsupported": "Update the Orca host to review or remove app context.",

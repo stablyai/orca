@@ -83,7 +83,10 @@ export function McpAppContextControl({
                   'components.native-chat.mcpApp.contextUnsupported',
                   'Update the Orca host to review or remove app context.'
                 )
-              : t('components.native-chat.mcpApp.contextError', 'Could not update app context')}
+              : t(
+                  'components.native-chat.mcpApp.contextError',
+                  'Could not update app context. Pending context may still be sent with your next message.'
+                )}
           </span>
           <Button variant="ghost" size="xs" onClick={() => setRetry((n) => n + 1)}>
             {t('components.native-chat.mcpApp.retry', 'Try again')}
