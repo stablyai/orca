@@ -21,7 +21,6 @@ import type { GitHubWorkItemDetails } from '../../../../../../shared/github/work
 import { buildMergeabilityRecalculationCommands } from './conflict-summary'
 import { ChecksPropertyRow, PropertyRowShell } from './pull-request-checks-property-row'
 import { copyText } from '../review-data/use-pull-request-sidebar-details'
-import type { PullRequestPrimaryAiAction } from '../../hosted-review/provider-actions/HostedReviewStateActions'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 
 type Model = Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
@@ -32,17 +31,17 @@ type Props = {
   coldChecks: boolean
   unresolvedCommentCount: number
   onReviewersChanged: () => void
-  fixChecksAction?: PullRequestPrimaryAiAction | null
 }
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
-// Branch, arrow and base share one face, size and color.
-const BRANCH_BTN = `flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded text-left text-xs text-foreground ${FOCUS}`
+// The whole branch line, stats included, is one face, size and color.
+const BRANCH_TEXT = 'font-mono text-xs text-foreground tabular-nums'
+const BRANCH_BTN = `flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded text-left ${BRANCH_TEXT} ${FOCUS}`
 const ICON_SLOT = 'flex w-4 shrink-0 items-center justify-center'
 const CHIP = 'rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground'
 const AVATAR = 'size-[18px] text-[9px] ring-2 ring-sidebar'
 const ACT_BTN = { type: 'button', variant: 'outline', size: 'xs' } as const
-const STAT_CLS = 'flex shrink-0 items-center gap-1 text-[11.5px] text-muted-foreground tabular-nums'
-const DIFF_CLS = 'flex shrink-0 items-center gap-1 font-mono text-[11px] tabular-nums'
+const STAT_CLS = `flex shrink-0 items-center gap-1 ${BRANCH_TEXT}`
+const DIFF_CLS = `flex shrink-0 items-center gap-1 ${BRANCH_TEXT}`
 const NOOP = () => {}
 
 function ConflictPropertyRow({ model }: { model: Model }) {
@@ -240,7 +239,7 @@ function ReviewersPropertyRow(props: Props) {
 
 export function PullRequestProperties(p: Props): React.JSX.Element {
   const t = useTranslate()
-  const { model, details, coldChecks, fixChecksAction } = p
+  const { model, details, coldChecks } = p
   const head = details?.item.branchName ?? model.pr?.headRefName ?? model.branch
   const base =
     details?.item.baseRefName ?? model.pr?.baseRefName ?? model.activeReview?.baseRefName ?? null
@@ -268,7 +267,7 @@ export function PullRequestProperties(p: Props): React.JSX.Element {
           </button>
           {changedFiles != null && (
             <span className={STAT_CLS}>
-              <FileText className="size-3" />
+              <FileText className="size-3 text-muted-foreground" />
               {changedFiles}
             </span>
           )}
@@ -280,7 +279,7 @@ export function PullRequestProperties(p: Props): React.JSX.Element {
           )}
         </div>
       )}
-      {showChecks && <ChecksPropertyRow {...{ model, coldChecks, fixChecksAction }} />}
+      {showChecks && <ChecksPropertyRow {...{ model, coldChecks }} />}
       <ReviewersPropertyRow {...p} />
     </div>
   )

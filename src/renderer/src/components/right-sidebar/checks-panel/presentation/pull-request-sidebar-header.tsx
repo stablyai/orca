@@ -156,7 +156,7 @@ export function PullRequestSidebarHeader(props: {
           </Tooltip>
         </TooltipProvider>
         {props.inlineActions && (
-          <div className="flex min-w-0 items-center gap-1.5">{props.inlineActions}</div>
+          <div className="flex shrink-0 items-center gap-1.5">{props.inlineActions}</div>
         )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
