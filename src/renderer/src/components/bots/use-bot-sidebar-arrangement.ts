@@ -92,8 +92,7 @@ export function useBotHomeWorkers(
                   bot.hostId,
                   links.get(botRefKey(bot)),
                   catalog,
-                  childrenByParent,
-                  {}
+                  childrenByParent
                 ).roots,
                 rows: stampedRows,
                 owner: {
