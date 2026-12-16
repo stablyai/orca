@@ -101,17 +101,20 @@ function NativeChatMcpApp({
     }
   }, [expanded, isVisible, loadedRevision, loaded, near, row])
 
-  const context = <McpAppContextControl row={row} revision={contextRevision} />
+  const context = <McpAppContextControl key="context" row={row} revision={contextRevision} />
   if (loaded === 'unavailable') {
     return (
-      <p className="mt-1 flex items-center gap-2 text-xs text-chat-foreground-faint">
-        {t('components.native-chat.mcpApp.unavailable', 'The {{server}} app is unavailable', {
-          server: app.server
-        })}
-        <Button size="xs" variant="ghost" onClick={() => setLoaded(null)}>
-          {t('components.native-chat.mcpApp.retry', 'Try again')}
-        </Button>
-      </p>
+      <div ref={boxRef} className="mt-1">
+        {context}
+        <p className="flex items-center gap-2 text-xs text-chat-foreground-faint">
+          {t('components.native-chat.mcpApp.unavailable', 'The {{server}} app is unavailable', {
+            server: app.server
+          })}
+          <Button size="xs" variant="ghost" onClick={() => setLoaded(null)}>
+            {t('components.native-chat.mcpApp.retry', 'Try again')}
+          </Button>
+        </p>
+      </div>
     )
   }
   return (
