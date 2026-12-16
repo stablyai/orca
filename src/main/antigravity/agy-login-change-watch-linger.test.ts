@@ -4,19 +4,24 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 // The watch lifecycle alone: the store, its reads and what gets published count what they do.
-const state = vi.hoisted(() => ({
-  home: '',
-  store: '',
-  login: 'A',
-  reads: 0,
-  gate: Promise.resolve(),
-  published: new Array<string>(),
-  flagLost: false,
-  watches: 0,
-  open: 0,
-  change: (_name: string | null): void => {},
-  fail: (): void => {}
-}))
+const state = vi.hoisted(() => {
+  const published: string[] = []
+  return {
+    home: '',
+    store: '',
+    login: 'A',
+    reads: 0,
+    gate: Promise.resolve(),
+    flagGate: Promise.resolve(),
+    ready: Promise.resolve(),
+    published,
+    flagLost: false,
+    watches: 0,
+    open: 0,
+    change: (_name: string | null): void => {},
+    fail: (): void => {}
+  }
+})
 
 vi.mock('../filesystem/directory-entry-watch', () => ({
   watchDirectoryEntries: (
@@ -36,14 +41,16 @@ vi.mock('../filesystem/directory-entry-watch', () => ({
     }
     state.change = onChange
     state.fail = () => (close(), onError())
-    return { close, ready: Promise.resolve() }
+    return { close, ready: state.ready }
   }
 }))
 
 vi.mock('./agy-unified-flag-watch', () => ({
   attachAgyUnifiedFlagWatch: async () => {},
   releaseAgyUnifiedFlagWatch: () => {},
-  readAgyUnifiedFlagChange: async () => undefined,
+  readAgyUnifiedFlagChange: async () => {
+    await state.flagGate
+  },
   agyUnifiedSlotEpoch: () => 0,
   agyUnifiedFlagLost: () => state.flagLost,
   syncAgyUnifiedFlagSlot: async () => {}
@@ -74,7 +81,8 @@ beforeEach(async () => {
   state.store = join(state.home, 'store')
   await mkdir(state.store)
   Object.assign(state, { login: 'A', reads: 0, gate: Promise.resolve(), published: [], watches: 0 })
-  Object.assign(state, { open: 0, flagLost: false })
+  Object.assign(state, { open: 0, flagLost: false, flagGate: Promise.resolve() })
+  state.ready = Promise.resolve()
 })
 
 afterEach(async () => {
@@ -147,6 +155,34 @@ it('stops rather than lingers once the unified flag watch was lost', async () =>
   state.flagLost = true
   const first = followAgyLoginChanges(() => {}, 30_000)
   await first.ready
+  first.release()
+  expect([state.open, vi.getTimerCount()]).toEqual([0, 0])
+})
+
+it('stops rather than lingers while a failed watch is being set up again', async () => {
+  const first = followAgyLoginChanges(() => {}, 30_000)
+  await first.ready
+  let watchReady!: () => void
+  state.ready = new Promise((resolve) => (watchReady = resolve))
+  state.fail()
+  await vi.advanceTimersByTimeAsync(1_000)
+  await vi.waitFor(() => expect(state.watches).toBe(2))
+  first.release()
+  watchReady()
+  expect([state.open, vi.getTimerCount()]).toEqual([0, 0])
+})
+
+it('stops rather than lingers while a change made during a check waits to settle', async () => {
+  const first = followAgyLoginChanges(() => {}, 30_000)
+  await first.ready
+  let flagRead!: () => void
+  state.flagGate = new Promise((resolve) => (flagRead = resolve))
+  state.login = 'B'
+  state.change('token')
+  await vi.advanceTimersByTimeAsync(500)
+  state.change('token')
+  flagRead()
+  await vi.waitFor(() => expect(state.published).toEqual(['A', 'B']))
   first.release()
   expect([state.open, vi.getTimerCount()]).toEqual([0, 0])
 })

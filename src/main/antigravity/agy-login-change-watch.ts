@@ -56,8 +56,9 @@ let checking = false
 let checkAgain = false
 
 function check(): void {
-  if (checking) {
-    checkAgain = true
+  // Nobody follows once the last follower left mid-check: nothing is read for no one.
+  if (checking || followers.size === 0) {
+    checkAgain = checking
     return
   }
   checking = true
@@ -283,10 +284,11 @@ function stopWatching(): void {
   ;[activeStores, keychainReadAt, settle, watching] = [[], null, null, Promise.resolve()]
 }
 
-// Lingers only once setup and checks are done and every store is watched, so a lingering watch
-// never reads or registers.
-const quiet = (): boolean =>
-  !checking && !pending.size && settled === watching && watchers.size === activeStores.length
+// Nothing reads now or soon: no check runs, no change waits to settle, no watch is set up again.
+const idle = (): boolean => !checking && !settle && !attaching.size
+// Lingers only when idle with setup done and every store watched, so a lingering watch never reads
+// or registers.
+const quiet = (): boolean => idle() && settled === watching && watchers.size === activeStores.length
 
 /** Calls `follower` with a new revision each time agy's stored login changes, watching every store
  *  not watched yet. `ready` settles once a change would be seen; `release` stops watching once the
@@ -342,8 +344,9 @@ export function followAgyLoginChanges(
       (pendingSwitchRetries.get(store.dir) ?? 0) < MAX_PENDING_SWITCH_RETRIES
     activeStores.filter(retryable).forEach(changed)
   }))
-  // Registered before any caller awaits `ready`, so it has run by the time a release follows it.
-  void setUp.finally(() => (settled = setUp)).catch(() => {})
+  // Registered before any caller awaits `ready`, so it has run by the time a release follows it;
+  // a failed setup never counts as settled.
+  void setUp.then(() => (settled = setUp)).catch(() => {})
   let released = false
   return {
     ready: watching,
