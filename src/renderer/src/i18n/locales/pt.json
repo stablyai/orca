@@ -33581,7 +33581,10 @@
         "moved": "Este link foi atualizado em outro lugar. Abra Compartilhar bot de novo para vê-lo.",
         "unavailable": "O Orca Cloud ainda não aceita compartilhamentos de bots.",
         "avatarRefused": "O Orca Cloud recusou a imagem do bot. Escolha outra imagem e tente de novo.",
-        "tooLarge": "Este bot é grande demais para compartilhar. Deixe de fora parte da memória ou das skills e tente de novo."
+        "tooLarge": "Este bot é grande demais para compartilhar. Deixe de fora parte da memória ou das skills e tente de novo.",
+        "unreachable": "Não foi possível acessar o Orca Cloud. Verifique sua conexão e tente novamente.",
+        "newerSchema": "Atualize o Orca para abrir este bot compartilhado.",
+        "packageInvalid": "Não foi possível abrir este bot compartilhado. Peça um novo link a quem compartilhou."
       },
       "none": "Nenhum",
       "noPurpose": "Ainda sem propósito",
