@@ -64,7 +64,11 @@ export async function hasAntigravityAdvance(
     signal
   })
   check()
-  if (baseline.hasActiveWork || baseline.tooLarge) {
+  if (baseline.tooLarge) {
+    remember()
+    return false
+  }
+  if (baseline.hasActiveWork) {
     return false
   }
   const saved = withoutUnrecordedAntigravitySteers(baseline.journalTurns, read.turns)

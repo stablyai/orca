@@ -190,7 +190,7 @@ async function setup(name: string, warm: boolean) {
     await vi.advanceTimersByTimeAsync(0)
     return [...calls]
   }
-  return { focus, write, journal, close, turnItem }
+  return { focus, write, journal, close, turnItem, opened, view }
 }
 
 const mono = 'transcript_full.jsonl'
@@ -256,7 +256,11 @@ it('checks chunk membership, earlier file edits and full transcript promotion be
     await write(chunk(1), [base[0]!, reply(1, 'Correction')])
     await write(chunk(2), outside)
     expect(await focus()).not.toContain('retire')
-    await write(chunk(1), base)
+    await write(chunk(1), [
+      ...base,
+      JSON.stringify({ type: 'GENERIC', step_index: 7, status: 'ERROR' }),
+      JSON.stringify({ type: 'GENERIC', status: 'CANCELLED' })
+    ])
     const changed = await focus()
     expect(changed[0]).toBe('stat')
     expect(changed.indexOf('open')).toBeGreaterThan(0)
@@ -265,6 +269,30 @@ it('checks chunk membership, earlier file edits and full transcript promotion be
     await write(mono, base)
     expect(await focus()).not.toContain('retire')
     expect(await focus()).toEqual(['stat'])
+  } finally {
+    close()
+  }
+})
+
+it('rechecks large journal bounds only when the source or settled identity changes', async () => {
+  const { focus, write, journal, close, opened } = await setup('focus-large', true)
+  try {
+    const visit = journal.reads.visitItems.bind(journal.reads)
+    vi.spyOn(journal.reads, 'visitItems').mockImplementationOnce((options, cb) =>
+      visit(options, (...row) => {
+        for (let i = 0; i < 16385; i++) {
+          cb(...row)
+        }
+      })
+    )
+    await write(mono, [...base, ...outside])
+    const first = await focus()
+    expect(first).toContain('journal')
+    expect(first).not.toContain('retire')
+    expect(await focus()).toEqual(['stat'])
+    opened.child = { ...opened.child!, generation: 'two' }
+    opened.lastProviderTurnCommit = { ...opened.lastProviderTurnCommit!, generation: 'two' }
+    expect(await focus()).toContain('retire')
   } finally {
     close()
   }
