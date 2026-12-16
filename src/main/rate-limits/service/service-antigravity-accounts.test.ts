@@ -121,35 +121,49 @@ it('preserves the saved selection and skips native login reads on EACCES', async
   await expect(recorder.readSnapshot(HOST)).rejects.toBe(denied)
 })
 
-it('checks the unchanged login at completion after its saved accounts are removed', async () => {
-  const { recorder, saved, events } = await directHost()
+it('compares the login at completion even when the vault is gone or unreadable', async () => {
+  const { recorder, controls, saved, events } = await directHost()
   saved.push({ ...SAVED_ACCOUNT })
   vaultStat.mockResolvedValueOnce(undefined)
   const { login } = await recorder.readSnapshot(HOST)
   expect(login).toBeTruthy()
   events.length = 0
-  const finish = (signal?: AbortSignal) => recorder.finish(HOST, login!, antigravityOk(42), signal)
-  vaultStat.mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'EACCES' }))
-  expect(await finish()).toBeNull()
+  const finish = (limits = antigravityOk(42), signal?: AbortSignal) =>
+    recorder.finish(HOST, login!, limits, signal)
   const resolving = new AbortController()
-  const pending = finish(resolving.signal)
+  const pending = finish(undefined, resolving.signal)
   resolving.abort()
   expect(await pending).toBeNull()
-  const checking = new AbortController()
-  vaultStat.mockImplementationOnce(async () => {
-    checking.abort()
-    throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
-  })
-  expect(await finish(checking.signal)).toBeNull()
   expect(events).toEqual([])
+  vaultStat.mockRejectedValue(Object.assign(new Error('denied'), { code: 'EACCES' }))
   const kept = { switched: false, account: { id: null, email: alice } }
   expect(await finish()).toMatchObject(kept)
-  vaultStat.mockRejectedValueOnce(Object.assign(new Error('not a directory'), { code: 'ENOTDIR' }))
-  expect(await finish()).toMatchObject(kept)
   saved.length = 0
-  vaultStat.mockResolvedValueOnce(undefined)
   expect(await finish()).toMatchObject(kept)
-  expect(events).toEqual(['service', alice, 'service', alice, 'service', alice])
+  controls.email = bob
+  expect(await finish()).toMatchObject({ switched: true })
+  controls.onEvent = (event) => {
+    if (event === bob) {
+      throw new Error('security timed out')
+    }
+  }
+  // An unverified login keeps a quota-free hold but never quota.
+  expect(await finish()).toMatchObject({ switched: true })
+  expect(await finish({ ...antigravityOk(0), status: 'unavailable' })).toBeNull()
+})
+
+it('treats an empty WSL vault as missing without reading the guest login', async () => {
+  const { recorder, events } = await directHost()
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  try {
+    vaultStat.mockResolvedValue(undefined)
+    const wsl: RateLimitRuntimeTarget = { runtime: 'wsl', wslDistro: 'Ubuntu' }
+    expect(await recorder.readSnapshot(wsl)).toEqual({ accounts: [], login: null })
+    expect(events).toEqual(['service'])
+  } finally {
+    Object.defineProperty(process, 'platform', platform)
+  }
 })
 
 it('decrypts the vault once per read around a saved-login poll', async () => {
@@ -176,6 +190,22 @@ it('keeps a sign-in hold when the last saved account is removed during the read'
     failureKind: 'missing-credentials',
     retryAtMs: expect.any(Number),
     account: { id: null, email: alice }
+  })
+  expect(events.filter((event) => event === 'usage')).toHaveLength(1)
+})
+
+it('keeps a sign-in hold when the login cannot be read again after usage', async () => {
+  const { rate, controls, events } = await directHost()
+  controls.signInRequired = true
+  controls.onEvent = (event) => {
+    if (event === alice && events.includes('usage')) {
+      throw new Error('security timed out')
+    }
+  }
+  const { antigravity } = await rate.refreshAntigravity()
+  expect(antigravity?.usageMetadata).toMatchObject({
+    failureKind: 'missing-credentials',
+    retryAtMs: expect.any(Number)
   })
   expect(events.filter((event) => event === 'usage')).toHaveLength(1)
 })

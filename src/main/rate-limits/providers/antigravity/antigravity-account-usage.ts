@@ -189,17 +189,10 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
         return null
       }
       const resolved = await resolveVaultTarget(target)
-      if (signal?.aborted) {
+      if (signal?.aborted || !resolved) {
         return null
       }
-      const vault = resolved && (await probeAntigravityUsageVault(resolved.vaultPath))
-      if (signal?.aborted || vault?.status === 'error') {
-        return null
-      }
-      if (!resolved) {
-        return { switched: false, account: null, accounts: [] }
-      }
-      // The login came from saved accounts, so compare it even if they were removed mid-fetch.
+      // The login came from saved accounts, so compare it even if the vault went away or became unreadable.
       const service = await getAntigravityAccountService(resolved.serviceTarget)
       if (signal?.aborted) {
         return null
