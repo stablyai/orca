@@ -20,6 +20,7 @@ import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-
 import {
   checksPanelManualRefreshProvider,
   refreshChecksPanelHostedReview,
+  refreshGitHubSidebarCaches,
   refreshHostedReviewForClick,
   useChecksPanelManualRefreshFailure
 } from './hosted-review-manual-refresh'
@@ -319,7 +320,8 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
             )
             await Promise.all([
               refreshedChecks.finally(() => isCurrentPR() && setChecksLoading(false)),
-              refreshedComments.finally(() => isCurrentCommentsPR() && setCommentsLoading(false))
+              refreshedComments.finally(() => isCurrentCommentsPR() && setCommentsLoading(false)),
+              refreshGitHubSidebarCaches(repo, refreshedPR)
             ])
           } else if (isCurrentRequest()) {
             // A superseded or inconclusive lookup must not clear results no read will settle. A PR
