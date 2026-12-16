@@ -69,7 +69,7 @@ export const KEYBINDING_DEFINITIONS_GRID_VIEW: readonly KeybindingDefinition[] =
   },
   {
     id: 'gridView.toggleLater',
-    title: 'Tag Active Grid Cell to Come Back Later',
+    title: 'Tag Active Workspace to Come Back Later',
     group: 'Global',
     scope: 'global',
     allowInTerminal: true,

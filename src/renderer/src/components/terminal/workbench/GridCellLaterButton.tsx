@@ -3,7 +3,7 @@ import { Flag } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { toggleGridCellLater } from '@/lib/workspace/grid-view/grid-view-core-store'
+import { toggleWorkspaceLater } from '@/lib/workspace/grid-view/grid-view-core-store'
 import { withShortcutHint } from '@/lib/keyboard/with-shortcut-hint'
 
 /** The cell header's "come back later" flag: filled while the cell is tagged. */
@@ -32,7 +32,7 @@ export function GridCellLaterButton({
       title={withShortcutHint(label, shortcut)}
       // Tagging must not make the cell active first.
       onPointerDown={(event) => event.stopPropagation()}
-      onClick={() => toggleGridCellLater(workspaceId)}
+      onClick={() => toggleWorkspaceLater(workspaceId)}
       data-grid-view-cell-later={later ? 'true' : 'false'}
     >
       <Flag className={cn(later && 'fill-grid-view-later text-grid-view-later')} />

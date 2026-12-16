@@ -4,7 +4,7 @@ import { useStore } from 'zustand'
 import {
   gridCellHost,
   gridViewStore,
-  isGridCellLater
+  isWorkspaceLater
 } from '@/lib/workspace/grid-view/grid-view-core-store'
 import { GridCellLaterButton } from './GridCellLaterButton'
 import { withShortcutHint } from '@/lib/keyboard/with-shortcut-hint'
@@ -114,7 +114,7 @@ export function GridViewCellChrome({
   // shown tab of its group in the active cell, so the active cell stays green for an unread background tab.
   const unread = useGridCellUnread(rect.workspaceId) && inGrid
   // Yellow: tagged "come back later" until the user acts in the cell; green unread wins the header.
-  const later = useStore(gridViewStore, (state) => isGridCellLater(state, rect.workspaceId))
+  const later = useStore(gridViewStore, (state) => isWorkspaceLater(state, rect.workspaceId))
   const laterShortcut = useOptionalShortcutLabel('gridView.toggleLater')
   const backShortcut = useOptionalShortcutLabel('gridView.toggleFocus')
   const sidebarOpen = useAppStoreKey('sidebarOpen')

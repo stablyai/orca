@@ -1,11 +1,17 @@
-import { toggleGridCellLater } from '@/lib/workspace/grid-view/grid-view-core-store'
+import { toggleWorkspaceLater } from '@/lib/workspace/grid-view/grid-view-core-store'
 import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { focusActiveGridCell } from './focus-active-grid-cell'
-import { matchGridViewShortcut } from '../../../../../shared/keybindings/grid-view-shortcuts'
 import {
+  matchGridViewShortcut,
+  type GridViewShortcut
+} from '../../../../../shared/keybindings/grid-view-shortcuts'
+import type { KeybindingMatchOptions } from '../../../../../shared/keybindings/types'
+import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
+import {
+  canUseGridView,
   closeGridView,
   gridViewScreen,
   gridViewStore,
@@ -19,7 +25,8 @@ import {
 
 /**
  * ⌥⌘1–9 make a cell active, ⌥⌘0 toggles focus mode, ⌥⌘arrows move between cells (only while the
- * grid shows, where they win over worktree history and bot items), ⌥⌘W closes the view.
+ * grid shows, where they win over worktree history and bot items), ⌥⌘W closes the view, and ⌥⌘L
+ * tags the active workspace "come back later", grid or not.
  */
 export function useGridViewShortcuts(): void {
   const screen = useGridViewScreen()
@@ -47,13 +54,24 @@ export function useGridViewShortcuts(): void {
       }
       const { keybindings, settings, activeWorktreeId, activeView } = useAppStore.getState()
       const current = gridViewScreen(gridViewStore.getState(), activeWorktreeId, activeView)
-      const shortcut = matchGridViewShortcut(current, event, getShortcutPlatform(), keybindings, {
+      const platform = getShortcutPlatform()
+      const options: KeybindingMatchOptions = {
         context:
           target instanceof HTMLElement && target.classList.contains('xterm-helper-textarea')
             ? 'terminal'
             : 'app',
         terminalShortcutPolicy: settings?.terminalShortcutPolicy
-      })
+      }
+      // Any workspace can be tagged "come back later", so its chord works in the workbench with no grid too.
+      const shortcut: GridViewShortcut | null =
+        matchGridViewShortcut(current, event, platform, keybindings, options) ??
+        (current === 'none' &&
+        activeView === 'terminal' &&
+        activeWorktreeId &&
+        canUseGridView() &&
+        keybindingMatchesAction('gridView.toggleLater', event, platform, keybindings, options)
+          ? { type: 'toggleLater' }
+          : null)
       if (!shortcut) {
         return
       }
@@ -70,9 +88,8 @@ export function useGridViewShortcuts(): void {
       } else if (shortcut.type === 'move') {
         activateGridNeighbour(shortcut.direction)
       } else if (shortcut.type === 'toggleLater') {
-        const { activeWorktreeId } = useAppStore.getState()
         if (activeWorktreeId) {
-          toggleGridCellLater(activeWorktreeId)
+          toggleWorkspaceLater(activeWorktreeId)
         }
         return
       } else {

@@ -20,15 +20,33 @@ describe('grid view persistence', () => {
       focused: 'yes',
       returnWorkspaceId: 'gone',
       hostByWorkspaceId: { a: 'ssh:box', gone: 'ssh:box', b: 7 },
-      later: ['b', 'gone', 7]
+      later: ['b', 'gone', 7, '']
     })
     expect(parseGridView(raw)).toEqual({
       columns: [['a', 'b', 'c'], ['e'], ['f'], ['g']],
       focused: false,
       returnWorkspaceId: null,
       hostByWorkspaceId: { a: 'ssh:box' },
-      laterByWorkspaceId: { b: true }
+      // Tags are the workspaces', not the cells': one outside the grid stays (pruned once known gone).
+      laterByWorkspaceId: { b: true, gone: true }
     })
+  })
+
+  it('keeps later tags with no grid, and drops a file with neither', () => {
+    const tagsOnly = {
+      columns: [],
+      focused: false,
+      returnWorkspaceId: null,
+      hostByWorkspaceId: {},
+      laterByWorkspaceId: { solo: true as const }
+    }
+    expect(parseGridView(serializeGridView(tagsOnly))).toEqual(tagsOnly)
+    // A lone cell is no view, but its tag survives.
+    expect(parseGridView(JSON.stringify({ columns: [['a']], later: ['a'] }))).toEqual({
+      ...tagsOnly,
+      laterByWorkspaceId: { a: true }
+    })
+    expect(parseGridView(JSON.stringify({ columns: [], later: [] }))).toBeNull()
   })
 
   it('ignores anything that is not a view of at least two workspaces', () => {

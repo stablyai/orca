@@ -55,7 +55,7 @@ const STATIC_TITLE_COPY = {
     translate('keybindings.title.gridViewActivateDown', 'Make the grid cell below active'),
   'gridView.close': () => translate('keybindings.title.gridViewClose', 'Close grid view'),
   'gridView.toggleLater': () =>
-    translate('keybindings.title.gridViewToggleLater', 'Tag active grid cell to come back later'),
+    translate('keybindings.title.gridViewToggleLater', 'Tag active workspace to come back later'),
   'sidebar.projects.toggleCollapse': () =>
     translate('keybindings.title.5468defe61', 'Collapse / expand all projects'),
   'sidebar.right.toggle': () => translate('keybindings.title.e0d7e6b665', 'Toggle right sidebar'),

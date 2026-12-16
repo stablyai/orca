@@ -13,7 +13,7 @@ export type GridViewState = {
   returnWorkspaceId: string | null
   /** The execution host each cell was opened on, so host twins open the chosen one; absent = default. */
   hostByWorkspaceId: Readonly<Record<string, ExecutionHostId>>
-  /** Cells tagged "come back later": kept until the user acts in the cell or untags it. */
+  /** Workspaces tagged "come back later", in the grid or not: kept until the user acts there or untags it. */
   laterByWorkspaceId: Readonly<Record<string, true>>
 }
 
@@ -57,19 +57,23 @@ export function getShownWorkspaceIds(
 const EMPTY_IDS: readonly string[] = []
 
 /**
- * Drops cells whose workspace is gone (deleted, moved, rekeyed), so numbering, shortcuts, Back to view
- * and capacity only see live cells. A view left with one cell ends, as when its × is used.
+ * Drops cells (and later tags) whose workspace is gone (deleted, moved, rekeyed), so numbering, shortcuts,
+ * Back to view and capacity only see live cells. A view left with one cell ends, as when its × is used.
  */
 export function pruneGridView(isLive: (workspaceId: string) => boolean): void {
   const state = gridViewStore.getState()
-  if (state.columns.every((column) => column.every(isLive))) {
+  const laterIds = Object.keys(state.laterByWorkspaceId)
+  if (state.columns.every((column) => column.every(isLive)) && laterIds.every(isLive)) {
     return
   }
+  const laterByWorkspaceId = laterIds.every(isLive)
+    ? state.laterByWorkspaceId
+    : Object.fromEntries(laterIds.filter(isLive).map((id) => [id, true as const]))
   const columns = state.columns
     .map((column) => column.filter(isLive))
     .filter((column) => column.length > 0)
   if (gridViewWorkspaceIds(columns).length < 2) {
-    gridViewStore.setState(CLOSED)
+    gridViewStore.setState({ ...CLOSED, laterByWorkspaceId })
     return
   }
   gridViewStore.setState({
@@ -79,38 +83,26 @@ export function pruneGridView(isLive: (workspaceId: string) => boolean): void {
         ? state.returnWorkspaceId
         : null,
     hostByWorkspaceId: keepHosts(state.hostByWorkspaceId, columns),
-    laterByWorkspaceId: keepLater(state.laterByWorkspaceId, columns)
+    laterByWorkspaceId
   })
 }
 
-/** Later tags of the cells still in `columns`: a tag belongs to the cell and leaves with it. */
-export function keepLater(
-  later: Readonly<Record<string, true>>,
-  columns: GridViewColumns
-): Record<string, true> {
-  const ids = new Set(gridViewWorkspaceIds(columns))
-  return Object.fromEntries(Object.entries(later).filter(([id]) => ids.has(id)))
+/** Whether the workspace is tagged "come back later". */
+export function isWorkspaceLater(state: GridViewState, workspaceId: string): boolean {
+  return state.laterByWorkspaceId[workspaceId] === true
 }
 
-/** Whether the cell is tagged "come back later". */
-export function isGridCellLater(state: GridViewState, workspaceId: string): boolean {
-  return state.laterByWorkspaceId[workspaceId] === true && inGrid(state.columns, workspaceId)
-}
-
-/** Tags or untags a cell "come back later" (the header's flag, or its shortcut). */
-export function toggleGridCellLater(workspaceId: string): void {
+/** Tags or untags a workspace "come back later" (a cell's flag, the sidebar menu, or the shortcut). */
+export function toggleWorkspaceLater(workspaceId: string): void {
   const state = gridViewStore.getState()
-  if (!inGrid(state.columns, workspaceId)) {
-    return
-  }
   const { [workspaceId]: tagged, ...rest } = state.laterByWorkspaceId
   gridViewStore.setState({
     laterByWorkspaceId: tagged ? rest : { ...state.laterByWorkspaceId, [workspaceId]: true }
   })
 }
 
-/** The user acted in the cell's workspace (ran a command, sent an agent a message): the tag is done. */
-export function clearGridCellLater(workspaceId: string): void {
+/** The user acted in the workspace (ran a command, sent an agent a message): the tag is done. */
+export function clearWorkspaceLater(workspaceId: string): void {
   const state = gridViewStore.getState()
   if (!state.laterByWorkspaceId[workspaceId]) {
     return
@@ -120,16 +112,16 @@ export function clearGridCellLater(workspaceId: string): void {
 }
 
 /**
- * Terminal input in a workspace: the user running something (Enter, or a pasted line) acts on the
- * cell and clears its later tag. Output, and input an agent or a query reply sends, never does.
+ * Terminal input in a workspace: the user running something (Enter, or a pasted line) acts on it and
+ * clears its later tag. Output, and input an agent or a query reply sends, never does.
  */
-export function noteGridCellTerminalInput(
+export function noteTerminalInputForLater(
   workspaceId: string,
   data: string,
   wasUserInput: boolean
 ): void {
   if (wasUserInput && data.includes('\r')) {
-    clearGridCellLater(workspaceId)
+    clearWorkspaceLater(workspaceId)
   }
 }
 

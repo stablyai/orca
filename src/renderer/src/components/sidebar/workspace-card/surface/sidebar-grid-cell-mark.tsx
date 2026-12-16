@@ -1,8 +1,9 @@
 import React from 'react'
 import { useStore } from 'zustand'
+import { Flag } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
-import { gridViewStore } from '@/lib/workspace/grid-view/grid-view-core-store'
+import { gridViewStore, isWorkspaceLater } from '@/lib/workspace/grid-view/grid-view-core-store'
 import { layoutGridView, numberGridViewCells } from '@/lib/workspace/grid-view/grid-view-layout'
 import { useCanUseGridView } from '@/lib/workspace/grid-view/grid-view-store'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -119,6 +120,29 @@ export function SidebarGridCellBadge({
   )
 }
 
+/** A yellow flag on a sidebar row whose workspace is tagged "come back later", in the grid or not. */
+export function SidebarLaterFlag({
+  workspaceId
+}: {
+  workspaceId: string | null
+}): React.JSX.Element | null {
+  const available = useCanUseGridView()
+  const later = useStore(
+    gridViewStore,
+    (state) => workspaceId !== null && isWorkspaceLater(state, workspaceId)
+  )
+  if (!available || !later) {
+    return null
+  }
+  return (
+    <Flag
+      aria-hidden
+      className="size-3 shrink-0 fill-grid-view-later text-grid-view-later"
+      data-sidebar-later="true"
+    />
+  )
+}
+
 /**
  * A project header standing for its only workspace (on that header's host) shows that cell's badge:
  * a repo header, or a folder project's header.
@@ -152,5 +176,10 @@ export function ProjectHeaderGridCellBadge({
       return onlyFolderWorkspaceKeyOfProjectGroup(state, projectGroup.id, hostId)
     }
   )
-  return <SidebarGridCellBadge mark={useSidebarGridCellMark(workspaceId, hostId)} />
+  return (
+    <>
+      <SidebarGridCellBadge mark={useSidebarGridCellMark(workspaceId, hostId)} />
+      <SidebarLaterFlag workspaceId={workspaceId} />
+    </>
+  )
 }

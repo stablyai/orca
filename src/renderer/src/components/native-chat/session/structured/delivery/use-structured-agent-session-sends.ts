@@ -1,4 +1,4 @@
-import { clearGridCellLaterForChatSession } from '@/lib/workspace/grid-view/grid-view-store'
+import { clearLaterForChatSession } from '@/lib/workspace/grid-view/grid-view-store'
 import type {
   StructuredAgentSessionSendControl,
   StructuredAgentSessionAttachment
@@ -150,8 +150,8 @@ export function useStructuredAgentSessionSends(args: {
       if (!sent) {
         return false
       }
-      // Messaging the agent is acting on the cell: a "come back later" tag on it is done.
-      clearGridCellLaterForChatSession(sessionId)
+      // Messaging the agent is acting on its workspace: a "come back later" tag there is done.
+      clearLaterForChatSession(sessionId)
       if (request?.onSettled) {
         void sent.outcome.then(request.onSettled)
       }
