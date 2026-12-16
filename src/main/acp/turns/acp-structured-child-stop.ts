@@ -57,10 +57,11 @@ async function probeAcpSubagentStop(
 /** Only an explicit unknown-route response hides Stop. */
 async function probeAcpBackgroundTaskStop(
   connection: AcpStructuredConnection,
-  dialect: AcpDialect
+  dialect: AcpDialect,
+  initialized: InitializeResponse
 ): Promise<boolean> {
   const control = dialect.backgroundTaskStop
-  if (!control) {
+  if (!control || control.supported?.(initialized) === false) {
     return false
   }
   try {
@@ -85,7 +86,7 @@ export async function probeAcpChildStops(
   const [subagents, backgroundTasks] = await Promise.all([
     dialect.childSessionStop?.supported(initialized) === true ||
       probeAcpSubagentStop(connection, dialect),
-    probeAcpBackgroundTaskStop(connection, dialect)
+    probeAcpBackgroundTaskStop(connection, dialect, initialized)
   ])
   return { subagents, backgroundTasks }
 }

@@ -174,6 +174,9 @@ export type AcpDialectNotification =
        *  reported `usage.used`. */
       billedUsed?: AgentSessionContextUsed
       backgroundTasks?: AcpBackgroundTaskUpdate[]
+      /** `backgroundTasks` lists every running task of this session: one running here but
+       *  missing from the list is gone. */
+      backgroundTaskRoster?: { sessionId: string }
       subagents?: AcpSubagentUpdate[]
       child?: AcpChildSessionReport
       threadGoal?: AcpThreadGoalReport
@@ -252,6 +255,8 @@ export type AcpDialect = {
   /** Subagents are child sessions that `session/close` interrupts; a user's Stop also ends them. */
   childSessionStop?: { supported(initialized: InitializeResponse): boolean }
   backgroundTaskStop?: {
+    /** False skips the probe: the agent's startup reply shows it has no such route. */
+    supported?(initialized: InitializeResponse): boolean
     /** Probe without a target to establish support without killing a task. */
     probe: { method: string; params: unknown }
     /** Only explicit route rejection hides Stop. */

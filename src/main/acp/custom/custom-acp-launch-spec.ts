@@ -1,8 +1,9 @@
-// Runs a user-defined local command as an ACP agent, with no agent-specific behavior.
+// Runs a user-defined local command as an ACP agent, with no agent-specific behavior beyond
+// extensions the agent itself announces.
 
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import type { AcpAccountBinding } from '../launch/acp-account-binding'
-import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
+import { CUSTOM_ACP_DIALECT } from './custom-acp-dialect'
 import { directoryAccountBinding } from '../launch/acp-account-binding'
 import type { StructuredAgentSessionHistory } from '../../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import type { CustomAcpAgent } from '../../../shared/agent-launch/custom-acp/custom-acp-agent'
@@ -30,7 +31,7 @@ export function customAcpLaunchSpec(agent: CustomAcpAgent): AcpLaunchSpec {
     ignoreAgentCommandSetting: true,
     args: () => [...args],
     env: { ...agent.env },
-    dialect: GENERIC_ACP_DIALECT,
+    dialect: CUSTOM_ACP_DIALECT,
     loginCommand: [],
     account: CUSTOM_ACP_ACCOUNT,
     installDirectories: () => [],
