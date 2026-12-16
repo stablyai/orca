@@ -65,11 +65,12 @@ export function useNativeChatImageFrame(
   key: string,
   { kind, src, validatedSrc, copySrc }: NativeChatMediaViewerProps
 ) {
+  const [state, setState] = useState<ViewerPicture>({ key, stepped: false, frame: null })
+  // An offscreen tile has no verdict, but an unchanged reread can reuse this owner's decoded frame.
   const image = useNativeChatImageOriginal(
     kind === 'video' ? undefined : (src ?? undefined),
-    validatedSrc
+    state.key === key && state.frame?.src === src ? src : validatedSrc
   )
-  const [state, setState] = useState<ViewerPicture>({ key, stepped: false, frame: null })
   if (state.key !== key) {
     setState({ key, stepped: true, frame: null })
   }
