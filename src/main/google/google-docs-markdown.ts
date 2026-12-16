@@ -121,6 +121,7 @@ export function markdownToDocText(markdown: string): MarkdownText {
   const out: string[] = []
   let length = 0
   const fence = createMarkdownFenceTracker()
+  let indentedFence = false
   // A soft-wrapped line continues the paragraph above it.
   let open = false
   const push = (line: string, style: Omit<Paragraph, 'start' | 'end'> = {}, raw = false) => {
@@ -137,7 +138,13 @@ export function markdownToDocText(markdown: string): MarkdownText {
   for (const line of lines) {
     const trimmed = line.trim()
     const inCode = fence.insideFence
-    fence.consume(trimmed)
+    if (!inCode) {
+      fence.consume(trimmed)
+      // Preserve deeply indented examples without allowing them to close a top-level fence.
+      indentedFence = fence.insideFence && /^(?: {4}| {0,3}\t)/.test(line)
+    } else if (/^(?:`+|~+)$/.test(trimmed)) {
+      fence.consume(indentedFence ? trimmed : line.trimEnd())
+    }
     if (inCode !== fence.insideFence) {
       open = false
       continue
