@@ -21,7 +21,11 @@ import { isCodexProfileName } from '../../../../shared/agent-launch/startup/code
 // Not a valid profile name, so it can never collide with one.
 const NO_PROFILE = '-'
 
-type CodexProfileCatalog = { accountId: string | null | undefined; profiles: readonly string[] }
+type CodexProfileCatalog = {
+  accountId: string | null | undefined
+  profiles: readonly string[]
+  profileHomeBinding?: string
+}
 
 /** The Codex profiles the launch's host lists for its current account. */
 export function useCodexProfiles(entry: AgentPickerEntry): CodexProfileCatalog {
@@ -72,6 +76,7 @@ export function useCodexProfiles(entry: AgentPickerEntry): CodexProfileCatalog {
   const [listed, setListed] = useState<{
     request: typeof request
     profiles: readonly string[]
+    profileHomeBinding: string
   }>()
   useEffect(() => {
     const { hostId, sshHostId, worktreeId, repoId, accountId } = request
@@ -81,7 +86,7 @@ export function useCodexProfiles(entry: AgentPickerEntry): CodexProfileCatalog {
       return
     }
     let current = true
-    callRuntimeRpc<{ profiles: string[] }>(
+    callRuntimeRpc<{ profiles: string[]; profileHomeBinding?: string }>(
       target,
       'preflight.codexProfiles',
       worktreeId
@@ -91,19 +96,21 @@ export function useCodexProfiles(entry: AgentPickerEntry): CodexProfileCatalog {
           : {},
       { background: true }
     ).then(
-      (listed) => {
-        if (current) {
-          setListed({ request, profiles: listed.profiles.filter(isCodexProfileName) })
+      ({ profiles, profileHomeBinding }) => {
+        if (current && profileHomeBinding) {
+          setListed({ request, profiles: profiles.filter(isCodexProfileName), profileHomeBinding })
         }
       },
-      // An older host lacks the read; the row stays hidden there.
+      // Older hosts cannot bind a profile to their launch home.
       () => {}
     )
     return () => {
       current = false
     }
   }, [request])
-  return { accountId, profiles: listed?.request === request ? listed.profiles : [] }
+  return listed?.request === request
+    ? { accountId, profiles: listed.profiles, profileHomeBinding: listed.profileHomeBinding }
+    : { accountId, profiles: [] }
 }
 
 /** Starts this one Codex launch with `--profile <name>`; a host without profile chats opens a terminal. */
@@ -119,10 +126,8 @@ export function AgentLaunchCodexProfileRow({
   onEdit: (edit: AgentPickerEdit) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const { accountId, profiles: listed } = catalog
+  const { accountId, profileHomeBinding, profiles } = catalog
   const selected = draft.codexProfile
-  const profiles =
-    selected && !needsReselection && !listed.includes(selected) ? [...listed, selected] : listed
   if (!selected && !profiles.length) {
     return null
   }
@@ -139,8 +144,8 @@ export function AgentLaunchCodexProfileRow({
         onChange={(value) => {
           if (value === NO_PROFILE) {
             onEdit({ kind: 'codex-profile', value: undefined })
-          } else if (accountId !== undefined && profiles.includes(value)) {
-            onEdit({ kind: 'codex-profile', value, accountId })
+          } else if (accountId !== undefined && profileHomeBinding && profiles.includes(value)) {
+            onEdit({ kind: 'codex-profile', value, accountId, profileHomeBinding })
           }
         }}
       />

@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { join } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
+import { openLocalRegularFile } from '../../../filesystem/local-file-io/local-regular-file-read'
 import {
   codexProfileFileName,
   codexProfileInvalidMessage,
@@ -23,15 +24,109 @@ export async function readCodexProfileThreadConfig(
   previousHome?: string
 ): Promise<Record<string, unknown>> {
   const config = await readProfile(codexHome, profile)
-  if (
-    previousHome !== undefined &&
-    (!previousHome || !isDeepStrictEqual(config, await readProfile(previousHome, profile)))
-  ) {
-    throw new Error(
-      `Cannot resume this chat because Codex profile "${profile}" does not match across accounts. Switch back to the original account or match the profile settings.`
-    )
+  if (previousHome !== undefined) {
+    if (!previousHome || !isDeepStrictEqual(config, await readProfile(previousHome, profile))) {
+      throw new Error(
+        `Cannot resume this chat because Codex profile "${profile}" does not match across accounts. Switch back to the original account or match the profile settings.`
+      )
+    }
+    const [current, previous] = await Promise.all([
+      readCodexAccountConfig(codexHome),
+      readCodexAccountConfig(previousHome)
+    ])
+    if (
+      !ACCOUNT_PROVIDER_AND_TOOL_SETTINGS.every((key) =>
+        matchesUnderProfile(current[key], previous[key], config[key], key === 'features')
+      )
+    ) {
+      throw new Error(
+        `Cannot resume this chat because the provider or tool settings for Codex profile "${profile}" do not match across accounts. Switch back to the original account or match the settings in config.toml.`
+      )
+    }
   }
   return config
+}
+
+const ACCOUNT_PROVIDER_AND_TOOL_SETTINGS = [
+  'model',
+  'model_provider',
+  'model_providers',
+  'model_catalog_json',
+  'openai_base_url',
+  'chatgpt_base_url',
+  'oss_provider',
+  'mcp_servers',
+  'mcp_enterprise_managed_auth',
+  'mcp_oauth_credentials_store',
+  'tools',
+  'web_search',
+  'features',
+  'apps',
+  'plugins',
+  'skills',
+  'browser_use',
+  'computer_use'
+] as const
+
+async function readCodexAccountConfig(codexHome: string): Promise<Record<string, unknown>> {
+  const file = join(codexHome, 'config.toml')
+  try {
+    const opened = await openLocalRegularFile(file).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') {
+        return null
+      }
+      throw error
+    })
+    if (!opened) {
+      return {}
+    }
+    try {
+      return parseToml(await opened.handle.readFile('utf8'))
+    } finally {
+      await opened.handle.close()
+    }
+  } catch (error) {
+    throw new Error(
+      `Cannot resume this chat because the Codex account settings could not be read: ${file}.`,
+      { cause: error }
+    )
+  }
+}
+
+// Codex recursively overlays tables. Mixed boolean/table feature settings can preserve a lower layer.
+function matchesUnderProfile(
+  current: unknown,
+  previous: unknown,
+  profile: unknown,
+  featureSettings = false
+): boolean {
+  if (isDeepStrictEqual(current, previous)) {
+    return true
+  }
+  if (profile === undefined) {
+    return false
+  }
+  if (!isTomlTable(profile)) {
+    return true
+  }
+  const currentTable = isTomlTable(current) ? current : {}
+  const previousTable = isTomlTable(previous) ? previous : {}
+  return [...new Set([...Object.keys(currentTable), ...Object.keys(previousTable)])].every(
+    (key) => {
+      const a = Object.hasOwn(currentTable, key) ? currentTable[key] : undefined
+      const b = Object.hasOwn(previousTable, key) ? previousTable[key] : undefined
+      const overlay = Object.hasOwn(profile, key) ? profile[key] : undefined
+      if (
+        featureSettings &&
+        !isDeepStrictEqual(a, b) &&
+        [a, b, overlay].some(isTomlTable) &&
+        [a, b, overlay].some((value) => typeof value === 'boolean')
+      ) {
+        return false
+      }
+      return matchesUnderProfile(a, b, overlay)
+    }
+  )
 }
 
 async function readProfile(codexHome: string, profile: string): Promise<Record<string, unknown>> {

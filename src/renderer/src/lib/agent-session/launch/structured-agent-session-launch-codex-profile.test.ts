@@ -9,7 +9,10 @@ import {
 } from './structured-agent-session-launch-create-message.test-fixture'
 import { startStructuredAgentLaunch } from './structured-agent-session-launch'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { CODEX_PROFILE_SESSION_OPTION_ID } from '../../../../../shared/agent-launch/startup/codex-profile'
+import {
+  CODEX_PROFILE_HOME_BINDING_OPTION_ID,
+  CODEX_PROFILE_SESSION_OPTION_ID
+} from '../../../../../shared/agent-launch/startup/codex-profile'
 import { getStructuredAgentSessionLaunchSelection } from './structured-agent-session-launch-options'
 import { firstFrameOptionState } from '@/components/native-chat/session/options/structured/structured-agent-session-option-first-frame'
 import {
@@ -42,11 +45,15 @@ const launch = (launchOptions: Record<string, string>) => {
 
 // The host runs the create's model over the profile's, so a remembered one would replace it.
 it('starts a Codex profile chat without the Settings model or effort', async () => {
-  launch({ [CODEX_PROFILE_SESSION_OPTION_ID]: 'local' })
+  const picked = {
+    [CODEX_PROFILE_SESSION_OPTION_ID]: 'local',
+    [CODEX_PROFILE_HOME_BINDING_OPTION_ID]: 'a'.repeat(64)
+  }
+  launch(picked)
   await vi.waitFor(() => expect(mocks.call).toHaveBeenCalled())
   const params = createParams()
   expect(params.optionsMode).toBe('replace-model-selection')
-  expect(params.options).toMatchObject({ [CODEX_PROFILE_SESSION_OPTION_ID]: 'local' })
+  expect(params.options).toMatchObject(picked)
   expect(params.options).not.toHaveProperty('model')
   expect(params.options).not.toHaveProperty('effort')
   expect(params.firstMessage?.selection ?? {}).not.toHaveProperty('model')

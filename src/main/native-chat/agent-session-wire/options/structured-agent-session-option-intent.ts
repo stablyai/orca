@@ -23,6 +23,7 @@ import {
 } from './structured-agent-session-pick-reply'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import {
+  CODEX_PROFILE_HOME_BINDING_OPTION_ID,
   CODEX_PROFILE_SESSION_OPTION_ID,
   codexProfileInvalidMessage,
   isCodexProfileName
@@ -69,11 +70,15 @@ export function structuredAgentSessionCreateOptionsRefusal(
   provider: string,
   options: Readonly<Record<string, string>>
 ) {
-  const { [CODEX_PROFILE_SESSION_OPTION_ID]: profile, ...turnOptions } = options
+  const {
+    [CODEX_PROFILE_SESSION_OPTION_ID]: profile,
+    [CODEX_PROFILE_HOME_BINDING_OPTION_ID]: binding,
+    ...turnOptions
+  } = options
   if (profile === undefined || provider !== 'codex') {
     return structuredAgentSessionOptionOverridesRefusal(agents, provider, options)
   }
-  return isCodexProfileName(profile)
+  return isCodexProfileName(profile) && (binding === undefined || /^[a-f0-9]{64}$/.test(binding))
     ? structuredAgentSessionOptionOverridesRefusal(agents, provider, turnOptions)
     : refuse(
         'agent_session_operation_invalid',

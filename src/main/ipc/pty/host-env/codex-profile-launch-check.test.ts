@@ -2,6 +2,8 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import { codexProfileHomeBinding } from '../../../codex/configuration/homes/codex-profile-home-binding'
+import { CODEX_PROFILE_HOME_BINDING_ENV } from '../../../../shared/agent-launch/startup/codex-profile'
 import {
   createSequencedSetupAgentCommands,
   SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV
@@ -249,4 +251,30 @@ it('defers a missing profile only to a setup wrapper with a final file check', a
   await expect(check({ ORCA_SEQUENCED_STARTUP_COMMAND: 'codex --profile work' })).rejects.toThrow(
     /was not found/
   )
+})
+
+it('rejects a matching profile name after a managed account switch and consumes the binding', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'codex-bound-'))
+  home = root
+  await writeFile(join(root, 'work.config.toml'), 'model="m"')
+  const launch = (binding: string) =>
+    codexProfileLaunchEnv(
+      {
+        launchAgent: 'codex',
+        preAdopted: false,
+        agentRunsOnThisHost: true,
+        codexSelectionTarget: { runtime: 'host' },
+        shellOverride: undefined,
+        cwd: root,
+        deps: {}
+      },
+      'codex --profile work',
+      root,
+      { [CODEX_PROFILE_HOME_BINDING_ENV]: binding }
+    )
+  await expect(launch(codexProfileHomeBinding(root, 'old'))).rejects.toThrow(/account changed/)
+  await expect(launch(codexProfileHomeBinding(join(root, 'other')))).rejects.toThrow(
+    /account changed/
+  )
+  await expect(launch(codexProfileHomeBinding(root))).resolves.toEqual({})
 })

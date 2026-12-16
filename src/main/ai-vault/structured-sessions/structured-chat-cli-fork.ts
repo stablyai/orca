@@ -191,9 +191,18 @@ export async function prepareStructuredChatCliFork(
     if (!preparedFile.isFile() || preparedFile.size === 0) {
       throw new Error('The prepared conversation is unavailable in the selected account.')
     }
-    if (profile && isCodexProfileName(profile)) {
-      await readCodexProfileThreadConfig(targetHome, profile, codexHome)
+  }
+  if (profile) {
+    if (!codexHome) {
+      throw new Error('The original Codex account home is unavailable.')
     }
+    const targetHome = preparedHome ?? getSystemCodexHomePath()
+    await readCodexProfileThreadConfig(
+      targetHome,
+      profile,
+      targetHome === codexHome ? undefined : codexHome
+    )
+    requireCurrent()
   }
   return {
     ...result,

@@ -163,6 +163,10 @@ it('tracks only effective parent shell changes to the exported Codex home', () =
   expect(home('unset CODEX_HOME')).toBe('')
   expect(home('unset -f CODEX_HOME')).toBe('/a')
   expect(home('unset -v CODEX_HOME')).toBe('')
+  expect(home('export -n CODEX_HOME')).toBe('')
+  expect(home('export -n CODEX_HOME=/b; CODEX_HOME=/c')).toBe('')
+  expect(home('export -n CODEX_HOME=/b; export CODEX_HOME')).toBe('/b')
+  expect(home('export -f CODEX_HOME')).toBe('/a')
   const line = 'CODEX_HOME=/b; codex --profile work'
   expect(codexCommandArgs(line, 'posix', '/a')[0].codexHome).toBe('/b')
   expect(codexCommandArgs(line, 'posix')[0].codexHome).toBeUndefined()

@@ -55,7 +55,11 @@ import {
   nothingExchangedOn,
   type SavedProviderTurnReads
 } from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
-import { CODEX_PROFILE_SESSION_OPTION_ID } from '../../../../shared/agent-launch/startup/codex-profile'
+import { codexProfileHomeBinding } from '../../configuration/homes/codex-profile-home-binding'
+import {
+  CODEX_PROFILE_HOME_BINDING_OPTION_ID,
+  CODEX_PROFILE_SESSION_OPTION_ID
+} from '../../../../shared/agent-launch/startup/codex-profile'
 import { readCodexProfileThreadConfig } from './codex-profile-thread-config'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 
@@ -190,6 +194,15 @@ export function codexStructuredLaunchPart(
     const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
     const launchAccount = verifyCodexLaunchAccountBinding(preparedAccount, codexHome)
     const profile = record.options?.[CODEX_PROFILE_SESSION_OPTION_ID]
+    const binding = record.options?.[CODEX_PROFILE_HOME_BINDING_OPTION_ID]
+    if (
+      profile &&
+      !resumeThreadId &&
+      binding !== undefined &&
+      binding !== codexProfileHomeBinding(codexHome, launchAccount.accountId)
+    ) {
+      throw new Error('The Codex account changed. Choose the profile again before launching.')
+    }
     const profileConfig = profile
       ? await readCodexProfileThreadConfig(codexHome, profile, moving ? recordHome.path : undefined)
       : null

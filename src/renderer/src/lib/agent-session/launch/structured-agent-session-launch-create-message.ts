@@ -37,7 +37,10 @@ import {
 import { structuredAgentSessionDrawnValues } from '../../../../../shared/agent-session/options/view/structured-agent-session-option-snapshot'
 import { encodeStructuredAgentSessionOptionValue } from '../../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
 import { structuredAgentSessionOwnValue } from '../../../../../shared/agent-session/options/reconciliation/structured-agent-session-option-state'
-import { CODEX_PROFILE_SESSION_OPTION_ID } from '../../../../../shared/agent-launch/startup/codex-profile'
+import {
+  CODEX_PROFILE_HOME_BINDING_OPTION_ID,
+  CODEX_PROFILE_SESSION_OPTION_ID
+} from '../../../../../shared/agent-launch/startup/codex-profile'
 
 /** Freeze what create carries once; later evidence must join this exact input.
  *  `hostTakesExplicitOptions`: the host advertises the create options-mode capability. */
@@ -99,8 +102,13 @@ export function prepareStructuredLaunchCreateMessage(
     requested && state.selection.explicit && !optionsMode
       ? structuredLaunchCompatibleOptions(intent.agent, requested)
       : requested
+  const binding = intent.explicitLaunchOptions?.[CODEX_PROFILE_HOME_BINDING_OPTION_ID]
   const options = profile
-    ? { ...compatible, [CODEX_PROFILE_SESSION_OPTION_ID]: profile }
+    ? {
+        ...compatible,
+        [CODEX_PROFILE_SESSION_OPTION_ID]: profile,
+        ...(binding !== undefined ? { [CODEX_PROFILE_HOME_BINDING_OPTION_ID]: binding } : {})
+      }
     : compatible
   const params = {
     ...intent.params,

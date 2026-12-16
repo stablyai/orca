@@ -1,4 +1,7 @@
-import { CODEX_PROFILE_SESSION_OPTION_ID } from '../startup/codex-profile'
+import {
+  CODEX_PROFILE_HOME_BINDING_OPTION_ID,
+  CODEX_PROFILE_SESSION_OPTION_ID
+} from '../startup/codex-profile'
 import { parseExecutionHostId, type ExecutionHostId } from '../../execution-host/execution-host'
 import type { TextActionPickerCatalog } from './agent-launch-picker-text-action'
 import { agentPickerLaunchChoices } from './agent-launch-picker-effective-choices'
@@ -105,6 +108,8 @@ export type AgentPickerDraft = {
   codexProfile?: string
   /** Account that owned the profile when picked; null names the system default. */
   codexProfileAccountId?: string | null
+  /** Token issued for the profile catalog home; the executing host rechecks it before launch. */
+  codexProfileHomeBinding?: string
 }
 
 export function agentPickerDraft(
@@ -218,24 +223,23 @@ export function withAgentPickerCodexProfile(
   draft: AgentPickerDraft,
   inputs: AgentLaunchInputViews
 ): AgentLaunchInputViews {
-  return draft.codexProfile && draft.agent === 'codex'
-    ? {
-        ...inputs,
-        sessionOptions: {
-          ...inputs.sessionOptions,
-          [CODEX_PROFILE_SESSION_OPTION_ID]: draft.codexProfile
-        },
-        // A chat launch reads these in place of sessionOptions when they are present.
-        ...(inputs.chatSessionOptions
-          ? {
-              chatSessionOptions: {
-                ...inputs.chatSessionOptions,
-                [CODEX_PROFILE_SESSION_OPTION_ID]: draft.codexProfile
-              }
-            }
-          : {})
-      }
-    : inputs
+  if (!draft.codexProfile || draft.agent !== 'codex') {
+    return inputs
+  }
+  const profileOptions = {
+    [CODEX_PROFILE_SESSION_OPTION_ID]: draft.codexProfile,
+    ...(draft.codexProfileHomeBinding
+      ? { [CODEX_PROFILE_HOME_BINDING_OPTION_ID]: draft.codexProfileHomeBinding }
+      : {})
+  }
+  return {
+    ...inputs,
+    sessionOptions: { ...inputs.sessionOptions, ...profileOptions },
+    // A chat launch reads these in place of sessionOptions when they are present.
+    ...(inputs.chatSessionOptions
+      ? { chatSessionOptions: { ...inputs.chatSessionOptions, ...profileOptions } }
+      : {})
+  }
 }
 
 function agentPickerSurfaceLaunchInputs(

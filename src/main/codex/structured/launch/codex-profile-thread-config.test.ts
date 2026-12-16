@@ -82,3 +82,42 @@ it('requires matching parsed profile settings when resuming across accounts', as
   await writeFile(file, 'provider.url="one"\nmodel="m" # same settings')
   await expect(resume()).resolves.toEqual({ model: 'm', provider: { url: 'one' } })
 })
+
+it('requires inherited provider and tool settings to match under the named profile', async () => {
+  home = await mkdtemp(join(tmpdir(), 'codex-profile-account-config-'))
+  const previous = join(home, 'previous')
+  await mkdir(previous)
+  const profile = [
+    'model_provider = "proxy"',
+    '[model_providers.proxy]',
+    'base_url = "https://proxy.example/v1"',
+    '[mcp_servers.docs]',
+    'enabled = true'
+  ].join('\n')
+  for (const dir of [home, previous]) {
+    await writeFile(join(dir, 'work.config.toml'), profile)
+  }
+  const accountConfig = (provider: string, command: string, key: string) =>
+    [
+      `model_provider = "${provider}"`,
+      '[model_providers.proxy]',
+      `base_url = "https://${provider}.example/v1"`,
+      `env_key = "${key}"`,
+      '[mcp_servers.docs]',
+      `command = "${command}"`,
+      `enabled = ${provider === 'old'}`,
+      '[tui]',
+      `status_line = ["${provider}"]`
+    ].join('\n')
+  const previousConfig = join(previous, 'config.toml')
+  await writeFile(join(home, 'config.toml'), accountConfig('new', 'docs', 'PROXY'))
+  const resume = () => readCodexProfileThreadConfig(home!, 'work', previous)
+  await writeFile(previousConfig, accountConfig('old', 'docs', 'OTHER_PROXY'))
+  await expect(resume()).rejects.toThrow(/provider or tool settings/)
+  await writeFile(previousConfig, accountConfig('old', 'other-docs', 'PROXY'))
+  await expect(resume()).rejects.toThrow(/provider or tool settings/)
+  await writeFile(previousConfig, accountConfig('old', 'docs', 'PROXY'))
+  await expect(resume()).resolves.toMatchObject({ model_provider: 'proxy' })
+  await writeFile(previousConfig, 'model_provider = ')
+  await expect(resume()).rejects.toThrow(/could not be read: .*config\.toml/)
+})

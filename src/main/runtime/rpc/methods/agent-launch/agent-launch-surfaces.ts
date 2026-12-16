@@ -41,7 +41,10 @@ import {
   agentLaunchTabViewerRule,
   type AgentLaunchView
 } from './agent-launch-tab-publication'
-import { CODEX_PROFILE_SESSION_OPTION_ID } from '../../../../../shared/agent-launch/startup/codex-profile'
+import {
+  CODEX_PROFILE_HOME_BINDING_OPTION_ID,
+  CODEX_PROFILE_SESSION_OPTION_ID
+} from '../../../../../shared/agent-launch/startup/codex-profile'
 
 /** Replay-safe launches keep the nested attach in the same stable caller namespace as the launch. */
 export function agentLaunchSurfaceFactory(
@@ -74,6 +77,7 @@ export function agentLaunchSurfaceFactory(
         agent === 'codex' && typeof options?.[CODEX_PROFILE_SESSION_OPTION_ID] === 'string'
           ? options[CODEX_PROFILE_SESSION_OPTION_ID]
           : undefined
+      const binding = options?.[CODEX_PROFILE_HOME_BINDING_OPTION_ID]
       const supported = supportedStructuredSeedOptions(
         agent,
         narrowStructuredLaunchSeedOptions(options)
@@ -132,7 +136,10 @@ export function agentLaunchSurfaceFactory(
           ? {
               options: {
                 ...seeded,
-                ...(profile ? { [CODEX_PROFILE_SESSION_OPTION_ID]: profile } : {})
+                ...(profile ? { [CODEX_PROFILE_SESSION_OPTION_ID]: profile } : {}),
+                ...(profile && typeof binding === 'string'
+                  ? { [CODEX_PROFILE_HOME_BINDING_OPTION_ID]: binding }
+                  : {})
               }
             }
           : {}),
