@@ -73,6 +73,12 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
   }
   /** Detach PTY listeners and timers while keeping the authenticated client alive for chat relays. */
   detachForRetainedRelays = (): DaemonClient => (this.dispose(false), this.client)
+  // Restart leaves history recoverable while permanently closing this adapter's spawn path.
+  retireForRestart(): void {
+    this.dispose(false)
+    this.client.disconnect()
+  }
+
   dispose(disconnectClient = true): void {
     this.removeRetirementReconnectListener()
     this.removeRuntimeDisconnectListener()

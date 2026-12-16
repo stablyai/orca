@@ -172,7 +172,8 @@
           "maximum": "최대",
           "pty": "pty",
           "capacity": "용량"
-        }
+        },
+        "deferred": "이 한도를 변경하면 터미널 데몬이 시작됩니다."
       },
       "wordSeparators": {
         "description": "공백을 포함한 이 문자들이 더블클릭 시 단어를 구분합니다.",
@@ -181,6 +182,9 @@
       "fontSize": {
         "decrease": "글꼴 크기 줄이기",
         "increase": "글꼴 크기 늘리기"
+      },
+      "manageSessions": {
+        "degraded": "Orca를 종료하면 새 로컬 셸도 종료됩니다. Orca를 종료한 후에도 터미널 세션을 유지하려면 데몬을 다시 시작하세요."
       }
     },
     "appearance": {
@@ -1015,8 +1019,10 @@
         "otherBuildUsesHooks": "{{otherBuild}}에서 이 훅을 계속 사용 중입니다.",
         "otherBuildUsesScripts": "{{otherBuild}}에서 이 스크립트를 계속 사용 중입니다.",
         "stillInstalledUnits": "아직 설치됨: {{units}}",
-        "stillUsedByAgents": "{{names}}에서 계속 사용 중입니다."
-      }
+        "stillUsedByAgents": "{{names}}에서 계속 사용 중입니다.",
+        "unverifiedDaemon": "Orca에서 프로세스 ID를 확인하지 못했습니다. 터미널 백그라운드 프로세스를 직접 중지하세요."
+      },
+      "planChanged": "제거 계획이 변경되었습니다. 내용을 검토한 후 다시 확인하세요."
     },
     "notifications": {
       "perfNotices": {
@@ -25658,6 +25664,19 @@
     "shared": {
       "useDaemonActions": {
         "restartFailed": "터미널 서비스를 다시 시작하지 못했습니다.",
+        "serviceChanged": "터미널 서비스가 변경되었습니다. 다시 시작하기 전에 내용을 다시 확인하세요.",
+        "relayDone": "에이전트 릴레이를 다시 시작했습니다.",
+        "relayExpired": "릴레이 다시 시작 요청이 만료되었습니다. 터미널 서비스는 이미 다시 시작되었습니다.",
+        "relayFailed": "터미널 서비스는 다시 시작했지만 에이전트 릴레이는 다시 시작하지 못했습니다.",
+        "relayTitle": "에이전트 릴레이를 다시 시작하시겠습니까?",
+        "relayRetryFailed": "에이전트 릴레이에 연결하지 못했습니다. 다시 시도하세요.",
+        "relayReview": "터미널을 다시 시작하지 않고 릴레이를 다시 확인합니다. 실행 중인 에이전트를 중지하기 전에 Orca가 확인을 요청합니다.",
+        "relayConfirm": "릴레이를 다시 시작하면 해당 릴레이에서 실행 중인 에이전트가 중지됩니다. 저장하지 않은 작업은 사라집니다. 터미널은 열린 상태로 유지됩니다.",
+        "checkRelay": "릴레이 확인",
+        "restartRelay": "릴레이 다시 시작",
+        "checkingRelay": "확인 중…",
+        "adoptedTitle": "실행 중인 터미널 서비스를 다시 시작하시겠습니까?",
+        "adoptedDescription": "Orca가 기존 터미널 서비스에 연결했습니다. 서비스를 다시 시작하면 열린 탭이 없는 경우를 포함해 이 서비스의 모든 터미널과 에이전트가 종료됩니다. 저장하지 않은 작업은 사라집니다.",
         "killAllSessionsDescription": "열린 탭이 없는 세션을 포함해 모든 터미널 세션과 해당 에이전트를 종료합니다. 저장하지 않은 작업은 사라집니다.",
         "someSessionsUnchecked": "일부 세션을 확인하지 못했습니다."
       }
