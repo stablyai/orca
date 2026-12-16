@@ -9637,6 +9637,7 @@
     "list": {
       "updateOrcaOn": "{{host}} の Orca を更新",
       "cantReach": "{{host}} に接続できません。オンラインに戻るとボットが表示されます。",
+      "cantReachVia": "{{desktop}} 経由で {{host}} に接続できません。再接続できるようになると、ボットが表示されます。",
       "noBotsYet": "ボットはまだありません。",
       "offline": "オフライン",
       "offEnd": "{{host}} のボットはオフです。",

@@ -7297,6 +7297,7 @@
     "list": {
       "updateOrcaOn": "Update Orca on {{host}}",
       "cantReach": "Can’t reach {{host}}. Its bots show when it’s back.",
+      "cantReachVia": "Can’t reach {{host}} through {{desktop}}. Its bots show when it’s back.",
       "noBotsYet": "No bots yet.",
       "offline": "Offline",
       "offEnd": "Bots are off on {{host}}.",

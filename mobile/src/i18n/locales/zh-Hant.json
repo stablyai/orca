@@ -7846,6 +7846,7 @@
     "list": {
       "updateOrcaOn": "更新 {{host}} 上的 Orca",
       "cantReach": "無法連線至 {{host}}。恢復連線後會顯示其機器人。",
+      "cantReachVia": "無法透過 {{desktop}} 連線到 {{host}}。重新連線後會顯示其 bots。",
       "noBotsYet": "還沒有機器人。",
       "offline": "離線",
       "offEnd": "{{host}} 已關閉機器人功能。",

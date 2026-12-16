@@ -9843,6 +9843,7 @@
     "list": {
       "updateOrcaOn": "Mettre à jour Orca sur {{host}}",
       "cantReach": "Impossible de joindre {{host}}. Ses bots s’afficheront une fois la connexion rétablie.",
+      "cantReachVia": "Impossible de joindre {{host}} via {{desktop}}. Ses bots apparaîtront quand il sera de nouveau joignable.",
       "noBotsYet": "Aucun bot pour l’instant.",
       "offline": "Hors ligne",
       "offEnd": "Les bots sont désactivés sur {{host}}.",

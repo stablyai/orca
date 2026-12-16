@@ -7028,6 +7028,7 @@
     "list": {
       "updateOrcaOn": "{{host}} üzerindeki Orca'yı güncelle",
       "cantReach": "{{host}} yanıt vermiyor. Yeniden bağlandığında botları görünür.",
+      "cantReachVia": "{{desktop}} üzerinden {{host}} bilgisayarına ulaşılamıyor. Yeniden erişilebilir olduğunda botları gösterilecek.",
       "noBotsYet": "Henüz bot yok.",
       "offline": "Çevrimdışı",
       "offEnd": "{{host}} üzerinde botlar kapalı.",

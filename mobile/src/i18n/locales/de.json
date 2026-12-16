@@ -9641,6 +9641,7 @@
     "list": {
       "updateOrcaOn": "Orca auf {{host}} aktualisieren",
       "cantReach": "{{host}} ist nicht erreichbar. Seine Bots erscheinen, sobald der Host wieder erreichbar ist.",
+      "cantReachVia": "{{host}} ist über {{desktop}} nicht erreichbar. Die Bots werden angezeigt, sobald der Computer wieder erreichbar ist.",
       "noBotsYet": "Noch keine Bots.",
       "offline": "Offline",
       "offEnd": "Bots sind auf {{host}} ausgeschaltet.",

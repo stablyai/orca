@@ -358,6 +358,13 @@ function endLine(entry: QuietReason, t: Translate): string {
     case 'off':
       return t('bots.list.offEnd', 'Bots are off on {{host}}.', { host })
     case 'unreachable':
+      if (entry.desktopLabel) {
+        return t(
+          'bots.list.cantReachVia',
+          'Can’t reach {{host}} through {{desktop}}. Its bots show when it’s back.',
+          { host, desktop: entry.desktopLabel }
+        )
+      }
       return t('bots.list.cantReach', 'Can’t reach {{host}}. Its bots show when it’s back.', {
         host
       })

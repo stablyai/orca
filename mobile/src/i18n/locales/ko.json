@@ -7121,6 +7121,7 @@
     "list": {
       "updateOrcaOn": "{{host}}의 Orca 업데이트",
       "cantReach": "{{host}}에 연결할 수 없습니다. 다시 연결되면 봇이 표시됩니다.",
+      "cantReachVia": "{{desktop}}을(를) 통해 {{host}}에 연결할 수 없습니다. 다시 연결되면 해당 컴퓨터의 봇이 표시됩니다.",
       "noBotsYet": "아직 봇이 없습니다.",
       "offline": "오프라인",
       "offEnd": "{{host}}에서 봇이 꺼져 있습니다.",
