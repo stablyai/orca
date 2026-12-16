@@ -2,14 +2,12 @@ import { Copy, ExternalLink, Eye, ListX, Pencil, Pin, PinOff, X } from 'lucide-r
 import {
   ContextMenuItem,
   ContextMenuSeparator,
-  ContextMenuShortcut,
-  ContextMenuContent
+  ContextMenuShortcut
 } from '@/components/ui/context-menu'
 import { useAppStore } from '@/store/index'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import { LocalOnlyMenuHint } from '@/components/ui/local-only-menu-hint'
 import {
   getRevealInFileManagerLabel,
@@ -22,7 +20,7 @@ import {
   CloseMultipleSubmenu,
   type CloseMultipleSubmenuProps
 } from '../pane-actions/CloseMultipleSubmenu'
-import { TAB_CONTEXT_MENU_CLASS } from '../pane-actions/tab-context-menu-classes'
+import { TabContextMenuContent } from '../pane-actions/TabContextMenuContent'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { TabWorkspaceLayoutMenuSection } from '../pane-actions/TabWorkspaceLayoutMenuSection'
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
@@ -91,9 +89,8 @@ export function EditorFileTabContextMenu({
   const revealBlocked = isRevealOrEditorOpenBlocked(revealOwner)
 
   return (
-    <ContextMenuContent
-      animation="none"
-      className={cn(TAB_CONTEXT_MENU_CLASS, 'min-w-[13rem]')}
+    <TabContextMenuContent
+      wide
       onCloseAutoFocus={(event) => {
         if (!skipMenuFocusRestoreRef.current) {
           return
@@ -204,6 +201,6 @@ export function EditorFileTabContextMenu({
           </ContextMenuItem>
         </>
       )}
-    </ContextMenuContent>
+    </TabContextMenuContent>
   )
 }
