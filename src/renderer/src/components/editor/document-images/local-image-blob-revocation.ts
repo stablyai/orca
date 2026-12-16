@@ -1,17 +1,65 @@
-import {
-  heldLocalImageUrls,
-  reclaimHeldLocalImageUrl,
-  retireLocalImageUrl
-} from './local-image-cache-pinning'
 import { notifyLocalImageCacheKeysListeners } from './local-image-cache-key-listeners'
 
 export const BLOB_URL_REVOCATION_GRACE_MS = 30_000
 
-const pendingBlobUrlRevocations = new Map<string, { key: string; revokeAt: number }>()
+type InvalidatedImage = { key: string; bytes: number }
+
+type ImageHold = {
+  count: number
+  viewers: number
+  expired: boolean
+  invalidated?: InvalidatedImage
+}
+
+const heldUrls = new Map<string, ImageHold>()
+const pendingBlobUrlRevocations = new Map<string, InvalidatedImage & { revokeAt: number }>()
 let pendingBlobUrlRevocationTimer: ReturnType<typeof setTimeout> | null = null
 
 export function monotonicNow(): number {
   return typeof performance !== 'undefined' ? performance.now() : Date.now()
+}
+
+/** A viewer can keep its last decoded frame after a refocus has invalidated the cache key. */
+export function holdLocalImageUrl(url: string, owner: 'viewer' | 'tile' = 'viewer'): () => void {
+  const hold: ImageHold = heldUrls.get(url) ?? { count: 0, viewers: 0, expired: false }
+  hold.count += 1
+  hold.viewers += owner === 'viewer' ? 1 : 0
+  heldUrls.set(url, hold)
+  return () => {
+    hold.count -= 1
+    hold.viewers -= owner === 'viewer' ? 1 : 0
+    if (!hold.viewers) {
+      delete hold.invalidated
+    }
+    if (hold.count === 0 && heldUrls.get(url) === hold) {
+      heldUrls.delete(url)
+      if (hold.expired) {
+        URL.revokeObjectURL(url)
+      }
+    }
+  }
+}
+
+export function retireLocalImageUrl(url: string, invalidated?: InvalidatedImage): void {
+  const hold = heldUrls.get(url)
+  if (hold) {
+    hold.expired = true
+    // Only a decoded viewer can extend reuse past the grace period.
+    if (hold.viewers && invalidated) {
+      hold.invalidated = invalidated
+    }
+  } else {
+    URL.revokeObjectURL(url)
+  }
+}
+
+export function clearLocalImageUrlHolds(): void {
+  for (const [url, hold] of heldUrls) {
+    if (hold.expired) {
+      URL.revokeObjectURL(url)
+    }
+  }
+  heldUrls.clear()
 }
 
 function revokePendingBlobUrls(forceAll = false): void {
@@ -22,7 +70,7 @@ function revokePendingBlobUrls(forceAll = false): void {
   for (const [url, entry] of pendingBlobUrlRevocations) {
     if (forceAll || entry.revokeAt <= now) {
       pendingBlobUrlRevocations.delete(url)
-      retireLocalImageUrl(url)
+      retireLocalImageUrl(url, entry)
       revokedKeys.push(entry.key)
     } else if (entry.revokeAt < nextRevokeAt) {
       nextRevokeAt = entry.revokeAt
@@ -39,10 +87,10 @@ function revokePendingBlobUrls(forceAll = false): void {
   }
 }
 
-export function scheduleBlobUrlRevocation(entries: [string, string][]): void {
+export function scheduleBlobUrlRevocation(entries: [string, string, number][]): void {
   const revokeAt = monotonicNow() + BLOB_URL_REVOCATION_GRACE_MS
-  for (const [key, url] of entries) {
-    pendingBlobUrlRevocations.set(url, { key, revokeAt })
+  for (const [key, url, bytes] of entries) {
+    pendingBlobUrlRevocations.set(url, { key, bytes, revokeAt })
   }
   if (pendingBlobUrlRevocationTimer !== null || pendingBlobUrlRevocations.size === 0) {
     return
@@ -89,7 +137,12 @@ export async function findMatchingLocalImageUrl(
   blob: Blob,
   superseded: () => boolean
 ): Promise<string | undefined> {
-  for (const url of heldLocalImageUrls(key, blob.size)) {
+  for (const [url, hold] of heldUrls) {
+    // A tile alone can't attest to a successful full decode.
+    const original = hold.invalidated ?? pendingBlobUrlRevocations.get(url)
+    if (!hold.viewers || original?.key !== key || original.bytes !== blob.size) {
+      continue
+    }
     if (superseded()) {
       break
     }
@@ -101,9 +154,12 @@ export async function findMatchingLocalImageUrl(
 }
 
 export function reclaimLocalImageUrl(key: string, url: string): boolean {
-  if (!reclaimHeldLocalImageUrl(key, url)) {
+  const hold = heldUrls.get(url)
+  if (!hold?.viewers || (hold.invalidated ?? pendingBlobUrlRevocations.get(url))?.key !== key) {
     return false
   }
+  hold.expired = false
+  delete hold.invalidated
   pendingBlobUrlRevocations.delete(url)
   return true
 }

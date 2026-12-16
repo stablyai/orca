@@ -5,28 +5,31 @@ import {
   findUnpinnedLocalImageEvictionCandidate,
   isLocalImageCacheKeyPinned,
   isOversizedLocalImageProtected,
-  markInvalidatedLocalImage,
   measureLocalImageCacheUsage,
   protectOversizedLocalImage,
   pruneLocalImageCacheEntries,
-  releaseLocalImageCachePin,
-  retireLocalImageUrl
+  releaseLocalImageCachePin
 } from './local-image-cache-pinning'
 import {
   BLOB_URL_REVOCATION_GRACE_MS,
   monotonicNow,
+  retireLocalImageUrl,
   revokeAllPendingBlobUrls,
   scheduleBlobUrlRevocation
 } from './local-image-blob-revocation'
 import {
   clearLocalImageCacheKeyListeners,
   notifyLocalImageCacheKeyListeners as notifyKeyListeners,
-  notifyLocalImageCacheKeysListeners as notifyKeysListeners
+  notifyLocalImageCacheKeysListeners as notifyKeysListeners,
+  requestLocalImageRetry
 } from './local-image-cache-key-listeners'
 import { isCommittedAgentSessionAttachmentPath } from '../../../../../shared/agent-session/agent-session-attachments'
 
 export { isPendingLocalImageRevocation } from './local-image-blob-revocation'
-export { subscribeToLocalImageCacheKey } from './local-image-cache-key-listeners'
+export {
+  getLocalImageRetryRevision,
+  subscribeToLocalImageCacheKey
+} from './local-image-cache-key-listeners'
 
 const BLOB_URL_CACHE_MAX_SIZE = 48
 // Reusable unpinned cache ceiling; active pinned views share a higher cap so visible images and 50 MiB attachments still display.
@@ -189,19 +192,21 @@ export function isImmutableLocalImageCacheKey(key: string): boolean {
   return isCommittedAgentSessionAttachmentPath(key.slice(key.lastIndexOf('\0') + 1))
 }
 
-export function discardFailedLocalImage(key: string, url: string): void {
-  if (blobUrlCache.get(key) === url) {
-    evictLocalImageCacheKey(blobUrlCache, blobUrlCacheBytes, key, [])
-    notifyKeyListeners(key)
+export function retryLocalImage(key: string, url: string | undefined): void {
+  if (blobUrlCache.get(key) !== url) {
+    return
   }
+  if (url) {
+    evictLocalImageCacheKey(blobUrlCache, blobUrlCacheBytes, key, [])
+  }
+  requestLocalImageRetry(key)
 }
 
 export function invalidateLocalImageCache(): void {
-  const staleEntries: [string, string][] = []
+  const staleEntries: [string, string, number][] = []
   for (const [key, url] of blobUrlCache) {
     if (!isImmutableLocalImageCacheKey(key)) {
-      markInvalidatedLocalImage(key, url, blobUrlCacheBytes.get(key) ?? 0)
-      staleEntries.push([key, url])
+      staleEntries.push([key, url, blobUrlCacheBytes.get(key) ?? 0])
       blobUrlCache.delete(key)
       blobUrlCacheBytes.delete(key)
       clearOversizedLocalImageGrace(key)
