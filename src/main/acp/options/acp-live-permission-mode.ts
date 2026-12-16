@@ -15,7 +15,11 @@ import { AcpAgentError } from '../transport/acp-errors'
 import type { AcpStructuredTurns } from '../turns/acp-structured-turns'
 import { applyConfirmedCommandPermission } from './acp-permission-pick'
 
-export { acpPermissionPickVersion, nextAcpPermissionPickVersion } from './acp-permission-pick'
+export {
+  acpLatestPermissionPick,
+  acpPermissionPickVersion,
+  nextAcpPermissionPickVersion
+} from './acp-permission-pick'
 
 export type LivePermissionSession = Pick<
   AcpStructuredSession,

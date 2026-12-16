@@ -588,7 +588,8 @@
       "permissionOwnNextMessage": "{{agent}} 設定將從你的下一則訊息開始套用。停止目前回覆即可立即套用。",
       "codexModelRerouted": "Codex 已切換模型：{{from}} → {{to}}。",
       "verifyGoogleAccount": "驗證 Google 帳戶",
-      "googleVerificationHelp": "Google 驗證說明"
+      "googleVerificationHelp": "Google 驗證說明",
+      "harnessSwitched": "已從 {{from}} 切換為 {{to}}"
     },
     "ciResultLine": {
       "failingLead": "CI 失敗於",
@@ -761,7 +762,9 @@
       "permissionsLabel": "權限，{{value}}",
       "settingsLocked": "本回合結束後即可變更模型設定。",
       "workingAnnouncement": "代理程式正在執行。本回合結束後即可變更模型設定。",
-      "title": "聊天選項"
+      "title": "聊天選項",
+      "agent": "代理",
+      "agentLabel": "代理，{{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "預設",
@@ -1579,6 +1582,17 @@
       "runCommandTitle": "要執行命令嗎？",
       "approveActionTitle": "要核准此動作嗎？",
       "allowToolCallTitle": "要允許此工具呼叫嗎？"
+    },
+    "harnessSwitch": {
+      "pendingNextTurn": "下一則訊息將使用 {{agent}}",
+      "queuedMessageSwitchesTo": "佇列中的訊息會切換至 {{agent}}",
+      "currentAgent": "目前",
+      "pillLabelWithModel": "下一則訊息將切換至 {{agent}}，{{model}}",
+      "hostOutdated": "需要更新 {{host}} 上的 Orca 才能切換",
+      "hostUnsupported": "{{host}} 目前尚無法切換代理程式",
+      "serverUnsupported": "此伺服器目前尚無法切換代理程式",
+      "hostUnreachable": "無法連線至 {{host}}",
+      "loadFailed": "無法載入代理"
     }
   },
   "common": {
@@ -2172,7 +2186,13 @@
         "clearDescription": "清除對話上下文",
         "mcpSkillConnecting": "連線中…就緒後將會顯示其技能。",
         "mcpSkillNeedsSignIn": "需要登入。請從 /mcp 登入以使用其技能。",
-        "mcpSkillSignInNotShared": "聊天無法檢查此伺服器的技能：其登入狀態由 Claude Code 保管。"
+        "mcpSkillSignInNotShared": "聊天無法檢查此伺服器的技能：其登入狀態由 Claude Code 保管。",
+        "commands": "命令",
+        "skills": "技能",
+        "agents": "代理程式",
+        "recent": "最近",
+        "bots": "機器人",
+        "files": "檔案"
       },
       "goal": {
         "sentAsGoal": "作為目標傳送"
@@ -2203,15 +2223,23 @@
         "commandDescription": "從最新回覆建立此聊天的分支"
       },
       "usage": {
-        "description": "顯示此聊天所用 Codex 帳戶的用量",
+        "description": "顯示此聊天的帳戶和用量",
         "sharedAccount": "目前共用的帳戶",
-        "failed": "無法載入 Codex 用量。請再試一次。",
+        "failed": "無法載入 {{provider}} 用量。",
         "codexVersion": "此版本的 Codex 不會回報用量。請更新 Codex。",
         "apiKeyAuth": "使用 API 金鑰時無法查看 Codex 用量。請使用 ChatGPT 帳戶登入 Codex 以查看用量。",
-        "title": "Codex 用量",
-        "loading": "正在載入 Codex 用量…",
+        "title": "{{provider}} 用量",
+        "loading": "正在載入 {{provider}} 用量…",
         "account": "此聊天使用的帳戶",
-        "retry": "重試"
+        "retry": "再試一次",
+        "noQuota": "無法取得此帳戶的配額。",
+        "claudeAccount": "Claude 帳戶",
+        "googleAccount": "已儲存的 Google 帳戶",
+        "customAuth": "API 金鑰或自訂端點",
+        "geminiKey": "Gemini API 金鑰",
+        "signedOut": "未登入",
+        "unknown": "帳戶無法使用",
+        "payPerUse": "按用量付費"
       },
       "workerDock": {
         "coordinator": "等待協調者",
@@ -2249,7 +2277,7 @@
       "steer": {
         "notAnswered": "尚未回覆",
         "notAnsweredStop": "停止前未回覆",
-        "unread": "引導 · 等待讀取"
+        "unread": "等待讀取"
       },
       "duration": {
         "seconds": "{{seconds}} 秒",
@@ -2272,6 +2300,15 @@
         "role": {
           "generalPurpose": "一般用途"
         }
+      },
+      "botContext": {
+        "soul": "已套用更新後的靈魂",
+        "memory": "記憶已在此聊天之外被編輯"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} 項變更",
+        "changes_other": "{{count}} 項變更",
+        "tidiedMemory": "已整理記憶"
       }
     },
     "hostOfflineBanner": {
@@ -2966,7 +3003,8 @@
       "couldNotSave": "無法儲存這台電腦的資料。",
       "save": "儲存",
       "removeComputer": "移除電腦",
-      "updateStepsDesktop": "請在電腦上開啟 Orca 並檢查更新。"
+      "updateStepsDesktop": "請在電腦上開啟 Orca 並檢查更新。",
+      "updateStepsServerOld": "此伺服器使用的是較舊版本，不支援跨機器更新。請在伺服器本機更新一次，之後即可從這裡更新。"
     },
     "updates": {
       "cliFailedTitle": "{{product}} 更新失敗",
@@ -3954,6 +3992,7 @@
       "notSignedIn": "{{agent}} 尚未登入。",
       "previousExitUnverifiable": "無法停止之前的 {{agent}}。",
       "sessionBackendChanged": "Antigravity 現在的登入方式不同，因此此聊天會在包含先前訊息的新對話中繼續。",
+      "sessionReplacedForMcpServers": "此聊天儲存的對話可能使用了過時的 MCP 伺服器設定，因此聊天會在新對話中繼續，並保留先前的訊息。",
       "sessionRestoredWithHistory": "{{agent}} 無法重新開啟先前的工作階段，因此此聊天會在包含先前訊息的新對話中繼續。",
       "providerExitedAnswer": "{{agent}} 已停止，因此你的回答未傳送。傳送訊息以繼續。",
       "providerExitedRejection": "{{agent}} 在傳送此訊息前已停止。",
@@ -4013,7 +4052,8 @@
       "mcpServerFailed": "{{server}} MCP 伺服器連線失敗。請重新連線或將其移除。",
       "codexSystemHomeMissing": "此聊天嘗試啟動時，找不到 Codex 的「系統預設」資料夾。請在執行此聊天的電腦上，開啟與此聊天使用相同 HOME 的終端機，並使用此聊天所用且受支援的 Codex 執行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。待 Codex 建立 ~/.codex 後，停止該指令，再重試此聊天。",
       "conversationOpenElsewhere": "另一個 Codex 視窗、終端機或聊天已開啟此對話。請先在該處關閉，然後再試一次。",
-      "permissionCheckUnavailable": "{{agent}} 無法檢查工具權限。部分操作未執行。你可以繼續在此聊天中對話。"
+      "permissionCheckUnavailable": "{{agent}} 無法檢查工具權限。部分操作未執行。你可以繼續在此聊天中對話。",
+      "antigravityAuthUnreachable": "Antigravity 無法連線至 Google 以驗證你的登入狀態。"
     },
     "fileReader": {
       "copyReviewNotes": "複製審查備註",
@@ -4208,6 +4248,7 @@
       "chat": "聊天",
       "cli": "CLI",
       "cliOnly": "僅限 CLI",
+      "chatOnly": "僅限聊天",
       "saveChangesTo": "要儲存對 {{name}} 的變更嗎？",
       "saveChangesToNotes": "要儲存對 {{count}} 則筆記的變更嗎？",
       "editsOnPhone": "你的編輯內容只存在這支手機上。",
@@ -6974,7 +7015,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "{{count}} 個閒置",
       "offlineTitle": "{{desktop}} 已離線",
       "offlineMessage": "請重新連線該電腦，以開啟此代理程式。",
       "actions": "{{title}} 的操作",
@@ -6989,7 +7029,17 @@
       "pairComputer": "請先配對電腦，才能在這裡查看其代理程式。",
       "noComputerTitle": "沒有已連線的電腦",
       "noComputerBody": "電腦連線後，代理程式就會顯示在這裡。",
-      "loading": "正在載入代理程式…"
+      "loading": "正在載入代理程式…",
+      "showMore": "再顯示 {{shown}} 筆",
+      "remaining": "剩餘 {{left}} 筆",
+      "showMoreWorkspaces_one": "再顯示 {{count}} 個工作區",
+      "showMoreWorkspaces_other": "再顯示 {{count}} 個工作區",
+      "showMoreProjects_one": "再顯示 {{count}} 個專案",
+      "showMoreProjects_other": "再顯示 {{count}} 個專案",
+      "showMoreAgents_one": "再顯示 {{count}} 個代理程式",
+      "showMoreAgents_other": "再顯示 {{count}} 個代理程式",
+      "showMoreComputers_one": "再顯示 {{count}} 台電腦",
+      "showMoreComputers_other": "再顯示 {{count}} 台電腦"
     },
     "actions": {
       "offlineHint": "所在電腦已離線。",
@@ -7030,7 +7080,11 @@
       "offlineSeenJustNow": "離線 · 上次確認：剛剛",
       "seenAgo": "上次確認：{{ago}}前",
       "seenJustNow": "上次確認：剛剛",
-      "clear": "清除"
+      "clear": "清除",
+      "idle": "閒置",
+      "results": "結果",
+      "needYouCount_one": "{{count}} 個需要你",
+      "needYouCount_other": "{{count}} 個需要你"
     },
     "swipe": {
       "read": "已讀",
@@ -7171,7 +7225,8 @@
       "action": "新的主聊天",
       "hint": "重新開始",
       "title": "要開始新的主聊天嗎？",
-      "description": "{{name}} 會保留靈魂和記憶，但不會保留這段對話。"
+      "description": "{{name}} 會保留靈魂和記憶，但不會保留這段對話。",
+      "sheetLabel": "主聊天"
     },
     "sideChatsWith": "與 {{name}} 的旁聊",
     "newAgentChat": "新的 {{agent}} 聊天",
@@ -7322,7 +7377,8 @@
       "moreCount_one": "另外 {{count}} 個",
       "membersHere_one": "{{names}} 在這裡。",
       "stoppedBeforeReply": "回覆前已停止",
-      "noReply": "已結束，未回覆"
+      "noReply": "已結束，未回覆",
+      "continuedInNextMessage": "已在你的下一則訊息中繼續"
     },
     "templates": {
       "title": "機器人範本",
@@ -8452,11 +8508,13 @@
     },
     "agentSwitch": {
       "title": "要將 {{name}} 切換到 {{agent}} 嗎？",
-      "kept": "保留：靈魂、記憶、自動化、連接器",
-      "notKept": "不保留：目前的對話",
-      "threads": "已在進行的 Slack 討論串會繼續使用 {{agent}}，直到結束",
       "action": "切換到 {{agent}}",
-      "description": "{{name}} 的主聊天將在 {{agent}} 上重新開始。目前的對話會保留在歷史記錄中。"
+      "changesHeading": "變更內容",
+      "homeChatContinuesOn": "主聊天將繼續使用 {{agent}}",
+      "newChatsUse": "新聊天和自動化將使用 {{agent}}",
+      "staysSameHeading": "保持不變",
+      "keptItems": "主聊天紀錄、記憶、技能和工具",
+      "otherChatsKeep": "其他聊天保留各自原有的代理程式"
     },
     "tools": {
       "add": "新增工具",

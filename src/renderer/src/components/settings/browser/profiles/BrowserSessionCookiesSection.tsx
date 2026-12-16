@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { useGoogleCookieClear } from './use-google-cookie-clear'
 import { useProfileCookieClear } from './use-profile-cookie-clear'
 import type { BrowserSessionHostOption } from './browser-session-host-selection'
@@ -50,6 +51,7 @@ export function BrowserSessionCookiesSection({
   onToggleSuggestSignInImport
 }: BrowserSessionCookiesSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const hostId = useId()
   const activeProfile = [defaultProfile, ...nonDefaultProfiles].find(
     (profile) => profile?.id === activeProfileId
   )
@@ -126,7 +128,7 @@ export function BrowserSessionCookiesSection({
           className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border/70 px-3 py-2"
         >
           <div className="min-w-0 grow basis-32 space-y-0.5">
-            <Label className="text-xs">
+            <Label htmlFor={hostId}>
               {t('auto.components.settings.BrowserPane.5e19a692f7', 'Host')}
             </Label>
             <p className="wrap-anywhere text-2xs text-muted-foreground">
@@ -141,7 +143,7 @@ export function BrowserSessionCookiesSection({
             value={selectedHostId}
             onValueChange={(value) => onSelectHost(value as ExecutionHostId)}
           >
-            <SelectTrigger size="sm" className="max-w-[min(100%,12rem)]">
+            <SelectTrigger id={hostId} size="sm" className="max-w-[min(100%,12rem)]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent align="end">

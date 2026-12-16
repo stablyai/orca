@@ -1,9 +1,9 @@
-import { acpEffortOption } from './acp-select-choices'
+import { acpEffortOption, acpSelectByCategory } from './acp-select-choices'
 import { AcpSessionModes } from './acp-session-modes'
 import * as menu from './acp-model-menu'
 export type { AcpOptionWrite } from './acp-model-menu'
 import { acpInitializeForkSupport } from '../capabilities/acp-fork-support'
-import { acpSessionSlashCommand } from './acp-session-slash-command'
+import { acpSessionSlashCommand, isAcpWithheldCommand } from './acp-session-slash-command'
 import type { AgentSessionSlashCommand } from '../../../shared/agent-session/agent-session-wire'
 
 import type { AgentSessionOptionsResult } from '../../../shared/agent-session/options/protocol/agent-session-options-result'
@@ -39,13 +39,12 @@ export class AcpStructuredOptions {
   /** ACP session modes, for agents that report modes instead of a mode config option. */
   readonly sessionModes = new AcpSessionModes()
   hasSteerCommand = false
+  steerReceipt?: string
   private commands: AgentSessionSlashCommand[] | undefined
   private reportedCommands: readonly AvailableCommand[] | undefined
   private isBuiltin: ReturnType<NonNullable<AcpDialect['builtinCommands']>> = () => false
   // Only new sessions resolve configured defaults; loaded sessions retain their saved choices.
   private resolvesConfig = false
-  /** Replacement opened after a backend change: unlisted saved choices keep the new backend's default. */
-  replacedBackend = false
   readonly picked = new Set<string>()
   readonly appliedInput = new Map<string, string>()
   readonly applied = new Map<string, string>()
@@ -257,18 +256,17 @@ export class AcpStructuredOptions {
     }
   }
 
-  adoptCommands(commands: readonly AvailableCommand[]): void {
-    const withheld = this.dialect.withheldCommands ?? []
+  adoptCommands(commands: readonly AvailableCommand[]): boolean {
+    const hadSteer = this.hasSteerCommand
     this.hasSteerCommand = !!this.dialect.steerCommand && commands.some((c) => c.name === 'steer')
     this.reportedCommands = commands
     this.commands = commands
-      .filter((command) => !withheld.includes(command.name))
+      .filter((command) => !isAcpWithheldCommand(this.dialect, command.name))
       .map((row) => acpSessionSlashCommand(row, this.dialect, this.isBuiltin(row, commands)))
+    return this.hasSteerCommand !== hadSteer
   }
 
-  readCommands(): AgentSessionSlashCommand[] | undefined {
-    return this.commands
-  }
+  readCommands = (): AgentSessionSlashCommand[] | undefined => this.commands
 
   offersEffort = (value: string): boolean =>
     menu.acpEffortAvailability(this.dialect, this.configOptions, this.models, value).offers
@@ -357,9 +355,6 @@ export class AcpStructuredOptions {
   }
 
   private select(category: string): SelectOption | null {
-    const option = this.configOptions.find(
-      (entry) => entry.category === category || (category === 'model' && entry.id === 'model')
-    )
-    return option && isSelect(option) ? option : null
+    return acpSelectByCategory(this.configOptions, category)
   }
 }

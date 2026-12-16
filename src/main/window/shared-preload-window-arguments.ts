@@ -1,6 +1,14 @@
+import {
+  BACKEND_OWNER_ARGUMENT,
+  ORCA_DESKTOP_CORE_OWNER_IS_BACKEND
+} from '../../shared/backend/desktop-core-owner-switch'
+import { mainProcessState as state } from '../startup/main-process-state'
 import { wslHostsWindowArguments } from '../wsl/host-lifecycle/wsl-host-gate'
 
 /** Argv every window on the shared preload needs from birth; the sandboxed renderer can read neither env nor disk. */
 export function sharedPreloadWindowArguments(): string[] {
-  return wslHostsWindowArguments()
+  return [
+    ...wslHostsWindowArguments(),
+    ...(ORCA_DESKTOP_CORE_OWNER_IS_BACKEND && !state.isServeMode ? [BACKEND_OWNER_ARGUMENT] : [])
+  ]
 }

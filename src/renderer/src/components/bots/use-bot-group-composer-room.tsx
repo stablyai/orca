@@ -1,16 +1,22 @@
-import { useCallback, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Users } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import { botRefKey } from '@/lib/bot-hosts'
+import { botRefKey, botTarget } from '@/lib/bot-hosts'
+import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   botGroupQuotedReplyDraft,
   botGroupSingleRecipient
 } from '../../../../shared/bots/bot-group-mentions'
 import { useNativeChatReplyTarget } from '../native-chat/composer/reply/native-chat-reply-target'
 import type { NativeChatComposerRoom } from '../native-chat/composer/native-chat-composer-types'
+import type { NativeChatComposerNotice } from '../native-chat/composer/controls/native-chat-composer-notice'
+import { useNativeChatHostOutage } from '../native-chat/host-access/use-native-chat-host-outage'
+import { useNativeChatHostOutageNotice } from '../native-chat/host-access/use-native-chat-host-outage-notice'
 import { subscribeToNativeChatComposerDraft } from '../native-chat/drafts/native-chat-composer-draft-store'
 import { readNativeChatDraftCache } from '../native-chat/drafts/native-chat-draft-views'
 import { BotAvatar } from './BotAvatar'
@@ -59,7 +65,7 @@ export function useBotGroupComposerRoom(
       ...localBots,
       ...(group?.remoteMembers ?? []).map((member) => ({
         id: member.botId,
-        hostId: `runtime:${member.environmentId}` as const,
+        hostId: toRuntimeExecutionHostId(member.environmentId),
         name: member.name,
         avatar: member.avatar,
         avatarColor: member.avatarColor,
@@ -91,7 +97,7 @@ export function useBotGroupComposerRoom(
           })),
           {
             name: 'everyone',
-            icon: <Users className="size-4 shrink-0 text-muted-foreground" />
+            icon: <Users className="size-5 shrink-0 p-0.5 text-muted-foreground" />
           }
         ],
         placeholder: t('bots.groups.composerPlaceholder', 'Message the group, @ to mention a bot')
@@ -99,4 +105,32 @@ export function useBotGroupComposerRoom(
     [changeGroup, group, localBots, memberBots, sentDraft, t]
   )
   return { room, mentionNames, recipientId, localBots }
+}
+
+const NO_NOTICES: readonly NativeChatComposerNotice[] = []
+
+/** The room composer's one line per cause: the host's outage, else the room's last error, which a regained host clears. */
+export function useBotGroupRoomNotices(group: BotGroup | undefined) {
+  const [error, setError] = useState<string | null>(null)
+  const target = group ? botTarget(group) : null
+  const outage = useNativeChatHostOutage(target)
+  const outageNotice = useNativeChatHostOutageNotice(outage)
+  const environmentId = target ? runtimeTargetEnvironmentId(target) : null
+  useEffect(
+    () =>
+      environmentId === null
+        ? undefined
+        : subscribeRuntimeHostContactRegained(environmentId, () => setError(null)),
+    [environmentId]
+  )
+  const notices = useMemo(
+    (): readonly NativeChatComposerNotice[] =>
+      outageNotice
+        ? [outageNotice]
+        : error
+          ? [{ key: 'bot-group-error', kind: 'error', text: error }]
+          : NO_NOTICES,
+    [error, outageNotice]
+  )
+  return { notices, setError }
 }

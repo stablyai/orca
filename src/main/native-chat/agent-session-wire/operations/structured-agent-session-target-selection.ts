@@ -127,9 +127,9 @@ export async function setStructuredAgentSessionTargetSelection(
     {
       ...plan,
       run: async (ctx) => {
-        if (
-          !(context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
-        ) {
+        if (!(
+          context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
+        )) {
           return {
             ok: false as const,
             refusal: refuse(

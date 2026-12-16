@@ -62,6 +62,7 @@ import {
   type SavedBrowserTabsSource
 } from './tabs-and-windows/browser-extension-discarded-tabs'
 import { registerBrowserExtensionRuntimeHooks } from './browser-extension-runtime-hooks'
+import { guardBrowserExtensionOffscreenDocumentMedia } from './profile-sessions/browser-extension-offscreen-media-guard'
 
 const FIRST_UPDATE_CHECK_DELAY_MS = 60_000
 
@@ -150,6 +151,7 @@ function installBrowserExtensionSupport(): void {
     getSessionForProfile: getBrowserExtensionSessionForProfile,
     isEnabledInProfile: isBrowserExtensionEnabledInProfile,
     holdWebviewFirstLoad: holdWebviewFirstLoadForExtensions,
+    observeGuestContents: observeExtensionContents,
     linkToRouteSession: linkBrowserExtensionsToRouteSession,
     isSidePanelAttachMarker: isBrowserExtensionSidePanelAttachMarker,
     admitSidePanelAttach: admitBrowserExtensionSidePanelAttach,
@@ -201,7 +203,10 @@ function installBrowserExtensionSupport(): void {
   }, FIRST_UPDATE_CHECK_DELAY_MS).unref()
   installIdleBrowserExtensionProfiles(observeExtensionContents)
   // Why synchronous: loadURL right after construction emits did-start-loading before a microtask runs.
-  app.on('web-contents-created', (_event, contents) => observeExtensionContents(contents))
+  app.on('web-contents-created', (_event, contents) => {
+    guardBrowserExtensionOffscreenDocumentMedia(contents)
+    observeExtensionContents(contents)
+  })
 }
 
 const observedContents = new WeakSet<Electron.WebContents>()

@@ -27,6 +27,13 @@ export function acpPermissionPickVersion(session: LivePermissionSession): number
   return pickVersions.get(session) ?? 0
 }
 
+/** The latest permission choice picked for `session`, before any deferred mode write lands. */
+export function acpLatestPermissionPick(
+  session: LivePermissionSession
+): AgentChatPermissionChoice | undefined {
+  return latestPicks.get(session)
+}
+
 export function applyConfirmedCommandPermission(
   session: LivePermissionSession,
   confirmed: AgentChatPermissionChoice,

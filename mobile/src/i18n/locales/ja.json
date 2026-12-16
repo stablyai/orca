@@ -588,7 +588,8 @@
       "permissionOwnNextMessage": "{{agent}} の設定は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
       "codexModelRerouted": "Codex がモデルを切り替えました：{{from}} → {{to}}。",
       "verifyGoogleAccount": "Google アカウントを確認",
-      "googleVerificationHelp": "Google 確認のヘルプ"
+      "googleVerificationHelp": "Google 確認のヘルプ",
+      "harnessSwitched": "{{from}} から {{to}} に切り替えました"
     },
     "ciResultLine": {
       "failingLead": "CI 失敗:",
@@ -761,7 +762,9 @@
       "permissionsLabel": "権限、{{value}}",
       "settingsLocked": "このターンが完了すると、モデル設定を変更できます。",
       "workingAnnouncement": "Agent が作業中です。このターンが完了すると、モデル設定を変更できます。",
-      "title": "チャットオプション"
+      "title": "チャットオプション",
+      "agent": "Agent",
+      "agentLabel": "Agent、{{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "既定",
@@ -1579,6 +1582,17 @@
       "runCommandTitle": "コマンドを実行しますか？",
       "approveActionTitle": "この操作を承認しますか？",
       "allowToolCallTitle": "このツール呼び出しを許可しますか？"
+    },
+    "harnessSwitch": {
+      "pendingNextTurn": "次のメッセージから {{agent}} に切り替わります",
+      "queuedMessageSwitchesTo": "キュー内のメッセージで {{agent}} に切り替わります",
+      "currentAgent": "現在",
+      "pillLabelWithModel": "次のメッセージで {{agent}} に切り替わります、{{model}}",
+      "hostOutdated": "切り替えるには {{host}} を新しいバージョンに更新する必要があります",
+      "hostUnsupported": "{{host}} ではまだ Agent を切り替えられません",
+      "serverUnsupported": "このサーバーではまだ Agent を切り替えられません",
+      "hostUnreachable": "{{host}} に接続できません",
+      "loadFailed": "Agent を読み込めませんでした"
     }
   },
   "common": {
@@ -2181,7 +2195,13 @@
         "permissionFromAgentSettings": "{{mode}}（{{agent}} の設定より）",
         "mcpSkillConnecting": "接続中… 準備ができるとスキルが表示されます。",
         "mcpSkillNeedsSignIn": "サインインが必要です。スキルを使用するには /mcp からサインインしてください。",
-        "mcpSkillSignInNotShared": "このサーバーのスキルを確認できません：サインイン情報は Claude Code が保持しています。"
+        "mcpSkillSignInNotShared": "このサーバーのスキルを確認できません：サインイン情報は Claude Code が保持しています。",
+        "commands": "コマンド",
+        "skills": "スキル",
+        "agents": "Agent",
+        "recent": "最近",
+        "bots": "ボット",
+        "files": "ファイル"
       },
       "goal": {
         "sentAsGoal": "ゴールとして送信されました"
@@ -2218,15 +2238,23 @@
         "commandDescription": "このチャットを最新の応答から分岐"
       },
       "usage": {
-        "description": "このチャットの Codex アカウントの使用量を表示",
+        "description": "このチャットのアカウントと使用量を表示",
         "sharedAccount": "現在の共有アカウント",
-        "failed": "Codex の使用量を読み込めませんでした。もう一度お試しください。",
+        "failed": "{{provider}} の使用量を読み込めませんでした。",
         "codexVersion": "このバージョンの Codex は使用量を報告しません。Codex を更新してください。",
         "apiKeyAuth": "APIキーでは Codex の使用量を確認できません。使用量を表示するには、ChatGPT アカウントで Codex にサインインしてください。",
-        "title": "Codex の使用量",
-        "loading": "Codex の使用量を読み込み中…",
+        "title": "{{provider}} の使用量",
+        "loading": "{{provider}} の使用量を読み込み中…",
         "account": "このチャットで使用するアカウント",
-        "retry": "再試行"
+        "retry": "再試行",
+        "noQuota": "このアカウントの利用枠は確認できません。",
+        "claudeAccount": "Claude アカウント",
+        "googleAccount": "保存済みの Google アカウント",
+        "customAuth": "API キーまたはカスタムエンドポイント",
+        "geminiKey": "Gemini API キー",
+        "signedOut": "未ログイン",
+        "unknown": "アカウントを確認できません",
+        "payPerUse": "従量課金"
       },
       "workerDock": {
         "coordinator": "コーディネーターの応答待ち",
@@ -2249,7 +2277,7 @@
       "steer": {
         "notAnswered": "未回答",
         "notAnsweredStop": "停止前に未回答",
-        "unread": "割り込み送信 · 未読"
+        "unread": "未読"
       },
       "duration": {
         "hoursMinutesSeconds": "{{hours}}時間 {{minutes}}分 {{seconds}}秒",
@@ -2272,6 +2300,15 @@
         "role": {
           "generalPurpose": "汎用"
         }
+      },
+      "botContext": {
+        "soul": "更新したソウルを適用しました",
+        "memory": "このチャットの外でメモリーが編集されました"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} 件の変更",
+        "changes_other": "{{count}} 件の変更",
+        "tidiedMemory": "メモリーを整理しました"
       }
     },
     "hostOfflineBanner": {
@@ -2966,7 +3003,8 @@
       "couldNotSave": "ホストの保存に失敗しました。",
       "save": "保存",
       "removeComputer": "ホストを削除",
-      "updateStepsDesktop": "コンピュータで Orca を開き、アップデートを確認してください。"
+      "updateStepsDesktop": "コンピュータで Orca を開き、アップデートを確認してください。",
+      "updateStepsServerOld": "このサーバーは古いバージョンのため、別マシンからの更新に対応していません。サーバー上で一度更新すると、次からはここから更新できるようになります。"
     },
     "updates": {
       "cliFailedTitle": "{{product}} の更新に失敗しました",
@@ -3954,6 +3992,7 @@
       "notSignedIn": "{{agent}} にサインインしていません。",
       "previousExitUnverifiable": "以前の {{agent}} を停止できませんでした。",
       "sessionBackendChanged": "Antigravity のサインイン状態が変わったため、このチャットは以前のメッセージを含む新しい会話で続行されます。",
+      "sessionReplacedForMcpServers": "保存された会話の MCP サーバー設定が古くなっている可能性があるため、このチャットは以前のメッセージを引き継いで新しい会話で続行します。",
       "sessionRestoredWithHistory": "{{agent}} は以前のセッションを再開できなかったため、このチャットは以前のメッセージを含む新しい会話で続行されます。",
       "providerExitedAnswer": "{{agent}} が停止したため、回答は送信されませんでした。続けるにはメッセージを送信してください。",
       "providerExitedRejection": "このメッセージが送信される前に {{agent}} が停止しました。",
@@ -4013,7 +4052,8 @@
       "mcpServerFailed": "MCP サーバー「{{server}}」に接続できませんでした。再接続するか削除してください。",
       "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex の System Default フォルダーが見つかりませんでした。このチャットを実行しているコンピューターで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
       "conversationOpenElsewhere": "別の Codex ウィンドウ、ターミナル、またはチャットでこの会話が開かれています。そちらを閉じてから、もう一度お試しください。",
-      "permissionCheckUnavailable": "{{agent}} はツール権限を確認できませんでした。一部の操作は実行されませんでした。このチャットで続行できます。"
+      "permissionCheckUnavailable": "{{agent}} はツール権限を確認できませんでした。一部の操作は実行されませんでした。このチャットで続行できます。",
+      "antigravityAuthUnreachable": "Antigravity が Google に接続できなかったため、サインインを確認できませんでした。"
     },
     "fileReader": {
       "copyReviewNotes": "レビューメモをコピー",
@@ -4208,6 +4248,7 @@
       "chat": "チャット",
       "cli": "CLI",
       "cliOnly": "CLI のみ",
+      "chatOnly": "チャットのみ",
       "saveChangesTo": "{{name}} の変更を保存しますか？",
       "saveChangesToNotes": "{{count}} 件のノートの変更を保存しますか？",
       "editsOnPhone": "編集内容はこのスマートフォンにしかありません。",
@@ -6974,7 +7015,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "アイドル状態 {{count}} 件",
       "offlineTitle": "{{desktop}} はオフラインです",
       "offlineMessage": "この Agent を開くには、デスクトップを再接続してください。",
       "actions": "「{{title}}」の操作",
@@ -6989,7 +7029,17 @@
       "pairComputer": "コンピュータとペアリングすると、そのコンピュータの Agent がここに表示されます。",
       "noComputerTitle": "接続中のコンピュータはありません",
       "noComputerBody": "コンピュータが接続されると、Agent がここに表示されます。",
-      "loading": "Agent を読み込み中…"
+      "loading": "Agent を読み込み中…",
+      "showMore": "さらに {{shown}} 件を表示",
+      "remaining": "残り {{left}} 件",
+      "showMoreWorkspaces_one": "さらに {{count}} 件のワークスペースを表示",
+      "showMoreWorkspaces_other": "さらに {{count}} 件のワークスペースを表示",
+      "showMoreProjects_one": "さらに {{count}} 件のプロジェクトを表示",
+      "showMoreProjects_other": "さらに {{count}} 件のプロジェクトを表示",
+      "showMoreAgents_one": "さらに {{count}} 件の Agent を表示",
+      "showMoreAgents_other": "さらに {{count}} 件の Agent を表示",
+      "showMoreComputers_one": "さらに {{count}} 台のコンピュータを表示",
+      "showMoreComputers_other": "さらに {{count}} 台のコンピュータを表示"
     },
     "actions": {
       "offlineHint": "デスクトップがオフラインです。",
@@ -7030,7 +7080,11 @@
       "offlineSeenJustNow": "オフライン · 最終確認 たった今",
       "seenAgo": "最終確認 {{ago}}前",
       "seenJustNow": "最終確認 たった今",
-      "clear": "クリア"
+      "clear": "クリア",
+      "idle": "アイドル",
+      "results": "検索結果",
+      "needYouCount_one": "{{count}} 件が確認待ち",
+      "needYouCount_other": "{{count}} 件が確認待ち"
     },
     "swipe": {
       "read": "既読",
@@ -7166,7 +7220,8 @@
       "action": "新規ホームチャット",
       "hint": "新しく始まります",
       "title": "新規ホームチャットを開始しますか？",
-      "description": "{{name}} はソウルとメモリーを保持しますが、この会話は保持しません。"
+      "description": "{{name}} はソウルとメモリーを保持しますが、この会話は保持しません。",
+      "sheetLabel": "ホームチャット"
     },
     "sideChatsWith": "{{name}} とのサイドチャット",
     "newAgentChat": "新規 {{agent}} チャット",
@@ -7310,7 +7365,8 @@
       "moreCount_one": "他 {{count}} 件",
       "membersHere_one": "{{names}} が参加しています。",
       "stoppedBeforeReply": "返信する前に停止しました",
-      "noReply": "返信なしで終了しました"
+      "noReply": "返信なしで終了しました",
+      "continuedInNextMessage": "次のメッセージで続行しました"
     },
     "templates": {
       "title": "ボットテンプレート",
@@ -8375,11 +8431,13 @@
     },
     "agentSwitch": {
       "title": "{{name}} を {{agent}} に切り替えますか？",
-      "kept": "保持: ソウル、メモリー、オートメーション、コネクター",
-      "notKept": "保持しない: 現在の会話",
-      "threads": "すでに進行中の Slack スレッドは、終わるまで {{agent}} のままです",
       "action": "{{agent}} に切り替える",
-      "description": "{{name}} のホームチャットは {{agent}} で新しく始まります。現在の会話は履歴に残ります。"
+      "changesHeading": "変更される内容",
+      "homeChatContinuesOn": "ホームチャットは {{agent}} で続行されます",
+      "newChatsUse": "新しいチャットと自動化は {{agent}} を使用します",
+      "staysSameHeading": "変わらない内容",
+      "keptItems": "ホームチャットの履歴、メモリ、スキル、ツール",
+      "otherChatsKeep": "他のチャットは現在の Agent のまま維持されます"
     },
     "tools": {
       "add": "ツールを追加",

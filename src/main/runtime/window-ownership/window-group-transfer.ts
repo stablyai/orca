@@ -49,11 +49,16 @@ export async function executeTabsMove(
   const { hostId, workspaceKey, opts } = params
   const ws = workspaceIdentityOf(hostId, workspaceKey)
   const layout = ports.layout.readWorkspace?.(ws)
-  if (!layout || params.tabIds.length === 0) {
-    return { ok: false, code: 'item_not_found' }
-  }
-  if (params.tabIds.some((tabId) => groupOfTab(layout, tabId) === undefined)) {
-    return { ok: false, code: 'item_not_found' }
+  if (
+    !layout ||
+    params.tabIds.length === 0 ||
+    params.tabIds.some((tabId) => groupOfTab(layout, tabId) === undefined)
+  ) {
+    // Main's copy of an outdated server's layout is at best a mirror, so a miss there is not proof of removal.
+    return {
+      ok: false,
+      code: ports.layout.isOutdatedHost?.(hostId) ? 'host_outdated' : 'item_not_found'
+    }
   }
   const owner = ownerOfWorkspace(state, ws)
   const targetKey = params.target === 'new-window' ? null : params.target.windowKey
@@ -103,6 +108,7 @@ export async function executeTabsMove(
           kind: 'tab',
           windowKey,
           primaryClaim: groupClaim(hostId, workspaceKey, anchor),
+          ...(opts.dropPoint ? { dropPoint: opts.dropPoint } : {}),
           ...(opts.bounds !== undefined ? { bounds: opts.bounds } : {})
         })
       )

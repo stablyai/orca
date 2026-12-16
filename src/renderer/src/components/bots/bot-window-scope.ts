@@ -8,7 +8,7 @@ import {
   type VisibleWorktreeShortcutTarget
 } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { useWorktreeActivityStatuses } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-statuses'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { walkVisibleBotLines } from '../../../../shared/bots/bot-line-lanes'
@@ -267,8 +267,8 @@ export function useBotExpandedShortcutWorkersReport(
     return children.length > 0 ? children : EMPTY_CHILD_IDS
   }, [activeRoots, lineageChildrenByParentIdentity])
   const hasDescendants = childIds.length > 0
-  const collapsedGroups = useAppStore((s) =>
-    hasDescendants ? s.collapsedGroups : EMPTY_COLLAPSED_GROUPS
+  const collapsedGroups = useAppStoreKey('collapsedGroups', (collapsedGroups) =>
+    hasDescendants ? collapsedGroups : EMPTY_COLLAPSED_GROUPS
   )
   const childStatuses = useWorktreeActivityStatuses(childIds)
   const expanded = useMemo(() => {

@@ -69,17 +69,15 @@ async function openChat(
   const permissionId =
     spec.dialect.permissionConfig?.defaultId ??
     (spec.agent === 'antigravity' ? 'mode' : 'edit_approval_policy')
-  const response: {
-    configOptions: {
-      id: string
-      name: string
-      category: string
-      type: 'select'
-      currentValue: string
-      options: { value: string; name: string }[]
-    }[]
-    modes?: { currentModeId: string; availableModes: { id: string; name: string }[] }
-  } = {
+  const response = {
+    ...(spec.dialect.needsModelList
+      ? {
+          models: {
+            currentModelId: 'gemini-4-neon-high',
+            availableModels: [{ modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }]
+          }
+        }
+      : {}),
     configOptions: omitPermissionConfigOption
       ? []
       : [
