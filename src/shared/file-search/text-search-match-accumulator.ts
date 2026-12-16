@@ -20,9 +20,6 @@ function clampLineContext(
   matchStart: number,
   matchLength: number
 ): ClampedLineContext {
-  if (text.length <= MAX_LINE_CONTENT_LENGTH) {
-    return { lineContent: text, column: matchStart + 1, matchLength }
-  }
   const clampedMatchLength = Math.min(matchLength, MAX_LINE_CONTENT_LENGTH)
   const remaining = MAX_LINE_CONTENT_LENGTH - clampedMatchLength
   const leftBudget = Math.floor(remaining / 2)
@@ -67,19 +64,9 @@ export function pushSearchMatch(args: {
   lineNumber: number
   maxResults: number
 }): 'continue' | 'stop' {
-  const clamped = clampLineContext(args.lineContent, args.matchStart, args.matchLength)
-  const match: SearchMatch = {
-    line: args.lineNumber,
-    column: clamped.column,
-    matchLength: clamped.matchLength,
-    lineContent: clamped.lineContent
-  }
-  if (clamped.displayColumn !== undefined) {
-    match.displayColumn = clamped.displayColumn
-  }
-  if (clamped.displayMatchLength !== undefined) {
-    match.displayMatchLength = clamped.displayMatchLength
-  }
+  const match: SearchMatch = args.lineContent.length<=MAX_LINE_CONTENT_LENGTH ?
+    {line:args.lineNumber,column:args.matchStart+1,matchLength:args.matchLength,lineContent:args.lineContent} :
+    {line:args.lineNumber,...clampLineContext(args.lineContent,args.matchStart,args.matchLength)}
   args.fileResult.matches.push(match)
   args.fileResult.matchCount = (args.fileResult.matchCount ?? 0) + 1
   args.accumulator.totalMatches++
