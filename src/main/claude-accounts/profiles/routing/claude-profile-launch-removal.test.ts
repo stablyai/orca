@@ -19,7 +19,7 @@ afterEach(async () => {
 })
 
 /** One signed-in saved account `work`, selected on the host; `prepared` adds its setup marker. */
-async function routerFor(prepared: boolean) {
+async function routerFor(prepared: boolean, setupGate?: Promise<void>, refreshWaitMs = 1) {
   const settings = getDefaultSettings(root)
   settings.claudeManagedAccounts = [
     {
@@ -34,6 +34,7 @@ async function routerFor(prepared: boolean) {
   ]
   settings.activeClaudeManagedAccountId = 'work'
   const runSetup = vi.fn(async () => {
+    await setupGate
     // Setup recreates the folder it was given.
     await mkdir(router.accountHome('work'), { recursive: true })
     return { outcome: 'prepared' as const, warnings: [] }
@@ -43,7 +44,7 @@ async function routerFor(prepared: boolean) {
     dataRoot: root,
     userHome: root,
     env: {},
-    refreshWaitMs: 1,
+    refreshWaitMs,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the router reads only outcome and warnings
     runSetup: runSetup as unknown as ConstructorParameters<
       typeof ClaudeProfileRouter
@@ -90,5 +91,21 @@ it("does not set a pinned account up again once that account's removal has begun
   await expect(launch).rejects.toThrow()
   await removal
   expect(runSetup).not.toHaveBeenCalled()
+  expect(await exists(home)).toBe(false)
+})
+
+it('refuses a launch whose refresh was still running when the account removal began', async () => {
+  let finishSetup = (): void => {}
+  const gate = new Promise<void>((done) => {
+    finishSetup = done
+  })
+  const { router, runSetup, home } = await routerFor(true, gate, 1_000)
+  const launch = router.prepareLaunch()
+  await vi.waitFor(() => expect(runSetup).toHaveBeenCalled(), { interval: 1 })
+  // Removal waits for the refresh; the launch stops waiting for it first.
+  const removal = router.removeAccount('work')
+  await expect(launch).rejects.toThrow()
+  finishSetup()
+  await removal
   expect(await exists(home)).toBe(false)
 })
