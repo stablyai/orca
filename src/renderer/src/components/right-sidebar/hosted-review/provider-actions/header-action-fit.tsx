@@ -12,14 +12,19 @@ function px(value: string): number {
   return Number.parseFloat(value) || 0
 }
 
-/** Room left for the action: the row minus its fixed buttons, gaps and the #N link at its narrowest. */
+/**
+ * Room left for the action with Refresh in the menu: the row minus its fixed buttons, gaps and the
+ * #N link at its narrowest.
+ */
 function actionRoom(row: HTMLElement): number | null {
   const link = row.querySelector<HTMLElement>('[data-fit-link]')
   const number = link?.querySelector<HTMLElement>('[data-fit-number]')
   if (!link || !number || !row.querySelector('[data-fit-action]')) {
     return null
   }
-  const children = [...row.children].filter((el) => el instanceof HTMLElement)
+  const children = [...row.children].filter(
+    (el): el is HTMLElement => el instanceof HTMLElement && !el.hasAttribute('data-fit-refresh')
+  )
   const fixed = children
     .filter((el) => el !== link && !el.hasAttribute('data-fit-action'))
     .reduce((sum, el) => {
@@ -46,13 +51,16 @@ function actionRoom(row: HTMLElement): number | null {
 
 /**
  * Picks one form per row width, measured against the longest action (the hidden probe), so every
- * state reads the same at a given width and changing state never changes the form.
+ * state reads the same at a given width and changing state never changes the form. Refresh stays on
+ * the row while the action keeps a text label; before the action goes icon only, Refresh moves into
+ * the menu.
  */
 export function useHeaderActionFit() {
   const rowRef = useRef<HTMLDivElement | null>(null)
   // The probe element lives in state: it is handed down as a callback ref.
   const [probe, setProbe] = useState<HTMLDivElement | null>(null)
   const [fit, setFit] = useState<HeaderActionFit>(0)
+  const [refreshInMenu, setRefreshInMenu] = useState(false)
   useLayoutEffect(() => {
     const row = rowRef.current
     if (!row || !probe) {
@@ -61,12 +69,19 @@ export function useHeaderActionFit() {
     const measure = () => {
       const room = actionRoom(row)
       if (room === null) {
+        setRefreshInMenu(false)
         return
       }
       const widths = [...probe.children].map((el) =>
         el instanceof HTMLElement ? el.offsetWidth : 0
       )
-      setFit(FITS.find((f) => (widths[f] ?? 0) <= room + 0.5) ?? 3)
+      const fitsIn = (space: number) => FITS.find((f) => (widths[f] ?? 0) <= space + 0.5) ?? 3
+      // Refresh is an icon-toolbar square, the same width as the icon-only action.
+      const refreshSpace = (widths[3] ?? 0) + px(getComputedStyle(row).columnGap)
+      const withRefresh = fitsIn(room - refreshSpace)
+      const inMenu = withRefresh === 3
+      setRefreshInMenu(inMenu)
+      setFit(inMenu ? fitsIn(room) : withRefresh)
     }
     measure()
     // The probe resizes when fonts load or the copy changes; the row when the sidebar does.
@@ -85,7 +100,7 @@ export function useHeaderActionFit() {
       mutations.disconnect()
     }
   }, [probe])
-  return { rowRef, onProbe: setProbe, fit }
+  return { rowRef, onProbe: setProbe, fit, refreshInMenu }
 }
 
 /** The longest action at each form, out of view, for useHeaderActionFit to measure. */

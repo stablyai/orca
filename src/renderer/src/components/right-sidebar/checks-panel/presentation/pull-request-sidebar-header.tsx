@@ -71,6 +71,7 @@ function HeaderRefreshButton(p: {
       size="icon-toolbar"
       variant="ghost-muted"
       className="shrink-0"
+      data-fit-refresh
       aria-label={p.label}
       title={p.label}
       disabled={busy}
@@ -112,7 +113,7 @@ export function PullRequestSidebarHeader(props: {
 }): React.JSX.Element {
   const { review, model, titleInputRef } = props
   const t = useTranslate()
-  const { rowRef, onProbe, fit } = useHeaderActionFit()
+  const { rowRef, onProbe, fit, refreshInMenu } = useHeaderActionFit()
   const intlLocale = useIntlLocale()
   const now = useNow(60_000)
   const isGitLab = review.provider === 'gitlab'
@@ -146,6 +147,8 @@ export function PullRequestSidebarHeader(props: {
   const fullDateTooltip = Number.isFinite(updatedTs)
     ? uiDateTimeFormat(FULL_DATE_OPTIONS, intlLocale).format(new Date(updatedTs))
     : null
+  const refreshLabel = t('auto.components.right.sidebar.ChecksPanel.7f4489f370', 'Refresh')
+  const hasLinkItems = Boolean(props.overflowAction || review.url || !props.hideLinkActions)
   const editTitleLabel = t('pullRequestSidebar.editTitle', 'Click to edit title')
   const iconBtn = { type: 'button', size: 'icon-xs' } as const
   const SaveIcon = model.titleSaving ? LoaderCircle : Check
@@ -207,11 +210,13 @@ export function PullRequestSidebarHeader(props: {
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
-        <HeaderRefreshButton
-          refreshing={model.isRefreshing}
-          onRefresh={model.handleRefresh}
-          label={t('auto.components.right.sidebar.ChecksPanel.7f4489f370', 'Refresh')}
-        />
+        {!refreshInMenu && (
+          <HeaderRefreshButton
+            refreshing={model.isRefreshing}
+            onRefresh={model.handleRefresh}
+            label={refreshLabel}
+          />
+        )}
         {props.inlineActions && (
           <div data-fit-action className="flex shrink-0 items-center gap-1.5">
             <HeaderActionFitProvider fit={fit}>{props.inlineActions}</HeaderActionFitProvider>
@@ -231,6 +236,17 @@ export function PullRequestSidebarHeader(props: {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52 [&_svg]:size-3.5">
+            {refreshInMenu && (
+              <>
+                <DropdownMenuItem
+                  disabled={model.isRefreshing}
+                  onSelect={() => void model.handleRefresh()}
+                >
+                  <RefreshCw /> {refreshLabel}
+                </DropdownMenuItem>
+                {hasLinkItems && <DropdownMenuSeparator />}
+              </>
+            )}
             {props.overflowAction && (
               <>
                 <DropdownMenuItem
