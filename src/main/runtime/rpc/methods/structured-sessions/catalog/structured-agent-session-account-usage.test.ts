@@ -41,10 +41,12 @@ const discovery = vi.hoisted(() => ({
   resolve: vi.fn(async (_command: string, { env }: { env: NodeJS.ProcessEnv }) =>
     env.PATH === '/shell-only' ? '/shell-only/agy' : null
   ),
-  selection: vi.fn(async () => ({
-    selectedAccountId: null as string | null,
-    accountIds: ['next']
-  })),
+  selection: vi.fn(
+    async (): Promise<{ selectedAccountId: string | null; accountIds: string[] }> => ({
+      selectedAccountId: 'next',
+      accountIds: ['next']
+    })
+  ),
   list: vi.fn(async () => ({
     selectedAccountId: 'next',
     accounts: [{ id: 'next', email: 'next@example.test' }],
