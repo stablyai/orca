@@ -30,5 +30,9 @@ export function useMobileNativeChatScopedOpenKeys(
     },
     [scopeKey]
   )
+  if (state.scopeKey !== scopeKey) {
+    // Drop the old scope's keys now, not on the next toggle, so returning to it starts closed.
+    setState({ scopeKey, keys: EMPTY_TURN_IDS })
+  }
   return [state.scopeKey === scopeKey ? state.keys : EMPTY_TURN_IDS, toggle]
 }

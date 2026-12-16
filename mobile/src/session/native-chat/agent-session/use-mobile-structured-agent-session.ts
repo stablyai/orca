@@ -314,6 +314,12 @@ export function useMobileStructuredAgentSession(
       enabled: statusFeedEnabled
     }),
     promptSuggestion: sessionState.promptSuggestion,
-    subagentRows
+    preWorkAgent: preWorkAgent(sessionState, transcript, busy, queued, harnessSwitchBase),
+    harnessSwitch: {
+      ...harnessSwitchBase,
+      queuedSwitchAgent: queuedAgentSwitch(queued.cards)?.agent ?? null
+    },
+    subagentRows,
+    subagentRoster: transcript.subagentRoster
   }
 }

@@ -16,6 +16,7 @@ import {
   type SubagentTranscriptState
 } from './subagent-transcript-request'
 import type { MobileSessionSubagentLink } from '../use-mobile-session-subagent-link'
+import type { StructuredAgentSubagentRoster } from '../../../../src/shared/agent-session/view/structured-agent-session-subagent-roster'
 
 const EMPTY_ROWS: ReadonlyMap<string, readonly NativeChatMessage[]> = new Map()
 const CONSUMED_LIMIT = 50
@@ -33,6 +34,8 @@ function consumeIntent(intentId: string): void {
 export type MobileNativeChatSubagentScopeArgs = {
   structured: boolean
   rows: ReadonlyMap<string, readonly NativeChatMessage[]> | undefined
+  /** The host's retained names, for children named before the loaded window. */
+  roster?: StructuredAgentSubagentRoster
   conversation: readonly NativeChatMessage[]
   /** The pane this chat shows, structured or not; null when it names none. */
   paneKey: string | null
@@ -62,7 +65,7 @@ export function useMobileNativeChatSubagentScope(
 ): MobileNativeChatSubagentScope {
   const { structured, paneKey, sessionKey, epoch, settled, link } = args
   const allRows = structured ? (args.rows ?? EMPTY_ROWS) : EMPTY_ROWS
-  const entries = useMobileNativeChatSubagentEntries(args.conversation, allRows)
+  const entries = useMobileNativeChatSubagentEntries(args.conversation, allRows, args.roster)
   const rows = useDrawableRows(allRows, entries)
   const drawable = useMemo(() => new Set(rows.keys()), [rows])
   // Every named pane gets a binding: a terminal chat's pane holds no child rows, so its settled
@@ -258,14 +261,16 @@ function useDrawableRows(
 
 function useMobileNativeChatSubagentEntries(
   conversation: readonly NativeChatMessage[],
-  rows: ReadonlyMap<string, readonly NativeChatMessage[]>
+  rows: ReadonlyMap<string, readonly NativeChatMessage[]>,
+  roster: StructuredAgentSubagentRoster | undefined
 ): ReadonlyMap<string, NativeChatSubagentEntry> {
   return useMemo(
     () =>
       mobileNativeChatSubagentEntries(
         conversation.filter((message) => mobileNativeChatMessageAgentId(message) === null),
-        rows
+        rows,
+        roster
       ),
-    [conversation, rows]
+    [conversation, rows, roster]
   )
 }

@@ -64,7 +64,7 @@ export function MobileNativeChatSubagentSheetStop({
       style={styles.stop}
       labelStyle={styles.label}
       spinnerColor={colors.textPrimary}
-      pending={tasks.stopping.taskIds.has(stopId)}
+      pending={tasks.stopping.all || tasks.stopping.taskIds.has(stopId)}
       onPress={() => tasks.onStop(stopId)}
     />
   )
