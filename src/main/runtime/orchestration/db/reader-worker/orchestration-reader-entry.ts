@@ -40,6 +40,7 @@ import {
   readWorkerDispatchesAwaitingUsage,
   readWorkerDispatchUsage
 } from '../../workers/usage/worker-dispatch-usage'
+import { readBotTurnPromptCache } from '../bot-turn-usage/bot-turn-usage-store'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReaderRequest,
@@ -161,6 +162,8 @@ function runRead(
       return readWorkerDispatchUsage(connection, request.args)
     case 'remoteAttachmentSharesTerminal':
       return readRemoteAttachmentSharesTerminal(connection, request.args)
+    case 'botTurnPromptCache':
+      return readBotTurnPromptCache(connection, request.args)
     case 'linkedWorkerReportsAndReasons':
       return {
         reports: batchDispatchReports(connection, request.args.reportDispatchIds),
