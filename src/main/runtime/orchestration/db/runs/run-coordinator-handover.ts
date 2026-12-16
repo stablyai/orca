@@ -5,6 +5,7 @@ import {
   type OrcaSessionId
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import type { OrchestrationDb } from '../orchestration-db'
+import { noteRunQuestionTakers } from '../questions/run-question-takers'
 
 /** Unread Run mail an earlier coordinator was pointed at is pointed at again, for whoever reads the
  *  Run now. Cards still in a chat move by their own custody. */
@@ -59,8 +60,15 @@ export function handOverCoordinatorChatRuns(
     db.db.exec('ROLLBACK')
     throw error
   }
+  // The Runs' workers other chats started move between these docks' Other chats rows.
+  db.workerDockSources.invalidate(from)
+  db.workerDockSources.invalidate(to)
   db.crewChanges.notify(
     Object.assign(new Set(['topology'] as const), { trafficAddresses: changed })
   )
+  for (const run of runs) {
+    noteRunQuestionTakers(db, run.id)
+    db.runCoordinatorBoundListener?.(run.id)
+  }
   return true
 }

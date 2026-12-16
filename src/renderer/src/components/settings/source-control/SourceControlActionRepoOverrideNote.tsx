@@ -8,6 +8,7 @@ import type {
 } from '../../../../../shared/source-control/ai/source-control-launch-agent-selection'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { visibleWithOverflow } from '../../../../../shared/list-overflow'
 
 type SourceControlActionRepoOverrideNoteProps = {
   summary: SourceControlActionRecipeOverrideSummary
@@ -67,8 +68,10 @@ export function SourceControlActionRepoOverrideNote({
   if (!firstOverride) {
     return null
   }
-  const visibleOverrides = summary.overrides.slice(0, MAX_VISIBLE_REPOS)
-  const hiddenOverrideCount = Math.max(0, summary.overrides.length - visibleOverrides.length)
+  const { visible: visibleOverrides, hiddenCount: hiddenOverrideCount } = visibleWithOverflow(
+    summary.overrides,
+    MAX_VISIBLE_REPOS
+  )
   const noteText =
     summary.count === 1
       ? t(

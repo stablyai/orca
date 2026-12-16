@@ -41,6 +41,7 @@ export function CombinedDiffFileTreeRows({
       rows={rows}
       scrollElement={scrollElement}
       estimateRowHeightPx={COMBINED_DIFF_TREE_ROW_HEIGHT_PX}
+      fixedRowHeight
       getRowKey={(node) => node.key}
       renderRow={(node) => (
         <CombinedDiffFileTreeRow

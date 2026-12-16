@@ -7,7 +7,11 @@
  * A run due while this desktop last saw the host ready already ran there, so it never wakes it.
  */
 import type { Automation } from '../../../shared/automations/automation-definition'
-import { nextAutomationOccurrenceAfter } from '../../../shared/automations/scheduling/automation-schedule-occurrences'
+import {
+  latestAutomationOccurrenceAtOrBefore,
+  nextAutomationOccurrenceAfter
+} from '../../../shared/automations/scheduling/automation-schedule-occurrences'
+import { MAX_SCHEDULE_SPREAD_MS } from '../../../shared/automations/scheduling/automation-schedule-spread'
 
 export type WslHostAutomationSchedule = {
   rrule: string
@@ -44,8 +48,8 @@ export type WslHostAutomationWakeDeps = {
 
 // Re-arm at least this often, so a clock change or sleep can't strand a far-off timer.
 const MAX_TIMER_MS = 60 * 60 * 1000
-// orcad's own tick jitter allowance on top of each automation's grace.
-const GRACE_SLACK_MS = 2 * 60 * 1000
+// orcad's own tick jitter allowance and a run's spread on top of each automation's grace.
+const GRACE_SLACK_MS = 2 * 60 * 1000 + MAX_SCHEDULE_SPREAD_MS
 
 /** The soonest enabled run and the schedules behind it, or null when nothing is scheduled. */
 export function earliestWslHostAutomationDue(
@@ -59,19 +63,25 @@ export function earliestWslHostAutomationDue(
     (best, automation) => (!best || automation.nextRunAt < best.nextRunAt ? automation : best),
     null
   )
-  return soonest
-    ? {
-        nextRunAt: soonest.nextRunAt,
-        wakeUntil: graceEnd(soonest.nextRunAt, soonest.missedRunGraceMinutes),
-        schedules: enabled.map(({ rrule, dtstart, missedRunGraceMinutes, timezone }) => ({
-          rrule,
-          dtstart,
-          missedRunGraceMinutes,
-          timezone
-        })),
-        lastSeenReadyAt
-      }
-    : null
+  if (!soonest) {
+    return null
+  }
+  const schedules = enabled.map(({ rrule, dtstart, missedRunGraceMinutes, timezone }) => ({
+    rrule,
+    dtstart,
+    missedRunGraceMinutes,
+    timezone
+  }))
+  // The host was ready at its time, so it runs there (maybe still in its spread); wait for the next.
+  if (soonest.nextRunAt <= lastSeenReadyAt) {
+    return nextWslHostAutomationDue(schedules, lastSeenReadyAt, lastSeenReadyAt)
+  }
+  return {
+    nextRunAt: soonest.nextRunAt,
+    wakeUntil: graceEnd(soonest.nextRunAt, soonest.missedRunGraceMinutes),
+    schedules,
+    lastSeenReadyAt
+  }
 }
 
 /** The next due run strictly after `after`, from the learned schedules. */
@@ -195,7 +205,7 @@ export class WslHostAutomationWake {
       if (!entry || entry.nextRunAt > now) {
         continue
       }
-      const missed = missedRunAfterLastReady(entry, now)
+      const shouldWake = hasEligibleMissedRun(entry, now)
       const lastSeenReadyAt = Math.max(snapshot.lastSeenReadyAt, entry.lastSeenReadyAt)
       // Keep the following run whatever happens to this one; a connect re-learns the truth.
       this.set(environmentId, nextWslHostAutomationDue(entry.schedules, now, lastSeenReadyAt))
@@ -206,7 +216,7 @@ export class WslHostAutomationWake {
         await this.learn(environmentId)
         continue
       }
-      if (!missed || now > missed.wakeUntil) {
+      if (!shouldWake) {
         continue
       }
       await this.deps.wake(environmentId).catch((error: unknown) => {
@@ -218,18 +228,27 @@ export class WslHostAutomationWake {
   }
 }
 
-/** The run that came due after the host was last seen ready, if one has by `now`: only it was missed. */
-function missedRunAfterLastReady(
-  entry: WslHostAutomationDue,
-  now: number
-): WslHostAutomationDue | null {
-  if (entry.nextRunAt > entry.lastSeenReadyAt) {
-    return entry
+function hasEligibleMissedRun(entry: WslHostAutomationDue, now: number): boolean {
+  if (entry.nextRunAt > entry.lastSeenReadyAt && now <= entry.wakeUntil) {
+    return true
   }
-  const later = nextWslHostAutomationDue(
-    entry.schedules,
-    entry.lastSeenReadyAt,
-    entry.lastSeenReadyAt
-  )
-  return later && later.nextRunAt <= now ? later : null
+  // The saved first run may be stale; orcad catches up only the latest slot of each schedule.
+  return entry.schedules.some((schedule) => {
+    try {
+      const latest = latestAutomationOccurrenceAtOrBefore(
+        schedule.rrule,
+        schedule.dtstart,
+        now,
+        schedule.timezone
+      )
+      return (
+        latest !== null &&
+        latest >= entry.nextRunAt &&
+        latest > entry.lastSeenReadyAt &&
+        now <= graceEnd(latest, schedule.missedRunGraceMinutes)
+      )
+    } catch {
+      return false
+    }
+  })
 }

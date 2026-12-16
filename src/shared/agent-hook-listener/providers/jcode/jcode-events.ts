@@ -3,7 +3,9 @@ import {
   type AgentStatusState,
   type ParsedAgentStatusPayload
 } from '../../../agent-status/contracts/agent-status-types'
+import { failedMainAgentStatus } from '../../../agent-status/lifecycle/main-agent-status'
 import { clearPaneTurnCacheState, type HookListenerState } from '../../listener-state'
+import { previousDoneMainAgent } from '../../main-agent-turn-state'
 import { resolvePrompt, resolveToolState } from '../../prompt-fields'
 import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
 import { readString } from '../../tool-input-preview'
@@ -64,6 +66,13 @@ export function normalizeJcodeEvent(
     lastAssistantMessage: errorText ?? snapshot.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: errorIsToolOutput
       ? true
-      : snapshot.lastAssistantMessageIsToolOutput
+      : snapshot.lastAssistantMessageIsToolOutput,
+    // Why: session_end has no status, so it must keep an errored turn_end's verdict.
+    mainAgent:
+      stateName === 'done' && hookPayload.status === 'error'
+        ? failedMainAgentStatus()
+        : eventName === 'session_end'
+          ? previousDoneMainAgent(state, paneKey, 'jcode')
+          : undefined
   })
 }

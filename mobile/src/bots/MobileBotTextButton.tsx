@@ -1,9 +1,9 @@
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { Pressable, Text } from 'react-native'
 import { pressedStyle } from '../theme/mobile-theme'
-import { sheetStyles } from './mobile-bot-sheet-styles'
+import { sheetStylesSheet } from './mobile-bot-sheet-styles'
+import { useThemedStyles } from '../theme/themed-styles'
 
-const TEXT_BUTTON_HIT_SLOP = { top: 8, bottom: 8 }
+export const TEXT_BUTTON_HIT_SLOP = { top: 8, bottom: 8 }
 
 /** A row's quiet text action: 32 pt tall plus 8 pt above and below, like MobileStateButton; none sideways, where these sit 4 pt apart. */
 export function MobileBotTextButton(props: {
@@ -14,7 +14,7 @@ export function MobileBotTextButton(props: {
   /** In the accent, for the one action a line offers (Retry, Undo). */
   accent?: boolean
 }) {
-  useMobileColorScheme()
+  const sheetStyles = useThemedStyles(sheetStylesSheet)
   return (
     <Pressable
       style={({ pressed }) => [

@@ -37,6 +37,8 @@ import type { StructuredAgentSessionLaunchIntent } from './structured-agent-sess
 
 /** The options a launch starts with, replaced whole so readers can compare by identity. */
 export type StructuredLaunchSelection = {
+  /** Agent this launch seed belongs to; prevents applying an outgoing agent's seed after a harness switch. */
+  agent?: string
   /** The immutable create seed, until a queried host answer replaces it. */
   seed?: Readonly<Record<string, string>>
   /** Immutable action input, separate from later picker operations. */
@@ -52,6 +54,7 @@ export function initialStructuredLaunchSelection(
     return {}
   }
   return {
+    agent: intent.params.agent,
     seed: intent.seedOptions,
     ...(intent.explicitLaunchOptions ? { explicit: intent.explicitLaunchOptions } : {}),
     ...(intent.target.kind !== 'local' && !intent.seedOptions ? { seedPending: true } : {})

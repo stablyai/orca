@@ -20,11 +20,19 @@ export const AgentJournalSubmissionSchema = lazyZodSchema(() =>
     resolvedAt: z.number().nullable(),
     submittedSequence: z.number().int().optional(),
     answeredInTurn: AgentJournalAnsweredTurnSchema.optional(),
+    notAnswered: z.string().min(1).optional(),
     recovered: z.literal(true).optional(),
     handoverRecorded: z.literal(true).optional(),
     handedOverAt: z.number().optional(),
     rejection: AgentSessionFailureFactSchema.optional(),
     queuedMessageId: z.string().min(1).optional(),
+    usageLimitContinuation: z
+      .object({
+        turnItemId: z.string().min(1),
+        resetsAt: z.number().finite(),
+        resetFromSwitch: z.literal(true)
+      })
+      .optional(),
     // The kind only; an object's other keys (a sender) are stripped, never published.
     source: z.object({ kind: z.string() }).optional(),
     keptAsQueuedMessageId: z.string().min(1).optional(),

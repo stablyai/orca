@@ -51,7 +51,11 @@ export function resolveFleetWorkerOutcome(args: {
   if (workerState === 'succeeded') {
     return 'succeeded'
   }
-  if (workerState === 'failed' || dispatchStatus === 'failed') {
+  if (
+    workerState === 'failed' ||
+    dispatchStatus === 'failed' ||
+    dispatchStatus === 'circuit_broken'
+  ) {
     return 'failed'
   }
   // Completed comes from accepted success or Task completion; without a worker row it is the whole settlement, including pre-v3 dispatches.
