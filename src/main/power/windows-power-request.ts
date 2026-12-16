@@ -69,7 +69,7 @@ function loadWindowsPowerAddon(): WindowsPowerAddon {
   return requireFromMain('@orca/windows-power')
 }
 
-/** Electron's blocker when no native request is held. App suspension is a system request only on Windows S3, known once the addon has run. */
+/** Electron's blocker when no full native request is held. App suspension is a system request only on Windows S3, known once the addon has run. */
 export function windowsFallbackBlockerType(): 'prevent-app-suspension' | 'prevent-display-sleep' {
   return traditionalSleep ? 'prevent-app-suspension' : 'prevent-display-sleep'
 }
@@ -111,23 +111,11 @@ export function holdWindowsAwakeRenewed(
   return stop
 }
 
-// A non-interactive session can deny DISPLAY but still honor SYSTEM and EXECUTION.
-function holdWithoutDisplay(reason: string, onLost?: () => void): (() => void) | null {
-  return traditionalSleep || addonUnavailable
-    ? null
-    : holdWindowsAwakeRenewed(reason, { omitDisplay: true, onLost })
-}
-
 /** The renewed hold for work with no service behind it: Electron's blocker stands in whenever Windows refuses the request. */
 export function holdWindowsAwakeWithFallback(reason: string): () => void {
   let releaseFallback: (() => void) | null = null
   const holdFallback = (): void => {
-    const stopBlocker = holdPowerSaveBlocker(windowsFallbackBlockerType())
-    const releaseSystem = holdWithoutDisplay(reason)
-    releaseFallback = () => {
-      releaseSystem?.()
-      stopBlocker()
-    }
+    releaseFallback = holdPowerSaveBlocker(windowsFallbackBlockerType())
   }
   const releaseNative = holdWindowsAwakeRenewed(reason, { onLost: holdFallback })
   if (!releaseNative) {
@@ -230,10 +218,15 @@ export class WindowsPowerRequestAssertion {
     if (addonUnavailable) {
       return
     }
-    // Keep Electron’s display fallback and retry the full request on the original schedule.
-    this.releaseSystem ??= holdWithoutDisplay(KEEP_AWAKE_REASON, () => {
-      this.releaseSystem = null
-    })
+    // A non-interactive session can deny DISPLAY but still honor SYSTEM and EXECUTION.
+    if (!traditionalSleep) {
+      this.releaseSystem ??= holdWindowsAwakeRenewed(KEEP_AWAKE_REASON, {
+        omitDisplay: true,
+        onLost: () => {
+          this.releaseSystem = null
+        }
+      })
+    }
     const delay = RETRY_MS * Math.min(2 ** this.refusals, MAX_RETRY_BACKOFF_FACTOR)
     this.refusals += 1
     this.retryTimer = setTimeout(() => {
