@@ -58,8 +58,8 @@ export function isLumoNonInteractiveCommand(tokens: readonly string[]): boolean 
       if (session && !session.startsWith('-')) {
         index += 1
       }
-    } else if (!token.startsWith('-')) {
-      return SUBCOMMANDS.has(token)
+    } else if (SUBCOMMANDS.has(token)) {
+      return true
     }
   }
   return false
