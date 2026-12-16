@@ -1,4 +1,5 @@
 import type { OrcaAccountService } from '../orca-account-service'
+import { isBackgroundRefreshSuspended } from '../../power/system-power-lifecycle'
 import {
   checkTeamPolicyExpiry,
   getActivePolicyRefreshState,
@@ -52,6 +53,10 @@ export function scheduleTeamPolicyRefresh(
   }
   const run = (): void => {
     timer = undefined
+    if (isBackgroundRefreshSuspended()) {
+      schedule()
+      return
+    }
     void refresh().catch((error) => console.warn('[orca-account] Team refresh failed:', error))
   }
   const unsubscribe = onTeamCapabilitiesInvalidated(schedule)

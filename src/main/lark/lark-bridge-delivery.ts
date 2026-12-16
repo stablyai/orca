@@ -251,18 +251,23 @@ export async function replyLarkNote(
     .catch(() => undefined)
 }
 
-/** Best effort: a notice that cannot be posted is dropped. */
+/** Best effort: a notice that cannot be posted is dropped; true when it was posted. */
 export async function replyLarkText(
   client: LarkRestClient | null | undefined,
   messageId: string,
   text: string
-): Promise<void> {
-  await client
-    ?.replyMessage({
-      messageId,
-      msgType: 'text',
-      content: JSON.stringify({ text }),
-      replyInThread: false
-    })
-    .catch(() => undefined)
+): Promise<boolean> {
+  return (
+    (await client
+      ?.replyMessage({
+        messageId,
+        msgType: 'text',
+        content: JSON.stringify({ text }),
+        replyInThread: false
+      })
+      .then(
+        () => true,
+        () => false
+      )) ?? false
+  )
 }

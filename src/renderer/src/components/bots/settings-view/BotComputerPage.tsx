@@ -4,8 +4,8 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOrcaAccount, useBotHostOrcaAccountSettled } from '@/lib/bot-host-orca-account'
 import { useBotHostOffline } from '@/lib/bot-host-views'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
-import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
 import { botFolderDisplay } from '../bot-presentation'
@@ -33,7 +33,7 @@ export function BotComputerPage({
   const name = useBotComputerName(bot)
   const serverAccount = useBotHostOrcaAccount(bot.hostId)
   const serverAccountSettled = useBotHostOrcaAccountSettled(bot.hostId)
-  const ownAccount = useAppStore((state) => state.orcaProfileAuthStatus)
+  const ownAccount = useAppStoreKey('orcaProfileAuthStatus')
   const offline = useBotHostOffline(bot.hostId)
   // Checking… until the sign-in is read; nothing when it can't be (offline, an older server).
   const accountLine = (): string | undefined => {

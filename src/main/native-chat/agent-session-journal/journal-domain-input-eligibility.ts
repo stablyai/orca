@@ -21,6 +21,7 @@ export function journalDomainInputEligibility(
   context = new JournalSqlStatusContext(scope),
   work = readJournalSqlCurrentWork(context, authority)
 ) {
+  const activeTurn = work.activeTurn()
   const record = journalDomainInputRecord(scope, context)
   const prompts = [...context.select({ kind: 'pending-prompts' })].flatMap(({ item }) => {
     const displayed = work.isCurrentItem(item.itemId) ? context.displayed(item.itemId) : null
@@ -34,7 +35,8 @@ export function journalDomainInputEligibility(
     prompts,
     pending: context.firstQueuedInput(),
     handover: [...context.enteredSubmissions()].filter((send) => work.owesSend(send)),
-    activeTurnId: work.activeTurn()?.turnId
+    activeTurnId: activeTurn?.turnId,
+    activeTurnItemId: activeTurn?.item.itemId
   }
 }
 
@@ -72,7 +74,8 @@ export function journalDomainResolvedInputEligibility(
     prompts: work.actionablePrompts,
     pending: context.firstQueuedInput(),
     handover: work.owedEnteredSubmissions,
-    activeTurnId: work.activeTurn?.turnId
+    activeTurnId: work.activeTurn?.turnId,
+    activeTurnItemId: work.activeTurn?.item.itemId
   }
 }
 
@@ -120,6 +123,7 @@ export function selectJournalEligibleQueueCard(
         reopenFloor: facts.reopenFloor,
         now,
         steer,
+        activeTurnItemId: state.activeTurnItemId,
         automatic: true,
         mail: facts.mail,
         mailOnly,

@@ -103,6 +103,12 @@ export function journalSqlReads(
       }
       return items
     },
+    codexHistory: async (input, signal) =>
+      (await read({ kind: 'codex-history', ...input }, { signal })).history,
+    piHistory: async (lineage, signal) =>
+      (await read({ kind: 'pi-history', lineage: [...lineage] }, { signal })).history,
+    claudeHistoryHead: async (sessionId, signal) =>
+      (await read({ kind: 'claude-history-head', sessionId }, { signal })).head,
     acpHistory: async (input) => (await read({ kind: 'acp-history', ...input })).history,
     acpHistoryRows: async (itemIds) => (await read({ kind: 'acp-history-rows', itemIds })).rows,
     acpHistoryItems: async (itemIds) => {
@@ -136,6 +142,8 @@ export function journalSqlReads(
     statusState: async (currentFence) =>
       (await read({ kind: 'status-state', currentFence })).status,
     input,
+    terminalUsageLimitStatus: async (turnItemId) =>
+      (await read({ kind: 'terminal-usage-limit-status', turnItemId })).status,
     usageLimitCut: async (options) => (await read({ kind: 'usage-limit-cut' }, options)).cut,
     usageLimitSweepCut: async (options) =>
       (await read({ kind: 'usage-limit-sweep-cut' }, options)).cut,

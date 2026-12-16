@@ -2,6 +2,7 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import { translate } from '@/i18n/i18n'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getCachedHasAnyWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
@@ -44,8 +45,8 @@ function makeUnavailableScan(reason: string): WorkspacePortScanResult {
 }
 
 export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }): null {
-  const settings = useAppStore((s) => s.settings)
-  const repos = useAppStore((s) => s.repos)
+  const settings = useAppStoreKey('settings')
+  const repos = useAppStoreKey('repos')
   const hasWorktrees = useAppStore((state) =>
     getCachedHasAnyWorktrees(selectWorktreesByRepo(state))
   )

@@ -1,3 +1,9 @@
+import type { BackendDocumentDirect } from './backend-document-peers'
+import type { PtyIpcSession, PtyRendererDelivery } from '../ipc/pty/session'
+import {
+  BackendTerminalDocumentRegistry,
+  sendTerminalSideEffects
+} from './backend-terminal-document-registry'
 import type {
   BackendRuntimeTerminalInvokeParams,
   BackendRuntimeTerminalNotifyParams
@@ -15,9 +21,15 @@ type PtyInvokeListener = Parameters<PtyIpcSurface['handle']>[1]
 type PtyOnListener = Parameters<PtyIpcSurface['on']>[1]
 type PtyInvokeEvent = Parameters<PtyInvokeListener>[0]
 type PtyOnEvent = Parameters<PtyOnListener>[0]
-type SyntheticSender = PtyInvokeEvent['sender']
+type SyntheticSender = PtyRendererDelivery['webContents']
+type Direct = Required<BackendDocumentDirect>
 
 export type BackendTerminalIpcHost = {
+  direct: Direct
+  desktopTerminal: {
+    onInstalled(session: PtyIpcSession): void
+    sendTerminalSideEffects: typeof sendTerminalSideEffects
+  }
   attachRuntime(runtime: OrcaRuntimeService): void
   invoke(params: BackendRuntimeTerminalInvokeParams, signal: AbortSignal): Promise<unknown>
   notify(params: BackendRuntimeTerminalNotifyParams): void
@@ -60,7 +72,12 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
     }
   }
 
-  setPtyHostBindings({ ipc: ipcSurface })
+  let documents: BackendTerminalDocumentRegistry | undefined
+  setPtyHostBindings({
+    ipc: ipcSurface,
+    resolveFullTrustWindowOfSender: (sender) =>
+      documents?.resolveFullTrustWindowOfSender(sender) ?? null
+  })
   setRuntimeDesktopSurface({
     showNotification: () => false,
     hasWindow: () => false,
@@ -85,7 +102,7 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
     if (!listeners?.length) {
       return
     }
-    const sender = syntheticSenders.getExistingOrEphemeral(senderId)
+    const sender = documents?.sender(senderId) ?? syntheticSenders.getExistingOrEphemeral(senderId)
     const event = createSyntheticEvent(sender)
     for (const listener of listeners.slice()) {
       listener(event, ...args)
@@ -109,7 +126,43 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
   }
 
   return {
+    desktopTerminal: {
+      sendTerminalSideEffects,
+      onInstalled(session) {
+        documents = new BackendTerminalDocumentRegistry(session)
+      }
+    },
+    direct: {
+      onAdmit: (binding, send) => documents?.admit(binding, send),
+      onRetire: (binding, reason) => documents?.onRetire(binding, reason),
+      closeRetired: (id) => documents?.closeRetired(id),
+      onStream(binding, frame) {
+        const sender = documents?.sender(binding.webContentsId, binding)
+        if (frame.t !== 'pty' || !sender) {
+          return
+        }
+        const listeners = onListeners.get(frame.c)
+        if (!listeners) {
+          return
+        }
+        const event = createSyntheticEvent(sender)
+        for (const listener of listeners) {
+          listener(event, frame.p)
+        }
+      },
+      async invoke(binding, method, params, signal) {
+        const sender = documents?.sender(binding.webContentsId, binding)
+        const handler = invokeHandlers.get(method)
+        if (!sender || !method.startsWith('pty:') || !handler || signal.aborted) {
+          throw new Error('Terminal operation is unavailable.')
+        }
+        return handler(createSyntheticEvent(sender, binding.windowKey === 'main'), params)
+      }
+    },
     attachRuntime(runtime: OrcaRuntimeService): void {
+      if (documents) {
+        runtime.windowOwnership.setPorts({ ptys: documents })
+      }
       terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime)
     },
 
@@ -211,7 +264,7 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
 
       try {
         const event = createSyntheticEvent(
-          syntheticSenders.get(params.senderId),
+          documents?.sender(params.senderId) ?? syntheticSenders.get(params.senderId),
           params.isMainWindow
         )
         return await handler(event, ...params.args)
@@ -252,6 +305,7 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
       for (const senderId of Array.from(activeResourceViewRevokers.keys())) {
         revokeAllResourceViewsForSender(senderId)
       }
+      documents?.dispose()
       syntheticSenders.dispose()
       admittedResourceViewCounts.clear()
       invokeHandlers.clear()

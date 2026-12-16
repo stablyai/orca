@@ -1,6 +1,7 @@
 import React from 'react'
 import { Link2, Loader2, RotateCcw } from 'lucide-react'
 import { useAppStore } from '@/store'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { retryBackgroundWorktreeCreation } from '@/lib/workspace/creation/worktree-creation-flow'
 import {
   getCreationProgressLabel,
@@ -23,7 +24,7 @@ export default function WorktreeCreationPanel({
   reserveCollapsedSidebarHeaderSpace?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const entry = useAppStore((s) => s.pendingWorktreeCreations[creationId])
+  const entry = useAppStoreEntry('pendingWorktreeCreations', creationId)
   const progressLabelId = React.useId()
   // Depend on primitive status so stderr’s fresh entry objects cannot continuously reset the interval.
   const now = useWorktreeCreationClock(entry?.status === 'creating')

@@ -185,9 +185,13 @@ export function MobileNewTabSheet({
                 key={option.agent}
                 title={option.label}
                 leading={<MobileAgentIcon agentId={option.agent} size={AGENT_MARK_SIZE} />}
-                {...(surfaceChoice?.selected === 'chat' && option.cliOnly
-                  ? { value: t('session.sheets.cliOnly', 'CLI only') }
-                  : {})}
+                value={
+                  surfaceChoice?.selected !== 'chat' && option.chatOnly
+                    ? t('session.sheets.chatOnly', 'Chat only')
+                    : surfaceChoice?.selected === 'chat' && option.cliOnly
+                      ? t('session.sheets.cliOnly', 'CLI only')
+                      : undefined
+                }
                 onPress={() => closeAndRun(() => onCreateAgent(option))}
               />
             ))

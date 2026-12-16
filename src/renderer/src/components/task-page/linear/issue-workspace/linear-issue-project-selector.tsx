@@ -16,7 +16,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { getLinearProjectSearchRequestQuery } from '@/components/task-page/linear/projects/linear-project-search-query'
 import { linearUpdateIssue } from '@/runtime/linear/runtime-linear-issue-client'
 import { linearListProjects } from '@/runtime/linear/runtime-linear-project-client'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import type { LinearProjectSummary } from '../../../../../../shared/linear/project-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
@@ -31,7 +31,7 @@ export function LinearIssueProjectSelector({
   sourceContext?: TaskSourceContext | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   const providerSettings = sourceContext ?? defaultScopeSource(settings)
   const patchLinearIssue = appStoreActions.patchLinearIssue
   const [open, setOpen] = useState(false)
