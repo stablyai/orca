@@ -197,6 +197,7 @@ export function useBotsSidebarReveal(
     [attempt, finish]
   )
 
+  // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- Cleanup clears the reveal timer and drops the listener.
   useEffect(() => {
     const onRequest = (event: Event): void => {
       const detail =
@@ -252,6 +253,8 @@ export function useBotsSidebarReveal(
     window.addEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
     return () => {
       window.removeEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
+      live.current?.timers.forEach((timer) => window.clearTimeout(timer))
+      stop(live.current)
     }
   }, [attempt, finish, stop])
 

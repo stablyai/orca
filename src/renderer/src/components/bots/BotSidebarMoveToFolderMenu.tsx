@@ -25,22 +25,24 @@ export function BotSidebarMoveToFolderItems({ entryId }: { entryId: string }): J
         <FolderInput className="size-3.5" />
         {t('bots.folders.moveTo', 'Move to folder')}
       </ContextMenuSubTrigger>
-      <ContextMenuSubContent className="max-h-(--radix-context-menu-content-available-height) w-52 overflow-x-hidden overflow-y-auto scrollbar-sleek">
-        <ContextMenuItem
-          disabled={current === null}
-          onSelect={() => appStoreActions.moveBotSidebarEntryToFolder(entryId, null)}
-        >
-          {t('bots.folders.noFolder', 'No folder')}
-        </ContextMenuItem>
-        {folders.folders.map((folder) => (
+      <ContextMenuSubContent className="w-52">
+        <div className="max-h-(--radix-context-menu-content-available-height) overflow-x-hidden overflow-y-auto scrollbar-sleek">
           <ContextMenuItem
-            key={folder.id}
-            disabled={folder.id === current}
-            onSelect={() => appStoreActions.moveBotSidebarEntryToFolder(entryId, folder.id)}
+            disabled={current === null}
+            onSelect={() => appStoreActions.moveBotSidebarEntryToFolder(entryId, null)}
           >
-            {folder.name}
+            {t('bots.folders.noFolder', 'No folder')}
           </ContextMenuItem>
-        ))}
+          {folders.folders.map((folder) => (
+            <ContextMenuItem
+              key={folder.id}
+              disabled={folder.id === current}
+              onSelect={() => appStoreActions.moveBotSidebarEntryToFolder(entryId, folder.id)}
+            >
+              {folder.name}
+            </ContextMenuItem>
+          ))}
+        </div>
       </ContextMenuSubContent>
     </ContextMenuSub>
   )
