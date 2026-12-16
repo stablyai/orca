@@ -108,6 +108,26 @@ export function connectorHelloSaid(
     : { bots: bots.slice(0, maxHelloBots), paged: false, cut: true, triggers, hostKey }
 }
 
+function helloBotPages(said: ConnectorHelloSaid) {
+  // Fresh each hello: the cloud takes the staged pages it names.
+  return said.paged && said.bots
+    ? {
+        inventoryId: randomUUID(),
+        pages: Math.ceil(said.bots.length / CONNECTOR_CLIENT_LIMITS.maxHelloBots)
+      }
+    : undefined
+}
+
+/** What this host would have to omit now. Use the same projection for both the rule and byte limits. */
+export function omittedTriggers(
+  machine: ConnectorMachine,
+  features: ReadonlySet<string> | null
+): ConnectorTrigger[] {
+  const said = connectorHelloSaid(machine, features)
+  const { body } = connectorHello(machine, said, helloBotPages(said))
+  return body.triggersTruncated ? said.triggers.slice(body.triggers.length) : []
+}
+
 /** Says `said`, after staging a paged hello's bots: the cloud's answer, and whether it left any out. */
 export async function sayConnectorHello(
   machine: ConnectorMachine,
@@ -115,11 +135,9 @@ export async function sayConnectorHello(
   transport: ConnectorTransport,
   signal: AbortSignal
 ): Promise<ConnectorResult<{ answer: z.infer<typeof ConnectorHelloAnswer>; trimmed: boolean }>> {
-  let botPages: { inventoryId: string; pages: number } | undefined
-  if (said.paged && said.bots) {
+  const botPages = helloBotPages(said)
+  if (botPages && said.bots) {
     const { maxHelloBots } = CONNECTOR_CLIENT_LIMITS
-    // Fresh each hello: the cloud's hello takes the pages it names, so a retry stages them again.
-    botPages = { inventoryId: randomUUID(), pages: Math.ceil(said.bots.length / maxHelloBots) }
     for (let index = 0; index < botPages.pages; index++) {
       const bots = said.bots.slice(index * maxHelloBots, (index + 1) * maxHelloBots)
       const staged = await transport.call(
@@ -156,7 +174,10 @@ export function connectorHello(
   said: ConnectorHelloSaid,
   /** For a paged hello: the staged pages it names. */
   botPages?: { inventoryId: string; pages: number }
-): { body: unknown; trimmed: boolean } {
+): {
+  body: Record<string, unknown> & { triggers: ConnectorTrigger[]; triggersTruncated: boolean }
+  trimmed: boolean
+} {
   const envelope = {
     v: 1,
     contract: CONNECTOR_CONTRACT_VERSION,
