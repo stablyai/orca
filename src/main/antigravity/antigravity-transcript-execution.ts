@@ -21,7 +21,9 @@ export function readAntigravityCompletion(
 }
 
 export function completionWithWakeups(
-  entry: Pick<AntigravityJournalTurn, 'nativeCompletion' | 'turnItemIds' | 'userItemId'>,
+  entry: Pick<AntigravityJournalTurn, 'nativeCompletion' | 'turnItemIds' | 'userItemId'> & {
+    repliedWakeups?: ReadonlySet<string>
+  },
   turns: ReadonlyMap<
     string,
     { userItemId?: string; completion?: AntigravityJournalTurn['nativeCompletion'] }
@@ -49,7 +51,11 @@ export function completionWithWakeups(
     ) {
       return undefined
     }
-    wakeups.push({ sentAt: start, completedAt: finish })
+    wakeups.push({
+      sentAt: start,
+      completedAt: finish,
+      hasReply: entry.repliedWakeups?.has(id) === true
+    })
     end = finish
   }
   return { ...primary, wakeups }
@@ -85,8 +91,8 @@ export function antigravityExecutionMatches(
   ) {
     return false
   }
-  // A folded background turn must have its own recorded reply in its own execution window.
-  const wakeups = journal.nativeCompletion?.wakeups
+  // A tool-only wakeup contributes no assistant step to the transcript.
+  const wakeups = journal.nativeCompletion?.wakeups?.filter((wakeup) => wakeup.hasReply)
   let previous = request
   let end = completedAt
   let next = 0
@@ -94,8 +100,8 @@ export function antigravityExecutionMatches(
     if (observedAt === undefined || observedAt < previous) {
       return false
     }
-    if (observedAt > end) {
-      const wakeup = wakeups?.[next]
+    const wakeup = wakeups?.[next]
+    if (observedAt > end || (afterSystemMessage && observedAt === wakeup?.sentAt)) {
       if (
         !afterSystemMessage ||
         !wakeup ||

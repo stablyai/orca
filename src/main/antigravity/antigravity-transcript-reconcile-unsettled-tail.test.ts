@@ -368,11 +368,27 @@ it('retains repeated identical replies and native tools when agy omitted the fai
     'turn:',
     'assistant:Verified.'
   ])
-  await harness.writeTranscript(withExternalRepeat('Edited reply.'), 30)
+  await seedCompletedNativeTurn(reopened.journal, {
+    sessionId,
+    clientMessageId: 'latest',
+    prompt: 'Check schema',
+    reply: 'Schema verified.',
+    toolCall: { id: 'native-schema', name: 'schema' },
+    turnIndex: 16
+  })
+  const beforeEdit = await harness.readItems(reopened.journal)
+  await harness.writeTranscript(
+    [
+      ...withExternalRepeat('Edited reply.'),
+      agyUserLine(8, 'Check schema', 16),
+      agyReplyLine(9, 'Schema verified.', 16.4)
+    ],
+    30
+  )
   await harness.refreshAtRest(reopened)
   const refreshed = await harness.readItems(reopened.journal)
-  expect(summarizeConversation(refreshed).at(-4)).toBe('assistant:Edited reply.')
-  expect(refreshed.slice(-3)).toEqual(imported.slice(-3))
+  expect(summarizeConversation(refreshed).at(-8)).toBe('assistant:Edited reply.')
+  expect(refreshed.slice(-7)).toEqual(beforeEdit.slice(-7))
 })
 
 it('preserves a failed final native turn with empty assistant text on assistant drift and still supports pure rewind', async () => {

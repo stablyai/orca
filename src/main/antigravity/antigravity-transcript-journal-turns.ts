@@ -4,7 +4,7 @@ import { setImmediate } from 'node:timers/promises'
 import { compareAgentJournalItems } from '../../shared/agent-session/journal/agent-session-journal-position'
 import { completionWithWakeups } from './antigravity-transcript-execution'
 import {
-  agyRecordedSlashCommandPrompt,
+  antigravityJournalPrompt,
   digestAntigravityText,
   normalizeAntigravityText
 } from './antigravity-transcript-prompt-digests'
@@ -56,6 +56,7 @@ type JournalTurnBuilder = {
   nativeCompletion?: AntigravityJournalTurn['nativeCompletion']
   ignoredCompact: boolean
   assistantTexts: string[]
+  repliedWakeups?: Set<string>
   importedAssistantIds?: string[]
   startPosition: PositionedJournalItem
   endPosition: PositionedJournalItem
@@ -267,6 +268,13 @@ export async function buildAntigravityJournalTurns(input: {
       }
       if (item.text.length > 0) {
         target.assistantTexts.push(item.text)
+        if (
+          item.scopedTurnId &&
+          target.nativeCompletion &&
+          scopedTurn?.userItemId !== target.userItemId
+        ) {
+          ;(target.repliedWakeups ??= new Set()).add(item.scopedTurnId)
+        }
       }
       target.startPosition = minJournalPosition(target.startPosition, item)
       target.endPosition = maxJournalPosition(target.endPosition, item)
@@ -284,18 +292,10 @@ export async function buildAntigravityJournalTurns(input: {
       .filter((entry) => !entry.ignoredCompact)
       .map((entry) => {
         const joinedAssist = normalizeAntigravityText(entry.assistantTexts.join('\n'))
-        const normalizedUser = normalizeAntigravityText(entry.userText)
-        const agyPrompt = agyRecordedSlashCommandPrompt(normalizedUser)
         const hasAssistText = joinedAssist.length > 0
         return {
           userItemId: entry.userItemId,
-          userTextDigest: entry.userItemId !== null ? digestAntigravityText(normalizedUser) : null,
-          userTextLength: normalizedUser.length,
-          agyRecordedPrompt:
-            agyPrompt === null
-              ? null
-              : { digest: digestAntigravityText(agyPrompt), length: agyPrompt.length },
-          userTextEmpty: normalizedUser.length === 0,
+          ...antigravityJournalPrompt(entry.userItemId, entry.userText),
           hasNonText: entry.hasNonText,
           importedOnly: entry.importedOnly,
           importedAssistantIds: entry.importedAssistantIds,

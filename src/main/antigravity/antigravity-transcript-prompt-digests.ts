@@ -2,10 +2,7 @@
 
 import { createHash } from 'node:crypto'
 import { agentJournalItemKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
-import {
-  AGENT_JOURNAL_THREAD_SCOPE,
-  type AgentJournalItemBody
-} from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemBody } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { isAntigravityReconcileContextPrefix } from '../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
 import {
   boundInlineText,
@@ -13,6 +10,7 @@ import {
 } from '../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import type { HistoryCatchUpPlan } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import { createHistoryCatchUpBatches } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
+import { buildAntigravityReconcileInsertMutations } from './antigravity-imported-turn-record'
 import type {
   AntigravityJournalTurn,
   AntigravityTranscriptTurn
@@ -33,9 +31,23 @@ export function digestAntigravityText(text: string): string {
 const LEADING_SLASH_COMMANDS = /^(?:\/\S+\s+)+(?=\S)/
 
 /** agy records a prompt's leading slash commands as `/a /b rest`, dropping the composer's extra whitespace. */
-export function agyRecordedSlashCommandPrompt(text: string): string | null {
+function agyRecordedSlashCommandPrompt(text: string): string | null {
   const rewritten = text.replace(LEADING_SLASH_COMMANDS, (lead) => lead.replace(/\s+/g, ' '))
   return rewritten === text ? null : rewritten
+}
+
+export function antigravityJournalPrompt(userItemId: string | null, text: string) {
+  const normalized = normalizeAntigravityText(text)
+  const agyPrompt = agyRecordedSlashCommandPrompt(normalized)
+  return {
+    userTextDigest: userItemId !== null ? digestAntigravityText(normalized) : null,
+    userTextLength: normalized.length,
+    agyRecordedPrompt:
+      agyPrompt === null
+        ? null
+        : { digest: digestAntigravityText(agyPrompt), length: agyPrompt.length },
+    userTextEmpty: normalized.length === 0
+  }
 }
 
 /**
@@ -142,49 +154,47 @@ export function extractAntigravityBoundedMessageText(
   ).text
 }
 
-/** Revises pre-fix imported user steps in-place without tombstoning or rewinding later native turns. */
-export async function planNormalizedAntigravityUserSteps(input: {
+/** Revise stable imported steps in place so later native turns and tools stay intact. */
+export async function planAntigravityStepRevisions(input: {
   providerSessionId: string
   epoch: string
   sequence: number
   journalTurns: readonly AntigravityJournalTurn[]
   transcriptTurns: readonly AntigravityTranscriptTurn[]
   matchedPrefix: number
+  revisedImports?: ReadonlySet<number>
   keptStepRevisions: ReadonlyMap<string, { revision: number; bodyDigest: string }>
   check: () => void
 }): Promise<HistoryCatchUpPlan[]> {
   const batches = createHistoryCatchUpBatches(() => {})
   for (let index = 0; index < input.matchedPrefix; index++) {
     input.check()
-    const step = input.transcriptTurns[index]?.user
-    if (!step?.contextStripped || !input.journalTurns[index]?.importedOnly) {
+    const turn = input.transcriptTurns[index]
+    const edited = input.revisedImports?.has(index)
+    if (
+      !turn ||
+      (!edited && (!turn.user?.contextStripped || !input.journalTurns[index]?.importedOnly))
+    ) {
       continue
     }
-    const identity = {
-      provider: 'legacy',
-      agent: 'antigravity',
-      sessionId: input.providerSessionId,
-      recordId: step.recordId
-    } as const
-    const key = agentJournalItemKey(identity)
-    const kept =
-      input.journalTurns[index]?.userItemId === key ? input.keptStepRevisions.get(key) : undefined
-    if (!kept || kept.bodyDigest === step.bodyDigest) {
-      continue
+    const entries = buildAntigravityReconcileInsertMutations(input.providerSessionId, [
+      edited ? turn : { ...turn, assistants: [] }
+    ])
+    for (const { mutation, bodyDigest } of entries) {
+      const key = agentJournalItemKey(mutation.identity)
+      if (!edited && key !== input.journalTurns[index]?.userItemId) {
+        continue
+      }
+      const kept = input.keptStepRevisions.get(key)
+      if (
+        !kept ||
+        kept.bodyDigest === (bodyDigest ?? digestAntigravityText(JSON.stringify(mutation.body)))
+      ) {
+        continue
+      }
+      batches.revise(mutation, { canonicalItemId: key, revision: kept.revision })
+      await batches.pause()
     }
-    batches.revise(
-      {
-        kind: 'item',
-        identity,
-        body: step.body,
-        turnScope: AGENT_JOURNAL_THREAD_SCOPE,
-        ownerFence: 0,
-        ...(step.observedAt !== undefined ? { observedAt: step.observedAt } : {}),
-        echoOf: null
-      },
-      { canonicalItemId: key, revision: kept.revision }
-    )
-    await batches.pause()
   }
   return batches.size > 0
     ? batches.finish('antigravity-transcript-import', [

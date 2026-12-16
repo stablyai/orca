@@ -62,7 +62,7 @@ export function maxJournalPosition(
   return compareAgentJournalItems(a, b) >= 0 ? positionOfJournalItem(a) : positionOfJournalItem(b)
 }
 
-export type AntigravityWakeupWindow = { sentAt: number; completedAt: number }
+export type AntigravityWakeupWindow = { sentAt: number; completedAt: number; hasReply: boolean }
 
 export type AntigravityJournalTurn = {
   userItemId: string | null

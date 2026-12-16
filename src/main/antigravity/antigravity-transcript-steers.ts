@@ -23,8 +23,9 @@ function samePrompt(a: AntigravityJournalTurn, b: AntigravityJournalTurn): boole
 type TranscriptMatch = {
   journalTurns: readonly AntigravityJournalTurn[]
   matchedPrefix: number
-  /** First provider turn to sync when omitted failures or imported edits separate the two cursors. */
+  /** First new provider turn when omitted failures separate the two cursors. */
   importFrom?: number
+  revisedImports?: ReadonlySet<number>
 }
 
 /** Omit an unanswered steer only if doing so shortens the tail that would be rewound. */
@@ -144,7 +145,7 @@ function alignRecordedRetries(
       return undefined
     }
   }
-  let importFrom: number | undefined
+  let revisedImports: Set<number> | undefined
   for (let i = firstChange; i < aligned.length; i++) {
     const turn = aligned[i]!
     const recorded = transcript[i]
@@ -152,19 +153,19 @@ function alignRecordedRetries(
     if (recorded && antigravityShiftedTurnsMatch(turn, recorded, promptMatched)) {
       continue
     }
+    if (turn.importedOnly && recorded && antigravityExecutionMatches(turn, recorded)) {
+      ;(revisedImports ??= new Set()).add(i)
+      continue
+    }
     if (i <= lastNative) {
       return undefined
-    }
-    if (recorded && antigravityExecutionMatches(turn, recorded)) {
-      importFrom ??= i
-      continue
     }
     // Only replace an imported suffix already scheduled for deletion by the original comparison.
     const original = turns.indexOf(turn)
     if (original < matchedPrefix) {
       return undefined
     }
-    return { journalTurns: turns, matchedPrefix: original, importFrom: importFrom ?? i }
+    return { journalTurns: turns, matchedPrefix: original, importFrom: i, revisedImports }
   }
-  return { journalTurns: aligned, matchedPrefix: aligned.length, importFrom }
+  return { journalTurns: aligned, matchedPrefix: aligned.length, revisedImports }
 }

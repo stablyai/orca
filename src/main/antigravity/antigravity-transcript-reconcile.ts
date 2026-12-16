@@ -21,7 +21,7 @@ import {
   findAntigravityTranscriptSource,
   revalidateAntigravitySourceStamp
 } from './antigravity-transcript-source-discovery'
-import { planNormalizedAntigravityUserSteps } from './antigravity-transcript-prompt-digests'
+import { planAntigravityStepRevisions } from './antigravity-transcript-prompt-digests'
 import { matchAntigravityTranscript } from './antigravity-transcript-steers'
 import { readAntigravityTranscriptTurns } from './antigravity-transcript-turns'
 
@@ -208,17 +208,19 @@ async function runReconcile(
         const {
           journalTurns,
           matchedPrefix,
-          importFrom = matchedPrefix
+          importFrom = matchedPrefix,
+          revisedImports
         } = matchAntigravityTranscript(baseline.journalTurns, read.turns, source.isFullTranscript)
-        let normalizePlans: Awaited<ReturnType<typeof planNormalizedAntigravityUserSteps>>
+        let revisionPlans: Awaited<ReturnType<typeof planAntigravityStepRevisions>>
         try {
-          normalizePlans = await planNormalizedAntigravityUserSteps({
+          revisionPlans = await planAntigravityStepRevisions({
             providerSessionId,
             epoch: baseline.physicalCursor.epoch,
             sequence: baseline.physicalCursor.sequence,
             journalTurns,
             transcriptTurns: read.turns,
             matchedPrefix: importFrom,
+            revisedImports,
             keptStepRevisions: baseline.keptStepRevisions,
             check
           })
@@ -233,7 +235,7 @@ async function runReconcile(
         if (
           matchedPrefix === journalTurns.length &&
           importFrom === read.turns.length &&
-          normalizePlans.length === 0
+          revisionPlans.length === 0
         ) {
           cacheOutcome = 'ok'
           return null
@@ -255,7 +257,7 @@ async function runReconcile(
           warn(planned.reason)
           return null
         }
-        const allPlans = [...normalizePlans, ...planned.plans]
+        const allPlans = [...revisionPlans, ...planned.plans]
         if (allPlans.length === 0) {
           cacheOutcome = 'ok'
           return null
