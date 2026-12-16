@@ -50,6 +50,11 @@ export async function adoptStablePane(
     )
     return owner?.ptyId === args.stoppedPtyId ? null : owner
   }
+  const assertAttachSurface = () => {
+    if (args.worktreeId && typeof store?.getWorkspaceSession === 'function') {
+      assertPaneStillExists(store, args.worktreeId, args.tabId, args.leafId, args.connectionId)
+    }
+  }
   let remaining = 1
   if (args.completed?.outcome?.kind === 'registration-exited') {
     if (!args.completed.operation) {
@@ -62,9 +67,7 @@ export async function adoptStablePane(
     if (!owner) {
       throw new Error('terminal_pane_owner_changed')
     }
-    if (args.worktreeId && typeof store?.getWorkspaceSession === 'function') {
-      assertPaneStillExists(store, args.worktreeId, args.tabId, args.leafId, args.connectionId)
-    }
+    assertAttachSurface()
     if (
       owner.ptyId === args.completed.result.id &&
       owner.incarnationId === args.completed.result.incarnationId
@@ -122,9 +125,7 @@ export async function adoptStablePane(
       if (!owner) {
         throw new Error('terminal_pane_owner_changed')
       }
-      if (args.worktreeId && typeof store?.getWorkspaceSession === 'function') {
-        assertPaneStillExists(store, args.worktreeId, args.tabId, args.leafId, args.connectionId)
-      }
+      assertAttachSurface()
       if (owner.ptyId === joined.id && owner.incarnationId === joined.incarnationId) {
         return { result: { ...joined, isReattach: true }, owner, materialized: true }
       }
@@ -170,18 +171,17 @@ export async function adoptStablePane(
     }
     return await reconcilePaneOwner<AdoptStablePaneResult | null>({
       owner: initialOwner,
+      signal: args.signal,
       resolveOwner,
       losses: 1 - remaining,
       attach: async (owner) => {
-        if (!args.worktreeId) {
+        if (!args.worktreeId || paneSpawnReservationsByOwnerKey.get(key) !== reservation) {
           throw new Error('terminal_pane_owner_changed')
         }
         mustExist = true
         absentOwner = undefined
         keptOwner = undefined
-        if (args.worktreeId && typeof store?.getWorkspaceSession === 'function') {
-          assertPaneStillExists(store, args.worktreeId, args.tabId, args.leafId, args.connectionId)
-        }
+        assertAttachSurface()
         args.validateAttach?.(owner.ptyId)
         const adopted = await completePaneAdoption({
           runtime,

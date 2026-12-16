@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { parseTree, type ParseError } from 'jsonc-parser'
 import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { openCodeTuiPluginDirName } from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { splitByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { renameDurable, writeTempFileDurable } from '../../filesystem/durable-file-write'
 import {
@@ -20,9 +21,9 @@ import { ORCA_PI_EXTENSION_FILE } from '../../pi/managed-extensions/titlebar-ext
 /** OpenCode and Pi load Orca's status code as plugin files, outside the hook registry. */
 export type PluginHookAgent = 'opencode' | 'pi' | 'omp' | 'prime-agent'
 
-export type PluginHookFiles = { agent: PluginHookAgent; paths: string[] }
+export type PluginHookFiles = { agent: PluginHookAgent; paths: string[]; error: string | null }
 
-export type PluginHookRemoval = PluginHookFiles & { error: string | null }
+type PluginFile = { path: string; target: string }
 
 type Locations = { homeDir?: string; openCodeConfigDir?: string }
 
@@ -49,9 +50,9 @@ async function hasMarker(path: string, marker: string): Promise<boolean> {
   }
 }
 
-async function withMarker(paths: string[], marker: string): Promise<string[]> {
-  const marked = await Promise.all(paths.map((path) => hasMarker(path, marker)))
-  return paths.filter((_, index) => marked[index])
+// Unlink removes the directory entry, even when the plugin itself is a symlink.
+async function unlinkTarget(path: string): Promise<string> {
+  return join(await realpath(dirname(path)), basename(path))
 }
 
 function openCodeCandidates(configDir: string): string[] {
@@ -64,42 +65,54 @@ function openCodeCandidates(configDir: string): string[] {
 
 /** Only files carrying Orca's marker; a user's file with the same name is never listed. */
 export async function findPluginHookFiles(locations: Locations = {}): Promise<PluginHookFiles[]> {
-  return (await discoverPluginHookFiles(locations)).map(({ agent, paths }) => ({ agent, paths }))
+  return (await discoverPluginHookFiles(locations)).map(({ agent, paths, error }) => ({
+    agent,
+    paths,
+    error
+  }))
 }
 
 type Approval = (agent: string, paths: readonly string[]) => void
 
-async function discoverPluginHookFiles(locations: Locations) {
-  const home = locations.homeDir ?? homedir()
-  const configDir = locations.openCodeConfigDir ?? resolveOpenCodeConfigDirectory()
-  const entries = await Promise.all([
-    withMarker(openCodeCandidates(configDir), OPENCODE_MARKER).then((paths): PluginHookFiles => ({
-      agent: 'opencode',
-      paths
-    })),
-    ...PI_HOMES.map(async ({ agent, dir }): Promise<PluginHookFiles> => ({
-      agent,
-      paths: await withMarker(
-        PI_EXTENSION_FILES.map((file) => join(home, dir, 'agent', 'extensions', file)),
-        PI_MARKER
-      )
-    }))
-  ])
-  return Promise.all(
-    entries
-      .filter((entry) => entry.paths.length > 0)
-      .map(async ({ agent, paths: files }) => {
-        const paths = new Set(files)
-        if (agent === 'opencode') {
-          for (const file of files.filter(isTuiPlugin)) {
-            for (const edit of await tuiConfigEdits(file)) {
-              paths.add(edit.target)
-            }
-          }
+async function discoverAgentFiles(agent: PluginHookAgent, candidates: string[]) {
+  const marker = agent === 'opencode' ? OPENCODE_MARKER : PI_MARKER
+  const marked = await Promise.all(candidates.map((path) => hasMarker(path, marker)))
+  const files: PluginFile[] = []
+  const paths = new Set<string>()
+  let error: string | null = null
+  try {
+    for (const path of candidates.filter((_, index) => marked[index])) {
+      const target = await unlinkTarget(path)
+      files.push({ path, target })
+      paths.add(target)
+    }
+    for (const { path } of files) {
+      if (isTuiPlugin(path)) {
+        for (const edit of await tuiConfigEdits(path)) {
+          paths.add(edit.target)
         }
-        return { agent, files, paths: [...paths] }
-      })
+      }
+    }
+  } catch (cause) {
+    error = errorMessage(cause)
+  }
+  return { agent, files, paths: [...paths], error }
+}
+
+async function discoverPluginHookFiles(locations: Locations, agents?: readonly string[]) {
+  const home = locations.homeDir ?? homedir()
+  const selected = (agent: PluginHookAgent) => !agents || agents.includes(agent)
+  const pending = PI_HOMES.filter(({ agent }) => selected(agent)).map(({ agent, dir }) =>
+    discoverAgentFiles(
+      agent,
+      PI_EXTENSION_FILES.map((file) => join(home, dir, 'agent', 'extensions', file))
+    )
   )
+  if (selected('opencode')) {
+    const configDir = locations.openCodeConfigDir ?? resolveOpenCodeConfigDirectory()
+    pending.unshift(discoverAgentFiles('opencode', openCodeCandidates(configDir)))
+  }
+  return (await Promise.all(pending)).filter((entry) => entry.error || entry.files.length > 0)
 }
 
 type TuiEdit = { configPath: string; target: string; raw: string; contents: string }
@@ -148,7 +161,9 @@ async function tuiConfigEdits(tuiEntry: string): Promise<TuiEdit[]> {
       }
       throw error
     }
-    const raw = await readFile(target, 'utf8')
+    const raw = await readFile(target, 'utf8').catch((error: unknown) => {
+      throw new Error(`Could not read ${name}. ${errorMessage(error)}`, { cause: error })
+    })
     const { bom, text } = splitByteOrderMark(raw)
     const errors: ParseError[] = []
     const tree = parseTree(text, errors, { allowTrailingComma: true })
@@ -171,17 +186,31 @@ async function tuiConfigEdits(tuiEntry: string): Promise<TuiEdit[]> {
   return edits
 }
 
-async function removeFile(path: string, approve?: Approval): Promise<void> {
+async function removeFile(
+  agent: PluginHookAgent,
+  { path, target }: PluginFile,
+  approve?: Approval
+): Promise<void> {
+  const marked = await hasMarker(target, agent === 'opencode' ? OPENCODE_MARKER : PI_MARKER)
   const isTuiEntry = isTuiPlugin(path)
-  // Config first: if its rewrite fails, tui.js stays so the listed plugin loads and a retry finds it.
-  if (isTuiEntry) {
+  // Keep tui.js if the config rewrite fails so the listed plugin still loads.
+  if (marked && isTuiEntry) {
     for (const edit of await tuiConfigEdits(path)) {
       await replaceTuiConfig(edit, approve)
     }
   }
-  await unlink(path)
-  if (isTuiEntry) {
-    const dir = dirname(path)
+  const current = await unlinkTarget(path)
+  approve?.(agent, [current])
+  if (current !== target) {
+    throw new Error('Plugin directory changed during removal.')
+  }
+  if (!marked) {
+    return
+  }
+  await unlink(target)
+  // Never remove the directory a symlinked TUI plugin folder points to.
+  if (isTuiEntry && (await unlinkTarget(dirname(path))) === dirname(target)) {
+    const dir = dirname(target)
     if ((await readdir(dir)).length === 0) {
       await rmdir(dir)
     }
@@ -193,23 +222,21 @@ export async function removePluginHookFiles(
     agents?: readonly string[]
     assertApprovedPaths?: Approval
   } = {}
-): Promise<PluginHookRemoval[]> {
-  const allowed = options.agents ? new Set(options.agents) : null
-  const found = (await discoverPluginHookFiles(options)).filter(
-    (entry) => allowed === null || allowed.has(entry.agent)
-  )
+): Promise<PluginHookFiles[]> {
+  const found = await discoverPluginHookFiles(options, options.agents)
   return Promise.all(
     found.map(async ({ files, ...entry }) => {
       try {
         options.assertApprovedPaths?.(entry.agent, entry.paths)
-        for (const path of files) {
-          if (await hasMarker(path, entry.agent === 'opencode' ? OPENCODE_MARKER : PI_MARKER)) {
-            await removeFile(path, options.assertApprovedPaths)
-          }
+        if (entry.error) {
+          return entry
         }
-        return { ...entry, error: null }
+        for (const file of files) {
+          await removeFile(entry.agent, file, options.assertApprovedPaths)
+        }
+        return entry
       } catch (error) {
-        return { ...entry, error: error instanceof Error ? error.message : String(error) }
+        return { ...entry, error: errorMessage(error) }
       }
     })
   )

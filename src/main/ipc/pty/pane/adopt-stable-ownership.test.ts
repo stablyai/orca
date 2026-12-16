@@ -1,4 +1,17 @@
+import { setImmediate } from 'node:timers/promises'
 import { expect, it } from 'vitest'
+import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+import { DaemonPtyAdapter } from '../../../daemon/providers/adapter/daemon-pty-adapter'
+import {
+  runCoalescedDaemonRestart,
+  settledDaemonRestart
+} from '../../../daemon/providers/lifecycle/daemon-restart-state'
+import type { Store } from '../../../persistence/loading-store/store'
+import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
+import { withBoundPane } from '../../../runtime/terminal/layout/bind-first-pane.test-fixture'
+import { deletePtyOwnership } from '../provider/ownership-state'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../provider/registry'
+import { clearProviderPtyState } from '../provider/state-cleanup'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
 import { WindowOwnershipService } from '../../../runtime/window-ownership/window-ownership'
@@ -8,7 +21,11 @@ import { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 import { mayAttachPty } from '../ipc/attach-pane'
 import { setPtyHostBindings } from '../pty-host-bindings'
 import { adoptStablePane } from './adopt-stable'
-import { reservePaneSpawn, resolvePaneSpawnReservation } from './spawn-reservation'
+import {
+  paneSpawnReservationsByOwnerKey,
+  reservePaneSpawn,
+  resolvePaneSpawnReservation
+} from './spawn-reservation'
 import { resolveEarlyPaneSpawnReservationKey } from './spawn-pane-coordinates'
 import { runPtyIpcSpawn } from '../ipc/spawn-run'
 import type { AdoptStablePaneArgs, PtySpawnIpcDeps } from '../ipc/spawn-types'
@@ -120,3 +137,75 @@ it('returns a proven absent PTY to its saved tab owner while the durable swap is
     setPtyHostBindings({})
   }
 })
+
+it.each(['survives', 'holder changes', 'owner changes', 'aborted'])(
+  'rechecks the reserved pane after a relay restart during attach (%s)',
+  async (scenario) => {
+    const id = 'surviving-pty'
+    let session = withBoundPane(getDefaultWorkspaceSession(), { ...pane, ptyId: id })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: adoption only reads and persists the saved pane.
+    const store = {
+      getWorkspaceSession: () => session,
+      persistPtyBinding: async () => true
+    } as unknown as Store
+    const previous = getLocalPtyProvider()
+    const connecting = new DaemonPtyAdapter({ socketPath: '/unused', tokenPath: '/unused' })
+    const current = new LocalPtyProvider()
+    current.spawn = async ({ sessionId, attachOnly }) => {
+      if (sessionId !== id || !attachOnly) {
+        throw new Error('unexpected fresh spawn')
+      }
+      return { id, isReattach: true }
+    }
+    const abort = new AbortController()
+    let held = true
+    Object.assign(connecting, {
+      ensureConnected: async () => {
+        void runCoalescedDaemonRestart({ relayOnly: true }, async () => {
+          await setImmediate()
+          if (scenario === 'aborted') {
+            abort.abort()
+          } else if (scenario === 'owner changes') {
+            session = withBoundPane(session, { ...pane, ptyId: 'successor' })
+          } else if (scenario === 'holder changes') {
+            held = false
+          }
+          setLocalPtyProvider(current)
+          return { status: 'restarted', killedCount: 0 }
+        })
+      }
+    })
+    setLocalPtyProvider(connecting)
+    try {
+      const pending = adoptStablePane(undefined, store, {
+        ...pane,
+        cols: 80,
+        rows: 24,
+        signal: abort.signal,
+        validateAttach: () => {
+          if (!held) {
+            throw new Error('terminal_pane_owner_changed')
+          }
+        }
+      })
+      const key = resolveEarlyPaneSpawnReservationKey(pane)!
+      const reservation = paneSpawnReservationsByOwnerKey.get(key)
+      if (scenario === 'survives') {
+        const adopted = await pending
+        expect(adopted?.operation?.acquisition?.reservation).toBe(reservation)
+        expect(adopted?.result).toMatchObject({ id, isReattach: true })
+      } else {
+        await expect(pending).rejects.toThrow(
+          scenario === 'aborted' ? 'client_disconnected' : 'terminal_pane_owner_changed'
+        )
+      }
+      expect(paneSpawnReservationsByOwnerKey.has(key)).toBe(false)
+    } finally {
+      await settledDaemonRestart()
+      setLocalPtyProvider(previous)
+      connecting.dispose()
+      clearProviderPtyState(id, { exitProven: true })
+      deletePtyOwnership(id)
+    }
+  }
+)

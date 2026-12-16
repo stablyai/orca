@@ -22,7 +22,7 @@ import {
 import {
   findPluginHookFiles,
   removePluginHookFiles,
-  type PluginHookRemoval
+  type PluginHookFiles
 } from '../agent-hooks/installation/opencode-pi-plugin-hook-files'
 import type { OrcaInstallIdentity } from './orca-install-identity'
 import { forgetClaudeAgentViewMarkers } from '../claude/agent-view/agent-view-uninstall'
@@ -82,14 +82,15 @@ export async function buildOrcaUninstallPlan(host: OrcaUninstallHost): Promise<O
       .filter((status) => status.managedHooksPresent || (status === hermes && inventoryError))
       .map((status) => ({
         agent: status.agent,
-        paths: getAgentHookConfigPaths(status)
+        paths: getAgentHookConfigPaths(status),
+        error: status === hermes ? inventoryError : null
       })),
     ...plugins
-  ].map(({ agent, paths }) => ({
+  ].map(({ agent, paths, error }) => ({
     agent,
     paths: paths.map((path) => describeOrcaUninstallPath(path, host)),
-    state: agent === 'hermes' && inventoryError ? 'error' : 'present',
-    detail: agent === 'hermes' ? inventoryError : null
+    state: error ? 'error' : 'present',
+    detail: error ? errorText(error) : null
   }))
   const cli = await host.getCliStatus()
   const scripts = join(host.homeDir, '.orca', 'agent-hooks')
@@ -166,7 +167,7 @@ async function runAgentHooks(
   }
   const changed = new Set<string>()
   const assertApprovedPaths = approvedAgentHookPaths(pending, host.homeDir, changed)
-  const pluginRemovals = new Map<string, PluginHookRemoval>(
+  const pluginRemovals = new Map<string, PluginHookFiles>(
     (
       await removePluginHookFiles({
         homeDir: host.homeDir,
@@ -194,7 +195,7 @@ async function runAgentHooks(
     const plugin = pluginRemovals.get(entry.agent)
     if (plugin) {
       return plugin.error
-        ? { state: 'error', detail: plugin.error }
+        ? { state: 'error', detail: errorText(plugin.error) }
         : { state: 'removed', detail: null }
     }
     return PLUGIN_AGENTS.has(entry.agent)

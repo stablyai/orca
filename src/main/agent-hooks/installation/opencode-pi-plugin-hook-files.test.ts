@@ -178,3 +178,33 @@ it.skipIf(process.platform === 'win32')(
     expect(readFileSync(entry, 'utf8')).toContain('ORCA_AGENT_HOOK_PORT')
   }
 )
+
+it('revalidates the Pi extensions directory after approval and before unlink', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-pi-hook-files-'))
+  dirs.push(dir)
+  const link = join(dir, '.pi', 'agent', 'extensions')
+  mkdirSync(join(dir, '.pi', 'agent'), { recursive: true })
+  const before = join(dir, 'before')
+  const after = join(dir, 'after')
+  const marker = '// @orca-managed-pi-extension'
+  for (const target of [before, after]) {
+    mkdirSync(target)
+    writeFileSync(join(target, 'orca-prefill.ts'), marker)
+  }
+  symlinkSync(before, link, 'junction')
+  const [preview] = await findPluginHookFiles({ homeDir: dir, openCodeConfigDir: dir })
+  const [result] = await removePluginHookFiles({
+    homeDir: dir,
+    agents: ['pi'],
+    assertApprovedPaths: (_, paths) => {
+      if (paths.some((path) => !preview.paths.includes(path))) {
+        throw new Error('unconfirmed')
+      }
+      rmSync(link, { recursive: true })
+      symlinkSync(after, link, 'junction')
+    }
+  })
+  expect(result.error).toBe('unconfirmed')
+  expect(readFileSync(join(before, 'orca-prefill.ts'), 'utf8')).toBe(marker)
+  expect(readFileSync(join(after, 'orca-prefill.ts'), 'utf8')).toBe(marker)
+})
