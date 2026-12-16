@@ -1,6 +1,11 @@
 import type * as FsPromises from 'node:fs/promises'
 import type { runProcess } from '@orca/process-host'
-import { installDirectLogin } from './service-antigravity-accounts.test-fixture'
+import {
+  fakeCredential,
+  installDirectLogin,
+  SAVED_ACCOUNT,
+  START
+} from './service-antigravity-accounts.test-fixture'
 import { okUsageEnvelope } from '../providers/antigravity/antigravity-usage-fetcher.test-fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type {
@@ -51,26 +56,6 @@ vi.mock('../../deepseek/deepseek-api-key-store', () => ({ hasDeepSeekApiKey: asy
 const realFetch = usageFetcher.fetchAntigravityRateLimits
 const fetchAntigravityRateLimits = vi.fn<typeof realFetch>()
 const HOST: RateLimitRuntimeTarget = { runtime: 'host', wslDistro: null }
-const START = Date.parse('2026-12-01T12:00:00Z')
-
-function fakeJwt(payload: Record<string, unknown>): string {
-  const header = Buffer.from(JSON.stringify({ alg: 'none' })).toString('base64url')
-  const body = Buffer.from(JSON.stringify(payload)).toString('base64url')
-  return `${header}.${body}.sig`
-}
-
-function fakeCredential(email: string, sub: string, refreshToken: string): string {
-  return JSON.stringify({
-    authMethod: 'oauth-personal',
-    token: {
-      access_token: `access-${sub}`,
-      refresh_token: refreshToken,
-      id_token: fakeJwt({ email, sub }),
-      expiry_date: START + 3_600_000
-    }
-  })
-}
-
 function antigravityOk(usedPercent: number): ProviderRateLimits {
   return {
     provider: 'antigravity',
@@ -146,7 +131,7 @@ async function directHost(platform: NodeJS.Platform = 'darwin') {
     events.push(event)
     controls.onEvent(event)
   }
-  const { selection, write } = installDirectLogin(controls, record)
+  const { selection, write, saved } = installDirectLogin(controls, record)
   const runCommand: typeof runProcess = async (spec) => {
     const version = spec.args?.[0] === '--version'
     record(version ? 'version' : 'usage')
@@ -189,7 +174,7 @@ async function directHost(platform: NodeJS.Platform = 'darwin') {
   const recorder = createAntigravityAccountUsageRecorder()
   rate.setAntigravityAccountUsageRecorder(recorder)
   await rate.syncAntigravityAccountsSnapshot()
-  return { rate, recorder, controls, events, selection, write }
+  return { rate, recorder, controls, events, selection, write, saved }
 }
 
 it.each(['darwin', 'linux', 'win32'] as const)(
@@ -217,7 +202,8 @@ it('preserves the saved selection and skips native login reads on EACCES', async
 })
 
 it('distinguishes EACCES and cancellation from a removed vault at completion', async () => {
-  const { recorder, events } = await directHost()
+  const { recorder, saved, events } = await directHost()
+  saved.push({ ...SAVED_ACCOUNT })
   vaultStat.mockResolvedValueOnce(undefined)
   const { login } = await recorder.readSnapshot(HOST)
   expect(login).toBeTruthy()
@@ -225,10 +211,10 @@ it('distinguishes EACCES and cancellation from a removed vault at completion', a
   const finish = (signal?: AbortSignal) => recorder.finish(HOST, login!, antigravityOk(42), signal)
   vaultStat.mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'EACCES' }))
   expect(await finish()).toBeNull()
-  const empty = { switched: false, account: null, accounts: [] }
-  expect(await finish()).toEqual(empty)
+  const gone = { switched: true, account: null, accounts: [] }
+  expect(await finish()).toEqual(gone)
   vaultStat.mockRejectedValueOnce(Object.assign(new Error('not a directory'), { code: 'ENOTDIR' }))
-  expect(await finish()).toEqual(empty)
+  expect(await finish()).toEqual(gone)
   const resolving = new AbortController()
   const pending = finish(resolving.signal)
   resolving.abort()
@@ -240,6 +226,19 @@ it('distinguishes EACCES and cancellation from a removed vault at completion', a
   })
   expect(await finish(checking.signal)).toBeNull()
   expect(events).toEqual([])
+  saved.length = 0
+  vaultStat.mockResolvedValueOnce(undefined)
+  expect(await finish()).toEqual(gone)
+})
+
+it.each([false, true])('treats a vault without saved accounts as missing, agy=%s', async (agy) => {
+  const { rate, recorder, controls, events } = await directHost()
+  controls.available = agy
+  vaultStat.mockResolvedValue(undefined)
+  const { antigravity } = await rate.refreshAntigravity()
+  expect(antigravity?.usageMetadata?.account?.email).toBe(agy ? alice : undefined)
+  expect(await recorder.readInactiveCandidates!(HOST)).toMatchObject({ accounts: [] })
+  expect(events).toEqual(['service', ...(agy ? cold : ['resolve']), 'service'])
 })
 
 it.each([false, true])(

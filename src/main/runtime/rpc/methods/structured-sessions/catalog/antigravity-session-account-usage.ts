@@ -49,7 +49,9 @@ function usable(reading: ProviderRateLimits | null | undefined) {
 }
 
 async function canReadAccounts(signal: AbortSignal): Promise<boolean> {
-  const vault = await probeAntigravityUsageVault(getAntigravityAccountVaultPath())
+  const vault = await probeAntigravityUsageVault(getAntigravityAccountVaultPath(), () =>
+    getAntigravityAccountService({ runtime: 'host' })
+  )
   if (signal.aborted || vault.status === 'error') {
     return false
   }

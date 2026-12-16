@@ -141,7 +141,9 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
       if (signal?.aborted || !resolved) {
         return { accounts: [], login: null }
       }
-      const vault = await probeAntigravityUsageVault(resolved.vaultPath)
+      const vault = await probeAntigravityUsageVault(resolved.vaultPath, () =>
+        getAntigravityAccountService(resolved.serviceTarget)
+      )
       if (signal?.aborted) {
         return { accounts: [], login: null }
       }
@@ -169,11 +171,7 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
           }
         }
       }
-      const service = await getAntigravityAccountService(resolved.serviceTarget)
-      if (signal?.aborted) {
-        return { accounts: [], login: null }
-      }
-      return createAntigravityAccountUsageRecorderForService(service).readSnapshot(
+      return createAntigravityAccountUsageRecorderForService(vault.service).readSnapshot(
         resolved.serviceTarget,
         signal
       )
@@ -186,18 +184,19 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
       if (signal?.aborted) {
         return null
       }
-      const vault = resolved && (await probeAntigravityUsageVault(resolved.vaultPath))
+      const vault =
+        resolved &&
+        (await probeAntigravityUsageVault(resolved.vaultPath, () =>
+          getAntigravityAccountService(resolved.serviceTarget)
+        ))
       if (signal?.aborted || vault?.status === 'error') {
         return null
       }
       if (!resolved || vault?.status !== 'present') {
-        return { switched: false, account: null, accounts: [] }
+        // The login was sampled from saved accounts that are gone; drop the reading and read again.
+        return { switched: true, account: null, accounts: [] }
       }
-      const service = await getAntigravityAccountService(resolved.serviceTarget)
-      if (signal?.aborted) {
-        return null
-      }
-      return createAntigravityAccountUsageRecorderForService(service).finish(
+      return createAntigravityAccountUsageRecorderForService(vault.service).finish(
         resolved.serviceTarget,
         before,
         limits,

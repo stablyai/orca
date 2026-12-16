@@ -41,6 +41,10 @@ const discovery = vi.hoisted(() => ({
   resolve: vi.fn(async (_command: string, { env }: { env: NodeJS.ProcessEnv }) =>
     env.PATH === '/shell-only' ? '/shell-only/agy' : null
   ),
+  selection: vi.fn(async () => ({
+    selectedAccountId: null as string | null,
+    accountIds: ['next']
+  })),
   list: vi.fn(async () => ({
     selectedAccountId: 'next',
     accounts: [{ id: 'next', email: 'next@example.test' }],
@@ -59,7 +63,10 @@ vi.mock(
 )
 vi.mock('../../../../../antigravity/native-account-host', () => ({
   getAntigravityAccountVaultPath: () => '/test/vault',
-  getAntigravityAccountService: async () => ({ listAccounts: discovery.list })
+  getAntigravityAccountService: async () => ({
+    readSelection: discovery.selection,
+    listAccounts: discovery.list
+  })
 }))
 vi.mock('../creation/structured-agent-session-gate', () => ({}))
 vi.mock('../../../../../claude-accounts/profiles/routing/claude-profile-installed-router', () => ({
@@ -227,6 +234,18 @@ it('ignores stale quota without agy and preserves enterprise billing on discover
     account: { kind: 'billing', method: 'oauth-business' },
     rateLimits: { status: 'unavailable' }
   })
+  expect(discovery.list).not.toHaveBeenCalled()
+})
+
+it('treats a vault with no saved accounts as missing before reading the login', async () => {
+  vaultStat.mockResolvedValueOnce(undefined)
+  discovery.selection.mockResolvedValueOnce({ selectedAccountId: null, accountIds: [] })
+  discovery.resolve.mockResolvedValueOnce(null)
+  expect(await read('antigravity', null, login.email)).toMatchObject({
+    account: { kind: 'unknown', reason: 'unreadable' },
+    rateLimits: { status: 'unavailable' }
+  })
+  expect(discovery.resolve).toHaveBeenCalledOnce()
   expect(discovery.list).not.toHaveBeenCalled()
 })
 

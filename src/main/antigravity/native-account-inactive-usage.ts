@@ -41,7 +41,8 @@ export async function readInactiveAntigravityAccounts(
   signal?: AbortSignal
 ): Promise<InactiveAntigravityCandidatesSnapshot> {
   const vault = signal?.aborted ? null : await deps.store.read()
-  if (!vault || signal?.aborted) {
+  // No saved accounts means no inactive candidates, so never read agy's login for them.
+  if (!vault || signal?.aborted || vault.accounts.length === 0) {
     return { activeAccountId: null, selectedAccountId: null, hasActiveLogin: false, accounts: [] }
   }
   const { login, activeAccountId } = await resolvePromptFreeLogin(deps, vault, false, signal)
