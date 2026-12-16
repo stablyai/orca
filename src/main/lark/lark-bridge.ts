@@ -7,17 +7,12 @@ import type {
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
-import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 import { hasLarkMessageAttachments, prepareLarkInboundMessage } from './lark-attachments'
-import {
-  buildConnectorAsker,
-  notifyLarkDispatchFailed,
-  type ActiveLarkTurnUi
-} from './lark-bridge-delivery'
+import { notifyLarkDispatchFailed, type ActiveLarkTurnUi } from './lark-bridge-delivery'
 import { answerLarkPrompt, handleLarkPromptSeamEvent } from './lark-prompt-delivery'
 import { buildStatusCard } from './lark-cards'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
-import { LarkReplyDrainer, larkReplyAccount } from './lark-reply-drainer'
+import { LarkReplyDrainer } from './lark-reply-drainer'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouter } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
@@ -29,8 +24,8 @@ import {
 } from './lark-status-cards'
 import {
   clearLarkTopicState,
-  openOrReuseLarkContainer,
-  resolveLarkTopicTurnContext
+  deliverLarkTopicTurn,
+  openOrReuseLarkContainer
 } from './lark-topic-turn'
 import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
 
@@ -188,38 +183,30 @@ export class LarkBridge {
       client,
       replyInThreadDisabled: this.replyInThreadDisabled
     })
-    const topicTurn = await resolveLarkTopicTurnContext({
-      ...this.deps,
-      client,
-      seam,
-      containerId,
-      externalId,
-      routed,
-      text,
-      hasImages: images.length > 0,
-      existingThread,
-      timeoutMs: this.deps.topicHistoryTimeoutMs,
-      now: this.now
-    })
-    text = topicTurn.text
-    let delivery
+    let result: Awaited<ReturnType<typeof deliverLarkTopicTurn>>
     try {
-      const conv = { source: 'lark' as const, externalId }
-      delivery = await deliverLocalMessage(seam, this.deps.host(), conv, messageId, {
-        agent: routed.bot.agent,
-        target: { kind: 'bot', botId: routed.bot.id },
-        prompt: text,
-        asker: buildConnectorAsker({ ...routed, text }, topicTurn),
-        reply: { account: larkReplyAccount(appId) },
-        ...(images.length > 0 ? { images } : {})
+      result = await deliverLarkTopicTurn({
+        ...this.deps,
+        client,
+        host: this.deps.host(),
+        seam,
+        containerId,
+        externalId,
+        routed,
+        text,
+        images,
+        existingThread,
+        timeoutMs: this.deps.topicHistoryTimeoutMs,
+        now: this.now
       })
     } catch (error) {
       await releaseTurnSlot(this.turns, client, externalId, turn, false, this.deps.stateStore)
       throw error
     }
+    const { delivery, markAccepted } = result
     const accepted = delivery.outcome === 'accepted'
     if (accepted) {
-      topicTurn.markAccepted()
+      markAccepted()
     }
     if (!accepted || delivery.inTurn) {
       await releaseTurnSlot(this.turns, client, externalId, turn, accepted, this.deps.stateStore)

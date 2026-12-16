@@ -71,20 +71,38 @@ export function handleFakeListMessages(params: {
 }
 
 export function handleFakeChatMembers(params: {
-  app: { appId: string; chats?: { chatId: string; members: { openId: string; name: string }[] }[] }
+  app: {
+    appId: string
+    chats?: { chatId: string; members: { openId: string; name: string }[] }[]
+    chatMembersPageSize?: number
+    chatMembersError?: { httpStatus: number; code: number; msg: string }
+  }
   chatId: string
+  url: URL
   requests: { appId: string; chatId: string }[]
   res: ServerResponse
   sendJson: (res: ServerResponse, status: number, payload: unknown) => void
 }): void {
   params.requests.push({ appId: params.app.appId, chatId: params.chatId })
+  if (params.app.chatMembersError) {
+    const { httpStatus, code, msg } = params.app.chatMembersError
+    params.sendJson(params.res, httpStatus, { code, msg })
+    return
+  }
   const chat = (params.app.chats ?? []).find((c) => c.chatId === params.chatId)
+  const all = (chat?.members ?? []).map((m) => ({ member_id: m.openId, name: m.name }))
+  const pageSize = Math.max(
+    1,
+    params.app.chatMembersPageSize ?? (Number(params.url.searchParams.get('page_size')) || 100)
+  )
+  const pageToken = params.url.searchParams.get('page_token')
+  const offset = pageToken ? Math.max(0, Number(pageToken) || 0) : 0
+  const items = all.slice(offset, offset + pageSize)
+  const nextOffset = offset + items.length
+  const hasMore = nextOffset < all.length
   params.sendJson(params.res, 200, {
     code: 0,
-    data: {
-      items: (chat?.members ?? []).map((m) => ({ member_id: m.openId, name: m.name })),
-      has_more: false
-    }
+    data: { items, has_more: hasMore, ...(hasMore ? { page_token: String(nextOffset) } : {}) }
   })
 }
 
@@ -93,6 +111,8 @@ export function handleFakeHistoryHttp(params: {
     appId: string
     groupMsgMissing?: boolean
     chats?: { chatId: string; members: { openId: string; name: string }[] }[]
+    chatMembersPageSize?: number
+    chatMembersError?: { httpStatus: number; code: number; msg: string }
     threadMessages?: Record<string, Record<string, unknown>[]>
     listMessagesError?: { httpStatus: number; code: number; msg: string; delayMs?: number }
     listMessagesDelayMs?: number
@@ -110,6 +130,7 @@ export function handleFakeHistoryHttp(params: {
     handleFakeChatMembers({
       app: params.app,
       chatId: membersMatch[1]!,
+      url: params.url,
       requests: params.chatMemberRequests,
       res: params.res,
       sendJson: params.sendJson

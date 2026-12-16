@@ -24,7 +24,7 @@ import {
   updateOrRecallStatusCard,
   type ClaimedLarkStatusCard
 } from './lark-status-cards'
-import { recordLarkSentReply } from './lark-topic-turn'
+import { recordLarkSentReply } from './lark-topic-history'
 
 export { larkReplyAccount } from './lark-message-text'
 

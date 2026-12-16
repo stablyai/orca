@@ -47,7 +47,8 @@ export async function deliverLocalMessage(
   key: ConversationKey,
   id: string,
   input: ConnectorStartInput,
-  newThread = false
+  newThread = false,
+  rebuildOnReset?: () => Promise<ConnectorStartInput>
 ): Promise<Delivery> {
   const existing = !newThread ? seam.linkedChat?.(key, input.target.botId) : null
   // A DM link still bound to the bot's Chat moves to its own chat via seam.start (botChatFor).
@@ -67,6 +68,8 @@ export async function deliverLocalMessage(
         throw error
       }
     }
+    const fresh = rebuildOnReset ? await rebuildOnReset() : input
+    return (await seam.start(host, key, id, fresh)).initial
   }
   return (await seam.start(host, key, id, input)).initial
 }

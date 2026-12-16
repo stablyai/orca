@@ -186,10 +186,13 @@ export class LarkStateStore {
   ): void {
     const key = pairKey(appId, threadId)
     const existing = this.threads.get(key)
-    if (!existing || !createTime) {
+    const nextMs = createTime?.trim() ? Number(createTime) : Number.NaN
+    if (!existing || !Number.isFinite(nextMs)) {
       return
     }
-    this.threads.set(key, { ...existing, updatedAt: now, lastHandledCreateTime: createTime })
+    const prev = existing.lastHandledCreateTime
+    const lastHandledCreateTime = prev && Number(prev) > nextMs ? prev : createTime
+    this.threads.set(key, { ...existing, updatedAt: now, lastHandledCreateTime })
     this.schedulePersist()
   }
 

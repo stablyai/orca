@@ -1,197 +1,34 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import {
   connectorAskerPrompt,
   connectorMessageShownText
 } from '../../shared/connector-asker-prompt'
-import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
-import type { Bot } from '../../shared/bot-types'
-import { makeTestBot } from '../bots/bot.test-fixture'
-import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
-import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { FakeLarkServer } from './__tests__/fake-lark-server'
+import {
+  APP_EXTERNAL,
+  APP_PIP,
+  APP_SCOUT,
+  cleanupTopicHarness,
+  createTopicHarness,
+  historyCard2Msg,
+  historyTextMsg,
+  makeFakeSeam,
+  topicMentionEvent,
+  type TopicHarnessTracker
+} from './__tests__/lark-topic-test-harness'
 import { larkReplyAccount } from './lark-bridge'
-import { LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
 import { larkConversationExternalId } from './lark-message-text'
 import { LarkStateStore } from './lark-state-store'
 
-const APP_SCOUT = 'cli_a1b2c3d4e5f60001'
-const APP_PIP = 'cli_a1b2c3d4e5f60002'
-const APP_EXTERNAL = 'cli_a1b2c3d4e5f60099'
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
 
-function historyTextMsg(input: {
-  id: string
-  chatId?: string
-  threadId: string
-  rootId?: string
-  createTime: string
-  senderId: string
-  senderType: 'user' | 'app'
-  text: string
-  deleted?: boolean
-  mentions?: { key: string; id: string; id_type: string; name: string }[]
-}): Record<string, unknown> {
-  return {
-    message_id: input.id,
-    chat_id: input.chatId ?? 'oc_topic_grp',
-    thread_id: input.threadId,
-    ...(input.rootId ? { root_id: input.rootId } : {}),
-    msg_type: 'text',
-    create_time: input.createTime,
-    ...(input.deleted ? { deleted: true } : {}),
-    sender: {
-      id: input.senderId,
-      id_type: input.senderType === 'user' ? 'open_id' : 'app_id',
-      sender_type: input.senderType,
-      tenant_key: 'tenant_fixture'
-    },
-    body: { content: JSON.stringify({ text: input.text }) },
-    ...(input.mentions ? { mentions: input.mentions } : {})
-  }
-}
-
-/** Matches the real Card JSON 2.0 shape returned by Feishu GET /im/v1/messages (markdown body omitted). */
-function historyCard2Msg(input: {
-  id: string
-  threadId: string
-  rootId?: string
-  createTime: string
-  senderId: string
-  title: string | null
-}): Record<string, unknown> {
-  return {
-    message_id: input.id,
-    chat_id: 'oc_topic_grp',
-    thread_id: input.threadId,
-    ...(input.rootId ? { root_id: input.rootId } : {}),
-    msg_type: 'interactive',
-    create_time: input.createTime,
-    sender: {
-      id: input.senderId,
-      id_type: 'app_id',
-      sender_type: 'app',
-      tenant_key: 'tenant_fixture'
-    },
-    body: {
-      content: JSON.stringify({
-        title: input.title,
-        elements: [
-          [
-            { tag: 'img', image_key: 'img_v3_placeholder' },
-            { tag: 'text', text: ' ' },
-            { tag: 'text', text: '' }
-          ]
-        ]
-      })
-    }
-  }
-}
-
-function topicMentionEvent(input: {
-  id: string
-  threadId?: string
-  rootId?: string
-  createTime?: string
-  text: string
-  botOpenId?: string
-  botName?: string
-  senderOpenId?: string
-}): Record<string, unknown> {
-  return {
-    sender: { sender_id: { open_id: input.senderOpenId ?? 'ou_owner_ada' }, sender_type: 'user' },
-    message: {
-      message_id: input.id,
-      chat_id: 'oc_topic_grp',
-      chat_type: 'group',
-      ...(input.threadId ? { thread_id: input.threadId } : {}),
-      ...(input.rootId ? { root_id: input.rootId } : {}),
-      ...(input.createTime ? { create_time: input.createTime } : {}),
-      message_type: 'text',
-      content: JSON.stringify({ text: input.text }),
-      mentions: [
-        {
-          key: '@_user_1',
-          id: { open_id: input.botOpenId ?? 'ou_bot_scout' },
-          name: input.botName ?? 'Scout'
-        }
-      ]
-    }
-  }
-}
-
-type CapturedTurn = {
-  kind: 'start' | 'send'
-  externalId: string
-  prompt: string
-  asker?: ConnectorAsker
-}
-
-function makeFakeSeam(preLinked: string[] = []) {
-  const linked = new Set<string>(preLinked)
-  const turns: CapturedTurn[] = []
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal seam stub for LarkBridge tests.
-  const seam = {
-    watch: () => () => undefined,
-    linkedChat: (key: { externalId: string }) =>
-      linked.has(key.externalId) ? { sessionId: `sess_${key.externalId}` } : null,
-    start: async (
-      _host: unknown,
-      key: { externalId: string },
-      _deliveryId: string,
-      input: { prompt: string; asker?: ConnectorAsker }
-    ) => {
-      linked.add(key.externalId)
-      turns.push({
-        kind: 'start',
-        externalId: key.externalId,
-        prompt: input.prompt,
-        asker: input.asker
-      })
-      return { conversation: key, initial: { outcome: 'accepted' as const } }
-    },
-    send: async (
-      _host: unknown,
-      key: { externalId: string },
-      _deliveryId: string,
-      msg: { text: string; asker?: ConnectorAsker }
-    ) => {
-      turns.push({ kind: 'send', externalId: key.externalId, prompt: msg.text, asker: msg.asker })
-      return { outcome: 'accepted' as const }
-    },
-    answer: async () => ({ outcome: 'accepted' as const }),
-    cancel: async () => ({ outcome: 'accepted' as const })
-  } as unknown as ExternalConversationSeam
-  return { seam, turns, linked }
-}
-
-function makeFakeJournal() {
-  const rows: JournalConnectorReplyRow[] = []
-  const journal: ConnectorReplyJournal = {
-    read: async () => [...rows],
-    readOwed: async (account) => rows.filter((r) => r.account === account && r.fill !== undefined),
-    fillOutcomes: async () => true,
-    sent: async (keys) => {
-      for (const k of keys) {
-        const idx = rows.findIndex((r) => r.account === k.account && r.deliveryId === k.deliveryId)
-        if (idx !== -1) {
-          rows.splice(idx, 1)
-        }
-      }
-    }
-  }
-  return { journal, rows }
-}
-
 describe('Feishu/Lark group topic context (real router + bridge + stubbed REST)', () => {
-  const dirs: string[] = []
-  const servers: FakeLarkServer[] = []
-  const services: LarkHostService[] = []
+  const tracker: TopicHarnessTracker = { dirs: [], servers: [], services: [] }
+  const { dirs, services } = tracker
   let previousSecretStore: PropertyDescriptor | undefined
 
   beforeEach(() => {
@@ -214,115 +51,11 @@ describe('Feishu/Lark group topic context (real router + bridge + stubbed REST)'
       SECRET_STORE_SLOT,
       previousSecretStore ?? { value: undefined, writable: true, configurable: true }
     )
-    for (const service of services.splice(0)) {
-      service.stop()
-      await service.stateStore.flush()
-    }
-    await Promise.all(servers.splice(0).map((s) => s.close()))
-    dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true }))
+    await cleanupTopicHarness(tracker)
   })
 
-  async function createHarness(
-    options: {
-      threadMessages?: Record<string, Record<string, unknown>[]>
-      listMessagesError?: { httpStatus: number; code: number; msg: string; delayMs?: number }
-      listMessagesDelayMs?: number
-      groupMsgMissing?: boolean
-      topicHistoryTimeoutMs?: number
-      stateFile?: string
-      preLinked?: string[]
-    } = {}
-  ) {
-    const dir = mkdtempSync(join(tmpdir(), 'lark-topic-test-'))
-    dirs.push(dir)
-    const server = new FakeLarkServer()
-    const chats = [
-      {
-        chatId: 'oc_topic_grp',
-        name: 'Release Room',
-        members: [
-          { openId: 'ou_owner_ada', name: 'Ada' },
-          { openId: 'ou_member_sam', name: 'Sam' },
-          { openId: 'ou_teammate_lin', name: 'Lin' }
-        ]
-      }
-    ]
-    const scoutCfg = {
-      appId: APP_SCOUT,
-      appSecret: 'sec_scout_1',
-      botOpenId: 'ou_bot_scout',
-      botName: 'Scout',
-      chats,
-      threadMessages: options.threadMessages ?? {},
-      listMessagesError: options.listMessagesError,
-      listMessagesDelayMs: options.listMessagesDelayMs,
-      groupMsgMissing: options.groupMsgMissing
-    }
-    server.registerApp(scoutCfg)
-    server.registerApp({
-      appId: APP_PIP,
-      appSecret: 'sec_pip_2',
-      botOpenId: 'ou_bot_pip',
-      botName: 'Pip',
-      chats,
-      threadMessages: scoutCfg.threadMessages
-    })
-    await server.start()
-    servers.push(server)
-
-    const bots: Bot[] = [
-      makeTestBot({
-        id: 'bot-scout',
-        name: 'Scout',
-        members: [{ id: 'ou_member_sam', name: 'Sam', source: 'lark', workspaceId: APP_SCOUT }]
-      }),
-      makeTestBot({ id: 'bot-pip', name: 'Pip' })
-    ]
-    const credStore = new LarkCredentialStore(join(dir, 'apps.enc'))
-    const stateStore = new LarkStateStore(options.stateFile ?? ':memory:', { persistDebounceMs: 5 })
-    const fake = makeFakeSeam(options.preLinked)
-    const outbox = makeFakeJournal()
-
-    const save = (
-      appId: string,
-      appSecret: string,
-      botId: string,
-      botOpenId: string,
-      botName: string
-    ) =>
-      credStore.saveApp({
-        appId,
-        appSecret,
-        region: 'lark',
-        botId,
-        ownerOpenId: 'ou_owner_ada',
-        botOpenId,
-        botName
-      })
-    await save(APP_SCOUT, 'sec_scout_1', 'bot-scout', 'ou_bot_scout', 'Scout')
-    await save(APP_PIP, 'sec_pip_2', 'bot-pip', 'ou_bot_pip', 'Pip')
-
-    const service = new LarkHostService({
-      userDataPath: dir,
-      getBots: () => bots,
-      seam: () => fake.seam,
-      host: () => ({}),
-      replyJournal: () => outbox.journal,
-      credentialStore: credStore,
-      stateStore,
-      isEnabled: () => true,
-      domainOverride: server.baseUrl,
-      outboxRetryBaseMs: 20,
-      topicHistoryTimeoutMs: options.topicHistoryTimeoutMs
-    })
-    services.push(service)
-    await service.start()
-    await server.waitForClient(APP_SCOUT)
-    await server.waitForClient(APP_PIP)
-    const push = (appId: string, input: Parameters<typeof topicMentionEvent>[0]) =>
-      server.pushEvent(appId, 'im.message.receive_v1', topicMentionEvent(input))
-    return { dir, server, service, stateStore, fake, outbox, scoutCfg, bots, credStore, push }
-  }
+  const createHarness = (options?: Parameters<typeof createTopicHarness>[1]) =>
+    createTopicHarness(tracker, options)
 
   it('includes other bots, Card 2.0 title/[card], same-Mac bot saved reply, cached human names, and skips own/deleted/trigger messages', async () => {
     const threadMessages: Record<string, Record<string, unknown>[]> = { omt_alpha: [] }
@@ -828,6 +561,252 @@ describe('Feishu/Lark group topic context (real router + bridge + stubbed REST)'
     await vi.waitFor(() => expect(restartedSeam.turns).toHaveLength(1))
     expect(restartedSeam.turns[0]!.asker?.context).toEqual([
       { kind: 'bot', text: 'Post-restart bot update' }
+    ])
+  })
+
+  it('never moves the topic watermark backward on out-of-order mentions', async () => {
+    const ooo = (id: string, createTime: string, senderId: string, text: string, root = false) =>
+      historyTextMsg({
+        id,
+        threadId: 'omt_ooo',
+        ...(root ? {} : { rootId: 'om_ooo_root' }),
+        createTime,
+        senderId,
+        senderType: 'user',
+        text
+      })
+    const msgs = [
+      ooo('om_ooo_root', '1700000000050', 'ou_member_sam', 'Topic root', true),
+      ooo('om_ooo_100', '1700000000100', 'ou_owner_ada', '@_user_1 earlier mention'),
+      ooo('om_ooo_150', '1700000000150', 'ou_member_sam', 'Between 100 and 200'),
+      ooo('om_ooo_200', '1700000000200', 'ou_owner_ada', '@_user_1 newer mention')
+    ]
+    const { stateStore, fake, push } = await createHarness({ threadMessages: { omt_ooo: msgs } })
+
+    // Arrive newer (200) first, then older (100) out of order.
+    await push(APP_SCOUT, {
+      id: 'om_ooo_200',
+      threadId: 'omt_ooo',
+      rootId: 'om_ooo_root',
+      createTime: '1700000000200',
+      text: '@_user_1 newer mention'
+    })
+    await vi.waitFor(() => expect(fake.turns).toHaveLength(1))
+    expect(stateStore.findThread(APP_SCOUT, { threadId: 'omt_ooo' })?.lastHandledCreateTime).toBe(
+      '1700000000200'
+    )
+
+    await push(APP_SCOUT, {
+      id: 'om_ooo_100',
+      threadId: 'omt_ooo',
+      rootId: 'om_ooo_root',
+      createTime: '1700000000100',
+      text: '@_user_1 earlier mention'
+    })
+    await vi.waitFor(() => expect(fake.turns).toHaveLength(2))
+    expect(stateStore.findThread(APP_SCOUT, { threadId: 'omt_ooo' })?.lastHandledCreateTime).toBe(
+      '1700000000200'
+    )
+
+    msgs.push(
+      ooo('om_ooo_250', '1700000000250', 'ou_member_sam', 'After 200 only'),
+      ooo('om_ooo_300', '1700000000300', 'ou_owner_ada', '@_user_1 latest')
+    )
+    await push(APP_SCOUT, {
+      id: 'om_ooo_300',
+      threadId: 'omt_ooo',
+      rootId: 'om_ooo_root',
+      createTime: '1700000000300',
+      text: '@_user_1 latest'
+    })
+    await vi.waitFor(() => expect(fake.turns).toHaveLength(3))
+    expect(fake.turns[2]!.asker?.context).toEqual([
+      { kind: 'earlier', userId: 'ou_member_sam', name: 'Sam', text: 'After 200 only' }
+    ])
+  })
+
+  it('paginates chat member lookups via page_token and falls back to sender ID when member lookup fails', async () => {
+    const pagedMsgs = [
+      historyTextMsg({
+        id: 'om_pg_1',
+        threadId: 'omt_pages',
+        createTime: '1700000010000',
+        senderId: 'ou_page2_cara',
+        senderType: 'user',
+        text: 'Found on page two'
+      }),
+      historyTextMsg({
+        id: 'om_pg_2',
+        threadId: 'omt_pages',
+        rootId: 'om_pg_1',
+        createTime: '1700000011000',
+        senderId: 'ou_owner_ada',
+        senderType: 'user',
+        text: '@_user_1 who wrote that?'
+      })
+    ]
+    const hPaged = await createHarness({
+      threadMessages: { omt_pages: pagedMsgs },
+      chatMembersPageSize: 2,
+      extraMembers: [{ openId: 'ou_page2_cara', name: 'Cara' }]
+    })
+    await hPaged.push(APP_SCOUT, {
+      id: 'om_pg_2',
+      threadId: 'omt_pages',
+      rootId: 'om_pg_1',
+      createTime: '1700000011000',
+      text: '@_user_1 who wrote that?'
+    })
+    await vi.waitFor(() => expect(hPaged.fake.turns).toHaveLength(1))
+    expect(hPaged.server.chatMemberRequests).toHaveLength(2)
+    expect(hPaged.fake.turns[0]!.asker?.context).toEqual([
+      { kind: 'no_access', userId: 'ou_page2_cara', name: 'Cara', text: 'Found on page two' }
+    ])
+    expect(connectorAskerPrompt('lark', hPaged.fake.turns[0]!.asker!).text).toContain('from Cara')
+
+    // When member lookup fails, unresolved authors render with stable distinct sender IDs instead of "someone".
+    const fallbackMsgs = [
+      historyTextMsg({
+        id: 'om_fb_1',
+        threadId: 'omt_fallback',
+        createTime: '1700000020000',
+        senderId: 'ou_guest_one',
+        senderType: 'user',
+        text: 'First guest note'
+      }),
+      historyTextMsg({
+        id: 'om_fb_2',
+        threadId: 'omt_fallback',
+        rootId: 'om_fb_1',
+        createTime: '1700000021000',
+        senderId: 'ou_guest_two',
+        senderType: 'user',
+        text: 'Second guest note'
+      }),
+      historyTextMsg({
+        id: 'om_fb_3',
+        threadId: 'omt_fallback',
+        rootId: 'om_fb_1',
+        createTime: '1700000022000',
+        senderId: 'ou_owner_ada',
+        senderType: 'user',
+        text: '@_user_1 summarize'
+      })
+    ]
+    const hFail = await createHarness({
+      threadMessages: { omt_fallback: fallbackMsgs },
+      chatMembersError: { httpStatus: 429, code: 99991400, msg: 'rate limited' }
+    })
+    await hFail.push(APP_SCOUT, {
+      id: 'om_fb_3',
+      threadId: 'omt_fallback',
+      rootId: 'om_fb_1',
+      createTime: '1700000022000',
+      text: '@_user_1 summarize'
+    })
+    await vi.waitFor(() => expect(hFail.fake.turns).toHaveLength(1))
+    const prompt = connectorAskerPrompt('lark', hFail.fake.turns[0]!.asker!).text
+    expect(prompt).toContain('from ou_guest_one')
+    expect(prompt).toContain('from ou_guest_two')
+    expect(prompt).not.toContain('someone')
+  })
+
+  it('reloads full topic context from root when a deleted native chat resets and starts a fresh chat', async () => {
+    const msgs = Array.from({ length: 24 }, (_, idx) =>
+      historyTextMsg({
+        id: `om_g_${idx}`,
+        threadId: 'omt_gone',
+        ...(idx > 0 ? { rootId: 'om_g_0' } : {}),
+        createTime: String(1_700_000_000_000 + idx * 1_000),
+        senderId: 'ou_member_sam',
+        senderType: 'user',
+        text: `topic line ${idx}`
+      })
+    )
+    const { fake, push } = await createHarness({ threadMessages: { omt_gone: msgs } })
+
+    // Turn 1 starts the chat and sets watermark at om_g_23.
+    await push(APP_SCOUT, {
+      id: 'om_g_23',
+      threadId: 'omt_gone',
+      rootId: 'om_g_0',
+      createTime: String(1_700_000_023_000),
+      text: '@_user_1 initial ask'
+    })
+    await vi.waitFor(() => expect(fake.turns).toHaveLength(1))
+    expect(fake.turns[0]!.kind).toBe('start')
+
+    // Native chat is deleted while its link remains until send returns chat_gone.
+    fake.gone.add(larkConversationExternalId(APP_SCOUT, 'omt_gone'))
+    msgs.push(
+      historyTextMsg({
+        id: 'om_g_24',
+        threadId: 'omt_gone',
+        rootId: 'om_g_0',
+        createTime: String(1_700_000_024_000),
+        senderId: 'ou_member_sam',
+        senderType: 'user',
+        text: 'topic line 24'
+      }),
+      historyTextMsg({
+        id: 'om_g_25',
+        threadId: 'omt_gone',
+        rootId: 'om_g_0',
+        createTime: String(1_700_000_025_000),
+        senderId: 'ou_owner_ada',
+        senderType: 'user',
+        text: '@_user_1 pick up after chat deletion'
+      })
+    )
+    await push(APP_SCOUT, {
+      id: 'om_g_25',
+      threadId: 'omt_gone',
+      rootId: 'om_g_0',
+      createTime: String(1_700_000_025_000),
+      text: '@_user_1 pick up after chat deletion'
+    })
+    await vi.waitFor(() => expect(fake.turns).toHaveLength(3))
+    expect(fake.turns[1]!.kind).toBe('send')
+    expect(fake.turns[2]!.kind).toBe('start')
+    const resetCtx = fake.turns[2]!.asker!.context
+    expect(resetCtx).toHaveLength(21)
+    expect(resetCtx[0]).toMatchObject({ kind: 'earlier', text: 'topic line 0' })
+    expect(resetCtx[1]).toEqual({ kind: 'more' })
+    expect(resetCtx[2]).toMatchObject({ kind: 'earlier', text: 'topic line 6' })
+    expect(resetCtx[20]).toMatchObject({ kind: 'earlier', text: 'topic line 24' })
+
+    // Next turn on the newly started chat resumes incremental reads from the new watermark.
+    msgs.push(
+      historyTextMsg({
+        id: 'om_g_26',
+        threadId: 'omt_gone',
+        rootId: 'om_g_0',
+        createTime: String(1_700_000_026_000),
+        senderId: 'ou_member_sam',
+        senderType: 'user',
+        text: 'only after reset'
+      }),
+      historyTextMsg({
+        id: 'om_g_27',
+        threadId: 'omt_gone',
+        rootId: 'om_g_0',
+        createTime: String(1_700_000_027_000),
+        senderId: 'ou_owner_ada',
+        senderType: 'user',
+        text: '@_user_1 follow up'
+      })
+    )
+    await push(APP_SCOUT, {
+      id: 'om_g_27',
+      threadId: 'omt_gone',
+      rootId: 'om_g_0',
+      createTime: String(1_700_000_027_000),
+      text: '@_user_1 follow up'
+    })
+    await vi.waitFor(() => expect(fake.turns).toHaveLength(4))
+    expect(fake.turns[3]!.kind).toBe('send')
+    expect(fake.turns[3]!.asker?.context).toEqual([
+      { kind: 'earlier', userId: 'ou_member_sam', name: 'Sam', text: 'only after reset' }
     ])
   })
 })
