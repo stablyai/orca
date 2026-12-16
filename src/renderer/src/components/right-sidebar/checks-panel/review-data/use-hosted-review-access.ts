@@ -1,20 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import { githubProjectHost } from '../../../../../../shared/github/projects/project-identity'
 import type { GitHubRepositoryIdentity } from '../../../../../../shared/github/repositories/repository-identity'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type {
   HostedReviewLabel,
-  HostedReviewPropertiesParams,
-  HostedReviewPropertiesResult
+  HostedReviewPropertiesParams
 } from '../../../../../../shared/rpc-contract/source-control/hosted-review-params'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import {
-  HostedReviewUpdateRequiredError,
-  readHostedReviewProperties
+  getHostedReviewPropertiesCacheKey,
+  getHostedReviewPropertiesVersion,
+  hostedReviewPropertiesCache,
+  patchHostedReviewPropertiesLabels,
+  readHostedReviewPropertiesCached,
+  subscribeHostedReviewPropertiesCache,
+  type HostedReviewAccess
 } from '@/runtime/source-control/reviews/hosted-review-properties-client'
 
-export type HostedReviewAccess = HostedReviewPropertiesResult | 'legacy'
+export type { HostedReviewAccess }
 
 const isForge = (provider: string | undefined) => provider === 'github' || provider === 'gitlab'
 
@@ -40,13 +43,18 @@ function accessTarget(
   return null
 }
 
-/** The viewer's access to the exact review on its owner host, re-read when the review's state changes. */
+/** The viewer's access to the exact review on its owner host, cached outside the component across revisits. */
 export function useHostedReviewAccess(
   repo: Repo | null,
-  review: Pick<
-    HostedReviewInfo,
-    'provider' | 'number' | 'state' | 'gitlabProject' | 'githubRepository'
-  > | null,
+  review:
+    | (Pick<
+        HostedReviewInfo,
+        'provider' | 'number' | 'state' | 'gitlabProject' | 'githubRepository'
+      > & {
+        updatedAt?: string
+        headSha?: string
+      })
+    | null,
   prRepo: GitHubRepositoryIdentity | null | undefined,
   visible: boolean
 ): {
@@ -59,73 +67,65 @@ export function useHostedReviewAccess(
   const target = accessTarget(review, prRepo)
   const reviewKey =
     repo && target && repo.kind !== 'folder'
-      ? JSON.stringify([getRepoExecutionHostId(repo), repo.id, target])
+      ? getHostedReviewPropertiesCacheKey(repo, target)
       : null
-  // Merged reviews still read it: their labels stay editable.
-  const reqKey = visible && reviewKey ? `${reviewKey}:${review?.state}` : null
-  const [st, setSt] = useState<{
-    key: string | null
-    access: HostedReviewAccess | null
-    error: boolean
-  }>({ key: null, access: null, error: false })
-  const [nonce, setNonce] = useState(0)
-  const live = useRef({ repo, target })
-  const fetched = useRef<string | null>(null)
-  // Bumped synchronously by reload and setLabels, so a read already in flight can't land after them.
-  const generation = useRef(0)
+  const { version: reviewVersion, hasFreshnessStamp } = getHostedReviewPropertiesVersion(review)
+  const cachedEntry = useSyncExternalStore(
+    subscribeHostedReviewPropertiesCache,
+    useCallback(
+      () => (reviewKey ? hostedReviewPropertiesCache.get(reviewKey) : undefined),
+      [reviewKey]
+    )
+  )
+  const hasEntry = cachedEntry !== undefined
+  const live = useRef({ repo, target, reviewVersion, hasFreshnessStamp })
   useEffect(() => {
-    live.current = { repo, target }
+    live.current = { repo, target, reviewVersion, hasFreshnessStamp }
   })
+
   useEffect(() => {
-    const { repo: r, target: t } = live.current
-    const tok = `${reqKey}#${nonce}`
-    // Hiding and showing the same review keeps its answer instead of reading again.
-    if (!reqKey || !r || !t || fetched.current === tok) {
+    const { repo: r, target: t, reviewVersion: version, hasFreshnessStamp: stamped } = live.current
+    if (!visible || !reviewKey || !r || !t) {
       return
     }
-    let off = false
-    const started = generation.current
-    readHostedReviewProperties(r, t).then(
-      (access) => {
-        if (!off && generation.current === started) {
-          fetched.current = tok
-          setSt({ key: reqKey, access, error: false })
-        }
-      },
-      (error: unknown) => {
-        if (off || generation.current !== started) {
-          return
-        }
-        fetched.current = tok
-        const legacy = error instanceof HostedReviewUpdateRequiredError
-        setSt({ key: reqKey, access: legacy ? 'legacy' : null, error: !legacy })
-      }
-    )
-    return () => {
-      off = true
-    }
-  }, [reqKey, nonce])
+    void readHostedReviewPropertiesCached(r, t, {
+      reviewVersion: version,
+      hasFreshnessStamp: stamped
+    })
+  }, [visible, reviewKey, reviewVersion, hasFreshnessStamp, hasEntry])
+
   const reload = useCallback(() => {
-    generation.current += 1
-    setSt((x) => ({ ...x, error: false }))
-    setNonce((n) => n + 1)
+    const { repo: r, target: t, reviewVersion: version, hasFreshnessStamp: stamped } = live.current
+    if (!r || !t || r.kind === 'folder') {
+      return
+    }
+    void readHostedReviewPropertiesCached(r, t, {
+      reviewVersion: version,
+      hasFreshnessStamp: stamped,
+      force: true
+    })
   }, [])
-  // A confirmed save folds into the accepted answer; the re-read that follows replaces it.
+
+  // A confirmed save folds into the cached answer and retires any read started before the save.
   const setLabels = useCallback((labels: HostedReviewLabel[]) => {
-    generation.current += 1
-    setSt((x) =>
-      x.access && x.access !== 'legacy' ? { ...x, access: { ...x.access, labels } } : x
-    )
+    const { repo: r, target: t } = live.current
+    if (!r || !t || r.kind === 'folder') {
+      return
+    }
+    patchHostedReviewPropertiesLabels(r, t, labels)
   }, [])
-  const sameReview = Boolean(reviewKey && st.key?.startsWith(`${reviewKey}:`))
-  // A state change re-reads access; the previous answer stands until the new one lands.
+
   // Without an exact target there is nothing to ask, so the existing writes stay offered as before.
   const unresolved =
     Boolean(repo) && !reviewKey && repo?.kind !== 'folder' && isForge(review?.provider)
+  const pending = Boolean(cachedEntry?.pending)
+  const access = unresolved ? 'legacy' : (cachedEntry?.access ?? null)
+  const error = Boolean(visible && reviewKey && cachedEntry && !pending && cachedEntry.error)
+  const loading = Boolean(visible && reviewKey && !access && (pending || !cachedEntry?.error))
   return {
-    access: unresolved ? 'legacy' : sameReview ? st.access : null,
-    error: st.key === reqKey && st.error,
-    loading: Boolean(reqKey) && (!sameReview || !st.access) && !(st.key === reqKey && st.error),
+    access,
+    error,
+    loading,
     reload,
     setLabels
   }

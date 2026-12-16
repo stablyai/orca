@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { githubProjectHost } from '../../../../../../shared/github/projects/project-identity'
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -7,6 +8,10 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { latestLookupGeneration } from '@/store/slices/hosted-review/refresh/lookup-generation-sequence'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
+import {
+  getHostedReviewPropertiesVersion,
+  refreshHostedReviewProperties
+} from '@/runtime/source-control/reviews/hosted-review-properties-client'
 import { refreshPullRequestSidebarDetails } from '../review-data/use-pull-request-sidebar-details'
 import type { ChecksPanelManualRefreshInput } from './manual-refresh-dependencies'
 
@@ -126,13 +131,28 @@ export async function refreshChecksPanelHostedReview(
       ? refreshedReview
       : activeGitLabReview
   if (refreshedGitLabReview) {
-    await fetchGitLabDetails({
-      mrNumberOverride: refreshedGitLabReview.number,
-      headShaOverride: refreshedGitLabReview.headSha,
-      projectRefOverride: refreshedGitLabReview.gitlabProject,
-      commitAsCurrent: true,
-      isRequestCurrent: isCurrentRequest
-    })
+    const refreshedProperties =
+      repo.kind !== 'folder' && refreshedGitLabReview.gitlabProject
+        ? refreshHostedReviewProperties(
+            repo,
+            {
+              provider: 'gitlab',
+              number: refreshedGitLabReview.number,
+              projectRef: refreshedGitLabReview.gitlabProject
+            },
+            getHostedReviewPropertiesVersion(refreshedGitLabReview).version
+          )
+        : Promise.resolve(null)
+    await Promise.all([
+      fetchGitLabDetails({
+        mrNumberOverride: refreshedGitLabReview.number,
+        headShaOverride: refreshedGitLabReview.headSha,
+        projectRefOverride: refreshedGitLabReview.gitlabProject,
+        commitAsCurrent: true,
+        isRequestCurrent: isCurrentRequest
+      }),
+      refreshedProperties
+    ])
     return 'review'
   }
   // A lookup that finds no review keeps the current results: if the review is really gone, the
@@ -141,5 +161,22 @@ export async function refreshChecksPanelHostedReview(
 }
 
 export function refreshGitHubSidebarCaches(repo: Repo, refreshedPR: PRInfo): Promise<unknown> {
-  return refreshPullRequestSidebarDetails(repo, refreshedPR)
+  const detailsRead = refreshPullRequestSidebarDetails(repo, refreshedPR)
+  const propertiesRead =
+    repo.kind !== 'folder' && refreshedPR.prRepo
+      ? refreshHostedReviewProperties(
+          repo,
+          {
+            provider: 'github',
+            number: refreshedPR.number,
+            prRepo: {
+              host: githubProjectHost(refreshedPR.prRepo.host),
+              owner: refreshedPR.prRepo.owner,
+              repo: refreshedPR.prRepo.repo
+            }
+          },
+          getHostedReviewPropertiesVersion(refreshedPR).version
+        )
+      : Promise.resolve(null)
+  return Promise.all([detailsRead, propertiesRead])
 }
