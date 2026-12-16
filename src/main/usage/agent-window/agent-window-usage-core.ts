@@ -74,7 +74,11 @@ export function knownUsage(
     cacheReadTokens: tokens.cacheRead,
     cacheWriteTokens: tokens.cacheWrite,
     reasoningOutputTokens: null,
-    totalTokens: tokens.input + tokens.cacheRead + (tokens.cacheWrite ?? 0) + tokens.output,
+    // Codex's input already counts its cached tokens.
+    totalTokens:
+      provider === 'codex'
+        ? tokens.input + tokens.output
+        : tokens.input + tokens.cacheRead + (tokens.cacheWrite ?? 0) + tokens.output,
     estimatedCostUsd: null,
     estimatedCostSource: null,
     providerSessionId,
