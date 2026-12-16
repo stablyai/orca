@@ -72,7 +72,7 @@ export function PromptCacheOverviewSummary({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.stats.PromptCacheOverviewCard.window',
-              "Each automation's kept runs, a bot's automations included; runs under {{floor}} prompt tokens left out.",
+              "Each automation's kept runs, a bot's automations included, and the last 30 days of workers; runs under {{floor}} prompt tokens left out.",
               { floor: formatPromptCacheFloor(intlLocale) }
             )}
           </p>
