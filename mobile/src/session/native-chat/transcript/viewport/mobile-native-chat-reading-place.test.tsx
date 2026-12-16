@@ -54,7 +54,7 @@ function drawnRow(key: string): ReactTestRendererJSON[] {
         message={message}
         rowKey={key}
         scope="scope"
-        activityJoin="both"
+        rowGap={8}
         source={null}
       />
     )
