@@ -47,15 +47,13 @@ export type BrowserTargetWindowOwnerRuntime = {
 }
 
 type OwnershipRef = BrowserTargetWindowOwnerRuntime['windowOwnership']
-const nonMainIndexByOwnership = new WeakMap<
-  OwnershipRef,
-  { index: Map<string, WorkspaceIdentity[]> | null }
->()
+type NonMainCache = { index: Map<string, WorkspaceIdentity[]> | null }
+const nonMainIndexByOwnership = new WeakMap<OwnershipRef, NonMainCache>()
 
 function nonMainClaimsForWorktree(ownership: OwnershipRef, worktreeId: string) {
   let cache = nonMainIndexByOwnership.get(ownership)
   if (!cache) {
-    const entry: { index: Map<string, WorkspaceIdentity[]> | null } = { index: null }
+    const entry: NonMainCache = { index: null }
     ownership.onStateChanged(() => void (entry.index = null))
     nonMainIndexByOwnership.set(ownership, (cache = entry))
   }

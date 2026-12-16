@@ -1,6 +1,9 @@
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
+import { captureRemoteCliBrowserRevocation } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 import { captureActiveRpcCall } from '../../rpc/callers/active-call'
 import { retainBrowserMemoryPageForAgent } from '../../../browser/guest-lifecycle/browser-page-memory'
+import { BrowserError } from '../../../browser/browser-error'
+import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { BrowserTabSplitDirection } from '../../../../shared/browser/workspaces/browser-tab-split-direction'
 import type { BrowserTabCreateRequest } from '../../../../shared/browser/workspaces/browser-tab-create-request'
@@ -33,6 +36,7 @@ export async function createBrowserTabInRenderer(
   clientHostedSourcePageId?: string,
   place?: BrowserTabCreatePlace
 ): Promise<{ browserPageId: string }> {
+  const assertNotRevoked = captureRemoteCliBrowserRevocation()
   const desktop = getRuntimeDesktopSurface()
   const ownerPageId = clientHostedSourcePageId ?? place?.browserTabId ?? place?.ownerPageId
   const windowId = await resolveReadyBrowserTargetWindowId(
@@ -41,10 +45,14 @@ export async function createBrowserTabInRenderer(
       worktreeId,
       hostId: place?.hostId,
       browserPageId: ownerPageId,
-      tabId: ownerPageId ? undefined : (place?.afterTabId ?? split?.fromTabId)
+      tabId: ownerPageId ? undefined : (split?.fromTabId ?? place?.afterTabId)
     },
     TAB_CREATE_TIMEOUT_MS
   )
+  assertNotRevoked()
+  if (profileId !== undefined && !browserSessionRegistry.resolveKnownPartition(profileId)) {
+    throw new BrowserError('invalid_argument', `Browser profile ${profileId} was not found`)
+  }
   const withCaller = captureActiveRpcCall()
   const request: Omit<BrowserTabCreateRequest, 'requestId'> = {
     url,
