@@ -19,7 +19,10 @@ type Daemon = {
   unwatch: () => void
 }
 
-export function unopenedRelays(now: () => number, wake: (id: string) => void) {
+export function unopenedRelays(
+  now: () => number,
+  wake: (id: string, missingStart?: string) => void
+) {
   const daemons = new Map<string, Daemon>()
   const placements = new Map<string, Parked>()
 
@@ -57,7 +60,7 @@ export function unopenedRelays(now: () => number, wake: (id: string) => void) {
       const generation = client?.getAuthenticatedConnectionGeneration()
       if (!client || generation == null) {
         clear(first)
-        wake(first)
+        wake(first, instance)
         return
       }
       const selected = new Map<string, Parked>()
@@ -97,16 +100,15 @@ export function unopenedRelays(now: () => number, wake: (id: string) => void) {
   }
 
   return {
-    park(id: string, placement: Placement, kept: boolean): void {
+    park(id: string, placement: Placement, poll: boolean): void {
       clear(id)
       const instance = placement.daemon.instance
       let daemon = daemons.get(instance)
       if (!daemon) {
         const byRelay = new Map<string, Set<string>>()
+        const wakeAll = () => byRelay.forEach((group) => group.forEach((id) => wake(id)))
         const wakeRelay = (relayId?: string) =>
-          relayId === undefined
-            ? byRelay.forEach((group) => group.forEach(wake))
-            : byRelay.get(relayId)?.forEach(wake)
+          relayId === undefined ? wakeAll() : byRelay.get(relayId)?.forEach((id) => wake(id))
         const stops = [
           watchProviderRelayInstance(instance, wakeRelay),
           watchProviderRelayInstance(instance, wakeRelay, 'kept')
@@ -125,7 +127,7 @@ export function unopenedRelays(now: () => number, wake: (id: string) => void) {
       group.add(id)
       daemon.byRelay.set(relayId, group)
       placements.set(id, { daemon, relayId })
-      if (kept) {
+      if (poll) {
         daemon.kept.add(id)
         if (daemon.due === Infinity) {
           daemon.due = now() + POLL_MS

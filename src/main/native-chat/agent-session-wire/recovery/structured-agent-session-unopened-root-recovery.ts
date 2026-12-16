@@ -1,10 +1,7 @@
 // Bounded startup recovery for unopened chats whose current epoch still has a running root turn.
 
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import {
-  recoverUnopenedRoot,
-  rootOwnerObservation
-} from './structured-agent-session-unopened-root-attempt'
+import * as rootAttempt from './structured-agent-session-unopened-root-attempt'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionConversationOpenDeps } from '../host/structured-agent-session-conversation-open'
 import { unopenedRelays } from './structured-agent-session-unopened-relays'
@@ -64,15 +61,25 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
   const inFlight = new Map<string, Flight>()
   const observations = new Map<string, string>()
   const delayed = new Map<string, RecoveryRetry>()
+  const polls = new Map<string, string>()
   const classifying = new Set<string>()
   let leaseRetry: RecoveryRetry | undefined
   let classificationRetry: RecoveryRetry | undefined
   let leaseUnreconciled = false
   const now = deps.now ?? Date.now
-  const relays = unopenedRelays(now, (id) => schedule([id], true))
+  const db = deps.openDeps.journalDatabase
+  const relays = unopenedRelays(now, (id, start) => {
+    if (start === undefined) {
+      return schedule([id], true)
+    }
+    polls.set(id, start)
+    tick()
+  })
 
   const eligible = (id: string) =>
     !disposed && !deps.sessions.has(id) && isUsageLimitChatOpen(deps.store, id)
+
+  const observe = (id: string) => rootAttempt.rootOwnerObservation(deps.store.getConversation(id))
 
   const mark = (id: string): void => {
     if (!disposed) {
@@ -91,8 +98,19 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
   const hasExternalCommit = (attempt?: Flight) =>
     attempt && [...attempt.tokens].some((token) => token !== attempt.handle)
 
+  const queues = [dirtyIds, unindexedTail, classifying, inFlight, observations, delayed, polls]
+  const clear = (id: string): void => {
+    if (hasExternalCommit(inFlight.get(id))) {
+      deps.onExternalCommit?.(id)
+    }
+    queues.forEach((queue) => queue.delete(id))
+    relays.clear(id)
+  }
+
   const recoverOne = async (sessionId: string): Promise<void> => {
     const retry = delayed.get(sessionId)
+    const missingStart = polls.get(sessionId)
+    polls.delete(sessionId)
     delayed.delete(sessionId)
     relays.clear(sessionId)
     if (!eligible(sessionId) || dirtyIds.has(sessionId)) {
@@ -100,11 +118,11 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
     }
     const attempt: Flight = { tokens: new Set() }
     inFlight.set(sessionId, attempt)
-    observations.set(sessionId, rootOwnerObservation(deps.store.getConversation(sessionId)))
+    observations.set(sessionId, observe(sessionId))
     const current = () => eligible(sessionId) && inFlight.get(sessionId) === attempt
     let parked = false
     try {
-      const result = await recoverUnopenedRoot(deps, sessionId, {
+      const result = await rootAttempt.recoverUnopenedRoot(deps, sessionId, {
         current,
         observed: (token) => {
           attempt.handle = token
@@ -117,22 +135,24 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
       }
       parked = result === 'parked' || typeof result === 'object'
       if (typeof result === 'object') {
-        relays.park(sessionId, result.placement, result.kept)
-      }
-      if (result === 'retry' || (typeof result === 'object' && !result.kept)) {
-        delayed.set(sessionId, deferRecovery(now(), retry))
+        const poll = result.kept || result.placement.daemon.instance === missingStart
+        relays.park(sessionId, result.placement, poll)
+        if (poll) {
+          return
+        }
       }
       if (result === 'recovered') {
         deps.onRecovered(sessionId)
+      } else if (result !== 'parked') {
+        delayed.set(sessionId, deferRecovery(now(), retry))
       }
     } catch (error) {
-      if (current()) {
-        if (!retry) {
-          warn(error, sessionId)
-        }
-        if (!isPermanentJournalFailure(error)) {
-          delayed.set(sessionId, deferRecovery(now(), retry))
-        }
+      const active = current()
+      if (active && !retry) {
+        warn(error, sessionId)
+      }
+      if (active && !isPermanentJournalFailure(error)) {
+        delayed.set(sessionId, deferRecovery(now(), retry))
       }
     } finally {
       if (inFlight.get(sessionId) === attempt) {
@@ -167,7 +187,7 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
       dirtyIds.clear()
       unloaded.forEach((id) => classifying.add(id))
     }
-    if (!classifying.size && !ready.length) {
+    if (!classifying.size && !ready.length && !polls.size) {
       return
     }
     const hadUnreconciled = (leaseUnreconciled = deps.hasUnreconciled?.() === true)
@@ -193,9 +213,7 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
     leaseRetry = undefined
     try {
       if (classifying.size) {
-        const selected = await readRunningRootCandidateSessions(deps.openDeps.journalDatabase, [
-          ...classifying
-        ])
+        const selected = await readRunningRootCandidateSessions(db, [...classifying])
         const current = (id: string) => classifying.has(id) && eligible(id)
         const ids = (selected ?? [...classifying]).filter(current)
         if (selected === null) {
@@ -213,7 +231,7 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
     } finally {
       classifying.clear()
     }
-    await mapWithConcurrency(ready, RECOVERY_CONCURRENCY, recoverOne)
+    await mapWithConcurrency([...polls.keys(), ...ready], RECOVERY_CONCURRENCY, recoverOne)
   }
 
   const drain = async (): Promise<void> => {
@@ -229,14 +247,14 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
 
   const tick = (): void => {
     relays.tick()
-    const runnable = dirtyIds.size || unindexedTail.size || delayed.size
-    if (!disposed && !running && runnable && !deps.openDeps.journalDatabase.readOnly) {
+    const runnable = dirtyIds.size || unindexedTail.size || delayed.size || polls.size
+    if (!disposed && !running && runnable && !db.readOnly) {
       running = Promise.resolve().then(drain)
     }
   }
 
   const schedule = (ids?: readonly string[], relayWake = false): void => {
-    if (disposed || deps.openDeps.journalDatabase.readOnly || ids?.length === 0) {
+    if (disposed || db.readOnly || ids?.length === 0) {
       return
     }
     for (const id of ids ?? openUsageLimitChats(deps.store)) {
@@ -248,28 +266,16 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
     tick()
   }
 
-  const queues = [dirtyIds, unindexedTail, classifying, inFlight, observations, delayed]
-  const clear = (id: string): void => {
-    if (hasExternalCommit(inFlight.get(id))) {
-      deps.onExternalCommit?.(id)
-    }
-    queues.forEach((queue) => queue.delete(id))
-    relays.clear(id)
-  }
-
   const stopRecords = deps.onRecordsChanged?.((ids) => {
     for (const id of ids) {
       if (!eligible(id)) {
         clear(id)
-      } else if (
-        observations.has(id) &&
-        observations.get(id) !== rootOwnerObservation(deps.store.getConversation(id))
-      ) {
+      } else if (observations.has(id) && observations.get(id) !== observe(id)) {
         mark(id)
         rerun = true
       }
     }
-    if (ids.length && leaseUnreconciled && deps.hasUnreconciled?.() === false) {
+    if (leaseUnreconciled && ids.length && deps.hasUnreconciled?.() === false) {
       leaseUnreconciled = false
       rerun = true
       if (leaseRetry) {

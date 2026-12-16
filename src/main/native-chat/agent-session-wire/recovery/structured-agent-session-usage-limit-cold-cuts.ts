@@ -1,6 +1,5 @@
 import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 import type { StructuredAgentSessionHostDeps as HostDeps } from '../host/structured-agent-session-host-types'
-
 import {
   deferRecovery,
   isPermanentJournalFailure,
@@ -26,11 +25,14 @@ type Deps = UsageLimitCutReads & {
 
 type PointRetry = RecoveryRetry & { promoted: boolean }
 
+/** The cuts of chats that aren't loaded, read from history a few per pass. */
 export class UsageLimitColdCuts {
   private readonly cuts = new Map<string, HostUsageLimitCut | null | 'damage'>()
+  /** Unopened chats already classified as candidates, drained three per pass without re-querying. */
   private readonly candidates = new Set<string>()
   private readonly unpromoted = new Set<string>()
   private readonly delayed = new Map<string, PointRetry>()
+  /** Chats whose sweep read threw, so each failure is logged once rather than every pass. */
   private readonly sweepFailures = new Set<string>()
   private filterRetry?: RecoveryRetry
   private readonly activeReads = new Map<Set<string>, readonly string[]>()
@@ -39,15 +41,6 @@ export class UsageLimitColdCuts {
   constructor(private readonly deps: Deps) {}
 
   private now = () => (this.deps.now ?? Date.now)()
-
-  has(id: string): boolean {
-    return this.cuts.has(id) && this.cuts.get(id) !== 'damage'
-  }
-
-  async read(id: string, cold = false): Promise<HostUsageLimitCut | null> {
-    const cut = await this.readJournal(id, cold)
-    return cut && this.deps.switchReset(id, cut)
-  }
 
   private promoteRetries(): void {
     for (const id of this.unpromoted) {
@@ -58,6 +51,16 @@ export class UsageLimitColdCuts {
       }
     }
     this.unpromoted.clear()
+  }
+
+  has(id: string): boolean {
+    return this.cuts.has(id) && this.cuts.get(id) !== 'damage'
+  }
+
+  /** The cut as the journal stands now, with a switch standing in for an unknown reset. */
+  async read(id: string, cold = false): Promise<HostUsageLimitCut | null> {
+    const cut = await this.readJournal(id, cold)
+    return cut && this.deps.switchReset(id, cut)
   }
 
   isReady = (id: string) => this.candidates.has(id)
@@ -104,17 +107,16 @@ export class UsageLimitColdCuts {
         if (!current()) {
           return null
         }
-        if (!loaded) {
-          if (isPermanentJournalFailure(error)) {
-            this.cuts.set(id, 'damage')
-          } else {
-            this.delayed.set(id, {
-              ...deferRecovery(this.now(), retry),
-              promoted: retry?.promoted ?? false
-            })
-            if (!retry?.promoted) {
-              this.unpromoted.add(id)
-            }
+        if (loaded) {
+          throw error
+        }
+        if (isPermanentJournalFailure(error)) {
+          this.cuts.set(id, 'damage')
+        } else {
+          const promoted = retry?.promoted ?? false
+          this.delayed.set(id, { ...deferRecovery(this.now(), retry), promoted })
+          if (!promoted) {
+            this.unpromoted.add(id)
           }
         }
         throw error
@@ -145,6 +147,7 @@ export class UsageLimitColdCuts {
     }
   }
 
+  /** Classifies newly unread chats once via an indexed query, then drains candidates three per pass. */
   async readUnread(visible: readonly string[], recovered?: ReadonlySet<string>): Promise<void> {
     const forgotten = new Set<string>()
     this.activeReads.set(forgotten, visible)
@@ -201,7 +204,6 @@ export class UsageLimitColdCuts {
           }
         }
       }
-
       let remaining = 3
       const fallback = !filter || this.filterRetry ? unclassified : []
       for (const id of [...this.candidates, ...fallback]) {

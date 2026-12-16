@@ -18,6 +18,7 @@ import { SqlJournalAppends } from '../../agent-session-journal/journal-sql-appen
 import { openStructuredAgentSessionConversationJournal } from '../host/structured-agent-session-conversation-open'
 import { recordingStructuredAgentSessionLogger } from '../host/testing/structured-agent-session-logger.test-fixture'
 import { DaemonClient } from '../../../daemon/transport/client/daemon-client'
+import * as exitProbes from '../../../provider-relay/provider-relay-exit-probes'
 import * as relayRoute from '../../../provider-relay/provider-relay-route'
 import * as relaySignals from '../../../provider-relay/provider-relay-instance-signals'
 import { TOOL_RELAY_FRONT_EVENT } from '../../../daemon/protocol/daemon-tool-relay-front-protocol'
@@ -77,16 +78,16 @@ async function seedRunningRoot(cleanup: (close: () => Promise<void>) => void, li
   await session.journal.close()
 
   const store = {
-    getConversation: () => view,
+    getConversation: (_id = SESSION) => view,
     replacedRuntime: () => undefined,
     usageLimitContinueCancelReceipt: () => undefined,
-    isSessionTabVisible: (id: string) => id === SESSION,
+    isSessionTabVisible: (id: string): boolean => id === SESSION,
     isSessionInBackground: () => false,
     listVisibleSessionIds: () => [SESSION],
     listBackgroundSessionIds: () => []
   }
   const clock = { now: NOW, blocked: false }
-  const recordsChanged = vi.fn<(...ids: string[]) => void>()
+  let recordsChanged: (...ids: string[]) => void
   const reconcileLeases = vi.fn(async () => !clock.blocked)
   const onRecovered = vi.fn()
   const onExternalCommit = vi.fn()
@@ -99,8 +100,8 @@ async function seedRunningRoot(cleanup: (close: () => Promise<void>) => void, li
     now: () => clock.now,
     hasUnreconciled: () => clock.blocked,
     onRecordsChanged: (listener) => {
-      recordsChanged.mockImplementation((...ids) => listener(ids, false))
-      return () => recordsChanged.mockReset()
+      recordsChanged = (...ids) => listener(ids, false)
+      return () => {}
     },
     reconcileLeases,
     onRecovered,
@@ -115,7 +116,7 @@ async function seedRunningRoot(cleanup: (close: () => Promise<void>) => void, li
     recovery,
     reconcileLeases,
     clock,
-    recordsChanged,
+    recordsChanged: (...ids: string[]) => recordsChanged(...ids),
     readTurn: () => reads.itemBody(turn.itemId),
     reads,
     onRecovered,
@@ -248,14 +249,15 @@ it('backs off lease reconciliation and goes idle after a different holder releas
   recordsChanged('different-lease-holder')
   await recovery.recoverNow([])
   expect(await readTurn()).toMatchObject({ state: 'interrupted' })
-  const io = [database.mock.calls.length, epoch.mock.calls.length]
+  const counts = () => [reconcileLeases, database, epoch].map((spy) => spy.mock.calls.length)
+  const settled = counts()
+  expect(settled[0]).toBe(3)
   for (let tick = 0; tick < 360; tick++) {
     clock.now += 10_000
     recovery.tick()
     await recovery.recoverNow([])
   }
-  expect(reconcileLeases).toHaveBeenCalledTimes(3)
-  expect([database.mock.calls.length, epoch.mock.calls.length]).toEqual(io)
+  expect(counts()).toEqual(settled)
 })
 
 it.each(['own', 'concurrent', 'tokenless', 'owner-changed'] as const)(
@@ -289,10 +291,8 @@ it.each(['own', 'concurrent', 'tokenless', 'owner-changed'] as const)(
     await tick()
     await tick()
     const external = Number(notification !== 'own')
-    expect([probes().length, fixture.onExternalCommit.mock.calls.length]).toEqual([
-      1 + external,
-      external
-    ])
+    expect(probes()).toHaveLength(1 + external)
+    expect(fixture.onExternalCommit).toHaveBeenCalledTimes(external)
     const { session } = await open()
     const appendRoot = (id: string) =>
       session.journal.appendItem(
@@ -362,12 +362,7 @@ it('bounds relay polls and routes exit hints without scanning parked chats', asy
   const wake = vi.fn((id: string) => relays.clear(id))
   const relays = unopenedRelays(() => now, wake)
   const ids = Array.from({ length: 1_025 }, (_, rank) => `relay-${rank}`)
-  const park = (size: number) => {
-    for (let rank = 0; rank < size; rank++) {
-      relays.park(String(rank), { ...placement, relayId: ids[rank] }, true)
-    }
-  }
-  park(ids.length)
+  ids.forEach((relayId, rank) => relays.park(String(rank), { ...placement, relayId }, true))
   const tick = async (at: number) => {
     now = at
     relays.tick()
@@ -392,17 +387,43 @@ it('bounds relay polls and routes exit hints without scanning parked chats', asy
   const scans = entries.mock.calls.length + values.mock.calls.length
   expect(namedWake).toEqual(['2', 1, 0])
   expect([wake.mock.calls.length, scans, openWake.mock.calls.length]).toEqual([1_025, 0, 1])
-  for (const size of [100, 1_000]) {
-    park(size)
-    identity.mockReturnValue(null)
-    wake.mockClear()
-    await tick(now + 300_000)
-    expect(wake.mock.calls).toEqual([['0']])
-    identity.mockReturnValue({ ...daemon, launchNonce: 'next-start' })
-    await tick(now + 300_000)
-    expect(wake.mock.calls).toEqual([['0'], ['1']])
-    relays.dispose()
-  }
   await tick(now + 300_000)
-  expect(route).toHaveBeenCalledTimes(6)
+  expect(route).toHaveBeenCalledTimes(2)
+  entries.mockRestore()
+  values.mockRestore()
+  identity.mockReturnValue(null)
+  relaysApi.registerReattachableProviderRelayAgent('codex', { provider: 'codex' })
+  using connect = vi.spyOn(client, 'ensureConnectedWithin').mockRejectedValue(new Error('offline'))
+  using _proof = vi.spyOn(exitProbes, 'processesProvenGone').mockResolvedValue('unproven')
+  for (const size of [100, 1_000]) {
+    const { recovery, clock, reads, journalDatabase, store } = await seedRunningRoot(onTestFinished)
+    const view = { ...store.getConversation(), lastRunPlacement: placement }
+    store.getConversation = (id = SESSION) => ({ ...view, sessionId: id })
+    store.isSessionTabVisible = () => true
+    const running = await reads.runningTurn({ root: true })
+    using epoch = vi.spyOn(journalDatabase, 'sessionEpoch').mockResolvedValue('epoch')
+    const { readers } = journalDatabase
+    using point = vi.spyOn(readers, 'point').mockResolvedValue({ kind: 'running-turn', running })
+    const fleet = ids.slice(0, size)
+    const candidates = { kind: 'running-root-chats', sessionIds: fleet } as const
+    using classify = vi.spyOn(readers, 'database').mockResolvedValue(candidates)
+    const liveness = vi.spyOn(relaysApi, 'providerRelayRunLiveness').mockResolvedValue('kept')
+    clock.now = 0
+    await recovery.recoverNow(fleet)
+    expect(liveness).toHaveBeenCalledTimes(size)
+    liveness.mockRestore()
+    const probes = [connect, epoch, point]
+    for (let t = 10_000; t <= 60_010_000; t += 10_000) {
+      probes.forEach((spy) => spy.mockClear())
+      clock.now = t
+      recovery.tick()
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      await recovery.recoverNow([])
+      const due = t % 300_000 === 0
+      expect(probes.map((spy) => spy.mock.calls.length)).toEqual(Array(3).fill(Number(due)))
+      expect(epoch.mock.calls).toEqual(due ? [[ids[(t / 300_000 - 1) % size]]] : [])
+    }
+    expect([classify.mock.calls.length, request.mock.calls.length]).toEqual([1, 2])
+    recovery.dispose()
+  }
 })

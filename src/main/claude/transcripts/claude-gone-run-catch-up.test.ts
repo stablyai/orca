@@ -109,7 +109,7 @@ afterEach(async () => {
 async function relaunchAfter(
   transcript: Record<string, unknown>[],
   options: { leafUuid?: string | null; savePartialReply?: boolean; transcriptHome?: string } = {},
-  background?: { catchUp?: typeof catchUpClaudeGoneRun }
+  background?: true | typeof catchUpClaudeGoneRun
 ) {
   const { leafUuid = 'a0', savePartialReply = true, transcriptHome } = options
   const root = await mkdtemp(join(tmpdir(), 'orca-claude-gone-run-'))
@@ -183,7 +183,9 @@ async function relaunchAfter(
       agent === 'claude'
         ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: open reads only the adapter's gone-run catch-up.
           ({
-            adapter: { catchUpGoneRun: background?.catchUp ?? catchUpClaudeGoneRun }
+            adapter: {
+              catchUpGoneRun: typeof background === 'function' ? background : catchUpClaudeGoneRun
+            }
           } as unknown as StructuredAgentRegistration)
         : null
   }
@@ -352,14 +354,14 @@ it('probes known homes before enumerating profiles and discovers fallbacks async
   const projects = join(fallbackHome, 'projects')
   const hashed = join(projects, `${cwd.replaceAll('/', '-').slice(0, 200)}-abcd1234`)
   await rename(join(projects, '-workspace'), hashed)
-  const resolved = await findClaudeSessionFile(projects, PROVIDER, { cwd, strictErrors: true })
-  expect(resolved).toBe(join(hashed, `${PROVIDER}.jsonl`))
+  const resolved = findClaudeSessionFile(projects, PROVIDER, { cwd, strictErrors: true })
+  await expect(resolved).resolves.toBe(join(hashed, `${PROVIDER}.jsonl`))
   vi.mocked(lstat).mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'EACCES' }))
-  expect((await relaunchAfter(finished, {}, {})).state).toBe('running')
+  expect((await relaunchAfter(finished, {}, true)).state).toBe('running')
   const lookup = vi.spyOn(sessionFileResolver, 'resolveSessionFilePath').mockResolvedValue(null)
   asyncHomes.mockRejectedValueOnce(new Error('roster unavailable'))
   for (const state of ['running', 'interrupted']) {
-    expect((await relaunchAfter([], {}, {})).state).toBe(state)
+    expect((await relaunchAfter([], {}, true)).state).toBe(state)
   }
   expect(asyncHomes).toHaveBeenLastCalledWith({ strictErrors: true })
   expect(lookup.mock.calls.every(([, , options]) => options?.strictErrors)).toBe(true)
@@ -370,21 +372,16 @@ it('admits no terminal append when retirement races the exact turn read', async 
   const assertCurrent = () => retired.signal.throwIfAborted()
   using append = vi.spyOn(SqlJournalAppends.prototype, 'appendLifecycleBatch')
   const transcript = [...before, asked, firstPart, lastPart, turnEnded('d1', 'a2', 7)]
-  const opened = await relaunchAfter(
-    transcript,
-    {},
-    {
-      catchUp: async (input) => {
-        const { item } = input.journal.reads
-        using _read = vi.spyOn(input.journal.reads, 'item').mockImplementationOnce(async (id) => {
-          const held = await item(id)
-          retired.abort()
-          return held
-        })
-        return await catchUpClaudeGoneRun({ ...input, assertCurrent })
-      }
-    }
-  )
+  const catchUp: typeof catchUpClaudeGoneRun = async (input) => {
+    const { item } = input.journal.reads
+    using _read = vi.spyOn(input.journal.reads, 'item').mockImplementationOnce(async (id) => {
+      const held = await item(id)
+      retired.abort()
+      return held
+    })
+    return await catchUpClaudeGoneRun({ ...input, assertCurrent })
+  }
+  const opened = await relaunchAfter(transcript, {}, catchUp)
   expect(retired.signal.aborted).toBe(true)
   expect(opened.state).toBe('running')
   const writes = append.mock.calls.map(([batch]) => batch.settlementId)

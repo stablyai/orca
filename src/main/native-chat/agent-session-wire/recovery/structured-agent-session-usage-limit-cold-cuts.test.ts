@@ -312,15 +312,14 @@ it('retries cold cuts fairly, promotes once on reader success, and retains typed
     ['decode', new JournalOutcomeDecodeError('decode')]
   ])
   const botCut = { turnItemId: 'turn', resetsAt: RESET_AT, chain: 0 }
-  const cutRead = vi.fn((id: string) => {
-    const error = damage.get(id)
-    if (error) {
-      return Promise.reject(error)
+  const cutRead = vi.fn(async (id: string) => {
+    if (damage.has(id)) {
+      throw damage.get(id)
     }
     if (/^\d+$/.test(id) || (id === 'bot' && now < 610_000)) {
-      return Promise.reject(new Error('reader unavailable'))
+      throw new Error('reader unavailable')
     }
-    return Promise.resolve(id === 'bot' ? botCut : null)
+    return id === 'bot' ? botCut : null
   })
   const cold = new UsageLimitColdCuts({
     now: () => now,
@@ -366,9 +365,8 @@ it('retries cold cuts fairly, promotes once on reader success, and retains typed
 it('backs off a failed indexed filter and retries the remaining cohort without promoting it', async () => {
   let now = 0
   const ids = Array.from({ length: 1_000 }, (_, index) => `chat-${index}`)
-  const classify = vi
-    .fn(async (_batch: readonly string[]) => ids.slice(6, 7))
-    .mockRejectedValueOnce(new Error('reader unavailable'))
+  const classify = vi.fn<(batch: readonly string[]) => Promise<string[]>>()
+  classify.mockRejectedValueOnce(new Error('reader unavailable')).mockResolvedValue(ids.slice(6, 7))
   const read = vi.fn(async (_id: string) => null)
   const cold = new UsageLimitColdCuts({
     now: () => now,
