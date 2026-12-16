@@ -14,6 +14,7 @@ import {
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
 import type { StructuredAgentSessionMcpApps } from '../../../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { mcpAppDocumentPage } from '../../../../../../shared/native-chat/mcp-apps/mcp-app-document-pages'
+import { guardMcpAppAction } from '../../../../../native-chat/mcp-apps/mcp-app-action-guard'
 import { resolveMcpAppCompletion } from '../../../../../native-chat/mcp-apps/mcp-app-previews'
 import { readMcpAppSnapshot } from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
 import { McpAppConfirmationRequired } from '../../../../../native-chat/mcp-apps/mcp-app-confirmation'
@@ -43,6 +44,21 @@ async function appOfRow(
   const app = await capturedApp(ctx, sessionId, itemId)
   // Codex reuses item IDs. Never carry an approval or context across two views.
   return app && app.viewId === viewId ? app : null
+}
+
+async function actionableApp(
+  ctx: RpcContext,
+  sessionId: string,
+  itemId: string,
+  viewId: string | undefined
+) {
+  const captured = (await appOfRow(ctx, sessionId, itemId, viewId)) ?? notAnApp()
+  const app = await resolveMcpAppCompletion(captured)
+  if (app.previewState || app.cancelled) {
+    throw new Error('App actions require a completed tool result.')
+  }
+  const agent = await agentOf(ctx, sessionId)
+  return { app, agent }
 }
 
 async function agentOf(ctx: RpcContext, sessionId: string): Promise<StructuredAgentSessionMcpApps> {
@@ -143,8 +159,10 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     params: AgentSessionMcpAppCallToolParams,
     handler: ({ sessionId, itemId, viewId, name, arguments: args, confirmed }, ctx) =>
       answer(async () => {
-        const app = (await appOfRow(ctx, sessionId, itemId, viewId)) ?? notAnApp()
-        return (await agentOf(ctx, sessionId)).callTool(sessionId, {
+        using action = guardMcpAppAction(sessionId, itemId, viewId)
+        const { app, agent } = await actionableApp(ctx, sessionId, itemId, viewId)
+        action.check()
+        return agent.callTool(sessionId, {
           server: app.server,
           tool: name,
           arguments: args,
@@ -159,8 +177,10 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     params: AgentSessionMcpAppModelContextParams,
     handler: ({ sessionId, itemId, viewId, content, structuredContent, inspect, removeIf }, ctx) =>
       answer(async () => {
-        const app = (await appOfRow(ctx, sessionId, itemId, viewId)) ?? notAnApp()
+        using action = guardMcpAppAction(sessionId, itemId, viewId)
         if (inspect || removeIf !== undefined) {
+          const app = (await appOfRow(ctx, sessionId, itemId, viewId)) ?? notAnApp()
+          action.check()
           requireStructuredSessionHost(ctx, sessionId)
           return inspectMcpAppModelContext(sessionId, itemId, removeIf, app.viewId)
         }
@@ -172,7 +192,9 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
           throw new Error('The context is too large for the agent.')
         }
         // Only agents that answer app requests carry the context into their turns.
-        await agentOf(ctx, sessionId)
+        const { app } = await actionableApp(ctx, sessionId, itemId, viewId)
+        action.check()
+        requireStructuredSessionHost(ctx, sessionId)
         setMcpAppModelContext(sessionId, {
           itemId,
           viewId: app.viewId,
@@ -190,8 +212,9 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     params: AgentSessionMcpAppReadResourceParams,
     handler: ({ sessionId, itemId, viewId, uri }, ctx) =>
       answer(async () => {
-        const app = (await appOfRow(ctx, sessionId, itemId, viewId)) ?? notAnApp()
-        const agent = await agentOf(ctx, sessionId)
+        using action = guardMcpAppAction(sessionId, itemId, viewId)
+        const { app, agent } = await actionableApp(ctx, sessionId, itemId, viewId)
+        action.check()
         return agent.readResource(sessionId, { server: app.server, uri })
       }) satisfies Promise<AgentSessionMcpAppReadResourceResult>
   })

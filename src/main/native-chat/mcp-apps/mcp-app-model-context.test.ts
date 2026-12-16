@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import {
+  replaceMcpAppEpoch,
   reconcileMcpAppContext,
   setMcpAppModelContext,
   inspectMcpAppModelContext,
@@ -125,4 +126,28 @@ it('checks committed views at handoff even after reservation and without a succe
   expect(send?.text).toBe('')
   send?.delivered()
   expect(inspectMcpAppModelContext(session, 'b', undefined, 'old')).toMatchObject({ text: 'later' })
+})
+
+it('holds pending context until overlapping epoch replacements commit or roll back', async () => {
+  const session = 'epoch'
+  const reserve = () => reserveMcpAppModelContext(session, async () => true)
+  setMcpAppModelContext(session, { itemId: 'a', server: 's', tool: 't', text: 'keep' })
+  using send = await reserve()
+  const first = Promise.withResolvers<void>()
+  const second = Promise.withResolvers<void>()
+  replaceMcpAppEpoch(session, first.promise)
+  replaceMcpAppEpoch(session, second.promise)
+  first.reject(new Error('busy'))
+  await Promise.resolve()
+  expect(await reserve()).toBeNull()
+  expect(send?.text).toBe('')
+  send?.delivered()
+  second.reject(new Error('closed'))
+  await Promise.resolve()
+  using recovered = await reserve()
+  expect(recovered?.text).toContain('keep')
+  replaceMcpAppEpoch(session, Promise.resolve())
+  await Promise.resolve()
+  expect(recovered?.text).toBe('')
+  expect(await reserve()).toBeNull()
 })

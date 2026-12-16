@@ -1,5 +1,11 @@
 // What a chat's MCP Apps told its agent since the last turn: the next turn carries it once, after which it is in the agent's history.
 
+import {
+  hasMcpAppActions,
+  invalidateMcpAppActions,
+  pauseMcpAppActions,
+  replacingMcpAppEpoch
+} from './mcp-app-action-guard'
 import { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
 import { randomUUID } from 'node:crypto'
 import type { McpAppContextInspection } from '../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
@@ -98,7 +104,7 @@ class McpAppModelContext {
         owns(sessionId, itemId, viewId).catch(() => null)
       )
     )
-    if (contexts.get(sessionId) !== this) {
+    if (replacingMcpAppEpoch(sessionId) || contexts.get(sessionId) !== this) {
       return null
     }
     let index = 0
@@ -121,8 +127,13 @@ class McpAppModelContext {
       entry.writers++
     }
     const ownsEntry = (key: string) => contexts.get(sessionId) === this && this.latest.get(key)
+    let withheld = false
     return {
       get text() {
+        withheld = replacingMcpAppEpoch(sessionId)
+        if (withheld) {
+          return ''
+        }
         return [...read.values()]
           .filter((entry) => ownsEntry(entry.itemId) === entry)
           .map((entry) => entry.quoted)
@@ -134,6 +145,9 @@ class McpAppModelContext {
         }
       },
       delivered: () => {
+        if (withheld) {
+          return
+        }
         for (const [itemId, text] of read) {
           if (this.latest.get(itemId) === text) {
             this.latest.delete(itemId)
@@ -154,6 +168,7 @@ const MAX_CHATS = 64
 
 export function setMcpAppModelContext(sessionId: string, update: McpAppModelContextUpdate): void {
   const context = contexts.get(sessionId) ?? new McpAppModelContext()
+  invalidateMcpAppActions(sessionId, update.itemId, update)
   context.set(update)
   contexts.delete(sessionId)
   if (context.empty()) {
@@ -192,22 +207,34 @@ export function reconcileMcpAppContext(
   rows: readonly { itemId: string; body: { kind: string; mcpApp?: { viewId?: string } } }[] = []
 ): void {
   const context = contexts.get(sessionId)
-  if (!context) {
+  const active = hasMcpAppActions(sessionId)
+  if (!context && !active) {
     return
   }
   for (const { itemId, deleted } of changes) {
-    if (!context.has(itemId)) {
+    if (!active && !context?.has(itemId)) {
       continue
     }
     const body = deleted ? undefined : rows.findLast((row) => row.itemId === itemId)?.body
-    context.reconcile(itemId, body?.kind === 'tool-call' ? body.mcpApp : undefined)
+    const app = body?.kind === 'tool-call' ? body.mcpApp : undefined
+    invalidateMcpAppActions(sessionId, itemId, app)
+    context?.reconcile(itemId, app)
   }
-  if (context.empty()) {
+  if (context?.empty()) {
     contexts.delete(sessionId)
   }
 }
 
+export function replaceMcpAppEpoch(sessionId: string, replaced: Promise<unknown>): void {
+  const resume = pauseMcpAppActions(sessionId)
+  void replaced.then(() => {
+    dropMcpAppModelContext(sessionId)
+    resume()
+  }, resume)
+}
+
 export function dropMcpAppModelContext(sessionId: string): void {
+  invalidateMcpAppActions(sessionId)
   contexts.delete(sessionId)
 }
 
@@ -217,7 +244,7 @@ export async function reserveMcpAppModelContext(
   sessionId: string | undefined,
   owns: CurrentView = currentView
 ): Promise<McpAppModelContextSend | null> {
-  if (sessionId === undefined) {
+  if (sessionId === undefined || replacingMcpAppEpoch(sessionId)) {
     return null
   }
   const context = contexts.get(sessionId)
