@@ -43,8 +43,8 @@ function contextRecovery(error: unknown, context: CliErrorContext): ContextRecov
   if (code === 'linear_not_connected') {
     return linearNotConnectedRecovery(context.remoteServer)
   }
-  const openingFile = context.commandPath?.join(' ') === 'file open'
-  if (openingFile && isPathOutsideAllowedDirectoriesError(error)) {
+  const bareOpen = context.commandPath?.join(' ') === 'file open' && errorData(error) === undefined
+  if (bareOpen && isPathOutsideAllowedDirectoriesError(error)) {
     return { nextSteps: [FILE_OPEN_SYMLINK_HINT] }
   }
   return terminalHandleRecovery(code, error, context)
