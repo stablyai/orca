@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import type { Bot } from '../../../../shared/bot-types'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
@@ -18,9 +18,9 @@ import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 export function BotPlacementMenuItems({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
   const key = botSidebarEntryKey(bot)
-  const placement = useAppStore((s) => s.botSidebarPlacements[key])
+  const placement = useAppStoreKey('botSidebarPlacements', (placements) => placements[key])
   const setPlacement = appStoreActions.setBotSidebarPlacement
-  const showHiddenBots = useAppStore((s) => s.botSidebarView.showHiddenBots)
+  const showHiddenBots = useAppStoreKey('botSidebarView', (view) => view.showHiddenBots)
   const setView = appStoreActions.setBotSidebarView
   const bots = useBots()
   const parent = placement?.parent
@@ -93,7 +93,7 @@ function BotPlacementMainChoices({
   onPick: (main: Bot) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const placements = useAppStore((s) => s.botSidebarPlacements)
+  const placements = useAppStoreKey('botSidebarPlacements')
   const key = botSidebarEntryKey(bot)
   const choices = bots.filter((candidate) => {
     const candidateKey = botSidebarEntryKey(candidate)

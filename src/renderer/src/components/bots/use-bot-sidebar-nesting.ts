@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
@@ -32,9 +32,9 @@ export function useBotSidebarNesting(
   botIdsByBucket: ReadonlyMap<string, string[]>
 } {
   const ignorePlacements = options?.ignorePlacements === true
-  const savedPlacements = useAppStore((s) => s.botSidebarPlacements)
+  const savedPlacements = useAppStoreKey('botSidebarPlacements')
   const placements = ignorePlacements ? NO_PLACEMENTS : savedPlacements
-  const showHidden = useAppStore((s) => s.botSidebarView.showHiddenBots)
+  const showHidden = useAppStoreKey('botSidebarView', (view) => view.showHiddenBots)
   return useMemo(() => {
     const kept = new Set(
       arranged

@@ -1,7 +1,7 @@
 import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import type { NestedBotSidebarEntries } from '../../../../shared/bots/bot-sidebar-placement'
 import { BotFoldChevron } from './BotFoldChevron'
@@ -20,8 +20,14 @@ export function BotSidebarPlacedEntry({
   const nested = nesting.parentOf.has(id)
   const helpers = nesting.helpers.get(id)?.length ?? 0
   const t = useTranslate()
-  const hidden = useAppStore((s) => s.botSidebarPlacements[id]?.hidden === true)
-  const helpersOpen = useAppStore((s) => s.botSidebarPlacements[id]?.helpersOpen === true)
+  const hidden = useAppStoreKey(
+    'botSidebarPlacements',
+    (placements) => placements[id]?.hidden === true
+  )
+  const helpersOpen = useAppStoreKey(
+    'botSidebarPlacements',
+    (placements) => placements[id]?.helpersOpen === true
+  )
   const setPlacement = appStoreActions.setBotSidebarPlacement
   return (
     <div

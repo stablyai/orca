@@ -221,7 +221,7 @@ export function SidebarBotsSection({
   }, [savedFacts, entries])
   const preview = summarizeBotPreview(facts)
   // Bots reorder through the project-group header drag: one root bucket, each bot's order saved on its host.
-  const drag = useBotSidebarReorder(entries, listRef, draggable, nested.botIdsByBucket)
+  const drag = useBotSidebarReorder(entries, listRef, draggable, nested.botIdsByBucket, windowDrag)
 
   const listShown = !collapsed && entries.length > 0
   const singleBotExpanded =
@@ -343,10 +343,7 @@ export function SidebarBotsSection({
                     revealId={pendingRenameKey ?? reveal.request?.target.entryKey}
                     previewId={keyboardPreview?.botEntryKey}
                     renderEntry={(entry) => {
-                      const entryDrag =
-                        draggable || (windowDrag && entry.kind === 'bot')
-                          ? drag.entryDrag(entry.id)
-                          : undefined
+                      const entryDrag = drag.entryDrag(entry)
                       const entrySelection = selectionForEntry(entry)
                       const rename = {
                         beginRename: pendingRenameKey === entry.id,

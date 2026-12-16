@@ -32,7 +32,8 @@ export function useBotSidebarReorder(
   listRef: React.RefObject<HTMLDivElement | null>,
   canReorder: boolean,
   /** Only these rows drag, e.g. top-level bots without their nested helpers; defaults to every entry. */
-  idsByBucket?: ReadonlyMap<string, string[]>
+  idsByBucket?: ReadonlyMap<string, string[]>,
+  canWindowDrag = false
 ) {
   const botIdsByBucket = useMemo(
     () => idsByBucket ?? new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, entries.map(({ id }) => id)]]),
@@ -115,9 +116,10 @@ export function useBotSidebarReorder(
     [botIdsByBucket]
   )
   /** A row outside the dragged ids (a nested helper) takes no handle. */
-  const entryDrag = (id: string): BotSidebarEntryDrag | undefined => {
+  const entryDrag = (entry: BotSidebarSelectionEntry): BotSidebarEntryDrag | undefined => {
+    const { id } = entry
     const index = indexById.get(id)
-    return index === undefined
+    return index === undefined || !(canReorder || (canWindowDrag && entry.kind === 'bot'))
       ? undefined
       : {
           index,
