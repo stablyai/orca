@@ -28403,7 +28403,7 @@
   },
   "projectViews": {
     "empty": {
-      "repoSelection": "GitHub 返回的事项均不在 Orca 中所选的仓库内"
+      "repoSelection": "GitHub 返回的事项中，没有与 Orca 中所选仓库匹配的事项"
     },
     "layout": {
       "board": "看板",

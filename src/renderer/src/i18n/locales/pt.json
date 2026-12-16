@@ -28973,7 +28973,7 @@
   },
   "projectViews": {
     "empty": {
-      "repoSelection": "Nenhum dos itens retornados pelo GitHub pertence aos repositórios selecionados no Orca."
+      "repoSelection": "Nenhum dos itens retornados pelo GitHub corresponde aos repositórios selecionados no Orca."
     },
     "layout": {
       "board": "Quadro",

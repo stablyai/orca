@@ -28437,7 +28437,7 @@
   },
   "projectViews": {
     "empty": {
-      "repoSelection": "GitHub 傳回的項目都不在 Orca 中選取的存放庫內。"
+      "repoSelection": "GitHub 傳回的項目中，沒有任何項目與 Orca 中選取的存放庫相符。"
     },
     "layout": {
       "board": "看板",

@@ -29055,7 +29055,7 @@
   },
   "projectViews": {
     "empty": {
-      "repoSelection": "Ninguno de los elementos que devolvió GitHub pertenece a los repositorios seleccionados en Orca."
+      "repoSelection": "Ninguno de los elementos que devolvió GitHub coincide con los repositorios seleccionados en Orca."
     },
     "layout": {
       "board": "Tablero",

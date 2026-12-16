@@ -28403,7 +28403,7 @@
   },
   "projectViews": {
     "empty": {
-      "repoSelection": "GitHub から取得した項目のうち、Orca で選択したリポジトリに属するものはありません。"
+      "repoSelection": "GitHub から取得した項目のうち、Orca で選択したリポジトリに一致するものはありません。"
     },
     "layout": {
       "board": "ボード",

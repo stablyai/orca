@@ -28434,7 +28434,7 @@
   },
   "projectViews": {
     "empty": {
-      "repoSelection": "Keines der von GitHub zurückgegebenen Elemente gehört zu den in Orca ausgewählten Repositorys."
+      "repoSelection": "Orca konnte keines der von GitHub zurückgegebenen Elemente den ausgewählten Repositorys zuordnen."
     },
     "layout": {
       "board": "Board",
