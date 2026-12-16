@@ -1,6 +1,7 @@
 import { withCookieReplayScratch } from '../../cookies/staging/browser-cookie-replay-scratch'
 import { app, session } from 'electron'
 import { join } from 'node:path'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import '../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_PARTITION } from '../../../../shared/browser/browser-session-partition'
 import {
@@ -56,7 +57,7 @@ class BrowserSessionRegistry {
   private metadataPathOverride: string | null = null
   private defaultPartition = ORCA_BROWSER_PARTITION
   // Why: profiles change from IPC, the CLI and managed-profile owners; open windows and paired clients only learn of it here.
-  onProfilesChanged: (() => void) | null = null
+  onProfilesChanged: ((hostId?: ExecutionHostId) => void) | null = null
   onProfileDeleted: ((profileId: string) => Promise<void>) | null = null
 
   constructor() {

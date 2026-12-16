@@ -65,6 +65,20 @@ export function mergeCookieImportRecord(
 
 const fingerprintIdentity = (c: CookieFingerprint): string => JSON.stringify([c.n, c.d, c.p, c.k])
 
+// A page can sign out after the last pre-write check, even when every source row succeeds.
+export function preserveMissingFingerprints(
+  imported: readonly CookieFingerprint[],
+  current: readonly CookieFingerprint[],
+  nowSeconds: number
+): CookieFingerprint[] {
+  const present = new Set(current.map(fingerprintIdentity))
+  const missing = imported.filter(
+    (cookie) =>
+      (cookie.e === undefined || cookie.e > nowSeconds) && !present.has(fingerprintIdentity(cookie))
+  )
+  return [...current, ...missing]
+}
+
 /**
  * Whether Orca's copy of a site moved since it was imported: an imported cookie now has another
  * value or is gone before its expiry, or a new HttpOnly cookie appeared (e.g. a sign-in in Orca).

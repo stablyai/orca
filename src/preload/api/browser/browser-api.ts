@@ -1,4 +1,5 @@
 import type { BrowserCookieSourceSitesResult } from '../../../shared/browser/cookies/browser-cookie-source-sites'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { CopyBrowserServerDownload } from '../../../shared/browser/downloads/browser-server-download-copy'
 import type { BrowserGuestMetadata } from '../../../shared/browser/guest-lifecycle/browser-guest-metadata'
 import type { BrowserSessionCookieApi } from './browser-session-cookie-api'
@@ -206,7 +207,7 @@ export type BrowserApi = {
   /** Escape pressed in a focused page; the page also receives it unless a grab pick is running. */
   onGuestEscape: (callback: (args: { browserPageId: string }) => void) => () => void
   sessionListProfiles: () => Promise<BrowserSessionProfile[]>
-  onSessionProfilesChanged: (callback: () => void) => () => void
+  onSessionProfilesChanged: (callback: (hostId?: ExecutionHostId) => void) => () => void
   /** Resolves once the SSH workspace's partition is bound and proxy-verified; the webview must wait for it. */
   prepareSshWorkspacePartition: (args: {
     targetId: string

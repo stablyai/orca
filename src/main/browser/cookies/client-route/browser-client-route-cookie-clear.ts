@@ -1,4 +1,5 @@
 import { verifyClientCookiePairing } from './browser-client-cookie-pairing'
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { ClientHostRouteIdentity } from '../../client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import { currentBrowserRoutePartitionBindingStore } from '../../routing/partitions/browser-route-partition-binding-runtime'
 import { isBrowserRoutePartitionRetiring } from '../../routing/partitions/browser-route-partition-retirement-gate'
@@ -51,9 +52,9 @@ export async function clearVerifiedClientProfile(
   }
   bumpCookieTargetEpoch(clientCookieTargetKey(environmentId, profileId))
   skipPendingWslMoveBrowserCookieCopies(app.getPath('userData'), environmentId, profileId)
-  const clearBadge = () => forgetClientRouteCookieImportSource({ route: environmentId, profileId })
-  await (partition !== null
-    ? clearRoutePartitionCookies(partition, { afterWipe: clearBadge })
-    : clearBadge())
+  await clearRoutePartitionCookies(partition, {
+    hostId: toRuntimeExecutionHostId(environmentId),
+    afterWipe: () => forgetClientRouteCookieImportSource({ route: environmentId, profileId })
+  })
   return partition === null ? 'not-applicable' : true
 }

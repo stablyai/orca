@@ -1,5 +1,6 @@
 import type { AgentBrowserBridge } from '../../../browser/agent-browser/agent-browser-bridge'
 import type { BrowserBackend } from '../../../browser/browser-backend'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { RuntimeWorkspaceNavigation } from '../../workspaces/startup/runtime-workspace-navigation'
 
 export abstract class RuntimeBrowserHostBindings extends RuntimeWorkspaceNavigation {
@@ -7,8 +8,8 @@ export abstract class RuntimeBrowserHostBindings extends RuntimeWorkspaceNavigat
   private agentBrowserBridgePromise: Promise<AgentBrowserBridge | null> | null = null
 
   // Why: browser profiles change in main's session registry, outside runtime methods.
-  notifyBrowserProfilesChanged(): void {
-    this.notifier?.browserProfilesChanged?.()
+  notifyBrowserProfilesChanged(hostId?: ExecutionHostId): void {
+    this.notifier?.browserProfilesChanged?.(hostId)
     this.emitClientEvent({ type: 'browserProfilesChanged' })
   }
 

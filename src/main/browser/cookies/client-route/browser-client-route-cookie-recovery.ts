@@ -1,5 +1,6 @@
 import { replaceRouteCookieNotice } from './browser-route-cookie-notices'
 import { randomUUID } from 'node:crypto'
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { webContents } from 'electron'
 import { parseBrowserNetworkExecutionHostKey } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
 import type { BrowserRouteCookieFailure } from '../../../../shared/browser/cookies/browser-route-cookie-recovery'
@@ -117,6 +118,6 @@ export async function recoverClientRouteCookies(
     )
   }
   // SSH and WSL behind a server have independent page jars and no profile-level import badge.
-  await clearRoutePartitionCookies(partition)
+  await clearRoutePartitionCookies(partition, { hostId: toRuntimeExecutionHostId(environmentId) })
   return true
 }

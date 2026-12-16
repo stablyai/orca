@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { lz4DecompressBlock } from '../../../daemon/sessions/checkpoint-lz4-block'
+import { errnoCode } from './firefox-profiles-ini'
 
 export type FirefoxSessionCookie = {
   name: string
@@ -96,8 +97,8 @@ export async function readFirefoxSessionCookies(
   let file: Buffer
   try {
     file = await readFile(join(profileDir, 'sessionstore-backups', 'recovery.jsonlz4'))
-  } catch {
-    return { cookies: [] }
+  } catch (err) {
+    return errnoCode(err) === 'ENOENT' ? { cookies: [] } : { cookies: [], error: String(err) }
   }
   try {
     return { cookies: parseFirefoxSessionCookies(JSON.parse(decodeMozLz4(file).toString('utf8'))) }

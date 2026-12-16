@@ -24,21 +24,17 @@ export async function runCookieImportTransaction(
     if (invalid) {
       return invalid
     }
-    if (!result.ok) {
+    // The route owner publishes its own badge and then notifies the affected host.
+    if (!result.ok || !admission.targetProfileId) {
       return result
     }
     const { importedCookies, refresh } = result.summary
-    if (
-      admission.targetProfileId &&
-      importedCookies > 0 &&
-      (!refresh || refresh.refreshedSites.length > 0)
-    ) {
+    if (importedCookies > 0 && (!refresh || refresh.refreshedSites.length > 0)) {
       browserSessionRegistry.updateProfileSource(admission.targetProfileId, {
         ...badge,
         importedAt: Date.now()
       })
-    } else if (refresh ? refresh.recordRevision : importedCookies > 0) {
-      // Route imports and refreshes can replace a revision without updating a local badge.
+    } else if (refresh?.recordRevision) {
       browserSessionRegistry.onProfilesChanged?.()
     }
     return result

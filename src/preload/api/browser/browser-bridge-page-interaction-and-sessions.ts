@@ -1,4 +1,5 @@
 import type { BrowserRouteCookieFailure } from '../../../shared/browser/cookies/browser-route-cookie-recovery'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { GoogleCookieClearLocalTarget } from '../../../shared/browser/cookies/browser-google-cookie-clear'
 import type {
   BrowserCaptureCleanPageArgs,
@@ -221,8 +222,9 @@ export const browserPageInteractionAndSessionsApi = {
     return subscribeToIpc('browser:guestEscape', listener)
   },
   sessionListProfiles: () => ipcRenderer.invoke('browser:session:listProfiles'),
-  onSessionProfilesChanged: (callback: () => void): (() => void) => {
-    const listener = (): void => callback()
+  onSessionProfilesChanged: (callback: (hostId?: ExecutionHostId) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, hostId?: ExecutionHostId): void =>
+      callback(hostId)
     return subscribeToIpc('browser:session:profilesChanged', listener)
   },
   prepareSshWorkspacePartition: (args: {

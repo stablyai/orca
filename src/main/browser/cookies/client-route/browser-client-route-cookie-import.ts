@@ -1,4 +1,5 @@
 import { verifyClientCookieTarget } from './browser-client-cookie-pairing'
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import {
   browserCookieImportFailure,
@@ -141,7 +142,8 @@ async function importIntoClientRoutePartition(
   if (!generationStillValid()) {
     return { ok: false, reason: 'Import was canceled.' }
   }
-  if (imported.result.summary.importedCookies > 0 && destination.isProfileJar(imported.partition)) {
+  const { importedCookies, refresh } = imported.result.summary
+  if (importedCookies > 0 && destination.isProfileJar(imported.partition)) {
     // Badge this desktop’s server-route jar, rather than the local profile jar.
     await recordClientRouteCookieImportSource({
       route: target.environmentId,
@@ -152,6 +154,9 @@ async function importIntoClientRoutePartition(
     if (!generationStillValid()) {
       return { ok: false, reason: 'Import was canceled.' }
     }
+  }
+  if (importedCookies > 0 || refresh?.recordRevision) {
+    browserSessionRegistry.onProfilesChanged?.(toRuntimeExecutionHostId(target.environmentId))
   }
   const result = { ...imported.result, profileId: destination.profileId }
   return destination.label === null

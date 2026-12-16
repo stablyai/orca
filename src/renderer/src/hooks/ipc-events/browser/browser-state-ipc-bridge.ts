@@ -14,6 +14,7 @@ import { redactKagiSessionToken } from '../../../../../shared/browser/navigation
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { getLocalFloatingBrowserPageIds } from '../mobile-driver/mobile-driver-ipc-bridge'
 import { useAppStore } from '../../../store/index'
+import { appStoreActions } from '@/store/actions'
 import { findPage } from '../../../store/slices/browser/pages/browser-page-records'
 import {
   acquireBrowserAutomationVisibility,
@@ -297,8 +298,8 @@ export function registerBrowserStateIpcBridge(
     })
   )
   unsubs.push(
-    window.api.browser.onSessionProfilesChanged(() => {
-      void useAppStore.getState().fetchBrowserSessionProfiles(LOCAL_EXECUTION_HOST_ID)
+    window.api.browser.onSessionProfilesChanged((hostId) => {
+      void appStoreActions.fetchBrowserSessionProfiles(hostId ?? LOCAL_EXECUTION_HOST_ID)
     })
   )
 }

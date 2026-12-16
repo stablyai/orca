@@ -1,4 +1,5 @@
 import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import { toSshExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   browserCookieImportFailure,
   type BrowserCookieImportFailure
@@ -163,18 +164,20 @@ async function importIntoSshRoutePartition(
   if (!generationStillValid()) {
     return { ok: false, reason: 'Import was canceled.' }
   }
-  if (imported.result.summary.importedCookies === 0) {
-    return { ...imported.result, profileId: target.browserProfileId }
+  const { importedCookies, refresh } = imported.result.summary
+  if (importedCookies > 0) {
+    await recordClientRouteCookieImportSource({
+      route: sshCookieImportRoute(target.sshTargetId),
+      profileId: target.browserProfileId,
+      source: { ...imported.source.badge, importedAt: Date.now() },
+      isAuthorized: generationStillValid
+    })
+    if (!generationStillValid()) {
+      return { ok: false, reason: 'Import was canceled.' }
+    }
   }
-  // Badge the host's jar on this desktop; the profile's own jar and badge are unchanged.
-  await recordClientRouteCookieImportSource({
-    route: sshCookieImportRoute(target.sshTargetId),
-    profileId: target.browserProfileId,
-    source: { ...imported.source.badge, importedAt: Date.now() },
-    isAuthorized: generationStillValid
-  })
-  if (!generationStillValid()) {
-    return { ok: false, reason: 'Import was canceled.' }
+  if (importedCookies > 0 || refresh?.recordRevision) {
+    browserSessionRegistry.onProfilesChanged?.(toSshExecutionHostId(target.sshTargetId))
   }
   return { ...imported.result, profileId: target.browserProfileId }
 }

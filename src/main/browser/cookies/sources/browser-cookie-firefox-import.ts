@@ -126,6 +126,9 @@ export async function importCookiesFromFirefox(
 
     const hasPartitionColumn = firefoxColumns.has('isPartitionedAttributeSet')
     const sessionStore = await readFirefoxSessionCookies(dirname(browser.cookiesPath))
+    if (sessionStore.error !== undefined) {
+      return browserCookieImportFailure('readFailed', { browser: 'Firefox' })
+    }
     const sessionCookies = sessionStore.cookies
     // Session-store rows go first so a cookies.sqlite row for the same slot wins.
     const sourceCookies: FirefoxCookie[] = [
@@ -230,7 +233,7 @@ export async function importCookiesFromFirefox(
       })
     }
     diag(
-      `  Firefox source has ${rows.length} stored and ${sessionCookies.length} session cookies, ${isolatedSkipped} container or private-context and ${unstorablePartitionSkipped} unstorable partitioned skipped${sessionStore.error ? `; session store: ${sessionStore.error}` : ''}`
+      `  Firefox source has ${rows.length} stored and ${sessionCookies.length} session cookies, ${isolatedSkipped} container or private-context and ${unstorablePartitionSkipped} unstorable partitioned skipped`
     )
     if (validated.length === 0) {
       return browserCookieImportFailure('noValidCookies', { browser: 'Firefox' })

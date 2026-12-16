@@ -17,6 +17,7 @@ import {
   recordCookieImport
 } from './browser-cookie-import-record'
 import {
+  preserveMissingFingerprints,
   recordedRefreshSites,
   siteChangedSinceImport,
   siteValuesDiffer,
@@ -253,6 +254,19 @@ export async function finishCookieRefresh(
       ? !incomplete
       : siteValuesDiffer(plan.before.get(s) ?? [], after.get(s) ?? [], true)
   )
+  const nowSeconds = Date.now() / 1_000
+  for (const site of sitesToUpdate) {
+    if (!changed.has(site)) {
+      after.set(
+        site,
+        preserveMissingFingerprints(
+          plan.record.sites[site]!.cookies,
+          after.get(site) ?? [],
+          nowSeconds
+        )
+      )
+    }
+  }
   const refresh: NonNullable<BrowserCookieImportSummary['refresh']> = {
     refreshedSites,
     // Failures are counted across the batch, so no unchanged site is provably current.

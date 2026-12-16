@@ -138,6 +138,26 @@ it('closes the SQLite handle before removing the temp copy when moz_cookies is m
   expect(removedPaths.map((path) => fs.existsSync(path))).toEqual([false])
 })
 
+it.each(['corrupt', 'unreadable'])(
+  'refuses a SQLite-only import with a %s session store',
+  async (failure) => {
+    const cookiesPath = join(root, 'cookies.sqlite')
+    writeFirefoxCookies(cookiesPath)
+    const backups = join(root, 'sessionstore-backups')
+    fs.mkdirSync(backups)
+    const recovery = join(backups, 'recovery.jsonlz4')
+    if (failure === 'corrupt') {
+      fs.writeFileSync(recovery, 'invalid mozLz4')
+    } else {
+      fs.mkdirSync(recovery)
+    }
+
+    const result = await importCookiesFromFirefox(firefoxBrowser(cookiesPath), 'persist:test', {})
+
+    expect(result).toMatchObject({ ok: false, reasonCode: 'readFailed' })
+  }
+)
+
 it('returns the imported cookies when snapshot cleanup fails', async () => {
   const cookiesPath = join(root, 'cookies.sqlite')
   writeFirefoxCookies(cookiesPath)

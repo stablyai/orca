@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { cookieImportRecordRevision, readCookieImportRecord } from './browser-cookie-import-record'
 import {
+  canApplyCookieRefresh,
   finishCookieRefresh,
   prepareCookieRefresh,
   stageBrowserCookieImport,
@@ -138,23 +139,37 @@ it.each([
   }
 })
 
-it.each(['dark', 'light'])(
-  'keeps a sign-out protected when only the theme cookie writes successfully (%s)',
-  async (theme) => {
+it.each([
+  { signOut: 'before', theme: 'dark' },
+  { signOut: 'before', theme: 'light' },
+  { signOut: 'after', theme: 'light' }
+])(
+  'keeps a sign-out $signOut validation protected when only the $theme theme writes',
+  async ({ signOut, theme }) => {
     directory = mkdtempSync(join(tmpdir(), 'orca-cookie-refresh-'))
     const partition = 'persist:partial'
     const domain = 'example.net'
     const preference = { domain, name: 'theme', value: 'dark' }
     const initialSize = jar.length
-    jar.push(preference, { domain, name: 'sid', value: 'login' })
+    const session = { domain, name: 'sid', value: 'login' }
+    jar.push(preference, session)
     try {
       const publish = await stageBrowserCookieImport(browser, partition, {}, [domain], 0)
       await publish!()
-      jar.pop()
+      if (signOut === 'before') {
+        jar.pop()
+      }
       const record = (await readCookieImportRecord(partition))!
-      const plan = await prepareCookieRefresh(browser, partition, { record, includeChanged: true })
+      const plan = await prepareCookieRefresh(browser, partition, {
+        record,
+        includeChanged: signOut === 'before'
+      })
       if ('result' in plan) {
         throw new Error('Expected a refresh plan')
+      }
+      expect(await canApplyCookieRefresh(partition, plan)).toBe(true)
+      if (signOut === 'after') {
+        jar.pop()
       }
       preference.value = theme
       const staged: PublishCookieRecord[] = []
@@ -181,6 +196,14 @@ it.each(['dark', 'light'])(
         keptChangedSites: ['example.net'],
         targets: []
       })
+      if (signOut === 'after') {
+        jar.push(session)
+        expect(await prepareCookieRefresh(browser, partition, { record: published })).toMatchObject(
+          {
+            targets: ['example.net']
+          }
+        )
+      }
     } finally {
       jar.length = initialSize
       rmSync(directory, { recursive: true, force: true })
