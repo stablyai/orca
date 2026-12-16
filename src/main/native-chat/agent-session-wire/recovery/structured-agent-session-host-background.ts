@@ -25,6 +25,7 @@ export type { AccountSwitchVerdict } from './structured-agent-session-switch-ver
 export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
   accountSwitch?: ReturnType<typeof createAccountSwitchController>
   unopenedRoots?: UnopenedRootRecovery
+  stopRootCommits?: () => void
 }
 
 export type UsageLimitDeliveryHooks = {
@@ -65,10 +66,7 @@ export function start(
       await host.reconcileRestartLeases?.()
       return !context.deps.store.listLeaseHolders().some((r) => r.lease.unreconciled)
     },
-    onRecovered: (id) => {
-      limit?.forget(id)
-      void limit?.tick()
-    },
+    onRecovered: (id) => limit?.recovered(id),
     logger: context.deps.logger
   })
   limit = new StructuredAgentSessionUsageLimitContinue({
@@ -112,6 +110,7 @@ export function start(
     },
     hasLiveAgent: (id) => context.sessions.get(id)?.child != null,
     unopenedRoots,
+    stopRootCommits: db.onSessionCommit(unopenedRoots.committed),
     now: context.now
   })
   limit.start()
@@ -125,6 +124,16 @@ export function opened(
 ): void {
   limit?.forget(id)
   queued.onOpened(id)
+}
+
+export function closeStatus(
+  limit: () => Pick<StructuredAgentSessionUsageLimitContinue, 'evicted'>,
+  delivery: Pick<StructuredAgentSessionClientDelivery, 'closeSession'>
+): StructuredAgentSessionClientDelivery['closeSession'] {
+  return (id, options) => {
+    limit().evicted(id)
+    delivery.closeSession(id, options)
+  }
 }
 
 type PublishedHost = Pick<StructuredAgentSessionHost, 'deps'> & {

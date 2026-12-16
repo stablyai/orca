@@ -795,7 +795,8 @@
           "maximum": "maximum",
           "pty": "pty",
           "capacity": "capacité"
-        }
+        },
+        "deferred": "La modification de cette limite démarre le daemon du terminal."
       },
       "wordSeparators": {
         "description": "Ces caractères, espaces compris, séparent les mots lors d’un double-clic.",
@@ -804,6 +805,9 @@
       "fontSize": {
         "decrease": "Réduire la taille de police",
         "increase": "Augmenter la taille de police"
+      },
+      "manageSessions": {
+        "degraded": "Les nouveaux shells locaux se fermeront quand vous quitterez Orca. Redémarrez le daemon pour rétablir la persistance des terminaux."
       }
     },
     "appearance": {
@@ -1679,8 +1683,10 @@
         "otherBuildUsesHooks": "{{otherBuild}} utilise toujours ces hooks.",
         "otherBuildUsesScripts": "{{otherBuild}} les utilise toujours.",
         "stillInstalledUnits": "Toujours installés : {{units}}",
-        "stillUsedByAgents": "Toujours utilisé par {{names}}."
-      }
+        "stillUsedByAgents": "Toujours utilisé par {{names}}.",
+        "unverifiedDaemon": "Orca n’a pas pu vérifier l’identifiant du processus. Arrêtez manuellement le processus d’arrière-plan du terminal."
+      },
+      "planChanged": "Le plan de désinstallation a changé. Vérifiez-le et confirmez-le à nouveau."
     },
     "notifications": {
       "perfNotices": {
@@ -2941,17 +2947,19 @@
       "bunAotRuntime": {
         "title": "Runtime Bun AOT",
         "description": "Téléchargez un runtime natif pour un démarrage plus rapide et une consommation mémoire réduite.",
-        "copy": "Téléchargez Bun AOT (~88 Mo) pour accélérer les processus auxiliaires en arrière-plan et réduire leur consommation mémoire. Redémarrez pour appliquer. Désactivez pour revenir à Electron.",
+        "copy": "Exécute les processus auxiliaires sur le runtime natif Bun AOT pour démarrer plus vite et consommer moins de mémoire. Désactivez pour revenir à Electron ; cette option expérimentale sera masquée après le redémarrage.",
         "active": "Actif dans cette session.",
         "toggleLabel": "Activer ou désactiver le runtime Bun AOT",
         "restartBanner": "Redémarrez Orca pour appliquer le changement de runtime.",
+        "restartDisableBanner": "Redémarrez Orca pour revenir à Electron. Cette option expérimentale sera masquée après le redémarrage.",
+        "hiddenOnCloseBanner": "Cette expérience est mise en pause pour les nouvelles activations et cette option sera masquée après la fermeture des Paramètres.",
         "restarting": "Redémarrage…",
         "restartNow": "Redémarrer maintenant",
         "dialog": {
           "disableTitle": "Redémarrer pour restaurer le runtime standard",
           "readyTitle": "Runtime Bun AOT prêt",
           "downloadTitle": "Téléchargement du runtime Bun AOT",
-          "disableDesc": "Orca reviendra au runtime auxiliaire Electron standard au redémarrage.",
+          "disableDesc": "Orca reviendra au runtime auxiliaire Electron standard au redémarrage. Cette expérience est mise en pause pour les nouvelles activations et l’option sera masquée après le redémarrage.",
           "readyDesc": "Redémarrez Orca pour lancer les processus auxiliaires avec le runtime Bun AOT compilé.",
           "downloadDesc": "Récupération du binaire auxiliaire natif Bun AOT pour votre machine. Vous pouvez annuler à tout moment pour rester sur le runtime standard."
         },
@@ -4098,7 +4106,6 @@
       "projectHostSetupOptions": {
         "locationNotSet": "Emplacement du projet non défini",
         "hostLocalGitProject": "Ce projet n'a pas de dépôt Git distant correspondant",
-        "hostLocalFolderProject": "Les projets de dossier ne peuvent pas être liés à d'autres hôtes",
         "pendingNotSetUp": "Projet suivi sur cet hôte mais non configuré",
         "pendingSettingUp": "Configuration du projet en cours",
         "pendingError": "La configuration du projet nécessite votre attention",
@@ -6390,7 +6397,7 @@
             "capacityTitle": "Limite de consoles Git Bash atteinte",
             "capacityDetail": "Git Bash a atteint sa limite de 128 consoles. Fermez les terminaux Git Bash inutilisés, puis redémarrez ce terminal.",
             "failedTitle": "Terminal terminé",
-            "failedDetail": "Le processus shell s'est terminé avec le code de sortie {{code}}. Sa sortie est conservée.",
+            "endedDetail": "Le terminal ne s'exécute plus.",
             "close": "Fermer",
             "restart": "Redémarrer"
           },
@@ -8762,10 +8769,13 @@
           "issueCommandChangedBody": "<code>orca.yaml</code> a changé depuis votre dernière approbation. Revérifiez-le avant son exécution au lancement de cet espace de travail avec une issue liée.",
           "vmRecipeChangedBody": "<code>orca.yaml</code> a changé depuis votre dernière approbation. Revérifiez-le avant son exécution préalable au provisionnement d'une VM.",
           "setupRunBody": "Le fichier <code>orca.yaml</code> de ce dépôt s'exécute sur votre machine à la création de cet espace de travail. Ne l'exécutez que si vous faites confiance à <repo/>.",
+          "setupRunOnHostBody": "Le fichier <code>orca.yaml</code> de ce dépôt s'exécute sur <host/> à la création de cet espace de travail. Ne l'exécutez que si vous faites confiance à <repo/>.",
           "archiveRunBody": "Le fichier <code>orca.yaml</code> de ce dépôt s'exécute sur votre machine à la suppression de cet espace de travail. Ne l'exécutez que si vous faites confiance à <repo/>.",
+          "archiveRunOnHostBody": "Le fichier <code>orca.yaml</code> de ce dépôt s'exécute sur <host/> à la suppression de cet espace de travail. Ne l'exécutez que si vous faites confiance à <repo/>.",
           "archiveSharedFolderRunBody": "Tous les espaces de travail de ce projet partagent le dossier <folder/>. Le script d'archivage du fichier <code>orca.yaml</code> de ce projet s'y exécute à la suppression de cet espace de travail. Ne l'exécutez que si vous faites confiance à <repo/>.",
           "archiveSharedFolderChangedBody": "<code>orca.yaml</code> a changé depuis votre dernière approbation. Tous les espaces de travail de ce projet partagent le dossier <folder/>, et le script d'archivage s'y exécute à la suppression de cet espace de travail.",
           "issueCommandRunBody": "Le fichier <code>orca.yaml</code> de ce dépôt s'exécute sur votre machine au lancement de cet espace de travail avec une issue liée. Ne l'exécutez que si vous faites confiance à <repo/>.",
+          "issueCommandRunOnHostBody": "Le fichier <code>orca.yaml</code> de ce dépôt s'exécute sur <host/> au lancement de cet espace de travail avec une issue liée. Ne l'exécutez que si vous faites confiance à <repo/>.",
           "vmRecipeRunBody": "Le fichier <code>orca.yaml</code> de ce dépôt s'exécute sur votre machine avant le provisionnement d'une VM. Ne l'exécutez que si vous faites confiance à <repo/>.",
           "newSetupScript": "Nouveau script de setup",
           "setupScript": "Script de setup",
@@ -16044,16 +16054,12 @@
           "sources": "Sources du catalogue…"
         },
         "PluginManager": {
-          "verified": "vérifié",
-          "unverified": "non vérifié",
           "catalogLoading": "Catalogue",
           "catalogFailedTitle": "Impossible de charger le catalogue de plugins.",
           "catalogFailedBody": "Vos plugins installés continuent de fonctionner.",
           "retry": "Réessayer",
-          "sourceFailedTitle": "Impossible de charger ce catalogue.",
           "sourceFailedBody": "Vos plugins installés continuent de fonctionner.",
           "sources": "Sources…",
-          "sourceStaleTitle": "Impossible d’actualiser ce catalogue.",
           "sourceStaleBody": "Copie de {{value0}} affichée.",
           "shownOf": "{{value0}} sur {{value1}}",
           "installed": "Installés",
@@ -18773,6 +18779,7 @@
           "reconnectTitle": "La session de votre compte Orca a expiré.",
           "reconnectBody": "Connectez-vous à nouveau pour utiliser Orca Relay, ou utilisez le réseau local pour effectuer le couplage via Tailscale ou le même Wi‑Fi.",
           "notEntitledTitle": "Orca Relay n'est pas inclus avec ce compte Orca.",
+          "certificateBody": "Orca n’a pas pu vérifier le certificat du serveur. Essayez un autre réseau ou utilisez le LAN pour appairer via Tailscale ou le même Wi-Fi.",
           "rateLimitedBody": "Orca Relay est occupé. Attendez une minute et réessayez, ou utilisez le LAN pour appairer via Tailscale ou le même Wi‑Fi.",
           "signInTitle": "Orca Relay nécessite un compte Orca.",
           "signInBody": "Connectez-vous dans Paramètres > Compte Orca pour utiliser Orca Relay, ou utilisez le réseau local (LAN) pour appairer via Tailscale ou le même Wi‑Fi."
@@ -21985,10 +21992,7 @@
           "clearSearch": "Effacer la recherche",
           "notInstalled": "Non installé"
         },
-        "PluginListGroup": {
-          "showAll": "Afficher {{value0}} de plus",
-          "showAllTotal": "Afficher les {{value0}} plugins"
-        },
+        "PluginListGroup": {},
         "PluginListRow": {
           "official": "Officiel"
         }
@@ -22460,11 +22464,7 @@
         },
         "PluginCatalogHighlights": {
           "justNow": "à l'instant",
-          "added": "Ajouté {{value0}}",
-          "featured": "À la une",
-          "featuredDetail": "les plus installés, un par catégorie",
-          "newlyAdded": "Récemment ajoutés",
-          "newlyAddedDetail": "dans tous vos catalogues"
+          "added": "Ajouté {{value0}}"
         },
         "PluginsPage": {
           "close": "Fermer les plugins"
@@ -23212,7 +23212,10 @@
         "mentionChecking": "Vérification du chat du bot…",
         "clearingHold": "Effacement de ce chat…",
         "sendingPreviousMessage": "Envoi de votre message précédent…",
-        "sendTemporarilyBlocked": "Envoi impossible pour le moment — attendez la fin de l’action en cours"
+        "sendTemporarilyBlocked": "Envoi impossible pour le moment — attendez la fin de l’action en cours",
+        "uploadNotSent": "Non envoyé : impossible de joindre {{host}}.",
+        "uploadHostUnreachable": "Impossible de joindre {{host}}.",
+        "uploadIncomplete": "Le téléversement de {{name}} n’a pas abouti. {{reason}}"
       },
       "tool": {
         "result": "Résultat",
@@ -24040,6 +24043,7 @@
         "settingsRejected": "Codex n’a pas pu appliquer le modèle et l’effort sélectionnés. Ce changement d’objectif n’a pas été envoyé. Vérifiez la sélection et réessayez.",
         "settingsUnconfirmed": "Codex n’a pas confirmé le modèle et l’effort sélectionnés. Ce changement d’objectif n’a pas été envoyé. Vérifiez le chat et réessayez.",
         "pauseUnconfirmed": "Codex s’est arrêté, mais la mise en pause de son objectif n’a pas été confirmée. Vérifiez l’objectif avant de continuer.",
+        "workloadUnconfirmed": "Codex a accepté la demande d’arrêt. Orca n’a pas pu vérifier que toutes les tâches en arrière-plan sont terminées. Vérifiez si des commandes sont encore en cours avant de continuer.",
         "stopUnconfirmed": "Codex n’a pas pu confirmer l’arrêt. Vérifiez le chat avant de continuer.",
         "noGoal": "Codex n’a aucun objectif à modifier dans ce chat. Définissez-en un avec /goal suivi de l’objectif."
       },
@@ -24141,7 +24145,17 @@
         "renameSessionTerminal": "Renommer la session dans le terminal",
         "timelineTerminal": "Parcourir la chronologie de la session dans le terminal",
         "exportTerminal": "Exporter la session dans le terminal",
-        "buildSwitch": "Passer en mode Build"
+        "buildSwitch": "Passer en mode Build",
+        "antigravityBoost": "Invoquer l’orchestrateur multi-agent Boost pour les tâches complexes",
+        "antigravityBrowser": "Invoquer un agent navigateur pour les tâches web",
+        "antigravityCompact": "Compacter la conversation maintenant (résumer l’historique pour libérer la fenêtre de contexte)",
+        "antigravityGoal": "Exécuter jusqu’à ce que l’objectif indiqué soit entièrement atteint",
+        "antigravityGrillMe": "Me poser des questions pour s’aligner sur un plan",
+        "antigravityLearn": "Analyser les réussites ou corrections récentes pour enregistrer des skills ou des règles réutilisables",
+        "antigravityPlan": "Planifier soigneusement avant d’exécuter une tâche",
+        "antigravitySchedule": "Exécuter une instruction selon une planification récurrente ou un minuteur unique",
+        "antigravityTeamwork": "Invoquer une équipe d’agents pour traiter de grands projets de façon autonome",
+        "antigravityUsage": "Afficher l’utilisation des tokens de la session et le quota du compte"
       },
       "transcript": {
         "imageFallback": "Image"
@@ -25982,9 +25996,9 @@
           "archive": "Archiver",
           "delete": "Supprimer",
           "merged": "Supprimer les espaces de travail fusionnés",
-          "mergedDescription": "Toutes les modifications de l’espace de travail figurent dans une pull request fusionnée.",
+          "mergedDescription": "Toutes les modifications sont dans une pull request fusionnée ou ont rejoint la branche de base par squash ou rebase.",
           "unchanged": "Supprimer les espaces de travail inchangés",
-          "unchangedDescription": "Aucun commit au-delà de la branche par défaut et aucune modification.",
+          "unchangedDescription": "Aucune modification ni aucun commit en avance sur la branche de base. Inclut les avances rapides sans PR.",
           "inactiveCleanUp": "Nettoyer les espaces de travail inactifs",
           "inactive": "Supprimer les espaces de travail inactifs",
           "automationRuns": "Supprimer les espaces de travail d'automatisation terminés",
@@ -26096,6 +26110,7 @@
           "delete": "supprimer",
           "automatic": "automatique",
           "pullRequest": "PR",
+          "defaultBranch": "branche par défaut",
           "inactiveDescription": "Aucune activité depuis un certain nombre de jours.",
           "stale": "obsolète",
           "days": "jours",
@@ -26686,6 +26701,19 @@
     "shared": {
       "useDaemonActions": {
         "restartFailed": "Impossible de redémarrer le service du terminal.",
+        "serviceChanged": "Le service du terminal a changé. Vérifiez à nouveau la demande de redémarrage.",
+        "relayDone": "Le relais des agents a redémarré.",
+        "relayExpired": "La demande de redémarrage du relais a expiré. Le service du terminal a déjà redémarré.",
+        "relayFailed": "Le service du terminal a redémarré, mais pas le relais des agents.",
+        "relayTitle": "Redémarrer le relais des agents ?",
+        "relayRetryFailed": "Impossible de joindre le relais des agents. Réessayez.",
+        "relayReview": "Vérifiez à nouveau le relais sans redémarrer vos terminaux. Orca vous demandera confirmation avant d’arrêter les agents en cours d’exécution.",
+        "relayConfirm": "Le redémarrage du relais arrêtera les agents qui s’y exécutent. Tout travail non enregistré sera perdu. Vos terminaux resteront ouverts.",
+        "checkRelay": "Vérifier le relais",
+        "restartRelay": "Redémarrer le relais",
+        "checkingRelay": "Vérification…",
+        "adoptedTitle": "Redémarrer le service du terminal en cours d’exécution ?",
+        "adoptedDescription": "Orca s’est connecté à un service de terminal existant. Le redémarrage de ce service fermera ses terminaux et arrêtera ses agents, y compris ceux sans onglet ouvert. Tout travail non enregistré sera perdu.",
         "killAllSessionsDescription": "Termine chaque session de terminal et ses agents, y compris ceux sans onglet ouvert. Le travail non enregistré est perdu.",
         "someSessionsUnchecked": "Certaines sessions n’ont pas pu être vérifiées."
       }
@@ -29066,6 +29094,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "Aucun des éléments renvoyés par GitHub ne correspond aux dépôts sélectionnés dans Orca."
+    },
     "layout": {
       "board": "Board",
       "roadmap": "Feuille de route",
@@ -29604,7 +29635,8 @@
     },
     "chart": {
       "folderSizes": "Tailles des dossiers",
-      "clickToZoom": "Cliquez sur un espace de travail pour zoomer"
+      "clickToZoom": "Cliquez sur un espace de travail pour zoomer",
+      "moreItems": "{{value0}} autres"
     },
     "status": {
       "notManaged": "Non géré"
@@ -29874,6 +29906,10 @@
       "newerSchema": "Ce profil a été enregistré par une version plus récente d'Orca. Ouvrez-le avec cette version ou une version ultérieure. Votre profil n'a pas été modifié.",
       "revisionConflict": "Le profil actif a changé pendant le démarrage d'Orca. Fermez les autres processus Orca qui utilisent ce profil, puis redémarrez Orca.",
       "writerUnavailable": "Orca n'a pas pu démarrer l'enregistrement du profil. Redémarrez Orca ; si le problème persiste, réparez ou réinstallez cette version.",
+      "walDirectorySettings": "Définissez {{cliSetting}} pour l’interface en ligne de commande d’Orca ou {{serverSetting}} si vous lancez orcad directement.",
+      "walLocalDirectory": "Utilisez un répertoire privé accessible en écriture sur un disque local persistant. Si le répertoire est vide, un nouveau profil sera créé.",
+      "walSharedMemoryUnavailable": "Orca n’a pas pu utiliser la mémoire partagée du journal WAL de SQLite dans {{directory}}.",
+      "walUnsupportedMounts": "Cela peut se produire sur des montages NFS, SMB, SSHFS ou d’autres montages FUSE sans que la base de données soit nécessairement endommagée.",
       "publicationUnavailable": "Orca n'a pas pu enregistrer l'état du profil en toute sécurité dans {{directory}}.",
       "publicationNeedsHardLinks": "Cet emplacement doit prendre en charge les liens physiques, et Orca doit avoir l'autorisation de les créer.",
       "publicationMoveData": "Fermez Orca et orcad avant de vérifier les autorisations du dossier ou de déplacer tout le répertoire de données d'Orca vers un système de fichiers local accessible en écriture et prenant en charge les liens physiques, comme APFS, NTFS ou ext4.",
@@ -30852,7 +30888,10 @@
         "issuePermissionDenied": "Vous n'avez pas l'autorisation de modifier cette issue. Vérifiez les scopes de votre token GitLab.",
         "jobLogPermissionDenied": "Vous n'avez pas l'autorisation de lire le journal de ce job. Vérifiez les scopes de votre token GitLab.",
         "jobProjectNotFound": "Impossible de trouver le projet GitLab de ce job.",
-        "jobLogFailed": "Échec du chargement du journal du job : {{detail}}"
+        "jobLogFailed": "Échec du chargement du journal du job : {{detail}}",
+        "issueSearchUpdateRequired": "La recherche d’issues nécessite un serveur Orca plus récent. Mettez à jour le serveur et réessayez.",
+        "mrInvolvementUpdateRequired": "Le filtrage des merge requests qui vous concernent nécessite un serveur Orca plus récent. Mettez à jour le serveur et réessayez.",
+        "readyForReviewUpdateRequired": "Marquer une merge request comme prête nécessite un serveur Orca plus récent. Mettez à jour le serveur et réessayez."
       }
     },
     "startPoint": {
@@ -33353,6 +33392,7 @@
       "pickTwo": "Sélectionnez au moins 2 bots",
       "sameComputer": "Les bots d’un groupe doivent être sur le même ordinateur.",
       "pairedComputersOnly": "Les groupes ne peuvent ajouter que des bots provenant d’ordinateurs associés.",
+      "relayedWslUnsupported": "Les bots de l’hôte WSL d’un autre ordinateur ne peuvent être dans un groupe qu’avec des bots de ce même hôte.",
       "needsLocalBot": "Ce groupe a besoin d’au moins un bot sur cet ordinateur.",
       "thisComputer": "Cet ordinateur",
       "remoteNeedsChat": "Ouvrez une fois un chat avec {{name}}, puis ajoutez-le au groupe.",
@@ -33807,6 +33847,7 @@
       "groupNameTaken": "{{name}} est déjà dans ce groupe. Les membres doivent avoir des noms différents pour que les mentions restent sans ambiguïté.",
       "groupPostFromHost": "Pour publier dans un groupe avec des bots sur d’autres ordinateurs, utilisez {{host}}.",
       "groupPeerTooOld": "Mettez à jour Orca sur {{host}} pour ajouter ses bots à un groupe.",
+      "groupRelayedWslHost": "Les bots de l’hôte WSL d’un autre ordinateur ne peuvent être dans un groupe qu’avec des bots de ce même hôte.",
       "attachmentUnreadable": "Impossible de lire {{name}}.",
       "attachmentTooLarge": "{{name}} dépasse {{maxMb}} Mo.",
       "attachmentUploading": "{{name}} est encore en cours d’envoi.",
@@ -36112,6 +36153,7 @@
     "antigravityKeychainUnanswered": "Le trousseau n'a pas répondu. Déverrouillez-le puis réessayez.",
     "antigravityKeychainDenied": "L'accès à la connexion agy dans le trousseau a été refusé à Orca. Autorisez-le lorsque demandé pour afficher ou changer de compte.",
     "antigravityMultipleSignInRequests": "Antigravity a lancé plusieurs demandes de connexion Google.",
+    "orcaAccountCertificateFailed": "Orca n’a pas pu vérifier le certificat du serveur de connexion ({{code}}). Vérifiez les paramètres réseau ou ceux du proxy.",
     "orcaAccountOrgPolicyInvalid": "Cet appareil dispose d'une politique d'organisation invalide ({{error}}). Contactez votre administrateur informatique.",
     "orcaAccountOrgNotApproved": "Cet appareil est géré par votre organisation. Connectez-vous avec un compte appartenant à une organisation approuvée.",
     "gitAmInProgress": "Terminez ou annulez le git am en cours avant de commiter.",
@@ -36152,5 +36194,14 @@
       "hostAsleep": "{{host}} est en veille. Ces redirections fonctionneront à nouveau dès son réveil : ouvrez un terminal dessus pour le réveiller.",
       "hostNeedsUpdate": "{{host}} doit être mis à jour sur {{machine}} pour que ces redirections fonctionnent."
     }
+  },
+  "projectSetup": {
+    "absolutePath": "Le chemin du projet doit être un chemin absolu",
+    "folderAlreadyLinked": "Ce dossier est déjà lié à un autre projet.",
+    "folderRequired": "Un projet de dossier doit être lié à un dossier sur l’hôte sélectionné.",
+    "ambiguousSourceFolder": "Impossible d’identifier un dossier source unique. Sélectionnez de nouveau le projet.",
+    "destinationLinkUnconfirmed": "Impossible de confirmer le lien du dossier sur l’hôte de destination.",
+    "sourceLinkUnconfirmed": "La destination a été ajoutée, mais le lien de la source n’a pas pu être confirmé. Reconnectez la source et relancez cette configuration.",
+    "folderLinkUpdateRequired": "Mettez à jour Orca sur cet hôte pour lier des projets de dossier."
   }
 }

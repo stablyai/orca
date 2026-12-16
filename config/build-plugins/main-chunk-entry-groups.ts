@@ -1,5 +1,6 @@
 import type { Rollup } from 'vite'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
+import { PACKED_BACKEND_AGENT_SESSION_CHUNK } from './main-chunk-classification-rules'
 
 // Explicit non-CLI entries unpacked in config/electron-builder.config.cjs.
 export const UNPACKED_MAIN_WORKER_ENTRY_NAMES = [
@@ -126,6 +127,12 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
     pattern: /\/src\/shared\/speech\/dictation\/dictation-english-words\.ts$/
   },
   {
+    // The renderer's idle update check reaches only these; inside misc it would load every lazy domain.
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}agent-cli-update`,
+    pattern:
+      /\/src\/main\/(?:agent-cli-update\/|runtime\/rpc\/methods\/host-management\/agent-cli-)/
+  },
+  {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}vault-usage`,
     pattern: /\/src\/(?:main|shared)\/(?:ai-vault|ai-vault-search|usage|speech|rate-limits)\//
   },
@@ -140,9 +147,8 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
       /\/src\/(?:main|shared)\/(?:ipc(?!\/wsl\/)|git|filesystem|workspaces|worktree|worktrees|source-control|repos|projects)\//
   },
   {
-    // The Windows-only reporter statically imports the WSL move orchestrator from IPC.
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}wsl-ipc`,
-    pattern: /\/src\/main\/(?:ipc\/wsl\/|telemetry\/wsl-usage-reporter\.ts$)/
+    pattern: /\/src\/main\/ipc\/wsl\//
   }
 ]
 
@@ -159,9 +165,8 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}worker-core`, priority: 68 },
   { name: `${UNPACKED_CHUNK_PREFIX}zod`, priority: 67 },
   { name: `${UNPACKED_CHUNK_PREFIX}yaml`, priority: 66.5 },
-  { name: `${UNPACKED_CHUNK_PREFIX}worker-daemon`, priority: 66 },
+  { name: `${UNPACKED_CHUNK_PREFIX}worker-shared`, priority: 66 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-watchdog`, priority: 65 },
-  { name: `${UNPACKED_CHUNK_PREFIX}worker-shared`, priority: 64 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-scanner-shared`, priority: 63.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}scanner-zodfree-shared`, priority: 63.25 },
   { name: `${UNPACKED_CHUNK_PREFIX}scanner-startup`, priority: 63 },
@@ -181,6 +186,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}cli-profile-startup`, priority: 50.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}cli-startup`, priority: 50 },
   { name: `${UNPACKED_CHUNK_PREFIX}cli-workers`, priority: 47 },
+  { name: `${UNPACKED_CHUNK_PREFIX}cli-desktop`, priority: 46 },
   { name: `${UNPACKED_CHUNK_PREFIX}cli`, priority: 45 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-startup`, priority: 40 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers`, priority: 35 },
@@ -198,6 +204,8 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: 'packed-backend', priority: 24 },
   { name: 'packed-backend-deferred', priority: 23.95 },
   { name: 'packed-backend-plugin-startup', priority: 23.92 },
+  // Above every lazy domain so none of them is required by it.
+  { name: PACKED_BACKEND_AGENT_SESSION_CHUNK, priority: 23.91 },
   ...PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.filter(
     (name) => name !== `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}plugins`
   ).map((name, index) => ({
@@ -215,12 +223,18 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${PACKED_LAZY_CHUNK_PREFIX}deferred`, priority: 19.3 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}plugin-startup`, priority: 19.2 },
   ...MAIN_LAZY_DOMAIN_RULES.filter(
-    (rule) => rule.chunk !== `${PACKED_LAZY_CHUNK_PREFIX}plugins`
+    (rule) =>
+      rule.chunk !== `${PACKED_LAZY_CHUNK_PREFIX}plugins` &&
+      rule.chunk !== `${PACKED_LAZY_CHUNK_PREFIX}wsl-ipc`
   ).map((rule, index) => ({
     name: rule.chunk,
-    priority: 19 - index
+    priority: 19 - index * 0.5
   })),
+  { name: `${PACKED_LAZY_CHUNK_PREFIX}codex-session-backfill`, priority: 9.5 },
+  { name: `${PACKED_LAZY_CHUNK_PREFIX}wsl-startup`, priority: 9 },
+  { name: `${PACKED_LAZY_CHUNK_PREFIX}wsl-ipc`, priority: 8 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}misc`, priority: 6 },
+  { name: `${PACKED_LAZY_CHUNK_PREFIX}plugin-catalog`, priority: 5.5 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}plugins`, priority: 5 }
 ]
 
@@ -264,6 +278,19 @@ export function normalizeModulePath(id: string): string {
 
 export function classifyMainLazyChunk(id: string): string {
   const normalized = normalizeModulePath(id)
+  // Windows host and automatic move recovery run independently of drive conversion requests.
+  if (
+    /\/src\/main\/ipc\/wsl\/(?!wsl-drive-)/.test(normalized) ||
+    normalized.endsWith('/wsl-move-main-startup.ts') ||
+    normalized.endsWith('/wsl-host-browser-route-partition.ts') ||
+    normalized.endsWith('/wsl-usage-reporter.ts')
+  ) {
+    return `${PACKED_LAZY_CHUNK_PREFIX}wsl-startup`
+  }
+  // The scheduled history migration would otherwise share main-lazy-agents and load every lazy domain.
+  if (normalized.includes('/src/main/codex/history/backfill/')) {
+    return `${PACKED_LAZY_CHUNK_PREFIX}codex-session-backfill`
+  }
   for (const rule of MAIN_LAZY_DOMAIN_RULES) {
     if (rule.pattern.test(normalized)) {
       return rule.chunk
@@ -274,6 +301,10 @@ export function classifyMainLazyChunk(id: string): string {
 
 export function classifyPackedBackendLazyChunk(id: string): string {
   const normalized = normalizeModulePath(id)
+  // Move recovery already needs the remote migration coordinators.
+  if (normalized.includes('/src/main/persistence/moving-wsl-projects/')) {
+    return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}remote`
+  }
   for (const rule of MAIN_LAZY_DOMAIN_RULES) {
     if (rule.pattern.test(normalized)) {
       return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}${rule.chunk.slice(PACKED_LAZY_CHUNK_PREFIX.length)}`

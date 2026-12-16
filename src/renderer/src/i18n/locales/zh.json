@@ -172,7 +172,8 @@
           "maximum": "最大值",
           "pty": "pty",
           "capacity": "容量"
-        }
+        },
+        "deferred": "更改此上限会启动终端守护进程"
       },
       "wordSeparators": {
         "description": "双击时，这些字符（包括空格）用于分隔单词。",
@@ -181,6 +182,9 @@
       "fontSize": {
         "decrease": "减小字体大小",
         "increase": "增大字体大小"
+      },
+      "manageSessions": {
+        "degraded": "退出 Orca 时，新建的本地 Shell 会话将结束。请重启守护进程，让终端会话在退出 Orca 后仍能继续运行。"
       }
     },
     "appearance": {
@@ -1026,8 +1030,10 @@
         "otherBuildUsesHooks": "{{otherBuild}} 仍在使用这些钩子。",
         "otherBuildUsesScripts": "{{otherBuild}} 仍在使用它们。",
         "stillInstalledUnits": "仍已安装：{{units}}",
-        "stillUsedByAgents": "仍被 {{names}} 使用。"
-      }
+        "stillUsedByAgents": "仍被 {{names}} 使用。",
+        "unverifiedDaemon": "Orca 无法验证进程 ID。请手动停止终端后台进程。"
+      },
+      "planChanged": "卸载计划已更改。请检查并再次确认。"
     },
     "notifications": {
       "perfNotices": {
@@ -2265,17 +2271,19 @@
       "bunAotRuntime": {
         "title": "Bun AOT 运行时",
         "description": "下载原生运行时以加快启动并降低内存占用。",
-        "copy": "下载 Bun AOT（约 88 MB）以加快后台辅助进程启动并降低内存占用。重启后生效。关闭可切回 Electron。",
+        "copy": "在原生 Bun AOT 运行时中运行后台辅助进程，以加快启动并降低内存占用。关闭可切回 Electron；重启后此实验性开关将被隐藏。",
         "active": "已在当前会话中生效。",
         "toggleLabel": "切换 Bun AOT 运行时",
         "restartBanner": "重启 Orca 以应用运行时更改。",
+        "restartDisableBanner": "重启 Orca 以切回 Electron。重启后此实验性开关将被隐藏。",
+        "hiddenOnCloseBanner": "此实验已暂停新用户开启，关闭设置后该开关将被隐藏。",
         "restarting": "正在重启…",
         "restartNow": "立即重启",
         "dialog": {
           "disableTitle": "重启以恢复标准运行时",
           "readyTitle": "Bun AOT 运行时已就绪",
           "downloadTitle": "正在下载 Bun AOT 运行时",
-          "disableDesc": "Orca 将在重启后切回标准 Electron 辅助运行时。",
+          "disableDesc": "Orca 将在重启后切回标准 Electron 辅助运行时。此实验已暂停新用户开启，重启后该开关将被隐藏。",
           "readyDesc": "重启 Orca 以使用预编译的 Bun AOT 运行时启动后台辅助进程。",
           "downloadDesc": "正在为你的电脑获取原生 Bun AOT 辅助程序二进制文件。你可以随时取消并继续使用标准运行时。"
         },
@@ -3545,7 +3553,6 @@
       "projectHostSetupOptions": {
         "locationNotSet": "尚未设置项目位置",
         "hostLocalGitProject": "此项目没有匹配的 Git 远程仓库",
-        "hostLocalFolderProject": "文件夹项目无法关联到其他主机",
         "pendingNotSetUp": "已在此主机跟踪项目，但尚未设置",
         "pendingSettingUp": "项目设置进行中",
         "pendingError": "项目设置需要处理",
@@ -5674,7 +5681,7 @@
             "capacityTitle": "已达到 Git Bash 控制台上限",
             "capacityDetail": "Git Bash 已达到 128 个控制台的上限，关闭未使用的 Git Bash 终端，然后重新启动此终端",
             "failedTitle": "终端已退出",
-            "failedDetail": "Shell 进程以退出代码 {{code}} 结束，输出已保留",
+            "endedDetail": "终端已不再运行",
             "close": "关闭",
             "restart": "重新启动"
           },
@@ -7925,10 +7932,13 @@
           "issueCommandChangedBody": "<code>orca.yaml</code> 自你上次批准后已更改。它会在启动带有关联议题的此工作区时运行，请在运行前重新审查",
           "vmRecipeChangedBody": "<code>orca.yaml</code> 自你上次批准后已更改。它会在预配 VM 前运行，请在运行前重新审查",
           "setupRunBody": "此仓库的 <code>orca.yaml</code> 会在创建此工作区时在你的计算机上运行。仅在信任 <repo/> 时运行",
+          "setupRunOnHostBody": "此仓库的 <code>orca.yaml</code> 会在创建此工作区时在 <host/> 上运行。仅在信任 <repo/> 时运行",
           "archiveRunBody": "此仓库的 <code>orca.yaml</code> 会在移除此工作区时在你的计算机上运行。仅在信任 <repo/> 时运行",
+          "archiveRunOnHostBody": "此仓库的 <code>orca.yaml</code> 会在移除此工作区时在 <host/> 上运行。仅在信任 <repo/> 时运行",
           "archiveSharedFolderRunBody": "此项目的所有工作区共享文件夹 <folder/>。此项目 <code>orca.yaml</code> 中的归档脚本会在删除此工作区时在该文件夹中运行。仅在信任 <repo/> 时运行。",
           "archiveSharedFolderChangedBody": "<code>orca.yaml</code> 自你上次批准后已更改。此项目的所有工作区共享文件夹 <folder/>，归档脚本会在删除此工作区时在该文件夹中运行。",
           "issueCommandRunBody": "此仓库的 <code>orca.yaml</code> 会在启动带有关联议题的此工作区时在你的计算机上运行。仅在信任 <repo/> 时运行",
+          "issueCommandRunOnHostBody": "此仓库的 <code>orca.yaml</code> 会在启动带有关联议题的此工作区时在 <host/> 上运行。仅在信任 <repo/> 时运行",
           "vmRecipeRunBody": "此仓库的 <code>orca.yaml</code> 会在预配 VM 前在你的计算机上运行。仅在信任 <repo/> 时运行",
           "newSetupScript": "新的设置脚本",
           "setupScript": "设置脚本",
@@ -15202,16 +15212,12 @@
           "sources": "目录来源…"
         },
         "PluginManager": {
-          "verified": "已验证",
-          "unverified": "未验证",
           "catalogLoading": "目录",
           "catalogFailedTitle": "无法加载插件目录",
           "catalogFailedBody": "已安装的插件仍可正常使用",
           "retry": "重试",
-          "sourceFailedTitle": "无法加载此目录",
           "sourceFailedBody": "已安装的插件仍可正常使用",
           "sources": "来源…",
-          "sourceStaleTitle": "无法刷新此目录",
           "sourceStaleBody": "显示的是 {{value0}} 的副本",
           "shownOf": "{{value0}} / {{value1}}",
           "installed": "已安装",
@@ -17869,6 +17875,7 @@
           "reconnectTitle": "你的 Orca 账户会话已过期",
           "reconnectBody": "请重新登录以使用 Orca Relay，或通过 Tailscale 或同一 Wi‑Fi 使用局域网配对",
           "notEntitledTitle": "此 Orca 账户不包含 Orca Relay",
+          "certificateBody": "Orca 无法验证服务器证书。请尝试其他网络，或选择 LAN，通过 Tailscale 或同一 Wi‑Fi 配对。",
           "rateLimitedBody": "Orca Relay 正忙，请等待一分钟再重试，或使用 LAN 通过 Tailscale 或同一 Wi‑Fi 配对",
           "signInTitle": "Orca Relay 需要 Orca 账户。",
           "signInBody": "请在「设置 > Orca 账户」中登录以使用 Orca Relay，或使用局域网通过 Tailscale 或同一 Wi-Fi 进行配对。"
@@ -21034,10 +21041,7 @@
           "clearSearch": "清除搜索",
           "notInstalled": "未安装"
         },
-        "PluginListGroup": {
-          "showAll": "再显示 {{value0}} 个",
-          "showAllTotal": "显示全部 {{value0}} 个插件"
-        },
+        "PluginListGroup": {},
         "PluginListRow": {
           "official": "官方"
         }
@@ -21514,11 +21518,7 @@
         },
         "PluginCatalogHighlights": {
           "justNow": "刚刚",
-          "added": "{{value0}}添加",
-          "featured": "精选",
-          "featuredDetail": "每个类别中安装量最多的一个",
-          "newlyAdded": "最近添加",
-          "newlyAddedDetail": "来自你的所有目录"
+          "added": "{{value0}}添加"
         },
         "PluginsPage": {
           "close": "关闭插件"
@@ -22236,7 +22236,10 @@
         "mentionChecking": "正在检查 bot 的聊天…",
         "clearingHold": "正在清空此聊天…",
         "sendingPreviousMessage": "正在发送上一条消息…",
-        "sendTemporarilyBlocked": "暂时无法发送，请等待当前操作完成"
+        "sendTemporarilyBlocked": "暂时无法发送，请等待当前操作完成",
+        "uploadNotSent": "未发送：无法连接到 {{host}}。",
+        "uploadHostUnreachable": "无法连接到 {{host}}。",
+        "uploadIncomplete": "{{name}} 未完成上传。{{reason}}"
       },
       "tool": {
         "result": "结果",
@@ -23015,6 +23018,7 @@
         "settingsRejected": "Codex 无法应用所选模型和推理强度。此目标更改尚未发送。请检查选择后重试",
         "settingsUnconfirmed": "Codex 未确认所选模型和推理强度。此目标更改尚未发送。请检查聊天后重试",
         "pauseUnconfirmed": "Codex 已停止运行，但尚未确认目标已暂停。请在继续前检查目标",
+        "workloadUnconfirmed": "Codex 已接受停止请求。Orca 无法确认所有后台任务是否已结束。请检查是否仍有命令在运行，然后再继续。",
         "stopUnconfirmed": "Codex 无法确认停止。请在继续前检查聊天",
         "noGoal": "Codex 在此聊天中没有可更改的目标，请使用 /goal 加上目标内容来设定"
       },
@@ -23116,7 +23120,17 @@
         "renameSessionTerminal": "在终端中重命名会话",
         "timelineTerminal": "在终端中浏览会话时间线",
         "exportTerminal": "在终端中导出会话",
-        "buildSwitch": "切换到构建模式"
+        "buildSwitch": "切换到构建模式",
+        "antigravityBoost": "调用 Boost 多智能体编排器处理复杂任务",
+        "antigravityBrowser": "调用浏览器智能体执行网页任务",
+        "antigravityCompact": "立即压缩对话（总结历史以释放上下文窗口）",
+        "antigravityGoal": "持续运行直至指定目标完全达成",
+        "antigravityGrillMe": "通过提问访谈对齐计划",
+        "antigravityLearn": "回顾近期的成功或纠正以沉淀可复用技能或规则",
+        "antigravityPlan": "执行任务前先仔细规划",
+        "antigravitySchedule": "按定期计划或一次性计时器执行指令",
+        "antigravityTeamwork": "调用多智能体团队自主处理大型项目",
+        "antigravityUsage": "显示会话 Token 用量与账户配额"
       },
       "transcript": {
         "imageFallback": "图片"
@@ -24923,9 +24937,9 @@
           "archive": "归档",
           "delete": "删除",
           "merged": "删除已合并的工作区",
-          "mergedDescription": "工作区的所有更改均已包含在合并的拉取请求中。",
+          "mergedDescription": "所有更改均已包含在合并的拉取请求中，或已通过压缩合并或变基纳入基准分支。",
           "unchanged": "删除无改动的工作区",
-          "unchangedDescription": "相对默认分支没有新提交，也没有任何编辑",
+          "unchangedDescription": "没有未提交的更改，也没有领先于基准分支的提交。包括未通过 PR 进行快进合并的情况。",
           "inactiveCleanUp": "清理不活跃的工作区",
           "inactive": "删除不活跃的工作区",
           "automationRuns": "删除已完成的自动化工作区",
@@ -25035,6 +25049,7 @@
           "delete": "删除",
           "automatic": "自动",
           "pullRequest": "PR",
+          "defaultBranch": "默认分支",
           "inactiveDescription": "若干天没有活动",
           "stale": "陈旧",
           "days": "天",
@@ -25604,6 +25619,19 @@
     "shared": {
       "useDaemonActions": {
         "restartFailed": "无法重新启动终端服务",
+        "serviceChanged": "终端服务已更改。请重新确认是否重启。",
+        "relayDone": "智能体中继已重启。",
+        "relayExpired": "中继重启请求已过期。终端服务已经重启。",
+        "relayFailed": "终端服务已重启，但智能体中继未能重启。",
+        "relayTitle": "要重启智能体中继吗？",
+        "relayRetryFailed": "无法连接到智能体中继。请重试。",
+        "relayReview": "无需重启终端即可再次检查中继。停止任何正在运行的智能体前，Orca 都会先请你确认。",
+        "relayConfirm": "重启中继会停止通过该中继运行的智能体。未保存的工作将会丢失。终端将保持打开状态。",
+        "checkRelay": "检查中继",
+        "restartRelay": "重启中继",
+        "checkingRelay": "正在检查…",
+        "adoptedTitle": "要重启正在运行的终端服务吗？",
+        "adoptedDescription": "Orca 已连接到现有的终端服务。重启该服务会终止其所有终端和智能体，包括没有打开标签页的终端和智能体。未保存的工作将会丢失。",
         "killAllSessionsDescription": "结束所有终端会话及其智能体，包括没有打开标签页的会话。未保存的工作将会丢失",
         "someSessionsUnchecked": "无法检查部分会话。"
       }
@@ -28414,6 +28442,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "GitHub 返回的事项中，没有与 Orca 中所选仓库匹配的事项"
+    },
     "layout": {
       "board": "看板",
       "roadmap": "路线图",
@@ -29117,7 +29148,8 @@
     },
     "chart": {
       "clickToZoom": "点击工作区以放大查看",
-      "folderSizes": "文件夹大小"
+      "folderSizes": "文件夹大小",
+      "moreItems": "另有 {{value0}} 项"
     },
     "window": {
       "errorDescription": "关闭并重新打开空间分析以重试",
@@ -29410,6 +29442,10 @@
       "newerSchema": "此配置文件由较新版本的 Orca 保存。请使用该版本或更新版本打开。你的配置文件未被更改",
       "revisionConflict": "Orca 启动期间，当前配置文件发生了更改。请关闭使用此配置文件的其他 Orca 进程，然后重新启动 Orca",
       "writerUnavailable": "Orca 无法启动配置文件保存功能。请重新启动 Orca；如果问题仍然存在，请修复或重新安装此版本",
+      "walDirectorySettings": "使用 Orca CLI 时，请设置 {{cliSetting}}。直接启动 orcad 时，请设置 {{serverSetting}}。",
+      "walLocalDirectory": "请在可持久保存数据的本地磁盘上使用仅自己可访问且可写的目录。使用空目录会创建新配置文件。",
+      "walSharedMemoryUnavailable": "Orca 无法在 {{directory}} 中使用 SQLite WAL 共享内存。",
+      "walUnsupportedMounts": "使用 NFS、SMB、SSHFS 或其他 FUSE 挂载时可能会出现这种情况，这并不意味着数据库已损坏。",
       "publicationUnavailable": "Orca 无法将配置文件状态安全地保存到 {{directory}}",
       "publicationNeedsHardLinks": "此位置必须支持硬链接，且 Orca 需要创建硬链接的权限",
       "publicationMoveData": "在检查文件夹权限，或将整个 Orca 数据目录移动到支持硬链接的可写本地文件系统（如 APFS、NTFS 或 ext4）之前，请关闭 Orca 和 orcad",
@@ -30206,7 +30242,10 @@
         "issuePermissionDenied": "你没有权限编辑此议题。请检查 GitLab 令牌范围",
         "jobLogPermissionDenied": "你没有权限读取此作业的日志。请检查 GitLab 令牌范围",
         "jobProjectNotFound": "找不到此作业的 GitLab 项目",
-        "jobLogFailed": "加载作业日志失败：{{detail}}"
+        "jobLogFailed": "加载作业日志失败：{{detail}}",
+        "issueSearchUpdateRequired": "搜索议题需要更新版本的 Orca 服务器，请更新服务器后重试",
+        "mrInvolvementUpdateRequired": "按你的参与筛选合并请求需要更新版本的 Orca 服务器，请更新服务器后重试",
+        "readyForReviewUpdateRequired": "将合并请求标记为就绪需要更新版本的 Orca 服务器，请更新服务器后重试"
       }
     },
     "startPoint": {
@@ -32774,6 +32813,7 @@
       "pickTwo": "请至少选择 2 个 bot",
       "sameComputer": "群组中的 bots 必须位于同一台电脑上",
       "pairedComputersOnly": "群组只能添加来自已配对电脑的 bots",
+      "relayedWslUnsupported": "另一台电脑的 WSL 主机上的机器人只能与同一主机上的机器人组成群组",
       "needsLocalBot": "此群组至少需要一个位于这台电脑上的 bot",
       "thisComputer": "这台电脑",
       "remoteNeedsChat": "请先与 {{name}} 打开一次聊天，然后再将它添加到群组",
@@ -33972,6 +34012,7 @@
       "groupNameTaken": "{{name}} 已在这个群组中。成员需要不同的名称，提及才不会混淆",
       "groupPostFromHost": "要在包含其他电脑上机器人的群组中发帖，请使用 {{host}}",
       "groupPeerTooOld": "请更新 {{host}} 上的 Orca，才能把它的机器人加入群组",
+      "groupRelayedWslHost": "另一台电脑的 WSL 主机上的机器人只能与同一主机上的机器人组成群组",
       "attachmentUnreadable": "无法读取 {{name}}",
       "attachmentTooLarge": "{{name}} 超过 {{maxMb}} MB",
       "attachmentUploading": "{{name}} 仍在上传",
@@ -35475,6 +35516,7 @@
     "antigravityKeychainUnanswered": "钥匙串未响应。请解锁后重试。",
     "antigravityKeychainDenied": "Orca 被拒绝访问钥匙串中 agy 的登录信息。系统提示时请允许访问，以便显示或切换账户。",
     "antigravityMultipleSignInRequests": "Antigravity 发起了多个 Google 登录请求。",
+    "orcaAccountCertificateFailed": "Orca 无法验证登录服务器的证书（{{code}}）。请检查网络或代理设置。",
     "orcaAccountOrgPolicyInvalid": "此设备的组织策略无效（{{error}}）。请联系你的 IT 管理员。",
     "orcaAccountOrgNotApproved": "此设备由你的组织管理。请使用属于已批准组织的账户登录。",
     "gitAmInProgress": "提交前请先完成或中止正在进行的 git am。",
@@ -35515,5 +35557,14 @@
       "hostAsleep": "{{host}} 已休眠。唤醒后，这些转发将恢复正常：在其上打开终端即可唤醒。",
       "hostNeedsUpdate": "需要先在 {{machine}} 上更新 {{host}}，这些转发才能正常工作。"
     }
+  },
+  "projectSetup": {
+    "absolutePath": "项目路径必须为绝对路径",
+    "folderAlreadyLinked": "此文件夹已关联到其他项目",
+    "folderRequired": "文件夹项目必须关联到所选主机上的文件夹",
+    "ambiguousSourceFolder": "无法确定唯一的源文件夹，请重新选择项目",
+    "destinationLinkUnconfirmed": "无法确认目标主机上的文件夹关联",
+    "sourceLinkUnconfirmed": "已添加目标，但无法确认源的关联。请重新连接源后重试此设置",
+    "folderLinkUpdateRequired": "请更新此主机上的 Orca 以关联文件夹项目"
   }
 }

@@ -38,7 +38,6 @@ import {
 export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
   if (ipc === ipcMain) {
     for (const channel of [
-      'browser:session:listProfiles',
       'browser:session:createProfile',
       'browser:session:deleteProfile',
       'browser:session:ensureManagedProfile',
@@ -54,13 +53,6 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
       ipcMain.removeHandler(channel)
     }
   }
-
-  ipc.handle('browser:session:listProfiles', (event): BrowserSessionProfile[] => {
-    if (!isTrustedBrowserRenderer(event.sender)) {
-      return []
-    }
-    return browserSessionRegistry.listProfiles()
-  })
 
   ipc.handle(
     'browser:session:createProfile',
