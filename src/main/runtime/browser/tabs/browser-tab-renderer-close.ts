@@ -11,10 +11,18 @@ export async function closeBrowserTabInRenderer(
 ): Promise<void> {
   const assertNotRevoked = captureRemoteCliBrowserRevocation()
   const desktop = getRuntimeDesktopSurface()
+  let rendererReady = true
   if (!options?.skipReadinessWait && desktop.whenBrowserTabsReady) {
-    await desktop.whenBrowserTabsReady(windowId, 10_000)
+    rendererReady = await desktop.whenBrowserTabsReady(windowId, 10_000)
   }
   assertNotRevoked()
+  if (!rendererReady) {
+    // Why: the readiness wait already spent the bounded failure budget, so
+    // dispatching would add a second reply timeout for a renderer that never
+    // became ready. Extension closes surface this error; the failed-open
+    // cleanup caller already catches it and rethrows the original open error.
+    throw new Error('No renderer window became ready in time')
+  }
   const reply = await desktop.requestRenderer<{
     requestId: string
     error?: string
