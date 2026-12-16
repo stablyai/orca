@@ -1219,7 +1219,8 @@
           "maximum": "en fazla",
           "pty": "pty",
           "capacity": "kapasite"
-        }
+        },
+        "deferred": "Bu sınırı değiştirdiğinizde terminalin arka plan süreci başlar."
       },
       "wordSeparators": {
         "description": "Boşluklar dahil bu karakterler, çift tıkladığınızda sözcükleri ayırır.",
@@ -1228,6 +1229,9 @@
       "fontSize": {
         "decrease": "Yazı boyutunu küçült",
         "increase": "Yazı boyutunu büyüt"
+      },
+      "manageSessions": {
+        "degraded": "Orca’dan çıktığınızda yeni yerel kabuklar kapanır. Terminallerin Orca kapandıktan sonra da çalışması için arka plan sürecini yeniden başlatın."
       }
     },
     "appearance": {
@@ -2044,8 +2048,10 @@
         "otherBuildUsesHooks": "{{otherBuild}} bu kancaları hâlâ kullanıyor.",
         "otherBuildUsesScripts": "{{otherBuild}} bunları hâlâ kullanıyor.",
         "stillInstalledUnits": "Hâlâ kurulu: {{units}}",
-        "stillUsedByAgents": "Hâlâ {{names}} tarafından kullanılıyor."
-      }
+        "stillUsedByAgents": "Hâlâ {{names}} tarafından kullanılıyor.",
+        "unverifiedDaemon": "Orca işlem kimliğini doğrulayamadı. Terminalin arka plan işlemini elle durdurun."
+      },
+      "planChanged": "Kaldırma planı değişti. Planı gözden geçirip tekrar onaylayın."
     },
     "notifications": {
       "perfNotices": {
@@ -23497,7 +23503,10 @@
         "mentionChecking": "Botun sohbeti kontrol ediliyor…",
         "clearingHold": "Bu sohbet temizleniyor…",
         "sendingPreviousMessage": "Önceki mesajınız gönderiliyor…",
-        "sendTemporarilyBlocked": "Şu anda gönderilemiyor — geçerli işlemin bitmesini bekleyin"
+        "sendTemporarilyBlocked": "Şu anda gönderilemiyor — geçerli işlemin bitmesini bekleyin",
+        "uploadNotSent": "Gönderilmedi: {{host}} ile bağlantı kurulamıyor.",
+        "uploadHostUnreachable": "{{host}} ile bağlantı kurulamıyor.",
+        "uploadIncomplete": "{{name}} dosyasının yüklenmesi tamamlanmadı. {{reason}}"
       },
       "tool": {
         "exitCode": "çıkış {{value0}}",
@@ -26609,6 +26618,19 @@
     "shared": {
       "useDaemonActions": {
         "restartFailed": "Terminal hizmeti yeniden başlatılamadı.",
+        "serviceChanged": "Terminal hizmeti değişti. Yeniden başlatma isteğini tekrar gözden geçirin.",
+        "relayDone": "Ajan aktarıcısı yeniden başlatıldı.",
+        "relayExpired": "Aktarıcıyı yeniden başlatma isteğinin süresi doldu. Terminal hizmeti zaten yeniden başlatıldı.",
+        "relayFailed": "Terminal hizmeti yeniden başlatıldı ancak ajan aktarıcısı yeniden başlatılamadı.",
+        "relayTitle": "Ajan aktarıcısı yeniden başlatılsın mı?",
+        "relayRetryFailed": "Ajan aktarıcısına ulaşılamadı. Tekrar deneyin.",
+        "relayReview": "Terminallerinizi yeniden başlatmadan aktarıcıyı tekrar kontrol edin. Orca, çalışan ajanları durdurmadan önce onayınızı ister.",
+        "relayConfirm": "Aktarıcı yeniden başlatıldığında üzerinde çalışan ajanlar durdurulur. Kaydedilmemiş çalışmalar kaybolur. Terminalleriniz açık kalır.",
+        "checkRelay": "Aktarıcıyı kontrol et",
+        "restartRelay": "Aktarıcıyı yeniden başlat",
+        "checkingRelay": "Kontrol ediliyor…",
+        "adoptedTitle": "Çalışan terminal hizmeti yeniden başlatılsın mı?",
+        "adoptedDescription": "Orca mevcut bir terminal hizmetine bağlandı. Hizmeti yeniden başlatmak, açık sekmesi olmayanlar da dahil olmak üzere bu hizmete bağlı tüm terminalleri ve ajanları sonlandırır. Kaydedilmemiş çalışmalar kaybolur.",
         "killAllSessionsDescription": "Açık sekmesi olmayanlar dahil her terminal oturumunu ve ajanlarını sonlandırır. Kaydedilmemiş çalışmalar kaybolur.",
         "someSessionsUnchecked": "Bazı oturumlar kontrol edilemedi."
       }
@@ -32052,6 +32074,7 @@
       "pickLocalBot": "Bu bilgisayardaki bir botu seçin",
       "newGroup": "Yeni grup",
       "pairedComputersOnly": "Gruplara yalnızca eşlenmiş bilgisayarlardan bot eklenebilir.",
+      "relayedWslUnsupported": "Başka bir bilgisayarın WSL ana bilgisayarındaki botlar yalnızca aynı ana bilgisayardaki botlarla bir grupta olabilir.",
       "remoteAsked": "{{computer}} üzerinde soruldu",
       "remoteMayAnswer": "{{computer}} üzerinde hâlâ yanıt verebilir.",
       "remoteNeedsChat": "{{name}} botuyla bir kez sohbet açın, ardından gruba ekleyin.",
@@ -32735,6 +32758,7 @@
       "groupNameTaken": "{{name}} zaten bu grupta. Bahsetmelerin karışmaması için üyelerin farklı adları olmalı.",
       "groupPostFromHost": "Başka bilgisayarlarda botları olan bir gruba göndermek için {{host}} kullanın.",
       "groupPeerTooOld": "Botlarını bir gruba eklemek için {{host}} üzerindeki Orca'yı güncelleyin.",
+      "groupRelayedWslHost": "Başka bir bilgisayarın WSL ana bilgisayarındaki botlar yalnızca aynı ana bilgisayardaki botlarla bir grupta olabilir.",
       "attachmentUnreadable": "{{name}} okunamıyor.",
       "attachmentTooLarge": "{{name}}, {{maxMb}} MB'tan büyük.",
       "attachmentUploading": "{{name}} hâlâ yükleniyor.",
