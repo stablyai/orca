@@ -167,10 +167,8 @@ export function useMobileNativeChatComposerMenu(input: {
   // Scan disk skills only once a token needs them, as desktop does.
   const skillsTriggered = isSkillPickerTriggered(beforeCaret, catalog.profile)
   // A restored draft's leading skill was never typed here, yet its chip needs the catalog too.
-  const leadingSkillTriggered = isSkillPickerTriggered(
-    value.split(' ', 1)[0] ?? '',
-    catalog.profile
-  )
+  const [firstWord = ''] = value.split(' ', 1)
+  const leadingSkillTriggered = isSkillPickerTriggered(firstWord, catalog.profile)
   // Each caret trigger still re-asks, so reopening the menu retries a failed scan.
   useEffect(
     () => void ((skillsTriggered || leadingSkillTriggered) && onNeedSkills?.()),

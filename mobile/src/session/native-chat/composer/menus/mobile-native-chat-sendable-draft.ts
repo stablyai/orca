@@ -1,16 +1,12 @@
 import { useRef } from 'react'
 
 /** The draft a send delivers, read from the field so an IME edit that fired no input still counts. */
-export function useSendableFieldDraft(
-  shown: string,
-  draft: string,
-  onChangeText: (text: string) => void
-) {
+export function useSendableFieldDraft(shown: string, draft: string, set: (next: string) => void) {
   const lastDraft = useRef(draft)
   return {
     change: (next: string): void => {
       lastDraft.current = next
-      onChangeText(next)
+      set(next)
     },
     /** What the field shows, or null when that is blank and nothing is attached. */
     sendable: (node: unknown, attachments: number): string | null => {
