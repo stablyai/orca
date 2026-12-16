@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -36,6 +37,7 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
   const startFailures = args.startFailures ?? loadedFailures
   const commandItemIds = useCommandItemIds(args.journalItems, hasRejected)
   const held = args.heldNotices
+  const languageRevision = useUiLanguageRevision()
   const own = useMemo(
     () =>
       structuredAgentSessionDeliveryNotices({
@@ -46,7 +48,16 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
         startFailures,
         commandItemIds
       }),
-    [pending, submissions, agentName, hostAgentName, startFailures, commandItemIds]
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- notice text is translated.
+    [
+      pending,
+      submissions,
+      agentName,
+      hostAgentName,
+      startFailures,
+      commandItemIds,
+      languageRevision
+    ]
   )
   const notices = useMemo(() => (held?.size ? new Map([...held, ...own]) : own), [own, held])
   // Reuse unchanged notices/maps across submission batches to avoid rerendering rows.

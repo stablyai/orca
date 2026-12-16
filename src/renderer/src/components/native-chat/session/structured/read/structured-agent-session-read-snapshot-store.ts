@@ -14,13 +14,15 @@ import type { StructuredAgentSessionReadSnapshot } from './structured-agent-sess
 export function createStructuredAgentSessionReadSnapshotStore({
   emit,
   observeActivity,
-  canTrim
+  canTrim,
+  initialSnapshot
 }: {
   emit: () => void
   observeActivity: (state: StructuredAgentSessionState) => void
   canTrim: () => boolean
+  initialSnapshot?: StructuredAgentSessionReadSnapshot
 }) {
-  let snapshot: StructuredAgentSessionReadSnapshot = {
+  let snapshot: StructuredAgentSessionReadSnapshot = initialSnapshot ?? {
     state: EMPTY_STRUCTURED_AGENT_SESSION,
     loadingOlder: false,
     olderHistoryGeneration: 0,
@@ -172,6 +174,10 @@ export function createReadOwnerStaging({
   }
   const apply: typeof store.apply = (action) => {
     store.apply(action)
+    if (store.isStaging() && action.type === 'older-page') {
+      releaseStaging(true)
+      return
+    }
     if (store.isStaging() && !stageCurrentSeen && store.getWorkingSnapshot().current) {
       stageCurrentSeen = true
       const remaining = Math.min(

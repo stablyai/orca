@@ -88,6 +88,10 @@ export function installMainWindowShortcutRouting(args: {
   }
 
   mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (event.defaultPrevented) {
+      doubleTapDetector.reset()
+      return
+    }
     if (focus.isShortcutRecorderFocused()) {
       return
     }
