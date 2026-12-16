@@ -1,5 +1,6 @@
 import { rm, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import { botChatPick } from '../../../../bots/bot-provider-coordination'
 import {
   beginBotSwitch,
   openBotSwitchJournal,
@@ -164,9 +165,14 @@ describe('staged target selection for non-composer wakes', () => {
     expect(current.store.getConversation(SESSION)?.stagedTargetSelection?.agent).toBe('codex')
   })
 
-  it.each([true, false])(
-    'keeps the chat-only source through restart and Home handoff (composer echo=%s)',
-    async (echo) => {
+  it.each([
+    { echo: false, batch: false },
+    { echo: true, batch: false },
+    { echo: false, batch: true },
+    { echo: true, batch: true }
+  ])(
+    'never republishes a staged Home pick after restart (batch=$batch, echo=$echo)',
+    async ({ echo, batch }) => {
       const sources: (string | undefined)[] = []
       const current = await createIdleRig({
         probeOwner: async () => ({ outcome: 'pid-absent' }),
@@ -176,7 +182,22 @@ describe('staged target selection for non-composer wakes', () => {
           }
         }
       })
-      expect((await stageTarget(current, AGY_PICK, undefined, undefined, true)).ok).toBe(true)
+      const planned = botChatPick('home', AGY_PICK)
+      await openBotSwitchJournal(current.store, current.root, () => undefined)
+      const begin = (before: typeof planned | null) =>
+        beginBotSwitch(current.store, 'bot', [
+          { session: SESSION, provider: 'claude', before, planned }
+        ])
+      const first = batch ? await begin(null) : null
+      expect(
+        (await stageTarget(current, AGY_PICK, undefined, first?.id, planned.botChatOnly)).ok
+      ).toBe(true)
+      if (batch) {
+        await first!.finish(true)
+        // A later same-provider setup retains the existing Home model.
+        const second = await begin(planned)
+        await second!.finish(true)
+      }
       await current.crashRestartHostFromDisk()
       expect(current.store.getRecord(SESSION)?.stagedTargetSelection?.botChatOnly).toBe(true)
       expect(

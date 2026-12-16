@@ -1,4 +1,4 @@
-import { withBotDefaults } from '../../../bots/bot-provider-coordination'
+import { botChatPick, withBotDefaults } from '../../../bots/bot-provider-coordination'
 import { beginBotSwitch } from '../../../bots/bot-switch-journal'
 import { StaleBotSetupError } from '../../../bots/bot-controller-store'
 import { structuredTargetSelectionsEqual } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
@@ -113,12 +113,12 @@ async function switchBot(ctx: RpcContext, change: Change) {
         ? before
         : row.active === agent
           ? null
-          : {
+          : botChatPick(row.scope, {
               agent,
               ...(model || effort
                 ? { options: { ...(model ? { model } : {}), ...(effort ? { effort } : {}) } }
                 : {})
-            }
+            })
     return { session: row.id, provider: row.active, before, planned }
   })
   const host = requireStructuredSessionHost(ctx, sessionId)
@@ -265,11 +265,11 @@ async function stageOne(ctx: RpcContext, change: Change, switchOwner?: string, o
       })
     }
   })
-  const botChatOnly = !switchOwner && before.scope === 'home' && !!targetSelection
+  const expected = targetSelection ? botChatPick(before.scope, targetSelection) : undefined
   const result = await host.mutations.setTargetSelection(structuredCallerFor(ctx), {
     ...params,
     switchOwner,
-    botChatOnly,
+    botChatOnly: expected?.botChatOnly,
     acceptCurrent: () => read()?.revision === revision
   })
   if (!result.ok) {
@@ -280,9 +280,6 @@ async function stageOne(ctx: RpcContext, change: Change, switchOwner?: string, o
   }
   const after = read()
   const saved = readAgentSessionRecordStore()?.getRecord(sessionId)
-  const expected = botChatOnly
-    ? { ...targetSelection, agent, botChatOnly: true as const }
-    : (targetSelection ?? undefined)
   if (!saved || !structuredTargetSelectionsEqual(saved.stagedTargetSelection, expected)) {
     return outcome('unknown')
   }
