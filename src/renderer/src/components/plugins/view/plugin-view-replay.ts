@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom'
 import { parsePluginDeclarativeTree } from '../../../../../shared/plugins/declarative/plugin-declarative-tree'
 import type {
   PluginViewReply,
@@ -92,8 +93,14 @@ export async function replayPluginPanel(
     return fail(requestId, 'invalid_tree', parsed.error)
   }
   const wantDark = replay.colorScheme === undefined ? null : replay.colorScheme === 'dark'
-  // panelWidth null: the person's right sidebar keeps its own width.
-  usePluginViewCaptureStore.getState().begin({ panelWidth: null, dark: wantDark })
+  const capture = usePluginViewCaptureStore.getState()
+  const begin = (): void => capture.begin({ panelWidth: null, dark: wantDark })
+  if (replay.width === undefined && capture.panelWidth !== null) {
+    // Commit the saved dock before measuring the card temporarily moved by a live shot.
+    flushSync(begin)
+  } else {
+    begin()
+  }
   const width = Math.min(replay.width ?? currentPanelWidth(), window.innerWidth)
   replays += 1
   usePluginShotReplayStore.getState().show({ tree: parsed.tree, width, id: replays })

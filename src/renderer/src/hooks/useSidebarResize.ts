@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
 
 type UseSidebarResizeOptions<T extends HTMLElement> = {
   isOpen: boolean
@@ -115,17 +115,7 @@ export function useSidebarResize<T extends HTMLElement>({
     [applyRenderedSize, isOpen, renderedExtraWidth]
   )
 
-  useLayoutEffect(() => {
-    if (dragRef.current) {
-      return
-    }
-
-    draftWidthRef.current = width
-    applyRenderedWidth(width)
-    onDraftWidthChange?.(width)
-  }, [applyRenderedWidth, onDraftWidthChange, width])
-
-  const stopResize = useCallback(() => {
+  const releaseDrag = useCallback(() => {
     if (!dragRef.current) {
       return
     }
@@ -140,6 +130,26 @@ export function useSidebarResize<T extends HTMLElement>({
     }
 
     resetDocumentStyles()
+  }, [resetDocumentStyles])
+
+  // A draft in one axis must never reach the other axis's setter on mouseup.
+  useLayoutEffect(() => releaseDrag, [axis, releaseDrag])
+
+  useLayoutEffect(() => {
+    if (dragRef.current) {
+      return
+    }
+
+    draftWidthRef.current = width
+    applyRenderedWidth(width)
+    onDraftWidthChange?.(width)
+  }, [applyRenderedWidth, onDraftWidthChange, width])
+
+  const stopResize = useCallback(() => {
+    if (!dragRef.current) {
+      return
+    }
+    releaseDrag()
 
     // A press without movement (or a double-click) must not save the measured start size.
     const moved = draftWidthRef.current !== startWidthRef.current
@@ -152,15 +162,7 @@ export function useSidebarResize<T extends HTMLElement>({
     if (finalWidth !== width) {
       setWidth(finalWidth)
     }
-  }, [
-    applyRenderedWidth,
-    maxWidth,
-    onDraftWidthChange,
-    onResizeEnd,
-    resetDocumentStyles,
-    setWidth,
-    width
-  ])
+  }, [applyRenderedWidth, maxWidth, onDraftWidthChange, onResizeEnd, releaseDrag, setWidth, width])
 
   const handleMouseMove = useCallback(
     (event: MouseEvent) => {
@@ -199,21 +201,6 @@ export function useSidebarResize<T extends HTMLElement>({
   useLayoutEffect(() => {
     dragHandlersRef.current = { move: handleMouseMove, stop: stopResize }
   })
-
-  useEffect(() => {
-    return () => {
-      if (!dragRef.current) {
-        return
-      }
-      dragRef.current.abort()
-      dragRef.current = null
-      if (frameRef.current !== null) {
-        cancelAnimationFrame(frameRef.current)
-        frameRef.current = null
-      }
-      resetDocumentStyles()
-    }
-  }, [resetDocumentStyles])
 
   const onResizeStart = useCallback(
     (event: React.MouseEvent) => {

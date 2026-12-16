@@ -22,7 +22,7 @@ type PluginViewCaptureState = {
     editorFileId?: string | null
     editorSize?: { width: number; height: number } | null
   }) => void
-  setPanelWidth: (panelWidth: number) => void
+  setPanelWidth: (panelWidth: number, owner: string) => void
   /** With `owner`, a no-op once a later shot has taken over. */
   end: (owner?: string) => void
 }
@@ -49,7 +49,8 @@ export const usePluginViewCaptureStore = create<PluginViewCaptureState>()((set) 
           }
         : state.editorLoads
     })),
-  setPanelWidth: (panelWidth) => set({ panelWidth }),
+  setPanelWidth: (panelWidth, owner) =>
+    set((state) => (state.owner === owner ? { panelWidth } : state)),
   end: (owner) =>
     set((state) =>
       owner !== undefined && state.owner !== owner

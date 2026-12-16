@@ -123,11 +123,10 @@ async function capturePanel(
   capture: PluginViewCapture
 ): Promise<PluginViewReply> {
   const wantDark = capture.colorScheme === undefined ? null : capture.colorScheme === 'dark'
-  usePluginViewCaptureStore.getState().begin({
-    panelWidth: capture.width ?? null,
-    dark: wantDark,
-    ...(capture.captureId === undefined ? {} : { owner: capture.captureId })
-  })
+  const owner = capture.captureId ?? requestId
+  usePluginViewCaptureStore
+    .getState()
+    .begin({ panelWidth: capture.width ?? null, dark: wantDark, owner })
   const status = await waitForPluginPanelDraw(tabKey, capture.guestRevision, capture.timeoutMs)
   if (status.value?.failure) {
     return fail(requestId, 'panel_failed', `The plugin panel ${status.value.failure}.`)
@@ -142,11 +141,14 @@ async function capturePanel(
   if (rect && capture.width !== undefined && Math.round(rect.width) !== capture.width) {
     usePluginViewCaptureStore
       .getState()
-      .setPanelWidth(capture.width + (capture.width - Math.round(rect.width)))
+      .setPanelWidth(capture.width + (capture.width - Math.round(rect.width)), owner)
     // A resize relayouts the panel; let it paint before main captures.
     await nextPaintedFrames()
     await nextPaintedFrames()
     rect = measurePluginPanelSurface(tabKey)
+  }
+  if (usePluginViewCaptureStore.getState().owner !== owner) {
+    return fail(requestId, 'capture_superseded', 'Another capture replaced this panel shot.')
   }
   if (!rect) {
     return fail(requestId, 'panel_hidden', 'The plugin panel is not on screen.')
