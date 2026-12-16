@@ -93,9 +93,13 @@ it('pins the follow-up to the published refresh and leaves a later sign-out alon
   }
 })
 
-it('does not mark a rejected refresh as current in the result or the saved record', async () => {
+it.each([
+  { writeRejectedCookies: 1 },
+  { warning: { code: 'cookies-undecryptable', failedCookies: 1, reason: 'unknown' } },
+  { partitionSkippedCookies: 1 }
+] as const)('does not mark a refresh with %o as current', async (failure) => {
   directory = mkdtempSync(join(tmpdir(), 'orca-cookie-refresh-'))
-  const partition = 'persist:rejected'
+  const partition = 'persist:incomplete'
   try {
     const publish = await stageBrowserCookieImport(browser, partition, {}, ['example.net'], 0)
     await publish!()
@@ -116,7 +120,7 @@ it('does not mark a rejected refresh as current in the result or the saved recor
           totalCookies: 1,
           importedCookies: 0,
           skippedCookies: 1,
-          writeRejectedCookies: 1,
+          ...failure,
           domains: []
         }
       },
@@ -125,7 +129,7 @@ it('does not mark a rejected refresh as current in the result or the saved recor
     )
     expect(result).toMatchObject({
       ok: true,
-      summary: { writeRejectedCookies: 1, refresh: { upToDateSites: [], refreshedSites: [] } }
+      summary: { ...failure, refresh: { upToDateSites: [], refreshedSites: [] } }
     })
     await staged[0]!()
     expect(await readCookieImportRecord(partition)).toEqual(record)

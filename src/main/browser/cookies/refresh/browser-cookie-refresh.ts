@@ -248,11 +248,14 @@ export async function finishCookieRefresh(
       siteValuesDiffer(plan.before.get(s) ?? [], after.get(s) ?? [], true)
   )
   const refreshed = new Set(refreshedSites)
-  const rejected = (summary.writeRejectedCookies ?? 0) > 0
+  const incomplete =
+    (summary.writeRejectedCookies ?? 0) > 0 ||
+    summary.warning?.code === 'cookies-undecryptable' ||
+    (summary.partitionSkippedCookies ?? 0) > 0
   const refresh: NonNullable<BrowserCookieImportSummary['refresh']> = {
     refreshedSites,
-    // Rejections are counted across the batch, so no unchanged site is provably current.
-    upToDateSites: rejected ? [] : plan.targets.filter((s) => !refreshed.has(s)),
+    // Failures are counted across the batch, so no unchanged site is provably current.
+    upToDateSites: incomplete ? [] : plan.targets.filter((s) => !refreshed.has(s)),
     keptChangedSites: plan.keptChangedSites
   }
   stage(async () => {
@@ -260,7 +263,7 @@ export async function finishCookieRefresh(
       source: plan.source,
       full: false,
       at: plan.now,
-      refreshed: !rejected || refreshed.size > 0,
+      refreshed: !incomplete || refreshed.size > 0,
       sites: siteRecords(after, sitesToUpdate, (site) =>
         refreshed.has(site) ? plan.now : (plan.record.sites[site]?.importedAt ?? plan.now)
       ),

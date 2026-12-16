@@ -71,12 +71,17 @@ function sourceLabel(browserFamily: string, profileName: string | undefined): st
   return profileName ? `${family} (${profileName})` : family
 }
 
+function cookieCount(count: number): string {
+  return `${count} ${count === 1 ? 'cookie' : 'cookies'}`
+}
+
 export function formatCookieRefreshOutput(
   result: Extract<BrowserProfileImportFromBrowserResult, { ok: true }>,
   source: Pick<BrowserCookieRefreshSource, 'browserFamily' | 'profileName'> | null
 ): string {
-  const refreshed = result.summary.refresh?.refreshedSites ?? []
-  const kept = result.summary.refresh?.keptChangedSites ?? []
+  const { refresh, writeRejectedCookies, warning, partitionSkippedCookies } = result.summary
+  const refreshed = refresh?.refreshedSites ?? []
+  const kept = refresh?.keptChangedSites ?? []
   const lines: string[] = []
   if (refreshed.length > 0) {
     const from = source ? ` from ${sourceLabel(source.browserFamily, source.profileName)}` : ''
@@ -87,6 +92,18 @@ export function formatCookieRefreshOutput(
       `Kept ${kept.length} ${kept.length === 1 ? 'site' : 'sites'} that changed in Orca: ${kept.join(', ')}`
     )
     lines.push('  (run with --include-changed to refresh them too)')
+  }
+  if (writeRejectedCookies) {
+    lines.push(`Chromium rejected ${cookieCount(writeRejectedCookies)}.`)
+  }
+  if (warning?.code === 'cookies-undecryptable') {
+    const failed = warning.failedCookies + (warning.otherFailedCookies ?? 0)
+    lines.push(`Could not decrypt ${cookieCount(failed)} from the source browser.`)
+  }
+  if (partitionSkippedCookies) {
+    lines.push(
+      `Skipped ${cookieCount(partitionSkippedCookies)} because of unreadable site partitions.`
+    )
   }
   return lines.length > 0 ? lines.join('\n') : 'Already up to date'
 }
@@ -130,9 +147,8 @@ export const BROWSER_COOKIE_IMPORT_HANDLERS: Record<string, CommandHandler> = {
     }
     const { summary } = result.result
     printResult(result, json, () => {
-      const noun = summary.importedCookies === 1 ? 'cookie' : 'cookies'
       const sites = summary.domains.length > 0 ? summary.domains : domains
-      return `Imported ${summary.importedCookies} ${noun} for ${sites.join(', ')}`
+      return `Imported ${cookieCount(summary.importedCookies)} for ${sites.join(', ')}`
     })
   },
   'cookie refresh': async ({ flags, client, cwd, json }) => {

@@ -34,6 +34,9 @@ export async function runCookieImportTransaction(
         ...badge,
         importedAt: Date.now()
       })
+    } else if (result.ok && result.summary.refresh?.recordRevision) {
+      // Publishing a revision invalidates open refresh controls even when the badge stays put.
+      browserSessionRegistry.onProfilesChanged?.()
     }
     return result
   } finally {
