@@ -224,8 +224,12 @@ describe('companion window zoom chords', () => {
     expect(full.webContents.send).toHaveBeenNthCalledWith(4, 'ui:toggleWorktreePalette')
     expect(pressKey(full, 'p', 'KeyP')).toBe(true)
     expect(full.webContents.send).toHaveBeenNthCalledWith(5, 'ui:toggleQuickOpen')
-    expect(pressKey(full, ',', 'Comma')).toBe(true)
-    expect(full.webContents.send).toHaveBeenNthCalledWith(6, 'ui:openSettings')
+    // Settings has a default chord only on macOS; Ctrl+, stays with terminal apps elsewhere.
+    const settingsBound = process.platform === 'darwin'
+    expect(pressKey(full, ',', 'Comma')).toBe(settingsBound)
+    if (settingsBound) {
+      expect(full.webContents.send).toHaveBeenNthCalledWith(6, 'ui:openSettings')
+    }
     // Same policy as the main window: a held Go to File is swallowed, not re-toggled.
     expect(pressKey(full, 'p', 'KeyP', { isAutoRepeat: true })).toBe(true)
     expect(pressKey(full, 'k', 'KeyK', { isComposing: true })).toBe(false)
@@ -233,7 +237,7 @@ describe('companion window zoom chords', () => {
     expect(pressKey(full, 'r', 'KeyR', { shift: true })).toBe(false)
     // Held recent-tab switcher stays with the frame, as in the main window.
     expect(pressKey(full, 'Tab', 'Tab', { meta: false, control: true })).toBe(false)
-    expect(full.webContents.send).toHaveBeenCalledTimes(6)
+    expect(full.webContents.send).toHaveBeenCalledTimes(settingsBound ? 6 : 5)
 
     // Focus returns to the outer Orca renderer: main drops the before-input-event listener.
     ipcMain.emit('ui:setSandboxedFrameFocused', { sender: full.webContents }, false)
