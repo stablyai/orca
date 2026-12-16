@@ -1,3 +1,12 @@
+import type {
+  AutomaticSwitchTerminalAdapter,
+  AutomaticSwitchTerminalPane
+} from '../../../providers/accounts/automatic-switch-adapter'
+import { awaitWithinDeadline } from './terminal-usage-limit-join'
+import {
+  isTerminalPaneAccountsWarm,
+  warmTerminalPaneAccounts
+} from '../identity/terminal-pane-account-registry'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import type { TerminalLimitSwitchOutcome } from './terminal-usage-limit-detect'
 
@@ -19,9 +28,9 @@ export const terminalRowTurnEndedAt = (row: {
 
 export const isTerminalOutcomeHandled = (
   entry: TerminalOutcomeEntry | undefined,
-  row: { stateStartedAt: number; mainAgent?: { stateStartedAt?: number } }
+  row: { stateStartedAt: number; mainAgent?: { stateStartedAt?: number } } | null
 ): boolean => {
-  if (!entry || entry.unhydrated) {
+  if (!entry || !row || entry.unhydrated) {
     return false
   }
   const same =
@@ -41,27 +50,13 @@ export const seededLocalPaneChange = (paneKey: string, phase: AgentPhase, at: nu
   at
 })
 
-export function markTerminalOutcomeResolvedAccount(
-  outcomeByPane: OutcomeByPane,
-  paneKey: string,
+export function awaitTerminalOutcome(
+  entry: TerminalOutcomeEntry | undefined,
   stateStartedAt: number
-): void {
-  const entry = outcomeByPane.get(paneKey)
-  if (entry?.stateStartedAt === stateStartedAt) {
-    entry.resolvedAccount = true
-  }
-}
-
-export function markTerminalOutcomeUnhydrated(
-  outcomeByPane: OutcomeByPane,
-  paneKey: string,
-  stateStartedAt: number,
-  isRestored?: boolean
-): void {
-  const entry = outcomeByPane.get(paneKey)
-  if (isRestored && entry?.stateStartedAt === stateStartedAt) {
-    entry.unhydrated = true
-  }
+): Promise<TerminalLimitSwitchOutcome> | null {
+  return entry && (entry.stateStartedAt === stateStartedAt || entry.turnEndedAt === stateStartedAt)
+    ? entry.promise.then((outcome) => (entry.superseded ? { outcome: 'superseded' } : outcome))
+    : null
 }
 
 export function settleTerminalOutcomeKey(
@@ -88,7 +83,7 @@ export function trackTerminalOutcome(
   settledOutcomeKeys: Set<string>,
   paneKey: string,
   row: { stateStartedAt: number; mainAgent?: { stateStartedAt?: number } },
-  run: () => Promise<TerminalLimitSwitchOutcome>,
+  run: (entry: TerminalOutcomeEntry) => Promise<TerminalLimitSwitchOutcome>,
   register: boolean
 ): void {
   let bind!: (p: Promise<TerminalLimitSwitchOutcome>) => void
@@ -104,7 +99,7 @@ export function trackTerminalOutcome(
     outcomeByPane.set(paneKey, entry)
   }
   bind(
-    run()
+    run(entry)
       .catch((error: unknown) => {
         console.warn('[runtime] terminal usage-limit handling failed', { paneKey, error })
         return { outcome: 'unmoved' as const }
@@ -115,4 +110,26 @@ export function trackTerminalOutcome(
         }
       })
   )
+}
+
+export async function findTerminalLimitPane(
+  terminal: AutomaticSwitchTerminalAdapter,
+  paneKey: string,
+  isRestored: boolean,
+  deadline: number,
+  now: () => number
+): Promise<{ timedOut: true } | { timedOut: false; pane: AutomaticSwitchTerminalPane | null }> {
+  const warm =
+    terminal.warm?.() ??
+    (isRestored && !isTerminalPaneAccountsWarm() ? warmTerminalPaneAccounts() : null)
+  if (warm && !(await awaitWithinDeadline(warm, deadline, now)).ok) {
+    return { timedOut: true }
+  }
+  if (terminal.paneForKey) {
+    return { timedOut: false, pane: terminal.paneForKey(paneKey) }
+  }
+  const listed = await awaitWithinDeadline(terminal.panes(), deadline, now)
+  return listed.ok
+    ? { timedOut: false, pane: listed.value.find((c) => c.paneKey === paneKey) ?? null }
+    : { timedOut: true }
 }

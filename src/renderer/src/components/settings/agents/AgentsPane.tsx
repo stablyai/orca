@@ -17,6 +17,7 @@ import {
 } from '../../../../../shared/updater/agent-cli-update-mode'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getClaudeSubagentNavigationTitle,
   getClaudeSubagentNavigationDescription,
@@ -282,9 +283,11 @@ export function AgentCliUpdateCheckSetting({
   const paired = !fleet
   const host = fleet?.current
   const consent = host?.skip ? undefined : host?.consent
-  const webPolicy = useAppStore((s) => agentCliPolicy(s.orcaProfileAuthStatus))
-  const webVeto = useAppStore((s) =>
-    managesUpdates(getOrcaCloudTeamCapabilities(s.orcaProfileAuthStatus)?.teamPolicy)
+  const webPolicy = useAppStoreKey('orcaProfileAuthStatus', (orcaProfileAuthStatus) =>
+    agentCliPolicy(orcaProfileAuthStatus)
+  )
+  const webVeto = useAppStoreKey('orcaProfileAuthStatus', (orcaProfileAuthStatus) =>
+    managesUpdates(getOrcaCloudTeamCapabilities(orcaProfileAuthStatus)?.teamPolicy)
   )
   const policy = fleet ? (consent?.policy ?? 'member') : webPolicy
   const veto = fleet ? consent?.canAuto === false : webVeto
@@ -321,7 +324,7 @@ export function AgentCliUpdateCheckSetting({
   ) : mode === 'auto' && !paired ? (
     t('agentCliUpdate.automaticHelp', 'Update supported CLIs between sessions')
   ) : (
-    t('agentCliUpdate.remindHelp', 'Show a reminder when updates are available')
+    t('agentCliUpdate.remindHelp', 'Show update reminders')
   )
   const labels = {
     off: t('settings.automaticUpdates.modeOff', 'Off'),

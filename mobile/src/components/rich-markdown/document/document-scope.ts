@@ -15,6 +15,8 @@ export type RichMarkdownEditorState = {
   lastMarkdown: string
   /** `editor-content`: whether the loaded note ended with a trailing newline. */
   trailingNewline: boolean
+  /** `editor-content`: the note's front matter, shown read-only on the surface and written back unchanged. */
+  frontMatter: string
   // Keep pending-input timer cleared on content replacement; currently unscheduled, but retained cancellation supports future debounce.
   inputTimer: number | null
   /** `editor-content`: the host's generation, echoed back on every change so it can drop stale ones. */
@@ -48,6 +50,7 @@ function createRichMarkdownEditorState(): RichMarkdownEditorState {
     editor: null,
     lastMarkdown: '',
     trailingNewline: false,
+    frontMatter: '',
     inputTimer: null,
     documentGeneration: 0,
     editable: true,

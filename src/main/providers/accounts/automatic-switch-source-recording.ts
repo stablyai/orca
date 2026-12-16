@@ -18,7 +18,7 @@ import {
 } from '../../../shared/settings/host-owned-settings'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
-import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { agyCooldownKey, type AgyQuotaGroup } from '../../antigravity/agy-quota-group'
 import type { AccountSwitchStatePatch } from './automatic-account-switch'
 import { isProvenChargeCut, type AutomaticAccountSwitchCut } from './automatic-switch-adapter'
@@ -152,6 +152,7 @@ export function recordAgySourceCooldowns<T extends AutomaticAccountSwitchSetting
   for (const { trigger, source, group } of cuts) {
     if (
       trigger.onward ||
+      trigger.cut.switchOnly ||
       !isProvenChargeCut(trigger) ||
       trigger.cut.chain !== 0 ||
       trigger.cut.turnEndedAt <= after ||
@@ -210,9 +211,14 @@ export function pruneProviderCooldownMarks(
 
 /** Deletes the three exact cooldown keys for a removed host Antigravity account. */
 export function pruneRemovedAgyCooldownsOnStore(
-  store: Pick<RuntimeStore, 'getSettings' | 'updateSettings'> | undefined,
+  runtime: Pick<OrcaRuntimeService, 'requireStore'>,
+  target: { runtime: string },
   accountId: string
 ): void {
+  if (target.runtime !== 'host') {
+    return
+  }
+  const store = runtime.requireStore?.()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RuntimeStore persists host-owned AutomaticAccountSwitchSettings fields alongside GlobalSettings.
   const settings = store?.getSettings() as AccountSwitchSettings | undefined
   const existing = settings?.accountCooldowns

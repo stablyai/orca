@@ -460,7 +460,7 @@ describe('Lark mid-turn restart recovery (fake WS/REST + real SQLite reply journ
     [
       'failed',
       'failure' as const,
-      'The agent on Orca stopped before it answered. Send again to retry.'
+      'Claude ran into an error, so Scout stopped. Send again to retry.'
     ]
   ])(
     'updates the pre-restart card in place once when a resumed turn is %s',

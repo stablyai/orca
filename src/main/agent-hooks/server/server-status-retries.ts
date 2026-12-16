@@ -21,11 +21,7 @@ import {
   transcriptPollUpdate
 } from '../../../shared/agent-hook-listener/transcript-poll-policy'
 import { AgentTranscriptPollScheduler } from '../../../shared/agent-hook-listener/transcripts/agent-transcript-poll-scheduler'
-import {
-  stampReplayedHookTimestamp,
-  type EnrichedAgentHookEventPayload,
-  type IncomingAgentHookEvent
-} from './server-types'
+import type { EnrichedAgentHookEventPayload, IncomingAgentHookEvent } from './server-types'
 import { codexReplayLeftTranscriptWork } from '../../../shared/agent-hook-listener/providers/codex/codex-state'
 import {
   ASSISTANT_MESSAGE_RETRY_ATTEMPTS,
@@ -71,10 +67,9 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
     const context = { accepted: false, receivedAt }
     const isLocalClaude = incoming.payload.agentType === 'claude' && incoming.connectionId === null
     this.observedLocalHook = isLocalClaude ? context : undefined
-    const event = stampReplayedHookTimestamp(incoming, receivedAt)
     const accept = () => (onAccepted?.(), (context.accepted = true))
     try {
-      return this.applyNormalizedStatus(event, accept, 'hook', receivedAt)
+      return this.applyNormalizedStatus(incoming, accept, 'hook', receivedAt)
     } finally {
       this.observedLocalHook = previous
     }

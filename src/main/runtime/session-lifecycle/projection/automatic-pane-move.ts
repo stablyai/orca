@@ -68,6 +68,7 @@ export class AutomaticPaneMover {
       deadline?: number
       now?: () => number
       isCurrent?: () => boolean
+      canContinue?: () => boolean
     }
   ): Promise<AutomaticPaneMoveResult> {
     const now = options?.now ?? this.deps.now ?? Date.now
@@ -125,7 +126,8 @@ export class AutomaticPaneMover {
         target,
         options?.deadline,
         now,
-        options?.isCurrent
+        options?.isCurrent,
+        options?.canContinue
       )
     } catch (error: unknown) {
       console.warn('[runtime] could not move a terminal at turn end', { provider, error })
@@ -140,7 +142,8 @@ export class AutomaticPaneMover {
     targetAccount: string | null,
     deadline?: number,
     clock?: () => number,
-    isCurrent?: () => boolean
+    isCurrent?: () => boolean,
+    canContinue?: () => boolean
   ): Promise<AutomaticPaneMoveResult> {
     const now = clock ?? this.deps.now ?? Date.now
     try {
@@ -163,7 +166,9 @@ export class AutomaticPaneMover {
           alreadyAtRest: true,
           useSelectedAccount: true,
           ...(followupPrompt && {
-            followupPrompt,
+            get followupPrompt() {
+              return canContinue?.() === false ? undefined : followupPrompt
+            },
             ...(terminal.continueBeforePaste && {
               followupBeforePaste: (ptyId) => terminal.continueBeforePaste!(pane, ptyId)
             })

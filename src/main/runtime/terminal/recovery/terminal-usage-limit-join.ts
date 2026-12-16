@@ -1,18 +1,12 @@
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
-  AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
   AutomaticSwitchAdapter,
   AutomaticSwitchProvider,
-  AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalLimit,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
-import {
-  isTerminalPaneAccountsWarm,
-  warmTerminalPaneAccounts
-} from '../identity/terminal-pane-account-registry'
 import { isTerminalAccountSpent, type TerminalUsageLimitDeps } from './terminal-usage-limit-detect'
 import { runTerminalSwitch, type ActiveTerminalOnward } from './terminal-usage-limit-onward'
 
@@ -34,28 +28,6 @@ export function awaitWithinDeadline<T>(
       )
 }
 
-export async function resolveWarmTerminalPane(
-  terminal: AutomaticSwitchTerminalAdapter,
-  paneKey: string,
-  isRestored: boolean,
-  deadline: number,
-  now: () => number
-): Promise<{ timedOut: true } | { timedOut: false; pane: AutomaticSwitchTerminalPane | null }> {
-  const warm =
-    terminal.warm?.() ??
-    (isRestored && !isTerminalPaneAccountsWarm() ? warmTerminalPaneAccounts() : null)
-  if (warm && !(await awaitWithinDeadline(warm, deadline, now)).ok) {
-    return { timedOut: true }
-  }
-  if (terminal.paneForKey) {
-    return { timedOut: false, pane: terminal.paneForKey(paneKey) }
-  }
-  const listed = await awaitWithinDeadline(terminal.panes(), deadline, now)
-  return listed.ok
-    ? { timedOut: false, pane: listed.value.find((c) => c.paneKey === paneKey) ?? null }
-    : { timedOut: true }
-}
-
 export async function joinOrRunTerminalSwitch(args: {
   inFlightMap: Map<AutomaticSwitchProvider, InFlightTerminalSwitch>
   paneKey: string
@@ -71,17 +43,16 @@ export async function joinOrRunTerminalSwitch(args: {
   deps: Pick<TerminalUsageLimitDeps, 'hostLaunchHome' | 'readCooldowns' | 'now'>
   isCurrent: () => boolean
   deadline: number
-  setOriginalCut: (cut: AutomaticAccountSwitchCut['cut']) => void
 }): Promise<{
   aborted: boolean
   result: AutomaticAccountSwitchResult | undefined
-  committedSwitch: boolean
 }> {
   const { inFlightMap, adapter, account, limit, resetAt, onward, deps, isCurrent, deadline } = args
   const terminal = adapter.terminal!
+  const joinProvider = adapter.provider !== 'antigravity'
   let result: AutomaticAccountSwitchResult | undefined
-  let committedSwitch = false
   const needsSwitch = () =>
+    limit.cause === 'prediction-denied' ||
     onward !== undefined ||
     resetAt > deps.now() ||
     isTerminalAccountSpent(
@@ -96,11 +67,11 @@ export async function joinOrRunTerminalSwitch(args: {
     attempt < 2 && result === undefined && terminal.hostAccount() === account && needsSwitch();
     attempt++
   ) {
-    const inFlight = inFlightMap.get(adapter.provider)
+    const inFlight = joinProvider ? inFlightMap.get(adapter.provider) : undefined
     if (inFlight) {
       const joined = await awaitWithinDeadline(inFlight.promise, deadline, deps.now)
       if (!joined.ok) {
-        return { aborted: true, result: undefined, committedSwitch: false }
+        return { aborted: true, result: undefined }
       }
       if (inFlight.account === account) {
         result = joined.value
@@ -112,8 +83,9 @@ export async function joinOrRunTerminalSwitch(args: {
       continue
     }
     if (!isCurrent()) {
-      return { aborted: true, result: undefined, committedSwitch: false }
+      return { aborted: true, result: undefined }
     }
+    let active = true
     const promise = runTerminalSwitch({
       paneKey: args.paneKey,
       pane: args.pane,
@@ -125,11 +97,12 @@ export async function joinOrRunTerminalSwitch(args: {
       onward,
       onwardAccount: args.onwardAccount,
       hostLaunchHome: deps.hostLaunchHome,
-      isCurrent,
-      setOriginalCut: args.setOriginalCut
+      isCurrent: () => active && isCurrent()
     })
     const entry: InFlightTerminalSwitch = { account, promise }
-    inFlightMap.set(adapter.provider, entry)
+    if (joinProvider) {
+      inFlightMap.set(adapter.provider, entry)
+    }
     const cleanup = () => {
       if (inFlightMap.get(adapter.provider) === entry) {
         inFlightMap.delete(adapter.provider)
@@ -137,12 +110,12 @@ export async function joinOrRunTerminalSwitch(args: {
     }
     void promise.then(cleanup, cleanup)
     const settled = await awaitWithinDeadline(promise, deadline, deps.now)
+    active = false
     if (!settled.ok) {
-      return { aborted: true, result: undefined, committedSwitch: false }
+      return { aborted: true, result: undefined }
     }
     result = settled.value
-    committedSwitch = Boolean(result && 'movedTo' in result && result.movedTo !== undefined)
     break
   }
-  return { aborted: false, result, committedSwitch }
+  return { aborted: false, result }
 }

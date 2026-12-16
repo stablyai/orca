@@ -25,7 +25,8 @@ export function* sqlJournalStatusItems(
   selection: JournalStatusItemSelection
 ): Iterable<JournalStatusItem> {
   const raw = selection.kind === 'boundary' && selection.raw
-  const predicates = ['session_id=?', 'epoch=?', ...(raw ? [] : ['hidden=0'])]
+  // Unary + on a parameter preserves the value and keeps SQLite from recompiling each ordered read.
+  const predicates = ['session_id=+?', 'epoch=+?', ...(raw ? [] : ['hidden=0'])]
   const params: (string | number)[] = [...scope.prefix]
   let ascending = false
   let single = false
@@ -35,6 +36,10 @@ export function* sqlJournalStatusItems(
   switch (selection.kind) {
     case 'clear':
       predicates.push('context_clear=1')
+      // The visible-position index walks the whole chat when it has never been cleared.
+      if (hasJournalLookupIndex(scope.db, 'journal_items_context_clear')) {
+        indexedBy = 'INDEXED BY journal_items_context_clear'
+      }
       single = true
       break
     case 'boundary':
@@ -238,7 +243,7 @@ export function* sqlJournalStatusItems(
       .prepare(`SELECT item_id,sequence,sequence_index,ordinal
       FROM journal_items ${indexedBy}
       WHERE ${predicates.join(' AND ')}${cursor}
-      ${unordered ? '' : `ORDER BY ${order}`} LIMIT ?`)
+      ${unordered ? '' : `ORDER BY ${order}`} LIMIT +?`)
       .all(...params, ...(after ?? []), pageLimit)
     fetched += rows.length
     for (const row of rows) {

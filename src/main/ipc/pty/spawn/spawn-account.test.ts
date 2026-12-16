@@ -78,7 +78,7 @@ it.each([false, true])(
         sessionId: 'wrong'
       })
       const state = spawn(agent, restored)
-      publishSpawnAccount(state, PANE_KEY, false, route)
+      publishSpawnAccount(state, PANE_KEY, false, route, 'abc')
       const expected =
         agent === 'codex' || agent === 'antigravity'
           ? {
@@ -86,6 +86,7 @@ it.each([false, true])(
               paneKey: PANE_KEY,
               incarnationId: 'new',
               accountId: agent === 'codex' ? 'codex-a' : 'agy-a',
+              launchTokenHash: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
               ...(restored ? { sessionId: 'sess-1' } : {})
             }
           : null
@@ -113,22 +114,33 @@ it('excludes dropped and foreign resume IDs and suppressed commands', () => {
   expect(peekTerminalPaneAccount(PTY_ID)).toBeNull()
 })
 
-it('moves the same Claude session from its transcript account to B once on rate_limit', async () => {
+it.each([false, true])('moves a limited Claude pane (persisted %s)', async (persisted) => {
   publishSpawnAccount(spawn('claude', true), PANE_KEY, false, route)
   const pty = { ...makePty(), incarnationId: 'new' }
   const session = {
     key: 'session_id' as const,
     id: 'sess-1',
-    transcriptPath: '/tmp/a/projects/x/sess-1.jsonl'
+    transcriptPath: persisted ? undefined : '/tmp/a/projects/x/sess-1.jsonl'
+  }
+  if (persisted) {
+    recordTerminalPaneAccount(PTY_ID, {
+      provider: 'claude',
+      paneKey: PANE_KEY,
+      incarnationId: 'new',
+      accountId: 'a'
+    })
+    await flushTerminalPaneAccounts()
+    resetTerminalPaneAccountRegistryForTests()
   }
   const ptys = new Map([[PTY_ID, pty]])
   let activeAccountId = 'a'
   const row = makeRow({ providerSession: session })
+  const tokenHash = 'launch-b'
   const terminal = createClaudeAutomaticTerminalAdapter(
     makeMockRuntime(pty, {
       ptysById: ptys,
       persistedPaneAccounts: createPersistedPaneAccountOps(ptys, () => ({ paneKey: PANE_KEY }), {
-        getHydratedLaunchTokenHashForPaneKey: () => undefined
+        getHydratedLaunchTokenHashForPaneKey: () => tokenHash
       }),
       accounts: {
         getClaudeAccountsSnapshot: () => ({
@@ -203,6 +215,7 @@ it('moves the same Claude session from its transcript account to B once on rate_
   expect(peekTerminalPaneAccount('next')).toMatchObject({
     provider: 'claude',
     accountId: 'b',
+    launchTokenHash: 'launch-b',
     sessionId: 'sess-1'
   })
 })
