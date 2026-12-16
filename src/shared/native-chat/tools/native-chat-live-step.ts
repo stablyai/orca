@@ -131,12 +131,24 @@ type NativeChatTrailingRunSlot = {
   folded?: boolean
   message?: NativeChatMessage
   workRun?: readonly NativeChatMessage[]
+  /** Folds, note clusters and receipts draw no tool run of their own. */
+  updates?: readonly unknown[]
+  itemNotes?: readonly unknown[]
+  receipt?: unknown
 }
 
 /** The drawn trailing run, grouped or one row, names a running call with the header its tool run draws. */
 export function nativeChatTrailingRunHasStep(slots: readonly NativeChatTrailingRunSlot[]): boolean {
   const slot = slots.findLast((candidate) => candidate.kind === 'message' && candidate.trailingRun)
-  if (!slot?.message || !slot.activeTurnIsWorking || !slot.drawsMessage || slot.folded) {
+  if (
+    !slot?.message ||
+    !slot.activeTurnIsWorking ||
+    !slot.drawsMessage ||
+    slot.folded ||
+    slot.updates?.length ||
+    slot.itemNotes?.length ||
+    slot.receipt !== undefined
+  ) {
     return false
   }
   const blocks = slot.workRun

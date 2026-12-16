@@ -215,28 +215,24 @@ export function NativeChatToolRun({
                 />
               </span>
             ) : null}
-            {stepFacts && stepLabel !== null ? (
-              <NativeChatLiveStepText
-                label={stepLabel}
-                startedAt={stepFacts.startedAt}
-                clock={stepFacts.startedAt !== null}
-                joiner="dot"
-                className="text-chat-foreground"
-              />
-            ) : (
-              // Keep the collapsed header bounded; the tool detail carries the full command.
-              <span
-                aria-live="polite"
-                className={cn(
-                  'min-w-0 line-clamp-2 whitespace-normal break-words text-sm leading-relaxed transition-colors',
-                  pulses
-                    ? 'max-w-[72%] shrink-0 animate-pulse text-chat-foreground motion-reduce:animate-none'
-                    : 'min-w-0 text-chat-foreground-faint group-hover/tool-run:text-chat-foreground'
-                )}
-              >
-                {runSentence ?? fallbackLabel}
-              </span>
-            )}
+            {/* Keep the collapsed header bounded; the tool detail carries the full command. */}
+            <NativeChatLiveStepText
+              label={stepLabel ?? runSentence ?? fallbackLabel}
+              startedAt={stepFacts?.startedAt ?? null}
+              clock={stepFacts?.startedAt != null}
+              shimmer={stepFacts !== null}
+              joiner="dot"
+              className={
+                stepFacts
+                  ? 'truncate text-chat-foreground'
+                  : cn(
+                      'line-clamp-2 whitespace-normal break-words text-sm leading-relaxed transition-colors',
+                      pulses
+                        ? 'max-w-[72%] shrink-0 animate-pulse text-chat-foreground motion-reduce:animate-none'
+                        : 'text-chat-foreground-faint group-hover/tool-run:text-chat-foreground'
+                    )
+              }
+            />
             <NativeChatToolRunCallCounts
               failed={failedCallCount}
               interrupted={interruptedCallCount}

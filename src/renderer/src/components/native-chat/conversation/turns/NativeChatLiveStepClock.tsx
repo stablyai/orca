@@ -14,12 +14,14 @@ const LIVE_SHIMMER = 'shimmer shimmer-duration-2400 shimmer-steps-30 motion-redu
 const LABEL = '\u0001'
 const DURATION = '\u0002'
 
-/** The label with its clock: only the duration leaf re-renders each second. */
+/** The label with its clock: only the duration leaf re-renders each second. One label element
+ *  across live and settled states, so its polite region keeps announcing changes. */
 export function NativeChatLiveStepText({
   label,
   startedAt,
   clock,
   joiner,
+  shimmer = true,
   className,
   id
 }: {
@@ -28,35 +30,82 @@ export function NativeChatLiveStepText({
   startedAt: number | null
   clock: boolean
   joiner: 'dot' | 'for'
+  shimmer?: boolean
   className?: string
   id?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const values = { label: LABEL, detail: DURATION }
-  const pattern =
-    joiner === 'for'
+  const pattern = clock
+    ? joiner === 'for'
       ? t('components.native-chat.tool.stepFor', '{{label}} for {{detail}}', values)
       : t('components.native-chat.tool.stepDetail', '{{label}} · {{detail}}', values)
-  const [before = '', rest = ''] = pattern.split(LABEL)
-  const [between = '', after = ''] = rest.split(DURATION)
+    : LABEL
+  const parts = splitClockPattern(pattern)
+  const leaf = clock ? (
+    <NativeChatElapsedLeaf
+      startedAt={startedAt}
+      prefix={parts.leafPrefix}
+      suffix={parts.leafSuffix}
+    />
+  ) : null
   return (
-    <span className="flex min-w-0 items-baseline">
+    <span className={clock ? 'flex min-w-0 items-baseline' : 'contents'}>
+      {parts.durationFirst ? leaf : null}
       {/* Announce the step, never the ticking clock. */}
       <span
-        ref={observeOffscreenAnimation}
-        onAnimationStart={handleShimmerAnimationStart}
+        ref={shimmer ? observeOffscreenAnimation : undefined}
+        onAnimationStart={shimmer ? handleShimmerAnimationStart : undefined}
         id={id}
         aria-live="polite"
-        className={cn('min-w-0 truncate', LIVE_SHIMMER, className)}
+        className={cn('min-w-0', shimmer && LIVE_SHIMMER, className)}
       >
-        {before}
+        {parts.labelBefore}
         {label}
+        {parts.labelAfter}
       </span>
-      {clock ? (
-        <NativeChatElapsedLeaf startedAt={startedAt} prefix={between} suffix={after} />
-      ) : null}
+      {parts.durationFirst ? null : leaf}
     </span>
   )
+}
+
+/** Locales may put the duration before the label; text between them goes with the clock. */
+function splitClockPattern(pattern: string): {
+  durationFirst: boolean
+  labelBefore: string
+  labelAfter: string
+  leafPrefix: string
+  leafSuffix: string
+} {
+  const labelAt = pattern.indexOf(LABEL)
+  const durationAt = pattern.indexOf(DURATION)
+  if (labelAt === -1 || durationAt === -1) {
+    return {
+      durationFirst: false,
+      labelBefore: '',
+      labelAfter: '',
+      leafPrefix: ' ',
+      leafSuffix: ''
+    }
+  }
+  const head = pattern.slice(0, Math.min(labelAt, durationAt))
+  const middle = pattern.slice(Math.min(labelAt, durationAt) + 1, Math.max(labelAt, durationAt))
+  const tail = pattern.slice(Math.max(labelAt, durationAt) + 1)
+  return durationAt < labelAt
+    ? {
+        durationFirst: true,
+        labelBefore: '',
+        labelAfter: tail,
+        leafPrefix: head,
+        leafSuffix: middle
+      }
+    : {
+        durationFirst: false,
+        labelBefore: head,
+        labelAfter: '',
+        leafPrefix: middle,
+        leafSuffix: tail
+      }
 }
 
 function NativeChatElapsedLeaf({

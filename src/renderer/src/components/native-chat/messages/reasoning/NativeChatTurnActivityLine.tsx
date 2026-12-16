@@ -155,7 +155,7 @@ export function NativeChatTurnActivityLine({
       startedAt={reasoning?.message.timestamp ?? null}
       clock={nativeChatLiveLineShowsThinkingClock(resolved, line.thinking)}
       joiner="for"
-      className={cn('text-chat-foreground', resolved.source === 'retry' && 'tabular-nums')}
+      className={cn('truncate text-chat-foreground', resolved.source === 'retry' && 'tabular-nums')}
     />
   )
   return (

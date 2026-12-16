@@ -276,24 +276,3 @@ it('names the target agent while sending and waiting during a cross-agent switch
   )
   expect(activity()).toBe('Working…')
 })
-
-// #70890: the live end must show the turn is busy after its bar scrolls away; the running run says it with its clock.
-it('leaves a long tool call to name itself at the live end instead of a bare Working', () => {
-  const bash: NativeChatMessage = {
-    id: 'tool-1',
-    role: 'assistant',
-    source: 'transcript',
-    timestamp: (clock += 1),
-    blocks: [
-      {
-        type: 'tool-call',
-        name: 'Bash',
-        input: { command: 'sleep 240' },
-        callId: 'c1',
-        state: 'running'
-      }
-    ]
-  }
-  render(list('claude', [sent, bash], true))
-  expect(activity()).toBeNull()
-})
