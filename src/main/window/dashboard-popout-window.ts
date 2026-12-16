@@ -4,32 +4,30 @@ import type { NativeSettingsProjection } from '../core-desktop/native-settings-p
 import { sendToMainWindow } from './app-window-routing'
 import type { KeybindingOverrides } from '../../shared/keybindings/types'
 import { openAppWindow } from './app-window-factory'
-import { appWindowOfKind } from './app-window-registry'
+import {
+  DASHBOARD_POPOUT_WINDOW_KINDS,
+  ownerClosedDashboardPopouts as ownerClosed,
+  type DashboardPopoutKind
+} from './dashboard-popout-owner-close'
 
-/** The Agent Dashboard's pop-out, or the Bots board's: one companion window each, same chrome. */
-export type DashboardPopoutKind = 'agents' | 'bots'
+export { closeDashboardPopout, type DashboardPopoutKind } from './dashboard-popout-owner-close'
 
 const KINDS = {
   agents: {
-    windowKind: 'dashboard',
+    windowKind: DASHBOARD_POPOUT_WINDOW_KINDS.agents,
     partition: 'orca-dashboard-popout',
     boundsKey: 'dashboardPopoutBounds',
     openChannel: 'dashboard:popoutOpenChanged',
     title: () => translateMain('native.dialog.dashboardTitle', 'Orca Agent Dashboard')
   },
   bots: {
-    windowKind: 'botDashboard',
+    windowKind: DASHBOARD_POPOUT_WINDOW_KINDS.bots,
     partition: 'orca-bot-dashboard-popout',
     boundsKey: 'botDashboardPopoutBounds',
     openChannel: 'botDashboard:popoutOpenChanged',
     title: () => translateMain('native.dialog.botDashboardTitle', 'Orca Bots board')
   }
 } as const
-
-/** Live pop-out of one board, or null. */
-function getDashboardPopoutWindow(kind: DashboardPopoutKind = 'agents'): BrowserWindow | null {
-  return appWindowOfKind(KINDS[kind].windowKind)
-}
 
 // In-process listeners (the dashboard relays clear their cached snapshot on close).
 const popoutOpenListeners = new Set<(kind: DashboardPopoutKind, open: boolean) => void>()
@@ -55,9 +53,6 @@ function broadcastPopoutOpenChanged(kind: DashboardPopoutKind, open: boolean): v
     listener(kind, open)
   }
 }
-
-// A quit, or the owning main window closing, takes a pop-out along; that is not the user's choice.
-const ownerClosed = new WeakSet<BrowserWindow>()
 
 /** Reuse a native-framed companion window with the main preload and its own popout.html renderer. */
 export function createOrFocusDashboardPopout(
@@ -101,15 +96,4 @@ export function createOrFocusDashboardPopout(
       broadcastPopoutOpenChanged(kind, false)
     }
   })
-}
-
-/** Close one board's pop-out; with no kind, both, as the owning main window closes. Not a user close. */
-export function closeDashboardPopout(kind?: DashboardPopoutKind): void {
-  for (const each of kind ? [kind] : (['agents', 'bots'] as const)) {
-    const window = getDashboardPopoutWindow(each)
-    if (window) {
-      ownerClosed.add(window)
-      window.close()
-    }
-  }
 }
