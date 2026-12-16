@@ -205,6 +205,7 @@ export function useNativeChatViewportInset({
       const paneOffsetHeight = pane.offsetHeight
       const paneWidth = Math.round(paneRect.width)
       let nextReserve: string | null = null
+      let nextTrack: string | null = null
       if (paneWidth !== lastPaneWidth) {
         const scroller = scrollRef.current
         const classicTrack = scroller
@@ -212,7 +213,7 @@ export function useNativeChatViewportInset({
           : 0
         nextReserve =
           classicTrack > 0 ? `max(${classicTrack}px, ${OVERLAY_TRACK_MIN})` : OVERLAY_TRACK_MIN
-        scroller?.style.setProperty(NATIVE_CHAT_SCROLLBAR_TRACK_VAR, `${classicTrack}px`)
+        nextTrack = `${classicTrack}px`
       }
 
       const scale = paneOffsetHeight > 0 ? paneRect.height / paneOffsetHeight : 1
@@ -228,6 +229,14 @@ export function useNativeChatViewportInset({
         if (wrapper.style.getPropertyValue(NATIVE_CHAT_VIEWPORT_BOTTOM_INSET_VAR) !== insetValue) {
           wrapper.style.setProperty(NATIVE_CHAT_VIEWPORT_BOTTOM_INSET_VAR, insetValue)
         }
+      }
+      const trackTarget = scrollRef.current
+      if (
+        nextTrack !== null &&
+        trackTarget &&
+        trackTarget.style.getPropertyValue(NATIVE_CHAT_SCROLLBAR_TRACK_VAR) !== nextTrack
+      ) {
+        trackTarget.style.setProperty(NATIVE_CHAT_SCROLLBAR_TRACK_VAR, nextTrack)
       }
       if (nextReserve !== null) {
         lastPaneWidth = paneWidth
