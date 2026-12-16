@@ -1,6 +1,7 @@
 // A subpage that must ask before the view leaves it (Back, Escape), such as Soul with a disk conflict open.
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef } from 'react'
 import { toast } from 'sonner'
+import { cancelBotSuggestionsRequest } from '../items/bot-item-open'
 
 /** Resolves true when the view may leave. */
 export type BotSettingsLeaveGuard = (destination?: 'suggestions') => Promise<boolean>
@@ -8,12 +9,16 @@ export type BotSettingsLeaveGuard = (destination?: 'suggestions') => Promise<boo
 /** The view's one guard slot: the open subpage registers into it; Back and Escape ask it. */
 export type BotSettingsLeaveGuards = {
   register: (guard: BotSettingsLeaveGuard) => () => void
+  blockSuggestions: (notify: () => void) => () => void
+  clearSuggestionBlocks: () => void
   ask: BotSettingsLeaveGuard
 }
 
 export function createBotSettingsLeaveGuards(): BotSettingsLeaveGuards {
   let current: BotSettingsLeaveGuard | null = null
-  return {
+  // A write can outlive its editor when Memory switches to History.
+  const writes = new Set<{ notify: () => void }>()
+  const guards: BotSettingsLeaveGuards = {
     register: (guard) => {
       current = guard
       return () => {
@@ -22,8 +27,25 @@ export function createBotSettingsLeaveGuards(): BotSettingsLeaveGuards {
         }
       }
     },
-    ask: (destination) => (current ? current(destination) : Promise.resolve(true))
+    blockSuggestions: (notify) => {
+      const write = { notify }
+      writes.add(write)
+      if (panel?.ask === guards.ask) {
+        cancelBotSuggestionsRequest()
+      }
+      return () => writes.delete(write)
+    },
+    clearSuggestionBlocks: () => writes.clear(),
+    ask: (destination) => {
+      const write = writes.values().next().value
+      if (destination === 'suggestions' && write) {
+        write.notify()
+        return Promise.resolve(false)
+      }
+      return current ? current(destination) : Promise.resolve(true)
+    }
   }
+  return guards
 }
 
 type PanelGuard = { ask: BotSettingsLeaveGuard; cancel?: () => void }

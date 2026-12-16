@@ -176,6 +176,7 @@ export function BotSettingsView({
     [bot]
   )
   const guards = useMemo(() => createBotSettingsLeaveGuards(), [])
+  useLayoutEffect(() => guards.clearSuggestionBlocks, [bot.hostId, bot.id, guards, host, page])
   usePanelLeaveGuards(host === 'panel' ? guards : null)
   // The subpage Back left, whose row takes focus on the root, and the root scroll position to restore.
   const cameFrom = useRef<BotSettingsPage | null>(null)
