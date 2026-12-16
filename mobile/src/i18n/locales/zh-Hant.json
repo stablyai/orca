@@ -4888,7 +4888,12 @@
         "light": "淺色",
         "system": "系統"
       },
-      "title": "外觀"
+      "title": "外觀",
+      "files": {
+        "compactFolders": "合併顯示資料夾",
+        "heading": "檔案",
+        "compactFoldersDescription": "將巢狀資料夾顯示在同一列，例如 src/main/kotlin。"
+      }
     },
     "browserSettingsScreen": {
       "askEachTime": "每次詢問",
@@ -10012,5 +10017,27 @@
     "claudeUnrenderableContent": "Claude 傳送了 Orca 目前還無法顯示的內容",
     "commandNotStarted": "命令尚未開始執行。",
     "piDialogTooLarge": "Pi 要求的對話方塊過大，或超過可同時開啟的對話方塊上限，因此 Orca 已將其取消。"
+  },
+  "workspaceRepos": {
+    "defaults": "專案預設值",
+    "load": "無法載入存放庫。建立時會使用專案預設值。",
+    "retry": "重試",
+    "title": "存放庫",
+    "baseLabel": "基礎分支",
+    "base": "{{repo}} 的基礎分支",
+    "default": "預設分支"
+  },
+  "taskReview": {
+    "repos": "存放庫",
+    "conflict": "衝突",
+    "new": "未追蹤",
+    "both": "部分已暫存",
+    "staged": "已暫存",
+    "modified": "未暫存",
+    "noDiff": "沒有可用的文字預覽",
+    "retry": "重試",
+    "summary": "{{repos}} 個存放庫 · {{files}} 項變更",
+    "unavailable": "沒有已檢出的存放庫",
+    "clean": "沒有變更"
   }
 }
