@@ -1,4 +1,4 @@
-import { joinPath } from '@/lib/path'
+import { joinGitFilePath, joinPath } from '@/lib/path'
 import { areLocalWindowsWslPathAliases } from '../../../../../shared/file-access/wsl-path-aliases'
 import { externalChangePathKeyFor } from '@/store/slices/editor/buffers/editor-buffer-identity'
 import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-chrome'
@@ -16,12 +16,14 @@ export const ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT = 'orca:editor-external-file
 export const ORCA_EDITOR_SAVE_FILE_EVENT = 'orca:editor-save-file'
 export const ORCA_EDITOR_SAVE_AND_CLOSE_EVENT = 'orca:save-and-close'
 export const ORCA_EDITOR_FILE_SAVED_EVENT = 'orca:editor-file-saved'
-// Drop sibling content caches when their disk baseline advances without cached text.
+// Refresh sibling caches when their disk baseline advances.
 export const ORCA_EDITOR_FILE_CACHE_STALE_EVENT = 'orca:editor-file-cache-stale'
 
-export function notifyEditorFileCacheStale(fileId: string): void {
+export function notifyEditorFileCacheStale(fileId: string, savedContent?: string): void {
   window.dispatchEvent(
-    new CustomEvent<{ fileId: string }>(ORCA_EDITOR_FILE_CACHE_STALE_EVENT, { detail: { fileId } })
+    new CustomEvent<{ fileId: string; savedContent?: string }>(ORCA_EDITOR_FILE_CACHE_STALE_EVENT, {
+      detail: { fileId, savedContent }
+    })
   )
 }
 export const ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT = 'orca:editor-request-cmd-save'
@@ -144,7 +146,11 @@ export function getOpenFilesForExternalFileChange(
   }
   const absolutePath = joinPath(target.worktreePath, target.relativePath)
   const pathKey = externalChangePathKeyFor(target.worktreePath)
-  const absolutePathKey = pathKey(absolutePath)
+  // Why: a WSL UNC tab opened from Source Control keeps the share's name for a reserved character, git's path does not.
+  const absolutePathKeys = new Set([
+    pathKey(absolutePath),
+    pathKey(joinGitFilePath(target.worktreePath, target.relativePath))
+  ])
   const hasRuntimeOwnerFilter = Object.hasOwn(target, 'runtimeEnvironmentId')
   const targetRuntimeOwner = target.runtimeEnvironmentId?.trim() || null
   return openFiles.filter((file) => {
@@ -159,7 +165,7 @@ export function getOpenFilesForExternalFileChange(
     }
     if (file.mode === 'edit' || file.mode === 'markdown-preview') {
       return (
-        pathKey(file.filePath) === absolutePathKey ||
+        absolutePathKeys.has(pathKey(file.filePath)) ||
         (target.allowLocalWindowsWslAliases === true &&
           isLocalWindowsDesktopClient() &&
           areLocalWindowsWslPathAliases(file.filePath, absolutePath))

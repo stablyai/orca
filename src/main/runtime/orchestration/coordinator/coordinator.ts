@@ -14,6 +14,7 @@ import {
   listAvailableWorkerTerminals
 } from './dispatch/coordinator-task-dispatch'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../../../../shared/orchestration/workers/nested-worker-depth'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 
 export type CoordinatorOptions = {
   spec: string
@@ -254,7 +255,7 @@ export class Coordinator {
       // Create at most one terminal per tick to avoid a spawn burst.
       try {
         const created = await this.runtime.createTerminal(this.opts.worktree, {
-          title: `Worker: ${readyTasks[0].spec.slice(0, 40)}`
+          title: `Worker: ${sliceAtCodeUnitLimit(readyTasks[0].spec, 40)}`
         })
         terminals.push(created.handle)
         this.opts.onLog(`Created worker terminal ${created.handle}`)
@@ -292,7 +293,8 @@ export class Coordinator {
           nestedWorkerMaxDepth:
             this.runtime.getNestedWorkerMaxDepth?.() ?? NESTED_WORKER_MAX_DEPTH_DEFAULT,
           onLog: this.opts.onLog,
-          onCircuitBroken: (taskId) => this.state.failedTasks.push(taskId)
+          onCircuitBroken: (taskId) => this.state.failedTasks.push(taskId),
+          starter: this.db.getCoordinatorRun(this.state.runId)?.starter_person ?? null
         })
         if (result === 'stale-base-refused') {
           terminals.unshift(targetHandle)

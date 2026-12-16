@@ -1,14 +1,6 @@
 import type { AgentLaunchResult } from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { RpcContext } from '../../core'
 
-export class PluginChatPromptRequiredError extends Error {
-  static readonly message = 'chat launches need a prompt'
-
-  constructor() {
-    super(PluginChatPromptRequiredError.message)
-  }
-}
-
 /** An in-process launch: `onSurfacePublished` sees the tab as it is published; an aborted
  *  `signal` (its caller gave up) stops the launch at its next boundary. */
 export type HostLaunchContext = RpcContext & {

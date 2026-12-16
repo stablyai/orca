@@ -1,5 +1,6 @@
 // The host answers the Connectors fixtures share: a bot catalog, connector state and tool RPCs.
 import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fixture'
+import { subscribeThroughCall } from '@/component-fixtures/fixture-runtime-subscribe'
 import React from 'react'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
@@ -10,7 +11,7 @@ import { resetComposioClientForTest } from './composio/composio-client'
 import { resetBotToolSignInsForTest } from './bot-tools-client'
 import { retryBotToolCheck } from './bot-tools-revision'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotOwnTool } from '../../../../shared/bot-tools'
+import type { BotOwnTool, BotToolProblem } from '../../../../shared/bot-tools'
 import type {
   WebhookCallRow,
   WebhookSummary
@@ -91,6 +92,8 @@ export type StubOptions = {
   tools?: boolean
   /** The bot's tools, when Orca signs in to them (in place of `tools`). */
   owned?: BotOwnTool[]
+  /** What each read of the tools' problems answers; none by default. */
+  problems?: () => Promise<Record<string, BotToolProblem>>
   /** How a Connect goes: the browser opens and waits, or the app refuses Orca's registration. */
   connect?: 'waiting' | 'unsupported'
   /** The host refuses a new address with this message (Add by URL's sorting). */
@@ -269,7 +272,7 @@ export function stub(options: StubOptions): void {
           : [],
       inherited: []
     }),
-    'bots.tools.problems': () => ({ problems: {} }),
+    'bots.tools.problems': async () => ({ problems: (await options.problems?.()) ?? {} }),
     'bots.tools.context': () => ({
       folder: '/Users/sam/bots/cos',
       platform: 'darwin',
@@ -306,15 +309,23 @@ export function stub(options: StubOptions): void {
               expiresAt: Date.now() + 300_000
             }
           },
-    'bots.tools.cancelProblems': () => ({ cancelled: true }),
-    'bots.tools.signIn.start': () => ({
-      flowId: 'flow-1',
-      revision: 1,
-      expiresAt: Date.now() + 300_000,
-      state: 'waiting',
-      authorizationUrl: HOST_PAGE,
-      redirectUri: 'http://127.0.0.1:41234/orca/app-callback'
-    }),
+    'bots.tools.signIn.start': () =>
+      options.connect === 'unsupported'
+        ? {
+            flowId: 'flow-1',
+            revision: 1,
+            expiresAt: Date.now(),
+            state: 'failed',
+            code: 'unsupported'
+          }
+        : {
+            flowId: 'flow-1',
+            revision: 1,
+            expiresAt: Date.now() + 300_000,
+            state: 'waiting',
+            authorizationUrl: HOST_PAGE,
+            redirectUri: 'http://127.0.0.1:41234/orca/app-callback'
+          },
     // Like the host's long poll: the change once, then nothing until it settles.
     'bots.tools.signIn.wait': () =>
       options.host === 'finishing' && waits++ === 0
@@ -372,6 +383,7 @@ export function stub(options: StubOptions): void {
       machineName: 'build-box',
       capabilities: options.host === 'old-host' ? [] : ['bots.tools.owned-sign-in.v1']
     }),
+    subscribe: subscribeThroughCall,
     call: async ({ method, params }: { method: string; params?: { botId?: string } }) => {
       if (method === 'bots.tools.problems' && params?.botId === switchedToCodex.id) {
         return { ok: true, result: { problems: { vercel: { kind: 'sign-in' } } } }

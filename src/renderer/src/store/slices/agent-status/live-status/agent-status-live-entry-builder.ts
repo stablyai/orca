@@ -176,6 +176,10 @@ export function buildAgentStatusLiveEntry(
       : keepsExistingId
         ? existing?.orcaSessionId
         : undefined
+  const inheritsModel = payload.model === undefined && existing?.agentType === identity.agentType
+  // The switch command belongs to the model it came with; keep it while that model is kept (#26191).
+  const modelSwitchCommand =
+    payload.modelSwitchCommand ?? (inheritsModel ? existing?.modelSwitchCommand : undefined)
   const entry: AgentStatusEntry = {
     state: payload.state,
     workingMode: payload.workingMode,
@@ -191,9 +195,8 @@ export function buildAgentStatusLiveEntry(
     ...(turnStartedAt !== undefined ? { turnStartedAt } : {}),
     ...turnEnd,
     agentType: identity.agentType,
-    model:
-      payload.model ?? (existing?.agentType === identity.agentType ? existing.model : undefined),
-    ...(payload.modelSwitchCommand ? { modelSwitchCommand: payload.modelSwitchCommand } : {}),
+    model: payload.model ?? (inheritsModel ? existing?.model : undefined),
+    ...(modelSwitchCommand ? { modelSwitchCommand } : {}),
     paneKey,
     terminalHandle: statusTerminalHandle,
     worktreeId:
@@ -267,6 +270,7 @@ export function buildAgentStatusLiveEntry(
   return {
     entry,
     conversationSource: conversation.source,
+    conversationReset: conversation.reset,
     existing,
     ...facts,
     launchConfigSource,

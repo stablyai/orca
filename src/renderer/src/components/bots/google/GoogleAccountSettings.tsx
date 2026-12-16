@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { SettingsSubsectionHeader } from '@/components/settings/form-controls/SettingsFormControls'
+import { SettingsGroupScrollRows } from '@/components/settings/section-layout/SettingsGroup'
 import { GoogleIcon } from '@/components/icons/GoogleIcon'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -121,7 +122,11 @@ function ConnectPanel({ target }: { target: RuntimeClientTarget }): React.JSX.El
       ) : (
         <div className="space-y-2">
           {signIn.state.kind === 'failed' ? (
-            <GoogleSignInFailed error={signIn.state.error} onNewApp={setup.newApp} />
+            <GoogleSignInFailed
+              error={signIn.state.error}
+              errorCode={signIn.state.errorCode}
+              onNewApp={setup.newApp}
+            />
           ) : null}
           {signInOpens ? (
             <Button
@@ -165,18 +170,25 @@ function AccountList({
   return (
     <div className="space-y-3">
       <div className="divide-y divide-border rounded-md border border-border">
-        {google.accounts.map((account) => (
-          <GoogleAccountRow
-            key={account.email}
-            target={target}
-            google={google}
-            account={account}
-            isDefault={account.email === defaultAccount}
-            nextDefault={nextDefault?.email ?? null}
-            canSetDefault={canAdd}
-            signIn={signInOpens ? connect : null}
-          />
-        ))}
+        <SettingsGroupScrollRows
+          rowCount={google.accounts.length}
+          label={t('bots.google.title', 'Google')}
+          inset
+          rowsClassName="divide-y divide-border"
+        >
+          {google.accounts.map((account) => (
+            <GoogleAccountRow
+              key={account.email}
+              target={target}
+              google={google}
+              account={account}
+              isDefault={account.email === defaultAccount}
+              nextDefault={nextDefault?.email ?? null}
+              canSetDefault={canAdd}
+              signIn={signInOpens ? connect : null}
+            />
+          ))}
+        </SettingsGroupScrollRows>
       </div>
       {signIn.state.kind === 'waiting' ? (
         <GoogleSignInWaiting
@@ -185,7 +197,11 @@ function AccountList({
           onNewApp={setup.newApp}
         />
       ) : signIn.state.kind === 'failed' ? (
-        <GoogleSignInFailed error={signIn.state.error} onNewApp={setup.newApp} />
+        <GoogleSignInFailed
+          error={signIn.state.error}
+          errorCode={signIn.state.errorCode}
+          onNewApp={setup.newApp}
+        />
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
         {canAdd ? (

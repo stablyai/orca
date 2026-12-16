@@ -1,6 +1,9 @@
+import { useLayoutEffect } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatToolRunDrawnRow } from '../../runs/use-native-chat-tool-run-window'
 import { WorkerDockRow, type WorkerDockRowView } from './WorkerDockRow'
+import { workerDockRowDetailAnnouncement } from './WorkerDockRowDetail'
+import type { WorkerDockExpandedDetail } from './worker-dock-open'
 import type { WorkerDockIdentity } from './worker-dock-groups'
 import type { WorkerDockElsewhereEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import { WorkerDockElsewhereRow } from './WorkerDockElsewhereRows'
@@ -21,6 +24,7 @@ export function WorkerDockGroupedRows({
   mixed,
   visible,
   pending,
+  expandedDetail,
   onOpen,
   onAction,
   elsewhere,
@@ -41,6 +45,7 @@ export function WorkerDockGroupedRows({
   mixed: boolean
   visible: boolean
   pending: ReadonlySet<string>
+  expandedDetail?: WorkerDockExpandedDetail | null
   onOpen: (row: WorkerDockRowView, opener: HTMLElement) => void
   onAction: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
   /** The Other chats rows, after `items` in the list's index order. */
@@ -51,6 +56,15 @@ export function WorkerDockGroupedRows({
 }) {
   const t = useTranslate()
   const commandsLabel = t('components.native-chat.workerDock.commandsRegion', 'Background commands')
+  const openedSeq = expandedDetail?.seq ?? 0
+  const openedOpener = expandedDetail?.opener
+  useLayoutEffect(() => {
+    if (openedSeq && openedOpener?.isConnected) {
+      openedOpener
+        .closest<HTMLElement>('[data-worker-dock-row]')
+        ?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [openedSeq, openedOpener])
   const renderRow = (item: NativeChatToolRunDrawnRow) => {
     const other = elsewhere[item.index - items.length]
     if (other) {
@@ -87,6 +101,7 @@ export function WorkerDockGroupedRows({
           mixed={mixed}
           visible={visible}
           pending={row ? pending.has(row.id) : false}
+          expandedDetail={expandedDetail?.id === identity.id ? expandedDetail : null}
           onOpen={onOpen}
           onAction={onAction}
         />
@@ -135,6 +150,13 @@ export function WorkerDockGroupedRows({
       >
         {others.map(renderRow)}
       </div>
+      <span className="sr-only" aria-live="polite">
+        {workerDockRowDetailAnnouncement(
+          t,
+          expandedDetail ? rows.get(expandedDetail.id) : undefined,
+          expandedDetail
+        )}
+      </span>
     </>
   )
 }

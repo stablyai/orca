@@ -10,14 +10,16 @@ import type {
 } from '../environment-transport'
 import { peerMailPairing } from '../peer-mail/peer-mail-delivery'
 import {
-  listAllowedBotsOfServer,
+  getPairedServerAccess,
+  listPairedServerPromptBotIds,
   pairedServerAsksWanted
 } from '../../db/federation/paired-server-asks-store'
+import { notifyPairedServerCardsChanged } from './paired-server-card-notices'
 import { PAIRED_CLIENT_BOTS_MAX } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import type { Bot } from '../../../../../shared/bot-types'
 import { onPeerMailQueued } from '../peer-mail/peer-mail-waiters'
 import {
-  followServerRoute,
+  removedServerRoutes,
   knownServerAsksSupport,
   noteAnnounced,
   owesAnnouncement,
@@ -27,6 +29,7 @@ import {
   type ServerAsksSupport
 } from './paired-server-asks-pull'
 import { admitPairedServerAsks } from './paired-server-ask-admission'
+import { listensForPairedServerAsks } from './paired-server-ask-listening'
 import { flushPairedServerReturns } from './paired-server-ask-returns'
 import {
   importPairedServerItem,
@@ -93,7 +96,8 @@ export async function refreshPairedServerAsks(
     known === undefined &&
     !holder.asksStale &&
     !holder.forceOnce &&
-    !pairedServerAsksWanted(holder.db, server.environmentId)
+    !pairedServerAsksWanted(holder.db, server.environmentId) &&
+    !listensForPairedServerAsks(runtime)
   ) {
     void readServerAsksSupport(runtime, server).catch(() => undefined)
     return
@@ -120,6 +124,24 @@ export async function refreshPairedServerAsks(
   }
 }
 
+/** Rows of this server kept under a pairing that is gone are settled as that removal, by the one
+ *  owner every removal ends in. Loaded lazily: the removal module reads this loop's state. */
+async function retireRemovedServerRoutes(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  asks: PairedServerAsks,
+  paired: ReadonlySet<string>
+): Promise<void> {
+  const removed = removedServerRoutes(db, asks, paired)
+  if (removed.length === 0) {
+    return
+  }
+  const { settleRemovedPairedServerAsks } = await import('./paired-server-ask-removal')
+  for (const environmentId of removed) {
+    settleRemovedPairedServerAsks(runtime, environmentId)
+  }
+}
+
 async function beginPairedServerAsks(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
@@ -129,7 +151,7 @@ async function beginPairedServerAsks(
   activeOf(runtime).set(asks.environmentId, asks)
   const paired = await pairedEnvironments(transport)
   if (paired) {
-    followServerRoute(db, asks, paired)
+    await retireRemovedServerRoutes(runtime, db, asks, paired)
   }
   if (!watchedDatabases.has(db.db)) {
     watchedDatabases.add(db.db)
@@ -143,19 +165,23 @@ async function beginPairedServerAsks(
 }
 
 /** The loop stops taking asks under this session: the server hears it, so sends there fail as
- *  offline at once rather than when its pull times out. */
+ *  offline at once rather than when its pull times out. A server already unreachable isn't told. */
 export function endPairedServerAsks(
   runtime: OrcaRuntimeService,
-  asks: PairedServerAsks | null | undefined
+  asks: PairedServerAsks | null | undefined,
+  options: { unreachable?: boolean } = {}
 ): void {
   if (asks && activeOf(runtime).get(asks.environmentId) === asks) {
     activeOf(runtime).delete(asks.environmentId)
-    void leavePairedServer(runtime, asks)
+    if (!options.unreachable) {
+      void leavePairedServer(runtime, asks)
+    }
   }
 }
 
-/** What a pull names this computer with; on each pull, read afresh, the agents here a person always
- *  lets this server ask (none paused or removed, and none while bots are off here), so a change reaches the server by the next pull. */
+/** What a pull names this computer with; on each pull, read afresh, every active agent here when a
+ *  person lets this server's agents message them (none while agents are off here), so a change
+ *  reaches the server by the next pull. */
 export function pairedServerPullParams(
   runtime: { bots: { enabled(): boolean; list(): readonly Pick<Bot, 'id' | 'name' | 'paused'>[] } },
   db: OrchestrationDb,
@@ -166,12 +192,10 @@ export function pairedServerPullParams(
   if (!asks) {
     return {}
   }
-  const allowed = new Set(listAllowedBotsOfServer(db, asks.serverKey))
   const askable =
-    // Bots off here: none takes an ask, so none is named.
-    allowed.size === 0 || !runtime.bots.enabled()
-      ? []
-      : runtime.bots.list().filter((bot) => allowed.has(bot.id) && !bot.paused)
+    getPairedServerAccess(db, asks.serverKey)?.state === 'allowed' && runtime.bots.enabled()
+      ? runtime.bots.list().filter((bot) => !bot.paused)
+      : []
   const bots = askable
     .slice(0, PAIRED_CLIENT_BOTS_MAX)
     .map((bot) => ({ id: bot.id, name: bot.name }))
@@ -207,12 +231,19 @@ export function admitPairedServerAsksNow(runtime: OrcaRuntimeService, environmen
   void admitPairedServerAsks(runtime, environmentId)
 }
 
+/** Starts a server's pull loop: `forceOnce` pulls once even with nothing to do, to announce. */
+export type EnsurePairedServerLoop = (
+  environmentId: string,
+  options: { forceOnce: boolean }
+) => void
+
 /** At startup, and when a pairing is verified: a capable server this computer hasn't announced
- *  itself to under its current pairing gets one pull, so the server can end the pairing it replaced. */
+ *  itself to under its current pairing gets one pull, so the server can end the pairing it replaced,
+ *  and each capable server is listened to while an agent here can take an ask. */
 export async function announcePairedServers(
   runtime: OrcaRuntimeService,
   transport: OrchestrationEnvironmentTransport | null,
-  pullOnce: (environmentId: string) => void,
+  ensureLoop: EnsurePairedServerLoop,
   only?: string
 ): Promise<void> {
   const paired = await pairedEnvironments(transport)
@@ -226,10 +257,11 @@ export async function announcePairedServers(
       continue
     }
     if (paired) {
-      followServerRoute(db, asks, paired)
+      await retireRemovedServerRoutes(runtime, db, asks, paired)
     }
-    if (owesAnnouncement(db, asks)) {
-      pullOnce(environmentId)
+    const forceOnce = owesAnnouncement(db, asks)
+    if (forceOnce || listensForPairedServerAsks(runtime)) {
+      ensureLoop(environmentId, { forceOnce })
     }
   }
 }
@@ -238,16 +270,45 @@ export async function announcePairedServers(
 export function watchPairedServers(
   runtime: OrcaRuntimeService,
   transport: OrchestrationEnvironmentTransport,
-  pullOnce: (environmentId: string) => void
+  ensureLoop: EnsurePairedServerLoop
 ): () => void {
   // Approved before a restart: admitted now, not at the server's next answer.
   void admitPairedServerAsks(runtime)
-  void announcePairedServers(runtime, transport, pullOnce)
-  return (
-    transport.onEnvironmentVerified?.(
-      (environmentId) => void announcePairedServers(runtime, transport, pullOnce, environmentId)
-    ) ?? (() => {})
+  // A prompt kept across a restart: rows read before the database opened say so now.
+  if (listPairedServerPromptBotIds(runtime.getOrchestrationDb()).length > 0) {
+    notifyPairedServerCardsChanged(runtime)
+  }
+  void announcePairedServers(runtime, transport, ensureLoop)
+  const unverified = transport.onEnvironmentVerified?.(
+    (environmentId) => void announcePairedServers(runtime, transport, ensureLoop, environmentId)
   )
+  // A listening loop stops when its server has no ready connection; it starts again once one is.
+  const unready = transport.onEnvironmentReady?.(
+    (environmentId) => void listenOnReady(runtime, ensureLoop, environmentId)
+  )
+  return () => {
+    unverified?.()
+    unready?.()
+  }
+}
+
+async function listenOnReady(
+  runtime: OrcaRuntimeService,
+  ensureLoop: EnsurePairedServerLoop,
+  environmentId: string
+): Promise<void> {
+  if (!listensForPairedServerAsks(runtime)) {
+    return
+  }
+  // The server's answer as already read: only a server that can send asks is listened to.
+  const asks = await pairedServerAsksFor(
+    runtime,
+    runtime.getOrchestrationDb(),
+    environmentId
+  ).catch(() => null)
+  if (asks) {
+    ensureLoop(environmentId, { forceOnce: false })
+  }
 }
 
 /** Imports an item a server that sends this computer asks queued for it; false for any other item. */

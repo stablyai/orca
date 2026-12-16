@@ -3,6 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import { openBotSession } from '../bot-session-open'
 import type { BotItemChatTarget } from './bot-item-chat-target'
+import { useBotItemLinkOpened } from './bot-item-link-opened'
 
 export function BotItemChatLink({
   bot,
@@ -14,6 +15,7 @@ export function BotItemChatLink({
   title: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const onLinkOpened = useBotItemLinkOpened()
   const ChatIcon = chat.isHome ? House : MessageSquare
   return (
     <button
@@ -25,7 +27,13 @@ export function BotItemChatLink({
           : undefined
       }
       className="flex min-w-0 items-center gap-1.5 text-foreground hover:underline disabled:pointer-events-none disabled:text-muted-foreground"
-      onClick={() => chat.sessionId && openBotSession(bot, chat.sessionId)}
+      onClick={() => {
+        if (!chat.sessionId) {
+          return
+        }
+        openBotSession(bot, chat.sessionId)
+        onLinkOpened?.()
+      }}
     >
       <ChatIcon className="size-3 shrink-0 text-muted-foreground" />
       <span className="truncate">{title}</span>

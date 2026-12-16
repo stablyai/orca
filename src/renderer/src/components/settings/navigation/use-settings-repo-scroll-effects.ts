@@ -1,8 +1,7 @@
 import {
-  AGENT_SETTINGS_TARGET_WAIT_MS,
-  agentSettingsInventoryState,
-  isAgentSettingsRowId
-} from '../agents/agent-settings-navigation'
+  isAgentsPaneDeepLinkTarget,
+  watchAgentsSettingsDeepLinkTarget
+} from './watch-agents-settings-target'
 import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
 import { resolveGeneralSubPage } from '../general/general-sub-pages'
 import { useEffect, useRef, useState } from 'react'
@@ -19,9 +18,9 @@ import { requestSettingsTargetReveal } from '../section-layout/settings-target-h
 import { startRevealedSettingsTargetFocus } from './settings-target-focus'
 import {
   cancelPendingSettingsDeepLinkTargetWatch,
-  cancelPendingSettingsSubsectionScrollFrame,
   getFallbackVisibleSection,
   getSettingsScrollTarget,
+  scheduleSettingsSubsectionScroll,
   scrollSubsectionIntoView
 } from './settings-navigation-foundations'
 
@@ -77,7 +76,7 @@ export function useSettingsRepoScrollEffects(
     pendingFocusWatchRef,
     repoHooksRequestSeqRef
   } = interactions
-  const { visibleNavSections, visibleSectionIds } = navigation
+  const { activePageSectionIds, visibleNavSections, visibleSectionIds } = navigation
   const { neededRepos } = terminal
   const [unreadHooksRetryTick, setUnreadHooksRetryTick] = useState(0)
   // On a retry, only repos whose distro refused the last check are asked again.
@@ -163,11 +162,26 @@ export function useSettingsRepoScrollEffects(
     }
   }, [neededRepos, repoHooksRequestSeqRef, repos, setRepoHooksMap, unreadHooksRetryTick])
 
+  const showingMcpDetail = activeSectionId === 'mcp-servers' && model.mcpServerSubPage != null
+  const previouslyShowingMcpDetail = useRef(false)
   const agentTargetDeadlineRef = useRef<{ id: string; expires: number } | null>(null)
   useEffect(() => {
+    // Back, deletion and a host change can all return to the list below Share Skills.
+    if (
+      previouslyShowingMcpDetail.current &&
+      !showingMcpDetail &&
+      activeSectionId === 'mcp-servers' &&
+      visibleSectionIds.has(activeSectionId) &&
+      !pendingNavSectionRef.current
+    ) {
+      pendingNavSectionRef.current = activeSectionId
+      pendingScrollTargetRef.current = activeSectionId
+    }
+    previouslyShowingMcpDetail.current = showingMcpDetail
     const scrollTargetId = pendingScrollTargetRef.current
     const pendingNavSectionId = pendingNavSectionRef.current
-    if (!scrollTargetId || !isAgentSettingsRowId(scrollTargetId)) {
+    const waitsForAgentsLayout = isAgentsPaneDeepLinkTarget(scrollTargetId, pendingNavSectionId)
+    if (!waitsForAgentsLayout) {
       agentTargetDeadlineRef.current = null
     }
     // This pass re-evaluates the pending target; cancel the previous watch first.
@@ -208,44 +222,20 @@ export function useSettingsRepoScrollEffects(
       if (container) {
         container.scrollTo({ top: 0 })
       }
-      if (scrollTargetId !== pendingNavSectionId) {
-        if (isAgentSettingsRowId(scrollTargetId)) {
-          const root = container ?? document.body
-          if (agentTargetDeadlineRef.current?.id !== scrollTargetId) {
-            agentTargetDeadlineRef.current = {
-              id: scrollTargetId,
-              expires: Date.now() + AGENT_SETTINGS_TARGET_WAIT_MS
-            }
-          }
-          const remaining = Math.max(0, agentTargetDeadlineRef.current.expires - Date.now())
-          const dropTarget = (): void => {
-            if (pendingScrollTargetRef.current === scrollTargetId) {
-              pendingNavSectionRef.current = null
-              pendingScrollTargetRef.current = null
-              pendingFocusTargetRef.current = null
-              agentTargetDeadlineRef.current = null
-            }
-          }
-          pendingScrollTargetWatchRef.current = watchForSettingsDeepLinkTarget({
-            root,
-            timeoutMs: remaining,
-            cancelOnInteraction: true,
-            waitForLayout: true,
-            isTargetPresent: () =>
-              agentSettingsInventoryState(root) !== 'failed' &&
-              getSettingsScrollTarget(scrollTargetId, container) !== null,
-            isTargetUnavailable: () => agentSettingsInventoryState(root) !== 'pending',
-            onTargetPresent: () => {
-              if (pendingScrollTargetRef.current !== scrollTargetId) {
-                return
-              }
-              scrollSubsectionIntoView(scrollTargetId, container)
-              setHighlightedSettingsTarget({ id: scrollTargetId })
-              focusRevealedTarget(scrollTargetId)
-              dropTarget()
-            },
-            onTimeout: dropTarget,
-            onCancel: dropTarget
+      const isSubsection = scrollTargetId !== pendingNavSectionId
+      if (isSubsection || activePageSectionIds.indexOf(pendingNavSectionId) > 0) {
+        if (waitsForAgentsLayout) {
+          pendingScrollTargetWatchRef.current = watchAgentsSettingsDeepLinkTarget({
+            scrollTargetId,
+            container,
+            contentScrollRef,
+            pendingNavSectionRef,
+            pendingScrollTargetRef,
+            pendingFocusTargetRef,
+            pendingSubsectionScrollFrameRef,
+            agentTargetDeadlineRef,
+            setHighlightedSettingsTarget,
+            focusRevealedTarget
           })
           return
         }
@@ -265,29 +255,17 @@ export function useSettingsRepoScrollEffects(
           })
           return
         }
-        const revealTarget = getSettingsScrollTarget(scrollTargetId, container)
-        if (revealTarget) {
-          requestSettingsTargetReveal(revealTarget)
-        }
-        setHighlightedSettingsTarget({ id: scrollTargetId })
-        focusRevealedTarget(scrollTargetId)
-        const scrollToSubsection = (): void => {
-          scrollSubsectionIntoView(scrollTargetId, contentScrollRef.current)
-        }
-        scrollToSubsection()
-        cancelPendingSettingsSubsectionScrollFrame(pendingSubsectionScrollFrameRef)
-        let completed = false
-        let frameId: number | undefined
-        frameId = requestAnimationFrame(() => {
-          completed = true
-          if (pendingSubsectionScrollFrameRef.current === frameId) {
-            pendingSubsectionScrollFrameRef.current = null
+        if (isSubsection) {
+          const revealTarget = getSettingsScrollTarget(scrollTargetId, container)
+          if (revealTarget) {
+            requestSettingsTargetReveal(revealTarget)
           }
-          scrollToSubsection()
-        })
-        if (!completed) {
-          pendingSubsectionScrollFrameRef.current = frameId
+          setHighlightedSettingsTarget({ id: scrollTargetId })
+          focusRevealedTarget(scrollTargetId)
         }
+        scheduleSettingsSubsectionScroll(pendingSubsectionScrollFrameRef, () =>
+          scrollSubsectionIntoView(scrollTargetId, contentScrollRef.current, 'if-needed')
+        )
       }
       setActiveSectionId(pendingNavSectionId)
       pendingNavSectionRef.current = null
@@ -299,7 +277,9 @@ export function useSettingsRepoScrollEffects(
       setActiveSectionId(getFallbackVisibleSection(visibleNavSections)?.id ?? activeSectionId)
     }
   }, [
+    activePageSectionIds,
     activeSectionId,
+    showingMcpDetail,
     generalSubPage,
     setGeneralSubPage,
     setHighlightedSettingsTarget,

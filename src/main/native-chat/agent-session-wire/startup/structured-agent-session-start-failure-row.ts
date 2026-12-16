@@ -115,6 +115,21 @@ export async function acceptedNoLaterThan(
     submission.acceptedSequence <= cursor.sequence
 }
 
+/** A direct attach's failed open, recorded for the oldest queued send. Reading that send and
+ *  wording the row happen inside this one promise, so any of them failing only rejects it. */
+export async function recordStructuredAgentSessionOpenFailure(
+  session: Pick<StructuredAgentSessionHostSession, 'journal'>,
+  failed: { generation: string | null; fence: number },
+  cause: StructuredAgentSessionStartFailureCause,
+  wording: () => AgentSessionFailureWordsContext
+): Promise<void> {
+  await recordStructuredAgentSessionStartFailure(
+    { journal: session.journal, fence: failed.fence },
+    { startKey: failed.generation, ...structuredAgentSessionStartFailure(cause, wording()) },
+    (await oldestQueuedSubmission(session))?.clientMessageId ?? null
+  )
+}
+
 export async function oldestQueuedSubmission(
   session: Pick<StructuredAgentSessionHostSession, 'journal'>
 ): Promise<AgentJournalSubmission | undefined> {

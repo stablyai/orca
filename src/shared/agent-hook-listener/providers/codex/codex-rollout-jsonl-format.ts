@@ -53,6 +53,8 @@ export type JsonlCursorBytes = {
   bytes: Buffer
   /** The open or read failed after a size was seen; a shrink still resets the cursor. */
   failed?: true
+  /** A line from [from, start) the read was asked to recover; it is applied before the read bytes. */
+  skippedRecord?: JsonRecord
 }
 
 const NO_BYTES = Buffer.alloc(0)
@@ -142,7 +144,7 @@ export function applyJsonlCursorBytes(
   if (skippedPrefix) {
     lines.shift()
   }
-  const records: JsonRecord[] = []
+  const records: JsonRecord[] = read.skippedRecord ? [read.skippedRecord] : []
   for (const line of lines) {
     if (
       (lineFilter && !lineFilter(line)) ||

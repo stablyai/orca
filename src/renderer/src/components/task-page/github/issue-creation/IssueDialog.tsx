@@ -1,5 +1,5 @@
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { getGitHubRuntimeRepoId } from '@/lib/work-items/github/github-source-runtime-context'
 import {
   Dialog,
@@ -14,7 +14,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { sameGitHubOwnerRepo } from '@/components/github/IssueSourceIndicator'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
-import IssueSourceSelector from '@/components/github/IssueSourceSelector'
+import IssueSourceSelector, { effectiveIssueSource } from '@/components/github/IssueSourceSelector'
 import {
   Select,
   SelectTrigger,
@@ -35,6 +35,8 @@ export function TaskPageGitHubIssueDialog({
   model: TaskPageComposerActionsModel
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const projectSelectId = useId()
+  const titleInputId = useId()
   const {
     setIssueSourcePreference,
     submitShortcutLabel,
@@ -137,6 +139,11 @@ export function TaskPageGitHubIssueDialog({
                   // Why: composer only files issues, so the source tooltip is redundant here (kept on the Tasks header, which also lists PRs).
                   suppressTooltip
                   onChange={(next) => {
+                    if (next !== effectiveIssueSource(newIssueTargetRepo.issueSourcePreference)) {
+                      const reset = resolveUserRepoSwitchReset()
+                      setNewIssueLabels(reset.labels)
+                      setNewIssueAssignees(reset.assignees)
+                    }
                     void setIssueSourcePreference(
                       newIssueTargetRepo.id,
                       newIssueTargetRepo.path,
@@ -152,7 +159,10 @@ export function TaskPageGitHubIssueDialog({
         <div className="flex flex-col gap-3">
           {selectedRepos.length > 1 ? (
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-medium text-muted-foreground">
+              <label
+                htmlFor={projectSelectId}
+                className="text-[11px] font-medium text-muted-foreground"
+              >
                 {t('auto.components.TaskPage.00022ec0ba', 'Project')}
               </label>
               <Select
@@ -166,7 +176,7 @@ export function TaskPageGitHubIssueDialog({
                 }}
                 disabled={newIssueSubmitting}
               >
-                <SelectTrigger>
+                <SelectTrigger id={projectSelectId}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -180,10 +190,11 @@ export function TaskPageGitHubIssueDialog({
             </div>
           ) : null}
           <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-medium text-muted-foreground">
+            <label htmlFor={titleInputId} className="text-[11px] font-medium text-muted-foreground">
               {t('auto.components.TaskPage.16cba35bee', 'Title')}
             </label>
             <Input
+              id={titleInputId}
               autoFocus
               value={newIssueTitle}
               onChange={(e) => setNewIssueTitle(e.target.value)}

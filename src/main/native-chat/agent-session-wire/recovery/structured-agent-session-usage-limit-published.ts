@@ -13,6 +13,7 @@ export function publishedUsageLimitContinue(
     // While the reset is unknown, `hold.resetsAt` is a reading time, not a reset.
     ...(!hold.unknownReset && hold.resetsAt !== cut.resetsAt ? { continueAt: hold.resetsAt } : {}),
     ...(hold.limitedAccount !== undefined ? { limitedAccount: hold.limitedAccount } : {}),
+    ...(hold.limitedAccountMethod ? { limitedAccountMethod: hold.limitedAccountMethod } : {}),
     state
   }
 }

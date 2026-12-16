@@ -11,6 +11,7 @@ import {
 } from '../../shared/connectors/connector-cloud-contract'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { agentSessionPromptQuestions } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
+import { formatConnectorApprovalSummary } from './external-conversation-approval-summary'
 import { refusalOf } from './external-conversation-chain'
 import {
   callerFor,
@@ -20,6 +21,7 @@ import {
   currentChat
 } from './external-conversation-chat'
 import { refused, type Delivery } from './external-conversation-types'
+import { connectorWireId } from './external-conversation-wire-id'
 
 /** The first pending prompt as of the chat's last status publish. */
 function pendingItem(
@@ -118,7 +120,9 @@ export function pendingChatPrompt(
         : {})
     }
   }
-  const summary = body.description || body.detail
+  const summary = formatConnectorApprovalSummary(body, tool, {
+    markdown: link.source !== 'telegram'
+  })
   return {
     kind: 'approval',
     promptId,
@@ -149,9 +153,10 @@ function answerFields(item: AgentJournalRenderItem, answer: ConnectorAnswer) {
   }
   const { optionId } = answer
   if (item.body.kind === 'approval') {
-    return item.body.options.some((option) => option.id === optionId)
-      ? { kind: 'approval' as const, fields: { ...target, optionId } }
-      : null
+    const option = item.body.options.find(
+      ({ id }) => id === optionId || connectorWireId(id) === optionId
+    )
+    return option ? { kind: 'approval' as const, fields: { ...target, optionId: option.id } } : null
   }
   const question = buttonQuestion(item)
   const option = question?.options.find((_, index) => optionWireId(index) === optionId)
@@ -163,16 +168,22 @@ function answerFields(item: AgentJournalRenderItem, answer: ConnectorAnswer) {
     : null
 }
 
+/** An answer to the prompt the connector names by its own id or its cloud wire id; `taking` gets
+ *  the prompt's own id before the agent hears the answer. */
 export async function answerChatPrompt(
   chat: ConversationChat | null,
   link: ExternalConversationLink,
-  answer: { promptId: string; signal: AbortSignal } & ConnectorAnswer
+  answer: { promptId: string; signal: AbortSignal } & ConnectorAnswer,
+  taking?: (promptId: string) => void
 ): Promise<Delivery> {
   const work = await chat?.currentWork(link.sessionId)
-  const item = work?.actionablePrompts().find(({ itemId }) => itemId === answer.promptId)
+  const item = work
+    ?.actionablePrompts()
+    .find(({ itemId }) => itemId === answer.promptId || connectorWireId(itemId) === answer.promptId)
   if (!chat || !item) {
     return refused('prompt_not_pending')
   }
+  taking?.(item.itemId)
   if (answer.text === undefined && item.body.kind !== 'approval' && !buttonQuestion(item)) {
     return refused('prompt_unsupported')
   }
@@ -208,6 +219,8 @@ export async function answerChatPrompt(
 export function chatPromptFacts(chats: ConversationChatHost | undefined) {
   return {
     pendingPrompt: (link: ExternalConversationLink) => pendingChatPrompt(currentChat(chats), link),
+    pendingPrompts: (sessionId: string) =>
+      currentChat(chats)?.publishedWork(sessionId)?.actionablePrompts ?? [],
     turnOpener: (sessionId: string) =>
       currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener ?? null,
     turnStartedAt: (sessionId: string) => {

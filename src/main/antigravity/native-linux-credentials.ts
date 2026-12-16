@@ -5,10 +5,19 @@ import {
   parseAntigravityNativeCredential,
   type AntigravityNativeCredential
 } from './native-credential-codec'
+import {
+  antigravityKeyringAccountForSlot,
+  type AntigravityCredentialSlot
+} from './native-credential-slot'
 
-// agy stores its login with go-keyring's Secret Service provider: keyring.Set("gemini", "antigravity").
-const ITEM_ATTRIBUTES = ['service', 'gemini', 'username', 'antigravity']
-const ITEM_LABEL = "Password for 'antigravity' on 'gemini'"
+// agy stores each login slot with go-keyring's Secret Service provider: keyring.Set("gemini", account).
+export function linuxCredentialSpec(slot: AntigravityCredentialSlot = 'legacy') {
+  const account = antigravityKeyringAccountForSlot(slot)
+  return {
+    attributes: ['service', 'gemini', 'username', account],
+    label: `Password for '${account}' on 'gemini'`
+  }
+}
 const LOGIN_COLLECTION = '/org/freedesktop/secrets/collection/login'
 const DEFAULT_COLLECTION = '/org/freedesktop/secrets/aliases/default'
 // secret-tool silently truncates stdin secrets at 8 KiB.
@@ -35,14 +44,22 @@ async function run(
   program: 'gdbus' | 'secret-tool',
   args: string[],
   input?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  beforeSpawn?: () => void
 ) {
+  let env: NodeJS.ProcessEnv
+  try {
+    env = await secretServiceProcessEnvironment()
+  } catch {
+    throw new Error('The Antigravity Linux keyring could not be accessed.')
+  }
+  beforeSpawn?.()
   try {
     return await runProcess({
       program,
       args,
       input,
-      env: await secretServiceProcessEnvironment(),
+      env,
       timeoutMs: 10_000,
       maxOutputBytes: 64 * 1024,
       signal
@@ -144,8 +161,11 @@ function readFailed(): Error {
 const SEARCH_SECRET_START = '\nsecret = '
 const SEARCH_SECRET_END = '\ncreated = '
 
-async function search(signal?: AbortSignal): Promise<AntigravityNativeCredential> {
-  const result = await run('secret-tool', ['search', ...ITEM_ATTRIBUTES], undefined, signal)
+async function search(
+  attributes: string[],
+  signal?: AbortSignal
+): Promise<AntigravityNativeCredential> {
+  const result = await run('secret-tool', ['search', ...attributes], undefined, signal)
   const start = result.stdout.indexOf(SEARCH_SECRET_START)
   const end = result.stdout.lastIndexOf(SEARCH_SECRET_END)
   if (
@@ -163,8 +183,11 @@ async function search(signal?: AbortSignal): Promise<AntigravityNativeCredential
   return parseAntigravityNativeCredential(decodeAntigravityKeychainValue(secret))
 }
 
-async function lookup(signal?: AbortSignal): Promise<AntigravityNativeCredential | null> {
-  const result = await run('secret-tool', ['lookup', ...ITEM_ATTRIBUTES], undefined, signal)
+async function lookup(
+  attributes: string[],
+  signal?: AbortSignal
+): Promise<AntigravityNativeCredential | null> {
+  const result = await run('secret-tool', ['lookup', ...attributes], undefined, signal)
   if (!signal?.aborted && !result.timedOut && !result.signal && !result.outputTruncated) {
     if (result.code === 0 && result.stdout) {
       return parseAntigravityNativeCredential(decodeAntigravityKeychainValue(result.stdout))
@@ -176,7 +199,7 @@ async function lookup(signal?: AbortSignal): Promise<AntigravityNativeCredential
     // libsecret before 0.21.8 looks up only exactly text/plain secrets, but go-keyring labels agy's
     // with a charset, which KDE's ksecretd keeps; search prints any content type.
     if (result.code === 1 && result.stderr.includes('secret does not contain a textual password')) {
-      return search(signal)
+      return search(attributes, signal)
     }
   }
   throw readFailed()
@@ -184,13 +207,20 @@ async function lookup(signal?: AbortSignal): Promise<AntigravityNativeCredential
 
 export async function readAntigravityLinuxCredential(options?: {
   signal?: AbortSignal
+  slot?: AntigravityCredentialSlot
 }): Promise<AntigravityNativeCredential | null> {
   requireLinux()
   const signal = options?.signal
-  return (await resolveAgyCollection(signal)) ? lookup(signal) : null
+  return (await resolveAgyCollection(signal))
+    ? lookup(linuxCredentialSpec(options?.slot).attributes, signal)
+    : null
 }
 
-export async function writeAntigravityLinuxCredential(contents: string): Promise<void> {
+export async function writeAntigravityLinuxCredential(
+  contents: string,
+  beforeWrite?: () => void,
+  slot: AntigravityCredentialSlot = 'legacy'
+): Promise<void> {
   requireLinux()
   parseAntigravityNativeCredential(contents)
   if (Buffer.byteLength(contents) > MAX_SECRET_BYTES) {
@@ -200,16 +230,19 @@ export async function writeAntigravityLinuxCredential(contents: string): Promise
   if (!collection) {
     throw new Error('The Antigravity Linux keyring is unavailable.')
   }
+  const { attributes, label } = linuxCredentialSpec(slot)
   // Same attributes and collection as go-keyring, so the store replaces agy's item in place.
   const result = await run(
     'secret-tool',
-    ['store', `--collection=${collection}`, `--label=${ITEM_LABEL}`, ...ITEM_ATTRIBUTES],
-    contents
+    ['store', `--collection=${collection}`, `--label=${label}`, ...attributes],
+    contents,
+    undefined,
+    beforeWrite
   )
   if (result.code !== 0 || result.timedOut || result.signal || result.outputTruncated) {
     throw new Error('The Antigravity Linux keyring could not be updated.')
   }
-  if ((await lookup())?.contents !== contents) {
+  if ((await lookup(attributes))?.contents !== contents) {
     throw new Error('The Antigravity Linux keyring update could not be verified.')
   }
 }

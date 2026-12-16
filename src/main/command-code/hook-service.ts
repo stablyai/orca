@@ -14,10 +14,7 @@ import {
   removeManagedCommands
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
-import {
-  readHooksJson,
-  readHooksJsonWithRaw
-} from '../agent-hooks/installation/configuration/hooks-json-read'
+import { readHooksJson } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
@@ -154,14 +151,13 @@ export class CommandCodeHookService {
   install(): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
-    const { config, failureKind } = readHooksJsonWithRaw(configPath)
+    const config = readHooksJson(configPath)
     if (!config) {
       return {
         agent: 'command-code',
         state: 'error',
         configPath,
         managedHooksPresent: false,
-        failureKind,
         detail: 'Could not parse Command Code settings.json'
       }
     }

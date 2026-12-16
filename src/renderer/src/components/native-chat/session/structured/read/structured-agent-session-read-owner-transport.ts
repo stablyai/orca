@@ -1,6 +1,5 @@
 import type { AgentProviderSessionMetadata } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { startStructuredAgentSessionReadTransport } from './structured-agent-session-read-transport'
-import { noteStructuredAgentSessionProviderReceived } from '../delivery/structured-agent-session-provider-receipts'
 import { nativeChatShowsPromptSuggestions } from '../../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { StructuredAgentSessionAction } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
@@ -37,6 +36,7 @@ export function createReadOwnerTransport(
   }
 ) {
   let stopActiveRun: (() => void) | null = null
+  let flushActiveRun: (() => void) | null = null
   const retiredHistoryRead = (): boolean => true
   let captureActiveHistoryReadGuard = (): (() => boolean) => retiredHistoryRead
   const hydrate = createStructuredAgentSessionReadHydrate({
@@ -81,19 +81,15 @@ export function createReadOwnerTransport(
       getCursor: () => getSnapshot().state.cursor,
       ...commandCredit.forRun(),
       onHistoryReadInvalidated: invalidateOlderPages,
-      ...(target.kind === 'local'
-        ? {
-            onProviderReceived: (id: string) =>
-              noteStructuredAgentSessionProviderReceived(sessionId, id)
-          }
-        : {}),
       hydrate: getSnapshot().state.epoch === null ? hydrate : undefined,
       sessionId,
       target
     })
     captureActiveHistoryReadGuard = transport.captureHistoryReadGuard
+    flushActiveRun = transport.flush
     stopActiveRun = () => {
       captureActiveHistoryReadGuard = () => retiredHistoryRead
+      flushActiveRun = null
       transport.dispose()
       stopActiveRun = null
       commandCredit.lost()
@@ -103,6 +99,7 @@ export function createReadOwnerTransport(
   return {
     start,
     stop: () => stopActiveRun?.(),
+    flushPending: () => flushActiveRun?.(),
     captureHistoryReadGuard: () => captureActiveHistoryReadGuard()
   }
 }

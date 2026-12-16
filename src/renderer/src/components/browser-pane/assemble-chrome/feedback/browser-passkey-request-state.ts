@@ -14,7 +14,7 @@ function notifyPage(browserPageId: string): void {
   }
 }
 
-export function setBrowserPasskeyRequest(
+function setBrowserPasskeyRequest(
   browserPageId: string,
   request: BrowserPasskeyRequestNotice | null
 ): void {
@@ -30,7 +30,22 @@ export function setBrowserPasskeyRequest(
   notifyPage(browserPageId)
 }
 
-export function clearAllBrowserPasskeyRequests(): void {
+export function clearBrowserPasskeyRequest(
+  browserPageId: string,
+  expectedRequestId?: number
+): void {
+  const current = passkeyRequestsByPageId.get(browserPageId)
+  if (!current) {
+    return
+  }
+  if (expectedRequestId !== undefined && current.requestId !== expectedRequestId) {
+    return
+  }
+  passkeyRequestsByPageId.delete(browserPageId)
+  notifyPage(browserPageId)
+}
+
+function clearAllBrowserPasskeyRequests(): void {
   if (passkeyRequestsByPageId.size === 0) {
     return
   }
@@ -39,6 +54,37 @@ export function clearAllBrowserPasskeyRequests(): void {
   for (const pageId of pageIds) {
     notifyPage(pageId)
   }
+}
+
+export function registerBrowserPasskeyRequestIpcBridge(unsubs: (() => void)[]): void {
+  let active = true
+  const updatedSinceAttach = new Set<string>()
+  const unsubscribe = window.api.browser.onPasskeyRequestChanged?.(({ browserPageId, request }) => {
+    updatedSinceAttach.add(browserPageId)
+    setBrowserPasskeyRequest(browserPageId, request)
+  })
+  if (!unsubscribe) {
+    return
+  }
+  // Replay active notices so StrictMode/HMR/error-boundary remounts don't lose surviving banners.
+  void window.api.browser
+    .listPasskeyRequests?.()
+    .then((events) => {
+      if (!active) {
+        return
+      }
+      for (const { browserPageId, request } of events) {
+        if (!updatedSinceAttach.has(browserPageId)) {
+          setBrowserPasskeyRequest(browserPageId, request)
+        }
+      }
+    })
+    .catch(() => {})
+  unsubs.push(() => {
+    active = false
+    unsubscribe()
+    clearAllBrowserPasskeyRequests()
+  })
 }
 
 export function useBrowserPasskeyRequest(

@@ -2,7 +2,7 @@ import type { JiraIssueFilter } from '../../../../src/shared/jira/jira-types'
 import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
 import type { PickerOption } from '../../components/sheets/PickerModal'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { JIRA_FILTER_LABELS } from '../providers/jira/mobile-jira-issue-filters'
+import { jiraFilterLabel } from '../providers/jira/mobile-jira-issue-filters'
 
 export const PROVIDER_LABELS: Record<TaskProvider, string> = {
   github: 'GitHub',
@@ -28,17 +28,17 @@ export function jiraFilterOptions(t: Translate): PickerOption<JiraIssueFilter>[]
   return [
     {
       value: 'assigned',
-      label: JIRA_FILTER_LABELS.assigned,
+      label: jiraFilterLabel(t, 'assigned'),
       subtitle: t('tasks.taskViewOptions.assignedSubtitle', 'Unresolved issues assigned to you')
     },
     {
       value: 'reported',
-      label: JIRA_FILTER_LABELS.reported,
+      label: jiraFilterLabel(t, 'reported'),
       subtitle: t('tasks.taskViewOptions.reportedSubtitle', 'Unresolved issues you reported')
     },
     {
       value: 'all',
-      label: JIRA_FILTER_LABELS.all,
+      label: jiraFilterLabel(t, 'all'),
       subtitle: t(
         'tasks.taskViewOptions.allSubtitle',
         'Unresolved issues across the selected sites'
@@ -46,7 +46,7 @@ export function jiraFilterOptions(t: Translate): PickerOption<JiraIssueFilter>[]
     },
     {
       value: 'done',
-      label: JIRA_FILTER_LABELS.done,
+      label: jiraFilterLabel(t, 'done'),
       subtitle: t('tasks.taskViewOptions.doneSubtitle', 'Your recently resolved issues')
     }
   ]

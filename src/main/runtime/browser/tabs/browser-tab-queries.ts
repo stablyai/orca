@@ -1,3 +1,4 @@
+import { clientPageTab } from './browser-tab-catalog'
 import { activeRpcBrowserPagePicker } from '../../../browser/agent-browser/session-routing/person-pick-hold'
 import type {
   BrowserTabAnnotationsResult,
@@ -32,7 +33,9 @@ export class RuntimeBrowserTabQueries {
       | 'getRuntimeBrowserPageRegistry'
       | 'markHeadlessBrowserSessionTabActive'
       | 'notifyHeadlessBrowserSessionTabsChanged'
+      | 'notifyBrowserPageList'
       | 'readBrowserPageAnnotations'
+      | 'serveBrowserTabs'
     > &
       Partial<Pick<RuntimeBrowserCommandHost, 'readBrowserTabBar' | 'resolveWorkspaceSelector'>>,
     private readonly targets: Pick<
@@ -52,12 +55,24 @@ export class RuntimeBrowserTabQueries {
     >
   ) {}
 
+  /** A teammate's own list's rows (`withOwnTabList`): its client pages alone, no engine tab. */
+  async browserOwnListTabs(list: string): Promise<BrowserTabListResult> {
+    const pages = this.host.getRuntimeBrowserPageRegistry().pagesOf(list)
+    return { tabs: pages.map((page, index) => ({ ...clientPageTab(page), index })) }
+  }
+
   async browserTabList(params: { worktree?: string }): Promise<BrowserTabListResult> {
+    return { tabs: await this.tabsOf({ worktree: params.worktree }) }
+  }
+
+  /** The tabs of one list: a named page's own, else the host's (what `tab list` shows). */
+  private async tabsOf(params: { worktree?: string; page?: string }) {
     const workspaceId = params.worktree
       ? (await this.host.resolveBrowserWorkspace(params.worktree)).id
       : undefined
-    const clientPages = this.host.getRuntimeBrowserPageRegistry().listPages(workspaceId)
-    return { tabs: this.catalog.listLogicalBrowserTabs(workspaceId, clientPages) }
+    const pages = this.host.getRuntimeBrowserPageRegistry()
+    const named = params.page ? pages.getPage(params.page) : undefined
+    return this.catalog.listLogicalBrowserTabs(workspaceId, pages.pagesNamed(named, workspaceId))
   }
 
   async browserProceedCertificate(
@@ -75,6 +90,10 @@ export class RuntimeBrowserTabQueries {
   async browserTabShow(params: { page: string; worktree?: string }): Promise<BrowserTabShowResult> {
     const page =
       (await resolveBrowserPageReference(this.host, params.page, params.worktree)) ?? params.page
+    // A page still starting (a desktop-hosted one has no guest here): wait for it, then look again.
+    if (this.host.serveBrowserTabs?.isStarting(page)) {
+      await this.host.serveBrowserTabs.start(undefined, page)
+    }
     const clientPage = this.host.getRuntimeBrowserPageRegistry().getPage(page)
     if (clientPage) {
       await this.catalog.assertClientPageWorkspace(clientPage, params.worktree)
@@ -92,13 +111,9 @@ export class RuntimeBrowserTabQueries {
       return readBrowserTabAnnotations(this.host, (await this.browserTabCurrent(params)).tab)
     }
     // A named page's notes are saved state: list the tab bar as saved rather than waking a browser.
-    const workspaceId = params.worktree
-      ? (await this.host.resolveBrowserWorkspace(params.worktree)).id
-      : undefined
-    const clientPages = this.host.getRuntimeBrowserPageRegistry().listPages(workspaceId)
-    const tabs = this.catalog.listLogicalBrowserTabs(workspaceId, clientPages)
     const page =
       (await resolveBrowserPageReference(this.host, params.page, params.worktree)) ?? params.page
+    const tabs = await this.tabsOf({ worktree: params.worktree, page })
     return readBrowserTabAnnotations(this.host, findListedBrowserTab(tabs, page))
   }
 
@@ -116,11 +131,11 @@ export class RuntimeBrowserTabQueries {
       focus?: boolean
     } & BrowserCommandTargetParams
   ): Promise<BrowserTabSwitchResult> {
-    const listed = await this.browserTabList({ worktree: params.worktree })
     const resolvedPage = params.page
       ? ((await resolveBrowserPageReference(this.host, params.page, params.worktree)) ??
         params.page)
       : undefined
+    const listed = { tabs: await this.tabsOf({ worktree: params.worktree, page: resolvedPage }) }
     const byPageId = resolvedPage
       ? listed.tabs.findIndex((tab) => tab.browserPageId === resolvedPage)
       : -1

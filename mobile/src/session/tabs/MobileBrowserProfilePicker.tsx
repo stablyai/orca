@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { browserSessionProfileLabel } from '../../../../src/shared/browser/profiles/browser-session-profile-label'
 import { PickerModal } from '../../components/sheets/PickerModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -58,18 +58,23 @@ export function MobileBrowserProfilePicker({
   onAfterClose: () => void
 }) {
   const t = useMobileTranslation()
-  const labelFor = useMobileBrowserProfileLabel(choice.profiles)
+  const defaultLabel = t('session.browserProfile.default', 'Default')
+  const workspaceDefaultLabel = t('session.browserProfile.workspaceDefault', 'Workspace default')
+  const options = useMemo(
+    () => [
+      { value: WORKSPACE_DEFAULT, label: workspaceDefaultLabel },
+      ...choice.profiles.map((profile) => ({
+        value: profile.id,
+        label: browserSessionProfileLabel(profile.label, profile.id, defaultLabel)
+      }))
+    ],
+    [choice.profiles, defaultLabel, workspaceDefaultLabel]
+  )
   return (
     <PickerModal
       visible={choice.pickerOpen}
       title={t('session.browserProfile.title', 'Profile')}
-      options={[
-        {
-          value: WORKSPACE_DEFAULT,
-          label: t('session.browserProfile.workspaceDefault', 'Workspace default')
-        },
-        ...choice.profiles.map((profile) => ({ value: profile.id, label: labelFor(profile.id) }))
-      ]}
+      options={options}
       selected={choice.profileId ?? WORKSPACE_DEFAULT}
       onSelect={(value) => {
         choice.setProfileId(value === WORKSPACE_DEFAULT ? null : value)

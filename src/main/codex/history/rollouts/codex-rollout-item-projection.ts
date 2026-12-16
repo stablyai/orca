@@ -159,9 +159,10 @@ export function codexRolloutItem(value: unknown): CodexThreadItem | null {
         const diff = change.unified_diff ?? change.content ?? ''
         return {
           path,
+          // Same kind shape as App Server's PatchChangeKind, whose fields stay snake_case.
           kind: {
             type: change.type,
-            ...(change.move_path == null ? {} : { movePath: change.move_path })
+            ...(change.move_path == null ? {} : { move_path: change.move_path })
           },
           diff: change.move_path ? `${String(diff)}\n\nMoved to: ${String(change.move_path)}` : diff
         }

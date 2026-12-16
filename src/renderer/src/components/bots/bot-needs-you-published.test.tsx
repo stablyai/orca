@@ -2,10 +2,7 @@
 import { act } from 'react'
 import { renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import {
-  usePublishBotNeedsYou,
-  usePublishedBotsNeedsYou
-} from './bot-needs-you-published'
+import { usePublishBotNeedsYou, usePublishedBotsNeedsYou } from './bot-needs-you-published'
 
 // The group's badge sums published counts; its publishers come and go (the panel unmounts on a
 // plugin tab, the sidebar's own publishers stay). A reader must never see 0 while one publisher

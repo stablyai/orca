@@ -15,6 +15,7 @@ export function NativeChatSessionOptionPickerTrigger({
   /** The options' values, shown after the model; empty when there are none to show. */
   optionsLabel: string
   accessibleName: string
+  ariaDescription?: string | null
   tooltipLabel: string
   pendingSwitchHint?: string | null
   disabled: boolean
@@ -34,6 +35,7 @@ export function NativeChatSessionOptionPickerTrigger({
             variant="ghost"
             size="xs"
             aria-label={props.accessibleName}
+            aria-description={props.ariaDescription || undefined}
             aria-disabled={props.disabled || undefined}
             className={props.agentIcon ? 'max-w-72' : 'max-w-64'}
             onClick={(event) => {
@@ -53,8 +55,12 @@ export function NativeChatSessionOptionPickerTrigger({
           >
             <span data-composer-label className="flex min-w-0 items-center gap-1">
               {props.agentIcon && isTuiAgent(props.agentIcon) ? (
-                <span className="inline-flex shrink-0">
-                  <AgentVariantIcon agent={props.agentIcon} size={14} />
+                <span
+                  data-agent-icon={props.agentIcon}
+                  aria-hidden
+                  className="inline-flex shrink-0"
+                >
+                  <AgentVariantIcon agent={props.agentIcon} size={12} />
                 </span>
               ) : null}
               <span className="truncate text-chat-foreground">{props.modelLabel}</span>

@@ -11,6 +11,7 @@ import type {
   SessionOptionDescriptor,
   SessionOptionValue
 } from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
+import { modelPickerSections } from '../../../../../../src/shared/agent-session/options/model-catalog/legacy-agent-models'
 import { nativeChatSessionChoiceLabel } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-labels'
 import {
   nativeChatModelSearchIndex,
@@ -64,11 +65,17 @@ export function MobileNativeChatModelSearchList({
   let items: SelectListItem[]
   if (matches) {
     // Built on a list's first search and reused after, not on every keystroke.
-    const texts = nativeChatModelSearchIndex(choices, (choice) => [
-      nativeChatSessionChoiceLabel(choice, say, model.id),
-      choice.description ?? ''
-    ])
-    items = choices.filter((choice) => matches(texts.get(choice.value) ?? ''))
+    const texts = nativeChatModelSearchIndex(choices, (choice) =>
+      nativeChatSessionChoiceLabel(choice, say, model.id)
+    )
+    items = modelPickerSections({
+      models: choices.filter((choice) => matches(texts.get(choice.value) ?? '')),
+      current: [
+        model.fallbackModel,
+        model.kind.type === 'select' ? model.kind.currentValue : undefined
+      ],
+      query
+    }).rows
   } else {
     items = browsedSelectItems(model, moreChoices)
   }
@@ -102,11 +109,16 @@ export function MobileNativeChatModelSearchList({
       ) : (
         <FlatList
           data={items}
-          extraData={colorScheme}
+          extraData={`${colorScheme}:${Boolean(matches)}`}
           keyExtractor={selectListItemKey}
           // Rows are built as they scroll in, so a broad search over hundreds of models stays cheap.
           renderItem={({ item }) =>
-            selectItemRow(model, item, { disabled, onSetOption: pick, moreChoices }, t)
+            selectItemRow(
+              model,
+              item,
+              { disabled, onSetOption: pick, moreChoices, showLegacyTag: Boolean(matches) },
+              t
+            )
           }
           ItemSeparatorComponent={RowSeparator}
           style={styles.group}

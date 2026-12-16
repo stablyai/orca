@@ -1,4 +1,5 @@
 import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
+import { unescapeLsofName } from '../../shared/process-observation/lsof-name-unescape'
 import { runPortScanCommand } from './port-scan-command-client'
 import type { ProcessMetadata } from './local-workspace-port-scan-state'
 
@@ -30,7 +31,10 @@ export async function loadDarwinProcessMetadata(
       const pid = Number.parseInt(line.slice(1), 10)
       currentPid = Number.isFinite(pid) ? pid : null
     } else if (line.startsWith('n') && currentPid != null) {
-      result.set(currentPid, { ...result.get(currentPid), cwd: line.slice(1) || undefined })
+      result.set(currentPid, {
+        ...result.get(currentPid),
+        cwd: unescapeLsofName(line.slice(1)) || undefined
+      })
     }
   }
 

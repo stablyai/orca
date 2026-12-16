@@ -1,5 +1,6 @@
 import { Fragment, useState } from 'react'
 import { ChevronRight, TriangleAlert } from 'lucide-react'
+import { Collapse } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
@@ -8,6 +9,7 @@ import type {
   WorkspaceCleanupRun,
   WorkspaceCleanupRunRow
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../section-layout/SettingsGroup'
 import { formatCleanupRunTrigger } from './workspace-cleanup-run-labels'
 import { WorkspaceCleanupReasonChip } from './workspace-cleanup-reason-chip'
 import {
@@ -20,6 +22,10 @@ import {
   WorkspaceCleanupWorkspaceLine,
   workspaceCleanupRowKey
 } from './workspace-cleanup-workspace-line'
+
+// A run can list up to 200 rows per group; past five they scroll at about five and a half rows.
+const CAPPED_GROUP =
+  'max-h-[12.5rem] scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain'
 
 /** Each run's receipt, newest first; the newest opens expanded. */
 export function WorkspaceCleanupActivityList({
@@ -165,11 +171,14 @@ function ActivityRun({
         <span className="flex h-5 shrink-0 items-center text-muted-foreground">
           <ChevronRight
             aria-hidden="true"
-            className={cn('size-3.5 transition-transform', open && 'rotate-90')}
+            className={cn(
+              'size-3.5 transition-transform motion-reduce:transition-none',
+              open && 'rotate-90'
+            )}
           />
         </span>
       </button>
-      {open ? (
+      <Collapse open={open}>
         <div className="mt-1">
           {run.error ? <ErrorLine message={run.error} /> : null}
           {removed.length > 0 ? (
@@ -179,12 +188,14 @@ function ActivityRun({
                   count: removedCount
                 })}
               </GroupLabel>
-              <div
-                className={`${WIDE_ROWS} @xl:grid-cols-[minmax(12rem,1fr)_minmax(0,auto)_auto_auto]`}
-              >
-                {removed.map((row) => (
-                  <RemovedRow key={workspaceCleanupRowKey(row)} row={row} />
-                ))}
+              <div className={cn(removed.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT && CAPPED_GROUP)}>
+                <div
+                  className={`${WIDE_ROWS} @xl:grid-cols-[minmax(12rem,1fr)_minmax(0,auto)_auto_auto]`}
+                >
+                  {removed.map((row) => (
+                    <RemovedRow key={workspaceCleanupRowKey(row)} row={row} />
+                  ))}
+                </div>
               </div>
             </>
           ) : null}
@@ -199,16 +210,18 @@ function ActivityRun({
                   count: run.counts.failed
                 })}
               </GroupLabel>
-              {failed.map((row) => (
-                <div key={workspaceCleanupRowKey(row)} className="min-w-0 py-1.5">
-                  <WorkspaceCleanupWorkspaceLine workspace={row} wrap />
-                  {row.error ? <ErrorLine message={row.error} /> : null}
-                </div>
-              ))}
+              <div className={cn(failed.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT && CAPPED_GROUP)}>
+                {failed.map((row) => (
+                  <div key={workspaceCleanupRowKey(row)} className="min-w-0 py-1.5">
+                    <WorkspaceCleanupWorkspaceLine workspace={row} wrap />
+                    {row.error ? <ErrorLine message={row.error} /> : null}
+                  </div>
+                ))}
+              </div>
             </>
           ) : null}
         </div>
-      ) : null}
+      </Collapse>
     </div>
   )
 }
