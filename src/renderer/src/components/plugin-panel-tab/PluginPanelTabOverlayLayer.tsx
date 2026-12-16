@@ -188,30 +188,25 @@ const PluginPanelTabOverlayLayer = memo(function PluginPanelTabOverlayLayer({
     }))
   }, [groups, isWorktreeActive, panelTabs, panels])
 
-  const [pages, setPages] = useState<PluginPanelTabPages>(NO_PLUGIN_PANEL_TAB_PAGES)
-  // Bumped each time the expiry timer fires, so the timer always rearms for whatever is left.
+  const [previousPages, setPages] = useState<PluginPanelTabPages>(NO_PLUGIN_PANEL_TAB_PAGES)
+  const pages = reconcilePluginPanelTabPages(previousPages, visibility, monotonicNow())
+  if (pages !== previousPages) {
+    setPages(pages)
+  }
+
+  // A timer can fire early, so rearm it even if no page expired.
   const [expiryChecks, setExpiryChecks] = useState(0)
-
-  // Why layout: a newly hidden tab must be stamped (and the cap applied) before paint.
-  useLayoutEffect(() => {
-    setPages((previous) => reconcilePluginPanelTabPages(previous, visibility, monotonicNow()))
-  }, [visibility])
-
   useEffect(() => {
     const expiresAt = nextPluginPanelTabPageExpiry(pages)
     if (expiresAt === null) {
       return
     }
     const timer = setTimeout(
-      () => {
-        setPages((previous) => reconcilePluginPanelTabPages(previous, visibility, monotonicNow()))
-        // A timer can fire before the clock reaches the deadline, leaving the state unchanged.
-        setExpiryChecks((checks) => checks + 1)
-      },
+      () => setExpiryChecks((checks) => checks + 1),
       Math.max(0, expiresAt - monotonicNow())
     )
     return () => clearTimeout(timer)
-  }, [expiryChecks, pages, visibility])
+  }, [expiryChecks, pages])
 
   const onEvict = useCallback(
     (tabId: string) => setPages((previous) => evictHiddenPluginPanelTabPage(previous, tabId)),
