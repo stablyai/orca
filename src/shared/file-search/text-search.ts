@@ -110,7 +110,6 @@ export function ingestRgJsonLine(
     return 'continue'
   }
   const absPath = resolveSearchResultPath(rootPath, mappedPath)
-  const relPath = normalizeRelativePath(relativeToSearchRoot(rootPath, absPath), rootPath)
   const { text: lineContent, readOffset } = decodeRipgrepLine(data.lines)
   const lineNumber = data.line_number ?? 0
   let fileResult=acc.fileMap.get(absPath)
@@ -118,6 +117,7 @@ export function ingestRgJsonLine(
     acc.truncated = true
   })) {
     if (!fileResult) {
+      const relPath = normalizeRelativePath(relativeToSearchRoot(rootPath, absPath), rootPath)
       fileResult = { filePath: absPath, relativePath: relPath, matches: [], matchCount: 0 }
       acc.fileMap.set(absPath, fileResult)
     }
