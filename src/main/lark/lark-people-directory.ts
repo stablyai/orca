@@ -24,7 +24,9 @@ export function invalidateLarkDirectory(appId: string): void {
   directoryByApp.delete(appId)
 }
 
-async function loadDirectory(client: LarkRestClient): Promise<CachedDirectory> {
+async function loadDirectory(
+  client: Pick<LarkRestClient, 'listChats' | 'listChatMembers'>
+): Promise<CachedDirectory> {
   const byMemberId = new Map<string, string>()
   const byChatId = new Map<string, ConnectorLarkGroup>()
   let pageToken: string | undefined
@@ -41,19 +43,27 @@ async function loadDirectory(client: LarkRestClient): Promise<CachedDirectory> {
     pageToken = res.pageToken
   }
   const groups = [...byChatId.values()]
+  let complete = !hasMore && groups.length <= MAX_MEMBER_CHATS
   for (const chat of groups.slice(0, MAX_MEMBER_CHATS)) {
-    const members = await client
-      .listChatMembers(chat.chatId, { pageSize: 100 })
-      .catch(() => ({ items: [] }))
+    const members = await client.listChatMembers(chat.chatId, { pageSize: 100 }).catch(() => {
+      complete = false
+      return null
+    })
+    if (!members) {
+      continue
+    }
+    if (members.hasMore) {
+      complete = false
+    }
     for (const member of members.items) {
       byMemberId.set(member.openId, member.name)
     }
   }
-  return { members: byMemberId, groups, complete: !hasMore }
+  return { members: byMemberId, groups, complete }
 }
 
 function cachedDirectory(
-  client: LarkRestClient,
+  client: Pick<LarkRestClient, 'listChats' | 'listChatMembers'>,
   appId: string,
   now: number
 ): Promise<CachedDirectory> {
@@ -71,7 +81,10 @@ function cachedDirectory(
 }
 
 export async function listLarkCandidatePeople(
-  host: LarkHostService,
+  host: {
+    stateStore: Pick<LarkHostService['stateStore'], 'listSeenPeople'>
+    getRestClient: (appId: string) => Pick<LarkRestClient, 'listChats' | 'listChatMembers'> | null
+  },
   appId: string,
   query: string,
   now: number = Date.now()

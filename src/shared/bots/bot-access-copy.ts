@@ -80,8 +80,7 @@ export const BOT_ACCESS_COPY = {
   codexNoSandbox: 'No Codex sandbox.',
   whoeverAskedApproves: 'If it asks, whoever asked can approve.',
   onlyYouApprove: 'If it asks, only you can approve.',
-  peopleOrOwnerApprove:
-    'If it asks, invited people can approve; for people asking through a group, only you can approve.',
+  peopleOrOwnerApprove: 'If it asks, only you and invited people can approve.',
   reachLinear: 'Comment on, update and create Linear issues as you',
   reachSlack: 'Post in Slack as {{name}}',
   reachDiscord: 'Post in Discord as {{name}}',

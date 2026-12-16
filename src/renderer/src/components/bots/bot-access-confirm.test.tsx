@@ -9,7 +9,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { botPermissionNotes } from '../../../../shared/bots/bot-access-reach'
 import { useConfirmBotAccess, type BotAccessConfirm } from './bot-access-confirm'
 import { BotWhoCanAskInsetList } from './BotWhoCanAskInsetList'
-import type { BotWhoCanAskService } from './BotWhoCanAskList'
+import { BotWhoCanAskList, type BotWhoCanAskService } from './BotWhoCanAskList'
 
 vi.mock('@/lib/bot-catalog', () => ({
   updateBot: vi.fn().mockResolvedValue(undefined),
@@ -212,10 +212,57 @@ describe('bot access confirm dialog (Variant C) and shared inset list', () => {
     expect(rows.every((row) => row.className.includes('px-3'))).toBe(true)
   })
 
-  it('adjusts BotAccessReach approval notes for group-only and mixed lists', () => {
+  it('adjusts BotAccessReach approval notes for role-only, group-only, and mixed lists', () => {
     const ask = { mode: 'ask' as const, fellBackFrom: null }
     expect(botPermissionNotes('claude', ask, 'asker')).toEqual(['whoeverAskedApproves'])
     expect(botPermissionNotes('claude', ask, 'owner')).toEqual(['onlyYouApprove'])
     expect(botPermissionNotes('claude', ask, 'people-only')).toEqual(['peopleOrOwnerApprove'])
+
+    const roleOnlyBot: Bot = {
+      ...BOT,
+      members: [
+        { id: '&1', name: '@Engineering', kind: 'role', source: 'discord', workspaceId: 'g1' }
+      ]
+    }
+    const discordService: BotWhoCanAskService = {
+      listed: (m) => [...m],
+      stamp: { source: 'discord', workspaceId: 'g1' },
+      max: 50,
+      search: async () => ({ ok: true, value: { members: [], complete: true } }),
+      errorMessage: (c) => c,
+      searchPlaceholder: 'Search',
+      rolesHeading: 'Discord roles',
+      peopleHeading: 'Seen in Northstar HQ',
+      noMatch: () => ({ title: 'None', detail: '' }),
+      ownerId: 'owner',
+      ownerName: 'Maya Lin',
+      kind: 'discord',
+      connector: 'Discord',
+      workspace: 'Northstar HQ',
+      outsiders: 'Everyone else in Northstar HQ gets a reply to ask you.',
+      notYet: '',
+      accessRequests: null
+    }
+    const view = render(
+      <ConfirmationDialogProvider>
+        <BotWhoCanAskList bot={roleOnlyBot} service={discordService} />
+      </ConfirmationDialogProvider>
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'What Scout can reach' }))
+    expect(screen.getByText(/If it asks, only you can approve\./)).toBeTruthy()
+
+    const mixedBot: Bot = {
+      ...BOT,
+      members: [
+        ...roleOnlyBot.members,
+        { id: 'u1', name: 'Nora Reyes', source: 'discord', workspaceId: 'g1' }
+      ]
+    }
+    view.rerender(
+      <ConfirmationDialogProvider>
+        <BotWhoCanAskList bot={mixedBot} service={discordService} />
+      </ConfirmationDialogProvider>
+    )
+    expect(screen.getByText(/If it asks, only you and invited people can approve\./)).toBeTruthy()
   })
 })

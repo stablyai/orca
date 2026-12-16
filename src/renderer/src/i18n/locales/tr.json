@@ -31864,7 +31864,6 @@
       "reachGoogleDocs": "Google Dokümanlar belgelerinizi okuma ve düzenleme",
       "reachGoogleSheets": "Google E-Tablolar dosyalarınızı okuma ve düzenleme",
       "yourComputer": "bilgisayarınız",
-      "confirmRoleWarning": "{{server}} sunucusunda {{roles}} rollerine sahip herkes — sonradan eklenenler dahil — {{name}} adlı bota istek gönderebilir ve araçlarını kullanabilir. Onaylar için yine sizin izniniz gerekir.",
       "reachDiscord": "Discord'da {{name}} olarak paylaşım yap",
       "reachTelegram": "Telegram'da {{name}} olarak paylaşım yap",
       "reachLark": "Feishu / Lark üzerinde {{name}} olarak paylaşım yap"

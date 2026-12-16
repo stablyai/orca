@@ -183,13 +183,9 @@ export function BotWhoCanAskList({
     decline
   } = useBotWhoCanAsk(bot, service)
   const others = listed.map((member) => member.name || member.id)
-  const hasGroups = listed.some((member) => member.kind === 'group')
-  const hasNonGroups = listed.some((member) => member.kind !== 'group')
-  const approvers: BotAccessApprovers = !hasGroups
-    ? 'asker'
-    : hasNonGroups
-      ? 'people-only'
-      : 'owner'
+  const hasScoped = listed.some((member) => member.kind === 'group' || member.kind === 'role')
+  const hasDirect = listed.some((member) => member.kind !== 'group' && member.kind !== 'role')
+  const approvers: BotAccessApprovers = !hasScoped ? 'asker' : hasDirect ? 'people-only' : 'owner'
   const [confirmOnlyMe, setConfirmOnlyMe] = useState(false)
   const showConfirmOnlyMe = confirmOnlyMe && listed.length > 1
   const requestOnlyMe = (): void => {

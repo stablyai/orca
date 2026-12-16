@@ -33048,7 +33048,6 @@
       "whoeverAskedApproves": "Si une approbation est demandée, la personne à l’origine de la requête peut l’accorder.",
       "reachLinear": "Commenter, mettre à jour et créer des issues Linear en votre nom",
       "yourComputer": "votre ordinateur",
-      "confirmRoleWarning": "Toute personne disposant de {{roles}} sur {{server}} — y compris celles ajoutées ultérieurement — peut envoyer des demandes à {{name}} et utiliser ses outils. Votre accord reste nécessaire pour les approbations.",
       "reachDiscord": "Publier sur Discord en tant que {{name}}",
       "reachTelegram": "Publier sur Telegram en tant que {{name}}",
       "reachLark": "Publier sur Feishu / Lark en tant que {{name}}"

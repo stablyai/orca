@@ -32872,7 +32872,6 @@
       "reachGoogleDrive": "Usar seus arquivos do Drive",
       "reachGoogleDocs": "Ler e editar seus Docs",
       "reachGoogleSheets": "Ler e editar suas Planilhas",
-      "confirmRoleWarning": "Qualquer pessoa com {{roles}} em {{server}} — incluindo quem for adicionado depois — pode fazer solicitações a {{name}} e usar suas ferramentas. As aprovações ainda dependem de você.",
       "reachDiscord": "Publicar no Discord como {{name}}",
       "reachTelegram": "Publicar no Telegram como {{name}}",
       "reachLark": "Publicar no Feishu / Lark como {{name}}"

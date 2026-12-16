@@ -32959,7 +32959,6 @@
       "there": "そこ",
       "executionComputer": "この Agent が実行されるコンピュータ",
       "yourComputer": "自分のコンピュータ",
-      "confirmRoleWarning": "{{server}} で {{roles}} のロールを持つ人は、後から追加された人も含め、{{name}} に依頼してそのツールを利用できます。承認には引き続き本人の許可が必要です。",
       "reachDiscord": "{{name}} として Discord に投稿",
       "reachTelegram": "{{name}} として Telegram に投稿",
       "reachLark": "{{name}} として Feishu / Lark に投稿"
