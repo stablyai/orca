@@ -4,7 +4,7 @@ import {
   type AgentCliUpdateAgent
 } from '../../shared/agent-launch/installation/agent-cli-update'
 import { agentCliUpdateDefinition, agentCliUpdaterLimits } from './agent-cli-update-agents'
-import { updatePlan } from './agent-cli-update-plan'
+import { latestReleaseFor, updatePlan } from './agent-cli-update-plan'
 import type { OwnAgentCli } from './agent-cli-own-install'
 import { SILENT_DOWNLOAD_UPDATER_MAX_MS, UPDATER_MAX_MS } from './agent-cli-updater-process'
 
@@ -282,6 +282,24 @@ describe('installs this account cannot write', () => {
     ]
   ] as const)('%s at %s', (agent, realPath, plan) => {
     expect(updatePlan(agent, found(realPath, agent), '1.0.0')).toMatchObject(plan)
+  })
+
+  // A system package is compared with, and updated through, its package manager, when it is the CLI's own.
+  it('follows the package manager for a system package', async () => {
+    const systemPackage = {
+      installedVersion: '2.1.332',
+      candidateVersion: '2.1.345',
+      upgradeCommand: 'sudo dnf upgrade --refresh claude-code'
+    }
+    const cli = { ...found('/usr/bin/claude', 'claude'), systemPackage }
+    expect(updatePlan('claude', cli, '2.1.332')).toEqual({
+      runnable: false,
+      command: 'sudo dnf upgrade --refresh claude-code'
+    })
+    expect(await latestReleaseFor('claude', cli, '2.1.332')).toBe('2.1.345')
+    // snapd owns every snap's launcher and has its own version.
+    const snap = { ...cli, systemPackage: { ...systemPackage, installedVersion: '2.68.3' } }
+    expect(updatePlan('claude', snap, '2.1.332')).toMatchObject(EXPLAINED)
   })
 })
 
