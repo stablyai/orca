@@ -1,5 +1,9 @@
+import { extractPartialEscapeTail } from '../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import { HeadlessEmulator, type HeadlessEmulatorOptions } from '../emulation/headless-emulator'
-import { projectTerminalVisibleLines } from '../emulation/terminal-screen-projection'
+import {
+  projectTerminalVisibleLines,
+  projectTerminalVisibleRows
+} from '../emulation/terminal-screen-projection'
 import type {
   TerminalSnapshot,
   TerminalVisibleProjectionSnapshot
@@ -110,9 +114,12 @@ export function projectResidentVisibleProjection(
   }
 }
 
-function checkpointMetadata(emulator: HeadlessEmulator, snapshot: SnapshotParts) {
+function checkpointMetadata(
+  snapshot: SnapshotParts,
+  visibleProjection: BaseVisibleProjectionSnapshot
+) {
   return {
-    visibleProjection: projectResidentVisibleProjection(emulator),
+    visibleProjection,
     cols: snapshot.cols,
     rows: snapshot.rows,
     cwd: snapshot.cwd,
@@ -129,7 +136,7 @@ export function captureSuspendedEmulatorCheckpoint(
   const snapshot = emulator.getSnapshot()
   return {
     payload: asJsonBlock({ snapshot, extraState: emulator.captureExtraSuspendState() }),
-    ...checkpointMetadata(emulator, snapshot)
+    ...checkpointMetadata(snapshot, projectResidentVisibleProjection(emulator))
   }
 }
 
@@ -138,9 +145,15 @@ export function* captureSuspendedCheckpointSteps(
 ): Generator<void, SuspendedEmulatorCheckpoint> {
   const payload = yield* captureSuspendedSnapshot(emulator)
   yield
-  const metadata = checkpointMetadata(emulator, payload.snapshot)
+  const preview = yield* captureSuspendedTerminalPreview(emulator)
   yield
-  const preview = captureSuspendedTerminalPreview(emulator)
+  const metadata = checkpointMetadata(payload.snapshot, {
+    ...emulator.getSnapshotMetadata(),
+    visibleProjection: projectTerminalVisibleRows(
+      [...(preview.clippedVisibleRows ?? preview.visibleRows)],
+      preview.clippedCursorLineContext ?? preview.cursorLineContext
+    )
+  })
   const trimmed = yield* captureTrimmedSnapshotBlocks(emulator, payload.snapshot)
   yield
   return {
@@ -262,7 +275,10 @@ export function* rehydrateEmulatorSteps(
     }
     // Replay registered live OSC 8 links. Only separately seeded ranges need restoring.
     emulator.restoreExtraSuspendState(extraState)
-    const tail = snapshot.pendingEscapeTailAnsi || checkpoint.partialEscapeTailAnsi
+    // Older handovers can still carry already-executed controls in a split CSI.
+    const tail = extractPartialEscapeTail(
+      snapshot.pendingEscapeTailAnsi || checkpoint.partialEscapeTailAnsi
+    )
     if (tail && !emulator.writeSync(tail)) {
       throw new Error('Unable to restore pending escape sequence')
     }

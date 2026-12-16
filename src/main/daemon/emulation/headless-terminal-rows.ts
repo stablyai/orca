@@ -58,32 +58,6 @@ export function readHeadlessTerminalBottomLines(
   return lines.toReversed()
 }
 
-export function readHeadlessTerminalRows(
-  terminal: Terminal,
-  limit?: number,
-  options?: TerminalGridReadOptions
-): HeadlessTerminalRow[] {
-  if (options?.clipToGrid && limit === undefined) {
-    return readHeadlessTerminalGridRows(terminal)
-  }
-  const { buffer, start, end } = terminalRowRange(terminal, limit)
-  const rows: HeadlessTerminalRow[] = []
-  for (let row = start; row < end; row += 1) {
-    const line = buffer.getLine(row)
-    const text = line?.translateToString(true) ?? ''
-    rows.push({
-      text,
-      metadata: {
-        wrapped: line?.isWrapped ?? false,
-        trailingSpaces: buffer.getLine(row + 1)?.isWrapped
-          ? (line?.translateToString(false).length ?? text.length) - text.length
-          : 0
-      }
-    })
-  }
-  return rows
-}
-
 /** After a shrink, cells past `cols` stay in a line until a repaint clears them, so cut rows at the grid edge. */
 function createGridLineTranslator(terminal: Terminal) {
   let reusableCell: IBufferCell | undefined
@@ -99,11 +73,23 @@ function createGridLineTranslator(terminal: Terminal) {
   }
 }
 
-function readHeadlessTerminalGridRows(terminal: Terminal): HeadlessTerminalRow[] {
-  const { buffer, start, end } = terminalRowRange(terminal)
-  const translateGridLine = createGridLineTranslator(terminal)
+export function* readHeadlessTerminalRows(
+  terminal: Terminal,
+  limit?: number,
+  options?: TerminalGridReadOptions,
+  batched = false
+): Generator<undefined, HeadlessTerminalRow[]> {
+  const { buffer, start, end } = terminalRowRange(terminal, limit)
+  const translateGridLine = options?.clipToGrid
+    ? createGridLineTranslator(terminal)
+    : (line: IBufferLine | undefined, trimRight: boolean) =>
+        line?.translateToString(trimRight) ?? ''
   const rows: HeadlessTerminalRow[] = []
+  const batchRows = Math.max(1, Math.floor(4096 / terminal.cols))
   for (let row = start; row < end; row += 1) {
+    if (batched && rows.length && rows.length % batchRows === 0) {
+      yield
+    }
     const line = buffer.getLine(row)
     const text = translateGridLine(line, true)
     rows.push({

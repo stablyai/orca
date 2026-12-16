@@ -31,7 +31,8 @@ type BufferLineLike = {
 }
 
 // xterm unlinks markers synchronously on disposal, with quadratic cost on link-heavy output.
-const MAX_IDLE_SUSPEND_MARKERS = 512
+export const MAX_IDLE_SUSPEND_MARKERS = 512
+export const MAX_IDLE_SUSPEND_CELLS = 100_000
 
 type SuspendGuardBuffer = {
   markers?: { length: number }
@@ -57,6 +58,10 @@ type TerminalCoreForModes = {
 function asModeCore(terminal: Terminal): TerminalCoreForModes | undefined {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reads vendored @xterm/headless private _core fields guarded by runtime checks.
   return (terminal as Terminal & { _core?: TerminalCoreForModes })._core
+}
+
+export function isHeadlessParserGround(terminal: Terminal): boolean {
+  return asModeCore(terminal)?._inputHandler?._parser?.currentState === 0
 }
 
 export function readKittyKeyboardFlags(terminal: Terminal): number {
@@ -174,6 +179,7 @@ export function canSuspendHeadlessTerminal(
   if (
     disposed ||
     pendingAsyncWrites !== 0 ||
+    terminal.cols * terminal.rows > MAX_IDLE_SUSPEND_CELLS ||
     terminal.modes.synchronizedOutputMode ||
     typeof core?.writeSync !== 'function' ||
     (core.buffers?.normal?.markers?.length ?? 0) + (core.buffers?.alt?.markers?.length ?? 0) >

@@ -7,22 +7,14 @@ import type { PendingOutputRecord } from '../protocol/daemon-rpc-contract'
 import type { RustPtySubprocessMeta } from './session-subprocess-handle'
 import type {
   BaseVisibleProjectionSnapshot,
-  CompressedSuspendedSnapshotBlock,
   EmulatorRecreateOptions,
   SuspendedEmulatorCheckpoint
 } from './suspended-emulator-checkpoint'
-
-export type SerializedTrimmedSnapshotBlock = {
-  compressedBase64: string
-  uncompressedByteLength: number
-}
 
 export type SerializedEmulatorCheckpoint = {
   compressedPayloadBase64: string
   uncompressedByteLength: number
   visibleProjection: BaseVisibleProjectionSnapshot
-  trimmedScrollbackDepths?: readonly number[]
-  trimmedSnapshotBlocks?: Record<number, SerializedTrimmedSnapshotBlock>
   cols: number
   rows: number
   cwd: string | null
@@ -81,52 +73,15 @@ export type OutputPlaneHandoverHydration = {
   historySeedShellPosition?: string
 }
 
-function serializeTrimmedBlocks(
-  blocks: Readonly<Record<number, CompressedSuspendedSnapshotBlock>> | undefined
-): Record<number, SerializedTrimmedSnapshotBlock> | undefined {
-  if (!blocks) {
-    return undefined
-  }
-  const result: Record<number, SerializedTrimmedSnapshotBlock> = {}
-  for (const [depth, entry] of Object.entries(blocks)) {
-    const block = asJsonBlock(entry)
-    result[Number(depth)] = {
-      compressedBase64: Buffer.from(block.compressedJson).toString('base64'),
-      uncompressedByteLength: block.uncompressedByteLength
-    }
-  }
-  return result
-}
-
-function deserializeTrimmedBlocks(
-  blocks: Record<number, SerializedTrimmedSnapshotBlock> | undefined
-): Record<number, CompressedSuspendedSnapshotBlock> | undefined {
-  if (!blocks) {
-    return undefined
-  }
-  const result: Record<number, CompressedSuspendedSnapshotBlock> = {}
-  for (const [depth, block] of Object.entries(blocks)) {
-    result[Number(depth)] = {
-      compressedJson: Uint8Array.from(Buffer.from(block.compressedBase64, 'base64')),
-      uncompressedByteLength: block.uncompressedByteLength
-    }
-  }
-  return result
-}
-
 export function serializeSuspendedCheckpoint(
   checkpoint: SuspendedEmulatorCheckpoint
 ): SerializedEmulatorCheckpoint {
   const payload = asJsonBlock(checkpoint.payload)
-  const trimmedSnapshotBlocks = serializeTrimmedBlocks(checkpoint.trimmedSnapshotBlocks)
+  // Trimmed depths are local read caches and can share a large alternate frame.
   return {
     compressedPayloadBase64: Buffer.from(payload.compressedJson).toString('base64'),
     uncompressedByteLength: payload.uncompressedByteLength,
     visibleProjection: checkpoint.visibleProjection,
-    ...(checkpoint.trimmedScrollbackDepths !== undefined
-      ? { trimmedScrollbackDepths: [...checkpoint.trimmedScrollbackDepths] }
-      : {}),
-    ...(trimmedSnapshotBlocks !== undefined ? { trimmedSnapshotBlocks } : {}),
     cols: checkpoint.cols,
     rows: checkpoint.rows,
     cwd: checkpoint.cwd,
@@ -139,17 +94,12 @@ export function serializeSuspendedCheckpoint(
 export function deserializeSuspendedCheckpoint(
   serialized: SerializedEmulatorCheckpoint
 ): SuspendedEmulatorCheckpoint {
-  const trimmedSnapshotBlocks = deserializeTrimmedBlocks(serialized.trimmedSnapshotBlocks)
   return {
     payload: {
       compressedJson: Uint8Array.from(Buffer.from(serialized.compressedPayloadBase64, 'base64')),
       uncompressedByteLength: serialized.uncompressedByteLength
     },
     visibleProjection: serialized.visibleProjection,
-    ...(serialized.trimmedScrollbackDepths !== undefined
-      ? { trimmedScrollbackDepths: [...serialized.trimmedScrollbackDepths] }
-      : {}),
-    ...(trimmedSnapshotBlocks !== undefined ? { trimmedSnapshotBlocks } : {}),
     cols: serialized.cols,
     rows: serialized.rows,
     cwd: serialized.cwd,

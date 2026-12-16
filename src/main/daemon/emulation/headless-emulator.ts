@@ -12,6 +12,7 @@ import type { TerminalViewAttributes } from '../../../shared/terminal/protocol/q
 import {
   canSuspendHeadlessTerminal,
   flushHeadlessParseBarrier,
+  isHeadlessParserGround,
   trackModifyOtherKeys,
   trackProtectedContent,
   writeHeadlessParseBarrier
@@ -204,18 +205,13 @@ export class HeadlessEmulator {
       this.terminal.write(data, () => {
         this.pendingAsyncWrites -= 1
         this.queryReplyForwardingDepth -= forward ? 1 : 0
-        this.partialEscapeTail = advancePreScannedPartialEscapeTail(
-          this.partialEscapeTail,
-          data,
-          opts?.preScannedEscapeTail
-        )
+        this.trackEscapeTail(data, opts)
         resolve()
       })
     })
   }
 
   get canSuspendSynchronously(): boolean {
-    // Defer if partialEscapeTail is non-empty (even when xterm returned to ground state on a malformed sequence).
     return (
       this.partialEscapeTail.length === 0 &&
       canSuspendHeadlessTerminal(this.terminal, this.disposed, this.pendingAsyncWrites)
@@ -240,12 +236,14 @@ export class HeadlessEmulator {
     } finally {
       this.queryReplyForwardingDepth -= forwardDelta
     }
-    this.partialEscapeTail = advancePreScannedPartialEscapeTail(
-      this.partialEscapeTail,
-      data,
-      opts?.preScannedEscapeTail
-    )
+    this.trackEscapeTail(data, opts)
     return true
+  }
+
+  private trackEscapeTail(data: string, opts?: HeadlessEmulatorWriteOptions): void {
+    const before = this.partialEscapeTail
+    const tail = advancePreScannedPartialEscapeTail(before, data, opts?.preScannedEscapeTail)
+    this.partialEscapeTail = tail && isHeadlessParserGround(this.terminal) ? '' : tail
   }
 
   resize(cols: number, rows: number): void {
@@ -309,12 +307,16 @@ export class HeadlessEmulator {
     return emulatorRows.readHeadlessTerminalBottomLines(this.terminal, maxNonBlank, maxRows)
   }
 
-  getVisibleRows(options?: TerminalGridReadOptions): emulatorRows.HeadlessTerminalRow[] {
-    return emulatorRows.readHeadlessTerminalRows(this.terminal, undefined, options)
+  getRowSteps(limit?: number, options?: TerminalGridReadOptions, batched = true) {
+    return emulatorRows.readHeadlessTerminalRows(this.terminal, limit, options, batched)
   }
 
-  getBufferTailRows(limit: number): emulatorRows.HeadlessTerminalRow[] {
-    return emulatorRows.readHeadlessTerminalRows(this.terminal, limit)
+  getVisibleRows(options?: TerminalGridReadOptions) {
+    return this.getRowSteps(undefined, options, false).next().value!
+  }
+
+  getBufferTailRows(limit: number) {
+    return this.getRowSteps(limit, undefined, false).next().value!
   }
 
   get isSynchronizedOutput(): boolean {

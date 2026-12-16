@@ -100,20 +100,23 @@ describe('idle emulator checkpoint suspension', () => {
     }
   })
 
-  it('completes a split SGR sequence after resident handover', () => {
+  it.each([
+    ['\x1b[3', 'prompt\x1b[31mRED'],
+    ['\x1b[3\n', 'prompt\r\n\x1b[6C\x1b[31mRED'],
+    ['\x1b[字幕', 'prompt幕1mRED']
+  ])('replays only the pending parser state after resident handover (%j)', (tail, expected) => {
     const options = { cols: 40, rows: 4, idleSuspendMs: null }
     const source = new SessionOutputPlane(options)
     const seq = { n: 0 }
     let restored: SessionOutputPlane | undefined
     try {
-      emitChunk(source, 'prompt\x1b[3', seq)
+      emitChunk(source, `prompt${tail}`, seq)
       restored = new SessionOutputPlane({
         ...options,
         handoverState: hydrateOutputPlaneHandoverState(source.exportHandoverState()!)
       })
       emitChunk(restored, '1mRED', seq)
-      expect(restored.getVisibleProjection()?.visibleProjection.lines).toEqual(['promptRED'])
-      expect(restored.getSnapshot()?.snapshotAnsi).toContain('prompt\x1b[31mRED')
+      expect(restored.getSnapshot()?.snapshotAnsi).toContain(expected)
     } finally {
       source.disposeEmulator()
       restored?.disposeEmulator()
@@ -456,11 +459,13 @@ describe('idle emulator checkpoint suspension', () => {
     // Explicit ASCII ESC(B designation must persist so a later DECSC/DECRC does not leave DEC graphics stuck.
     checkPair('\x1b(B', '\x1b7\x1b(0lqk\x1b8abc', 20, 4)
 
-    // Non-ground parser state (CSI / C1), malformed partial escape tail, pending high surrogate, active/saved DECSCA, and open OSC 8 link defer cleanly.
+    // Overwriting alternate cells turns 65 live links into 520 replay markers.
+    const fragmented = `\x1b]8;;https://a.test\x07abcdefghijklmnop\x1b]8;;\x07\r${'x\x1b[C'.repeat(8)}\r\n`
     for (const deferredInput of [
+      fragmented.repeat(65),
       '\x1b[38;5;',
       '\x9b3',
-      '\x1b[字幕',
+      `\x1b[?7l${'X'.repeat(14)}界B`,
       '\uD83D',
       '\x1b[1"qABC',
       '\x1b[1"q\x1b7\x1b[0"q',

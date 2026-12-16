@@ -215,6 +215,10 @@ function scanPartialEscapeTailWithState(stream: string): PartialEscapeTailState 
   // Normalize C1 openers to 7-bit ESC prefixes so ground-state re-ingest preserves fold equivalence.
   const c1Prefix = C1_TO_7BIT_PREFIX[stream.charCodeAt(start)]
   const tail = c1Prefix ? c1Prefix + stream.slice(start + 1) : stream.slice(start)
+  if (state === 'esc' || state === 'escIntermediate' || state === 'csi') {
+    // oxlint-disable-next-line no-control-regex -- xterm already executed these controls on the captured grid.
+    return { tail: tail.replace(/[\x00-\x1a\x1c-\x1f\x7f]/g, ''), statePrefix }
+  }
   return { tail, statePrefix }
 }
 

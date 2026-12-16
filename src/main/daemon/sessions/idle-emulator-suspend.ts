@@ -1,3 +1,4 @@
+import { UnsafeIdleSnapshotError } from '../emulation/headless-emulator-snapshot'
 import type { HeadlessEmulator } from '../emulation/headless-emulator'
 import {
   computeSuspendTimerDelayMs,
@@ -9,7 +10,6 @@ import {
   captureSuspendedCheckpointSteps,
   evaluateCanSuspend,
   normalizeIdleSuspendMs,
-  tryCaptureSuspendedCheckpoint,
   type SuspendedEmulatorCheckpoint
 } from './suspended-emulator-checkpoint'
 
@@ -112,17 +112,18 @@ export class IdleEmulatorSuspend {
     return verdict === 'allow'
   }
 
-  private commit(
-    emulator: HeadlessEmulator,
-    checkpoint: SuspendedEmulatorCheckpoint | null
-  ): boolean {
-    if (!checkpoint) {
-      this.disable()
-      return false
-    }
+  private commit(emulator: HeadlessEmulator, checkpoint: SuspendedEmulatorCheckpoint): boolean {
     this.deferredRetries = 0
     this.options.commit(emulator, checkpoint)
     return true
+  }
+
+  private captureFailed(error: unknown): false {
+    // A repaint or resize may make the next idle capture safe.
+    if (!(error instanceof UnsafeIdleSnapshotError)) {
+      this.disable()
+    }
+    return false
   }
 
   suspendNow(): boolean {
@@ -131,7 +132,16 @@ export class IdleEmulatorSuspend {
       return false
     }
     this.cancel()
-    return this.commit(emulator, tryCaptureSuspendedCheckpoint(emulator))
+    try {
+      const capture = captureSuspendedCheckpointSteps(emulator)
+      let step = capture.next()
+      while (!step.done) {
+        step = capture.next()
+      }
+      return this.commit(emulator, step.value)
+    } catch (error) {
+      return this.captureFailed(error)
+    }
   }
 
   runPacedSuspend(): void | Promise<void> {
@@ -167,8 +177,8 @@ export class IdleEmulatorSuspend {
         }
         await new Promise<void>((resolve) => setImmediate(resolve))
       }
-    } catch {
-      this.disable()
+    } catch (error) {
+      this.captureFailed(error)
     }
   }
 }

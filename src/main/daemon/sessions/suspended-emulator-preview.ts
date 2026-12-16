@@ -1,5 +1,6 @@
 import type { TerminalCursorContext } from '../../../shared/terminal/input/terminal-composer-draft'
 import type { TerminalGridReadOptions } from '../../../shared/terminal/viewport/terminal-line-applied-columns'
+import { MAX_IDLE_SUSPEND_CELLS } from '../emulation/headless-emulator-modes'
 import type { HeadlessEmulator } from '../emulation/headless-emulator'
 import type { HeadlessTerminalRow } from '../emulation/headless-terminal-rows'
 import {
@@ -9,7 +10,7 @@ import {
 } from './suspended-snapshot-blocks'
 import { lz4CompressBlock, lz4DecompressBlock } from './checkpoint-lz4-block'
 
-// Cover a 200-line history read plus the live viewport so main-owned tail reads never wake suspended slots.
+// Cache up to 200 history rows beyond the viewport for main-owned tail reads.
 export const SUSPENDED_TAIL_HISTORY_ROW_CACHE_LIMIT = 200
 // Pre-capture all publication byte-budget candidate depths as independent LZ4 blocks so mobile/tail reads never wake @xterm/headless or inflate full history.
 export const SUSPENDED_TRIMMED_SNAPSHOT_DEPTHS = [0, 25, 100, 250, 500, 1000] as const
@@ -111,14 +112,17 @@ function sliceCursorLineContext(
   }
 }
 
-export function captureSuspendedTerminalPreview(
+export function* captureSuspendedTerminalPreview(
   emulator: HeadlessEmulator
-): SuspendedTerminalPreview {
-  const visibleRows = emulator.getVisibleRows()
-  const clippedRows = emulator.getVisibleRows({ clipToGrid: true })
+): Generator<void, SuspendedTerminalPreview> {
+  const visibleRows = yield* emulator.getRowSteps()
+  yield
+  const clippedRows = yield* emulator.getRowSteps(undefined, { clipToGrid: true })
   const hasClippedDiff = !rowsEqual(visibleRows, clippedRows)
   const visibleRange = emulator.getVisibleBufferRange()
+  yield
   const cursorLineContext = emulator.getCursorLineContext()
+  yield
   const clippedCursorLineContext = hasClippedDiff
     ? emulator.getCursorLineContext(undefined, { clipToGrid: true })
     : undefined
@@ -134,9 +138,13 @@ export function captureSuspendedTerminalPreview(
       tailRowCount: visibleRows.length
     }
   }
-  const tailRows = emulator.getBufferTailRows(
-    SUSPENDED_TAIL_HISTORY_ROW_CACHE_LIMIT + visibleRows.length
+  yield
+  // Bound the single JSON and LZ4 block even on very wide, short terminals.
+  const maxTailRows = Math.floor(MAX_IDLE_SUSPEND_CELLS / emulator.getAppliedSize().cols)
+  const tailRows = yield* emulator.getRowSteps(
+    Math.min(maxTailRows, SUSPENDED_TAIL_HISTORY_ROW_CACHE_LIMIT + visibleRows.length)
   )
+  yield
   const rawTail = Buffer.from(JSON.stringify(tailRows), 'utf8')
   const compressedTailRows = lz4CompressBlock(rawTail)
   return {

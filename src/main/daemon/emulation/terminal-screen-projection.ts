@@ -1,4 +1,7 @@
-import { detectTerminalComposerDraft } from '../../../shared/terminal/input/terminal-composer-draft'
+import {
+  detectTerminalComposerDraft,
+  type TerminalCursorContext
+} from '../../../shared/terminal/input/terminal-composer-draft'
 import type { HeadlessEmulator } from './headless-emulator'
 import type { HeadlessTerminalRow } from './headless-terminal-rows'
 import type { RuntimeTerminalRowMetadata } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -75,8 +78,17 @@ export function projectTerminalVisibleLines(
   tailRows: RuntimeTerminalRowMetadata[]
   draft?: string
 } {
-  const visible = emulator.getVisibleRows(options)
-  const draft = detectTerminalComposerDraft(emulator.getCursorLineContext(undefined, options))
+  return projectTerminalVisibleRows(
+    emulator.getVisibleRows(options),
+    emulator.getCursorLineContext(undefined, options)
+  )
+}
+
+export function projectTerminalVisibleRows(
+  visible: HeadlessTerminalRow[],
+  context: TerminalCursorContext | null
+) {
+  const draft = detectTerminalComposerDraft(context)
   if (draft) {
     visible[draft.promptRow] = {
       text: draft.promptGlyph,
