@@ -24,6 +24,7 @@ import {
   type ActiveRowState,
   type IdleAnchor
 } from './grid-anchor'
+import { InputStart } from './input-start'
 import {
   DEFAULT_EXCLUDED_PROGRAMS,
   MAX_PENDING_OPS,
@@ -58,7 +59,7 @@ export class PredictiveEchoEngine {
   private lastConfirmedAnchor: IdleAnchor | null = null
   private active: ActiveRowState | null = null
   private pendingOps: PredictionOp[] = []
-  private inputStart: { row: number; col: number } | null = null
+  private readonly inputStart = new InputStart()
   private viewportPinned = true
   private overlay: PredictiveEchoOverlayState
 
@@ -160,9 +161,7 @@ export class PredictiveEchoEngine {
     // Why: the shell refuses Backspace and Left past the start of its command line (bash rings the
     // bell, zsh sends nothing), so the row never changes and a predicted erase of the prompt would
     // stay until expiry. Predict them only back to where this epoch's input began.
-    const row = this.active.baseY + this.active.baseline.viewportRow
-    this.inputStart ??= { row, col: this.active.baseline.cursorX }
-    const inputStartCol = this.inputStart.row === row ? this.inputStart.col : 0
+    const inputStartCol = this.inputStart.stopColumn(this.active)
     const op = buildPredictionOp(classified, event, this.predictionEpoch)
     if (!op || !applyRowOp(this.active.sim, op, this.active.baseline.cols, inputStartCol)) {
       return this.invalidateConfidence()
@@ -261,6 +260,9 @@ export class PredictiveEchoEngine {
       this.confirmedEpoch = verdict.epoch
       this.confirmedContextRows = verdict.contextRows
     }
+    // Why: the matched line may have been redrawn on another row. Without this, the next key finds
+    // the input start on a different row and lets Backspace and Left reach the prompt again.
+    this.inputStart.follow(this.active, grid)
     this.pendingOps = this.pendingOps.slice(matchedCount)
     if (this.pendingOps.length === 0) {
       this.active = null
@@ -302,7 +304,7 @@ export class PredictiveEchoEngine {
 
   private invalidateConfidence(): PredictiveEchoOverlayState {
     this.pendingOps = []
-    this.inputStart = null
+    this.inputStart.clear()
     this.active = null
     this.confirmedContextRows = null
     this.lastConfirmedAnchor = null

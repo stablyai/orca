@@ -119,3 +119,37 @@ describe.each(['bash', 'zsh'] as const)('predictive echo at a %s command start',
     ])
   })
 })
+
+describe('predictive echo after the command line moves to another row', () => {
+  // A synthetic redraw, not a captured reply: a TUI composer, or a shell after background output,
+  // can draw its command line again a few rows lower. With the two rows above it unchanged,
+  // reconcile follows the line there (up to MAX_VERTICAL_SHIFT rows away).
+  it('still stops Backspace at the command start on the new row', async () => {
+    const terminal = new Terminal({ cols: 80, rows: 24, allowProposedApi: true })
+    await write(terminal, '\r\n\r\n\r\n$ ')
+    const snapshot = createXtermGridSnapshot(terminal)
+    const engine = new PredictiveEchoEngine({ mode: 'always' })
+    const frames: PredictiveEchoOverlayState[] = []
+    const press = async (key: string, at: number, reply: string): Promise<void> => {
+      frames.push(engine.onUserInput({ data: key, now: at }, snapshot))
+      await write(terminal, reply)
+      frames.push(engine.reconcile(snapshot, at + 150))
+    }
+    // `a`'s echo clears row 3 and draws `$ a` on row 4. Then bash's replies: Backspace erases `a`,
+    // and the next one rings the bell, so the row stays `$ `.
+    await press('a', 0, '\r\x1b[K\n$ a')
+    await press(BACKSPACE, 300, '\x08\x1b[K')
+    await press(BACKSPACE, 600, '\x07')
+    terminal.dispose()
+
+    // Control: the epoch survives the move, so Backspace within the typed text is still predicted.
+    expect(frames[2]).toMatchObject({ visible: true, cursorRow: 4, cursorCol: 2 })
+    // Before this fix, the refused Backspace put the predicted cursor at column 1, inside `$ `.
+    const insidePrompt = frames.filter(
+      (frame) =>
+        frame.visible &&
+        [frame.cursorCol, ...frame.cells.map((cell) => cell.col)].some((c) => c < 2)
+    )
+    expect(insidePrompt).toEqual([])
+  })
+})
