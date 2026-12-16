@@ -201,7 +201,11 @@ export async function resolveProjectRuntimeContext(
 
   const primaryMemberRepoIds = resolvePrimaryMemberRepoIds(args.store, project)
   const yamlRepoId = args.repoId ?? primaryMemberRepoIds[0]
-  const yamlSecrets = await readLocalOrcaYamlSecrets(args.store, yamlRepoId)
+  // Only Project Settings can request secrets for native Chat, never an untrusted checkout.
+  const yamlSecrets =
+    args.principal.kind === 'agent'
+      ? undefined
+      : await readLocalOrcaYamlSecrets(args.store, yamlRepoId)
   const mergedDeclarations = mergeSecretDeclarations(
     project.config?.secretDeclarations,
     yamlSecrets
