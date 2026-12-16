@@ -1,15 +1,19 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, View } from 'react-native'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
-import { Copy } from 'lucide-react-native'
+import { Check, Copy } from 'lucide-react-native'
 import { SheetPrimaryButton } from '../../../../components/sheets/SheetPrimaryButton'
 import { SheetSecondaryButton } from '../../../../components/sheets/SheetSecondaryButton'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
-import { triggerError } from '../../../../platform/haptics/haptics'
+import { triggerError, triggerSuccess } from '../../../../platform/haptics/haptics'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+
+/** Long enough to read "Copied", short enough that a second copy finds the button ready. */
+const COPIED_MS = 1600
 
 /** One step's sheet: what it was for, how it ended, and its command and output to read or copy. */
 export function MobileNativeChatToolLineSheet({
@@ -52,14 +56,38 @@ export function MobileNativeChatToolLineSheet({
   ]
     .filter(Boolean)
     .join(' · ')
-  const copy = (value: string) => {
-    void clipboard.writeText(value).catch((error: unknown) => {
-      triggerError()
-      Alert.alert(
-        t('chat.toolSheet.copyFailed', 'Copy failed'),
-        error instanceof Error ? error.message : String(error)
-      )
-    })
+  const colors = useMobileColors()
+  // Which copy just landed: its button says "Copied" with a green check for a moment, with a tap.
+  const [copied, setCopied] = useState<'command' | 'output' | null>(null)
+  const settle = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => {
+    if (!visible) {
+      setCopied(null)
+    }
+    return () => {
+      if (settle.current !== null) {
+        clearTimeout(settle.current)
+      }
+    }
+  }, [visible])
+  const copy = (what: 'command' | 'output', value: string) => {
+    void clipboard.writeText(value).then(
+      () => {
+        triggerSuccess()
+        setCopied(what)
+        if (settle.current !== null) {
+          clearTimeout(settle.current)
+        }
+        settle.current = setTimeout(() => setCopied(null), COPIED_MS)
+      },
+      (error: unknown) => {
+        triggerError()
+        Alert.alert(
+          t('chat.toolSheet.copyFailed', 'Copy failed'),
+          error instanceof Error ? error.message : String(error)
+        )
+      }
+    )
   }
   return (
     <BottomDrawer visible={visible} onClose={onClose}>
@@ -82,18 +110,28 @@ export function MobileNativeChatToolLineSheet({
           {command ? (
             <View style={styles.action}>
               <SheetSecondaryButton
-                icon={Copy}
-                label={t('chat.toolSheet.copyCommand', 'Copy command')}
-                onPress={() => copy(command)}
+                icon={copied === 'command' ? Check : Copy}
+                iconColor={copied === 'command' ? colors.statusGreen : undefined}
+                label={
+                  copied === 'command'
+                    ? t('common.copied', 'Copied')
+                    : t('chat.toolSheet.copyCommand', 'Copy command')
+                }
+                onPress={() => copy('command', command)}
               />
             </View>
           ) : null}
           {output ? (
             <View style={styles.action}>
               <SheetSecondaryButton
-                icon={Copy}
-                label={copyOutputLabel ?? t('chat.toolSheet.copyOutput', 'Copy output')}
-                onPress={() => copy(output)}
+                icon={copied === 'output' ? Check : Copy}
+                iconColor={copied === 'output' ? colors.statusGreen : undefined}
+                label={
+                  copied === 'output'
+                    ? t('common.copied', 'Copied')
+                    : (copyOutputLabel ?? t('chat.toolSheet.copyOutput', 'Copy output'))
+                }
+                onPress={() => copy('output', output)}
               />
             </View>
           ) : null}
