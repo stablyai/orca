@@ -2,6 +2,7 @@ import { translate } from '@/i18n/i18n'
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -52,7 +53,7 @@ const WORKSPACE_PORT_SCAN_INTERVAL_MS = 30_000
 const WORKSPACE_PORT_ADVERTISED_URL_SETTLE_MS = 1_000
 type WorkspacePortScannerRefreshOptions = {
   force?: boolean
-  activation?: boolean
+  activationKeys?: ReadonlySet<string>
   pendingRelayKeys?: Set<string>
   targets?: readonly RuntimeClientTarget[]
 }
@@ -60,6 +61,11 @@ type WorkspacePortScannerRefreshOptions = {
 const WORKSPACE_PORT_SCAN_FAILURE_THRESHOLD = 2
 // Why: advertised-URL events come from this app's own processes, whatever server is the default.
 const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
+const LOCAL_ACTIVATION = {
+  force: true,
+  activationKeys: new Set([workspacePortScanKeyForTarget(LOCAL_TARGET)]),
+  targets: [LOCAL_TARGET]
+}
 
 function makeUnavailableScan(reason: string): WorkspacePortScanResult {
   return {
@@ -88,7 +94,7 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
     useShallow(selectWorkspacePortHosts)
   )
   const hasWorkspaces = workspaceHosts.size > 0
-  const previousWorkspaceHosts = useRef(workspaceHosts)
+  const previousWorkspaceHosts = useRef<typeof workspaceHosts>(new Set())
   const setWorkspacePortScan = appStoreActions.setWorkspacePortScan
   const setWorkspacePortScanProjection = appStoreActions.setWorkspacePortScanProjection
   const replaceWorkspacePortScans = appStoreActions.replaceWorkspacePortScans
@@ -159,9 +165,10 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
       return Promise.all(
         targets.map(async (target) => {
           const key = workspacePortScanKeyForTarget(target)
+          const activation = options.activationKeys?.has(key)
           // Activation needs a new observation, but remote scans must never wake idle WSL hosts.
           const mode =
-            target.kind === 'local' && options.activation
+            target.kind === 'local' && activation
               ? 'manual'
               : isPortScanVisible(key)
                 ? 'visible'
@@ -169,7 +176,7 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
           const request = startWorkspacePortScan(target, {
             mode,
             polling: true,
-            remoteActivation: target.kind === 'environment' && options.activation,
+            remoteActivation: target.kind === 'environment' && activation,
             fresh: options.pendingRelayKeys?.has(key)
           })
           if (!request) {
@@ -245,6 +252,26 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
     [hasWorkspaces, setWorkspacePortScan, replaceWorkspacePortScans]
   )
 
+  const refreshChanges = useEffectEvent((requested: readonly RuntimeClientTarget[]) => {
+    const previous = previousWorkspaceHosts.current
+    previousWorkspaceHosts.current = workspaceHosts
+    const requestedKeys = new Set(requested.map(workspacePortScanKeyForTarget))
+    const activationKeys = new Set<string>()
+    // A host and its first workspace can arrive together. Activation wins over a joinable poll.
+    const targets = getWorkspacePortScanTargets().filter((target) => {
+      const key = workspacePortScanKeyForTarget(target)
+      const host = getRuntimeTargetHostId(target)
+      const activated = workspaceHosts.has(host) && !previous.has(host)
+      if (activated && (target.kind === 'environment' || previous.size > 0)) {
+        activationKeys.add(key)
+      }
+      return activationKeys.has(key) || requestedKeys.has(key)
+    })
+    if (targets.length) {
+      void refresh({ force: true, activationKeys, targets })
+    }
+  })
+
   useEffect(() => {
     if (!enabled) {
       wasEnabledRef.current = false
@@ -305,14 +332,8 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
     const stopVisibleInterval = installWindowVisibilityInterval({
       run: () => void refresh(),
       runOnVisible: () => {
-        if (shouldRefreshOnlyNewTargets) {
-          shouldRefreshOnlyNewTargets = false
-          if (targetsToRefresh.length > 0) {
-            void refresh({ force: true, targets: targetsToRefresh })
-          }
-          return
-        }
-        void refresh({ force: true })
+        refreshChanges(shouldRefreshOnlyNewTargets ? targetsToRefresh : targets)
+        shouldRefreshOnlyNewTargets = false
       },
       slowWhileUnfocused: true,
       intervalMs: WORKSPACE_PORT_SCAN_INTERVAL_MS
@@ -335,18 +356,15 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
 
   useEffect(() => {
     const previous = previousWorkspaceHosts.current
-    previousWorkspaceHosts.current = workspaceHosts
-    if (!enabled || !previous.size || !isWindowVisible()) {
-      return
+    if (!enabled || !workspaceHosts.size) {
+      previousWorkspaceHosts.current = new Set()
+    } else if (!isWindowVisible()) {
+      // Keep hidden activations pending until reveal, including a close and reopen.
+      previousWorkspaceHosts.current = previous.intersection(workspaceHosts)
+    } else if (previous !== workspaceHosts) {
+      refreshChanges([])
     }
-    const targets = getWorkspacePortScanTargets().filter((target) => {
-      const host = getRuntimeTargetHostId(target)
-      return workspaceHosts.has(host) && !previous.has(host)
-    })
-    if (targets.length) {
-      void refresh({ force: true, activation: true, targets })
-    }
-  }, [enabled, refresh, workspaceHosts])
+  }, [enabled, workspaceHosts])
 
   useEffect(() => {
     if (!enabled) {
@@ -379,7 +397,7 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
       }
       // Binding the first PTY replays its buffered banners. They share one leading scan.
       if (burstRefresh == null) {
-        burstRefresh = refresh({ force: true, activation: true, targets: [LOCAL_TARGET] })
+        burstRefresh = refresh(LOCAL_ACTIVATION)
       }
       void burstRefresh.finally(() => {
         if (disposed || sequence !== eventSequence) {
