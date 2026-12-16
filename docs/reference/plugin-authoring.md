@@ -322,6 +322,54 @@ its Settings and checks every value against the declaration:
 `maximum`, `maxLength`, `multiline` and `placeholder` shape the control. A setting needs the
 `settings:own` capability, which is also how code reads it.
 
+#### Worker-provided settings choices
+
+To let a trusted worker populate a string picker when the user opens plugin settings, declare a single-line field in `contributes.settings` and request the existing `settings:own` capability. Use a v2 manifest with a trusted worker entry.
+
+```json
+{
+  "key": "bank",
+  "type": "string",
+  "title": "Memory bank",
+  "dynamicOptions": true
+}
+```
+
+Register a handler in the worker. Return stable, nonsecret identifiers and display labels. Only include scopes known to this plugin. The host does not disclose the list of bots. Replace the synthetic choices and IDs here with your own data. Respect the cancellation signal when making a request.
+
+```js
+export default function activate(orca) {
+  orca.settings.provideOptions('bank', async (signal) => {
+    signal.throwIfAborted()
+    return {
+      choices: [
+        { value: 'general', label: 'General notes' },
+        { value: 'release', label: 'Release notes' }
+      ],
+      scopes: [
+        { id: 'nova', label: 'Nova' },
+        { id: 'sage', label: 'Sage' }
+      ]
+    }
+  })
+}
+```
+
+A plugin can resolve a bot's override with the existing settings API.
+
+```js
+async function bankFor(orca, botId) {
+  const settings = await orca.settings.get()
+  return settings['bank/' + botId] ?? settings.bank
+}
+```
+
+Reset removes the override. Reserve the `bank/` prefix for these scoped keys. Scope IDs use up to 128 letters, digits, underscores, hyphens or dots. Choices and scopes must have distinct IDs within their lists. The host accepts up to 64 choices per field and shows up to 64 fields total, prioritizing manifest entries. The host requests options again before saving. Keep the handler fast and cache remote results where appropriate.
+
+If the worker is unavailable, the base string field stays editable and stored overrides are preserved. A choice list is a UI aid. Validate the selected ID again in your provider. Never put tokens or other credentials into values, choice labels or errors. Use the plugin secrets API and its separate permission for credentials.
+
+#### Panel events
+
 Panels hear workspace and agent events the same way workers do, with the same capability:
 `on('agent.status.changed', handler)` needs `agent:read`, the workspace events `workspace:read`.
 A panel needs no `contributes.events` entry for that; it subscribes while it is open.
