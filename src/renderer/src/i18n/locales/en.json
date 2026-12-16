@@ -25279,6 +25279,8 @@
         "zoomIn": "Zoom in",
         "zoomToggleLabel": "{{current}} — {{action}}",
         "annotateTooLarge": "This image is too large to draw notes on (over 33 megapixels).",
+        "imageChanged": "Image changed. Clear notes to add new ones.",
+        "imageChangedDraft": "Image changed. Discard this note to see the new image.",
         "imageNotReady": "The image isn’t ready yet.",
         "closeNoMessageBox": "No message box to add notes to.",
         "closeNoImages": "This chat takes no images.",
