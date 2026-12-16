@@ -16,8 +16,13 @@ const mocks = vi.hoisted(() => {
   const connectDepsCalls: PtyConnectionDeps[] = []
   const storeSubscribers = new Set<() => void>()
   const terminalLayoutsByTabId: Record<string, { ptyIdsByLeafId?: Record<string, string> }> = {}
+  const terminalPaneStartsByPaneKey: Record<
+    string,
+    { status: string; reason?: string; exitCode?: number }
+  > = {}
   const storeState = {
     terminalLayoutsByTabId,
+    terminalPaneStartsByPaneKey,
     consumeSuppressedPtyExit: () => false,
     isPtyShutdownPending: () => false
   }
@@ -94,6 +99,10 @@ vi.mock('@/hooks/ipc-events/agent-status/agent-status-startup-snapshot', () => (
 import { runDeferredSessionAttach } from '../deferred-session-attach'
 import { reattachMainStartedPane } from './main-pane-attach'
 import { onPaneAttachMiss } from './main-pane-attach-miss'
+import {
+  defersToMainPaneStart,
+  startPaneThroughMainThenAttach
+} from '../spawn/main-pane-start-request'
 import { usePaneProcessRestart as createPaneProcessRestart } from '../../process-exit/use-pane-process-restart'
 
 const TAB_ID = 'tab-restart-1'
@@ -371,5 +380,55 @@ describe('main-started pane attach and in-place restart', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  it('defers passive exited panes until status leaves exited, but never blocks explicit Restart', () => {
+    mocks.storeState.terminalPaneStartsByPaneKey = {
+      [PANE_KEY]: { status: 'exited', exitCode: 1 }
+    }
+    const connect = vi.fn()
+    const passiveSession = makeSession()
+    expect(defersToMainPaneStart(passiveSession, connect)).toBe(true)
+    expect(connect).not.toHaveBeenCalled()
+
+    // When another window or mobile restarts the pane (status leaves exited), connect resumes.
+    mocks.storeState.terminalPaneStartsByPaneKey = {}
+    for (const listener of mocks.storeSubscribers) {
+      listener()
+    }
+    expect(connect).toHaveBeenCalledTimes(1)
+
+    // Explicit Restart bypasses exited deferral immediately even while store still shows exited.
+    mocks.storeState.terminalPaneStartsByPaneKey = {
+      [PANE_KEY]: { status: 'exited', exitCode: 1 }
+    }
+    const restartSession = makeSession({
+      deps: { ...makeSession().deps, restartsPane: true }
+    })
+    expect(defersToMainPaneStart(restartSession, vi.fn())).toBe(false)
+  })
+
+  it('breaks no-op startPane on unchanged missedPtyId without blocking same-ID main starts', async () => {
+    mocks.storeState.terminalPaneStartsByPaneKey = {}
+    mocks.storeState.terminalLayoutsByTabId[TAB_ID] = {
+      ptyIdsByLeafId: { [LEAF_ID]: 'pty-dead' }
+    }
+    const diedCalls: unknown[] = []
+    const session = makeSession({
+      deps: {
+        ...makeSession().deps,
+        restoredLeafId: LEAF_ID,
+        restoredPtyIdByLeafId: { [LEAF_ID]: 'pty-dead' },
+        onPaneProcessDied: (exit) => diedCalls.push(exit)
+      }
+    })
+    const result = await startPaneThroughMainThenAttach(
+      session,
+      () => Promise.resolve('should-not-run'),
+      'pty-dead'
+    )
+    expect(result).toBeNull()
+    expect(mocks.reportedErrors).toEqual([])
+    expect(diedCalls).toEqual([{ paneId: 1, reason: 'ended', startup: null }])
   })
 })

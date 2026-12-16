@@ -1,6 +1,7 @@
 // Ask layout-owner main to start, wait for its bound terminal, then attach without a window-owned spawn.
 
 import { useAppStore } from '@/store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
@@ -18,7 +19,7 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 type MainPaneStartHandlers = {
   /** Runs once main's start for the pane ends: the pane is bound to its terminal. */
-  attach: () => void
+  attach: (info?: { waitedForStart: boolean }) => void
   /** Main handed a twin's start back: start it as today. */
   today?: () => void
   /** Main refused the start, or showed it failed. */
@@ -48,15 +49,22 @@ export function startPaneThroughMain(
     {
       // Main's reply lands after the frame that shows the pane starting, or bound when it was live.
       apply: (result) => {
-        if (session.disposed || waitsForMainPaneStart(session, handlers.attach, handlers.refused)) {
+        if (
+          session.disposed ||
+          waitsForMainPaneStart(
+            session,
+            () => handlers.attach({ waitedForStart: true }),
+            handlers.refused
+          )
+        ) {
           return
         }
-        if (result.exited && handlers.exited) {
+        if (result?.exited && handlers.exited) {
           handlers.exited()
           return
         }
         adoptMainBinding(session, useAppStore.getState())
-        handlers.attach()
+        handlers.attach({ waitedForStart: false })
       },
       asToday: handlers.today ?? (() => refused('host_not_owned')),
       refused
@@ -70,7 +78,8 @@ export const ROUTED_START_WAIT_TIMEOUT_MS = 15_000
 /** Delegate window-initiated wake/restart/missing-reattach starts to main; today handles panes outside main’s ownership. */
 export function startPaneThroughMainThenAttach(
   session: ConnectPanePtySession,
-  today: () => Promise<string | null>
+  today: () => Promise<string | null>,
+  missedPtyId?: string
 ): Promise<string | null> {
   if (!mainStartsPane(session)) {
     return today()
@@ -133,11 +142,24 @@ export function startPaneThroughMainThenAttach(
       finish(today())
     }
     const sent = startPaneThroughMain(session, {
-      attach: () => {
+      attach: (info) => {
         if (session.disposed || attached) {
           return
         }
+        const currentStatus =
+          useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status
+        if (currentStatus === 'exited') {
+          // Main retained this pane in the exited state; its Restart/Close overlay is driven by store state.
+          finish(null)
+          return
+        }
         const ptyId = session.deps.restoredPtyIdByLeafId?.[session.pane.leafId] ?? null
+        if (!info?.waitedForStart && missedPtyId && ptyId === missedPtyId) {
+          // Main did not start a replacement (consumed no-op): never loop back into pty:spawn on the same dead ID.
+          showPaneTerminalEnded(session)
+          finish(null)
+          return
+        }
         if (ptyId) {
           // Even after the bounded wait surfaced failure, a late-resolving start still attaches its terminal (R3-1)
           // and clears the timeout failure card (S7).
@@ -161,7 +183,11 @@ export function startPaneThroughMainThenAttach(
           startToday()
           return
         }
-        showPaneTerminalEnded(session)
+        if (
+          useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'exited'
+        ) {
+          showPaneTerminalEnded(session)
+        }
         teardown()
       }
     })
@@ -171,8 +197,8 @@ export function startPaneThroughMainThenAttach(
     }
     if (!resolved && session.runtimeEnvironmentId !== null) {
       syncTimer(useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status)
-      stopStartWatch = useAppStore.subscribe((state) => {
-        syncTimer(state.terminalPaneStartsByPaneKey[session.cacheKey]?.status)
+      stopStartWatch = subscribeAppStoreKeys(['terminalPaneStartsByPaneKey'], () => {
+        syncTimer(useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status)
       })
     }
   })
@@ -196,7 +222,28 @@ export function defersToMainPaneStart(
   if (!mainStartsPane(session)) {
     return false
   }
-  if (useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'sleeping') {
+  const paneStatus = useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status
+  if (!session.deps.restartsPane && !session.pendingReplacedPtyId && paneStatus === 'exited') {
+    // Wait passively while main retains this pane exited; if another window or mobile restarts it, attach once status leaves exited.
+    const unsubscribe = subscribeAppStoreKeys(['terminalPaneStartsByPaneKey'], () => {
+      if (
+        useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status === 'exited'
+      ) {
+        return
+      }
+      unsubscribe()
+      const idx = session.waitTeardowns.indexOf(unsubscribe)
+      if (idx !== -1) {
+        session.waitTeardowns.splice(idx, 1)
+      }
+      if (!session.disposed) {
+        connect()
+      }
+    })
+    session.waitTeardowns.push(unsubscribe)
+    return true
+  }
+  if (paneStatus !== 'sleeping') {
     return false
   }
   if (sleepingStartPaneSettled.has(session)) {
@@ -225,7 +272,15 @@ export function defersToMainPaneStart(
       }
       connect()
     }
-    if (!startPaneThroughMain(session, { attach, today, refused })) {
+    const exited = (): void => {
+      sleepingStartPaneSettled.add(session)
+      if (
+        useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'exited'
+      ) {
+        showPaneTerminalEnded(session)
+      }
+    }
+    if (!startPaneThroughMain(session, { attach, today, refused, exited })) {
       today()
     }
   }

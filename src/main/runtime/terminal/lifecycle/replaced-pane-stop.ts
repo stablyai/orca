@@ -1,5 +1,6 @@
 import { RuntimePtyExitWorkerObservation } from './pty-exit-worker-observation'
 import {
+  isProvenProcessExit,
   UNVERIFIED_PROCESS_EXIT_CODE,
   resolveUnreportedExitCause
 } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
@@ -20,6 +21,18 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
     const restartedPaneKey = command.type === 'restartPane' ? command.paneKey : undefined
     return stopReplacedTerminals(ptyIds, (ptyId) => {
       this.forgetRestoredPaneStart(ptyId)
+      const verdict = this.getPtyLivenessVerdict(ptyId)
+      const pty = this.ptysById.get(ptyId)
+      // Require proven exit before skipping kill; daemon hasPty only covers attached sessions, not surviving unattached ones.
+      const alreadyStopped =
+        verdict?.status === 'exited' ||
+        (pty !== undefined &&
+          !pty.connected &&
+          pty.lastExitCode !== null &&
+          isProvenProcessExit(pty.lastExitCode))
+      if (alreadyStopped) {
+        return true
+      }
       const settleStop = this.markReplacedPaneStop(ptyId, restartedPaneKey)
       const killed = this.ptyController?.kill(ptyId) ?? false
       settleStop(killed)
@@ -34,7 +47,10 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
     command: WindowLayoutCommand,
     pane: RestoredPane
   ): Promise<StartedPty | null> {
-    const started = this.ensureRestoredPaneStarted(pane, { byLayoutCommand: true })
+    const started = this.ensureRestoredPaneStarted(pane, {
+      byLayoutCommand: true,
+      ...(command.type === 'restartPane' ? { trackAsWindowStart: true as const } : {})
+    })
     if (command.type !== 'restartPane') {
       return started
     }

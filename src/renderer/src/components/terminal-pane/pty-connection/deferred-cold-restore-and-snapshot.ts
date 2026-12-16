@@ -90,10 +90,14 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
     if (mainPane && startup?.sleepingRecordEntry) {
       return attachToMainResumedSleepPane(session, mainPane, startup, options, automatic)
     }
-    return startPaneThroughMainThenAttach(session, () => {
-      session.applyColdRestoreAgentResumeStartup(startup)
-      return session.startFreshSpawn(startup, options)
-    })
+    return startPaneThroughMainThenAttach(
+      session,
+      () => {
+        session.applyColdRestoreAgentResumeStartup(startup)
+        return session.startFreshSpawn(startup, options)
+      },
+      options.missedPtyId
+    )
   }
   session.startFreshColdRestoreAgentResume = (
     startup: ColdRestoreAgentResumeStartup | null = session.buildColdRestoreAgentResumeStartup(),

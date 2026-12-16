@@ -20,7 +20,7 @@ import {
 } from '../../pty-transport/delivery/pty-exit-delivery'
 import { armRestartReplacement } from '../spawn/restart-replacement-on-show'
 import { noteHiddenAgentResumePtyEnded } from '../spawn/hidden-agent-resume-deferral'
-import { expectExitedSplitPaneClose } from './exited-split-pane-close'
+import { expectExitedSolePaneClose, expectExitedSplitPaneClose } from './exited-split-pane-close'
 import { handlePaneWslDistroNotFoundExit } from './pane-wsl-distro-not-found'
 
 export function initializePanePtyExit(session: ConnectPanePtySession): void {
@@ -230,11 +230,35 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
     }
     const panes = session.manager.getPanes()
     if (panes.length <= 1) {
-      // Keep sole fresh, never-typed shell failures visible for diagnostics instead of closing the tab and deactivating the workspace; explicit exit and dead reattach still close.
-      if (keepsUntouchedFreshPane(session, ptyId)) {
+      const runFallback = (): void => {
+        if (session.disposed) {
+          return
+        }
+        if (keepsUntouchedFreshPane(session, ptyId)) {
+          session.deps.onPaneProcessDied?.({
+            paneId: session.pane.id,
+            startup: processExitState.startup,
+            reason: 'ended'
+          })
+          return
+        }
+        session.deps.onPtyExitRef.current(ptyId, exitCode)
+      }
+      // Main owns local sole-pane exit close/keep rulings; defer to its frame with a bounded fallback.
+      if (
+        expectExitedSolePaneClose(
+          {
+            worktreeId: session.deps.worktreeId,
+            tabId: session.deps.tabId,
+            leafId: session.manager.getLeafId(session.pane.id)
+          },
+          runFallback,
+          session.waitTeardowns
+        )
+      ) {
         return
       }
-      session.deps.onPtyExitRef.current(ptyId, exitCode)
+      runFallback()
       return
     }
     if (
@@ -250,11 +274,14 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
     }
     // Main closes the exited pane; the window removes it when main's frame does.
     if (
-      expectExitedSplitPaneClose({
-        worktreeId: session.deps.worktreeId,
-        tabId: session.deps.tabId,
-        leafId: session.manager.getLeafId(session.pane.id)
-      })
+      expectExitedSplitPaneClose(
+        {
+          worktreeId: session.deps.worktreeId,
+          tabId: session.deps.tabId,
+          leafId: session.manager.getLeafId(session.pane.id)
+        },
+        session.waitTeardowns
+      )
     ) {
       return
     }
