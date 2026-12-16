@@ -1,3 +1,4 @@
+// @protected-copy: keep app controls protected alongside the extracted tool approval prompt.
 import { trackMcpAppScroll } from './mcp-app-wheel'
 import { McpAppPresentation } from './McpAppPresentation'
 import { NativeChatForwardedGestureContext } from '../viewport/scroll/native-chat-reader-scroll-input'
