@@ -206,9 +206,12 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
       : null
   }
 
-  protected getCachedSuccessfulScan(repo: Repo) {
+  protected getCachedSuccessfulScan(repo: Repo, purpose: 'listing' | 'notification') {
     const known = this.peekRepoWorktreeObservation(repo)
-    if (!known?.current) {
+    if (
+      !known?.current ||
+      (purpose === 'notification' && !ScanCache.isFreshForNotification(repo, known))
+    ) {
       return undefined
     }
     const result = runtimeResultForObservation(known.observation)
@@ -245,7 +248,7 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
       store,
       scanRepo: (repo, projectRuntimeByRepoId) =>
         this.listRepoWorktreesForListing(repo, projectRuntimeByRepoId),
-      getCachedSuccessfulScan: (repo) => this.getCachedSuccessfulScan(repo),
+      getCachedSuccessfulScan: (repo) => this.getCachedSuccessfulScan(repo, 'listing'),
       claimLineagePrune: claimRuntimeLineagePrune,
       listFolderWorkspaces: (repo, repoOwnerCount) =>
         listRuntimeFolderWorkspaces(store, repo, repoOwnerCount),

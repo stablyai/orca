@@ -276,13 +276,17 @@ export async function readWorktreeCatalog(
 export function peekWorktreeCatalog(
   repo: Repo,
   runtimeKey: string
-): { observation: WorktreeCatalogObservation; current: boolean } | null {
+): { observation: WorktreeCatalogObservation; current: boolean; latestScanFailed: boolean } | null {
   const entry = entries.get(entryKey(repo.id, getRepoExecutionHostId(repo), runtimeKey))
   const observation = entry?.success
   if (!entry || !observation || !areWorktreePathsEqual(entry.repoPath, repo.path)) {
     return null
   }
-  return { observation, current: isCurrent(entry, observation) }
+  return {
+    observation,
+    current: isCurrent(entry, observation),
+    latestScanFailed: entry.failure !== null
+  }
 }
 
 /** Destructive consumers recheck this after their own awaits, with the owner's own authority rules. */

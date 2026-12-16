@@ -206,7 +206,10 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     })
   }
 
-  protected abstract getCachedSuccessfulScan(repo: Repo): RuntimeWorktreeScanResult | undefined
+  protected abstract getCachedSuccessfulScan(
+    repo: Repo,
+    purpose: 'listing' | 'notification'
+  ): RuntimeWorktreeScanResult | undefined
 
   isWorkspaceNotificationMuted(workspaceId: string): boolean {
     const store = this.store
@@ -217,7 +220,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       {
         store,
         resolvedWorktrees: this.resolvedWorktrees.peek()?.worktrees ?? null,
-        cachedGitRows: (repo) => this.getCachedSuccessfulScan(repo)?.worktrees
+        cachedGitRows: (repo) => this.getCachedSuccessfulScan(repo, 'notification')?.worktrees
       },
       workspaceId
     )
