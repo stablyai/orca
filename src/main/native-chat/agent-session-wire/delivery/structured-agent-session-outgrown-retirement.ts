@@ -123,7 +123,7 @@ async function keptInstructionsRefreshAllowed(
   sessionId: string,
   owes: () => Promise<boolean>
 ): Promise<boolean> {
-  const kept = await adapter.keptLaunchOutgrown?.(sessionId, false, owes)
+  const kept = await adapter.keptLaunchOutgrown?.(sessionId, true, owes)
   return kept !== false && kept !== 'pending'
 }
 

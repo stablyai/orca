@@ -1,27 +1,39 @@
-const pendingInstructionCommits = new WeakMap<object, () => void>()
+const LAUNCH_INSTRUCTIONS_COMMIT = Symbol('structuredLaunchInstructionsCommit')
+
+type LaunchInstructionsHandle = { run: (() => void) | null }
+
+function isLaunchInstructionsHandle(value: unknown): value is LaunchInstructionsHandle {
+  return typeof value === 'object' && value !== null && 'run' in value
+}
 
 export type ResolveSessionInstructionsOptions = {
   readOnly?: boolean
   deferCommit?: (commit: () => void) => void
 }
 
-/** Attaches a deferred instructions-baseline commit to a composed launch object. */
+/** Attaches a shared once-only instructions-baseline handle as an own enumerable symbol property. */
 export function attachStructuredLaunchInstructionsCommit(
   launch: object,
   commit: (() => void) | undefined
 ): void {
   if (commit) {
-    pendingInstructionCommits.set(launch, commit)
+    Object.defineProperty(launch, LAUNCH_INSTRUCTIONS_COMMIT, {
+      value: { run: commit } satisfies LaunchInstructionsHandle,
+      enumerable: true,
+      configurable: true
+    })
   }
 }
 
 /** Records the composed launch-instructions baseline once a new child actually spawns. */
 export function commitStructuredLaunchInstructions(launch: object, fresh = true): void {
-  const commit = pendingInstructionCommits.get(launch)
-  if (commit) {
-    pendingInstructionCommits.delete(launch)
-    if (fresh) {
-      commit()
-    }
+  const handle = Reflect.get(launch, LAUNCH_INSTRUCTIONS_COMMIT)
+  if (!isLaunchInstructionsHandle(handle) || !handle.run) {
+    return
+  }
+  const commit = handle.run
+  handle.run = null
+  if (fresh) {
+    commit()
   }
 }

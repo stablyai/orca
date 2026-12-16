@@ -28,6 +28,7 @@ import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { structuredWorkerOwesWork } from '../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-custody'
 import type * as botHomeModule from './bot-home'
 import { botHomeFolder } from './bot-home'
+import { createBotLaunchInstructionsTracker } from './bot-launch-instructions-tracker'
 import { botStructuredSessionWiring } from './bot-structured-session-wiring'
 import { createBotMemoryRecord } from './bot-memory-record'
 import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
@@ -502,13 +503,28 @@ describe('bot SOUL.md outgrown-child refresh (Part A)', () => {
 })
 
 describe('Pi-reattach launch-instructions regressions', () => {
-  it('7. composeStructuredLaunchRead does not write or overwrite the tracked baseline, and reattach keeps prior baseline until a new child spawns', async () => {
+  it('7. composeStructuredLaunchRead and reattach leave baseline and turnContext untouched, while spread clones commit once', async () => {
     const homeDir = await mkdtemp(join(tmpdir(), 'orca-soul-reattach-'))
     tempDirs.push(homeDir)
     await writeFile(join(homeDir, 'SOUL.md'), 'SOUL A', 'utf8')
 
     const bot = makeSyntheticBot('b-reattach', 'codex')
-    const wiring = createBotWiring(bot, homeDir)
+    mockedBotHomeFolder.mockImplementation(() => homeDir)
+    const launchedSpy = vi.fn()
+    const linkedSkillsLaunchedSpy = vi.fn()
+    const turnContextStub = {
+      launched: launchedSpy,
+      linkedSkillsLaunched: linkedSkillsLaunchedSpy,
+      userTurn: async () => '',
+      assistantTurn: async () => {}
+    }
+    const tracker = createBotLaunchInstructionsTracker(
+      () => bot,
+      (botId) => (botId === bot.id ? bot : undefined),
+      () => ({}),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test spy supplies only the BotTurnContext methods exercised by launch instructions.
+      turnContextStub as unknown as Parameters<typeof createBotLaunchInstructionsTracker>[3]
+    )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the record fields read by launch composition.
     const record = {
       sessionId: SESSION,
@@ -533,7 +549,7 @@ describe('Pi-reattach launch-instructions regressions', () => {
       resolveWorkspacePath: async () => homeDir,
       resolveBaseEnvironment: async () => ({}),
       resolveAgentEnvironment: async () => ({}),
-      resolveInstructions: wiring.resolveSessionInstructions
+      resolveInstructions: tracker.resolveSessionInstructions
     }
     type TestLaunch = {
       cwd: string
@@ -559,48 +575,59 @@ describe('Pi-reattach launch-instructions regressions', () => {
       providerHandle: null
     }
 
-    // 7a. Read-only composition on an unlaunched session must not write a baseline.
+    // 7a. Read-only composition on an unlaunched session must not write a baseline or touch turnContext.
     const readBefore = await readLaunch(identity)
     expect(readBefore.instructions).toContain('SOUL A')
-    expect(await wiring.launchInstructionsChanged(SESSION)).toBe(false)
+    expect(await tracker.launchInstructionsChanged(SESSION)).toBe(false)
+    expect(launchedSpy).not.toHaveBeenCalled()
+    expect(linkedSkillsLaunchedSpy).not.toHaveBeenCalled()
 
-    // 7b. Fresh child launch commits SOUL A baseline.
+    // 7b. Fresh child launch defers turnContext & baseline until commit on a spread-cloned launch object.
     const launchA = await resolveLaunch({ identity, spawnToken: 'tok-1' })
     expect(launchA.instructions).toContain('SOUL A')
-    expect(await wiring.launchInstructionsChanged(SESSION)).toBe(false)
+    expect(launchedSpy).not.toHaveBeenCalled()
+    expect(linkedSkillsLaunchedSpy).not.toHaveBeenCalled()
+    commitStructuredLaunchInstructions({ ...launchA, extra: true })
     commitStructuredLaunchInstructions(launchA)
-    expect(await wiring.launchInstructionsChanged(SESSION)).toBe(false)
+    expect(launchedSpy).toHaveBeenCalledTimes(1)
+    expect(linkedSkillsLaunchedSpy).toHaveBeenCalledTimes(1)
+    expect(launchedSpy.mock.calls[0]?.[3]?.soul).toBe('SOUL A')
+    expect(await tracker.launchInstructionsChanged(SESSION)).toBe(false)
 
-    // 7c. SOUL.md changes to B; read-only composition must not overwrite baseline A.
+    // 7c. SOUL.md changes to B; read-only composition must not overwrite baseline A or mutate turnContext.
     await writeFile(join(homeDir, 'SOUL.md'), 'SOUL B', 'utf8')
     const readAfterEdit = await readLaunch(identity)
     expect(readAfterEdit.instructions).toContain('SOUL B')
-    expect(await wiring.launchInstructionsChanged(SESSION)).toBe(true)
+    expect(await tracker.launchInstructionsChanged(SESSION)).toBe(true)
+    expect(launchedSpy).toHaveBeenCalledTimes(1)
 
-    // 7d. Reattaching a kept Pi child that still holds A skips commitInstructions, keeping baseline A.
-    const reattachLaunch = await resolveLaunch({
-      identity,
-      spawnToken: 'tok-2'
-    })
+    // 7d. Reattaching a kept Pi child (fresh = false) on a spread clone leaves baseline A and turnContext untouched and discards the pending commit.
+    const reattachLaunch = await resolveLaunch({ identity, spawnToken: 'tok-2' })
     expect(reattachLaunch.instructions).toContain('SOUL B')
-    // Reattached child does not call commitStructuredLaunchInstructions(reattachLaunch).
-    expect(await wiring.launchInstructionsChanged(SESSION)).toBe(true)
-
-    // 7e. Once a new child actually spawns with B and commits, baseline updates to B.
+    commitStructuredLaunchInstructions({ ...reattachLaunch, extra: true }, false)
     commitStructuredLaunchInstructions(reattachLaunch)
-    expect(await wiring.launchInstructionsChanged(SESSION)).toBe(false)
+    expect(launchedSpy).toHaveBeenCalledTimes(1)
+    expect(linkedSkillsLaunchedSpy).toHaveBeenCalledTimes(1)
+    expect(await tracker.launchInstructionsChanged(SESSION)).toBe(true)
+
+    // 7e. Once a new child actually spawns with B and commits via spread clone, baseline and turnContext update to B.
+    const launchB = await resolveLaunch({ identity, spawnToken: 'tok-3' })
+    commitStructuredLaunchInstructions({ ...launchB, extra: true })
+    expect(launchedSpy).toHaveBeenCalledTimes(2)
+    expect(linkedSkillsLaunchedSpy).toHaveBeenCalledTimes(2)
+    expect(launchedSpy.mock.calls[1]?.[3]?.soul).toBe('SOUL B')
+    expect(await tracker.launchInstructionsChanged(SESSION)).toBe(false)
   })
 
-  it('8. unacknowledged reattached child blocks instruction retirement until replay is acknowledged', async () => {
-    let replayAcked = false
+  it('8. unacknowledged reattached child (false or pending) blocks instruction retirement with outdated=true until replay is acknowledged', async () => {
+    let keptResult: boolean | 'pending' | undefined = false
+    const outdatedCalls: boolean[] = []
     const ctx = await setupRigWithBot({
       agent: 'pi',
       soul: 'SOUL A',
       keptLaunchOutgrown: async (_id, outdated) => {
-        if (!outdated) {
-          return replayAcked ? undefined : false
-        }
-        return undefined
+        outdatedCalls.push(outdated)
+        return keptResult
       }
     })
 
@@ -609,19 +636,32 @@ describe('Pi-reattach launch-instructions regressions', () => {
     await ctx.rig.settleAccepted(t1, 'ack A')
     expect(ctx.startCount()).toBe(1)
 
-    // Edit SOUL.md to SOUL B while reattached replay is still unacknowledged.
+    // Edit SOUL.md to SOUL B while reattached replay is unacknowledged (false -> blocks).
     await writeFile(join(ctx.homeDir, 'SOUL.md'), 'SOUL B', 'utf8')
+    outdatedCalls.length = 0
     const t2 = await ctx.rig.workingSend()
     await ctx.rig.settleAccepted(t2, 'ack while unacked')
     expect(ctx.startCount()).toBe(1)
+    expect(outdatedCalls).toContain(true)
+    expect(ctx.warnLogs.some((entry) => entry.context?.reason === 'instructions')).toBe(false)
+
+    // Replay still pending ('pending' -> also blocks).
+    keptResult = 'pending'
+    outdatedCalls.length = 0
+    const t3 = await ctx.rig.workingSend()
+    await ctx.rig.settleAccepted(t3, 'ack while pending')
+    expect(ctx.startCount()).toBe(1)
+    expect(outdatedCalls).toContain(true)
     expect(ctx.warnLogs.some((entry) => entry.context?.reason === 'instructions')).toBe(false)
 
     // Once replay is acknowledged, the next eligible turn retires with reason 'instructions' and relaunches with SOUL B.
-    replayAcked = true
-    const t3 = await ctx.rig.workingSend()
-    await ctx.rig.settleAccepted(t3, 'ack after acked')
+    keptResult = undefined
+    outdatedCalls.length = 0
+    const t4 = await ctx.rig.workingSend()
+    await ctx.rig.settleAccepted(t4, 'ack after acked')
     expect(ctx.startCount()).toBe(2)
     expect(ctx.launchedPrompts[1]).toContain('SOUL B')
+    expect(outdatedCalls).toContain(true)
     expect(ctx.warnLogs.some((entry) => entry.context?.reason === 'instructions')).toBe(true)
   })
 })

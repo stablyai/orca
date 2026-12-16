@@ -38,6 +38,7 @@ export function createBotLaunchInstructionsTracker(
     ): Promise<string | null> => {
       const bot = botOfRecord(record)
       let pendingState: LaunchedSoulState | null = null
+      const bufferedTurnContextCalls: (() => void)[] = []
       const base = await botSessionInstructions(
         options?.readOnly
           ? { launched: () => {}, linkedSkillsLaunched: () => {} }
@@ -50,7 +51,38 @@ export function createBotLaunchInstructionsTracker(
                   eachStart,
                   delivered
                 }
-                turnContext.launched(sessionId, botId, folder, files, delivered, orcaRules, resumed)
+                if (options?.deferCommit) {
+                  bufferedTurnContextCalls.push(() =>
+                    turnContext.launched(
+                      sessionId,
+                      botId,
+                      folder,
+                      files,
+                      delivered,
+                      orcaRules,
+                      resumed
+                    )
+                  )
+                } else {
+                  turnContext.launched(
+                    sessionId,
+                    botId,
+                    folder,
+                    files,
+                    delivered,
+                    orcaRules,
+                    resumed
+                  )
+                }
+              },
+              linkedSkillsLaunched: (sessionId, nextLinkedSkills, delivered) => {
+                if (options?.deferCommit) {
+                  bufferedTurnContextCalls.push(() =>
+                    turnContext.linkedSkillsLaunched(sessionId, nextLinkedSkills, delivered)
+                  )
+                } else {
+                  turnContext.linkedSkillsLaunched(sessionId, nextLinkedSkills, delivered)
+                }
               }
             },
         bot ? [bot] : [],
@@ -61,6 +93,9 @@ export function createBotLaunchInstructionsTracker(
       )
       if (!options?.readOnly) {
         const commit = () => {
+          for (const flush of bufferedTurnContextCalls) {
+            flush()
+          }
           if (pendingState) {
             launchedSoul.set(record.sessionId, pendingState)
           } else {
