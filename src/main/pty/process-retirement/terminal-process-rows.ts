@@ -11,8 +11,13 @@ import {
   type ProcessTableRow
 } from '../../../shared/process-observation/tables/process-table-snapshot'
 import { psLocaleEnvironment } from '../../../shared/process-observation/tables/ps-locale-environment'
-import { whenSpawnWorkerReady } from '../../worker-thread-child-process/worker-thread-child-process'
+import { launchPlainProcessSpecOnPosixWorker } from '../../git/command-runner/process-capture/process-spec-worker-launch'
+import {
+  whenSpawnWorkerReady,
+  WorkerThreadChildProcessHost
+} from '../../worker-thread-child-process/worker-thread-child-process'
 
+let groupProbeHost: WorkerThreadChildProcessHost | undefined
 const PS_TIMEOUT_MS = 3_000
 const PS_MAX_OUTPUT_BYTES = 256 * 1024
 export async function readTerminalPs(
@@ -32,9 +37,10 @@ export async function readTerminalPs(
       maxOutputBytes
     })
     if (!result || (shutdown && result.timedOut)) {
-      if (shutdown) {
-        // A cold worker would otherwise send the fallback launch back to the main thread.
-        await whenSpawnWorkerReady()
+      // The shared worker may itself be blocked launching an unrelated process.
+      const host = shutdown ? (groupProbeHost ??= new WorkerThreadChildProcessHost()) : undefined
+      if (host) {
+        await whenSpawnWorkerReady(host)
       }
       const remaining = shutdown ? Math.ceil(shutdown.deadline - monotonicNow()) : timeoutMs
       if (shutdown && remaining <= 0) {
@@ -45,6 +51,9 @@ export async function readTerminalPs(
         args,
         env,
         timeoutMs: remaining,
+        launch: host
+          ? (spec, capture) => launchPlainProcessSpecOnPosixWorker(spec, capture, host)
+          : undefined,
         maxOutputBytes
       })
     }

@@ -54,7 +54,7 @@ export class WorkerThreadChildProcessHost {
   // Settles true on the current worker's 'ready', false if it exits first.
   private ready: { promise: Promise<boolean>; settle: (ready: boolean) => void } | null = null
 
-  constructor(factory: WorkerThreadFactory) {
+  constructor(factory: WorkerThreadFactory = defaultWorkerFactory) {
     this.host = new LazyWorkerThreadHost<WorkerThreadChildEvent>({
       factory,
       idleTeardownMs: IDLE_TEARDOWN_MS,
@@ -271,23 +271,26 @@ function defaultWorkerFactory(): Worker {
 
 let sharedHost: WorkerThreadChildProcessHost | null = null
 const shared = (): WorkerThreadChildProcessHost =>
-  (sharedHost ??= new WorkerThreadChildProcessHost(defaultWorkerFactory))
+  (sharedHost ??= new WorkerThreadChildProcessHost())
 const workerDisabled = (): boolean => process.env.ORCA_CHILD_PROCESS_WORKER_DISABLED === '1'
 
-export function spawnProcessOnWorkerThread(spec: WorkerThreadChildSpec): WorkerThreadChildProcess {
+export function spawnProcessOnWorkerThread(
+  spec: WorkerThreadChildSpec,
+  host?: WorkerThreadChildProcessHost
+): WorkerThreadChildProcess {
   // The worker has its own module state, so only main knows WSL was proven absent.
   assertWslNotLatchedAbsent(spec.program)
-  return shared().spawn(spec)
+  return (host ?? shared()).spawn(spec)
 }
 
 /** Resolves true once a spawn would reach a worker that loaded its entry; false means spawn locally. */
-export function whenSpawnWorkerReady(): Promise<boolean> {
-  return workerDisabled() ? Promise.resolve(false) : shared().whenReady()
+export function whenSpawnWorkerReady(host?: WorkerThreadChildProcessHost): Promise<boolean> {
+  return workerDisabled() ? Promise.resolve(false) : (host ?? shared()).whenReady()
 }
 
 /** Never waits: false while the worker boots (the boot starts), so the caller spawns locally meanwhile. */
-export function spawnWorkerReadyNow(): boolean {
-  return !workerDisabled() && shared().isReady()
+export function spawnWorkerReadyNow(host?: WorkerThreadChildProcessHost): boolean {
+  return !workerDisabled() && (host ?? shared()).isReady()
 }
 
 export function spawnProviderOwnerOnWorkerThread(
