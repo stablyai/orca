@@ -11,7 +11,7 @@ const BLOCK_LINE_START = /^(?:>(?:[\s>]|$)|#{1,6}(?:\s+|$)|(?:[-*+]|\d{1,9}[.)])
 const TABLE_DELIM_CELL = /^:?-+:?$/
 const TABLE_SINGLE_DELIM_CELL = /^:?-{3,}:?$/
 
-type BlockLine = { text: string; isCode: boolean; pipes?: number[] }
+type BlockLine = { text: string; isCode: boolean; pipes?: number[]; definition?:boolean }
 
 /** Convert Markdown prose (multiline or whitespace-flattened) to a single-line plain preview in O(n) time. */
 export function markdownPlainText(markdown: string): string {
@@ -24,6 +24,7 @@ export function markdownPlainText(markdown: string): string {
   for (let i = 0; i < blocks.length; i += 1) {
     const match = !blocks[i].isCode && !tableRows.has(i) ? LINK_REF_DEF.exec(blocks[i].text) : null
     if (match) {
+      blocks[i].definition=true
       refDefs.add(match[1].trim().toLowerCase())
     }
   }
@@ -42,7 +43,7 @@ export function markdownPlainText(markdown: string): string {
       !line.isCode &&
       (!line.text ||
         THEMATIC_BREAK.test(line.text) ||
-        (!isTable && LINK_REF_DEF.test(line.text)) ||
+        line.definition ||
         (paragraph.length > 0 && SETEXT_UNDERLINE.test(line.text)))
     ) {
       flushParagraph()
