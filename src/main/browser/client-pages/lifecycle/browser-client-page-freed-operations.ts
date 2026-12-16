@@ -295,8 +295,8 @@ export function startFreedPageReopen(input: {
           })
     })
     .finally(() => {
-      page.pendingRestoreUrl = undefined
       if (input.reopening.get(input.browserPageId) === nav) {
+        page.pendingRestoreUrl = undefined
         input.reopening.delete(input.browserPageId)
       }
     })
