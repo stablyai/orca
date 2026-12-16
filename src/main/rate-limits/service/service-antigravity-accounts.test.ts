@@ -1,5 +1,4 @@
 import type * as FsPromises from 'node:fs/promises'
-import type * as UsageFetcher from '../providers/antigravity/antigravity-usage-fetcher'
 import type { runProcess } from '@orca/process-host'
 import { installDirectLogin } from './service-antigravity-accounts.test-fixture'
 import { okUsageEnvelope } from '../providers/antigravity/antigravity-usage-fetcher.test-fixture'
@@ -17,7 +16,7 @@ import type {
   AntigravityAccountVault
 } from '../../antigravity/native-account-store'
 import { parseAntigravityNativeCredential } from '../../antigravity/native-credential-codec'
-import { fetchAntigravityRateLimits } from '../providers/antigravity/antigravity-usage-fetcher'
+import * as usageFetcher from '../providers/antigravity/antigravity-usage-fetcher'
 import {
   createAntigravityAccountUsageRecorder,
   createAntigravityAccountUsageRecorderForService
@@ -42,9 +41,6 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 vi.mock('../providers/antigravity/antigravity-inactive-account-usage', () => ({
   sweepStaleInactiveAntigravityHomes: async () => {}
 }))
-vi.mock('../providers/antigravity/antigravity-usage-fetcher', () => ({
-  fetchAntigravityRateLimits: vi.fn()
-}))
 vi.mock('../../minimax/minimax-cookie-store', () => ({
   hasMiniMaxSessionCookie: async () => false
 }))
@@ -52,6 +48,8 @@ vi.mock('../../minimax/minimax-api-key-store', () => ({ hasMiniMaxApiKey: async 
 vi.mock('../../zcode/zcode-plan-api-key-store', () => ({ hasZcodePlanApiKey: async () => false }))
 vi.mock('../../deepseek/deepseek-api-key-store', () => ({ hasDeepSeekApiKey: async () => false }))
 
+const realFetch = usageFetcher.fetchAntigravityRateLimits
+const fetchAntigravityRateLimits = vi.fn<typeof realFetch>()
 const HOST: RateLimitRuntimeTarget = { runtime: 'host', wslDistro: null }
 const START = Date.parse('2026-12-01T12:00:00Z')
 
@@ -105,7 +103,10 @@ const recorderFor = createAntigravityAccountUsageRecorderForService
 beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(START)
-  vi.mocked(fetchAntigravityRateLimits).mockReset()
+  fetchAntigravityRateLimits.mockReset()
+  vi.spyOn(usageFetcher, 'fetchAntigravityRateLimits').mockImplementation(
+    fetchAntigravityRateLimits
+  )
 })
 
 afterEach(() => {
@@ -125,9 +126,6 @@ class UsageService extends RateLimitService {
 }
 
 async function directHost(platform: NodeJS.Platform = 'darwin') {
-  const real = await vi.importActual<typeof UsageFetcher>(
-    '../providers/antigravity/antigravity-usage-fetcher'
-  )
   const events: string[] = []
   const controls: {
     email: string
@@ -161,7 +159,7 @@ async function directHost(platform: NodeJS.Platform = 'darwin') {
     }
   }
   vi.mocked(fetchAntigravityRateLimits).mockImplementation((options) =>
-    real.fetchAntigravityRateLimits({
+    realFetch({
       ...options,
       platform,
       runCommand,
@@ -191,7 +189,7 @@ async function directHost(platform: NodeJS.Platform = 'darwin') {
   const recorder = createAntigravityAccountUsageRecorder()
   rate.setAntigravityAccountUsageRecorder(recorder)
   await rate.syncAntigravityAccountsSnapshot()
-  return { rate, recorder, controls, events, selection, write, real }
+  return { rate, recorder, controls, events, selection, write }
 }
 
 it.each(['darwin', 'linux', 'win32'] as const)(
@@ -337,9 +335,9 @@ it.each(['service', 'usage'])(
 it.each(['absent', 'locked', 'unsupported', 'latched'] as const)(
   'skips direct login when %s',
   async (reason) => {
-    const { rate, controls, events, real } = await directHost()
+    const { rate, controls, events } = await directHost()
     if (reason === 'latched') {
-      real.markAntigravityUsageRuntimeUnsupported('host')
+      usageFetcher.markAntigravityUsageRuntimeUnsupported('host')
     } else if (reason === 'unsupported') {
       controls.version = '1.0.0'
     } else {
