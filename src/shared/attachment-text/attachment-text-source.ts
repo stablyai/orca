@@ -169,6 +169,7 @@ export class AttachmentTextSource {
           : []
       this.blocks.set(index, segments)
     }
+    if (!this.rowCounts.has(index)) {
     this.rowCounts.set(index, segments.length)
     let widest = 0
     for (const row of segments) {
@@ -179,6 +180,7 @@ export class AttachmentTextSource {
       widest = Math.max(widest,units)
     }
     this.rowWidths.set(index,widest)
+    }
     const keep = this.demand ? this.windowBlocks(this.demand.window) : [index]
     for (const key of this.blocks.keys()) {
       if (!keep.includes(key)) {
