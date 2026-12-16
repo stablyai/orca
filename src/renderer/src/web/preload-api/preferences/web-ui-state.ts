@@ -21,6 +21,7 @@ import type { PersistedUIState } from '../../../../../shared/orca-profiles/persi
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { normalizeStatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { normalizeUsageDetailsView } from '../../../../../shared/agent-usage/display/usage-details-view'
 import { mergeWorkspaceCleanupUIState } from '../../../../../shared/workspace-cleanup/workspace-cleanup-ui-state'
 import { getDefaultUIState } from '../../../../../shared/orca-profiles/constants'
 import { pinnedBotUiState } from './paired-bot-ui-state'
@@ -59,6 +60,9 @@ export function mergeWebUIState(
     ),
     statusBarUsageFormat: normalizeStatusBarUsageFormat(
       safeUpdates.statusBarUsageFormat ?? base.statusBarUsageFormat
+    ),
+    usageDetailsView: normalizeUsageDetailsView(
+      safeUpdates.usageDetailsView ?? base.usageDetailsView
     )
   }
 }

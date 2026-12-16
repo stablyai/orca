@@ -59,7 +59,7 @@ function renderPanel(machine: UsageMachineView) {
             onSignIn={() => {}}
             canSignIn={() => false}
             onManageAccounts={() => {}}
-            onUsageDetails={() => {}}
+            onOpenUsageDetails={() => {}}
           />
         </DropdownMenuContent>
       </DropdownMenu>

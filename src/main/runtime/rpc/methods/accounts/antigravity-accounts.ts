@@ -171,7 +171,10 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     name: 'accounts.antigravityList',
     ...notShared('workspace'),
     params: paramsSchema.AntigravityAccountListParams,
-    handler: accountsAnswer((service) => service.listAccounts(), 'sync')
+    handler: async ({ rosterOnly, ...target }, ctx) =>
+      rosterOnly
+        ? (await getAntigravityAccountService(target)).readSelection()
+        : accountsAnswer((service) => service.listAccounts(), 'sync')(target, ctx)
   }),
   defineMethod({
     // Settings' Show account: reading agy's login may raise a keychain dialog, which List avoids.
@@ -235,10 +238,9 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       if (cur && !dead) {
         held = await accounts.addCurrentAccount({ keepUnidentified: true })
       }
+      const { activeAccountId, selectedAccountId } = held
       const replacing =
-        cur && held.activeAccountId && held.activeAccountId === held.selectedAccountId
-          ? held.activeAccountId
-          : null
+        cur && activeAccountId === selectedAccountId ? activeAccountId || null : null
       const started = chatSignIn.startAntigravityChatSignIn(host, owner, intent)
       // A refused request throws above, and one that rejoins the running flow keeps its record.
       if (selectionSignedInOver?.flowId !== started.flowId) {

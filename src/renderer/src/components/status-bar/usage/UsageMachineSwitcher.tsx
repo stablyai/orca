@@ -1,6 +1,7 @@
 import React, { useId, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, Laptop, LocateFixed, Search, Server } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { useInsideDropdownMenuContent } from '@/components/ui/menu-item'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
@@ -46,6 +47,8 @@ export function UsageMachineSwitcher({
     }
   }
   const triggerItem = useTriggerMenuItem(handleOpenChange)
+  // Why: only inside a menu (the popover) must the button join its roving focus as an item.
+  const insideMenu = useInsideDropdownMenuContent()
   if (!shownHostId || !shownLabel) {
     return null
   }
@@ -85,10 +88,12 @@ export function UsageMachineSwitcher({
             {shownLabel}
           </TooltipContent>
         </Tooltip>
-      ) : (
+      ) : insideMenu ? (
         <DropdownMenuItem asChild {...triggerItem}>
           {trigger}
         </DropdownMenuItem>
+      ) : (
+        trigger
       )}
       {hasOpened ? (
         <UsageMachinePickerContent

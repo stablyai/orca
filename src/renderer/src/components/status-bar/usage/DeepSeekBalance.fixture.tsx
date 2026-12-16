@@ -121,7 +121,6 @@ export const usageRoster = defineFixture({
             onSignIn={noop}
             canSignIn={() => false}
             onManageAccounts={noop}
-            onUsageDetails={noop}
           />
         </DropdownMenuContent>
       </DropdownMenu>

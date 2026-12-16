@@ -102,7 +102,6 @@ function Harness({ follow }: { follow: ExecutionHostId }): React.JSX.Element {
             onSignIn={noop}
             canSignIn={() => false}
             onManageAccounts={noop}
-            onUsageDetails={noop}
           />
         </DropdownMenuContent>
       </DropdownMenu>

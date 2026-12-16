@@ -12,6 +12,13 @@ const MenuDensityContext = React.createContext<MenuDensity>('default')
 
 export const MenuDensityProvider = MenuDensityContext
 
+export const InsideDropdownMenuContentContext = React.createContext(false)
+
+/** True where a control may join a dropdown menu's roving focus as an item. */
+export function useInsideDropdownMenuContent(): boolean {
+  return React.useContext(InsideDropdownMenuContentContext)
+}
+
 /** A row's own density wins; otherwise it follows the nearest menu content. */
 export function useMenuDensity(density: MenuDensity | undefined): MenuDensity {
   const inherited = React.useContext(MenuDensityContext)
@@ -86,7 +93,9 @@ export const menuSubTriggerVariants = cva([ROW_BASE, 'data-[inset]:pl-8', ROW_IC
       // A row of icon buttons that opens its submenu on hover; the active icon carries the highlight.
       'icon-row': 'gap-0.5 rounded-[9px] p-0 outline-hidden',
       'header-chip':
-        'h-[22px] max-w-[9.5rem] min-w-0 gap-1 rounded-md px-1.5 py-0 text-2xs font-medium text-muted-foreground hover:bg-black/8 hover:text-foreground focus:bg-black/8 focus:text-foreground data-[state=open]:bg-black/8 data-[state=open]:text-foreground dark:hover:bg-white/14 dark:focus:bg-white/14 dark:data-[state=open]:bg-white/14 data-[disabled]:pointer-events-none data-[disabled]:opacity-40'
+        'h-[22px] max-w-[9.5rem] min-w-0 gap-1 rounded-md px-1.5 py-0 text-2xs font-medium text-muted-foreground hover:bg-black/8 hover:text-foreground focus:bg-black/8 focus:text-foreground data-[state=open]:bg-black/8 data-[state=open]:text-foreground dark:hover:bg-white/14 dark:focus:bg-white/14 dark:data-[state=open]:bg-white/14 data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
+      // Edge-to-edge footer/action row inside the status-bar usage roster popover.
+      'roster-row': `${ROW_FOCUS} ${ROW_DISABLED} data-[state=open]:bg-black/8 dark:data-[state=open]:bg-white/14 w-full cursor-pointer justify-between rounded-none px-3.5 py-2.5 text-[13px] text-foreground`
     },
     menu: { dropdown: '', context: '' }
   },

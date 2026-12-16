@@ -84,7 +84,7 @@ function useLocalHostname(enabled: boolean): string {
 
 /** Prefer the real local machine name over a generic label; fall back cleanly on web. */
 export function selectUsageMachineLabel(
-  state: AppState,
+  state: Parameters<typeof selectExecutionHostDisplayLabel>[0],
   hostId: ExecutionHostId,
   localHostname?: string
 ): string {
