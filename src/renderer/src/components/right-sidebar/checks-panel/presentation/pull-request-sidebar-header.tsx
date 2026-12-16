@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import {
   ArrowLeft,
   Check,
@@ -47,6 +47,42 @@ import {
 } from '../../hosted-review/provider-actions/header-action-fit'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 import { getPullRequestStateIcon } from './pull-request-state-icon'
+
+const MIN_REFRESH_SPIN_MS = 500
+
+/** Icon-only and fixed width, so refreshing never moves the row; a quick refresh still spins visibly. */
+function HeaderRefreshButton(p: {
+  refreshing: boolean
+  onRefresh: () => Promise<void>
+  label: string
+}) {
+  const [held, setHeld] = useState(false)
+  useEffect(() => {
+    if (!held) {
+      return
+    }
+    const timer = window.setTimeout(() => setHeld(false), MIN_REFRESH_SPIN_MS)
+    return () => window.clearTimeout(timer)
+  }, [held])
+  const busy = p.refreshing || held
+  return (
+    <Button
+      type="button"
+      size="icon-toolbar"
+      variant="ghost-muted"
+      className="shrink-0"
+      aria-label={p.label}
+      title={p.label}
+      disabled={busy}
+      onClick={() => {
+        setHeld(true)
+        void p.onRefresh()
+      }}
+    >
+      <RefreshCw className={cn('size-3.5', busy && SPIN)} />
+    </Button>
+  )
+}
 
 const FULL_DATE_OPTIONS: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }
 const SPIN = 'animate-spin motion-reduce:animate-none'
@@ -171,6 +207,11 @@ export function PullRequestSidebarHeader(props: {
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
+        <HeaderRefreshButton
+          refreshing={model.isRefreshing}
+          onRefresh={model.handleRefresh}
+          label={t('auto.components.right.sidebar.ChecksPanel.7f4489f370', 'Refresh')}
+        />
         {props.inlineActions && (
           <div data-fit-action className="flex shrink-0 items-center gap-1.5">
             <HeaderActionFitProvider fit={fit}>{props.inlineActions}</HeaderActionFitProvider>
@@ -200,16 +241,9 @@ export function PullRequestSidebarHeader(props: {
                   {props.overflowAction.label}
                 </DropdownMenuItem>
                 {props.overflowAction.extraItems}
-                <DropdownMenuSeparator />
+                {review.url && <DropdownMenuSeparator />}
               </>
             )}
-            <DropdownMenuItem
-              disabled={model.isRefreshing}
-              onSelect={() => void model.handleRefresh()}
-            >
-              <RefreshCw className={cn(model.isRefreshing && SPIN)} />
-              {t('auto.components.right.sidebar.ChecksPanel.7f4489f370', 'Refresh')}
-            </DropdownMenuItem>
             {review.url && (
               <>
                 <DropdownMenuItem onSelect={() => model.handleOpenPR()}>
@@ -222,7 +256,7 @@ export function PullRequestSidebarHeader(props: {
             )}
             {!props.hideLinkActions && (
               <>
-                <DropdownMenuSeparator />
+                {(props.overflowAction || review.url) && <DropdownMenuSeparator />}
                 <DropdownMenuItem onSelect={model.handleLinkAnotherReview}>
                   <Link />
                   {isGitLab
