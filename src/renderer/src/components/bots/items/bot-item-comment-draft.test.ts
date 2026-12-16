@@ -55,14 +55,15 @@ it('recovers a reassigned draft only for the same host, UID and empty destinatio
   const item = makeTestBotItem(42, { owner: { botId: 'next', name: null } })
   const source = botItemCommentDraftScope(bot, item.uid)
   const destination = botItemCommentDraftScope(next, item.uid)
+  const read = { events: [], hasEarlier: false }
   const draft = { text: 'keep this', images: [{ id: 'i1', path: '/attachment' }] }
   updateNativeChatComposerDraft(source, draft, 'immediate')
-  expect(botItemDraftRecovery(next, 'other', item, [], bot)).toBeNull()
-  expect(botItemDraftRecovery(bot, item.uid, item, [], next)).toBeNull()
+  expect(botItemDraftRecovery(next, 'other', item, read, bot)).toBeNull()
+  expect(botItemDraftRecovery(bot, item.uid, item, read, next)).toBeNull()
   expect(
-    botItemDraftRecovery({ ...next, hostId: 'runtime:away' }, item.uid, item, [], bot)
+    botItemDraftRecovery({ ...next, hostId: 'runtime:away' }, item.uid, item, read, bot)
   ).toBeNull()
-  const recovery = botItemDraftRecovery(next, item.uid, item, [], bot)!
+  const recovery = botItemDraftRecovery(next, item.uid, item, read, bot)!
   expect(recovery.available()).toBe(true)
   writeNativeChatDraftCache(destination, 'started here')
   recovery.recover()
@@ -96,8 +97,9 @@ it('offers the nearest remaining draft along a continuous reassignment history o
   const second = botItemCommentDraftScope(middle, item.uid)
   const destination = botItemCommentDraftScope(current, item.uid)
   writeNativeChatDraftCache(first, 'original')
-  expect(botItemDraftRecovery(current, item.uid, item, events, middle)?.available()).toBe(true)
-  const reopened = botItemDraftRecovery(current, item.uid, item, events)!
+  const read = { events, hasEarlier: false }
+  expect(botItemDraftRecovery(current, item.uid, item, read, middle)?.available()).toBe(true)
+  const reopened = botItemDraftRecovery(current, item.uid, item, read)!
   expect(reopened.available()).toBe(true)
   writeNativeChatDraftCache(second, 'nearer')
   reopened.recover()

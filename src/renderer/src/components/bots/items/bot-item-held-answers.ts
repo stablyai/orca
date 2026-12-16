@@ -134,7 +134,8 @@ export function returnBotItemHeldAnswer(
     ],
     undefined,
     undefined,
-    [...skills]
+    [...skills],
+    null // Item comments own no chat reply. Keep pasted quotes in the text.
   )
   if (returned && images.length > 0) {
     addRestoredNativeChatDraftImages(boxScope, images)

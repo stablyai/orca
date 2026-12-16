@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { BotRef } from '@/lib/bot-hosts'
@@ -38,10 +38,10 @@ export function BotItemViewNotice({
   if (!view.refreshed || view.failed || item?.uid !== uid || item.owner.botId !== bot.id) {
     return null
   }
-  const recovery = botItemDraftRecovery(bot, uid, item, view.events, previousBot)
+  const recovery = botItemDraftRecovery(bot, uid, item, view, previousBot)
   return (
     <>
-      {recovery ? <BotItemDraftRecovery recovery={recovery} /> : null}
+      {recovery ? <BotItemDraftRecovery recovery={recovery} view={view} /> : null}
       {recoverWait && draft?.noting.owners.has(uid) && !draft.submitting && draft.text.trim() ? (
         <DraftNotice onRecover={() => recoverWait(item, draft.text)}>
           {t(
@@ -55,12 +55,21 @@ export function BotItemViewNotice({
 }
 
 function BotItemDraftRecovery({
-  recovery
+  recovery,
+  view
 }: {
   recovery: NonNullable<ReturnType<typeof botItemDraftRecovery>>
+  view: BotItemViewRead
 }): React.JSX.Element | null {
   const t = useTranslate()
   const available = useSyncExternalStore(recovery.subscribe, recovery.available)
+  const { events, loadEarlier } = view
+  const earliest = events[0]?.id
+  useEffect(() => {
+    if (available === null) {
+      loadEarlier()
+    }
+  }, [available, earliest, loadEarlier])
   return available ? (
     <DraftNotice onRecover={recovery.recover}>
       {t(

@@ -294,7 +294,13 @@ it('recovers a late failure once after reassignment and retires a send confirmed
     id: 'e3',
     data: { text: 'Already sent', requestId: first!.requestId }
   }
-  const recovery = botItemDraftRecovery(next, uid, item, [event], bot)!
+  const recovery = botItemDraftRecovery(
+    next,
+    uid,
+    item,
+    { events: [event], hasEarlier: false },
+    bot
+  )!
   const destination = botItemCommentDraftScope(next, uid)
   const watch = renderHook(() => useSyncExternalStore(recovery.subscribe, recovery.available))
   await act(async () => settle!.refuse('item_changed'))
@@ -309,6 +315,42 @@ it('recovers a late failure once after reassignment and retires a send confirmed
   })
   const reopened = renderHook(() => useBotItemPendingComments(bot, uid, []))
   expect(reopened.result.current.shown).toEqual([])
+})
+
+it('checks older receipts before recovering the remaining comment as a literal quote', async () => {
+  const uid = 'older-receipt'
+  const next = { ...bot, id: 'next' }
+  const item = {
+    ...itemAsking(uid, askEvent('e2', 'Ship it?')),
+    owner: { botId: next.id, name: null }
+  }
+  const quote = '> Replying to my earlier message:\n> Check the release notes.'
+  const source = renderHook(() => useBotItemPendingComments(bot, uid, []))
+  await act(async () => {
+    source.result.current.send('Already sent', [], 'e2')
+    source.result.current.send(quote, [], 'e2')
+  })
+  const [first] = source.result.current.shown
+  const recent = Array.from({ length: 50 }, (_, i) => askEvent(`e${i + 4}`, 'Ship it?'))
+  const partial = botItemDraftRecovery(next, uid, item, { events: recent, hasEarlier: true }, bot)!
+  const destination = botItemCommentDraftScope(next, uid)
+  await act(async () => settle!.refuse('unavailable'))
+  await act(async () => settle!.refuse('not_found'))
+  expect(partial.available()).toBeNull()
+  partial.recover()
+  expect(readNativeChatComposerDraft(destination).text).toBe('')
+  const receipt = {
+    ...first!.event,
+    id: 'e3',
+    data: { text: 'Already sent', requestId: first!.requestId }
+  }
+  const events = [askEvent('e2', 'Ship it?'), receipt, ...recent]
+  const checked = botItemDraftRecovery(next, uid, item, { events, hasEarlier: true }, bot)!
+  const watch = renderHook(() => useSyncExternalStore(checked.subscribe, checked.available))
+  expect(watch.result.current).toBe(true)
+  act(() => checked.recover())
+  expect(readNativeChatComposerDraft(destination).text).toBe(quote)
+  expect(source.result.current.shown).toEqual([])
 })
 
 it('stamps the shared viewer on optimistic pending comments so a teammate sees You instead of the owner name', async () => {

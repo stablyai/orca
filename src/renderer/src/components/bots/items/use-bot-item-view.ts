@@ -185,15 +185,18 @@ export function useBotItemView(
     }
   }, [hostId, id, uid, attempt, membershipKey])
 
+  // The question, draft recovery and Show earlier can all request the same page.
+  const readingEarlier = useRef<string | null>(null)
   const loadEarlier = useCallback(() => {
     const before = current.current?.earlierCursor
-    if (!before) {
+    if (!before || readingEarlier.current === before) {
       return
     }
+    readingEarlier.current = before
     void showBotItem({ hostId, id }, uid, { newest: true, before })
       .then((page) =>
         setLoaded((prev) =>
-          prev
+          prev?.earlierCursor === before
             ? {
                 ...prev,
                 events: mergeBotItemEvents(page.events, prev.events),
@@ -205,6 +208,11 @@ export function useBotItemView(
       .catch((error: unknown) => {
         console.warn('[bots] items: reading earlier activity failed', error)
         setFailed(true)
+      })
+      .finally(() => {
+        if (readingEarlier.current === before) {
+          readingEarlier.current = null
+        }
       })
   }, [hostId, id, uid])
 

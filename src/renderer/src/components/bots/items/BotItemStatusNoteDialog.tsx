@@ -11,7 +11,10 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { DialogCancel } from '@/components/ui/dialog-parts'
 import { Input } from '@/components/ui/input'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { useDeferredPending } from '../../native-chat/mcp/use-deferred-pending'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   BOT_ITEM_LIMITS,
@@ -160,6 +163,7 @@ function BotItemStatusNoteDialog({
   const t = useTranslate()
   const noting = dialog?.noting ?? null
   const submitting = Boolean(dialog?.submitting)
+  const spinning = useDeferredPending(submitting)
   const [note, setNote] = useState('')
   // Each opening starts from its own line, never what an earlier one left; closing keeps its words.
   const [shown, setShown] = useState<BotItemNoting | null>(null)
@@ -175,8 +179,8 @@ function BotItemStatusNoteDialog({
     }
   }
   return (
-    <Dialog open={noting !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-sm" aria-describedby={undefined}>
+    <Dialog open={noting !== null} onOpenChange={(open) => !open && !submitting && onClose()}>
+      <DialogContent className="sm:max-w-sm" busy={submitting} aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>
             {count === 1
@@ -210,11 +214,22 @@ function BotItemStatusNoteDialog({
           </p>
         ) : null}
         <DialogFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            {t('bots.items.wait.keep', 'Cancel')}
-          </Button>
-          <Button size="sm" disabled={submitting || !note.trim()} onClick={submit}>
-            {t('bots.items.wait.confirm', 'Set Waiting')}
+          <DialogCancel variant="ghost">{t('bots.items.wait.keep', 'Cancel')}</DialogCancel>
+          <Button
+            size="sm"
+            className="relative"
+            aria-busy={submitting}
+            disabled={submitting || !note.trim()}
+            onClick={submit}
+          >
+            <span className={spinning ? 'opacity-0' : undefined}>
+              {t('bots.items.wait.confirm', 'Set Waiting')}
+            </span>
+            {spinning ? (
+              <span className="absolute flex">
+                <LoadingSpinner className="size-4" />
+              </span>
+            ) : null}
           </Button>
         </DialogFooter>
       </DialogContent>

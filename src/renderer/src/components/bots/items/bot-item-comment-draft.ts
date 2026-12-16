@@ -82,7 +82,7 @@ export function botItemDraftRecovery(
   bot: BotRef,
   uid: string,
   item: BotItem,
-  events: readonly BotItemEvent[],
+  { events, hasEarlier }: { events: readonly BotItemEvent[]; hasEarlier: boolean },
   previous?: BotRef
 ) {
   if (item.uid !== uid || item.owner.botId !== bot.id) {
@@ -126,6 +126,7 @@ export function botItemDraftRecovery(
     const pending = botItemPendingCommentRecovery(
       botItemPendingCommentsKey(owner, uid),
       events,
+      hasEarlier,
       (entry) => botItemCommentDelivered(owner, uid, entry)
     )
     return { scope, pending }
@@ -134,11 +135,27 @@ export function botItemDraftRecovery(
     const draft = readNativeChatComposerDraft(key)
     return draft.text !== '' || draft.images.length > 0
   }
-  const recoverable = () =>
-    !hasDraft(destination) &&
-    candidates.find(({ scope, pending }) => hasDraft(scope) || pending.available())
+  const recoverable = () => {
+    if (hasDraft(destination)) {
+      return undefined
+    }
+    for (const source of candidates) {
+      if (hasDraft(source.scope)) {
+        return source
+      }
+      const entry = source.pending.firstFailure()
+      if (entry) {
+        return entry === 'earlier' ? entry : source
+      }
+    }
+    return undefined
+  }
   return {
-    available: () => Boolean(recoverable()),
+    /** Null until the item read covers the original send. */
+    available: (): boolean | null => {
+      const source = recoverable()
+      return source === 'earlier' ? null : Boolean(source)
+    },
     subscribe: (listener: () => void) => {
       const stops = [subscribeToNativeChatComposerDraft(destination, listener)]
       for (const { scope, pending } of candidates) {
@@ -148,7 +165,7 @@ export function botItemDraftRecovery(
     },
     recover: () => {
       const source = recoverable()
-      if (!source) {
+      if (!source || source === 'earlier') {
         return
       }
       const { scope, pending } = source
@@ -164,11 +181,12 @@ export function botItemDraftRecovery(
         if (entry.uploadState === 'failed') {
           moveNativeChatStagedFiles(scope, destination)
         }
-        return returnBotItemHeldAnswer(destination, {
+        const saved = returnBotItemHeldAnswer(destination, {
           words: botItemPendingCommentText(entry),
           images: entry.paths,
           skills: entry.skills ?? []
         })
+        return saved && hasDraft(destination)
       })
     }
   }

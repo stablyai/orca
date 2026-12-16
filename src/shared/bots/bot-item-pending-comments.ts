@@ -110,7 +110,8 @@ function reconcile(
           return []
         }
         const after = floors.get(entry.event.id) ?? entry.after
-        return [after > entry.after ? { ...entry, after } : entry]
+        // Only text matching needs a moving floor. A retry can land after a later send's receipt.
+        return [!entry.requestId && after > entry.after ? { ...entry, after } : entry]
       })
     )
   }
@@ -120,17 +121,23 @@ function reconcile(
 export function botItemPendingCommentRecovery(
   key: string,
   events: readonly BotItemEvent[],
+  hasEarlier: boolean,
   delivered: BotItemPendingCommentDelivery['delivered']
 ) {
-  const firstFailure = () => {
+  const oldest = hasEarlier ? (parseBotItemEventId(events[0]?.id ?? '') ?? Infinity) : 0
+  const firstFailure = (): BotItemPendingComment | 'earlier' | undefined => {
     const entries = read(key)
     if (!entries.some(canRetryBotItemPendingComment)) {
       return undefined
     }
     const { done } = botItemPendingCommentsShownByRead(entries, events)
-    return entries.find(
+    const failure = entries.find(
       (entry) => canRetryBotItemPendingComment(entry) && !done.has(entry.event.id)
     )
+    // Recovery gives the next send a new request id. Check for the original receipt back to send time.
+    return failure && failure.uploadState !== 'failed' && oldest > failure.after
+      ? 'earlier'
+      : failure
   }
   return {
     subscribe: (listener: () => void) => {
@@ -146,10 +153,10 @@ export function botItemPendingCommentRecovery(
         listener()
       })
     },
-    available: () => Boolean(firstFailure()),
+    firstFailure,
     recover: (restore: (entry: BotItemPendingComment) => boolean) => {
       const entry = firstFailure()
-      if (entry && restore(entry)) {
+      if (entry && entry !== 'earlier' && restore(entry)) {
         update(key, entry.event.id, null)
         discardBotItemPendingUpload(entry.event.id)
       }
