@@ -16,7 +16,9 @@ for (const language of associations) {
 const compound = [...extensions.keys()].filter(ext=>ext.indexOf('.',1)>=0).sort((a,b)=>b.length-a.length)
 
 export function detectMonacoFilenameLanguage(filename: string): string | undefined {
-  const lowerName = filename.toLowerCase()
+  return detectLowercaseMonacoLanguage(filename.toLowerCase())
+}
+export function detectLowercaseMonacoLanguage(lowerName:string) : string | undefined {
   const exact = filenames.get(lowerName)
   if (exact) {
     return exact

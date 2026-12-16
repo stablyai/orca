@@ -1,5 +1,5 @@
 import { parseSetupScriptShebang } from '../workspace-setup/setup-script-shebang'
-import { detectMonacoFilenameLanguage } from './monaco-filename-language'
+import { detectLowercaseMonacoLanguage } from './monaco-filename-language'
 
 function extname(filename:string):string {
   const dot=filename.lastIndexOf('.')
@@ -237,7 +237,7 @@ export function detectLanguage(filePath: string, content?: string): string {
   // Scoped dotenv names fall back to dotenv only when no specific extension matches.
   const language =
     EXT_TO_LANGUAGE[ext] ??
-    detectMonacoFilenameLanguage(filename) ??
+    detectLowercaseMonacoLanguage(lowerFilename) ??
     // Pipeline variants like Jenkinsfile.release; a known extension (Jenkinsfile.md) still wins.
     (lowerFilename.startsWith('jenkinsfile.') ? 'groovy' : undefined) ??
     // Build variants like Dockerfile.dev; *.dockerignore/*.containerignore are ignore files.
