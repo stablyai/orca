@@ -143,6 +143,27 @@ describe('automation prompt cache summary', () => {
   })
 })
 
+describe('runs without cache numbers', () => {
+  it('counts a run whose usage is unavailable as unknown, not as no run', () => {
+    const unavailable: AutomationRunUsage = {
+      ...usage('claude', 'session-x', { input: 0, read: 0, write: 0 }),
+      status: 'unavailable',
+      provider: null,
+      inputTokens: null,
+      cacheReadTokens: null,
+      cacheWriteTokens: null
+    }
+    expect(summarizeAutomationRunUsage([run('unsupported', 100, unavailable)]).promptCache).toEqual(
+      {
+        first: { runs: 0, promptTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+        resumed: { runs: 0, promptTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+        short: { runs: 0, promptTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+        unknownRuns: 1
+      }
+    )
+  })
+})
+
 describe('resumed runs after retention', () => {
   it('keeps a run the collector saw continue a session as resumed once the first run is gone', () => {
     const continued = {
