@@ -1,3 +1,4 @@
+import { preserveRegisteredMainWorktreePath } from '../../workspaces/catalog/registered-main-worktree-path'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import {
   listRepoWorktreeGraph,
@@ -68,7 +69,11 @@ export async function listCleanupGitWorktrees(
     gitWorktrees: await withWorkspaceCleanupTimeout(
       async (signal) =>
         (await readSharedLocalCatalog(store, repo, localGitOptions)) ??
-        (await listRepoWorktreeGraph(repo, { ...localGitOptions, signal })),
+        (await preserveRegisteredMainWorktreePath(
+          store,
+          repo,
+          await listRepoWorktreeGraph(repo, { ...localGitOptions, signal })
+        )),
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
       'Timed out listing worktrees.',
       signal
