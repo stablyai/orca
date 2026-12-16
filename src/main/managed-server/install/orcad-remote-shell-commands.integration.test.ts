@@ -22,8 +22,10 @@ import { orcadLivenessProbeCommand, parseOrcadLiveness } from './orcad-remote-la
 import {
   ORCAD_LAUNCH_MACHINE_COMMAND,
   ORCAD_PID_FILENAME,
-  ORCAD_PID_MACHINE_FILENAME
+  ORCAD_PID_MACHINE_FILENAME,
+  ORCAD_READINESS_FILENAME
 } from './orcad-remote-host-support'
+import { ORCAD_STOP_REQUEST_FILENAME } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import {
   listRemoteInstallBaseDirsCommand,
   MAX_REMOTE_INSTALL_GC_LISTING_ENTRIES
@@ -453,6 +455,67 @@ describeOnPosix('liveness and stop commands, run for real', () => {
       }
     }
   )
+
+  it('stops a corroborated slot whose readiness has extra stdout lines and unconsumed stop requests', async () => {
+    const serverEntry = join(versionDir, 'orcad-server.js')
+    writeFileSync(
+      serverEntry,
+      'process.on("SIGTERM", () => process.exit(0)); setTimeout(() => {}, 30000)\n'
+    )
+    const child = spawn(process.execPath, [serverEntry, '--json'], { stdio: 'ignore' })
+    try {
+      const readyLine = JSON.stringify({
+        type: 'orca_server_ready',
+        runtimeId: 'rt-stop-fallback',
+        boundEndpoint: 'ws://127.0.0.1:6768',
+        health: { pid: child.pid, stopRequests: 1 }
+      })
+      writeFileSync(join(versionDir, ORCAD_PID_FILENAME), String(child.pid))
+      writeFileSync(
+        join(versionDir, ORCAD_READINESS_FILENAME),
+        `banner line\n{"other":true}\n${readyLine}\n${'x'.repeat(300_000)}\n`
+      )
+      const exited = new Promise<number | null>((resolve) =>
+        child.once('exit', (code) => resolve(code))
+      )
+      expect(
+        parseOrcadStopOutcome(
+          sh(stopOrcadCommand(host, versionDir, { waitSeconds: 6, nodePath: process.execPath }))
+        )
+      ).toBe('stopped')
+      expect(await exited).toBe(0)
+      expect(existsSync(join(versionDir, ORCAD_STOP_REQUEST_FILENAME))).toBe(false)
+    } finally {
+      child.kill('SIGKILL')
+    }
+  })
+
+  it('refuses fallback SIGTERM when the recorded PID belongs to an unrelated process', async () => {
+    const unrelated = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], {
+      stdio: 'ignore'
+    })
+    try {
+      const readyLine = JSON.stringify({
+        type: 'orca_server_ready',
+        runtimeId: 'rt-recycled',
+        boundEndpoint: 'ws://127.0.0.1:6768',
+        health: { pid: unrelated.pid, stopRequests: 1 }
+      })
+      writeFileSync(join(versionDir, ORCAD_PID_FILENAME), String(unrelated.pid))
+      writeFileSync(join(versionDir, ORCAD_READINESS_FILENAME), `${readyLine}\n`)
+      expect(
+        parseOrcadStopOutcome(
+          sh(stopOrcadCommand(host, versionDir, { waitSeconds: 2, nodePath: process.execPath }))
+        )
+      ).toBe('still-running')
+      // Unrelated process must still be alive, and the stop request is kept in case a slow orcad is polling it.
+      expect(unrelated.exitCode).toBeNull()
+      expect(() => process.kill(unrelated.pid!, 0)).not.toThrow()
+      expect(existsSync(join(versionDir, ORCAD_STOP_REQUEST_FILENAME))).toBe(true)
+    } finally {
+      unrelated.kill('SIGKILL')
+    }
+  })
 
   // kill -0 alone would keep exited zombies live, blocking stop completion and GC.
 })
