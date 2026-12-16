@@ -133,7 +133,7 @@ export function journalClaudeResult(
     command &&
     commandResult?.end.outcome === 'failure' &&
     (command.failed !== null || failure !== null)
-      ? { ...command.failed, rejections: command.rejections }
+      ? { ...command.failed }
       : undefined
   const usageLimit = settlesTurn
     ? usageLimits.result(
@@ -141,7 +141,8 @@ export function journalClaudeResult(
         observedAt,
         !command && failure !== null,
         usageEvidence,
-        compactionFailure
+        compactionFailure,
+        turn.usageLimitAttempt
       )
     : null
   // A sign-in or model notice from the hidden reply outranks quota, as on an ordinary send.
@@ -246,4 +247,19 @@ export function journalClaudeResult(
         : undefined
     )
   }
+}
+
+export function settleClaudeIdle(
+  { turn, sink, usageLimits }: Pick<ClaudeResultJournalContext, 'turn' | 'sink' | 'usageLimits'>,
+  at: number
+): void {
+  const evidence = turn.usageLimitEvidence
+  const identity = turn.identity
+  if (!turn.command && identity && evidence?.cause === 'quota') {
+    const row = usageLimits.result({}, at, true, evidence, undefined, turn.usageLimitAttempt)
+    if (row) {
+      writeClaudeTerminalFailure(sink, identity, row)
+    }
+  }
+  turn.settle({ state: 'completed', completedAt: at })
 }

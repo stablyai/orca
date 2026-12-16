@@ -6,10 +6,7 @@ import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent
 import { isAntigravityPredictionPermissionDeniedText } from '../../../acp/acp-dialects/antigravity-executor-error'
 import { antigravityQuotaFailure } from '../../../acp/acp-dialects/antigravity-quota-notice'
 import { agyQuotaGroup } from '../../../antigravity/agy-quota-group'
-import {
-  claudePooledUsageLimit,
-  claudeStopFailureFact
-} from '../../../claude/structured/journal/claude-usage-limits'
+import { claudeStopFailureFact } from '../../../claude/structured/journal/claude-usage-limits'
 import { codexUsageLimitResetFromText } from '../../../codex/structured/catalog/codex-usage-limits'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type {
@@ -57,15 +54,11 @@ export function detectClaudeTerminalUsageLimit(
 ): AutomaticSwitchTerminalLimit | null {
   const failure = row.mainAgent?.failure
   const at = row.mainAgent?.stateStartedAt ?? now
-  if (failure?.error !== 'rate_limit' || claudePooledUsageLimit(failure.message ?? '', at)) {
+  if (/session or weekly (?:usage )?limit/i.test(failure?.message ?? '')) {
     return null
   }
   const fact = claudeStopFailureFact(failure, at)
-  return fact?.kind === 'usageLimitReached'
-    ? fact.usageLimit?.resetsAt !== undefined
-      ? { resetsAt: fact.usageLimit.resetsAt }
-      : {}
-    : null
+  return fact?.kind === 'usageLimitReached' ? (fact.usageLimit ?? {}) : null
 }
 
 export function detectCodexTerminalUsageLimit(
@@ -75,6 +68,9 @@ export function detectCodexTerminalUsageLimit(
   const failure = row.mainAgent?.failure
   if (failure?.error !== 'usage_limit_exceeded') {
     return null
+  }
+  if (failure.usageLimit) {
+    return failure.usageLimit
   }
   const resetsAt =
     usageLimitResetsAt(failure.resetsAt, now) ??
@@ -256,6 +252,8 @@ export function terminalCut(turnEndedAt: number, limit: AutomaticSwitchTerminalL
     turnItemId: String(turnEndedAt),
     turnEndedAt,
     ...(limit.resetsAt !== undefined && { resetsAt: limit.resetsAt }),
+    ...(limit.window && { window: limit.window }),
+    ...(limit.blockers && { blockers: limit.blockers }),
     ...(limit.cause === 'prediction-denied' && { switchOnly: true as const })
   }
 }

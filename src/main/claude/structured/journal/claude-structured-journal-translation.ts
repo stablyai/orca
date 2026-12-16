@@ -31,7 +31,7 @@ import { ClaudeJournalPrompts } from './claude-structured-journal-prompts'
 import { claudeChildToolQueries } from '../../subagents/claude-child-tool-queries'
 import { journalClaudeMessage, journalClaudeStream } from './claude-message-journaling'
 import type { ClaudeMessageJournalContext } from './claude-message-journaling'
-import { journalClaudeResult, type ClaudeResultJournalContext } from './claude-result-journaling'
+import * as claudeResults from './claude-result-journaling'
 import { endClaudeStreams } from './claude-open-stream-endings'
 import { ClaudeAssistantFailures } from './claude-assistant-failures'
 import { ClaudeUsageLimits } from './claude-usage-limits'
@@ -140,7 +140,7 @@ export function createClaudeJournalTranslator(
     threadGoal: new ClaudeThreadGoal(() => deps.sink.journalSnapshot?.()?.threadGoal),
     ...(deps.mcpApps ? { mcpApps: deps.mcpApps } : {})
   }
-  const resultContext: ClaudeResultJournalContext = {
+  const resultContext: claudeResults.ClaudeResultJournalContext = {
     ...messageContext,
     prompts,
     context,
@@ -200,10 +200,10 @@ export function createClaudeJournalTranslator(
       prompts.retryPendingCancellations()
       prompts.cancel(event.promptKey, event.agentEnded)
     } else if (event.type === 'message' && event.message.type === 'result') {
-      journalClaudeResult(resultContext, event.message, at)
+      claudeResults.journalClaudeResult(resultContext, event.message, at)
     } else if (event.type === 'message') {
       backgroundTasks.observe(event.message, at)
-      messageContext.usageLimits.observe(event.message, at, turn.command?.rejections)
+      messageContext.usageLimits.observe(event.message, at, turn.usageLimitAttempt)
       messageContext.assistantFailures.observe(event.message)
       messageContext.assistantFailures.authRetry(event.message, turn.command ? null : turn.id)
       if (
@@ -232,8 +232,7 @@ export function createClaudeJournalTranslator(
       if (claudeSessionStateEndsTurn(event.message)) {
         corrections.abandon()
         turnActivity.reset()
-        // No verdict: the CLI said the turn is over, not how it ended.
-        turn.settle({ state: 'completed', completedAt: at })
+        claudeResults.settleClaudeIdle(messageContext, at)
       }
     } else if (event.type === 'provider-frame') {
       providerFallback.append(event.kind, event.payload)

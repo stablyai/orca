@@ -56,14 +56,14 @@ it("keeps the report's reset over the text's", () => {
   expect(resetOf('You’ve hit your usage limit. Try again at 3:05 PM.', limits)).toBe(reported)
 })
 
-it('names the credits meter a separate bucket reports, keeping the windows that bucket omits', () => {
-  const limits = new CodexUsageLimits(() => NOW, false)
-  const sessionReset = new Date(2026, 10, 22, 16, 0).getTime()
-  const weeklyReset = new Date(2026, 10, 25, 9, 0).getTime()
+it('isolates foreign updates, keeps simultaneous account windows and credits, and resets on replacement', () => {
+  const limits = new CodexUsageLimits(() => NOW, true)
+  const fiveHours = { provider: 'codex', scope: 'window', minutes: 300, resetsAt: NOW + 60_000 }
+  const week = { provider: 'codex', scope: 'window', minutes: 10080, resetsAt: NOW + 120_000 }
   report(limits, {
     limitId: 'codex',
-    primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: sessionReset / 1000 },
-    secondary: { usedPercent: 40, windowDurationMins: 10080, resetsAt: weeklyReset / 1000 }
+    primary: { usedPercent: 100, windowDurationMins: 10080, resetsAt: week.resetsAt / 1000 },
+    secondary: { usedPercent: 100, windowDurationMins: 300, resetsAt: fiveHours.resetsAt / 1000 }
   })
   report(limits, {
     limitId: 'premium',
@@ -71,33 +71,26 @@ it('names the credits meter a separate bucket reports, keeping the windows that 
     secondary: null,
     rateLimitReachedType: 'workspace_member_credits_depleted'
   })
-  expect(
-    usageLimitOf(
-      limits,
-      'Your workspace is out of credits. Ask your workspace owner to refill in order to continue.'
-    )
-  ).toMatchObject({ window: 'credits', resetsAt: sessionReset })
-  // The next codex report names its own meter again, so the credit label does not stick.
-  report(limits, {
-    limitId: 'codex',
-    primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: sessionReset / 1000 },
-    rateLimitReachedType: null
+  expect(usageLimitOf(limits)).toEqual({ blockers: [week, fiveHours], resetsAt: week.resetsAt })
+  report(limits, { rateLimitReachedType: 'workspace_owner_credits_depleted' })
+  report(limits, { limitId: 'premium', rateLimitReachedType: null })
+  expect(usageLimitOf(limits, 'Try again at 3:05 PM.')).toEqual({
+    blockers: [{ provider: 'codex', scope: 'credits' }, week, fiveHours]
   })
-  expect(usageLimitOf(limits)).toMatchObject({ window: 'session' })
+  limits.observe('notification:account/updated', {})
+  expect(usageLimitOf(limits)).toBeUndefined()
 })
 
-it('drops the credits label once another bucket reports a clear reached type', () => {
+it.each(['free', 'go'])('keeps exact monthly and missing duration fallback on %s', (planType) => {
   const limits = new CodexUsageLimits(() => NOW, false)
-  const sessionReset = new Date(2026, 10, 22, 16, 0).getTime()
-  report(limits, {
-    limitId: 'codex',
-    primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: sessionReset / 1000 }
-  })
-  report(limits, { limitId: 'premium', rateLimitReachedType: 'workspace_member_credits_depleted' })
-  report(limits, { limitId: 'other' })
-  expect(usageLimitOf(limits)).toMatchObject({ window: 'credits' })
-  report(limits, { limitId: 'other', rateLimitReachedType: null })
-  expect(usageLimitOf(limits)).toMatchObject({ window: 'session' })
+  for (const windowDurationMins of [43200, undefined]) {
+    report(limits, { planType, primary: { usedPercent: 100, windowDurationMins } })
+    expect(usageLimitOf(limits)).toEqual({
+      blockers: [{ provider: 'codex', scope: 'window', minutes: 43200 }]
+    })
+  }
+  report(limits, { primary: { usedPercent: 100, windowDurationMins: 0 } })
+  expect(usageLimitOf(limits)).toEqual({})
 })
 
 it('skips a spent window that already reset', () => {
@@ -114,10 +107,10 @@ it('skips a spent window that already reset', () => {
   const earlierToday = new Date(2026, 10, 22, 12, 0).getTime()
   const laterToday = new Date(2026, 10, 22, 16, 0).getTime()
   const momentsAgo = NOW - 2 * 60_000
-  expect(limitAfter(earlierToday, 95)).toEqual({ window: 'weekly', resetsAt: weekly })
+  expect(limitAfter(earlierToday, 95)).toMatchObject({ window: 'weekly', resetsAt: weekly })
   expect(limitAfter(earlierToday, 40)).toBeUndefined()
-  expect(limitAfter(laterToday, 95)).toEqual({ window: 'session', resetsAt: laterToday })
-  expect(limitAfter(momentsAgo, 95)).toEqual({ window: 'weekly', resetsAt: weekly })
+  expect(limitAfter(laterToday, 95)).toMatchObject({ window: 'session', resetsAt: laterToday })
+  expect(limitAfter(momentsAgo, 95)).toMatchObject({ window: 'weekly', resetsAt: weekly })
 })
 
 it("ignores the text's time when Codex runs elsewhere (WSL, SSH, a remote host)", () => {

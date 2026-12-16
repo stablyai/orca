@@ -24,9 +24,9 @@ it('reads a pooled-accounts 429 as a usage limit with its earliest reset', () =>
   })
 })
 
-it('reads the pooled 429 even after an assistant error typed it as another cause', () => {
+it('keeps a typed non-quota cause over a pooled 429 line', () => {
   const row = new ClaudeUsageLimits().result(pooledResult, NOW, true, { cause: 'other' })
-  expect(readAgentSessionFailureFact(row?.failure)?.kind).toBe('usageLimitReached')
+  expect(row).toBeNull()
 })
 
 it('leaves an ordinary 429 that names no limit alone', () => {
@@ -67,7 +67,7 @@ const limitAssistant = (text: string) => ({
   message: { content: [{ type: 'text', text }] }
 })
 
-it("reads the CLI's own limit line as a usage limit, with a rejection's reset", () => {
+it("keeps an explicit CLI line's own scope when a prior attempt reported the same bucket", () => {
   const limits = new ClaudeUsageLimits()
   limits.observe(
     {
@@ -81,12 +81,16 @@ it("reads the CLI's own limit line as a usage limit, with a rejection's reset", 
     NOW
   )
   const row = limits.assistant(
-    limitAssistant('You’ve hit your session limit · resets 1am (America/New_York)'),
+    limitAssistant('You’ve hit your session limit · resets 2am (UTC)'),
     NOW
   )
   expect(readAgentSessionFailureFact(row?.failure)).toMatchObject({
     kind: 'usageLimitReached',
-    usageLimit: { window: 'session', resetsAt: NOW + 3600 * 1000 }
+    usageLimit: {
+      window: 'session',
+      resetsAt: NOW + 7200 * 1000,
+      blockers: [{ provider: 'claude', scope: '5h', resetsAt: NOW + 7200 * 1000 }]
+    }
   })
 })
 
@@ -152,4 +156,34 @@ it('leaves prose about limits that is no rate-limit error alone', () => {
     NOW
   )
   expect(row).toBeNull()
+})
+
+const rejection = (rateLimitType: string, status = 'rejected', resetsAt?: number) => ({
+  type: 'rate_limit_event',
+  rate_limit_info: { rateLimitType, status, resetsAt }
+})
+
+it('clears an attempt rejection and keeps child and successive attempt evidence isolated', () => {
+  const limits = new ClaudeUsageLimits()
+  const attempt = {}
+  const turn = { usageLimitAttempt: attempt, isOpen: true, usageLimitEvidence: null }
+  limits.observe(rejection('five_hour', 'rejected', NOW / 1000 + 60), NOW, attempt)
+  limits.assistant(
+    {
+      ...limitAssistant('child'),
+      parent_tool_use_id: 'child-parent',
+      api_error: 'usage_limit_reached',
+      api_error_params: { rate_limit_info: rejection('seven_day_overage_included').rate_limit_info }
+    },
+    NOW,
+    turn
+  )
+  expect(limits.result({}, NOW, false, null, {}, attempt)?.failure).toMatchObject({
+    usageLimit: { blockers: [{ provider: 'claude', scope: '5h', resetsAt: NOW + 60_000 }] }
+  })
+  expect(limits.result({}, NOW, false, null, {}, {})).toBeNull()
+  expect(limits.result({}, NOW + 60_000, false, null, {}, attempt)).toBeNull()
+  limits.observe(rejection('five_hour'), NOW, attempt)
+  limits.observe(rejection('five_hour', 'allowed_warning'), NOW, attempt)
+  expect(limits.result({}, NOW, false, null, {}, attempt)).toBeNull()
 })

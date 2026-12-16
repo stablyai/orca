@@ -1,3 +1,7 @@
+import {
+  usageLimitFromBlockers,
+  usageLimitResetsAt
+} from '../../../agent-session/failures/agent-session-usage-limit'
 import type { AgentTurnFailure } from '../../../agent-status/lifecycle/main-agent-status'
 import { codexSubagentPathLabel } from './codex-agent-path'
 import { type JsonRecord, record } from './codex-rollout-jsonl-format'
@@ -7,10 +11,12 @@ import { SAFE_THREAD_ID } from './codex-rollout-paths'
 const NEARLY_SPENT_PERCENT = 90
 const SAFE_ERROR_CODE = /^[a-z][a-z0-9_]{0,63}$/
 
-export type CodexRolloutRateLimitWindow = { usedPercent: number; resetsAt?: number }
+export type CodexRateLimitWindow = { usedPercent?: unknown; resetsAt?: unknown; minutes?: unknown }
 export type CodexRolloutRateLimitsSnapshot = {
-  primary?: CodexRolloutRateLimitWindow | null
-  secondary?: CodexRolloutRateLimitWindow | null
+  primary?: CodexRateLimitWindow | null
+  secondary?: CodexRateLimitWindow | null
+  planType?: unknown
+  reached?: unknown
 }
 export type CodexTurnEnd = {
   turnId: string
@@ -66,7 +72,7 @@ export function readChildModel(records: JsonRecord[]): string | undefined {
   return model
 }
 
-function readRateLimitWindow(value: unknown): CodexRolloutRateLimitWindow | null | undefined {
+function readRateLimitWindow(value: unknown): CodexRateLimitWindow | null | undefined {
   if (value === null) {
     return null
   }
@@ -78,7 +84,7 @@ function readRateLimitWindow(value: unknown): CodexRolloutRateLimitWindow | null
     typeof win.resets_at === 'number' && Number.isFinite(win.resets_at) && win.resets_at > 0
       ? win.resets_at
       : undefined
-  return { usedPercent: win.used_percent, ...(resetsAt !== undefined && { resetsAt }) }
+  return { usedPercent: win.used_percent, resetsAt, minutes: win.window_minutes }
 }
 
 export function mergeCodexRolloutRateLimits(
@@ -92,13 +98,13 @@ export function mergeCodexRolloutRateLimits(
   }
   const primary = readRateLimitWindow(limits.primary)
   const secondary = readRateLimitWindow(limits.secondary)
-  return primary === undefined && secondary === undefined
-    ? current
-    : {
-        ...current,
-        ...(primary !== undefined && { primary }),
-        ...(secondary !== undefined && { secondary })
-      }
+  return {
+    ...current,
+    ...(primary !== undefined && { primary }),
+    ...(secondary !== undefined && { secondary }),
+    ...(limits.plan_type != null && { planType: limits.plan_type }),
+    ...('rate_limit_reached_type' in limits && { reached: limits.rate_limit_reached_type })
+  }
 }
 
 /** The windows a usage-limit rejection spent, from Codex's last report (resets in epoch seconds).
@@ -108,23 +114,58 @@ export function codexSpentRateLimitWindows<T extends { usedPercent: number; rese
   resetBefore: number
 ): T[] {
   const live = windows.filter(
-    (w) => typeof w.resetsAt !== 'number' || w.resetsAt * 1000 > resetBefore
+    (w) =>
+      typeof w.resetsAt !== 'number' ||
+      !Number.isFinite(w.resetsAt) ||
+      w.resetsAt <= 0 ||
+      w.resetsAt * 1000 > resetBefore
   )
   const fullest = Math.max(-1, ...live.map((w) => w.usedPercent))
   const threshold = fullest >= 100 ? 100 : fullest >= NEARLY_SPENT_PERCENT ? fullest : Infinity
   return live.filter((w) => w.usedPercent >= threshold)
 }
 
-export function codexRolloutRateLimitResetsAt(
-  snapshot: CodexRolloutRateLimitsSnapshot | undefined,
-  referenceNow: number
-): number | undefined {
+export function codexUsageLimitFromSnapshot(
+  snapshot: CodexRolloutRateLimitsSnapshot,
+  at: number,
+  textReset?: number
+) {
+  const monthly = snapshot.planType === 'free' || snapshot.planType === 'go'
+  const windows = [
+    [snapshot.primary, monthly ? 43200 : 300],
+    [snapshot.secondary, 10080]
+  ] as const
   const spent = codexSpentRateLimitWindows(
-    [snapshot?.primary, snapshot?.secondary].filter((w) => w != null),
-    referenceNow
+    windows.flatMap(([window, fallback]) =>
+      typeof window?.usedPercent === 'number' && Number.isFinite(window.usedPercent)
+        ? [{ ...window, usedPercent: window.usedPercent, minutes: window.minutes ?? fallback }]
+        : []
+    ),
+    at
   )
-  const resets = spent.flatMap((w) => (typeof w.resetsAt === 'number' ? [w.resetsAt * 1000] : []))
-  return resets.length > 0 && resets.length === spent.length ? Math.max(...resets) : undefined
+  const credits =
+    snapshot.reached === 'workspace_owner_credits_depleted' ||
+    snapshot.reached === 'workspace_member_credits_depleted'
+  const count = spent.length + Number(credits)
+  const windowsSpent = spent.map(({ minutes, resetsAt }) => ({
+    provider: 'codex',
+    scope: 'window',
+    minutes,
+    resetsAt:
+      (typeof resetsAt === 'number' ? usageLimitResetsAt(resetsAt * 1000, at) : undefined) ??
+      (count === 1 ? textReset : undefined)
+  }))
+  const blockers = credits
+    ? [...windowsSpent, { provider: 'codex', scope: 'credits' }]
+    : windowsSpent
+  const exact = usageLimitFromBlockers(blockers)
+  if (exact) {
+    return exact
+  }
+  const resets = windowsSpent.flatMap(({ resetsAt }) => (resetsAt === undefined ? [] : [resetsAt]))
+  const resetsAt =
+    count === 0 ? textReset : resets.length === count ? Math.max(...resets) : undefined
+  return resetsAt !== undefined ? { resetsAt } : count ? {} : undefined
 }
 
 const readCodexRolloutErrorCode = (value: unknown): string | undefined => {
@@ -152,9 +193,9 @@ export function readTurnEnd(
   const message = typeof errorObj?.message === 'string' ? errorObj.message.trim() : ''
   const recordTime =
     typeof recordValue.timestamp === 'string' ? Date.parse(recordValue.timestamp) : Number.NaN
-  const resetsAt =
-    error === 'usage_limit_exceeded'
-      ? codexRolloutRateLimitResetsAt(
+  const usageLimit =
+    error === 'usage_limit_exceeded' && rateLimits
+      ? codexUsageLimitFromSnapshot(
           rateLimits,
           Number.isFinite(recordTime) ? recordTime : Date.now()
         )
@@ -162,7 +203,12 @@ export function readTurnEnd(
   return {
     turnId,
     end: 'failed',
-    failure: { error, ...(message && { message }), ...(resetsAt !== undefined && { resetsAt }) }
+    failure: {
+      error,
+      ...(message && { message }),
+      ...(usageLimit && { usageLimit }),
+      ...(usageLimit?.resetsAt !== undefined && { resetsAt: usageLimit.resetsAt })
+    }
   }
 }
 

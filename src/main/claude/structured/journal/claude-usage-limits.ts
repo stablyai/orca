@@ -9,23 +9,28 @@ import {
   type AgentSessionFailureRowWords
 } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import {
+  usageLimitFromBlockers,
   usageLimitResetsAt,
   type AgentSessionUsageLimit,
-  type AgentSessionUsageLimitWindow
+  type AgentSessionUsageLimitBlocker
 } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { AgentTurnFailure } from '../../../../shared/agent-status/lifecycle/main-agent-status'
+import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import type { ClaudeOpenTurn } from '../turns/claude-open-turn'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
 import { claudeLimitLine } from './claude-limit-line'
 
-const CLAUDE_LIMIT_WINDOWS: Record<string, AgentSessionUsageLimitWindow> = {
-  five_hour: 'session',
-  seven_day: 'weekly',
-  seven_day_opus: 'weeklyModel',
-  seven_day_sonnet: 'weeklyModel',
-  seven_day_overage_included: 'weeklyModel',
-  overage: 'credits'
-}
+type ClaudeScope = Extract<AgentSessionUsageLimitBlocker, { provider: 'claude' }>['scope']
+const CLAUDE_LIMIT_SCOPES = new Map<string, ClaudeScope>([
+  ['five_hour', '5h'],
+  ['seven_day', '7d'],
+  ['seven_day_opus', 'ordinaryWeekly'],
+  ['seven_day_sonnet', 'ordinaryWeekly'],
+  ['seven_day_overage_included', 'fableWeekly'],
+  ['overage', 'credits']
+])
+
+type Rejections = Map<ClaudeScope | 'unknown', number | undefined>
 
 const LIMIT_TERMINAL_REASONS = ['api_error']
 
@@ -60,7 +65,7 @@ export function claudeStopFailureFact(
     return agentSessionFailureFact('providerResponseFailed', { detail })
   }
   return agentSessionFailureFact('usageLimitReached', {
-    ...(limit.window || limit.resetsAt ? { usageLimit: limit } : {}),
+    usageLimit: limit,
     detail
   })
 }
@@ -84,52 +89,80 @@ function messageText(message: Record<string, unknown>): string {
 
 export type ClaudeUsageLimitEvidence = {
   cause: 'quota' | 'other' | 'untyped'
+  general?: AgentSessionUsageLimit
 }
 
-// Account observations outlive turns because unchanged rejection notifications are throttled.
-// `at` is when the frame was observed: a transcript row read back after its reset still reads its
-// "resets 3am" as the morning it was written, not the next one.
+// Unchanged account observations are throttled and do not establish a later attempt's cause.
 export class ClaudeUsageLimits {
-  private readonly rejected = new Map<string, number | null>()
+  private readonly attempts = new WeakMap<object, Rejections>()
 
-  /** An open command's own set records which limits rejected it while it ran. */
-  observe(message: Record<string, unknown>, at: number, attempt?: Set<string>): void {
-    if (message.type === 'rate_limit_event') {
-      this.record(claudeRecord(message.rate_limit_info), at, attempt)
+  observe(message: Record<string, unknown>, at: number, attempt?: object): void {
+    if (message.type === 'rate_limit_event' && isRootClaudeFrame(message) && attempt) {
+      this.record(this.rejections(attempt), claudeRecord(message.rate_limit_info), at)
     }
+  }
+
+  private rejections(attempt?: object): Rejections {
+    const existing = attempt && this.attempts.get(attempt)
+    if (existing) {
+      return existing
+    }
+    const rejections: Rejections = new Map()
+    if (attempt) {
+      this.attempts.set(attempt, rejections)
+    }
+    return rejections
   }
 
   assistant(
     message: Record<string, unknown>,
     at: number,
-    turn?: ClaudeOpenTurn
+    turn?: Pick<ClaudeOpenTurn, 'usageLimitAttempt' | 'isOpen' | 'usageLimitEvidence'>
   ): ClaudeUsageLimitRow | null {
     if (message.type !== 'assistant') {
       return null
     }
     const typed = claudeText(message.api_error)
     const text = messageText(message)
-    const pooled = claudePooledUsageLimit(text, at)
+    const pooled = message.error ? claudePooledUsageLimit(text, at) : null
     const line = message.error === 'rate_limit' && !typed ? claudeLimitLine(text, at) : null
-    // A login failure is an explicit cause, even though it carries no api_error.
     const cause =
-      typed === 'usage_limit_reached' || pooled || line
+      typed === 'usage_limit_reached'
         ? 'quota'
         : typed || message.error === 'authentication_failed'
           ? 'other'
-          : 'untyped'
-    if (cause === 'quota') {
-      this.record(claudeRecord(claudeRecord(message.api_error_params)?.rate_limit_info), at)
-    }
+          : pooled || line
+            ? 'quota'
+            : 'untyped'
+    const root = isRootClaudeFrame(message)
+    const evidence = root ? turn?.usageLimitEvidence : null
+    const previous = evidence?.cause
+    const decision =
+      !typed && (previous === 'other' || cause === 'untyped') ? (previous ?? cause) : cause
+    const rejections = this.rejections(root ? turn?.usageLimitAttempt : undefined)
     const refused = message.error === 'rate_limit' || cause === 'quota'
-    const root = message.parent_tool_use_id == null
-    const decision = !typed && root ? (turn?.usageLimitEvidence?.cause ?? cause) : cause
-    const row =
-      decision !== 'other' && refused
-        ? this.row(at, text, decision === 'quota', pooled ?? undefined, line ?? undefined)
-        : null
-    if (root && turn?.isOpen && (cause !== 'untyped' || (refused && decision === 'untyped'))) {
-      turn.usageLimitEvidence = { cause: row ? 'quota' : cause }
+    if (decision !== 'other' && refused && !pooled) {
+      this.record(
+        rejections,
+        claudeRecord(claudeRecord(message.api_error_params)?.rate_limit_info),
+        at
+      )
+    }
+    const exact = line?.blockers?.[0]
+    if (refused && decision !== 'other' && exact?.provider === 'claude') {
+      rejections.set(exact.scope, rejections.get(exact.scope) ?? exact.resetsAt)
+    }
+    const general = pooled ?? evidence?.general ?? (line && !line.blockers ? line : undefined)
+    const limit =
+      decision === 'other' || !refused
+        ? null
+        : (general ?? this.limit(rejections, at, null) ?? (decision === 'quota' ? {} : null))
+    const row = limit ? this.row(text, limit) : null
+    if (root && turn?.isOpen && (cause !== 'untyped' || refused)) {
+      turn.usageLimitEvidence = {
+        cause: row ? 'quota' : decision,
+        ...(row && general ? { general } : {})
+      }
     }
     return row
   }
@@ -139,52 +172,38 @@ export class ClaudeUsageLimits {
     at: number,
     failed: boolean,
     evidence: ClaudeUsageLimitEvidence | null,
-    compactionFailure?: { detail?: ProviderDiagnostic; rejections: ReadonlySet<string> }
+    compactionFailure?: { detail?: ProviderDiagnostic },
+    attempt?: object
   ): ClaudeUsageLimitRow | null {
-    if (!failed && !compactionFailure) {
+    if ((!failed && !compactionFailure) || evidence?.cause === 'other') {
       return null
     }
     const status = message.api_error_status
     const resultText = claudeText(message.result) ?? ''
-    const answered = failed && (status == null || status === 429)
-    const pooled = answered ? claudePooledUsageLimit(resultText, at) : null
-    if (pooled) {
-      return this.row(at, resultText, true, pooled)
-    }
-    // The CLI's limit line never outranks a cause the turn already typed, such as a login failure.
-    if (evidence?.cause === 'other') {
-      return null
-    }
+    const answered = status == null || status === 429
     const line = answered ? claudeLimitLine(resultText, at) : null
-    if (line) {
-      return this.row(at, resultText, true, undefined, line)
+    const general = (answered && claudePooledUsageLimit(resultText, at)) || evidence?.general
+    if (general) {
+      return this.row(resultText, general)
     }
+    const limit = line && !line.blockers ? line : this.limit(this.rejections(attempt), at, line)
     const reason = claudeText(message.terminal_reason)
+    const ambiguous = answered && (reason === null || LIMIT_TERMINAL_REASONS.includes(reason))
     const limited =
+      line ||
       evidence?.cause === 'quota' ||
-      (evidence?.cause === 'untyped' &&
-        (status == null || status === 429) &&
-        (reason === null || LIMIT_TERMINAL_REASONS.includes(reason))) ||
-      // Only a rejection received during this command can explain its failure; older ones are context.
-      (compactionFailure !== undefined &&
-        this.rejecting(compactionFailure.rejections, at) &&
-        (status == null || status === 429) &&
-        (reason === null || LIMIT_TERMINAL_REASONS.includes(reason) || reason === 'blocking_limit'))
-    if (!limited) {
-      return null
-    }
-    return this.row(
-      at,
-      compactionFailure?.detail?.text ?? claudeText(message.result) ?? '',
-      evidence?.cause === 'quota'
-    )
+      (evidence?.cause === 'untyped' && ambiguous) ||
+      (compactionFailure && limit && (ambiguous || (answered && reason === 'blocking_limit')))
+    return limited
+      ? this.row(compactionFailure?.detail?.text ?? resultText, limit ?? line ?? {})
+      : null
   }
 
-  private record(info: Record<string, unknown> | null, at: number, attempt?: Set<string>): void {
+  private record(rejections: Rejections, info: Record<string, unknown> | null, at: number): void {
     if (!info) {
       return
     }
-    const type = claudeText(info.rateLimitType) ?? 'unknown'
+    const type = CLAUDE_LIMIT_SCOPES.get(String(info.rateLimitType)) ?? 'unknown'
     const overage =
       info.overageStatus === 'allowed' ||
       info.overageStatus === 'allowed_warning' ||
@@ -194,61 +213,49 @@ export class ClaudeUsageLimits {
       const seconds = info.resetsAt
       const resetsAt =
         typeof seconds === 'number' ? usageLimitResetsAt(seconds * 1000, at) : undefined
-      this.rejected.set(type, resetsAt ?? null)
-      attempt?.add(type)
-    } else if (info.status === 'allowed' || info.status === 'allowed_warning' || overage) {
-      this.rejected.delete(type)
-      attempt?.delete(type)
+      rejections.set(type, resetsAt)
+    } else if (
+      type !== 'unknown' &&
+      (info.status === 'allowed' || info.status === 'allowed_warning' || overage)
+    ) {
+      rejections.delete(type)
     }
   }
 
-  /** A limit this attempt saw rejecting must still be rejecting; an older one cannot stand in. */
-  private rejecting(attempt: ReadonlySet<string>, at: number): boolean {
-    this.expire(at)
-    return [...attempt].some((type) => this.rejected.has(type))
-  }
-
-  private expire(at: number): void {
-    for (const [type, resetsAt] of this.rejected) {
-      if (resetsAt !== null && resetsAt <= at) {
-        this.rejected.delete(type)
+  private limit(rejections: Rejections, at: number, line: AgentSessionUsageLimit | null) {
+    for (const [scope, reset] of rejections) {
+      if (reset !== undefined && reset <= at) {
+        rejections.delete(scope)
       }
     }
-  }
-
-  /** All rejecting limits must reset before requests can resume. */
-  private limit(at: number): AgentSessionUsageLimit | null {
-    this.expire(at)
-    if (this.rejected.size === 0) {
+    if (rejections.size === 0) {
       return null
     }
-    const windows = new Set([...this.rejected.keys()].map((type) => CLAUDE_LIMIT_WINDOWS[type]))
-    const window = windows.size === 1 ? [...windows][0] : undefined
-    const resets = [...this.rejected.values()].filter((reset): reset is number => reset !== null)
-    const resetsAt = resets.length === this.rejected.size ? Math.max(...resets) : undefined
-    return { ...(window ? { window } : {}), ...(resetsAt ? { resetsAt } : {}) }
+    const exact = line?.blockers?.[0]
+    const buckets = new Map(rejections)
+    if (exact?.provider === 'claude' && buckets.get(exact.scope) === undefined) {
+      buckets.set(exact.scope, exact.resetsAt)
+    }
+    if (buckets.has('unknown')) {
+      const resets = [...buckets.values()]
+      return resets.every((reset) => reset !== undefined) ? { resetsAt: Math.max(...resets) } : {}
+    }
+    return usageLimitFromBlockers(
+      [...buckets].map(([scope, resetsAt]) => ({
+        provider: 'claude',
+        scope,
+        resetsAt
+      }))
+    )
   }
 
-  private row(
-    at: number,
-    providerText: string,
-    typed = false,
-    named?: AgentSessionUsageLimit,
-    /** The CLI's limit line: a typed rejection's exact reset outranks its minute-rounded one. */
-    line?: AgentSessionUsageLimit
-  ): ClaudeUsageLimitRow | null {
-    // The pool's own earliest reset outranks an older rejection still cached for this account.
-    const cached = named?.resetsAt !== undefined ? null : this.limit(at)
-    const limit = cached ? { ...line, ...cached } : (named ?? line ?? null)
-    if (!limit && !typed) {
-      return null
-    }
+  private row(providerText: string, usageLimit: AgentSessionUsageLimit): ClaudeUsageLimitRow {
     return {
       kind: 'status',
       tone: 'warning',
       ...agentSessionFailureWords(
         agentSessionFailureFact('usageLimitReached', {
-          ...(limit && (limit.window || limit.resetsAt) ? { usageLimit: limit } : {}),
+          usageLimit,
           detail: providerDiagnostic(providerText, 'person')
         }),
         { agentName: 'Claude', provider: 'claude', surface: 'row' }

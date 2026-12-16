@@ -84,7 +84,12 @@ describe('codex rollout turn-end failure and rate-limit reset', () => {
     expect(stopped?.mainAgent?.failure).toEqual({
       error: 'usage_limit_exceeded',
       message: "You've hit your usage limit. Try again at 8:00 PM.",
-      resetsAt: RESET_SEC * 1000
+      resetsAt: RESET_SEC * 1000,
+      usageLimit: {
+        window: 'session',
+        resetsAt: RESET_SEC * 1000,
+        blockers: [{ provider: 'codex', scope: 'window', minutes: 300, resetsAt: RESET_SEC * 1000 }]
+      }
     })
   })
 
