@@ -577,7 +577,23 @@ describe('redactLocalPaths', () => {
     [
       '[docs](//example.com/guide/start "at /Users/morgan/a.md")',
       '[docs](//example.com/guide/start "at a.md")'
-    ]
+    ],
+    [String.raw`[a\]b](//example.com/guide/start)`, String.raw`[a\]b](//example.com/guide/start)`],
+    [String.raw`![a\]b](//example.com/a/logo.png)`, String.raw`![a\]b](//example.com/a/logo.png)`],
+    [
+      String.raw`[/Users/morgan/a.md \] b](//example.com/guide/start)`,
+      String.raw`[a.md \] b](//example.com/guide/start)`
+    ],
+    [
+      String.raw`[a\]b](//example.com/guide/start "at /Users/morgan/a.md")`,
+      String.raw`[a\]b](//example.com/guide/start "at a.md")`
+    ],
+    [String.raw`[a\\](//example.com/guide/start)`, String.raw`[a\\](//example.com/guide/start)`],
+    [
+      String.raw`[a\]b](//example.com/guide/start) and //fileserver/share/morgan/a.ts`,
+      String.raw`[a\]b](//example.com/guide/start) and a.ts`
+    ],
+    [String.raw`[a\]b](/Users/morgan/a.md)`, String.raw`a\]b`]
   ])('keeps protocol-relative remote links and images intact %#', (input, expected) => {
     expect(redactLocalPaths(input)).toBe(expected)
     expect(redactLocalPaths(expected)).toBe(expected)

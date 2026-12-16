@@ -26,8 +26,9 @@ const LOCAL_ROOT = String.raw`(?:${FILE_ROOT})?(?:${HOME}|\/(?:${USERS}|${HOME_D
 const WSL_PART = String.raw`[^\s,<>\[\]{}\x60"'|*]{1,4096}`
 const WSL_PATH = String.raw`${WSL_DISTRO}${END}(?:[\\/]${WSL_PART}(?: {1,64}(?!${URL_SCHEME})${WSL_PART}(?=[\\/]))*)*[\\/]?`
 const PATH_CHARS = String.raw`[^\s()<>\[\]{}\x60"'|*]{0,4096}`
-// CommonMark-style: one level of balanced brackets in a label, parentheses in a destination.
-const LABEL = String.raw`(?:[^[\]\n]|\[[^[\]\n]{0,1000}\]){0,1000}`
+// CommonMark-style: one level of balanced brackets in a label (with backslash escapes), parentheses in a destination.
+const LABEL_ATOM = String.raw`(?:\\[^\n]|[^\\[\]\n])`
+const LABEL = String.raw`(?:${LABEL_ATOM}|\[${LABEL_ATOM}{0,1000}\]){0,1000}`
 const DESTINATION = String.raw`(?:[^()\n]|\([^()\n]{0,4096}\)){0,4096}`
 // Whole references first; remote URL targets are skipped before looking for another reference.
 export const REFERENCE = new RegExp(
