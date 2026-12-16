@@ -28,7 +28,10 @@ function readExplorerFileContent(
 async function isListedAsLink(context: RuntimeFileOperationArgs, path: string): Promise<boolean> {
   try {
     const name = basename(path)
-    const entries = await readRuntimeDirectory(context, dirname(path))
+    const parent = dirname(path)
+    // Why: `C:` names the drive's current folder; the root of the drive is `C:\`.
+    const folder = /^[A-Za-z]:$/.test(parent) ? path.slice(0, parent.length + 1) : parent
+    const entries = await readRuntimeDirectory(context, folder)
     return entries.find((entry) => entry.name === name)?.isSymlink ?? true
   } catch {
     return true

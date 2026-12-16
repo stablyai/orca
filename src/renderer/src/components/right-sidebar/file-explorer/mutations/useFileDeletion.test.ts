@@ -59,7 +59,7 @@ function renderDeletionOnDisk(
 ): {
   closeFile: ReturnType<typeof vi.fn>
   deleteFile: (name: string, isSymlink?: boolean) => Promise<void>
-  deleteSearchRow: (name: string) => Promise<void>
+  deleteSearchRow: (name: string, path?: string) => Promise<void>
   deleteBatch: (names: string[]) => Promise<void>
   startDelete: (name: string, isSymlink?: boolean) => void
   waitForDeleteEnd: () => Promise<void>
@@ -67,15 +67,18 @@ function renderDeletionOnDisk(
 } {
   vi.stubGlobal('api', {
     fs: {
-      // Reads follow links, but a folder's listing marks them.
-      readDir: async ({ dirPath }: { dirPath: string }) =>
-        [...disk.keys()]
-          .filter((path) => path.startsWith(`${dirPath}/`))
+      // Reads follow links, but a folder's listing marks them. `C:` names the drive's current
+      // folder, not its root `C:\`, so it lists none of the root's files.
+      readDir: async ({ dirPath }: { dirPath: string }) => {
+        const prefix = /[\\/]$/.test(dirPath) ? dirPath : `${dirPath}/`
+        return [...disk.keys()]
+          .filter((path) => path.startsWith(prefix))
           .map((path) => ({
-            name: path.slice(dirPath.length + 1),
+            name: path.slice(prefix.length),
             isDirectory: false,
             isSymlink: links.has(path)
-          })),
+          }))
+      },
       readFile: async ({ filePath }: { filePath: string }) => {
         const bytes = disk.get(filePath)
         if (!bytes) {
@@ -131,11 +134,11 @@ function renderDeletionOnDisk(
       await waitForDeleteEnd()
     })
   }
-  const deleteSearchRow = async (name: string): Promise<void> => {
+  const deleteSearchRow = async (name: string, path = `/repo/${name}`): Promise<void> => {
     await act(async () => {
       setSelectedPaths.mockClear()
       // FileExplorerSearchPane's toTreeNode builds a row from a listed path, with no link flag.
-      result.current.requestDelete({ ...fileNode(name), isSymlink: undefined })
+      result.current.requestDelete({ ...fileNode(name), path, isSymlink: undefined })
       await waitForDeleteEnd()
     })
   }
@@ -194,6 +197,16 @@ it('undoes a delete from a search row only when its folder lists no link', async
   await deleteSearchRow('notes.md')
   await undoFileExplorer()
   expect(disk.get('/repo/notes.md')?.toString()).toBe('notes\n')
+})
+
+it('undoes a delete from a search row at the root of a Windows drive', async () => {
+  const disk = new Map([['C:\\notes.md', Buffer.from('notes\n')]])
+  const { deleteSearchRow } = renderDeletionOnDisk(disk)
+
+  await deleteSearchRow('notes.md', 'C:\\notes.md')
+  expect(disk.has('C:\\notes.md')).toBe(false)
+  await undoFileExplorer()
+  expect(disk.get('C:\\notes.md')?.toString()).toBe('notes\n')
 })
 
 it('redoes a delete only while the file and its open tab hold the text Undo restored', async () => {
