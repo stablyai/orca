@@ -26,12 +26,7 @@ import {
 import { mcpDetailRows, McpStatusDot } from './mcp-server-row-parts'
 import { McpPageFrame } from './McpPageFrame'
 import { MobileMcpSecretSheet } from './MobileMcpSecretSheet'
-import {
-  mcpCatalogEntryOf,
-  mcpServerAddress,
-  mcpServerTitle,
-  mcpWorkspacesValue
-} from './mcp-server-words'
+import { mcpServerAddress, mcpServerTitle, mcpWorkspacesValue } from './mcp-server-words'
 import { mcpAgentName, type useMcpServerActions } from './use-mcp-server-actions'
 
 type Actions = ReturnType<typeof useMcpServerActions>
@@ -93,7 +88,6 @@ export function MobileMcpServerPage(props: {
           }
         ]
       : []
-  const presetHeader = mcpCatalogEntryOf(server)?.headers?.[0]
   const saveSecret = async (config: BotToolInput) => {
     if (!details || savingSecretRef.current) {
       return
@@ -199,10 +193,7 @@ export function MobileMcpServerPage(props: {
               disabled={locked}
               onPress={() =>
                 setEditingSecret({
-                  key:
-                    'url' in details.server
-                      ? (details.server.headers[0]?.key ?? presetHeader?.key ?? '')
-                      : (details.server.env[0]?.key ?? '')
+                  key: 'env' in details.server ? (details.server.env[0]?.key ?? '') : ''
                 })
               }
             />
@@ -326,7 +317,6 @@ export function MobileMcpServerPage(props: {
         groups={[menu]}
       />
       <MobileMcpSecretSheet
-        server={server}
         details={details}
         initialKey={editingSecret?.key ?? null}
         saving={savingSecret}

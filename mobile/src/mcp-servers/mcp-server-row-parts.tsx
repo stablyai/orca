@@ -1,9 +1,11 @@
 // Small pieces every MCP server screen draws: a server's mark, the tray's status dot, and a
 // label-over-value row for a command, its arguments and its secrets.
 import { Image, Text, View } from 'react-native'
+import Svg, { Path } from 'react-native-svg'
 import { Globe, Lock, SquareTerminal } from 'lucide-react-native'
 import type { BotToolDetails } from '../../../src/shared/bot-tools'
 import { composioLogoUrl } from '../../../src/shared/composio/composio-apps'
+import { ISKRA_PATH, ISKRA_VIEW_BOX } from '../../../src/shared/mcp-servers/iskra-logo'
 import { MobileConnectorLogo } from '../bots/MobileConnectorSourceIcon'
 import { LIST_ROW_PADDING } from '../components/list/ListGroup'
 import type { Translate } from '../i18n/mobile-i18n'
@@ -32,6 +34,14 @@ export function McpServerMark({
 
 export function McpAppLogo({ slug }: { slug: string }) {
   const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
+  if (slug === 'iskra') {
+    return (
+      <Svg width={LOGO} height={LOGO} viewBox={ISKRA_VIEW_BOX}>
+        <Path d={ISKRA_PATH} fill={colors.textPrimary} />
+      </Svg>
+    )
+  }
   // Orca's own marks follow the theme; Composio's GitHub logo is black on the dark page.
   if (slug === 'github' || slug === 'linear') {
     return <MobileConnectorLogo source={slug} size={LOGO} />
