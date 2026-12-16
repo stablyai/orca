@@ -57,13 +57,15 @@ export type DesktopBrowserBridgeExecutorDeps = {
   audit(entry: DesktopBrowserBridgeAuditEntry): void
 }
 
-// Hosts cannot choose a new tab's desktop identity or group, or join an existing tab; --split only places it beside the caller.
+// Hosts cannot choose a new tab's desktop identity or group, join an existing tab, or follow
+// another tab into its group; --split only places it beside the caller.
 const TAB_CREATE_STRIPPED_PARAMS = [
   'page',
   'placement',
   'targetGroupId',
   'navigation',
-  'browserTabId'
+  'browserTabId',
+  'afterTabId'
 ] as const
 
 class BridgeRefusal extends Error {
