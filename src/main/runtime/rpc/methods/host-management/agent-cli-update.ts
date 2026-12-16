@@ -9,13 +9,17 @@ import {
   AgentCliAutoRunParams,
   AgentCliAutoResultParams,
   AgentCliUpdateCheckParams,
-  AgentCliUpdateRunParams
+  AgentCliUpdateRunParams,
+  AgentCliVersionsParams
 } from '../../../../../shared/rpc-contract/host-management/agent-cli-update-params'
 import {
   checkAgentCliUpdates,
   onAgentCliUpdateFinished,
   runAgentCliUpdate
 } from '../../../../agent-cli-update/agent-cli-update-service'
+import { readInstalledAgentVersions } from '../../../../agent-cli-update/agent-cli-installed-versions'
+import { getPreflightWslTarget } from '../../../../ipc/preflight/preflight-runtime-target'
+import type { AgentCliVersionsResult } from '../../../../../shared/agent-launch/installation/agent-cli-update'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
@@ -135,6 +139,25 @@ export const AGENT_CLI_UPDATE_METHODS = [
         agents,
         refreshModelList ? { refreshModelList: true } : undefined
       )
+  }),
+  defineMethod({
+    name: 'agentCliUpdate.versions',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: AgentCliVersionsParams,
+    handler: async ({ agents, fresh, wsl }, { runtime }): Promise<AgentCliVersionsResult> => {
+      // Without a named runtime, the one this host's own agent list is detected in; SSH hosts are never read.
+      const host = wsl === undefined ? await runtime.resolveAgentDetectionHost(undefined) : null
+      if (host?.kind === 'ssh') {
+        return { versions: {}, missing: [] }
+      }
+      const target =
+        process.platform !== 'win32' ? null : host ? getPreflightWslTarget(host.context) : wsl
+      return readInstalledAgentVersions(agents, runtime.requireStore().getSettings(), {
+        fresh,
+        wsl: target
+      })
+    }
   }),
   defineMethod({
     name: 'agentCliUpdate.run',

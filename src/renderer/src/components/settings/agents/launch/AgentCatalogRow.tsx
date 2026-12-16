@@ -74,6 +74,8 @@ export type AgentCatalogRowProps = {
   chatRuntime?: React.ReactNode
   /** Update for the user's own CLI, shown while a newer release is out. */
   cliUpdate?: React.ReactNode
+  /** The installed version's pill, beside the name. */
+  version?: React.ReactNode
   launchChoiceEditor?: (permissionControlRef: React.Ref<HTMLDivElement>) => React.ReactNode
 }
 
@@ -109,6 +111,7 @@ export function AgentCatalogRow({
   reserveOpensAsSlot = false,
   chatRuntime,
   cliUpdate,
+  version,
   expanded: cmdOpen,
   onExpandedChange: setCmdOpen
 }: AgentCatalogRowViewProps): React.JSX.Element {
@@ -175,6 +178,7 @@ export function AgentCatalogRow({
             >
               {label}
             </button>
+            {version}
             {permissionChoice?.source === 'agent' && (
               <button
                 type="button"

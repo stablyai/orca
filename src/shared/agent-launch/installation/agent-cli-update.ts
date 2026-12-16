@@ -2,6 +2,8 @@
 export const AGENT_CLI_UPDATE_RUNTIME_CAPABILITY = 'agent-cli-update.v1' as const
 // The host lets phones call agentCliUpdate.check and agentCliUpdate.run; older hosts refuse phones them.
 export const AGENT_CLI_UPDATE_MOBILE_RUNTIME_CAPABILITY = 'agent-cli-update.mobile.v1' as const
+// The host answers agentCliUpdate.versions, for desktops and phones alike.
+export const AGENT_CLI_VERSIONS_RUNTIME_CAPABILITY = 'agent-cli-versions.v1' as const
 
 /** Every agent whose own CLI a native chat runs. */
 export const AGENT_CLI_UPDATE_AGENTS = [
@@ -87,4 +89,11 @@ export type AgentCliUpdateCheckResult = {
   updates: AgentCliUpdate[]
   current?: AgentCliUpdateAgent[]
   channelLags?: AgentCliChannelLag[]
+}
+
+/** `agentCliUpdate.versions`' answer: each requested agent whose CLI answered --version on the host. */
+export type AgentCliVersionsResult = {
+  versions: Record<string, string>
+  /** Requested agents with no CLI of their own on the host; absent from hosts that predate it. */
+  missing?: string[]
 }

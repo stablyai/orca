@@ -1,7 +1,7 @@
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { AgentCliUpdateButton } from '@/components/agent-cli-update/AgentCliUpdateButton'
-
+import { useAgentCliVersions } from '@/components/agent-cli-update/agent-cli-version-scope'
 import { AgentLaunchChoiceEditor } from '@/components/agent/launch-settings/AgentLaunchChoiceEditor'
 import {
   agentChatPermissionModes,
@@ -152,6 +152,7 @@ export function AgentLaunchSettingsCatalog({
       .join(' ')
   })
   const chatOnly = new Set(chatOnlyKey.split(' '))
+  const versions = useAgentCliVersions(detectionTarget, detected ?? [], settings)
   const catalog = getAgentCatalog()
   const installedAgents = catalog.filter(
     (agent) => detectedIds?.has(agent.id) || chatOnly.has(agent.id)
@@ -226,6 +227,7 @@ export function AgentLaunchSettingsCatalog({
     cliUpdate: isDetected ? (
       <AgentCliUpdateButton detectionTarget={detectionTarget} agent={agent.id} />
     ) : undefined,
+    version: (isDetected || chatOnly.has(agent.id)) && versions.pill(agent.id, isDetected),
     agentId: agent.id,
     label: agent.label,
     homepageUrl: agent.homepageUrl,
@@ -383,7 +385,7 @@ export function AgentLaunchSettingsCatalog({
         }
         activeServerName={hostName}
         onRefresh={() => {
-          void refresh()
+          void refresh().then(versions.reread)
           refreshSettings?.()
         }}
         getRowProps={rowProps}

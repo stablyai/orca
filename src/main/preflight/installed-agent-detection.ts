@@ -57,7 +57,7 @@ export function agentCommandOverrideDetectionOptions(
 
 type OverrideProbe = { command: string; requiredCommands: string[] }
 
-function overrideExecutableToken(
+export function overrideExecutableToken(
   override: string | undefined,
   platform: NodeJS.Platform
 ): string | null {

@@ -1,5 +1,6 @@
 import { homedir } from 'node:os'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
+import type { parseCliVersion } from '../../shared/app-lifecycle/identity/app-version'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import type { OwnAgentCli } from './agent-cli-own-install'
 import { agentCliUpdateDefinition } from './agent-cli-update-agents'
@@ -11,45 +12,67 @@ const UNREAD_RETRY_MS = 10 * 60_000
 const versionReads = new PrioritySemaphore(3)
 const versions = new Map<string, { stamp: string; version: string | null; at: number }>()
 
+export type CliVersionRead = {
+  /** Absolute path of the executable. */
+  program: string
+  prefixArgs?: readonly string[]
+  /** What --version runs with. */
+  env: Record<string, string>
+  /** What the install stamp reads; defaults to `env`. */
+  stampEnv?: Record<string, string>
+  parseVersion?: typeof parseCliVersion
+}
+
 /**
  * Runs --version only when the installed file changed, or when an unread version (any version with
  * `recheck`) is due again. Only 'fresh' bypasses both the cache and the fallback.
  */
-export async function installedVersion(
-  agent: AgentCliUpdateAgent,
-  cli: OwnAgentCli,
+export async function cachedCliVersion(
+  read: CliVersionRead,
   recheck: boolean | 'fresh' = false
 ): Promise<string | null> {
-  const input = {
-    program: cli.program,
-    prefixArgs: cli.version.prefixArgs,
-    cwd: homedir(),
-    env: cli.version.env
-  }
+  const cwd = homedir()
   const stamp = await agentModelCatalogInputStamp({
-    command: cli.program,
-    cwd: input.cwd,
-    env: cli.env
+    command: read.program,
+    cwd,
+    env: read.stampEnv ?? read.env
   })
-  const { parseVersion } = agentCliUpdateDefinition(agent)
-  const known = recheck === 'fresh' ? undefined : versions.get(cli.program)
+  const known = recheck === 'fresh' ? undefined : versions.get(read.program)
   const unchanged = known?.stamp === stamp
   if (unchanged && ((known.version && !recheck) || Date.now() - known.at < UNREAD_RETRY_MS)) {
     return known.version
   }
+  const input = { program: read.program, prefixArgs: read.prefixArgs, cwd, env: read.env }
   const release = await versionReads.acquire(0)
-  let read: Awaited<ReturnType<typeof readAgentCliVersion>>
+  let result: Awaited<ReturnType<typeof readAgentCliVersion>>
   try {
-    read = parseVersion
-      ? await readAgentCliVersion(input, parseVersion)
+    result = read.parseVersion
+      ? await readAgentCliVersion(input, read.parseVersion)
       : await readAgentCliVersion(input)
   } finally {
     release()
   }
   // Hermes' --version can outlast the probe while it checks for updates itself.
-  const version = read.version ?? (unchanged ? known.version : null)
-  versions.set(cli.program, { stamp, version, at: Date.now() })
+  const version = result.version ?? (unchanged ? known.version : null)
+  versions.set(read.program, { stamp, version, at: Date.now() })
   return version
+}
+
+export function installedVersion(
+  agent: AgentCliUpdateAgent,
+  cli: OwnAgentCli,
+  recheck: boolean | 'fresh' = false
+): Promise<string | null> {
+  return cachedCliVersion(
+    {
+      program: cli.program,
+      prefixArgs: cli.version.prefixArgs,
+      env: cli.version.env,
+      stampEnv: cli.env,
+      parseVersion: agentCliUpdateDefinition(agent).parseVersion
+    },
+    recheck
+  )
 }
 
 export function forgetInstalledVersion(cli: OwnAgentCli): void {

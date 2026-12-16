@@ -662,7 +662,8 @@ import {
   AgentCliConsentGetParams,
   AgentCliConsentSetParams,
   AgentCliUpdateCheckParams,
-  AgentCliUpdateRunParams
+  AgentCliUpdateRunParams,
+  AgentCliVersionsParams
 } from './host-management/agent-cli-update-params'
 import { DiagnosticsMemoryParams } from './host-management/diagnostics-memory-params'
 import { EnvironmentDoctorParams } from './host-management/environment-doctor-params'
@@ -1359,6 +1360,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentCliUpdate.consentSet': AgentCliConsentSetParams,
   'agentCliUpdate.run': AgentCliUpdateRunParams,
   'agentCliUpdate.subscribe': null,
+  'agentCliUpdate.versions': AgentCliVersionsParams,
   'agentHooks.getClaudeSideloadPolicy': null,
   'agentHooks.prepareCodexForWslPane': PrepareCodexForWslPaneParams,
   'agentSession.accountUsage': OptionsParams,

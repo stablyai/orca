@@ -8,6 +8,10 @@ import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { scrollSubsectionIntoView } from '../../navigation/settings-navigation-foundations'
 import { getSettingsTitleTargetId } from '../../section-layout/settings-target-highlight'
 import { revealInstalledAgentChoice } from '../surfaces/installed-agent-choice-reveal'
+import {
+  AgentCliVersionPill,
+  type AgentCliVersionPillView
+} from '../../../agent-cli-update/AgentCliVersionPill'
 
 function AgentLists({ short = false }: { short?: boolean }): React.JSX.Element {
   const catalog = getAgentCatalog()
@@ -171,4 +175,80 @@ export const narrowExpanded = defineFixture({
   width: 440,
   render: () => <AgentLists />,
   interact: expandSecondRow
+})
+
+// Every pill state, by row: current, runnable update (with Update), manual update, chat runtime, still probing.
+const VERSION_ROWS: { view: AgentCliVersionPillView | null; update?: true }[] = [
+  { view: { installed: '2.1.12' } },
+  { view: { installed: '2.1.12', latest: '2.1.15' }, update: true },
+  {
+    view: {
+      installed: '0.40.0',
+      latest: '0.41.2',
+      manual: { command: 'brew upgrade --cask codex' }
+    }
+  },
+  { view: { installed: '1.4.0' } },
+  { view: null }
+]
+
+function VersionRows(): React.JSX.Element {
+  const shown = getAgentCatalog().slice(0, VERSION_ROWS.length)
+  const rowProps = (agent: AgentCatalogEntry) => {
+    const row = VERSION_ROWS[shown.indexOf(agent)]
+    return {
+      agentId: agent.id,
+      label: agent.label,
+      homepageUrl: agent.homepageUrl,
+      defaultCmd: agent.cmd,
+      defaultArgs: '',
+      defaultEnv: {},
+      isDetected: true,
+      isEnabled: true,
+      cmdOverride: undefined,
+      argsOverride: '',
+      envOverride: {},
+      version: row?.view ? <AgentCliVersionPill {...row.view} /> : undefined,
+      cliUpdate: row?.update ? (
+        <Button type="button" variant="outline" size="xs">
+          Update
+        </Button>
+      ) : undefined,
+      onSetEnabled: () => {},
+      onSaveOverride: () => {},
+      onSaveArgs: () => {},
+      onSaveEnv: () => {}
+    }
+  }
+  return (
+    <div className="settings-view-shell p-8">
+      <div className="mx-auto max-w-[720px]">
+        <AgentDetectionCatalog
+          detectedAgents={shown}
+          undetectedAgents={[]}
+          detectionPending={false}
+          detectionFailed={false}
+          isRefreshing={false}
+          activeServerEnvironmentId={null}
+          activeServerName={null}
+          onRefresh={() => {}}
+          getRowProps={rowProps}
+        />
+      </div>
+    </div>
+  )
+}
+
+export const versions = defineFixture({ width: 860, render: () => <VersionRows /> })
+export const versionsNarrow = defineFixture({ width: 440, render: () => <VersionRows /> })
+// Hovers the manual update's pill so its hint shows.
+export const versionManualHint = defineFixture({
+  width: 860,
+  render: () => <VersionRows />,
+  interact: async (frame) => {
+    frame
+      .querySelector('span[tabindex="0"]')
+      ?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
+    await new Promise((resolve) => setTimeout(resolve, 900))
+  }
 })

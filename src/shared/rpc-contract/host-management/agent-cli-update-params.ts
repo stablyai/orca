@@ -10,6 +10,18 @@ export const AgentCliUpdateCheckParams = lazyZodSchema(() =>
   })
 )
 
+// `wsl` names the runtime to read (null: the host itself); absent, the host's default agent runtime.
+export const AgentCliVersionsParams = lazyZodSchema(() =>
+  z.object({
+    agents: z.array(z.string()).max(64),
+    fresh: z.boolean().optional(),
+    wsl: z
+      .object({ distro: z.string().min(1).max(256).optional() })
+      .nullable()
+      .optional()
+  })
+)
+
 export const AgentCliUpdateRunParams = lazyZodSchema(() =>
   z.strictObject({ agent: z.enum(AGENT_CLI_UPDATE_AGENTS) })
 )
