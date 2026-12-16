@@ -239,6 +239,32 @@ export const DELIVERY_SCENARIOS: readonly ConformanceScenario[] = [
     expect: [{ kind: 'outbound_long_answer_complete', endMarker: LONG_REPORT_END }]
   },
   {
+    id: 'delivery.post-first-to-owner',
+    group: 'delivery',
+    title:
+      'post-first reaches the paired owner DM without any prior inbound message and deduplicates retries',
+    needs: ['postFirst'],
+    steps: [
+      {
+        kind: 'post_to_owner',
+        postId: 'post_first_digest_1',
+        text: 'Morning digest ready: all checks green.'
+      },
+      {
+        kind: 'post_to_owner',
+        postId: 'post_first_digest_1',
+        text: 'Morning digest ready: all checks green.'
+      }
+    ],
+    expect: [
+      {
+        kind: 'outbound_answer_count',
+        count: 1,
+        contains: 'Morning digest ready: all checks green.'
+      }
+    ]
+  },
+  {
     id: 'delivery.typed-failure-prints-reset-time',
     group: 'delivery',
     title: 'usage-limit failure posts a notice that includes the reset time',

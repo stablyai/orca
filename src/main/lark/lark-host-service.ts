@@ -12,6 +12,7 @@ import {
   type LarkAppCredential
 } from './lark-credential-store'
 import { LarkRestClient } from './lark-rest-client'
+import { resolveLarkOwnerPlace } from './lark-message-text'
 import { LarkRouter } from './lark-router'
 import { LarkStateStore } from './lark-state-store'
 import { larkConnectorOn } from './lark-switch'
@@ -136,6 +137,11 @@ export class LarkHostService {
       void this.bridge.drainReplies()
     }
   }
+
+  ownerPlace = (botId: string) =>
+    this.closed || !this.isEnabled()
+      ? Promise.resolve(null)
+      : resolveLarkOwnerPlace(this.appsCache, this.credentialStore, this.stateStore, botId)
 
   async syncSavedApps(): Promise<void> {
     if (this.closed || !this.isEnabled()) {

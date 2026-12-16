@@ -6,13 +6,14 @@ import {
 } from '../../../../../shared/connectors/connector-cloud-contract'
 import { botReplyRefusal } from '../../../../external-conversations/external-conversation-bots'
 import {
+  ConnectorPostOwner,
   ConnectorReply,
   ConnectorWakeReplyPlace,
   CONNECTOR_REPLY_HTML_PAGE_AS_FILE
 } from '../../../../../shared/rpc-contract/connectors/connector-params'
 import type { ExternalConversationSeam } from '../../../../external-conversations/external-conversation-seam'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { defineMethod } from '../../core'
+import { defineMethod, InvalidArgumentError } from '../../core'
 import { readBotTurnOrigin } from '../orchestration/messaging/bot-turn-origin'
 import { wakeReplyPlace } from '../../../../bots/bot-wake-reply-place'
 import { botTurnFor } from '../../../../bots/bot-turn-for'
@@ -38,6 +39,8 @@ import {
   queueLocalReply
 } from '../../../../external-conversations/local-connector-replies'
 import { wakeReplyDrainers } from '../../../../external-conversations/connector-replies-filled'
+import { postToOwner } from '../../../../local-connectors/post-to-owner'
+import { namedOrCallerBot } from '../bots-caller-bot'
 import { localTextOnlyRefusal } from '../connector-act-error'
 
 export function requireSeam(
@@ -196,6 +199,29 @@ export const CONNECTOR_METHODS = [
         readBotTurnOrigin(runtime, runtime.getOrchestrationDb(), sessionId).catch(() => null)
       )
       return placed ?? { place: null }
+    }
+  }),
+  // `orca bot post --to owner`: proactive post to the bot's paired owner DM on a desktop connector.
+  defineMethod({
+    name: 'connector.postOwner',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ConnectorPostOwner,
+    handler: async (params, context) => {
+      const { bot, caller } = namedOrCallerBot(params, context)
+      const posted = await postToOwner(context.runtime, {
+        botId: bot.id,
+        postId: params.postId,
+        text: params.text,
+        sessionId: caller
+      })
+      if (!posted.ok) {
+        if (posted.reason === 'reply_not_saved') {
+          throw new Error('reply_not_saved')
+        }
+        throw new InvalidArgumentError(posted.message)
+      }
+      return { status: 'queued' as const, source: posted.target.source, place: posted.target.label }
     }
   }),
   CONNECTOR_ACT_METHOD,

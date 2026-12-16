@@ -220,6 +220,7 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
   }
   return {
     state,
+    drain: () => bridge?.drain() ?? Promise.resolve(),
     async poll() {
       if (stopped || changing) {
         return

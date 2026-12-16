@@ -1,4 +1,5 @@
 // Conversation ID helpers and message text/mention extraction for Feishu/Lark events.
+import type { OwnerPlaceTarget } from '../local-connectors/chat-adapter'
 import { asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-transport'
 import type { LarkMessageMention } from './lark-ws-events'
 
@@ -46,6 +47,42 @@ function postRowHasAttachment(row: unknown): boolean {
 }
 
 export const larkReplyAccount = (appId: string): string => `lark:${appId}`
+
+const LARK_OPEN_ID_PREFIX = 'open_id:'
+
+export function parseLarkOwnerOpenIdContainer(containerId: string): string | null {
+  if (!containerId.startsWith(LARK_OPEN_ID_PREFIX)) {
+    return null
+  }
+  const openId = containerId.slice(LARK_OPEN_ID_PREFIX.length)
+  return openId || null
+}
+
+/** Resolves the paired owner DM destination for proactive Feishu/Lark posts (addressed by open_id). */
+export async function resolveLarkOwnerPlace<
+  TApp extends { appId: string; botId: string; ownerOpenId?: string }
+>(
+  appsCache: ReadonlyMap<string, TApp>,
+  credentialStore: { getAppsForBot(botId: string): Promise<readonly TApp[]> },
+  stateStore: { listSeenPeople(appId: string): readonly { openId: string; lastSeenAt: number }[] },
+  botId: string
+): Promise<OwnerPlaceTarget | null> {
+  const cached = [...appsCache.values()].find((a) => a.botId === botId && a.ownerOpenId)
+  const app =
+    cached ??
+    (await credentialStore.getAppsForBot(botId).catch(() => [])).find((a) => a.ownerOpenId)
+  if (!app?.ownerOpenId) {
+    return null
+  }
+  const lastUsedAt =
+    stateStore.listSeenPeople(app.appId).find((p) => p.openId === app.ownerOpenId)?.lastSeenAt ?? 0
+  return {
+    source: 'lark',
+    externalId: larkConversationExternalId(app.appId, `${LARK_OPEN_ID_PREFIX}${app.ownerOpenId}`),
+    label: 'your Feishu / Lark DM',
+    lastUsedAt
+  }
+}
 
 export function larkConversationExternalId(appId: string, containerId: string): string {
   return `${appId}:${containerId}`

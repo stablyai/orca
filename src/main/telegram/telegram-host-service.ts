@@ -9,7 +9,7 @@ import type { ExternalConversationHost } from '../external-conversations/externa
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { redactTelegramTokenFromText, type TelegramUser } from './telegram-api-types'
-import { displayNameOf } from './telegram-addressing'
+import { displayNameOf, resolveTelegramOwnerPlace } from './telegram-addressing'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramBridge } from './telegram-bridge'
 import { dispatchAttachmentWithRetry, hasTelegramAttachments } from './telegram-media'
@@ -314,7 +314,10 @@ export class TelegramHostService {
   getPollerDiagnostics = (id: string) => this.poller.getDiagnostics(id)
   listBotStatuses = () => [...this.botsCache.values()].map((c) => this.toStatus(c))
   repliesFilled = (): void => void this.bridge.drainReplies()
-  deliverScheduledReply = (id: string, md: string) => this.bridge.deliverScheduledReply(id, md)
+  ownerPlace = (botId: string) =>
+    this.isEnabled()
+      ? resolveTelegramOwnerPlace(this.botsCache, this.credentialStore, this.stateStore, botId)
+      : Promise.resolve(null)
   toStatus = (c: TelegramBotCredential) =>
     toTelegramBotStatus(c, this.poller.getDiagnostics(c.telegramBotId))
 }

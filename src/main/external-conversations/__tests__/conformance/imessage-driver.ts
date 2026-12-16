@@ -126,6 +126,15 @@ export const imessageDriverFactory: ConformanceDriverFactory = {
         nowMs += ms
       },
       isStopped: () => stopped,
+      ownerPlace: (botId) =>
+        botId === binding.botId
+          ? {
+              source: 'imessage',
+              externalId: account,
+              label: 'your iMessage chat',
+              lastUsedAt: 0
+            }
+          : null,
       insertInbound(actor, text, hasAttachment) {
         nowMs += 1_000
         if (actor === 'owner') {

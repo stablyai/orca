@@ -11,7 +11,8 @@ import { LocalConnectorAdmission } from '../local-connectors/admission'
 import { LOCAL_CHAT_ADAPTERS } from '../local-connectors/chat-adapter'
 import {
   drainLocalReplies,
-  LOCAL_REPORT_DELIVERY_PREFIX,
+  isLocalDirectDeliveryId,
+  LOCAL_POST_DELIVERY_PREFIX,
   localReplyText
 } from '../external-conversations/local-connector-replies'
 import type { Binding, Transport } from './imessage-transport'
@@ -224,12 +225,12 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
   }
   async function drainOnce() {
     const journal = deps.journal()
-    const chat = seam.linkedChat(key, botId)
-    if (!current() || !journal || !chat) {
+    if (!current() || !journal) {
       return
     }
+    const chat = seam.linkedChat(key, botId)
     const p = pending
-    if (p && !p.expires) {
+    if (p && !p.expires && chat) {
       const owed = (await journal.read(chat.sessionId)).find(
         (row) => row.account === account && same(row.conversation) && !row.fill
       )
@@ -254,8 +255,11 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
         return true
       }
       const id = row.fill.answerDeliveryId
-      const request = id.startsWith(LOCAL_REPORT_DELIVERY_PREFIX) ? undefined : id
-      const result = await post(request, `answer:${id}`, text)
+      const isPost = id.startsWith(LOCAL_POST_DELIVERY_PREFIX)
+      const request = isLocalDirectDeliveryId(id) ? undefined : id
+      const result = isPost
+        ? await reply(undefined, `answer:${id}`, text)
+        : await post(request, `answer:${id}`, text)
       // 'unknown-request' is permanent (pruned request); 'not-ready' is transient (Messages signed out / -600).
       return (
         result === 'submitted' || result === 'already-attempted' || result === 'unknown-request'
@@ -269,6 +273,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
   }
   return {
     stop,
+    drain,
     async disconnect() {
       stop()
       await call({ kind: 'disconnect', generation })

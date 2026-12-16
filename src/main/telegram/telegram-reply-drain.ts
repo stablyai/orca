@@ -5,8 +5,8 @@ import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sent
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import {
+  isLocalDirectDeliveryId,
   localFailureText,
-  LOCAL_REPORT_DELIVERY_PREFIX,
   localOwnedTurnReplyProse
 } from '../external-conversations/local-connector-replies'
 import {
@@ -158,10 +158,9 @@ async function drainAnswer(
   const externalId = first.conversation.externalId
   const target = parseTelegramConversationExternalId(externalId)!
   const fill = first.fill!
-  // A slot per inbound message the answer covers; report rows have no slot of their own.
+  // A slot per inbound message the answer covers; report and post-first rows have no slot of their own.
   const fresh = group.filter(
-    (r) =>
-      !progress.rows.has(r.deliveryId) && !r.deliveryId.startsWith(LOCAL_REPORT_DELIVERY_PREFIX)
+    (r) => !progress.rows.has(r.deliveryId) && !isLocalDirectDeliveryId(r.deliveryId)
   )
   if (fresh.length > 0) {
     const slot = await p.finishSlot(externalId, fresh.length)

@@ -103,6 +103,11 @@ export type ScenarioStep =
       turnId: number
     }
   | {
+      kind: 'post_to_owner'
+      postId: string
+      text: string
+    }
+  | {
       kind: 'agent_turn_ended'
       conversation: string
       turnId: number | null

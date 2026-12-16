@@ -18,6 +18,48 @@ import { larkReplyAccount, parseLarkConversationExternalId } from '../lark/lark-
 type Filled = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
 
 export const LOCAL_REPORT_DELIVERY_PREFIX = 'report:'
+export const LOCAL_POST_DELIVERY_PREFIX = 'post:'
+
+/** True for outbox rows not tied to an inbound platform message (reports, mid-turn replies, post-first). */
+export function isLocalDirectDeliveryId(deliveryId: string): boolean {
+  return (
+    deliveryId.startsWith(LOCAL_REPORT_DELIVERY_PREFIX) ||
+    deliveryId.startsWith(LOCAL_POST_DELIVERY_PREFIX)
+  )
+}
+
+/** Deterministic id for a proactive post (37 chars; fits Feishu's 50-char uuid limit even with `:card`). */
+export function localPostDeliveryId(postId: string, account: string, externalId: string): string {
+  const hash = createHash('sha256')
+    .update([account, externalId, postId].join('\0'))
+    .digest('hex')
+    .slice(0, 32)
+  return `${LOCAL_POST_DELIVERY_PREFIX}${hash}`
+}
+
+/** Writes one pre-filled proactive post row to the shared durable reply outbox; idempotent per postId. */
+export async function enqueueLocalPostRow(
+  journal: ConnectorReplyJournal | null | undefined,
+  input: {
+    account: string
+    postId: string
+    conversation: ConversationKey
+    sessionId: string
+    text: string
+  }
+): Promise<boolean> {
+  if (!journal?.enqueueFilled || journal.readOnly) {
+    return false
+  }
+  return journal.enqueueFilled({
+    account: input.account,
+    deliveryId: localPostDeliveryId(input.postId, input.account, input.conversation.externalId),
+    conversation: input.conversation,
+    sessionId: input.sessionId,
+    prose: capAnswer(input.text, JOURNAL_CONNECTOR_REPLY_PROSE_BYTES),
+    filledAt: Date.now()
+  })
+}
 
 // Led by a time, so report rows (not inbound answers) drain in delivery id order oldest first.
 function reportDeliveryId(at: number, ...parts: unknown[]): string {

@@ -3,6 +3,7 @@ import { vi } from 'vitest'
 import type { ConnectorPrompt } from '../../../../shared/connectors/connector-cloud-contract'
 import { telegramReplyAccount } from '../../../telegram/telegram-bridge'
 import { queueLocalReply } from '../../local-connector-replies'
+import { runPostToOwnerStep } from './post-to-owner-step'
 import type { ScenarioStep } from './contract'
 import {
   runTelegramInboundMessage,
@@ -216,6 +217,18 @@ export async function runTelegramStep(ctx: TelegramStepContext, step: ScenarioSt
         text: step.text,
         turnId: step.turnId
       })
+      break
+    }
+    case 'post_to_owner': {
+      await runPostToOwnerStep({
+        source: 'telegram',
+        ownerPlace: (botId) => ctx.getHost().ownerPlace(botId),
+        journal: ctx.seamCtrl.journal,
+        botId: ctx.getBot().id,
+        postId: step.postId,
+        text: step.text
+      })
+      await ctx.getHost().bridge.drainReplies(TG_BOT_ID)
       break
     }
     case 'agent_turn_ended': {

@@ -14,6 +14,13 @@ export type ChatPlace = {
   readonly chatId: string
   readonly threadId?: string
 }
+export type OwnerPlaceTarget = {
+  readonly source: LocalConnectorSource
+  readonly externalId: string
+  readonly label: string
+  /** Epoch ms when the owner was last seen on this connector; 0 when unknown. */
+  readonly lastUsedAt: number
+}
 export type ChatAuthor = { readonly id: string; readonly name?: string; readonly fromBot?: boolean }
 
 export type InboundMessage = {
@@ -33,6 +40,8 @@ export type ChatAdapter = {
   readonly can: ChatCapabilities
   /** True when only the owner may ask and unauthorized senders are dropped silently (iMessage 1:1). */
   readonly ownerOnly?: boolean
+  /** Resolves the paired owner DM destination for proactive posts on this adapter, if paired. */
+  ownerPlace?(botId: string): Promise<OwnerPlaceTarget | null> | OwnerPlaceTarget | null
 }
 
 export const LOCAL_CHAT_ADAPTERS: Record<LocalConnectorSource, ChatAdapter> = {
