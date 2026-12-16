@@ -1,10 +1,11 @@
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { shallow } from '@/store/shallow'
 import { sameAgentLaunchPickerModel } from './launch-menu/new-tab-agent-menu-model'
-import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentProps, ComponentType, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Terminal } from 'lucide-react'
+import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
@@ -44,8 +45,10 @@ const AGENT_LAUNCH_PICKER_COLLISION_PADDING = 8
 const PLACEMENT_GAP = AGENT_LAUNCH_PICKER_SIDE_OFFSET + AGENT_LAUNCH_PICKER_COLLISION_PADDING
 
 // The open menu's rows, search and setup card load apart from the closed field; mounting warms them.
+// Contained in the popup's own boundary so a failed chunk never unmounts the composer or settings pane.
 const AgentLaunchPickerPopupBody = lazyWithPreload(() => import('./AgentLaunchPickerPopupBody'), {
-  reloadKey: 'agent-launch-picker-popup'
+  reloadKey: 'agent-launch-picker-popup',
+  canRecover: () => false
 })
 
 const portalOrInline = (node: ReactNode, container: HTMLElement | null | undefined) =>
@@ -349,8 +352,14 @@ export const AgentLaunchPicker = memo(
             }
           >
             {zeroReady || tabbed || settled || getPendingEntries ? (
-              <Suspense fallback={<AgentMenuLoadingRows count={3} variant="launch" />}>
-                <AgentLaunchPickerPopupBody
+              <RecoverableRenderErrorBoundary
+                boundaryId="agent-launch-picker.popup"
+                surface="overlay"
+                compact
+              >
+                <AgentLaunchPickerPopupBody.WithFallback
+                  recoveryEnabled={false}
+                  fallback={<AgentMenuLoadingRows count={3} variant="launch" />}
                   view={zeroReady ? 'offers' : tabbed ? 'dropdown' : 'menu'}
                   model={model}
                   entries={entries}
@@ -375,7 +384,7 @@ export const AgentLaunchPicker = memo(
                   onSelectBlankTerminal={onSelectBlankTerminal}
                   runLaunch={runLaunch}
                 />
-              </Suspense>
+              </RecoverableRenderErrorBoundary>
             ) : model.state === 'loading' ? (
               <AgentMenuLoadingRows count={model.placeholderCount} variant="launch" />
             ) : (

@@ -17,7 +17,14 @@ export function useComposerSubmitOrchestration(
   source: ComposerSourceState
 ): ComposerSubmitState {
   // Warm the create pipeline while the composer is open so Create starts without a chunk load.
-  useEffect(preloadWorktreeCreationExecute, [])
+  useEffect(() => {
+    preloadWorktreeCreationExecute()
+    void import('./submission/quick-startup-plan').catch(() => undefined)
+    void import('@/components/sidebar/workspace-creation/folder/folder-workspace-composer-submit').catch(
+      () => undefined
+    )
+    void import('@/lib/workspace/creation/setup/workspace-setup-trust').catch(() => undefined)
+  }, [])
   const folderSubmitOrchestration = useFolderSubmitOrchestration({
     groupSetup: target.derivedComposerState.groupSetup,
     revealSetupChoice: target.asyncComposerState.revealSetupChoice,
