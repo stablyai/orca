@@ -56,7 +56,8 @@ vi.mock('./agy-unified-flag-watch', async (original) => ({
   readAgyUnifiedFlagChange: async () => {
     await state.flagGate
   },
-  agyUnifiedSlotEpoch: () => state.epoch
+  agyUnifiedSlotEpoch: () => state.epoch,
+  syncAgyUnifiedFlagSlot: async () => {}
 }))
 
 vi.mock('./native-file-credentials', async (original) => ({
@@ -168,6 +169,17 @@ it('stops a lingering watch when the unified flag watch fails', async () => {
   await first.ready
   first.release()
   state.failFlag()
+  expect([state.open, vi.getTimerCount()]).toEqual([0, 0])
+})
+
+it('stops rather than lingers once the unified flag watch was lost', async () => {
+  const first = followAgyLoginChanges(() => {}, 30_000)
+  await first.ready
+  state.failFlag()
+  await vi.advanceTimersByTimeAsync(500)
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(state.reads).toBe(2)
+  first.release()
   expect([state.open, vi.getTimerCount()]).toEqual([0, 0])
 })
 
