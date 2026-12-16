@@ -255,6 +255,36 @@ export abstract class OrcaRuntimeWithSerializeAgentPromptSubmission extends Orca
       : null
   }
 
+  protected override recordAgentPromptLifecycleState(
+    ptyId: string,
+    status: AgentStatus | null
+  ): void {
+    const before = this.agentPromptLifecycleByPtyId.get(ptyId)?.workingSequence ?? 0
+    super.recordAgentPromptLifecycleState(ptyId, status)
+    if (status !== 'working' || !this.agentPromptCorrelation.needsHookStart(ptyId)) {
+      return
+    }
+    const sequence = this.agentPromptLifecycleByPtyId.get(ptyId)?.workingSequence
+    if (!sequence || sequence === before) {
+      return
+    }
+    const handle =
+      this.handleByPtyId.get(ptyId) ?? this.getExistingTerminalHandlesForPtyId(ptyId)[0]
+    const hook = handle && this.getFreshExplicitAgentStatusForPty(handle, ptyId)
+    if (
+      hook?.status === 'working' &&
+      hook.turnStartedAt &&
+      hook.mainAgentWorkingStartedAt !== null
+    ) {
+      this.agentPromptCorrelation.pairTitle(
+        ptyId,
+        this.getPtyLifecycleGeneration(ptyId),
+        sequence,
+        hook.turnStartedAt
+      )
+    }
+  }
+
   protected readPromptHookStart(
     ptyId: string,
     generation: number,

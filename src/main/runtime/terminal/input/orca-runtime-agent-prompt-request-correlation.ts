@@ -1,4 +1,5 @@
 import { OrcaRuntimeWithHookSilentSendGuard } from './terminal-hook-silent-send-guard'
+import { submittedAgentPromptText } from './agent-prompt-submit-delivery'
 import { promptQueueKey } from './terminal-agent-status-and-submission'
 import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
@@ -34,8 +35,7 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
     ) {
       return
     }
-    const { paneKey } = row
-    const pty = this.getPtyRecordForPaneKey(paneKey)
+    const pty = this.getPtyRecordForPaneKey(row.paneKey)
     if (!pty?.connected) {
       return
     }
@@ -52,17 +52,14 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
       this.handleByPtyId.get(ptyId) ?? this.getExistingTerminalHandlesForPtyId(ptyId)[0]
     if (handle) {
       const explicit = this.getFreshExplicitAgentStatusForPty(handle, ptyId)
-      this.readPromptHookStart(
-        ptyId,
-        generation,
-        explicit,
-        row.turnStartedAt !== undefined &&
-          row.turnStartedAt === explicit?.turnStartedAt &&
-          !row.toolAgentId &&
-          row.hasExplicitPrompt
+      const digest =
+        row.turnStartedAt &&
+        row.turnStartedAt === explicit?.turnStartedAt &&
+        !row.toolAgentId &&
+        row.hasExplicitPrompt
           ? row.submittedPromptDigest
           : undefined
-      )
+      this.readPromptHookStart(ptyId, generation, explicit, digest)
     }
   }
 
@@ -150,7 +147,7 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
       const binding = this.getTerminalPromptRequestBinding(handle)
       const settlementAgent = isTerminalSendSettlementAgent(agent) ? agent : null
       if (settlementAgent) {
-        this.registerAgentPromptRequest(binding.ptyId, binding.generation, requestId)
+        this.trackPromptRequest(binding.ptyId, binding.generation, requestId)
       }
       return {
         requestId,
@@ -270,13 +267,16 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
     return hook ? { status: hook.status, at: hook.updatedAt } : null
   }
 
-  protected registerAgentPromptRequest(
+  protected trackPromptRequest(
     ptyId: string,
     generation: number,
-    requestId: string,
+    requestId: string | undefined,
     baseline?: AgentPromptActivity,
-    prompt?: string
-  ): void {
+    payload?: string
+  ): () => void {
+    if (!requestId) {
+      return () => {}
+    }
     this.agentPromptCorrelation.register(
       ptyId,
       {
@@ -285,8 +285,9 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
         baselineWorkingSequence: baseline?.workingSequence ?? 0,
         baselineExplicitWorkingStartedAt: baseline?.explicitWorkingStartedAt ?? null
       },
-      prompt
+      payload ? submittedAgentPromptText(payload) : undefined
     )
+    return () => this.forgetAgentPromptRequest(ptyId, generation, requestId)
   }
 
   protected forgetAgentPromptRequest(ptyId: string, generation: number, requestId: string): void {

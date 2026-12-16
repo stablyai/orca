@@ -47,3 +47,36 @@ it('does not let an earlier unresolved send claim a later prompt after it goes i
   expect(retry('unobserved')).toBe(false)
   expect(retry('later')).toBe(true)
 })
+
+it('reserves a matching live hook and its later working title for the same receipt', () => {
+  const correlation = new AgentPromptRequestCorrelation()
+  for (const requestId of ['missing', 'observed']) {
+    correlation.register(
+      'pty',
+      {
+        generation: 1,
+        requestId,
+        baselineWorkingSequence: 0,
+        baselineExplicitWorkingStartedAt: null
+      },
+      requestId
+    )
+  }
+
+  correlation.observeHookStart('pty', 1, 10, submittedPromptDigest('observed'))
+  expect(
+    correlation.acceptTurnStart('pty', 1, 'observed', 0, null, {
+      kind: 'hook',
+      workingStartedAt: 10
+    })
+  ).toBe(true)
+  correlation.pairTitle('pty', 1, 1, 10)
+  const retry = (workingSequence: number) =>
+    correlation.acceptTurnStart('pty', 1, 'missing', 0, null, {
+      kind: 'lifecycle',
+      workingSequence
+    })
+
+  expect(retry(1)).toBe(false)
+  expect(retry(2)).toBe(true)
+})

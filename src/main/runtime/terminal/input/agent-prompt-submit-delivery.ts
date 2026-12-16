@@ -1,4 +1,6 @@
 import {
+  AGENT_PROMPT_BRACKETED_PASTE_END,
+  AGENT_PROMPT_BRACKETED_PASTE_START,
   AGENT_PROMPT_POST_PASTE_SUBMIT_DELAY_MS,
   AGENT_PROMPT_SUBMIT,
   getAgentPromptSubmitDelayMs,
@@ -15,6 +17,13 @@ import type { AgentPromptActivity } from './agent-prompt-submission-verification
 
 const MAX_ANTIGRAVITY_EMPTY_COMPOSER_REPASTES = 1
 const ANTIGRAVITY_EMPTY_COMPOSER_MIN_SETTLE_MS = 1500
+
+/** The agent receives the typed lead and sanitized paste without either framing sequence. */
+export function submittedAgentPromptText(pastePayload: string): string {
+  return pastePayload
+    .replace(AGENT_PROMPT_BRACKETED_PASTE_START, '')
+    .replace(AGENT_PROMPT_BRACKETED_PASTE_END, '')
+}
 
 export type AgentPromptSubmitGuardResult = {
   held: RuntimeTerminalPromptSubmitHold | null

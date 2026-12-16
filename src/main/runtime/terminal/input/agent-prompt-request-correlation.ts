@@ -19,7 +19,13 @@ type RegisteredRequest = AgentPromptRequestBaseline & {
   matchedPrompt?: boolean
 }
 
-type HookStart = { generation: number; at: number; assigned: boolean; promptHash?: string }
+type HookStart = {
+  generation: number
+  at: number
+  owner?: RegisteredRequest
+  paired?: boolean
+  promptHash?: string
+}
 
 function reserveHookStart(requests: RegisteredRequest[], start: HookStart): void {
   const eligible = requests.filter(
@@ -36,7 +42,7 @@ function reserveHookStart(requests: RegisteredRequest[], start: HookStart): void
     owner.hookStart = start.at
     // A terminal-wide edge alone cannot prove a particular receipt after the agent went idle.
     owner.matchedPrompt = matches.length === 1 && eligible.every((request) => request.promptHash)
-    start.assigned = true
+    start.owner = owner
   }
 }
 
@@ -78,7 +84,7 @@ export class AgentPromptRequestCorrelation {
     if (startedAt === null || startedAt <= (last ?? 0)) {
       return last
     }
-    const start = { generation, at: startedAt, assigned: false, promptHash }
+    const start: HookStart = { generation, at: startedAt, promptHash }
     this.latestHookByPty.set(ptyId, start)
     const requests = this.requestsByPty.get(ptyId)
     if (requests) {
@@ -86,6 +92,33 @@ export class AgentPromptRequestCorrelation {
       this.updateHookInterest(ptyId)
     }
     return startedAt
+  }
+
+  // A title that follows a live hook must not confirm a second request for the same turn.
+  pairTitle(ptyId: string, generation: number, sequence: number, startedAt: number): void {
+    const hook = this.latestHookByPty.get(ptyId)
+    if (
+      hook?.generation !== generation ||
+      hook.at !== startedAt ||
+      hook.paired ||
+      !hook.owner?.matchedPrompt ||
+      hook.owner.baselineWorkingSequence >= sequence
+    ) {
+      return
+    }
+    hook.paired = true
+    const claim: TurnStartClaim = {
+      generation,
+      kind: 'lifecycle',
+      value: sequence,
+      requestId: hook.owner.requestId
+    }
+    if (
+      !this.claimOwner(ptyId, claim) &&
+      this.findClaim(ptyId, generation, claim.requestId)?.kind !== 'lifecycle'
+    ) {
+      this.recordClaim(ptyId, claim)
+    }
   }
 
   register(ptyId: string, request: AgentPromptRequestBaseline, prompt?: string): void {
@@ -111,7 +144,7 @@ export class AgentPromptRequestCorrelation {
         owner.hookStart = undefined
         owner.matchedPrompt = undefined
       }
-      if (owner || !last.assigned) {
+      if (owner || !last.owner) {
         reserveHookStart(requests, last)
       }
     }
