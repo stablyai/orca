@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import {
   appendToNativeChatComposerDraft,
-  readNativeChatComposerDraft,
-  reownNativeChatComposerDraft
+  readNativeChatComposerDraft
 } from './native-chat-composer-draft-store'
+import { reownNativeChatComposerDraft } from './native-chat-composer-draft-reown'
 import { hydrateNativeChatComposerDrafts } from './native-chat-composer-draft-load'
 import { deleteNativeChatComposerDraftsOwnedBy } from './native-chat-composer-draft-removal'
 import {

@@ -38,12 +38,10 @@ import {
 import { nativeChatPastedTextToken } from '../paste/native-chat-pasted-text-reference'
 import { isNativeChatPickedSkillDraft } from '../../../../../shared/native-chat/input/commands/native-chat-side-chat-command'
 import {
-  sameDraftOwner,
   sameNativeChatComposerDraftDocument,
   sameNativeChatComposerDraftImages
 } from './native-chat-composer-draft-comparison'
 import { persistNativeChatComposerDraft } from './native-chat-composer-draft-persistence'
-import { reownSavedNativeChatComposerDraft } from './native-chat-composer-draft-saved-owner'
 import {
   type DraftAppend,
   hydrateNativeChatComposerDrafts
@@ -184,7 +182,7 @@ export function updateNativeChatComposerDraft(
   }
   // A setup's first non-empty input creates its session source; other scopes have none.
   retainLaunchDraftSource(reference)
-  // Stamped once; a chat move re-owns it with reownNativeChatComposerDraft.
+  // Stamped once; a chat move re-owns it (native-chat-composer-draft-reown).
   const owner = current.owner ?? change.owner ?? resolveNativeChatComposerDraftOwner(scopeKey)
   const record: DraftRecord = {
     text,
@@ -211,33 +209,6 @@ export function updateNativeChatComposerDraft(
     // Why: a window whose startup never started the load still gets its saved drafts.
     void hydrateNativeChatComposerDrafts()
   }
-}
-
-/** A moved chat's draft is owned by its new workspace, so removing the old one keeps it. */
-export function reownNativeChatComposerDraft(
-  scopeKey: string,
-  owner: NativeChatComposerDraftOwner
-): void {
-  scopeKey = currentDraftScope(scopeKey)
-  if (!load.hydrated) {
-    // The saved draft isn't in memory yet: the load applies the new owner when it lands.
-    load.reownsBeforeLoad.set(scopeKey, owner)
-  }
-  const current = records.get(scopeKey)
-  if (!current || sameDraftOwner(current.owner, owner)) {
-    return
-  }
-  installNativeChatDraftRecord(scopeKey, { ...current, owner })
-  if (isNativeChatMemoryOnlyDraft(scopeKey)) {
-    return
-  }
-  if (!load.hydrated && !load.editedBeforeLoad.has(scopeKey)) {
-    // Memory may hold only appended text whose save is still pending. Change just the saved
-    // owner; the load merges the text and saves it whole under the new owner.
-    reownSavedNativeChatComposerDraft(scopeKey, owner)
-    return
-  }
-  persistNativeChatComposerDraft(scopeKey, 'immediate')
 }
 
 /** Replay additions over late hydration without duplicates; true means durable hand-back, allowing deletion of its source copy. */
