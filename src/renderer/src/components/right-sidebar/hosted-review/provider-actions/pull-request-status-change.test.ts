@@ -17,7 +17,8 @@ function harness(write: () => Promise<{ ok: true } | { ok: false; error: string 
       return read
     }),
     setPending: (next: string | null) => events.push(`pending:${next}`),
-    onWriteFailed: (message: string | null) => events.push(`write-failed:${message}`),
+    onWriteFailed: ({ message }: { message: string | null }) =>
+      events.push(`write-failed:${message}`),
     onReadFailed: () => events.push('read-failed')
   }
   return { deps, events }
