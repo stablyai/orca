@@ -228,8 +228,7 @@ function detectShebangLanguage(content: string): string | null {
 }
 
 export function detectLanguage(filePath: string, content?: string): string {
-  const parts = filePath.split(/[\\/]/)
-  const filename = parts.at(-1)!
+  const filename=filePath.slice(Math.max(filePath.lastIndexOf('/'),filePath.lastIndexOf('\\'))+1)
   if (Object.hasOwn(FILENAME_TO_LANGUAGE, filename)) {
     return FILENAME_TO_LANGUAGE[filename]
   }
