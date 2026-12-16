@@ -274,12 +274,17 @@ describe('settings:set proxy transition barrier', () => {
   }
 
   it('keeps an unused updater lazy and guards its first request with the edited policy', async () => {
+    const storeHarness = createFakeStore()
     const { invokeSettingsSet, prepareElectronUpdaterProxySession } = await setupRuntime(
-      createFakeStore(),
+      storeHarness,
       { activeUpdater: false }
     )
+    const committed = createDeferred()
+    storeHarness.onUpdateSettings = () => committed.resolve()
     const proxyUrl = 'http://proxy-edited.example:8080'
     const change = invokeSettingsSet({ httpProxyUrl: proxyUrl })
+    // The cold settings handler import can outlast waitFor on a busy host.
+    await committed.promise
     await vi.waitFor(() => {
       expect(defaultSession.pendingSetProxy).toHaveLength(1)
       expect(browserSession.pendingSetProxy).toHaveLength(1)

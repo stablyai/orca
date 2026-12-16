@@ -14,6 +14,10 @@ import {
 } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { getOrcaProfileDirectory } from '../../orca-profiles/profile-storage-paths'
 import { loadUpdaterService } from '../updater-service-slot'
+import {
+  markUpdaterSetupRegistered,
+  pendingUpdaterSetupRegistration
+} from './updater-setup-registration'
 import { memoizeSuccessfulLoad } from '../../../shared/concurrency/memoize-successful-load'
 import type { PreQuitCleanupFailureMode, UpdateInstallMode } from './updater-state'
 import type { UpdaterSetupOptions } from './updater-setup'
@@ -31,14 +35,12 @@ const UPDATER_SETUP_AFTER_PAINT_MS = 3_000
 
 // Manual checks may precede deferred setup or follow a failed one; entry points must configure first.
 let pendingAutoUpdaterSetup: (() => Promise<void>) | null = null
-let autoUpdaterConfigured = false
 
 export async function ensureAutoUpdaterConfigured(): Promise<void> {
   if (pendingAutoUpdaterSetup) {
     return pendingAutoUpdaterSetup()
   }
-  // The native menu can be installed before the first window schedules setup.
-  if (!autoUpdaterConfigured) {
+  if (pendingUpdaterSetupRegistration()) {
     throw new Error('Update checks require initial updater setup')
   }
 }
@@ -178,7 +180,6 @@ async function setupAutoUpdaterWithAppProxy(
       }
     )
   )
-  autoUpdaterConfigured = true
 }
 
 /** Headless serve has no window-driven setup; defer the slow require past readiness so remote updater support becomes available (#22261). */
@@ -193,6 +194,7 @@ export function setupHeadlessServeAutoUpdater(
       hasWorkingAgents: () => hasWorkingUpdateAgents(runtime.getAgentStatusSnapshotFn?.() ?? [])
     })
       .then(() => {
+        markUpdaterSetupRegistered()
         logStartupMilestone('updater-setup-done')
       })
       .catch((error: unknown) => {
@@ -232,6 +234,7 @@ export function scheduleMainWindowAutoUpdaterSetup(
     })
   )
   pendingAutoUpdaterSetup = setupAutoUpdaterDeferred
+  markUpdaterSetupRegistered()
   // will-quit fires only once no handler canceled the quit; a canceled quit keeps setup scheduled.
   app.once('will-quit', clearSetupTimers)
   mainWindow.once('ready-to-show', () => {
