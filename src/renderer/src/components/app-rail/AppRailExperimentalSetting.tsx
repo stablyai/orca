@@ -51,6 +51,36 @@ export function AppRailExperimentalSetting({
           }
         />
       </div>
+      {enabled ? (
+        <div className="flex items-start justify-between gap-4 border-l-2 border-border pl-4">
+          <div className="min-w-0 shrink space-y-0.5">
+            <Label>
+              {t(
+                'auto.components.settings.ExperimentalPane.appRail.compactTitle',
+                'Compact floating rail'
+              )}
+            </Label>
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'auto.components.settings.ExperimentalPane.appRail.compactCopy',
+                'When the rail auto-hides, it hugs its icons as a small floating pill centered on the left edge instead of a full-height column, and opens from a wider passive edge zone.'
+              )}
+            </p>
+          </div>
+          <Switch
+            checked={settings.appRailCompactAutoHide === true}
+            aria-label={t(
+              'auto.components.settings.ExperimentalPane.appRail.compactToggleLabel',
+              'Toggle compact floating rail'
+            )}
+            onCheckedChange={() =>
+              void updateSettings({
+                appRailCompactAutoHide: settings.appRailCompactAutoHide !== true
+              })
+            }
+          />
+        </div>
+      ) : null}
     </SearchableSetting>
   )
 }
