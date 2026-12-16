@@ -2,6 +2,8 @@
 import { LigaturesAddon } from '@xterm/addon-ligatures'
 import type { Terminal } from '@xterm/xterm'
 
+import { subscribeFontLigatures } from './terminal-font-ligatures'
+
 type LigatureRange = [number, number]
 type CharacterJoiner = (text: string) => LigatureRange[]
 
@@ -97,15 +99,14 @@ export type TerminalLigaturesAddonOptions = {
 function createCachedTerminalProxy(
   terminal: Terminal,
   cache: LigatureRangeCache,
-  hideFontFamily: boolean
+  join: (fallback: CharacterJoiner) => CharacterJoiner
 ): Terminal {
-  const optionsForAddon = hideFontFamily
-    ? new Proxy(terminal.options, {
-        get(options, key) {
-          return key === 'fontFamily' ? undefined : Reflect.get(options, key, options)
-        }
-      })
-    : terminal.options
+  // Upstream should only supply the fallback joiner. We own the shared font lifetime.
+  const optionsForAddon = new Proxy(terminal.options, {
+    get(options, key) {
+      return key === 'fontFamily' ? undefined : Reflect.get(options, key, options)
+    }
+  })
   return new Proxy(terminal, {
     get(target, property) {
       if (property === 'options') {
@@ -113,13 +114,7 @@ function createCachedTerminalProxy(
       }
       if (property === 'registerCharacterJoiner') {
         return (joiner: CharacterJoiner): number =>
-          target.registerCharacterJoiner(createCachedCharacterJoiner(target, joiner, cache))
-      }
-      if (property === 'refresh') {
-        return (start: number, end: number): void => {
-          cache.clear()
-          target.refresh(start, end)
-        }
+          target.registerCharacterJoiner(createCachedCharacterJoiner(target, join(joiner), cache))
       }
       const value = Reflect.get(target, property, target) as unknown
       return typeof value === 'function' ? value.bind(target) : value
@@ -130,6 +125,7 @@ function createCachedTerminalProxy(
 /** Cache exact rows with bounded retention: TUIs repaint unchanged rows while upstream otherwise retries every ligature at every character. */
 export class TerminalLigaturesAddon extends LigaturesAddon {
   private cache: LigatureRangeCache | null = null
+  private unsubscribe?: () => void
   private readonly useFontGsub: boolean
 
   constructor(options?: TerminalLigaturesAddonOptions) {
@@ -143,6 +139,8 @@ export class TerminalLigaturesAddon extends LigaturesAddon {
 
   override dispose(): void {
     this.cache?.clear()
+    this.unsubscribe?.()
+    this.unsubscribe = undefined
     this.cache = null
     super.dispose()
   }
@@ -150,8 +148,31 @@ export class TerminalLigaturesAddon extends LigaturesAddon {
   override activate(terminal: Terminal): void {
     const cache = new LigatureRangeCache()
     this.cache = cache
-    // Default hides fontFamily so upstream never parses whole font files (OOM) or prompts for queryLocalFonts.
-    const terminalForAddon = createCachedTerminalProxy(terminal, cache, !this.useFontGsub)
+    const terminalForAddon = createCachedTerminalProxy(terminal, cache, (fallback) => {
+      if (!this.useFontGsub) {
+        return fallback
+      }
+      let family: string | undefined
+      let fromFont: CharacterJoiner | undefined
+      return (text) => {
+        if (family !== terminal.options.fontFamily) {
+          this.unsubscribe?.()
+          fromFont = undefined
+          family = terminal.options.fontFamily
+          if (family) {
+            this.unsubscribe = subscribeFontLigatures(family, (font) => {
+              if (this.cache !== cache || terminal.options.fontFamily !== family) {
+                return
+              }
+              fromFont = (value) => cloneRanges(font.findLigatureRanges(value))
+              cache.clear()
+              terminal.refresh(0, terminal.rows - 1)
+            })
+          }
+        }
+        return (fromFont ?? fallback)(text)
+      }
+    })
     super.activate(terminalForAddon)
   }
 }

@@ -26869,6 +26869,10 @@
       "ssh": "SSH host",
       "remoteNamed": "Remote Orca host · {{host}}",
       "remote": "Remote Orca host"
+    },
+    "ligaturesFallback": {
+      "badge": "Standard ligatures",
+      "notice": "From font ligatures are unavailable in the pop-out window. Terminal previews use standard ligatures."
     }
   },
   "dashboard": {

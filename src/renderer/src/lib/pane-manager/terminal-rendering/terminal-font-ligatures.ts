@@ -1,0 +1,133 @@
+// The browser bundle patch exposes the addon's own CSS parser and GSUB loader.
+// Keep discovery here so no terminal owns an uncancellable copy of the parser.
+import { loadBuffer, parseFontFamilies } from '@xterm/addon-ligatures'
+
+type Font = ReturnType<typeof loadBuffer>
+type Face = { family: string; blob?: () => Promise<Blob> }
+type Subscriber = { family: string; ready: (font: Font) => void }
+type Entry = { subscribers: Set<Subscriber>; font?: Font }
+const genericFamilies = new Set([
+  'serif',
+  'sans-serif',
+  'cursive',
+  'fantasy',
+  'monospace',
+  'system-ui',
+  'emoji',
+  'math',
+  'fangsong'
+])
+
+// Window-local. Drop parsed data with the last pane using the face.
+const waiting = new Set<Subscriber>()
+const entries = new Map<Face, Entry>()
+let inventory: Face[] | undefined
+let discovery: symbol | undefined
+
+async function parseFace(face: Face, entry: Entry): Promise<void> {
+  try {
+    const blob = await face.blob?.()
+    if (!blob || entries.get(face) !== entry) {
+      return
+    }
+    const buffer = await blob.arrayBuffer()
+    if (entries.get(face) !== entry) {
+      return
+    }
+    entry.font = loadBuffer(buffer)
+  } catch {
+    // A malformed or inaccessible face must not poison future attempts.
+    if (entries.get(face) === entry) {
+      entries.delete(face)
+    }
+    return
+  }
+  for (const subscriber of entry.subscribers) {
+    subscriber.ready(entry.font)
+  }
+}
+
+function attach(subscriber: Subscriber, faces: Face[]): void {
+  let families: string[]
+  try {
+    families = parseFontFamilies(subscriber.family)
+  } catch {
+    // An incomplete CSS quote in a settings preview must not break other panes.
+    return
+  }
+  for (const family of families) {
+    if (genericFamilies.has(family)) {
+      return
+    }
+    const face = faces.find((item) => item.family === family)
+    if (!face) {
+      continue
+    }
+    if (!face.blob) {
+      return
+    }
+    const existing = entries.get(face)
+    if (existing) {
+      existing.subscribers.add(subscriber)
+      if (existing.font) {
+        const font = existing.font
+        // Never re-enter xterm refresh while a row is being joined.
+        queueMicrotask(() => {
+          if (existing.subscribers.has(subscriber)) {
+            subscriber.ready(font)
+          }
+        })
+      }
+    } else {
+      const entry = { subscribers: new Set([subscriber]) }
+      entries.set(face, entry)
+      void parseFace(face, entry)
+    }
+    return
+  }
+}
+
+async function discover(request: symbol): Promise<void> {
+  try {
+    const faces = await window.queryLocalFonts?.()
+    if (discovery !== request || !faces?.length) {
+      return
+    }
+    inventory = faces
+    for (const subscriber of waiting) {
+      waiting.delete(subscriber)
+      attach(subscriber, faces)
+    }
+  } catch {
+    // Access requires activation. The next pane retries for all waiting panes.
+  } finally {
+    if (discovery === request) {
+      discovery = undefined
+    }
+  }
+}
+
+export function subscribeFontLigatures(family: string, ready: Subscriber['ready']): () => void {
+  const subscriber = { family, ready }
+  if (inventory) {
+    attach(subscriber, inventory)
+  } else {
+    waiting.add(subscriber)
+    if (!discovery) {
+      discovery = Symbol()
+      void discover(discovery)
+    }
+  }
+  return () => {
+    waiting.delete(subscriber)
+    for (const [face, entry] of entries) {
+      if (entry.subscribers.delete(subscriber) && !entry.subscribers.size) {
+        entries.delete(face)
+      }
+    }
+    if (!entries.size && !waiting.size) {
+      discovery = undefined
+      inventory = undefined
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import { currentWindowKind } from '@/lib/workspace/ownership/window-ownership-identity'
 import type { Terminal } from '@xterm/xterm'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
@@ -15,7 +16,6 @@ const ligatureDesiredByTerminal = new WeakMap<
   Terminal,
   { enabled: boolean; useFontGsub: boolean }
 >()
-
 function attachPreviewLigatures(terminal: Terminal): void {
   const desired = ligatureDesiredByTerminal.get(terminal)
   if (!desired?.enabled) {
@@ -43,13 +43,16 @@ function attachPreviewLigatures(terminal: Terminal): void {
 /** Match live pane ligature settings; DOM previews need no WebGL atlas rebuild. */
 export function syncPreviewTerminalLigatures(
   terminal: Terminal,
-  settings: GlobalSettings | null
+  settings: Pick<GlobalSettings, 'terminalLigatures' | 'terminalFontFamily'> | null
 ): void {
   const enabled = resolveTerminalLigaturesEnabled(
     settings?.terminalLigatures,
     settings?.terminalFontFamily
   )
-  const useFontGsub = resolveTerminalLigaturesUseFontGsub(settings?.terminalLigatures)
+  const useFontGsub =
+    // The isolated dashboard partition denies local font access.
+    currentWindowKind() !== 'dashboard' &&
+    resolveTerminalLigaturesUseFontGsub(settings?.terminalLigatures)
   const desired = { enabled, useFontGsub }
   const previousDesired = ligatureDesiredByTerminal.get(terminal)
   ligatureDesiredByTerminal.set(terminal, desired)
