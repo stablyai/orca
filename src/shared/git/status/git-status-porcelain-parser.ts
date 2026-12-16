@@ -189,9 +189,13 @@ export class StatusPorcelainParser {
 
     if (line.startsWith('2 ')) {
       // Type-2 paths follow nine fixed fields, with oldPath after TAB; retain spaces for row actions and numstat keys.
-      const tabParts = line.split('\t')
-      const path = decodeGitCQuotedPath(tabParts[0].split(' ').slice(9).join(' '))
-      const oldPath = decodeGitCQuotedPath(tabParts.slice(1).join('\t'))
+      const tab = line.indexOf('\t')
+      let start = 0
+      for (let field = 0; field < 9; field++) {
+        start = line.indexOf(' ', start) + 1
+      }
+      const path = decodeGitCQuotedPath(line.slice(start, tab < 0 ? undefined : tab))
+      const oldPath = tab < 0 ? '' : decodeGitCQuotedPath(line.slice(tab + 1))
       if (indexStatus !== '.') {
         this.push({
           path,
