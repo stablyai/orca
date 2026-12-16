@@ -1,3 +1,4 @@
+import { dirname } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
 import { migrateLegacyDaemonScope } from '../process-scopes/daemon-cgroup-scope'
@@ -14,13 +15,13 @@ import {
   probeDaemonSocket as probeSocket
 } from './daemon-launch-paths'
 import { trackDaemonReplaced } from '../observability/daemon-lifecycle-event'
-import { readSystemBootId } from '../../system/system-boot'
 import {
   endpointIsProvenDead,
   probeSocketConnect
 } from '../endpoint/publication/daemon-endpoint-probe'
 import { readPidRecord } from './daemon-cleanup-probes'
 import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
+import { legacyDaemonMayStillRun } from './daemon-legacy-process-liveness'
 import { inspectProcessLiveness } from '../endpoint/identity/daemon-process-inspection'
 import { getDaemonLaunchIdentity } from '../endpoint/identity/daemon-pid-identity'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
@@ -67,6 +68,7 @@ type ReplacementPreflightOptions = {
   attributedReason: DaemonReplaceReason | null
   initialOwner: DaemonPidOwner | null
   restartOwner?: DaemonEndpointIdentity | null
+  isRestartCanceled?: () => boolean
   isRestartInFlight?: () => boolean
   adoptionIdentity: DaemonEndpointIdentity | null
   releaseAdoptionClient: () => void
@@ -88,14 +90,13 @@ export async function reclaimPreviousBootDaemonPid(
   expected?: DaemonPidOwner
 ): Promise<boolean> {
   const record = await readPidRecord(pidPath)
-  if (!record?.owner.bootId || (expected && !sameEndpointIdentity(expected, record.owner))) {
+  if (!record || (expected && !sameEndpointIdentity(expected, record.owner))) {
     return false
   }
-  const bootId = await readSystemBootId()
-  if (!bootId || bootId === record.owner.bootId || isCanceled()) {
-    return false
-  }
+  // Startup recognizes both previous boots and PIDs proven to belong to another user.
   return (
+    !(await legacyDaemonMayStillRun(dirname(pidPath), PROTOCOL_VERSION)) &&
+    !isCanceled() &&
     endpointIsProvenDead(await probeSocketConnect(socketPath)) &&
     claimAndUnlinkDaemonPidFile(pidPath, (text) => text === record.contents && !isCanceled())
   )
@@ -119,15 +120,16 @@ export async function prepareDaemonReplacement(
     tryLiveHandover,
     launchNonce
   } = options
+  const isAborted = () => options.signal?.aborted === true || options.isRestartCanceled?.() === true
   // A restart can join an ordinary startup while it is probing the incumbent.
   const mayReplace = () =>
-    !options.signal?.aborted &&
+    !isAborted() &&
     (options.restartOwner === undefined
       ? !options.isRestartInFlight?.()
       : !!options.restartOwner &&
         !!incumbent &&
         sameEndpointIdentity(options.restartOwner, incumbent))
-  const isCanceled = () => options.signal?.aborted === true || !mayReplace()
+  const isCanceled = () => !mayReplace()
   const pidPath = getDaemonPidPath(runtimeDir)
   const probeHealth = () => checkDaemonHealth(socketPath, tokenPath)
   const reprobeOwner = async (): Promise<DaemonProcessHandle> => {
@@ -285,7 +287,6 @@ export async function prepareDaemonReplacement(
   // Only an unresponsive or rejecting incumbent can need process-level recovery.
   releaseAdoptionClient()
   options.signal?.throwIfAborted()
-  const isAborted = () => options.signal?.aborted === true
   // Discovery may reclaim a dead record, but a PID snapshot is never a new approval.
   if (
     !mayReplace() &&

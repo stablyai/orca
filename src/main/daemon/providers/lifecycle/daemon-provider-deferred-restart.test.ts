@@ -4,12 +4,14 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
 import * as systemBoot from '../../../system/system-boot'
+import * as pidIdentity from '../../endpoint/identity/daemon-pid-identity'
 import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
 import { prepareDaemonReplacement } from '../../launch/daemon-replacement-preflight'
 import * as retiredMac from '../../executable-host/macos/macos-retired-primary'
 import * as launcher from '../../launch/daemon-out-of-process-launcher'
 import { getDaemonRuntimeDir } from '../../launch/daemon-launch-paths'
 import {
+  DaemonSpawner,
   getDaemonPidPath,
   getDaemonSocketPath,
   getDaemonTokenPath
@@ -30,7 +32,7 @@ import {
   shutdownDaemon
 } from './daemon-provider-state'
 
-it('reclaims reused primary and relay PIDs only when their records predate this boot', async () => {
+it('reclaims dead endpoint records only with proof of PID reuse across boots or users', async () => {
   const runtimeDir = await mkdtemp(join(tmpdir(), 'orca-restart-'))
   const relayDir = relayRuntimeDirFor(runtimeDir)
   const pidPath = getDaemonPidPath(runtimeDir)
@@ -66,6 +68,18 @@ it('reclaims reused primary and relay PIDs only when their records predate this 
     await expect(prepare()).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
     expect(await readFile(pidPath, 'utf8')).toBe(record)
 
+    if (process.platform === 'linux' && process.getuid) {
+      using kill = vi.spyOn(process, 'kill').mockImplementation(() => {
+        throw Object.assign(new Error('EPERM'), { code: 'EPERM' })
+      })
+      await expect(prepare()).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+      using _uid = vi.spyOn(process, 'getuid').mockReturnValue(process.getuid() + 1)
+      await expect(prepare()).resolves.toBeNull()
+      await expect(readFile(pidPath)).rejects.toMatchObject({ code: 'ENOENT' })
+      expect(kill.mock.calls.every(([, signal]) => signal === 0)).toBe(true)
+      await writeFile(pidPath, record)
+    }
+
     boot.mockResolvedValue('second')
     await expect(prepare()).resolves.toBeNull()
     await expect(cleanupCurrentProtocolRelayDaemon(runtimeDir, () => false, null)).resolves.toEqual(
@@ -78,6 +92,36 @@ it('reclaims reused primary and relay PIDs only when their records predate this 
   } finally {
     boot.mockRestore()
     await rm(runtimeDir, { recursive: true, force: true })
+  }
+})
+
+it('preserves the owner when quit cancels a restart during the SIGTERM wait', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-restart-'))
+  const pidPath = getDaemonPidPath(dir)
+  const owner = { pid: 4_242_424, startedAtMs: 1, launchNonce: 'approved' }
+  const record = JSON.stringify(owner)
+  let canceled = false
+  using _identity = vi.spyOn(pidIdentity, 'inspectDaemonProcessIdentity').mockResolvedValue('match')
+  using kill = vi.spyOn(process, 'kill').mockImplementation((_pid, signal) => {
+    if (signal === 0) {
+      canceled = true
+      throw Object.assign(new Error('EPERM'), { code: 'EPERM' })
+    }
+    return true
+  })
+  try {
+    await writeFile(pidPath, record)
+    const spawner = new DaemonSpawner({
+      runtimeDir: dir,
+      launcher: launcher.createOutOfProcessLauncher(dir)
+    })
+    await expect(spawner.ensureRunning(undefined, owner, () => canceled)).rejects.toBeInstanceOf(
+      DaemonEndpointOwnershipError
+    )
+    expect(kill.mock.calls.map(([, signal]) => signal).filter(Boolean)).toEqual(['SIGTERM'])
+    expect(await readFile(pidPath, 'utf8')).toBe(record)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
   }
 })
 
