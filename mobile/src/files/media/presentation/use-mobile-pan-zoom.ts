@@ -59,7 +59,7 @@ export function useMobilePanZoom(
   const lastTap = useRef<Tap | null>(null)
   const swiping = useRef<GallerySwipe | null>(null)
   const [swipeX, setSwipeX] = useState(0)
-  const dismissRef = useRef(dismiss)
+  const dismissRef = useRef<MobilePanZoomDismiss | null>(dismiss ?? null)
   dismissRef.current = dismiss ?? null
   const dismissSwipe = useRef<ImageViewerSwipe | null>(null)
   // Why a ref: callers pass fresh closures every render, and a step must not rebuild the handlers.

@@ -63,7 +63,7 @@ export function mobilePanZoomHandlers(input: {
   lastTap: MutableRefObject<Tap | null>
   swiping: MutableRefObject<GallerySwipe | null>
   dismissSwipe: MutableRefObject<ImageViewerSwipe | null>
-  dismissRef: MutableRefObject<MobilePanZoomDismiss | null>
+  dismissRef: { readonly current: MobilePanZoomDismiss | null }
   swipeRef: { readonly current: StepSwipe }
   setManualView: Dispatch<SetStateAction<PanZoomView | null>>
   setSwipeX: Dispatch<SetStateAction<number>>
