@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { expect, it } from 'vitest'
 import { CodexUsageLimits } from './codex-usage-limits'
 import { readAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
@@ -56,14 +57,14 @@ it("keeps the report's reset over the text's", () => {
   expect(resetOf('You’ve hit your usage limit. Try again at 3:05 PM.', limits)).toBe(reported)
 })
 
-it('names the credits meter a separate bucket reports, keeping the windows that bucket omits', () => {
-  const limits = new CodexUsageLimits(() => NOW, false)
-  const sessionReset = new Date(2026, 10, 22, 16, 0).getTime()
-  const weeklyReset = new Date(2026, 10, 25, 9, 0).getTime()
+it('isolates foreign updates, keeps simultaneous account windows and credits, and resets on replacement', () => {
+  const limits = new CodexUsageLimits(() => NOW, true)
+  const fiveHours = { provider: 'codex', scope: 'window', minutes: 300, resetsAt: NOW + 60_000 }
+  const week = { provider: 'codex', scope: 'window', minutes: 10080, resetsAt: NOW + 120_000 }
   report(limits, {
     limitId: 'codex',
-    primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: sessionReset / 1000 },
-    secondary: { usedPercent: 40, windowDurationMins: 10080, resetsAt: weeklyReset / 1000 }
+    primary: { usedPercent: 100, windowDurationMins: 10080, resetsAt: week.resetsAt / 1000 },
+    secondary: { usedPercent: 100, windowDurationMins: 300, resetsAt: fiveHours.resetsAt / 1000 }
   })
   report(limits, {
     limitId: 'premium',
@@ -71,33 +72,26 @@ it('names the credits meter a separate bucket reports, keeping the windows that 
     secondary: null,
     rateLimitReachedType: 'workspace_member_credits_depleted'
   })
-  expect(
-    usageLimitOf(
-      limits,
-      'Your workspace is out of credits. Ask your workspace owner to refill in order to continue.'
-    )
-  ).toMatchObject({ window: 'credits', resetsAt: sessionReset })
-  // The next codex report names its own meter again, so the credit label does not stick.
-  report(limits, {
-    limitId: 'codex',
-    primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: sessionReset / 1000 },
-    rateLimitReachedType: null
+  expect(usageLimitOf(limits)).toEqual({ blockers: [week, fiveHours], resetsAt: week.resetsAt })
+  report(limits, { rateLimitReachedType: 'workspace_owner_credits_depleted' })
+  report(limits, { limitId: 'premium', rateLimitReachedType: null })
+  expect(usageLimitOf(limits, 'Try again at 3:05 PM.')).toEqual({
+    blockers: [{ provider: 'codex', scope: 'credits' }, week, fiveHours]
   })
-  expect(usageLimitOf(limits)).toMatchObject({ window: 'session' })
+  limits.observe('notification:account/updated', {})
+  expect(usageLimitOf(limits)).toBeUndefined()
 })
 
-it('drops the credits label once another bucket reports a clear reached type', () => {
+it.each(['free', 'go'])('keeps exact monthly and missing duration fallback on %s', (planType) => {
   const limits = new CodexUsageLimits(() => NOW, false)
-  const sessionReset = new Date(2026, 10, 22, 16, 0).getTime()
-  report(limits, {
-    limitId: 'codex',
-    primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: sessionReset / 1000 }
-  })
-  report(limits, { limitId: 'premium', rateLimitReachedType: 'workspace_member_credits_depleted' })
-  report(limits, { limitId: 'other' })
-  expect(usageLimitOf(limits)).toMatchObject({ window: 'credits' })
-  report(limits, { limitId: 'other', rateLimitReachedType: null })
-  expect(usageLimitOf(limits)).toMatchObject({ window: 'session' })
+  for (const windowDurationMins of [43200, undefined]) {
+    report(limits, { planType, primary: { usedPercent: 100, windowDurationMins } })
+    expect(usageLimitOf(limits)).toEqual({
+      blockers: [{ provider: 'codex', scope: 'window', minutes: 43200 }]
+    })
+  }
+  report(limits, { primary: { usedPercent: 100, windowDurationMins: 0 } })
+  expect(usageLimitOf(limits)).toEqual({})
 })
 
 it('skips a spent window that already reset', () => {
@@ -114,13 +108,67 @@ it('skips a spent window that already reset', () => {
   const earlierToday = new Date(2026, 10, 22, 12, 0).getTime()
   const laterToday = new Date(2026, 10, 22, 16, 0).getTime()
   const momentsAgo = NOW - 2 * 60_000
-  expect(limitAfter(earlierToday, 95)).toEqual({ window: 'weekly', resetsAt: weekly })
+  expect(limitAfter(earlierToday, 95)).toMatchObject({ window: 'weekly', resetsAt: weekly })
   expect(limitAfter(earlierToday, 40)).toBeUndefined()
-  expect(limitAfter(laterToday, 95)).toEqual({ window: 'session', resetsAt: laterToday })
-  expect(limitAfter(momentsAgo, 95)).toEqual({ window: 'weekly', resetsAt: weekly })
+  expect(limitAfter(laterToday, 95)).toMatchObject({ window: 'session', resetsAt: laterToday })
+  expect(limitAfter(momentsAgo, 95)).toMatchObject({ window: 'weekly', resetsAt: weekly })
 })
 
 it("ignores the text's time when Codex runs elsewhere (WSL, SSH, a remote host)", () => {
   const elsewhere = new CodexUsageLimits(() => NOW, false)
   expect(resetOf('You’ve hit your usage limit. Try again at 3:05 PM.', elsewhere)).toBeUndefined()
+})
+
+it('chooses a repeated reset minute at failure time and keeps it bound during replay', () => {
+  const parser = new URL('./codex-usage-limits.ts', import.meta.url).href
+  const output = execFileSync(
+    process.execPath,
+    [
+      '--import',
+      'tsx',
+      '--input-type=module',
+      '-e',
+      `
+        import { CodexUsageLimits, codexUsageLimitResetFromText } from ${JSON.stringify(parser)}
+        const first = Date.parse('2026-11-01T05:30:30Z')
+        const between = Date.parse('2026-11-01T05:45Z')
+        const gap = Date.parse('2026-03-08T07:30Z')
+        const text = 'Try again at 1:30 AM.'
+        const payload = { error: { message: text, codexErrorInfo: 'usageLimitExceeded' } }
+        const local = new CodexUsageLimits(() => between, true)
+        const withReport = new CodexUsageLimits(() => between, true)
+        const reported = Date.parse('2026-11-01T07:00Z')
+        withReport.observe('notification:account/rateLimits/updated', {
+          rateLimits: { primary: { usedPercent: 100, resetsAt: reported / 1000 } }
+        })
+        console.log(JSON.stringify({
+          repeated: local.failure(payload)?.usageLimit?.resetsAt ?? null,
+          first: codexUsageLimitResetFromText(text, first) ?? null,
+          replay: local.failure(payload, first)?.usageLimit?.resetsAt ?? null,
+          dated: codexUsageLimitResetFromText('Try again at Nov 1st, 2026 1:30 AM.', between) ?? null,
+          gapUpcoming: codexUsageLimitResetFromText('Try again at 2:30 AM.', gap - 90 * 60_000) ?? null,
+          gapPassed: codexUsageLimitResetFromText('Try again at 2:30 AM.', gap) ?? null,
+          datedGap: codexUsageLimitResetFromText('Try again at Mar 8th, 2026 2:30 AM.', gap) ?? null,
+          feb30: codexUsageLimitResetFromText('Try again at Feb 30th, 2026 3:05 PM.', Date.parse('2026-02-28T00:00Z')) ?? null,
+          apr31: codexUsageLimitResetFromText('Try again at Apr 31st, 2026 3:05 PM.', Date.parse('2026-04-30T00:00Z')) ?? null,
+          remote: new CodexUsageLimits(() => between).failure(payload)?.usageLimit?.resetsAt ?? null,
+          reported: withReport.failure(payload)?.usageLimit?.resetsAt ?? null
+        }))
+      `
+    ],
+    { encoding: 'utf8', env: { ...process.env, TZ: 'America/New_York' } }
+  )
+  expect(JSON.parse(output)).toEqual({
+    repeated: Date.parse('2026-11-01T06:31Z'),
+    first: Date.parse('2026-11-01T05:31Z'),
+    replay: null,
+    dated: Date.parse('2026-11-01T06:31Z'),
+    gapUpcoming: null,
+    gapPassed: null,
+    datedGap: null,
+    feb30: null,
+    apr31: null,
+    remote: null,
+    reported: Date.parse('2026-11-01T07:00Z')
+  })
 })

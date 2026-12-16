@@ -792,7 +792,8 @@ import {
   FederationDispatchParams,
   FederationFleetSnapshotParams,
   FederationOutputReadParams,
-  FederationReadParams
+  FederationReadParams,
+  FederationReleaseParams
 } from './orchestration/orchestration-federation-control-params'
 import {
   FederationAckParams,
@@ -1368,6 +1369,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentCliUpdate.subscribe': null,
   'agentHooks.getClaudeSideloadPolicy': null,
   'agentHooks.prepareCodexForWslPane': PrepareCodexForWslPaneParams,
+  'agentHooks.status': null,
   'agentSession.accountUsage': OptionsParams,
   'agentSession.acknowledgeAttention': AcknowledgeAttentionParams,
   'agentSession.agents': AgentsParams,
@@ -2271,7 +2273,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.federationPull': FederationPullParams,
   'orchestration.federationRead': FederationReadParams,
   'orchestration.federationReadOutput': FederationOutputReadParams,
-  'orchestration.federationRelease': FederationDispatchParams,
+  'orchestration.federationRelease': FederationReleaseParams,
   'orchestration.federationRetain': FederationDispatchParams,
   'orchestration.federationShow': FederationDispatchParams,
   'orchestration.federationStop': FederationDispatchParams,

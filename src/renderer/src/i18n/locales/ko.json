@@ -6679,7 +6679,7 @@
             "noUsageData": "사용량 데이터 없음",
             "detailed": "상세",
             "compact": "간략",
-            "notChecked": "확인 안 됨",
+            "notChecked": "아직 사용량 데이터 없음",
             "modelWeeklyLimit": "{{model}} 주간 한도: {{usage}}",
             "resetsIn": "{{duration}} 후 초기화",
             "resetsNow": "지금 초기화",
@@ -22385,7 +22385,10 @@
         "mentionChecking": "봇의 채팅 확인 중…",
         "clearingHold": "이 채팅 지우는 중…",
         "sendingPreviousMessage": "이전 메시지 보내는 중…",
-        "sendTemporarilyBlocked": "지금은 보낼 수 없습니다 — 진행 중인 작업이 끝날 때까지 기다려 주세요"
+        "sendTemporarilyBlocked": "지금은 보낼 수 없습니다 — 진행 중인 작업이 끝날 때까지 기다려 주세요",
+        "uploadNotSent": "보내지 않음: {{host}}에 연결할 수 없습니다.",
+        "uploadHostUnreachable": "{{host}}에 연결할 수 없습니다.",
+        "uploadIncomplete": "{{name}} 업로드를 완료하지 못했습니다. {{reason}}"
       },
       "tool": {
         "result": "결과",
@@ -28073,6 +28076,7 @@
       "remove": "제거…"
     },
     "usageRead": {
+      "updatesOnRun": "{{agent}}의 다음 실행 시 업데이트됩니다.",
       "reading": "사용량 읽는 중…",
       "failed": "Orca가 이 계정의 사용량을 읽지 못했습니다",
       "signInHold": "사용량을 읽으려면 이 계정에 다시 로그인하세요",
@@ -30359,7 +30363,10 @@
         "issuePermissionDenied": "이 이슈를 편집할 권한이 없습니다. GitLab 토큰 범위를 확인하세요.",
         "jobLogPermissionDenied": "이 작업의 로그를 읽을 권한이 없습니다. GitLab 토큰 범위를 확인하세요.",
         "jobProjectNotFound": "이 작업의 GitLab 프로젝트를 찾을 수 없습니다.",
-        "jobLogFailed": "작업 로그를 불러오지 못했습니다: {{detail}}"
+        "jobLogFailed": "작업 로그를 불러오지 못했습니다: {{detail}}",
+        "issueSearchUpdateRequired": "이슈를 검색하려면 더 새로운 Orca 서버가 필요합니다. 서버를 업데이트한 뒤 다시 시도하세요.",
+        "mrInvolvementUpdateRequired": "내가 참여한 MR로 필터링하려면 더 새로운 Orca 서버가 필요합니다. 서버를 업데이트한 뒤 다시 시도하세요.",
+        "readyForReviewUpdateRequired": "MR을 검토 준비 완료로 표시하려면 더 새로운 Orca 서버가 필요합니다. 서버를 업데이트한 뒤 다시 시도하세요."
       }
     },
     "startPoint": {
@@ -33281,6 +33288,7 @@
       "pickTwo": "봇을 2개 이상 선택하세요",
       "sameComputer": "그룹의 봇은 같은 컴퓨터에 있어야 합니다.",
       "pairedComputersOnly": "그룹에는 페어링된 컴퓨터의 봇만 추가할 수 있습니다.",
+      "relayedWslUnsupported": "다른 컴퓨터의 WSL 호스트에 있는 봇은 같은 호스트의 봇과만 그룹을 만들 수 있습니다.",
       "needsLocalBot": "이 그룹에는 이 컴퓨터의 봇이 하나 이상 필요합니다.",
       "pickLocalBot": "이 컴퓨터의 봇을 선택하세요",
       "thisComputer": "이 컴퓨터",
@@ -33870,6 +33878,7 @@
       "groupNameTaken": "{{name}}은(는) 이미 이 그룹에 있습니다. 멘션이 헷갈리지 않도록 멤버 이름은 서로 달라야 합니다.",
       "groupPostFromHost": "다른 컴퓨터의 봇이 있는 그룹에 게시하려면 {{host}}을(를) 사용하세요.",
       "groupPeerTooOld": "그룹에 봇을 추가하려면 {{host}}의 Orca를 업데이트하세요.",
+      "groupRelayedWslHost": "다른 컴퓨터의 WSL 호스트에 있는 봇은 같은 호스트의 봇과만 그룹을 만들 수 있습니다.",
       "attachmentUnreadable": "{{name}}을(를) 읽을 수 없습니다.",
       "attachmentTooLarge": "{{name}}이(가) {{maxMb}}MB를 넘습니다.",
       "attachmentUploading": "{{name}}을(를) 아직 업로드하는 중입니다.",
@@ -34512,7 +34521,7 @@
       },
       "manual": {
         "devConsole": "{{service}} 개발자 콘솔 열기",
-        "step1Tail": "후 <strong>Create Custom App</strong>을 클릭하고 이름을 <strong>{{name}}</strong>(으)로 지정하세요.",
+        "step1Tail": "후 <strong>Create Custom App</strong>을 클릭해 이름을 <strong>{{name}}</strong>(으)로 지정하거나 기존 앱을 사용하세요.",
         "step2": "<strong>Add Features</strong>에서 <strong>Bot</strong>을 활성화하세요. <strong>Permissions & Scopes</strong>에서 다음 권한 JSON을 일괄 가져오기하세요:",
         "copyPermissions": "권한 JSON 복사",
         "step3": "<strong>Credentials & Basic Info</strong>에서 아래에 <strong>App ID</strong>와 <strong>App Secret</strong>을 붙여넣은 다음 <strong>연결</strong>을 클릭하세요.",
@@ -35600,5 +35609,14 @@
   "rightSidebar": {
     "loadingNamedPanel": "{{panel}} 로드 중…",
     "loadingPanel": "패널 로드 중…"
+  },
+  "projectSetup": {
+    "absolutePath": "프로젝트 경로는 절대 경로여야 합니다",
+    "folderAlreadyLinked": "이 폴더는 이미 다른 프로젝트에 연결되어 있습니다.",
+    "folderRequired": "폴더 프로젝트는 선택한 호스트의 폴더에 연결해야 합니다.",
+    "ambiguousSourceFolder": "원본 폴더를 하나로 특정할 수 없습니다. 프로젝트를 다시 선택하세요.",
+    "destinationLinkUnconfirmed": "대상 호스트에서 폴더 연결을 확인하지 못했습니다.",
+    "sourceLinkUnconfirmed": "대상은 추가되었지만 원본 연결을 확인하지 못했습니다. 원본에 다시 연결한 뒤 이 설정을 다시 시도하세요.",
+    "folderLinkUpdateRequired": "폴더 프로젝트를 연결하려면 이 호스트의 Orca를 업데이트하세요."
   }
 }

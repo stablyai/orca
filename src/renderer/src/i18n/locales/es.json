@@ -6794,7 +6794,7 @@
             "noUsageData": "No usage data",
             "detailed": "Detailed",
             "compact": "Compact",
-            "notChecked": "Sin comprobar",
+            "notChecked": "Aún sin datos de uso",
             "modelWeeklyLimit": "Límite semanal de {{model}}: {{usage}}",
             "resetsIn": "Se restablece en {{duration}}",
             "resetsNow": "Se restablece ahora",
@@ -22589,7 +22589,10 @@
         "mentionChecking": "Comprobando el chat del bot…",
         "clearingHold": "Vaciando este chat…",
         "sendingPreviousMessage": "Enviando tu mensaje anterior…",
-        "sendTemporarilyBlocked": "No se puede enviar ahora: espera a que termine la acción en curso"
+        "sendTemporarilyBlocked": "No se puede enviar ahora: espera a que termine la acción en curso",
+        "uploadNotSent": "No se envió: no se puede conectar con {{host}}.",
+        "uploadHostUnreachable": "No se puede conectar con {{host}}.",
+        "uploadIncomplete": "{{name}} no terminó de subirse. {{reason}}"
       },
       "tool": {
         "result": "Resultado",
@@ -27626,6 +27629,7 @@
       "remove": "Quitar…"
     },
     "usageRead": {
+      "updatesOnRun": "Se actualizará la próxima vez que se ejecute {{agent}}.",
       "reading": "Leyendo uso…",
       "failed": "Orca no pudo leer el uso de esta cuenta",
       "signInHold": "Vuelve a iniciar sesión en esta cuenta para leer su uso",
@@ -30885,7 +30889,10 @@
         "issuePermissionDenied": "No tienes permiso para editar este issue. Comprueba los alcances de tu token de GitLab.",
         "jobLogPermissionDenied": "No tienes permiso para leer el registro de este job. Comprueba los alcances de tu token de GitLab.",
         "jobProjectNotFound": "No se pudo encontrar el proyecto de GitLab de este job.",
-        "jobLogFailed": "No se pudo cargar el registro del job: {{detail}}"
+        "jobLogFailed": "No se pudo cargar el registro del job: {{detail}}",
+        "issueSearchUpdateRequired": "Buscar issues requiere un servidor de Orca más reciente. Actualiza el servidor y vuelve a intentarlo.",
+        "mrInvolvementUpdateRequired": "Filtrar los merge requests en los que participas requiere un servidor de Orca más reciente. Actualiza el servidor y vuelve a intentarlo.",
+        "readyForReviewUpdateRequired": "Marcar un merge request como listo requiere un servidor de Orca más reciente. Actualiza el servidor y vuelve a intentarlo."
       }
     },
     "startPoint": {
@@ -33835,6 +33842,7 @@
       "pickTwo": "Elige 2 o más bots",
       "sameComputer": "Los bots de un grupo deben estar en el mismo equipo.",
       "pairedComputersOnly": "Los grupos solo pueden añadir bots de ordenadores emparejados.",
+      "relayedWslUnsupported": "Los bots del host WSL de otro equipo solo pueden estar en un grupo con bots de ese mismo host.",
       "needsLocalBot": "Este grupo necesita al menos un bot en este ordenador.",
       "pickLocalBot": "Elige un bot de este equipo",
       "thisComputer": "Este ordenador",
@@ -34426,6 +34434,7 @@
       "groupNameTaken": "{{name}} ya está en este grupo. Los miembros necesitan nombres distintos para que las menciones no sean ambiguas.",
       "groupPostFromHost": "Para publicar en un grupo con bots en otros equipos, usa {{host}}.",
       "groupPeerTooOld": "Actualiza Orca en {{host}} para añadir sus bots a un grupo.",
+      "groupRelayedWslHost": "Los bots del host WSL de otro equipo solo pueden estar en un grupo con bots de ese mismo host.",
       "attachmentUnreadable": "No se puede leer {{name}}.",
       "attachmentTooLarge": "{{name}} supera los {{maxMb}} MB.",
       "attachmentUploading": "{{name}} aún se está subiendo.",
@@ -35066,7 +35075,7 @@
       },
       "manual": {
         "devConsole": "Abrir la consola para desarrolladores de {{service}}",
-        "step1Tail": "y haz clic en <strong>Create Custom App</strong> con el nombre <strong>{{name}}</strong>.",
+        "step1Tail": "y haz clic en <strong>Create Custom App</strong> con el nombre <strong>{{name}}</strong>, o usa una app existente.",
         "step2": "En <strong>Add Features</strong>, activa <strong>Bot</strong>. En <strong>Permissions & Scopes</strong>, importa en lote este JSON de permisos:",
         "copyPermissions": "Copiar JSON de permisos",
         "step3": "En <strong>Credentials & Basic Info</strong>, pega abajo <strong>App ID</strong> y <strong>App Secret</strong> y haz clic en <strong>Conectar</strong>.",
@@ -36186,5 +36195,14 @@
       "hostAsleep": "{{host}} está en reposo. Estos reenvíos volverán a funcionar cuando se reactive: abre una terminal en él para reactivarlo.",
       "hostNeedsUpdate": "{{host}} necesita una actualización en {{machine}} antes de que estos reenvíos funcionen."
     }
+  },
+  "projectSetup": {
+    "absolutePath": "La ruta del proyecto debe ser una ruta absoluta",
+    "folderAlreadyLinked": "Esta carpeta ya está vinculada a otro proyecto.",
+    "folderRequired": "Un proyecto de carpeta debe vincularse a una carpeta del host seleccionado.",
+    "ambiguousSourceFolder": "No se puede identificar una única carpeta de origen. Vuelve a seleccionar el proyecto.",
+    "destinationLinkUnconfirmed": "No se pudo confirmar el vínculo de la carpeta en el host de destino.",
+    "sourceLinkUnconfirmed": "Se añadió el destino, pero no se pudo confirmar el vínculo del origen. Vuelve a conectar el origen y reintenta esta configuración.",
+    "folderLinkUpdateRequired": "Actualiza Orca en este host para vincular proyectos de carpeta."
   }
 }

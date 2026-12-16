@@ -195,7 +195,7 @@ export function* executableCommandLookup(
   const platform = options.platform ?? process.platform
   const pathModule = platform === 'win32' ? win32 : posix
   const expanded =
-    command.startsWith('~/') || (platform === 'win32' && command.startsWith('~\\'))
+    command.startsWith('~/') || command.startsWith('~\\')
       ? pathModule.join(options.homePath ?? homedir(), command.slice(2))
       : command
   if (pathModule.isAbsolute(expanded)) {
