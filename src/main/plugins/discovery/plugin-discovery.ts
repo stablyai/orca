@@ -145,15 +145,9 @@ async function readManifestDir(
   const artifacts = await validateDeclaredPluginArtifacts(rootDir, manifest, {
     allowCaseMismatch: !isDev
   })
-  if (!artifacts.ok) {
-    return {
-      pluginKey,
-      rootDir,
-      error: `invalid declared artifact: ${artifacts.error}`,
-      isDev
-    }
-  }
-  const files = await validateDiscoveredPluginFiles(rootDir, manifest, isDev)
+  const files = artifacts.ok
+    ? await validateDiscoveredPluginFiles(rootDir, manifest, isDev)
+    : artifacts
   if (!files.ok) {
     return { pluginKey, rootDir, error: `invalid declared artifact: ${files.error}`, isDev }
   }
