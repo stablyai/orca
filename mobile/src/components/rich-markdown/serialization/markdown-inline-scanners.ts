@@ -126,6 +126,24 @@ function nextCharPos(text: string, ch: string, from: number, cursor: SearchCurso
   return cursor[0]
 }
 
+function skipBackslash(text: string, i: number): number {
+  const next = text.charCodeAt(i + 1)
+  return next === 92 || next === 91 || next === 93 ? i + 2 : i + 1
+}
+
+function nextAltEnd(text: string, from: number, cursor: SearchCursor): number {
+  for (let pos = nextCharPos(text, ']', from, cursor); pos !== -1;) {
+    if (!oddBackslashesBefore(text, from, pos)) {
+      return pos
+    }
+    pos = nextCharPos(text, ']', pos + 1, cursor)
+  }
+  if (from < cursor[1]) {
+    cursor[1] = from
+  }
+  return -1
+}
+
 // Image scanner for `![alt](target)`: a monotonic `]` cursor, then the destination's own `)`.
 export function scanImg(
   text: string,
@@ -133,7 +151,7 @@ export function scanImg(
   bracketCursor: SearchCursor,
   closeParenFor: ParenCloseLookup
 ): ScannedBracket | null {
-  const altEnd = nextCharPos(text, ']', start + 2, bracketCursor)
+  const altEnd = nextAltEnd(text, start + 2, bracketCursor)
   if (altEnd === -1 || text.charCodeAt(altEnd + 1) !== 40 /* ( */) {
     return null
   }
@@ -157,8 +175,7 @@ export function scanLink(
   while (i < len) {
     const code = text.charCodeAt(i)
     if (code === 92 /* \ */) {
-      const next = text.charCodeAt(i + 1)
-      i += next === 92 || next === 91 ? 2 : 1
+      i = skipBackslash(text, i)
     } else if (code === 96 /* ` */) {
       if (failedCodeSpans?.has(i)) {
         return [null, crossed]
@@ -176,8 +193,8 @@ export function scanLink(
       let altEnd = i + 2
       while (altEnd < len) {
         const c = text.charCodeAt(altEnd)
-        if (c === 92 && text.charCodeAt(altEnd + 1) === 91) {
-          altEnd += 2
+        if (c === 92) {
+          altEnd = skipBackslash(text, altEnd)
         } else if (c === 93 || c === 91) {
           break
         } else {
