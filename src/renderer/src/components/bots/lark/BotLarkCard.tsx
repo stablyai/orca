@@ -14,7 +14,6 @@ import { refreshBotLark, useBotLark } from '@/lib/bot-lark-state'
 import { larkMembersOf, type Bot, type BotLarkApp } from '../../../../../shared/bot-types'
 import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { AttentionDot } from '../AttentionDot'
 import { copyConnectorDiagnostics } from '../bot-connector-diagnostics-copy'
 import { BotConnectorSection } from '../bot-connector-people'
 import type { BotConnectorTitle } from '../bot-connector-titles'
@@ -26,6 +25,8 @@ import type { BotWhoCanAskService } from '../BotWhoCanAskList'
 import { useBotComputerLabel } from '../use-bot-host-label'
 import { CopyFieldRow } from './BotLarkSetupSteps'
 import { larkCardFace } from './bot-lark-card-face'
+import { LarkCardCallout } from './LarkCardCallout'
+import { LarkConnectionInformation } from './LarkConnectionInformation'
 import {
   formatLarkPairingCommand,
   larkAdminApprovalUrl,
@@ -38,28 +39,6 @@ const BotLarkSetupDialog = lazyWithRetry(() =>
 )
 
 const LARK = { id: 'lark', Icon: LarkIcon } as const
-
-function LarkCardCallout(p: {
-  title: string
-  detail: React.ReactNode
-  action?: React.ReactNode
-  spaced?: boolean
-  children?: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <div
-      className={`mb-3 ${p.spaced ? 'space-y-2' : 'space-y-1.5'} rounded-lg border border-border bg-card p-3`}
-    >
-      <div className="flex items-center gap-2">
-        <AttentionDot />
-        <p className="min-w-0 flex-1 text-xs font-medium text-foreground">{p.title}</p>
-        {p.action}
-      </div>
-      <p className="text-xs leading-relaxed text-muted-foreground">{p.detail}</p>
-      {p.children}
-    </div>
-  )
-}
 
 export function BotLarkCard(p: {
   bot: Bot
@@ -376,6 +355,12 @@ export function BotLarkCard(p: {
       }}
       body={
         <>
+          <LarkConnectionInformation
+            app={app}
+            live={face.live}
+            busy={checkingApproval}
+            refresh={() => void checkApproval()}
+          />
           <BotConnectorSection title={t('bots.connector.howToAsk', 'How to ask')}>
             <div className="mb-3 space-y-1.5 text-xs leading-5 text-muted-foreground">
               <p>
