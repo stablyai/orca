@@ -2,7 +2,7 @@ import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-pat
 import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { useMemo, useRef } from 'react'
 import type { ArtifactRequestSource } from '@/components/artifacts/artifact-publish-flow'
-import { ArrowDown, ArrowUp, Columns2, Eye, FileText, ListTree, Rows2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Columns2, Eye, FileText, Rows2 } from 'lucide-react'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useVisibleWorktreeDiffComments } from '../../../diff-comments/use-visible-worktree-diff-comments'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -14,6 +14,7 @@ import EditorViewToggle, {
   SVG_VIEW_MODE_METADATA
 } from '../../view-mode/EditorViewToggle'
 import type { CustomEditorToggleValue, EditorToggleValue } from '../../view-mode/EditorViewToggle'
+import { MarkdownTableOfContentsToggle } from '../../markdown/navigation/MarkdownTableOfContentsToggle'
 import { MarkdownDefaultViewContextMenu } from '../../view-mode/MarkdownDefaultViewContextMenu'
 import type { EditorHeaderOpenFileState } from './editor-header'
 import { DiffNotesSendMenu } from '../../diff/review/DiffNotesSendMenu'
@@ -320,37 +321,11 @@ export function EditorPanelHeader({
           editorViewToggle
         ))}
       {canShowMarkdownTableOfContents && (
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className={`p-1 rounded hover:bg-accent hover:text-foreground transition-colors flex-shrink-0 disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground ${
-                  showMarkdownTableOfContents && !isMarkdownTableOfContentsDisabled
-                    ? 'bg-accent text-foreground'
-                    : 'text-muted-foreground'
-                }`}
-                onClick={onToggleMarkdownTableOfContents}
-                disabled={isMarkdownTableOfContentsDisabled}
-                aria-label={t(
-                  'auto.components.editor.EditorPanelHeader.5447c4f68f',
-                  'Table of Contents'
-                )}
-                aria-pressed={showMarkdownTableOfContents}
-              >
-                <ListTree size={14} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={4}>
-              {isMarkdownTableOfContentsDisabled
-                ? t(
-                    'auto.components.editor.EditorPanelHeader.146cb5473c',
-                    'Table of Contents is available in rich or preview mode'
-                  )
-                : t('auto.components.editor.EditorPanelHeader.5447c4f68f', 'Table of Contents')}
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
+        <MarkdownTableOfContentsToggle
+          open={showMarkdownTableOfContents}
+          disabled={isMarkdownTableOfContentsDisabled}
+          onToggle={onToggleMarkdownTableOfContents}
+        />
       )}
       {!isDiffSurface && createArtifactRequest ? (
         <ArtifactPublishButton

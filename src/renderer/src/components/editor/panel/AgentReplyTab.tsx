@@ -3,6 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { withoutNativeChatVisualDirectiveLines } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { MarkdownPreview, MonacoEditor } from '../editor-lazy-views'
+import { MarkdownTableOfContentsToggle } from '../markdown/navigation/MarkdownTableOfContentsToggle'
 import { MarkdownPreviewSizeGate } from '../markdown-preview/render-tree/MarkdownPreviewSizeGate'
 import EditorViewToggle, { type EditorToggleValue } from '../view-mode/EditorViewToggle'
 
@@ -18,6 +19,7 @@ export function AgentReplyTab({
 }): React.JSX.Element {
   const t = useTranslate()
   const [mode, setMode] = useState<EditorToggleValue>('preview')
+  const [showTableOfContents, setShowTableOfContents] = useState(false)
   const markdown = file.agentReplyMarkdown
   const preview = useMemo(() => withoutNativeChatVisualDirectiveLines(markdown ?? ''), [markdown])
   if (markdown === undefined) {
@@ -32,8 +34,13 @@ export function AgentReplyTab({
   }
   return (
     <>
-      <div className="flex shrink-0 justify-end border-b border-border px-3 py-1">
+      <div className="flex shrink-0 justify-end gap-1 border-b border-border px-3 py-1">
         <EditorViewToggle value={mode} modes={REPLY_VIEW_MODES} onChange={setMode} />
+        <MarkdownTableOfContentsToggle
+          open={showTableOfContents}
+          disabled={mode === 'source'}
+          onToggle={() => setShowTableOfContents((open) => !open)}
+        />
       </div>
       <div className="min-h-0 flex-1">
         {mode === 'preview' ? (
@@ -42,6 +49,8 @@ export function AgentReplyTab({
               content={preview}
               filePath={file.filePath}
               scrollCacheKey={viewStateId}
+              showTableOfContents={showTableOfContents}
+              onCloseTableOfContents={() => setShowTableOfContents(false)}
               disableImages
             />
           </MarkdownPreviewSizeGate>
