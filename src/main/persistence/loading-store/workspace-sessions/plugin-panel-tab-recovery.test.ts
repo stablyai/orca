@@ -9,6 +9,58 @@ import { loadWorkspaceLayout } from '../../../../shared/workspace-layout/persist
 import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import { panelTabsForOlderBuilds, restorePanelTabs } from './plugin-panel-tab-recovery'
 
+const emptyCatalog = { worktreeMeta: {}, folderWorkspaces: [], projectGroups: [] }
+
+it('recovers an omitted inactive workspace only while it exists on the original host', () => {
+  const context = testContext()
+  const { model } = build(context, [
+    {
+      type: 'openPluginPanelTab',
+      workspace: WS,
+      panelTabKey: 'plugin:acme.board/board',
+      tabId: 'board',
+      groupId: 'left'
+    },
+    {
+      type: 'openPluginPanelTab',
+      workspace: WS,
+      panelTabKey: 'plugin:acme.board/notes',
+      tabId: 'notes',
+      groupId: 'right',
+      split: { besideGroupId: 'left', direction: 'right' }
+    }
+  ])
+  const saved = panelTabsForOlderBuilds({
+    workspaceSession: saveWorkspaceLayout({ ...emptyLayoutBeside(), layout: model })
+  })
+  const bare = saveWorkspaceLayout({ ...emptyLayoutBeside(), layout: { ...model, workspaces: {} } })
+  const meta = {
+    displayName: 'Project',
+    comment: '',
+    linkedIssue: null,
+    linkedPR: null,
+    linkedLinearIssue: null,
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 1
+  }
+  const catalog = { ...emptyCatalog, worktreeMeta: { [WS]: meta } }
+  const { local } = restorePanelTabs(bare, undefined, saved, catalog)
+  expect(loadWorkspaceLayout(model.hostId, local, context).layout.workspaces[WS]!.groups).toEqual([
+    { id: 'left', tabOrder: ['board'] },
+    { id: 'right', tabOrder: ['notes'] }
+  ])
+  expect(panelTabsForOlderBuilds({ workspaceSession: local })).toEqual(saved)
+  expect(restorePanelTabs(bare, undefined, saved, emptyCatalog).local).toBe(bare)
+  const other = {
+    ...emptyCatalog,
+    worktreeMeta: { [WS]: { ...meta, hostId: 'ssh:other' as const } }
+  }
+  expect(restorePanelTabs(bare, undefined, saved, other).local).toBe(bare)
+})
+
 it('restores dropped panel tabs around a legacy edit and forgets intentional closes', () => {
   const context = testContext()
   const { model } = build(context, [
@@ -43,9 +95,9 @@ it('restores dropped panel tabs around a legacy edit and forgets intentional clo
   const state = {
     workspaceSession: saveWorkspaceLayout({ ...emptyLayoutBeside(), layout: older.model })
   }
-  const { local } = restorePanelTabs(state.workspaceSession, undefined, saved)
+  const { local } = restorePanelTabs(state.workspaceSession, undefined, saved, emptyCatalog)
   expect(panelTabsForOlderBuilds(state)).toBeUndefined()
-  expect(restorePanelTabs(local, undefined, saved).local).toBe(local)
+  expect(restorePanelTabs(local, undefined, saved, emptyCatalog).local).toBe(local)
   const loaded = loadWorkspaceLayout(model.hostId, local, context)
   expect(loaded.layout.workspaces[WS]!.groups).toEqual([
     { id: 'left', tabOrder: ['a', 'board', 'b'] },

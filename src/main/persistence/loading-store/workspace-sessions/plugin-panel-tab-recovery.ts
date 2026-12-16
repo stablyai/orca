@@ -1,8 +1,16 @@
 import { z } from 'zod'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { isPluginPanelTabKey } from '../../../../shared/plugins/frames/plugin-tab-key'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import {
+  folderIdOfSelector,
+  normalizeWorkspaceSessionKeyToWorkspaceId
+} from '../../../../shared/workspace/identity/workspace-scope'
 import {
   heldEmptyGroupsOf,
   placeHeldEmptyGroups
@@ -13,6 +21,7 @@ import type {
   TabGroupLayoutNode
 } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
+  executionHostOfPartition,
   normalizeWorkspaceSessionPartitionId,
   personWorkspacePartition,
   TEAMMATE_HOMES_SESSION_PARTITION
@@ -22,8 +31,18 @@ import {
   tabGroupLayoutNodeSchema,
   tabSchema
 } from '../../../../shared/workspace-session/workspace-session-tab-schemas'
+import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+import { listAllWorktreeMetaEntries } from '../worktree-metadata/worktree-host-meta-projection'
 
 type Sessions = Pick<PersistedState, 'workspaceSession' | 'workspaceSessionsByHostId'>
+type Catalog = Pick<
+  PersistedState,
+  | 'worktreeMeta'
+  | 'worktreeMetaByIdentity'
+  | 'worktreeIdentityAliases'
+  | 'folderWorkspaces'
+  | 'projectGroups'
+>
 type SavedPanels = { host: string; key: string; tabs: Tab[]; tree?: TabGroupLayoutNode }
 
 /** Older builds preserve unknown profile domains, but strip unknown fields inside sessions. */
@@ -52,7 +71,8 @@ export function panelTabsForOlderBuilds(state: Sessions): SavedPanels[] | undefi
 
 function restoreWorkspace(
   session: WorkspaceSessionState,
-  { key, tabs, tree }: SavedPanels
+  { key, tabs, tree }: SavedPanels,
+  exists: (worktreeId: string) => boolean
 ): WorkspaceSessionState {
   const worktreeId = normalizeWorkspaceSessionKeyToWorkspaceId(key)
   const current = session.unifiedTabs?.[key]
@@ -63,7 +83,8 @@ function restoreWorkspace(
     !current &&
     !session.tabGroups?.[key] &&
     session.activeWorktreeId !== worktreeId &&
-    session.activeWorkspaceKey !== key
+    session.activeWorkspaceKey !== key &&
+    !exists(worktreeId)
   ) {
     return session
   }
@@ -141,7 +162,8 @@ function restoreWorkspace(
 export function restorePanelTabs(
   local: WorkspaceSessionState,
   hosts: Sessions['workspaceSessionsByHostId'],
-  raw: unknown
+  raw: unknown,
+  catalog: Catalog
 ): { local: WorkspaceSessionState; hosts: Sessions['workspaceSessionsByHostId'] } {
   if (!Array.isArray(raw)) {
     return { local, hosts }
@@ -154,6 +176,22 @@ export function restorePanelTabs(
   })
   let restoredLocal = local
   let restoredHosts = hosts
+  // A legacy save can omit every session key for an inactive, panel-only workspace.
+  let worktrees: Set<string> | undefined
+  function exists(host: ExecutionHostId, worktreeId: string): boolean {
+    const folder = folderIdOfSelector(physicalWorkspaceOf(worktreeId))
+    if (folder) {
+      return catalog.folderWorkspaces.some(
+        (row) => row.id === folder && getFolderWorkspaceHostId(row, catalog.projectGroups) === host
+      )
+    }
+    worktrees ??= new Set(
+      listAllWorktreeMetaEntries({ state: catalog }).map((entry) =>
+        composeWorktreeHostIdentity(entry.hostId, entry.worktreeId)
+      )
+    )
+    return worktrees.has(composeWorktreeHostIdentity(host, worktreeId))
+  }
   for (const row of raw) {
     const parsed = schema.safeParse(row)
     if (!parsed.success) {
@@ -168,12 +206,13 @@ export function restorePanelTabs(
     ) {
       continue
     }
+    const known = (worktreeId: string) => exists(executionHostOfPartition(id), worktreeId)
     if (id === LOCAL_EXECUTION_HOST_ID) {
-      restoredLocal = restoreWorkspace(restoredLocal, parsed.data)
+      restoredLocal = restoreWorkspace(restoredLocal, parsed.data, known)
     } else {
       const session = restoredHosts?.[id]
       if (session) {
-        const recovered = restoreWorkspace(session, parsed.data)
+        const recovered = restoreWorkspace(session, parsed.data, known)
         if (recovered !== session) {
           restoredHosts = { ...restoredHosts, [id]: recovered }
         }

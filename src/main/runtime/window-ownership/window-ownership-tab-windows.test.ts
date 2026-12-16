@@ -267,6 +267,16 @@ function harness(
   }
 }
 
+function withSeparateGroup() {
+  const h = harness()
+  const besideGroupId = h.groupOf(h.c)
+  h.write({ type: 'splitGroup', workspace: WS, tabId: h.c, besideGroupId, direction: 'right' })
+  return h
+}
+
+const panelTabKey = 'plugin:acme.board/board'
+const panel = { type: 'openPluginPanelTab', workspace: WS, panelTabKey } as const
+
 describe('tab windows (stage 2 §11 file 3)', () => {
   it('pops a tab out atomically: claim, layout, holder and frame change in one task', async () => {
     const h = harness({ heldInput: { 'pty-a': 'a', 'pty-b': 'ls\r' } })
@@ -305,15 +315,16 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     h.assertInvariants()
   })
 
-  it('keeps the receiving window’s panel when a second copy returns', async () => {
-    const panelTabKey = 'plugin:acme.board/board'
-    const panel = { type: 'openPluginPanelTab', workspace: WS, panelTabKey } as const
-    const h = harness({ more: () => [{ ...panel, tabId: 'detached' }] })
-    const windowKey = await h.popOut('detached')
+  it('returns a terminal and folds its duplicate panel in one frame', async () => {
+    const h = harness()
+    const windowKey = await h.popOut(h.b)
+    h.write({ ...panel, groupId: h.groupOf(h.b) })
     const groupId = h.groupOf(h.a)
     const visible = layoutGroupsVisibility(h.layout(), new Set([groupId]))
     h.write({ ...panel, groupId, tabId: 'home' }, visible)
+    h.observations.length = 0
     await h.service.release(windowKey)
+    expect(h.observations.filter(({ at }) => at === 'frame')).toHaveLength(1)
     expect(h.layout().groups.map((group) => group.tabOrder)).toEqual([[h.a, h.b, h.c, 'home']])
     h.assertInvariants()
   })
@@ -495,17 +506,7 @@ describe('tab windows (stage 2 §11 file 3)', () => {
   })
 
   it('a claim change with no layout write publishes it; a split pop-out rides its write', async () => {
-    const h = harness({
-      more: (model) => [
-        {
-          type: 'splitGroup',
-          workspace: WS,
-          tabId: model.workspaces[WS]!.tabs[2]!.id,
-          besideGroupId: model.workspaces[WS]!.groups[0]!.id,
-          direction: 'right'
-        }
-      ]
-    })
+    const h = withSeparateGroup()
     const count = (at: string) => h.observations.filter((o) => o.at === at).length
 
     // c has a group of its own: the pop-out is a claim and nothing else.
@@ -549,24 +550,23 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     h.assertInvariants()
   })
 
-  it('a whole group moved into a tab window keeps its place, and closing the window leaves it there (§6.3)', async () => {
-    const h = harness({
-      more: (model) => [
-        {
-          type: 'splitGroup',
-          workspace: WS,
-          tabId: model.workspaces[WS]!.tabs[2]!.id,
-          besideGroupId: model.workspaces[WS]!.groups[0]!.id,
-          direction: 'right'
-        }
-      ]
-    })
+  it.each([false, true])('keeps whole groups (§6.3), duplicate panel %s', async (duplicate) => {
+    const h = withSeparateGroup()
     const tabWindow = await h.popOut(h.a)
     const tree = structuredClone(h.layout().groupLayout)
     const groupC = h.groupOf(h.c)
+    const tabIds = [h.c]
+    if (duplicate) {
+      h.write({ ...panel, groupId: h.groupOf(h.a) })
+      h.write(
+        { ...panel, groupId: groupC, tabId: 'other' },
+        layoutGroupsVisibility(h.layout(), new Set([groupC]))
+      )
+      tabIds.push('other')
+    }
 
     const moved = await h.service.groups.moveTabs(
-      { hostId: HOST, workspaceKey: WS, tabIds: [h.c], target: { windowKey: tabWindow } },
+      { hostId: HOST, workspaceKey: WS, tabIds, target: { windowKey: tabWindow } },
       { cause: 'user' }
     )
     expect(moved).toEqual({ ok: true, windowKey: tabWindow })

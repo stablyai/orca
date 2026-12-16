@@ -1,9 +1,15 @@
 import { isPluginPanelTabKey } from '../../plugins/frames/plugin-tab-key'
 import { applied, refuse, type Applied } from './workspace-layout-command-steps'
 import type { CommandOf, LayoutContext } from '../workspace-layout-command-types'
-import { drawnTabOpen, withSendersGroup } from './workspace-layout-content-commands'
+import {
+  drawnTabOpen,
+  missingSenderGroup,
+  withSendersGroup
+} from './workspace-layout-content-commands'
 import type { LayoutTab, WorkspaceLayoutModel } from '../workspace-layout-model'
-import { placeContentTab } from './workspace-layout-tab-commands'
+import type { PanelTransfer } from '../workspace-layout-tab-placement'
+import { moveTab, splitGroup } from './workspace-layout-group-commands'
+import { closeTabs, placeContentTab } from './workspace-layout-tab-commands'
 
 export function openPluginPanelTab(
   model: WorkspaceLayoutModel,
@@ -19,6 +25,9 @@ export function openPluginPanelTab(
   const drawn = drawnTabOpen(model, key, command.tabId, samePanel)
   if (drawn) {
     return drawn
+  }
+  if (missingSenderGroup(model.workspaces[key], command.groupId)) {
+    return refuse('group_not_found')
   }
   // A panel tab in another window cannot be activated by the sender.
   const existing = model.workspaces[key]?.tabs.find(
@@ -39,29 +48,70 @@ export function openPluginPanelTab(
   return applied(placeContentTab(target, key, tab, command, context).model, { tabId: tab.id })
 }
 
-export function canFoldPanelTabs(
+export function applyPanelTransfer(
   model: WorkspaceLayoutModel,
-  command: CommandOf<'closeTabs'>
-): boolean {
-  const { panelFolds, tabIds } = command
-  if (!panelFolds) {
-    return true
-  }
+  command: CommandOf<'closeTabs'>,
+  { folds, moves }: PanelTransfer,
+  context: LayoutContext
+): Applied {
+  const { workspace, tabIds } = command
   const panels = new Map(
     (model.workspaces[command.workspace]?.tabs ?? [])
       .filter((tab) => tab.kind === 'plugin-panel')
       .map((tab) => [tab.id, tab.entityId])
   )
   const closing = new Set(tabIds)
-  return (
-    closing.size === tabIds.length &&
-    tabIds.length === panelFolds.length &&
-    panelFolds.every(
+  if (
+    !folds.length ||
+    closing.size !== tabIds.length ||
+    tabIds.length !== folds.length ||
+    folds.some(
       ({ tabId, keepId, key }, index) =>
-        tabIds[index] === tabId &&
-        panels.get(tabId) === key &&
-        panels.get(keepId) === key &&
-        !closing.has(keepId)
+        tabIds[index] !== tabId ||
+        panels.get(tabId) !== key ||
+        panels.get(keepId) !== key ||
+        closing.has(keepId)
     )
-  )
+  ) {
+    return refuse('group_set_changed')
+  }
+  let next = model
+  for (const move of moves) {
+    let toGroupId = 'toGroupId' in move ? move.toGroupId : undefined
+    for (const step of move.moves) {
+      if (!toGroupId && 'besideGroupId' in move) {
+        const split = splitGroup(
+          next,
+          {
+            type: 'splitGroup',
+            workspace,
+            tabId: step.tabId,
+            besideGroupId: move.besideGroupId,
+            direction: 'right'
+          },
+          context
+        )
+        if (!split.ok || !split.result.groupId) {
+          return refuse('group_set_changed')
+        }
+        next = split.model
+        toGroupId = split.result.groupId
+        continue
+      }
+      if (!toGroupId) {
+        return refuse('group_not_found')
+      }
+      const moved = moveTab(next, { type: 'moveTab', workspace, toGroupId, ...step }, context)
+      if (!moved.ok) {
+        if (moved.code === 'tab_exists' && 'foldEditors' in move && move.foldEditors) {
+          closing.add(step.tabId)
+          continue
+        }
+        return moved
+      }
+      next = moved.model
+    }
+  }
+  const result = closeTabs(next, { ...command, tabIds: [...closing] }, context)
+  return result.ok && result.result.refused?.length ? refuse('group_set_changed') : result
 }

@@ -11,6 +11,7 @@ export type VisibleTabRef = {
   type: 'terminal' | 'editor' | 'agent-session' | 'browser' | 'simulator'
   id: string
   tabId?: string
+  isPluginPanel?: true
 }
 
 export type ActiveTabNavOrderIds = {
@@ -48,7 +49,12 @@ export function getGroupVisibleTabOrder(
     }
     if (toVisibleTabType(tab.contentType) === 'agent-session') {
       // These surfaces are backed by the unified tab itself.
-      return { type: 'agent-session', id: tab.entityId, tabId: tab.id }
+      return {
+        type: 'agent-session',
+        id: tab.entityId,
+        tabId: tab.id,
+        ...(tab.contentType === 'plugin-panel' ? { isPluginPanel: true } : {})
+      }
     }
     return editorEntityIds.has(tab.entityId)
       ? { type: 'editor', id: tab.entityId, tabId: tab.id }

@@ -162,10 +162,22 @@ export function normalizeLoadedProfileState(
   } = parsed
 
   const hosts = normalizeLoadedHostSessions(parsed, defaults, local, markNeedsSave)
+  const folderWorkspaces = normalizeFolderWorkspaces(
+    parsed.folderWorkspaces,
+    normalizedProjectGroups
+  )
+  const worktreeMetaByIdentity = hydrateWorktreeMetaAliasProjection(parsed)
   const { local: workspaceSession, hosts: workspaceSessionsByHostId } = restorePanelTabs(
     local,
     hosts,
-    pluginPanelTabs
+    pluginPanelTabs,
+    {
+      worktreeMeta: parsed.worktreeMeta ?? defaults.worktreeMeta,
+      worktreeMetaByIdentity,
+      worktreeIdentityAliases: parsed.worktreeIdentityAliases,
+      folderWorkspaces,
+      projectGroups: normalizedProjectGroups
+    }
   )
   if (workspaceSession !== local || workspaceSessionsByHostId !== hosts) {
     markNeedsSave()
@@ -184,14 +196,12 @@ export function normalizeLoadedProfileState(
     ),
     projects: projectCatalog.projects,
     projectHostSetups: projectCatalog.projectHostSetups,
-    folderWorkspaces: normalizeFolderWorkspaces(parsed.folderWorkspaces, normalizedProjectGroups),
+    folderWorkspaces,
     folderWorkspaceDiffComments: normalizeFolderWorkspaceDiffComments(
       parsed.folderWorkspaceDiffComments
     ),
     // Rehydrate canonical aliases/shared references omitted by serialization; absence stays absent.
-    ...(parsed.worktreeMetaByIdentity === undefined
-      ? {}
-      : { worktreeMetaByIdentity: hydrateWorktreeMetaAliasProjection(parsed) }),
+    ...(worktreeMetaByIdentity === undefined ? {} : { worktreeMetaByIdentity }),
     worktreeLineageById,
     mobileClientTabSelectionsByDeviceId: normalizePersistedMobileClientTabSelections(
       parsed.mobileClientTabSelectionsByDeviceId

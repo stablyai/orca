@@ -71,6 +71,11 @@ describe('openPluginPanelTab', () => {
       ).model.workspaces[WS]!.groups.map((group) => group.tabOrder)
     expect(open()).toEqual([['a'], ['b', 'panel']])
     expect(open('first')).toEqual([['a', 'panel'], ['b']])
+    const stale = openBoard({ groupId: 'removed', afterTabId: 'b' })
+    expect(applyLayoutCommand(model, stale, context)).toMatchObject({
+      ok: false,
+      code: 'group_not_found'
+    })
   })
 
   it('answers with the tab the workspace already has for that panel and adds none', () => {
@@ -119,10 +124,13 @@ describe('openPluginPanelTab', () => {
         type: 'closeTabs',
         workspace: WS,
         tabIds: ['board', 'notes'],
-        panelFolds: [
-          { tabId: 'board', keepId: 'kept', key: BOARD },
-          { tabId: 'notes', keepId: 'gone', key: notes }
-        ]
+        panelTransfer: {
+          moves: [],
+          folds: [
+            { tabId: 'board', keepId: 'kept', key: BOARD },
+            { tabId: 'notes', keepId: 'gone', key: notes }
+          ]
+        }
       },
       context
     )

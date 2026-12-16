@@ -1,7 +1,7 @@
 import type { OpenBrowserTabFields } from './workspace-layout-browser-open-command'
 // Pure commands change layout only; runtime owns catalog/path/host-support/liveness refusals requiring external facts.
 
-import type { DrawnTabPlacement } from './workspace-layout-tab-placement'
+import type { DrawnTabPlacement, PanelTransfer } from './workspace-layout-tab-placement'
 import type { LayoutClientVisibility } from './client-views/workspace-layout-client-visibility'
 import type { LiveTerminalAdoption } from './commands/workspace-layout-terminal-adoption'
 import type { SleepingAgentSessionRecord } from '../agent-session/lifecycle/agent-session-resume'
@@ -73,7 +73,7 @@ export type LayoutCommand =
       type: 'closeTabs'
       tabIds: string[]
       /** Desktop window rejoin. Every source must still have its matching survivor. */
-      panelFolds?: readonly { tabId: string; keepId: string; key: string }[]
+      panelTransfer?: PanelTransfer
       force?: boolean
       /** The sender confirms pinned closes itself (new phones, the CLI without --force). */
       refusePinned?: boolean

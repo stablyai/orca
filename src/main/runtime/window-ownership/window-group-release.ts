@@ -25,7 +25,11 @@ import {
   type HeldInput
 } from './window-group-commit'
 import { groupOfTab, ownershipLevelsOf } from './window-group-ownership'
-import { finishPanelTransfer, incomingPanelDuplicates } from './window-group-panel-tabs'
+import {
+  incomingPanelDuplicates,
+  returnWithPanelFolds,
+  returnToOrigin
+} from './window-group-panel-tabs'
 
 /**
  * §6.2/S8: claimed tabs go back to the workspace's owner. A window's lone popped-out group returns into
@@ -63,6 +67,9 @@ export async function moveBack(
       byGroup.set(groupId, [...(byGroup.get(groupId) ?? []), tabId])
     }
   }
+  if (folds.length) {
+    return returnWithPanelFolds(ctx, ws, initial, byGroup, folds, held, reason, extra)
+  }
   for (const [groupId, moving] of byGroup) {
     const layout = ports.layout.readWorkspace?.(ws) ?? initial
     const group = layout.groups.find((candidate) => candidate.id === groupId)
@@ -90,7 +97,7 @@ export async function moveBack(
       return committed
     }
   }
-  return finishPanelTransfer(ctx, ws, initial.worktreeId, receiver, folds, held, reason, extra)
+  return { ok: true }
 }
 
 async function moveWholeGroupBack(
@@ -143,22 +150,10 @@ async function splitTabsBack(
   reason: TransferReason,
   extra: CommitExtra
 ): Promise<Committed> {
-  const { workspaceKey, groupId, returnTo } = claim
-  const receiver = ownerOfWorkspace(ctx.state, ws)
-  const origin = returnTo && layout.groups.find((group) => group.id === returnTo.groupId)
-  if (origin && ownerOfGroup(ownershipLevelsOf(ctx.state), ws, origin.id) === receiver) {
-    const before = returnTo.beforeTabId && origin.tabOrder.includes(returnTo.beforeTabId)
-    const at = before ? origin.tabOrder.indexOf(returnTo.beforeTabId!) : origin.tabOrder.length
-    const moves = moveSteps(moving, at === 0 ? null : origin.tabOrder[at - 1])
-    return runCommit(
-      ctx,
-      ws,
-      { type: 'moveTabs', workspace: workspaceKey, toGroupId: origin.id, moves },
-      noClaimChange,
-      held,
-      reason,
-      extra
-    )
+  const { workspaceKey, groupId } = claim
+  const command = returnToOrigin(ctx, ws, layout, claim, moving)
+  if (command) {
+    return runCommit(ctx, ws, command, noClaimChange, held, reason, extra)
   }
   let newGroupId: string | undefined
   const split = await runCommit(

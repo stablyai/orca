@@ -25,7 +25,7 @@ export type WindowLayoutCommand =
         | {
             type: 'closeTabs'
             tabIds: [string, ...string[]]
-            panelFolds: NonNullable<CommandOf<'closeTabs'>['panelFolds']>
+            panelTransfer: NonNullable<CommandOf<'closeTabs'>['panelTransfer']>
           }
         | { browserTabId: string }
         | { type: 'replaceTabContent' }

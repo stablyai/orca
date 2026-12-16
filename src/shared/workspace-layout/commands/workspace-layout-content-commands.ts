@@ -8,6 +8,7 @@ import type {
   LayoutContentTab,
   LayoutEditorFile,
   LayoutTab,
+  WorkspaceLayout,
   WorkspaceLayoutModel
 } from '../workspace-layout-model'
 import { withWorkspace } from './workspace-layout-removal'
@@ -25,6 +26,18 @@ function contentTab(
     color: null,
     ...fields
   }
+}
+
+/** A sender may still show its own root while main only has empty splits. */
+export function missingSenderGroup(
+  workspace: WorkspaceLayout | undefined,
+  groupId: string | undefined
+): boolean {
+  return (
+    !!groupId &&
+    !!workspace?.groups.some((group) => group.tabOrder.length > 0) &&
+    !workspace.groups.some((group) => group.id === groupId)
+  )
 }
 
 /** Reuse the same file in the target group, updating its record and pinning nonpreview opens. Other split groups may keep their own tab for that file. */
@@ -54,14 +67,7 @@ export function openEditorTab(
     const next = withEditorFile(drawn.model, key, command.file)
     return applied(withEditorView(next, key, command.tabId, command.view), drawn.result)
   }
-  const hasExistingGroups = workspace?.groups.some((entry) => entry.tabOrder.length > 0)
-  if (
-    command.groupId &&
-    hasExistingGroups &&
-    !workspace?.groups.some((entry) => entry.id === command.groupId)
-  ) {
-    // Another group would put the tab where its sender did not. With only empty split groups left,
-    // the sender drew the workspace before main's frame did: the tab lands in main's first one.
+  if (missingSenderGroup(workspace, command.groupId)) {
     return refuse('group_not_found')
   }
   const target = withSendersGroup(model, key, command.groupId)
