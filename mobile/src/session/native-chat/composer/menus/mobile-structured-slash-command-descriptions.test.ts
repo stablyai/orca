@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import type { DiscoveredSkill } from '../../../../../../src/shared/skills/discovery/skills'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import { mobileComposerCatalog } from './mobile-native-chat-composer-menu'
+import {
+  mobileComposerCatalog,
+  mobileComposerSkillTokens
+} from './mobile-native-chat-composer-menu'
 
 // Stands in for a non-English catalog: every translated row shows its key instead of English.
 const t: Translate = (key) => `«${key}»`
@@ -144,5 +148,46 @@ describe('structured slash descriptions on the phone', () => {
     ])
     expect(codexRows.get('browser')).toBe('Invoke a browser agent for web tasks.')
     expect(codexRows.get('grill-me')).toBe('Interview me to align on a plan.')
+  })
+
+  it('classifies installed namesake skills before localizing Antigravity descriptions', () => {
+    const installedSkill: DiscoveredSkill = {
+      id: 'skill:grill-me',
+      name: 'grill-me',
+      description: 'Interview me to align on a plan.',
+      providers: ['agent-skills'],
+      sourceKind: 'home',
+      sourceLabel: 'Shared skills',
+      rootPath: '/home/user/.agents/skills',
+      directoryPath: '/home/user/.agents/skills/grill-me',
+      skillFilePath: '/home/user/.agents/skills/grill-me/SKILL.md',
+      installed: true,
+      updatedAt: null
+    }
+    const catalog = mobileComposerCatalog({
+      agent: 'antigravity',
+      structured: {
+        reported: [
+          {
+            name: 'goal',
+            description: 'Run until the specified goal is completely finished.',
+            kind: 'command'
+          },
+          { name: 'grill-me', description: 'Interview me to align on a plan.', kind: 'command' }
+        ],
+        conversationCommands: ['clear', 'compact'],
+        mcpPanel: true
+      },
+      discovery: { status: 'ready', skills: [installedSkill] },
+      interactionModeSupported: false,
+      t
+    })
+    const rows = new Map(catalog.commands.map((command) => [command.name, command]))
+    expect(rows.get('goal')?.description).toBe(
+      '«components.native-chat.slashCommandDescriptions.antigravityGoal»'
+    )
+    expect(rows.get('grill-me')?.kindUnspecified).toBe(true)
+    expect(rows.get('grill-me')?.description).toBe('Interview me to align on a plan.')
+    expect(mobileComposerSkillTokens(catalog).has('/grill-me')).toBe(true)
   })
 })

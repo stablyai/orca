@@ -75,7 +75,7 @@ export function localizeMobileStructuredSlashCommands(
       if (byDescription && Object.hasOwn(byDescription, description)) {
         nextDescription = byDescription[description](t)
       }
-    } else if (agent === 'antigravity') {
+    } else if (agent === 'antigravity' && !command.kindUnspecified) {
       nextDescription = localizeAntigravitySlashCommandDescription(command.name, description, t)
     }
     if (nextDescription === undefined) {
