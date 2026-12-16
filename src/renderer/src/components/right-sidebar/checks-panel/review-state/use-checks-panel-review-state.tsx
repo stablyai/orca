@@ -102,15 +102,20 @@ export function useChecksPanelReviewState(model: ChecksPanelReviewStateInput) {
           true
         )
       : checksHeadCacheKey
-  const checksCacheKey = useAppStoreKey('checksCache', (checksCache) =>
-    checksHeadCacheKey
-      ? checksCache[checksHeadCacheKey]
-        ? checksHeadCacheKey
-        : checksCache[checksLegacyCacheKey]
-          ? checksLegacyCacheKey
-          : checksHeadCacheKey
-      : ''
-  )
+  const prHeadSha = pr?.headSha
+  const checksCacheKey = useAppStoreKey('checksCache', (checksCache) => {
+    if (!checksHeadCacheKey) {
+      return ''
+    }
+    if (checksCache[checksHeadCacheKey]) {
+      return checksHeadCacheKey
+    }
+    const legacyEntry = checksCache[checksLegacyCacheKey]
+    if (legacyEntry && (!prHeadSha || legacyEntry.headSha === prHeadSha)) {
+      return checksLegacyCacheKey
+    }
+    return checksHeadCacheKey
+  })
   const commentsCacheKey = isGitHubPRCacheTarget
     ? getGitHubRepoCacheKey(
         repo!.path,

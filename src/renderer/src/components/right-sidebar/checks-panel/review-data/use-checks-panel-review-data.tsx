@@ -1,6 +1,7 @@
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
+import { isFresh } from '@/store/github/cache/cache-policy'
 import { checksPanelAsyncResultKey } from '../refresh/checks-panel-async-result-key'
 import { loadGitLabJobLogDetails } from '@/runtime/repository-gitlab/gitlab-job-trace-client'
 import { checksPanelLoadErrorMessage } from './checks-panel-forge-owner'
@@ -56,6 +57,8 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
   } = model
   const commentsLoadedRef = useRef(commentsLoaded)
   commentsLoadedRef.current = commentsLoaded
+  const commentsCacheKeyRef = useRef(commentsCacheKey)
+  commentsCacheKeyRef.current = commentsCacheKey
   const fetchComments = useCallback(
     async ({
       force = false,
@@ -74,7 +77,13 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
       if (!repo || !targetPRNumber) {
         return
       }
-      if (!commentsLoadedRef.current) {
+      const cached =
+        prNumberOverride == null && prRepoOverride == null && commentsCacheKeyRef.current
+          ? useAppStore.getState().commentsCache[commentsCacheKeyRef.current]
+          : undefined
+      const willHitFreshCache = !force && !userRefresh && isFresh(cached)
+      const startedLoading = !commentsLoadedRef.current || !willHitFreshCache
+      if (startedLoading) {
         setCommentsLoading(true)
       }
       try {
@@ -109,6 +118,7 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
         setCommentsError(checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo)))
       } finally {
         if (
+          startedLoading &&
           isCurrentAsyncResult(
             checksPanelAsyncResultKey(prCacheKey, branch, targetPRNumber, targetPRRepo, pr?.headSha)
           )
@@ -210,7 +220,11 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
       pr?.prRepo,
       pr?.headSha
     )
-    if (!commentsLoadedRef.current) {
+    const cached = commentsCacheKeyRef.current
+      ? useAppStore.getState().commentsCache[commentsCacheKeyRef.current]
+      : undefined
+    const startedLoading = !commentsLoadedRef.current || !isFresh(cached)
+    if (startedLoading) {
       setCommentsLoading(true)
     }
     void fetchPRComments(repo.path, prNumber, {
@@ -221,13 +235,17 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
       (result) => {
         if (!cancelled && isCurrentAsyncResult(requestKey)) {
           setComments(result)
-          setCommentsLoading(false)
+          if (startedLoading) {
+            setCommentsLoading(false)
+          }
         }
       },
       () => {
         if (!cancelled && isCurrentAsyncResult(requestKey)) {
           setComments(null)
-          setCommentsLoading(false)
+          if (startedLoading) {
+            setCommentsLoading(false)
+          }
         }
       }
     )

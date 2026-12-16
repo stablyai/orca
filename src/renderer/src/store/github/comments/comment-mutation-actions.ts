@@ -17,7 +17,10 @@ import {
 import { prCommentsCacheSuffix, sourceScopedRepoCacheKey } from '../cache/cache-identity'
 import { withBoundedCacheEntry } from '../cache/cache-policy'
 import { hasUsableCommentPayload, mergePRCommentIntoList } from './pr-comment-cache'
-import { inflightCommentsRequests } from '../requests/request-coordination'
+import {
+  bumpCommentsMutationVersion,
+  inflightCommentsRequests
+} from '../requests/request-coordination'
 import {
   getGitHubRepoSourceSettings,
   getGitHubSourceTarget,
@@ -253,6 +256,9 @@ export const createCommentMutationActions = (
       options?.sourceContext,
       repo !== undefined
     )
+    bumpCommentsMutationVersion(cacheKey)
+    // Retire any read begun before this mutation so its stale list cannot write back to the cache.
+    inflightCommentsRequests.delete(cacheKey)
     set((state) => {
       const entry = state.commentsCache[cacheKey]
       if (!entry?.data) {

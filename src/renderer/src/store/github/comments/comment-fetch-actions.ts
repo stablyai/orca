@@ -6,6 +6,7 @@ import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { prCommentsCacheSuffix, sourceScopedRepoCacheKey } from '../cache/cache-identity'
 import { isFresh, withBoundedCacheEntry } from '../cache/cache-policy'
 import {
+  getCommentsMutationVersion,
   inflightCommentsRequests,
   nextProviderRequestId,
   ownsInflightRequest
@@ -56,6 +57,7 @@ export const createCommentFetchActions = (
 
     const requestId = nextProviderRequestId()
     const requestStartedAt = Date.now()
+    const startMutationVersion = getCommentsMutationVersion(cacheKey)
     // Carry the replaced read's local posts: its reply will no longer publish them.
     const postedComments: PRComment[] = [...(inflightRequest?.postedComments ?? [])]
     let reply: Promise<PRComment[]> | undefined
@@ -99,11 +101,17 @@ export const createCommentFetchActions = (
             throw err
           })
         })
-        if (!ownsInflightRequest(inflightCommentsRequests, cacheKey, requestId)) {
-          // Its callers show the owner's answer, so a late superseded reply cannot repaint older comments.
+        const mutatedDuringRead = getCommentsMutationVersion(cacheKey) !== startMutationVersion
+        if (
+          mutatedDuringRead ||
+          !ownsInflightRequest(inflightCommentsRequests, cacheKey, requestId)
+        ) {
+          // Its callers show the owner's or mutated cache's answer, so a late superseded reply cannot repaint older comments.
           await inflightCommentsRequests.get(cacheKey)?.promise
           const latest = get().commentsCache[cacheKey]
-          return latest?.data && latest.fetchedAt >= requestStartedAt ? latest.data : comments
+          return latest?.data && (mutatedDuringRead || latest.fetchedAt >= requestStartedAt)
+            ? latest.data
+            : comments
         }
         if (postedComments.length > 0) {
           const currentById = new Map(

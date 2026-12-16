@@ -12,7 +12,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useChecksPanelModel, type ChecksPanelModel } from './ChecksPanel'
 import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useAppStore } from '@/store/index'
-import { getGitHubPRCacheKey } from '../../../../../shared/github/cache/github-cache-key'
+import { prChecksCacheSuffix } from '@/store/github/cache/cache-identity'
+import {
+  getGitHubPRCacheKey,
+  getGitHubRepoCacheKey
+} from '../../../../../shared/github/cache/github-cache-key'
+import { derivePullRequestSidebarDetailsState } from './review-data/pull-request-sidebar-detail-state'
 import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
 import type { PRInfo } from '../../../../../shared/github/pull-requests/pull-request-types'
@@ -254,8 +259,30 @@ function PanelProbe({
   const coldChecks = visible && Boolean(model.prNumber) && !model.checksLoaded && !model.checksError
   const coldComments =
     visible && Boolean(model.prNumber) && !model.commentsLoaded && !model.commentsError
-  const showingChecksSkeleton = coldChecks || model.checksLoading
-  const showingCommentsSkeleton = coldComments || model.commentsLoading
+  const derived = derivePullRequestSidebarDetailsState({
+    isGitHub: Boolean(model.pr && model.repo),
+    details: null,
+    detailsLoading: false,
+    detailsError: null,
+    reviewDecision: model.activeReview?.reviewDecision,
+    checks: model.checks,
+    gitLabPipelineCheck: model.gitLabPipelineCheck,
+    checksLoaded: model.checksLoaded,
+    checksLoading: model.checksLoading,
+    coldChecks,
+    checksError: model.checksError,
+    commentsCount: model.comments.length,
+    commentsLoaded: model.commentsLoaded,
+    commentsLoading: model.commentsLoading,
+    coldComments,
+    commentsError: model.commentsError
+  })
+  const showingChecksSkeleton =
+    visible && Boolean(model.prNumber) && (coldChecks || derived.checks.status === 'loading')
+  const showingCommentsSkeleton =
+    visible &&
+    Boolean(model.prNumber) &&
+    (coldComments || (!model.commentsLoaded && derived.activity.status === 'loading'))
   useLayoutEffect(() => {
     if (showingChecksSkeleton) {
       observation.checksSkeletons += 1
@@ -502,8 +529,15 @@ describe('pull request sidebar revisit panel policy', () => {
     expect(counts.prComments - baseline.prComments).toBe(0)
   })
 
-  it('reads PR card, checks, and comments (+3) past 15s without flashing loading flags on seeded empty data', async () => {
-    const { counts } = setupIpcHarness({ checks: [], comments: [] })
+  it('reads PR card, checks, and comments (+3) past 15s while keeping loading flags active and skeletons off on seeded empty data', async () => {
+    let pendingChecks: PromiseWithResolvers<PRCheckDetail[]> | null = null
+    let pendingComments: PromiseWithResolvers<PRComment[]> | null = null
+    const { counts } = setupIpcHarness({
+      checks: [],
+      comments: [],
+      checksDelay: () => (pendingChecks ? pendingChecks.promise : Promise.resolve([])),
+      commentsDelay: () => (pendingComments ? pendingComments.promise : Promise.resolve([]))
+    })
     const wt = makeWorktree('wt-empty', 'feature-42')
     seedStoreForPRs([wt], [{ branch: 'feature-42', pr: makePR(42), fetchedAt: Date.now() }])
 
@@ -524,16 +558,167 @@ describe('pull request sidebar revisit panel policy', () => {
     const baseline = { ...counts }
     obs.checksSkeletons = 0
     obs.commentsSkeletons = 0
+    pendingChecks = Promise.withResolvers<PRCheckDetail[]>()
+    pendingComments = Promise.withResolvers<PRComment[]>()
 
     await act(async () => vi.advanceTimersByTimeAsync(16_000))
     renderPanel(true)
     await act(async () => vi.advanceTimersByTimeAsync(10))
 
+    // Revalidating loaded data raises loading indicators (header spinner + AI-resolve disable) without flashing skeletons.
+    expect(obs.latestModel?.checksLoading).toBe(true)
+    expect(obs.latestModel?.commentsLoading).toBe(true)
+    expect(obs.latestModel?.resolveCommentsWithAIDisabledReason).toBe('Comments are still loading.')
+    expect(obs.checksSkeletons).toBe(0)
+    expect(obs.commentsSkeletons).toBe(0)
+
+    await act(async () => {
+      pendingChecks!.resolve([])
+      pendingComments!.resolve([])
+      await Promise.resolve()
+    })
+
+    expect(obs.latestModel?.checksLoading).toBe(false)
+    expect(obs.latestModel?.commentsLoading).toBe(false)
     expect(counts.enqueuePRRefresh - baseline.enqueuePRRefresh).toBe(1)
     expect(counts.prChecks - baseline.prChecks).toBe(1)
     expect(counts.prComments - baseline.prComments).toBe(1)
     expect(obs.checksSkeletons).toBe(0)
     expect(obs.commentsSkeletons).toBe(0)
+  })
+
+  it('fences comment edits and deletes against an in-flight comments read so stale data never reverts on return', async () => {
+    let inflightRead: PromiseWithResolvers<PRComment[]> | null = null
+    setupIpcHarness({
+      commentsDelay: () => (inflightRead ? inflightRead.promise : Promise.resolve(COMMENT_SAMPLE))
+    })
+    const wt = makeWorktree('wt-race', 'feature-42')
+    seedStoreForPRs([wt], [{ branch: 'feature-42', pr: makePR(42), fetchedAt: Date.now() }])
+
+    const obs: Observation = { checksSkeletons: 0, commentsSkeletons: 0, latestModel: null }
+    const renderPanel = (mounted: boolean) =>
+      act(() => {
+        root.render(
+          <ConfirmationDialogContext.Provider value={ALWAYS_CONFIRM}>
+            {mounted ? <PanelProbe worktree={wt} visible observation={obs} /> : null}
+          </ConfirmationDialogContext.Provider>
+        )
+      })
+
+    renderPanel(true)
+    await act(async () => vi.advanceTimersByTimeAsync(10))
+    expect(obs.latestModel?.comments.map((c) => c.body)).toEqual([
+      'Initial comment body',
+      'Second comment body'
+    ])
+
+    // Start a forced comments read (e.g., mutation re-read) and hold it pending with stale data.
+    inflightRead = Promise.withResolvers<PRComment[]>()
+    let editRaceRead!: Promise<void>
+    act(() => {
+      editRaceRead = obs.latestModel!.fetchComments({ force: true, userRefresh: true })
+    })
+
+    // Edit comment 101 while the read is still in flight.
+    await act(async () => {
+      await obs.latestModel!.handleEditComment(COMMENT_SAMPLE[0], 'Edited while read in flight')
+    })
+
+    // Resolve the stale pre-edit read: neither panel state nor cache may revert.
+    await act(async () => {
+      inflightRead!.resolve(COMMENT_SAMPLE)
+      await editRaceRead
+    })
+    expect(obs.latestModel?.comments.map((c) => c.body)).toEqual([
+      'Edited while read in flight',
+      'Second comment body'
+    ])
+
+    // Leave and return inside 15s: edited text must remain.
+    inflightRead = null
+    renderPanel(false)
+    await act(async () => vi.advanceTimersByTimeAsync(50))
+    renderPanel(true)
+    expect(obs.latestModel?.comments.map((c) => c.body)).toEqual([
+      'Edited while read in flight',
+      'Second comment body'
+    ])
+
+    // Start another in-flight read and delete comment 102 before it settles.
+    inflightRead = Promise.withResolvers<PRComment[]>()
+    let deleteRaceRead!: Promise<void>
+    act(() => {
+      deleteRaceRead = obs.latestModel!.fetchComments({ force: true, userRefresh: true })
+    })
+    await act(async () => {
+      await obs.latestModel!.handleDeleteComment(COMMENT_SAMPLE[1])
+    })
+    await act(async () => {
+      inflightRead!.resolve(COMMENT_SAMPLE)
+      await deleteRaceRead
+    })
+    expect(obs.latestModel?.comments.map((c) => c.id)).toEqual([101])
+
+    // Leave and return inside 15s: deleted comment must stay gone.
+    inflightRead = null
+    renderPanel(false)
+    await act(async () => vi.advanceTimersByTimeAsync(50))
+    renderPanel(true)
+    expect(obs.latestModel?.comments.map((c) => c.id)).toEqual([101])
+    await act(async () => vi.advanceTimersByTimeAsync(10))
+  })
+
+  it('does not serve a legacy checksCache entry whose headSha does not match the current PR head', async () => {
+    const newHeadChecks: PRCheckDetail[] = [
+      {
+        name: 'new-head-check',
+        status: 'completed',
+        conclusion: 'success',
+        url: 'https://github.com/acme/app/runs/2'
+      }
+    ]
+    const { counts } = setupIpcHarness({ checks: newHeadChecks })
+    const wt = makeWorktree('wt-legacy', 'feature-42')
+    const now = Date.now()
+    seedStoreForPRs(
+      [wt],
+      [{ branch: 'feature-42', pr: makePR(42, { headSha: 'sha-42-v2' }), fetchedAt: now }]
+    )
+    // Pre-populate a legacy key entry with an older/unknown headSha.
+    const legacyKey = getGitHubRepoCacheKey(
+      REPO.path,
+      REPO.id,
+      prChecksCacheSuffix(42, PR_REPO),
+      null,
+      null,
+      REPO.executionHostId,
+      true
+    )
+    useAppStore.setState({
+      checksCache: {
+        [legacyKey]: {
+          data: CHECK_SAMPLE,
+          fetchedAt: now,
+          headSha: 'sha-42-v1'
+        }
+      }
+    })
+
+    const obs: Observation = { checksSkeletons: 0, commentsSkeletons: 0, latestModel: null }
+    act(() => {
+      root.render(
+        <ConfirmationDialogContext.Provider value={ALWAYS_CONFIRM}>
+          <PanelProbe worktree={wt} visible observation={obs} />
+        </ConfirmationDialogContext.Provider>
+      )
+    })
+    // Must not seed checks from the mismatched legacy entry.
+    expect(obs.latestModel?.checks).toEqual([])
+    expect(obs.latestModel?.checksLoaded).toBe(false)
+
+    await act(async () => vi.advanceTimersByTimeAsync(10))
+    expect(counts.prChecks).toBe(1)
+    expect(obs.latestModel?.checks.map((c) => c.name)).toEqual(['new-head-check'])
   })
 
   it('persists comment edits and deletes into commentsCache so revisiting never resurrects stale text', async () => {

@@ -63,7 +63,7 @@ export function ChecksPropertyRow(p: { model: Model; coldChecks: boolean }) {
   const [showAll, setShowAll] = useState(false)
   const [rerunning, setRerunning] = useState(false)
   const err = model.manualRefreshError ? null : model.checksError
-  const loading = model.checksLoading || coldChecks
+  const loading = (!model.checksLoaded && model.checksLoading) || coldChecks
   const list = useChecksListState({
     checks: model.checks,
     pipelineCheck: model.gitLabPipelineCheck,

@@ -13,8 +13,6 @@ export type ChecksPanelManualRefreshInput = Pick<
   | 'activeWorktreePushTarget'
   | 'asyncResultKeyRef'
   | 'branch'
-  | 'checksLoaded'
-  | 'commentsLoaded'
   | 'expireGitHubPRRefreshState'
   | 'fetchHostedReviewForBranch'
   | 'fetchPRChecks'

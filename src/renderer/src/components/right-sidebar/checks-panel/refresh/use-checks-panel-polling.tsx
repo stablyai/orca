@@ -1,4 +1,7 @@
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { useAppStore } from '@/store/index'
+import { getPRChecksCacheTtl } from '@/store/github/cache/cache-identity'
+import { isFresh } from '@/store/github/cache/cache-policy'
 import { useChecksDetailTimer } from './use-checks-detail-timer'
 import {
   ChecksDetailPollingPolicy,
@@ -100,6 +103,7 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
         branch,
         pr,
         prCacheKey,
+        checksCacheKey,
         checksLoaded,
         fetchPRChecks,
         isCurrentAsyncResult,
@@ -113,7 +117,16 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
       if (!repo || !targetPRNumber) {
         return
       }
-      if (!checksLoaded) {
+      const cached =
+        prNumberOverride == null && checksCacheKey
+          ? useAppStore.getState().checksCache[checksCacheKey]
+          : undefined
+      const willHitFreshCache =
+        !force &&
+        isFresh(cached, getPRChecksCacheTtl(cached)) &&
+        (!pr?.headSha || cached?.headSha === pr.headSha)
+      const startedLoading = !checksLoaded || !willHitFreshCache
+      if (startedLoading) {
         setChecksLoading(true)
       }
       await runWithFinally(
@@ -178,6 +191,7 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
         },
         () => {
           if (
+            startedLoading &&
             isCurrentAsyncResult(
               checksPanelAsyncResultKey(prCacheKey, branch, targetPRNumber, pr?.prRepo, pr?.headSha)
             )

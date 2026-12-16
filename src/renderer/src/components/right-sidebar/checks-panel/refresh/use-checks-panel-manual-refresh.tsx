@@ -295,12 +295,8 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
                 )
               }
             )
-            if (!model.checksLoaded) {
-              setChecksLoading(true)
-            }
-            if (!model.commentsLoaded) {
-              setCommentsLoading(true)
-            }
+            setChecksLoading(true)
+            setCommentsLoading(true)
             const refreshedComments = fetchPRComments(repo.path, refreshedPR.number, {
               force: true,
               ...repoOptions,
