@@ -37,7 +37,10 @@ const CLAUDE_MODELS = [
   row('claude-haiku-4-5', 'Haiku 4.5', { supportsFastMode: false })
 ]
 const AGY_MODELS = [row('gemini-4-neon', 'Gemini 4 Neon', { isDefault: true, efforts: LMH })]
-const CURSOR_MODELS = [row('gpt-5', 'GPT-5', { isDefault: true, efforts: LMH })]
+const CURSOR_MODELS = [
+  row('gpt-5', 'GPT-5', { isDefault: true, efforts: LMH, supportsFastMode: true }),
+  row('claude-opus-4-6', 'Claude Opus 4.6')
+]
 
 const liveCatalog = (models: AgentSessionModelOption[]): AgentSessionModelCatalogResult => ({
   origin: 'probe',
@@ -64,6 +67,7 @@ function makeHarness(args: {
   catalogs?: Partial<Record<string, AgentSessionModelCatalogResult>>
   readCatalog?: (p: { agent: string; selectedModel?: string }) => AgentSessionModelCatalogResult
   choices?: HostBotAgentChoices
+  settings?: Record<string, unknown>
 }) {
   const readCatalog = vi.fn(
     async (p: { agent: string; selectedModel?: string }): Promise<AgentSessionModelCatalogResult> =>
@@ -77,7 +81,7 @@ function makeHarness(args: {
   const runtime = {
     bots: { list: () => [args.bot] },
     structuredAgentModelCatalog: async () => ({ read: readCatalog }),
-    requireStore: () => ({ getSettings: () => ({}) })
+    requireStore: () => ({ getSettings: () => args.settings ?? {} })
   } as unknown as OrcaRuntimeService
   const prepare = (
     updates: BotUpdateParams['updates'],
@@ -147,27 +151,22 @@ describe('bot-agent-setup-validation', () => {
       bot: botOf('claude', { model: 'claude-opus-4-6', options: opts }),
       catalogs: { claude: liveCatalog(CLAUDE_MODELS) }
     })
-    const cases: [BotUpdateParams['updates'], unknown][] = [
-      [
-        { setupEdit: { model: 'opus', effort: 'high' } },
-        { launch: { model: 'opus', options: opts } }
-      ],
-      [
-        { setupEdit: { model: 'claude-opus-4-6', effort: 'medium' } },
-        { launch: { model: 'claude-opus-4-6', options: { effort: 'medium', fastMode: 'true' } } }
-      ],
-      [
-        { launch: { model: 'claude-haiku-4-5', options: opts } },
-        { launch: { model: 'claude-haiku-4-5' } }
-      ],
-      [
-        { launch: { model: 'claude-sonnet-4-6', options: opts } },
-        { launch: { model: 'claude-sonnet-4-6', options: { effort: 'high' } } }
-      ]
-    ]
-    for (const [u, exp] of cases) {
-      await ok(u, exp)
-    }
+    await ok(
+      { setupEdit: { model: 'opus', effort: 'high' } },
+      { launch: { model: 'opus', options: opts } }
+    )
+    await ok(
+      { setupEdit: { model: 'claude-opus-4-6', effort: 'medium' } },
+      { launch: { model: 'claude-opus-4-6', options: { effort: 'medium', fastMode: 'true' } } }
+    )
+    await ok(
+      { launch: { model: 'claude-haiku-4-5', options: opts } },
+      { launch: { model: 'claude-haiku-4-5' } }
+    )
+    await ok(
+      { launch: { model: 'claude-sonnet-4-6', options: opts } },
+      { launch: { model: 'claude-sonnet-4-6', options: { effort: 'high' } } }
+    )
     await fail(
       { launch: { model: 'claude-sonnet-4-6', options: { effort: 'xhigh' } } },
       /Supported efforts: low, medium, high/
@@ -197,6 +196,13 @@ describe('bot-agent-setup-validation', () => {
       await h.fail({ setupEdit: { model: leveled, effort: 'low' } }, re)
       await h.fail({ launch: { model: leveled, options: { effort: 'medium' } } }, re)
     }
+    const cur = makeHarness({
+      bot: botOf('cursor'),
+      catalogs: { cursor: liveCatalog(CURSOR_MODELS) }
+    })
+    await cur.ok({ setupEdit: { model: 'gpt-5-fast' } }, { launch: { model: 'gpt-5-fast' } })
+    await cur.fail({ setupEdit: { model: 'claude-opus-4-6-high' } }, /reasoning effort/)
+    await cur.fail({ setupEdit: { model: 'claude-opus-4-6-fast' } }, /does not support fastMode/)
   })
 
   it('fails closed on listing errors while agent-only switch and default reset work offline', async () => {
@@ -213,37 +219,28 @@ describe('bot-agent-setup-validation', () => {
   })
 
   it('uses static seed catalogs for gemini/codebuddy and uncatalogued restingOptions validation for cline', async () => {
-    const gemini = makeHarness({ bot: makeTestBot({ id: 'b-gem', agent: 'gemini' }) })
-    await gemini.ok(
-      { setupEdit: { model: 'gemini-2.5-pro' } },
-      { launch: { model: 'gemini-2.5-pro' } }
-    )
-    await gemini.fail({ setupEdit: { model: 'not-a-gemini-model' } }, /not available for gemini/)
-    await gemini.fail(
-      { setupEdit: { model: 'gemini-2.5-pro', effort: 'high' } },
-      /does not support option "effort"/
-    )
+    const g = makeHarness({ bot: botOf('gemini') })
+    await g.ok({ setupEdit: { model: 'gemini-2.5-pro' } }, { launch: { model: 'gemini-2.5-pro' } })
+    await g.fail({ setupEdit: { model: 'not-a-gemini-model' } }, /not available for gemini/)
+    await g.fail({ setupEdit: { model: 'gemini-2.5-pro', effort: 'high' } }, /option "effort"/)
 
-    const codebuddy = makeHarness({ bot: makeTestBot({ id: 'b-cb', agent: 'codebuddy' }) })
-    await codebuddy.ok(
+    const cb = makeHarness({ bot: botOf('codebuddy') })
+    await cb.ok(
       { setupEdit: { model: 'primary-model', effort: 'high' } },
       { launch: { model: 'primary-model', options: { effort: 'high' } } }
     )
-    await codebuddy.fail(
-      { setupEdit: { model: 'primary-model', effort: 'bogus' } },
-      /Supported values:/
-    )
+    await cb.fail({ setupEdit: { model: 'primary-model', effort: 'bogus' } }, /Supported values:/)
 
-    const cline = makeHarness({ bot: makeTestBot({ id: 'b-cline', agent: 'cline' }) })
-    await cline.ok(
+    const cl = makeHarness({ bot: botOf('cline') })
+    await cl.ok(
       { setupEdit: { model: 'custom/cline-model', effort: 'high' } },
       { launch: { model: 'custom/cline-model', options: { effort: 'high' } } }
     )
-    await cline.fail(
+    await cl.fail(
       { launch: { model: 'custom/cline-model', options: { fastMode: 'true' } } },
-      /does not support option "fastMode"/
+      /option "fastMode"/
     )
-    await cline.fail({ launch: { model: 'default' } }, /--model default/)
+    await cl.fail({ launch: { model: 'default' } }, /--model default/)
   })
 
   it('refuses cleanly on concurrent agent drift or launch drift when no catalog was loaded', async () => {
@@ -319,26 +316,40 @@ describe('bot-agent-setup-validation', () => {
     await agyUnknown.ok(pickB, pickB, ui)
     await agyUnknown.fail({ launch: { model: 'default' } }, /Reset the model setting/, ui)
     await agyUnknown.fail({ setupEdit: { model: 'listed-b' } }, /Could not verify models/)
+
+    const fastOnly = { launch: { options: { fastMode: 'true' } } }
+    await makeHarness({
+      bot: botOf('claude'),
+      settings: { agentLaunchChoices: { claude: { model: 'opus' } } }
+    }).ok(fastOnly, fastOnly, ui)
   })
 
   it('passes selectedModel to catalog.read for per-model effort discovery', async () => {
     const id = 'anthropic/claude-x'
-    const { run, readCatalog } = makeHarness({
-      bot: makeTestBot({ id: 'b1', agent: 'opencode' }),
-      readCatalog: ({ selectedModel }) =>
-        liveCatalog([
-          row(id, 'Claude X', {
-            isDefault: true,
-            efforts: selectedModel === id ? efforts('low', 'high') : [],
-            ...(selectedModel === id ? {} : { effortsKnown: false })
-          })
-        ])
-    })
-    expect(await run({ setupEdit: { model: id, effort: 'high' } })).toEqual({
-      launch: { model: id, options: { effort: 'high' } }
-    })
-    expect(readCatalog).toHaveBeenCalledWith(
-      expect.objectContaining({ agent: 'opencode', selectedModel: id })
+    const readCatalog = ({ selectedModel }: { selectedModel?: string }) =>
+      liveCatalog([
+        row('anthropic/default-a', 'Default A', { isDefault: true, effortsKnown: false }),
+        row(id, 'Claude X', {
+          efforts: selectedModel === id ? efforts('low', 'high') : [],
+          ...(selectedModel === id ? {} : { effortsKnown: false })
+        })
+      ])
+    const explicit = makeHarness({ bot: botOf('opencode'), readCatalog })
+    await explicit.ok(
+      { setupEdit: { model: id, effort: 'high' } },
+      { launch: { model: id, options: { effort: 'high' } } }
     )
+    const inherited = makeHarness({
+      bot: botOf('opencode2'),
+      settings: { agentLaunchChoices: { opencode2: { model: id } } },
+      readCatalog
+    })
+    await inherited.ok(
+      { setupEdit: { effort: 'high' } },
+      { launch: { options: { effort: 'high' } } }
+    )
+    for (const h of [explicit, inherited]) {
+      expect(h.readCatalog).toHaveBeenCalledWith(expect.objectContaining({ selectedModel: id }))
+    }
   })
 })

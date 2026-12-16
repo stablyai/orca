@@ -106,15 +106,15 @@ function optionRefusal(
           ? `Model "${label}" already includes effort "${matched.impliedEffort}"; omit --effort or use "${matched.row.id}" with --effort ${value}.`
           : `Model "${label}" already includes effort "${matched.impliedEffort}"; clear effort or choose "${matched.row.id}" instead.`
       }
-      const fallback = row
+      const fb = row
         ? undefined
         : getAgentSessionOptionLaunchCatalog(ca)?.unknownModelOptions?.find(
             (o) => o.id === 'effort'
           )
       const offered = row
         ? structuredModelEfforts(row).map((c) => c.value)
-        : fallback?.kind.type === 'select'
-          ? fallback.kind.choices.map((c) => c.value)
+        : fb?.kind.type === 'select'
+          ? fb.kind.choices.map((c) => c.value)
           : []
       if (
         row?.effortsKnown === false &&
@@ -125,9 +125,7 @@ function optionRefusal(
       if (!offered.length) {
         return row
           ? `Model "${label}" on ${agent} does not support reasoning effort.`
-          : cliHints
-            ? `Cannot verify effort "${value}" for ${agent} without a default model; pass --model as well.`
-            : `Cannot verify effort "${value}" for ${agent} without a default model; select a model as well.`
+          : `Cannot verify effort "${value}" for ${agent} without a default model; ${cliHints ? 'pass --model' : 'select a model'} as well.`
       }
       if (!offered.includes(value) && !offered.includes(normEffort(ca, value))) {
         return `Model "${label}" on ${agent} does not support effort "${value}". Supported efforts: ${offered.join(', ')}.`
@@ -162,9 +160,7 @@ function optionRefusal(
       : undefined
   }
   return key === 'effort' && value.toLowerCase() === 'default'
-    ? cliHints
-      ? 'Use --effort default to clear effort instead of saving literal "default".'
-      : 'Clear the effort setting instead of saving literal "default".'
+    ? `${cliHints ? 'Use --effort default to clear effort' : 'Clear the effort setting'} instead of saving literal "default".`
     : undefined
 }
 
@@ -183,12 +179,9 @@ export function reconcileCarriedOptions(
       return ctx.fallback ? optionsModelOffers(agent, modelId, carried) : {}
     }
     const target: OptionTarget = { kind: 'live', ctx, matched, label: modelId }
-    return Object.fromEntries(
-      Object.entries(carried).filter(
-        ([k, v]) =>
-          !(k === 'effort' && matched.impliedEffort) && !optionRefusal(agent, k, v, target)
-      )
-    )
+    const isKept = ([k, v]: [string, string]) =>
+      !(k === 'effort' && matched.impliedEffort) && !optionRefusal(agent, k, v, target)
+    return Object.fromEntries(Object.entries(carried).filter(isKept))
   }
   const source = ctx.kind === 'static' ? optionsModelOffers(agent, modelId, carried) : carried
   return Object.fromEntries(
@@ -205,10 +198,10 @@ export function validateBotLaunch(
 ): void {
   let target: OptionTarget
   const { model } = launch
+  const defaultId = explicitStructuredLaunchSeedOptions(settings, agent)?.model
   if (ctx.kind === 'live') {
     const { catalogAgent, verifiedModels } = ctx
     const match = (id: string) => matchListedModel(catalogAgent, id, verifiedModels)
-    const defaultId = explicitStructuredLaunchSeedOptions(settings, agent)?.model
     const defaultRow = verifiedModels.find((m) => m.isDefault)
     const matched =
       model !== undefined
@@ -226,19 +219,21 @@ export function validateBotLaunch(
         : { kind: 'live', ctx, matched, label: model ?? matched?.row.id ?? 'default' }
   } else if (ctx.kind === 'static') {
     const matched =
-      launch.model !== undefined
-        ? (findCatalogModel(ctx.staticCatalog, launch.model) ??
-          (launch.model === ctx.preservedModel && launch.model.toLowerCase() !== 'default'
+      model !== undefined
+        ? (findCatalogModel(ctx.staticCatalog, model) ??
+          (model === ctx.preservedModel && model.toLowerCase() !== 'default'
             ? undefined
-            : fail(unlistedError(agent, launch.model, ctx.staticCatalog.models, false, cliHints))))
-        : (ctx.staticCatalog.models.find((m) => m.isDefault) ?? ctx.staticCatalog.models[0])
+            : fail(unlistedError(agent, model, ctx.staticCatalog.models, false, cliHints))))
+        : ((defaultId ? findCatalogModel(ctx.staticCatalog, defaultId) : null) ??
+          ctx.staticCatalog.models.find((m) => m.isDefault) ??
+          ctx.staticCatalog.models[0])
     target = {
       kind: 'static',
       offered: matched?.options ?? ctx.staticCatalog.unknownModelOptions ?? [],
-      label: launch.model ?? matched?.id ?? 'default'
+      label: model ?? matched?.id ?? 'default'
     }
   } else {
-    if (launch.model?.toLowerCase() === 'default') {
+    if (model?.toLowerCase() === 'default') {
       fail(
         cliHints
           ? 'Use --model default (or launch: null) to reset to defaults instead of saving literal "default".'
@@ -247,7 +242,16 @@ export function validateBotLaunch(
     }
     target = { kind: 'uncatalogued' }
   }
-  for (const [k, v] of Object.entries(launch.options ?? {})) {
+  const opts = launch.options ?? {}
+  const m = target.kind === 'live' ? target.matched : null
+  const checks: [string, string][] = Object.entries(opts)
+  if (m?.impliedEffort && opts.effort === undefined) {
+    checks.push(['effort', m.impliedEffort])
+  }
+  if (m?.impliedFastMode && opts.fastMode === undefined) {
+    checks.push(['fastMode', 'true'])
+  }
+  for (const [k, v] of checks) {
     const refusal = optionRefusal(agent, k, v, target, cliHints)
     if (refusal) {
       fail(refusal)

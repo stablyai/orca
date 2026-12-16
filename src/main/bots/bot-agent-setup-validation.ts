@@ -35,20 +35,18 @@ function invalid(message: string): never {
   throw new InvalidArgumentError(message)
 }
 
-const setupOf = (bot: Pick<Bot, 'agent' | 'launch'>): BotAgentSetup => ({
-  agent: bot.agent,
-  ...(bot.launch ? { launch: bot.launch } : {})
-})
+const setupOf = ({ agent, launch }: Pick<Bot, 'agent' | 'launch'>): BotAgentSetup =>
+  launch ? { agent, launch } : { agent }
 
 function isModelDiscoveryUnavailable(agent: string): boolean {
   const spec = acpLaunchSpecFor(agent)
   if (!spec) {
     return false
   }
-  const host = spec.hostBackend
-    ? [spec.hostBackend.spec, ...(spec.hostBackend.otherSpecs ?? [])]
-    : []
-  return [spec, ...host].every((entry) => entry.modelDiscovery.kind === 'unavailable')
+  const { hostBackend: hb } = spec
+  return [spec, ...(hb ? [hb.spec, ...(hb.otherSpecs ?? [])] : [])].every(
+    (entry) => entry.modelDiscovery.kind === 'unavailable'
+  )
 }
 
 const UNAVAILABLE_REASONS: Readonly<Record<string, string>> = {
@@ -143,16 +141,15 @@ async function loadCatalogContext(
     }
   }
   const noDiscovery = isModelDiscoveryUnavailable(catalogAgent)
-  if ((noDiscovery || !opts.cliHints) && staticCatalog?.models.length) {
-    return {
-      kind: 'static',
-      catalogAgent,
-      staticCatalog,
-      ...(!noDiscovery && opts.preservedModel ? { preservedModel: opts.preservedModel } : {})
-    }
-  }
   if (noDiscovery || !opts.cliHints) {
-    return { kind: 'uncatalogued', catalogAgent }
+    return staticCatalog?.models.length
+      ? {
+          kind: 'static',
+          catalogAgent,
+          staticCatalog,
+          ...(!noDiscovery && opts.preservedModel ? { preservedModel: opts.preservedModel } : {})
+        }
+      : { kind: 'uncatalogued', catalogAgent }
   }
   invalid(describeCatalogFailure(agent, raw, opts.cliHints))
 }
@@ -162,9 +159,7 @@ function finalizeSetup(agent: BotAgent, launch: BotLaunch | undefined, validateL
     invalid('Invalid launch choice')
   }
   const piRefusal =
-    validateLaunch && agent === 'pi' && launch?.model
-      ? piModelOptionIdRefusal(launch.model)
-      : undefined
+    validateLaunch && agent === 'pi' && launch?.model ? piModelOptionIdRefusal(launch.model) : ''
   if (piRefusal) {
     invalid(piRefusal)
   }
@@ -182,21 +177,17 @@ function computeNextSetup(
       reconcileModelOptions: ctx ? (a, m, c) => reconcileCarriedOptions(a, m, c, ctx) : undefined
     })
     if (!merged.ok) {
-      invalid(merged.message)
+      invalid('Invalid launch choice.')
     }
     const { agent = current.agent, launch } = merged.setup
-    return finalizeSetup(
-      agent,
-      launch,
+    const check =
       launch !== undefined && (typeof edit.model === 'string' || typeof edit.effort === 'string')
-    )
+    return finalizeSetup(agent, launch, check)
   }
   const agent = updates.agent ?? current.agent
-  if (updates.launch === null || (updates.launch === undefined && agent !== current.agent)) {
-    return { agent, launch: undefined, validateLaunch: false }
-  }
-  if (updates.launch === undefined) {
-    return { agent, launch: current.launch, validateLaunch: false }
+  if (updates.launch === null || updates.launch === undefined) {
+    const keep = updates.launch === undefined && agent === current.agent
+    return { agent, launch: keep ? current.launch : undefined, validateLaunch: false }
   }
   if (updates.launch.options && 'model' in updates.launch.options) {
     invalid('Launch options cannot contain nested "model"; set model at the top level.')
@@ -249,16 +240,18 @@ export async function prepareBotAgentSetupUpdate(
   if (agentSwitch) {
     assertAgentRunnable(tentative.agent, await hostBotAgentChoices(runtime), !isCli)
   }
+  const settings = runtime.requireStore().getSettings()
   let ctx: CatalogContext | null = null
   const validate = (agent: BotAgent, launch: BotLaunch) =>
-    ctx && validateBotLaunch(agent, launch, ctx, runtime.requireStore().getSettings(), isCli)
+    ctx && validateBotLaunch(agent, launch, ctx, settings, isCli)
   if (
     (agentSwitch || !sameBotAgentSetup(boundSetup, setupOf(tentative))) &&
     tentative.validateLaunch
   ) {
+    const defaultModel = settings.agentLaunchChoices?.[tentative.agent]?.model?.trim() || undefined
     ctx = await loadCatalogContext(runtime, tentative.agent, boundHome, {
       cliHints: isCli,
-      selectedModel: tentative.launch?.model,
+      selectedModel: tentative.launch?.model ?? defaultModel,
       preservedModel: !agentSwitch ? snapshot.launch?.model : undefined
     })
     const checked = computeNextSetup(snapshot, updates, ctx)

@@ -66,7 +66,7 @@ export function mergeBotAgentSetup(
   base: Partial<BotAgentSetup>,
   edit: BotSetupEditFields,
   opts?: { reconcileModelOptions?: ReconcileOptions }
-): { ok: true; setup: Partial<BotAgentSetup> } | { ok: false; message: string } {
+): { ok: true; setup: Partial<BotAgentSetup> } | { ok: false; reason: 'invalid_launch_choice' } {
   const agent = edit.agent ?? base.agent
   const kept = base.agent !== undefined && agent !== base.agent ? undefined : base.launch
   const model = edit.model === null ? undefined : (edit.model ?? kept?.model)
@@ -93,6 +93,6 @@ export function mergeBotAgentSetup(
   const launch = botLaunchFromChoices({ ...(model ? { model } : {}), options })
   return (typeof edit.model === 'string' && launch?.model !== edit.model) ||
     (typeof edit.effort === 'string' && launch?.options?.effort !== edit.effort)
-    ? { ok: false, message: 'Invalid launch choice' }
+    ? { ok: false, reason: 'invalid_launch_choice' }
     : { ok: true, setup: { ...(agent ? { agent } : {}), ...(launch ? { launch } : {}) } }
 }
