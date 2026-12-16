@@ -106,12 +106,17 @@ export async function answerChatWorkerApproval(input: {
   // A prompt answered meanwhile is not open, whoever may answer it.
   const open = prompt.body.resolution.state === 'pending'
   const allows = decision === 'allow' || decision === 'allowForSession'
+  if (open && decision === 'allowForSession' && input.byAgent) {
+    return {
+      ok: false,
+      code: 'approval_requires_person',
+      message: `Only a person can allow ${approvalId} for this session, from Orca or the worker itself. You can allow it once or deny it with a reason, or leave it for the person.`
+    }
+  }
   if (
     open &&
-    ((decision === 'allowForSession' && input.byAgent) ||
-      (allows &&
-        (chatApprovalRedactedAcrossLines(prompt.body) ||
-          (input.byAgent && prompt.body.personOnly))))
+    allows &&
+    (chatApprovalRedactedAcrossLines(prompt.body) || (input.byAgent && prompt.body.personOnly))
   ) {
     return { ok: false, code: 'approval_requires_person', message: personOnlyMessage(approvalId) }
   }

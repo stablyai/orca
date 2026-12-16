@@ -91,6 +91,7 @@ export async function answerWorkerApproval(
       { effectsApplied: false }
     )
   }
+  const outcomeDecision: WorkerApprovalDecision = params.decision === 'deny' ? 'deny' : 'allow'
   // A chat worker's prompt is its journal item; a terminal worker's is its waiting hook, if any.
   if (typeof custody !== 'object') {
     const answered = await runtime.terminalWorkerApprovals.answer({
@@ -121,7 +122,6 @@ export async function answerWorkerApproval(
     const reasonMessage = reasonDelivered
       ? null
       : mailApprovalReason(params, ctx, access, dispatch, answered.approval.summary.title)
-    const outcomeDecision: WorkerApprovalDecision = params.decision === 'deny' ? 'deny' : 'allow'
     reportWorkerApprovalClosed(
       db,
       dispatch,
@@ -179,7 +179,6 @@ export async function answerWorkerApproval(
     dispatch,
     answered.prompt.body.displayName ?? answered.prompt.body.title
   )
-  const outcomeDecision: WorkerApprovalDecision = params.decision === 'deny' ? 'deny' : 'allow'
   reportWorkerApprovalClosed(
     db,
     dispatch,
