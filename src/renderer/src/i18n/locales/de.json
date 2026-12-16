@@ -2351,6 +2351,8 @@
       "slackConnected": "Verbunden",
       "enable": "Bots aktivieren",
       "enableDescription": "Lokale und entfernte Bots anzeigen und lokalen Bots erlauben, Nachrichten zu empfangen und Automatisierungen auszuführen. Beim Deaktivieren werden Bots ausgeblendet; Dateien, Gedächtnis und Chats bleiben erhalten.",
+      "showChatTabAvatars": "Bot-Avatar in Chat-Tabs anzeigen",
+      "showChatTabAvatarsDescription": "Zeigt das Bild des Bots in jedem seiner Chat-Tabs an. Deaktivieren, um mehr Platz für Tab-Titel zu lassen.",
       "slackStatus": {
         "unknown": "Prüfung nicht möglich",
         "notInstalled": "Nicht installiert",

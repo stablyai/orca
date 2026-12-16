@@ -55,6 +55,8 @@ export type SortableTabProps = {
   canContinueInTerminal?: boolean
   /** Shown in place of the agent's icon, as a bot's picture on its chats. */
   identityIcon?: React.ReactNode
+  /** Omit the resting identity icon in the tab strip to leave more width for tab titles. */
+  hideIdentityIcon?: boolean
   /** Who the identity icon stands for when it cannot show all of them, as a group's members. */
   identityDetail?: string
   /** Unread raised outside the tab's own panes, as a group room's members' replies. */
