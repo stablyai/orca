@@ -5,6 +5,14 @@ export type FileSearchError =
   | string
   | { kind: 'deadline' | 'input-limit' | 'unavailable'; message: string }
 
+/** The query and options that produced `results`. */
+export type FileSearchResultsQuery = {
+  query: string
+  caseSensitive: boolean
+  wholeWord: boolean
+  useRegex: boolean
+}
+
 export type FileSearchWorktreeState = {
   query: string
   caseSensitive: boolean
@@ -14,9 +22,13 @@ export type FileSearchWorktreeState = {
   excludePattern: string
   results: SearchResult | null
   resultOwner: FileSearchResultOwner | null
+  resultsQuery?: FileSearchResultsQuery | null
   error?: FileSearchError | null
   loading: boolean
   collapsedFiles: Set<string>
+  replaceVisible?: boolean
+  replaceText?: string
+  preserveCase?: boolean
   seedRequestId?: number
   /** A query seed replaces the field's draft; a filters seed reruns the draft with new include/exclude. */
   seedKind?: 'query' | 'filters'

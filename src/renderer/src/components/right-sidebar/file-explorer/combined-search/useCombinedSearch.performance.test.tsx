@@ -139,6 +139,7 @@ function FieldHost(): null {
     namesError: null,
     onOpenName: () => undefined,
     onShowAllNames: () => undefined,
+    confirm: vi.fn(async () => true),
     initial: start
   })
   return null

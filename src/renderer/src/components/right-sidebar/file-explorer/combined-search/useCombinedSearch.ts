@@ -1,16 +1,17 @@
 import type React from 'react'
 import { useCallback, useMemo, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { ConfirmationDialogContextValue } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import {
   COMBINED_SEARCH_LISTBOX_ID,
-  createCombinedSearchRows,
-  findSelectableCombinedSearchIndex,
   getCombinedSearchOptionId,
   type CombinedSearchRow
 } from './combined-search-rows'
+import { useCombinedSearchRowModel } from './useCombinedSearchRowModel'
 import type {
   CombinedSearchFieldState,
   CombinedSearchFilters,
+  CombinedSearchReplaceState,
   CombinedSearchResultsState
 } from './combined-search-types'
 import { useCombinedSearchNavigation } from './use-combined-search-navigation'
@@ -19,12 +20,18 @@ import type { InitialSearchDraft } from './use-search-draft-lifecycle'
 import { isEligibleTextQuery, useCombinedTextResults } from './use-combined-text-results'
 import { getCombinedSearchAnnouncement } from './combined-search-announcement'
 import { useOpenSearchMatch } from './use-open-search-match'
+import { useFileSearchReplace } from './useFileSearchReplace'
 import type { NameMatch, NameMatchResults } from './name-match-results'
 import { appStoreActions } from '@/store/actions'
 
 const EMPTY_COLLAPSED_FILES = new Set<string>()
 // Results computed under the previous options must not stay clickable while the rerun debounces.
-const STALE_RESULTS = { results: null, resultOwner: null, error: null } as const
+const STALE_RESULTS = {
+  results: null,
+  resultOwner: null,
+  resultsQuery: null,
+  error: null
+} as const
 
 /**
  * Drives one query into the name rows (immediate) and, once the user asks for file contents, the
@@ -42,6 +49,7 @@ export function useCombinedSearch({
   onOpenName,
   onShowAllNames,
   onDismiss,
+  confirm,
   initial
 }: {
   activeWorktreeId: string | null
@@ -56,6 +64,7 @@ export function useCombinedSearch({
   onOpenName: (match: NameMatch, permanent: boolean) => void
   onShowAllNames: () => void
   onDismiss?: () => void
+  confirm: ConfirmationDialogContextValue
   initial: InitialSearchDraft
 }): {
   clearQuery: () => void
@@ -63,6 +72,7 @@ export function useCombinedSearch({
   inputRef: React.RefObject<HTMLInputElement | null>
   field: CombinedSearchFieldState
   filters: CombinedSearchFilters
+  replace: CombinedSearchReplaceState
   results: CombinedSearchResultsState
 } {
   const searchState = useAppStoreKey('fileSearchStateByWorktree', (fileSearchStateByWorktree) =>
@@ -143,38 +153,19 @@ export function useCombinedSearch({
   const canSearchText = isEligibleTextQuery(query, forcedShortQuery)
   const liveTextResult = deferredIsLive ? deferredResults.results : null
 
-  const model = useMemo(
-    () =>
-      createCombinedSearchRows({
-        names: nameMatches,
-        nameQuerySkipped,
-        textIntent: textQueryActive,
-        canSearchText,
-        // Gate the deferred payload on the live generation so a cleared or replaced result never lingers a frame.
-        textResult: liveTextResult,
-        textRows,
-        textPending,
-        namesError: hasQuery ? namesError : null,
-        textError,
-        textNotice
-      }),
-    [
-      canSearchText,
-      hasQuery,
-      liveTextResult,
-      nameMatches,
-      nameQuerySkipped,
-      namesError,
-      textError,
-      textNotice,
-      textPending,
-      textQueryActive,
-      textRows
-    ]
-  )
-
-  // Head rows come first and are few, so this stops at the first option without walking text rows.
-  const hasOptions = useMemo(() => findSelectableCombinedSearchIndex(model, 0, 1) !== -1, [model])
+  const { model, hasOptions } = useCombinedSearchRowModel({
+    names: nameMatches,
+    nameQuerySkipped,
+    textIntent: textQueryActive,
+    canSearchText,
+    // Gate the deferred payload on the live generation so a cleared or replaced result never lingers a frame.
+    textResult: liveTextResult,
+    textRows,
+    textPending,
+    namesError: hasQuery ? namesError : null,
+    textError,
+    textNotice
+  })
 
   const announcement = useMemo(
     () =>
@@ -246,6 +237,20 @@ export function useCombinedSearch({
     onSearchText
   })
 
+  const { replaceVisible, onToggleReplace, replaceRowProps, resultsReplace } = useFileSearchReplace(
+    {
+      activeWorktreeId,
+      worktreePath,
+      searchState,
+      results: liveTextResult,
+      resultOwner: deferredResults.owner,
+      searchPending: textPending,
+      confirm,
+      updateActiveSearchState,
+      rerunSearch: rerunAfterOptionWrite
+    }
+  )
+
   return {
     clearQuery,
     retireLatch,
@@ -291,6 +296,11 @@ export function useCombinedSearch({
         rerunAfterOptionWrite()
       }
     },
+    replace: {
+      replaceVisible,
+      onToggleReplace,
+      replaceRowProps
+    },
     results: {
       model,
       activeIndex,
@@ -298,7 +308,8 @@ export function useCombinedSearch({
       onActivateRow: activateRow,
       announcement,
       announcementRevision: searchRevision,
-      announcementWorktreeId: activeWorktreeId
+      announcementWorktreeId: activeWorktreeId,
+      replace: resultsReplace
     }
   }
 }

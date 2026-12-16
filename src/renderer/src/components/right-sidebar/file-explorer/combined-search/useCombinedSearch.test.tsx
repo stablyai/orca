@@ -70,6 +70,7 @@ function renderField(worktreeId: string) {
       namesError: null,
       onOpenName: noop,
       onShowAllNames: noop,
+      confirm: vi.fn(async () => true),
       initial: start
     })
   })
@@ -99,6 +100,7 @@ function FieldHost({
     namesError: null,
     onOpenName: noop,
     onShowAllNames: noop,
+    confirm: vi.fn(async () => true),
     initial: start
   })
   const { model } = mounted.field.results

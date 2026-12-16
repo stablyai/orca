@@ -3,10 +3,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { getRuntimeFileSearchRejectedField } from '@/runtime/files/search/runtime-file-search-bounds'
 import { ROOT, PATHS, searchText, FixtureTree } from './combined-search-fixture-workspace'
 import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
-import {
-  getTextSearchTimeoutMessage,
-  getTextSearchTooLongMessage
-} from '../content-search/useFileSearchRunner'
+import { getTextSearchTimeoutMessage } from '../content-search/useFileSearchRunner'
+import { getTextSearchTooLongMessage } from '../content-search/file-search-query-eligibility'
 import { buildSearchRows } from '../content-search/search-rows'
 import type { TreeNode } from '../tree/file-explorer-types'
 import { CombinedSearchResults } from './CombinedSearchResults'

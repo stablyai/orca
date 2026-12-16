@@ -36,6 +36,7 @@ export function CombinedSearchResults({
   announcement,
   announcementRevision,
   announcementWorktreeId,
+  replace,
   scopeLabel,
   query,
   rowActions,
@@ -127,6 +128,7 @@ export function CombinedSearchResults({
                   toNode={toNode}
                   workspaceId={workspaceId}
                   onMenuClosed={onMenuClosed}
+                  replace={replace}
                 />
               </div>
             )

@@ -1,5 +1,7 @@
 import type React from 'react'
 import type { SearchFiltersProps } from '../content-search/SearchFilters'
+import type { SearchReplaceRowProps } from '../content-search/SearchReplaceRow'
+import type { SearchResultsReplaceProps } from './useFileSearchReplace'
 import type { CombinedSearchAnnouncement } from './combined-search-announcement'
 import type { CombinedSearchRow, CombinedSearchRowModel } from './combined-search-rows'
 
@@ -26,6 +28,12 @@ export type CombinedSearchFieldState = {
   onToggleRegex: () => void
 }
 
+export type CombinedSearchReplaceState = {
+  replaceVisible: boolean
+  onToggleReplace: () => void
+  replaceRowProps: SearchReplaceRowProps
+}
+
 export type CombinedSearchResultsState = {
   model: CombinedSearchRowModel
   activeIndex: number
@@ -35,4 +43,6 @@ export type CombinedSearchResultsState = {
   /** The search revision and workspace of the render that produced the announcement. */
   announcementRevision: number | undefined
   announcementWorktreeId: string | null
+  /** Present while the replace input is shown. */
+  replace?: SearchResultsReplaceProps | undefined
 }
