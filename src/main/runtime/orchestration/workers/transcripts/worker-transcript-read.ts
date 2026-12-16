@@ -274,6 +274,8 @@ async function readResolvedWorkerTranscript(
   >
 ): Promise<BackwardTranscriptReadResult> {
   try {
+    // `agent read` shows text whole, as a chat's entries; worker reads keep it compact.
+    const textForm = args.backward ? 'whole' : 'clipped'
     // The bound that decided where a page stops is the page's own: computed once.
     let forwardBound: ReturnType<typeof boundWorkerTranscriptMessages> | undefined
     let newest: NewestTranscriptRows | undefined
@@ -289,6 +291,7 @@ async function readResolvedWorkerTranscript(
               (newest = boundNewestTranscriptRows(messages, {
                 agent: args.agent,
                 filePath,
+                textForm,
                 ...(args.backward ? { lineOffsets } : {})
               })).covered,
             ...(args.backward ? { backward: args.backward } : {})

@@ -5,6 +5,7 @@ import {
   withoutRecordedCodexScripts
 } from '#shared/native-chat/tools/native-chat-codex-script-rows'
 import { boundWorkerTranscriptNewest } from './worker-transcript-newest-bound'
+import type { TranscriptTextForm } from './worker-transcript-payload'
 
 export type NewestTranscriptRows = ReturnType<typeof boundWorkerTranscriptNewest> & {
   /** Every row of the read messages, before the bound. */
@@ -19,6 +20,7 @@ export function boundNewestTranscriptRows(
   args: {
     agent: AgentType
     filePath: string
+    textForm: TranscriptTextForm
     /** Each message's line start, when an older page continues below this one. */
     lineOffsets?: readonly number[]
   }
@@ -29,6 +31,7 @@ export function boundNewestTranscriptRows(
   const bound = boundWorkerTranscriptNewest(
     rows,
     args.filePath,
+    args.textForm,
     lineOffsets && positions.map((position) => lineOffsets[position]!)
   )
   const cutRows = rows.length - bound.messages.length

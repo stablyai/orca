@@ -48,6 +48,44 @@ const ARCHIVED_AT = 1_700_000_000
 const codexMessage = (text: string) =>
   JSON.stringify({ type: 'event_msg', payload: { type: 'agent_message', message: text } })
 
+/** A command as current Codex saves it: a script's call, the command's own record, its output. */
+const codexScript = (id: string) => {
+  const output = `${id} passed`
+  return [
+    {
+      type: 'response_item',
+      payload: {
+        type: 'custom_tool_call',
+        call_id: id,
+        name: 'exec',
+        input: 'text(await tools.exec_command({cmd:"pnpm test"}))'
+      }
+    },
+    {
+      type: 'event_msg',
+      payload: {
+        type: 'item_completed',
+        item: {
+          id: `exec-${id}`,
+          type: 'CommandExecution',
+          command: ['/bin/zsh', '-lc', 'pnpm test'],
+          status: 'completed',
+          aggregated_output: output,
+          exit_code: 0
+        }
+      }
+    },
+    {
+      type: 'response_item',
+      payload: {
+        type: 'custom_tool_call_output',
+        call_id: id,
+        output: `Script completed\nWall time 0.1 seconds\nOutput:\n{"chunk_id":"9f9623","wall_time_seconds":0.1,"exit_code":0,"output":${JSON.stringify(output)}}`
+      }
+    }
+  ].map((record) => JSON.stringify(record))
+}
+
 const message = (id: string, role: 'user' | 'assistant' = 'assistant') =>
   JSON.stringify({ type: role, uuid: id, message: { role, content: [{ type: 'text', text: id }] } })
 
@@ -66,43 +104,18 @@ const heavyMessage = (id: string) =>
     }
   })
 
-/** A message, then a command run from a script that printed only that command's result. */
-const codexScriptTurn = (id: string) => {
-  const output = `ran ${id}`
-  const response = (payload: Record<string, unknown>) =>
-    JSON.stringify({ type: 'response_item', payload })
-  const completed = (item: Record<string, unknown>) =>
-    JSON.stringify({ type: 'event_msg', payload: { type: 'item_completed', item } })
-  return [
-    completed({
-      id: `message-${id}`,
-      type: 'AgentMessage',
-      content: Array.from({ length: 6 }, () => ({
-        type: 'Text',
-        text: `${id} ${'\u0007'.repeat(1_000)}`
-      }))
-    }),
-    response({
-      type: 'custom_tool_call',
-      call_id: `call-${id}`,
-      name: 'exec',
-      input: 'text(await tools.exec_command(a))'
-    }),
-    completed({
-      id: `exec-${id}`,
-      type: 'CommandExecution',
-      command: ['/bin/zsh', '-lc', 'pnpm test'],
-      status: 'completed',
-      aggregated_output: output,
-      exit_code: 0
-    }),
-    response({
-      type: 'custom_tool_call_output',
-      call_id: `call-${id}`,
-      output: `Script completed\nWall time 0.1 seconds\nOutput:\n${JSON.stringify({ chunk_id: '9f9623', wall_time_seconds: 0.1, exit_code: 0, output })}`
-    })
-  ]
-}
+/** One Muse transcript record that holds several messages. */
+const museFrame = (...texts: string[]) =>
+  JSON.stringify({
+    retained_frame: 'x',
+    children: texts.map((text) => ({
+      record_json: JSON.stringify({
+        id: text.split(' ')[0],
+        payload_type: 'runtime.session',
+        payload: { kind: 'run', event: { kind: 'assistant_message_committed', text } }
+      })
+    }))
+  })
 
 const metadata = (id: string) => JSON.stringify({ type: 'summary', summary: id, leafUuid: id })
 
@@ -155,13 +168,6 @@ const OVERSIZED_PAD = 'A'.repeat(2.5 * MIB)
 /** About 12,000 characters, so a record's closing markup sits far into its string. */
 const longText = (id: string) =>
   [id, ...Array.from({ length: 400 }, (_, index) => `line ${index} of a long text`)].join('\n')
-/** A text block's first 1,200 characters, all a terminal agent's entry keeps of it. */
-const clippedEntry = (role: string, text: string): AgentReadEntry => ({
-  kind: 'message',
-  role,
-  text: `${text.slice(0, 1_200)}\n… (truncated)`,
-  shortened: true
-})
 const toolEntry = (name: string): AgentReadEntry => ({
   kind: 'message',
   role: 'assistant',
@@ -170,7 +176,8 @@ const toolEntry = (name: string): AgentReadEntry => ({
 })
 
 /** Per agent with a transcript decoder: records that hold `pad` where no entry shows it, and
- *  what they read as. Some are classified by markup in a long text. */
+ *  what they read as. Some are classified by markup in a long text. Each starts with a tool call
+ *  whose input holds `pad`, so the oldest page holds it. */
 const OVERSIZED_RECORD_CASES: {
   agent: AgentType
   records: ((pad: string) => unknown)[]
@@ -222,8 +229,8 @@ const OVERSIZED_RECORD_CASES: {
     read: {
       entries: [
         toolEntry('Write'),
-        clippedEntry('system', longText('recap')),
-        clippedEntry('user', longText('pictures'))
+        { kind: 'message', role: 'system', text: longText('recap') },
+        { kind: 'message', role: 'user', text: longText('pictures') }
       ],
       // The newest record is the prompt, so its unfinished turn reads as working.
       state: 'working'
@@ -282,7 +289,7 @@ const OVERSIZED_RECORD_CASES: {
     read: {
       entries: [
         toolEntry('apply_patch'),
-        clippedEntry('assistant', longText('reply')),
+        { kind: 'message', role: 'assistant', text: longText('reply') },
         { kind: 'message', role: 'user', text: 'codex prompt' }
       ]
     }
@@ -315,7 +322,7 @@ const OVERSIZED_RECORD_CASES: {
     read: {
       entries: [
         toolEntry('write_file'),
-        clippedEntry('assistant', longText('reply')),
+        { kind: 'message', role: 'assistant', text: longText('reply') },
         { kind: 'message', role: 'user', text: 'grok prompt' }
       ]
     }
@@ -353,7 +360,7 @@ const OVERSIZED_RECORD_CASES: {
     read: {
       entries: [
         toolEntry('write'),
-        clippedEntry('assistant', longText('reply')),
+        { kind: 'message', role: 'assistant', text: longText('reply') },
         { kind: 'message', role: 'user', text: 'omp prompt' }
       ]
     }
@@ -396,32 +403,21 @@ describe('readTerminalAgentPage', () => {
     expect(fresh.entries.map(idOf)).toEqual(['new4', 'new5', 'new6'])
   })
 
-  it('keeps messages the response bound drops for the next page', async () => {
+  it('keeps messages the response bound drops for the next page, each whole', async () => {
     const ids = Array.from({ length: 45 }, (_, index) => `h${index}`)
     const path = transcriptFile(ids.map(heavyMessage))
     const pages = await readEveryPage(path, 20)
 
     expect(assembled(pages)).toEqual(ids)
     // The bound, not the limit of 20, ends each page before the last.
-    expect(pages.map((page) => page.entries.length)).toEqual([12, 12, 12, 9])
-    expect(pages.flatMap((page) => page.entries).every((entry) => entry.shortened)).toBe(true)
-  })
-
-  it('pages Codex commands once each where their script rows are left out', async () => {
-    const turns = Array.from({ length: 60 }, (_, index) => `t${index}`)
-    const path = transcriptFile(turns.flatMap(codexScriptTurn))
-    const pages = await readEveryPage(path, 100, { agent: 'codex' })
-
-    const shown = pages
-      .toReversed()
-      .flatMap((page) => page.entries)
-      .map((entry) =>
-        entry.kind === 'message' && entry.tools ? entry.tools[0]!.name : idOf(entry)
-      )
-    expect(shown.filter((name) => name !== 'exec')).toEqual(turns.flatMap((id) => [id, 'shell']))
-    // The bound, not the limit of 100, ends each page; only a script a page splits keeps its row.
-    expect(pages.length).toBeGreaterThan((turns.length * 4) / 100 + 1)
-    expect(shown.filter((name) => name === 'exec').length).toBeLessThan(pages.length)
+    expect(pages.slice(0, -1).every((page) => page.entries.length < 20)).toBe(true)
+    expect(pages.toReversed().flatMap((page) => page.entries)).toEqual(
+      ids.map((id) => ({
+        kind: 'message',
+        role: 'assistant',
+        text: Array.from({ length: 6 }, () => `${id} ${'\u0007'.repeat(2_000)}`).join('\n')
+      }))
+    )
   })
 
   it('ends with no cursor where the first message follows leading metadata', async () => {
@@ -557,12 +553,83 @@ describe('readTerminalAgentPage', () => {
           { entries: pages.toReversed().flatMap((page) => page.entries), state: pages[0]!.state },
           size
         ).toEqual(read)
+        // No entry is shortened, so only an older page limits a page.
+        expect(
+          pages.map((page) => page.limited),
+          size
+        ).toEqual(pages.map((page) => page.nextCursor !== null))
       }
     }
   )
 
+  it('cuts a message larger than a page to fit, measuring only what its entry shows', async () => {
+    const big = `big ${'x'.repeat(MIB)}`
+    // A tool result's edit patch larger than a page, which no entry shows.
+    const hunk = {
+      oldStart: 1,
+      oldLines: 0,
+      newStart: 1,
+      newLines: 400,
+      lines: Array.from({ length: 400 }, () => `+${'x'.repeat(40)}`)
+    }
+    const path = transcriptFile([
+      message('e0'),
+      JSON.stringify({
+        type: 'assistant',
+        uuid: 'big',
+        message: { role: 'assistant', content: [{ type: 'text', text: big }] }
+      }),
+      JSON.stringify({
+        type: 'user',
+        uuid: 'edited',
+        toolUseResult: { filePath: '/a', structuredPatch: Array.from({ length: 40 }, () => hunk) },
+        message: {
+          role: 'user',
+          content: [
+            { type: 'tool_result', tool_use_id: 't1', content: 'ok' },
+            { type: 'text', text: 'edited, please review' }
+          ]
+        }
+      }),
+      message('e1')
+    ])
+    const pages = await readEveryPage(path, 2)
+    const entries = pages.toReversed().flatMap((page) => page.entries)
+
+    expect(entries.map(idOf)).toEqual(['e0', 'big', 'edited,', 'e1'])
+    expect(entries[2]).toEqual({ kind: 'message', role: 'user', text: 'edited, please review' })
+    const cut = entries[1]!
+    expect(cut.shortened).toBe(true)
+    const text = cut.kind === 'message' ? cut.text : ''
+    expect(big.startsWith(text.slice(0, text.indexOf('\n')))).toBe(true)
+    expect(text.length).toBeGreaterThan(256 * 1_024)
+    // The response bound holds a page's entries; the cursor and other fields come on top.
+    expect(
+      pages.every((page) => Buffer.byteLength(JSON.stringify(page.entries)) <= 512 * 1_024)
+    ).toBe(true)
+  })
+
+  it("keeps one record's messages on one page, cut together when they outgrow it", async () => {
+    const large = 'x'.repeat(300 * 1_024)
+    const path = transcriptFile([
+      museFrame('m0'),
+      museFrame('a0 short', `a1 ${large}`, `a2 ${large}`),
+      museFrame('b0 short', `b1 ${large}`)
+    ])
+    const pages = await readEveryPage(path, 10, { agent: 'muse' })
+
+    expect(pages.map((page) => page.entries.map(idOf))).toEqual([
+      ['b0', 'b1'],
+      ['a0', 'a1', 'a2'],
+      ['m0']
+    ])
+    expect(pages[1]!.entries.map((entry) => entry.shortened ?? false)).toEqual([false, true, true])
+    expect(Buffer.byteLength(JSON.stringify(pages[1]!.entries))).toBeLessThanOrEqual(512 * 1_024)
+  })
+
   it('pages a compressed transcript back to the start with every message once, in order', async () => {
     const ids = Array.from({ length: 45 }, (_, index) => `z${index}`)
+    // Every other message fills a seventh of the response bound, so the bound ends each page.
     const path = compressedTranscriptFile(
       ids.flatMap((id, index) => [
         JSON.stringify({ type: 'turn_context', payload: { cwd: '/w' } }),
@@ -575,6 +642,7 @@ describe('readTerminalAgentPage', () => {
 
     expect(assembled(pages)).toEqual(ids)
     expect(pages.length).toBeGreaterThan(2)
+    expect(pages.slice(0, -1).every((page) => page.entries.length < 20)).toBe(true)
   })
 
   it.each([
@@ -607,7 +675,45 @@ describe('readTerminalAgentPage', () => {
     })
   })
 
-  it('keeps a message whose shown content was cut away as a shortened entry', async () => {
+  it.each([
+    ['plain', transcriptFile],
+    ['compressed', compressedTranscriptFile]
+  ])('pages a %s Codex transcript past its scripts, each command once', async (_kind, file) => {
+    const ids = Array.from({ length: 24 }, (_, index) => `m${index}`)
+    const shown = (pages: readonly TerminalAgentReadPage[]) =>
+      pages
+        .toReversed()
+        .flatMap((page) => page.entries)
+        .map((entry) =>
+          entry.kind === 'message' ? (entry.tools?.[0]?.name ?? idOf(entry)) : entry.kind
+        )
+    const expected = ids.flatMap((id) => [id, 'shell'])
+    // Each page is full of text, so the bound cuts between a message and the script after it.
+    const heavy = file(
+      ids.flatMap((id) => [codexMessage(`${id} ${'\u0007'.repeat(12_000)}`), ...codexScript(id)])
+    )
+    const heavyPages = await readEveryPage(heavy, 200, { agent: 'codex' })
+    expect(heavyPages.length).toBeGreaterThan(2)
+    expect(shown(heavyPages)).toEqual(expected)
+
+    // A reply that fills its page alone leaves the whole script before it to the older page.
+    const huge = file(
+      ids
+        .slice(0, 4)
+        .flatMap((id) => [codexMessage(`${id} ${'\u0007'.repeat(100_000)}`), ...codexScript(id)])
+    )
+    expect(shown(await readEveryPage(huge, 200, { agent: 'codex' }))).toEqual(expected.slice(0, 8))
+
+    // A limit can end a page inside a script, whose call then stays on the older page.
+    const light = file(ids.flatMap((id) => [codexMessage(id), ...codexScript(id)]))
+    for (const limit of [1, 2, 3, 4, 5, 7]) {
+      const pages = await readEveryPage(light, limit, { agent: 'codex' })
+      expect(shown(pages).filter((name) => name !== 'exec')).toEqual(expected)
+    }
+    expect(shown(await readEveryPage(light, 4, { agent: 'codex' }))).toEqual(expected)
+  })
+
+  it('shows a message whole past the blocks a worker read keeps', async () => {
     const image = { type: 'image', source: { type: 'url', url: 'https://example.test/a.png' } }
     const path = transcriptFile([
       message('e0'),
@@ -624,7 +730,7 @@ describe('readTerminalAgentPage', () => {
 
     expect((await readPage(path, 5)).entries).toEqual([
       { kind: 'message', role: 'assistant', text: 'e0' },
-      { kind: 'message', role: 'user', text: '(content not shown)', shortened: true },
+      { kind: 'message', role: 'user', text: 'the prompt' },
       { kind: 'message', role: 'assistant', text: 'e1' }
     ])
   })
