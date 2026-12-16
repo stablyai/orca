@@ -105,7 +105,14 @@ export class BridgeTerminalOutputBacklog {
   hold(payload: unknown): boolean {
     const output = readTerminalOutput(payload)
     if (output === null) {
-      const bytes = utf8ByteLength(JSON.stringify(payload) ?? 'null')
+      let serialized: string | undefined
+      try {
+        serialized = JSON.stringify(payload)
+      } catch {
+        // Retire only this stream rather than throwing into the shared transport queue.
+        return false
+      }
+      const bytes = utf8ByteLength(serialized ?? 'null')
       this.queue.push({ kind: 'other', payload, bytes })
       this.add(bytes)
     } else {

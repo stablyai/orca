@@ -155,6 +155,16 @@ describe('matchesTrigger', () => {
     expect(matchesTrigger(mine, reaction, bot)).toBe(false)
   })
 
+  it('never starts for the people a rule excepts, beside or without from', () => {
+    const exceptCi = { ...rule, exceptFrom: ['U0CI'] }
+    expect(matchesTrigger(exceptCi, { ...event, actorId: 'U0CI' }, bot)).toBe(false)
+    expect(matchesTrigger(exceptCi, { ...event, actorId: 'U0DANA' }, bot)).toBe(true)
+    const danaNotCi = { ...rule, from: ['U0DANA', 'U0CI'], exceptFrom: ['U0CI'] }
+    expect(matchesTrigger(danaNotCi, { ...event, actorId: 'U0DANA' }, bot)).toBe(true)
+    expect(matchesTrigger(danaNotCi, { ...event, actorId: 'U0CI' }, bot)).toBe(false)
+    expect(matchesTrigger(danaNotCi, { ...event, actorId: 'U0SAM' }, bot)).toBe(false)
+  })
+
   it("takes the owner's own events only for a rule that says so, beside the people it names", () => {
     const github = { ...event, source: 'github', event: 'pr_opened' } as const
     const mine: ConnectorTrigger = { ...rule, source: 'github', event: 'pr_opened', fromOwner: true }
@@ -168,6 +178,18 @@ describe('matchesTrigger', () => {
     expect(matchesTrigger({ ...rule, from: ['U0DANA'] }, { ...event, actorId: 'U0OWNER' }, bot)).toBe(false)
     // Never the bot itself.
     expect(matchesTrigger(mine, { ...github, actorId: 'U0BOT' }, { ...bot, ownerUserId: 'U0BOT' })).toBe(false)
+  })
+
+  it("matches a project rule only on an issue in one of its projects, by the project's ref", () => {
+    const web = 'linear:org-1:project:p-web'
+    const inProject = { ...rule, source: 'linear' as const, event: 'issue_created', project: [web] }
+    const created = { source: 'linear', event: 'issue_created', actorId: 'U0MEMBER', in: 'ENG' } as const
+    expect(matchesTrigger(inProject, { ...created, projectRef: web }, bot)).toBe(true)
+    expect(
+      matchesTrigger(inProject, { ...created, projectRef: 'linear:org-1:project:p-api' }, bot)
+    ).toBe(false)
+    expect(matchesTrigger(inProject, created, bot)).toBe(false)
+    expect(matchesTrigger({ ...rule, source: 'linear', event: 'issue_created' }, created, bot)).toBe(true)
   })
 
   it('reads a text filter only within the quoted length', () => {
@@ -201,6 +223,8 @@ describe('hello triggers', () => {
       botId: id('b'),
       event: 'e'.repeat(64),
       in: Array.from({ length: CONNECTOR_LIMITS.maxTriggerPlaces }, () => id('c')),
+      from: Array.from({ length: CONNECTOR_LIMITS.maxTriggerPlaces }, () => id('p')),
+      exceptFrom: Array.from({ length: CONNECTOR_LIMITS.maxTriggerPlaces }, () => id('x')),
       textContains: 't'.repeat(CONNECTOR_LIMITS.maxDisplayTextLength),
       subject: 's'.repeat(CONNECTOR_LIMITS.maxDisplayTextLength)
     }

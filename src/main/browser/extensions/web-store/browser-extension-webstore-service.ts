@@ -70,6 +70,7 @@ async function installApprovedFromStore(
   approved: BrowserExtensionPermissionSummary
 ): Promise<InstalledBrowserExtension> {
   return withBrowserExtensionLock(extensionId, async () => {
+    getBrowserExtensionInstallStore().getForWrite(extensionId)
     const staged = await stageWebStoreExtension(await downloadWebStoreCrx(extensionId))
     if (!samePermissionSummary(staged.access, approved)) {
       await discardStagedWebStoreExtension(staged)
@@ -157,15 +158,15 @@ export async function installBrowserExtensionFromWebStore(
       failure: { reason: 'profile-unavailable' }
     }
   }
-  const existing = getBrowserExtensionInstallStore().get(extensionId)
-  if (existing && isBrowserExtensionEnabledInProfile(profileId, extensionId)) {
-    return {
-      status: 'failed',
-      error: `${existing.name} is already added`,
-      failure: { reason: 'already-added', name: existing.name }
-    }
-  }
   try {
+    const existing = getBrowserExtensionInstallStore().getForWrite(extensionId)
+    if (existing && isBrowserExtensionEnabledInProfile(profileId, extensionId)) {
+      return {
+        status: 'failed',
+        error: `${existing.name} is already added`,
+        failure: { reason: 'already-added', name: existing.name }
+      }
+    }
     return await withBrowserExtensionLock(extensionId, async () => {
       const staged = await stageWebStoreExtension(await downloadWebStoreCrx(extensionId))
       let accepted = false

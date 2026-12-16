@@ -1,5 +1,5 @@
 // Limits on sockets that have not authenticated yet (phone connects, host data sockets), and on
-// the unauthenticated object health probe (health.ts). Desktops
+// the unauthenticated object health probe (health.ts) and region probes (region-probe.ts). Desktops
 // authenticate with a relay JWT before the upgrade; phones and data sockets prove a credential in
 // their first frame, so until then they are only bounded here.
 import { RELAY_CLOSE_CODE } from '../../../packages/relay-contract/src/close-codes'
@@ -28,7 +28,7 @@ export function sourceKey(request: Request, ingress?: Ingress | null): string {
 export async function admitPreAuth(
   env: Env,
   request: Request,
-  kind: 'phone' | 'data' | 'health' | 'resolve',
+  kind: 'phone' | 'data' | 'health' | 'probe' | 'resolve',
   ingress?: Ingress | null
 ): Promise<boolean> {
   if (!env.PREAUTH_LIMITER) { return true }

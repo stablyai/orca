@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { recomputeOn } from '../../../../hooks/recompute-on'
 import { mobileStructuredSessionStatusFeed } from '../../agent-session/mobile-structured-session-status-feed'
 import { projectRuntimePermission } from '../../../../../../src/shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import { useMobileStructuredSelectionController } from './use-mobile-structured-selection-controller'
 import type { AgentSessionRewindSupport } from '../../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import type { AgentSessionOptionsResult } from '../../../../../../src/shared/agent-session/options/protocol/agent-session-options-result'
-import { callAgentSession } from '../../agent-session/mobile-structured-agent-session-rpc'
+import {
+  clearInFlightSessionOptions,
+  readInFlightSessionOptions,
+  useRereadOnOptionStampChange
+} from './mobile-session-options-read-cache'
 import { forgetMobileCreatedStructuredSession } from '../../agent-session/mobile-created-structured-sessions'
 import { createStructuredAgentSessionOptionsReadOwner } from '../../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-options-read-owner'
 import { BoundedMap } from '../../../../../../src/shared/collections/bounded-map'
@@ -82,15 +86,19 @@ export function useMobileStructuredOptionState(args: {
       })
   )
   const chatKey = JSON.stringify([agent, sessionId])
-  const reader = useMemo(() => {
-    const retained = readers.get(chatKey)
-    if (retained) {
-      return retained
-    }
-    const created = createStructuredAgentSessionOptionsReadOwner(firstFrame())
-    readers.set(chatKey, created)
-    return created
-  }, [readers, chatKey, agent, optionCatalog])
+  const reader = useMemo(
+    () =>
+      recomputeOn([agent, optionCatalog], () => {
+        const retained = readers.get(chatKey)
+        if (retained) {
+          return retained
+        }
+        const created = createStructuredAgentSessionOptionsReadOwner(firstFrame())
+        readers.set(chatKey, created)
+        return created
+      }),
+    [readers, chatKey, agent, optionCatalog]
+  )
   useEffect(() => () => reader.markAway(), [reader])
   // An older fence's report is stale from the render its fence changes in, before re-attach clears it.
   const projectRuntimeReports = <
@@ -121,8 +129,12 @@ export function useMobileStructuredOptionState(args: {
     activeOptionRecordRef,
     updateOptionState,
     receiveCatalog,
-    invalidate: reread
+    invalidate: rawReread
   } = reader
+  const reread = useCallback(() => {
+    clearInFlightSessionOptions(client, sessionId)
+    rawReread()
+  }, [client, rawReread, sessionId])
   const { controller, clientGeneration } = useMobileStructuredSelectionController({
     agent,
     client,
@@ -145,11 +157,13 @@ export function useMobileStructuredOptionState(args: {
         ? {
             conversationSupport: {
               sessionId: support.sessionId,
+              fence: support.fence,
               commands: support.result.conversationCommands ?? [],
               compactInstructions: support.result.compactInstructions === true,
               forkSupport: support.result.forkSupport,
               contextUsage: support.result.contextUsage,
-              accountUsage: support.result.accountUsage === true
+              accountUsage: support.result.accountUsage === true,
+              steering: support.result.steering
             },
             imageSupport: {
               sessionId: support.sessionId,
@@ -177,6 +191,20 @@ export function useMobileStructuredOptionState(args: {
           },
     [support]
   )
+  const eligible =
+    !!client &&
+    !!sessionId &&
+    enabled &&
+    !!optionCatalog &&
+    (!providerStarting || !newLaunch || !!sendSelection)
+  const attachmentKey = `${clientGeneration}:${agent ?? ''}:${contextKey}`
+  // Retire any pending in-flight read when leaving a chat or changing any reader attachment boundary.
+  useEffect(() => {
+    if (!enabled || !attachmentKey) {
+      return
+    }
+    return () => clearInFlightSessionOptions(client, sessionId)
+  }, [client, sessionId, enabled, attachmentKey])
   useEffect(
     () =>
       reader.attach({
@@ -186,12 +214,7 @@ export function useMobileStructuredOptionState(args: {
         fence,
         seed: firstFrame,
         controller,
-        eligible:
-          !!client &&
-          !!sessionId &&
-          enabled &&
-          !!optionCatalog &&
-          (!providerStarting || !newLaunch || !!sendSelection),
+        eligible,
         optionCatalog,
         newLaunch,
         coherentCatalog,
@@ -201,9 +224,8 @@ export function useMobileStructuredOptionState(args: {
           if (!client || !sessionId) {
             throw new Error('Options reader is not attached')
           }
-          return callAgentSession<AgentSessionOptionsResult>(client, 'agentSession.options', {
-            sessionId
-          })
+          const lease = `${fence ?? ''}:${newLaunch ? 1 : 0}:${coherentCatalog ? 1 : 0}:${attachmentKey}`
+          return readInFlightSessionOptions(client, sessionId, lease)
         },
         accepted: () => {
           if (sessionId) {
@@ -219,27 +241,20 @@ export function useMobileStructuredOptionState(args: {
       controller,
       contextKey,
       clientGeneration,
+      attachmentKey,
       enabled,
       optionCatalog,
       fence,
       newLaunch,
       coherentCatalog,
-      providerStarting,
-      sendSelection,
+      eligible,
       isCurrentContext
     ]
   )
   // A turn or host status change rereads within the same lease, as on desktop; it is not a new context.
   // So does a turn row leaving the loaded window, whose context facts only the host's answer still holds.
   const contextRefresh = conversationSupport?.contextUsage ? (unloadedTurnRevisions ?? 0) : 0
-  const readStamp = JSON.stringify([optionStamp, turnId, contextRefresh])
-  const seenReadStamp = useRef(readStamp)
-  useEffect(() => {
-    if (seenReadStamp.current !== readStamp) {
-      seenReadStamp.current = readStamp
-      reread()
-    }
-  }, [readStamp, reread])
+  useRereadOnOptionStampChange(chatKey, newLaunch, optionStamp, turnId, contextRefresh, reread)
 
   return {
     projectRuntimeReports,

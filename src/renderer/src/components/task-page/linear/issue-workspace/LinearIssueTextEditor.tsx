@@ -8,7 +8,7 @@ import { toast } from 'sonner'
 import { LinearIssueMarkdownDescriptionEditor } from '@/components/task-page/linear/issue-workspace/LinearIssueMarkdownDescriptionEditor'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getScreenSubmitShortcutLabel,
   isScreenSubmitShortcut
@@ -42,7 +42,7 @@ export function LinearIssueTextEditor({
   sourceContext
 }: LinearIssueTextEditorProps): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const providerSettings = sourceContext ?? defaultScopeSource(settings)
   const [draftState, setDraftState] = useState(() => createLinearIssueTextDraftState(issue))
   const [savingField, setSavingField] = useState<LinearIssueTextField | null>(null)
@@ -197,6 +197,7 @@ export function LinearIssueTextEditor({
       {fields !== 'title' ? (
         <div className="relative">
           <LinearIssueMarkdownDescriptionEditor
+            key={issue.id}
             value={descriptionDraft}
             imageUrls={issue.descriptionImageUrls}
             onChange={updateDescriptionDraft}

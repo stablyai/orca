@@ -1,4 +1,4 @@
-import type { PaneSpawnOperation } from '../pane/pane-spawn-operation'
+import { takeReplacedPaneOwner, type PaneSpawnOperation } from '../pane/pane-spawn-operation'
 import type { AdoptStablePaneArgs } from '../ipc/spawn-types'
 import { adoptedOutcome, type PtySpawnOutcome } from './spawn-outcome'
 import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'
@@ -18,6 +18,9 @@ import {
 } from '../pane/spawn-reservation'
 import { restoreProvisionalPtySize } from './spawn-options-assembly'
 import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { listOfPty } from '../../../runtime/terminal/records/runtime-terminal-state-records'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { releaseStoppedPaneBinding } from '../pane/pane-owner-replacement'
 import {
@@ -81,6 +84,9 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
   const args = ctx.args
   ctx.preAdoptedStablePane = args.adoptedStablePane ?? null
   ctx.paneSpawnOperation = args.paneSpawnOperation
+  // From here this start owns the dead binding: its catch retires it on any failure.
+  const keptByCaller = takeReplacedPaneOwner(args.paneSpawnOperation)
+  ctx.replacedPaneOwner ??= keptByCaller ?? null
   const replacementKey = adapter.replace ? resolveEarlyPaneSpawnReservationKey(args) : null
   // Keep replacement authority across stopping the previous process.
   if (replacementKey) {
@@ -108,15 +114,31 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
     const runtime = ctx.deps.runtime
     const acquire = runtime?.acquireWorktreeTerminalSpawn
     ctx.releaseWorktreeSpawn = acquire
-      ? await acquire.call(runtime, spawnWorktreeTarget(args.worktreeId, args.connectionId), {
-          refuseSleptWorktree: args.refuseSleptWorktree,
-          reattachSessionId: ctx.preAdoptedStablePane?.owner.ptyId ?? args.sessionId,
-          requireAttachOnly: () => {
-            ctx.spawnOptions = { ...ctx.spawnOptions, attachOnly: true }
+      ? await acquire.call(
+          runtime,
+          spawnWorktreeTarget(
+            args.worktreeId && physicalWorkspaceOf(args.worktreeId),
+            args.connectionId
+          ),
+          {
+            refuseSleptWorktree: args.refuseSleptWorktree,
+            list: listOfPty(args),
+            reattachSessionId: ctx.preAdoptedStablePane?.owner.ptyId ?? args.sessionId,
+            requireAttachOnly: () => {
+              ctx.spawnOptions = { ...ctx.spawnOptions, attachOnly: true }
+            }
           }
-        })
+        )
       : undefined
     const facts = adapter.facts()
+    const spawnTarget = spawnWorktreeTarget(args.worktreeId, args.connectionId)
+    if (spawnTarget && facts.sessionId) {
+      // Bind at reservation time so early provider output routes to the workspace's owner window (D11).
+      runtime?.windowOwnership?.bindPty(
+        facts.sessionId,
+        workspaceIdentityOf(spawnTarget.hostId, spawnTarget.id)
+      )
+    }
     const chooseFresh = await prepareSavedPtyResume(ctx, facts)
     await executePtySpawn(ctx, facts, chooseFresh)
     if (!ctx.resumeAdmission) {
@@ -166,6 +188,15 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
         runtime?.rememberSavedTerminalLaunchResult?.(outcome.result.id, outcome.result)
       }
     }
+    // Read again: a refused launch drops its options with its command.
+    const launchSessionOptions = adapter.facts().launchSessionOptions
+    if (outcome.kind === 'committed' && !ctx.result.isReattach && launchSessionOptions) {
+      runtime?.terminalRunFacts?.noteLaunchSessionOptions(
+        ctx.result.id,
+        ctx.result.incarnationId ?? null,
+        launchSessionOptions
+      )
+    }
     finish(outcome)
     // Runtime hidden P2 follows the awaited prompt-intent wrapper and never an exited result.
     if (outcome.kind !== 'registration-exited') {
@@ -213,6 +244,8 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
     }
     ctx.paneSpawnOperation = operation
     ctx.args.paneSpawnOperation = operation
+    const kept = takeReplacedPaneOwner(operation)
+    ctx.replacedPaneOwner ??= kept ?? null
     prepared = true
     await adapter.prepare()
     const latePane =

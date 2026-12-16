@@ -1,27 +1,38 @@
 import { StyleSheet } from 'react-native'
-import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
+import { feedback, layout, radii, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 import { COMPOSER_CONTROL_SIZE } from '../../components/composer-input/composer-input-styles'
 
-export const listStyles = themedStyleSheet(() => ({
+const FILE_ROW_SLOT = 24
+/** Where a file row's name starts inside the row: the slot, then 12 pt. */
+export const FILE_ROW_TEXT_INSET = FILE_ROW_SLOT + spacing.md
+
+export const listStylesSheet = themedStyleSheet((colors) => ({
   listContent: {
-    paddingHorizontal: spacing.lg
+    paddingHorizontal: layout.screenInset
   },
   // SectionHeader brings its own row padding, so it reaches past the list's.
   sectionHeaderBleed: {
-    marginHorizontal: -spacing.lg
+    marginHorizontal: -layout.screenInset
   },
   sectionAction: {
-    color: colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '600'
+    ...type.buttonCompact,
+    color: colors.textPrimary
   },
+  // A real 44 pt target (pages ignore hitSlop) that overhangs the header's padding instead of growing it.
+  sectionActionTarget: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
+    marginVertical: -(44 - type.buttonCompact.lineHeight) / 2
+  },
+  // The targets' own padding spaces them; the last one's text stays on the header's edge.
   sectionActions: {
     flexDirection: 'row',
-    gap: spacing.lg
+    marginRight: -spacing.sm
   },
   sectionActionPressed: {
-    opacity: 0.6
+    opacity: feedback.pressedOpacity
   },
   sectionMeta: {
     color: colors.textSecondary,
@@ -42,31 +53,53 @@ export const listStyles = themedStyleSheet(() => ({
     fontSize: typography.metaSize,
     lineHeight: 18
   },
-  // Opaque so a left swipe uncovers Discard only as the row slides.
+  // ListRow's measures (48 pt, 60 with a folder line). Opaque so a left swipe uncovers Discard only as the row slides.
+  // 2 pt either side of the 44 pt stage button keeps one-line rows at 48.
   fileRow: {
-    minHeight: 50,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingVertical: spacing.sm,
-    backgroundColor: colors.bgBase,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle
+    paddingVertical: 2,
+    backgroundColor: colors.bgBase
   },
+  // On a grouped page (commit detail) the row takes the page's colour.
+  fileRowOnPage: {
+    backgroundColor: 'transparent'
+  },
+  // Under the text column, as ListRow draws it.
+  fileRowSeparator: {
+    position: 'absolute',
+    left: FILE_ROW_TEXT_INSET,
+    right: 0,
+    bottom: 0,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.separator
+  },
+  fileRowTwoLine: {
+    minHeight: 60
+  },
+  // A translucent wash over the opaque row: bgPanel is all but the page's own colour in light mode.
   fileRowPressed: {
-    backgroundColor: colors.bgPanel
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: colors.translucentFill
   },
   fileRowUnavailable: {
     opacity: 0.72
   },
-  // Leading-aligned so the status letter starts on the section label's edge.
+  // ListRow's 24 pt leading slot; with the row's gap the name starts 12 pt after it.
   statusBadge: {
-    width: 24,
-    alignItems: 'flex-start'
+    width: FILE_ROW_SLOT,
+    marginRight: spacing.xs,
+    alignItems: 'center'
   },
   statusBadgeText: {
-    fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize,
+    fontFamily: type.codeDense.fontFamily,
+    fontSize: type.codeDense.fontSize,
     fontWeight: '700'
   },
   fileTextBlock: {
@@ -74,21 +107,20 @@ export const listStyles = themedStyleSheet(() => ({
     minWidth: 0
   },
   fileName: {
-    color: colors.textPrimary,
-    fontSize: typography.bodySize
+    ...type.rowTitle,
+    color: colors.textPrimary
   },
   fileNameGone: {
     color: colors.textSecondary,
     textDecorationLine: 'line-through'
   },
   fileMeta: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize,
-    marginTop: 2
+    ...type.rowSubtitle,
+    color: colors.textSecondary
   },
   iconButton: {
-    width: 32,
-    height: 32,
+    width: 44,
+    height: 44,
     borderRadius: radii.control,
     alignItems: 'center',
     justifyContent: 'center'
@@ -113,7 +145,7 @@ export const listStyles = themedStyleSheet(() => ({
     fontWeight: '600'
   },
   iconButtonPressed: {
-    backgroundColor: colors.bgRaised
+    backgroundColor: colors.translucentFill
   },
   iconButtonDisabled: {
     opacity: 0.45
@@ -158,69 +190,14 @@ export const listStyles = themedStyleSheet(() => ({
   commitButtonDisabledText: {
     color: colors.textMuted
   },
-  commitFailurePanel: {
-    marginTop: spacing.sm,
-    padding: spacing.sm,
-    borderRadius: radii.surface,
-    backgroundColor: colors.bgRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.statusRed,
-    gap: spacing.sm
-  },
-  commitFailureHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
-  commitFailureTextBlock: {
-    flex: 1,
-    minWidth: 0
-  },
-  commitFailureTitle: {
-    color: colors.textPrimary,
-    fontSize: typography.bodySize,
-    fontWeight: '700'
-  },
-  commitFailureSummary: {
-    color: colors.textSecondary,
-    fontSize: typography.metaSize,
-    lineHeight: 16,
-    marginTop: 2
-  },
-  commitFailureFixButton: {
-    minHeight: 36,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.control,
-    backgroundColor: colors.textPrimary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+  commitFailure: {
     gap: spacing.xs
   },
-  commitFailureFixButtonDisabled: {
-    opacity: 0.45
-  },
-  commitFailureFixButtonPressed: {
-    opacity: 0.75
-  },
-  commitFailureFixButtonText: {
-    color: colors.bgBase,
-    fontSize: typography.metaSize,
-    fontWeight: '700'
-  },
-  commitFailureDetailsButton: {
-    minHeight: 32,
+  commitFailureLinks: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs
-  },
-  commitFailureDetailsButtonPressed: {
-    opacity: 0.75
-  },
-  commitFailureDetailsButtonText: {
-    color: colors.textSecondary,
-    fontSize: typography.metaSize,
-    fontWeight: '600'
+    gap: spacing.xl,
+    minHeight: 28
   },
   commitFailureDetailsText: {
     color: colors.textSecondary,

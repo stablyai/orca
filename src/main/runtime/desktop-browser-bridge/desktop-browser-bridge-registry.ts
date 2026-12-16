@@ -17,6 +17,8 @@ import type {
   DesktopBrowserBridgeFileReadParams
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-file-transfer-protocol'
 import { readLocalFileRange } from '../../filesystem/local-file-io/local-file-range-read'
+import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
+import { ORCAD_WSL_HOST_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { DesktopBrowserBridgeHostDownloads } from './desktop-browser-bridge-host-downloads'
 
 // Stay below the subscription's 32-unacknowledged-request bound or completed results could strand.
@@ -299,12 +301,25 @@ function unavailableError(): BrowserError {
 const registries = new WeakMap<object, DesktopBrowserBridgeRegistry>()
 let hostEnabled = false
 
+/** Only managed SSH hosts serve the desktop bridge; WSL and user-started hosts use paired page hosts. */
+export function isManagedDesktopBrowserBridgeHostEnv(
+  env: NodeJS.ProcessEnv = process.env
+): boolean {
+  return Boolean(env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV]) && env[ORCAD_WSL_HOST_ENV] !== '1'
+}
+
 export function setDesktopBrowserBridgeHostEnabled(enabled: boolean): void {
   hostEnabled = enabled
 }
 
 export function isDesktopBrowserBridgeHostEnabled(): boolean {
   return hostEnabled
+}
+
+export function peekDesktopBrowserBridgeRegistry(runtime: {
+  getRuntimeId(): string
+}): DesktopBrowserBridgeRegistry | undefined {
+  return registries.get(runtime)
 }
 
 export function getDesktopBrowserBridgeRegistry(runtime: {

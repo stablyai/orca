@@ -14,6 +14,7 @@ import {
 } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-text-reveal'
 import { MobileNativeChatReplyRevealsContext } from '../tool-results/mobile-native-chat-reply-reveals'
 import { MobileNativeChatGrowthHoldContext } from '../viewport/mobile-native-chat-growth-hold'
+import { sliceAtCodeUnitLimit } from '../../../../../../src/shared/text/surrogate-safe-text-slice'
 
 /** Phones spread each arrival over less time than desktop, so new words show sooner. */
 const REVEAL_MS = 180
@@ -115,5 +116,8 @@ export function useMobileNativeChatPacedText(
 
   return immediate
     ? { text, revealing: false }
-    : { text: text.slice(0, Math.min(shown, text.length)), revealing: streaming || behind }
+    : {
+        text: sliceAtCodeUnitLimit(text, Math.min(shown, text.length)),
+        revealing: streaming || behind
+      }
 }

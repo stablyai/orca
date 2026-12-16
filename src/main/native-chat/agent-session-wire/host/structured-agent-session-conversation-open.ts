@@ -19,31 +19,49 @@ import {
   type AgentSessionAttachParams
 } from '../acquisition/structured-agent-session-attach'
 import { deliverPendingPullRequestEvents } from '../../../github/pr-watch/pr-event-delivery'
+import { writeOwedProviderSwitchDivider } from '../operations/structured-agent-session-provider-handoff'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import '../termination/structured-agent-session-dead-generation-settlement'
 import { settleStaleStructuredAgentSessionState } from '../termination/structured-agent-session-stale-state-settlement'
+import { repairRunningUsageLimitTurn } from '../recovery/structured-agent-session-usage-limit-chain'
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
 import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
 } from './structured-agent-session-host-types'
+import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
+import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
 
 export type OpenedStructuredAgentSessionConversation = {
   session: StructuredAgentSessionHostSession
+  incomplete?: boolean
 }
 
 export type StructuredAgentSessionConversationOpenDeps = {
   store: Pick<
     AgentSessionRecordStore,
     'getConversation' | 'replacedRuntime' | 'usageLimitContinueCancelReceipt'
-  >
+  > &
+    Partial<Pick<AgentSessionRecordStore, 'getRecord'>>
   journalDatabase: JournalSqlDatabase
   logger: StructuredAgentSessionHostDeps['logger']
+  agents?: Pick<StructuredAgentRegistry, 'registration'>
+}
+
+/** A chat whose last run ended while no agent of this app held it. */
+export type StructuredAgentSessionGoneRun = {
+  record: AgentSessionConversationView
+  journal: AgentSessionJournal
+  logger: StructuredAgentSessionHostDeps['logger']
+  assertCurrent?: () => void
+  /** Aborted when the chat closes or the host stops. */
+  signal?: AbortSignal
 }
 
 /** Acquisition retains prior death evidence because reservation clears it. */
 export type StructuredAgentSessionConversationOpenOptions = {
   acquisition?: boolean
+  skipStaleOnIncomplete?: boolean
 }
 
 export type StructuredAgentSessionConversationOpenContext = {
@@ -132,8 +150,12 @@ export async function openStructuredAgentSessionConversationJournal(
       : {})
   })
   // No local child writes unopened journals; settle the gone generation before readers/new children.
+  let incomplete = false
   if (!options.acquisition && !kept) {
-    await settleGoneGeneration(deps, record, journal)
+    incomplete = await settleGoneGeneration(deps, record, journal, {
+      readHistory: true,
+      skipStaleOnIncomplete: options.skipStaleOnIncomplete
+    })
   }
   try {
     // CI lines that landed while the chat was closed go in before any new turn can start.
@@ -150,7 +172,20 @@ export async function openStructuredAgentSessionConversationJournal(
       error
     })
   }
-  return { session: { journal, params, child: null } }
+  // A switch that committed before its divider row landed gets the row now.
+  const switched = keptWriter ? null : store?.getRecord?.(sessionId)
+  if (switched?.providerSwitchDivider) {
+    try {
+      await writeOwedProviderSwitchDivider(journal, switched)
+    } catch (error) {
+      deps.logger.warn('writing an owed switch divider on open failed', {
+        scope: 'open-switch-divider',
+        sessionId,
+        error
+      })
+    }
+  }
+  return { session: { journal, params, child: null }, ...(incomplete ? { incomplete: true } : {}) }
 }
 
 /** New released-owner death proof can refine prior unverifiable work; no-op after revision. */
@@ -173,17 +208,26 @@ export async function settleGoneStructuredAgentSessionGeneration(
 ): Promise<void> {
   const record = deps.store.getConversation(sessionId)
   if (record) {
-    await settleGoneGeneration(deps, record, session.journal)
+    await settleGoneGeneration(deps, record, session.journal, { readHistory: !session.child })
   }
 }
 
 async function settleGoneGeneration(
-  deps: Pick<StructuredAgentSessionConversationOpenDeps, 'logger'> &
+  deps: Pick<StructuredAgentSessionConversationOpenDeps, 'logger' | 'agents'> &
     Partial<Pick<StructuredAgentSessionConversationOpenDeps, 'store'>>,
   record: AgentSessionConversationView,
-  journal: AgentSessionJournal
-): Promise<void> {
+  journal: AgentSessionJournal,
+  /** Only where no agent of this app writes the chat. */
+  options: { readHistory: boolean; skipStaleOnIncomplete?: boolean } = { readHistory: false }
+): Promise<boolean> {
+  if (options.readHistory) {
+    const incomplete = await catchUpGoneRun(deps, record, journal)
+    if (incomplete && options.skipStaleOnIncomplete) {
+      return true
+    }
+  }
   try {
+    await repairRunningUsageLimitTurn(journal, record.currentFence)
     await settleStaleStructuredAgentSessionState({
       journal,
       sessionId: record.sessionId,
@@ -200,7 +244,38 @@ async function settleGoneGeneration(
       sessionId: record.sessionId,
       error
     })
+    return true
   }
+  return false
+}
+
+/** A turn the gone run left running may have finished in the agent's own history; read that first. */
+async function catchUpGoneRun(
+  deps: Pick<StructuredAgentSessionConversationOpenDeps, 'logger' | 'agents'>,
+  record: AgentSessionConversationView,
+  journal: AgentSessionJournal
+): Promise<boolean> {
+  const adapter = deps.agents?.registration(record.provider)?.adapter
+  if (!adapter?.catchUpGoneRun) {
+    return false
+  }
+  try {
+    const running = await journal.reads.runningTurn()
+    if (running && isRootAgentJournalItem(running.item)) {
+      return (
+        (await adapter.catchUpGoneRun({ record, journal, logger: deps.logger })) === 'incomplete'
+      )
+    }
+  } catch (error) {
+    // Settlement goes on as it would without the history.
+    deps.logger.warn("reading a gone agent's history on open failed", {
+      scope: 'open-gone-run-history',
+      sessionId: record.sessionId,
+      error
+    })
+    return true
+  }
+  return false
 }
 
 export function attachParamsForRecord(

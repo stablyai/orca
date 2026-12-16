@@ -15,14 +15,15 @@ const hasControl = (value: string): boolean =>
 
 /**
  * `value` as a TOML string: a literal string ('…') when it can be one, since Windows shells mangle
- * the double quotes of a basic string on their way to Codex; null when only a basic string would do
- * and `shell` is one of those.
+ * double quotes on their way to Codex; null when only a basic string or an embedded double quote
+ * would do and `shell` is one of those.
  */
 export function codexTomlString(value: string, shell: AgentStartupShell): string | null {
-  if (!value.includes("'") && !hasControl(value)) {
+  const isWindowsShell = shell === 'cmd' || shell === 'powershell'
+  if (!value.includes("'") && !hasControl(value) && !(isWindowsShell && value.includes('"'))) {
     return `'${value}'`
   }
-  if (shell === 'cmd' || shell === 'powershell') {
+  if (isWindowsShell) {
     return null
   }
   const escaped = [...value]

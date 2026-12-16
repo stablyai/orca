@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { useAppStore } from '../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { usageHostKey } from '../../store/slices/usage/usage-host'
 import type { StatsHostUsageSupport } from '../../store/slices/process-stats/stats'
 import { subscribeRuntimeHostContactRegained } from '../../runtime/hosts/connections/runtime-host-contact-regained'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { appStoreActions } from '@/store/actions'
 
 export type StatsHost = {
   target: RuntimeClientTarget
@@ -22,11 +24,11 @@ export function StatsHostScope({
   children: (usageSupport: StatsHostUsageSupport, view: number) => React.ReactNode
 }): React.JSX.Element | null {
   const key = usageHostKey(host.target)
-  const shown = useAppStore((state) => usageHostKey(state.statsHost) === key)
-  const usageSupport = useAppStore((state) => state.statsHostUsageSupport)
-  const view = useAppStore((state) => state.statsHostEpoch)
-  const setStatsHost = useAppStore((state) => state.setStatsHost)
-  const renewStatsHostView = useAppStore((state) => state.renewStatsHostView)
+  const shown = useAppStoreKey('statsHost', (statsHost) => usageHostKey(statsHost) === key)
+  const usageSupport = useAppStoreKey('statsHostUsageSupport')
+  const view = useAppStoreKey('statsHostEpoch')
+  const setStatsHost = appStoreActions.setStatsHost
+  const renewStatsHostView = appStoreActions.renewStatsHostView
   const environmentId = host.target.kind === 'environment' ? host.target.environmentId : null
   // Why: until this mount's view starts, panes would mount under the previous one and read early.
   const [started, setStarted] = useState(false)

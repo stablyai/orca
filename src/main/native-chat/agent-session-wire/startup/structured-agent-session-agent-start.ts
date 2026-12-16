@@ -27,10 +27,13 @@ import {
 } from './structured-agent-session-start-attempts'
 import {
   provenAgentSessionStartFailure,
-  retryableAgentSessionAcquisition
+  retryableAgentSessionAcquisition,
+  type AgentSessionStartReplayKey
 } from './structured-agent-session-start-failure'
 import { agentCliInstallationProblemOf } from '../../agent-launch/agent-cli-installation-error'
 import { failedCreateRefusal } from '../acquisition/structured-agent-session-failed-create-refusal'
+import { isLaunchAccountFenced } from '../providers/structured-agent-session-adapter-errors'
+import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { startFailureDiagnosticOf } from './structured-agent-session-failure-text'
 import {
   joinClosingStructuredAgentSessionChild,
@@ -56,6 +59,10 @@ export type StructuredAgentSessionResumeOutcome =
       expired?: true
       argumentProblem?: AgentSessionArgumentProblem
       retry?: boolean
+      /** The verdict's single-use allowance: a send's start replays it once at most. */
+      replayOnce?: AgentSessionStartReplayKey
+      /** A replayed start's launch resolved to another account than its replay was allowed for. */
+      accountFenced?: true
       failure?: SubmissionRejectionFact
       startKey?: string | null
     }
@@ -98,8 +105,8 @@ export async function claimStructuredAgentSessionAgent(
       context,
       sessionId,
       startedFor,
-      (lock, attemptId) =>
-        runStart(context, sessionId, startedFor, lock, attemptId, telemetryCallerKey)
+      (lock, attemptId, accountFence) =>
+        runStart(context, sessionId, startedFor, lock, attemptId, telemetryCallerKey, accountFence)
     )
   }
 }
@@ -153,7 +160,8 @@ async function runStart(
   startedFor: string | undefined,
   lock: StructuredAgentSessionAttachLock,
   attemptId: string,
-  telemetryCallerKey?: string
+  telemetryCallerKey?: string,
+  accountFence?: AgentSessionAccountHome
 ): Promise<StructuredAgentSessionResumeOutcome> {
   // Never start beside a closing child; unverifiable exit refuses the restart.
   const closed = await joinClosingStructuredAgentSessionChild(context, sessionId, lock)
@@ -188,6 +196,7 @@ async function runStart(
       ...(telemetryCallerKey ? { telemetryCallerKey } : {}),
       ...(startedFor === undefined ? {} : { startedFor }),
       ...(startupOptions ? { startupOptions } : {}),
+      ...(accountFence ? { accountFence } : {}),
       onAcquisitionFailed: (error) => {
         acquisitionError = error
       },
@@ -211,12 +220,15 @@ async function runStart(
       error
     )
     if (settled) {
-      return withDiagnostic(settled.refusal, error, { aborted, expired })
+      return structuredAgentSessionStartRefused(settled.refusal, error, { aborted, expired })
     }
     throw error
   }
   if (!attached.ok) {
-    return withDiagnostic(attached.refusal, acquisitionError, { aborted, expired })
+    return structuredAgentSessionStartRefused(attached.refusal, acquisitionError, {
+      aborted,
+      expired
+    })
   }
   return published
     ? { ok: true }
@@ -227,7 +239,9 @@ async function runStart(
       )
 }
 
-function withDiagnostic(
+/** A failed attach as the start's outcome: the adapter's verdict, and its replay key, only where
+ *  the refusal reports that verdict. */
+export function structuredAgentSessionStartRefused(
   refusal: AgentSessionWireRefusal,
   error: unknown,
   { aborted, expired }: { aborted: boolean; expired: boolean }
@@ -246,6 +260,10 @@ function withDiagnostic(
     Object.keys(refusal.details ?? {}).every((key) => key === 'reason' || key === 'ownerVerdict')
       ? provenAgentSessionStartFailure(error)
       : undefined
+  const retry = retryableAgentSessionAcquisition(error)
+  // Only a verdict this refusal reports, on an acquisition that may run again, carries its key:
+  // one that cannot run again ends as its own answer, never as a replay its exit refused.
+  const replayOnce = retry ? failure?.replayOnce : undefined
   return {
     ok: false,
     refusal,
@@ -254,7 +272,9 @@ function withDiagnostic(
     ...(expired ? { expired: true as const } : {}),
     ...(argumentProblem ? { argumentProblem } : {}),
     ...(failure ? { failure: failure.fact } : {}),
-    retry: retryableAgentSessionAcquisition(error)
+    ...(replayOnce === undefined ? {} : { replayOnce }),
+    ...(isLaunchAccountFenced(error) ? { accountFenced: true as const } : {}),
+    retry
   }
 }
 
