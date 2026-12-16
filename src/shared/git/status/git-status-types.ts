@@ -23,6 +23,10 @@ export type RebaseFromBaseResult = {
   // Resulting HEAD after a proven Orca rebase, so collision recovery can check whether local moved.
   headOid?: string
 }
+/** autostashConflict: the pull landed but Git kept the reapplied local edits in the stash. Older hosts omit it. */
+export type GitPullResult = {
+  autostashConflict?: boolean
+}
 /** inspect: read the current stop only; continue: run git rebase --continue at that stop. */
 export type ContinueRebaseAction = 'continue' | 'inspect'
 /** One stop of one rebase run (incarnation = onto + orig-head). Continue refuses any other. */
@@ -149,6 +153,8 @@ export type GitUpstreamStatus = {
   behindCommitsArePatchEquivalent?: boolean
   // True when a local commit shares a whitespace-insensitive patch-id with upstream without matching its exact diff; pull --rebase could drop it.
   hasPatchIdCollision?: boolean
+  // Set only with a collision: plain `git push` lands on this upstream (pushRemote/pushDefault resolved).
+  pushesToUpstream?: boolean
   // Tip OIDs read for diverged branches so rebase markers and fast polls notice any tip movement.
   headOid?: string
   upstreamOid?: string

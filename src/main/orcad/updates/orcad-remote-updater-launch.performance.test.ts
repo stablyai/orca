@@ -3,6 +3,7 @@ import type * as NodeFsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { resetRemoteServerUpdaterForTests } from '../../runtime/hosts/management/remote-server-updater'
 import { configureOrcadRemoteUpdaterForLaunch } from './orcad-remote-updater-eligibility'
 
 const counts = vi.hoisted(() => ({ updaterLoads: 0, fileCalls: 0 }))
@@ -39,6 +40,8 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 const roots: string[] = []
 afterEach(() => {
+  // Why: launch gates record an unavailable reason in a module later shared-worker files reuse.
+  resetRemoteServerUpdaterForTests()
   for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true })
   }

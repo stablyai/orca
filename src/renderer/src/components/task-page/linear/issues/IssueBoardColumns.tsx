@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { FolderOpen, ArrowRight, ExternalLink } from 'lucide-react'
 import { LinearStateCell } from './task-page-linear-state-cell'
+import { LinearIssueDueDate } from './linear-issue-due-date'
 import { formatRelativeTime } from '../../task-page-source-context'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 export function TaskPageLinearIssueBoardColumns({
@@ -191,6 +192,7 @@ export function TaskPageLinearIssueBoardColumns({
                     {effectiveLinearDisplayProperties.has('team') ? (
                       <span className="truncate">{teamLabel}</span>
                     ) : null}
+                    <LinearIssueDueDate dueDate={issue.dueDate} stateType={issue.state.type} />
                     {effectiveLinearDisplayProperties.has('updated') ? (
                       <span>{formatRelativeTime(issue.updatedAt)}</span>
                     ) : null}

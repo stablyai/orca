@@ -129,6 +129,7 @@ export type ManagedPane = {
   linkTooltip: HTMLElement
   fitAddon: FitAddon
   searchAddon: SearchAddon
+  getLoadedSearchAddon?: () => SearchAddon | null
   serializeAddon: SerializeAddon
 }
 

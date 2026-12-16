@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { botQueueFollowUps } from '../../../../../shared/bots/bot-follow-up-behavior'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
@@ -69,6 +70,19 @@ export function BotsSettingsPane({
             checked={!settings.skipBotAgentSwitchConfirm}
             onChange={() =>
               updateSettings({ skipBotAgentSwitchConfirm: !settings.skipBotAgentSwitchConfirm })
+            }
+          />
+        ) : null}
+        {enabled ? (
+          <SettingsSwitchRow
+            label={t('settings.bots.queueFollowUps', 'Queue follow-ups while a bot works')}
+            description={t(
+              'settings.bots.queueFollowUpsDescription',
+              'On, a message you send while a bot is working waits until it finishes. Off, the bot picks it up at its next step. Slack messages aren’t affected.'
+            )}
+            checked={botQueueFollowUps(settings)}
+            onChange={() =>
+              updateSettings({ botFollowUps: botQueueFollowUps(settings) ? 'steer' : 'queue' })
             }
           />
         ) : null}
