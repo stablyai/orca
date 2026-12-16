@@ -46,7 +46,7 @@ import { appStoreActions } from '@/store/actions'
 // The bot row's status lane and gap, so a line's status glyph lands under the bot's avatar.
 export const BOT_WORKSPACE_LINE_INDENT = 19
 // The new card style's wider lane; the line itself is always a Compact card.
-const BOT_WORKSPACE_LINE_INDENT_NEW_CARD_STYLE = 27
+export const BOT_WORKSPACE_LINE_INDENT_NEW_CARD_STYLE = 27
 
 export { useBotSidebarEntryWorkspaces }
 

@@ -15,10 +15,14 @@ export function activeTabOf(workspaceId: string): string | null {
   return selectActiveTabForWorktree(useAppStore.getState(), workspaceId)?.id ?? null
 }
 
-/** The group's room tab, as its open just showed or added it. */
+/** The group's active room tab as its open just showed or added it; null if a non-room tab is in front. */
 export function roomTabOf(group: Pick<BotGroup, 'id' | 'folderWorkspaceId'>): string | null {
-  const tabs =
-    useAppStore.getState().unifiedTabsByWorktree[folderWorkspaceKey(group.folderWorkspaceId)]
+  const workspace = folderWorkspaceKey(group.folderWorkspaceId)
+  const active = selectActiveTabForWorktree(useAppStore.getState(), workspace)
+  if (active) {
+    return active.contentType === 'room' ? active.id : null
+  }
+  const tabs = useAppStore.getState().unifiedTabsByWorktree[workspace]
   return tabs?.find((tab) => tab.contentType === 'room' && tab.entityId === group.id)?.id ?? null
 }
 

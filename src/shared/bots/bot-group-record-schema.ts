@@ -126,7 +126,9 @@ export const BotGroupSchema = lazyZodSchema(() =>
     /** Listed beside the record, never in it: its place in the sidebar, set by a drag. */
     sidebarOrder: z.number().int().nonnegative().optional(),
     /** Listed beside the record, never in it. Older hosts list neither. */
-    latest: BotGroupLatestSchema.optional()
+    latest: BotGroupLatestSchema.optional(),
+    /** Listed beside the record, never in it: latest activity timestamp per room ('' for Main). */
+    roomLatestAt: z.record(z.string(), z.number()).optional()
   })
 )
 
@@ -147,7 +149,8 @@ export const LegacyBotGroupSchema = lazyZodSchema(() =>
     folder: true,
     folderWorkspaceId: true,
     sidebarOrder: true,
-    latest: true
+    latest: true,
+    roomLatestAt: true
   }).extend({ anchorSessionId: z.string().min(1) })
 )
 

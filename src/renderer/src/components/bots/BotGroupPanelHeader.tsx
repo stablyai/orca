@@ -19,7 +19,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import {
   BotGroupRoomUnavailableError,
-  openBotGroup,
+  openBotGroupRoom,
   selectActiveBotGroupRoomId
 } from '@/lib/bot-group-catalog'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
@@ -85,14 +85,17 @@ function GroupChats({ group, offline }: { group: BotGroup; offline: boolean }): 
     <DropdownMenuRadioGroup
       value={active ?? ''}
       onValueChange={(roomId) =>
-        void openBotGroup(group, roomId === group.id ? undefined : roomId).catch(
-          (error: unknown) => {
-            const unavailable = error instanceof BotGroupRoomUnavailableError ? error : null
-            if (!unavailable?.userNotified) {
-              toast.error(unavailable?.message ?? botErrorMessage(error))
-            }
+        // The menu names a room; openBotGroup alone would keep the tab already in front.
+        void openBotGroupRoom(
+          group,
+          roomId,
+          botGroupRoomLabel(group, roomId === group.id ? undefined : roomId)
+        ).catch((error: unknown) => {
+          const unavailable = error instanceof BotGroupRoomUnavailableError ? error : null
+          if (!unavailable?.userNotified) {
+            toast.error(unavailable?.message ?? botErrorMessage(error))
           }
-        )
+        })
       }
     >
       <DropdownMenuRadioItem value={group.id} indicator="check" disabled={offline}>

@@ -111,6 +111,23 @@ function sameThreads(a: BotGroup['threads'], b: BotGroup['threads']): boolean {
   )
 }
 
+function sameRoomLatestAt(
+  a: Record<string, number> | undefined,
+  b: Record<string, number> | undefined
+): boolean {
+  if (a === b) {
+    return true
+  }
+  if (!a || !b) {
+    return false
+  }
+  const keys = Object.keys(a)
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => Object.hasOwn(b, key) && a[key] === b[key])
+  )
+}
+
 function sameReplyMode(a: BotGroup['replyMode'], b: BotGroup['replyMode']): boolean {
   if (!a || !b || a.kind !== b.kind) {
     return false
@@ -136,7 +153,8 @@ function sameBotGroup(a: BotGroup, b: BotGroup): boolean {
       sameMembers(a.members, b.members) &&
       sameRemoteMembers(a.remoteMembers, b.remoteMembers) &&
       sameStrings(a.formerSessionIds, b.formerSessionIds) &&
-      sameThreads(a.threads, b.threads))
+      sameThreads(a.threads, b.threads) &&
+      sameRoomLatestAt(a.roomLatestAt, b.roomLatestAt))
   )
 }
 

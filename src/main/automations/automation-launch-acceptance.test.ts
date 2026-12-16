@@ -214,6 +214,7 @@ function groupRoom(): BotGroupRuntime {
       get: () => ({ name: 'Room' }),
       append: (message: BotGroupMessage) => (posted = { ...message, sequence: 1 }),
       setLatest: () => {},
+      setRoomLatest: () => false,
       pendingContext: () => '',
       message: () => posted,
       update: () => {},

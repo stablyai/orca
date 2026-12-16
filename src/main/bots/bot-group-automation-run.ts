@@ -82,6 +82,7 @@ export async function sendBotGroupAutomationRun(
         { authorName: null, text: botGroupMessageSummary(stored), at: stored.createdAt },
         { post: stored.sequence }
       )
+      groups.store.setRoomLatest(room.id, threadId, stored.createdAt)
       return stored
     }
   )

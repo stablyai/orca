@@ -1,5 +1,8 @@
 import type Database from '../sqlite/sync-database'
 import type { BotGroup } from '../../shared/bots/bot-group'
+import { ensureBotGroupRoomLatestTable } from '../runtime/orchestration/db/bot-groups/bot-group-room-latest-db'
+
+export { BOT_GROUP_ROOM_LATEST_BACKFILL_SQL } from '../runtime/orchestration/db/bot-groups/bot-group-room-latest-db'
 
 // The group store's tables, and what keeps their records whole across builds.
 
@@ -96,6 +99,7 @@ export function createBotGroupTables(db: Database): boolean {
     CREATE TABLE IF NOT EXISTS bot_group_remote_asks (request_id TEXT PRIMARY KEY, message_id TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS bot_group_remote_asks_message ON bot_group_remote_asks(message_id);
     CREATE TABLE IF NOT EXISTS bot_group_remote_asks_scanned (id INTEGER PRIMARY KEY CHECK (id = 1), sequence INTEGER NOT NULL);`)
+  ensureBotGroupRoomLatestTable({ db })
   for (const [table, field] of KEPT_FIELDS) {
     db.exec(keepFieldTrigger(table, field))
   }

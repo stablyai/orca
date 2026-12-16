@@ -247,4 +247,48 @@ describe('activity bar arrangement', () => {
       'vault'
     ])
   })
+
+  it('shows botOnly and non-duplicate pluginKey tabs on group home while hiding folder panels', () => {
+    const defaults = getDefaultRightSidebarActivityItems({
+      t: translate,
+      explorerShortcut: '',
+      sourceControlShortcut: '',
+      checksShortcut: '',
+      portsShortcut: ''
+    })
+    const icon = defaults[0].icon
+    const visible = getVisibleRightSidebarActivityItems(
+      [
+        ...defaults,
+        {
+          id: 'plugin:local.a/panel-1',
+          pluginKey: 'local.a',
+          icon,
+          title: 'Panel 1',
+          shortcut: ''
+        },
+        {
+          id: 'plugin:local.dual/panel',
+          pluginKey: 'local.dual',
+          botOnly: true,
+          icon,
+          title: 'Dual',
+          shortcut: ''
+        }
+      ],
+      {
+        isFolder: true,
+        isFolderWorkspace: true,
+        hasRemoteHost: true,
+        isBot: false,
+        isGroupHome: true,
+        hasChatWorkers: true
+      }
+    )
+    expect(visible.map((item) => item.id)).toEqual([
+      'bot-activity',
+      'plugin:local.dual/panel',
+      'plugin:local.a/panel-1'
+    ])
+  })
 })

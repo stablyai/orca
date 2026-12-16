@@ -17,6 +17,7 @@ import {
   listLegacyBotGroups,
   putBotGroup,
   setBotGroupLatest,
+  setBotGroupRoomLatest,
   setBotGroupSidebarOrder,
   type BotGroupLatestOrder,
   type BotGroupStoreDbMethods,
@@ -60,6 +61,7 @@ type BotGroupStoreBackendKeys =
   | 'listBotGroupListing'
   | 'setBotGroupSidebarOrder'
   | 'setBotGroupLatest'
+  | 'setBotGroupRoomLatest'
   | 'storedBotGroupReplyOrder'
   | 'reserveBotGroupReplyIntent'
   | 'listBotGroupReplyIntents'
@@ -107,6 +109,8 @@ function createRawDatabaseBackend(db: Database): BotGroupStoreBackend {
       setBotGroupSidebarOrder.call(conn, groupId, sidebarOrder),
     setBotGroupLatest: (groupId, latest, order) =>
       setBotGroupLatest.call(conn, groupId, latest, order),
+    setBotGroupRoomLatest: (groupId, threadId, at) =>
+      setBotGroupRoomLatest.call(conn, groupId, threadId, at),
     storedBotGroupReplyOrder: () => storedBotGroupReplyOrder.call(conn),
     reserveBotGroupReplyIntent: (...args) => reserveBotGroupReplyIntent.call(conn, ...args),
     listBotGroupReplyIntents: (...args) => listBotGroupReplyIntents.call(conn, ...args),
@@ -199,6 +203,11 @@ export class BotGroupStore {
    */
   setLatest(groupId: string, latest: BotGroupLatest, order: BotGroupLatestOrder): boolean {
     return this.backend.setBotGroupLatest(groupId, latest, order)
+  }
+
+  /** Keeps the newest activity timestamp per room ('' for Main); true when it advanced. */
+  setRoomLatest(groupId: string, threadId: string | undefined, at: number): boolean {
+    return this.backend.setBotGroupRoomLatest(groupId, threadId, at)
   }
 
   /** Groups saved before groups had homes, which startup migrates. */

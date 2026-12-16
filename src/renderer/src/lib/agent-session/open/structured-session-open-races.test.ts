@@ -24,7 +24,7 @@ import {
 } from './activate-ai-vault-structured-session'
 import { resumeAiVaultSessionHere } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-resume-here'
 import { readBotGroupsForOpen, refreshBotHostGroups } from '../../bot-group-list'
-import { openBotGroup, startBotGroupThread } from '../../bot-group-catalog'
+import { openBotGroup, openBotGroupRoom, startBotGroupThread } from '../../bot-group-catalog'
 import { publishBotGroups } from '../../bot-group-catalog-snapshot'
 
 const rpc = vi.hoisted(() => vi.fn<(method: string) => Promise<unknown>>())
@@ -363,7 +363,10 @@ it('opens a saved thread by its id, keeps same-titled threads apart, and reuses 
   expect(first?.entityId).toBe('b')
   await openBotGroup(saved, 'a')
   expect(front()?.entityId).toBe('a')
+  // Returning to the group keeps the thread in front; the original room opens by its id.
   await openBotGroup(saved)
+  expect(front()?.entityId).toBe('a')
+  await openBotGroupRoom(saved, saved.id, saved.name)
   expect(front()?.entityId).toBe('research-room')
   await openBotGroup(saved, 'b')
   expect(front()?.id).toBe(first?.id)
@@ -402,7 +405,7 @@ it('adds and focuses one fresh thread per request without bringing back closed r
   await answered('thread-1')
   useAppStore.getState().closeUnifiedTab(original.id)
   await answered('research-room')
-  await openBotGroup(group)
+  await openBotGroupRoom(group, group.id, group.name)
   await answered('research-room')
   useAppStore.getState().closeOtherTabs(front().id)
   await answered('thread-1')

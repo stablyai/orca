@@ -120,6 +120,10 @@ const RoomOverlaySlot = memo(function RoomOverlaySlot({
   hasSplitGroups: boolean
   onFocusOwningGroup: (groupId: string) => void
 }): React.JSX.Element {
+  const takeRoomPaneFlash = useCallback(
+    (pane: HTMLElement) => takePendingChatPaneFlash(tab.id, pane),
+    [tab.id]
+  )
   const viewTab = useMemo(
     () => ({ tabId: tab.id, worktreeId: tab.worktreeId, conversation: `room:${tab.entityId}` }),
     [tab.id, tab.worktreeId, tab.entityId]
@@ -132,6 +136,7 @@ const RoomOverlaySlot = memo(function RoomOverlaySlot({
       unfocusedSplitGroup={hasSplitGroups && !isFocusedGroup}
       data-room-overlay-tab-id={tab.id}
       onFocusOwningGroup={onFocusOwningGroup}
+      onShown={takeRoomPaneFlash}
     >
       <PaneCard>
         <NativeChatViewTabContext value={viewTab}>
