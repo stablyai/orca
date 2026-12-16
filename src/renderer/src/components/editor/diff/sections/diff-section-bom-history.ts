@@ -16,14 +16,18 @@ export function afterEmptyDiffSave(
   written: EmptyVersion,
   currentText: string
 ): DiffSectionBom {
-  const { cleared } = state
-  if (!cleared || cleared.modelId !== written.modelId) {
-    return state
+  const cleared: NonNullable<DiffSectionBom['cleared']> = state.cleared ?? written
+  const saved = new Set(cleared.saved)
+  if (cleared.modelId === written.modelId) {
+    saved.add(written.emptyVersion)
   }
-  const stillEmpty = currentText === '' && cleared.emptyVersion === written.emptyVersion
+  // A newer empty draft is also clean after this write. Fresh typing must start plain.
+  if (state.present && currentText === '') {
+    saved.add(cleared.emptyVersion)
+  }
   return {
-    present: state.present && !stillEmpty,
-    cleared: { ...cleared, saved: new Set(cleared.saved).add(written.emptyVersion) }
+    present: state.present && currentText !== '',
+    cleared: { ...cleared, saved }
   }
 }
 

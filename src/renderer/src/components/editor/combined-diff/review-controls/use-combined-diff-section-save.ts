@@ -148,9 +148,15 @@ export function useCombinedDiffSectionSave({
                     modifiedUtf8DiskSignature: undefined
                   }
                 : null
+            // A repeat save of plain text can finish after undo restores an earlier marked blank.
+            const savedEmpty =
+              emptyVersion ??
+              (content === '' && s.modifiedContent === '' && s.bom?.present
+                ? s.bom.cleared
+                : undefined)
             const saved =
-              emptyVersion && s.bom
-                ? { ...s, bom: afterEmptyDiffSave(s.bom, emptyVersion, s.modifiedContent) }
+              savedEmpty && s.bom
+                ? { ...s, bom: afterEmptyDiffSave(s.bom, savedEmpty, s.modifiedContent) }
                 : s
             // Undo during a write can return to the previous baseline, which is no longer on disk.
             if (s.modifiedContent !== content) {
