@@ -24,6 +24,7 @@ export function MobileNativeChatComposerField({
   minHeight,
   maxHeight,
   mentionBots: _mentionBots,
+  draftScopeKey: _draftScopeKey,
   ...props
 }: MobileNativeChatComposerFieldProps) {
   const styles = useThemedStyles(mobileNativeChatComposerSkillStylesSheet)

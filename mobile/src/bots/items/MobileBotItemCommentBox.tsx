@@ -337,6 +337,7 @@ export function MobileBotItemCommentBox({
               value={displayedText}
               skillToken={menu.skillToken}
               mentionBots={mentionBots}
+              draftScopeKey={scope}
               dictationPreview={dictationPreview}
               onChangeText={menu.onFieldChange}
               {...fieldFocusProps}

@@ -10,15 +10,11 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileBotMentionPill } from './MobileBotMentionPill.web'
 import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
 
-// React Native Web's `System` font, which its text fields use.
-const SYSTEM_FONT =
-  '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'
-
 export const FIELD_TEXT_STYLE: CSSProperties = {
   boxSizing: 'border-box',
   width: '100%',
   margin: 0,
-  fontFamily: SYSTEM_FONT,
+  fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
   fontSize: COMPOSER_TEXT_SIZE,
   lineHeight: `${COMPOSER_LINE_HEIGHT}px`,
   padding: `${MESSAGE_PADDING_VERTICAL}px ${MESSAGE_PADDING_HORIZONTAL}px`,
@@ -27,30 +23,20 @@ export const FIELD_TEXT_STYLE: CSSProperties = {
   gridArea: '1 / 1'
 }
 
-/** The draft with the words heard so far between its halves, drawn over the hidden field while
- *  dictating; the field itself is never written then, which would end the keyboard's own input. */
-export function DictationCopy({
-  preview,
-  skillToken,
-  bots,
-  maxHeight
-}: {
+export function DictationCopy(props: {
   preview: NonNullable<MobileNativeChatComposerFieldProps['dictationPreview']>
   skillToken: string | null
   bots: MobileNativeChatComposerFieldProps['mentionBots']
   maxHeight: number
 }) {
+  const { preview, skillToken, bots, maxHeight } = props
   const colors = useMobileColors()
   const frame = useRef<HTMLDivElement>(null)
   const heard = useRef<HTMLSpanElement>(null)
-  // The line holding the newest word sits at the bottom, whatever the draft holds after it.
   useLayoutEffect(() => {
-    const box = frame.current
-    const end = heard.current
-    const copy = box?.firstElementChild
-    if (box && end && copy instanceof HTMLElement) {
-      const shift = Math.min(0, box.clientHeight - (end.offsetTop + COMPOSER_LINE_HEIGHT))
-      copy.style.transform = `translateY(${shift}px)`
+    const copy = frame.current?.firstElementChild
+    if (frame.current && heard.current && copy instanceof HTMLElement) {
+      copy.style.transform = `translateY(${Math.min(0, frame.current.clientHeight - (heard.current.offsetTop + COMPOSER_LINE_HEIGHT))}px)`
     }
   })
   const skill = skillToken && preview.before.startsWith(skillToken) ? skillToken : ''
@@ -64,8 +50,7 @@ export function DictationCopy({
       )
       at = end
     }
-    parts.push(text.slice(at))
-    return parts
+    return [...parts, text.slice(at)]
   }
   return (
     <div

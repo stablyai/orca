@@ -309,6 +309,7 @@ export function MobileNativeChatComposer({
                 value={menu.display.text}
                 skillToken={menu.skillToken}
                 mentionBots={mentionBots}
+                draftScopeKey={draftScopeKey}
                 onChangeText={menu.onFieldChange}
                 onKeyboardSubmit={() => {
                   if (menu.submit()) {

@@ -27,6 +27,7 @@ export type MobileNativeChatComposerFieldProps = Omit<
   onBlur?: () => void
   /** The host's bots, whose current name and picture a picked bot's pill shows on the page. */
   mentionBots?: MentionBots
+  draftScopeKey?: string | null
 }
 
 // Use the field’s exact font so the web overlay and transparent textarea occupy identical space.
