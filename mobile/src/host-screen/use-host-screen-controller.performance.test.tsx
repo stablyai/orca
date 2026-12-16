@@ -366,14 +366,8 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
       const bots = Promise.withResolvers<void>()
       const first = relays[0]!
       const discovery = Promise.withResolvers<void>()
-      const core = [
-        'bots.list',
-        'worktree.lineageList',
-        'bots.upNext.unseen',
-        'folderWorkspace.list',
-        'bots.chats.own',
-        'bots.groups.list'
-      ]
+      const core = `bots.list worktree.lineageList bots.upNext.unseen
+        folderWorkspace.list bots.chats.own bots.groups.list`.split(/\s+/)
       const calls: string[] = []
       const starts = () => calls.filter((c) => c.endsWith('/bots.list')).map((c) => c.split('/')[0])
       const send = client.sendRequest

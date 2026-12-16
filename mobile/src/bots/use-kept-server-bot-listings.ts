@@ -74,6 +74,10 @@ export function useKeptServerBotListings(args: {
     })
   }, [pairedHostId, serverIds, setListings, hydrated])
 
+  const lastServerIds = useRef<ReadonlySet<ExecutionHostId> | null>(null)
+  useEffect(() => {
+    lastServerIds.current = null
+  }, [pairedHostId])
   useEffect(() => {
     if (!pairedHostId) {
       return
@@ -84,6 +88,7 @@ export function useKeptServerBotListings(args: {
       if (
         listing.kind === 'listed' &&
         listed.has(listing.hostId) &&
+        (args.confirmed || lastServerIds.current?.has(listing.hostId) !== false) &&
         hydrated.has(listing.hostId) &&
         handed.current.get(key) !== listing
       ) {
@@ -91,24 +96,20 @@ export function useKeptServerBotListings(args: {
         keepServerBotListing(pairedHostId, listing.hostId, listing)
       }
     }
-  }, [pairedHostId, serverIds, listings, hydrated])
+  }, [pairedHostId, serverIds, listings, hydrated, args.confirmed])
 
-  // Only confirmed snapshots from the same desktop can establish removal.
-  const lastServerIds = useRef<readonly MobileRelayHost['hostId'][]>([])
-  useEffect(() => {
-    lastServerIds.current = []
-  }, [pairedHostId])
   useEffect(() => {
     if (!pairedHostId || !args.confirmed) {
       return
     }
-    for (const hostId of lastServerIds.current) {
-      if (!serverIds.includes(hostId)) {
+    const current = new Set<ExecutionHostId>(serverIds)
+    for (const hostId of lastServerIds.current ?? EMPTY) {
+      if (!current.has(hostId)) {
         handed.current.delete(`${pairedHostId}\n${hostId}`)
         keepServerBotListing(pairedHostId, hostId, null)
       }
     }
-    lastServerIds.current = serverIds
+    lastServerIds.current = current
   }, [pairedHostId, serverIds, args.confirmed])
 
   return hydrated

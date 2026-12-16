@@ -96,8 +96,11 @@ export function useHostBots(args: {
     setListedFor(pairedHostId)
     setLastLive(live)
     const next = new Map(retained)
+    const unchanged = new Set(lastLive)
     for (const entry of live) {
-      next.set(entry.hostId, mergeHostBotListing(retained.get(entry.hostId), entry, true))
+      if (!unchanged.has(entry) || !next.has(entry.hostId)) {
+        next.set(entry.hostId, mergeHostBotListing(retained.get(entry.hostId), entry, true))
+      }
     }
     setListings([...next.values()])
   }
