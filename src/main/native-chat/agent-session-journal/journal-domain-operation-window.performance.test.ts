@@ -62,7 +62,7 @@ function chat(
   /** Every send in one family: a chain (each shares a provider id with one neighbour and a card with
    *  the other), one queued card they all carry, or one answering turn they all name (the newest).
    *  Or `unsettled`: every send before the newest ten handed over, and never known answered. */
-  family?: 'chain' | 'card' | 'answered' | 'unsettled'
+  family?: 'chain' | 'card' | 'answered' | 'unsettled' | 'handover'
 ): Database {
   const chained = family === 'chain'
   const directory = mkdtempSync(join(tmpdir(), 'orca-operation-window-'))
@@ -113,6 +113,17 @@ function chat(
         now++
       )
     )
+    if (family === 'handover') {
+      applyJournalDomainDispatch(
+        db,
+        target,
+        {
+          kind: 'dispatch',
+          input: { clientMessageId: id, fence: 1, state: 'pending', turnScope: { kind: 'thread' } }
+        },
+        now++
+      )
+    }
     if (index === unansweredAt) {
       continue
     }
@@ -367,6 +378,19 @@ it('attributes a send without testing the tool rows in its turn', () => {
     { verdict: 'turn', tested: 2 },
     { verdict: 'turn', tested: 2 }
   ])
+})
+
+// #47529: reading a Bot reply scanned all sends when handover moved a prompt past its submission.
+it('reads the latest Bot reply without scanning every earlier send', () => {
+  const db = chat(420, () => true, undefined, 0, 0, 0, 'handover')
+  const scope = new JournalSqlScope(db, 'chat', 'epoch')
+  const { snapshot } = readJournalDomainOperationWindow(scope, {
+    turnIds: ['turn-419'],
+    withoutToolOutput: true
+  })
+  db.close()
+  expect(snapshot.submissions.map((send) => send.clientMessageId)).toEqual(['m418', 'm419'])
+  expect(scope.work.rows).toBeLessThanOrEqual(18)
 })
 
 // Whom a bot's newest turn acts for is read from a window of its newest turns, on every bot request,

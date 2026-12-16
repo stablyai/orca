@@ -61,8 +61,12 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
     phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
     readCooldowns: (provider) => this.getAutomaticSwitchRuntime().readCooldowns(provider),
+    usageService: () => this.accounts.usageRateLimits(),
+    setTimer: unrefTimer,
     now: Date.now
   })
+  disposeTerminalUsageLimit = (): void => this.terminalUsageLimit.dispose()
+
   private readonly terminalAgentPhonePush = new TerminalAgentPhonePush({
     // Pending desktop windows seed missed state without announcing it; do not duplicate their phone pushes.
     hasWindow: () =>
@@ -128,6 +132,8 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
   protected override hasOpenApproval(paneKey?: string): boolean {
     return this.terminalWorkerApprovals.hasOpenApproval(paneKey)
   }
+  readonly reconcileHydratedTerminalLimit = (k: string): void =>
+    this.terminalUsageLimit.reconcileHydratedPane(k)
 
   protected onTitleAgentStatusChanged(): void {
     this.worktreeRowsChanges?.changed()

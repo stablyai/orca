@@ -232,6 +232,9 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           usagePercentageDisplayChangeNoticeDismissed:
             ui.usagePercentageDisplayChangeNoticeDismissed === true,
           statusBarCompactChangeNoticeDismissed: ui.statusBarCompactChangeNoticeDismissed !== false,
+          // Absent means a profile saved before the settle rule; only new profiles start false.
+          onboardingSettled: ui.onboardingSettled !== false,
+          localBaseRefSuggestionFirstSkipped: ui.localBaseRefSuggestionFirstSkipped !== false,
           ...hydrateOneShotNoticesSeen(ui),
           ...hydrateWslMovedSection(ui),
           ...hydrateReadAndBotState(ui, s.botItemActivityMarks, s.activityMarkSeeds),
@@ -263,6 +266,15 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           if (s.persistedUIWriteInFlightCounts[field]) {
             Object.assign(hydrated, { [field]: local[field] })
           }
+        }
+        if (s.appRailPreview) {
+          // Keep the preview visible while a synced sidebar preference updates its return point.
+          if (s.appRailPreview.sidebarOpen !== hydrated.sidebarOpen) {
+            Object.assign(hydrated, {
+              appRailPreview: { ...s.appRailPreview, sidebarOpen: hydrated.sidebarOpen }
+            })
+          }
+          hydrated.sidebarOpen = s.sidebarOpen
         }
         if (s.rightSidebarOpenBeforeBots !== null) {
           // A bot page keeps its own panel and tab; the workspace choices wait until bots are left.

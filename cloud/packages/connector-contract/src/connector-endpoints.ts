@@ -11,13 +11,16 @@ export const CONNECTOR_PATHS = {
   replies: '/v1/connector/replies',
   // POST one shared verb a bot takes in a source (action-messages.ts), or asks what it can take.
   actions: '/v1/connector/actions',
+  // POST host-only sync of a bot item's Slack question card cycle (item-ask-messages.ts).
+  itemAsks: '/v1/connector/item-asks',
   // DELETE `${slackGrants}/<team id>` forgets one.
   slackGrants: '/v1/connector/slack/grants',
   // `${bots}/<bot id>/shares/<share id>`: PUT `…/offer` answers a teammate's accept; PUT and DELETE
   // `…/devices/<device id>` install and remove a teammate's phone's share credential (share-messages.ts).
   // `${bots}/<bot id>/slack`: GET its Slack state, DELETE its install. POST `…/slack/apps` creates
   // or resumes its Slack app and answers the link that installs it. GET `…/slack/members?q=` lists
-  // the installed app's workspace's full members whose names match, for the bot's Who can ask.
+  // the installed app's workspace's full members whose names match, for the bot's Who can ask;
+  // `&includeBots=1` also lists the workspace's other Orca bots as apps (automation from= lookups).
   // POST `…/posts` posts as the bot. PUT `…/avatar` sets the bot's picture, which its app's icon follows.
   // POST `…/linear/comments` comments on a Linear issue as the bot.
   bots: '/v1/connector/bots',

@@ -1,7 +1,8 @@
 import type { Row } from '../row-types'
 
-/** A host section's workspace badge count. */
-export function countWorkspaceRows(rows: readonly Row[]): number {
+export function summarizeHostRows(rows: readonly Row[], collectHeaderKeys: boolean) {
+  // Jump To needs the actual host copies, including headers placed by folder workspaces.
+  const collapsedHeaderKeys: string[] | undefined = collectHeaderKeys ? [] : undefined
   // Collapsed groups have no item rows; count headers so populated projects do not show a zero host badge.
   let count = 0
   const seenWorktreeIds = new Set<string>()
@@ -28,6 +29,7 @@ export function countWorkspaceRows(rows: readonly Row[]): number {
   }
   for (const row of rows) {
     if (row.type === 'header') {
+      collapsedHeaderKeys?.push(row.key)
       // A nested header means its enclosing group is expanded, not collapsed.
       if (pendingHeader && (row.projectGroupDepth ?? 0) > (pendingHeader.projectGroupDepth ?? 0)) {
         pendingHeaderHadWorkspaces = true
@@ -50,5 +52,5 @@ export function countWorkspaceRows(rows: readonly Row[]): number {
     }
   }
   flushHeader()
-  return count
+  return collapsedHeaderKeys ? { count, collapsedHeaderKeys } : { count }
 }

@@ -145,6 +145,10 @@ export const CLIENT_UI_METHODS = [
       if (params.giteaApiBaseUrl !== undefined && (plugin || isAgentRpcCaller(caller))) {
         throw new InvalidArgumentError('Change the Gitea server URL from Orca Settings.')
       }
+      // Redirecting the workspace root changes where host worktrees live, so only a person may change it.
+      if (params.workspaceDir !== undefined && (plugin || isAgentRpcCaller(caller))) {
+        throw new InvalidArgumentError('Change the workspace folder from Orca Settings.')
+      }
       if (params.botsEnabled !== undefined) {
         assertTeamAllowsBots()
       }

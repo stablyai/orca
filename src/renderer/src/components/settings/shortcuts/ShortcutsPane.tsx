@@ -1,8 +1,7 @@
 import { shallow } from '@/store/shallow'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import React, { useMemo, useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { KeybindingsFileActions } from './KeybindingsFileActions'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 import { ShortcutFilterRail } from './ShortcutFilterRail'
@@ -31,10 +30,10 @@ const EMPTY_COMMON_OVERRIDES: KeybindingOverrides = {}
 
 export function ShortcutsPane(): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
-  const searchQuery = useAppStore((state) => state.settingsSearchQuery)
-  const terminalShortcutPolicy = useAppStore(
-    (state) => state.settings?.terminalShortcutPolicy ?? 'orca-first'
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
+  const terminalShortcutPolicy = useAppStoreKey(
+    'settings',
+    (settings) => settings?.terminalShortcutPolicy ?? 'orca-first'
   )
   const updateSettings = appStoreActions.updateSettings
   const disableKeybindingAction = appStoreActions.disableKeybindingAction
@@ -59,8 +58,9 @@ export function ShortcutsPane(): React.JSX.Element {
         policy['mobile-emulator'].state === 'enabled'
       ] as const
     }, shallow)
-  const agentDashboardEnabled = useAppStore(
-    (state) => state.settings?.experimentalAgentDashboardPopout === true
+  const agentDashboardEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalAgentDashboardPopout === true
   )
   const [recordingActionId, setRecordingActionId] = useState<KeybindingActionId | null>(null)
   const [recordingBindingIndex, setRecordingBindingIndex] = useState<number | null>(null)
@@ -226,7 +226,7 @@ export function ShortcutsPane(): React.JSX.Element {
 
           <ShortcutRowsList
             // Hide overflow-x to avoid a phantom horizontal scrollbar from overflow-y-auto.
-            className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pr-1 scrollbar-sleek"
+            className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain pr-1 scrollbar-sleek"
             groups={visibleShortcutGroups}
             platform={platform}
             errors={errors}

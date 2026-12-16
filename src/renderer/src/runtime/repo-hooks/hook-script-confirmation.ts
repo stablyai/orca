@@ -11,7 +11,7 @@ import {
 } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import { MODAL_DISMISSED_KEY } from '@/store/slices/ui/modal-slot-dismissal'
 import { hashOrcaHookScript } from './orca-hook-trust'
-import { findHookRepo } from './hook-owner-resolution'
+import { findHookRepo, hookExecutionHostLabel } from './hook-owner-resolution'
 
 export const HOOK_SKIPPED_WARNING_TOAST_MS = 15_000
 
@@ -144,7 +144,8 @@ export async function confirmScriptContent(
   isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
   signal?: AbortSignal,
   skippedSetupReview?: SkippedSetupReview,
-  context: HookTrustContext = 'workspace'
+  context: HookTrustContext = 'workspace',
+  inspectedHostId: ExecutionHostId | undefined = hostId
 ): Promise<HookTrustApproval> {
   if (isCancelled() || signal?.aborted) {
     return skipHookApproval('cancelled')
@@ -175,6 +176,10 @@ export async function confirmScriptContent(
 
   const repo = findHookRepo(state, repoId, hostId)
   const repoName = repo?.displayName ?? 'this repository'
+  const executionHostName =
+    context === 'vm' || scriptKind === 'vmRecipe'
+      ? null
+      : hookExecutionHostLabel(state, repo, inspectedHostId)
   const previouslyApproved = versionOnly && Boolean(existingHash)
 
   let cancelledByAbort = false
@@ -208,6 +213,7 @@ export async function confirmScriptContent(
       versionOnly,
       repoWideTrust: !isOrcaHookRepoIdOnSeveralHosts(state.repos, repoId),
       automation: context === 'automation',
+      ...(executionHostName ? { executionHostName } : {}),
       ...(sharedFolder ? { sharedFolder } : {}),
       ...(skippedSetupReview ? { skippedSetupReview } : {}),
       onResolve: settle,

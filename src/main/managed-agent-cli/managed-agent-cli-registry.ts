@@ -25,10 +25,8 @@ import {
 import { readInheritedPath } from '../ipc/pty/host-env/path'
 import { resolvePathEnvKey } from '../pty/environment/windows-path-segment-merge'
 import {
-  findCodexAppBinDirectory,
   normalizePathDir,
-  peekCachedCodexAppBinDirectory,
-  peekFreshCodexAppBinDirectory
+  peekCachedCodexAppBinDirectory
 } from '../../shared/shell/command-resolution/codex-app-launcher'
 
 // Hermes ships only as a git checkout its installer builds with uv, and Google's installer keeps
@@ -159,18 +157,19 @@ export function onManagedAgentUse(listener: (agent: ManagedAgentCliId) => void):
 
 type AppendAgentFallbackDirsOptions = {
   includeCodexAppFallback?: boolean
-  /** Probe the host for a bundled Codex desktop app when the TTL cache is cold. */
-  discoverCodexAppFallback?: boolean
 }
 
 /** Last on PATH, so sign-in commands and CLI tabs reach fallback launchers without shadowing existing CLIs. */
-export async function appendAgentFallbackDirsToChildPath(
+export function appendAgentFallbackDirsToChildPath(
   env: Record<string, string>,
   platform: NodeJS.Platform = process.platform,
   options: AppendAgentFallbackDirsOptions = {}
-): Promise<void> {
+): void {
   delete env.ORCA_MANAGED_AGENT_PATH
-  let codexAppBin: string | null = null
+  const folders = MANAGED_AGENT_CLI_IDS.flatMap((agent) => {
+    const folder = installedFolders.get(agent)
+    return folder ? [dirname(MANAGED_AGENT_CLIS[agent].executable(folder))] : []
+  })
   if (
     options.includeCodexAppFallback !== false &&
     (platform === 'darwin' || platform === 'win32') &&
@@ -178,23 +177,10 @@ export async function appendAgentFallbackDirsToChildPath(
   ) {
     const rawHome = platform === 'win32' ? (env.USERPROFILE ?? env.HOME) : env.HOME
     const homePath = rawHome?.trim() || undefined
-    if (options.discoverCodexAppFallback === true) {
-      const cached = peekFreshCodexAppBinDirectory(platform, homePath)
-      codexAppBin =
-        cached !== undefined
-          ? cached
-          : await findCodexAppBinDirectory(platform, homePath).catch(() => null)
-    } else {
-      codexAppBin = peekCachedCodexAppBinDirectory(platform, homePath)
+    const codexAppBin = peekCachedCodexAppBinDirectory(platform, homePath)
+    if (codexAppBin) {
+      folders.push(codexAppBin)
     }
-  }
-  // Recollect after discovery so a managed Codex install that finished mid-await still takes precedence.
-  const folders = MANAGED_AGENT_CLI_IDS.flatMap((agent) => {
-    const folder = installedFolders.get(agent)
-    return folder ? [dirname(MANAGED_AGENT_CLIS[agent].executable(folder))] : []
-  })
-  if (codexAppBin && !installedFolders.has('codex')) {
-    folders.push(codexAppBin)
   }
   if (folders.length === 0) {
     return

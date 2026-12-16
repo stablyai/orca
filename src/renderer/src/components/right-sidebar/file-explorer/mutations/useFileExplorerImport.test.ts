@@ -18,10 +18,17 @@ type CapturedDropOwner = {
   onDrop: (prepared: PreparedDroppedPaths, context: { destination?: unknown }) => Promise<void>
 }
 
-const { dropOwner, importResults } = vi.hoisted(() => {
+const { dropOwner, importResults, importExternalPathsToRuntime, toastError } = vi.hoisted(() => {
   const owner: { current: CapturedDropOwner | null } = { current: null }
   const results: { current: ImportItemResult[] } = { current: [] }
-  return { dropOwner: owner, importResults: results }
+  return {
+    dropOwner: owner,
+    importResults: results,
+    importExternalPathsToRuntime: vi.fn(async (..._args: unknown[]) => ({
+      results: results.current
+    })),
+    toastError: vi.fn()
+  }
 })
 
 vi.mock('@/lib/files/drop/use-os-file-drop-owner', () => ({
@@ -33,13 +40,52 @@ vi.mock('@/lib/files/drop/use-os-file-drop-owner', () => ({
 }))
 
 vi.mock('@/runtime/files/imports/runtime-file-import-client', () => ({
-  importExternalPathsToRuntime: async () => ({ results: importResults.current })
+  importExternalPathsToRuntime
 }))
+vi.mock('sonner', () => ({ toast: { error: toastError } }))
 
 afterEach(() => {
   clearFileExplorerUndoHistory()
   useAppStore.setState(useAppStore.getInitialState(), true)
   dropOwner.current = null
+  importExternalPathsToRuntime.mockClear()
+  toastError.mockClear()
+})
+
+function renderDropOwner(): CapturedDropOwner {
+  renderHook(() =>
+    useFileExplorerImport({
+      worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+      worktreePath: '/repo',
+      refreshDir: async () => {},
+      clearNativeDragState: () => {},
+      setSelectedPath: () => {},
+      operationOwner: { kind: 'local' }
+    })
+  )
+  if (!dropOwner.current) {
+    throw new Error('drop owner was not registered')
+  }
+  return dropOwner.current
+}
+
+it('imports a drop as a person’s act, which may wake a host stopped idle', async () => {
+  const owner = renderDropOwner()
+  const destination = owner.captureDestination(new DragEvent('drop'))
+  await owner.onDrop({ paths: ['/src/a.txt'], failures: [] }, { destination })
+  expect(importExternalPathsToRuntime.mock.calls[0][3]).toMatchObject({ wake: true })
+})
+
+it('shows a drop that failed as its host was still starting, never dropping it silently', async () => {
+  const owner = renderDropOwner()
+  const destination = owner.captureDestination(new DragEvent('drop'))
+  importExternalPathsToRuntime.mockRejectedValueOnce(
+    new Error('The WSL host on Windows is still starting. Try again in a moment.')
+  )
+  await owner.onDrop({ paths: ['/src/a.txt'], failures: [] }, { destination })
+  expect(toastError).toHaveBeenCalledWith(
+    'The WSL host on Windows is still starting. Try again in a moment.'
+  )
 })
 
 it('keeps Undo from reverting a change made before a partly failed batch import', async () => {

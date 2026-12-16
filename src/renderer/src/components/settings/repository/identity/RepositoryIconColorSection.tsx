@@ -1,5 +1,6 @@
 import { Pipette, Sparkles } from 'lucide-react'
 import {
+  AUTO_REPO_COLORS,
   DEFAULT_REPO_BADGE_COLOR,
   REPO_COLORS,
   normalizeRepoBadgeColor
@@ -9,7 +10,7 @@ import { ColorPicker } from '../../../ui/color-picker'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 
-const AUTO_SWATCH_STOPS = [...REPO_COLORS.slice(1), REPO_COLORS[1]].join(', ')
+const AUTO_SWATCH_STOPS = [...AUTO_REPO_COLORS, AUTO_REPO_COLORS[0]].join(', ')
 
 type RepositoryIconColorSectionProps = {
   badgeColor: string | null | undefined

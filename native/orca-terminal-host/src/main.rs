@@ -65,6 +65,7 @@ enum CommandOp {
         token: String,
         #[serde(default)]
         claim_controller: bool,
+        handover_id: Option<String>,
         #[serde(default)]
         start_buffered: bool,
     },
@@ -80,6 +81,7 @@ enum CommandOp {
         pty_id: u32,
         cols: u16,
         rows: u16,
+        pixels: Option<[u16; 2]>,
     },
     #[serde(rename_all = "camelCase")]
     Pause {
@@ -125,7 +127,10 @@ enum CommandOp {
     GetReplayBuffer {
         pty_id: u32,
     },
-    PrepareHandover,
+    #[serde(rename_all = "camelCase")]
+    PrepareHandover {
+        handover_id: Option<String>,
+    },
     AbortHandover,
     ResumeStream,
     Detach,
@@ -567,13 +572,20 @@ fn dispatch_frame(state: &HostState, epoch: u64, frame: wire::Frame) -> LoopCont
                         state.hub.send_reply(epoch, id, Err(err));
                     }
                 }
-                CommandOp::Resize { pty_id, cols, rows } => {
+                CommandOp::Resize {
+                    pty_id,
+                    cols,
+                    rows,
+                    pixels,
+                } => {
                     let session = {
                         let map = state.sessions.lock().unwrap_or_else(|e| e.into_inner());
                         map.get(&pty_id).cloned()
                     };
                     let res = match session {
-                        Some(session) => session.resize(cols, rows).map(|()| serde_json::json!({})),
+                        Some(session) => session
+                            .resize(cols, rows, pixels)
+                            .map(|()| serde_json::json!({})),
                         None => Ok(serde_json::json!({})),
                     };
                     state.hub.send_reply(epoch, id, res);
@@ -746,8 +758,8 @@ fn dispatch_frame(state: &HostState, epoch: u64, frame: wire::Frame) -> LoopCont
                 CommandOp::GetReplayBuffer { pty_id } => {
                     state.hub.get_replay_buffer(epoch, id, pty_id);
                 }
-                CommandOp::PrepareHandover => {
-                    state.hub.prepare_handover(epoch, id);
+                CommandOp::PrepareHandover { handover_id } => {
+                    state.hub.prepare_handover(epoch, id, handover_id);
                 }
                 CommandOp::AbortHandover | CommandOp::ResumeStream => {
                     state.hub.flush_and_resume(epoch, id);
@@ -824,6 +836,7 @@ fn handle_server_connection(
     let CommandOp::Hello {
         token,
         claim_controller,
+        handover_id,
         start_buffered,
     } = envelope.op
     else {
@@ -847,6 +860,7 @@ fn handle_server_connection(
 
     let epoch = match state.hub.register_controller(ControllerRegistration {
         claim_controller,
+        handover_id,
         start_buffered,
         writer: conn.writer,
         cancel: conn.cancel,
@@ -903,10 +917,15 @@ fn run_server(cfg: ServerCliConfig) {
 
     let shutdown_flag = Arc::new(AtomicBool::new(false));
     let shutdown_cvar = Arc::new((Mutex::new(false), Condvar::new()));
+    let shutdown_wake = listener.wake_handle();
     let state = Arc::new(HostState {
         sessions: Arc::new(Mutex::new(HashMap::new())),
         spawn_pool: Arc::new((Mutex::new(SpawnPoolState::default()), Condvar::new())),
-        hub: OutboundHub::new_server(Arc::clone(&shutdown_flag), Arc::clone(&shutdown_cvar)),
+        hub: OutboundHub::new_server(
+            Arc::clone(&shutdown_flag),
+            Arc::clone(&shutdown_cvar),
+            shutdown_wake,
+        ),
         next_pty_id: AtomicU32::new(1),
     });
 

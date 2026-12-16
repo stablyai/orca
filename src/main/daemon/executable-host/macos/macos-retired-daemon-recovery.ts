@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto'
 import { lstat, readFile } from 'node:fs/promises'
+import { connect, type Socket } from 'node:net'
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { captureDescendantSnapshot } from '../../../pty/process-retirement/pty-descendant-termination'
@@ -12,6 +14,7 @@ import {
   hasErrorCode,
   inspectProcessLiveness
 } from '../../endpoint/identity/daemon-process-inspection'
+import { sendDaemonHello } from '../../transport/client/daemon-client-hello-handshake'
 import { releaseMacDaemonJob } from './macos-daemon-job-state'
 import {
   listMacDaemonJobVersions,
@@ -20,6 +23,8 @@ import {
   type RetiredMacDaemonJob
 } from './macos-retired-daemon-jobs'
 import { terminateShutdownDescendants } from '../../sessions/terminal-descendant-shutdown'
+
+const CANONICAL_OWNER_VERIFY_TIMEOUT_MS = 1_500
 
 async function pidRecordWasRetired(path: string): Promise<boolean> {
   try {
@@ -30,32 +35,127 @@ async function pidRecordWasRetired(path: string): Promise<boolean> {
   }
 }
 
-async function endpointWasRetired(job: RetiredMacDaemonJob): Promise<boolean> {
-  if (!(await pidRecordWasRetired(job.pidPath))) {
+function connectControlVerifySocket(socketPath: string, timeoutMs: number): Promise<Socket> {
+  return new Promise((resolve, reject) => {
+    const socket = connect({ path: socketPath })
+    let settled = false
+    const cleanup = (): void => {
+      clearTimeout(timer)
+      socket.off('connect', onConnect)
+      socket.off('error', onError)
+    }
+    const onConnect = (): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      cleanup()
+      resolve(socket)
+    }
+    const onError = (error: Error): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      cleanup()
+      socket.destroy()
+      reject(error)
+    }
+    const timer = setTimeout(() => {
+      if (settled) {
+        return
+      }
+      settled = true
+      cleanup()
+      socket.destroy()
+      reject(new Error('Timed out connecting to canonical daemon socket'))
+    }, timeoutMs)
+    timer.unref?.()
+    socket.on('connect', onConnect)
+    socket.on('error', onError)
+  })
+}
+
+async function canonicalSocketOwnedByDifferentDaemon(
+  job: RetiredMacDaemonJob,
+  expectedPid: number,
+  expectedLaunchNonce: string
+): Promise<boolean> {
+  const probe = await probeSocketConnect(job.canonicalSocketPath)
+  if (endpointIsProvenDead(probe)) {
+    return true
+  }
+  if (probe !== 'connected') {
     return false
   }
-  const socketsToProveDead = [job.socketPath]
-  // A handover-born daemon drops its staging files on rebind; verify it does not own the canonical endpoint.
-  if (job.pidPath !== job.canonicalPidPath) {
-    try {
-      const parsed = parseDaemonPidFile(await readFile(job.canonicalPidPath, 'utf8'))
-      if (!parsed || (parsed.pid === job.pid && parsed.launchNonce === job.launchNonce)) {
-        return false
-      }
-    } catch (error) {
-      if (!hasErrorCode(error, 'ENOENT')) {
-        return false
-      }
-      // Missing canonical PID alone does not prove retirement: a handover-born daemon may still own the canonical socket.
-      socketsToProveDead.push(job.canonicalSocketPath)
+  // Control-only hello verifies the live listener without completing an authenticated pair
+  // (a full control+stream pair would arm retirementRequested and trigger idle shutdown on disconnect).
+  const deadlineMs = performance.now() + CANONICAL_OWNER_VERIFY_TIMEOUT_MS
+  let socket: Socket | null = null
+  try {
+    const token = (await readFile(job.canonicalTokenPath, 'utf8')).trim()
+    if (!token) {
+      return false
     }
+    socket = await connectControlVerifySocket(
+      job.canonicalSocketPath,
+      Math.max(1, Math.ceil(deadlineMs - performance.now()))
+    )
+    const outcome = await sendDaemonHello({
+      socket,
+      token,
+      role: 'control',
+      timeoutMs: Math.max(1, Math.ceil(deadlineMs - performance.now())),
+      protocolVersion: job.protocolVersion,
+      clientId: `mac-slot-verify-${randomUUID()}`
+    })
+    const identity = outcome.identity
+    return Boolean(
+      identity &&
+      identity.pid === expectedPid &&
+      identity.launchNonce === expectedLaunchNonce &&
+      identity.pid !== job.pid &&
+      identity.launchNonce !== job.launchNonce
+    )
+  } catch {
+    return false
+  } finally {
+    socket?.destroy()
   }
-  for (const socketPath of socketsToProveDead) {
-    if (!endpointIsProvenDead(await probeSocketConnect(socketPath))) {
+}
+
+/**
+ * Proves a launchd daemon job no longer owns its launch or canonical endpoint, including primary-slot
+ * jobs superseded by a handover-born daemon that rebound canonicalPidPath/canonicalSocketPath.
+ */
+export async function isRetiredMacDaemonEndpointRetired(
+  job: RetiredMacDaemonJob
+): Promise<boolean> {
+  if (job.pidPath !== job.canonicalPidPath) {
+    if (
+      !(await pidRecordWasRetired(job.pidPath)) ||
+      !endpointIsProvenDead(await probeSocketConnect(job.socketPath))
+    ) {
       return false
     }
   }
-  return true
+  try {
+    const parsed = parseDaemonPidFile(await readFile(job.canonicalPidPath, 'utf8'))
+    if (
+      !parsed ||
+      !parsed.launchNonce ||
+      parsed.pid === job.pid ||
+      parsed.launchNonce === job.launchNonce
+    ) {
+      return false
+    }
+    return await canonicalSocketOwnedByDifferentDaemon(job, parsed.pid, parsed.launchNonce)
+  } catch (error) {
+    if (!hasErrorCode(error, 'ENOENT')) {
+      return false
+    }
+    return endpointIsProvenDead(await probeSocketConnect(job.canonicalSocketPath))
+  }
 }
 
 /** Refuse sweeping a retired daemon whose descendant tree still parents the live detached orca-terminal-host. */
@@ -101,7 +201,7 @@ async function recoverJob(
   userDataPath: string,
   runtimeDir: string
 ): Promise<boolean> {
-  if (!(await endpointWasRetired(job))) {
+  if (!(await isRetiredMacDaemonEndpointRetired(job))) {
     return false
   }
   const identity = await getPsProcessIdentityAsync(job.pid)
@@ -122,7 +222,7 @@ async function recoverJob(
     !snapshot?.root ||
     Date.parse(snapshot.root.startedAt) !== identity.startedAtMs ||
     !(await sameJob(job, userDataPath, runtimeDir)) ||
-    !(await endpointWasRetired(job))
+    !(await isRetiredMacDaemonEndpointRetired(job))
   ) {
     throw new Error('Could not verify the retired macOS terminal service for recovery')
   }

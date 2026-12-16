@@ -18,6 +18,8 @@ import { matchesSettingsSearch } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { getTerminalWindowsPowershellImplementationSearchEntry } from './platform/terminal-windows-search'
 import { TerminalMacKeyboardSection } from './platform/TerminalMacKeyboardSection'
+import { TerminalShellHistorySetting } from './TerminalShellHistorySetting'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -205,7 +207,7 @@ export function TerminalAdvancedSection({
         title={wordSeparatorsLabel}
         description={t(
           'settings.terminal.wordSeparators.description',
-          'Characters treated as word boundaries for double-click selection, including space.'
+          'These characters, including spaces, separate words when you double-click.'
         )}
         keywords={searchKeywords(
           [
@@ -225,7 +227,7 @@ export function TerminalAdvancedSection({
           label={wordSeparatorsLabel}
           description={t(
             'settings.terminal.wordSeparators.description',
-            'Characters treated as word boundaries for double-click selection, including space.'
+            'These characters, including spaces, separate words when you double-click.'
           )}
           control={
             <div className="flex w-56 flex-col items-end gap-1">
@@ -262,13 +264,21 @@ export function TerminalAdvancedSection({
         />
       </SearchableSetting>
 
+      {hostScope && !isWebClientLocation() ? (
+        <TerminalShellHistorySetting
+          key={hostScope.target.kind === 'environment' ? hostScope.target.environmentId : 'local'}
+          hostScope={hostScope}
+          settings={settings}
+        />
+      ) : null}
+
       {showWindowsPowerShellImplementation &&
       matchesSettingsSearch(searchQuery, windowsPowerShellEntries) ? (
         <SearchableSetting
           title={t('auto.components.settings.TerminalPane.1be0263c55', 'PowerShell version')}
           description={t(
             'auto.components.settings.TerminalPane.3d88af864d',
-            'Choose whether the PowerShell shell option launches Windows PowerShell or PowerShell 7+ for new terminal panes.'
+            'Choose Windows PowerShell or PowerShell 7+ for new PowerShell panes.'
           )}
           keywords={windowsPowerShellEntries[0]?.keywords}
         >
@@ -285,7 +295,7 @@ export function TerminalAdvancedSection({
                 <>
                   {t(
                     'auto.components.settings.TerminalPane.a016ffbeed',
-                    'Auto uses Windows PowerShell now and switches to PowerShell 7+ when installed.'
+                    'Auto uses PowerShell 7+ if installed, otherwise Windows PowerShell.'
                   )}{' '}
                   <a
                     href="https://github.com/PowerShell/PowerShell/releases/latest"

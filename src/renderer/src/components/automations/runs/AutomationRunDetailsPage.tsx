@@ -1,8 +1,8 @@
 import type { AutomationPageBack } from '../AutomationsPageFrame'
 import React, { useEffect, useMemo, useRef, type CSSProperties } from 'react'
-import { ArrowUpRight, ChevronLeft, ChevronRight, KeyRound, Monitor } from 'lucide-react'
+import { ArrowUpRight, ChevronLeft, ChevronRight, Monitor } from 'lucide-react'
 import { useShallow } from '@/store/shallow'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { resolveNativeChatFontSizes } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { withWindowNativeChatFontSize } from '../../native-chat/appearance/native-chat-appearance-style'
 import { Button } from '@/components/ui/button'
@@ -33,6 +33,7 @@ import {
 import { AutomationRunStatusLabel } from './AutomationRunStatusDot'
 import { RunSessionStatus } from '../run-session/RunSessionStatus'
 import { AutomationRunRerunButton } from './AutomationRunRerunButton'
+import { AutomationRunCredentialsNotice } from './AutomationRunCredentialsNotice'
 import { formatAutomationCost, formatAutomationTokens } from './automation-usage-model'
 import {
   RUN_START_DRIFT_LABEL_MS,
@@ -86,7 +87,8 @@ export function AutomationRunDetailsPage({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const { nativeChatAppearance, windowNativeChatFontSize, terminalFontSize } = useAppStore(
+  const { nativeChatAppearance, windowNativeChatFontSize, terminalFontSize } = useAppStoreFields(
+    ['settings', 'nativeChatFontSize'],
     useShallow((state) => ({
       nativeChatAppearance: state.settings?.nativeChatAppearance,
       windowNativeChatFontSize: state.nativeChatFontSize,
@@ -340,27 +342,11 @@ export function AutomationRunDetailsPage({
           />
         ) : null}
         {needsCredentials ? (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-          >
-            <span className="min-w-0 flex-1 wrap-anywhere">
-              {errorText ??
-                t(
-                  'auto.components.automations.runIdentity.needsCredentials',
-                  '{{host}} needs credentials to reconnect, so this run did not start.',
-                  { host: hostLabel }
-                )}
-            </span>
-            {onSignIn ? (
-              <Button type="button" variant="outline" size="xs" onClick={onSignIn}>
-                <KeyRound className="size-3.5" />
-                {t('auto.components.automations.runIdentity.signIn', 'Sign in to {{host}}', {
-                  host: hostLabel
-                })}
-              </Button>
-            ) : null}
-          </div>
+          <AutomationRunCredentialsNotice
+            errorText={errorText}
+            hostLabel={hostLabel}
+            onSignIn={onSignIn}
+          />
         ) : failed ? (
           <AutomationRunErrorNotice
             label={t('auto.components.automations.runIdentity.runFailed', 'Run failed.')}

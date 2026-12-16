@@ -34,6 +34,13 @@ export function buildBotsPageSettingsSections({
           title: translate('settings.bots.title', 'Bots'),
           keywords: [translate('settings.bots.connectors', 'Connectors')]
         },
+        {
+          title: translate('settings.bots.queueFollowUps', 'Queue follow-ups while a bot works'),
+          description: translate(
+            'settings.bots.queueFollowUpsDescription',
+            'Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected.'
+          )
+        },
         getWorkspaceCleanupSettingsSearchParts().botWorkspaces
       ],
       group: 'setup'
