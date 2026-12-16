@@ -8,6 +8,9 @@ import { useWorktreeJumpPaletteController } from './use-worktree-jump-palette-co
 import { useResultsReadyAfterOpeningPaint } from './state/use-results-ready-after-opening-paint'
 import type { WorktreeJumpPaletteStoreState } from './state/use-worktree-jump-palette-store-state'
 
+const SETTINGS_PENDING_MS = 150
+const SETTINGS_TIMEOUT_MS = 2000
+
 const PaletteSettings = lazyWithPreload(() => import('./state/WorktreeJumpPaletteSettings'), {
   // Optional search results must never reload the window.
   canRecover: () => false
@@ -15,39 +18,48 @@ const PaletteSettings = lazyWithPreload(() => import('./state/WorktreeJumpPalett
 
 const PaletteSettingsLoader = memo(function PaletteSettingsLoader({
   visible,
-  resultsReady,
   settingsStatus,
   setSettingsState
-}: Pick<
-  WorktreeJumpPaletteStoreState,
-  'visible' | 'resultsReady' | 'settingsStatus' | 'setSettingsState'
->) {
+}: Pick<WorktreeJumpPaletteStoreState, 'visible' | 'settingsStatus' | 'setSettingsState'>) {
   const [loaded, setLoaded] = useState(PaletteSettings.isLoaded)
+  const failed = settingsStatus === 'failed'
+  const retrying = settingsStatus === 'retrying'
+  const ready = settingsStatus === 'ready'
   useLayoutEffect(() => {
-    if (!visible && settingsStatus === 'failed') {
-      setSettingsState('loading')
+    if (!visible) {
+      if (!ready) {
+        setSettingsState('loading')
+      }
+      return
     }
-    if (!visible || loaded || settingsStatus === 'failed') {
+    if (failed || ready) {
       return
     }
     let active = true
-    void PaletteSettings.load().then(
-      () => {
-        if (active) {
-          setLoaded(true)
-        }
-      },
-      () => {
-        if (active) {
-          setSettingsState('failed')
-        }
+    const fail = (): void => {
+      if (active) {
+        active = false
+        setSettingsState('failed')
       }
-    )
+    }
+    const timeout = window.setTimeout(fail, SETTINGS_TIMEOUT_MS)
+    const pending = window.setTimeout(() => {
+      if (active && !retrying) {
+        setSettingsState('slow')
+      }
+    }, SETTINGS_PENDING_MS)
+    void PaletteSettings.load().then(() => {
+      if (active) {
+        setLoaded(true)
+      }
+    }, fail)
     return () => {
       active = false
+      window.clearTimeout(timeout)
+      window.clearTimeout(pending)
     }
-  }, [visible, loaded, settingsStatus, setSettingsState])
-  return loaded && resultsReady ? <PaletteSettings onSections={setSettingsState} /> : null
+  }, [visible, failed, ready, retrying, setSettingsState])
+  return visible && loaded && !failed ? <PaletteSettings onSections={setSettingsState} /> : null
 })
 
 export default function WorktreeJumpPalette(): React.JSX.Element | null {
@@ -85,11 +97,11 @@ function WorktreeJumpPaletteContent({
   lingering: boolean
   createLookupGuard: ReturnType<typeof createWorktreePaletteRequestGuard>
 }): React.JSX.Element {
-  const { resultsReady, revealResultsNow } = useResultsReadyAfterOpeningPaint(visible)
+  const { resultsReady: paintReady, revealResultsNow } = useResultsReadyAfterOpeningPaint(visible)
   const controller = useWorktreeJumpPaletteController({
     visible,
     lingering,
-    resultsReady,
+    paintReady,
     revealResultsNow,
     createLookupGuard
   })
@@ -97,15 +109,10 @@ function WorktreeJumpPaletteContent({
     <>
       <PaletteSettingsLoader
         visible={visible}
-        resultsReady={resultsReady}
         settingsStatus={controller.settingsStatus}
         setSettingsState={controller.setSettingsState}
       />
-      <WorktreeJumpPaletteSurface
-        controller={controller}
-        resultsReady={resultsReady}
-        revealResultsNow={revealResultsNow}
-      />
+      <WorktreeJumpPaletteSurface controller={controller} revealResultsNow={revealResultsNow} />
     </>
   )
 }

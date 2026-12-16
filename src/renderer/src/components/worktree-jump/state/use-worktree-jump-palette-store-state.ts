@@ -46,14 +46,22 @@ const NO_OPEN_FILES: AppState['openFiles'] = []
 export function useWorktreeJumpPaletteStoreState({
   visible,
   lingering,
-  resultsReady
+  paintReady
 }: {
   visible: boolean
   lingering: boolean
   /** False for the opening frame: result sources stay empty so the input paints first. */
-  resultsReady: boolean
+  paintReady: boolean
 }) {
   useUiLanguageRevision()
+  const [settingsState, setSettingsState] = useState<
+    SettingsNavSection[] | 'loading' | 'slow' | 'failed' | 'retrying'
+  >('loading')
+  const settingsStatus = Array.isArray(settingsState) ? ('ready' as const) : settingsState
+  // A manual retry keeps the fallback list mounted, including its explicit selection.
+  const waitingForSettings = settingsStatus === 'loading' || settingsStatus === 'slow'
+  const resultsReady = paintReady && !waitingForSettings
+
   // Freeze age labels for one palette session; live status dots own their clock separately.
   // oxlint-disable-next-line react-hooks/exhaustive-deps, react/purity -- visibility intentionally starts a new session clock.
   const paletteNowMs = useMemo(() => Date.now(), [visible])
@@ -195,10 +203,6 @@ export function useWorktreeJumpPaletteStoreState({
   const openNewBrowserTabInActiveWorkspace = appStoreActions.openNewBrowserTabInActiveWorkspace
   const openNewMarkdownInActiveWorkspace = appStoreActions.openNewMarkdownInActiveWorkspace
   const openNewTerminalTabInActiveWorkspace = appStoreActions.openNewTerminalTabInActiveWorkspace
-  const [settingsState, setSettingsState] = useState<SettingsNavSection[] | 'loading' | 'failed'>(
-    'loading'
-  )
-
   return {
     visible,
     resultsReady,
@@ -271,7 +275,8 @@ export function useWorktreeJumpPaletteStoreState({
     openNewMarkdownInActiveWorkspace,
     openNewTerminalTabInActiveWorkspace,
     settingsSections: Array.isArray(settingsState) ? settingsState : NO_SETTINGS_SECTIONS,
-    settingsStatus: Array.isArray(settingsState) ? ('ready' as const) : settingsState,
+    settingsStatus,
+    waitingForSettings,
     setSettingsState,
     statusInputsLingering: lingering
   }
