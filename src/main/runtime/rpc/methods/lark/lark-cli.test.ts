@@ -46,7 +46,7 @@ const SESSION_SCOUT = testOrcaSessionId('11111111-1111-4111-8111-111111111111')
 const SESSION_OPS = testOrcaSessionId('22222222-2222-4222-8222-222222222222')
 const SESSION_LOOK = testOrcaSessionId('33333333-3333-4333-8333-333333333333')
 const SESSION_TIDY = testOrcaSessionId('44444444-4444-4444-8444-444444444444')
-const SESSION_WORKER = testOrcaSessionId('55555555-5555-4555-8555-555555555555')
+const SESSION_PROJECT = testOrcaSessionId('55555555-5555-4555-8555-555555555555')
 
 function makeBot(id: string, name: string, folderWorkspaceId: string): Bot {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal Bot fixture for RPC tests.
@@ -78,12 +78,12 @@ function makeRecord(sessionId: string, workspaceId: string): AgentSessionRecord 
 }
 
 describe('LARK_CLI_METHODS', () => {
-  let tmpDir: string
-  let server: FakeLarkServer
+  let tmpDir: string | undefined
+  let server: FakeLarkServer | undefined
   let store: LarkCredentialStore
-  let stateStore: LarkStateStore
-  let host: LarkHostService
-  let db: OrchestrationDb
+  let stateStore: LarkStateStore | undefined
+  let host: LarkHostService | undefined
+  let db: OrchestrationDb | undefined
   let runtime: OrcaRuntimeService
   let dispatcher: RpcDispatcher
   let bots: Bot[]
@@ -117,6 +117,12 @@ describe('LARK_CLI_METHODS', () => {
   }
 
   beforeEach(async () => {
+    tmpDir = undefined
+    server = undefined
+    stateStore = undefined
+    host = undefined
+    db = undefined
+
     tmpDir = mkdtempSync(join(tmpdir(), 'orca-lark-cli-'))
     previousSecretStore = Object.getOwnPropertyDescriptor(globalThis, SECRET_STORE_SLOT)
     previousSessionHost = getStructuredAgentSessionHost()
@@ -253,7 +259,7 @@ describe('LARK_CLI_METHODS', () => {
       [SESSION_OPS, makeRecord(SESSION_OPS, folderWorkspaceKey('ws-ops'))],
       [SESSION_LOOK, makeRecord(SESSION_LOOK, folderWorkspaceKey('ws-scout'))],
       [SESSION_TIDY, makeRecord(SESSION_TIDY, folderWorkspaceKey('ws-scout'))],
-      [SESSION_WORKER, makeRecord(SESSION_WORKER, 'repo_1::/work/project')]
+      [SESSION_PROJECT, makeRecord(SESSION_PROJECT, 'repo_1::/work/project')]
     ])
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session store fixture for real resolveOrchestrationSessionCaller and botOfSession.
     setStructuredAgentSessionHost({
@@ -336,24 +342,29 @@ describe('LARK_CLI_METHODS', () => {
   })
 
   afterEach(async () => {
-    vi.restoreAllMocks()
-    host.stop()
-    await stateStore.flush()
-    await server.close()
-    db.close()
-    setStructuredAgentSessionHost(previousSessionHost)
-    if (previousSecretStore) {
-      Object.defineProperty(globalThis, SECRET_STORE_SLOT, previousSecretStore)
-    } else {
-      Reflect.deleteProperty(globalThis, SECRET_STORE_SLOT)
+    try {
+      vi.restoreAllMocks()
+      host?.stop()
+      await stateStore?.flush()
+      await server?.close()
+      db?.close()
+    } finally {
+      setStructuredAgentSessionHost(previousSessionHost)
+      if (previousSecretStore) {
+        Object.defineProperty(globalThis, SECRET_STORE_SLOT, previousSecretStore)
+      } else {
+        Reflect.deleteProperty(globalThis, SECRET_STORE_SLOT)
+      }
+      if (tmpDir) {
+        rmSync(tmpDir, { recursive: true, force: true })
+      }
     }
-    rmSync(tmpDir, { recursive: true, force: true })
   })
 
-  it('binds all four Lark methods to host-verified session evidence and botToken through real RpcDispatcher', async () => {
+  it('requires host-verified bot session across all four methods, enforces cross-bot isolation, and disambiguates multiple apps', async () => {
     const listed = await dispatchLark<{ appId: string; chats: { chatId: string; name: string }[] }>(
       'lark.chats',
-      { callerSessionId: SESSION_SCOUT },
+      {},
       SESSION_SCOUT
     )
     expect(listed).toEqual({
@@ -368,50 +379,46 @@ describe('LARK_CLI_METHODS', () => {
       }
     })
 
-    // Real dispatcher rejects every Lark method when bot A evidence carries bot B callerSessionId/botId.
-    const forgedCases: [(typeof LARK_CLI_METHOD_NAMES)[number], Record<string, unknown>][] = [
-      ['lark.chats', { callerSessionId: SESSION_OPS, botId: 'bot-ops' }],
-      ['lark.read', { callerSessionId: SESSION_OPS, botId: 'bot-ops', target: 'oc_ops_only' }],
-      [
-        'lark.post',
-        { callerSessionId: SESSION_OPS, botId: 'bot-ops', target: 'oc_ops_only', text: 'spoof' }
-      ],
-      [
-        'lark.react',
-        {
-          callerSessionId: SESSION_OPS,
-          botId: 'bot-ops',
-          messageId: 'om_msg_100',
-          emoji: 'THUMBSUP'
-        }
-      ]
+    // Unverified (sessionless), non-bot project sessions, and cross-bot appId requests are all refused.
+    const allCalls: [(typeof LARK_CLI_METHOD_NAMES)[number], Record<string, unknown>][] = [
+      ['lark.chats', { appId: APP_B }],
+      ['lark.read', { appId: APP_B, target: 'oc_ops_only' }],
+      ['lark.post', { appId: APP_B, target: 'oc_ops_only', text: 'spoof' }],
+      ['lark.react', { appId: APP_B, messageId: 'om_msg_100', emoji: 'THUMBSUP' }]
     ]
-    for (const [method, params] of forgedCases) {
-      const denied = await dispatchLark(method, params, SESSION_SCOUT)
-      expect(denied).toMatchObject({ ok: false, code: 'invalid_argument' })
+    for (const [method, params] of allCalls) {
+      expect(await dispatchLark(method, params)).toMatchObject({
+        ok: false,
+        code: 'invalid_argument'
+      })
+      expect(await dispatchLark(method, params, SESSION_PROJECT)).toMatchObject({
+        ok: false,
+        code: 'invalid_argument'
+      })
+      expect(await dispatchLark(method, params, SESSION_SCOUT)).toMatchObject({
+        ok: false,
+        code: 'invalid_argument'
+      })
     }
 
-    // Raw callerSessionId without host-verified session evidence is refused.
-    const unverified = await dispatchLark('lark.chats', { callerSessionId: SESSION_OPS })
-    expect(unverified).toEqual({
-      ok: false,
-      code: 'invalid_argument',
-      message: 'Caller session could not be verified.'
-    })
-
-    // Bot A's botToken blocks acting as bot B even from a non-home project workspace session.
+    // Token-only requests (without verified session) and mismatched botToken are refused.
     vi.spyOn(botToolRelay, 'botOf').mockImplementation((token) =>
-      token === 'tok-scout' ? 'bot-scout' : null
+      token === 'tok-scout' ? 'bot-scout' : token === 'tok-ops' ? 'bot-ops' : null
     )
-    const workerDenied = await dispatchLark(
-      'lark.chats',
-      { botToken: 'tok-scout', botId: 'bot-ops' },
-      SESSION_WORKER
-    )
-    expect(workerDenied).toMatchObject({ ok: false, code: 'invalid_argument' })
+    expect(await dispatchLark('lark.chats', { botToken: 'tok-scout' })).toMatchObject({
+      ok: false,
+      code: 'invalid_argument'
+    })
+    expect(await dispatchLark('lark.chats', { botToken: 'tok-ops' }, SESSION_SCOUT)).toMatchObject({
+      ok: false,
+      code: 'invalid_argument'
+    })
+    expect(
+      await dispatchLark('lark.chats', { botToken: 'tok-scout' }, SESSION_SCOUT)
+    ).toMatchObject({ ok: true, result: { appId: APP_A } })
 
     // Connecting a second app to the same bot forces explicit --app-id selection.
-    server.registerApp({
+    server!.registerApp({
       appId: APP_A2,
       appSecret: SECRET_A2,
       botOpenId: 'ou_bot_scout_2',
@@ -426,21 +433,15 @@ describe('LARK_CLI_METHODS', () => {
       botName: 'Scout International',
       botOpenId: 'ou_bot_scout_2'
     })
-    await host.connectApp(credA2)
+    await host!.connectApp(credA2)
 
-    const ambiguous = await dispatchLark('lark.chats', {}, SESSION_SCOUT)
-    expect(ambiguous).toMatchObject({
+    expect(await dispatchLark('lark.chats', {}, SESSION_SCOUT)).toMatchObject({
       ok: false,
       code: 'invalid_argument',
       message: expect.stringContaining('--app-id')
     })
 
-    const explicit = await dispatchLark<{ appId: string; chats: { chatId: string }[] }>(
-      'lark.chats',
-      { appId: APP_A2 },
-      SESSION_SCOUT
-    )
-    expect(explicit).toEqual({
+    expect(await dispatchLark('lark.chats', { appId: APP_A2 }, SESSION_SCOUT)).toEqual({
       ok: true,
       result: { appId: APP_A2, chats: [{ chatId: 'oc_intl', name: 'Global' }], hasMore: false }
     })
@@ -459,7 +460,6 @@ describe('LARK_CLI_METHODS', () => {
     }
     expect(read.result.containerType).toBe('chat')
     expect(read.result.hasMore).toBe(true)
-    // Latest 2 of 3 messages (skipping om_msg_099), displayed oldest-to-newest.
     expect(read.result.messages).toHaveLength(2)
     expect(read.result.messages[0]).toMatchObject({
       messageId: 'om_msg_100',
@@ -471,20 +471,23 @@ describe('LARK_CLI_METHODS', () => {
       text: 'Report\nDeployment failed (https://example.com/run/42)'
     })
 
-    const badPrefix = await dispatchLark('lark.read', { target: 'om_msg_100' }, SESSION_SCOUT)
-    expect(badPrefix).toMatchObject({ ok: false, code: 'invalid_argument' })
-    const traversal = await dispatchLark('lark.read', { target: '../etc/passwd' }, SESSION_SCOUT)
-    expect(traversal).toMatchObject({ ok: false, code: 'invalid_argument' })
+    expect(await dispatchLark('lark.read', { target: 'om_msg_100' }, SESSION_SCOUT)).toMatchObject({
+      ok: false,
+      code: 'invalid_argument'
+    })
+    expect(
+      await dispatchLark('lark.read', { target: '../etc/passwd' }, SESSION_SCOUT)
+    ).toMatchObject({ ok: false, code: 'invalid_argument' })
   })
 
-  it('posts cards, plain text, thread replies (root lookup ascending), and rolls back failed oversized uploads', async () => {
+  it('posts cards, plain text, thread replies (root lookup ascending), and rolls back the exact orphaned summary card', async () => {
     const cardPost = await dispatchLark<{ messageId: string; format: string }>(
       'lark.post',
       { target: 'oc_group_alpha', text: '**Release ready**', postId: 'post-uuid-1' },
       SESSION_SCOUT
     )
     expect(cardPost).toMatchObject({ ok: true, result: { format: 'card' } })
-    expect(server.ops[0]).toMatchObject({
+    expect(server!.ops[0]).toMatchObject({
       kind: 'send',
       targetId: 'oc_group_alpha',
       msgType: 'interactive',
@@ -503,7 +506,7 @@ describe('LARK_CLI_METHODS', () => {
       SESSION_SCOUT
     )
     expect(textReply).toMatchObject({ ok: true, result: { threadId: 'omt_om_msg_100' } })
-    expect(server.ops[1]).toMatchObject({
+    expect(server!.ops[1]).toMatchObject({
       kind: 'reply',
       targetId: 'om_msg_100',
       msgType: 'text',
@@ -511,20 +514,18 @@ describe('LARK_CLI_METHODS', () => {
       uuid: 'post-uuid-2'
     })
 
-    // Thread id resolved via listMessages ascending fallback picks the earliest root message.
     const remoteThread = await dispatchLark(
       'lark.post',
       { target: 'omt_thread_remote', text: 'From API lookup' },
       SESSION_SCOUT
     )
     expect(remoteThread.ok).toBe(true)
-    expect(server.ops[2]).toMatchObject({
+    expect(server!.ops[2]).toMatchObject({
       kind: 'reply',
       targetId: 'om_remote_root',
       replyInThread: true
     })
 
-    // Oversized card uploads reply.md and sends summary card + file attachment.
     const bigText = 'A'.repeat(LARK_CARD_MAX_BYTES + 2_000)
     const oversized = await dispatchLark(
       'lark.post',
@@ -532,15 +533,15 @@ describe('LARK_CLI_METHODS', () => {
       SESSION_SCOUT
     )
     expect(oversized.ok).toBe(true)
-    expect(server.uploads).toHaveLength(1)
-    expect(server.uploads[0]?.fileName).toBe('reply.md')
-    expect(server.ops.slice(-2)).toMatchObject([
+    expect(server!.uploads).toHaveLength(1)
+    expect(server!.uploads[0]?.fileName).toBe('reply.md')
+    expect(server!.ops.slice(-2)).toMatchObject([
       { kind: 'send', msgType: 'interactive', uuid: 'big-1:card' },
       { kind: 'send', msgType: 'file', uuid: 'big-1:file' }
     ])
 
-    // If the file send fails after summary card succeeds, the orphaned summary card is deleted.
-    server.registerApp({
+    // If the file send fails after summary card succeeds, the exact failed summary card is deleted.
+    server!.registerApp({
       appId: APP_A,
       appSecret: SECRET_A,
       botOpenId: 'ou_bot_scout',
@@ -553,21 +554,27 @@ describe('LARK_CLI_METHODS', () => {
       SESSION_SCOUT
     )
     expect(rollback.ok).toBe(false)
-    expect(server.ops.at(-1)).toMatchObject({ kind: 'delete' })
+    const failedSummaryOp = server!.ops.find((op) => op.uuid === 'big-fail:card')
+    expect(failedSummaryOp?.messageId).toBeTruthy()
+    expect(server!.ops.at(-1)).toEqual({
+      kind: 'delete',
+      messageId: failedSummaryOp?.messageId
+    })
 
-    const badThread = await dispatchLark(
-      'lark.post',
-      { target: 'oc_group_alpha', text: 'hi', inThread: true },
-      SESSION_SCOUT
-    )
-    expect(badThread).toMatchObject({
+    expect(
+      await dispatchLark(
+        'lark.post',
+        { target: 'oc_group_alpha', text: 'hi', inThread: true },
+        SESSION_SCOUT
+      )
+    ).toMatchObject({
       ok: false,
       code: 'invalid_argument',
       message: expect.stringContaining('--in-thread')
     })
   })
 
-  it('enforces look-around, tidy-up, resolved waking-conversation refusal (DM & non-root thread), and secret-free errors', async () => {
+  it('enforces look-around, tidy-up, fail-closed waking-conversation refusal, and secret-free errors', async () => {
     expect(lookAroundCommandAllowed('orca lark chats')).toBe(true)
     expect(lookAroundCommandAllowed('orca lark read oc_group_alpha')).toBe(true)
     expect(lookAroundCommandAllowed("orca lark post oc_group_alpha 'hi'")).toBe(false)
@@ -594,8 +601,8 @@ describe('LARK_CLI_METHODS', () => {
       message: expect.stringContaining('tidy-up only replies')
     })
 
-    // Thread wake refuses the thread id, root message id, AND non-root child message id inside that thread.
-    stateStore.upsertThread({
+    // Thread wake refuses the thread id, root message id, non-root child, AND unresolved message ids (fail closed).
+    stateStore!.upsertThread({
       appId: APP_A,
       threadId: 'omt_woke_1',
       rootMessageId: 'om_woke_root',
@@ -613,12 +620,18 @@ describe('LARK_CLI_METHODS', () => {
         await dispatchLark('lark.post', { target: sameTarget, text: 'dup' }, SESSION_SCOUT)
       ).toMatchObject({ ok: false, message: expect.stringContaining('orca bot reply') })
     }
-    // Posting to a message in another group still works.
+    expect(
+      await dispatchLark(
+        'lark.post',
+        { target: 'om_unknown_msg', text: 'unverified' },
+        SESSION_SCOUT
+      )
+    ).toMatchObject({ ok: false, code: 'invalid_argument' })
     expect(
       await dispatchLark('lark.post', { target: 'om_beta_1', text: 'cross-chat' }, SESSION_SCOUT)
     ).toMatchObject({ ok: true })
 
-    // DM wake refuses replying to an om_... message belonging to that DM chat.
+    // DM wake refuses replying to an om_... message inside that DM chat and fails closed on unresolved messages.
     replyTargets.set(chatPaneKey(SESSION_SCOUT), {
       key: { source: 'lark', externalId: `${APP_A}:oc_dm_alice` },
       worktreeId: 'ws-scout',
@@ -629,10 +642,16 @@ describe('LARK_CLI_METHODS', () => {
       await dispatchLark('lark.post', { target: 'om_dm_msg_1', text: 'dup dm' }, SESSION_SCOUT)
     ).toMatchObject({ ok: false, message: expect.stringContaining('orca bot reply') })
     expect(
+      await dispatchLark(
+        'lark.post',
+        { target: 'om_unknown_msg', text: 'unverified' },
+        SESSION_SCOUT
+      )
+    ).toMatchObject({ ok: false, code: 'invalid_argument' })
+    expect(
       await dispatchLark('lark.post', { target: 'om_beta_1', text: 'other chat' }, SESSION_SCOUT)
     ).toMatchObject({ ok: true })
 
-    // Reactions succeed and errors never leak appSecret or tenant tokens.
     expect(
       await dispatchLark(
         'lark.react',

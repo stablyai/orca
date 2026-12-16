@@ -7,7 +7,6 @@ import {
 } from '../../../../../shared/rpc-contract/connectors/lark-cli-params'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { BOT_TOKEN_ENDED, botOfCaller, botOfToken } from '../../../../bots/bot-of-caller'
-import { sameSession } from '../../../../bots/bot-turn-for'
 import { LOOK_AROUND_REFUSAL, REPLY_ONLY_REFUSAL } from '../../../../bots/bot-look-around-policy'
 import {
   fetchLarkMessageLocation,
@@ -24,17 +23,22 @@ import { sessionCallerOf } from '../../../orchestration/addressing/orchestration
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 
 type LarkCallerInput = {
-  callerSessionId?: string
   botToken?: string
-  botId?: string
   appId?: string
 }
 
 type ResolvedLarkCaller = {
   action: LarkCliActionContext
   host: LarkHostService
-  verifiedSessionId?: string
+  verifiedSessionId: string
 }
+
+const NOT_A_BOT_SESSION =
+  "This isn't a bot's chat. `orca lark` acts as a bot: run it from a bot's chat or one of its automation runs."
+const WAKING_CONVERSATION_REFUSAL =
+  'To answer the Feishu / Lark conversation that woke you, use `orca bot reply` instead.'
+const UNVERIFIED_MESSAGE_DESTINATION =
+  'Could not verify which Feishu / Lark conversation that message belongs to; refusing to post while replying to a Feishu / Lark conversation.'
 
 async function resolveLarkHost(context: RpcContext): Promise<LarkHostService | null> {
   if (context.runtime.larkHost) {
@@ -60,44 +64,29 @@ async function resolveLarkCaller(
   }
   const tokenBot = tokenCaller.kind === 'bot' ? tokenCaller.bot : null
 
-  // Bind session authority strictly to the host-verified orchestrationCaller, never raw request params.
+  // Require a host-verified bot session so run context (look-around, tidy-up, waking thread) is always enforced.
   const verifiedSessionId =
     pairedDeviceId === undefined
       ? sessionCallerOf(context.orchestrationCaller)?.sessionId
       : undefined
-  if (
-    pairedDeviceId === undefined &&
-    params.callerSessionId !== undefined &&
-    (!verifiedSessionId || !sameSession(params.callerSessionId, verifiedSessionId))
-  ) {
-    throw new InvalidArgumentError('Caller session could not be verified.')
+  if (!verifiedSessionId) {
+    throw new InvalidArgumentError(NOT_A_BOT_SESSION)
   }
 
-  if (verifiedSessionId) {
-    if (runtime.lookAround.botOfTidyUp(verifiedSessionId)) {
-      throw new InvalidArgumentError(REPLY_ONLY_REFUSAL)
-    }
-    if (kind === 'write' && runtime.lookAround.botOfLook(verifiedSessionId)) {
-      throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
-    }
+  if (runtime.lookAround.botOfTidyUp(verifiedSessionId)) {
+    throw new InvalidArgumentError(REPLY_ONLY_REFUSAL)
+  }
+  if (kind === 'write' && runtime.lookAround.botOfLook(verifiedSessionId)) {
+    throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
   }
 
   const sessionBot = botOfCaller(runtime, verifiedSessionId, pairedDeviceId)
   if (tokenBot && sessionBot && tokenBot.id !== sessionBot.id) {
     throw new InvalidArgumentError('A bot can only use its own Feishu / Lark app.')
   }
-  const callerBot = tokenBot ?? sessionBot
-  if (callerBot && params.botId && params.botId !== callerBot.id) {
-    throw new InvalidArgumentError('A bot can only use its own Feishu / Lark app.')
-  }
-
-  const bot =
-    callerBot ??
-    (params.botId ? runtime.bots.list().find((entry) => entry.id === params.botId) : null)
+  const bot = sessionBot
   if (!bot) {
-    throw new InvalidArgumentError(
-      params.botId ? 'bot_not_found' : "Run this from a bot's chat, or name the bot with --bot."
-    )
+    throw new InvalidArgumentError(NOT_A_BOT_SESSION)
   }
 
   const host = await resolveLarkHost(context)
@@ -151,18 +140,12 @@ async function resolveLarkCaller(
   }
 }
 
-const WAKING_CONVERSATION_REFUSAL =
-  'To answer the Feishu / Lark conversation that woke you, use `orca bot reply` instead.'
-
-/** Prevents duplicate posts into the Feishu / Lark conversation that woke this run. */
+/** Prevents duplicate posts into the Feishu / Lark conversation that woke this run (fails closed on unresolved targets). */
 async function assertNotWakingLarkConversation(
   resolved: ResolvedLarkCaller,
   context: RpcContext,
   target: string
 ): Promise<void> {
-  if (!resolved.verifiedSessionId) {
-    return
-  }
   const replyTarget = context.runtime
     .getExternalConversationSeam()
     ?.replyTarget(chatPaneKey(resolved.verifiedSessionId))
@@ -185,21 +168,38 @@ async function assertNotWakingLarkConversation(
   if (threadRoot === target) {
     throw new InvalidArgumentError(WAKING_CONVERSATION_REFUSAL)
   }
-  // Resolve the target message's chat/thread so DM replies and non-root thread replies cannot bypass the guard.
   const location = await fetchLarkMessageLocation(resolved.action.client, target)
   if (!location) {
+    throw new InvalidArgumentError(UNVERIFIED_MESSAGE_DESTINATION)
+  }
+  if (parsed.containerId.startsWith('oc_')) {
+    if (!location.chatId) {
+      throw new InvalidArgumentError(UNVERIFIED_MESSAGE_DESTINATION)
+    }
+    if (location.chatId === parsed.containerId) {
+      throw new InvalidArgumentError(WAKING_CONVERSATION_REFUSAL)
+    }
     return
   }
-  const matchesDmChat =
-    parsed.containerId.startsWith('oc_') && location.chatId === parsed.containerId
-  const matchesThread =
-    parsed.containerId.startsWith('omt_') &&
-    (location.threadId === parsed.containerId ||
-      (threadRoot !== undefined && location.rootId === threadRoot))
-  const matchesRootFallback =
-    parsed.containerId.startsWith('om_') && location.rootId === parsed.containerId
-  if (matchesDmChat || matchesThread || matchesRootFallback) {
-    throw new InvalidArgumentError(WAKING_CONVERSATION_REFUSAL)
+  if (parsed.containerId.startsWith('omt_')) {
+    if (!location.chatId && !location.threadId && !location.rootId) {
+      throw new InvalidArgumentError(UNVERIFIED_MESSAGE_DESTINATION)
+    }
+    if (
+      location.threadId === parsed.containerId ||
+      (threadRoot !== undefined && location.rootId === threadRoot)
+    ) {
+      throw new InvalidArgumentError(WAKING_CONVERSATION_REFUSAL)
+    }
+    return
+  }
+  if (parsed.containerId.startsWith('om_')) {
+    if (!location.chatId && !location.rootId) {
+      throw new InvalidArgumentError(UNVERIFIED_MESSAGE_DESTINATION)
+    }
+    if (location.rootId === parsed.containerId) {
+      throw new InvalidArgumentError(WAKING_CONVERSATION_REFUSAL)
+    }
   }
 }
 

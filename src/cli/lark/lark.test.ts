@@ -4,6 +4,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BOT_TOOLS_TOKEN_ENV } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import {
+  ORCHESTRATION_COMPATIBILITY_HOST_ID_ENV,
+  ORCHESTRATION_COMPATIBILITY_HOST_INCARNATION_ENV,
+  ORCHESTRATION_COMPATIBILITY_HOST_KIND_ENV
+} from '../../shared/orchestration/orchestration-compatibility-evidence'
 import { LARK_CLI_METHOD_NAMES } from '../../shared/rpc-contract/connectors/lark-cli-params'
 import { OrchestrationRequestEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
 import type { HandlerContext } from '../dispatch/dispatch'
@@ -12,19 +17,24 @@ import { LARK_HANDLERS } from './lark'
 describe('LARK_HANDLERS', () => {
   const originalSession = process.env.ORCA_AGENT_SESSION_ID
   const originalBotToken = process.env[BOT_TOOLS_TOKEN_ENV]
+  const originalHostKind = process.env[ORCHESTRATION_COMPATIBILITY_HOST_KIND_ENV]
+  const originalHostId = process.env[ORCHESTRATION_COMPATIBILITY_HOST_ID_ENV]
+  const originalHostInc = process.env[ORCHESTRATION_COMPATIBILITY_HOST_INCARNATION_ENV]
   let tmpDir: string | undefined
 
   afterEach(() => {
-    if (originalSession === undefined) {
-      delete process.env.ORCA_AGENT_SESSION_ID
-    } else {
-      process.env.ORCA_AGENT_SESSION_ID = originalSession
+    const restoreEnv = (key: string, value: string | undefined) => {
+      if (value === undefined) {
+        delete process.env[key]
+      } else {
+        process.env[key] = value
+      }
     }
-    if (originalBotToken === undefined) {
-      delete process.env[BOT_TOOLS_TOKEN_ENV]
-    } else {
-      process.env[BOT_TOOLS_TOKEN_ENV] = originalBotToken
-    }
+    restoreEnv('ORCA_AGENT_SESSION_ID', originalSession)
+    restoreEnv(BOT_TOOLS_TOKEN_ENV, originalBotToken)
+    restoreEnv(ORCHESTRATION_COMPATIBILITY_HOST_KIND_ENV, originalHostKind)
+    restoreEnv(ORCHESTRATION_COMPATIBILITY_HOST_ID_ENV, originalHostId)
+    restoreEnv(ORCHESTRATION_COMPATIBILITY_HOST_INCARNATION_ENV, originalHostInc)
     if (tmpDir) {
       rmSync(tmpDir, { recursive: true, force: true })
       tmpDir = undefined
@@ -32,7 +42,7 @@ describe('LARK_HANDLERS', () => {
     vi.restoreAllMocks()
   })
 
-  it('rejects --in-thread on chat ids and invalid --msg-type before calling RPC', async () => {
+  it('rejects --in-thread on chat ids, invalid --msg-type, and non-bot / WSL sessions before calling RPC', async () => {
     const call = vi.fn()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal HandlerContext for CLI validation test.
     const base = { client: { call }, json: false, cwd: process.cwd() } as unknown as HandlerContext
@@ -59,13 +69,29 @@ describe('LARK_HANDLERS', () => {
       })
     ).rejects.toThrow('--msg-type must be one of: card, text')
 
+    delete process.env.ORCA_AGENT_SESSION_ID
+    await expect(
+      LARK_HANDLERS['lark chats']!({ ...base, flags: new Map<string, string | boolean>() })
+    ).rejects.toThrow("isn't a bot's chat")
+
+    process.env.ORCA_AGENT_SESSION_ID = 'sess-wsl-run'
+    process.env[ORCHESTRATION_COMPATIBILITY_HOST_KIND_ENV] = 'wsl'
+    process.env[ORCHESTRATION_COMPATIBILITY_HOST_ID_ENV] = 'host-1'
+    process.env[ORCHESTRATION_COMPATIBILITY_HOST_INCARNATION_ENV] = 'Ubuntu'
+    await expect(
+      LARK_HANDLERS['lark chats']!({ ...base, flags: new Map<string, string | boolean>() })
+    ).rejects.toThrow("isn't a bot's chat")
+
     expect(call).not.toHaveBeenCalled()
   })
 
-  it('reads --text-file from disk and forwards postId and callerSessionId to lark.post', async () => {
+  it('reads --text-file from disk, attaches session evidence, and forwards botToken and postId', async () => {
     tmpDir = mkdtempSync(join(tmpdir(), 'orca-lark-cli-body-'))
     const bodyPath = join(tmpDir, 'reply.md')
     writeFileSync(bodyPath, 'Line 1\nLine 2\n', 'utf-8')
+    delete process.env[ORCHESTRATION_COMPATIBILITY_HOST_KIND_ENV]
+    delete process.env[ORCHESTRATION_COMPATIBILITY_HOST_ID_ENV]
+    delete process.env[ORCHESTRATION_COMPATIBILITY_HOST_INCARNATION_ENV]
     process.env.ORCA_AGENT_SESSION_ID = 'sess-webhook-run'
     process.env[BOT_TOOLS_TOKEN_ENV] = 'bot-tok-1'
 
@@ -104,7 +130,6 @@ describe('LARK_HANDLERS', () => {
     expect(call).toHaveBeenCalledWith(
       'lark.post',
       expect.objectContaining({
-        callerSessionId: 'sess-webhook-run',
         botToken: 'bot-tok-1',
         target: 'om_msg_100',
         text: 'Line 1\nLine 2\n',

@@ -3,7 +3,7 @@ import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-
 import { TEXT_FILE } from './slack'
 
 const AS_LARK_BOT =
-  "Run it from a bot's chat or one of its automation runs, or name the bot with --bot. It acts as that bot's connected Feishu / Lark app using credentials stored on this host."
+  "Run it from a bot's chat or one of its automation runs; it acts as that bot's connected Feishu / Lark app using credentials stored on this host."
 const MULTI_APP =
   'If the bot has more than one Feishu / Lark app connected, pass --app-id <app-id> to choose which one.'
 
@@ -11,16 +11,15 @@ export const LARK_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['lark', 'chats'],
     summary: 'List the Feishu / Lark chats this bot belongs to',
-    usage: 'orca lark chats [--limit <n>] [--bot <name>] [--app-id <app-id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'limit', 'bot', 'app-id'],
+    usage: 'orca lark chats [--limit <n>] [--app-id <app-id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'limit', 'app-id'],
     notes: [AS_LARK_BOT, MULTI_APP, '--limit is 1 to 100 (default 50).']
   },
   {
     path: ['lark', 'read'],
     summary: 'Read recent messages in a Feishu / Lark chat or thread',
-    usage:
-      'orca lark read <chat-or-thread-id> [--limit <n>] [--bot <name>] [--app-id <app-id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'target', 'limit', 'bot', 'app-id'],
+    usage: 'orca lark read <chat-or-thread-id> [--limit <n>] [--app-id <app-id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'target', 'limit', 'app-id'],
     positionalArgs: ['target'],
     notes: [
       AS_LARK_BOT,
@@ -32,7 +31,7 @@ export const LARK_COMMAND_SPECS: CommandSpec[] = [
     path: ['lark', 'post'],
     summary: 'Post a message to a Feishu / Lark chat, message, or thread as this bot',
     usage:
-      'orca lark post <chat-or-message-or-thread-id> (<text> | --text-file <path|->) [--in-thread] [--msg-type card|text] [--bot <name>] [--app-id <app-id>] [--json]',
+      'orca lark post <chat-or-message-or-thread-id> (<text> | --text-file <path|->) [--in-thread] [--msg-type card|text] [--app-id <app-id>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'target',
@@ -40,7 +39,6 @@ export const LARK_COMMAND_SPECS: CommandSpec[] = [
       'text-file',
       'in-thread',
       'msg-type',
-      'bot',
       'app-id'
     ],
     booleanFlags: ['in-thread'],
@@ -57,8 +55,8 @@ export const LARK_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['lark', 'react'],
     summary: 'Add an emoji reaction to a Feishu / Lark message as this bot',
-    usage: 'orca lark react <message-id> <emoji> [--bot <name>] [--app-id <app-id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'message', 'emoji', 'bot', 'app-id'],
+    usage: 'orca lark react <message-id> <emoji> [--app-id <app-id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'message', 'emoji', 'app-id'],
     positionalArgs: ['message', 'emoji'],
     notes: [
       AS_LARK_BOT,

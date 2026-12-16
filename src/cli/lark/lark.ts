@@ -14,27 +14,28 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { callerChat } from '../automations/automation-caller-chat'
-import { findBot } from '../bots/bot'
+import { createChatCallerEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { readMessageText } from '../slack/slack-action-args'
 
 const LARK_TIMEOUT_MS = 60_000
+const NOT_A_BOT_SESSION =
+  "This isn't a bot's chat. `orca lark` acts as a bot: run it from a bot's chat or one of its automation runs."
 
-async function resolveCallerParams(
-  flags: HandlerContext['flags'],
-  client: HandlerContext['client']
-): Promise<{ callerSessionId?: string; botToken?: string; botId?: string; appId?: string }> {
-  const selector = getPresentNonBlankStringFlag(flags, 'bot')
+function resolveCallerParams(flags: HandlerContext['flags']): {
+  botToken?: string
+  appId?: string
+} {
+  // Mirror `orca slack` and host session verification: only same-host bot sessions carry chat caller evidence.
+  if (!createChatCallerEvidence(process.env)) {
+    throw new RuntimeClientError('not_a_bot_session', NOT_A_BOT_SESSION)
+  }
   const appId = getPresentNonBlankStringFlag(flags, 'app-id')
-  const botId = selector ? (await findBot(client, selector)).id : undefined
   const botToken = readInjectedBotToken()
   return {
-    ...callerChat(),
     ...(botToken ? { botToken } : {}),
-    ...(botId ? { botId } : {}),
     ...(appId ? { appId } : {})
   }
 }
@@ -93,7 +94,7 @@ function formatPosted(result: LarkCliPostResult): string {
 export const LARK_HANDLERS: Record<string, CommandHandler> = {
   'lark chats': async ({ flags, client, json }) => {
     const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
-    const caller = await resolveCallerParams(flags, client)
+    const caller = resolveCallerParams(flags)
     const answer = await client.call<LarkCliChatsResult>(
       'lark.chats',
       { ...caller, ...(limit !== undefined ? { limit } : {}) },
@@ -105,7 +106,7 @@ export const LARK_HANDLERS: Record<string, CommandHandler> = {
   'lark read': async ({ flags, client, json }) => {
     const target = getRequiredStringFlag(flags, 'target').trim()
     const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
-    const caller = await resolveCallerParams(flags, client)
+    const caller = resolveCallerParams(flags)
     const answer = await client.call<LarkCliReadResult>(
       'lark.read',
       { ...caller, target, ...(limit !== undefined ? { limit } : {}) },
@@ -125,7 +126,7 @@ export const LARK_HANDLERS: Record<string, CommandHandler> = {
     }
     const format = parsePostFormat(flags)
     const text = await readMessageText(flags, cwd, true)
-    const caller = await resolveCallerParams(flags, client)
+    const caller = resolveCallerParams(flags)
     const answer = await client.call<LarkCliPostResult>(
       'lark.post',
       {
@@ -144,7 +145,7 @@ export const LARK_HANDLERS: Record<string, CommandHandler> = {
   'lark react': async ({ flags, client, json }) => {
     const messageId = getRequiredStringFlag(flags, 'message').trim()
     const emoji = getRequiredStringFlag(flags, 'emoji').trim()
-    const caller = await resolveCallerParams(flags, client)
+    const caller = resolveCallerParams(flags)
     const answer = await client.call<LarkCliReactResult>(
       'lark.react',
       { ...caller, messageId, emoji },

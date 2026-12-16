@@ -17,9 +17,7 @@ export type LarkPostFormat = (typeof LARK_POST_FORMATS)[number]
 export const LARK_CLI_METHOD_NAMES = ['lark.chats', 'lark.read', 'lark.post', 'lark.react'] as const
 
 const createLarkCallerFields = () => ({
-  callerSessionId: z.string().min(1).max(256).optional(),
   botToken: z.string().min(1).max(256).optional(),
-  botId: z.string().min(1).max(256).optional(),
   appId: z.string().regex(LARK_APP_ID_PATTERN, 'Invalid Feishu / Lark app id').optional()
 })
 
