@@ -1,3 +1,4 @@
+import { CnbIcon } from '@/components/icons/CnbIcon'
 import type { TaskPageComposerActionsModel } from './use-task-page-composer-actions'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
@@ -112,15 +113,28 @@ export function TaskPageSourceBar({
           )
         })}
         {cnbSource.projects.length > 0 ? (
-          <Button
-            size="xs"
-            variant={cnbSource.active ? 'secondary' : 'ghost'}
-            aria-pressed={cnbSource.active}
-            data-task-source="cnb"
-            onClick={() => cnbSource.select(true)}
-          >
-            {t('cnbTasks.source', 'CNB')}
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-pressed={cnbSource.active}
+                aria-label={t('cnbTasks.source', 'CNB')}
+                data-task-source="cnb"
+                className={cn(
+                  'flex size-6 items-center justify-center rounded-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  cnbSource.active
+                    ? 'bg-muted text-foreground'
+                    : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+                )}
+                onClick={() => cnbSource.select(true)}
+              >
+                <CnbIcon className="size-3.5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={6}>
+              {t('cnbTasks.source', 'CNB')}
+            </TooltipContent>
+          </Tooltip>
         ) : null}
       </div>
       {!cnbSource.active && taskSource === 'linear' && linearConnected ? (
