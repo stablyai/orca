@@ -9,8 +9,10 @@ import type { ExecutionHostId } from '../../../src/shared/execution-host/executi
 import {
   BOT_ITEM_NO_FILTER,
   botItemStaleDays,
+  filterBotItems,
   type BotItemFilter
 } from '../../../src/shared/bots/bot-item-groups'
+import { mergeBotItemsByUid } from '../../../src/shared/bots/bot-item-merge'
 import { usePhonePanelNeedsYouAsks } from './items/phone-needs-you-asks'
 import type { BotItem } from '../../../src/shared/bots/bot-items'
 import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
@@ -25,7 +27,7 @@ import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls
 import { layout, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { MobileBotChatsTab } from './MobileBotActivityTab'
+import { MobileBotChatsTab, homeChatAction } from './MobileBotChatsTab'
 import { MobileBotSettingsTab } from './MobileBotSettingsTab'
 import type { BotSettingsTarget } from './MobileBotSettingsRoot'
 import { useNavBarScrollDivider } from '../components/nav-bar/NavBar'
@@ -100,7 +102,7 @@ export function MobileBotPanel(props: {
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
   const keyboardLift = useMobileSessionKeyboardLift(insets.bottom)
-  const { bot } = props.routeBot
+  const { bot, activity } = props.routeBot
   const [tab, setTab] = useState<PanelTab>('items')
   const scrollDivider = useNavBarScrollDivider()
   const pager = useOptionPager<PanelPage>()
@@ -138,9 +140,16 @@ export function MobileBotPanel(props: {
     reads: props.routeBot.itemReads
   })
   const walk = usePhoneBotItemWalk({ items, pager, showToast, opened: props.open })
-  const selectedItems = [...(items.read?.items ?? []), ...items.items].filter((item) =>
-    selected.has(item.uid)
-  )
+  const selectedItems =
+    selected.size && props.online && items.error === null
+      ? filterBotItems(mergeBotItemsByUid(items.read?.items ?? [], items.items), filter).filter(
+          (item) => selected.has(item.uid)
+        )
+      : []
+  // A refresh can reopen a paged item, remove it or move it out of the filter.
+  if (items.read && props.open === opened && selectedItems.length < selected.size) {
+    setSelected(new Set(selectedItems.map((item) => item.uid)))
+  }
   // A filter shows other items, so it starts a new selection.
   const changeFilter = (next: BotItemFilter) => {
     setSelected(new Set())
@@ -185,7 +194,7 @@ export function MobileBotPanel(props: {
   const upNext = useBotUpNext({
     client: props.client,
     botId: bot.id,
-    upNext: props.routeBot.activity?.upNext,
+    upNext: activity?.upNext,
     showing: props.shown,
     showToast,
     onStart: props.onStartSuggestion,
@@ -217,18 +226,15 @@ export function MobileBotPanel(props: {
     setSelected(new Set())
     setTab(next)
   }
-  const after = (
-    <>
-      {automations.tab}
-      {props.routeBot.activity?.upNext ? (
-        <MobileBotUpNext
-          botName={bot.name}
-          upNext={props.routeBot.activity.upNext}
-          actions={upNext}
-        />
-      ) : null}
-    </>
-  )
+  const after =
+    automations.tab || activity?.upNext ? (
+      <>
+        {automations.tab}
+        {activity?.upNext ? (
+          <MobileBotUpNext botName={bot.name} upNext={activity.upNext} actions={upNext} />
+        ) : null}
+      </>
+    ) : null
 
   let body: ReactNode
   if (tab === 'items') {
@@ -254,6 +260,7 @@ export function MobileBotPanel(props: {
           selected={selected}
           onSelected={setSelected}
           onOpen={walk.open}
+          onOpenHome={homeChatAction(tree, props.treeActions)}
           setSheet={setSheet}
           after={after}
           asks={asks}
@@ -276,17 +283,12 @@ export function MobileBotPanel(props: {
       <MobileBotChatsTab
         bot={bot}
         hostKey={props.hostKey}
-        activity={props.routeBot.activity}
+        client={props.client}
         tree={tree}
         // Its worker opens through the page, whose toast says when it can't be found.
         treeActions={{ ...props.treeActions, openWorker, ...(deleteChat ? { deleteChat } : {}) }}
-        upNextActions={upNext}
-        loading={props.routeBot.activityLoading}
-        error={props.routeBot.activityError ?? null}
-        onRetry={props.routeBot.refresh}
         online={props.online}
         hostName={props.hostName}
-        withoutUpNext
         scrollProps={scrollDivider.scrollProps}
       />
     )
@@ -428,6 +430,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // Groups and pages sit at Settings' inset, as they did in the sheet.
   inset: { flex: 1, paddingHorizontal: layout.groupInset },
   scroll: { flex: 1 },
-  scrollContent: { paddingBottom: spacing.lg },
+  scrollContent: { flexGrow: 1, paddingBottom: spacing.lg },
   scrollSelecting: { paddingBottom: 72 }
 }))

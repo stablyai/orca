@@ -88,6 +88,8 @@ type ListRowProps = {
   onPress?: () => void
   onLongPress?: () => void
   disabled?: boolean
+  /** Mute only the title when the subtitle explains why a choice is unavailable. */
+  mutedWhenDisabled?: boolean
   /** Working on a press: stops taking taps without the disabled dimming. */
   busy?: boolean
   /** Groups a non-pressable row into one accessible element with `accessibilityLabel`; omit when children carry independent content or controls. */
@@ -137,6 +139,7 @@ export function ListRow({
   onPress,
   onLongPress,
   disabled = false,
+  mutedWhenDisabled = false,
   busy = false,
   accessible,
   accessibilityLabel,
@@ -151,7 +154,7 @@ export function ListRow({
   const rowStyle = [
     listRowStyles.row,
     subtitle !== undefined && listRowStyles.rowTwoLine,
-    disabled && listRowStyles.disabled
+    disabled && !mutedWhenDisabled && listRowStyles.disabled
   ]
   const titleStyle = [
     listRowStyles.title,
@@ -159,7 +162,8 @@ export function ListRow({
     emphasis === 'content' && listRowStyles.titleContent,
     strong && listRowStyles.titleStrong,
     destructive && listRowStyles.titleDestructive,
-    accent && listRowStyles.titleAccent
+    accent && listRowStyles.titleAccent,
+    disabled && mutedWhenDisabled && listRowStyles.titleMuted
   ]
   const main = (
     <View style={listRowStyles.main}>
@@ -345,6 +349,7 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
   titleStrong: { fontWeight: '600' },
   titleDestructive: { color: colors.statusRed },
   titleAccent: { color: colors.accentBlue },
+  titleMuted: { color: colors.textMuted },
   subtitle: { ...type.rowSubtitle, color: colors.textSecondary, flexShrink: 1 },
   subtitleMono: { fontFamily: typography.monoFamily },
   value: { ...type.rowValue, color: colors.textSecondary, flexShrink: 1, maxWidth: 180 },

@@ -7,7 +7,7 @@ import { BOT_NAME_MAX_LENGTH, type BotAgent } from '../../../../src/shared/bot-t
 import { freeBotName } from '../../../../src/shared/bots/bot-template-view'
 import { TextField } from '../../components/composer-input/TextField'
 import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
-import { SheetHeader } from '../../components/nav-bar/SheetHeader'
+import { MobileBotFormHeader } from '../MobileBotFormHeader'
 import { ChoiceRows, DrillRow } from '../../host-screen/workspace-options/workspace-option-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
@@ -148,7 +148,7 @@ export function MobileBotShareCreate(props: {
   if (props.permissionsOpen) {
     return (
       <>
-        <SheetHeader
+        <MobileBotFormHeader
           title={t('bots.settings.permissions', 'Permissions')}
           onBack={{
             label: t('bots.new.title', 'New bot'),
@@ -171,14 +171,18 @@ export function MobileBotShareCreate(props: {
     : mobileBotAvatarSource({ name, avatar: chosen })
   return (
     <>
-      <SheetHeader
+      <MobileBotFormHeader
         title={t('bots.new.title', 'New bot')}
         subtitle={
           review.publisher
             ? t('bots.share.receive.origin', 'From {{who}}’s link', { who: review.publisher })
             : t('bots.share.receive.originAnonymous', 'From a shared link')
         }
-        onBack={{ label: t('bots.share.receive.sharedBot', 'Shared bot'), onPress: props.onBack }}
+        onBack={{
+          label: t('bots.share.receive.sharedBot', 'Shared bot'),
+          onPress: props.onBack,
+          disabled: creating
+        }}
         trailing={{
           label: t('bots.new.create', 'Create'),
           onPress: () => void create(),
@@ -189,6 +193,7 @@ export function MobileBotShareCreate(props: {
       <View style={styles.picture}>
         <NewBotPicture
           avatar={picture}
+          disabled={creating}
           onShuffle={() => setAvatar(randomMascotAvatar(chosen ?? sharedMascotAvatar))}
         />
       </View>
@@ -197,6 +202,8 @@ export function MobileBotShareCreate(props: {
           key="name"
           value={name}
           onChangeText={setName}
+          editable={!creating}
+          label={t('bots.picture.nameLabel', 'Bot name')}
           placeholder={t('bots.new.namePlaceholder', 'Name your bot')}
           maxLength={BOT_NAME_MAX_LENGTH}
           autoCorrect={false}

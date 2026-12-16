@@ -15,6 +15,7 @@ export type ActionSheetAction = {
   renderIcon?: () => ReactNode
   destructive?: boolean
   disabled?: boolean
+  mutedWhenDisabled?: boolean
   hint?: string
   hintLines?: number
   accessibilityLabel?: string
@@ -194,6 +195,7 @@ export function ActionSheetContent({
                 navigates={action.navigates}
                 destructive={action.destructive}
                 disabled={action.disabled}
+                mutedWhenDisabled={action.mutedWhenDisabled}
                 busy={action.loading}
                 onPress={() => {
                   action.onPress()

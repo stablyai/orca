@@ -56,16 +56,25 @@ function refusalWords(
 
 function listingRefusal(
   listing: HostBotListing | undefined,
-  label: string,
   desktopLabel: string,
-  t: Translate
+  t: Translate,
+  server?: MobileRelayHost
 ): string | undefined {
+  const label = server?.label ?? desktopLabel
   if (listing?.kind === 'update-needed') {
     return updateOrcaOn(label, t)
   }
-  if (listing?.kind !== 'listed') {
-    // Not read yet, or its read failed: nothing says it takes a bot yet; the list reads it again.
-    return t('bots.new.checking', 'Checking…')
+  if (listing?.kind === 'read-failed') {
+    return t('bots.settings.readFailed', 'Couldn’t load')
+  }
+  if (listing?.kind === 'unreachable') {
+    return t('bots.list.offline', 'Offline')
+  }
+  if (!listing) {
+    // A failed server read also leaves no listing, so only the desktop is known to be checking.
+    return server
+      ? t('bots.newAgentChatUnavailable', 'Unavailable')
+      : t('bots.new.checking', 'Checking…')
   }
   return listing.createRefusal && refusalWords(listing.createRefusal, label, desktopLabel, t)
 }
@@ -100,7 +109,7 @@ export function newBotComputers(args: {
     computer(
       LOCAL_EXECUTION_HOST_ID,
       desktopLabel,
-      listingRefusal(listingOf(LOCAL_EXECUTION_HOST_ID), desktopLabel, desktopLabel, t)
+      listingRefusal(listingOf(LOCAL_EXECUTION_HOST_ID), desktopLabel, t)
     ),
     ...args.serverHosts.map((host) =>
       computer(
@@ -109,7 +118,7 @@ export function newBotComputers(args: {
         host.relay === 'update-needed'
           ? updateOrcaOn(host.label, t)
           : (serverHostDownWord(host, t) ??
-              listingRefusal(listingOf(host.hostId), host.label, desktopLabel, t))
+              listingRefusal(listingOf(host.hostId), desktopLabel, t, host))
       )
     )
   ]
@@ -144,7 +153,7 @@ function answerRefusal(
 /** Runs on's computers across paired computers, in Home's order: each computer, then the servers it
  *  relays. `labelOf` names a computer as Home's rows do. */
 export function pairedNewBotComputers(
-  computers: readonly BotComputerAnswer[],
+  computers: readonly (BotComputerAnswer & { readFailed?: true })[],
   labelOf: (computer: BotComputerAnswer) => string,
   t: Translate
 ): NewBotComputer[] {
@@ -168,7 +177,9 @@ export function pairedNewBotComputers(
               takesCreate: paired?.answer.kind === 'bots' && paired.answer.takesCreate
             }
           })()
-    const refusal = answerRefusal(computer.answer, label, desktop, t)
+    const refusal = computer.readFailed
+      ? t('bots.settings.readFailed', 'Couldn’t load')
+      : answerRefusal(computer.answer, label, desktop, t)
     return [
       {
         id: computer.key,
