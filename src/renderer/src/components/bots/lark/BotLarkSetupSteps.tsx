@@ -208,7 +208,7 @@ export function LarkRegionAndQrSteps(
           p
         )}
         status={status}
-        alternative={{ label: manualLabel, onClick: p.onManual }}
+        alternative={{ label: manualLabel, onClick: p.onManual, placement: 'footer' }}
         activeLink={dead ? '' : qrUrl}
         openLabel={t('bots.lark.setup.openInBrowser', 'Open in browser')}
         onOpenLink={openAppHttpLink}
@@ -229,7 +229,13 @@ export function LarkRegionAndQrSteps(
       <LarkErrorAlert error={p.step.error} service={p.service} />
       <DialogFooter className="items-center">
         {canQr && (
-          <Button variant="link-muted" size="inlineText" className="mr-auto" onClick={p.onManual}>
+          <Button
+            variant="link-muted"
+            size="inlineText"
+            className="mr-auto"
+            disabled={p.busy}
+            onClick={p.onManual}
+          >
             {manualLabel}
           </Button>
         )}
