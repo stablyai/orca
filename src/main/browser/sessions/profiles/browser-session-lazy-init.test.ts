@@ -148,7 +148,7 @@ describe('BrowserSessionLazyInitializer invariants', () => {
   })
 
   it('blocks navigation on transient unread snapshot, allows clear recovery, and succeeds on retry', async () => {
-    mockState.restoreOutcome.mockReturnValueOnce('unread').mockReturnValueOnce('complete')
+    mockState.restoreOutcome.mockReturnValueOnce('unread')
     const initializer = createInitializer()
 
     await expect(initializer.ensureInitialized(PROFILE.partition)).rejects.toThrow(
@@ -167,6 +167,29 @@ describe('BrowserSessionLazyInitializer invariants', () => {
 
     // A subsequent navigation retry succeeds once the snapshot becomes readable.
     mockState.restoreOutcome.mockReturnValueOnce('complete')
+    await expect(initializer.ensureInitialized(PROFILE.partition)).resolves.toBeUndefined()
+    expect(initializer.needsInitialization(PROFILE.partition)).toBe(false)
+  })
+
+  it('keeps a materialized partition fenced while a clear resolves a failed restore', async () => {
+    mockState.restoreOutcome.mockReturnValue('incomplete')
+    const initializer = createInitializer()
+    await expect(initializer.ensureInitialized(PROFILE.partition)).rejects.toThrow(
+      'browser_session_cookie_restore_incomplete'
+    )
+    initializer.deferIfUnmaterialized(PROFILE.partition)
+    expect(initializer.isDeferred(PROFILE.partition)).toBe(false)
+
+    const release = initializer.beginCookieClear(PROFILE.partition)
+    await expect(initializer.ensureInitialized(PROFILE.partition)).rejects.toThrow(
+      'browser_session_cookie_clear_in_progress'
+    )
+    await initializer.ensureInitialized(PROFILE.partition, {
+      readiness: 'cookies',
+      allowUnreadSnapshot: true
+    })
+    initializer.markCookiesCleared(PROFILE.partition)
+    release?.()
     await expect(initializer.ensureInitialized(PROFILE.partition)).resolves.toBeUndefined()
     expect(initializer.needsInitialization(PROFILE.partition)).toBe(false)
   })

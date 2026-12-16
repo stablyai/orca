@@ -24,7 +24,7 @@ import {
 } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import {
   drainLegacyNativeChatVisualsMigrations,
-  trackLegacyNativeChatVisualsMigration
+  migrateLegacyNativeChatVisualsFolders
 } from '../../../native-chat/conversation-files/native-chat-scratch-folder-migration'
 
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
@@ -38,7 +38,7 @@ import {
 } from '../model-catalog/structured-agent-model-catalog-wiring'
 
 let installing: Promise<InstalledRuntime> | null = null
-type InstallAttempt = { stage: string; abandoned: boolean; releaseMigration?: () => Promise<void> }
+type InstallAttempt = { stage: string; controller: AbortController }
 let installingAttempt: InstallAttempt | null = null
 let stopping: Promise<void> | null = null
 
@@ -117,7 +117,10 @@ export function ensureStructuredAgentSessionHost(
   let joinedExisting = true
   if (!installing) {
     joinedExisting = false
-    const attempt: InstallAttempt = { abandoned: false, stage: 'initializing chat host' }
+    const attempt: InstallAttempt = {
+      controller: new AbortController(),
+      stage: 'initializing chat host'
+    }
     installingAttempt = attempt
     const work = install(typeof deps === 'function' ? deps() : deps, attempt)
     // An abandoned attempt's own refusal reaches no one.
@@ -134,8 +137,7 @@ export function ensureStructuredAgentSessionHost(
         return installed
       },
       (error) => {
-        attempt.abandoned = true
-        void attempt.releaseMigration?.()
+        attempt.controller.abort()
         if (installingAttempt === attempt) {
           installingAttempt = null
         }
@@ -186,10 +188,7 @@ export function stopStructuredAgentSessionRuntime(options?: {
 async function finishStop(trigger: AgentSessionResumeTrigger): Promise<void> {
   stopPRWatchRuntime()
   const pending = installing
-  if (installingAttempt) {
-    installingAttempt.abandoned = true
-    void installingAttempt.releaseMigration?.()
-  }
+  installingAttempt?.controller.abort()
   installing = null
   installingAttempt = null
   setStructuredAgentSessionHost(null)
@@ -241,7 +240,7 @@ async function finishStop(trigger: AgentSessionResumeTrigger): Promise<void> {
     failures.push(error)
   }
   await catalogStopped
-  await drainLegacyNativeChatVisualsMigrations?.()
+  await drainLegacyNativeChatVisualsMigrations()
   await agentModelCatalogStore.flushPersistence()
   if (failures.length === 1) {
     throw failures[0]
@@ -289,14 +288,19 @@ async function install(
     })
   )
   // Overlap independent I/O and module loading with cold record-store/worker startup.
-  const visualsMigration = trackLegacyNativeChatVisualsMigration(deps.stateDirectory, logger)
-  attempt.releaseMigration = visualsMigration.release
+  const { signal } = attempt.controller
+  const visualsMigration = migrateLegacyNativeChatVisualsFolders(
+    deps.stateDirectory,
+    logger,
+    signal
+  )
+  void visualsMigration.catch(() => {})
   const assemblyPromise = import('./structured-agent-session-host-assembly')
   assemblyPromise.catch(() => {})
 
   try {
     const recordStore = await recordStorePromise
-    if (attempt.abandoned) {
+    if (signal.aborted) {
       throw new Error(INSTALL_ABANDONED)
     }
     attempt.stage = 'initializing model catalog'
@@ -316,16 +320,17 @@ async function install(
     ])
     // Before the host serves reads: a chat opened right after an update finds its visuals in place.
     attempt.stage = 'migrating legacy chat visuals'
-    await visualsMigration.awaitReady(() => attempt.abandoned)
+    await visualsMigration
     attempt.stage = 'loading chat host assembly'
     const { installOnJournal } = await assemblyPromise
-    if (attempt.abandoned) {
+    if (signal.aborted) {
       throw new Error(INSTALL_ABANDONED)
     }
     attempt.stage = 'installing chat host'
     return await installOnJournal({ ...deps, logger }, recordStore, catalogOwner)
   } catch (error) {
-    await visualsMigration.release()
+    attempt.controller.abort()
+    await visualsMigration.catch(() => {})
     throw error
   }
 }

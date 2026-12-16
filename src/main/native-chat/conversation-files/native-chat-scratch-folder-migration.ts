@@ -16,7 +16,7 @@ const SCOPE = 'nativeChatVisuals.migration'
 
 type ActiveMigration = {
   controller: AbortController
-  consumers: Set<symbol>
+  consumers: number
   promise: Promise<void>
 }
 const activeMigrations = new Map<string, ActiveMigration>()
@@ -87,125 +87,73 @@ async function mergeFolder(from: string, to: string, signal: AbortSignal): Promi
   }
 }
 
-type LegacyNativeChatVisualsMigrationHandle = {
-  token: symbol
-  promise: Promise<void>
-  wasAborted: () => boolean
-}
-
-/**
- * Joins or starts the tracked legacy visuals migration for `stateDirectory` under a per-attempt
- * consumer token. Aborting a failed attempt cancels the migration only when no surviving consumer remains.
- */
-function acquireLegacyNativeChatVisualsMigration(
+// A retry must wait for file operations already submitted by an abandoned install.
+function startMigration(
   stateDirectory: string,
-  logger: StructuredAgentSessionLogger
-): LegacyNativeChatVisualsMigrationHandle {
-  const token = Symbol('legacy-visuals-migration-consumer')
-  const existing = activeMigrations.get(stateDirectory)
-  if (existing && !existing.controller.signal.aborted) {
-    existing.consumers.add(token)
-    return {
-      token,
-      promise: existing.promise,
-      wasAborted: () => existing.controller.signal.aborted
-    }
-  }
-  const prior = existing?.promise ?? Promise.resolve()
+  logger: StructuredAgentSessionLogger,
+  previous?: Promise<void>
+): ActiveMigration {
   const controller = new AbortController()
-  const entry: ActiveMigration = {
-    controller,
-    consumers: new Set([token]),
-    promise: Promise.resolve()
-  }
-  entry.promise = prior
+  const { signal } = controller
+  const promise = Promise.resolve(previous)
     .catch(() => {})
     .then(async () => {
-      if (controller.signal.aborted) {
-        return
-      }
       const root = nativeChatScratchRootFor(stateDirectory)
       for (const [sourceRoot, suffix] of [
         [join(stateDirectory, LEGACY_ROOT_NAME), ''],
         [root, '.expired']
       ] as const) {
-        if (controller.signal.aborted) {
+        if (signal.aborted) {
           return
         }
-        await migrateFolders(sourceRoot, root, suffix, logger, controller.signal)
+        await migrateFolders(sourceRoot, root, suffix, logger, signal)
       }
     })
     .finally(() => {
-      if (activeMigrations.get(stateDirectory) === entry) {
+      if (activeMigrations.get(stateDirectory)?.controller === controller) {
         activeMigrations.delete(stateDirectory)
       }
     })
-  activeMigrations.set(stateDirectory, entry)
-  return {
-    token,
-    promise: entry.promise,
-    wasAborted: () => controller.signal.aborted
-  }
+  const migration = { controller, consumers: 0, promise }
+  activeMigrations.set(stateDirectory, migration)
+  return migration
 }
 
-/** Releases one consumer; aborts and drains only when the last consumer exits. */
-async function releaseLegacyNativeChatVisualsMigration(
+/** Overlapping installs share the migration until the last interested caller cancels. */
+export async function migrateLegacyNativeChatVisualsFolders(
   stateDirectory: string,
-  token: symbol
+  logger: StructuredAgentSessionLogger,
+  signal?: AbortSignal
 ): Promise<void> {
-  const entry = activeMigrations.get(stateDirectory)
-  if (!entry) {
+  if (signal?.aborted) {
     return
   }
-  if (!entry.consumers.delete(token) || entry.consumers.size > 0) {
-    return
+  const current = activeMigrations.get(stateDirectory)
+  const migration =
+    current && !current.controller.signal.aborted
+      ? current
+      : startMigration(stateDirectory, logger, current?.promise)
+  migration.consumers += 1
+  const release = (): void => {
+    migration.consumers -= 1
+    if (!migration.consumers) {
+      migration.controller.abort()
+    }
   }
-  entry.controller.abort()
-  await entry.promise.catch(() => {})
-}
-
-/** Tracks a single install attempt's visuals migration, restarting if an earlier abort hit while it survived. */
-export function trackLegacyNativeChatVisualsMigration(
-  stateDirectory: string,
-  logger: StructuredAgentSessionLogger
-): { awaitReady: (isAbandoned: () => boolean) => Promise<void>; release: () => Promise<void> } {
-  let handle = acquireLegacyNativeChatVisualsMigration(stateDirectory, logger)
-  void handle.promise.catch(() => {})
-  return {
-    awaitReady: async (isAbandoned) => {
-      await handle.promise
-      while (!isAbandoned() && handle.wasAborted()) {
-        handle = acquireLegacyNativeChatVisualsMigration(stateDirectory, logger)
-        await handle.promise
-      }
-    },
-    release: () => releaseLegacyNativeChatVisualsMigration(stateDirectory, handle.token)
+  signal?.addEventListener('abort', release, { once: true })
+  try {
+    await migration.promise
+  } finally {
+    signal?.removeEventListener('abort', release)
   }
 }
 
-/** Best effort: failed work stays at its source for the next install to retry. Shares one tracked run per state directory. */
-export function migrateLegacyNativeChatVisualsFolders(
-  stateDirectory: string,
-  logger: StructuredAgentSessionLogger
-): Promise<void> {
-  return acquireLegacyNativeChatVisualsMigration(stateDirectory, logger).promise
-}
-
-/** Unconditionally cancels and drains tracked legacy visuals migration(s) during shutdown. */
-export async function drainLegacyNativeChatVisualsMigrations(
-  stateDirectory?: string
-): Promise<void> {
-  const targets =
-    stateDirectory !== undefined
-      ? [activeMigrations.get(stateDirectory)].filter(
-          (entry): entry is ActiveMigration => entry !== undefined
-        )
-      : [...activeMigrations.values()]
-  for (const entry of targets) {
-    entry.consumers.clear()
-    entry.controller.abort()
+export async function drainLegacyNativeChatVisualsMigrations(): Promise<void> {
+  const pending = [...activeMigrations.values()]
+  for (const migration of pending) {
+    migration.controller.abort()
   }
-  await Promise.allSettled(targets.map((entry) => entry.promise))
+  await Promise.allSettled(pending.map((migration) => migration.promise))
 }
 
 async function migrateFolders(

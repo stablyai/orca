@@ -4,7 +4,7 @@ import { withCookieMutationLock } from '../mutation/cookie-mutation-lock'
 import { exactCookieIdentity, savedCookiesAfterChanges } from './browser-session-cookie-scopes'
 import type { SessionCookieTracker } from './browser-session-cookie-tracker'
 
-export type SessionCookieRead = { cookies: CdpCookie[]; observedLive?: CdpCookie[] }
+type SessionCookieRead = { cookies: CdpCookie[]; observedLive?: CdpCookie[] }
 
 /** Sites that rotate a session cookie's value need no CDP read; anything else does, a few at a time. */
 export async function readTrackedSessionCookies(args: {

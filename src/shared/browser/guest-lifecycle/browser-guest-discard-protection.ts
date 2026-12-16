@@ -29,7 +29,7 @@ export type BrowserGuestDiscardProtectionChange = BrowserGuestDiscardProtection 
   browserPageId: string
 }
 
-export type BrowserPageAttachFailedEvent = {
+type BrowserPageAttachFailedEvent = {
   browserPageId: string
   attachToken: string
   webContentsId?: number

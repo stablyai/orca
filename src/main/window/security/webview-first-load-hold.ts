@@ -50,7 +50,7 @@ export function gateWebviewAttachForSessionInit(args: {
 }
 
 /** Materializes deferred profile policies or returns pending cookie-restore readiness for profile partitions. */
-export function resolveWebviewSessionReady(args: {
+function resolveWebviewSessionReady(args: {
   partition: string
   isProfilePartition: boolean
 }): { blocked: true } | { blocked: false; ready: Promise<void> | null } {
@@ -75,7 +75,7 @@ export function isWebviewFirstLoadHeldForSessionInit(guest: Electron.WebContents
 }
 
 /** Holds a webview's initial navigation until the guest attaches, `ready` settles, and optional profile extensions finish starting. */
-export function holdWebviewFirstLoadUntilReady(
+function holdWebviewFirstLoadUntilReady(
   embedder: Electron.WebContents,
   params: Record<string, string>,
   ready: Promise<void>,
