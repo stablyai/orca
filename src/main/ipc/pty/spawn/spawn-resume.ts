@@ -46,6 +46,7 @@ export async function prepareSavedPtyResume(
       }
     }
     if (resumeSpawnRefusal(ctx.resumeAdmission)) {
+      ctx.validateCodexResumeDispatch = undefined
       facts.suppressRefusedLaunch?.()
     }
   }

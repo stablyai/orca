@@ -82,7 +82,7 @@ export const ORCAD_COMMONJS_MODULE_OPTIONS = {
     'import.meta.env.MODE': JSON.stringify(ORCAD_BUILD_MODE),
     // Slot-only natives (the registry binding) fail closed instead of searching parent node_modules.
     'process.env.ORCA_ORCAD_SLOT_BUNDLE': JSON.stringify('1'),
-    // Define every dark switch explicitly so shipped orcad builds fold ORCA_LAYOUT_OWNER_IS_MAIN to false.
+    // Define every dark switch explicitly so shipped orcad builds fold dark-switch branches to false.
     ...darkBuildDefines()
   },
   logOverride: { 'empty-import-meta': 'error' }
@@ -127,34 +127,29 @@ const claudeSdkAsciiDeviceNames = {
   }
 }
 
-const LAYOUT_OWNER_SWITCH_IMPORT_RE =
-  /^import\s*\{\s*ORCA_LAYOUT_OWNER_IS_MAIN\s*\}\s*from\s*['"][^'"]*\/layout-owner-switch(?:\.ts)?['"];?\r?$/gm
-
-// esbuild does not cross-module inline imported constants; replace switch-off imports with a compile-time define so dead branches tree-shake.
-const foldOffLayoutOwnerSwitch = {
-  name: 'fold-off-layout-owner-switch',
+// undici's runtime feature table lazily probes node:sqlite for its unused cache store.
+const undiciDisableNodeSqliteProbe = {
+  name: 'undici-disable-node-sqlite-probe',
   setup(pluginBuild) {
-    if (darkBuildDefines().ORCA_LAYOUT_OWNER !== '"window"') {
-      return
-    }
-    pluginBuild.initialOptions.define = {
-      ...pluginBuild.initialOptions.define,
-      ORCA_LAYOUT_OWNER_IS_MAIN: 'false'
-    }
-    pluginBuild.onLoad({ filter: /[\\/]src[\\/].*\.ts$/ }, async ({ path }) => {
-      if (path.endsWith('layout-owner-switch.ts')) {
-        return null
+    pluginBuild.onLoad(
+      { filter: /[\\/]undici[\\/]lib[\\/]util[\\/]runtime-features\.js$/ },
+      async ({ path }) => {
+        const source = await readFile(path, 'utf8')
+        const probe = "'node:sqlite': () => require('node:sqlite')"
+        if (!source.includes(probe)) {
+          throw new Error(
+            `${path} no longer contains ${probe}; update undiciDisableNodeSqliteProbe`
+          )
+        }
+        return {
+          contents: source.replace(
+            probe,
+            "'node:sqlite': () => { const err = new Error('disabled'); err.code = 'ERR_UNKNOWN_BUILTIN_MODULE'; throw err }"
+          ),
+          resolveDir: dirname(path)
+        }
       }
-      const source = await readFile(path, 'utf8')
-      if (!source.includes('ORCA_LAYOUT_OWNER_IS_MAIN')) {
-        return null
-      }
-      const contents = source.replace(LAYOUT_OWNER_SWITCH_IMPORT_RE, '')
-      if (contents === source) {
-        return null
-      }
-      return { contents, loader: 'ts', resolveDir: dirname(path) }
-    })
+    )
   }
 }
 
@@ -163,7 +158,7 @@ export const ORCAD_BUNDLE_PLUGINS = [
   jsoncParserEsm,
   externalNativeAddons,
   claudeSdkAsciiDeviceNames,
-  foldOffLayoutOwnerSwitch
+  undiciDisableNodeSqliteProbe
 ]
 
 // One non-ASCII character makes V8 store the ~11MB bundle as ~21MB two-byte text; esbuild escapes strings but leaves regex/tagged-template literals.

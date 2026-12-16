@@ -180,7 +180,9 @@ const rootPackageVersion = JSON.parse(
 const isWindowsBuild = isWindowsElectronBuilderTarget()
 const extraMetadata = buildElectronBuilderExtraMetadata({
   versionOverride: devChannelBuildVersion ?? localBuildVersion,
-  packageVersion: rootPackageVersion
+  packageVersion: rootPackageVersion,
+  isWindowsBuild,
+  windowsSigningProvider: process.env.ORCA_WINDOWS_SIGNING_PROVIDER
 })
 // Separate dev-channel repos: 24 hourly tags/day would evict stable/RC from the ten-entry release feed; isolate adhoc from hourly subscribers too.
 const devChannelRepo = isHourlyChannel ? 'orca-hourly' : isAdhocChannel ? 'orca-adhoc' : null
@@ -478,6 +480,7 @@ module.exports = {
     'out/main/wsl-transcript-fs-process-entry.js',
     'out/main/foreign-sqlite-reader-entry.js',
     'out/main/agent-identity-worker-entry.js',
+    'out/main/imessage-worker-entry.js',
     'out/main/bots-db-worker-entry.js',
     'out/main/orchestration-reader-entry.js',
     'out/main/session-search-worker-entry.js',

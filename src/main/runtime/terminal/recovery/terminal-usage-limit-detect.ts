@@ -1,19 +1,23 @@
+import { automaticAccountSwitchReasonText } from '../../../providers/accounts/automatic-switch-reason'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { usageLimitResetsAt } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
+import {
+  usageLimitFromBlockers,
+  usageLimitResetsAt
+} from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
+import { isAntigravityPredictionPermissionDeniedText } from '../../../acp/acp-dialects/antigravity-executor-error'
 import { antigravityQuotaFailure } from '../../../acp/acp-dialects/antigravity-quota-notice'
 import { agyQuotaGroup } from '../../../antigravity/agy-quota-group'
-import {
-  claudePooledUsageLimit,
-  claudeStopFailureFact
-} from '../../../claude/structured/journal/claude-usage-limits'
+import { claudeStopFailureFact } from '../../../claude/structured/journal/claude-usage-limits'
 import { codexUsageLimitResetFromText } from '../../../codex/structured/catalog/codex-usage-limits'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type {
+  AutomaticAccountSwitchResult,
   AutomaticSwitchAdapter,
   AutomaticSwitchProvider,
-  AutomaticSwitchTerminalLimit
+  AutomaticSwitchTerminalLimit,
+  AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
 import type { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
@@ -32,6 +36,7 @@ export type TerminalUsageLimitDeps = {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   phaseOf: (paneKey: string) => AgentPhase
   readCooldowns: (provider: AutomaticSwitchProvider) => Readonly<Record<string, number>> | undefined
+  attemptTimeoutMs?: number
   now: () => number
 }
 
@@ -39,10 +44,11 @@ export const isTerminalAccountSpent = (
   adapter: AutomaticSwitchAdapter,
   accountId: string | null,
   cooldowns: Readonly<Record<string, number>> | undefined,
-  now: number
+  now: number,
+  group?: string
 ): boolean =>
   adapter.terminal?.isAccountSpent
-    ? adapter.terminal.isAccountSpent(accountId, cooldowns, now)
+    ? adapter.terminal.isAccountSpent(accountId, cooldowns, now, group)
     : (adapter.provider === 'claude' || adapter.provider === 'codex') &&
       (cooldowns?.[hostCooldownAccountKey(adapter.provider, accountId)] ?? 0) > now
 
@@ -52,15 +58,11 @@ export function detectClaudeTerminalUsageLimit(
 ): AutomaticSwitchTerminalLimit | null {
   const failure = row.mainAgent?.failure
   const at = row.mainAgent?.stateStartedAt ?? now
-  if (failure?.error !== 'rate_limit' || claudePooledUsageLimit(failure.message ?? '', at)) {
+  if (/session or weekly (?:usage )?limit/i.test(failure?.message ?? '')) {
     return null
   }
   const fact = claudeStopFailureFact(failure, at)
-  return fact?.kind === 'usageLimitReached'
-    ? fact.usageLimit?.resetsAt !== undefined
-      ? { resetsAt: fact.usageLimit.resetsAt }
-      : {}
-    : null
+  return fact?.kind === 'usageLimitReached' ? (fact.usageLimit ?? {}) : null
 }
 
 export function detectCodexTerminalUsageLimit(
@@ -70,6 +72,25 @@ export function detectCodexTerminalUsageLimit(
   const failure = row.mainAgent?.failure
   if (failure?.error !== 'usage_limit_exceeded') {
     return null
+  }
+  const limit = failure.usageLimit
+  if (limit) {
+    const blocker = limit.blockers?.[0]
+    if (
+      limit.blockers?.length === 1 &&
+      blocker?.provider === 'codex' &&
+      blocker.scope === 'window' &&
+      blocker.resetsAt === undefined
+    ) {
+      const reset = codexUsageLimitResetFromText(
+        failure.message ?? '',
+        row.mainAgent?.stateStartedAt ?? now
+      )
+      if (reset !== undefined) {
+        return usageLimitFromBlockers([{ ...blocker, resetsAt: reset }]) ?? limit
+      }
+    }
+    return limit
   }
   const resetsAt =
     usageLimitResetsAt(failure.resetsAt, now) ??
@@ -82,14 +103,20 @@ export function detectAntigravityTerminalUsageLimit(
   now: number
 ): AutomaticSwitchTerminalLimit | null {
   const msg = row.mainAgent?.outcome === 'failure' ? row.mainAgent.failure?.message : undefined
-  const quota = msg ? antigravityQuotaFailure(msg, row.mainAgent?.stateStartedAt ?? now) : null
-  return quota
-    ? {
-        ...(quota.usageLimit?.resetsAt !== undefined && {
-          resetsAt: quota.usageLimit.resetsAt
-        }),
-        group: agyQuotaGroup(row.model)
-      }
+  if (!msg || row.turnEndDisposition === 'ambiguous') {
+    return null
+  }
+  const quota = antigravityQuotaFailure(msg, row.mainAgent?.stateStartedAt ?? now)
+  if (quota) {
+    return {
+      ...(quota.usageLimit?.resetsAt !== undefined && {
+        resetsAt: quota.usageLimit.resetsAt
+      }),
+      group: agyQuotaGroup(row.model)
+    }
+  }
+  return isAntigravityPredictionPermissionDeniedText(msg)
+    ? { group: agyQuotaGroup(row.model), cause: 'prediction-denied' }
     : null
 }
 
@@ -163,12 +190,7 @@ export function buildTerminalSwitchCut(args: {
       ...(row.model && { model: row.model }),
       resumes: terminal.resumes && !pane.cannotFollow
     },
-    cut: {
-      chain: 0,
-      turnItemId: String(turnEndedAt),
-      turnEndedAt,
-      ...(limit.resetsAt !== undefined && { resetsAt: limit.resetsAt })
-    },
+    cut: terminalCut(turnEndedAt, limit),
     home,
     ...(account !== null && { launchedAccountId: account })
   }
@@ -192,7 +214,7 @@ export function noteLocalTerminalLimit(
   startedAt: number,
   isTurnEnd: boolean
 ): void {
-  if (row && adapter && limit !== null) {
+  if (row && adapter && limit !== null && limit.cause !== 'prediction-denied') {
     noteTerminalLimitReached({
       deduper,
       paneKey,
@@ -217,7 +239,7 @@ export function noteDisabledOrRemoteTerminalLimit(
   switchingEnabled: boolean
 ): void {
   const detected = row ? detectTerminalUsageLimit(row, now) : null
-  if (row && detected) {
+  if (row && detected && detected.limit.cause !== 'prediction-denied') {
     noteTerminalLimitReached({
       deduper,
       paneKey,
@@ -229,4 +251,60 @@ export function noteDisabledOrRemoteTerminalLimit(
       switchingEnabled
     })
   }
+}
+
+export function terminalSwitchReasonOutcome(
+  result: AutomaticAccountSwitchResult | undefined,
+  label: string,
+  suppressReasonText = false
+): TerminalLimitSwitchOutcome | undefined {
+  if (!result || !('reasons' in result)) {
+    return undefined
+  }
+  const reason = suppressReasonText ? undefined : result.reasons[0]?.reason
+  const reasonText = reason && automaticAccountSwitchReasonText(reason, label)
+  return reasonText ? { outcome: 'unmoved', reasonText } : { outcome: 'unmoved' }
+}
+
+export function terminalCut(turnEndedAt: number, limit: AutomaticSwitchTerminalLimit) {
+  return {
+    chain: 0,
+    turnItemId: String(turnEndedAt),
+    turnEndedAt,
+    ...(limit.resetsAt !== undefined && { resetsAt: limit.resetsAt }),
+    ...(limit.window && { window: limit.window }),
+    ...(limit.blockers && { blockers: limit.blockers }),
+    ...(limit.cause === 'prediction-denied' && { switchOnly: true as const })
+  }
+}
+
+export function isTerminalPaneCurrent(
+  deps: Pick<TerminalUsageLimitDeps, 'isSwitchingEnabled' | 'phaseOf' | 'readHookRow'>,
+  isIdle: (phase: ReturnType<TerminalUsageLimitDeps['phaseOf']>) => boolean,
+  terminal: NonNullable<AutomaticSwitchAdapter['terminal']>,
+  pane: AutomaticSwitchTerminalPane,
+  startStamp: number
+): boolean {
+  const { paneKey } = pane
+  const cur = terminal.paneForKey?.(paneKey)
+  return (
+    deps.isSwitchingEnabled() &&
+    isIdle(deps.phaseOf(paneKey)) &&
+    deps.readHookRow(paneKey)?.stateStartedAt === startStamp &&
+    (!terminal.paneForKey ||
+      (cur?.pty.ptyId === pane.pty.ptyId &&
+        cur?.pty.incarnationId === pane.pty.incarnationId &&
+        cur.session?.id === pane.session?.id))
+  )
+}
+
+export function classifyTerminalAdapterLimit(
+  adapter: AutomaticSwitchAdapter | undefined,
+  row: AgentStatusIpcPayload,
+  now: number
+) {
+  const limit = adapter?.terminal?.limit?.(row, now) ?? null
+  return adapter && limit && !limit.cause
+    ? { provider: adapter.provider, label: adapter.label, limit }
+    : null
 }

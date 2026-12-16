@@ -29,8 +29,9 @@ export type SshSessionChannelHost = {
   systemCommandChannels: Set<ClientChannel>
 }
 
-/** closeStdin applies to system SSH only; ssh2 channels exit without stdin EOF. */
-export type SshExecChannelOptions = SshExecOptions & Pick<SystemSshCommandOptions, 'closeStdin'>
+/** closeStdin and env apply to system SSH only; ssh2 channels exit without stdin EOF. */
+export type SshExecChannelOptions = SshExecOptions &
+  Pick<SystemSshCommandOptions, 'closeStdin' | 'env'>
 
 /** Work after disconnect() fails with the operation abort error. */
 function assertNotDisposed(host: SshSessionChannelHost): void {

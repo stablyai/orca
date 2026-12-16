@@ -7,7 +7,6 @@ import type {
   WorkspaceSessionEntriesPatch,
   WorkspaceSessionEntriesPatchResult
 } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
-import type { DesktopRelayWrite } from '../../../../../shared/workspace-session/desktop-relay-write'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -23,11 +22,16 @@ import type { HostSessionSlices } from './workspace-session-host-split'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { WorkspaceTabOwnerCatalog } from '../../../../../shared/workspace-session/workspace-session-host-records'
 import type { WorkspaceRuntimeOwnerProjection } from '../ownership/workspace-runtime-host-ownership'
-import type { DesktopRelayApi } from './desktop-relay-writes'
 import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
-import { entriesWithMainOwnedView, patchWithMainOwnedView } from './main-owned-session-saves'
+import {
+  clearWindowLayoutCopyUnsettled,
+  entriesWithMainOwnedView,
+  markWindowLayoutCopyUnsettled,
+  patchWithMainOwnedView
+} from './main-owned-session-saves'
 import type { TeammateViewFocusState } from './workspace-session-view-routing'
+import type { PersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
+import type { WorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 
 export type HostPersistenceState = WorkspaceTabOwnerCatalog & {
   repos: readonly Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>[]
@@ -46,9 +50,10 @@ export type HostPersistenceState = WorkspaceTabOwnerCatalog & {
   /** Partition each restored session key was read from. Routing honours it so a write returns rows
    *  to their own partition instead of re-deriving an owner the read never agreed to. */
   contestedPrimaryHostBySessionKey?: Record<string, ExecutionHostId>
+  activeWorkspaceKey?: WorkspaceKey | PersonWorkspaceKey | null
 } & TeammateViewFocusState
 
-export type SessionApi = DesktopRelayApi & {
+export type SessionApi = {
   get: (hostId?: ExecutionHostId) => Promise<WorkspaceSessionState>
   patch: (
     args: WorkspaceSessionPatch,
@@ -59,7 +64,6 @@ export type SessionApi = DesktopRelayApi & {
   patchEntries?: (
     args: WorkspaceSessionEntriesPatch,
     hostId?: ExecutionHostId,
-    relays?: DesktopRelayWrite['hosts'][number],
     view?: WindowViewRecord
   ) => Promise<WorkspaceSessionEntriesPatchResult>
 }
@@ -94,50 +98,48 @@ export function routedSessionHostIds(
   return hostIds
 }
 
-/** How main took relay ids sent with a partition's entries; absent when none were sent. */
-export type CarriedRelayStatus = {
-  hostId: ExecutionHostId
-  relays: NonNullable<WorkspaceSessionEntriesPatchResult['relays']> | 'skipped'
-}
-
-/** How main took the relay ids a partition write carried; nothing when it carried none. */
-export function carriedRelayAnswer(
-  hostId: ExecutionHostId,
-  relays: DesktopRelayWrite['hosts'][number] | undefined,
-  result: { status: string; relays?: CarriedRelayStatus['relays'] } | void
-): CarriedRelayStatus | void {
-  if (!relays) {
-    return undefined
-  }
-  return {
-    hostId,
-    relays: result?.status === 'skipped' ? 'skipped' : (result?.relays ?? 'unchanged')
-  }
+export function isEmptyEntriesPatch(patch: WorkspaceSessionEntriesPatch): boolean {
+  return Object.keys(patch.fields).length === 0 && Object.keys(patch.entries).length === 0
 }
 
 /** One partition's write: only the entries main hasn't acknowledged when it supports that, else
- *  the whole fields. A failed or fenced write forgets main's copy so the next one goes whole.
- *  `relays` (entries writes only): this partition's relay ids, applied in the same write. */
+ *  the whole fields. A failed or fenced write forgets main's copy so the next one goes whole. */
 export function patchHostSlice(
   api: SessionApi,
   slice: WorkspaceSessionPatch,
   hostId: ExecutionHostId,
   acknowledged: AcknowledgedWorkspaceSessionEntries | undefined,
-  relays?: DesktopRelayWrite['hosts'][number]
-): Promise<CarriedRelayStatus | void> {
+  prepareDiffPatch?: (patch: WorkspaceSessionEntriesPatch) => void
+): Promise<void> {
   if (!acknowledged || !api.patchEntries) {
     const target = hostId === LOCAL_EXECUTION_HOST_ID ? undefined : hostId
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      const whole = patchWithMainOwnedView(hostId, slice)
-      return api.patch(whole.patch, target, whole.view)
-    }
-    return api.patch(slice, target)
+
+    const whole = patchWithMainOwnedView(hostId, slice)
+    return api.patch(whole.patch, target, whole.view)
   }
   const diff = acknowledged.diff(hostId, slice)
-  const { patch, view } = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? entriesWithMainOwnedView(hostId, slice, diff.patch)
-    : { patch: diff.patch, view: undefined }
-  return sendHostEntries(api.patchEntries, { ...diff, patch }, hostId, acknowledged, relays, view)
+
+  prepareDiffPatch?.(diff.patch)
+  if (isEmptyEntriesPatch(diff.patch)) {
+    diff.acknowledge()
+    return Promise.resolve(undefined)
+  }
+  const { patch, view, isWholeView } = entriesWithMainOwnedView(hostId, slice, diff.patch, {
+    hasResentKeys: diff.hasResentKeys
+  })
+  if (isEmptyEntriesPatch(patch) && !view) {
+    diff.acknowledge()
+    return Promise.resolve(undefined)
+  }
+  return sendHostEntries(
+    api.patchEntries,
+    { ...diff, patch },
+    hostId,
+    acknowledged,
+    view,
+    undefined,
+    isWholeView
+  )
 }
 
 /** Send one partition's entries diff and record main's answer: acknowledged when it took them,
@@ -147,23 +149,27 @@ export function sendHostEntries(
   { patch, acknowledge }: WorkspaceSessionEntriesDiff,
   hostId: ExecutionHostId,
   acknowledged: AcknowledgedWorkspaceSessionEntries,
-  relays?: DesktopRelayWrite['hosts'][number],
   view?: WindowViewRecord,
-  onSkipped?: () => void
-): Promise<CarriedRelayStatus | void> {
+  onSkipped?: () => void,
+  isWholeView = false
+): Promise<void> {
+  if (isEmptyEntriesPatch(patch) && !view) {
+    acknowledge()
+    return Promise.resolve(undefined)
+  }
   const target = hostId === LOCAL_EXECUTION_HOST_ID ? undefined : hostId
-  // Sent even when empty: main's unchanged-save handling still has to see this partition's save.
-  return (
-    ORCA_LAYOUT_OWNER_IS_MAIN
-      ? patchEntries(patch, target, relays, view)
-      : patchEntries(patch, target, relays)
-  ).then(
-    (result): CarriedRelayStatus | void => {
+  return patchEntries(patch, target, view).then(
+    (result): void => {
       if (result.status === 'skipped') {
         acknowledged.forget(hostId)
+
+        markWindowLayoutCopyUnsettled(hostId)
+
         onSkipped?.()
       } else {
         acknowledge()
+
+        clearWindowLayoutCopyUnsettled(hostId, isWholeView)
       }
       if (result.normalizedFields?.length) {
         acknowledged.forget(hostId, result.normalizedFields)
@@ -171,10 +177,12 @@ export function sendHostEntries(
       if (result.normalizedEntries) {
         acknowledged.forgetEntries(hostId, result.normalizedEntries)
       }
-      return carriedRelayAnswer(hostId, relays, result)
     },
     (error: unknown) => {
       acknowledged.forget(hostId)
+
+      markWindowLayoutCopyUnsettled(hostId)
+
       throw error
     }
   )

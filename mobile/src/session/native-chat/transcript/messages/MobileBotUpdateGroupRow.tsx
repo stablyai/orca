@@ -11,27 +11,44 @@ import {
   MobileNativeChatBotWaitsContext
 } from '../../mobile-native-chat-bot-identity'
 import { Pressable, Text, View, StyleSheet } from 'react-native'
-import { Bot, Brain, ChevronRight, ListTodo, Send, Wrench, Zap } from 'lucide-react-native'
-import { nativeChatBotUpdateLine } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
+import {
+  Bot,
+  Brain,
+  ChevronRight,
+  ListTodo,
+  Notebook,
+  Send,
+  Wrench,
+  Zap
+} from 'lucide-react-native'
+import {
+  nativeChatBotUpdateLine,
+  type NativeChatBotUpdateMark
+} from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing, pressedStyle } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type { MobileBotUpdateGroup } from '../projection/mobile-bot-update-groups'
 import {
-  scaledType,
-  TEXT_SIZE,
+  chatMetaType,
+  chatRowType,
+  scaledTranscriptGlyphSize,
   TRANSCRIPT_GLYPH_SLOT,
-  TRANSCRIPT_TEXT_INDENT
+  PREVIEW_MAX_SCALE,
+  TRANSCRIPT_TEXT_INDENT,
+  TRANSCRIPT_CHEVRON_SIZE
 } from './mobile-native-chat-message-styles'
+import { MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP } from './mobile-native-chat-activity-join'
 import { useMobileNativeChatMessageTimeLabel } from './MobileNativeChatMessageTime'
 
-const icons = {
+const icons: Record<NativeChatBotUpdateMark, typeof Bot> = {
   agent: Bot,
   automation: Zap,
   item: ListTodo,
   request: Send,
   memory: Brain,
+  context: Notebook,
   tool: Wrench
 }
 
@@ -58,18 +75,17 @@ export function MobileBotUpdateGroupRow({
   )
   const wait = waitRowState(latest, bot?.cancelledWaits, now, waits)
   const time = useMobileNativeChatMessageTimeLabel(
-    wait ? waitRowTime(wait, latest.timestamp) : latest.timestamp
+    wait ? waitRowTime(wait, latest.timestamp) : latest.timestamp,
+    true
   )
   const { sender, line, mark } = nativeChatBotUpdateLine(latest, t)
-  const previous = group.updates.findLast((row) => nativeChatBotUpdateLine(row, t).mark !== mark)
-  const Back = previous ? icons[nativeChatBotUpdateLine(previous, t).mark] : null
-  const Front = icons[mark]
+  const Icon = icons[mark]
   const preview = (wait ? [waitRowLabel(wait, sayAutomationRunEnglish), sender] : [sender, line])
     .filter(Boolean)
     .join(' · ')
   const count = group.updates.reduce((n, row) => n + 1 + (row.mergedEvents?.length ?? 0), 0)
   const label = t('components.native-chat.botFold.count', '{{count}} updates', { count })
-  const meta = scaledType(15, fontScale, 5)
+  const words = chatRowType(fontScale)
   return (
     <Pressable
       accessibilityRole="button"
@@ -78,20 +94,19 @@ export function MobileBotUpdateGroupRow({
       onPress={onToggle}
       style={({ pressed }) => [styles.header, pressed && pressedStyle]}
     >
-      <View style={styles.icons}>
-        {Back ? <Back size={16} color={colors.textMuted} style={styles.back} /> : null}
-        <Front size={18} color={colors.textSecondary} style={Back ? styles.front : undefined} />
+      <View style={styles.icon}>
+        <Icon size={scaledTranscriptGlyphSize(fontScale)} color={colors.textMuted} />
       </View>
-      <View style={styles.words}>
-        <Text style={[styles.title, scaledType(TEXT_SIZE, fontScale, 5)]}>{label}</Text>
-        {!open && preview ? (
-          <Text numberOfLines={1} style={[styles.preview, meta]}>
-            {preview}
-          </Text>
-        ) : null}
+      <Text numberOfLines={1} style={[styles.title, words]}>
+        {label}
+      </Text>
+      <View style={open ? styles.open : undefined}>
+        <ChevronRight size={TRANSCRIPT_CHEVRON_SIZE * fontScale} color={colors.textMuted} />
       </View>
-      {time ? <Text style={[styles.time, meta]}>{time.short}</Text> : null}
-      <ChevronRight size={16} color={colors.textMuted} style={open ? styles.open : undefined} />
+      <Text numberOfLines={1} style={[styles.preview, words]}>
+        {open || fontScale >= PREVIEW_MAX_SCALE ? null : preview}
+      </Text>
+      {time ? <Text style={[styles.time, chatMetaType(fontScale)]}>{time.short}</Text> : null}
     </Pressable>
   )
 }
@@ -99,23 +114,21 @@ export function MobileBotUpdateGroupRow({
 export const stylesSheet = themedStyleSheet((colors) => ({
   header: {
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+    // A 44 pt target that still lays out on the rows' 32 pt pitch.
+    paddingVertical: MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP / 2 + spacing.xsm,
+    marginVertical: -spacing.xsm,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xsm
   },
-  icons: {
+  icon: {
     width: TRANSCRIPT_GLYPH_SLOT,
-    height: TRANSCRIPT_GLYPH_SLOT,
     alignItems: 'center',
-    justifyContent: 'center',
     marginRight: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT - spacing.xsm
   },
-  back: { position: 'absolute', top: 0, left: 0 },
-  front: { position: 'absolute', bottom: 0, right: 0, backgroundColor: colors.chatCanvas },
-  words: { flex: 1, minWidth: 0, gap: spacing.xxs },
-  title: { color: colors.chatForegroundStrong },
-  preview: { color: colors.textSecondary },
+  title: { flexShrink: 1, color: colors.textPrimary, fontWeight: '500' },
+  preview: { flex: 1, minWidth: 0, color: colors.textMuted },
   time: { fontVariant: ['tabular-nums'], color: colors.textMuted },
   open: { transform: [{ rotate: '90deg' }] },
   rail: {

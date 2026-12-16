@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '../../../../store/index'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
@@ -9,6 +17,7 @@ import type {
 import { getNativeChatAgentProfile } from '../../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 import { isNativeChatSkillForAgent } from '../../../../../../shared/native-chat/input/commands/native-chat-skill-visibility'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { createPaneDiscoveryCache } from './native-chat-skill-discovery-cache'
 import {
   isNativeChatSkillDiscoveryAwaitingDirectory,
   resolveNativeChatSkillDiscoveryContext,
@@ -33,24 +42,32 @@ type StoredDiscoveryState = Omit<NativeChatSkillDiscovery, 'retry'> & {
   contextKey: string | null
 }
 
+const EMPTY_SKILLS: DiscoveredSkill[] = []
 const IDLE_STATE: StoredDiscoveryState = {
   status: 'idle',
-  skills: [],
+  skills: EMPTY_SKILLS,
   error: null,
   contextKey: null
 }
 // No context yet, but one is on its way: reads as loading rather than as a failed scan.
 const AWAITING_CONTEXT_STATE: StoredDiscoveryState = {
   status: 'loading',
-  skills: [],
+  skills: EMPTY_SKILLS,
   error: null,
   contextKey: null
 }
 const MISSING_CONTEXT_STATE: StoredDiscoveryState = {
   status: 'error',
-  skills: [],
+  skills: EMPTY_SKILLS,
   error: new Error('Skill discovery context is unavailable.'),
   errorKind: 'unknown',
+  contextKey: null
+}
+const SSH_UNAVAILABLE_STATE: StoredDiscoveryState = {
+  status: 'error',
+  skills: EMPTY_SKILLS,
+  error: new Error('Skill discovery is unavailable for SSH hosts.'),
+  errorKind: 'unavailable',
   contextKey: null
 }
 const selectNoSkillStateInputs = (): null => null
@@ -66,58 +83,73 @@ export function useNativeChatSkills(
   const inputs = useAppStore(
     useShallow(enabled ? selectNativeChatSkillStateInputs : selectNoSkillStateInputs)
   )
-  const context = useMemo(
+  const resolvedContext = useMemo(
     () =>
       inputs
         ? resolveNativeChatSkillDiscoveryContext(inputs, terminalTabId, launchWorktreeId)
         : null,
     [inputs, terminalTabId, launchWorktreeId]
   )
+  const contextKey = resolvedContext?.key ?? null
+  const executionHostKind = resolvedContext?.executionHostKind ?? null
+  const contextRef = useRef(resolvedContext)
+  useLayoutEffect(() => {
+    contextRef.current = resolvedContext
+  })
   const awaitingContext = useMemo(
     () =>
       inputs !== null &&
-      !context &&
+      !resolvedContext &&
       isNativeChatSkillDiscoveryAwaitingDirectory(inputs, terminalTabId),
-    [context, inputs, terminalTabId]
+    [inputs, resolvedContext, terminalTabId]
   )
-  const [state, setState] = useState<StoredDiscoveryState>(IDLE_STATE)
+  // Per-slot external store so late scans seed future opens in O(1) without re-rendering idle/other contexts.
+  const [paneDiscoveryCache] = useState(createPaneDiscoveryCache)
+  const [errorState, setErrorState] = useState<StoredDiscoveryState | null>(null)
   const [retryGeneration, setRetryGeneration] = useState(0)
-  // Last answer per pane, shown at once on reopen while the host is asked again.
-  const paneDiscoveryCache = useRef(new Map<string, SkillDiscoveryResult>())
-  // Panes already asked during this open; store churn re-runs the effect and must not re-query.
+  // Panes already asked during this open; effect re-runs must not re-query the host.
   const checkedThisOpen = useRef(new Set<string>())
+  // Latest scan per key so a superseded pre-retry scan cannot overwrite a fresher retry.
+  const latestRequestByKey = useRef(new Map<string, Promise<SkillDiscoveryResult>>())
   // Consume retry intent once; a generation-wide force flag would leak across pane switches.
   const forceNextDiscovery = useRef(false)
   const profile = getNativeChatAgentProfile(agent)
+  const activeContextKey = profile && enabled && executionHostKind !== 'ssh' ? contextKey : null
+
+  const subscribeToActiveCache = useCallback(
+    (listener: () => void) => paneDiscoveryCache.subscribe(activeContextKey, listener),
+    [activeContextKey, paneDiscoveryCache]
+  )
+  const getActiveCachedResult = useCallback(
+    () => (activeContextKey ? paneDiscoveryCache.get(activeContextKey) : undefined),
+    [activeContextKey, paneDiscoveryCache]
+  )
+  const cachedResult = useSyncExternalStore(
+    subscribeToActiveCache,
+    getActiveCachedResult,
+    getActiveCachedResult
+  )
 
   useEffect(() => {
     let cancelled = false
+    const context = contextRef.current
     if (!profile || !enabled || !context) {
       // Without a current pane, discard retry intent before it can force another pane’s scan.
       forceNextDiscovery.current = false
       // The next open asks the host again so skills installed meanwhile appear.
       checkedThisOpen.current.clear()
-      setState(IDLE_STATE)
+      setErrorState(null)
       return
     }
     if (context.executionHostKind === 'ssh') {
-      setState({
-        status: 'error',
-        skills: [],
-        error: new Error('Skill discovery is unavailable for SSH hosts.'),
-        errorKind: 'unavailable',
-        contextKey: context.key
-      })
+      forceNextDiscovery.current = false
+      setErrorState(null)
       return
     }
 
     const paneCacheKey = context.key
-    const cached = paneDiscoveryCache.current.get(paneCacheKey)
-    setState(
-      cached
-        ? { status: 'ready', skills: cached.skills, error: null, contextKey: context.key }
-        : { status: 'loading', skills: [], error: null, contextKey: context.key }
-    )
+    const cached = paneDiscoveryCache.get(paneCacheKey)
+    setErrorState(null)
     if (cached && checkedThisOpen.current.has(paneCacheKey)) {
       return
     }
@@ -125,30 +157,36 @@ export function useNativeChatSkills(
     const forced = forceNextDiscovery.current
     forceNextDiscovery.current = false
     const request = getOrStartDiscovery(context, forced)
+    latestRequestByKey.current.set(paneCacheKey, request)
     void request.then(
       (result) => {
-        paneDiscoveryCache.current.set(paneCacheKey, result)
+        if (latestRequestByKey.current.get(paneCacheKey) === request) {
+          latestRequestByKey.current.delete(paneCacheKey)
+          paneDiscoveryCache.set(paneCacheKey, result)
+        }
         // A scan that settles after close still seeds the next open but must not count as its check.
         if (cancelled) {
           return
         }
         checkedThisOpen.current.add(paneCacheKey)
-        setState({ status: 'ready', skills: result.skills, error: null, contextKey: paneCacheKey })
       },
       (reason) => {
+        if (latestRequestByKey.current.get(paneCacheKey) === request) {
+          latestRequestByKey.current.delete(paneCacheKey)
+        }
         if (cancelled) {
           return
         }
         const error = reason instanceof Error ? reason : new Error(String(reason))
         const timedOut = /timed?\s*out|timeout/i.test(error.message)
         checkedThisOpen.current.add(paneCacheKey)
-        if (cached) {
+        if (paneDiscoveryCache.get(paneCacheKey)) {
           // A failed recheck keeps the last good list rather than hiding it behind an error.
           return
         }
-        setState({
+        setErrorState({
           status: 'error',
-          skills: [],
+          skills: EMPTY_SKILLS,
           error,
           errorKind: timedOut
             ? 'timeout'
@@ -162,39 +200,46 @@ export function useNativeChatSkills(
     return () => {
       cancelled = true
     }
-  }, [agent, context, enabled, profile, retryGeneration])
+  }, [agent, contextKey, enabled, paneDiscoveryCache, profile, retryGeneration])
 
-  const effectiveState = useMemo(
-    () =>
-      !profile || !enabled
-        ? IDLE_STATE
-        : !context
-          ? awaitingContext
-            ? AWAITING_CONTEXT_STATE
-            : MISSING_CONTEXT_STATE
-          : state.contextKey === context.key
-            ? state
-            : { status: 'loading' as const, skills: [], error: null, contextKey: context.key },
-    [awaitingContext, context, enabled, profile, state]
-  )
-  const visibleSkills = useMemo(() => {
-    if (!profile || effectiveState.status !== 'ready') {
-      return []
+  const effectiveState = useMemo((): StoredDiscoveryState => {
+    if (!profile || !enabled) {
+      return IDLE_STATE
     }
-    const result = context ? paneDiscoveryCache.current.get(context.key) : undefined
-    return result
-      ? effectiveState.skills.filter((skill) => isNativeChatSkillForAgent(agent, skill, result))
-      : []
-  }, [agent, context, effectiveState, profile])
+    if (!contextKey) {
+      return awaitingContext ? AWAITING_CONTEXT_STATE : MISSING_CONTEXT_STATE
+    }
+    if (executionHostKind === 'ssh') {
+      return SSH_UNAVAILABLE_STATE
+    }
+    if (cachedResult) {
+      return { status: 'ready', skills: cachedResult.skills, error: null, contextKey }
+    }
+    if (errorState && errorState.contextKey === contextKey) {
+      return errorState
+    }
+    return { status: 'loading', skills: EMPTY_SKILLS, error: null, contextKey }
+  }, [awaitingContext, cachedResult, contextKey, enabled, errorState, executionHostKind, profile])
+  const visibleSkills = useMemo(() => {
+    if (!profile || effectiveState.status !== 'ready' || !cachedResult) {
+      return EMPTY_SKILLS
+    }
+    return cachedResult.skills.filter((skill) =>
+      isNativeChatSkillForAgent(agent, skill, cachedResult)
+    )
+  }, [agent, cachedResult, effectiveState.status, profile])
 
   const retry = useCallback(() => {
     forceNextDiscovery.current = true
-    if (context) {
-      paneDiscoveryCache.current.delete(context.key)
-      setState({ status: 'loading', skills: [], error: null, contextKey: context.key })
+    const currentKey = contextRef.current?.key
+    if (currentKey) {
+      latestRequestByKey.current.delete(currentKey)
+      paneDiscoveryCache.delete(currentKey)
+      checkedThisOpen.current.delete(currentKey)
     }
+    setErrorState(null)
     setRetryGeneration((generation) => generation + 1)
-  }, [context])
+  }, [paneDiscoveryCache])
   return useMemo(
     () => ({
       status: effectiveState.status,
@@ -203,7 +248,7 @@ export function useNativeChatSkills(
       ...(effectiveState.errorKind ? { errorKind: effectiveState.errorKind } : {}),
       retry
     }),
-    [effectiveState, retry, visibleSkills]
+    [effectiveState.error, effectiveState.errorKind, effectiveState.status, retry, visibleSkills]
   )
 }
 

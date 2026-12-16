@@ -24,6 +24,7 @@ export function AgentLaunchPickerPane(
     leadingChoices?: readonly AgentPickerChoice[]
     entry: AgentPickerEntry
     searchPick?: AgentPickerDraft
+    focusSearch?: boolean
     /** Shows another agent's pane, for a search pick that keeps the dropdown open. */
     onShowAgent: (agent: Agent, picked?: AgentPickerDraft) => void
     onSearchQueryChange: (query: string) => void
@@ -136,11 +137,14 @@ export function AgentLaunchPickerPane(
       draft={setup.draft}
       getDraft={setup.getDraft}
       disabled={props.disabled}
-      autoFocus={false}
+      optionWriteInFlight={props.optionWriteInFlight}
+      autoFocus={Boolean(props.focusSearch)}
       initialQuery={props.initialQuery}
       searchInputRef={props.searchInputRef}
       searchPlaceholder={searchPlaceholder}
       onSearchQueryChange={props.onSearchQueryChange}
+      suppressEmptySearch={props.suppressEmptySearch}
+      modelListHeader={props.modelListHeader}
       frame={props.frame}
       searchSlot={props.searchSlot}
       effortSlot={props.effortSlot}
