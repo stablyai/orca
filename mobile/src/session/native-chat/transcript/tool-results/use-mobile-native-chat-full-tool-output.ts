@@ -58,6 +58,8 @@ export function useMobileNativeChatFullToolOutput(
       .catch(() => settle(null))
     return () => {
       current = false
+      // A failed read is forgotten, so the next open reads again and copy waits for that read.
+      setRead((held) => (held?.full === null ? null : held))
     }
   }, [wanted, body, itemId, source])
   const held = read?.body === body ? read : null

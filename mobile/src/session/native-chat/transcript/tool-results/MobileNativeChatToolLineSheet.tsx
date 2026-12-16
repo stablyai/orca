@@ -103,7 +103,7 @@ export function MobileNativeChatToolLineSheet({
     )
   }
   return (
-    <MobileNativeChatSheetLinks>
+    <MobileNativeChatSheetLinks onClose={onClose}>
       <BottomDrawer visible={visible} onClose={onClose}>
         <SheetHeader title={title} subtitle={subtitle} onClose={onClose} />
         {children}
