@@ -46,7 +46,8 @@ export function PRStatusStrip({
   canFixChecks,
   fixChecksPending,
   onFixChecks,
-  mergeabilityTarget = null
+  mergeabilityTarget = null,
+  mergeabilityBaseSha
 }: {
   item: GitHubWorkItem
   localState: GitHubWorkItem['state']
@@ -59,11 +60,13 @@ export function PRStatusStrip({
   onFixChecks: () => void
   /** Where to re-read this PR while GitHub is still computing its mergeability. */
   mergeabilityTarget?: GitHubPRMergeabilityReadTarget | null
+  /** The base commit the shown mergeability was computed against; a moved base drops a shared answer. */
+  mergeabilityBaseSha?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const stripRef = useRef<HTMLDivElement>(null)
   const rechecked = useGitHubPRMergeabilityRecheck(
-    { ...item, state: localState },
+    { ...item, baseSha: mergeabilityBaseSha, state: localState },
     mergeabilityTarget,
     stripRef
   )

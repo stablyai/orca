@@ -18,6 +18,7 @@ import {
   subscribePRAutoRefreshCadence
 } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
 import { getGitHubSourceRuntimeTarget } from '@/lib/work-items/github/github-source-runtime-context'
+import { observeSurfaceOnScreen } from './github-pr-surface-visibility'
 
 export type GitHubPRMergeabilityReadTarget = {
   url: string
@@ -52,24 +53,6 @@ function installResume(): void {
     }
   })
   subscribePRAutoRefreshCadence(() => githubPRMergeabilityRecheck.resume())
-}
-
-function isOnScreen(element: HTMLElement | null): boolean {
-  if (!element?.isConnected || document.visibilityState !== 'visible') {
-    return false
-  }
-  if (typeof element.checkVisibility === 'function' && !element.checkVisibility()) {
-    return false
-  }
-  const rect = element.getBoundingClientRect()
-  return (
-    rect.width > 0 &&
-    rect.height > 0 &&
-    rect.bottom > 0 &&
-    rect.right > 0 &&
-    rect.top < window.innerHeight &&
-    rect.left < window.innerWidth
-  )
 }
 
 async function readMergeability(
@@ -133,31 +116,22 @@ export function useGitHubPRMergeabilityRecheck(
       return
     }
     installResume()
+    // A surface scrolled or switched into view resumes a re-check that found nothing on screen.
+    const onScreen = observeSurfaceOnScreen(elementRef.current, () =>
+      githubPRMergeabilityRecheck.resume()
+    )
     const unsubscribe = githubPRMergeabilityRecheck.subscribe(
       key,
       {
         read: () =>
           targetRef.current ? readMergeability(targetRef.current) : Promise.resolve(null),
-        isVisible: () => isOnScreen(elementRef.current),
+        isVisible: onScreen.isVisible,
         canRead: () => hostAllowsAutomaticReads(targetRef.current)
       },
       { headSha, baseSha, baseRefName }
     )
-    // A surface scrolled or switched into view resumes a re-check that found nothing on screen.
-    const element = elementRef.current
-    const observer =
-      element && typeof IntersectionObserver !== 'undefined'
-        ? new IntersectionObserver((entries) => {
-            if (entries.some((entry) => entry.isIntersecting)) {
-              githubPRMergeabilityRecheck.resume()
-            }
-          })
-        : null
-    if (element) {
-      observer?.observe(element)
-    }
     return () => {
-      observer?.disconnect()
+      onScreen.disconnect()
       unsubscribe()
     }
   }, [key, headSha, baseSha, baseRefName, elementRef])
