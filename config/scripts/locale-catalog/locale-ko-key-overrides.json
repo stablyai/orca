@@ -5440,5 +5440,8 @@
   },
   "auto.components.settings.BrowserTerminalLinkActionsSetting.descriptionV3": {
     "ko": "터미널 창과 채팅 기록에 출력된 파일 경로와 URL을 클릭할 때의 동작을 제어합니다."
+  },
+  "auto.components.TaskPage.issueStateDuplicate": {
+    "ko": "중복"
   }
 }

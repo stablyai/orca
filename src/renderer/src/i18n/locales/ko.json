@@ -2085,6 +2085,7 @@
         "invalidNameShort": "A–Z, 0–9, _만 사용하세요",
         "duplicateName": "{{key}}이(가) 이미 존재합니다",
         "removedToast": "{{key}} 제거됨",
+        "saveError": "환경 변수를 저장할 수 없습니다. 다시 시도하세요.",
         "title": "환경 변수",
         "descriptionShort": "터미널, 에이전트, 훅에 사용할 비시크릿 값입니다.",
         "importDotenv": ".env 가져오기",
@@ -4753,6 +4754,9 @@
         "closeAsCompleted": "완료로 닫기",
         "closeAsNotPlanned": "계획 없음으로 닫기",
         "closeAsDuplicate": "중복으로 닫기",
+        "issueStateCompleted": "완료됨",
+        "issueStateNotPlanned": "계획 없음",
+        "issueStateDuplicate": "중복",
         "duplicateIssueMissing": "이 저장소의 이슈 번호를 입력하세요.",
         "duplicateIssueNotInteger": "정수 이슈 번호를 사용하세요.",
         "duplicateIssueNotPositive": "양수 이슈 번호를 사용하세요.",
@@ -6097,7 +6101,9 @@
                   "097a982ee0": "파일 로드 중...",
                   "90eb94dc48": "http:// 또는 https:// URL을 입력하세요.",
                   "queryTooLarge": "검색 텍스트가 너무 큽니다.",
-                  "absolutePathRemoteBlocked": "절대 경로에는 로컬 워크스페이스가 필요합니다."
+                  "absolutePathRemoteBlocked": "절대 경로에는 로컬 워크스페이스가 필요합니다.",
+                  "checkingDomain": "도메인 확인 중...",
+                  "domainLookupFailed": "도메인을 확인할 수 없습니다. http:// 또는 https:// URL을 입력하세요."
                 }
               },
               "menu": {
@@ -16126,6 +16132,7 @@
             "createPrIntentPushing": "커밋을 푸시하는 중…",
             "createPrIntentFastForwarding": "브랜치를 업데이트하는 중…",
             "createPrIntentRemoteFailed": "원격 브랜치를 업데이트할 수 없습니다. PR 만들기를 다시 시도하세요.",
+            "createPrIntentAutostashConflict": "커밋하지 않은 변경 사항이 업데이트된 브랜치와 충돌합니다. 충돌을 해결한 다음 PR 만들기를 다시 시도하세요.",
             "createPrIntentGeneratingDetails": "리뷰 세부 정보 생성 중…",
             "createPrIntentBranchChangedDuringDetails": "리뷰 세부 정보를 생성하는 동안 브랜치가 변경되었습니다. PR 만들기를 다시 시도하세요.",
             "createPrIntentCreatingReview": "리뷰 생성 중…",
@@ -16254,7 +16261,8 @@
             "operationRunChangedDescription": "중단을 선택한 후 작업이 바뀌었습니다. 현재 상태를 확인하고 다시 시도하세요.",
             "operationRunUnknown": "일시 중지된 실행을 확인할 수 없어 여기서는 중단할 수 없습니다. 소스 제어를 새로고침하거나 터미널에서 중단하세요.",
             "generateCommitFailed": "커밋 메시지를 생성하지 못했습니다",
-            "loadCommitsFailed": "커밋을 불러오지 못했습니다"
+            "loadCommitsFailed": "커밋을 불러오지 못했습니다",
+            "pullAutostashConflict": "풀했습니다. 커밋하지 않은 변경 사항을 깔끔하게 다시 적용하지 못해 stash에 저장했습니다."
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "선택한 에이전트를 시작할 수 없습니다.",
@@ -16621,7 +16629,14 @@
             "aiVaultSessionHistory": "에이전트",
             "folderWorkspaces": "연결된 워크트리",
             "parentPrChecks": "PR 체크",
-            "creatingWorkspace": "워크스페이스가 준비되면 사용할 수 있습니다"
+            "creatingWorkspace": "워크스페이스가 준비되면 사용할 수 있습니다",
+            "explorer": "탐색기",
+            "sourceControl": "소스 제어",
+            "checks": "체크",
+            "ports": "포트",
+            "vault": "AI Vault",
+            "workspaces": "워크스페이스",
+            "prChecks": "PR 체크"
           },
           "right": {
             "panel": {
@@ -17961,7 +17976,8 @@
             "installSkills": "스킬 설치",
             "settingUp": "기능 설정 중…",
             "disableRow": "{{title}} 비활성화",
-            "enableRow": "{{title}} 활성화"
+            "enableRow": "{{title}} 활성화",
+            "grantMacosAccess": "macOS 접근 권한 허용"
           },
           "AiCommitPrSettingsCard": {
             "8d4152701a": "예: ollama run llama3.1 {{value0}}",
@@ -19407,7 +19423,10 @@
           },
           "diffCommentZoneCard": {
             "noteAlreadySent": "이미 보낸 메모"
-          }
+          },
+          "displacedFailedSubmit": "{{line}}줄의 댓글을 저장하지 못했습니다",
+          "restoreDraft": "복원",
+          "discardDraft": "버리기"
         }
       },
       "dictation": {
@@ -21202,6 +21221,14 @@
         "dismiss": "확인"
       },
       "LinuxPackageInstallRecoveryCard": {
+        "title": "업데이트 수동 설치",
+        "body": "Orca를 종료한 다음 터미널에서 실행하세요.",
+        "bodyCommandUnavailable": "Orca를 종료한 다음 패키지를 설치하세요.",
+        "copyCommand": "명령 복사",
+        "showPackage": "패키지 표시",
+        "download": "다운로드",
+        "downloadManually": "수동으로 다운로드",
+        "checking": "확인 중...",
         "53c4b8e148": "사용 가능한 인증 에이전트가 권한 있는 설치 요청에 응답하지 않았습니다.",
         "aa57fa4f80": "명령이 복사되었습니다. Orca를 종료하고 시스템 터미널에서 실행하여 {{value0}}을 설치한 다음 Orca를 다시 엽니다.",
         "b7e7c5bc95": "Orca는 이 명령을 빌드하는 순간 릴리스 메타데이터와 비교하여 다운로드한 파일을 확인합니다. 시스템 패키지 자체는 서명 확인을 거치지 않으며 Orca는 해당 시점 이후의 파일을 보증할 수 없습니다."
@@ -35477,5 +35504,9 @@
       "hostAsleep": "{{host}}이(가) 절전 상태입니다. 깨우면 이 포워딩이 다시 작동합니다. 깨우려면 해당 호스트에서 터미널을 여세요.",
       "hostNeedsUpdate": "이 포워딩이 작동하려면 {{machine}}에서 {{host}}을(를) 업데이트해야 합니다."
     }
+  },
+  "rightSidebar": {
+    "loadingNamedPanel": "{{panel}} 로드 중…",
+    "loadingPanel": "패널 로드 중…"
   }
 }
