@@ -8,7 +8,11 @@ import {
   botNeedChat,
   botWorkerChatMap
 } from '../../../../shared/bots/bot-group-items-scope'
-import { botItemsByDispatch, botItemsNeedingOwner } from '../../../../shared/bots/bot-item-groups'
+import {
+  botItemsByDispatch,
+  botItemsNeedingOwner,
+  type BotItemFilter
+} from '../../../../shared/bots/bot-item-groups'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import { botActivityRowWaitsOnOwner, botNeedsYouCount } from '../../../../shared/bots/bot-now'
 import { scopeBotActivityForStatus } from '../../../../shared/bots/bot-others-work'
@@ -25,7 +29,12 @@ import { useBotActivity } from './use-bot-activity'
 import { useBotChatTree } from './use-bot-chat-tree'
 import type { BotHostReadState } from './use-bot-host-read'
 import { useBotNeedsYouCount, useBotNow, type BotNeedView } from './use-bot-now'
-import { runGroupClosedPageLoad, type GroupClosedMemberRead } from './bot-group-closed-page-load'
+import type { OwnedItem } from './bot-group-item-merge'
+import {
+  runGroupClosedPageLoad,
+  type GroupClosedMemberRead,
+  type PagedOwner
+} from './bot-group-closed-page-load'
 
 export type ResolvedNeedChat = { chatId: string | null; chat: BotChatTreeChat | null }
 
@@ -152,17 +161,18 @@ export function useScopedMemberNow(
 
 export function useGroupPagedClosedItems<T extends GroupClosedMemberRead>(
   shownReads: readonly T[],
-  members: readonly Bot[],
-  botByUid: ReadonlyMap<string, Bot>,
+  memberScopes: ReadonlyMap<string, string>,
+  filter: Pick<BotItemFilter, 'botIds' | 'needsYou'>,
+  owners: ReadonlyMap<string, OwnedItem>,
   memberClosed: (read: T) => { closed: BotItem[]; more: boolean; endAt: number | null }
 ): {
   loadMoreClosed: BotItemWalkList['loadMoreClosed']
   botOfUid: (uid: string) => Bot | null
 } {
-  // Whose each paged item is, before its member's read reports it: pruned once incorporated into botByUid.
-  const pagedOwners = useRef(new Map<string, Bot>())
-  const memberKeys = useMemo(() => new Set(members.map(botRefKey)), [members])
-  const memberKeysRef = useRef(memberKeys)
+  const pagedOwners = useRef(new Map<string, PagedOwner>())
+  const filterKey = JSON.stringify([filter.botIds?.toSorted(), filter.needsYou])
+  const generation = useMemo(() => ({ filterKey }), [filterKey])
+  const visible = useRef({ generation, memberScopes })
   const mountedRef = useRef(true)
   const activeLoadsRef = useRef(new Set<() => void>())
   const loadMoreClosed = useMemo(() => {
@@ -174,31 +184,40 @@ export function useGroupPagedClosedItems<T extends GroupClosedMemberRead>(
         step,
         shownReads,
         memberClosed,
-        memberKeysRef,
-        mountedRef,
+        currentScopes: () =>
+          mountedRef.current && visible.current.generation === generation
+            ? visible.current.memberScopes
+            : null,
         activeLoads: activeLoadsRef.current,
         pagedOwners: pagedOwners.current
       })
-  }, [shownReads, memberClosed])
+  }, [shownReads, memberClosed, generation])
   useLayoutEffect(() => {
-    memberKeysRef.current = memberKeys
+    if (visible.current.generation !== generation) {
+      pagedOwners.current.clear()
+    }
+    visible.current = { generation, memberScopes }
     for (const [uid, owner] of pagedOwners.current) {
-      if (botByUid.has(uid) || !memberKeys.has(botRefKey(owner))) {
+      const listed = owners.get(uid)
+      if (
+        (listed && listed.item.version >= owner.item.version) ||
+        !memberScopes.has(botRefKey(owner.bot)) ||
+        !owner.live()
+      ) {
         pagedOwners.current.delete(uid)
       }
     }
     for (const reconcile of Array.from(activeLoadsRef.current)) {
       reconcile()
     }
-  }, [botByUid, memberKeys])
+  }, [owners, memberScopes, generation])
   useLayoutEffect(() => {
     mountedRef.current = true
-    const owners = pagedOwners.current
+    const paged = pagedOwners.current
     const activeLoads = activeLoadsRef.current
     return () => {
       mountedRef.current = false
-      memberKeysRef.current = new Set()
-      owners.clear()
+      paged.clear()
       for (const reconcile of Array.from(activeLoads)) {
         reconcile()
       }
@@ -208,8 +227,14 @@ export function useGroupPagedClosedItems<T extends GroupClosedMemberRead>(
   return {
     loadMoreClosed,
     botOfUid: (uid) => {
+      const listed = owners.get(uid)
       const paged = pagedOwners.current.get(uid)
-      return botByUid.get(uid) ?? (paged && memberKeys.has(botRefKey(paged)) ? paged : null)
+      return paged &&
+        paged.live() &&
+        memberScopes.has(botRefKey(paged.bot)) &&
+        (!listed || paged.item.version > listed.item.version)
+        ? paged.bot
+        : (listed?.bot ?? null)
     }
   }
 }

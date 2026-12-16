@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { isBotItemUnseen, sortBotItemRows } from '../../../../../shared/bots/bot-item-groups'
 import { botItemCursorPlace, botItemReaches } from '../../../../../shared/bots/bot-item-merge'
 import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
@@ -6,8 +7,16 @@ import type { BotItem } from '../../../../../shared/bots/bot-items'
 export class ClosedPageCancelled extends Error {}
 
 export type BotItemsClosedPage = { items: readonly BotItem[]; more: boolean }
-export type ClosedSource = { key: string; read: BotItemsListRead | null }
+export type ClosedSource = {
+  key: string
+  memberKey: string
+  read: BotItemsListRead | null
+  seenEventId: string
+  landed: boolean
+  retry?: () => void
+}
 export type ClosedReader = {
+  live?: () => boolean
   snapshot: () => BotItemsListRead | null
   readMore: () => Promise<BotItemsListRead | null>
 }
@@ -23,6 +32,7 @@ export function createScopedClosedReader(
   enqueue: (resolve: (value: BotItemsListRead | null) => void) => void
 ): ClosedReader {
   return {
+    live,
     snapshot: () => (live() ? snapshot() : null),
     readMore: async () => {
       if (!live()) {
@@ -56,21 +66,66 @@ function advances(from: BotItemsListRead, to: BotItemsListRead): boolean {
 }
 
 export type ClosedOpening = {
-  ends: ReadonlyMap<string, ReturnType<typeof botItemCursorPlace>>
+  sources: ReadonlyMap<
+    string,
+    {
+      memberKey: string
+      end: ReturnType<typeof botItemCursorPlace>
+      seenEventId: string
+    }
+  >
   waiting: ReadonlySet<string>
+  now: number
+}
+
+export function closedOpening(
+  sources: readonly ClosedSource[],
+  waiting: ReadonlySet<string>,
+  now: number
+): ClosedOpening {
+  return {
+    sources: new Map(
+      sources.map(({ key, memberKey, read, seenEventId }) => [
+        key,
+        { memberKey, end: botItemCursorPlace(read?.nextClosedCursor), seenEventId }
+      ])
+    ),
+    waiting,
+    now
+  }
+}
+
+/** A missing report still owns its cutoff until its member actually leaves. */
+export function missingClosedReads(
+  opening: ClosedOpening,
+  sources: readonly ClosedSource[],
+  members?: ReadonlySet<string>
+): (ClosedSource | undefined)[] {
+  const current = new Map(sources.map((source) => [source.key, source]))
+  const missing: (ClosedSource | undefined)[] = []
+  for (const [key, { memberKey }] of opening.sources) {
+    if (members && !members.has(memberKey)) {
+      continue
+    }
+    const source = current.get(key)
+    if (!source?.read || !source.landed) {
+      missing.push(source)
+    }
+  }
+  return missing
 }
 
 /** One Next may span several pages before the first unknown row, especially after cache compaction. */
 export class ClosedStep {
-  readonly eligible: Set<string>
   readonly pages = new Map<string, BotItemsListRead>()
-  advanced = false
+  private readonly stalls = new Map<string, number>()
+  private readonly departed = new Set<string>()
+  private readonly eligible = new WeakMap<BotItem, string>()
 
   constructor(
     private readonly opening: ClosedOpening,
     sources: readonly ClosedSource[]
   ) {
-    this.eligible = new Set(opening.waiting)
     for (const { key, read } of sources) {
       if (read) {
         this.include(key, read)
@@ -79,37 +134,88 @@ export class ClosedStep {
   }
 
   includes(key: string): boolean {
-    return this.opening.ends.has(key)
+    return this.opening.sources.has(key) && !this.departed.has(key)
+  }
+
+  remove(key: string): void {
+    this.departed.add(key)
+    this.pages.delete(key)
+    this.stalls.delete(key)
+  }
+
+  exhausted(key: string): boolean {
+    return (this.stalls.get(key) ?? 0) >= 2
+  }
+
+  get blocked(): boolean {
+    let cutoff = -Infinity
+    let stalled = -Infinity
+    for (const [key, read] of this.pages) {
+      if (read.nextClosedCursor) {
+        const at = botItemCursorPlace(read.nextClosedCursor)?.at ?? Infinity
+        cutoff = Math.max(cutoff, at)
+        if (this.exhausted(key)) {
+          stalled = Math.max(stalled, at)
+        }
+      }
+    }
+    return stalled > -Infinity && stalled === cutoff
   }
 
   record(key: string, before: BotItemsListRead, after: BotItemsListRead): void {
-    if (advances(this.pages.get(key) ?? before, after)) {
-      this.advanced = true
-      this.pages.set(key, after)
+    if (this.departed.has(key)) {
+      return
     }
+    if (!after.nextClosedCursor || advances(before, after)) {
+      this.stalls.delete(key)
+    } else {
+      this.stalls.set(key, (this.stalls.get(key) ?? 0) + 1)
+    }
+    // Progress follows the raw read even when a refresh lost depth. The opening boundary stays fixed.
+    this.pages.set(key, after)
     this.include(key, after)
   }
 
+  ordered(items: readonly BotItem[]): BotItem[] {
+    const unseen = new Set<string>()
+    const rows = items.filter((item) => {
+      const seenEventId = this.eligible.get(item)
+      if (seenEventId === undefined) {
+        return false
+      }
+      if (isBotItemUnseen(item, seenEventId)) {
+        unseen.add(item.uid)
+      }
+      return true
+    })
+    return sortBotItemRows(rows, this.opening.now, unseen)
+  }
+
   private include(key: string, read: BotItemsListRead): void {
-    const end = this.opening.ends.get(key)
-    if (end) {
-      for (const item of read.items) {
-        if (isClosed(item) && !botItemReaches(item, end)) {
-          this.eligible.add(item.uid)
-        }
+    const source = this.opening.sources.get(key)
+    if (!source) {
+      return
+    }
+    for (const item of read.items) {
+      if (
+        isClosed(item) &&
+        (this.opening.waiting.has(item.uid) || (source.end && !botItemReaches(item, source.end)))
+      ) {
+        this.eligible.set(item, source.seenEventId)
       }
     }
   }
 }
 
 export function createClosedPages(reader: ClosedReader) {
-  let live = false
+  let mounted = false
+  const live = () => mounted && (reader.live?.() ?? true)
   let pending: Promise<BotItemsListRead> | undefined
 
   const request = async (): Promise<BotItemsListRead> => {
     try {
       const after = await reader.readMore()
-      if (!live) {
+      if (!live()) {
         throw new ClosedPageCancelled()
       }
       if (!after) {
@@ -134,46 +240,50 @@ export function createClosedPages(reader: ClosedReader) {
 
   return {
     mount: () => {
-      live = true
+      mounted = true
       return () => {
-        live = false
+        mounted = false
       }
     },
-    view: ({ key, read }: ClosedSource) => {
+    live,
+    view: ({ key, read }: Pick<ClosedSource, 'key' | 'read'>) => {
       const project = async (
         raw: Promise<BotItemsListRead>,
-        step?: ClosedStep
+        step?: ClosedStep,
+        previous = read
       ): Promise<BotItemsClosedPage> => {
         const after = await raw
-        if (!live || !read) {
+        if (!live() || !read || !previous) {
           throw new ClosedPageCancelled()
         }
-        step?.record(key, read, after)
+        step?.record(key, previous, after)
         const before = new Set(read.items.map((item) => item.uid))
         const end = botItemCursorPlace(read.nextClosedCursor)
         const items = after.items.filter(
-          (item) =>
-            isClosed(item) &&
-            !before.has(item.uid) &&
-            (!end || !botItemReaches(item, end)) &&
-            (!step || step.eligible.has(item.uid))
+          (item) => isClosed(item) && !before.has(item.uid) && (!end || !botItemReaches(item, end))
         )
         return { items, more: Boolean(after.nextClosedCursor) }
       }
       return {
         pendingClosed: () => {
-          const raw = live && read && available(read)
+          const raw = live() && read && available(read)
           return raw ? [project(raw)] : []
         },
         loadMore: (step?: ClosedStep) => {
-          if (!live || !read || (step && !step.includes(key))) {
+          if (!live() || !read || (step && !step.includes(key))) {
             return Promise.reject(new ClosedPageCancelled())
           }
           const before = step?.pages.get(key) ?? read
-          const raw = before.nextClosedCursor
-            ? (available(before) ?? (pending = request()))
-            : Promise.resolve(before)
-          return project(raw, step)
+          const raw =
+            before.nextClosedCursor && !step?.exhausted(key)
+              ? available(before)
+              : Promise.resolve(before)
+          if (raw) {
+            return project(raw, step, before)
+          }
+          const previous = reader.snapshot() ?? before
+          pending = request()
+          return project(pending, step, previous)
         }
       }
     }

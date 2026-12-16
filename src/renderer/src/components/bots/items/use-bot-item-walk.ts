@@ -10,8 +10,12 @@ import {
   botItemWalkStep,
   type BotItemWalk
 } from '../../../../../shared/bots/bot-item-walk'
-import { botItemCursorPlace } from '../../../../../shared/bots/bot-item-merge'
+import type { BotChatPersonPick } from '../../../../../shared/bots/bot-chat-people'
+import type { BotGroupItemsScope } from '../../../../../shared/bots/bot-group-items-scope'
+import type { BotItemFilter } from '../../../../../shared/bots/bot-item-groups'
 import {
+  closedOpening,
+  missingClosedReads,
   ClosedPageCancelled,
   ClosedStep,
   type ClosedOpening,
@@ -19,11 +23,19 @@ import {
 } from './bot-items-closed-pages'
 import type { BotItemsShownList } from './use-bot-items-shown-list'
 
+type WalkFilters = {
+  filter: BotItemFilter
+  pick?: BotChatPersonPick
+  scope?: BotGroupItemsScope
+  groupChatIds?: readonly string[]
+}
+
 type Open = {
   uid: string
   /** Null when no section of the list it opened over holds it (a chat chip's item not loaded or filtered out). */
   walk: BotItemWalk | null
   opening?: ClosedOpening
+  filters?: WalkFilters
   /** Deleted while open: it leaves the walk once stepped away from. */
   gone: boolean
   /** Reopened from memory as the panel remounted: gone, it falls back to the list. */
@@ -57,14 +69,37 @@ export type BotItemWalkList = Pick<BotItemsShownList, 'groups' | 'closedTotal' |
   waitingClosed?: ReadonlySet<string>
   pendingClosed?: BotItemsShownList['pendingClosed']
   closedSources?: readonly ClosedSource[]
+  memberKeys?: ReadonlySet<string>
+  now?: number
   loadMoreClosed: BotItemsShownList['loadMoreClosed']
 }
 
-export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWalkState {
+/** Restore the opening filters before mounting the readers that supply the walk. */
+export function useBotItemWalkSession(botKey: string) {
   const [current, setCurrent] = useState<Open | null>(() => {
     const kept = openByBot.get(botKey)
     return kept ? { ...kept, restored: true } : null
   })
+  useEffect(() => {
+    if (current) {
+      openByBot.set(botKey, current)
+    } else {
+      openByBot.delete(botKey)
+    }
+  }, [botKey, current])
+
+  return { current, setCurrent }
+}
+
+export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWalkState {
+  return useFilteredBotItemWalk(list, useBotItemWalkSession(botKey))
+}
+
+export function useFilteredBotItemWalk(
+  list: BotItemWalkList,
+  { current, setCurrent }: ReturnType<typeof useBotItemWalkSession>,
+  filters?: WalkFilters
+): BotItemWalkState {
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState<1 | -1 | null>(null)
   // A page read that lands after Back or another open is dropped.
@@ -75,14 +110,6 @@ export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWa
     },
     []
   )
-  useEffect(() => {
-    if (current) {
-      openByBot.set(botKey, current)
-    } else {
-      openByBot.delete(botKey)
-    }
-  }, [botKey, current])
-
   const settle = (next: Open | null): void => {
     generation.current++
     setCurrent(next)
@@ -94,26 +121,23 @@ export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWa
     const walk = botItemWalkOf(list.groups, list.closedTotal, uid)
     const opening =
       walk && walk.total > walk.uids.length
-        ? {
-            ends: new Map(
-              list.closedSources?.map(({ key, read }) => [
-                key,
-                botItemCursorPlace(read?.nextClosedCursor)
-              ])
-            ),
-            waiting: list.waitingClosed ?? new Set<string>()
-          }
+        ? closedOpening(list.closedSources ?? [], list.waitingClosed ?? new Set(), list.now ?? 0)
         : undefined
-    settle({ uid, walk, opening, gone: false })
+    settle({ uid, walk, opening, filters, gone: false })
   }
 
   const moved = (from: Open, walk: BotItemWalk, to: string): Open => ({
     uid: to,
     opening: from.opening,
+    filters: from.filters,
     walk: from.gone ? botItemWalkDrop(walk, from.uid) : walk,
     gone: false
   })
 
+  const missing =
+    current?.opening && current.walk && current.walk.total > current.walk.uids.length
+      ? missingClosedReads(current.opening, list.closedSources ?? [], list.memberKeys)
+      : []
   const step = (direction: 1 | -1): void => {
     if (!current?.walk || pending) {
       return
@@ -124,6 +148,9 @@ export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWa
     }
     if (first.kind === 'open') {
       settle(moved(current, current.walk, first.uid))
+      return
+    }
+    if (missing.length) {
       return
     }
     const walk = current.walk
@@ -140,24 +167,25 @@ export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWa
         return
       }
       const pageStep = new ClosedStep(opening, list.closedSources ?? [])
-      const loaded = list.groups.closed.filter((item) => pageStep.eligible.has(item.uid))
+      const loaded = pageStep.ordered(list.groups.closed)
       let read = botItemWalkExtend(walk, loaded, list.closedEnded)
       let next = botItemWalkStep(read, uid, direction)
-      let stalled = 0
       while (next?.kind === 'page') {
-        if (!list.loadMoreClosed || stalled >= 2) {
+        if (!list.loadMoreClosed || pageStep.blocked) {
           setPending(false)
           setFailed(direction)
           return
         }
-        pageStep.advanced = false
         const page = await list.loadMoreClosed(pageStep)
         if (generation.current !== mine) {
           return
         }
-        read = botItemWalkExtend(read, page.items, !page.more)
+        read = botItemWalkExtend(
+          read,
+          list.closedSources ? pageStep.ordered(page.items) : page.items,
+          !page.more
+        )
         next = botItemWalkStep(read, uid, direction)
-        stalled = pageStep.advanced ? 0 : stalled + 1
       }
       generation.current++
       setPending(false)
@@ -187,15 +215,17 @@ export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWa
     uid: current?.uid ?? null,
     place: current?.walk && index !== null ? { index: index + 1, total: current.walk.total } : null,
     pending,
-    failed: failed !== null,
-    canStep: (direction) =>
-      !pending &&
-      current?.walk != null &&
-      botItemWalkStep(current.walk, current.uid, direction) !== null,
+    failed: failed !== null || missing.some((source) => source?.retry),
+    canStep: (direction) => {
+      const next = current?.walk && botItemWalkStep(current.walk, current.uid, direction)
+      return !pending && !!next && (next.kind === 'open' || missing.length === 0)
+    },
     open,
     step,
     retry: () => {
-      if (failed !== null) {
+      if (missing.length) {
+        missing.forEach((source) => source?.retry?.())
+      } else if (failed !== null) {
         step(failed)
       }
     },

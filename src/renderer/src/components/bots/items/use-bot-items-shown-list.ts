@@ -1,6 +1,7 @@
 // The Items list as the filter shows it: the bot's read (or one chat's), Closed as deep as loaded,
 // filtered and grouped. Read above the list/item switch, so an open item walks the same list and Back finds it.
 import { useLayoutEffect, useMemo } from 'react'
+import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import {
@@ -47,6 +48,8 @@ export type BotItemsShownList = {
   /** Reads the next Closed page; null when there is none or Closed isn't in this list. */
   loadMoreClosed: ((step?: ClosedStep) => Promise<BotItemsClosedPage>) | null
   closedSources: readonly ClosedSource[]
+  closedLive: () => boolean
+  now: number
   /** Older pages requested but not yet in this displayed list. */
   pendingClosed: () => readonly Promise<BotItemsClosedPage>[]
   /** Every Closed item this list counts is loaded. */
@@ -92,27 +95,43 @@ export function useBotItemsShownGroups(
   { read, scoped: filtered, chatRead, scopeKey }: BotItemsShownRead,
   filter: BotItemFilter,
   now: number,
-  seenEventId: string
+  seenEventId: string,
+  state?: BotItemsShownReadState
 ): BotItemsShownList {
   const items = read?.items ?? NONE
   const cursor = read?.nextClosedCursor ?? null
   const { hostId, id } = bot
-  const { readMore, snapshot } = chatRead
+  const { readMore, snapshot, live } = chatRead
   const pages = useMemo(
     () =>
       createClosedPages(
         filtered
-          ? { readMore, snapshot }
+          ? { readMore, snapshot, live }
           : {
               readMore: () => readMoreBotItems({ hostId, id }),
               snapshot: () => botItemsReadSnapshot({ hostId, id })
             }
       ),
-    [filtered, readMore, snapshot, hostId, id]
+    [filtered, readMore, snapshot, live, hostId, id]
   )
   useLayoutEffect(() => pages.mount(), [pages])
-  const source = useMemo(() => ({ key: scopeKey, read }), [scopeKey, read])
-  const { pendingClosed, loadMore } = useMemo(() => pages.view(source), [pages, source])
+  const landed = state?.landed ?? (filtered ? chatRead.landed : !!read)
+  const retry = state
+    ? state.refreshFailed || state.state === 'failed'
+      ? state.retry
+      : undefined
+    : chatRead.failed
+      ? chatRead.retry
+      : undefined
+  const memberKey = botRefKey(bot)
+  const closedSources = useMemo(
+    () => [{ key: scopeKey, memberKey, read, seenEventId, landed, retry }],
+    [scopeKey, memberKey, read, seenEventId, landed, retry]
+  )
+  const { pendingClosed, loadMore } = useMemo(
+    () => pages.view({ key: scopeKey, read }),
+    [pages, scopeKey, read]
+  )
   const staleDays = botItemStaleDays(bot.itemsStale)
   const shown = useMemo(() => filterBotItems(items, filter), [items, filter])
   const groups = useMemo(
@@ -131,7 +150,9 @@ export function useBotItemsShownGroups(
       filter.needsYou || !read
         ? groups.closed.length
         : (read.counts.done ?? 0) + (read.counts.canceled ?? 0),
-    closedSources: [source],
+    closedSources,
+    closedLive: pages.live,
+    now,
     loadMoreClosed: filter.needsYou || !cursor ? null : loadMore,
     pendingClosed,
     closedEnded: filter.needsYou || (read !== null && !cursor),

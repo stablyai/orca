@@ -1,24 +1,29 @@
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
 import { botItemsClosedInTimeOrder } from '../../../../shared/bots/bot-item-groups'
-import { botItemCursorPlace, mergeBotItemsByUid } from '../../../../shared/bots/bot-item-merge'
+import { botItemCursorPlace } from '../../../../shared/bots/bot-item-merge'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import { ClosedPageCancelled, type ClosedStep } from './items/bot-items-closed-pages'
 import type { BotItemsClosedPage, BotItemsShownList } from './items/use-bot-items-shown-list'
+import { newestGroupItems, type OwnedItem } from './bot-group-item-merge'
 
 export type GroupClosedMemberRead = {
   bot: Bot
   scopeKey: string
-  list: Pick<BotItemsShownList, 'closedEndAt' | 'closedEnded' | 'items' | 'loadMoreClosed'>
+  list: Pick<BotItemsShownList, 'closedLive' | 'items' | 'loadMoreClosed'>
 }
+
+export type PagedOwner = OwnedItem & { live: () => boolean }
 
 type PageSlot = {
   key: string
   scopeKey: string
   bot: Bot
+  items: readonly BotItem[]
   closed: BotItem[]
   more: boolean
   endAt: number | null
+  live: () => boolean
   load: GroupClosedMemberRead['list']['loadMoreClosed']
   fetched?: readonly BotItem[]
   error?: unknown
@@ -27,13 +32,12 @@ type PageSlot = {
 export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
   shownReads: readonly T[]
   memberClosed: (read: T) => { closed: BotItem[]; more: boolean; endAt: number | null }
-  memberKeysRef: { current: ReadonlySet<string> }
-  mountedRef: { current: boolean }
+  currentScopes: () => ReadonlyMap<string, string> | null
   activeLoads: Set<() => void>
-  pagedOwners: Map<string, Bot>
+  pagedOwners: Map<string, PagedOwner>
   step?: ClosedStep
 }): Promise<BotItemsClosedPage> {
-  const { shownReads, memberClosed, memberKeysRef, mountedRef, activeLoads, pagedOwners } = args
+  const { shownReads, memberClosed, currentScopes, activeLoads, pagedOwners } = args
   return new Promise<BotItemsClosedPage>((resolve, reject) => {
     // Removing a slot is permanent for this request, even if the same bot rejoins.
     const slots = new Set<PageSlot>(
@@ -44,6 +48,8 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
           key: botRefKey(read.bot),
           bot: read.bot,
           ...memberClosed(read),
+          items: read.list.items,
+          live: read.list.closedLive,
           load: read.list.loadMoreClosed
         }))
     )
@@ -53,14 +59,19 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
       }
     }
     const reconcile = (): void => {
-      if (!mountedRef.current) {
+      const scopes = currentScopes()
+      if (!scopes) {
         fail(new ClosedPageCancelled())
         return
       }
       let waiting = false
       for (const slot of slots) {
-        if (!memberKeysRef.current.has(slot.key)) {
+        if (!scopes.has(slot.key)) {
+          args.step?.remove(slot.scopeKey)
           slots.delete(slot)
+        } else if (scopes.get(slot.key) !== slot.scopeKey || !slot.live()) {
+          fail(new ClosedPageCancelled())
+          return
         } else if (slot.load) {
           waiting = true
         }
@@ -75,12 +86,29 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
           fail(failed.error)
           return
         }
-        const ordered = botItemsClosedInTimeOrder(pages)
-        const eligible = args.step?.eligible
-        const items = eligible ? ordered.filter((item) => eligible.has(item.uid)) : ordered
+        const owners = newestGroupItems(pages, (page) => [...page.items, ...(page.fetched ?? [])])
+        const items = botItemsClosedInTimeOrder(
+          pages.map((page) => ({
+            ...page,
+            closed: [...new Set(page.closed)].filter((item) => {
+              const owner = owners.get(item.uid)
+              return owner?.item === item && owner.bot === page.bot
+            })
+          }))
+        )
         const more = pages.some((page) => page.more)
         for (const page of pages) {
-          page.fetched?.forEach((item) => pagedOwners.set(item.uid, page.bot))
+          for (const item of page.fetched ?? []) {
+            const owner = owners.get(item.uid)!
+            const kept = pagedOwners.get(item.uid)
+            if (
+              owner.bot === page.bot &&
+              owner.item === item &&
+              (!kept || !kept.live() || kept.item.version <= item.version)
+            ) {
+              pagedOwners.set(item.uid, { ...owner, live: page.live })
+            }
+          }
         }
         activeLoads.delete(reconcile)
         resolve({ items, more })
@@ -99,16 +127,12 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
         if (!activeLoads.has(reconcile) || !slots.has(slot)) {
           return
         }
-        if (!mountedRef.current || !memberKeysRef.current.has(slot.key)) {
-          reconcile()
-          return
-        }
         try {
           const page = await load(args.step)
           if (!activeLoads.has(reconcile) || !slots.has(slot)) {
             return
           }
-          slot.closed = mergeBotItemsByUid(slot.closed, page.items)
+          slot.closed = [...slot.closed, ...page.items]
           slot.fetched = page.items
           slot.more = page.more
           const cursor = args.step?.pages.get(slot.scopeKey)?.nextClosedCursor

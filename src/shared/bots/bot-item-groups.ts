@@ -169,16 +169,28 @@ export function groupBotsItems(
       }
     }
   }
-  const unseen = (item: BotItem) => Number(unseenUids.has(item.uid))
-  const activity = (item: BotItem) => botItemActivityAt(item, now)
   for (const [id, rows] of Object.entries(groups)) {
-    rows.sort(
-      id === 'snoozed'
-        ? (a, b) => (a.snoozedUntil ?? 0) - (b.snoozedUntil ?? 0) || b.number - a.number
-        : (a, b) => unseen(b) - unseen(a) || activity(b) - activity(a) || b.number - a.number
-    )
+    if (id === 'snoozed') {
+      rows.sort((a, b) => (a.snoozedUntil ?? 0) - (b.snoozedUntil ?? 0) || b.number - a.number)
+    } else {
+      sortBotItemRows(rows, now, unseenUids)
+    }
   }
   return groups
+}
+
+export function sortBotItemRows(
+  rows: BotItem[],
+  now: number,
+  unseenUids: ReadonlySet<string>
+): BotItem[] {
+  const unseen = (item: BotItem) => Number(unseenUids.has(item.uid))
+  return rows.sort(
+    (a, b) =>
+      unseen(b) - unseen(a) ||
+      botItemActivityAt(b, now) - botItemActivityAt(a, now) ||
+      b.number - a.number
+  )
 }
 
 /** Several bots' loaded Closed items as one list in time order, newest first. Each bot pages its own,

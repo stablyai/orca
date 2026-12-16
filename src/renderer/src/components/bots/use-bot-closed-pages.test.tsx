@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Children } from 'react'
 import { act, cleanup, render, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
@@ -9,10 +10,16 @@ import type { BotItemsListRead } from '../../../../shared/bots/bot-item-schema'
 import { ClosedPageCancelled } from './items/bot-items-closed-pages'
 import { acquireActiveScopedBotItemsRead, KEPT_ITEM_LISTS } from './items/bot-items-kept-cache'
 import { useBotItemsShownList } from './items/use-bot-items-shown-list'
-import { useBotItemWalk } from './items/use-bot-item-walk'
+import {
+  useBotItemWalk,
+  useBotItemWalkSession,
+  useFilteredBotItemWalk
+} from './items/use-bot-item-walk'
 import { useBotGroupItems } from './use-bot-group-items'
 
-const reads = vi.hoisted(() => new Array<(value: BotItemsListRead) => void>())
+const reads = vi.hoisted(
+  () => new Array<(value: BotItemsListRead | PromiseLike<BotItemsListRead>) => void>()
+)
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: (_target: unknown, method: string) =>
     new Promise<BotItemsListRead>((resolve) => {
@@ -48,21 +55,25 @@ async function land(value: BotItemsListRead) {
   await act(async () => reads.shift()!(value))
 }
 
-function mount(view: string, id = `closed-${++serial}`) {
+function mount(view: string, id = `closed-${++serial}`, initialChat = 'chat-home', seen = 'e1') {
   const bot = makeTestBot({ id })
   const members = [bot]
   const useSingle = (chatId: string) => {
-    const filter = { ...BOT_ITEM_NO_FILTER, chatIds: [chatId] }
-    const list = useBotItemsShownList(bot, null, filter, 10_000, 'e1')
-    return { list, readers: null, walk: useBotItemWalk(list, id) }
+    const session = useBotItemWalkSession(id)
+    const filter = session.current?.filters?.filter ?? { ...BOT_ITEM_NO_FILTER, chatIds: [chatId] }
+    const list = useBotItemsShownList(bot, null, filter, 10_000, seen)
+    return { list, readers: null, walk: useFilteredBotItemWalk(list, session, { filter }) }
   }
   const useGroup = (chatId: string) => {
-    const { list, readers } = useBotGroupItems(members, BOT_ITEM_NO_FILTER, 10_000, () => [chatId])
-    return { list, readers, walk: useBotItemWalk(list, id) }
+    const session = useBotItemWalkSession(id)
+    const filter = session.current?.filters?.filter ?? { ...BOT_ITEM_NO_FILTER, botIds: [id] }
+    const groupChatIds = session.current?.filters?.groupChatIds ?? [chatId]
+    const { list, readers } = useBotGroupItems(members, filter, 10_000, () => groupChatIds)
+    return { list, readers, walk: useFilteredBotItemWalk(list, session, { filter, groupChatIds }) }
   }
   const useView = view === 'bot' ? useSingle : useGroup
   const { result, rerender, unmount } = renderHook((chatId: string) => useView(chatId), {
-    initialProps: 'chat-home'
+    initialProps: initialChat
   })
   const readers = render(result.current.readers)
   return {
@@ -82,6 +93,67 @@ function mount(view: string, id = `closed-${++serial}`) {
 }
 
 describe.each(['bot', 'group'])('%s Closed walk', (view) => {
+  it('restores the opening chat before reading a remounted walk’s next page', async () => {
+    const first = mount(view)
+    await land(page(1, 50, 100))
+    act(() => first.result.current.walk.open('uid-50'))
+    first.unmount()
+    const { result } = mount(view, first.id, 'other')
+    expect(result.current.walk.canStep(1)).toBe(false)
+    await land(page(1, 50, 100))
+    expect(result.current.list.groups.closed).toHaveLength(50)
+    await act(async () => result.current.walk.step(1))
+    await land(page(51, 100, 100))
+    expect(result.current.walk.uid).toBe('uid-51')
+  })
+
+  it.each(['direct', 'published'])('uses opening unseen order for a %s page', async (via) => {
+    const first = mount(view)
+    await land(page(1, 50, 52))
+    act(() => first.result.current.walk.open('uid-50'))
+    first.unmount()
+    const { result } = mount(view, first.id, 'chat-home', 'e20')
+    await land({ ...page(1, 50, 52), seenEventId: 'e20' })
+    const tail = page(51, 52, 52)
+    tail.items[0].othersLastEventId = 'e1'
+    if (via === 'direct') {
+      await act(async () => result.current.walk.step(1))
+      await land(tail)
+    } else {
+      const more = result.current.list.loadMoreClosed!()
+      await Promise.resolve()
+      await land(tail)
+      await more
+      await act(async () => result.current.walk.step(1))
+    }
+    expect(result.current.walk.uid).toBe('uid-52')
+    act(() => result.current.walk.step(1))
+    expect(result.current.walk.uid).toBe('uid-51')
+  })
+
+  it('measures progress from the retreat after a refresh drops two loaded pages', async () => {
+    const { result, refresh } = mount(view)
+    await land(page(1, 50, 200))
+    for (const first of [51, 101]) {
+      const more = result.current.list.loadMoreClosed!()
+      await Promise.resolve()
+      await land(page(first, first + 49, 200))
+      await more
+    }
+    act(() => result.current.walk.open('uid-150'))
+    refresh()
+    await land(page(1, 50, 200))
+    await act(async () => {
+      result.current.walk.step(1)
+      reads.shift()!(Promise.reject(new Error('lost depth')))
+    })
+    await land(page(51, 100, 200))
+    await land(page(101, 150, 200))
+    expect(result.current.walk.pending).toBe(true)
+    await land(page(151, 200, 200))
+    expect(result.current.walk.uid).toBe('uid-151')
+  })
+
   it('retires a delivered page when a batched close commits 99 without displaying 100', async () => {
     const { result, refresh } = mount(view)
     await land(page(1, 50))
@@ -202,4 +274,95 @@ describe.each(['bot', 'group'])('%s Closed walk', (view) => {
     expect(result.current.walk.uid).toBe('uid-51')
     expect(result.current.walk.place).toEqual({ index: 51, total: 100 })
   })
+})
+
+function pair(id = `pair-${++serial}`) {
+  const members = [makeTestBot({ id }), makeTestBot({ id: `${id}-peer` })]
+  const { result, unmount, rerender } = renderHook((botIds: string[] | null = null) => {
+    const group = useBotGroupItems(members, { ...BOT_ITEM_NO_FILTER, botIds }, 10_000, () => [
+      'chat-home'
+    ])
+    return { group, walk: useBotItemWalk(group.list, id) }
+  })
+  return {
+    id,
+    members,
+    result,
+    unmount,
+    rerender,
+    readers: Children.toArray(result.current.group.readers)
+  }
+}
+
+it('keeps a missing member’s cutoff until its current read lands on remount', async () => {
+  const first = pair()
+  const mounted = render(first.readers)
+  await land(page(1, 50, 51))
+  await land(page(133, 133, 1))
+  act(() => first.result.current.walk.open('uid-50'))
+  mounted.unmount()
+  first.unmount()
+
+  const { result, readers } = pair(first.id)
+  render(readers[1])
+  await land(page(133, 133, 1))
+  act(() => result.current.walk.step(1))
+  expect(result.current.walk.uid).toBe('uid-50')
+  expect(result.current.walk.canStep(1)).toBe(false)
+  render(readers[0])
+  await land(page(1, 50, 51))
+  await act(async () => result.current.walk.step(1))
+  await land(page(51, 51, 51))
+  expect(result.current.walk.uid).toBe('uid-51')
+})
+
+it('retries a blocking member only once while a peer continues to advance', async () => {
+  const { result, readers } = pair()
+  render(readers)
+  await land(page(1, 50))
+  await land(page(151, 200, 500))
+  act(() => result.current.walk.open('uid-50'))
+  await act(async () => result.current.walk.step(1))
+  for (const start of [201, 251]) {
+    await land(page(51, 50))
+    await land(page(start, start + 49, 500))
+  }
+  expect(result.current.walk.failed).toBe(true)
+  expect(result.current.walk.uid).toBe('uid-50')
+  expect(reads).toHaveLength(0)
+})
+
+it('cancels an old visible filter even after switching back to the same members', async () => {
+  const { result, readers, rerender, id } = pair()
+  render(readers)
+  await land(page(1, 50))
+  await land(page(151, 200, 500))
+  const load = result.current.group.list.loadMoreClosed!
+  rerender([id])
+  rerender(null)
+  await expect(load()).rejects.toBeInstanceOf(ClosedPageCancelled)
+})
+
+it('counts and resolves a reassigned UID once, on the member with its newest version', async () => {
+  const { result, readers, members } = pair()
+  render(readers)
+  const newer = page(1, 50, 51)
+  newer.items[0].version = 2
+  const previous = page(101, 150, 151)
+  previous.items[0] = page(1, 1).items[0]
+  previous.counts.done = 51
+  await land(newer)
+  await land(previous)
+  expect(result.current.group.list.closedTotal).toBe(101)
+  expect(result.current.group.shown).toHaveLength(99)
+  expect(result.current.group.botOfUid('uid-1')).toBe(members[0])
+  const more = result.current.group.list.loadMoreClosed!()
+  await Promise.resolve()
+  const reassigned = page(151, 151, 51)
+  reassigned.items[0].version = 2
+  await land(reassigned)
+  await land(page(151, 151, 51))
+  expect((await more).items.filter((item) => item.uid === 'uid-151')).toEqual(reassigned.items)
+  expect(result.current.group.botOfUid('uid-151')).toBe(members[0])
+  expect(result.current.group.list.closedTotal).toBe(100)
 })

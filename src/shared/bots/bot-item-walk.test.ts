@@ -81,3 +81,13 @@ describe('botItemWalkOf', () => {
     expect(botItemWalkOf(filtered, 3, groups.needs_you[0].uid)).toBeNull()
   })
 })
+
+it('keeps a replacement UID even when deduplication leaves the walk length unchanged', () => {
+  const row = makeTestBotItem(1, { status: 'done' })
+  const duplicate = groupBotItems([row, row], STALE_DAYS, NOW, 'e10')
+  const walk = { uids: ['uid-1'], total: 2 }
+  expect(botItemWalkOf(duplicate, 2, 'uid-1')).toEqual(walk)
+  expect(
+    botItemWalkExtend({ ...walk, uids: ['uid-1', 'uid-1'] }, [makeTestBotItem(2)], true)
+  ).toEqual({ uids: ['uid-1', 'uid-2'], total: 2 })
+})

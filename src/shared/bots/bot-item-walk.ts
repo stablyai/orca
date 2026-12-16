@@ -27,7 +27,7 @@ export function botItemWalkOf(
   if (!id) {
     return null
   }
-  const uids = groups[id].map((item) => item.uid)
+  const uids = [...new Set(groups[id].map((item) => item.uid))]
   const unloaded = id === 'closed' ? Math.max(0, closedTotal - uids.length) : 0
   return { uids, total: uids.length + unloaded }
 }
@@ -70,9 +70,16 @@ export function botItemWalkExtend(
     }
     known.add(uid)
   }
-  const uids = known.size === walk.uids.length ? walk.uids : [...known]
+  const uids = [...known]
   const total = ended ? uids.length : walk.total
-  return uids === walk.uids && total === walk.total ? walk : { uids, total }
+  if (
+    total === walk.total &&
+    uids.length === walk.uids.length &&
+    uids.every((uid, i) => uid === walk.uids[i])
+  ) {
+    return walk
+  }
+  return { uids, total }
 }
 
 /** Without a deleted member. */

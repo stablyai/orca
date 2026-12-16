@@ -56,7 +56,7 @@ import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from './items/bot
 import { botItemWalkReturnRow } from '../../../../shared/bots/bot-item-walk'
 import { useBotItems } from './items/use-bot-items'
 import { useBotItemsSeenMark, useMarkBotItemsOpened } from './items/use-bot-items-seen-mark'
-import { useBotItemWalk } from './items/use-bot-item-walk'
+import { useBotItemWalkSession, useFilteredBotItemWalk } from './items/use-bot-item-walk'
 import { useBotItemBackFocus } from './items/use-bot-item-back-focus'
 import {
   botItemsShownReadState,
@@ -151,7 +151,10 @@ function BotActivityTab({
   const now = useBotNow(bot)
   const items = useBotItems(bot)
   const read = items.read
-  const [filter, setFilterState] = useState<BotItemFilter>(BOT_ITEM_NO_FILTER)
+  const session = useBotItemWalkSession(botRefKey(bot))
+  const [filter, setFilterState] = useState<BotItemFilter>(
+    session.current?.filters?.filter ?? BOT_ITEM_NO_FILTER
+  )
   // The row Back returns focus to; another filter shows other rows.
   const [returnTo, setReturnTo] = useState<string | null>(null)
   const setFilter = (next: BotItemFilter): void => {
@@ -160,8 +163,10 @@ function BotActivityTab({
   }
   // Whose items, per screen: a shared bot opens on the viewer's own, the owner's or a teammate's.
   const entries = useBotPeoplePick(bot)
-  const [picked, setPicked] = useState<BotChatPersonPick | null>(null)
-  const pick = botPersonPick(entries, picked)
+  const [picked, setPicked] = useState<BotChatPersonPick | null>(
+    session.current?.filters?.pick ?? null
+  )
+  const pick = session.current?.filters?.pick ?? botPersonPick(entries, picked)
   const personPick: BotItemsPeople | null = entries
     ? {
         entries,
@@ -181,7 +186,7 @@ function BotActivityTab({
   const shown = useBotItemsShownRead(bot, read, filter, botItemsWhoseOfPick(pick, bot))
   const shownRead = botItemsShownReadState(shown, items)
   const seenAtOpen = useBotItemsSeenMark(bot, shown.read, shownRead.landed)
-  const list = useBotItemsShownGroups(bot, shown, filter, clock, seenAtOpen ?? '')
+  const list = useBotItemsShownGroups(bot, shown, filter, clock, seenAtOpen ?? '', shownRead)
   const ownerFallback = t('bots.items.filter.owner', 'Owner')
   const personMark = useMemo(
     () =>
@@ -190,7 +195,7 @@ function BotActivityTab({
         : null,
     [entries, pick.kind, bot.shareViewer, ownerFallback]
   )
-  const walk = useBotItemWalk(list, botRefKey(bot))
+  const walk = useFilteredBotItemWalk(list, session, { filter, pick })
   useMarkBotItemsOpened(
     bot,
     read,

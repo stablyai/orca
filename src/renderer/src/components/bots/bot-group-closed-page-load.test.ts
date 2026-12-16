@@ -4,7 +4,8 @@ import { botRefKey } from '@/lib/bot-hosts'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
 import type { BotItemsClosedPage } from './items/use-bot-items-shown-list'
-import { runGroupClosedPageLoad } from './bot-group-closed-page-load'
+import { ClosedPageCancelled } from './items/bot-items-closed-pages'
+import { runGroupClosedPageLoad, type PagedOwner } from './bot-group-closed-page-load'
 
 it.each(['before', 'after'])('keeps the last page if a peer fails %s leaving', async (when) => {
   const local = makeTestBot()
@@ -12,21 +13,20 @@ it.each(['before', 'after'])('keeps the last page if a peer fails %s leaving', a
   const left = Promise.withResolvers<BotItemsClosedPage>()
   const remaining = Promise.withResolvers<BotItemsClosedPage>()
   const activeLoads = new Set<() => void>()
-  const pagedOwners = new Map<string, typeof local>()
-  const members = new Set([botRefKey(local), botRefKey(paired)])
+  const pagedOwners = new Map<string, PagedOwner>()
+  const members = new Map([local, paired].map((bot) => [botRefKey(bot), botRefKey(bot)]))
   const page = runGroupClosedPageLoad({
     shownReads: [paired, local].map((bot) => ({
       bot,
       scopeKey: botRefKey(bot),
       list: {
-        closedEnded: false,
+        closedLive: () => true,
         items: [],
         loadMoreClosed: () => (bot === paired ? left : remaining).promise
       }
     })),
     memberClosed: () => ({ closed: [], more: true, endAt: null }),
-    memberKeysRef: { current: members },
-    mountedRef: { current: true },
+    currentScopes: () => members,
     activeLoads,
     pagedOwners
   })
@@ -43,12 +43,12 @@ it.each(['before', 'after'])('keeps the last page if a peer fails %s leaving', a
   if (when === 'before') {
     leave()
   }
-  members.add(botRefKey(paired))
+  members.set(botRefKey(paired), botRefKey(paired))
   activeLoads.forEach((reconcile) => reconcile())
   const item = makeTestBotItem(1, { status: 'done' })
   remaining.resolve({ items: [item], more: false })
   await expect(page).resolves.toEqual({ items: [item], more: false })
-  expect([...pagedOwners]).toEqual([['uid-1', local]])
+  expect(pagedOwners.get('uid-1')?.bot).toBe(local)
   expect(activeLoads.size).toBe(0)
 })
 
@@ -62,17 +62,60 @@ it('merges a page overlapping the refreshed member tail by UID', async () => {
         bot,
         scopeKey: botRefKey(bot),
         list: {
-          closedEnded: false,
+          closedLive: () => true,
           items: [tail],
           loadMoreClosed: async () => ({ items: [tail, next], more: false })
         }
       }
     ],
     memberClosed: () => ({ closed: [tail], more: true, endAt: 2 }),
-    memberKeysRef: { current: new Set([botRefKey(bot)]) },
-    mountedRef: { current: true },
+    currentScopes: () => new Map([[botRefKey(bot), botRefKey(bot)]]),
     activeLoads: new Set(),
     pagedOwners: new Map()
   })
   expect(page.items.map((item) => item.uid)).toEqual(['uid-51', 'uid-52'])
 })
+
+it.each(['scope', 'lease', 'failure'])(
+  'cancels a settled member’s stale %s while its peer reads',
+  async (change) => {
+    const first = makeTestBot({ id: 'one' })
+    const peer = makeTestBot({ id: 'two' })
+    const members = [first, peer]
+    const scopes = new Map(members.map((bot) => [botRefKey(bot), 'room']))
+    const settled = Promise.withResolvers<BotItemsClosedPage>()
+    const pending = Promise.withResolvers<BotItemsClosedPage>()
+    const pagedOwners = new Map<string, PagedOwner>()
+    let live = true
+    const page = runGroupClosedPageLoad({
+      shownReads: members.map((bot) => ({
+        bot,
+        scopeKey: 'room',
+        list: {
+          items: [],
+          closedLive: () => bot === peer || live,
+          loadMoreClosed: () => (bot === first ? settled : pending).promise
+        }
+      })),
+      memberClosed: () => ({ closed: [], more: true, endAt: null }),
+      currentScopes: () => scopes,
+      activeLoads: new Set(),
+      pagedOwners
+    })
+    await Promise.resolve()
+    if (change === 'failure') {
+      settled.reject(new Error('stale failure'))
+    } else {
+      settled.resolve({ items: [makeTestBotItem(1, { status: 'done' })], more: false })
+    }
+    await Promise.resolve()
+    if (change === 'lease') {
+      live = false
+    } else {
+      scopes.set(botRefKey(first), 'other')
+    }
+    pending.resolve({ items: [], more: false })
+    await expect(page).rejects.toBeInstanceOf(ClosedPageCancelled)
+    expect(pagedOwners.size).toBe(0)
+  }
+)
