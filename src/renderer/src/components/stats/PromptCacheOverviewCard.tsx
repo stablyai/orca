@@ -76,7 +76,7 @@ export function PromptCacheOverviewSummary({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.stats.PromptCacheOverviewCard.window',
-              "Each automation's kept runs and the last 30 days of workers and bot chats; runs under {{floor}} prompt tokens left out.",
+              "Each automation's kept runs, a bot's automations included; runs under {{floor}} prompt tokens left out.",
               { floor: formatPromptCacheFloor(intlLocale) }
             )}
           </p>
@@ -139,11 +139,14 @@ export function PromptCacheOverviewSummary({
 
 /** The overview's prompt cache card for the shown host; nothing while it loads or can't answer. */
 export function PromptCacheOverviewCard({
-  onViewBreakdown
+  onViewBreakdown,
+  refreshKey
 }: {
   onViewBreakdown: () => void
+  /** Bumped by the overview's Refresh, so the card asks again; a failed read keeps its last answer. */
+  refreshKey: number
 }): React.JSX.Element | null {
-  const loaded = usePromptCacheBreakdown(0)
+  const loaded = usePromptCacheBreakdown(refreshKey)
   return loaded.kind === 'loaded' ? (
     <PromptCacheOverviewSummary breakdown={loaded.breakdown} onViewBreakdown={onViewBreakdown} />
   ) : null
