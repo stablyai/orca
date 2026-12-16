@@ -2,6 +2,7 @@ import { Fragment, memo, useContext, useLayoutEffect, useMemo, useRef, useState 
 import { VIRTUALIZED_LIST_MIN_ROWS } from '@/components/ui/virtualized-list'
 import { setWithLRU } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
 import { NativeChatDisclosureContext } from '../../messages/disclosure/native-chat-disclosure-store'
+import { registerBotUpdateWindow } from '../../viewport/find/native-chat-layout-anchor'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import { NativeChatToolRunWindowContext } from './native-chat-tool-run-window-context'
 import { observeNativeChatToolRunOffset } from './observe-native-chat-tool-run-offset'
@@ -121,8 +122,22 @@ export function NativeChatToolRunMembers<Member extends KeyedMember>({
     drawsEveryRow,
     initialRowIndexes,
     rangeExtractor,
+    exactSizes: botUpdates,
     enabled: canWindow
   })
+  useLayoutEffect(() => {
+    const list = membersRef.current
+    if (botUpdates && list) {
+      if (!canWindow) {
+        return registerBotUpdateWindow(list)
+      }
+      return registerBotUpdateWindow(list, (key) => {
+        const index = rowIndexByKey.get(key)
+        return index === undefined ? undefined : virtualizer.measurementsCache[index]
+      })
+    }
+    return undefined
+  }, [botUpdates, canWindow, rowIndexByKey, virtualizer])
   useLayoutEffect(
     () => () => {
       if (measurements && measurementKey !== undefined) {
@@ -141,7 +156,7 @@ export function NativeChatToolRunMembers<Member extends KeyedMember>({
       ref={membersRef}
       className={
         botUpdates
-          ? 'relative ml-2 mt-1 border-l border-border pl-3'
+          ? 'relative ml-2 mt-1 border-l border-border pl-3 @max-[240px]/agent-row:ml-0 @max-[240px]/agent-row:pl-2'
           : 'relative ml-1.75 mt-0.5 border-l border-chat-code-border pl-3.25'
       }
       data-native-chat-tool-run-members

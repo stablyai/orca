@@ -60,6 +60,9 @@ function previewCutShort(
   end: HTMLElement,
   action: HTMLElement | null
 ): boolean {
+  if (preview.scrollHeight > preview.clientHeight + 1) {
+    return true
+  }
   const overflow = textOverflow(preview)
   if (overflow > 0.01) {
     return true
@@ -149,10 +152,11 @@ export function NativeChatAgentMessageRow({
   const endRef = useRef<HTMLSpanElement | null>(null)
   const actionRef = useRef<HTMLSpanElement | null>(null)
   const [previewCut, setPreviewCut] = useState(false)
+  const [toggleFocused, setToggleFocused] = useState(false)
   const expandable = details !== null
   const open = disclosure.open
-  // A line that shows the whole message opens nothing, unless the row is cut short or already open.
-  const toggles = expandable && (more || preview === '' || previewCut || open)
+  // A wider update can show the whole message again. Keep its disclosure until focus moves.
+  const toggles = expandable && (more || preview === '' || previewCut || open || toggleFocused)
   const shown = toggles && (open || findActive)
   const measures = expandable && !more && preview !== '' && !shown
   useLayoutEffect(() => {
@@ -197,13 +201,19 @@ export function NativeChatAgentMessageRow({
     'relative',
     toggles && 'pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto'
   )
+  // Fold members also expose a text-relative container for their compact rows.
   return (
-    <div className={cn('@container/agent-row', className)}>
+    <div
+      className={cn(
+        '@container/agent-row [[data-native-chat-bot-fold-member]_&]:text-sm [[data-native-chat-bot-fold-member]_&]:[container-name:agent-row_bot-update]',
+        className
+      )}
+    >
       <div
         ref={rowRef}
         className={cn(
           NATIVE_CHAT_TIMELINE_ROW_CLASS,
-          'group/agent-row',
+          'group/agent-row @max-[14em]/bot-update:grid @max-[14em]/bot-update:grid-cols-[auto_minmax(0,1fr)_auto] @max-[14em]/bot-update:gap-x-1 @max-[14em]/bot-update:gap-y-0',
           toggles && NATIVE_CHAT_TIMELINE_ROW_INTERACTIVE_CLASS,
           '@max-[400px]/agent-row:has-[[data-agent-start-items]]:items-start',
           previewShown &&
@@ -215,7 +225,13 @@ export function NativeChatAgentMessageRow({
             type="button"
             aria-expanded={shown}
             aria-controls={shown ? detailsId : undefined}
-            className="absolute inset-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onFocus={(event) => {
+              if (event.currentTarget.closest('[data-native-chat-bot-fold-member]')) {
+                setToggleFocused(true)
+              }
+            }}
+            onBlur={() => setToggleFocused(false)}
+            className="absolute inset-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring @max-[14em]/bot-update:focus-visible:ring-inset"
             onClick={() => {
               disclosure.setOpen(!open)
               onOpenChange?.(!open)
@@ -239,25 +255,29 @@ export function NativeChatAgentMessageRow({
         <span
           className={cn(
             content,
-            'flex min-w-0 shrink items-center gap-1.5 whitespace-nowrap',
+            'flex min-w-0 shrink items-center gap-1.5 whitespace-nowrap @max-[14em]/bot-update:contents',
             // A narrow row moves item chips that can't fit beside the name under it, to the kind
             // word's edge, which is the first line's edge too: the names join this box to wrap in it.
-            '@max-[400px]/agent-row:max-w-fit @max-[400px]/agent-row:grow @max-[400px]/agent-row:basis-0 @max-[400px]/agent-row:gap-1 @max-[400px]/agent-row:overflow-x-clip @max-[400px]/agent-row:has-[[data-agent-start-items]]:flex-wrap'
+            '@max-[400px]/agent-row:max-w-fit @max-[400px]/agent-row:grow @max-[400px]/agent-row:basis-0 @max-[400px]/agent-row:gap-1 @max-[400px]/agent-row:overflow-clip @max-[400px]/agent-row:[overflow-clip-margin:6px] @max-[400px]/agent-row:has-[[data-agent-start-items]]:flex-wrap'
           )}
         >
           {kind ? (
-            <span aria-hidden className="shrink-0 @max-[400px]/agent-row:me-0.5">
+            <span
+              aria-hidden
+              className="shrink-0 @max-[400px]/agent-row:me-0.5 @max-[14em]/bot-update:text-xs @max-[14em]/bot-update:whitespace-normal @max-[14em]/bot-update:[overflow-wrap:anywhere]"
+            >
               {kind}
             </span>
           ) : null}
           <span
             className={cn(
-              // The preview takes only the room left after the names, so it gives way first. Past the
-              // cap the name, then its items, cut short; past their floors the end clips sideways only,
-              // keeping focus rings whole.
-              'flex min-w-0 shrink items-center overflow-x-clip gap-1 font-medium text-chat-sender',
+              // The preview yields to the names. Leave room at the clip edge for sender padding and its focus ring.
+              'flex min-w-0 shrink items-center overflow-clip gap-1 font-medium text-chat-sender [overflow-clip-margin:6px]',
               wideNames ? 'max-w-full' : 'max-w-[max(100cqw-13rem,14rem)]',
-              '@max-[400px]/agent-row:contents'
+              '@max-[400px]/agent-row:contents @max-[14em]/bot-update:[&>.truncate]:min-w-0 @max-[14em]/bot-update:[&_button]:relative @max-[400px]/bot-update:pointer-coarse:[&>button]:min-h-7',
+              kind
+                ? '@max-[14em]/bot-update:[&>.truncate]:col-span-full'
+                : '@max-[14em]/bot-update:[&>.truncate]:col-start-2'
             )}
           >
             {names(!toggles)}
@@ -273,7 +293,8 @@ export function NativeChatAgentMessageRow({
             className={cn(
               content,
               'min-w-0 grow basis-0 truncate',
-              '@max-[400px]/agent-row:order-last @max-[400px]/agent-row:max-w-none @max-[400px]/agent-row:basis-full @max-[400px]/agent-row:ps-6'
+              '@max-[400px]/agent-row:order-last @max-[400px]/agent-row:max-w-none @max-[400px]/agent-row:basis-full @max-[400px]/agent-row:ps-6',
+              '@max-[14em]/bot-update:col-span-full @max-[14em]/bot-update:line-clamp-2 @max-[14em]/bot-update:ps-0! @max-[14em]/bot-update:leading-snug @max-[14em]/bot-update:whitespace-normal @max-[14em]/bot-update:[overflow-wrap:anywhere] @max-[6em]/bot-update:line-clamp-3'
             )}
           >
             {preview}
@@ -283,14 +304,14 @@ export function NativeChatAgentMessageRow({
         {/* Pinned to the row's end: count, hover actions, and the aligned right-column chevron. */}
         <span
           ref={endRef}
-          className="ms-auto flex min-h-lh shrink-0 items-center gap-1.5 empty:hidden"
+          className="ms-auto flex min-h-lh shrink-0 items-center gap-1.5 empty:hidden @max-[14em]/bot-update:contents"
         >
           {countLabel ? (
             <span
               aria-hidden={toggles || undefined}
               className={cn(
                 content,
-                'shrink-0 text-xs tabular-nums whitespace-nowrap text-chat-foreground-faint'
+                'shrink-0 text-xs tabular-nums whitespace-nowrap text-chat-foreground-faint @max-[14em]/bot-update:col-span-full @max-[14em]/bot-update:whitespace-normal'
               )}
             >
               {countLabel}
@@ -307,7 +328,10 @@ export function NativeChatAgentMessageRow({
               kind="chevron"
               open={shown}
               revealOnHover
-              className={cn('ms-0', !toggles && 'invisible')}
+              className={cn(
+                'ms-0 @max-[14em]/bot-update:col-start-3 @max-[14em]/bot-update:row-start-1 @max-[14em]/bot-update:can-hover:opacity-100',
+                !toggles && 'invisible @max-[14em]/bot-update:hidden'
+              )}
             />
           ) : null}
         </span>
@@ -319,7 +343,12 @@ export function NativeChatAgentMessageRow({
           findActive={findActive}
           rows={detailsAreRows}
         >
-          {timestamp !== null ? <NativeChatMessageTimestamp timestamp={timestamp} /> : null}
+          {timestamp !== null ? (
+            <NativeChatMessageTimestamp
+              timestamp={timestamp}
+              className="@max-[14em]/bot-update:whitespace-normal"
+            />
+          ) : null}
           {details}
         </NativeChatEventDetails>
       ) : null}

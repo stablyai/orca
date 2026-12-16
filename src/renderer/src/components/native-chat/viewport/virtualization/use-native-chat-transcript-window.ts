@@ -10,7 +10,7 @@ import {
 } from './native-chat-row-height-estimate'
 import { useNativeChatRowMeasure } from './use-native-chat-row-measure'
 import { useNativeChatWindowKeys } from './use-native-chat-window-keys'
-import { useNativeChatRestoreFindAnchor } from '../find/NativeChatFindLayoutAnchor'
+import { useNativeChatRestoreFindAnchor } from '../find/use-native-chat-restore-find-anchor'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { useNativeChatViewportAlign } from './use-native-chat-viewport-align'
 import type { NativeChatTranscriptWindow } from './native-chat-transcript-window-types'
@@ -26,7 +26,7 @@ import {
   useNativeChatKeptRowSizesState
 } from './use-native-chat-kept-row-sizes'
 import { useNativeChatFallbackAnchor } from './use-native-chat-fallback-anchor'
-import { nextKeyedTranscriptState } from '../keyed-transcript-state'
+import { nextKeyedTranscriptState, type KeyedTranscriptState } from '../keyed-transcript-state'
 import { geometryOf, type ScrollGeometry } from '../scroll/native-chat-autoscroll'
 
 /** Overscan by row because chat rows vary widely in height and rendering cost. */
@@ -81,14 +81,10 @@ export function useNativeChatTranscriptWindow({
     transcriptKey
   )
   const scaledGapPx = NATIVE_CHAT_ROW_GAP_PX * typography.spacingScale
-  const [jumpDrawnAboveState, setJumpDrawnAboveState] = useState<{
-    key: string | undefined
-    value: number
-  }>({ key: transcriptKey, value: 0 })
-  const jumpDrawnAbovePx = jumpDrawnAboveState.key === transcriptKey ? jumpDrawnAboveState.value : 0
+  const [inset, setInset] = useState<KeyedTranscriptState<number>>({ key: transcriptKey, value: 0 })
+  const jumpDrawnAbovePx = inset.key === transcriptKey ? inset.value : 0
   const setJumpDrawnAbovePx = useCallback(
-    (px: number) =>
-      setJumpDrawnAboveState((previous) => nextKeyedTranscriptState(previous, transcriptKey, px)),
+    (px: number) => setInset((previous) => nextKeyedTranscriptState(previous, transcriptKey, px)),
     [transcriptKey]
   )
   const { kept, keepRows, initialMeasurementsCache, swapping } = useNativeChatKeptRowSizesState(
@@ -129,10 +125,8 @@ export function useNativeChatTranscriptWindow({
     }
   })
   syncVirtualizerKeptRowSizesOnSwap(virtualizer, transcriptKey, kept)
-  const virtualItems = windowRange.items(
-    virtualizer,
-    isVisible && !unfoldedForFind && revealIndex < 0
-  )
+  const keepReader = isVisible && !unfoldedForFind && revealIndex < 0
+  const virtualItems = windowRange.items(virtualizer, keepReader)
   useLayoutEffect(() => {
     virtualizerScrollOffset.current = () => virtualizer.scrollOffset
     syncHistoryInset(showOlderHistory)
@@ -287,8 +281,10 @@ export function useNativeChatTranscriptWindow({
     [endAlign, scrollRef, virtualizer]
   )
 
+  const readerInput = useRef(0)
   // Release the virtualizer’s held jump target so later measurements cannot undo reader movement.
   const cancelAlign = useCallback(() => {
+    readerInput.current += 1
     if (isAlignHeld()) {
       reconcileReaderScroll(true)
     }
@@ -307,8 +303,12 @@ export function useNativeChatTranscriptWindow({
     return geometry
   }, [])
 
+  const width = virtualizer.scrollRect?.width ?? 0
+  const viewportOffset = virtualizer.scrollOffset ?? 0
   return {
     virtualItems,
+    viewport: { isVisible, typography, width, offset: viewportOffset },
+    readerInputVersion: () => readerInput.current,
     totalSize: virtualizer.getTotalSize(),
     scrollMargin,
     sizerRef,

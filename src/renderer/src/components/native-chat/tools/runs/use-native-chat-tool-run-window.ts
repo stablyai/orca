@@ -1,5 +1,10 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
-import { elementScroll, useVirtualizer, type VirtualizerOptions } from '@tanstack/react-virtual'
+import {
+  elementScroll,
+  measureElement,
+  useVirtualizer,
+  type VirtualizerOptions
+} from '@tanstack/react-virtual'
 import { VIRTUALIZED_LIST_OVERSCAN } from '@/components/ui/virtualized-list'
 import type { NativeChatToolRunScroll } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import type { NativeChatToolRunRow } from './native-chat-tool-run-rows'
@@ -22,6 +27,7 @@ export function useNativeChatToolRunWindow({
   rangeExtractor,
   initialRowIndexes,
   estimateSize = estimateRowSize,
+  exactSizes = false,
   enabled = true,
   anchorsAboveView = false
 }: {
@@ -45,6 +51,7 @@ export function useNativeChatToolRunWindow({
   }) => number[]
   estimateSize?: (index: number) => number
   initialRowIndexes?: readonly number[]
+  exactSizes?: boolean
   enabled?: boolean
   /** A row above the scrolled view that changes height keeps the view still, whichever way the
    *  reader last scrolled. */
@@ -67,6 +74,11 @@ export function useNativeChatToolRunWindow({
       : { scrollToFn: elementScroll }),
     initialMeasurementsCache: initialMeasurementsCache ?? [],
     estimateSize,
+    // Fractional updates accumulate across the mounted window when text wraps or the font changes.
+    measureElement: (element, entry, instance) =>
+      (exactSizes && !instance.options.useCachedMeasurements
+        ? entry?.borderBoxSize[0]?.blockSize
+        : undefined) ?? measureElement(element, entry, instance),
     enabled,
     getItemKey,
     overscan: VIRTUALIZED_LIST_OVERSCAN,

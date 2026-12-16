@@ -9,7 +9,11 @@ export function useNativeChatRowTypography(
 ) {
   const [columnWidthPx, setColumnWidthPx] = useState<number | null>(null)
   const commitWidth = useCallback((width: number | null) => {
-    setColumnWidthPx(nativeChatColumnWidthBucket(width))
+    // A hidden column measures zero. Retain the last visible width for incoming rows.
+    const bucket = nativeChatColumnWidthBucket(width)
+    if (bucket !== null) {
+      setColumnWidthPx(bucket)
+    }
   }, [])
   const measureWidth = useMeasuredWidth(commitWidth)
   const measureContent = useCallback(

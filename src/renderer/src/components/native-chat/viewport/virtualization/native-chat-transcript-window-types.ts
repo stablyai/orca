@@ -1,10 +1,19 @@
 import type { VirtualItem } from '@tanstack/react-virtual'
 import type { ScrollGeometry } from '../scroll/native-chat-autoscroll'
+import type { NativeChatRowTypography } from './native-chat-row-height-estimate'
 import type { NativeChatAlignEdge } from './use-native-chat-viewport-align'
 
 /** What the transcript's virtual window gives its rows, scroll owner and Find. */
 export type NativeChatTranscriptWindow = {
   virtualItems: VirtualItem[]
+  viewport: {
+    isVisible: boolean
+    typography: NativeChatRowTypography
+    width: number
+    offset: number
+  }
+  /** Reattaching a parked tab also clears alignment. Only reader input should cancel a pending restore. */
+  readerInputVersion: () => number
   totalSize: number
   scrollMargin: number
   sizerRef: (node: HTMLDivElement | null) => void
@@ -28,6 +37,6 @@ export type NativeChatTranscriptWindow = {
   /** Rebase a pending end reconcile while the reader takes over this frame. */
   reconcileReaderScroll: (isTakingOver: boolean) => void
   /** Put the reader back on a message after Find folds or unfolds the transcript. */
-  restoreFindAnchor: (messageId: string, offset: number) => void
+  restoreFindAnchor: (messageId: string, offset: number, rowOffset?: number) => void
   unfoldedForFind: boolean
 }
