@@ -1,29 +1,43 @@
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { captureActiveRpcCall } from '../../rpc/callers/active-call'
 import { retainBrowserMemoryPageForAgent } from '../../../browser/guest-lifecycle/browser-page-memory'
-import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { BrowserOwnerWindowTarget } from '../commands/browser-command-contracts'
 import type { BrowserTabSplitDirection } from '../../../../shared/browser/workspaces/browser-tab-split-direction'
 import type { BrowserTabCreateRequest } from '../../../../shared/browser/workspaces/browser-tab-create-request'
+import {
+  resolveReadyBrowserTargetWindowId,
+  type BrowserTargetWindowHost
+} from './browser-target-window'
 
 // Covers placement probe (15s) + browser.tabCreate (15s) + snapshot refresh (15s) + materialization (8s).
 const CLIENT_HOSTED_TAB_CREATE_TIMEOUT_MS = 60_000
+const TAB_CREATE_TIMEOUT_MS = 10_000
 
-/** The window whose renderer opens the tab: the workspace's owner, which alone may add its tabs
- *  (a workspace opened in its own window refuses tabs from the main window), else the main one. */
-export function browserTabCreateWindowId(
-  host: Pick<RuntimeBrowserCommandHost, 'getAuthoritativeWindowId' | 'ownerWindowKeyForWorkspace'>,
-  worktreeId: string | undefined
-): number {
-  const desktop = getRuntimeDesktopSurface()
-  const ownerKey = worktreeId ? (host.ownerWindowKeyForWorkspace?.(worktreeId) ?? null) : null
-  const ownerWindowId = ownerKey !== null ? (desktop.windowIdOfKey?.(ownerKey) ?? null) : null
-  return ownerWindowId !== null && desktop.hasLiveRenderer(ownerWindowId)
-    ? ownerWindowId
-    : host.getAuthoritativeWindowId()
+type BrowserTabCreatePlace = {
+  browserTabId?: string
+  afterTabId?: string
+  hostId?: ExecutionHostId
+  ownerPageId?: string
+}
+
+function browserTabCreateOwnerTarget(
+  worktreeId: string | undefined,
+  split: { direction: BrowserTabSplitDirection; fromTabId?: string } | undefined,
+  clientHostedSourcePageId: string | undefined,
+  place: BrowserTabCreatePlace | undefined
+): BrowserOwnerWindowTarget {
+  const browserPageId = clientHostedSourcePageId ?? place?.browserTabId ?? place?.ownerPageId
+  return {
+    worktreeId,
+    hostId: place?.hostId,
+    browserPageId,
+    tabId: browserPageId ? undefined : (place?.afterTabId ?? split?.fromTabId)
+  }
 }
 
 export async function createBrowserTabInRenderer(
-  host: Pick<RuntimeBrowserCommandHost, 'getAuthoritativeWindowId' | 'ownerWindowKeyForWorkspace'>,
+  host: BrowserTargetWindowHost,
   url: string,
   worktreeId: string | undefined,
   profileId: string | undefined,
@@ -35,14 +49,15 @@ export async function createBrowserTabInRenderer(
   split?: { direction: BrowserTabSplitDirection; fromTabId?: string },
   /** Opens a paired server's This-device tab beside this client-hosted page instead of locally. */
   clientHostedSourcePageId?: string,
-  /** Layout owner: the tab the page joins, or the tab a new tab follows. */
-  place?: { browserTabId?: string; afterTabId?: string }
+  /** Layout owner: the tab the page joins, the tab a new tab follows, or routing hints. */
+  place?: BrowserTabCreatePlace
 ): Promise<{ browserPageId: string }> {
-  // A client-hosted tab opens beside its source page, which the main window shows.
-  const windowId = clientHostedSourcePageId
-    ? host.getAuthoritativeWindowId()
-    : browserTabCreateWindowId(host, worktreeId)
   const desktop = getRuntimeDesktopSurface()
+  const windowId = await resolveReadyBrowserTargetWindowId(
+    host,
+    browserTabCreateOwnerTarget(worktreeId, split, clientHostedSourcePageId, place),
+    TAB_CREATE_TIMEOUT_MS
+  )
   const withCaller = captureActiveRpcCall()
   const request: Omit<BrowserTabCreateRequest, 'requestId'> = {
     url,
@@ -66,7 +81,9 @@ export async function createBrowserTabInRenderer(
     channel: 'browser:requestTabCreate',
     replyChannel: 'browser:tabCreateReply',
     payload: request,
-    timeoutMs: clientHostedSourcePageId ? CLIENT_HOSTED_TAB_CREATE_TIMEOUT_MS : 10_000,
+    timeoutMs: clientHostedSourcePageId
+      ? CLIENT_HOSTED_TAB_CREATE_TIMEOUT_MS
+      : TAB_CREATE_TIMEOUT_MS,
     timeoutMessage: 'Tab creation timed out'
   })
   if (reply.error) {

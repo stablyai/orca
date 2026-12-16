@@ -19,7 +19,7 @@ export type BrowserTabProfileCloneDependencies = {
       RuntimeBrowserCommandHost,
       | 'getAvailableAuthoritativeWindowId'
       | 'getAuthoritativeWindowId'
-      | 'ownerWindowKeyForWorkspace'
+      | 'ownerWindowKeyForBrowserTarget'
     >
   targets: Pick<
     RuntimeBrowserCommandTargets,
@@ -81,7 +81,13 @@ async function createBesideEnginePage(
     sourceTab.url,
     worktreeId,
     profile.id,
-    profile.partition
+    profile.partition,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    { ownerPageId: sourceBrowserPageId }
   )
   // Do not return an inoperable clone before its webview registers.
   try {

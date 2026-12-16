@@ -6,7 +6,8 @@ import type {
   RuntimeDesktopSurface
 } from '../runtime/construction/runtime-desktop-surface'
 import { rendererPublicationThrottle } from '../window/visibility/renderer-publication-throttle'
-import { appWindowByKey } from '../window/app-window-registry'
+import { appWindowByKey, isAppWindowRendererCrashed } from '../window/app-window-registry'
+import { whenBrowserWindowReady } from '../browser/guest-lifecycle/browser-main-window-readiness'
 
 function liveRenderer(windowId: number): Electron.WebContents | null {
   const window = BrowserWindow.fromId(windowId)
@@ -43,6 +44,7 @@ export const electronRendererWindows: Pick<
   | 'holdRendererPublication'
   | 'rendererIdOfWindow'
   | 'windowIdOfKey'
+  | 'whenBrowserTabsReady'
 > = {
   hasWindow: (windowId) => {
     const window = BrowserWindow.fromId(windowId)
@@ -63,5 +65,9 @@ export const electronRendererWindows: Pick<
     return renderer ? rendererPublicationThrottle.acquire(renderer) : () => {}
   },
   rendererIdOfWindow: (windowId) => liveRenderer(windowId)?.id ?? null,
-  windowIdOfKey: (windowKey) => appWindowByKey(windowKey)?.window.id ?? null
+  windowIdOfKey: (windowKey) => {
+    const entry = appWindowByKey(windowKey)
+    return entry && !isAppWindowRendererCrashed(entry) ? entry.window.id : null
+  },
+  whenBrowserTabsReady: (windowId, timeoutMs) => whenBrowserWindowReady(windowId, timeoutMs)
 }

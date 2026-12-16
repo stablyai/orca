@@ -8,6 +8,7 @@ import type { AgentBrowserBridge } from '../../../browser/agent-browser/agent-br
 import { BrowserError } from '../../../browser/browser-error'
 import { browserPopupPageWebContentsId } from '../../../browser/guest-lifecycle/popups/browser-popup-page-id'
 import { liveBrowserGuest } from '../../../browser/guest-lifecycle/live-browser-guest'
+import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
 import {
   browserPageNotFound,
   browserPageUnlisted,
@@ -29,7 +30,7 @@ import type {
   ResolvedBrowserCommandTarget,
   ResolvedBrowserPageWebContents
 } from './browser-command-contracts'
-import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
+import { createBrowserTargetWindowMessenger } from '../tabs/browser-target-window'
 import { wakeBrowserClientPage } from '../../../browser/client-pages/lifecycle/browser-client-page-memory-registry'
 import { resolveBrowserPageAlias } from '../tabs/browser-page-alias'
 import { throwIfAdmissionAborted, untilAborted } from './browser-page-admission-cancel'
@@ -37,18 +38,28 @@ import { throwIfAdmissionAborted, untilAborted } from './browser-page-admission-
 const MAIN_WINDOW_READY_WAIT_MS = 8_000
 
 export class RuntimeBrowserCommandTargets {
+  private readonly windowMessenger: ReturnType<typeof createBrowserTargetWindowMessenger>
+
   constructor(
     private readonly host: Pick<
       RuntimeBrowserCommandHost,
       | 'getAgentBrowserBridge'
       | 'resolveWorkspaceSelector'
       | 'getAuthoritativeWindowId'
+      | 'ownerWindowKeyForBrowserTarget'
       | 'retireRuntimeOwnedBrowserSessionTab'
       | 'serveBrowserTabs'
       | 'readBrowserTabBar'
     > &
       Partial<Pick<RuntimeBrowserCommandHost, 'getRuntimeBrowserPageRegistry'>>
-  ) {}
+  ) {
+    this.windowMessenger = createBrowserTargetWindowMessenger(
+      host,
+      (id) => browserManager.getWorktreeIdForTab(id),
+      () => whenBrowserMainWindowReady(MAIN_WINDOW_READY_WAIT_MS),
+      MAIN_WINDOW_READY_WAIT_MS
+    )
+  }
 
   async withPageOperation<T>(
     params: BrowserCommandTargetParams,
@@ -291,36 +302,21 @@ export class RuntimeBrowserCommandTargets {
   }
 
   // A reloaded renderer drops activateView until it has restored the tab to mount.
-  private async sendActivateView(payload: {
+  private sendActivateView(payload: {
     worktreeId?: string
     browserPageId?: string
   }): Promise<void> {
-    const windowId = this.host.getAuthoritativeWindowId()
-    await whenBrowserMainWindowReady(MAIN_WINDOW_READY_WAIT_MS)
-    if (!getRuntimeDesktopSurface().sendToWindow(windowId, 'browser:activateView', payload)) {
-      throw new Error('No renderer window available')
-    }
-  }
-
-  // Best effort: with no window (shutdown/headless) there is no view to update.
-  private notifyRenderer(channel: string, payload: unknown): void {
-    try {
-      getRuntimeDesktopSurface().sendToWindow(
-        this.host.getAuthoritativeWindowId(),
-        channel,
-        payload
-      )
-    } catch {}
+    return this.windowMessenger.activateView(payload)
   }
 
   // Automation may bypass Electron navigation events; publish authoritative URL/title updates.
   notifyRendererNavigation(browserPageId: string, url: string, title: string): void {
-    this.notifyRenderer('browser:navigation-update', { browserPageId, url, title })
+    this.windowMessenger.navigation(browserPageId, url, title)
   }
 
   // Scope --focus to its worktree so parallel agents cannot move each other's view.
   notifyRendererBrowserPaneFocus(worktreeId: string | undefined, browserPageId: string): void {
-    this.notifyRenderer('browser:pane-focus', { worktreeId: worktreeId ?? null, browserPageId })
+    this.windowMessenger.paneFocus(worktreeId, browserPageId)
   }
 
   async browserSnapshot(

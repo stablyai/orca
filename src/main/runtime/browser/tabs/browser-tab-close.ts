@@ -7,6 +7,7 @@ import {
 import { BrowserError } from '../../../browser/browser-error'
 import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
 import { closeBrowserTabInRenderer } from './browser-tab-renderer-close'
+import { resolveReadyBrowserTargetWindowId } from './browser-target-window'
 import { resolveBrowserPageReference } from './browser-page-alias'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from '../commands/browser-command-targets'
@@ -30,6 +31,7 @@ export class RuntimeBrowserTabClose {
       | 'getAvailableAuthoritativeWindowId'
       | 'getOffscreenBrowserBackend'
       | 'getAuthoritativeWindowId'
+      | 'ownerWindowKeyForBrowserTarget'
     > &
       Partial<Pick<RuntimeBrowserCommandHost, 'readBrowserTabBar'>>,
     private readonly targets: Pick<
@@ -88,12 +90,14 @@ export class RuntimeBrowserTabClose {
     const selected = indexed ?? current?.tab
     const namedPageId = pageParam ?? selected?.browserPageId ?? null
     const explicitPage = namedPageId !== null
+    const resolvedExplicitWorkspace =
+      !selected && explicitPage && params.worktree
+        ? await this.host.resolveWorkspaceSelector(params.worktree)
+        : undefined
     const worktreeId = selected
       ? (selected.worktreeId ?? undefined)
       : explicitPage
-        ? params.worktree
-          ? (await this.host.resolveWorkspaceSelector(params.worktree)).id
-          : undefined
+        ? resolvedExplicitWorkspace?.id
         : await this.targets.resolveBrowserWorktreeId(params.worktree)
 
     let tabId: string | null = null
@@ -163,7 +167,21 @@ export class RuntimeBrowserTabClose {
       throw new BrowserError('browser_tab_not_found', `Browser page ${tabId} was not found${scope}`)
     }
 
-    const windowId = authoritativeWindowId ?? this.host.getAuthoritativeWindowId()
+    const ownerWorktreeId =
+      worktreeId ?? (tabId ? browserManager.getWorktreeIdForTab(tabId) : undefined) ?? undefined
+    const windowId = await resolveReadyBrowserTargetWindowId(
+      {
+        getAuthoritativeWindowId: () =>
+          authoritativeWindowId ?? this.host.getAuthoritativeWindowId(),
+        ownerWindowKeyForBrowserTarget: this.host.ownerWindowKeyForBrowserTarget
+      },
+      {
+        worktreeId: ownerWorktreeId,
+        hostId: resolvedExplicitWorkspace?.hostId,
+        browserPageId: tabId ?? undefined
+      },
+      10_000
+    )
     await closeBrowserTabInRenderer(windowId, tabId, worktreeId)
     if (tabId) {
       closeBrowserMemoryPage(tabId)
