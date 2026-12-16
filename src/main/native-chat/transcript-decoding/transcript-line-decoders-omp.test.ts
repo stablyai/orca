@@ -8,7 +8,8 @@ import {
 import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../../../shared/native-chat/transcript/notices/native-chat-notice'
 import {
   decodeOmpChatTranscriptLine,
-  decodeOmpTranscriptLine
+  decodeOmpTranscriptLine,
+  displayedCustomMessageBlocks
 } from './transcript-line-decoders-omp'
 
 describe('decodeOmpTranscriptLine', () => {
@@ -177,5 +178,121 @@ describe('decodeOmpChatTranscriptLine', () => {
     const decoded = decodeOmpChatTranscriptLine(line, 'fallback')
     expect(decoded?.role).toBe('system')
     expect(decoded && isAgentSessionReplyBoundary(decoded)).toBe(false)
+  })
+})
+
+describe('displayedCustomMessageBlocks pi-goal compaction', () => {
+  const goal = {
+    version: 1,
+    id: '1770000000000-abc123',
+    objective: 'Improve benchmark coverage until the suite has strong evidence',
+    status: 'active',
+    tokenBudget: 50000,
+    tokensUsed: 12500,
+    timeUsedSeconds: 5400,
+    createdAt: 1770000000000,
+    updatedAt: 1770009000000
+  }
+
+  const continuationRecord = () => {
+    const record: {
+      type: string
+      id: string
+      customType: string
+      display: boolean
+      content: string
+      details: unknown
+    } = {
+      type: 'custom_message',
+      id: 'g1',
+      customType: 'pi-goal-event',
+      display: true,
+      content:
+        'Continue pursuing the active goal.\n\n## Goal\n\nImprove benchmark coverage until the suite has strong evidence\n\n- Time spent pursuing goal: 5400 seconds\n- Tokens used: 12500\n- Token budget: 50000\n\nAudit completion with real evidence before calling update_goal.',
+      details: { kind: 'continuation', goal, timestamp: 1770009000123 }
+    }
+    return record
+  }
+
+  it('collapses a pi-goal continuation event to a compact one-line status, not the raw prompt', () => {
+    const blocks = displayedCustomMessageBlocks(continuationRecord())
+    expect(blocks).toEqual([
+      {
+        type: 'text',
+        text: 'pi-goal: continuing — Improve benchmark coverage until the suite has strong evidence (12.5K / 50K tokens)',
+        presentation: 'pi-goal'
+      }
+    ])
+  })
+
+  it('reports budget-limited events without leaking the full budget-stop prompt', () => {
+    const record = continuationRecord()
+    record.details = {
+      kind: 'budget_limited',
+      goal: { ...goal, status: 'budget_limited', tokensUsed: 50000 },
+      timestamp: 1770010000000
+    }
+    const blocks = displayedCustomMessageBlocks(record)
+    expect(blocks).toHaveLength(1)
+    expect(JSON.stringify(blocks)).not.toContain('Wrap up this turn soon')
+    expect(JSON.stringify(blocks)).toContain('budget reached')
+  })
+
+  it('compacts completion events to status and usage', () => {
+    const record = continuationRecord()
+    record.details = {
+      kind: 'complete',
+      goal: { ...goal, status: 'complete' },
+      timestamp: 1770011000000
+    }
+    const blocks = displayedCustomMessageBlocks(record)
+    expect(JSON.stringify(blocks)).not.toContain('update_goal')
+    expect(JSON.stringify(blocks)).toContain('achieved')
+  })
+
+  it('falls back to raw content when pi-goal details are missing', () => {
+    const record = continuationRecord()
+    record.details = undefined
+    const blocks = displayedCustomMessageBlocks(record)
+    expect(blocks).toEqual([{ type: 'text', text: record.content }])
+  })
+
+  it('falls back to raw content when the goal state is not a goal state object', () => {
+    const record = continuationRecord()
+    record.details = { kind: 'continuation', goal: { tokensUsed: 'many' }, timestamp: 1 }
+    const blocks = displayedCustomMessageBlocks(record)
+    expect(blocks).toEqual([{ type: 'text', text: record.content }])
+  })
+
+  it('leaves other custom message types untouched', () => {
+    const record = continuationRecord()
+    record.customType = 'something-else'
+    const blocks = displayedCustomMessageBlocks(record)
+    expect(blocks).toEqual([{ type: 'text', text: record.content }])
+  })
+
+  it('summarizes pi-goal events without a budget using elapsed time', () => {
+    const record = continuationRecord()
+    record.details = { kind: 'resumed', goal: { ...goal, tokenBudget: null }, timestamp: 1 }
+    const blocks = displayedCustomMessageBlocks(record)
+    expect(JSON.stringify(blocks)).toContain('1h 30m')
+    expect(JSON.stringify(blocks)).toContain('resumed')
+  })
+
+  it('decodes a pi-goal event through the transcript decoder as one compact row', () => {
+    const line = JSON.stringify(continuationRecord())
+    const decoded = decodeOmpTranscriptLine(line, 'fallback')
+    expect(decoded?.role).toBe('system')
+    expect(decoded?.blocks).toHaveLength(1)
+    expect(JSON.stringify(decoded)).not.toContain('Audit completion with real evidence')
+  })
+
+  it('ignores inherited status keys and falls back to the continuation label', () => {
+    const record = continuationRecord()
+    record.details = { kind: 'constructor', goal, timestamp: 1 }
+    const blocks = displayedCustomMessageBlocks(record)
+    expect(blocks).toHaveLength(1)
+    expect(JSON.stringify(blocks)).toContain('continuing')
+    expect(JSON.stringify(blocks)).not.toContain('native code')
   })
 })

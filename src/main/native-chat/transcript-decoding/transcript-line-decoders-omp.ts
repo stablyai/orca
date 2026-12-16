@@ -17,6 +17,7 @@ import { toolResultOutput } from './transcript-record-blocks'
 import { agentSessionCompactionRow } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 import { structuredAgentSessionStatusBlock } from '../../../shared/agent-session/view/structured-agent-session-status-block'
 import { agentSessionReplyBoundaryBody } from '../agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { piGoalEventBlock } from './pi-goal-custom-message'
 
 const OMP_TODO_REMINDER_PREFIX =
   /^<system-reminder>\nYou stopped with \d+ incomplete todo item\(s\):/
@@ -235,6 +236,10 @@ export function displayedCustomMessageBlocks(record: Record<string, unknown>): N
 }
 
 function ompCustomMessageBlocks(record: Record<string, unknown>): NativeChatBlock[] {
+  if (record.customType === 'pi-goal-event') {
+    const block = piGoalEventBlock(record)
+    return block ? [block] : ompContentBlocks(record.content)
+  }
   if (record.customType !== 'advisor') {
     return ompContentBlocks(record.content)
   }
