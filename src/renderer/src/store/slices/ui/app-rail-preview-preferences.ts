@@ -12,10 +12,11 @@ function reconcileAppRailPreview(
   if (!preview || preview.saving || preview.history !== atWrite.history) {
     return state
   }
-  const before = new Map(Object.entries(atWrite.preferences))
   const entries = Object.entries(preview.preferences)
   const remaining = entries.filter(
-    ([key, value]) => !Object.hasOwn(updates, key) || before.get(key) !== value
+    ([key]) =>
+      !Object.hasOwn(updates, key) ||
+      atWrite.preferenceEdits.get(key) !== preview.preferenceEdits.get(key)
   )
   return remaining.length === entries.length
     ? state

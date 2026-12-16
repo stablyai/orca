@@ -47,6 +47,7 @@ export type AppRailPreview = Pick<UISliceCore, 'activeView' | 'sidebarOpen'> &
       | 'pendingAutomationRunNavigation'
     >
     preferences: AppRailPreferences
+    preferenceEdits: ReadonlyMap<string, symbol>
     saving: boolean
     startedAt: number
   }
@@ -195,7 +196,7 @@ export type UISliceContextual = {
   worktreeCardsMinimalDisplayIntroSeen: boolean
   markWorktreeCardsMinimalDisplayIntroSeen: () => void
   appRailIntroSeen: boolean
-  markAppRailIntroSeen: () => void
+  markAppRailIntroSeen: () => Promise<void>
   /** Open App rail intro: the announcement card, or a preview that shows the rail without saving it. Not persisted. */
   appRailPreview: AppRailPreview | null
   updateAppRailPreferences: (updates: AppRailPreferences) => void

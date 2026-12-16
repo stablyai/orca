@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { translate } from '@/i18n/i18n'
+import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { waitForAppRailSettingsWrites } from '@/store/slices/ui/app-rail-preview-preferences'
 import {
@@ -46,27 +47,34 @@ function trackIntro(action: IntroProps['action'], withDuration = false): void {
 function endIntro(): void {
   const state = useAppStore.getState()
   if (state.activeContextualTourId === APP_RAIL_TOUR_ID) {
-    state.dismissContextualTour(APP_RAIL_TOUR_ID)
+    appStoreActions.dismissContextualTour(APP_RAIL_TOUR_ID)
   }
-  state.setAppRailIntroStage(null)
+  appStoreActions.setAppRailIntroStage(null)
 }
 
 function openExperimentalSettings(action: IntroProps['action']): void {
   trackIntro(action)
-  const state = useAppStore.getState()
-  state.openSettingsTarget({
+  appStoreActions.openSettingsTarget({
     pane: 'experimental',
     repoId: null,
     sectionId: 'experimental-app-rail'
   })
-  state.openSettingsPage()
+  appStoreActions.openSettingsPage()
 }
 
-/** Shows the one-time card. Seen is recorded on show, so a crash or quit can never bring it back. */
-export function openAppRailIntro(): void {
+export async function openAppRailIntro(): Promise<void> {
+  await appStoreActions.markAppRailIntroSeen()
   const state = useAppStore.getState()
-  state.markAppRailIntroSeen()
-  state.setAppRailIntroStage('intro')
+  if (
+    state.appRailIntroStage !== null ||
+    state.settings?.experimentalAppRail !== false ||
+    state.activeModal !== 'none' ||
+    state.worktreeCardsIntroChoice !== null ||
+    state.worktreeCardsMinimalDisplayIntroOpen
+  ) {
+    return
+  }
+  appStoreActions.setAppRailIntroStage('intro')
   trackIntro('shown')
 }
 
@@ -77,11 +85,11 @@ export function previewAppRail(): void {
     if (state.appRailIntroStage !== 'intro' || state.settings?.experimentalAppRail) {
       return
     }
-    state.setAppRailIntroStage('preview')
+    appStoreActions.setAppRailIntroStage('preview')
     trackIntro('previewed')
     returnToTerminalView({ getState: useAppStore.getState, setState: useAppStore.setState })
-    state.setSidebarBody('agents')
-    state.setSidebarOpen(true)
+    appStoreActions.setSidebarBody('agents')
+    appStoreActions.setSidebarOpen(true)
     requestContextualTourWhenReady({
       id: APP_RAIL_TOUR_ID,
       source: 'app_rail_intro',
@@ -89,6 +97,11 @@ export function previewAppRail(): void {
       shouldContinue: () => useAppStore.getState().appRailIntroStage === 'preview'
     })
   })
+}
+
+function railAndInboxEnabled(): boolean {
+  const { settings } = useAppStore.getState()
+  return settings?.experimentalAppRail === true && settings.experimentalActivityCenter === true
 }
 
 /** Saves both settings; the preview stays up (and retryable) if the save fails. */
@@ -105,11 +118,18 @@ export async function keepAppRail(): Promise<void> {
   }
   useAppStore.setState({ appRailPreview: { ...preview, saving: true } })
   try {
-    await state.updateSettingsOrThrow({
+    await appStoreActions.updateSettingsOrThrow({
       ...preview.preferences,
       experimentalAppRail: true,
       experimentalActivityCenter: true
     })
+    // A concurrent Settings write can fence off the successful reply in this renderer.
+    if (!railAndInboxEnabled()) {
+      await appStoreActions.fetchSettings({ deferOwnerWorktreeVisibilityDefaults: true })
+      if (!railAndInboxEnabled()) {
+        throw new Error('App rail and Activity Center are no longer enabled')
+      }
+    }
   } catch {
     useAppStore.setState((s) =>
       s.appRailPreview ? { appRailPreview: { ...s.appRailPreview, saving: false } } : s
@@ -215,8 +235,8 @@ export function revertAppRailPreview(): void {
     }
     trackIntro('reverted', true)
     restorePage(preview)
-    state.setSidebarBody(preview.sidebarBody)
-    state.setSidebarOpen(preview.sidebarOpen)
+    appStoreActions.setSidebarBody(preview.sidebarBody)
+    appStoreActions.setSidebarOpen(preview.sidebarOpen)
     endIntro()
     showDeclinedToast()
   })

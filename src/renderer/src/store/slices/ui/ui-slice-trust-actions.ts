@@ -208,14 +208,10 @@ export function createUiTrustActions(set: UISliceSet, get: UISliceGet): Partial<
         return { worktreeCardsMinimalDisplayIntroSeen: true }
       }),
     appRailIntroSeen: true,
-    markAppRailIntroSeen: () =>
-      set((s) => {
-        if (s.appRailIntroSeen) {
-          return s
-        }
-        window.api.ui.set({ appRailIntroSeen: true }).catch(console.error)
-        return { appRailIntroSeen: true }
-      }),
+    markAppRailIntroSeen: async () => {
+      await window.api.ui.set({ appRailIntroSeen: true })
+      set({ appRailIntroSeen: true })
+    },
     appRailIntroStage: null,
     appRailPreview: null,
     setAppRailIntroStage: (stage) =>
@@ -254,7 +250,8 @@ export function createUiTrustActions(set: UISliceSet, get: UISliceGet): Partial<
                 },
                 startedAt: Date.now(),
                 saving: false,
-                preferences: {}
+                preferences: {},
+                preferenceEdits: new Map<string, symbol>()
               }
             : null
       })),
@@ -264,7 +261,17 @@ export function createUiTrustActions(set: UISliceSet, get: UISliceGet): Partial<
       if (!preview) {
         void state.updateSettings(updates)
       } else if (!preview.saving) {
-        set({ appRailPreview: { ...preview, preferences: { ...preview.preferences, ...updates } } })
+        const preferenceEdits = new Map(preview.preferenceEdits)
+        for (const key of Object.keys(updates)) {
+          preferenceEdits.set(key, Symbol())
+        }
+        set({
+          appRailPreview: {
+            ...preview,
+            preferenceEdits,
+            preferences: { ...preview.preferences, ...updates }
+          }
+        })
       }
     },
     worktreeCardsIntroChoice: null,

@@ -5,6 +5,28 @@ import { capturePersistedUIWriteBaseline } from './persisted-ui-write-baseline'
 import { buildActivationStateTransition } from '@/lib/workspace/activation/worktree-activation-visit'
 import { makeWorktree } from '../worktrees/worktree.test-fixture'
 import { createUIStore, makePersistedUI } from './ui-slice-test-harness'
+import { trackAppRailSettingsWrite } from './app-rail-preview-preferences'
+
+it('preserves a newer off/on edit while reconciling untouched preview choices', async () => {
+  const store = createUIStore()
+  const state = store.getState()
+  state.setAppRailIntroStage('preview')
+  state.updateAppRailPreferences({ showMobileButton: true, showTasksButton: true })
+  const preview = store.getState().appRailPreview
+  if (!preview) {
+    throw new Error('Expected an active preview')
+  }
+  const pending = trackAppRailSettingsWrite(
+    store.setState,
+    preview,
+    { showMobileButton: false, showTasksButton: false },
+    Promise.resolve()
+  )
+  state.updateAppRailPreferences({ showMobileButton: false })
+  state.updateAppRailPreferences({ showMobileButton: true })
+  await pending
+  expect(store.getState().appRailPreview?.preferences).toEqual({ showMobileButton: true })
+})
 
 it('docks the preview without overwriting saved auto-hide unless the user changes it', () => {
   const store = createUIStore()

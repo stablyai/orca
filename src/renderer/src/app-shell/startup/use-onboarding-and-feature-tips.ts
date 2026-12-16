@@ -176,7 +176,7 @@ export function useOnboardingAndFeatureTips() {
         isAppRailIntroAudience(useAppStore.getState())
       ) {
         promptedThisSessionRef.current = true
-        openAppRailIntro()
+        void openAppRailIntro().catch(console.error)
       }
       return
     }
