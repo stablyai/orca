@@ -7,13 +7,8 @@ import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rat
 import { MIN_REFETCH_MS, type DeepSeekRateLimitConfig, type MiniMaxRateLimitConfig, type ZcodePlanRateLimitConfig } from './service-types'
 
 type FetchCycle = (signal: AbortSignal) => Promise<void>
-type BooleanQueuedFlag =
-  | 'grokOnlyFetchQueued'
-  | 'cursorOnlyFetchQueued'
-  | 'copilotOnlyFetchQueued'
-  | 'openCodeGoOnlyFetchQueued'
-  | 'zcodeOnlyFetchQueued'
-  | 'deepseekOnlyFetchQueued'
+// prettier-ignore
+type BooleanQueuedFlag = 'grokOnlyFetchQueued' | 'cursorOnlyFetchQueued' | 'copilotOnlyFetchQueued' | 'openCodeGoOnlyFetchQueued' | 'zcodeOnlyFetchQueued' | 'deepseekOnlyFetchQueued'
 
 export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplicitProviderCycles {
   private missingKimiFetchQueued = false
