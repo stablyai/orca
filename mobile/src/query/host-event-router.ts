@@ -144,12 +144,15 @@ function startHostEventRouter(
   const catchUp = (readSince: number): void => {
     for (const query of signalledQueries(() => true)) {
       if (query.state.fetchStatus === 'fetching') {
-        if (readSince === Infinity) {
+        if (readSince === Infinity && signalOf(query)?.catchUp?.(query.queryKey, ready) !== false) {
           onChange(query)
         }
         continue
       }
-      if (query.state.dataUpdatedAt >= readSince) {
+      if (
+        query.state.dataUpdatedAt >= readSince ||
+        signalOf(query)?.catchUp?.(query.queryKey, ready) === false
+      ) {
         continue
       }
       if (readsNow(query)) {
