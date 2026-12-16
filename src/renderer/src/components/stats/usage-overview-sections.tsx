@@ -212,8 +212,8 @@ export function DailyIntensityGrid({
           const unavailable = day.totalTokens === null
           const label = unavailable
             ? t(
-                'auto.components.stats.usage.overview.sections.outsideLoadedRange',
-                '{{day}} is outside the loaded date range.',
+                'auto.components.stats.usage.overview.sections.usageUnavailableForDay',
+                'Usage data is unavailable for {{day}}.',
                 { day: day.day }
               )
             : t(

@@ -100,9 +100,13 @@ export function getLoadedUsageRanges(
   input: UsageOverviewInput
 ): UsageOverviewModel['loadedRanges'] {
   // The summary belongs to the loaded snapshot, even while a new range is being fetched.
-  return Object.values(input).flatMap(({ scanState, summary }) =>
-    scanState?.enabled && summary ? [summary] : []
-  )
+  return Object.values(input).flatMap(({ scanState, summary, daily }) => {
+    if (!scanState?.enabled || !summary) {
+      return []
+    }
+    // Older hosts prove coverage only from their first recorded day onward.
+    return [{ range: summary.range, rangeStartDay: summary.rangeStartDay ?? daily[0]?.day }]
+  })
 }
 
 export function getRecentUsageDays(
@@ -118,12 +122,10 @@ export function getRecentUsageDays(
     const date = new Date(end)
     date.setDate(end.getDate() - offset)
     const day = formatLocalDay(date)
-    const loaded = loadedRanges.some(({ rangeStartDay, range }) => {
-      // Older hosts send only the range name.
-      return rangeStartDay
-        ? day >= rangeStartDay
-        : offset < (range === '7d' ? 7 : range === '30d' ? 30 : HEATMAP_DAY_COUNT)
-    })
+    const loaded = loadedRanges.some(
+      ({ rangeStartDay, range }) =>
+        range === 'all' || (rangeStartDay != null && day >= rangeStartDay)
+    )
     result.push(
       byDay.get(day) ??
         (loaded ? { ...emptyDailyTotals(day), intensity: 0 } : { day, totalTokens: null })

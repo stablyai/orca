@@ -78,8 +78,11 @@ function registerUsageQueries<
     query(async (scope, range, limit) => {
       await store.whenLoaded()
       // The caller may be a calendar day ahead of or behind this host.
+      const before = getUsageRangeCutoff(range)
+      const first = store.getSnapshot(scope, range, limit)
+      // Summary, daily rows and breakdowns must agree if this read crossed local midnight.
       const rangeStartDay = getUsageRangeCutoff(range)
-      const snapshot = store.getSnapshot(scope, range, limit)
+      const snapshot = rangeStartDay === before ? first : store.getSnapshot(scope, range, limit)
       return {
         ...snapshot,
         summary: { ...snapshot.summary, rangeStartDay }
