@@ -79,10 +79,14 @@ it("never lets an older build's preview replace the newer one's", async () => {
 
 it('classifies receive failures by category while leaving unknown, existing, and sharer errors alone', () => {
   for (const error of [
+    new SkillCloudRequestError(408, SKILL_CLOUD_UNCODED_ERROR, 'Request timeout'),
+    new SkillCloudRequestError(425, SKILL_CLOUD_UNCODED_ERROR, 'Too early'),
     new SkillCloudRequestError(429, 'skill_rate_limit_exceeded', 'Too many requests'),
     new SkillCloudRequestError(503, 'skill_download_disabled', 'Downloads disabled'),
     new SkillCloudRequestError(502, SKILL_CLOUD_UNCODED_ERROR, 'The skill Cloud request failed.'),
     new Error('skill-download-transport-failed'),
+    Object.assign(new Error('skill-download-transport-failed'), { statusCode: 408 }),
+    Object.assign(new Error('skill-download-transport-failed'), { statusCode: 425 }),
     Object.assign(new Error('skill-download-transport-failed'), { statusCode: 429 }),
     Object.assign(new Error('skill-download-transport-failed'), { statusCode: 503 }),
     new Error('skill-cloud-request-timeout'),

@@ -69,12 +69,14 @@ export function reviewFailureLogDetail(step: BotShareFetchStep, error: unknown):
   return `step=${step}${statusPart} code=${code}`
 }
 
+function isTransientHttpStatus(status: number): boolean {
+  return status === 408 || status === 425 || status === 429 || status >= 500
+}
+
 /** Classifies receive-only failures into share error codes; leaves existing codes and unknown errors alone. */
 export function classifyBotShareReviewFailure(error: unknown): unknown {
   if (error instanceof SkillCloudRequestError) {
-    return error.statusCode === 429 || error.statusCode >= 500
-      ? new Error(BOT_SHARE_ERRORS.unreachable)
-      : error
+    return isTransientHttpStatus(error.statusCode) ? new Error(BOT_SHARE_ERRORS.unreachable) : error
   }
   if (!(error instanceof Error)) {
     return error
@@ -85,7 +87,7 @@ export function classifyBotShareReviewFailure(error: unknown): unknown {
   }
   if (message === 'skill-download-transport-failed') {
     const status = statusCodeOf(error)
-    return status !== null && status >= 400 && status < 500 && status !== 429
+    return status !== null && status >= 400 && status < 500 && !isTransientHttpStatus(status)
       ? new Error(BOT_SHARE_ERRORS.packageInvalid)
       : new Error(BOT_SHARE_ERRORS.unreachable)
   }
