@@ -7,9 +7,12 @@ const DASH_ONLY_FIRST_LINE = /^-[- ]*(?:\n|$)/
 
 export const RichMarkdownListItem = ListItem.extend({
   parseMarkdown: (token, helpers) => {
+    const first = token.tokens?.[0]?.type
     let tokens = token.tokens
-    if (tokens?.[0]?.type === 'space') {
-      tokens = tokens.slice(1)
+    if (first === 'space') {
+      tokens = tokens?.slice(1)
+    } else if (first !== 'text' && first !== 'paragraph') {
+      return baseParseMarkdown?.(token, helpers) ?? []
     }
     // A tight list uses text tokens for prose after a block. Tiptap only wraps the first one.
     if (tokens && tokens.length > 1 && tokens.some((child) => child.type === 'text')) {
@@ -24,7 +27,7 @@ export const RichMarkdownListItem = ListItem.extend({
     if (Array.isArray(parsed) || !('type' in parsed) || parsed.content?.[0]?.type === 'paragraph') {
       return parsed
     }
-    // The listItem schema must start with a paragraph even when the first child is a block.
+    // A blank first line followed by a block child is an empty item holding that block.
     return { ...parsed, content: [{ type: 'paragraph', content: [] }, ...(parsed.content ?? [])] }
   },
   renderMarkdown: (node, helpers, context) => {
