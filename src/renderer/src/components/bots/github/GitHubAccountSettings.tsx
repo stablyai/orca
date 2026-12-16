@@ -2,7 +2,10 @@ import React from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { SettingsSubsectionHeader } from '@/components/settings/form-controls/SettingsFormControls'
-import { SettingsGroupScrollRows } from '@/components/settings/section-layout/SettingsGroup'
+import {
+  SETTINGS_GROUP_BLOCK_CLASS,
+  SettingsGroupInsetList
+} from '@/components/settings/section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostLabel } from '../use-bot-host-label'
 import { useHostBots } from '@/lib/bot-catalog'
@@ -97,8 +100,8 @@ function GitHubLoginRow({
     void connectAnotherAccount(hostId, 'github', () => botGitHubCalls(hostId).unlink({ userId }))
 
   return (
-    <div className="flex items-center gap-3 px-3 py-2">
-      <div className="min-w-0 flex-1">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
+      <div className="min-w-0 grow basis-40">
         <p className="truncate text-sm font-medium">
           {t('bots.github.account.linkedAs', 'Linked as {{login}}', { login: login.login })}
         </p>
@@ -211,10 +214,10 @@ export function GitHubAccountSettings({
   )
   if (view.status === 'failed') {
     return (
-      <section className="space-y-3">
+      <section className={SETTINGS_GROUP_BLOCK_CLASS}>
         {header}
         <div className="flex items-center gap-3">
-          <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+          <p className="min-w-0 flex-1 text-xs text-muted-foreground">
             {botGitHubErrorMessage(view.error, hostName)}
           </p>
           <Button size="sm" variant="outline" onClick={() => void refreshBotGitHub(hostId)}>
@@ -226,30 +229,26 @@ export function GitHubAccountSettings({
   }
   const { accounts, installUrl } = view.github
   return (
-    <section className="space-y-3">
+    <section className={SETTINGS_GROUP_BLOCK_CLASS}>
       {header}
       {logins.length > 0 ? (
-        <div className="divide-y divide-border rounded-md border border-border">
-          <SettingsGroupScrollRows
-            rowCount={logins.length}
-            label={t('bots.github.account.title', 'GitHub')}
-            inset
-            rowsClassName="divide-y divide-border"
-          >
-            {logins.map((login) => (
-              <GitHubLoginRow
-                key={login.userId}
-                hostId={hostId}
-                hostName={hostName}
-                login={login}
-                userId={accounts ? login.userId : undefined}
-                installUrl={login.installations.length === 0 ? installUrl : null}
-              />
-            ))}
-          </SettingsGroupScrollRows>
-        </div>
+        <SettingsGroupInsetList
+          rowCount={logins.length}
+          label={t('bots.github.account.title', 'GitHub')}
+        >
+          {logins.map((login) => (
+            <GitHubLoginRow
+              key={login.userId}
+              hostId={hostId}
+              hostName={hostName}
+              login={login}
+              userId={accounts ? login.userId : undefined}
+              installUrl={login.installations.length === 0 ? installUrl : null}
+            />
+          ))}
+        </SettingsGroupInsetList>
       ) : (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {isPairedWebClientWindow()
             ? t(
                 'bots.github.account.linkFromApp',
@@ -263,7 +262,7 @@ export function GitHubAccountSettings({
         </p>
       )}
       {connect.status === 'failed' ? (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-xs text-destructive">
           {botGitHubErrorMessage(connect.error, hostName)}
         </p>
       ) : null}

@@ -4098,7 +4098,6 @@
       "projectHostSetupOptions": {
         "locationNotSet": "Emplacement du projet non défini",
         "hostLocalGitProject": "Ce projet n'a pas de dépôt Git distant correspondant",
-        "hostLocalFolderProject": "Les projets de dossier ne peuvent pas être liés à d'autres hôtes",
         "pendingNotSetUp": "Projet suivi sur cet hôte mais non configuré",
         "pendingSettingUp": "Configuration du projet en cours",
         "pendingError": "La configuration du projet nécessite votre attention",
@@ -8762,10 +8761,13 @@
           "issueCommandChangedBody": "<code>orca.yaml</code> a changé depuis votre dernière approbation. Revérifiez-le avant son exécution au lancement de cet espace de travail avec une issue liée.",
           "vmRecipeChangedBody": "<code>orca.yaml</code> a changé depuis votre dernière approbation. Revérifiez-le avant son exécution préalable au provisionnement d'une VM.",
           "setupRunBody": "Le fichier <code>orca.yaml</code> de ce dépôt s'exécute sur votre machine à la création de cet espace de travail. Ne l'exécutez que si vous faites confiance à <repo/>.",
+          "setupRunOnHostBody": "Le fichier <code>orca.yaml</code> de ce dépôt s'exécute sur <host/> à la création de cet espace de travail. Ne l'exécutez que si vous faites confiance à <repo/>.",
           "archiveRunBody": "Le fichier <code>orca.yaml</code> de ce dépôt s'exécute sur votre machine à la suppression de cet espace de travail. Ne l'exécutez que si vous faites confiance à <repo/>.",
+          "archiveRunOnHostBody": "Le fichier <code>orca.yaml</code> de ce dépôt s'exécute sur <host/> à la suppression de cet espace de travail. Ne l'exécutez que si vous faites confiance à <repo/>.",
           "archiveSharedFolderRunBody": "Tous les espaces de travail de ce projet partagent le dossier <folder/>. Le script d'archivage du fichier <code>orca.yaml</code> de ce projet s'y exécute à la suppression de cet espace de travail. Ne l'exécutez que si vous faites confiance à <repo/>.",
           "archiveSharedFolderChangedBody": "<code>orca.yaml</code> a changé depuis votre dernière approbation. Tous les espaces de travail de ce projet partagent le dossier <folder/>, et le script d'archivage s'y exécute à la suppression de cet espace de travail.",
           "issueCommandRunBody": "Le fichier <code>orca.yaml</code> de ce dépôt s'exécute sur votre machine au lancement de cet espace de travail avec une issue liée. Ne l'exécutez que si vous faites confiance à <repo/>.",
+          "issueCommandRunOnHostBody": "Le fichier <code>orca.yaml</code> de ce dépôt s'exécute sur <host/> au lancement de cet espace de travail avec une issue liée. Ne l'exécutez que si vous faites confiance à <repo/>.",
           "vmRecipeRunBody": "Le fichier <code>orca.yaml</code> de ce dépôt s'exécute sur votre machine avant le provisionnement d'une VM. Ne l'exécutez que si vous faites confiance à <repo/>.",
           "newSetupScript": "Nouveau script de setup",
           "setupScript": "Script de setup",
@@ -16044,16 +16046,12 @@
           "sources": "Sources du catalogue…"
         },
         "PluginManager": {
-          "verified": "vérifié",
-          "unverified": "non vérifié",
           "catalogLoading": "Catalogue",
           "catalogFailedTitle": "Impossible de charger le catalogue de plugins.",
           "catalogFailedBody": "Vos plugins installés continuent de fonctionner.",
           "retry": "Réessayer",
-          "sourceFailedTitle": "Impossible de charger ce catalogue.",
           "sourceFailedBody": "Vos plugins installés continuent de fonctionner.",
           "sources": "Sources…",
-          "sourceStaleTitle": "Impossible d’actualiser ce catalogue.",
           "sourceStaleBody": "Copie de {{value0}} affichée.",
           "shownOf": "{{value0}} sur {{value1}}",
           "installed": "Installés",
@@ -21985,10 +21983,7 @@
           "clearSearch": "Effacer la recherche",
           "notInstalled": "Non installé"
         },
-        "PluginListGroup": {
-          "showAll": "Afficher {{value0}} de plus",
-          "showAllTotal": "Afficher les {{value0}} plugins"
-        },
+        "PluginListGroup": {},
         "PluginListRow": {
           "official": "Officiel"
         }
@@ -22460,11 +22455,7 @@
         },
         "PluginCatalogHighlights": {
           "justNow": "à l'instant",
-          "added": "Ajouté {{value0}}",
-          "featured": "À la une",
-          "featuredDetail": "les plus installés, un par catégorie",
-          "newlyAdded": "Récemment ajoutés",
-          "newlyAddedDetail": "dans tous vos catalogues"
+          "added": "Ajouté {{value0}}"
         },
         "PluginsPage": {
           "close": "Fermer les plugins"
@@ -24040,6 +24031,7 @@
         "settingsRejected": "Codex n’a pas pu appliquer le modèle et l’effort sélectionnés. Ce changement d’objectif n’a pas été envoyé. Vérifiez la sélection et réessayez.",
         "settingsUnconfirmed": "Codex n’a pas confirmé le modèle et l’effort sélectionnés. Ce changement d’objectif n’a pas été envoyé. Vérifiez le chat et réessayez.",
         "pauseUnconfirmed": "Codex s’est arrêté, mais la mise en pause de son objectif n’a pas été confirmée. Vérifiez l’objectif avant de continuer.",
+        "workloadUnconfirmed": "Codex a accepté la demande d’arrêt. Orca n’a pas pu vérifier que toutes les tâches en arrière-plan sont terminées. Vérifiez si des commandes sont encore en cours avant de continuer.",
         "stopUnconfirmed": "Codex n’a pas pu confirmer l’arrêt. Vérifiez le chat avant de continuer.",
         "noGoal": "Codex n’a aucun objectif à modifier dans ce chat. Définissez-en un avec /goal suivi de l’objectif."
       },
@@ -25982,9 +25974,9 @@
           "archive": "Archiver",
           "delete": "Supprimer",
           "merged": "Supprimer les espaces de travail fusionnés",
-          "mergedDescription": "Toutes les modifications de l’espace de travail figurent dans une pull request fusionnée.",
+          "mergedDescription": "Toutes les modifications sont dans une pull request fusionnée ou ont rejoint la branche de base par squash ou rebase.",
           "unchanged": "Supprimer les espaces de travail inchangés",
-          "unchangedDescription": "Aucun commit au-delà de la branche par défaut et aucune modification.",
+          "unchangedDescription": "Aucune modification ni aucun commit en avance sur la branche de base. Inclut les avances rapides sans PR.",
           "inactiveCleanUp": "Nettoyer les espaces de travail inactifs",
           "inactive": "Supprimer les espaces de travail inactifs",
           "automationRuns": "Supprimer les espaces de travail d'automatisation terminés",
@@ -26096,6 +26088,7 @@
           "delete": "supprimer",
           "automatic": "automatique",
           "pullRequest": "PR",
+          "defaultBranch": "branche par défaut",
           "inactiveDescription": "Aucune activité depuis un certain nombre de jours.",
           "stale": "obsolète",
           "days": "jours",
@@ -29604,7 +29597,8 @@
     },
     "chart": {
       "folderSizes": "Tailles des dossiers",
-      "clickToZoom": "Cliquez sur un espace de travail pour zoomer"
+      "clickToZoom": "Cliquez sur un espace de travail pour zoomer",
+      "moreItems": "{{value0}} autres"
     },
     "status": {
       "notManaged": "Non géré"
@@ -29874,6 +29868,10 @@
       "newerSchema": "Ce profil a été enregistré par une version plus récente d'Orca. Ouvrez-le avec cette version ou une version ultérieure. Votre profil n'a pas été modifié.",
       "revisionConflict": "Le profil actif a changé pendant le démarrage d'Orca. Fermez les autres processus Orca qui utilisent ce profil, puis redémarrez Orca.",
       "writerUnavailable": "Orca n'a pas pu démarrer l'enregistrement du profil. Redémarrez Orca ; si le problème persiste, réparez ou réinstallez cette version.",
+      "walDirectorySettings": "Définissez {{cliSetting}} pour l’interface en ligne de commande d’Orca ou {{serverSetting}} si vous lancez orcad directement.",
+      "walLocalDirectory": "Utilisez un répertoire privé accessible en écriture sur un disque local persistant. Si le répertoire est vide, un nouveau profil sera créé.",
+      "walSharedMemoryUnavailable": "Orca n’a pas pu utiliser la mémoire partagée du journal WAL de SQLite dans {{directory}}.",
+      "walUnsupportedMounts": "Cela peut se produire sur des montages NFS, SMB, SSHFS ou d’autres montages FUSE sans que la base de données soit nécessairement endommagée.",
       "publicationUnavailable": "Orca n'a pas pu enregistrer l'état du profil en toute sécurité dans {{directory}}.",
       "publicationNeedsHardLinks": "Cet emplacement doit prendre en charge les liens physiques, et Orca doit avoir l'autorisation de les créer.",
       "publicationMoveData": "Fermez Orca et orcad avant de vérifier les autorisations du dossier ou de déplacer tout le répertoire de données d'Orca vers un système de fichiers local accessible en écriture et prenant en charge les liens physiques, comme APFS, NTFS ou ext4.",

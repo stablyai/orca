@@ -11,6 +11,33 @@ export const SETTINGS_GROUP_BLEED_CLASS = '-mx-5'
 export const SETTINGS_GROUP_ROW_BLEED_CLASS = '-mx-5 px-5'
 // The one indent step for rows that sit under another row or an Advanced disclosure.
 export const SETTINGS_GROUP_NESTED_INSET_CLASS = 'pl-5'
+// A titled block in a card of several blocks; the card clips the first block's rule.
+export const SETTINGS_GROUP_BLOCK_CLASS = 'space-y-3 border-t border-border py-4'
+// A list of rows inside such a block.
+export const SETTINGS_GROUP_LIST_CLASS = 'divide-y divide-border rounded-lg border border-border'
+
+export function SettingsGroupInsetList({
+  rowCount,
+  label,
+  children
+}: {
+  rowCount: number
+  label: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <div className={SETTINGS_GROUP_LIST_CLASS}>
+      <SettingsGroupScrollRows
+        rowCount={rowCount}
+        label={label}
+        inset
+        rowsClassName="divide-y divide-border"
+      >
+        {children}
+      </SettingsGroupScrollRows>
+    </div>
+  )
+}
 
 type SettingsGroupProps = {
   title?: React.ReactNode
@@ -116,7 +143,7 @@ export function SettingsGroupHeader({
   )
 }
 
-/** Sub-rows under a parent row, one fixed step in; they draw their own rules since rows nested in a row draw none. */
+/** Sub-rows under a parent row, one fixed step in and grouped by spacing, with no rules between them. */
 export function SettingsGroupNestedRows({
   children,
   className
@@ -124,17 +151,7 @@ export function SettingsGroupNestedRows({
   children?: React.ReactNode
   className?: string
 }): React.JSX.Element {
-  return (
-    <div
-      className={cn(
-        SETTINGS_GROUP_NESTED_INSET_CLASS,
-        'divide-y divide-border border-t border-border',
-        className
-      )}
-    >
-      {children}
-    </div>
-  )
+  return <div className={cn(SETTINGS_GROUP_NESTED_INSET_CLASS, className)}>{children}</div>
 }
 
 // Past this many rows a per-item list scrolls inside its card instead of growing the page.
