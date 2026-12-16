@@ -1,10 +1,7 @@
 import type { GitHubIssueUpdate } from '../../../shared/work-items/issue-mutation-types'
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import type { LocalGitExecOptions } from '../repositories/github-repository-identity'
-import {
-  resolveGitHubRepoExecution,
-  resolveIssueGitHubApiRepositorySource
-} from '../repositories/github-api-repository'
+import { resolveVerifiedIssueExecution } from '../repositories/github-api-repository'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../shared/github/repositories/repository-identity'
 import { acquire, release } from '../execution/github-operation-slots'
 import { classifyGhError } from '../api/gh-error-classification'
@@ -25,18 +22,10 @@ export async function updateIssue(
   preference?: IssueSourcePreference,
   ownerRepoOverride?: GitHubApiRepository | null
 ): Promise<{ ok: true; bodyImageUrls?: Record<string, string> } | { ok: false; error: string }> {
-  const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
+  const { ownerRepo, ghOptions } = await resolveVerifiedIssueExecution(
     repoPath,
-    ownerRepoOverride ??
-      (async () =>
-        (
-          await resolveIssueGitHubApiRepositorySource(
-            repoPath,
-            preference,
-            connectionId,
-            localGitOptions
-          )
-        ).source),
+    ownerRepoOverride,
+    preference,
     connectionId,
     localGitOptions
   )

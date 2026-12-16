@@ -5,7 +5,7 @@ import type { IssueSourcePreference } from '../../../shared/repository/repo-type
 import { mapIssueInfo } from '../api/github-read-response'
 import type { LocalGitExecOptions } from '../repositories/github-repository-identity'
 import {
-  getIssueGitHubApiRepository,
+  resolveVerifiedIssueExecution,
   resolveGitHubRepoExecution,
   resolveIssueGitHubApiRepositorySource
 } from '../repositories/github-api-repository'
@@ -30,41 +30,25 @@ export async function getIssue(
   localGitOptions: LocalGitExecOptions = {},
   repositoryOverride?: GitHubOwnerRepo
 ): Promise<IssueInfo | null> {
-  const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
+  const { ownerRepo, ghOptions } = await resolveVerifiedIssueExecution(
     repoPath,
-    repositoryOverride ??
-      (() => getIssueGitHubApiRepository(repoPath, connectionId, localGitOptions)),
+    repositoryOverride,
+    undefined,
     connectionId,
-    localGitOptions
+    localGitOptions,
+    { includeForkParent: false }
   )
-  // Without local cwd, unresolved connection-backed or pinned requests could target gh's default repository.
-  if ((connectionId || repositoryOverride) && !ownerRepo) {
-    return null
-  }
-  const bucket = ownerRepo ? 'core' : 'graphql'
-  if (repositoryRateLimitGuard(ownerRepo, bucket, ghOptions).blocked) {
+  if (!ownerRepo || repositoryRateLimitGuard(ownerRepo, 'core', ghOptions).blocked) {
     return null
   }
   await acquire()
   try {
-    if (ownerRepo) {
-      // ETag revalidation avoids spending primary quota when the issue has not changed.
-      const stdout = await revalidateGitHubRestJson(
-        ownerRepo,
-        `repos/${ownerRepo.owner}/${ownerRepo.repo}/issues/${issueNumber}`,
-        ghOptions
-      )
-      const data = JSON.parse(stdout)
-      return mapIssueInfo(data)
-    }
-    // Local compatibility path relies on gh repository discovery.
-    const { stdout } = await ghExecFileAsync(
-      ['issue', 'view', String(issueNumber), '--json', 'number,title,state,url,labels,body'],
+    const stdout = await revalidateGitHubRestJson(
+      ownerRepo,
+      `repos/${ownerRepo.owner}/${ownerRepo.repo}/issues/${issueNumber}`,
       ghOptions
     )
-    noteRepositoryRateLimitSpend(null, 'graphql', 1, ghOptions)
-    const data = JSON.parse(stdout)
-    return mapIssueInfo(data)
+    return mapIssueInfo(JSON.parse(stdout))
   } catch {
     return null
   } finally {

@@ -133,12 +133,14 @@ export class RuntimeGitHubRepositoryQueryCommands {
     const repo = await this.deps.resolveRepo(repoSelector)
     const options = { ...this.deps.getLocalGitArgs(repo)[0], admissionTier: 'background' as const }
     await assertWslUncPathRunning(repo.path, options.wslDistro)
+    const issueSource = preference ?? repo.issueSourcePreference
     const { source } = await resolveIssueGitHubApiRepositorySource(
       repo.path,
-      preference ?? repo.issueSourcePreference,
+      issueSource,
       getRepoRoutingConnectionId(repo),
       options,
-      { requireVerifiedProbe: true }
+      // Bare Chat references use configured remotes unless the user explicitly selects upstream.
+      { requireVerifiedProbe: true, includeForkParent: issueSource === 'upstream' }
     )
     return source
   }
