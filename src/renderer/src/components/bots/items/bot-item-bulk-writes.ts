@@ -1,10 +1,32 @@
+import type { Translate } from '@/i18n/use-translate'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import { botItemStatusFields } from '../../../../../shared/bots/bot-item-status-fields'
 import type { BotItem, BotItemStatus } from '../../../../../shared/bots/bot-items'
 import { botHostTakes } from '../bot-host-capability'
+import { botErrorMessage } from '../bot-presentation'
 
 export class BotItemOwnerChanged extends Error {}
+
+export function botItemWriteError(error: unknown, t: Translate): string {
+  return error instanceof BotItemOwnerChanged
+    ? t(
+        'bots.items.snooze.ownerChanged',
+        'An item moved or is no longer available. Select the items again.'
+      )
+    : botErrorMessage(error)
+}
+
+export function botItemOwnerKeys(groups: [BotRef, BotItem[]][]): ReadonlyMap<string, string> {
+  const owners = new Map<string, string>()
+  for (const [ref, mine] of groups) {
+    const key = botRefKey(ref)
+    for (const item of mine) {
+      owners.set(item.uid, key)
+    }
+  }
+  return owners
+}
 
 /** Items by the bot that holds them, for one write per bot: a host takes only its bot's items. `bot`
  *  is their one bot, or each item's own in a group's merged list. */

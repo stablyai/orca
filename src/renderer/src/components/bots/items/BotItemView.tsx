@@ -4,7 +4,6 @@
 // The comment box always stays at the bottom: a reply to the agent's question is a comment, typed there
 // or picked from the question's quick replies.
 import { startTransition, useEffect, useMemo, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import type { BotRef } from '@/lib/bot-hosts'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -24,7 +23,6 @@ import {
   type NativeChatMarkdownImageOwner
 } from '../../native-chat/media/images/native-chat-markdown-image-owner'
 import { NativeChatTextAttachmentScope } from '../../native-chat/media/text/NativeChatTextAttachments'
-import { botErrorMessage } from '../bot-presentation'
 import { useBotTranscriptFollow } from '../use-bot-transcript-follow'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import { NativeChatFileLinkExistenceContext } from '../../native-chat/links/actions/native-chat-file-link-existence'
@@ -40,7 +38,6 @@ import { BotItemCommentBox, type BotItemCommentBoxHandle } from './BotItemCommen
 import { NativeChatSelectionQuote } from '../../native-chat/selection-quotes/NativeChatSelectionQuote'
 import { revealBotItemComment, useScrollToInitialBotItemQuestion } from './bot-item-comment-reveal'
 import { BotItemHeader } from './BotItemHeader'
-import { setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing } from './BotItemSnooze'
 import type { BotItemViewGroup } from '../bot-group-item-owner'
 import { useBotItemView, type BotItemViewRead } from './use-bot-item-view'
@@ -198,12 +195,7 @@ export function BotItemBody({
   const chatTitle = chat.isHome
     ? t('bots.items.homeChat', 'Home Chat')
     : (item.chat.title ?? t('bots.items.chatFallback', 'Chat'))
-  const notes = useBotItemStatusNotes(
-    (_items, to, note) =>
-      void setBotItemsStatus(bot, [item.uid], to, note).catch((error: unknown) =>
-        toast.error(botErrorMessage(error))
-      )
-  )
+  const notes = useBotItemStatusNotes(bot)
   const fileContext = useBotItemViewFileContext(bot)
   const resolveWebLinkSource = useBotItemWebLinkSource(bot.hostId)
   const runtimeContext = fileContext?.runtimeContext
@@ -320,7 +312,7 @@ export function BotItemBody({
                           item={item}
                           chatTitle={chatTitle}
                           deleted={deleted}
-                          onStatus={(to) => notes.move([item], to)}
+                          onStatus={(to) => void notes.move([item], to)}
                           snoozing={snoozing}
                           headerRef={headerRef}
                         />

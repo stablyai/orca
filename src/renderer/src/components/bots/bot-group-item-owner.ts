@@ -7,13 +7,14 @@ import type { OwnedItem } from './bot-group-item-merge'
 export type BotItemViewGroup = {
   members: readonly Bot[]
   onResolved: (owner: OwnedItem) => void
+  onOutsideGroup: () => void
 }
 
 /** A bot-scoped miss can mean reassignment. Ask each host once, without waiting on slow peers after a hit. */
 export async function findGroupItemOwner(
   members: readonly Bot[],
   uid: string
-): Promise<(BotItemShow & { bot: Bot }) | null> {
+): Promise<(BotItemShow & { bot: Bot }) | 'outside-group' | null> {
   const hosts = new Set(members.map((bot) => bot.hostId))
   if (!hosts.size) {
     throw new OwnerLookupUnavailable()
@@ -28,16 +29,11 @@ export async function findGroupItemOwner(
         throw new OwnerLookupUnavailable()
       }
       const bot = members.find((bot) => bot.hostId === hostId && bot.id === page.item.owner.botId)
-      if (!bot) {
-        throw new MissingMember()
-      }
-      return { bot, ...page }
+      return bot ? { bot, ...page } : ('outside-group' as const)
     })
   ).catch((error: AggregateError) => {
     const failures = error.errors.filter(
-      (reason) =>
-        !(reason instanceof MissingMember) &&
-        !(reason instanceof RuntimeRpcCallError && reason.code === 'not_found')
+      (reason) => !(reason instanceof RuntimeRpcCallError && reason.code === 'not_found')
     )
     if (failures.length) {
       throw failures[0]
@@ -46,5 +42,4 @@ export async function findGroupItemOwner(
   })
 }
 
-class MissingMember extends Error {}
 class OwnerLookupUnavailable extends Error {}

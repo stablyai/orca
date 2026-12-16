@@ -343,11 +343,16 @@ it('pages a formerly complete member when a new closure pushes its last row behi
   await land({ ...page(101, 150, 151), counts: { done: 101 } })
   expect(result.current.walk.pending).toBe(true)
   await land(page(100, 100, 51))
-  await land(page(151, 151, 101))
   expect(result.current.walk.uid).toBe('uid-100')
+  expect(reads).toHaveLength(0)
   expect(result.current.walk.place).toEqual({ index: 100, total: 151 })
-  act(() => result.current.walk.step(1))
-  expect(result.current.walk.uid).toBe('uid-101')
+  for (let n = 101; n <= 150; n++) {
+    act(() => result.current.walk.step(1))
+    expect(result.current.walk.uid).toBe(`uid-${n}`)
+  }
+  await act(async () => result.current.walk.step(1))
+  await land(page(151, 151, 101))
+  expect(result.current.walk.uid).toBe('uid-151')
 })
 
 it('keeps a missing member’s cutoff until its current read lands on remount', async () => {
@@ -372,17 +377,15 @@ it('keeps a missing member’s cutoff until its current read lands on remount', 
   expect(result.current.walk.uid).toBe('uid-51')
 })
 
-it('retries a blocking member only once while a peer continues to advance', async () => {
+it('retries only the blocking member before failing Next', async () => {
   const { result, readers } = pair()
   render(readers)
   await land(page(1, 50))
   await land(page(151, 200, 500))
   act(() => result.current.walk.open('uid-50'))
   await act(async () => result.current.walk.step(1))
-  for (const start of [201, 251]) {
-    await land(page(51, 50))
-    await land(page(start, start + 49, 500))
-  }
+  await land(page(51, 50))
+  await land(page(51, 50))
   expect(result.current.walk.failed).toBe(true)
   expect(result.current.walk.uid).toBe('uid-50')
   expect(reads).toHaveLength(0)

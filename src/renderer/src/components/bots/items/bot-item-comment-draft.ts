@@ -2,7 +2,11 @@
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { moveNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-move'
 import { botItemEventAssignee } from '../../../../../shared/bots/bot-item-schema'
-import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
+import {
+  botItemAssignee,
+  type BotItem,
+  type BotItemEvent
+} from '../../../../../shared/bots/bot-items'
 import {
   readNativeChatComposerDraft,
   subscribeToNativeChatComposerDraft
@@ -54,7 +58,7 @@ export function botItemDraftRecovery(
   }
   const destination = botItemCommentDraftScope(bot, uid)
   const sources = new Set<string>()
-  let owner = bot.id
+  let assignee = botItemAssignee(item)
   // Walk events once in reverse, even if an item returned to a former bot.
   for (let i = events.length - 1; i >= 0; i--) {
     const change = events[i]
@@ -63,12 +67,16 @@ export function botItemDraftRecovery(
     }
     const before = botItemEventAssignee(change.data.from)
     const after = botItemEventAssignee(change.data.to)
-    if (before?.kind !== 'bot' || !before.botId || after?.kind !== 'bot' || after.botId !== owner) {
+    const matches =
+      assignee.kind === 'owner'
+        ? after?.kind === 'owner'
+        : after?.kind === 'bot' && after.botId === assignee.botId
+    if (!matches || !before || (before.kind === 'bot' && !before.botId)) {
       break
     }
-    owner = before.botId
-    if (owner !== bot.id) {
-      sources.add(botItemCommentDraftScope({ hostId: bot.hostId, id: owner }, uid))
+    assignee = before
+    if (before.kind === 'bot' && before.botId !== bot.id) {
+      sources.add(botItemCommentDraftScope({ hostId: bot.hostId, id: before.botId }, uid))
     }
   }
   if (previous) {

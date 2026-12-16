@@ -1,5 +1,8 @@
 // Waiting asks what it waits on; every other move, Cancel too, happens at once.
 import { useState } from 'react'
+import { toast } from 'sonner'
+import type { BotRef } from '@/lib/bot-hosts'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -15,33 +18,68 @@ import {
   type BotItem,
   type BotItemStatus
 } from '../../../../../shared/bots/bot-items'
+import {
+  BotItemOwnerChanged,
+  botItemOwnerKeys,
+  botItemWriteError,
+  botItemsByBot,
+  setBotItemsStatus
+} from './bot-item-bulk-writes'
 
-/** A Waiting move asking what it waits on, the items it moves, and the line to start from (a wait being
- *  edited). */
-type BotItemNoting = { items: readonly BotItem[]; text?: string }
+type BotItemNoting = {
+  items: readonly BotItem[]
+  owners: ReadonlyMap<string, string>
+  text?: string
+}
 
-/** A move to any status: Waiting asks what it waits on first, in the returned dialog. */
+/** Waiting asks for a note first. Check every item's opening owner before sending any notes. */
 export function useBotItemStatusNotes(
-  move: (items: readonly BotItem[], to: BotItemStatus, note?: string) => void
-): { move: (items: readonly BotItem[], to: BotItemStatus) => void; dialog: React.JSX.Element } {
+  bot: BotRef | ((item: BotItem) => BotRef | null),
+  clearSelection?: () => void
+) {
+  const t = useTranslate()
   const [noting, setNoting] = useState<BotItemNoting | null>(null)
-  return {
-    move: (items, to) => {
-      if (to !== 'waiting') {
-        move(items, to)
-        return
+  const move = useLatestHandler(
+    async (
+      items: readonly BotItem[],
+      to: BotItemStatus,
+      note?: string,
+      expected?: ReadonlyMap<string, string>
+    ) => {
+      try {
+        const groups = botItemsByBot(items, bot, expected)
+        if (to === 'waiting' && note === undefined) {
+          const text = items.length === 1 ? items[0]?.wait?.text : undefined
+          setNoting({ items, owners: botItemOwnerKeys(groups), text })
+          return
+        }
+        await Promise.all(
+          groups.map(([ref, mine]) =>
+            setBotItemsStatus(
+              ref,
+              mine.map((item) => item.uid),
+              to,
+              note
+            )
+          )
+        )
+        clearSelection?.()
+      } catch (error) {
+        if (error instanceof BotItemOwnerChanged) {
+          clearSelection?.()
+        }
+        toast.error(botItemWriteError(error, t))
       }
-      // Waiting again on one Waiting item edits what it waits on.
-      const [only] = items
-      const text = items.length === 1 ? only?.wait?.text : undefined
-      setNoting({ items, ...(text ? { text } : {}) })
-    },
+    }
+  )
+  return {
+    move,
     dialog: (
       <BotItemStatusNoteDialog
         noting={noting}
-        onDone={({ items }, note) => {
+        onDone={({ items, owners }, note) => {
           setNoting(null)
-          move(items, 'waiting', note)
+          void move(items, 'waiting', note, owners)
         }}
         onClose={() => setNoting(null)}
       />

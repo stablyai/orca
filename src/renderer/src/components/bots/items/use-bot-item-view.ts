@@ -148,6 +148,8 @@ export function useBotItemView(
               setFailed(true)
             } else if (owner === null) {
               setDeleted(true)
+            } else if (owner === 'outside-group') {
+              latest.group?.onOutsideGroup()
             } else if (isSameBot(ref, owner.bot)) {
               setLoaded(loadedPage(owner))
               setFailed(false)

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, assert, expect, it, vi } from 'vitest'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
@@ -56,6 +56,7 @@ it('follows a reassignment on another member host before declaring an item delet
   const { result, rerender } = renderHook(() =>
     useBotItemView(owner, item.uid, undefined, {
       members: [old, next],
+      onOutsideGroup: () => assert.fail('Owner is a member'),
       onResolved: (found) => {
         owner = found.bot
       }
@@ -94,6 +95,7 @@ it('discards an outstanding owner miss when the new owner joins the group', asyn
     (members) =>
       useBotItemView(old, item.uid, undefined, {
         members,
+        onOutsideGroup: () => assert.fail('Owner joined during lookup'),
         onResolved: (found) => {
           owner = found.bot
         }
@@ -105,4 +107,24 @@ it('discards an outstanding owner miss when the new owner joins the group', asyn
   await act(async () => stale.resolve(page))
   expect(result.current.deleted).toBe(false)
   expect(owner.id).toBe('joining-owner')
+})
+
+it('leaves a group walk without reporting deletion when the host found a nonmember', async () => {
+  const old = makeTestBot()
+  const item = makeTestBotItem(45, { owner: { botId: 'nonmember', name: null } })
+  showBotItem.mockRejectedValueOnce(missing)
+  lookup.mockResolvedValueOnce({ item, events: [], earlierCursor: null })
+  let open = true
+  const { result } = renderHook(() =>
+    useBotItemView(old, item.uid, undefined, {
+      members: [old],
+      onResolved: () => assert.fail('Owner is outside the group'),
+      onOutsideGroup: () => {
+        open = false
+      }
+    })
+  )
+  await act(async () => {})
+  expect(open).toBe(false)
+  expect(result.current.deleted).toBe(false)
 })

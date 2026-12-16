@@ -95,12 +95,15 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     merged.list.groups,
     merged.itemsLanded
   )
+  const walk = useFilteredBotItemWalk(merged.list, session, { filter, scope, groupChatIds: chats })
   const setFilter = (next: BotItemFilter): void => {
+    walk.close()
     setReturnTo(null)
     setBotIds(next.botIds)
     setNeedsYouOnly(next.needsYou)
   }
   const setScope = (next: BotGroupItemsScope): void => {
+    walk.close()
     setReturnTo(null)
     setScopeState(next)
   }
@@ -118,7 +121,6 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     botId: string
     item?: BotItem
   } | null>(null)
-  const walk = useFilteredBotItemWalk(merged.list, session, { filter, scope, groupChatIds: chats })
   const openItem = (uid: string, ownerBotId?: string, ownerHostId?: string): void => {
     setReturnTo(null)
     setOpenOwner(ownerBotId ? { uid, botId: ownerBotId, hostId: ownerHostId } : null)
@@ -179,18 +181,20 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     setFailedLookup(null)
   }
   const resolveOwner = useEffectEvent((uid: string) => findGroupItemOwner(members, uid))
-  const acceptOwner = useEffectEvent((key: string, owner: OwnedItem | null | undefined) => {
-    if (key !== lookupKey) {
-      return
+  const acceptOwner = useEffectEvent(
+    (key: string, owner: OwnedItem | 'outside-group' | null | undefined) => {
+      if (key !== lookupKey) {
+        return
+      }
+      if (owner === undefined) {
+        setFailedLookup(key)
+      } else if (owner === null || owner === 'outside-group') {
+        close()
+      } else {
+        rememberOwner(owner)
+      }
     }
-    if (owner === undefined) {
-      setFailedLookup(key)
-    } else if (owner === null) {
-      close()
-    } else {
-      rememberOwner(owner)
-    }
-  })
+  )
   useEffect(() => {
     if (!lookupKey || !openUid || failedLookup) {
       return
@@ -305,7 +309,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
           bot={openBot}
           uid={walk.uid}
           listed={openItemRow}
-          group={{ members, onResolved: rememberOwner }}
+          group={{ members, onResolved: rememberOwner, onOutsideGroup: back }}
           walk={walk}
           offline={merged.offline}
           onBack={back}

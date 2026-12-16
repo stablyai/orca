@@ -142,6 +142,7 @@ export class ClosedStep {
   ) {
     for (const { key, read } of sources) {
       if (read && this.includes(key)) {
+        this.pages.set(key, read)
         this.include(key, read.items)
       }
     }
@@ -161,9 +162,9 @@ export class ClosedStep {
     return (this.stalls.get(key) ?? 0) >= 2
   }
 
-  get blocked(): boolean {
+  get cutoffKeys(): ReadonlySet<string> {
     let cutoff: BotItemPlace | null = null
-    let blocked = false
+    const keys = new Set<string>()
     for (const [key, read] of this.pages) {
       if (!read.nextClosedCursor) {
         continue
@@ -172,12 +173,17 @@ export class ClosedStep {
       const order = cutoff ? compareBotItemPlaces(end, cutoff) : 1
       if (order > 0) {
         cutoff = end
-        blocked = this.exhausted(key)
-      } else if (order === 0 && this.exhausted(key)) {
-        blocked = true
+        keys.clear()
+      }
+      if (order >= 0) {
+        keys.add(key)
       }
     }
-    return blocked
+    return keys
+  }
+
+  get blocked(): boolean {
+    return [...this.cutoffKeys].some((key) => this.exhausted(key))
   }
 
   record(key: string, before: BotItemsListRead, after: BotItemsListRead): void {

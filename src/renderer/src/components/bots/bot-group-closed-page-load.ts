@@ -29,6 +29,23 @@ type PageSlot = BotClosedRows & {
   error?: unknown
 }
 
+function blockingScopes(
+  reads: readonly GroupClosedMemberRead[],
+  step: ClosedStep
+): ReadonlySet<string> {
+  for (const { scopeKey, list } of reads) {
+    if (!step.includes(scopeKey)) {
+      continue
+    }
+    const latest = list.closedReader.snapshot()
+    // A refresh moved the cutoff since the last merge. Settle its rows before requesting more.
+    if (latest && latest.nextClosedCursor !== step.pages.get(scopeKey)?.nextClosedCursor) {
+      return new Set()
+    }
+  }
+  return step.cutoffKeys
+}
+
 export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
   shownReads: readonly T[]
   memberClosed: (read: T) => BotClosedRows
@@ -42,6 +59,8 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
 }): Promise<BotItemsClosedPage> {
   const { shownReads, memberClosed, current, activeLoads, pagedOwners } = args
   return new Promise<BotItemsClosedPage>((resolve, reject) => {
+    // Next needs every member's rows, but only the newest outstanding cursors can hold it up.
+    const cutoff = args.step && blockingScopes(shownReads, args.step)
     // Removing a slot is permanent for this request, even if the same bot rejoins.
     const slots = new Set<PageSlot>(
       shownReads
@@ -62,7 +81,7 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
             ...memberClosed(read),
             items: list.items,
             reader: list.closedReader,
-            load
+            load: cutoff && !cutoff.has(scopeKey) ? null : load
           }
         })
     )

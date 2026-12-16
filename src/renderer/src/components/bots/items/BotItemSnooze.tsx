@@ -12,15 +12,19 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import type { BotRef } from '@/lib/bot-hosts'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { isBotItemSnoozed, type BotItem } from '../../../../../shared/bots/bot-items'
 import {
   botItemSnoozePresetName,
   botItemSnoozePresets
 } from '../../../../../shared/bots/bot-item-snooze'
-import { botErrorMessage } from '../bot-presentation'
-import { BotItemOwnerChanged, botItemsByBot, snoozeBotItems } from './bot-item-bulk-writes'
+import {
+  botItemOwnerKeys,
+  botItemWriteError,
+  botItemsByBot,
+  snoozeBotItems
+} from './bot-item-bulk-writes'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 import { BotItemSnoozeDialog } from './BotItemSnoozeDialog'
 
@@ -52,26 +56,13 @@ export function useBotItemSnoozing(
       try {
         const groups = botItemsByBot(items, bot, expected)
         if (until === undefined) {
-          const owners = new Map<string, string>()
-          for (const [ref, mine] of groups) {
-            for (const item of mine) {
-              owners.set(item.uid, botRefKey(ref))
-            }
-          }
-          setPicking({ items, owners })
+          setPicking({ items, owners: botItemOwnerKeys(groups) })
           return
         }
         await Promise.all(groups.map(([ref, mine]) => snoozeBotItems(ref, mine, until)))
         done?.()
       } catch (error) {
-        toast.error(
-          error instanceof BotItemOwnerChanged
-            ? t(
-                'bots.items.snooze.ownerChanged',
-                'An item moved or is no longer available. Select the items again.'
-              )
-            : botErrorMessage(error)
-        )
+        toast.error(botItemWriteError(error, t))
       }
     }
   )

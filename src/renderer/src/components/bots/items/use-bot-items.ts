@@ -352,5 +352,3 @@ export function commentOnBotItem(
     ...(skipped.length > 0 ? { skipped } : {})
   })
 }
-
-export { botItemsByBot, setBotItemsStatus, snoozeBotItems } from './bot-item-bulk-writes'

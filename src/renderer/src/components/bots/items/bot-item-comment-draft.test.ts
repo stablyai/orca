@@ -78,14 +78,20 @@ it('offers the nearest remaining draft along a continuous reassignment history o
   const middle = { ...bot, id: 'middle' }
   const current = { ...bot, id: 'current' }
   const item = makeTestBotItem(43, { owner: { botId: current.id, name: null } })
-  const change = (at: number, from: string, to: string): BotItemEvent => ({
+  const assignee = (id: string | null) => (id ? { kind: 'bot', botId: id } : { kind: 'owner' })
+  const change = (at: number, from: string | null, to: string | null): BotItemEvent => ({
     id: `e${at}`,
     kind: 'reassigned',
     actor: { kind: 'owner' },
-    data: { from: { kind: 'bot', botId: from }, to: { kind: 'bot', botId: to } },
+    data: { from: assignee(from), to: assignee(to) },
     at
   })
-  const events = [change(1, bot.id, middle.id), change(2, middle.id, current.id)]
+  const events = [
+    change(1, bot.id, null),
+    change(2, null, current.id),
+    change(3, current.id, middle.id),
+    change(4, middle.id, current.id)
+  ]
   const first = botItemCommentDraftScope(bot, item.uid)
   const second = botItemCommentDraftScope(middle, item.uid)
   const destination = botItemCommentDraftScope(current, item.uid)

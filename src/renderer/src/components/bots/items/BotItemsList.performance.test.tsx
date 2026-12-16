@@ -16,7 +16,6 @@ import type { formatShortTimeAgo } from '../../../../../shared/time-format/short
 // Each row works out its age line once per render of its item; the activity time names the row.
 const rowRenders = vi.hoisted((): { at: number[] } => ({ at: [] }))
 
-vi.mock('./use-bot-items', () => ({ setBotItemsStatus: vi.fn() }))
 vi.mock('../../../../../shared/time-format/short-time-ago', async (importOriginal) => {
   const actual = await importOriginal<{ formatShortTimeAgo: typeof formatShortTimeAgo }>()
   return {
