@@ -146,6 +146,21 @@
   }
 }
 
+/* A chat transcript fades into the pane just above the message box. The fade fits inside its 32px end
+   padding, so nothing is faded at scroll end, and the 12px scrollbar lanes, where no text sits, stay whole. */
+[data-native-chat-scroll]:has(> .native-chat-transcript-inset) {
+  --native-chat-dock-fade: calc(var(--spacing) * 6);
+  mask-image:
+    linear-gradient(to top, transparent, #000 var(--native-chat-dock-fade)),
+    linear-gradient(
+      to right,
+      #000 12px,
+      transparent 12px,
+      transparent calc(100% - 12px),
+      #000 calc(100% - 12px)
+    );
+}
+
 :is([data-composer-field], [data-native-chat-composer-tray-stack]) {
   --composer-atomic-width: calc(var(--spacing) * 10);
 }
