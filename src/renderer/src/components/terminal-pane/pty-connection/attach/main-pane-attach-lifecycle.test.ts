@@ -16,8 +16,19 @@ const mocks = vi.hoisted(() => {
   const connectDepsCalls: PtyConnectionDeps[] = []
   const storeSubscribers = new Set<() => void>()
   const terminalLayoutsByTabId: Record<string, { ptyIdsByLeafId?: Record<string, string> }> = {}
+  const terminalPaneStartsByPaneKey: Record<
+    string,
+    { status: string; reason?: string; exitCode?: number }
+  > = {}
   const storeState = {
+    repos: [],
+    worktreesByRepo: {},
+    folderWorkspaces: [],
+    projectGroups: [],
+    tabsByWorktree: {},
     terminalLayoutsByTabId,
+    terminalPaneStartsByPaneKey,
+    terminalPaneResumeOutcomesByPaneKey: {},
     consumeSuppressedPtyExit: () => false,
     isPtyShutdownPending: () => false
   }
@@ -94,6 +105,10 @@ vi.mock('@/hooks/ipc-events/agent-status/agent-status-startup-snapshot', () => (
 import { runDeferredSessionAttach } from '../deferred-session-attach'
 import { reattachMainStartedPane } from './main-pane-attach'
 import { onPaneAttachMiss } from './main-pane-attach-miss'
+import {
+  defersToMainPaneStart,
+  startPaneThroughMainThenAttach
+} from '../spawn/main-pane-start-request'
 import { usePaneProcessRestart as createPaneProcessRestart } from '../../process-exit/use-pane-process-restart'
 
 const TAB_ID = 'tab-restart-1'
@@ -115,13 +130,13 @@ function makeSession(overrides: Partial<ConnectPanePtySession> = {}): ConnectPan
       current: (paneId: number, message: string) => {
         mocks.reportedErrors.push({ paneId, message })
       }
-    }
+    },
+    ...overrides.deps
   }
   let replaced = overrides.pendingReplacedPtyId ?? null
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests exercise only the attach/restart session surface.
   return {
     pane,
-    deps,
     cacheKey: PANE_KEY,
     disposed: false,
     transport,
@@ -145,7 +160,8 @@ function makeSession(overrides: Partial<ConnectPanePtySession> = {}): ConnectPan
       mocks.reportedErrors.push({ paneId: 1, message })
     },
     startFreshSpawn: vi.fn(() => Promise.resolve(null)),
-    ...overrides
+    ...overrides,
+    deps
   } as unknown as ConnectPanePtySession
 }
 
@@ -301,6 +317,20 @@ describe('main-started pane attach and in-place restart', () => {
     expect(reattach).toHaveBeenCalledTimes(2)
   })
 
+  it('offers Restart and Close for a pane whose main-started terminal ended, never re-attaching it (#70790)', () => {
+    const session = makeSession()
+    session.deps.onPaneProcessDied = vi.fn()
+    const reattach = vi.fn(() => Promise.resolve(false))
+
+    onPaneAttachMiss(session, { state: 'exited' }, reattach)
+
+    expect(session.deps.onPaneProcessDied).toHaveBeenCalledWith(
+      expect.objectContaining({ paneId: 1, reason: 'ended' })
+    )
+    expect(reattach).not.toHaveBeenCalled()
+    expect(mocks.reportedErrors).toEqual([])
+  })
+
   it('shows the newer-daemon Reopen card for a held miss instead of a raw error toast', () => {
     mocks.storeState.terminalLayoutsByTabId[TAB_ID] = {
       ptyIdsByLeafId: { [LEAF_ID]: 'pty-held' }
@@ -357,5 +387,71 @@ describe('main-started pane attach and in-place restart', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  it('defers passive exited panes until status leaves exited, but never blocks explicit Restart', () => {
+    mocks.storeState.terminalPaneStartsByPaneKey = {
+      [PANE_KEY]: { status: 'exited', exitCode: 1 }
+    }
+    const connect = vi.fn()
+    const passiveSession = makeSession()
+    expect(defersToMainPaneStart(passiveSession, connect)).toBe(true)
+    expect(connect).not.toHaveBeenCalled()
+
+    // When another window or mobile restarts the pane (status leaves exited), connect resumes.
+    mocks.storeState.terminalPaneStartsByPaneKey = {}
+    for (const listener of mocks.storeSubscribers) {
+      listener()
+    }
+    expect(connect).toHaveBeenCalledTimes(1)
+
+    // Explicit Restart bypasses exited deferral immediately even while store still shows exited.
+    mocks.storeState.terminalPaneStartsByPaneKey = {
+      [PANE_KEY]: { status: 'exited', exitCode: 1 }
+    }
+    const restartSession = makeSession({
+      deps: { ...makeSession().deps, restartsPane: true }
+    })
+    expect(defersToMainPaneStart(restartSession, vi.fn())).toBe(false)
+  })
+
+  it('attaches a fast same-ID main start when status already settled, but stops when store shows exited', async () => {
+    mocks.storeState.terminalPaneStartsByPaneKey = {}
+    mocks.storeState.terminalLayoutsByTabId[TAB_ID] = {
+      ptyIdsByLeafId: { [LEAF_ID]: 'pty-reused' }
+    }
+    const fastSession = makeSession({
+      resetFreshSpawnFollowOutput: () => {},
+      buildColdRestoreAgentResumeStartup: () => null,
+      handleReattachResult: vi.fn(() => Promise.resolve(true)),
+      settlePaneSerializerAfterReplay: vi.fn(() => Promise.resolve())
+    })
+    fastSession.deps.restoredLeafId = LEAF_ID
+    fastSession.deps.restoredPtyIdByLeafId = { [LEAF_ID]: 'pty-reused' }
+    const fastResult = await startPaneThroughMainThenAttach(fastSession, () =>
+      Promise.resolve('should-not-run')
+    )
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(fastResult).toBe('pty-reused')
+    expect(fastSession.transport.connect).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: 'pty-reused' })
+    )
+
+    mocks.storeState.terminalPaneStartsByPaneKey = {
+      [PANE_KEY]: { status: 'exited', exitCode: 1 }
+    }
+    const exitedSession = makeSession({
+      deps: {
+        ...makeSession().deps,
+        restoredLeafId: LEAF_ID,
+        restoredPtyIdByLeafId: { [LEAF_ID]: 'pty-reused' }
+      }
+    })
+    const exitedResult = await startPaneThroughMainThenAttach(exitedSession, () =>
+      Promise.resolve('should-not-run')
+    )
+    expect(exitedResult).toBeNull()
+    expect(exitedSession.transport.connect).not.toHaveBeenCalled()
+    expect(mocks.reportedErrors).toEqual([])
   })
 })

@@ -41,6 +41,8 @@ export type BotChatTree = {
   chats: BotChatTreeChat[]
   /** Each of the bot's workspaces by the chat it sits under. */
   workspaceChats: Record<string, string>
+  /** Host-qualified Dispatch placement across all Dispatches, unpaginated. */
+  workspaceChatsByHost?: Record<string, string>
   /** Reads the chat's next 8 finished workers onto its list. */
   loadMore: (chatId: string) => void
   /** Whether the chats have been read. */
@@ -290,6 +292,7 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
   return {
     chats,
     workspaceChats: read?.workspaceChats ?? NO_WORKSPACES,
+    ...(read?.workspaceChatsByHost ? { workspaceChatsByHost: read.workspaceChatsByHost } : {}),
     loadMore,
     state,
     refreshFailed,
@@ -304,8 +307,13 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
 export function useBotOwnChatTree(bot: Bot | null): BotChatTree {
   const tree = useBotChatTree(bot)
   const own = useMemo(
-    () => botOwnChatTree({ chats: tree.chats, workspaceChats: tree.workspaceChats }),
-    [tree.chats, tree.workspaceChats]
+    () =>
+      botOwnChatTree({
+        chats: tree.chats,
+        workspaceChats: tree.workspaceChats,
+        workspaceChatsByHost: tree.workspaceChatsByHost
+      }),
+    [tree.chats, tree.workspaceChats, tree.workspaceChatsByHost]
   )
   return own.chats === tree.chats ? tree : { ...tree, ...own }
 }

@@ -500,7 +500,9 @@
       "photosAccessDenied": "请在“设置”中允许 Orca 添加照片",
       "imageTooLarge": "图片过大",
       "previousImage": "上一张图片",
-      "nextImage": "下一张图片"
+      "nextImage": "下一张图片",
+      "imageLoading": "正在载入图片",
+      "imageLoadFailed": "无法载入图片"
     },
     "nativeChatProse": {
       "attachedImage": "附件图片",
@@ -516,7 +518,6 @@
       "durationSeconds": "{{seconds}} 秒",
       "edited": "编辑了",
       "editing": "正在编辑",
-      "exitCode": "退出码 {{exitCode}}",
       "fetched": "获取了",
       "fetching": "正在获取",
       "listed": "列出了",
@@ -1646,7 +1647,8 @@
     },
     "agentSpinner": {
       "monitoring": "监控后台任务",
-      "unconfirmed": "无法确认"
+      "unconfirmed": "无法确认",
+      "sleeping": "休眠中"
     },
     "agentStateDot": {
       "monitoring": "监控后台任务",

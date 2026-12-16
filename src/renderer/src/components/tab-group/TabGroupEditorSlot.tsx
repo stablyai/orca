@@ -24,45 +24,38 @@ const EditorPanel = lazy(() => import('../editor/EditorPanel'))
 const HIDDEN_EDITOR_PARK_DELAY_MS = 15_000
 // Keep stateful viewers (media, images, TipTap, CSV) and the most recently hidden Monaco panes warm for 60s.
 const STATEFUL_HIDDEN_EDITOR_PARK_DELAY_MS = 60_000
-const WARM_MRU_MONACO_PANE_COUNT = 2
 
-const hiddenMonacoScopeOrder: string[] = []
-const warmScopeListeners = new Set<() => void>()
-const noopUnsubscribe = (): void => {}
-const subscribeToNothing = (): (() => void) => noopUnsubscribe
+type HiddenEditor = {
+  viewStateId: string
+  newer: HiddenEditor | null
+  older: HiddenEditor | null
+  notify: () => void
+}
+
+let newest: HiddenEditor | null = null
 const alwaysFalse = (): boolean => false
-const subscribeWarmScopes = (listener: () => void): (() => void) => {
-  warmScopeListeners.add(listener)
-  return () => warmScopeListeners.delete(listener)
-}
-const notifyWarmScopes = (): void => {
-  for (const listener of warmScopeListeners) {
-    listener()
-  }
-}
+const noopUnsubscribe = (): void => {}
 
-function registerHiddenMonacoScope(scopeId: string): () => void {
-  const existing = hiddenMonacoScopeOrder.indexOf(scopeId)
-  if (existing !== -1) {
-    hiddenMonacoScopeOrder.splice(existing, 1)
+// Only the two most recently hidden panes stay warm. A mount or removal moves at most one other pane across that boundary.
+function registerHiddenMonacoScope(viewStateId: string, notify: () => void): () => void {
+  const entry: HiddenEditor = { viewStateId, notify, newer: null, older: newest }
+  if (newest) {
+    newest.newer = entry
   }
-  hiddenMonacoScopeOrder.push(scopeId)
-  notifyWarmScopes()
+  newest = entry
+  entry.older?.older?.notify()
   return () => {
-    const index = hiddenMonacoScopeOrder.indexOf(scopeId)
-    if (index !== -1) {
-      hiddenMonacoScopeOrder.splice(index, 1)
-      notifyWarmScopes()
+    const promoted = newest === entry || newest?.older === entry ? newest?.older?.older : null
+    if (entry.newer) {
+      entry.newer.older = entry.older
+    } else {
+      newest = entry.older
     }
+    if (entry.older) {
+      entry.older.newer = entry.newer
+    }
+    promoted?.notify()
   }
-}
-
-function isWarmMruMonacoScope(scopeId: string): boolean {
-  const index = hiddenMonacoScopeOrder.indexOf(scopeId)
-  if (index === -1) {
-    return false
-  }
-  return hiddenMonacoScopeOrder.length - index <= WARM_MRU_MONACO_PANE_COUNT
 }
 
 function hasActiveMediaPlayback(slotNode: HTMLDivElement | null): boolean {
@@ -138,13 +131,25 @@ export function TabGroupEditorSlot({
     (state) => firstOpenFileById(state.openFiles, activeFileId)?.isDirty === true,
     false
   )
-  const getWarmMruSnapshot = useCallback(
-    () => (shouldTrackParking ? isWarmMruMonacoScope(activeViewStateId) : false),
-    [activeViewStateId, shouldTrackParking]
+  const trackMonaco = shouldTrackParking && !isDirty && !hasDiffCommentDraft
+  const subscribeWarmScope = useCallback(
+    (notify: () => void) => {
+      if (
+        !trackMonaco ||
+        !slotNodeRef.current?.querySelector('[data-editor-monaco-surface="true"]')
+      ) {
+        return noopUnsubscribe
+      }
+      return registerHiddenMonacoScope(activeViewStateId, notify)
+    },
+    [activeViewStateId, trackMonaco]
   )
   const isWarmMru = useSyncExternalStore(
-    shouldTrackParking ? subscribeWarmScopes : subscribeToNothing,
-    shouldTrackParking ? getWarmMruSnapshot : alwaysFalse,
+    subscribeWarmScope,
+    () =>
+      trackMonaco &&
+      (newest?.viewStateId === activeViewStateId ||
+        newest?.older?.viewStateId === activeViewStateId),
     alwaysFalse
   )
 
@@ -164,20 +169,6 @@ export function TabGroupEditorSlot({
       hasMountedEditorRef.current = true
     }
   }, [parked])
-
-  useEffect(() => {
-    if (!shouldTrackParking || isDirty || hasDiffCommentDraft) {
-      return
-    }
-    const slotNode = slotNodeRef.current
-    const isConfirmedMonacoSurface = Boolean(
-      slotNode?.querySelector('[data-editor-monaco-surface="true"]')
-    )
-    if (!isConfirmedMonacoSurface) {
-      return
-    }
-    return registerHiddenMonacoScope(activeViewStateId)
-  }, [activeViewStateId, hasDiffCommentDraft, isDirty, shouldTrackParking])
 
   useEffect(() => {
     if (!shouldTrackParking || isDirty || hasDiffCommentDraft) {
