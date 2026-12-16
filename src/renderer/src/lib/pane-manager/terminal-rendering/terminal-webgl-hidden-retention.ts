@@ -1,6 +1,6 @@
 import type { ManagedPaneInternal } from '../pane-manager-types'
 import {
-  disposeEntryContexts,
+  disposePaneContext,
   liveContextCount,
   reclaimRetentionTier,
   trimIncomingEntryToLimit,
@@ -60,13 +60,14 @@ export type PrewarmCandidate = { owner: PrewarmManager; pane: ManagedPaneInterna
 
 export function reserveHiddenWebglPrewarm(
   candidates: PrewarmCandidate[],
-  tryAttach: (pane: ManagedPaneInternal) => boolean
+  tryAttach: (pane: ManagedPaneInternal) => boolean,
+  focusedPending: boolean
 ): void {
   let spare =
     maxRetainedHiddenWebglContexts('tab') -
     retainedEntries.reduce((sum, entry) => sum + liveContextCount(entry), 0)
   for (const { owner, pane } of candidates) {
-    if (spare <= 0) {
+    if (spare <= (focusedPending ? 1 : 0)) {
       break
     }
     if (tryAttach(pane)) {
@@ -101,12 +102,19 @@ function recordPrewarmedPane(owner: PrewarmManager, pane: ManagedPaneInternal): 
   }
 }
 
-export function expireHiddenWebglPrewarm(owner: HiddenWebglRetentionOwner): void {
+export function expireHiddenWebglPrewarm(owner: PrewarmManager): void {
   const index = retainedEntries.findIndex((entry) => entry.owner === owner && entry.speculative)
   if (index !== -1) {
-    const [expired] = retainedEntries.splice(index, 1)
-    disposeEntryContexts(expired)
+    retainedEntries.splice(index, 1)
   }
+  // An empty speculative entry may have been pruned. Only a real hide can outlive this lease.
+  const real = retainedEntries.find((entry) => entry.owner === owner && !entry.speculative)
+  const retained = new Set(real?.livePanes())
+  owner.forEachInternalPane((pane) => {
+    if (!retained.has(pane) && pane.webglAddon) {
+      disposePaneContext(pane)
+    }
+  })
 }
 
 function rejectOwner(existingIndex: number): false {

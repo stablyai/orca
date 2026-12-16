@@ -19,6 +19,7 @@ import {
   setWebglPaneSuspended,
   stopReleasingWebglCanvasBacking
 } from './terminal-webgl-hidden-canvas-release'
+import { presentPaneViewport } from './pane-viewport-present'
 import { isPaneHoldingSynchronizedFrame } from './terminal-webgl-sync-frame-scan'
 
 const disposables: (() => void)[] = []
@@ -39,6 +40,7 @@ function createRealPane(openInDom = false): { terminal: Terminal; pane: ManagedP
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests exercise real xterm Terminal with minimal ManagedPaneInternal wrapper.
   const pane = {
     id: 1,
+    container,
     terminal,
     webglAddon: {}
   } as unknown as ManagedPaneInternal
@@ -73,6 +75,7 @@ type XtermCoreProbe = {
   _core: {
     _renderService: {
       _isPaused?: boolean
+      _needsFullRefresh?: boolean
       _renderer: {
         value: {
           _canvas?: HTMLCanvasElement
@@ -232,6 +235,53 @@ describe('O(1) DEC-2026 protection, deferred collapse, and post-collapse restore
     await vi.advanceTimersByTimeAsync(3_000)
     expect(terminal.modes.synchronizedOutputMode).toBe(false)
     expect(canvas.width).toBe(0)
+  })
+
+  it('presents a surviving wake frame on DEC close or watchdog with animation frames withheld', async () => {
+    const { terminal, pane } = createRealPane(true)
+    vi.useFakeTimers()
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1)
+    const write = async (data: string): Promise<void> => {
+      const done = writeAndWait(terminal, data)
+      await vi.advanceTimersByTimeAsync(20)
+      await done
+    }
+    const frames: string[] = []
+    terminal.onRender(() =>
+      frames.push(terminal.buffer.active.getLine(0)?.translateToString(true) ?? '')
+    )
+    await write('\x1b[?2026hwaking')
+    presentPaneViewport(pane, true)
+    presentPaneViewport(pane, true)
+    expect(frames).toEqual([])
+    await write(' up\x1b[?2026l')
+    expect(frames).toEqual(['waking up'])
+
+    await write('\x1b[?2026h\x1b[2J\x1b[Hwatchdog')
+    presentPaneViewport(pane, true)
+    await vi.advanceTimersByTimeAsync(1_100)
+    expect(frames.at(-1)).toBe('watchdog')
+  })
+
+  it('keeps the full refresh owed if a restored pane hides before DEC close', async () => {
+    const { terminal, pane } = createRealPane(true)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulate xterm's observer pause on a real terminal.
+    const { _core: core } = terminal as unknown as XtermCoreProbe
+    const service = core._renderService
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 0
+    service._renderer.value._canvas = canvas
+    await writeAndWait(terminal, '\x1b[?2026hopening')
+    restoreReleasedPaneWebglCanvas(pane, { width: 800, height: 600 })
+    pane.container.style.display = 'none'
+    service._isPaused = true
+    await writeAndWait(terminal, ' complete\x1b[?2026l')
+    expect(service._isPaused).toBe(true)
+    expect(service._needsFullRefresh).toBe(true)
+    pane.container.style.display = ''
+    presentPaneViewport(pane)
+    expect(service._isPaused).toBe(false)
+    expect(service._needsFullRefresh).toBe(false)
   })
 
   it('never paints an erased Frame B when Frame A closes into Frame B before timeout, and presents synchronously on close or watchdog with rAF withheld', async () => {

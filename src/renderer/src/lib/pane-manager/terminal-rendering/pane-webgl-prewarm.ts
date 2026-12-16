@@ -1,6 +1,10 @@
 import type { ManagedPaneInternal } from '../pane-manager-types'
-import { clearPaneWebglContextLossForRetry, reattachWebglIfNeeded } from './pane-webgl-reattach'
-import { isPaneAwaitingWebglAddon, shouldUseTerminalWebgl } from './pane-webgl-renderer'
+import { clearPaneWebglContextLossForRetry } from './pane-webgl-reattach'
+import {
+  attachWebgl,
+  isPaneAwaitingWebglAddon,
+  shouldUseTerminalWebgl
+} from './pane-webgl-renderer'
 import { restoreDomRendererIfMissing } from './terminal-hidden-dom-renderer'
 import { subscribeTerminalWebglAddonSettled } from './terminal-webgl-addon-loader'
 import { setWebglPaneSuspended } from './terminal-webgl-hidden-canvas-release'
@@ -12,26 +16,21 @@ import {
 
 export type SchedulePanePrewarm = (tabId: string, manager: PrewarmManager) => () => void
 
-function deferPrewarm(pane: ManagedPaneInternal): void {
-  pane.webglAttachmentDeferred = true
-  setWebglPaneSuspended(pane.terminal, true)
-}
-
 function tryPrewarm(pane: ManagedPaneInternal): boolean {
   if (pane.webglAttachFailedSinceRecovery || !clearPaneWebglContextLossForRetry(pane)) {
     return false
   }
-  pane.webglAttachmentDeferred = false
+  // Only this reservation can attach. Titles, fits and rebuilds stay deferred while hidden.
   setWebglPaneSuspended(pane.terminal, false)
-  reattachWebglIfNeeded(pane)
+  attachWebgl(pane, 'prewarm')
   if (pane.webglAddon || isPaneAwaitingWebglAddon(pane)) {
     return true
   }
-  deferPrewarm(pane)
+  setWebglPaneSuspended(pane.terminal, true)
   return false
 }
 
-function prewarmHiddenPaneRendering(managers: PrewarmManager[]): boolean {
+function prewarmHiddenPaneRendering(managers: PrewarmManager[], focusedPending: boolean): boolean {
   const active: PrewarmCandidate[] = []
   const siblings: PrewarmCandidate[] = []
   for (const owner of managers) {
@@ -42,22 +41,20 @@ function prewarmHiddenPaneRendering(managers: PrewarmManager[]): boolean {
         return
       }
       // Lazy construction can fail after its original reservation.
-      if (pane.webglAttachFailedSinceRecovery && !pane.webglAttachmentDeferred) {
-        deferPrewarm(pane)
+      if (pane.webglAttachFailedSinceRecovery) {
+        setWebglPaneSuspended(pane.terminal, true)
       }
       if (!pane.gpuRenderingEnabled || !shouldUseTerminalWebgl(pane)) {
         restoreDomRendererIfMissing(pane.terminal)
-      } else if (pane.webglAttachmentDeferred) {
+      } else if (pane.webglAttachmentDeferred && !isPaneAwaitingWebglAddon(pane)) {
         const candidates = pane.id === activeId ? active : siblings
         candidates.push({ owner, pane })
       }
     })
   }
   const candidates = [...active, ...siblings]
-  reserveHiddenWebglPrewarm(candidates, tryPrewarm)
-  return candidates.some(
-    ({ pane }) => !pane.webglAttachmentDeferred && isPaneAwaitingWebglAddon(pane)
-  )
+  reserveHiddenWebglPrewarm(candidates, tryPrewarm, focusedPending)
+  return candidates.some(({ pane }) => isPaneAwaitingWebglAddon(pane))
 }
 
 // Collect all group effects in this commit before spending the worktree's spare slots.
@@ -75,7 +72,9 @@ export function createWorktreePanePrewarm(focusedTabId: string | null): Schedule
         ordered.push(manager)
       }
     }
-    if (prewarmHiddenPaneRendering(ordered)) {
+    // Scrollback hydration can register the focused manager in a later commit.
+    const focusedPending = focusedTabId !== null && !managers.has(focusedTabId)
+    if (prewarmHiddenPaneRendering(ordered, focusedPending)) {
       unsubscribe ??= subscribeTerminalWebglAddonSettled(() => {
         unsubscribe = undefined
         flush()

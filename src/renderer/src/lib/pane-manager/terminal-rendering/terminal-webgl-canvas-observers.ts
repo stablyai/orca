@@ -1,3 +1,5 @@
+import { cancelPendingSyncPresent } from './terminal-render-pause-release'
+
 export type CanvasReleaseHooks =
   | (() => void)
   | {
@@ -10,6 +12,7 @@ export type CanvasReleaseHooks =
     }
 
 export type CanvasGeometryTarget = {
+  terminalKey?: object
   hasBox: boolean
   boxHiddenDeadline: number | null
   lastDevicePixelSize: { width: number; height: number } | null
@@ -17,7 +20,6 @@ export type CanvasGeometryTarget = {
 }
 
 export type CanvasReleaseRecord = CanvasGeometryTarget & {
-  terminalKey?: object
   view: Window & typeof globalThis
   disconnectObservers?: () => void
   cancelTimer: () => void
@@ -108,6 +110,17 @@ export function toggleWeakFlag(set: WeakSet<object>, key: object, active: boolea
   }
 }
 
+// Promotion and heavy fits can both beat the first visible ResizeObserver entry.
+export function reconcileVisibleCanvasBox(
+  canvas: HTMLCanvasElement,
+  target: CanvasGeometryTarget
+): void {
+  if (!target.hasBox && canvas.isConnected && canvas.getClientRects().length > 0) {
+    target.hasBox = true
+    target.boxHiddenDeadline = null
+  }
+}
+
 /** Observes box visibility and hidden-time backing regrowth so hidden WebGL canvases collapse and restore cleanly. */
 export function observeWebglCanvasGeometry(
   view: Window & typeof globalThis,
@@ -119,6 +132,9 @@ export function observeWebglCanvasGeometry(
     const entry = entries.at(-1)
     const box = entry?.contentRect
     const nextHasBox = Boolean(box && (box.width > 0 || box.height > 0))
+    if (!nextHasBox) {
+      cancelPendingSyncPresent(target.terminalKey)
+    }
     if (nextHasBox !== target.hasBox) {
       target.hasBox = nextHasBox
       target.boxHiddenDeadline = nextHasBox ? null : Date.now() + hiddenReleaseDelayMs
@@ -136,11 +152,7 @@ export function observeWebglCanvasGeometry(
   const mutation = new view.MutationObserver(() => {
     if (canvas.width > 0 && canvas.height > 0) {
       target.lastDevicePixelSize = { width: canvas.width, height: canvas.height }
-      // Heavy resume fit can resize and paint before ResizeObserver reports the restored box; avoid collapsing a live reveal frame.
-      if (!target.hasBox && canvas.isConnected && canvas.getClientRects?.().length > 0) {
-        target.hasBox = true
-        target.boxHiddenDeadline = null
-      }
+      reconcileVisibleCanvasBox(canvas, target)
     }
     target.syncHiddenState()
   })

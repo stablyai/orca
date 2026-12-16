@@ -2,7 +2,11 @@
 import { Terminal } from '@xterm/xterm'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ManagedPaneInternal } from '../pane-manager-types'
-import { finishHiddenPanePrewarm, suspendPaneManagerRendering } from './pane-rendering-control'
+import {
+  finishHiddenPanePrewarm,
+  setPaneGpuRenderingState,
+  suspendPaneManagerRendering
+} from './pane-rendering-control'
 import { createWorktreePanePrewarm } from './pane-webgl-prewarm'
 import { primeTerminalWebglAddon } from './terminal-webgl-addon-loader'
 import { releaseHiddenWebglRetention, type PrewarmManager } from './terminal-webgl-hidden-retention'
@@ -106,5 +110,49 @@ it('gives the last spare slot to the focused split then passes failed slots on w
   } finally {
     releaseHiddenWebglRetention(focused)
     releaseHiddenWebglRetention(unfocused)
+  }
+})
+
+// #70472: a title change must not let a hidden pane reuse a slot granted to another tab.
+it('holds the last spare for late focus and requires a new reservation after a policy change', async () => {
+  vi.stubGlobal('navigator', { userAgent: 'Macintosh', platform: 'MacIntel', maxTouchPoints: 5 })
+  await primeTerminalWebglAddon()
+  const recent = Array.from({ length: 4 }, () => createPane(true))
+  const retain = (pane: ManagedPaneInternal) =>
+    suspendPaneManagerRendering(pane, () => [pane], true, 'tab')
+  recent.slice(0, 3).forEach(retain)
+  const other = createPane()
+  const focused = createPane()
+  focused.terminalGpuAcceleration = 'auto'
+  const activeGroup = group([focused])
+  const otherGroup = group([other])
+  const schedule = createWorktreePanePrewarm('focused')
+  const stopOther = schedule('other', otherGroup)
+  await Promise.resolve()
+  let stopFocused = schedule('focused', activeGroup)
+  try {
+    await Promise.resolve()
+    expect(other.webglAddon).toBeNull()
+    expect(focused.webglAddon).not.toBeNull()
+    const members = new Map([[focused.id, focused]])
+    setPaneGpuRenderingState(members, focused.id, false)
+    retain(recent[3])
+    setPaneGpuRenderingState(members, focused.id, true)
+    expect(focused.webglAddon).toBeNull()
+    expect(recent.every((pane) => pane.webglAddon)).toBe(true)
+
+    releaseHiddenWebglRetention(recent[3])
+    stopFocused()
+    stopFocused = schedule('focused', activeGroup)
+    await Promise.resolve()
+    expect(focused.webglAddon).not.toBeNull()
+    releaseHiddenWebglRetention(activeGroup)
+    finishHiddenPanePrewarm(activeGroup, false)
+    expect(focused.webglAddon).toBeNull()
+  } finally {
+    stopOther()
+    stopFocused()
+    releaseHiddenWebglRetention(activeGroup)
+    releaseHiddenWebglRetention(otherGroup)
   }
 })

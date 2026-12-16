@@ -1,12 +1,7 @@
 import type { ManagedPane } from '../pane-manager-types'
 import { recordTerminalWebglDiagnostic } from '../../../../../shared/terminal/diagnostics/terminal-webgl-diagnostics'
-import {
-  cancelPendingRestoredCanvasSyncClose,
-  holdRestoredCanvasUntilSyncCloses,
-  isSynchronizedOutputHeld,
-  presentEmptiedCanvas,
-  presentFullViewportNow
-} from './terminal-render-pause-release'
+import { presentPaneViewport } from './pane-viewport-present'
+import { presentEmptiedCanvas } from './terminal-render-pause-release'
 import { isWebglCanvasBackingReleased } from './terminal-webgl-hidden-canvas-release'
 
 // Hidden-time DPR changes can evade WebGL’s device-pixel observer, leaving stale-scale canvas backing (e.g. 2160px for 1080 CSS pixels at DPR 1). Use xterm’s resize path to recompute device dimensions/backing at current DPR.
@@ -130,19 +125,7 @@ export function restoreReleasedPaneWebglCanvas(
         renderer._gl?.viewport?.(0, 0, width, height)
       }
     }
-    // Hold repaint when a new DEC-2026 frame began after collapse: let xterm buffer rows and present
-    // synchronously once sync closes or xterm's watchdog expires (even if rAF is withheld).
-    const presentNow = (): void => {
-      if (!presentFullViewportNow(pane.terminal)) {
-        pane.terminal.refresh(0, pane.terminal.rows - 1)
-      }
-    }
-    if (isSynchronizedOutputHeld(pane.terminal)) {
-      holdRestoredCanvasUntilSyncCloses(pane.terminal, view, presentNow)
-      return
-    }
-    cancelPendingRestoredCanvasSyncClose(pane.terminal)
-    presentNow()
+    presentPaneViewport(pane, true)
   } catch {
     // Pane may be mid-teardown; xterm's own observers still repaint a frame later.
   }

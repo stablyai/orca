@@ -9,6 +9,7 @@ import {
   attachWebgl,
   clearTerminalWebglAttachBackoff,
   disposeWebgl,
+  isPaneAwaitingWebglAddon,
   isPaneWebglContextLost,
   markComplexScriptOutput,
   clearWebglTextureAtlas,
@@ -118,7 +119,10 @@ export function finishHiddenPanePrewarm(manager: PrewarmManager, keepLeased: boo
   manager.forEachInternalPane((pane) => {
     pane.webglAttachmentDeferred = true
     setWebglPaneSuspended(pane.terminal, true)
-    if (!pane.webglAddon && (!pane.gpuRenderingEnabled || !shouldUseTerminalWebgl(pane))) {
+    if (
+      !pane.webglAddon &&
+      (isPaneAwaitingWebglAddon(pane) || !pane.gpuRenderingEnabled || !shouldUseTerminalWebgl(pane))
+    ) {
       disposeWebgl(pane, { detachDomRenderer: true })
     }
   })
@@ -159,6 +163,10 @@ export function suspendPaneRendering(
       setPaneHiddenDomPreserved(pane, false)
       pane.ligaturesAddon?.clearCache?.()
     }
+    setWebglPaneSuspended(pane.terminal, true)
+    if (isPaneAwaitingWebglAddon(pane)) {
+      disposeWebgl(pane, { detachDomRenderer: mode === 'full' })
+    }
     if (mode === 'tab' && !pane.webglAddon) {
       // Preserve DOM panes across tab switches: display:none/inert handles blur without triggering DomRenderer.handleBlur() over DEC-2026 frames.
       setPaneHiddenDomPreserved(pane, true)
@@ -166,7 +174,6 @@ export function suspendPaneRendering(
     }
     setPaneHiddenDomPreserved(pane, false)
     pane.terminal.blur()
-    setWebglPaneSuspended(pane.terminal, true)
     // Full hide parks cursorBlink for opacity:0 probes; tab switches rely on blur() so WebGL avoids an option-change cell-model rebuild.
     if (mode === 'full' && pane.webglAddon) {
       suspendTerminalCursorBlink(pane.terminal)

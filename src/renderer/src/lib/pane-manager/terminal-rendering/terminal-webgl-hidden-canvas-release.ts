@@ -10,12 +10,13 @@ import {
 import { cancelStaggeredRestore, enqueueStaggeredRestore } from './terminal-webgl-staggered-restore'
 import {
   observeWebglCanvasGeometry,
+  reconcileVisibleCanvasBox,
   subscribeTerminalSyncSettle,
   toggleWeakFlag,
   type CanvasReleaseHooks,
   type CanvasReleaseRecord
 } from './terminal-webgl-canvas-observers'
-import { cancelPendingRestoredCanvasSyncClose } from './terminal-render-pause-release'
+import { cancelPendingSyncPresent } from './terminal-render-pause-release'
 export {
   createHiddenWebglReleaseHooks,
   releaseHiddenWebglResources,
@@ -140,7 +141,7 @@ export function releaseWebglCanvasBackingWhileHidden(
       return
     }
     clearSyncSettleSubscription()
-    cancelPendingRestoredCanvasSyncClose(release.terminalKey)
+    cancelPendingSyncPresent(release.terminalKey)
     if (canvas.width > 0 && canvas.height > 0 && release.lastDevicePixelSize === null) {
       release.lastDevicePixelSize = { width: canvas.width, height: canvas.height }
     }
@@ -161,21 +162,16 @@ export function releaseWebglCanvasBackingWhileHidden(
     release.timer = view.setTimeout(
       () => {
         release.timer = release.timerDeadline = null
-        const currentDeadline = getEarliestHiddenDeadline(release)
-        if (currentDeadline === null) {
-          return
-        }
-        if (currentDeadline > Date.now()) {
-          clearSyncSettleSubscription()
-          armTimer(currentDeadline)
-        } else {
-          collapseBacking()
-        }
+        syncHiddenState()
       },
       Math.max(0, deadline - Date.now())
     )
   }
   const syncHiddenState = (): void => {
+    const boxExpired = release.boxHiddenDeadline !== null && release.boxHiddenDeadline <= Date.now()
+    if (boxExpired && !release.suspended && isSurfaceVisible()) {
+      reconcileVisibleCanvasBox(canvas, release)
+    }
     const deadline = getEarliestHiddenDeadline(release)
     if (deadline === null) {
       clearSyncSettleSubscription()
@@ -269,6 +265,9 @@ export function setWebglChatCoverOccluded(terminal: object, occluded: boolean): 
 }
 
 export function setWebglPaneSuspended(terminal: object, suspended: boolean): void {
+  if (suspended) {
+    cancelPendingSyncPresent(terminal)
+  }
   toggleWeakFlag(suspendedTerminals, terminal, suspended)
   const canvas = canvasByTerminal.get(terminal)
   const release = canvas ? releasesByCanvas.get(canvas) : undefined
@@ -276,7 +275,7 @@ export function setWebglPaneSuspended(terminal: object, suspended: boolean): voi
     return
   }
   if (release.suspended === suspended) {
-    if (!suspended && (release.released || release.atlasShrunk)) {
+    if (!suspended && (!release.hasBox || release.released || release.atlasShrunk)) {
       release.syncHiddenState()
     }
     return
@@ -293,7 +292,7 @@ export function stopReleasingWebglCanvasBacking(canvas: HTMLCanvasElement): void
   }
   release.tracked = false
   cancelStaggeredRestore(release)
-  cancelPendingRestoredCanvasSyncClose(release.terminalKey)
+  cancelPendingSyncPresent(release.terminalKey)
   release.syncSettle?.dispose()
   release.syncSettle = null
   release.cancelTimer()

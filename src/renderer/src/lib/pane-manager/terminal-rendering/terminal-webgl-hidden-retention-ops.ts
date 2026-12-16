@@ -18,10 +18,7 @@ export type RetainedHiddenEntry = {
 
 // A prewarm may still be awaiting the lazy WebGL addon when another manager asks for a slot.
 function occupiesSlot(entry: RetainedHiddenEntry, pane: ManagedPaneInternal): boolean {
-  return (
-    Boolean(pane.webglAddon) ||
-    (entry.speculative && !pane.webglAttachmentDeferred && isPaneAwaitingWebglAddon(pane))
-  )
+  return Boolean(pane.webglAddon) || (entry.speculative && isPaneAwaitingWebglAddon(pane))
 }
 
 export function liveContextCount(entry: RetainedHiddenEntry): number {
@@ -43,13 +40,13 @@ function hasBufferedFrame(entry: RetainedHiddenEntry, frameState: GetFrameState)
   return false
 }
 
-function disposePaneContext(pane: ManagedPaneInternal): void {
+export function disposePaneContext(pane: ManagedPaneInternal): void {
   pane.webglAttachmentDeferred = true
   pane.ligaturesAddon?.clearCache?.()
   disposeWebgl(pane, { detachDomRenderer: true })
 }
 
-export function disposeEntryContexts(entry: RetainedHiddenEntry): void {
+function disposeEntryContexts(entry: RetainedHiddenEntry): void {
   for (const pane of entry.livePanes()) {
     pane.webglAttachmentDeferred = true
     if (pane.webglAddon || entry.detachDomOnEvict) {

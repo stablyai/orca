@@ -22,6 +22,7 @@ vi.mock('./pane-webgl-renderer', () => ({
   disposeWebgl: vi.fn((pane: ManagedPaneInternal) => {
     pane.webglAddon = null
   }),
+  isPaneAwaitingWebglAddon: () => false,
   isPaneWebglContextLost: vi.fn(() => false),
   markComplexScriptOutput: vi.fn(),
   resetWebglTextureAtlas: vi.fn(),
@@ -496,6 +497,22 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     expect(measuredPrewarm.width).toBe(800)
     mod.stopReleasingWebglCanvasBacking(measuredPrewarm)
     mod.stopReleasingWebglCanvasBacking(activePaneCanvas)
+  })
+
+  // #70472: the hover veto ends before ResizeObserver reports the promoted pane's box.
+  it('keeps the backing on promotion after the hidden deadline', async () => {
+    const mod = await import('./terminal-webgl-hidden-canvas-release')
+    const canvas = createFakeCanvas()
+    const key = {}
+    let active = false
+    mod.releaseWebglCanvasBackingWhileHidden(canvas, () => active, vi.fn(), undefined, key)
+    mod.setWebglPaneSuspended(key, true)
+    await vi.advanceTimersByTimeAsync(31_000)
+    active = true
+    Object.assign(canvas, { isConnected: true, getClientRects: () => [{}] })
+    mod.setWebglPaneSuspended(key, false)
+    expect(canvas.width).toBe(800)
+    mod.stopReleasingWebglCanvasBacking(canvas)
   })
 
   it('shrinks only uploaded atlas textures (even when version is -1) and suppresses inline-image repaints while released', async () => {
