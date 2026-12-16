@@ -178,7 +178,7 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
     const payload: ParsedAgentStatusPayload =
       event.fromProgramStatus === true &&
       event.payload.agentType === 'opencode' &&
-      previous?.payload.agentType === 'opencode2'
+      recorded?.payload.agentType === 'opencode2'
         ? { ...event.payload, agentType: 'opencode2' }
         : event.payload
     // OpenCode 1 run loads hooks in-process; a hook during the command owns its status.

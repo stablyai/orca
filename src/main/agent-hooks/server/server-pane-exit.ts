@@ -1,6 +1,7 @@
 import type { AgentProcessPresence } from '../../../shared/agent-status/process/agent-process-presence'
 import { isSystemSessionEnding } from '../../crash-reporting/process-exits/expected-teardown-state'
 import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { sameOpenCodeStatusAgent } from '../../../shared/agent-status/identity/agent-status-identity'
 import { recordAgentExit } from './agent-exit-evidence'
 import type { PaneAgentIdentity } from './pane-agent-identity'
 import { AgentHookServerState } from './server-state'
@@ -75,10 +76,14 @@ export abstract class AgentHookServerPaneExit extends AgentHookServerState {
       this.forgetAgentExit(paneKey)
       return true
     }
+    const kept = row.payload.agentType
     return (
       retired &&
       row.providerSessionOnly === true &&
-      (agent ?? row.payload.agentType) !== row.payload.agentType
+      agent !== undefined &&
+      agent !== kept &&
+      // OSC 7501 names OpenCode 2 `opencode`.
+      !(kept !== undefined && sameOpenCodeStatusAgent(agent, kept))
     )
   }
 
