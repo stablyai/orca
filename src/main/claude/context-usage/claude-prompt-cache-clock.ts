@@ -1,9 +1,9 @@
 import type { AgentSessionPromptCacheClock } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-idle-compaction'
+import { recordChatResponseUsage } from '../../usage/agent-window/chat-response-usage-ledger'
 import { contextTokensFromUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { isRootClaudeFrame } from '../structured/turns/claude-turn-opening'
 import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
 import { claudeContextResetKind, claudeTokenUsage, positiveCount } from './claude-context-usage'
-import { recordChatResponseUsage } from '../../usage/agent-window/chat-response-usage-ledger'
 
 type Fields = Record<string, unknown>
 type Frame = { message: Fields; observedAt?: number; startedSend?: unknown }
