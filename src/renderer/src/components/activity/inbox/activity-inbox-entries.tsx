@@ -8,8 +8,8 @@ import { reviewAccessRequest, type HostAccessRequest } from '@/lib/bot-access-re
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { BotAvatar } from '@/components/bots/BotAvatar'
-import { openBotHomePanelFromSidebar } from '@/components/bots/BotRow'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
+import { openBotItemInItsChat } from '@/components/bots/items/bot-item-chat-open'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
@@ -262,13 +262,14 @@ function ItemEntryRow({
     () => entry.gone === true && readBotHostState(bot.hostId) === 'live'
   )
   const now = useNow(60_000, entry.gone === true)
-  const status =
-    entry.gone && botItemLeftNeedsYou(list, item.uid, now, hostLive)
-      ? t('activityInbox.itemNoLongerNeedsYou', 'No longer needs you')
-      : ask || t('activityInbox.itemNeedsYou', 'Needs you')
+  const leftNeedsYou = entry.gone === true && botItemLeftNeedsYou(list, item.uid, now, hostLive)
+  const status = leftNeedsYou
+    ? t('activityInbox.itemNoLongerNeedsYou', 'No longer needs you')
+    : ask || t('activityInbox.itemNeedsYou', 'Needs you')
   const canOpenInBot = !(entry.gone && !botItemLastRead(bot, item.uid))
   const controls = useActivityInboxRowControls(entry)
   const openFullInBot = (): void => {
+    const trigger = document.activeElement
     onClosePopover?.()
     if (!canOpenInBot) {
       return
@@ -277,7 +278,7 @@ function ItemEntryRow({
       openBotItem(bot, item.uid)
       return
     }
-    openBotHomePanelFromSidebar(bot, () => openBotItem(bot, item.uid))
+    openBotItemInItsChat(bot, item, trigger, !leftNeedsYou)
   }
   return (
     <ActivityInboxBotItemPopover
