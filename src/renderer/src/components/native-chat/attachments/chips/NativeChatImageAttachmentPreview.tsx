@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FileText, Image as ImageIcon, ImageOff, RotateCw, X } from 'lucide-react'
+import { FileText, Image as ImageIcon, ImageOff, X } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { basename } from '@/lib/path'
@@ -10,15 +10,13 @@ import { NativeChatMediaViewer } from '../../media/notes/NativeChatMediaViewer'
 import { nativeChatSentNotesNumberMax } from '../../media/notes/native-chat-media-notes'
 import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
 import {
+  NativeChatUploadFailedAlert,
   NativeChatUploadPendingDisc,
   NativeChatUploadProgressRing
 } from '../../files/NativeChatUploadProgressRing'
 import { useIsNativeChatStagedFileInScope } from '../../drafts/native-chat-draft-attachment-staging'
-import {
-  retryNativeChatStagedUpload,
-  uploadProgressPercent,
-  useNativeChatStagedUploadState
-} from '../../drafts/native-chat-staged-uploads'
+import { retryNativeChatStagedUpload } from '../../drafts/native-chat-staged-uploads'
+import { useComposerUploadState } from '../uploads/native-chat-upload-refusal-copy'
 import {
   copyableNativeChatImageSrc,
   keepPreviewOpenForChatMenu
@@ -187,9 +185,13 @@ function NativeChatImageThumbnail({
     })
   }, [isNearViewport])
   const isPending = attachment.pending === true
-  const uploadState = useNativeChatStagedUploadState(attachment.path || undefined)
-  const uploadProgress = uploadProgressPercent(uploadState)
-  const uploadFailed = uploadState?.status === 'failed'
+  const {
+    ctx: uploadCtx,
+    state: uploadState,
+    progress: uploadProgress,
+    failed: uploadFailed,
+    failedState: uploadFailedState
+  } = useComposerUploadState(attachment.path || undefined)
   const stagedInScope = useIsNativeChatStagedFileInScope(notesScopeKey, attachment.path)
   const isPairedClientStagedImage = Boolean(hostEnvironmentId && notesScopeKey && stagedInScope)
   // A stored attachment is a path on the paired server, read back through that server.
@@ -267,19 +269,27 @@ function NativeChatImageThumbnail({
             number,
             isPending
               ? pendingLabel
-              : `${t('components.native-chat.composer.viewAttachment', 'View image')}: ${label}`,
+              : uploadFailedState
+                ? uploadCtx === null
+                  ? `${label}: ${uploadFailedState.reason}`
+                  : `${label}, not uploaded`
+                : `${t('components.native-chat.composer.viewAttachment', 'View image')}: ${label}`,
             t
           )}
           aria-busy={isPending}
           title={
-            uploadFailed
-              ? uploadState.reason
+            uploadFailedState && uploadCtx === null
+              ? uploadFailedState.reason
               : uploadProgress !== undefined
                 ? `${label} (${uploadProgress}%)`
                 : label
           }
           data-native-chat-copy-image-src={copySrc}
-          onClick={() => setIsOpen(true)}
+          onClick={() =>
+            uploadFailedState && uploadCtx === null && uploadFailedState.retryable !== false
+              ? retryNativeChatStagedUpload(attachment.path)
+              : setIsOpen(true)
+          }
           className={`flex size-full items-center justify-center overflow-hidden rounded-md border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring${uploadFailed ? ' border-destructive/70' : ' border-border'}`}
         >
           {thumbnailSrc ? (
@@ -297,23 +307,7 @@ function NativeChatImageThumbnail({
         {isPending && thumbnailSrc ? (
           <NativeChatUploadPendingDisc className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
         ) : uploadFailed ? (
-          <>
-            <span role="alert" className="sr-only">
-              {uploadState.reason}
-            </span>
-            {/* The same Retry as a file chip's. */}
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => retryNativeChatStagedUpload(attachment.path)}
-              title={uploadState.reason}
-              aria-label={t('components.native-chat.composer.retryUpload', 'Retry upload')}
-              className="absolute left-1/2 top-1/2 inline-flex -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center gap-0.5 rounded bg-background/85 px-1 text-2xs font-medium text-destructive hover:bg-background focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            >
-              <RotateCw className="size-2.5" aria-hidden />
-              {t('common.retry', 'Retry')}
-            </button>
-          </>
+          <NativeChatUploadFailedAlert className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
         ) : (
           <NativeChatUploadProgressRing
             state={uploadState}

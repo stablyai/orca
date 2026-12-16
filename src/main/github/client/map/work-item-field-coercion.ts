@@ -2,7 +2,10 @@ import type {
   PRMergeableState,
   PRReviewDecision
 } from '../../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
+import type {
+  GitHubIssueStateReason,
+  GitHubWorkItem
+} from '../../../../shared/github/work-items/work-item-types'
 import { summarizeProviderChecks } from '../../../../shared/source-control/checks/provider-check-summary'
 // The renderer supplies repoId after IPC; main knows only the repository path.
 export type MainWorkItem = Omit<GitHubWorkItem, 'repoId'>
@@ -172,6 +175,27 @@ export function normalizePRMergeable(value: unknown): PRMergeableState | undefin
   }
   if (typeof value === 'boolean') {
     return value ? 'MERGEABLE' : 'CONFLICTING'
+  }
+  return undefined
+}
+
+export function normalizeIssueStateReason(
+  value: unknown
+): GitHubIssueStateReason | null | undefined {
+  if (value === null) {
+    return null
+  }
+  if (typeof value !== 'string') {
+    return undefined
+  }
+  const normalized = value.toLowerCase()
+  if (
+    normalized === 'completed' ||
+    normalized === 'not_planned' ||
+    normalized === 'duplicate' ||
+    normalized === 'reopened'
+  ) {
+    return normalized
   }
   return undefined
 }

@@ -16,17 +16,11 @@ import { createJournalHistoryItems } from '../../../native-chat/agent-session-jo
 import { codexHelperRowLinkage, type CodexHistoryHelper } from './codex-history-helper-import'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
 import { codexHistoryItemKeys } from './codex-history-item-keys'
-import {
-  continuedOutsideRecordId,
-  createHistoryCatchUpBatch
-} from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
+import * as catchUp from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import { createCodexHistoryObservations } from './codex-history-observations'
 import { withSavedTurnTiming } from './codex-history-workspace'
 import type { HistoryAnchor } from './codex-history-source-facts'
-import {
-  CODEX_RESTORE_MAX_BYTES,
-  historicalTurnLifecycle
-} from '../../structured/journal/codex-structured-journal-translation-restore'
+import * as restore from '../../structured/journal/codex-structured-journal-translation-restore'
 import { agentJournalTurnBody as codexTurnLifecycleBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import {
   codexTurnLifecycleIdentity,
@@ -48,6 +42,7 @@ export function createCodexHistoryImportPlan(input: {
   subagentExecutions?: CodexSubagentExecutions
   nativePromptKeys: Pick<ReadonlySet<string>, 'has'>
   outsideNotice?: AgentJournalItemBody
+  appendOnlyTurn?: string
   /** The server kept running: a turn still in progress stays running. */
   liveTurns?: boolean
   /** A helper's thread: its rows carry its linkage, and it writes no turn rows. */
@@ -57,7 +52,7 @@ export function createCodexHistoryImportPlan(input: {
   check: () => void
 }) {
   const { helper } = input
-  const batch = createHistoryCatchUpBatch()
+  const batch = catchUp.createHistoryCatchUpBatch()
   const journal = createJournalHistoryItems()
   const helpers = new CodexSubagentExecutions()
   const helperIds = new Map<string, string | null>()
@@ -81,11 +76,12 @@ export function createCodexHistoryImportPlan(input: {
     const helperScope = helper?.turnScope(turn.source.startedAt)
     const scope: AgentJournalTurnScope = helperScope ?? { kind: 'turn', turnItemId: turn.key }
     const live = input.liveTurns === true && turn.reported === 'inProgress'
-    const lifecycle = historicalTurnLifecycle(input.threadId, turn.source, live)
+    const lifecycle = restore.historicalTurnLifecycle(input.threadId, turn.source, live)
     if (!lifecycle) {
       observations.release()
       return
     }
+    const boundary = turn.id === input.appendOnlyTurn
     const dependencies = new Map<string, HistoryAnchor>()
     const writes = new Set<string>()
     const require = (anchor: HistoryAnchor) =>
@@ -108,6 +104,10 @@ export function createCodexHistoryImportPlan(input: {
       const key = agentJournalItemKey(identity)
       if (
         journal.presentationRemoved(key) ||
+        (boundary &&
+          (saved ||
+            body.kind === 'turn' ||
+            (identity.provider === 'codex' && identity.ordinal === 0))) ||
         (saved &&
           ((body.kind === 'message' && body.role === 'user') ||
             isDeepStrictEqual(saved.body, body)))
@@ -120,7 +120,7 @@ export function createCodexHistoryImportPlan(input: {
           provider: 'legacy',
           agent: 'codex',
           sessionId: input.sessionId,
-          recordId: continuedOutsideRecordId(turn.id)
+          recordId: catchUp.continuedOutsideRecordId(turn.id)
         }
         const savedNotice = journal.item(agentJournalItemKey(notice))
         append(notice, input.outsideNotice, AGENT_JOURNAL_THREAD_SCOPE, savedNotice)
@@ -162,7 +162,7 @@ export function createCodexHistoryImportPlan(input: {
           (helperIds.has(announcement.agentThreadId)
             ? 0
             : Buffer.byteLength(announcement.agentThreadId) + 32)
-        if (helperBytes + observations.bytes > CODEX_RESTORE_MAX_BYTES) {
+        if (helperBytes + observations.bytes > restore.CODEX_RESTORE_MAX_BYTES) {
           throw new Error('history-workspace-too-large')
         }
         helperIds.set(announcement.agentThreadId, label)
@@ -283,13 +283,11 @@ export function createCodexHistoryImportPlan(input: {
       if (!batch.size && !helperIds.size) {
         return null
       }
-      // A helper has no turn row to revise: its content names the commit, so later adds aren't skipped.
+      // Additions to an existing turn must not reuse its previous settlement.
       const digestOf = [input.epoch, input.threadId, turnIds]
-      const named = helper ? [...digestOf, batch.contentDigest()] : digestOf
-      return {
-        ...batch.finish('codex-history-import', named),
-        turnIds
-      }
+      const revised = input.appendOnlyTurn && turnIds.includes(input.appendOnlyTurn)
+      const named = helper || revised ? [...digestOf, batch.contentDigest()] : digestOf
+      return { ...batch.finish('codex-history-import', named), turnIds }
     },
     discardHelpers: () => helperIds.clear(),
     restoreHelpers: () => {

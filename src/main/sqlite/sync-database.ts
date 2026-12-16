@@ -28,7 +28,7 @@ const STATEMENT_CACHE_LIMIT = 256
 const AGGREGATE_STAR = /\(\s*\*\s*\)/g
 const PRAGMA_STATEMENT = /^\s*PRAGMA\b/i
 const CACHEABLE_READ_ONLY_PRAGMA =
-  /^\s*PRAGMA\s+(?:[A-Za-z_][A-Za-z0-9_]*\.)?(?:data_version|schema_version|user_version|freelist_count|page_count|page_size|journal_mode|busy_timeout|query_only)\s*;?\s*$/i
+  /^\s*PRAGMA\s+(?:[A-Za-z_][A-Za-z0-9_]*\.)?(?:data_version|schema_version|user_version|freelist_count|page_count|journal_mode)\s*;?\s*$/i
 const SCHEMA_CHANGING_SQL = /\b(?:ALTER|CREATE|DROP|REINDEX|VACUUM|ATTACH|DETACH)\b/i
 
 // Reused wildcard rows can retain stale column names after DDL; mutating PRAGMAs are one-shot.
@@ -127,17 +127,15 @@ class SyncDatabase {
     // Bun's read-only handle cannot create a WAL database's missing -shm. A brief writable handle
     // creates it, so this connection stays truly read-only (TEMP tables still work). existsSync:
     // that writable open would create a file unlinked since the read-only open.
-    if (
-      'bun' in process.versions &&
-      readOnly &&
-      !options.foreignReadOnly &&
-      this.isWalIndexMissing() &&
-      existsSync(path)
-    ) {
+    if ('bun' in process.versions && readOnly && this.isWalIndexMissing() && existsSync(path)) {
       let bootstrap: DatabaseSync | undefined
       try {
         bootstrap = openDb(false)
-        bootstrap.exec('PRAGMA schema_version')
+        bootstrap.exec(
+          options.foreignReadOnly
+            ? 'PRAGMA trusted_schema = OFF; PRAGMA schema_version'
+            : 'PRAGMA schema_version'
+        )
         // Attach to the -shm before the bootstrap's close, which would otherwise delete it.
         this.readHeader()
       } catch {
