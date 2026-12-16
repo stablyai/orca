@@ -57,7 +57,7 @@ export async function enqueueLocalPostRow(
     deliveryId: localPostDeliveryId(input.postId, input.account, input.conversation.externalId),
     conversation: input.conversation,
     sessionId: input.sessionId,
-    prose: capAnswer(unwrapLocalLinks(input.text), JOURNAL_CONNECTOR_REPLY_PROSE_BYTES),
+    prose: capAnswer(input.text, JOURNAL_CONNECTOR_REPLY_PROSE_BYTES),
     filledAt: Date.now()
   })
 }
@@ -129,7 +129,7 @@ export async function queueLocalReply(
       deliveryId: reportDeliveryId(turnId, paneKey, replyId),
       conversation: key,
       sessionId: chatPaneKeySessionId(paneKey) ?? paneKey,
-      prose: capAnswer(unwrapLocalLinks(text), JOURNAL_CONNECTOR_REPLY_PROSE_BYTES),
+      prose: capAnswer(text, JOURNAL_CONNECTOR_REPLY_PROSE_BYTES),
       filledAt: Date.now(),
       turnStartedAt: turnId
     })
@@ -151,14 +151,20 @@ type LocalReply = {
   turnId: number
 }
 
-/** Extracts the prose from a non-outbox conversation-owned turn-ended event, if any. */
-export function localOwnedTurnReplyProse(
+function rawOwnedTurnReplyProse(
   event: Extract<ConversationEvent, { kind: 'turn-ended' }>
 ): string | undefined {
   if (event.stateOnly || event.origin !== 'delivery') {
     return undefined
   }
-  const prose = event.lastAssistantMessage?.trim()
+  return event.lastAssistantMessage?.trim() || undefined
+}
+
+/** Extracts the prose from a non-outbox conversation-owned turn-ended event, if any. */
+export function localOwnedTurnReplyProse(
+  event: Extract<ConversationEvent, { kind: 'turn-ended' }>
+): string | undefined {
+  const prose = rawOwnedTurnReplyProse(event)
   return prose ? unwrapLocalLinks(prose) : undefined
 }
 
@@ -167,7 +173,7 @@ export function localTurnReplyEntry(
   event: Extract<ConversationEvent, { kind: 'turn-ended' }>
 ): JournalConnectorFilledReply | null {
   const account = localReplyAccount(event.conversation)
-  const prose = localOwnedTurnReplyProse(event)
+  const prose = rawOwnedTurnReplyProse(event)
   if (!account || !prose) {
     return null
   }

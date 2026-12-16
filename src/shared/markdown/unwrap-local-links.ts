@@ -3,10 +3,11 @@ import { getMarkdownFenceRanges } from './markdown-fence-scanner'
 import { replaceInlineCodeSpans } from './markdown-inline-code-spans'
 import { replaceInlineLinks } from './markdown-inline-links'
 
+const MAX_NESTING_PASSES = 4
 const WEB_LINK_PROTOCOL_RE = /^(?:https?:\/\/|mailto:)/i
 const FILE_SCHEME_RE = /^file:(?:\/\/(?:localhost)?)?/i
 const FILE_AUTOLINK_RE = /<(file:\/\/[^\s<>]+)>/gi
-const CODE_PLACEHOLDER_RE = /\uE000CODE(\d+)\uE001/g
+const PRESERVED_PLACEHOLDER_RE = /\uE000KEEP(\d+)\uE001/g
 
 function safeDecode(value: string): string {
   try {
@@ -16,10 +17,37 @@ function safeDecode(value: string): string {
   }
 }
 
+function stripQueryAndHash(value: string): string {
+  const q = value.indexOf('?')
+  const h = value.indexOf('#')
+  const cut = q === -1 ? h : h === -1 ? q : Math.min(q, h)
+  return cut === -1 ? value : value.slice(0, cut)
+}
+
+function trimTrailingSlashes(value: string): string {
+  let end = value.length
+  while (end > 0 && value.charCodeAt(end - 1) === 47) {
+    end -= 1
+  }
+  return end === value.length ? value : value.slice(0, end)
+}
+
+function trimOuterBackticks(value: string): string {
+  let start = 0
+  let end = value.length
+  while (start < end && value.charCodeAt(start) === 96) {
+    start += 1
+  }
+  while (end > start && value.charCodeAt(end - 1) === 96) {
+    end -= 1
+  }
+  return start === 0 && end === value.length ? value : value.slice(start, end)
+}
+
 function normalizePath(target: string): string {
   const withoutScheme = target.trim().replace(FILE_SCHEME_RE, '')
-  const withoutSuffix = withoutScheme.replace(/[?#].*$/, '')
-  return safeDecode(withoutSuffix).replace(/\\/g, '/').replace(/\/+$/, '')
+  const withoutSuffix = stripQueryAndHash(withoutScheme)
+  return trimTrailingSlashes(safeDecode(withoutSuffix).replaceAll('\\', '/'))
 }
 
 function fileNameFromTarget(target: string): string {
@@ -29,10 +57,7 @@ function fileNameFromTarget(target: string): string {
 }
 
 function isPathLikeLabel(label: string, target: string): boolean {
-  const trimmed = label
-    .trim()
-    .replace(/^`+|`+$/g, '')
-    .trim()
+  const trimmed = trimOuterBackticks(label.trim()).trim()
   if (!trimmed) {
     return true
   }
@@ -45,26 +70,34 @@ function isPathLikeLabel(label: string, target: string): boolean {
 }
 
 function unwrapOutsideFences(segment: string): string {
-  const codeSpans: string[] = []
-  let text = replaceInlineCodeSpans(segment, (_code, rawSpan) => {
-    const idx = codeSpans.length
-    codeSpans.push(rawSpan)
-    return `\uE000CODE${idx}\uE001`
-  })
+  const preserved: string[] = []
+  const stash = (value: string): string => {
+    const idx = preserved.length
+    preserved.push(value)
+    return `\uE000KEEP${idx}\uE001`
+  }
   const restore = (value: string): string =>
-    value.replace(CODE_PLACEHOLDER_RE, (_m, i: string) => codeSpans[Number(i)] ?? '')
+    value.replace(PRESERVED_PLACEHOLDER_RE, (_m, i: string) => preserved[Number(i)] ?? '')
 
-  text = replaceInlineLinks(
-    text,
-    (label, url, rawUrl, isImage) => {
-      if (WEB_LINK_PROTOCOL_RE.test(url)) {
-        return `${isImage ? '!' : ''}[${label}](${rawUrl})`
-      }
-      const restoredLabel = restore(label)
-      return isPathLikeLabel(restoredLabel, url) ? fileNameFromTarget(url) : label
-    },
-    { includeImages: true, allowEmptyLabel: true }
-  )
+  let text = replaceInlineCodeSpans(segment, (_code, rawSpan) => stash(rawSpan))
+  for (let pass = 0; pass < MAX_NESTING_PASSES; pass += 1) {
+    const next = replaceInlineLinks(
+      text,
+      (label, url, rawUrl, isImage) => {
+        if (WEB_LINK_PROTOCOL_RE.test(url)) {
+          const raw = `${isImage ? '!' : ''}[${label}](${rawUrl})`
+          return isImage ? stash(restore(raw)) : raw
+        }
+        const restoredLabel = restore(label)
+        return isPathLikeLabel(restoredLabel, url) ? fileNameFromTarget(url) : label
+      },
+      { includeImages: true, allowEmptyLabel: true }
+    )
+    if (next === text) {
+      break
+    }
+    text = next
+  }
   text = text.replace(FILE_AUTOLINK_RE, (_match, url: string) => fileNameFromTarget(url))
   return restore(text)
 }

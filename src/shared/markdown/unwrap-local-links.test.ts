@@ -58,6 +58,40 @@ describe('unwrapLocalLinks', () => {
     expect(unwrapLocalLinks(md)).toBe(md)
   })
 
+  it('unwraps nested image-in-link syntax in a single pass without leaking paths', () => {
+    expect(unwrapLocalLinks('[![alt](/Users/x/i.png)](/Users/x/full.png)')).toBe('alt')
+    expect(unwrapLocalLinks('[![/Users/x/i.png](/Users/x/i.png)](/Users/x/full.png)')).toBe('i.png')
+    expect(unwrapLocalLinks('[![alt](/Users/x/i.png)](https://example.com)')).toBe(
+      '[alt](https://example.com)'
+    )
+    expect(unwrapLocalLinks('[![alt](https://example.com/i.png)](/Users/x/full.png)')).toBe(
+      '![alt](https://example.com/i.png)'
+    )
+    expect(unwrapLocalLinks('[![alt](https://example.com/i.png)](https://example.com)')).toBe(
+      '[![alt](https://example.com/i.png)](https://example.com)'
+    )
+  })
+
+  it('stays linear on 128 KB adversarial slash, backtick, query, and bracket inputs', () => {
+    const slashes = `[x](/a${'/'.repeat(130_000)}b)`
+    const trailingSlashes = `[](/a${'/'.repeat(130_000)})`
+    const fileAuto = `<file://${'/'.repeat(130_000)}b>`
+    const backticks = `[a${'`'.repeat(130_000)}x](/b)`
+    const leadingBackticks = `[${'`'.repeat(130_000)}x](/b)`
+    const queries = `[](/a${'?'.repeat(130_000)}b)`
+    const nested = `${'['.repeat(40_000)}a${'](/b)'.repeat(40_000)}`
+
+    const start = performance.now()
+    expect(unwrapLocalLinks(slashes)).toBe('x')
+    expect(unwrapLocalLinks(trailingSlashes)).toBe('a')
+    expect(unwrapLocalLinks(fileAuto)).toBe('b')
+    expect(unwrapLocalLinks(backticks)).toBe(`a${'`'.repeat(130_000)}x`)
+    expect(unwrapLocalLinks(leadingBackticks)).toBe(`${'`'.repeat(130_000)}x`)
+    expect(unwrapLocalLinks(queries)).toBe('a')
+    expect(unwrapLocalLinks(nested).length).toBeGreaterThan(0)
+    expect(performance.now() - start).toBeLessThan(500)
+  })
+
   it('keeps links inside fenced code blocks and inline code spans untouched', () => {
     const md = [
       'Inline `[report.pdf](/Users/x/report.pdf)` and ``<file:///Users/x/a.txt>``.',
