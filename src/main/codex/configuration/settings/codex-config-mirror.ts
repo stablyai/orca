@@ -26,6 +26,7 @@ import {
   prepareSystemConfigForRuntimeMirror,
   resolveCodexConfigMirrorHomes
 } from './codex-config-mirror-source'
+import { preserveLoginStore } from './managed-credential-store'
 import { mergeSystemCodexConfigIntoRuntime } from './codex-config-mirror-merge'
 
 // Mirrored MCP environment tokens require owner-only writes.
@@ -243,8 +244,8 @@ function syncSystemConfigIntoManagedCodexHomeUnsafe(
   ) {
     return { status: 'superseded' }
   }
-  const rawSystemConfig =
-    systemConfigObservation.kind === 'present' ? systemConfigObservation.value : ''
+  const source = systemConfigObservation.kind === 'present' ? systemConfigObservation.value : ''
+  const rawSystemConfig = preserveLoginStore(homes, runtimeConfig, source)
   // Missing/blank cloud-synced configs may be unhydrated; preserve existing runtime settings.
   if (rawSystemConfig.trim() === '') {
     if (!writeDaemonSocketGuard(runtimeHomePath, runtimeConfig)) {

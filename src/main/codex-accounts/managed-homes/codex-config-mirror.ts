@@ -1,5 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
+import * as loginStore from '../../codex/configuration/settings/managed-credential-store'
+import { readAgentConfigText } from '../../mcp-servers/agent-configs/agent-config-file-write'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
@@ -85,8 +87,18 @@ export class CodexConfigMirror {
   }
 
   /** The provider check at account add reads a WSL home's distro config off the main thread. */
-  async readForManagedHome(managedHomePath: string): Promise<CanonicalCodexConfig | null> {
+  async seedForLogin(managedHomePath: string): Promise<CanonicalCodexConfig | null> {
     const wslInfo = parseWslUncPath(managedHomePath)
+    if (process.platform === 'linux' && !wslInfo) {
+      const sourceHomePath = join(homedir(), '.codex')
+      const contents = await readAgentConfigText(join(sourceHomePath, 'config.toml'))
+      const store = loginStore.configuredCredentialStore(contents ?? '')
+      if (store !== 'file') {
+        const seed = loginStore.withCredentialStore('', store)
+        await writeFile(join(managedHomePath, 'config.toml'), seed, { flag: 'wx', mode: 0o600 })
+      }
+      return contents === null ? null : { sourceHomePath, contents }
+    }
     if (!wslInfo) {
       return this.readHostConfig()
     }

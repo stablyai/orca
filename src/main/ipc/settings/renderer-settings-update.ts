@@ -18,6 +18,9 @@ export function sanitizeRendererSettingsUpdate(
   // Plugin consent and enablement require main's reviewed-fingerprint handlers.
   // Account configuration must stop old writers and commit through the host account operation.
   delete sanitizedArgs.antigravityChatAuth
+  if (process.platform === 'linux') {
+    delete sanitizedArgs.codexManagedAccounts
+  }
   delete sanitizedArgs.pluginConsents
   delete sanitizedArgs.disabledPlugins
   delete sanitizedArgs.pluginExternalHostGrants

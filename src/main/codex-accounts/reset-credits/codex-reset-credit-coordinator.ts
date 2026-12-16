@@ -1,3 +1,4 @@
+import { readCodexHomeAuth } from '../credentials/codex-home-auth'
 import { randomUUID } from 'node:crypto'
 import type {
   CodexManagedAccount,
@@ -201,13 +202,21 @@ export class CodexResetCreditCoordinator {
           }
           throw error
         }
+        const readingAccount =
+          process.platform === 'linux' && expectedScope.target.runtime === 'host'
+            ? { ...expectedScope.target, accountId: expectedScope.accountId }
+            : undefined
         if (isFresh) {
+          if (readingAccount) {
+            await readCodexHomeAuth(validation.managedHomePath, readingAccount.accountId)
+          }
           await this.ledger.markProviderPending(idempotencyKey, attempt)
         }
         const { outcome, state } =
           await this.dependencies.rateLimits.consumeCodexRateLimitResetCredit({
             idempotencyKey,
             target: expectedScope.target,
+            readingAccount,
             codexHomePath: validation.managedHomePath
           })
         // Capture selection and usage before releasing the queue to the next account mutation.

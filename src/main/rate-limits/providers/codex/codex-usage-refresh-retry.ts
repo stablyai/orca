@@ -1,5 +1,8 @@
 import { resolveCodexHomeProcessLockKey } from '../../../codex-cli/codex-home-process-lock'
-import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
+import {
+  managedLinuxAccountId,
+  type CodexRateLimitFetchOptions
+} from './codex-rate-limit-fetch-options'
 
 export type RefreshRetry = { available: boolean }
 
@@ -20,13 +23,19 @@ export async function withCodexUsageRetry<T>(refresh: () => Promise<T>): Promise
   }
 }
 
+export function codexUsageHomeKey(options?: CodexRateLimitFetchOptions) {
+  const home = resolveCodexHomeProcessLockKey(options?.codexHomePath)
+  const id = managedLinuxAccountId(options)
+  return id ? `${id}\0${home}` : home
+}
+
 export function refreshRetryFor(
   options: CodexRateLimitFetchOptions | undefined
 ): RefreshRetry | null {
   if (!refreshRetries || options?.withoutRefreshRetry) {
     return null
   }
-  const home = resolveCodexHomeProcessLockKey(options?.codexHomePath)
+  const home = codexUsageHomeKey(options)
   const retry = refreshRetries.get(home) ?? { available: true }
   refreshRetries.set(home, retry)
   return retry

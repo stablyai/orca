@@ -42,17 +42,22 @@ const MAX_MESSAGE_BYTES = 16 * 1024 * 1024
 /** Connects to the first reachable session-bus address before `deadline` (ms since epoch), or returns null. */
 export async function openSessionBus(
   deadline: number,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  requireDefinitiveAbsence = false
 ): Promise<DbusSessionConnection | null> {
-  for (const path of sessionBusSocketPaths(env)) {
+  const paths = sessionBusSocketPaths(env)
+  let failed = !paths.length
+  for (const path of paths) {
     const status = path.startsWith('\0') ? 'ok' : await isSocketBefore(path, deadline)
     if (status === 'expired') {
-      return null
+      failed = true
+      break
     }
     const remainingMs = deadline - Date.now()
-    if (status === 'missing' || remainingMs <= 0) {
+    if (status !== 'ok' || remainingMs <= 0) {
+      failed ||= status === 'failed' || remainingMs <= 0
       if (remainingMs <= 0) {
-        return null
+        break
       }
       continue
     }
@@ -60,6 +65,10 @@ export async function openSessionBus(
     if (connection) {
       return connection
     }
+    failed = true
+  }
+  if (requireDefinitiveAbsence && failed) {
+    throw new Error('Session bus connection failed')
   }
   return null
 }

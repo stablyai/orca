@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { copyFileSync, mkdirSync, rmSync } from 'node:fs'
+import { copyFile, mkdir, rm } from 'node:fs/promises'
+import { codexKeyringEntry } from '../credentials/codex-linux-keyring'
+import {
+  REAUTH_STAGING_DIR_NAME,
+  resolveCodexLogin,
+  type LoginStore
+} from '../credentials/codex-home-auth'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import {
@@ -32,6 +38,8 @@ import {
 import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
 
+type Login = (home: string, store?: LoginStore) => Promise<void>
+
 type CodexAccountRegistrationDependencies = {
   store: Store
   rateLimits: RateLimitService
@@ -44,13 +52,11 @@ type CodexAccountRegistrationDependencies = {
   configMirror: CodexConfigMirror
   managedHomePaths: CodexManagedHomePath
   managedHomes: CodexManagedHomeLifecycle
-  login: (managedHomePath: string) => Promise<void>
+  login: Login
 }
 
-const REAUTH_STAGING_DIR_NAME = '.orca-reauth-login'
-
-function removeStagingHome(stagingHomePath: string): void {
-  rmSync(stagingHomePath, {
+function removeStagingHome(stagingHomePath: string): Promise<void> {
+  return rm(stagingHomePath, {
     recursive: true,
     force: true,
     maxRetries: WINDOWS_RM_MAX_RETRIES,
@@ -63,14 +69,14 @@ export class CodexAccountRegistration {
 
   async add(
     target?: CodexAccountAddTarget,
-    login: (managedHomePath: string) => Promise<void> = this.dependencies.login
+    login: Login = this.dependencies.login
   ): Promise<CodexRateLimitAccountsState> {
     const accountId = randomUUID()
     const managedHome = await this.dependencies.managedHomes.create(accountId, target)
     const { managedHomePath } = managedHome
     try {
-      await this.prepareManagedHomeForLogin(managedHomePath, accountId)
-      await login(managedHomePath)
+      const store = await this.prepareManagedHomeForLogin(managedHomePath, accountId)
+      await login(managedHomePath, store)
       return await this.persistCapturedAccount(accountId, managedHome)
     } catch (error) {
       await this.dependencies.managedHomes.removeUnlessUnproven(error, managedHomePath, accountId)
@@ -86,11 +92,12 @@ export class CodexAccountRegistration {
     const managedHome = await this.dependencies.managedHomes.create(accountId, target)
     const { managedHomePath } = managedHome
     try {
-      await this.prepareManagedHomeForLogin(managedHomePath, accountId)
+      const store = await this.prepareManagedHomeForLogin(managedHomePath, accountId)
       await this.dependencies.managedHomes.importAuthFromHome(
         sourceHome,
         managedHomePath,
-        accountId
+        accountId,
+        store
       )
       return await this.persistCapturedAccount(accountId, managedHome)
     } catch (error) {
@@ -102,7 +109,7 @@ export class CodexAccountRegistration {
   async reauthenticate(
     accountId: string,
     options?: CodexAccountReauthenticateOptions,
-    login: (managedHomePath: string) => Promise<void> = this.dependencies.login
+    login: Login = this.dependencies.login
   ): Promise<CodexRateLimitAccountsState> {
     const account = this.dependencies.selection.requireAccount(accountId)
     const managedHomePath =
@@ -169,29 +176,38 @@ export class CodexAccountRegistration {
   private async loginThroughStagingHome(
     managedHomePath: string,
     accountId: string,
-    login: (managedHomePath: string) => Promise<void>
+    login: Login
   ): Promise<void> {
     const stagingHomePath = join(managedHomePath, REAUTH_STAGING_DIR_NAME)
-    removeStagingHome(stagingHomePath)
-    mkdirSync(stagingHomePath, { recursive: true })
+    const store =
+      process.platform === 'linux'
+        ? (await resolveCodexLogin(managedHomePath, accountId, 'reauth')).store
+        : undefined
+    const clearSlot = () =>
+      store === 'keyring' ? codexKeyringEntry(stagingHomePath, 'delete') : undefined
+    await clearSlot()
+    await removeStagingHome(stagingHomePath)
+    await mkdir(stagingHomePath, { mode: 0o700 })
     try {
-      // Carry forced-workspace and credential-store settings into the login.
-      copyFileSync(join(managedHomePath, 'config.toml'), join(stagingHomePath, 'config.toml'))
-    } catch (error) {
-      if (!isDefinitiveAbsence(error)) {
-        throw error
+      try {
+        // Carry forced-workspace and credential-store settings into the login.
+        await copyFile(join(managedHomePath, 'config.toml'), join(stagingHomePath, 'config.toml'))
+      } catch (error) {
+        if (!isDefinitiveAbsence(error)) {
+          throw error
+        }
       }
-    }
-    try {
-      await login(stagingHomePath)
+      await login(stagingHomePath, store)
       await this.dependencies.managedHomes.importAuthFromHome(
         stagingHomePath,
         managedHomePath,
-        accountId
+        accountId,
+        store,
+        true
       )
     } finally {
       try {
-        removeStagingHome(stagingHomePath)
+        await Promise.all([removeStagingHome(stagingHomePath), clearSlot()])
       } catch (error) {
         console.warn('[codex-accounts] Failed to remove reauthentication staging home:', error)
       }
@@ -201,14 +217,17 @@ export class CodexAccountRegistration {
   private async prepareManagedHomeForLogin(
     managedHomePath: string,
     accountId: string
-  ): Promise<void> {
-    const canonicalConfig = await this.dependencies.configMirror.readForManagedHome(managedHomePath)
+  ): Promise<LoginStore | undefined> {
+    const canonicalConfig = await this.dependencies.configMirror.seedForLogin(managedHomePath)
     this.dependencies.configMirror.assertOAuthAccountAddAllowed(canonicalConfig)
     await this.dependencies.configMirror.safeSyncIntoManagedHome(
       managedHomePath,
       canonicalConfig,
       accountId
     )
+    return process.platform === 'linux'
+      ? (await resolveCodexLogin(managedHomePath, accountId, 'fresh')).store
+      : undefined
   }
 
   private async persistCapturedAccount(

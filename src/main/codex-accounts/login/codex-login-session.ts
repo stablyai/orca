@@ -92,6 +92,9 @@ async function runCodexLoginProcess(
           interactiveLogin: null
         }
       : createHostLoginSpawn(managedHomePath, deviceAuth !== null, hostCodexCommand ?? 'codex')
+    if (dependencies.credentialStore) {
+      spawnConfig.args.unshift('-c', `cli_auth_credentials_store="${dependencies.credentialStore}"`)
+    }
     const child = dependencies.spawn({
       command: spawnConfig.command,
       args: spawnConfig.args,

@@ -12,3 +12,9 @@ export type CodexRateLimitFetchOptions = {
   networkProxySettings?: NetworkProxySettings
   signal?: AbortSignal
 }
+
+export function managedLinuxAccountId(options?: CodexRateLimitFetchOptions) {
+  return process.platform === 'linux' && options?.readingAccount?.runtime === 'host'
+    ? (options.readingAccount.accountId ?? undefined)
+    : undefined
+}
