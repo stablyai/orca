@@ -11,7 +11,7 @@ import { daemonRuntimeDirFor, relayRuntimeDirFor } from '../endpoint/publication
 import { readMacDaemonStartupJobState } from '../executable-host/macos/macos-daemon-job-state'
 import {
   bootOutMacDaemonJobs,
-  listMacDaemonJobs,
+  listMacDaemonJobsForUninstall,
   type MacDaemonJobListing
 } from '../executable-host/macos/macos-retired-daemon-jobs'
 import { discoverRetiredMacDaemon } from '../executable-host/macos/macos-retired-primary'
@@ -47,7 +47,7 @@ async function liveDaemonProtocols(userDataPath: string) {
 
 async function runningMacJobs(userDataPath: string) {
   const running: MacDaemonJobListing[] = []
-  for (const job of await listMacDaemonJobs(userDataPath)) {
+  for (const job of await listMacDaemonJobsForUninstall(userDataPath)) {
     if (job.pid === null) {
       const state = await readMacDaemonStartupJobState(job.service)
       if (state === 'missing' || state === 'stopped') {

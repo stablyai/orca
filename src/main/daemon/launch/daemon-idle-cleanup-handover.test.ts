@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,6 +9,7 @@ import { DaemonServer } from '../server/daemon-server'
 import { DaemonClient } from '../transport/client/daemon-client'
 import * as rustDaemonTelemetry from '../../telemetry/rust-native-daemon-telemetry'
 import { inspectProcessLiveness } from '../endpoint/identity/daemon-process-inspection'
+import { getProcessStartedAtMs } from '../endpoint/identity/daemon-process-start-time'
 import * as daemonEndpointProbe from '../endpoint/publication/daemon-endpoint-probe'
 import { DaemonConnectionLostError, DaemonRequestTimeoutError } from '../protocol/daemon-errors'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
@@ -73,6 +75,51 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
       child.kill()
     }
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'recovers a hung hello only for the matching app launch, PID record and OS process',
+    async () => {
+      const dir = await mkdtemp(join(tmpdir(), 'orca-hung-'))
+      tempDirs.push(dir)
+      const socket = getDaemonSocketPath(dir)
+      const token = getDaemonTokenPath(dir)
+      const script = `require('node:net').createServer(s => s.resume()).listen(process.argv[2], () => console.log('ready'))`
+      const child = spawn(
+        process.execPath,
+        ['-e', script, 'daemon-entry', socket, token, '--launch-nonce', 'owned'],
+        { windowsHide: true }
+      )
+      const connect = vi
+        .spyOn(DaemonClient.prototype, 'ensureConnected')
+        .mockImplementation(function (this: DaemonClient) {
+          return this.ensureConnectedWithin(100)
+        })
+      try {
+        await once(child.stdout, 'data')
+        const pid = child.pid!
+        const owner = { pid, startedAtMs: getProcessStartedAtMs(pid)!, launchNonce: 'owned' }
+        const cleanup = (expected: typeof owner, ownedLaunchNonce?: string) =>
+          cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, expected, { ownedLaunchNonce })
+        for (const wrong of [
+          { ...owner, launchNonce: 'other' },
+          { ...owner, startedAtMs: owner.startedAtMs - 60_000 }
+        ]) {
+          await writeFile(getDaemonPidPath(dir), JSON.stringify(wrong))
+          await expect(cleanup(wrong, wrong.launchNonce)).rejects.toBeInstanceOf(
+            DaemonEndpointOwnershipError
+          )
+        }
+        await writeFile(getDaemonPidPath(dir), JSON.stringify(owner))
+        await expect(cleanup(owner)).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+        expect(inspectProcessLiveness(pid).status).toBe('live')
+        await expect(cleanup(owner, 'owned')).resolves.toMatchObject({ cleaned: true })
+        expect(inspectProcessLiveness(pid).status).toBe('exited')
+      } finally {
+        connect.mockRestore()
+        child.kill()
+      }
+    }
+  )
 
   it('preserves an apparently idle daemon when another client still holds it', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-idle-client-'))

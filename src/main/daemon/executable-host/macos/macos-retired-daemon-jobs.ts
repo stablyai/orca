@@ -56,7 +56,7 @@ export type MacDaemonJobListing = {
 }
 
 /** One launchd snapshot, limited to this profile's exact service labels. */
-export async function listMacDaemonJobs(userDataPath: string): Promise<MacDaemonJobListing[]> {
+async function readMacDaemonJobs(userDataPath: string): Promise<MacDaemonJobListing[]> {
   const prefix = macDaemonJobLabel(userDataPath, 0).slice(0, -1)
   const jobs: MacDaemonJobListing[] = []
   for (const line of (await launchctl(['list']))?.split('\n') ?? []) {
@@ -77,15 +77,34 @@ export async function listMacDaemonJobs(userDataPath: string): Promise<MacDaemon
     }
     jobs.push({ service: `gui/${process.getuid?.()}/${label}`, protocol, suffix: match[2], pid })
   }
+  return jobs.sort((a, b) => a.service.localeCompare(b.service))
+}
+
+function boundedJobs<T extends MacDaemonJobListing>(jobs: T[]): T[] {
   if (jobs.length > 32) {
     throw new Error('Too many macOS terminal services to recover safely')
   }
-  return jobs.sort((a, b) => a.service.localeCompare(b.service))
+  return jobs
+}
+
+export async function listRunningMacPrimaryJobs(userDataPath: string) {
+  const jobs = await readMacDaemonJobs(userDataPath)
+  return boundedJobs(
+    jobs.filter(
+      (job): job is MacDaemonJobListing & { pid: number; suffix: 'primary-ho' | undefined } =>
+        job.pid !== null && (job.suffix === undefined || job.suffix === 'primary-ho')
+    )
+  )
+}
+
+/** Uninstall must verify every matching service, including stopped registrations. */
+export async function listMacDaemonJobsForUninstall(userDataPath: string) {
+  return boundedJobs(await readMacDaemonJobs(userDataPath))
 }
 
 // KeepAlive is off. Only a stopped job may be booted out.
 export async function bootOutMacDaemonJobs(userDataPath: string): Promise<void> {
-  for (const job of await listMacDaemonJobs(userDataPath)) {
+  for (const job of await listMacDaemonJobsForUninstall(userDataPath)) {
     if (!(await releaseMacDaemonJob(job.service, Date.now() + MAC_JOB_EXIT_WAIT_MS))) {
       throw new Error('Could not release the macOS terminal service.')
     }

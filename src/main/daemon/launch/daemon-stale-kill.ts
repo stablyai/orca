@@ -43,6 +43,8 @@ async function waitForProcessExit(pid: number, timeoutMs: number): Promise<boole
 export type StaleDaemonKillOptions = {
   /** null means the caller observed no owner before probing. */
   expectedOwner?: DaemonPidOwner | null
+  /** A hung authenticated launch requires independent argv and OS start-time evidence. */
+  requiredLaunchNonce?: string
   isCanceled?: () => boolean
   maySignal?: () => boolean
   probeEndpoint?: (socketPath: string) => Promise<SocketProbeOutcome>
@@ -89,9 +91,13 @@ export async function killStaleDaemon(
           tokenPath,
           parsedPid.startedAtMs,
           parsedPid.launchSocketPath,
-          parsedPid.launchTokenPath
+          parsedPid.launchTokenPath,
+          options?.requiredLaunchNonce
         )
       : 'mismatch'
+    if (options?.requiredLaunchNonce !== undefined && identity !== 'match') {
+      return { killed: false, liveOwnerSurvived: true }
+    }
     if (
       parsedPid &&
       identity === 'unknown' &&
@@ -129,8 +135,12 @@ export async function killStaleDaemon(
           tokenPath,
           startedAtMs,
           parsedPid.launchSocketPath,
-          parsedPid.launchTokenPath
+          parsedPid.launchTokenPath,
+          options?.requiredLaunchNonce
         )
+        if (options?.requiredLaunchNonce !== undefined && recheck !== 'match') {
+          return { killed: false, liveOwnerSurvived: true }
+        }
         if (recheck === 'mismatch') {
           console.warn('[daemon] Skipping SIGKILL for stale daemon: reason=pid_recycled')
           exited = true
@@ -166,6 +176,9 @@ export async function killStaleDaemon(
       liveOwnerSurvived = liveOwnerSurvived || !exited
     }
   } catch {
+    if (options?.requiredLaunchNonce !== undefined) {
+      return { killed: false, liveOwnerSurvived: true }
+    }
     // Preserve endpoint probing below when the PID record cannot be inspected.
   }
 

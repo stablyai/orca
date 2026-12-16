@@ -8,7 +8,7 @@ import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protoco
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { macDaemonJobLabel } from './macos-daemon-job-label'
 import { readMacDaemonStartupJobState } from './macos-daemon-job-state'
-import { listMacDaemonJobs, readMacDaemonRecoveryJob } from './macos-retired-daemon-jobs'
+import { listRunningMacPrimaryJobs, readMacDaemonRecoveryJob } from './macos-retired-daemon-jobs'
 import {
   isRetiredMacDaemonEndpointRetired,
   recoverRetiredMacDaemonJob
@@ -53,10 +53,7 @@ export async function discoverRetiredMacPrimaries(): Promise<RetiredMacPrimary[]
   const userDataPath = getAppEnvironment().getPath('userData')
   const dir = getDaemonRuntimeDirPath()
   const retired: RetiredMacPrimary[] = []
-  for (const { protocol, suffix, pid } of await listMacDaemonJobs(userDataPath)) {
-    if (pid === null || (suffix !== undefined && suffix !== 'primary-ho')) {
-      continue
-    }
+  for (const { protocol, suffix, pid } of await listRunningMacPrimaryJobs(userDataPath)) {
     const owner = await discoverRetiredMacDaemon(userDataPath, dir, suffix, protocol).catch(
       (error: unknown) => {
         if (
@@ -135,7 +132,7 @@ export async function recoverConfirmedMacPrimaries(
       if (state === 'stopped' || state === 'missing') {
         continue
       }
-    } else if (!blocksLaunch) {
+    } else {
       // An unchanged job can still parent a protected detached terminal host.
       const current = await discoverRetiredMacDaemon(userDataPath, runtimeDir, suffix, protocol)
       if (current && sameEndpointIdentity(owner, current)) {
@@ -146,6 +143,14 @@ export async function recoverConfirmedMacPrimaries(
     throw new DaemonEndpointOwnershipError(
       'The retired macOS terminal service changed before restart'
     )
+  }
+  // Check after recovery in case another approved job just released the standby slot.
+  if (preserved.some(({ protocol, suffix }) => blocksPrimaryLaunch(protocol, suffix))) {
+    const standby = macDaemonJobLabel(userDataPath, PROTOCOL_VERSION, 'primary-ho')
+    const state = await readMacDaemonStartupJobState(`gui/${process.getuid?.()}/${standby}`)
+    if (state !== 'missing' && state !== 'stopped') {
+      throw new RetiredMacPrimaryBlockedError('No free macOS terminal service slot for restart')
+    }
   }
   return preserved.length ? preserved : undefined
 }

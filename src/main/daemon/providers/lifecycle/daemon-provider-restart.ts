@@ -134,7 +134,10 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
   if (
     !targeted &&
     !options.confirmedDaemon &&
-    (handle?.inheritedSessions || relay || retired || (!elevated && adopted))
+    (handle?.inheritedSessions ||
+      relay ||
+      (retired && !options.confirmedRetired) ||
+      (!elevated && adopted))
   ) {
     return {
       status: 'confirmation-required',
@@ -207,7 +210,13 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
       runtimeDir,
       PROTOCOL_VERSION,
       expectedOwner,
-      { isCanceled: isRestartCanceled }
+      {
+        isCanceled: isRestartCanceled,
+        ownedLaunchNonce:
+          !targeted && !elevated && !adopted && !handle?.inheritedSessions && pinned
+            ? handle?.launchNonce
+            : undefined
+      }
     )
     if (primaryCleanup.cleaned) {
       // A shutdown reply alone does not prove the endpoint retired.

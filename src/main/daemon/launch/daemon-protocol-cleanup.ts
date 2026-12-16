@@ -2,6 +2,7 @@ import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
 import { sameEndpointIdentity } from '../endpoint/identity/daemon-endpoint-incarnation'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { DaemonClient } from '../transport/client/daemon-client'
+import { DaemonHelloTimeoutError } from '../transport/client/daemon-client-hello-handshake'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import {
   waitForDaemonEndpointAndProcessDead,
@@ -47,10 +48,12 @@ export type OrphanedDaemonCleanupResult = {
 export async function cleanupDaemonForProtocol(
   runtimeDir: string,
   protocolVersion: number,
-  /** Targeted stops require an authenticated match and never fall back to a PID kill. */
+  /** Targeted stops require an authenticated match. */
   expectedOwner?: number | DaemonEndpointIdentity,
   options?: {
     isCanceled?: () => boolean
+    /** Only a manual restart of this app's own authenticated launch can recover a hung hello. */
+    ownedLaunchNonce?: string
     waitForProcessExit?: boolean
     onShutdownRequested?: () => void
     /** Atomically retire via `shutdownIfIdle`; never kill live sessions or fall back to PID kill. */ idleOnly?: boolean
@@ -79,7 +82,9 @@ export async function cleanupDaemonForProtocol(
     options?.observedPid ?? expectedOwnerPid ?? matchingClient?.getDaemonIdentity()?.pid
   // Pin PID fallback and pre-v24 record cleanup before the first endpoint probe.
   const beforeProbe =
-    !idleOnly && typeof expectedOwner !== 'object' ? await readPidRecord(pidPath) : null
+    !idleOnly && (typeof expectedOwner !== 'object' || options?.ownedLaunchNonce)
+      ? await readPidRecord(pidPath)
+      : null
   const preProbeLegacyPid = protocolVersion < CLEAN_DISCONNECT_PROTOCOL_VERSION ? beforeProbe : null
 
   if (!reusableClient) {
@@ -129,7 +134,6 @@ export async function cleanupDaemonForProtocol(
   let killedCount = 0
   let killedRelayCount = 0
   let didRequestShutdown = false
-  let didKillStaleDaemon = false
   let idleTransportFailed = false
   let keepReusableClient = false
   try {
@@ -212,7 +216,13 @@ export async function cleanupDaemonForProtocol(
       }
       idleTransportFailed = true
     } else {
-      if (expectedOwnerPid !== undefined) {
+      const ownedTimeout =
+        error instanceof DaemonHelloTimeoutError &&
+        typeof expectedOwner === 'object' &&
+        options?.ownedLaunchNonce === expectedOwner.launchNonce &&
+        beforeProbe &&
+        sameEndpointIdentity(expectedOwner, beforeProbe.owner)
+      if (expectedOwnerPid !== undefined && !ownedTimeout) {
         // A targeted stop never kills by pid: the owner it would find may be a replacement.
         throw error instanceof DaemonEndpointOwnershipError
           ? error
@@ -221,20 +231,18 @@ export async function cleanupDaemonForProtocol(
             )
       }
       // Wedged or older daemons may need PID cleanup when RPC fails; leave the endpoint to its publisher.
-      const killOutcome = await killStaleDaemon(
-        runtimeDir,
-        socketPath,
-        tokenPath,
-        protocolVersion,
-        { isCanceled: options?.isCanceled, expectedOwner: beforeProbe?.owner ?? null }
-      )
-      didKillStaleDaemon = killOutcome.killed
-      if (killOutcome.liveOwnerSurvived) {
+      const outcome = await killStaleDaemon(runtimeDir, socketPath, tokenPath, protocolVersion, {
+        isCanceled: options?.isCanceled,
+        expectedOwner: beforeProbe?.owner ?? null,
+        requiredLaunchNonce: ownedTimeout ? options?.ownedLaunchNonce : undefined
+      })
+      if (outcome.liveOwnerSurvived || (ownedTimeout && !outcome.killed)) {
         // A surviving owner prevents a replacement from publishing; do not report successful cleanup.
         throw new DaemonEndpointOwnershipError(
           'Daemon cleanup aborted: the existing daemon could not be confirmed stopped'
         )
       }
+      return { cleaned: outcome.killed, killedCount, killedRelayCount }
     }
   } finally {
     if (!keepReusableClient) {
@@ -305,7 +313,6 @@ export async function cleanupDaemonForProtocol(
   // killStaleDaemon already performs identity-checked PID cleanup; only remove proven pre-v24 records after death.
   if (
     didRequestShutdown &&
-    !didKillStaleDaemon &&
     protocolVersion < CLEAN_DISCONNECT_PROTOCOL_VERSION &&
     preProbeLegacyPid &&
     preProbeLegacyPid.owner.pid === observedPid &&
@@ -317,5 +324,5 @@ export async function cleanupDaemonForProtocol(
     )
   }
 
-  return { cleaned: didRequestShutdown || didKillStaleDaemon, killedCount, killedRelayCount }
+  return { cleaned: didRequestShutdown, killedCount, killedRelayCount }
 }
