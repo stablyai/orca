@@ -13,18 +13,44 @@ import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { runWithGitReadCacheInvalidation } from '../source-control/git-read-cache-invalidation'
 import { clearEffectiveUpstreamStatusCachesForWorktree } from '../source-control/upstream/effective-upstream-status-cache'
 
-async function readRemoteDefaultBranch(
+/** A refusal by Orca itself; its message is already final, so Git error mapping must not rewrite it. */
+class UpstreamDeleteRefusal extends Error {}
+
+type RemoteBranchState = { defaultBranch: string | null; branchExists: boolean }
+
+/** Reads the live remote, because a fetch never refreshes the local refs/remotes/<remote>/HEAD. */
+async function readLiveRemoteBranchState(
   runGit: (args: string[]) => Promise<{ stdout: string }>,
-  remoteName: string
-): Promise<string | null> {
-  try {
-    const { stdout } = await runGit(['symbolic-ref', '--quiet', `refs/remotes/${remoteName}/HEAD`])
-    const prefix = `refs/remotes/${remoteName}/`
-    const ref = stdout.trim()
-    return ref.startsWith(prefix) ? ref.slice(prefix.length) || null : null
-  } catch {
-    return null
+  remoteName: string,
+  remoteRef: string
+): Promise<RemoteBranchState> {
+  const { stdout } = await runGit(['ls-remote', '--symref', remoteName, 'HEAD', remoteRef])
+  let defaultBranch: string | null = null
+  let branchExists = false
+  for (const line of stdout.split(/\r?\n/)) {
+    const symref = /^ref: refs\/heads\/(.+)\tHEAD$/.exec(line)
+    if (symref) {
+      defaultBranch = symref[1]
+    } else if (line.endsWith(`\t${remoteRef}`)) {
+      // A full-ref delete of a missing branch still reports [deleted], so existence is checked here.
+      branchExists = true
+    }
   }
+  return { defaultBranch, branchExists }
+}
+
+async function readRemoteUrls(
+  runGit: (args: string[]) => Promise<{ stdout: string }>,
+  remoteName: string,
+  push: boolean
+): Promise<string[]> {
+  const args = ['remote', 'get-url', ...(push ? ['--push'] : []), '--all', remoteName]
+  const { stdout } = await runGit(args)
+  return stdout
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .sort()
 }
 
 /** Deletes the checked-out branch's upstream on its remote, e.g. after its review merged. */
@@ -44,17 +70,26 @@ export async function gitDeleteUpstreamBranch(
     throw new Error('This branch has no remote branch to delete.')
   }
   const { remoteName, branchName } = upstream
-  const protectedBranches = new Set(
-    [request.baseBranch, await readRemoteDefaultBranch(runGit, remoteName)].filter(Boolean)
-  )
-  if (protectedBranches.has(branchName)) {
-    throw new Error(`Orca will not delete ${remoteName}/${branchName}, the base branch.`)
-  }
   const remoteRef = `refs/heads/${branchName}`
   try {
-    // A full-ref delete of a missing branch still reports [deleted]; ask the remote first.
-    const { stdout } = await runGit(['ls-remote', remoteName, remoteRef])
-    if (!stdout.split(/\r?\n/).some((line) => line.endsWith(`\t${remoteRef}`))) {
+    // Why: the checks below read the fetch URL, so a different push URL could delete elsewhere.
+    const fetchUrls = await readRemoteUrls(runGit, remoteName, false)
+    const pushUrls = await readRemoteUrls(runGit, remoteName, true)
+    if (fetchUrls.join('\n') !== pushUrls.join('\n')) {
+      throw new UpstreamDeleteRefusal(
+        `Orca will not delete on ${remoteName}: it pushes to a different URL.`
+      )
+    }
+    const remote = await readLiveRemoteBranchState(runGit, remoteName, remoteRef)
+    if (!remote.defaultBranch) {
+      throw new UpstreamDeleteRefusal(`Orca could not read the default branch of ${remoteName}.`)
+    }
+    if (branchName === request.baseBranch || branchName === remote.defaultBranch) {
+      throw new UpstreamDeleteRefusal(
+        `Orca will not delete ${remoteName}/${branchName}, the base branch.`
+      )
+    }
+    if (!remote.branchExists) {
       return { status: 'already-deleted', remoteName, branchName }
     }
     await runWithGitReadCacheInvalidation(() =>
@@ -62,6 +97,9 @@ export async function gitDeleteUpstreamBranch(
     )
     return { status: 'deleted', remoteName, branchName }
   } catch (error) {
+    if (error instanceof UpstreamDeleteRefusal) {
+      throw error
+    }
     throw new Error(normalizeGitErrorMessage(error, 'push'))
   } finally {
     await clearEffectiveUpstreamStatusCachesForWorktree(worktreePath, options)

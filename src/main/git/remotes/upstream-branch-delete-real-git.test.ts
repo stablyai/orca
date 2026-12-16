@@ -36,7 +36,7 @@ describe('gitDeleteUpstreamBranch (real Git)', () => {
     git('remote', 'add', 'origin', originPath)
     git('push', '-q', '-u', 'origin', 'main')
     const originHeads = (): string => gitIn(originPath, 'for-each-ref', '--format=%(refname)')
-    return { repoPath, git, originHeads }
+    return { repoPath, git, originHeads, originPath }
   }
 
   it('deletes the merged branch upstream and reports a second delete as already done', async () => {
@@ -66,6 +66,31 @@ describe('gitDeleteUpstreamBranch (real Git)', () => {
       gitDeleteUpstreamBranch(repoPath, { localBranch: 'feature', baseBranch: 'main' })
     ).rejects.toThrow('base branch')
     expect(originHeads()).toBe('refs/heads/main\n')
+  })
+
+  it('protects the live remote default branch even when the local origin/HEAD is stale', async () => {
+    const { repoPath, git, originHeads, originPath } = createRepoWithOrigin()
+    git('push', '-q', 'origin', 'main:develop')
+    execFileSync('git', ['-C', originPath, 'symbolic-ref', 'HEAD', 'refs/heads/develop'])
+    git('fetch', '-q', 'origin')
+    git('switch', '-q', '-c', 'feature', '--track', 'origin/develop')
+
+    await expect(
+      gitDeleteUpstreamBranch(repoPath, { localBranch: 'feature', baseBranch: 'release' })
+    ).rejects.toThrow('base branch')
+    expect(originHeads()).toBe('refs/heads/develop\nrefs/heads/main\n')
+  })
+
+  it('refuses when the remote pushes to a different URL than it fetches from', async () => {
+    const { repoPath, git, originHeads } = createRepoWithOrigin()
+    git('switch', '-q', '-c', 'feature')
+    git('push', '-q', '-u', 'origin', 'feature')
+    git('remote', 'set-url', '--push', 'origin', join(repoPath, '..', 'elsewhere.git'))
+
+    await expect(gitDeleteUpstreamBranch(repoPath, { localBranch: 'feature' })).rejects.toThrow(
+      'different URL'
+    )
+    expect(originHeads()).toBe('refs/heads/feature\nrefs/heads/main\n')
   })
 
   it('refuses when the checked-out branch is not the one the caller saw', async () => {
