@@ -56,7 +56,13 @@ export function createNearMissMatcher<T>(
     if (key.length >= MIN_TERM_KEY_LENGTH && LATIN_LETTERS_RE.test(key)) {
       const sound = soundKey(key)
       const consonants = sound.replaceAll('a', '').length
-      bySound.set(sound, [...(bySound.get(sound) ?? []), { key, consonants, term }])
+      const bucket = bySound.get(sound)
+      const candidate = { key, consonants, term }
+      if (bucket) {
+        bucket.push(candidate)
+      } else {
+        bySound.set(sound, [candidate])
+      }
     }
   }
   if (bySound.size === 0) {
