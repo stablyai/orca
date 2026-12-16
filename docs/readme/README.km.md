@@ -294,7 +294,7 @@ yay -S stably-orca-bin
 - **Twitter / X:** តាមដាន **[@orca_build](https://x.com/orca_build)** សម្រាប់ព័ត៌មានថ្មីៗ និងការប្រកាសផ្សេងៗ។
 - **WeChat:** ស្កេនដើម្បីចូលរួមក្រុម WeChat របស់សហគមន៍ Orca។
 
-  <img src="../assets/wechat-qr.jpg" alt="WeChat QR code សម្រាប់សហគមន៍ Orca" width="160" />
+  <img src="../assets/wechat-qr.png" alt="WeChat QR code សម្រាប់សហគមន៍ Orca" width="160" />
 
 - **មតិកែលម្អ និងគំនិតយោបល់:** យើងបញ្ចេញកំណែថ្មីយ៉ាងឆាប់រហ័ស។ ខ្វះមុខងារអ្វីមួយមែនទេ? [ស្នើសុំមុខងារថ្មី](https://github.com/stablyai/orca/issues)។
 - **ភាពឯកជន:** សូមមើល [ឯកសារភាពឯកជន និង telemetry](https://orca.dev/docs/telemetry) សម្រាប់ព័ត៌មានទិន្នន័យអនាមិកដែល Orca ប្រមូល និងរបៀបបិទវា។
