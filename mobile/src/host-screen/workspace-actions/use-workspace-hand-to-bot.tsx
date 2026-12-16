@@ -207,6 +207,7 @@ export function useWorkspaceHandToBot(args: {
       const epoch = collapseEpoch
       return handBots && client ? (
         <WorkspaceHandToBotSheet
+          pairedHostId={controller.hostId}
           row={row}
           rows={state.worktrees}
           listing={handBots}

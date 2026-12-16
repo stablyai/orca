@@ -10,7 +10,8 @@ import {
 } from '../../../src/shared/bot-runtime-capabilities'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import { readProbedHostCapabilities } from '../transport/connection/host-status-probe-operations'
-import { readHostStatusReply } from '../query/host-status-query'
+import { readViewBase } from '../query/host-read-client'
+import { hostConnectionEpoch, readHostStatusReply } from '../query/host-status-query'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import type { SendRequestOptions } from '../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -77,19 +78,43 @@ export function pairedHostIdOfBotsKey(key: string): string | undefined {
   return newline === -1 ? undefined : key.slice(0, newline)
 }
 
-// Readers that ask while a list is out join it instead of sending their own.
-const botListFlights = new WeakMap<RpcClient, Map<string, Promise<RpcResponse>>>()
+const clientIds = new WeakMap<RpcClient, number>()
+let nextClientId = 0
 
-function joinBotsList(client: RpcClient, key: string): Promise<RpcResponse> {
-  const flights = botListFlights.get(client) ?? new Map<string, Promise<RpcResponse>>()
-  botListFlights.set(client, flights)
-  const out = flights.get(key)
-  if (out) {
-    return out
+export function botClientId(client: RpcClient): number {
+  const base = readViewBase(client)
+  let id = clientIds.get(base)
+  if (id === undefined) {
+    id = ++nextClientId
+    clientIds.set(base, id)
   }
-  const flight = botsListRead.request(client).finally(() => flights.delete(key))
-  flights.set(key, flight)
-  return flight
+  return id
+}
+
+// A relayed list can arrive through a scoped query view or the same desktop's scoped live client.
+export function botListSource(client: RpcClient): number {
+  const route = readViewBase(client).requestRoute?.(undefined)
+  return botClientId(route?.intermediary ?? route?.client ?? client)
+}
+
+type ListRead = {
+  source: number
+  readers: number
+  flight?: { epoch: string; reply: Promise<RpcResponse> }
+}
+const reading = new Map<string, ListRead>()
+
+function joinBotsList(client: RpcClient, read: ListRead, epoch: string): Promise<RpcResponse> {
+  if (read.flight?.epoch === epoch) {
+    return read.flight.reply
+  }
+  const reply = botsListRead.request(client).finally(() => {
+    if (read.flight?.reply === reply) {
+      read.flight = undefined
+    }
+  })
+  read.flight = { epoch, reply }
+  return reply
 }
 
 /** The phone's one read of a host's bots, behind the connection's capability check; every reader
@@ -97,11 +122,21 @@ function joinBotsList(client: RpcClient, key: string): Promise<RpcResponse> {
 export async function readHostBots(
   client: RpcClient,
   key: string,
-  options?: SendRequestOptions
+  options?: SendRequestOptions,
+  wanted?: () => boolean
 ): Promise<HostBotsRead> {
+  const source = botListSource(client)
+  let owner = reading.get(key)
+  if (owner?.source !== source) {
+    owner = { source, readers: 0 }
+    reading.set(key, owner)
+  }
+  owner.readers++
+  const current = () =>
+    reading.get(key) === owner && !options?.signal?.aborted && (wanted?.() ?? true)
   try {
     const capabilities = readProbedHostCapabilities(await readHostStatusReply(client, options))
-    if (options?.signal?.aborted) {
+    if (!current()) {
       return { kind: 'unreadable' }
     }
     options?.beforeSend?.()
@@ -111,8 +146,12 @@ export async function readHostBots(
     if (!capabilities.includes(BOTS_MOBILE_RUNTIME_CAPABILITY)) {
       return { kind: 'no-capability' }
     }
+    // The capability probe can wait for the first connection.
+    const epoch = hostConnectionEpoch(client)
     const reply = botsListRead.interpret(
-      await (options ? botsListRead.request(client, undefined, options) : joinBotsList(client, key))
+      await (options
+        ? botsListRead.request(client, undefined, options)
+        : joinBotsList(client, owner, epoch))
     )
     if (!reply.accepted) {
       return { kind: 'unreadable' }
@@ -129,15 +168,19 @@ export async function readHostBots(
         : {}),
       takesTemplates: capabilities.includes(BOTS_TEMPLATES_RUNTIME_CAPABILITY)
     }
-    if (options?.signal?.aborted) {
+    if (!current() || epoch !== hostConnectionEpoch(client)) {
       return { kind: 'unreadable' }
     }
     options?.beforeSend?.()
-    publishHostBots(key, read)
+    publishHostBots(key, read, source)
     noteListedBots(client, key, read.bots)
     return read
   } catch {
     return { kind: 'unreadable' }
+  } finally {
+    if (--owner.readers === 0 && reading.get(key) === owner) {
+      reading.delete(key)
+    }
   }
 }
 

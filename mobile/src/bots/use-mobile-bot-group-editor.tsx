@@ -189,6 +189,10 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
       ) : null}
       {currentEditing && editClient ? (
         <MobileBotGroupMembers
+          place={{
+            pairedHostId: currentEditing.pairedHostId,
+            executionHost: currentEditing.hostId
+          }}
           key={
             currentEditing.group === 'new'
               ? 'new'
