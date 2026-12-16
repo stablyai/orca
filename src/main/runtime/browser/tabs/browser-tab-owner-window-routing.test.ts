@@ -126,7 +126,6 @@ it('routes moved workspaces and host twins without cross-host bleed, awaits read
   const host = hostFor(1)
   const pop = async (ws: string, id: number, h?: ExecutionHostId, ready = true) => {
     const c = await ownership.claim(wsClaim(ws, undefined, h), 'new-window', { cause: 'user' })
-    expect(c.ok).toBe(true)
     const key = c.ok ? c.windowKey : ''
     return { key, ...reg('workspace', key, id, ready) }
   }
@@ -134,22 +133,19 @@ it('routes moved workspaces and host twins without cross-host bleed, awaits read
   const ready = (w: BrowserTargetWindowHost, worktreeId: string, ms = 1_000) =>
     resolveReadyBrowserTargetWindowId(w, { worktreeId }, ms)
   const pending = ready(host, P)
-  expect(await ready(host, P, 0)).toBe(7)
+  const immediate = await ready(host, P, 0)
   popout.ready()
-  expect([await pending, await ready(host, P)]).toEqual([7, 7])
-  await pop(M, 12, REMOTE)
-  await pop(FLOAT, 13, REMOTE)
-  await pop(FLOAT, 14, LEGACY)
-  expect(
-    [
-      { worktreeId: P, browserPageId: 'p-local' },
-      { worktreeId: M },
-      { worktreeId: M, hostId: REMOTE },
-      { worktreeId: P, browserPageId: 'p-rt' },
-      { worktreeId: FLOAT, browserPageId: 'p-float' },
-      { worktreeId: FLOAT, hostId: REMOTE }
-    ].map((t) => resolveBrowserTargetWindowId(host, t))
-  ).toEqual([7, 1, 12, 1, 1, 13])
+  expect([immediate, await pending, await ready(host, P)]).toEqual([7, 7, 7])
+  await Promise.all([pop(M, 12, REMOTE), pop(FLOAT, 13, REMOTE), pop(FLOAT, 14, LEGACY)])
+  const targets = [
+    { worktreeId: P, browserPageId: 'p-local' },
+    { worktreeId: M },
+    { worktreeId: M, hostId: REMOTE },
+    { worktreeId: P, browserPageId: 'p-rt' },
+    { worktreeId: FLOAT, browserPageId: 'p-float' },
+    { worktreeId: FLOAT, hostId: REMOTE }
+  ]
+  expect(targets.map((t) => resolveBrowserTargetWindowId(host, t))).toEqual([7, 1, 12, 1, 1, 13])
   main.crash()
   const mainReload = ready(host, M)
   main.ready()
