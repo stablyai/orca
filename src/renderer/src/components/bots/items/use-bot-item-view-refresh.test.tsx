@@ -80,3 +80,29 @@ it('clears a previous deletion after a confirmed re-read', async () => {
   await act(async () => rereadBotItemView(bot, item.uid))
   expect(result.current.deleted).toBe(false)
 })
+
+it('discards an outstanding owner miss when the new owner joins the group', async () => {
+  const old = makeTestBot()
+  const next = makeTestBot({ id: 'joining-owner' })
+  const item = makeTestBotItem(44, { owner: { botId: next.id, name: next.name } })
+  const page: Page = { item, events: [], earlierCursor: null }
+  const stale = Promise.withResolvers<Page>()
+  showBotItem.mockRejectedValueOnce(missing).mockRejectedValueOnce(missing)
+  lookup.mockReturnValueOnce(stale.promise).mockResolvedValueOnce(page)
+  let owner = old
+  const { result, rerender } = renderHook(
+    (members) =>
+      useBotItemView(old, item.uid, undefined, {
+        members,
+        onResolved: (found) => {
+          owner = found.bot
+        }
+      }),
+    { initialProps: [old] }
+  )
+  await act(async () => {})
+  rerender([old, next])
+  await act(async () => stale.resolve(page))
+  expect(result.current.deleted).toBe(false)
+  expect(owner.id).toBe('joining-owner')
+})

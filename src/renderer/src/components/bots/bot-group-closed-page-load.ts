@@ -2,6 +2,7 @@ import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   botItemsClosedInTimeOrder,
+  filterBotItems,
   type BotClosedRows
 } from '../../../../shared/bots/bot-item-groups'
 import { botItemCursorPlace } from '../../../../shared/bots/bot-item-merge'
@@ -25,7 +26,6 @@ type PageSlot = BotClosedRows & {
   items: readonly BotItem[]
   reader: GroupClosedMemberRead['list']['closedReader']
   load: GroupClosedMemberRead['list']['loadMoreClosed']
-  fetched?: readonly BotItem[]
   error?: unknown
 }
 
@@ -46,15 +46,25 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
     const slots = new Set<PageSlot>(
       shownReads
         .filter((read) => !args.step || args.step.includes(read.scopeKey))
-        .map((read) => ({
-          scopeKey: read.scopeKey,
-          key: botRefKey(read.bot),
-          bot: read.bot,
-          ...memberClosed(read),
-          items: read.list.items,
-          reader: read.list.closedReader,
-          load: read.list.loadMoreClosed
-        }))
+        .map((read) => {
+          const { scopeKey, bot, list } = read
+          const previous = args.step?.pages.get(scopeKey)
+          // A formerly complete member may now have a tail behind a retreated cursor.
+          const load =
+            list.loadMoreClosed ??
+            (previous?.nextClosedCursor
+              ? list.closedReader.view({ key: scopeKey, read: previous }).loadMore
+              : null)
+          return {
+            scopeKey,
+            key: botRefKey(bot),
+            bot,
+            ...memberClosed(read),
+            items: list.items,
+            reader: list.closedReader,
+            load
+          }
+        })
     )
     const fail = (reason: unknown): void => {
       if (activeLoads.delete(reconcile)) {
@@ -94,7 +104,18 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
           const { live: active, snapshot } = slot.reader
           const revision = snapshot()
           const live = () => active() && snapshot() === revision
-          return { ...slot, items: revision?.items ?? slot.items, live }
+          if (!revision) {
+            return { ...slot, live }
+          }
+          args.step?.refresh(slot.scopeKey, revision)
+          return {
+            ...slot,
+            items: revision.items,
+            closed: filterBotItems(revision.items, slot.reader.filter),
+            more: Boolean(revision.nextClosedCursor),
+            end: botItemCursorPlace(revision.nextClosedCursor),
+            live
+          }
         })
         // A hidden member may have taken ownership since the page started.
         const owners = newestGroupItems(pages, (page) => page.items)
@@ -107,7 +128,6 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
         const items = botItemsClosedInTimeOrder(
           pages.map((page) => {
             const closed: BotItem[] = []
-            const fetched = new Set(page.fetched?.map((item) => item.uid))
             for (const uid of new Set(page.closed.map((item) => item.uid))) {
               const owner = owners.get(uid)
               if (
@@ -118,9 +138,10 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
                 continue
               }
               closed.push(owner.item)
+              const listed = visible.owners.get(uid)
               const kept = pagedOwners.get(uid)
               if (
-                fetched.has(uid) &&
+                (!listed || listed.item.version < owner.item.version) &&
                 (!kept || !kept.live() || kept.item.version <= owner.item.version)
               ) {
                 pagedOwners.set(uid, { ...owner, live: page.live })
@@ -155,7 +176,6 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
           }
           slot.items = page.read?.items ?? [...slot.items, ...page.items]
           slot.closed = [...slot.closed, ...page.items]
-          slot.fetched = page.items
           slot.more = page.more
           slot.end = botItemCursorPlace(page.read?.nextClosedCursor)
         } catch (error) {

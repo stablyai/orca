@@ -194,6 +194,14 @@ export class ClosedStep {
     this.include(key, after.items)
   }
 
+  // A concurrent refresh can replace a finished page without another paging attempt.
+  refresh(key: string, read: BotItemsListRead): void {
+    if (this.pages.get(key)?.nextClosedCursor !== read.nextClosedCursor) {
+      this.stalls.delete(key)
+    }
+    this.pages.set(key, read)
+  }
+
   ordered(items: readonly BotItem[]): BotItem[] {
     const unseen = new Set<string>()
     const rows = items.filter((item) => {

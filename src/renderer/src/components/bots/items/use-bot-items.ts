@@ -243,18 +243,18 @@ export function useBotChatItems(
         })
         .catch((error: unknown) => {
           console.warn('[bots] items: reading a chat’s items failed', error)
-          // What a read with a failed Show more read stands; that ask fails (its caller says so).
+          if (!live) {
+            return
+          }
+          // A failed Show more still leaves the successful refresh in place.
           if (error instanceof BotReadMoreFailed) {
-            if (live) {
-              land(error.landed)
-              missed = false
-              setFailedKey((failed) => (failed === key ? null : failed))
-            }
+            land(error.landed)
+            setLandedKey(key)
+            missed = false
+            setFailedKey((failed) => (failed === key ? null : failed))
           } else if (ask.whole || ask.parts.length > 0) {
             missed = true
-            if (live) {
-              setFailedKey(key)
-            }
+            setFailedKey(key)
           }
         })
         .finally(() => {

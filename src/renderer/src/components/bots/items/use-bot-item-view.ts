@@ -5,7 +5,7 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useSta
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { findGroupItemOwner, type BotItemViewGroup } from '../bot-group-item-owner'
-import { isSameBot, type BotRef } from '@/lib/bot-hosts'
+import { botRefKey, isSameBot, type BotRef } from '@/lib/bot-hosts'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { mergeBotItemEvents } from '../../../../../shared/bots/bot-item-merge'
 import {
@@ -66,7 +66,8 @@ export function useBotItemView(
   group?: BotItemViewGroup,
   onGone?: (uid: string, gone: boolean) => void
 ): BotItemViewRead {
-  const currentGroup = useEffectEvent(() => group)
+  const membershipKey = group ? JSON.stringify(group.members.map(botRefKey).sort()) : null
+  const currentGroup = useEffectEvent(() => ({ group, membershipKey }))
   const { hostId, id } = bot
   const key = `${hostId}\0${id}\0${uid}`
   const [loaded, setLoaded] = useState<Loaded | null>(
@@ -137,11 +138,12 @@ export function useBotItemView(
         }
       } catch (error) {
         if (live && isItemGone(error)) {
-          const members = currentGroup()?.members
+          const members = currentGroup().group?.members
           const owner = members
             ? await findGroupItemOwner(members, uid).catch(() => undefined)
             : null
-          if (live && !again) {
+          const latest = currentGroup()
+          if (live && !again && latest.membershipKey === membershipKey) {
             if (owner === undefined) {
               setFailed(true)
             } else if (owner === null) {
@@ -152,7 +154,7 @@ export function useBotItemView(
               setDeleted(false)
               setRefreshed(true)
             } else {
-              currentGroup()?.onResolved(owner)
+              latest.group?.onResolved(owner)
             }
           }
         } else if (live) {
@@ -179,7 +181,7 @@ export function useBotItemView(
       stop()
       stopReread()
     }
-  }, [hostId, id, uid, attempt])
+  }, [hostId, id, uid, attempt, membershipKey])
 
   const loadEarlier = useCallback(() => {
     const before = current.current?.earlierCursor

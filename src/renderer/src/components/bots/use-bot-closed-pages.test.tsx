@@ -284,6 +284,25 @@ describe.each(['bot', 'group'])('%s Closed walk', (view) => {
   })
 })
 
+it('can step past a cached scope after a failed refresh and a partially landed Show more', async () => {
+  const first = mount('bot')
+  await land(page(1, 50, 53))
+  first.unmount()
+  const { result } = mount('bot', first.id)
+  await act(async () => reads.shift()!(Promise.reject(new Error('refresh failed'))))
+  act(() => result.current.walk.open('uid-50'))
+  const failed = expect(result.current.list.loadMoreClosed!()).rejects.toThrow()
+  await land(page(1, 50, 53))
+  await act(async () => {
+    reads.shift()!(Promise.reject(new Error('second page failed')))
+    await failed
+  })
+  expect(result.current.walk.canStep(1)).toBe(true)
+  await act(async () => result.current.walk.step(1))
+  await land(page(51, 53, 53))
+  expect(result.current.walk.uid).toBe('uid-51')
+})
+
 function pair(id = `pair-${++serial}`) {
   const members = [makeTestBot({ id }), makeTestBot({ id: `${id}-peer` })]
   const { result, unmount, rerender } = renderHook((botIds: string[] | null = null) => {
@@ -301,6 +320,35 @@ function pair(id = `pair-${++serial}`) {
     readers: Children.toArray(result.current.group.readers)
   }
 }
+
+it('pages a formerly complete member when a new closure pushes its last row behind the cursor', async () => {
+  const { result, readers, members } = pair()
+  render(readers)
+  const first = page(50, 98, 50)
+  first.items.push(page(100, 100).items[0])
+  const peer = page(1, 49, 101)
+  peer.items.push(page(99, 99).items[0])
+  peer.nextClosedCursor = '901:99'
+  await land(first)
+  await land(peer)
+  act(() => result.current.walk.open('uid-99'))
+  await act(async () => result.current.walk.step(1))
+  const id = members[0].id
+  emitBotsChangedWindowEvent('local', {
+    botIds: [id],
+    kinds: ['items'],
+    itemUids: { [id]: ['uid-0'] }
+  })
+  await act(async () => reads.pop()!({ ...page(0, 0, 51), nextClosedCursor: undefined }))
+  await land({ ...page(101, 150, 151), counts: { done: 101 } })
+  expect(result.current.walk.pending).toBe(true)
+  await land(page(100, 100, 51))
+  await land(page(151, 151, 101))
+  expect(result.current.walk.uid).toBe('uid-100')
+  expect(result.current.walk.place).toEqual({ index: 100, total: 151 })
+  act(() => result.current.walk.step(1))
+  expect(result.current.walk.uid).toBe('uid-101')
+})
 
 it('keeps a missing member’s cutoff until its current read lands on remount', async () => {
   const first = pair()

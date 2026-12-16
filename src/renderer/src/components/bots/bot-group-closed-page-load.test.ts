@@ -2,10 +2,20 @@ import { expect, it } from 'vitest'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { botRefKey } from '@/lib/bot-hosts'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
+import { BOT_ITEM_NO_FILTER } from '../../../../shared/bots/bot-item-groups'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
 import type { BotItemsClosedPage } from './items/use-bot-items-shown-list'
-import { ClosedPageCancelled, closedOpening, ClosedStep } from './items/bot-items-closed-pages'
+import {
+  ClosedPageCancelled,
+  closedOpening,
+  ClosedStep,
+  createClosedPages,
+  NO_CLOSED_READER
+} from './items/bot-items-closed-pages'
 import { runGroupClosedPageLoad, type PagedOwner } from './bot-group-closed-page-load'
+
+const reader = { ...createClosedPages(NO_CLOSED_READER), filter: BOT_ITEM_NO_FILTER }
+reader.mount()
 
 it.each(['before', 'after'])('keeps the last page if a peer fails %s leaving', async (when) => {
   const local = makeTestBot()
@@ -20,7 +30,7 @@ it.each(['before', 'after'])('keeps the last page if a peer fails %s leaving', a
       bot,
       scopeKey: botRefKey(bot),
       list: {
-        closedReader: { snapshot: () => null, live: () => true },
+        closedReader: reader,
         items: [],
         loadMoreClosed: () => (bot === paired ? left : remaining).promise
       }
@@ -62,7 +72,7 @@ it('merges a page overlapping the refreshed member tail by UID', async () => {
         bot,
         scopeKey: botRefKey(bot),
         list: {
-          closedReader: { snapshot: () => null, live: () => true },
+          closedReader: reader,
           items: [tail],
           loadMoreClosed: async () => ({ items: [tail, next], more: false })
         }
@@ -96,7 +106,7 @@ it.each(['scope', 'lease', 'failure'])(
         scopeKey: 'room',
         list: {
           items: [],
-          closedReader: { snapshot: () => null, live: () => bot === peer || live },
+          closedReader: { ...reader, live: () => bot === peer || live },
           loadMoreClosed: () => (bot === first ? settled : pending).promise
         }
       })),
@@ -138,7 +148,7 @@ it('excludes a stale Closed page when a hidden member reopens its UID during the
         scopeKey: botRefKey(old),
         list: {
           items: [],
-          closedReader: { snapshot: () => null, live: () => true },
+          closedReader: reader,
           loadMoreClosed: async () => ({ items: [stale], more: false })
         }
       }
@@ -159,7 +169,7 @@ it('registers a winning row from a refreshed bot object and never caches a super
   const old = makeTestBotItem(2, { status: 'done' })
   const updated = { ...old, version: 2 }
   const removed = makeTestBotItem(3, { status: 'done' })
-  const read = { items: [old], counts: {}, seenEventId: 'e1', nextClosedCursor: '1:1' }
+  const read = { items: [old], counts: {}, seenEventId: 'e1', nextClosedCursor: '0:2' }
   const sources = [{ key, memberKey: key, read, seenEventId: 'e1', landed: true }]
   const step = new ClosedStep(closedOpening(sources, new Set(['uid-2']), 1000), sources)
   const pagedOwners = new Map<string, PagedOwner>()
@@ -169,7 +179,7 @@ it('registers a winning row from a refreshed bot object and never caches a super
         bot,
         scopeKey: key,
         list: {
-          closedReader: { live: () => true, snapshot: () => read },
+          closedReader: { ...reader, snapshot: () => read },
           items: [old],
           loadMoreClosed: async () => ({ items: [removed], more: false })
         }

@@ -49,7 +49,9 @@ export type BotItemsShownList = {
   /** Reads the next Closed page; null when there is none or Closed isn't in this list. */
   loadMoreClosed: ((step?: ClosedStep) => Promise<BotItemsClosedPage>) | null
   closedSources: readonly ClosedSource[]
-  closedReader: Pick<ReturnType<typeof createClosedPages>, 'live' | 'snapshot'>
+  closedReader: Pick<ReturnType<typeof createClosedPages>, 'live' | 'snapshot' | 'view'> & {
+    filter: BotItemFilter
+  }
   now: number
   /** Older pages requested but not yet in this displayed list. */
   pendingClosed: () => readonly Promise<BotItemsClosedPage>[]
@@ -140,6 +142,7 @@ export function useBotItemsShownGroups(
     () => pages.view({ key: scopeKey, read }),
     [pages, scopeKey, read]
   )
+  const closedReader = useMemo(() => ({ ...pages, filter }), [pages, filter])
   const staleDays = botItemStaleDays(bot.itemsStale)
   const shown = useMemo(() => filterBotItems(items, filter), [items, filter])
   const groups = useMemo(
@@ -159,7 +162,7 @@ export function useBotItemsShownGroups(
         ? groups.closed.length
         : (read.counts.done ?? 0) + (read.counts.canceled ?? 0),
     closedSources,
-    closedReader: pages,
+    closedReader,
     now,
     loadMoreClosed: filter.needsYou || !cursor ? null : loadMore,
     pendingClosed,

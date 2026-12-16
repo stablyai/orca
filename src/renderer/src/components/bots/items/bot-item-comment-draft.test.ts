@@ -3,6 +3,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { act, renderHook } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import { createBotItemPendingCommentsHook } from '../../../../../shared/bots/bot-item-pending-comments'
+import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import {
   readNativeChatComposerDraft,
@@ -71,4 +72,32 @@ it('recovers a reassigned draft only for the same host, UID and empty destinatio
   recovery.recover()
   expect(readNativeChatComposerDraft(destination)).toMatchObject(draft)
   expect(readNativeChatComposerDraft(source)).toMatchObject({ text: '', images: [] })
+})
+
+it('offers the nearest remaining draft along a continuous reassignment history on reopen', () => {
+  const middle = { ...bot, id: 'middle' }
+  const current = { ...bot, id: 'current' }
+  const item = makeTestBotItem(43, { owner: { botId: current.id, name: null } })
+  const change = (at: number, from: string, to: string): BotItemEvent => ({
+    id: `e${at}`,
+    kind: 'reassigned',
+    actor: { kind: 'owner' },
+    data: { from: { kind: 'bot', botId: from }, to: { kind: 'bot', botId: to } },
+    at
+  })
+  const events = [change(1, bot.id, middle.id), change(2, middle.id, current.id)]
+  const first = botItemCommentDraftScope(bot, item.uid)
+  const second = botItemCommentDraftScope(middle, item.uid)
+  const destination = botItemCommentDraftScope(current, item.uid)
+  writeNativeChatDraftCache(first, 'original')
+  expect(botItemDraftRecovery(current, item.uid, item, events, middle)?.available()).toBe(true)
+  const reopened = botItemDraftRecovery(current, item.uid, item, events)!
+  expect(reopened.available()).toBe(true)
+  writeNativeChatDraftCache(second, 'nearer')
+  reopened.recover()
+  expect(readNativeChatComposerDraft(destination).text).toBe('nearer')
+  expect(readNativeChatComposerDraft(first).text).toBe('original')
+  writeNativeChatDraftCache(destination, '')
+  reopened.recover()
+  expect(readNativeChatComposerDraft(destination).text).toBe('original')
 })

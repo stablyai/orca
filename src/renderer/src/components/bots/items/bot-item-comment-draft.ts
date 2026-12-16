@@ -49,43 +49,51 @@ export function botItemDraftRecovery(
   if (item.uid !== uid || item.owner.botId !== bot.id) {
     return null
   }
-  let from = previous
-  if (!from) {
-    const change = events.findLast((event) => event.kind === 'reassigned')
-    const before = botItemEventAssignee(change?.data.from)
-    const after = botItemEventAssignee(change?.data.to)
-    if (
-      before?.kind !== 'bot' ||
-      !before.botId ||
-      after?.kind !== 'bot' ||
-      after.botId !== bot.id
-    ) {
-      return null
-    }
-    from = { hostId: bot.hostId, id: before.botId }
-  }
-  if (from.hostId !== bot.hostId || from.id === bot.id) {
+  if (previous && (previous.hostId !== bot.hostId || previous.id === bot.id)) {
     return null
   }
-  const source = botItemCommentDraftScope(from, uid)
   const destination = botItemCommentDraftScope(bot, uid)
+  const sources = new Set<string>()
+  let owner = bot.id
+  // Walk events once in reverse, even if an item returned to a former bot.
+  for (let i = events.length - 1; i >= 0; i--) {
+    const change = events[i]
+    if (change.kind !== 'reassigned') {
+      continue
+    }
+    const before = botItemEventAssignee(change.data.from)
+    const after = botItemEventAssignee(change.data.to)
+    if (before?.kind !== 'bot' || !before.botId || after?.kind !== 'bot' || after.botId !== owner) {
+      break
+    }
+    owner = before.botId
+    if (owner !== bot.id) {
+      sources.add(botItemCommentDraftScope({ hostId: bot.hostId, id: owner }, uid))
+    }
+  }
+  if (previous) {
+    sources.add(botItemCommentDraftScope(previous, uid))
+  }
+  if (!sources.size) {
+    return null
+  }
+  const candidates = [...sources]
   const hasDraft = (key: string) => {
     const draft = readNativeChatComposerDraft(key)
     return draft.text !== '' || draft.images.length > 0
   }
-  const available = () => hasDraft(source) && !hasDraft(destination)
+  const recoverable = () => !hasDraft(destination) && candidates.find(hasDraft)
   return {
-    available,
+    available: () => Boolean(recoverable()),
     subscribe: (listener: () => void) => {
-      const stopSource = subscribeToNativeChatComposerDraft(source, listener)
-      const stopDestination = subscribeToNativeChatComposerDraft(destination, listener)
-      return () => {
-        stopSource()
-        stopDestination()
-      }
+      const stops = [destination, ...candidates].map((key) =>
+        subscribeToNativeChatComposerDraft(key, listener)
+      )
+      return () => stops.forEach((stop) => stop())
     },
     recover: () => {
-      if (!available()) {
+      const source = recoverable()
+      if (!source) {
         return
       }
       // Recovered words must never answer a new question on the item.
