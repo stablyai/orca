@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   resolveCompatibilityCliCommand,
-  resolvePackagedWindowsCompatibilityCommand
+  resolvePackagedWindowsCompatibilityCommand,
+  withInvokedCliCommandInNextStep
 } from './runtime-compatibility'
 
 afterEach(() => {
   vi.unstubAllEnvs()
+  vi.restoreAllMocks()
 })
 
 describe('resolvePackagedWindowsCompatibilityCommand', () => {
@@ -43,5 +45,17 @@ describe('resolveCompatibilityCliCommand', () => {
   it('names a dev launcher path as orca-dev', () => {
     vi.stubEnv('ORCA_CLI_COMMAND', '/home/alice/orca/out/orca-dev')
     expect(resolveCompatibilityCliCommand()).toBe('orca-dev')
+  })
+})
+
+describe('withInvokedCliCommandInNextStep', () => {
+  it('rewrites the command without rewriting a quoted selector', () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+    vi.stubEnv('ORCA_CLI_COMMAND', 'orca-ide')
+    const step =
+      "Run `orca computer get-app-state --app <app> --json --environment 'orca dev'` to see what the app shows now."
+    expect(withInvokedCliCommandInNextStep(step)).toBe(
+      "Run `orca-ide computer get-app-state --app <app> --json --environment 'orca dev'` to see what the app shows now."
+    )
   })
 })
