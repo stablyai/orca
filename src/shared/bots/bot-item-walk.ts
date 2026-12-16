@@ -64,11 +64,13 @@ export function botItemWalkExtend(
   ended: boolean
 ): BotItemWalk {
   const known = new Set(walk.uids)
-  const unknown = walk.total - walk.uids.length
-  const added = page
-    .flatMap((item) => (known.has(item.uid) ? [] : [item.uid]))
-    .slice(0, Math.max(0, unknown))
-  const uids = added.length > 0 ? [...walk.uids, ...added] : walk.uids
+  for (const { uid } of page) {
+    if (known.size >= walk.total) {
+      break
+    }
+    known.add(uid)
+  }
+  const uids = known.size === walk.uids.length ? walk.uids : [...known]
   const total = ended ? uids.length : walk.total
   return uids === walk.uids && total === walk.total ? walk : { uids, total }
 }

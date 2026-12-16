@@ -17,6 +17,7 @@ it.each(['before', 'after'])('keeps the last page if a peer fails %s leaving', a
   const page = runGroupClosedPageLoad({
     shownReads: [paired, local].map((bot) => ({
       bot,
+      scopeKey: botRefKey(bot),
       list: {
         closedEnded: false,
         items: [],
@@ -49,4 +50,29 @@ it.each(['before', 'after'])('keeps the last page if a peer fails %s leaving', a
   await expect(page).resolves.toEqual({ items: [item], more: false })
   expect([...pagedOwners]).toEqual([['uid-1', local]])
   expect(activeLoads.size).toBe(0)
+})
+
+it('merges a page overlapping the refreshed member tail by UID', async () => {
+  const bot = makeTestBot()
+  const tail = makeTestBotItem(51, { status: 'done', lastActivityAt: 2 })
+  const next = makeTestBotItem(52, { status: 'done', lastActivityAt: 1 })
+  const page = await runGroupClosedPageLoad({
+    shownReads: [
+      {
+        bot,
+        scopeKey: botRefKey(bot),
+        list: {
+          closedEnded: false,
+          items: [tail],
+          loadMoreClosed: async () => ({ items: [tail, next], more: false })
+        }
+      }
+    ],
+    memberClosed: () => ({ closed: [tail], more: true, endAt: 2 }),
+    memberKeysRef: { current: new Set([botRefKey(bot)]) },
+    mountedRef: { current: true },
+    activeLoads: new Set(),
+    pagedOwners: new Map()
+  })
+  expect(page.items.map((item) => item.uid)).toEqual(['uid-51', 'uid-52'])
 })

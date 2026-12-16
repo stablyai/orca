@@ -22,6 +22,7 @@ import {
 import type { BotNeedView } from './use-bot-now'
 import type { BotHostReadState } from './use-bot-host-read'
 import type { StoppedForSignIn } from './BotNeedRow'
+import { scopedBotItemsReadKey } from './items/bot-items-kept-cache'
 import { useBotItems } from './items/use-bot-items'
 import { useBotItemsSeenMark } from './items/use-bot-items-seen-mark'
 import {
@@ -40,7 +41,9 @@ type MemberRead = {
   retry: () => void
   /** Null until its first read says where its seen mark was; its rows wait for it. */
   seenEventId: string | null
-  list: Omit<BotItemsShownList, 'groups' | 'chatRead'>
+  scopeKey: string
+  needsYouOnly: boolean
+  list: Omit<BotItemsShownList, 'groups' | 'chatRead' | 'closedSources'>
   /** Its asks in the active chat scope, keys made unique across members. */
   needs: readonly BotNeedView[]
   needChats: ReadonlyMap<string, ResolvedNeedChat>
@@ -88,6 +91,8 @@ const MemberReader = memo(function MemberReader({
     () => ({
       bot,
       seenEventId,
+      scopeKey: shownReadSource.scopeKey,
+      needsYouOnly: filter.needsYou,
       list: {
         read: listRead,
         scoped,
@@ -106,6 +111,8 @@ const MemberReader = memo(function MemberReader({
     [
       bot,
       seenEventId,
+      shownReadSource.scopeKey,
+      filter.needsYou,
       listRead,
       scoped,
       listItems,
@@ -276,8 +283,15 @@ export function useBotGroupItems(
     [members, memberFilters, now, report]
   )
   const reads = useMemo(
-    () => members.flatMap((b) => byBot.get(botRefKey(b)) ?? []),
-    [members, byBot]
+    () =>
+      members.flatMap((bot) => {
+        const key = botRefKey(bot)
+        const read = byBot.get(key)
+        const filter = memberFilters.get(key)!
+        const scope = scopedBotItemsReadKey(bot, filter.chatIds, 'default')
+        return read?.scopeKey === scope && read.needsYouOnly === filter.needsYou ? [read] : []
+      }),
+    [members, byBot, memberFilters]
   )
   const shownBotIds = useMemo(
     () => (filter.botIds === null ? null : new Set(filter.botIds)),
@@ -387,10 +401,12 @@ export function useBotGroupItems(
     list: {
       groups,
       waitingClosed,
+      closedSources: shownReads.map(({ scopeKey, list }) => ({ key: scopeKey, read: list.read })),
       pendingClosed: () => shownReads.flatMap((read) => read.list.pendingClosed()),
       closedTotal: shownReads.reduce((sum, read) => sum + read.list.closedTotal, 0),
       loadMoreClosed,
-      closedEnded: shownReads.every((read) => read.list.closedEnded)
+      closedEnded:
+        shownReads.length === shownMemberCount && shownReads.every((read) => read.list.closedEnded)
     },
     ready,
     failedRetry: failed.length > 0 ? () => failed.forEach((read) => read.retry()) : null,

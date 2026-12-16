@@ -4,6 +4,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -32,6 +33,7 @@ import { BotItemRow, type BotItemRowAction } from './BotItemRow'
 import { useBotItemStatusNotes } from './BotItemStatusNoteDialog'
 import { BotItemSelectionPill } from './BotItemSelectionPill'
 import { botItemGroupName } from '../../../../../shared/bots/bot-item-status-name'
+import { ClosedPageCancelled } from './bot-items-closed-pages'
 import { botItemsByBot, setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing, type BotItemSnoozing } from './BotItemSnooze'
 import { BotItemRowsWindow } from './BotItemRowsWindow'
@@ -274,6 +276,7 @@ function BotItemGroup({
   })
   const [confirming, setConfirming] = useState(false)
   const [reading, setReading] = useState(false)
+  const mounted = useMountedRef()
   const needsYou = id === 'needs_you'
   // Needs you counts the rows it lists, asks first; runs a sign-in stopped are context, not counted.
   const count = needsYou ? botNeedsYouCount(asks.needs.length, items.length) : total
@@ -314,7 +317,20 @@ function BotItemGroup({
     })
     if (next.read && onMoreClosed && id === 'closed') {
       setReading(true)
-      await onMoreClosed().catch((error: unknown) => toast.error(botErrorMessage(error)))
+      try {
+        await onMoreClosed()
+      } catch (error) {
+        if (mounted.current) {
+          setReading(false)
+          if (!(error instanceof ClosedPageCancelled)) {
+            toast.error(botErrorMessage(error))
+          }
+        }
+        return
+      }
+      if (!mounted.current) {
+        return
+      }
       setReading(false)
     }
     setShown(next.shown)

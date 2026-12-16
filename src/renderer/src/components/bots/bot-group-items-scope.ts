@@ -18,6 +18,7 @@ import type {
   BotItemsShownList,
   BotItemsShownReadState
 } from './items/use-bot-items-shown-list'
+import type { ClosedStep } from './items/bot-items-closed-pages'
 import type { BotItemWalkList } from './items/use-bot-item-walk'
 import type { StoppedForSignIn } from './BotNeedRow'
 import { useBotActivity } from './use-bot-activity'
@@ -168,9 +169,9 @@ export function useGroupPagedClosedItems<T extends GroupClosedMemberRead>(
     if (!shownReads.some((read) => read.list.loadMoreClosed)) {
       return null
     }
-    return (waitingClosed?: Set<string>): Promise<BotItemsClosedPage> =>
+    return (step?: ClosedStep): Promise<BotItemsClosedPage> =>
       runGroupClosedPageLoad({
-        waitingClosed,
+        step,
         shownReads,
         memberClosed,
         memberKeysRef,

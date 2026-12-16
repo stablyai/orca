@@ -1,16 +1,20 @@
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
 import { botItemsClosedInTimeOrder } from '../../../../shared/bots/bot-item-groups'
+import { botItemCursorPlace, mergeBotItemsByUid } from '../../../../shared/bots/bot-item-merge'
 import type { BotItem } from '../../../../shared/bots/bot-items'
+import { ClosedPageCancelled, type ClosedStep } from './items/bot-items-closed-pages'
 import type { BotItemsClosedPage, BotItemsShownList } from './items/use-bot-items-shown-list'
 
 export type GroupClosedMemberRead = {
   bot: Bot
+  scopeKey: string
   list: Pick<BotItemsShownList, 'closedEndAt' | 'closedEnded' | 'items' | 'loadMoreClosed'>
 }
 
 type PageSlot = {
   key: string
+  scopeKey: string
   bot: Bot
   closed: BotItem[]
   more: boolean
@@ -27,19 +31,21 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
   mountedRef: { current: boolean }
   activeLoads: Set<() => void>
   pagedOwners: Map<string, Bot>
-  /** Walk only. Record older rows even when a peer fails so Retry can recover them. */
-  waitingClosed?: Set<string>
+  step?: ClosedStep
 }): Promise<BotItemsClosedPage> {
   const { shownReads, memberClosed, memberKeysRef, mountedRef, activeLoads, pagedOwners } = args
   return new Promise<BotItemsClosedPage>((resolve, reject) => {
     // Removing a slot is permanent for this request, even if the same bot rejoins.
     const slots = new Set<PageSlot>(
-      shownReads.map((read) => ({
-        key: botRefKey(read.bot),
-        bot: read.bot,
-        ...memberClosed(read),
-        load: read.list.loadMoreClosed
-      }))
+      shownReads
+        .filter((read) => !args.step || args.step.includes(read.scopeKey))
+        .map((read) => ({
+          scopeKey: read.scopeKey,
+          key: botRefKey(read.bot),
+          bot: read.bot,
+          ...memberClosed(read),
+          load: read.list.loadMoreClosed
+        }))
     )
     const fail = (reason: unknown): void => {
       if (activeLoads.delete(reconcile)) {
@@ -48,7 +54,7 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
     }
     const reconcile = (): void => {
       if (!mountedRef.current) {
-        fail(new Error('group_closed_page_cancelled'))
+        fail(new ClosedPageCancelled())
         return
       }
       let waiting = false
@@ -64,25 +70,18 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
       }
       try {
         const pages = [...slots]
-        const { waitingClosed } = args
-        const owners = new Map<string, Bot>()
-        for (const page of pages) {
-          page.fetched?.forEach((item) => {
-            owners.set(item.uid, page.bot)
-            waitingClosed?.add(item.uid)
-          })
-        }
         const failed = pages.find((page) => 'error' in page)
         if (failed) {
           fail(failed.error)
           return
         }
         const ordered = botItemsClosedInTimeOrder(pages)
-        const items = waitingClosed
-          ? ordered.filter((item) => waitingClosed.has(item.uid))
-          : ordered
+        const eligible = args.step?.eligible
+        const items = eligible ? ordered.filter((item) => eligible.has(item.uid)) : ordered
         const more = pages.some((page) => page.more)
-        owners.forEach((bot, uid) => pagedOwners.set(uid, bot))
+        for (const page of pages) {
+          page.fetched?.forEach((item) => pagedOwners.set(item.uid, page.bot))
+        }
         activeLoads.delete(reconcile)
         resolve({ items, more })
       } catch (error) {
@@ -105,16 +104,21 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
           return
         }
         try {
-          const page = await load()
+          const page = await load(args.step)
           if (!activeLoads.has(reconcile) || !slots.has(slot)) {
             return
           }
-          slot.closed = [...slot.closed, ...page.items]
+          slot.closed = mergeBotItemsByUid(slot.closed, page.items)
           slot.fetched = page.items
           slot.more = page.more
-          slot.endAt = null
+          const cursor = args.step?.pages.get(slot.scopeKey)?.nextClosedCursor
+          slot.endAt = botItemCursorPlace(cursor)?.at ?? null
         } catch (error) {
           if (!activeLoads.has(reconcile) || !slots.has(slot)) {
+            return
+          }
+          if (error instanceof ClosedPageCancelled) {
+            fail(error)
             return
           }
           // The failing member may leave before the remaining pages finish.

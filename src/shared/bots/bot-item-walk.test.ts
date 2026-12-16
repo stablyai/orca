@@ -60,7 +60,7 @@ describe('botItemWalkOf', () => {
       makeTestBotItem(901, { status: 'done' }),
       makeTestBotItem(902, { status: 'canceled' })
     ]
-    const read = botItemWalkExtend(botItemWalkOf(groups, 40, closed[0])!, page, true)
+    const read = botItemWalkExtend(botItemWalkOf(groups, 40, closed[0])!, [page[0], ...page], true)
     expect(read).toEqual({ uids: [...closed, 'uid-901', 'uid-902'], total: closed.length + 2 })
     expect(botItemWalkStep(read, closed.at(-1)!, 1)).toEqual({ kind: 'open', uid: 'uid-901' })
     expect(botItemWalkStep(read, 'uid-902', 1)).toBeNull()

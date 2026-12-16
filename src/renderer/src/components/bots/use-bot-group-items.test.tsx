@@ -593,39 +593,49 @@ it.each(['bot', 'group'])(
   }
 )
 
-it('reads again on Next after a refresh interrupts Show more at 100 of 150 Closed rows', async () => {
-  const id = 'interrupted'
-  const bot = { ...largeBots[0], id }
-  const { result } = renderHook(() => useBotWalk(bot, FILTER))
-  await act(async () => {
-    await Promise.resolve()
-    landClosed(id, closedRows(id, 1), 150, '950:50')
-  })
-  await act(async () => {
-    const more = result.current.list.loadMoreClosed!()
-    await Promise.resolve()
-    landClosed(id, closedRows(id, 51), 150, '900:100')
-    await more
-  })
-  const refreshed = [closedRow(id, 1, 2000), ...closedRows(id, 2, 49)]
-  act(() => result.current.retry())
-  const interrupted = result.current.list.loadMoreClosed!()
-  await act(async () => {
-    await Promise.resolve()
-    landClosed(id, refreshed, 150, '950:50')
-  })
-  await act(async () => {
-    result.current.retry()
-    landClosed(id, closedRows(id, 51), 150, '900:100')
-    expect(await interrupted).toEqual({ items: [], more: true })
-  })
-  expect(result.current.list.pendingClosed()).toEqual([])
-  act(() => result.current.walk.open('uid-100'))
-  await act(async () => result.current.walk.step(1))
-  await act(async () => landClosed(id, refreshed, 150, '950:50'))
-  await act(async () => landClosed(id, closedRows(id, 101), 150))
-  expect(result.current.walk.uid).toBe('uid-101')
-})
+it.each(['during', 'after'])(
+  'resumes Next %s an interrupted Show more at row 100',
+  async (when) => {
+    const id = `interrupted-${when}`
+    const bot = { ...largeBots[0], id }
+    const { result } = renderHook(() => useBotWalk(bot, FILTER))
+    await act(async () => {
+      await Promise.resolve()
+      landClosed(id, closedRows(id, 1), 150, '950:50')
+    })
+    await act(async () => {
+      const more = result.current.list.loadMoreClosed!()
+      await Promise.resolve()
+      landClosed(id, closedRows(id, 51), 150, '900:100')
+      await more
+    })
+    const refreshed = [closedRow(id, 1, 2000), ...closedRows(id, 2, 49)]
+    act(() => result.current.retry())
+    const interrupted = result.current.list.loadMoreClosed!()
+    await act(async () => {
+      await Promise.resolve()
+      landClosed(id, refreshed, 150, '950:50')
+    })
+    if (when === 'during') {
+      act(() => result.current.walk.open('uid-100'))
+      act(() => result.current.walk.step(1))
+    }
+    await act(async () => {
+      result.current.retry()
+      landClosed(id, closedRows(id, 51), 150, '900:100')
+      expect(await interrupted).toEqual({ items: [], more: true })
+    })
+    if (when === 'after') {
+      expect(result.current.list.pendingClosed()).toEqual([])
+      act(() => result.current.walk.open('uid-100'))
+      await act(async () => result.current.walk.step(1))
+    }
+    expect(result.current.walk.pending).toBe(true)
+    await act(async () => landClosed(id, refreshed, 150, '950:50'))
+    await act(async () => landClosed(id, closedRows(id, 101), 150))
+    expect(result.current.walk.uid).toBe('uid-101')
+  }
+)
 
 it('produces no new member report on an idle member refresh or a 60 s clock tick', async () => {
   const idleBot: Bot = { ...largeBots[0], id: 'idle-bot', name: 'Idle' }

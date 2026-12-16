@@ -35,6 +35,11 @@ import {
   KEPT_ITEM_LISTS,
   scopedBotItemsReadKey
 } from './bot-items-kept-cache'
+import {
+  createScopedClosedReader,
+  NO_CLOSED_READER,
+  type ClosedReader
+} from './bot-items-closed-pages'
 
 export { KEPT_ITEM_LISTS }
 export type BotItemsRead = BotItemsListRead
@@ -46,7 +51,6 @@ const ITEMS_KINDS: readonly BotChangeKind[] = ['items', 'workers']
 
 /** Rows need no description, done means or close note: the opened item reads its own. */
 const SUMMARY = { summary: true }
-const noMoreItems = async (): Promise<BotItemsRead | null> => null
 
 /** The list call for a bot (or some of its chats, or one person's), every read a summary. */
 function listCall(
@@ -131,13 +135,17 @@ export function isBotItemsReadCurrent(bot: BotRef, read: BotItemsRead): boolean 
 }
 
 /** The bot's items as an Items tab (or Activity) last read them, without subscribing; null until one has. */
+export function botItemsReadSnapshot(bot: BotRef): BotItemsRead | null {
+  return itemsRead.snapshot(botRefKey(bot))
+}
+
 export function botItemsLastRead(bot: BotRef): readonly BotItem[] | null {
-  return itemsRead.snapshot(botRefKey(bot))?.items ?? null
+  return botItemsReadSnapshot(bot)?.items ?? null
 }
 
 /** The item as an Items tab last read it, without subscribing; null until one has. */
 export function botItemLastRead(bot: BotRef, uid: string): BotItem | null {
-  return itemsRead.snapshot(botRefKey(bot))?.items.find((item) => item.uid === uid) ?? null
+  return botItemsLastRead(bot)?.find((item) => item.uid === uid) ?? null
 }
 
 /** The read's chat scope: one chat as `chatId`, which every host takes; several as `chatIds`, which a host
@@ -165,25 +173,21 @@ export function useBotChatItems(
   /** A read of this scope landed since it was asked for here; until then `read` may be a kept list. */
   landed: boolean
   retry: () => void
-  /** Their next Closed page; the list as it lands, or null when that read failed. */
-  readMore: () => Promise<BotItemsRead | null>
-} {
+} & ClosedReader {
   const { hostId, id } = bot
   const chats = useStableBotItemChats(chatIds)
   const scopeKey = scopedBotItemsReadKey({ hostId, id }, chats, whose)
-  type Scoped = { key: string; value: BotItemsRead }
+  type Scoped = { key: string; value: BotItemsRead; pages: ClosedReader }
   const [read, setRead] = useState<Scoped | null>(null)
   // Keyed by scope, like `landed`: a failure is the scope's that failed, never the next pick's.
   const [failedKey, setFailedKey] = useState<string | null>(null)
   const [landedKey, setLandedKey] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
-  const moreRef = useRef<() => Promise<BotItemsRead | null>>(noMoreItems)
   // The last read of this exact full scope outlives a Retry, so it keeps its loaded Closed depth.
   const kept = useRef<Scoped | null>(null)
   useEffect(() => {
     if ((chats === null && whose === 'default') || chats?.length === 0) {
       kept.current = null
-      moreRef.current = noMoreItems
       setRead(null)
       setFailedKey(null)
       setLandedKey(null)
@@ -197,8 +201,6 @@ export function useBotChatItems(
       kept.current?.key === key ? kept.current.value : null
     )
     let last: BotItemsRead | null = scopeLease.initial
-    kept.current = last ? { key, value: last } : null
-    setRead(kept.current)
     setFailedKey((failed) => (failed === key ? failed : null))
     setLandedKey((landed) => (landed === key ? landed : null))
     let missed = false
@@ -224,7 +226,7 @@ export function useBotChatItems(
       const land = (value: BotItemsRead): void => {
         if (live && value !== last) {
           last = value
-          kept.current = { key, value }
+          kept.current = { key, value, pages }
           scopeLease.update(value)
           setRead(kept.current)
         }
@@ -271,11 +273,16 @@ export function useBotChatItems(
       waiting = addBotReadAsk(waiting, uids, BOT_ITEM_LIMITS.listPageMax)
       start()
     }
-    moreRef.current = () =>
-      new Promise((told) => {
+    const pages = createScopedClosedReader(
+      () => live,
+      () => last,
+      (told) => {
         more.push(told)
         start()
-      })
+      }
+    )
+    kept.current = last ? { key, value: last, pages } : null
+    setRead(kept.current)
     load(null)
     const stop = onBotsChanged((_host, change) => load(botItemsNoticeParts(change, id)), hostId, {
       botId: id,
@@ -284,7 +291,6 @@ export function useBotChatItems(
     return () => {
       live = false
       stop()
-      moreRef.current = noMoreItems
       const inflight = [...inFlightMore]
       inFlightMore.clear()
       inflight.forEach((told) => told(null))
@@ -293,16 +299,14 @@ export function useBotChatItems(
     }
   }, [hostId, id, chats, whose, scopeKey, attempt])
   const retry = useCallback(() => setAttempt((value) => value + 1), [])
-  const readMore = useCallback(() => moreRef.current(), [])
-  if (chats !== null && chats.length === 0) {
-    return { read: EMPTY_SCOPED_BOT_ITEMS_READ, failed: false, landed: true, retry, readMore }
-  }
+  const empty = chats?.length === 0
+  const current = read?.key === scopeKey ? read : null
   return {
-    read: read?.key === scopeKey ? read.value : null,
-    failed: failedKey === scopeKey,
-    landed: landedKey === scopeKey,
+    read: empty ? EMPTY_SCOPED_BOT_ITEMS_READ : (current?.value ?? null),
+    failed: !empty && failedKey === scopeKey,
+    landed: empty || landedKey === scopeKey,
     retry,
-    readMore
+    ...(current?.pages ?? NO_CLOSED_READER)
   }
 }
 
