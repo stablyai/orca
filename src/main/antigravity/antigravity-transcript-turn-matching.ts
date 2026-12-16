@@ -1,5 +1,6 @@
 // Turn matching, ownership classification, and journal-position ordering for Antigravity reconciliation.
 
+import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { isAgentSessionContextClear } from '../../shared/agent-session/conversation-context/agent-session-context-clear'
 import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
 import type { parseAgentJournalItemKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -69,6 +70,7 @@ export type AntigravityJournalTurn = {
   userTextEmpty: boolean
   hasNonText: boolean
   importedOnly: boolean
+  nativeOutcome?: AgentJournalTurnOutcome | null
   hasAssistText: boolean
   assistTextDigest: string | null
   startPosition: PositionedJournalItem
@@ -132,6 +134,16 @@ function antigravityAssistantsMatch(
     return false
   }
   return true
+}
+
+export function antigravityTurnsMatch(
+  journal: AntigravityJournalTurn,
+  transcript: AntigravityTranscriptTurn
+): boolean {
+  return (
+    antigravityUserPromptsMatch(journal, transcript) &&
+    antigravityAssistantsMatch(journal, transcript)
+  )
 }
 
 /**

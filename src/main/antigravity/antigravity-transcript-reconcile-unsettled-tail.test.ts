@@ -271,26 +271,17 @@ it('preserves a stopped final native turn with tool, diff, approval, and folded 
   ])
 })
 
-it('preserves a failed final native turn with empty assistant text on assistant drift and still supports pure rewind', async () => {
-  const sessionId = 'session-sta-23504-failed-final-turn'
-  const harness = await setupHarness(sessionId)
-
-  const live = await harness.openForWrite()
-  await seedCompletedNativeTurn(live, {
-    sessionId,
-    clientMessageId: 'msg-1',
-    prompt: 'Check health',
-    reply: 'Healthy.',
-    toolCall: { id: 'tool-1', name: 'read_file' },
-    turnIndex: 1
-  })
+async function seedFailedMigration(
+  live: Parameters<typeof seedCompletedNativeTurn>[0],
+  sessionId: string
+) {
   const failedUser = await live.appendItem(
     { provider: 'orca', clientMessageId: 'msg-failed' },
     { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Apply migration' }] },
     { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   )
   const failedTurnKey = `p:${PROVIDER_SESSION_ID}:prompt:msg-failed`
-  const failedTurn = await live.appendItem(
+  return live.appendItem(
     {
       provider: 'legacy',
       agent: 'antigravity',
@@ -308,6 +299,51 @@ it('preserves a failed final native turn with empty assistant text on assistant 
     },
     { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   )
+}
+
+it('retains a successful identical retry and its native tool when agy only recorded the retry', async () => {
+  const sessionId = 'session-failed-first-attempt'
+  const harness = await setupHarness(sessionId)
+  const live = await harness.openForWrite()
+  await seedFailedMigration(live, sessionId)
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'retry',
+    prompt: 'Apply migration',
+    reply: 'Migration complete.',
+    toolCall: { id: 'native-migration', name: 'run_command' },
+    turnIndex: 3
+  })
+  await live.close()
+  await harness.writeTranscript(
+    [agyUserLine(0, 'Apply migration', 3), agyReplyLine(1, 'Migration complete.', 4)],
+    10
+  )
+  const reopened = await harness.openAtRest()
+  expect(summarizeConversation(await harness.readItems(reopened.journal))).toEqual([
+    'user:Apply migration',
+    'turn:failure',
+    'user:Apply migration',
+    'turn:success',
+    'tool:run_command',
+    'assistant:Migration complete.'
+  ])
+})
+
+it('preserves a failed final native turn with empty assistant text on assistant drift and still supports pure rewind', async () => {
+  const sessionId = 'session-sta-23504-failed-final-turn'
+  const harness = await setupHarness(sessionId)
+
+  const live = await harness.openForWrite()
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'msg-1',
+    prompt: 'Check health',
+    reply: 'Healthy.',
+    toolCall: { id: 'tool-1', name: 'read_file' },
+    turnIndex: 1
+  })
+  const failedTurn = await seedFailedMigration(live, sessionId)
   await live.appendItem(
     {
       provider: 'legacy',

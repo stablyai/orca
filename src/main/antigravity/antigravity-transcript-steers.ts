@@ -1,4 +1,6 @@
 import {
+  antigravityRewindIsConfirmed,
+  antigravityTurnsMatch,
   findAntigravityReconcileMatchedPrefix,
   type AntigravityJournalTurn,
   type AntigravityTranscriptTurn
@@ -20,7 +22,8 @@ function samePrompt(a: AntigravityJournalTurn, b: AntigravityJournalTurn): boole
 /** Omit an unanswered steer only if doing so shortens the tail that would be rewound. */
 export function matchAntigravityTranscript(
   journalTurns: readonly AntigravityJournalTurn[],
-  transcriptTurns: readonly AntigravityTranscriptTurn[]
+  transcriptTurns: readonly AntigravityTranscriptTurn[],
+  isFullTranscript = true
 ): { journalTurns: readonly AntigravityJournalTurn[]; matchedPrefix: number } {
   let matchedPrefix = findAntigravityReconcileMatchedPrefix(journalTurns, transcriptTurns)
   let kept: AntigravityJournalTurn[] | undefined
@@ -56,5 +59,64 @@ export function matchAntigravityTranscript(
     }
     index++
   }
-  return { journalTurns: kept ?? journalTurns, matchedPrefix }
+  const turns = kept ?? journalTurns
+  if (isFullTranscript && matchedPrefix > 0 && matchedPrefix < turns.length) {
+    const aligned = alignRecordedRetries(turns, transcriptTurns, matchedPrefix)
+    if (aligned && antigravityRewindIsConfirmed(turns, transcriptTurns, matchedPrefix)) {
+      return { journalTurns: aligned, matchedPrefix: aligned.length }
+    }
+  }
+  return { journalTurns: turns, matchedPrefix }
+}
+
+function unansweredFailure(turn: AntigravityJournalTurn): boolean {
+  return (
+    turn.nativeOutcome === 'failure' &&
+    !turn.hasAssistText &&
+    !turn.hasNonText &&
+    !turn.userTextEmpty
+  )
+}
+
+// A failed send may never reach agy. Only shift onto the exact successful reply if the entire journal then fits.
+function alignRecordedRetries(
+  turns: readonly AntigravityJournalTurn[],
+  transcript: readonly AntigravityTranscriptTurn[],
+  matchedPrefix: number
+): AntigravityJournalTurn[] | undefined {
+  let aligned: AntigravityJournalTurn[] | undefined
+  let firstChange = turns.length
+  for (let i = 1; i < turns.length; i++) {
+    const turn = turns[i]!
+    if (turn.nativeOutcome === 'success' && turn.assistTextDigest !== null) {
+      const priorTurns = aligned ?? turns
+      for (let slot = (aligned?.length ?? i) - 1; slot >= 0; slot--) {
+        const prior = priorTurns[slot]!
+        if (!unansweredFailure(prior) || !samePrompt(prior, turn)) {
+          break
+        }
+        if (transcript[slot]?.fullAssistDigest === turn.assistTextDigest) {
+          aligned ??= turns.slice(0, slot)
+          aligned.length = slot
+          firstChange = Math.min(firstChange, slot)
+          break
+        }
+      }
+    }
+    aligned?.push(turn)
+  }
+  if (
+    !aligned ||
+    firstChange >= matchedPrefix ||
+    aligned.length < matchedPrefix ||
+    aligned.length > transcript.length
+  ) {
+    return undefined
+  }
+  for (let i = firstChange; i < aligned.length; i++) {
+    if (!antigravityTurnsMatch(aligned[i]!, transcript[i]!)) {
+      return undefined
+    }
+  }
+  return aligned
 }

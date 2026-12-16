@@ -8,7 +8,10 @@ import {
 } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import { compareAgentJournalItems } from '../../shared/agent-session/journal/agent-session-journal-position'
 import { isRootAgentJournalItem } from '../../shared/agent-session/journal/agent-session-journal-producer'
-import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import {
+  readAgentJournalTurn,
+  readAgentJournalTurnOutcome
+} from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { isQueuedAgentJournalSubmission } from '../../shared/agent-session/requests/agent-session-queued-submission'
 import { providerTimelineKeyPart } from '../native-chat/agent-session-timeline/provider-timeline-identity'
 import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
@@ -107,6 +110,11 @@ export async function readAntigravityJournalView(input: {
       const rootItems: CompactRootJournalItem[] = []
       const keptStepRevisions = new Map<string, { revision: number; bodyDigest: string }>()
       let priorBoundaryPosition: PositionedJournalItem | null = null
+      const advanceBoundary = (item: PositionedJournalItem) => {
+        priorBoundaryPosition = priorBoundaryPosition
+          ? maxJournalPosition(priorBoundaryPosition, item)
+          : positionOfJournalItem(item)
+      }
       let visitedRows = 0
       let retainedTextBytes = 0
       let tooLarge = false
@@ -130,10 +138,7 @@ export async function readAntigravityJournalView(input: {
               body.kind === 'status' &&
               body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
             ) {
-              const pos = positionOfJournalItem(item)
-              priorBoundaryPosition = priorBoundaryPosition
-                ? maxJournalPosition(priorBoundaryPosition, pos)
-                : pos
+              advanceBoundary(item)
               return
             }
             if (!isRootAgentJournalItem(linkage)) {
@@ -160,6 +165,7 @@ export async function readAntigravityJournalView(input: {
                 sequence: item.sequence,
                 sequenceIndex: item.sequenceIndex ?? 0,
                 turnId: turn.turnId,
+                ...(turn.state === 'completed' && { outcome: readAgentJournalTurnOutcome(turn) }),
                 ...(turn.userItemId ? { userItemId: turn.userItemId } : {}),
                 commandTurn: isStructuredAgentSessionCommandTurnId(turn.turnId),
                 ...(ownLegacyTurn ? { importedTurn: true as const } : {}),
@@ -232,18 +238,12 @@ export async function readAntigravityJournalView(input: {
             }
             if (item.ownership === 'foreign') {
               hasForeignHistory = true
-              const pos = positionOfJournalItem(item)
-              priorBoundaryPosition = priorBoundaryPosition
-                ? maxJournalPosition(priorBoundaryPosition, pos)
-                : pos
+              advanceBoundary(item)
             }
           }
         } else if (item.foreignLegacyItem) {
           hasForeignHistory = true
-          const pos = positionOfJournalItem(item)
-          priorBoundaryPosition = priorBoundaryPosition
-            ? maxJournalPosition(priorBoundaryPosition, pos)
-            : pos
+          advanceBoundary(item)
         }
         if ((index + 1) % ITEMS_PER_YIELD === 0) {
           await setImmediate()

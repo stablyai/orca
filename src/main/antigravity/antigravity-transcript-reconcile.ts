@@ -207,7 +207,8 @@ async function runReconcile(
         }
         const { journalTurns, matchedPrefix } = matchAntigravityTranscript(
           baseline.journalTurns,
-          read.turns
+          read.turns,
+          source.isFullTranscript
         )
         let normalizePlans: Awaited<ReturnType<typeof planNormalizedAntigravityUserSteps>>
         try {
