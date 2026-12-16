@@ -292,7 +292,7 @@ export function followAgyLoginChanges(
 } {
   followers.add(follower)
   clearTimeout(linger ?? undefined)
-  // A store whose watch failed while lingering may have changed unseen.
+  // A store with no live watch may have changed unseen while lingering.
   if (linger && activeStores.some((store) => !watchers.has(store.dir))) {
     stopWatching()
   }
