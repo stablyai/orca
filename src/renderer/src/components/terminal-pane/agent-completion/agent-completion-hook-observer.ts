@@ -6,6 +6,7 @@ import type {
 import type { LastCompletionIdentity } from './agent-completion-identity-store'
 import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcrumb'
 import { hookCompletionTitle } from './agent-completion-hook-title'
+import { sameCompletionIdentity } from './agent-completion-hook-end'
 
 type HookObserverState = {
   workingStatusObserved: boolean
@@ -169,7 +170,7 @@ export function createAgentCompletionHookObserver({
     ) {
       if (
         state.lastCompletionSource === 'hook' &&
-        identity !== state.lastCompletionIdentity?.identity &&
+        !sameCompletionIdentity(identity, state.lastCompletionIdentity?.identity) &&
         !turnCompletedAtAlreadyHandled(turnCompletedAt) &&
         state.lastCompletionIdentity?.lastTurnCompletedAtNotified !== turnCompletedAt
       ) {
@@ -183,9 +184,8 @@ export function createAgentCompletionHookObserver({
       return
     }
     if (
-      identity &&
       state.lastCompletionIdentity?.source === 'hook' &&
-      identity === state.lastCompletionIdentity.identity
+      sameCompletionIdentity(identity, state.lastCompletionIdentity.identity)
     ) {
       if (state.pendingHookDoneTimer !== null) {
         scheduleHookDoneCompletion(hookCompletionTitle(options, payload), payload)

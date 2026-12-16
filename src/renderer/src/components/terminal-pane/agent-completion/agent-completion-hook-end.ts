@@ -12,6 +12,34 @@ export function completionIdentityFor(
   return [state, agentType ?? '', String(Math.trunc(timestamp))].join(':')
 }
 
+function parseDoneIdentity(identity: string): { agent: string; timestamp: string } | null {
+  const first = identity.indexOf(':')
+  const last = identity.lastIndexOf(':')
+  if (first <= 0 || last <= first || identity.slice(0, first) !== 'done') {
+    return null
+  }
+  return { agent: identity.slice(first + 1, last), timestamp: identity.slice(last + 1) }
+}
+
+/** Two completion identities name one end. Done identities also match when one omits the agent:
+ *  a row first seen without a host stamp, then stamped at the same time, is the same end. */
+export function sameCompletionIdentity(
+  left: string | null | undefined,
+  right: string | null | undefined
+): boolean {
+  if (!left || !right) {
+    return false
+  }
+  if (left === right) {
+    return true
+  }
+  const a = parseDoneIdentity(left)
+  const b = parseDoneIdentity(right)
+  return Boolean(
+    a && b && a.timestamp === b.timestamp && (!a.agent || !b.agent || a.agent === b.agent)
+  )
+}
+
 export function hookCompletionIdentity(payload: AgentCompletionStatusSnapshot): string | null {
   // State clocks can remain pinned across turns/done restatements; host turn-end stamps distinguish actual completions.
   const namedByHostTurnEnd =

@@ -17,7 +17,8 @@ import {
   carryHookAgent,
   completionIdentityFor,
   hookCompletionIdentity,
-  mergeSameHookEnd
+  mergeSameHookEnd,
+  sameCompletionIdentity
 } from './agent-completion-hook-end'
 
 type CompletionSource = 'hook' | 'title' | 'process-exit'
@@ -116,7 +117,7 @@ export function createAgentCompletionNotificationController({
     }
     if (previous.source === completionIdentity.source) {
       return (
-        previous.identity === completionIdentity.identity ||
+        sameCompletionIdentity(previous.identity, completionIdentity.identity) ||
         (completionIdentity.source === 'hook' &&
           identityScope.consumePendingStampedTailForAgent(
             completionIdentity.agentIdentity,
@@ -183,10 +184,16 @@ export function createAgentCompletionNotificationController({
     if (source === 'hook' && optionsOverride.agentStatus) {
       // Why: a later end on the same done segment (held through main's cooldown) can omit the
       // agent the earlier one named; carry it so the banner and its content keep the agent.
+      // Retitle only when the snapshot travels too: without it the dispatcher reads the stored row,
+      // and a title naming an agent that row lacks would reject it (losing the id and state).
       const carried = carryHookAgent(state.lastHookCompletionPayload, optionsOverride.agentStatus)
       if (carried !== optionsOverride.agentStatus) {
-        title = carried.agentType ?? title
         optionsOverride = { ...optionsOverride, agentStatus: carried }
+        const sendsSnapshot =
+          optionsOverride.quietedHookDone === true ||
+          optionsOverride.notifyWithoutLifecycle === true ||
+          options.usesHookTurnEnds?.(carried) === true
+        title = sendsSnapshot ? (carried.agentType ?? title) : title
       }
       state.lastHookCompletionPayload = carried
     }
