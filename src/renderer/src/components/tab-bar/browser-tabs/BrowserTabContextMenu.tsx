@@ -1,17 +1,12 @@
 import { Files, Pin, PinOff, Volume2, VolumeX, X } from 'lucide-react'
-import {
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator
-} from '@/components/ui/context-menu'
+import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import {
   CloseMultipleSubmenu,
   type CloseMultipleSubmenuProps
 } from '../pane-actions/CloseMultipleSubmenu'
-import { TAB_CONTEXT_MENU_CLASS } from '../pane-actions/tab-context-menu-classes'
+import { TabContextMenuContent } from '../pane-actions/TabContextMenuContent'
 import { TabWorkspaceLayoutMenuSection } from '../pane-actions/TabWorkspaceLayoutMenuSection'
 import { BrowserTabOpenExternallyItem } from './browser-tab-open-externally-item'
 
@@ -45,7 +40,7 @@ export function BrowserTabContextMenu({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <ContextMenuContent animation="none" className={cn(TAB_CONTEXT_MENU_CLASS, 'min-w-[13rem]')}>
+    <TabContextMenuContent wide>
       <TabWorkspaceLayoutMenuSection
         unifiedTabId={unifiedTabId}
         groupId={groupId}
@@ -76,6 +71,6 @@ export function BrowserTabContextMenu({
         {t('auto.components.tab.bar.BrowserTab.1611a1324b', 'Close')}
       </ContextMenuItem>
       <CloseMultipleSubmenu {...closeMultiple} />
-    </ContextMenuContent>
+    </TabContextMenuContent>
   )
 }

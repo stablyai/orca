@@ -2,15 +2,14 @@ import { Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
 import {
   ContextMenuItem,
   ContextMenuSeparator,
-  ContextMenuShortcut,
-  ContextMenuContent
+  ContextMenuShortcut
 } from '@/components/ui/context-menu'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { formatShortcutLabel, useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import { CloseMultipleSubmenu } from '../pane-actions/CloseMultipleSubmenu'
-import { TAB_CONTEXT_MENU_CLASS } from '../pane-actions/tab-context-menu-classes'
+import { TabContextMenuContent } from '../pane-actions/TabContextMenuContent'
 import { TerminalTabSplitMenuSection } from '../pane-actions/TerminalTabSplitMenuSection'
 import { TabSessionSurfaceSwitchMenuItems } from '../session-actions/TabSessionSurfaceSwitchMenuItems'
 import type { NativeChatTabSession } from '../session-actions/tab-session-history-switch'
@@ -102,7 +101,7 @@ export function SortableTabContextMenu({
   })
 
   return (
-    <ContextMenuContent animation="none" className={TAB_CONTEXT_MENU_CLASS}>
+    <TabContextMenuContent>
       <TerminalTabSplitMenuSection
         unifiedTabId={unifiedTabId}
         groupId={groupId}
@@ -189,6 +188,6 @@ export function SortableTabContextMenu({
         selectedColor={tab.color}
         onSelectColor={(color) => onSetTabColor(tab.id, color)}
       />
-    </ContextMenuContent>
+    </TabContextMenuContent>
   )
 }

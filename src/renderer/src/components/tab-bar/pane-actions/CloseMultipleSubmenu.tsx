@@ -7,7 +7,7 @@ import {
   ContextMenuSubTrigger
 } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { CLOSE_MULTIPLE_SUBMENU_CLASS } from './tab-context-menu-classes'
+import { cn } from '@/lib/class-names'
 
 // A slow diagonal can cross another row after Radix's pointer grace expires.
 function guardSubmenuPath(trigger: HTMLElement | null, submenu: HTMLElement | null) {
@@ -66,17 +66,26 @@ export function CloseMultipleSubmenu({
             event.preventDefault()
           }
         }}
-        className={CLOSE_MULTIPLE_SUBMENU_CLASS}
+        className={cn(
+          '[--menu-room:var(--radix-context-menu-content-available-width)]',
+          '[--menu-shift:clamp(0px,9.5rem_-_var(--menu-room),3rem)]',
+          '[--menu-width:calc(var(--menu-room)_+_var(--menu-shift))]',
+          'min-w-[min(11rem,var(--menu-width))] max-w-(--menu-width)',
+          'flex max-h-(--radix-context-menu-content-available-height) flex-col wrap-anywhere',
+          'data-[side=left]:translate-x-(--menu-shift) data-[side=right]:-translate-x-(--menu-shift)'
+        )}
       >
-        <ContextMenuItem disabled={!hasTabsToLeft} onSelect={onCloseToLeft}>
-          {t('components.tab.bar.closeMultiple.left', 'Close Tabs to Left')}
-        </ContextMenuItem>
-        <ContextMenuItem disabled={!hasTabsToRight} onSelect={onCloseToRight}>
-          {t('components.tab.bar.closeMultiple.right', 'Close Tabs to Right')}
-        </ContextMenuItem>
-        <ContextMenuItem disabled={!hasTabsToLeft && !hasTabsToRight} onSelect={onCloseOthers}>
-          {t('components.tab.bar.closeMultiple.others', 'Close Other Tabs')}
-        </ContextMenuItem>
+        <div className="overflow-y-auto scrollbar-sleek">
+          <ContextMenuItem disabled={!hasTabsToLeft} onSelect={onCloseToLeft}>
+            {t('components.tab.bar.closeMultiple.left', 'Close Tabs to Left')}
+          </ContextMenuItem>
+          <ContextMenuItem disabled={!hasTabsToRight} onSelect={onCloseToRight}>
+            {t('components.tab.bar.closeMultiple.right', 'Close Tabs to Right')}
+          </ContextMenuItem>
+          <ContextMenuItem disabled={!hasTabsToLeft && !hasTabsToRight} onSelect={onCloseOthers}>
+            {t('components.tab.bar.closeMultiple.others', 'Close Other Tabs')}
+          </ContextMenuItem>
+        </div>
       </ContextMenuSubContent>
     </ContextMenuSub>
   )
