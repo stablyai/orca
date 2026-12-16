@@ -9,6 +9,7 @@ import { SessionOutputPlane } from './session-output-plane'
 import { lz4CompressBlock, lz4DecompressBlock } from './checkpoint-lz4-block'
 import { enqueuePacedSuspend } from './idle-emulator-suspend-pacer'
 import {
+  captureSuspendedCheckpointSteps,
   DEFAULT_DAEMON_IDLE_SUSPEND_MS,
   EXITED_SESSION_IDLE_SUSPEND_MS,
   MAX_IDLE_SUSPEND_MS,
@@ -52,6 +53,46 @@ describe('idle emulator checkpoint suspension', () => {
     } finally {
       slot.dispose()
       vi.useRealTimers()
+    }
+  })
+
+  it('keeps an interrupted wake private and replays normal history before ordered alternate-screen writes', async () => {
+    const options = { cols: 80, rows: 6, scrollback: 1000 }
+    const source = new HeadlessEmulator(options)
+    let generation = 1
+    const row = `${'ab界🌙'.repeat(10)}\r\n`
+    source.writeSync(`first row\r\n${row.repeat(800)}prompt\x1b[?1049h\x1b[Halt`)
+    const capture = captureSuspendedCheckpointSteps(source)
+    let step = capture.next()
+    while (!step.done) {
+      step = capture.next()
+    }
+    source.dispose()
+    const slot = new SessionEmulatorSlot({
+      initialCheckpoint: step.value,
+      recreateOptions: options,
+      idleSuspendMs: null,
+      canSuspend: () => true,
+      incrementalSuspend: { getGeneration: () => generation }
+    })
+    try {
+      const interrupted = slot.write('stale')
+      generation += 1
+      await interrupted
+      expect(slot.peekResident()).toBeNull()
+      expect((await slot.getSnapshotOnChain(100))?.scrollbackAnsi).not.toContain('first row')
+      const first = slot.write(' one')
+      const second = slot.write(' two')
+      expect(slot.peekResident()).toBeNull()
+      await Promise.all([first, second])
+      expect(slot.peekResident()?.getVisibleLines()[0]).toBe('alt one two')
+      await slot.write('\x1b[?1049l!')
+      const lines = slot.peekResident()?.getBufferTailLines(1000)
+      expect(lines?.[0]).toBe('first row')
+      expect(lines?.[400]).toBe('ab界🌙'.repeat(10))
+      expect(lines?.at(-1)).toBe('prompt!')
+    } finally {
+      slot.dispose()
     }
   })
 

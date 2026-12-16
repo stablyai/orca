@@ -45,7 +45,7 @@ import {
   isBrowserExtensionPageContents,
   scheduleIdleChecksForEmptyExtensionProfiles,
   trackBrowserExtensionPage
-} from './profile-sessions/browser-extension-idle-profiles'
+} from './profile-sessions/browser-extension-idle-tracking'
 import {
   associateBrowserExtensionSidePanelGuest,
   isBrowserExtensionSidePanelGuest

@@ -227,16 +227,34 @@ export abstract class OrcaRuntimeWithCaptureProviderTerminalBuffer extends OrcaR
       }
     }
     const generation = this.getPtyLifecycleGeneration(ptyId)
-    await state.writeChain
-    if (
-      this.headlessTerminals.get(ptyId) !== state ||
-      this.getPtyLifecycleGeneration(ptyId) !== generation
-    ) {
-      return { lines: [] }
-    }
-    return providerSnapshot.visibleScreenOnly
-      ? projectTerminalVisibleLines(state.emulator)
-      : projectTerminalTailLines(state.emulator, rowLimit)
+    const read = state.writeChain.then(async () => {
+      const slot = state.emulator.idleSlot
+      const preview = slot?.peekSuspendedCheckpoint()?.preview
+      if (
+        !providerSnapshot.visibleScreenOnly &&
+        slot &&
+        preview &&
+        rowLimit > preview.tailRowCount &&
+        preview.tailRowCount < preview.visibleRange.totalLength &&
+        !(await slot.wake())
+      ) {
+        return { lines: [] }
+      }
+      if (
+        this.headlessTerminals.get(ptyId) !== state ||
+        this.getPtyLifecycleGeneration(ptyId) !== generation
+      ) {
+        return { lines: [] }
+      }
+      return providerSnapshot.visibleScreenOnly
+        ? projectTerminalVisibleLines(state.emulator)
+        : projectTerminalTailLines(state.emulator, rowLimit)
+    })
+    state.writeChain = read.then(
+      () => {},
+      () => {}
+    )
+    return read
   }
 
   protected async readProviderTerminalTailLines(

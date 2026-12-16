@@ -30,9 +30,11 @@ export function buildHeadlessSnapshotMetadata(
 declare module '@xterm/addon-serialize' {
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Module augmentation requires declaration merging.
   interface SerializeAddon {
-    serializeIncremental(batchRows: number, scrollback?: number): Generator<undefined, string>
+    serializeIncremental(batchRows: number, scrollback?: number): Generator<string, string>
   }
 }
+
+export type SnapshotRowWriter = 'sync' | 'collect' | ((ansi: string) => Generator<void>)
 
 export function* buildHeadlessTerminalSnapshot(
   terminal: Terminal,
@@ -41,12 +43,25 @@ export function* buildHeadlessTerminalSnapshot(
   restoredOscLinks: TerminalOscLinkRange[],
   partialEscapeTail: string,
   scrollbackRows?: number,
-  incremental = false
-): Generator<undefined, TerminalSnapshot> {
-  const batchRows = incremental ? Math.max(1, Math.floor(16_384 / terminal.cols)) : undefined
-  const serialized = batchRows
-    ? yield* serializer.serializeIncremental(batchRows, scrollbackRows)
-    : undefined
+  writeRows: SnapshotRowWriter = 'sync'
+): Generator<void, TerminalSnapshot> {
+  const batchRows = writeRows === 'sync' ? undefined : Math.max(1, Math.floor(4096 / terminal.cols))
+  let prefix = ''
+  let serialized: string | undefined
+  if (batchRows) {
+    const rows = serializer.serializeIncremental(batchRows, scrollbackRows)
+    let step = rows.next()
+    while (!step.done) {
+      if (typeof writeRows === 'function' && step.value) {
+        yield* writeRows(step.value)
+      } else {
+        prefix += step.value
+        yield
+      }
+      step = rows.next()
+    }
+    serialized = step.value
+  }
   const metadata = buildHeadlessSnapshotMetadata(terminal, cwd, lastTitle)
   const { modes } = metadata
   // Absolute cursor restore avoids wrap-pending drift; carry the saved register for DECRC.
@@ -57,8 +72,11 @@ export function* buildHeadlessTerminalSnapshot(
     readSavedCursorRegister(terminal),
     { serialized }
   )
+  const buffers = splitTerminalSnapshotAnsi(serializedAnsi, modes)
+  const normal = modes.alternateScreen ? 'scrollbackAnsi' : 'snapshotAnsi'
+  buffers[normal] = prefix + buffers[normal]
   return {
-    ...splitTerminalSnapshotAnsi(serializedAnsi, modes),
+    ...buffers,
     oscLinks: yield* collectHeadlessOscLinkRanges(
       terminal,
       scrollbackRows,

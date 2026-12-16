@@ -4,7 +4,11 @@ import {
   HeadlessEmulator,
   type HeadlessEmulatorOptions
 } from '../../../daemon/emulation/headless-emulator'
-import { createIdleSuspendableHeadlessEmulator } from './idle-suspendable-headless-emulator'
+import {
+  createIdleSuspendableHeadlessEmulator,
+  resizeHeadlessEmulator,
+  clearHeadlessScrollback
+} from './idle-suspendable-headless-emulator'
 import { shouldForwardHeadlessTerminalQueryReply } from './headless-terminal-query-reply-policy'
 import { isNativeWindowsConptyPty } from './terminal-model-query-authority'
 import { getTerminalViewAttributes } from '../view/terminal-view-attribute-store'
@@ -105,15 +109,7 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
       : createIdleSuspendableHeadlessEmulator({
           initialEmulator: rawEmulator,
           initialDims: dims,
-          recreateOptions: {
-            scrollback: emulatorOptions.scrollback,
-            pathFlavor,
-            remotePosixFileUriAuthority,
-            wslDistro,
-            windowsPty,
-            onQueryReply,
-            onRehydrated: configureEmulator
-          },
+          recreateOptions: { ...emulatorOptions, onRehydrated: configureEmulator },
           getGeneration: () => this.getPtyLifecycleGeneration(ptyId),
           canSuspend: (slot) => {
             if (
@@ -277,9 +273,7 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
     }
     // Reflow joins the byte stream so snapshots cannot capture wraps from an out-of-order width change.
     state.writeChain = state.writeChain
-      .then(() => {
-        state.emulator.resize(cols, rows)
-      })
+      .then(() => resizeHeadlessEmulator(state.emulator, cols, rows))
       .catch(() => {
         // Best-effort mirror tracking; live PTY streaming must continue even
         // if xterm rejects a raced resize during teardown.
@@ -318,7 +312,7 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
       return
     }
     // Queue clears after earlier output so it cannot repopulate cleared mobile scrollback.
-    state.writeChain = state.writeChain.then(() => state.emulator.clearScrollback())
+    state.writeChain = state.writeChain.then(() => clearHeadlessScrollback(state.emulator))
     await state.writeChain
   }
 

@@ -2,18 +2,17 @@ import type { TerminalCursorContext } from '../../../shared/terminal/input/termi
 import type { TerminalGridReadOptions } from '../../../shared/terminal/viewport/terminal-line-applied-columns'
 import type { HeadlessEmulator } from '../emulation/headless-emulator'
 import type { HeadlessTerminalRow } from '../emulation/headless-terminal-rows'
-import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
+import {
+  asJsonBlock,
+  captureSuspendedSnapshot,
+  type CompressedSuspendedSnapshotBlock
+} from './suspended-snapshot-blocks'
 import { lz4CompressBlock, lz4DecompressBlock } from './checkpoint-lz4-block'
 
 // Cover a 200-line history read plus the live viewport so main-owned tail reads never wake suspended slots.
 export const SUSPENDED_TAIL_HISTORY_ROW_CACHE_LIMIT = 200
 // Pre-capture all publication byte-budget candidate depths as independent LZ4 blocks so mobile/tail reads never wake @xterm/headless or inflate full history.
 export const SUSPENDED_TRIMMED_SNAPSHOT_DEPTHS = [0, 25, 100, 250, 500, 1000] as const
-
-export type CompressedSuspendedSnapshotBlock = {
-  readonly compressedJson: Uint8Array
-  readonly uncompressedByteLength: number
-}
 
 /** Rounds a tail depth up to the next cached checkpoint depth (up to 1000) so callers can trim locally without waking suspended slots. */
 export function nextCoveringSuspendedScrollbackDepth(requestedRows: number): number {
@@ -39,28 +38,12 @@ export function* captureTrimmedSnapshotBlocks(
   for (const depth of SUSPENDED_TRIMMED_SNAPSHOT_DEPTHS) {
     if (scrollbackLines > depth) {
       yield
-      const snapshot = yield* emulator.getSnapshotSteps(depth, incremental)
-      yield
-      const raw = Buffer.from(JSON.stringify(snapshot), 'utf8')
-      blocks[depth] = {
-        compressedJson: lz4CompressBlock(raw),
-        uncompressedByteLength: raw.byteLength
-      }
+      const payload = yield* captureSuspendedSnapshot(emulator, depth, incremental)
+      blocks[depth] = incremental ? payload : asJsonBlock(payload)
       depths.push(depth)
     }
   }
   return depths.length > 0 ? { depths, blocks } : { depths }
-}
-
-export function decompressTrimmedSnapshotBlock(
-  block: CompressedSuspendedSnapshotBlock
-): TerminalSnapshot {
-  const raw = lz4DecompressBlock(block.compressedJson, block.uncompressedByteLength)
-  const snapshot: TerminalSnapshot = JSON.parse(
-    Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength).toString('utf8')
-  )
-  snapshot.lastTitle = snapshot.lastTitle ?? undefined
-  return snapshot
 }
 
 export type SuspendedTerminalVisibleRange = {

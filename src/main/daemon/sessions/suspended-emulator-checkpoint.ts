@@ -1,18 +1,22 @@
 import { HeadlessEmulator, type HeadlessEmulatorOptions } from '../emulation/headless-emulator'
-import type { HeadlessEmulatorExtraSuspendState } from '../emulation/headless-emulator-suspend-state'
 import { projectTerminalVisibleLines } from '../emulation/terminal-screen-projection'
 import type {
   TerminalSnapshot,
   TerminalVisibleProjectionSnapshot
 } from '../protocol/terminal-snapshot'
-import { lz4CompressBlock, lz4DecompressBlock } from './checkpoint-lz4-block'
+import {
+  asJsonBlock,
+  captureSuspendedSnapshot,
+  decodeAnsi,
+  readSnapshotBlock,
+  readSnapshotPayload,
+  type CompressedSuspendedSnapshotBlock
+} from './suspended-snapshot-blocks'
 import {
   captureSuspendedTerminalPreview,
   captureTrimmedSnapshotBlocks,
-  decompressTrimmedSnapshotBlock,
   nextCoveringSuspendedScrollbackDepth,
   SUSPENDED_TRIMMED_SNAPSHOT_DEPTHS,
-  type CompressedSuspendedSnapshotBlock,
   type SuspendedTerminalPreview
 } from './suspended-emulator-preview'
 
@@ -44,14 +48,8 @@ export type BaseVisibleProjectionSnapshot = Omit<
   'terminalOwner' | 'outputSequence'
 >
 
-type CompressedCheckpointPayload = {
-  snapshot: TerminalSnapshot
-  extraState?: HeadlessEmulatorExtraSuspendState
-}
-
 export type SuspendedEmulatorCheckpoint = {
-  readonly compressedPayloadJson: Uint8Array
-  readonly uncompressedByteLength: number
+  readonly payload: CompressedSuspendedSnapshotBlock
   readonly visibleProjection: BaseVisibleProjectionSnapshot
   readonly preview?: SuspendedTerminalPreview
   readonly trimmedScrollbackDepths?: readonly number[]
@@ -126,15 +124,8 @@ export function* captureSuspendedCheckpointSteps(
   emulator: HeadlessEmulator,
   incremental = true
 ): Generator<void, SuspendedEmulatorCheckpoint> {
-  const snapshot = yield* emulator.getSnapshotSteps(undefined, incremental)
-  yield
-  const payload: CompressedCheckpointPayload = {
-    snapshot,
-    extraState: emulator.captureExtraSuspendState()
-  }
-  const rawBytes = Buffer.from(JSON.stringify(payload), 'utf8')
-  yield
-  const compressed = lz4CompressBlock(rawBytes)
+  const payload = yield* captureSuspendedSnapshot(emulator, undefined, incremental)
+  const { snapshot } = payload
   yield
   const visibleProjection = projectResidentVisibleProjection(emulator)
   const preview = captureSuspendedTerminalPreview(emulator)
@@ -145,8 +136,7 @@ export function* captureSuspendedCheckpointSteps(
   )
   yield
   return {
-    compressedPayloadJson: compressed,
-    uncompressedByteLength: rawBytes.byteLength,
+    payload: incremental ? payload : asJsonBlock(payload),
     visibleProjection,
     preview,
     trimmedScrollbackDepths: trimmed.depths,
@@ -160,38 +150,29 @@ export function* captureSuspendedCheckpointSteps(
   }
 }
 
-function decompressCheckpointPayload(
-  checkpoint: SuspendedEmulatorCheckpoint
-): CompressedCheckpointPayload {
-  const rawBytes = lz4DecompressBlock(
-    checkpoint.compressedPayloadJson,
-    checkpoint.uncompressedByteLength
-  )
-  const payload: CompressedCheckpointPayload = JSON.parse(
-    Buffer.from(rawBytes.buffer, rawBytes.byteOffset, rawBytes.byteLength).toString('utf8')
-  )
-  // Match HeadlessEmulator.getSnapshotMetadata() own-property shape when lastTitle is undefined.
-  payload.snapshot.lastTitle = payload.snapshot.lastTitle ?? undefined
-  return payload
-}
-
 export const decompressSuspendedSnapshot = (
   checkpoint: SuspendedEmulatorCheckpoint
-): TerminalSnapshot => decompressCheckpointPayload(checkpoint).snapshot
+): TerminalSnapshot => readSnapshotBlock(checkpoint.payload)
 
 export const decompressSuspendedVisibleProjection = (
   checkpoint: SuspendedEmulatorCheckpoint
 ): BaseVisibleProjectionSnapshot => structuredClone(checkpoint.visibleProjection)
 
+export function suspendedSnapshotBlock(
+  checkpoint: SuspendedEmulatorCheckpoint,
+  scrollbackRows?: number
+): CompressedSuspendedSnapshotBlock | undefined {
+  return scrollbackRows !== undefined && scrollbackRows < checkpoint.scrollbackLines
+    ? checkpoint.trimmedSnapshotBlocks?.[scrollbackRows]
+    : checkpoint.payload
+}
+
 export function readSuspendedSnapshot(
   checkpoint: SuspendedEmulatorCheckpoint,
   scrollbackRows?: number
 ): TerminalSnapshot | null {
-  if (scrollbackRows !== undefined && scrollbackRows < checkpoint.scrollbackLines) {
-    const block = checkpoint.trimmedSnapshotBlocks?.[scrollbackRows]
-    return block ? tryRead(() => decompressTrimmedSnapshotBlock(block)) : null
-  }
-  return tryDecompressSuspendedSnapshot(checkpoint)
+  const block = suspendedSnapshotBlock(checkpoint, scrollbackRows)
+  return block ? tryRead(() => readSnapshotBlock(block)) : null
 }
 
 function tryRead<T>(read: () => T | null): T | null {
@@ -240,86 +221,60 @@ export function disposeEmulatorSafely(emulator: HeadlessEmulator): void {
   }
 }
 
-export function rehydrateOrFallbackEmulator(
-  checkpoint: SuspendedEmulatorCheckpoint,
-  recreateOptions: EmulatorRecreateOptions
-): { emulator: HeadlessEmulator; recoveredFromFailure: boolean } {
-  try {
-    return {
-      emulator: rehydrateHeadlessEmulatorFromCheckpoint(checkpoint, recreateOptions),
-      recoveredFromFailure: false
-    }
-  } catch {
-    return {
-      emulator: createFallbackEmulatorFromCheckpoint(checkpoint, recreateOptions),
-      recoveredFromFailure: true
-    }
-  }
-}
+export type RehydratedEmulator = { emulator: HeadlessEmulator; recoveredFromFailure: boolean }
 
-export function createFallbackEmulatorFromCheckpoint(
+export function* rehydrateEmulatorSteps(
   checkpoint: SuspendedEmulatorCheckpoint,
   recreateOptions: EmulatorRecreateOptions
-): HeadlessEmulator {
-  const emulator = new HeadlessEmulator({
-    cols: checkpoint.cols,
-    rows: checkpoint.rows,
-    scrollback: recreateOptions.scrollback,
-    pathFlavor: recreateOptions.pathFlavor,
-    remotePosixFileUriAuthority: recreateOptions.remotePosixFileUriAuthority,
-    wslDistro: recreateOptions.wslDistro,
-    uncHost: recreateOptions.uncHost,
-    onQueryReply: recreateOptions.onQueryReply,
-    ...(recreateOptions.windowsPty ? { windowsPty: recreateOptions.windowsPty } : {})
-  })
-  emulator.setCwd(checkpoint.cwd)
-  if (checkpoint.lastTitle !== undefined) {
-    emulator.setLastTitle(checkpoint.lastTitle)
-  }
-  recreateOptions.onRehydrated?.(emulator)
-  return emulator
-}
-
-export function rehydrateHeadlessEmulatorFromCheckpoint(
-  checkpoint: SuspendedEmulatorCheckpoint,
-  recreateOptions: EmulatorRecreateOptions
-): HeadlessEmulator {
-  const { snapshot, extraState } = decompressCheckpointPayload(checkpoint)
-  const emulator = new HeadlessEmulator({
-    cols: snapshot.cols,
-    rows: snapshot.rows,
-    scrollback: recreateOptions.scrollback,
-    pathFlavor: recreateOptions.pathFlavor,
-    remotePosixFileUriAuthority: recreateOptions.remotePosixFileUriAuthority,
-    wslDistro: recreateOptions.wslDistro,
-    uncHost: recreateOptions.uncHost,
-    onQueryReply: recreateOptions.onQueryReply,
-    ...(recreateOptions.windowsPty ? { windowsPty: recreateOptions.windowsPty } : {})
-  })
-  const writeRequired = (data: string): void => {
-    if (data.length > 0 && !emulator.writeSync(data)) {
-      throw new Error('Synchronous checkpoint rehydration is unavailable')
-    }
-  }
+): Generator<void, RehydratedEmulator | null> {
+  const { onRehydrated, ...options } = recreateOptions
+  const dims = { cols: checkpoint.cols, rows: checkpoint.rows }
+  const emulator = new HeadlessEmulator({ ...options, ...dims })
+  let restored = false
   try {
-    writeRequired(snapshot.scrollbackAnsi)
-    writeRequired(snapshot.rehydrateSequences)
-    writeRequired(snapshot.snapshotAnsi)
+    const { snapshot, extraState } = readSnapshotPayload(checkpoint.payload)
+    for (const ansi of [
+      snapshot.scrollbackAnsi,
+      snapshot.rehydrateSequences,
+      snapshot.snapshotAnsi
+    ]) {
+      for (const chunk of decodeAnsi(ansi)) {
+        if (chunk && !emulator.writeSync(chunk)) {
+          throw new Error('Synchronous checkpoint rehydration is unavailable')
+        }
+        yield
+      }
+    }
     const kittyFlags = snapshot.modes.kittyKeyboardFlags ?? 0
-    if (!extraState?.kitty && Number.isInteger(kittyFlags) && kittyFlags > 0) {
-      writeRequired(`\x1b[=${kittyFlags};1u`)
+    if (
+      !extraState?.kitty &&
+      Number.isInteger(kittyFlags) &&
+      kittyFlags > 0 &&
+      !emulator.writeSync(`\x1b[=${kittyFlags};1u`)
+    ) {
+      throw new Error('Unable to restore keyboard flags')
     }
     emulator.setCwd(snapshot.cwd)
     if (snapshot.lastTitle !== undefined) {
       emulator.setLastTitle(snapshot.lastTitle)
     }
-    // Replaying scrollbackAnsi + snapshotAnsi already re-registers live OSC 8 links in xterm;
-    // avoid setRestoredOscLinks() so links shift and clear naturally on subsequent scroll/clear/alt-screen.
+    // Replay registered live OSC 8 links. Only separately seeded ranges need restoring.
     emulator.restoreExtraSuspendState(extraState)
-    recreateOptions.onRehydrated?.(emulator)
-    return emulator
-  } catch (error) {
-    emulator.dispose()
-    throw error
+    onRehydrated?.(emulator)
+    restored = true
+    return { emulator, recoveredFromFailure: false }
+  } catch {
+    const fallback = new HeadlessEmulator({ ...options, ...dims })
+    fallback.setCwd(checkpoint.cwd)
+    if (checkpoint.lastTitle !== undefined) {
+      fallback.setLastTitle(checkpoint.lastTitle)
+    }
+    onRehydrated?.(fallback)
+    return { emulator: fallback, recoveredFromFailure: true }
+  } finally {
+    // Closing a stale generator must also release its unpublished terminal.
+    if (!restored) {
+      disposeEmulatorSafely(emulator)
+    }
   }
 }

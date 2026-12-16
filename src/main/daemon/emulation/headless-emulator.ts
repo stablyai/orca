@@ -21,10 +21,7 @@ import {
   restoreHeadlessExtraSuspendState,
   type HeadlessEmulatorExtraSuspendState
 } from './headless-emulator-suspend-state'
-import {
-  buildHeadlessSnapshotMetadata,
-  buildHeadlessTerminalSnapshot
-} from './headless-emulator-snapshot'
+import * as snapshots from './headless-emulator-snapshot'
 import { TerminalOscCwdTitleScanner } from './terminal-osc-cwd-title-scanner'
 import {
   installTerminalViewAttributeResponder,
@@ -271,23 +268,24 @@ export class HeadlessEmulator {
   }
 
   getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot {
-    return this.getSnapshotSteps(opts.scrollbackRows, false).next().value!
+    return this.getSnapshotSteps(opts.scrollbackRows, 'sync').next().value!
   }
 
-  getSnapshotSteps(scrollbackRows?: number, incremental = true) {
-    return buildHeadlessTerminalSnapshot(
+  getSnapshotSteps(scrollbackRows?: number, writeRows: snapshots.SnapshotRowWriter = 'collect') {
+    return snapshots.buildHeadlessTerminalSnapshot(
       this.terminal,
       this.serializer,
       this.oscText,
       this.restoredOscLinks,
       this.partialEscapeTail,
       scrollbackRows,
-      incremental
+      writeRows
     )
   }
 
   getSnapshotMetadata() {
-    return buildHeadlessSnapshotMetadata(this.terminal, this.oscText.cwd, this.oscText.lastTitle)
+    const { cwd, lastTitle } = this.oscText
+    return snapshots.buildHeadlessSnapshotMetadata(this.terminal, cwd, lastTitle)
   }
 
   get isAlternateScreen(): boolean {

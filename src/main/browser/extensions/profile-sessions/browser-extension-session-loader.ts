@@ -32,7 +32,6 @@ import {
   loadInstalledBrowserExtensionIntoSession
 } from './browser-extension-session-load'
 import { noteBrowserExtensionLoadEnded } from './browser-extension-session-presence'
-import { trackAttachedBrowserExtensionSessionIdle } from './browser-extension-idle-profiles'
 
 type ProfileSessionState = {
   profile: BrowserSessionProfile
@@ -87,14 +86,14 @@ const PRELOAD_ID = 'orca-browser-extension-frame'
 export function attachBrowserExtensionsToProfileSession(
   profile: BrowserSessionProfile,
   enabledExtensionIds: string[]
-): void {
+): Electron.Session | null {
   if (!isBrowserExtensionSupportEnabled() || stateByProfileId.has(profile.id)) {
-    return
+    return null
   }
   // Loading into a session still being unloaded would be undone by it; reattach once it is done.
   if (unloadingByProfileId.has(profile.id)) {
     reattachRequestedProfileIds.add(profile.id)
-    return
+    return null
   }
   const sess = session.fromPartition(profile.partition)
   if (!registerBrowserSessionFramePreload(sess, PRELOAD_ID, PRELOAD_FILE_NAME)) {
@@ -169,7 +168,7 @@ export function attachBrowserExtensionsToProfileSession(
     })
   stateByProfileId.set(profile.id, state)
   profileIdByPartition.set(profile.partition, profile.id)
-  trackAttachedBrowserExtensionSessionIdle(profile.id, sess)
+  return sess
 }
 
 /** Unloads a profile session's extensions and Orca's wiring; its saved extension data stays. */

@@ -1,3 +1,4 @@
+import { asJsonBlock } from './suspended-snapshot-blocks'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { PtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
 import { buildFreshShellViewportSequence } from '../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
@@ -87,7 +88,8 @@ function serializeTrimmedBlocks(
     return undefined
   }
   const result: Record<number, SerializedTrimmedSnapshotBlock> = {}
-  for (const [depth, block] of Object.entries(blocks)) {
+  for (const [depth, entry] of Object.entries(blocks)) {
+    const block = asJsonBlock(entry)
     result[Number(depth)] = {
       compressedBase64: Buffer.from(block.compressedJson).toString('base64'),
       uncompressedByteLength: block.uncompressedByteLength
@@ -115,10 +117,11 @@ function deserializeTrimmedBlocks(
 export function serializeSuspendedCheckpoint(
   checkpoint: SuspendedEmulatorCheckpoint
 ): SerializedEmulatorCheckpoint {
+  const payload = asJsonBlock(checkpoint.payload)
   const trimmedSnapshotBlocks = serializeTrimmedBlocks(checkpoint.trimmedSnapshotBlocks)
   return {
-    compressedPayloadBase64: Buffer.from(checkpoint.compressedPayloadJson).toString('base64'),
-    uncompressedByteLength: checkpoint.uncompressedByteLength,
+    compressedPayloadBase64: Buffer.from(payload.compressedJson).toString('base64'),
+    uncompressedByteLength: payload.uncompressedByteLength,
     visibleProjection: checkpoint.visibleProjection,
     ...(checkpoint.trimmedScrollbackDepths !== undefined
       ? { trimmedScrollbackDepths: [...checkpoint.trimmedScrollbackDepths] }
@@ -138,10 +141,10 @@ export function deserializeSuspendedCheckpoint(
 ): SuspendedEmulatorCheckpoint {
   const trimmedSnapshotBlocks = deserializeTrimmedBlocks(serialized.trimmedSnapshotBlocks)
   return {
-    compressedPayloadJson: Uint8Array.from(
-      Buffer.from(serialized.compressedPayloadBase64, 'base64')
-    ),
-    uncompressedByteLength: serialized.uncompressedByteLength,
+    payload: {
+      compressedJson: Uint8Array.from(Buffer.from(serialized.compressedPayloadBase64, 'base64')),
+      uncompressedByteLength: serialized.uncompressedByteLength
+    },
     visibleProjection: serialized.visibleProjection,
     ...(serialized.trimmedScrollbackDepths !== undefined
       ? { trimmedScrollbackDepths: [...serialized.trimmedScrollbackDepths] }

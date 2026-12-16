@@ -1,7 +1,4 @@
-import type {
-  HeadlessEmulator,
-  HeadlessEmulatorWriteOptions
-} from '../../../daemon/emulation/headless-emulator'
+import type { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import type { HeadlessTerminalRow } from '../../../daemon/emulation/headless-terminal-rows'
 import { SessionEmulatorSlot } from '../../../daemon/sessions/session-emulator-slot'
 import {
@@ -12,6 +9,33 @@ import {
 import type { TerminalViewAttributes } from '../../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
 import type { TerminalGridReadOptions } from '../../../../shared/terminal/viewport/terminal-line-applied-columns'
+
+export type RuntimeHeadlessEmulator = HeadlessEmulator & { idleSlot?: SessionEmulatorSlot }
+
+export async function resizeHeadlessEmulator(
+  emulator: RuntimeHeadlessEmulator,
+  cols: number,
+  rows: number
+): Promise<void> {
+  const slot = emulator.idleSlot
+  const checkpoint = slot?.peekSuspendedCheckpoint()
+  if (slot && checkpoint) {
+    if (checkpoint.cols === cols && checkpoint.rows === rows) {
+      return
+    }
+    if (!(await slot.wake())) {
+      return
+    }
+  }
+  emulator.resize(cols, rows)
+}
+
+export async function clearHeadlessScrollback(emulator: RuntimeHeadlessEmulator): Promise<void> {
+  const slot = emulator.idleSlot
+  if (!slot || (await slot.wake())) {
+    emulator.clearScrollback()
+  }
+}
 
 export type IdleSuspendableHeadlessEmulatorOptions = {
   initialEmulator: HeadlessEmulator
@@ -45,7 +69,7 @@ function bottomLinesFromRows(
  */
 export function createIdleSuspendableHeadlessEmulator(
   options: IdleSuspendableHeadlessEmulatorOptions
-): HeadlessEmulator {
+): RuntimeHeadlessEmulator {
   // Destructure before constructing closures so initialEmulator is never pinned past suspension.
   const {
     initialEmulator,
@@ -57,17 +81,29 @@ export function createIdleSuspendableHeadlessEmulator(
     onQueryReplyForwardingDisabled
   } = options
   let lastKnownSize = { cols: initialDims.cols, rows: initialDims.rows }
+  let detached = false
+  let lastLiveGeneration = 0
   const slot = new SessionEmulatorSlot({
     emulator: initialEmulator,
     recreateOptions,
     canSuspend: () => canSuspend(slot),
-    incrementalSuspend: { getGeneration }
+    incrementalSuspend: {
+      getGeneration: () => {
+        // Exit holds must drain the old PTY's chain independently of a reused id.
+        if (!detached) {
+          lastLiveGeneration = getGeneration()
+        }
+        return lastLiveGeneration
+      }
+    }
   })
-  const facade: Partial<HeadlessEmulator> = {
+  const facade: Partial<RuntimeHeadlessEmulator> = {
+    idleSlot: slot,
     dispose: () => {
       slot.dispose()
     },
     disableQueryReplyForwarding: () => {
+      detached = true
       onQueryReplyForwardingDisabled()
       slot.cancelTimer()
       slot.peekResident()?.disableQueryReplyForwarding()
@@ -196,13 +232,8 @@ export function createIdleSuspendableHeadlessEmulator(
     clearScrollback: () => {
       slot.clearScrollback()
     },
-    write: (data: string, opts?: HeadlessEmulatorWriteOptions) => {
-      const resident = slot.activateResident()
-      return resident ? resident.write(data, opts) : Promise.resolve()
-    },
-    writeFireAndForget: (data: string) => {
-      slot.writeFireAndForget(data)
-    },
+    write: slot.write,
+    writeFireAndForget: slot.writeFireAndForget,
     setCwd: (cwd: string | null) => {
       slot.activateResident()?.setCwd(cwd)
     },
@@ -213,10 +244,10 @@ export function createIdleSuspendableHeadlessEmulator(
       slot.activateResident()?.setRestoredOscLinks(links)
     },
     applyKittyKeyboardFlags: (flags: number) =>
-      slot.activateResident()?.applyKittyKeyboardFlags(flags) ?? Promise.resolve()
+      Number.isInteger(flags) && flags > 0 ? slot.write(`\x1b[=${flags};1u`) : Promise.resolve()
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Proxy delegates all remaining HeadlessEmulator members to the active resident instance.
-  return new Proxy(facade as HeadlessEmulator, {
+  return new Proxy(facade as RuntimeHeadlessEmulator, {
     get(target, prop, receiver) {
       if (Reflect.has(target, prop)) {
         return Reflect.get(target, prop, receiver)
