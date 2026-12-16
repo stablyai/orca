@@ -83,6 +83,21 @@ function markdownAfterTypingBesideImage(content: string, typed: string): string 
 }
 
 describe('rich markdown round trip', () => {
+  it('keeps bold on the intended side of punctuation next to CJK text', () => {
+    const editor = createTestEditor(
+      '**注意：**文字\n\n**「甲」**和**「乙」**很重要\n\n**a**b **a:**b'
+    )
+    try {
+      expect(editor.getHTML()).toBe(
+        '<p><strong>注意：</strong>文字</p>' +
+          '<p><strong>「甲」</strong>和<strong>「乙」</strong>很重要</p>' +
+          '<p><strong>a</strong>b **a:**b</p>'
+      )
+    } finally {
+      editor.destroy()
+    }
+  })
+
   it('preserves an image in a details summary across an edit', () => {
     expect(
       markdownAfterTextReplace(

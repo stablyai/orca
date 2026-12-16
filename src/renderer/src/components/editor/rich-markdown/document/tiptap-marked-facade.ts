@@ -18,7 +18,37 @@ import {
   marked
 } from 'marked'
 import { ORDERED_LIST_MARKER_PATTERN } from '@tiptap/extension-list'
+import remarkCjkFriendly from 'remark-cjk-friendly/parseOnly'
+import remarkParse from 'remark-parse'
+import { unified } from 'unified'
 import { findProseUrlEnd } from '../../../../../../shared/text/prose-url-boundary'
+
+const emphasisParser = unified().use(remarkParse).use(remarkCjkFriendly).freeze()
+const CJK = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]/u
+const BOLD_PUNCTUATION = /[\p{P}\p{S}]\*\*|\*\*[\p{P}\p{S}]/u
+
+function cjkEmphasisSpans(source: string) {
+  if (!source.includes('**') || !BOLD_PUNCTUATION.test(source) || !CJK.test(source)) {
+    return undefined
+  }
+  const spans = new Map<number, { type: 'strong' | 'em'; end: number }>()
+  for (const block of emphasisParser.parse(source).children) {
+    if (block.type !== 'paragraph') {
+      continue
+    }
+    for (const node of block.children) {
+      if (node.type !== 'strong' && node.type !== 'emphasis') {
+        continue
+      }
+      const start = node.position?.start.offset
+      const end = node.position?.end.offset
+      if (start !== undefined && end !== undefined && source[start] === '*') {
+        spans.set(start, { type: node.type === 'strong' ? 'strong' : 'em', end })
+      }
+    }
+  }
+  return spans
+}
 
 // Same item start Tiptap's ordered list accepts, so every list it built can be re-read here.
 const TIPTAP_LIST_ITEM = new RegExp(`^(\\s*(?:${ORDERED_LIST_MARKER_PATTERN})[.)])(\\s+)`)
@@ -61,6 +91,25 @@ function isListToken(token: Tokens.Generic | undefined): token is Tokens.List {
 }
 
 class RichMarkdownTokenizer extends Tokenizer {
+  emphasisSpans: ReturnType<typeof cjkEmphasisSpans>
+
+  emStrong(
+    source: string,
+    maskedSource: string,
+    prevChar?: string
+  ): Tokens.Em | Tokens.Strong | undefined {
+    const start = maskedSource.length - source.length
+    const span = this.emphasisSpans?.get(start)
+    if (!span) {
+      return super.emStrong(source, maskedSource, prevChar)
+    }
+    // Use preview's delimiter pairs but keep Marked's inline extensions inside the span.
+    const raw = source.slice(0, span.end - start)
+    const width = span.type === 'strong' ? 2 : 1
+    const text = raw.slice(width, -width)
+    return { type: span.type, raw, text, tokens: this.lexer.inlineTokens(text) }
+  }
+
   // Marked v18 lazy quotes call list directly then read raw, bypassing Tiptap’s no-break-space list tokenizer.
   list(source: string): Tokens.List | undefined {
     const token = super.list(source)
@@ -91,6 +140,21 @@ export function createTiptapMarkedFacade(): typeof marked {
   // Tiptap 3.22.5 parses via new instance.Lexer, so that constructor must retain the injected private registry.
   class RegistryLexer extends Lexer {
     private readonly registeredExtensions = this.options.extensions
+
+    inlineTokens(source: string, tokens?: Token[]): Token[] {
+      const tokenizer = this.options.tokenizer
+      if (!(tokenizer instanceof RichMarkdownTokenizer)) {
+        return super.inlineTokens(source, tokens)
+      }
+      const previous = tokenizer.emphasisSpans
+      tokenizer.emphasisSpans = cjkEmphasisSpans(source)
+      try {
+        return super.inlineTokens(source, tokens)
+      } finally {
+        tokenizer.emphasisSpans = previous
+      }
+    }
+
     blockTokens(source: string, tokens?: TokensList, lastParagraphClipped?: boolean): TokensList
     blockTokens(source: string, tokens?: Token[], lastParagraphClipped?: boolean): Token[]
     blockTokens(source: string, tokens?: Token[], lastParagraphClipped?: boolean): Token[] {
