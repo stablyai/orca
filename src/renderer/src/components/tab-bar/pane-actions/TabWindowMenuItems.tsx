@@ -22,7 +22,7 @@ import {
   moveTabToNewWindow,
   moveTabsToWindow
 } from '@/lib/workspace/ownership/tab-window-moves'
-import type { TabWindowMenuModel } from './tab-window-menu-model'
+import { canMoveTabGroup, type TabWindowMenuModel } from './tab-window-menu-model'
 
 const SUB_CONTENT_CLASS = 'max-w-[calc(100vw-1rem)] whitespace-nowrap'
 
@@ -63,13 +63,22 @@ function runMove(move: () => Promise<ClaimResult>, t: Translate): void {
     })
 }
 
-function moveToDestination(
+async function moveToDestination(
   model: TabWindowMenuModel,
-  destination: TabWindowDestination
+  destination?: TabWindowDestination
 ): Promise<ClaimResult> {
-  return model.scope === 'group'
+  if (model.scope === 'tab') {
+    return destination
+      ? moveTabsToWindow(model.workspace, [model.tabId], destination.windowKey)
+      : moveTabToNewWindow(model.workspace, model.tabId)
+  }
+  // The strip can gain a desktop-only tab while the menu is open.
+  if (!canMoveTabGroup(model.worktreeId, model.groupId)) {
+    return { ok: false, code: 'group_unsupported' }
+  }
+  return destination
     ? moveGroupToWindow(model.workspace, model.groupId, model.thisWindowKey, destination)
-    : moveTabsToWindow(model.workspace, [model.tabId], destination.windowKey)
+    : moveGroupToNewWindow(model.workspace, model.groupId)
 }
 
 /** Move to New Window and Move to Window for one tab, or for a whole group from its strip menu. */
@@ -99,17 +108,7 @@ export function TabWindowMenuItems({
   return (
     <>
       {model.canMoveToNewWindow ? (
-        <Item
-          onSelect={() =>
-            runMove(
-              () =>
-                model.scope === 'group'
-                  ? moveGroupToNewWindow(model.workspace, model.groupId)
-                  : moveTabToNewWindow(model.workspace, model.tabId),
-              t
-            )
-          }
-        >
+        <Item onSelect={() => runMove(() => moveToDestination(model), t)}>
           <SquareArrowOutUpRight className="size-3.5 shrink-0" />
           {isGroup
             ? t('tabWindow.moveGroupToNewWindow', 'Move Group to New Window')

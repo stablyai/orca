@@ -83,17 +83,33 @@ describe('openPluginPanelTab', () => {
     const opened = build(context, [openBoard()])
     const tabId = opened.results[0]!.tabId!
     const again = applyLayoutCommand(opened.model, openBoard(), context)
-    const drawnAgain = applyLayoutCommand(opened.model, openBoard({ tabId: 'tab-other' }), context)
+    const drawnAgain = applyLayoutCommand(
+      opened.model,
+      openBoard({ tabId: 'tab-other', groupId: 'removed' }),
+      context
+    )
     expect(again.ok && again.result.tabId).toBe(tabId)
     expect(again.ok && panelTabs(again.model)).toHaveLength(1)
     expect(drawnAgain.ok && drawnAgain.result.tabId).toBe(tabId)
-    expect(drawnAgain.ok && panelTabs(drawnAgain.model)).toHaveLength(1)
+    expect(drawnAgain.ok && drawnAgain.model).toBe(opened.model)
+    const split = applyLayoutCommand(
+      opened.model,
+      openBoard({ groupId: 'new', split: { besideGroupId: 'removed', direction: 'down' } }),
+      context
+    )
+    expect(split.ok && split.result).toEqual({ tabId })
+    expect(split.ok && split.model).toBe(opened.model)
   })
 
   it('keeps another window’s panel tab in its own group when opening the same panel', () => {
     const context = testContext()
     const first = build(context, [openBoard({ tabId: 'original', groupId: 'other-window' })])
     const visibility = layoutGroupsVisibility(first.model.workspaces[WS]!, new Set())
+    const replay = applyLayoutCommand(first.model, openBoard({ tabId: 'original' }), {
+      ...context,
+      visibility
+    })
+    expect(replay).toMatchObject({ ok: false, code: 'tab_exists' })
     const { model } = build(
       { ...context, visibility },
       [openBoard({ tabId: 'new', groupId: 'here' })],

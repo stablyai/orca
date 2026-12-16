@@ -27,6 +27,7 @@ import {
   TEAMMATE_HOMES_SESSION_PARTITION
 } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { pruneGroupLayout } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
 import {
   tabGroupLayoutNodeSchema,
   tabSchema
@@ -116,15 +117,29 @@ function restoreWorkspace(
     tabOrder: [...group.tabOrder]
   }))
   const panelGroups = new Set(restored.map((tab) => tab.groupId))
-  // Restore panel-only splits against their old neighbors without rolling back newer split edits.
+  // Collapse deleted neighbors before finding anchors, then replay only the missing panel splits.
+  const liveGroups = new Set(groups.map((group) => group.id))
+  const survivingTree = pruneGroupLayout(tree, new Set([...liveGroups, ...panelGroups]))
   const held = heldEmptyGroupsOf({
     worktreeId,
     tabs: [],
-    groupLayout: tree,
-    groups: [...collectTabGroupLayoutGroupIds(tree)]
-      .filter((id) => panelGroups.has(id) && !groups.some((group) => group.id === id))
+    groupLayout: survivingTree,
+    groups: [...collectTabGroupLayoutGroupIds(survivingTree)]
+      .filter((id) => panelGroups.has(id) && !liveGroups.has(id))
       .map((id) => ({ id, tabOrder: [] }))
   })
+  // A replacement layout shares no anchor with the saved panel subtree.
+  const first = groups[0]
+  const placements =
+    first && held[0] && !held[0].split
+      ? [
+          {
+            groupId: held[0].groupId,
+            split: { besideGroupId: first.id, direction: 'right' as const }
+          },
+          ...held.slice(1)
+        ]
+      : held
   const { workspace, kept } = placeHeldEmptyGroups(
     {
       worktreeId,
@@ -132,7 +147,7 @@ function restoreWorkspace(
       groups,
       groupLayout: session.tabGroupLayouts?.[key]
     },
-    held
+    placements
   )
   for (const { groupId } of kept) {
     groups.push({ id: groupId, worktreeId, tabOrder: [], activeTabId: null })

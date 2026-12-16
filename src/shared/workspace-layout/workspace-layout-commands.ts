@@ -196,7 +196,7 @@ function applyCommand(
     case 'openRoomTab':
       return openInNewGroup(model, command, (next) => openRoomTab(next, command, context))
     case 'openPluginPanelTab':
-      return openInNewGroup(model, command, (next) => openPluginPanelTab(next, command, context))
+      return openPluginPanelTab(model, command, context)
     case 'startPane':
       return startPane(model, command, context)
     case 'restartPane':

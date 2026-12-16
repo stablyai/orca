@@ -61,6 +61,58 @@ it('recovers an omitted inactive workspace only while it exists on the original 
   expect(restorePanelTabs(bare, undefined, saved, other).local).toBe(bare)
 })
 
+it('keeps the panel split when an older writer closes its neighbor and adds a new split', () => {
+  const context = testContext()
+  const { model } = build(context, [
+    { type: 'createTerminalTab', workspace: WS, tabId: 'a', groupId: 'top' },
+    {
+      type: 'createTerminalTab',
+      workspace: WS,
+      tabId: 'b',
+      groupId: 'bottom',
+      split: { besideGroupId: 'top', direction: 'down' }
+    },
+    {
+      type: 'openPluginPanelTab',
+      workspace: WS,
+      tabId: 'board',
+      panelTabKey: 'plugin:acme.board/board',
+      groupId: 'panel',
+      split: { besideGroupId: 'bottom', direction: 'right' }
+    }
+  ])
+  const saved = panelTabsForOlderBuilds({
+    workspaceSession: saveWorkspaceLayout({ ...emptyLayoutBeside(), layout: model })
+  })
+  const older = build(
+    context,
+    [
+      { type: 'closeTabs', workspace: WS, tabIds: ['board', 'b'] },
+      {
+        type: 'createTerminalTab',
+        workspace: WS,
+        tabId: 'c',
+        groupId: 'new',
+        split: { besideGroupId: 'top', direction: 'right' }
+      }
+    ],
+    model
+  )
+  const edited = saveWorkspaceLayout({ ...emptyLayoutBeside(), layout: older.model })
+  const { local } = restorePanelTabs(edited, undefined, saved, emptyCatalog)
+  const loaded = loadWorkspaceLayout(model.hostId, local, context).layout.workspaces[WS]!
+  expect(loaded.groups).toEqual([
+    { id: 'top', tabOrder: ['a'] },
+    { id: 'new', tabOrder: ['c'] },
+    { id: 'panel', tabOrder: ['board'] }
+  ])
+  expect(loaded.groupLayout).toMatchObject({
+    direction: 'horizontal',
+    first: { direction: 'vertical', first: { groupId: 'top' }, second: { groupId: 'panel' } },
+    second: { groupId: 'new' }
+  })
+})
+
 it('restores dropped panel tabs around a legacy edit and forgets intentional closes', () => {
   const context = testContext()
   const { model } = build(context, [

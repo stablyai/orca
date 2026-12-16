@@ -8,7 +8,7 @@ import {
 } from './workspace-layout-content-commands'
 import type { LayoutTab, WorkspaceLayoutModel } from '../workspace-layout-model'
 import type { PanelTransfer } from '../workspace-layout-tab-placement'
-import { moveTab, splitGroup } from './workspace-layout-group-commands'
+import { moveTab, openInNewGroup, splitGroup } from './workspace-layout-group-commands'
 import { closeTabs, placeContentTab } from './workspace-layout-tab-commands'
 
 export function openPluginPanelTab(
@@ -20,32 +20,37 @@ export function openPluginPanelTab(
   if (!isPluginPanelTabKey(command.panelTabKey)) {
     return refuse('invalid_params')
   }
+  // A panel tab in another window cannot be activated by the sender, even by id.
   const samePanel = (tab: LayoutTab): boolean =>
-    tab.kind === 'plugin-panel' && tab.entityId === command.panelTabKey
+    tab.kind === 'plugin-panel' &&
+    tab.entityId === command.panelTabKey &&
+    context.visibility?.tab(tab) !== false
   const drawn = drawnTabOpen(model, key, command.tabId, samePanel)
   if (drawn) {
     return drawn
   }
-  if (missingSenderGroup(model.workspaces[key], command.groupId)) {
-    return refuse('group_not_found')
-  }
-  // A panel tab in another window cannot be activated by the sender.
-  const existing = model.workspaces[key]?.tabs.find(
-    (tab) => samePanel(tab) && context.visibility?.tab(tab) !== false
-  )
+  const existing = model.workspaces[key]?.tabs.find(samePanel)
   if (existing) {
     return applied(model, { tabId: existing.id })
   }
-  const tab = {
-    id: command.tabId ?? context.mintId(),
-    entityId: command.panelTabKey,
-    kind: 'plugin-panel' as const,
-    createdAt: command.createdAt ?? context.now(),
-    customTitle: null,
-    color: null
-  }
-  const target = withSendersGroup(model, key, command.groupId)
-  return applied(placeContentTab(target, key, tab, command, context).model, { tabId: tab.id })
+  return openInNewGroup(model, command, (next) => {
+    if (missingSenderGroup(next.workspaces[key], command.groupId)) {
+      return refuse('group_not_found')
+    }
+    const tab = {
+      id: command.tabId ?? context.mintId(),
+      entityId: command.panelTabKey,
+      kind: 'plugin-panel' as const,
+      createdAt: command.createdAt ?? context.now(),
+      customTitle: null,
+      color: null
+    }
+    const target = withSendersGroup(next, key, command.groupId)
+    return applied(placeContentTab(target, key, tab, command, context).model, {
+      tabId: tab.id,
+      ...(next !== model ? { groupId: command.groupId } : {})
+    })
+  })
 }
 
 export function applyPanelTransfer(

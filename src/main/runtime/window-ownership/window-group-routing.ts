@@ -59,7 +59,8 @@ function newGroupIdOf(
   command: GroupLayoutCommand,
   result: LayoutCommandResult | null
 ): string | undefined {
-  if (command.type === 'splitGroup') {
+  // A panel open can reuse a visible tab without making its requested split.
+  if (command.type === 'splitGroup' || command.type === 'openPluginPanelTab') {
     return result?.groupId
   }
   return splitAnchorOf(command) !== undefined && 'groupId' in command ? command.groupId : undefined

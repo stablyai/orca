@@ -28,7 +28,7 @@ type TabWindowMenuModelBase = {
 
 export type TabWindowMenuModel =
   | (TabWindowMenuModelBase & { readonly scope: 'tab'; readonly tabId: string })
-  | (TabWindowMenuModelBase & { readonly scope: 'group' })
+  | (TabWindowMenuModelBase & { readonly scope: 'group'; readonly worktreeId: string })
 
 function findWorktreeOfGroup(
   groupsByWorktree: ReturnType<typeof useAppStore.getState>['groupsByWorktree'],
@@ -54,6 +54,20 @@ export function useTabWindowMenuModel(args: TabWindowMenuArgs): TabWindowMenuMod
   return buildTabWindowMenuModel(useWindowOwnershipSnapshot(), args)
 }
 
+/** Main would move only the server-owned subset of a mixed group. */
+export function canMoveTabGroup(worktreeId: string, groupId: string): boolean {
+  const state = useAppStore.getState()
+  return (
+    !!state.groupsByWorktree[worktreeId]?.some((group) => group.id === groupId) &&
+    !state.unifiedTabsByWorktree[worktreeId]?.some(
+      (tab) =>
+        tab.groupId === groupId &&
+        (isDesktopCreatedTabInFrameDrawnServerWorkspace(worktreeId, tab.id) ||
+          isBotChatTab(tab, state))
+    )
+  )
+}
+
 export function buildTabWindowMenuModel(
   snapshot: WindowOwnershipSnapshot,
   { worktreeId: knownWorktreeId, tabId, groupId, scope }: TabWindowMenuArgs
@@ -64,25 +78,18 @@ export function buildTabWindowMenuModel(
   if (!hasOwnershipBridge || !worktreeId || worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
     return null
   }
-  // A desktop-only tab in a server-drawn workspace is not in main's layout, so main cannot move it.
-  if (
-    scope === 'tab' &&
-    (!tabId || isDesktopCreatedTabInFrameDrawnServerWorkspace(worktreeId, tabId))
-  ) {
-    return null
-  }
-  // B7: a bot's locked Home tab stays in the home's window; popping out the bot moves it instead.
-  const workspaceTabs = state.unifiedTabsByWorktree[worktreeId] ?? []
   if (scope === 'tab') {
-    const targetTab = workspaceTabs.find((candidate) => candidate.id === tabId)
+    if (!tabId || isDesktopCreatedTabInFrameDrawnServerWorkspace(worktreeId, tabId)) {
+      return null
+    }
+    // B7: a bot's locked Home tab stays in the home's window; popping out the bot moves it instead.
+    const targetTab = state.unifiedTabsByWorktree[worktreeId]?.find(
+      (candidate) => candidate.id === tabId
+    )
     if (targetTab && isBotChatTab(targetTab, state)) {
       return null
     }
-  } else if (
-    workspaceTabs.some(
-      (candidate) => candidate.groupId === groupId && isBotChatTab(candidate, state)
-    )
-  ) {
+  } else if (!canMoveTabGroup(worktreeId, groupId)) {
     return null
   }
   const hostId = getResolvedExecutionHostIdForWorktree(state, worktreeId)
@@ -105,5 +112,7 @@ export function buildTabWindowMenuModel(
     canMoveToNewWindow: !isLastInTabWindow,
     destinations: tabWindowDestinations(snapshot, workspace, thisWindowKey)
   }
-  return scope === 'tab' && tabId ? { ...base, scope, tabId } : { ...base, scope: 'group' }
+  return scope === 'tab' && tabId
+    ? { ...base, scope, tabId }
+    : { ...base, scope: 'group', worktreeId }
 }
