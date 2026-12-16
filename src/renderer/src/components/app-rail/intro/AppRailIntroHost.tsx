@@ -1,6 +1,10 @@
 import { Suspense, useEffect } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  useAppStoreFields,
+  useAppStoreFieldsWhen,
+  useAppStoreKey
+} from '@/store/use-app-store-keys'
 import { useAppStore } from '@/store/index'
 import {
   dismissAppRailIntro,
@@ -23,7 +27,21 @@ export function AppRailIntroHost({ stacked }: { stacked: boolean }): React.JSX.E
   const stage = useAppStoreKey('appRailIntroStage')
   const railSaved = useAppStoreKey('settings', (settings) => settings?.experimentalAppRail === true)
   const saving = useAppStoreKey('appRailPreview', (preview) => preview?.saving)
-  const tourActive = useAppStoreKey('activeContextualTourId', (id) => id !== null)
+  const introBlocked = useAppStoreFieldsWhen(
+    stage === 'intro',
+    [
+      'activeContextualTourId',
+      'activeModal',
+      'worktreeCardsIntroChoice',
+      'worktreeCardsMinimalDisplayIntroOpen'
+    ],
+    (s) =>
+      s.activeContextualTourId !== null ||
+      s.activeModal !== 'none' ||
+      s.worktreeCardsIntroChoice !== null ||
+      s.worktreeCardsMinimalDisplayIntroOpen,
+    false
+  )
   const tourBody = useAppStoreFields(
     ['activeContextualTourId', 'activeContextualTourStepIndex'],
     selectAppRailTourSidebarBody
@@ -51,7 +69,7 @@ export function AppRailIntroHost({ stacked }: { stacked: boolean }): React.JSX.E
     }
   }, [tourBody, stage])
 
-  if (stage === null || (stage === 'intro' && tourActive)) {
+  if (stage === null || introBlocked) {
     return null
   }
   return (

@@ -65,13 +65,7 @@ function openExperimentalSettings(action: IntroProps['action']): void {
 export async function openAppRailIntro(): Promise<void> {
   await appStoreActions.markAppRailIntroSeen()
   const state = useAppStore.getState()
-  if (
-    state.appRailIntroStage !== null ||
-    state.settings?.experimentalAppRail !== false ||
-    state.activeModal !== 'none' ||
-    state.worktreeCardsIntroChoice !== null ||
-    state.worktreeCardsMinimalDisplayIntroOpen
-  ) {
+  if (state.appRailIntroStage !== null || state.settings?.experimentalAppRail !== false) {
     return
   }
   appStoreActions.setAppRailIntroStage('intro')

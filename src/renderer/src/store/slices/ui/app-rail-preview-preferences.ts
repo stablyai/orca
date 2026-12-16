@@ -9,7 +9,7 @@ export function reconcileAppRailPreview(
   updates: Partial<GlobalSettings>
 ): Pick<AppState, 'appRailPreview'> {
   const preview = state.appRailPreview
-  if (!preview || preview.saving || preview.history !== atWrite.history) {
+  if (!preview || preview.history !== atWrite.history) {
     return state
   }
   const entries = Object.entries(preview.preferences)
