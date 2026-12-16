@@ -20,7 +20,8 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import type { AutomaticTerminalRuntime } from './automatic-terminal-adapters'
+import { isLocalLivePty } from '../../terminal/identity/terminal-pane-account-match'
+import { liveSnapshotGuards, type AutomaticTerminalRuntime } from './automatic-terminal-adapters'
 import { readAgentPaneForeground } from './agent-pane-foreground-read'
 
 type CodexSettings = Parameters<typeof isCodexHistorySharedAcrossAccounts>[0] &
@@ -40,9 +41,6 @@ export type CodexAutomaticTerminalRuntime = Omit<AutomaticTerminalRuntime, 'stor
 }
 const GOAL_STATUS_READ_TIMEOUT_MS = 2_000
 const SCREEN_LINES_READ_TIMEOUT_MS = 500
-
-const isLocalLivePty = (pty?: RuntimePtyWorktreeRecord): pty is RuntimePtyWorktreeRecord =>
-  Boolean(pty?.connected && pty.connectionId === null && !pty.isWsl && !pty.wslDistro)
 
 function isCodexResumePausedGoalPickerVisible(lines: readonly string[] | null): boolean {
   return Boolean(lines?.some((line) => line.includes('Resume paused goal?')))
@@ -79,14 +77,18 @@ export function createCodexAutomaticTerminalAdapter(
     limit: detectCodexTerminalUsageLimit,
     noteOffHostLimit: offHostLimitRecorder(rt.store, 'codex'),
     hostAccount: () => hostSelectionId('codex', settings()),
-    get paneForKey() {
-      return rt.isCodexPaneAccountsWarm && !rt.isCodexPaneAccountsWarm()
-        ? undefined
-        : (paneKey: string) => {
-            const pty = rt.getPtyRecordForPaneKey?.(paneKey)
-            return pty ? codexPaneOf(pty) : null
-          }
+    paneForKey: (paneKey: string) => {
+      const pty = rt.getPtyRecordForPaneKey?.(paneKey)
+      return pty ? codexPaneOf(pty) : null
     },
+    warm: async () => {
+      const [, ready] = await Promise.all([
+        rt.warmCodexPaneAccounts?.(),
+        rt.persistedPaneAccounts ? warmTerminalPaneAccounts() : true
+      ])
+      return ready && (rt.isCodexPaneAccountsWarm?.() ?? true)
+    },
+    ...liveSnapshotGuards(rt, 'codex', isRemoteRuntimePtyId),
     panes: async () => {
       await Promise.all([
         rt.warmCodexPaneAccounts?.(),
