@@ -14,6 +14,8 @@ import {
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 
+const ORIGIN = { id: expect.any(String), observedAt: expect.any(Number) }
+
 let rig: QueuedMessageTestRig | undefined
 let live: StructuredAgentSessionLiveTextRows | undefined
 
@@ -88,7 +90,7 @@ it('reads a working reply between saves with no viewer attached, without flushin
   expect(
     await chat.host.reads.agentReadPage(SESSION, { orcaSessionId: SESSION, limit: 1 })
   ).toEqual({
-    entries: [{ kind: 'message', role: 'assistant', text }],
+    entries: [{ kind: 'message', role: 'assistant', text, ...ORIGIN }],
     limited: true,
     nextCursor: expect.any(String),
     state: 'working'
@@ -103,7 +105,7 @@ it('reads a working reply between saves with no viewer attached, without flushin
   live = undefined
   expect(
     (await chat.host.reads.agentReadPage(SESSION, { orcaSessionId: SESSION, limit: 1 })).entries
-  ).toEqual([{ kind: 'message', role: 'assistant', text }])
+  ).toEqual([{ kind: 'message', role: 'assistant', text, ...ORIGIN }])
 })
 
 it('reads live growth when the history window is nearly full of earlier output', async () => {
@@ -114,5 +116,5 @@ it('reads live growth when the history window is nearly full of earlier output',
   stream(text)
   expect(
     (await chat.host.reads.agentReadPage(SESSION, { orcaSessionId: SESSION, limit: 1 })).entries
-  ).toEqual([{ kind: 'message', role: 'assistant', text }])
+  ).toEqual([{ kind: 'message', role: 'assistant', text, ...ORIGIN }])
 })

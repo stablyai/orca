@@ -10,6 +10,7 @@ import { HISTORY_PAGE_CONTENT_BUDGET_BYTES } from '../agent-session-history-page
 import { body, fixture, item } from './agent-session-history-contract.test-fixture'
 
 const ORCA_ID = 'orca-root-1'
+const ORIGIN = { id: expect.any(String), observedAt: expect.any(Number) }
 let ordinal = 0
 let batches = 0
 
@@ -254,9 +255,33 @@ describe('readAgentJournalPage', () => {
     await say('e4')
 
     expect((await readPage(2, cursor)).entries).toEqual([
-      { kind: 'approval', text: 'approval', pending: false },
-      { kind: 'message', role: 'assistant', text: 'e1' }
+      { kind: 'approval', text: 'approval', pending: false, ...ORIGIN },
+      { kind: 'message', role: 'assistant', text: 'e1', ...ORIGIN }
     ])
+  })
+
+  it('keeps the id and observedAt of an entry while it is revised, and tells equal texts apart', async () => {
+    ordinal = 0
+    await say('same')
+    await say('same')
+    const [earlier, later] = (await readPage(5)).entries
+    expect([earlier.id, later.id]).toEqual(['codex:thread-1:turn-1:1', 'codex:thread-1:turn-1:2'])
+    expect(later.observedAt).toBeGreaterThan(earlier.observedAt!)
+
+    const { id, observedAt } = later
+    const revise = (text: string) =>
+      fixture.journal.appendItem(item(2), body(text), {
+        fence: 1,
+        turnScope: AGENT_JOURNAL_THREAD_SCOPE
+      })
+    await revise('same, and more')
+    expect((await readPage(5)).entries).toEqual([
+      earlier,
+      { kind: 'message', role: 'assistant', text: 'same, and more', id, observedAt }
+    ])
+    // Grown past a page, it reads as the too-large marker.
+    await revise(large('grown', 1.1))
+    expect((await readPage(5)).entries.at(-1)).toMatchObject({ shortened: true, id, observedAt })
   })
 
   it('refuses a cursor as stale once an older send was re-placed', async () => {

@@ -41,8 +41,19 @@ export type AgentReadTool = { name: string; state?: string }
 /** Every entry may say `shortened`: its text was too large to return whole, and the rest is
  *  missing; the agent's own history keeps it whole.
  *  `unreadable`: it stands in for a transcript record longer than one read's scan window, which no
- *  view shows. */
-export type AgentReadEntry = AgentReadEntryBody & { shortened?: true; unreadable?: true }
+ *  view shows.
+ *  `id`, `observedAt`: chat entries only; absent from terminal entries and older hosts. */
+export type AgentReadEntry = AgentReadEntryBody & {
+  shortened?: true
+  unreadable?: true
+  /** Opaque; the same across reads and revisions. Rarely, a reply still streaming is replaced on
+   *  completion by an entry with a new one; `/compact`, a rewind or a re-import may change it. */
+  id?: string
+  /** Epoch ms when the host first saw the entry, not its last change; for a sent message, when it
+   *  was last placed in the conversation, such as at its handover or rejection. Imported history
+   *  can carry the message's original time. */
+  observedAt?: number
+}
 
 type AgentReadEntryBody =
   /** `tools`: the tool calls a transcript message made, folded into its one entry. */
