@@ -43,23 +43,33 @@ export function createAttachmentPlacements() {
       attachmentScopeKey: string,
       references: { id: string; path: string }[],
       options: NativeChatPendingAttachmentOptions | undefined,
-      owned: boolean,
+      serverOwned: boolean,
+      mounted: boolean,
       input: () => NativeChatComposerInput | null,
       attachResolvedPaths: NativeChatResolvedPathSink
     ) {
+      const owned = references.reduce((any, { id }) => ownedIds.delete(id) || any, serverOwned)
       const apply = (insert: NativeChatPendingAttachmentOptions['insertReferences']) => {
         const result = settlePendingImageReferences(scope, input(), () =>
           settleNativeChatPendingAttachmentReferences(
             attachmentScopeKey,
             references,
-            insert && input() && references.every(({ id }) => entries.get(id)?.active() !== false)
+            insert && mounted
               ? (kept) => {
                   const points = kept.flatMap(({ id }) => entries.get(id) ?? [])
+                  if (
+                    points.length
+                      ? points.length !== kept.length || !input() || points.some((p) => !p.active())
+                      : input()?.captureInsertion
+                  ) {
+                    return false
+                  }
                   insert(
                     kept.map(({ path }) => path),
                     points
                   )
                   kept.forEach(({ id }) => entries.delete(id))
+                  return true
                 }
               : undefined
           )
@@ -67,7 +77,7 @@ export function createAttachmentPlacements() {
         references.forEach(({ id }) => release(id))
         return result
       }
-      if (options?.insertReferences !== undefined || !input() || input()?.disabled) {
+      if (options?.insertReferences !== undefined || !mounted) {
         return apply(options?.insertReferences)
       }
       let retained = true

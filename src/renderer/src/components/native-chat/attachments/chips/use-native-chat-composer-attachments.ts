@@ -212,32 +212,31 @@ export function useNativeChatComposerAttachments({
       options?: NativeChatPendingAttachmentOptions,
       serverOwned = false
     ) => {
-      // Chips reserved for files staged on the remote target settle as server-owned too.
-      const owned = references.reduce(
-        (any, { id }) => placements.owned.delete(id) || any,
-        serverOwned
-      )
       const scope = nativeChatPendingAttachmentScope(destinationScope(), references[0]?.id ?? '')
       return placements.attach(
         scope,
         attachmentScopeKey,
         references,
         options,
-        owned,
+        serverOwned,
+        mountedRef.current && !disabledRef.current,
         () => scopeEditor(scope),
         attachResolvedPaths
       )
     },
-    [attachResolvedPaths, attachmentScopeKey, destinationScope, scopeEditor, placements]
+    [
+      attachResolvedPaths,
+      attachmentScopeKey,
+      destinationScope,
+      scopeEditor,
+      placements,
+      mountedRef,
+      disabledRef
+    ]
   )
 
-  const resolveAnyPendingImage = useCallback(
-    (
-      id: string,
-      path: string,
-      connectionId?: string | null,
-      options?: NativeChatPendingAttachmentOptions
-    ) => {
+  const resolveAnyPendingImage = useCallback<NativeChatPendingAttachmentChips['resolve']>(
+    (id, path, connectionId, options) => {
       const serverOwned = placements.owned.delete(id)
       const scope = nativeChatPendingAttachmentScope(destinationScope(), id)
       if (mountedRef.acceptsImages) {

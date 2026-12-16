@@ -229,7 +229,7 @@ export function appendNativeChatAttachmentsAfterPending(
 export function settleNativeChatPendingAttachmentReferences(
   scopeKey: string,
   references: { id: string; path: string }[],
-  insert?: (kept: { id: string; path: string }[]) => void
+  insert?: (kept: { id: string; path: string }[]) => boolean
 ): boolean {
   const originalScope = currentDraftScope(scopeKey)
   scopeKey = references.length
@@ -240,9 +240,7 @@ export function settleNativeChatPendingAttachmentReferences(
   if (kept.length === 0) {
     return false
   }
-  if (insert && scopeKey === originalScope) {
-    insert(kept)
-  } else {
+  if (scopeKey !== originalScope || !insert?.(kept)) {
     insertNativeChatComposerDraftText(
       scopeKey,
       kept.map(({ path }) => formatNativeChatFileReference(path)).join(' '),
