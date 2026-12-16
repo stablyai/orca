@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   resolveDismissedOnboardingFolderAgentLaunch,
   revealOnboardingFolderWithAgentLaunch
@@ -24,6 +25,7 @@ import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner
 import { addRuntimeSshRepo } from '@/runtime/hosts/ssh/runtime-ssh-target-management'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { appStoreActions } from '@/store/actions'
 
 // Only the paired server can add folder projects on its own SSH host.
 async function addSshFolderProject(args: {
@@ -61,11 +63,11 @@ async function addSshFolderProject(args: {
 const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
   const t = useTranslate()
   useUiLanguageRevision()
-  const activeModal = useAppStore((s) => s.activeModal)
-  const modalData = useAppStore((s) => s.modalData)
-  const closeModal = useAppStore((s) => s.closeModal)
-  const addNonGitFolder = useAppStore((s) => s.addNonGitFolder)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const activeModal = useAppStoreKey('activeModal')
+  const modalData = useAppStoreKey('modalData')
+  const closeModal = appStoreActions.closeModal
+  const addNonGitFolder = appStoreActions.addNonGitFolder
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
 
   const isOpen = activeModal === 'confirm-non-git-folder'
   const folderPath = typeof modalData.folderPath === 'string' ? modalData.folderPath : ''

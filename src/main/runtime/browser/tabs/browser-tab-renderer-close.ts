@@ -5,7 +5,8 @@ import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-sur
 export async function closeBrowserTabInRenderer(
   windowId: number,
   tabId: string | null,
-  worktreeId: string | undefined
+  worktreeId: string | undefined,
+  options?: { allowClientHosted?: boolean }
 ): Promise<void> {
   const reply = await getRuntimeDesktopSurface().requestRenderer<{
     requestId: string
@@ -15,7 +16,11 @@ export async function closeBrowserTabInRenderer(
     channel: 'browser:requestTabClose',
     replyChannel: 'browser:tabCloseReply',
     // Why: pass worktreeId so the renderer scopes the close correctly instead of falling back to the globally active tab in the wrong worktree.
-    payload: { tabId, worktreeId },
+    payload: {
+      tabId,
+      worktreeId,
+      ...(options?.allowClientHosted ? { allowClientHosted: true } : {})
+    },
     timeoutMs: 10_000,
     timeoutMessage: 'Tab close timed out'
   })

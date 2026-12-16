@@ -5,7 +5,13 @@ import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import { useRef } from 'react'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
-import { NativeChatLinkClickContext } from '@/components/native-chat/links/actions/native-chat-link-click-context'
+import {
+  NativeChatLinkActionRequestContext,
+  NativeChatLinkClickContext,
+  useNativeChatLinkActionRequestHost
+} from '@/components/native-chat/links/actions/native-chat-link-click-context'
+import type { NativeChatFileLinkContext } from '@/components/native-chat/links/actions/native-chat-file-link-context'
+import type { Bot } from '../../../../../shared/bot-types'
 import { useNativeChatLinkActions } from '@/components/native-chat/links/actions/use-native-chat-link-actions'
 import { BotItemLinks } from './BotItemLinks'
 
@@ -182,35 +188,68 @@ export const prTooltip = defineFixture({
   }
 })
 
-const FOLDER_CONTEXT = {
-  worktreeId: 'folder:fixture',
+const FOLDER_CONTEXT: NativeChatFileLinkContext = {
+  worktreeId: 'folder:fw-cos',
   worktreePath: '/bots/cos',
   runtimeEnvironmentId: null
 }
 
+const REMOTE_BOT: Bot = {
+  ...fixtureCos,
+  id: 'bot-cos-remote',
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: renderer-listed remote bots carry a runtime ExecutionHostId at runtime.
+  hostId: 'runtime:paired-studio' as Bot['hostId'],
+  folderWorkspaceId: 'fw-cos-remote'
+}
+
+const REMOTE_FOLDER_CONTEXT: NativeChatFileLinkContext = {
+  worktreeId: 'folder:fw-cos-remote',
+  worktreePath: '/srv/bots/cos',
+  runtimeEnvironmentId: 'paired-studio'
+}
+
 /** The item view's link wiring: its link handler and the shared link popover. */
-function WithItemViewLinks({ links }: { links: BotItemLinkView[] }): React.JSX.Element {
+function WithItemViewLinks({
+  links,
+  bot = fixtureCos,
+  folderContext = FOLDER_CONTEXT
+}: {
+  links: BotItemLinkView[]
+  bot?: Bot
+  folderContext?: NativeChatFileLinkContext
+}): React.JSX.Element {
   const root = useRef<HTMLDivElement>(null)
-  const actions = useNativeChatLinkActions(FOLDER_CONTEXT, root, {
+  const actions = useNativeChatLinkActions(folderContext, root, {
     sessionId: null,
     isVisible: true
   })
+  const linkActionHost = useNativeChatLinkActionRequestHost(actions.requestLinkActions, root)
   return (
     <div ref={root}>
       <NativeChatLinkClickContext value={actions.onLinkClick}>
-        {frame(links)}
+        <NativeChatLinkActionRequestContext value={linkActionHost}>
+          <div className="@container p-3">
+            <BotItemLinks bot={bot} links={links} chat="Home Chat" />
+          </div>
+        </NativeChatLinkActionRequestContext>
       </NativeChatLinkClickContext>
       <LinkActionPopover request={actions.linkActionRequest} onClose={actions.closeLinkActions} />
     </div>
   )
 }
 
-const clickRow = (frame: HTMLElement, text: string): void => {
+const clickRow = (frame: HTMLElement, text: string, useRowAnchor = false): void => {
   const row = [...frame.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
     button.textContent?.includes(text)
   )
+  const rect = useRowAnchor ? row?.getBoundingClientRect() : null
   row?.dispatchEvent(
-    new MouseEvent('click', { bubbles: true, button: 0, clientX: 40, clientY: 120 })
+    new MouseEvent('click', {
+      bubbles: true,
+      button: 0,
+      clientX: rect ? rect.left + 24 : 40,
+      clientY: rect ? rect.bottom + 2 : 120
+    })
   )
 }
 
@@ -218,7 +257,7 @@ const clickRow = (frame: HTMLElement, text: string): void => {
 export const prPopover = defineFixture({
   width: 400,
   store: {
-    folderWorkspaces: [makeFolderWorkspace({ id: 'fixture', name: 'Cos', folderPath: '/bots/cos' })]
+    folderWorkspaces: [makeFolderWorkspace({ id: 'fw-cos', name: 'Cos', folderPath: '/bots/cos' })]
   },
   render: () => (
     <div className="pt-28">
@@ -234,6 +273,63 @@ export const prPopover = defineFixture({
   ),
   interact: async (frame) => {
     clickRow(frame, '#41230')
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+})
+
+/** A local linked .html row's click: System Browser, Orca Browser, Reveal in File Manager. */
+export const localHtmlFilePopover = defineFixture({
+  width: 400,
+  store: {
+    folderWorkspaces: [makeFolderWorkspace({ id: 'fw-cos', name: 'CoS', folderPath: '/bots/cos' })]
+  },
+  render: () => (
+    <div className="pb-48">
+      <WithItemViewLinks
+        links={[
+          prLink(
+            pr('acme/app', 41230, 'open', 'success', 'Share dialog: view-only links by default')
+          ),
+          { kind: 'file', ref: 'share-dialog-mock.html' }
+        ]}
+      />
+    </div>
+  ),
+  interact: async (frame) => {
+    clickRow(frame, 'share-dialog-mock.html', true)
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+})
+
+/** A remote paired linked .html row's click: Orca Browser, Download & open, Download. */
+export const remoteHtmlFilePopover = defineFixture({
+  width: 400,
+  store: {
+    folderWorkspaces: [
+      makeFolderWorkspace({
+        id: 'fw-cos-remote',
+        name: 'CoS',
+        folderPath: '/srv/bots/cos',
+        executionHostId: 'runtime:paired-studio'
+      })
+    ]
+  },
+  render: () => (
+    <div className="pb-48">
+      <WithItemViewLinks
+        bot={REMOTE_BOT}
+        folderContext={REMOTE_FOLDER_CONTEXT}
+        links={[
+          prLink(
+            pr('acme/app', 41230, 'open', 'success', 'Share dialog: view-only links by default')
+          ),
+          { kind: 'file', ref: 'share-dialog-mock.html' }
+        ]}
+      />
+    </div>
+  ),
+  interact: async (frame) => {
+    clickRow(frame, 'share-dialog-mock.html', true)
     await new Promise((resolve) => setTimeout(resolve, 200))
   }
 })

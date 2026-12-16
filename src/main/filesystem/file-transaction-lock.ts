@@ -1,6 +1,6 @@
 import { chmod, mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { lock } from 'proper-lockfile'
+import { lock } from '../../shared/filesystem/file-lock'
 
 const LOCK_RETRIES = {
   retries: 20,
@@ -23,7 +23,7 @@ export async function withFileTransactionLock<T>(
   const release = await lock(filePath, {
     realpath: false,
     retries: options.retries ?? LOCK_RETRIES,
-    // The default rethrows from proper-lockfile's refresh timer, an uncaught main-process exception.
+    // Track compromised locks so the transaction fails cleanly instead of assuming lock ownership.
     onCompromised: (error) => {
       compromised = error
     }

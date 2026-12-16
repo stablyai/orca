@@ -1,8 +1,16 @@
 import type { GitLabProjectRef } from '../../../shared/gitlab/gitlab-types'
 import { normalizeGitLabRemoteHost } from '../../../shared/git/remotes/git-remote-host-alias'
+import { isLocalFilesystemRemote } from '../../../shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
 
 export type ProjectRef = GitLabProjectRef
+
+/** Moves an instance's relative URL root out of a web path; refs without the mount are unchanged. */
+export function stripGitLabSubfolder(ref: ProjectRef, subfolder: string): ProjectRef {
+  const prefix = `${subfolder}/`
+  const path = ref.path.startsWith(prefix) ? ref.path.slice(prefix.length) : ''
+  return path ? { ...ref, path, subfolder } : ref
+}
 
 /** Authenticated custom hosts extend the built-in GitLab host inventory at runtime. */
 export const DEFAULT_GITLAB_HOSTS = ['gitlab.com'] as const
@@ -50,6 +58,10 @@ function knownHostMatches(urlHost: string, knownHost: string): boolean {
 
 export function parseRemoteProjectRefCandidate(remoteUrl: string): ProjectRef | null {
   const trimmed = remoteUrl.trim()
+  // Git reads `C:/...` as a local Windows path, never as scp-like `host:path`.
+  if (isLocalFilesystemRemote(trimmed)) {
+    return null
+  }
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
     const scpLike = trimmed.match(/^(?:[^@/:]+@)?([^:\s/]+):([^\s]+?)(?:\.git)?$/)
     if (scpLike) {

@@ -1,4 +1,6 @@
+import type { NativeChatMcpAppRef } from '../mcp-apps/native-chat-mcp-app'
 import { formatNativeChatDuration } from '../transcript/turns/native-chat-turn-status'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 export type NativeChatWebSearchResult = { title: string; url: string }
 
@@ -11,6 +13,11 @@ export type NativeChatToolMetadata = {
   webSearchResults?: NativeChatWebSearchResult[]
   /** Host attachment-store paths of images the tool returned; the bytes never ride the journal. */
   outputImagePaths?: string[]
+}
+
+/** A block names its app's journal row; the host keeps where the app is stored. */
+export type NativeChatToolCallBlockMetadata = NativeChatToolMetadata & {
+  mcpApp?: NativeChatMcpAppRef
 }
 
 export function toolExecutionMetadata(item: Record<string, unknown>): NativeChatToolMetadata {
@@ -85,7 +92,7 @@ export function toolWebSearchResults(value: unknown): NativeChatWebSearchResult[
       continue
     }
     const title = typeof entry.title === 'string' ? entry.title.trim() : ''
-    results.push({ title: title.slice(0, MAX_SEARCH_TITLE_LENGTH) || url, url })
+    results.push({ title: sliceAtCodeUnitLimit(title, MAX_SEARCH_TITLE_LENGTH) || url, url })
     if (results.length === MAX_TOOL_SEARCH_RESULTS) {
       break
     }

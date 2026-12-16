@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { findNameMatches, getNameMatchRanges } from './name-match-results'
+import {
+  findNameMatches,
+  getNameMatchRanges,
+  prepareNameMatchCandidates
+} from './name-match-results'
 
 const ROOT = '/repo'
 const PATHS = [
@@ -16,7 +20,7 @@ const PATHS = [
 
 function find(query: string, limit: number | null, overrides: { displayRootPath?: string } = {}) {
   return findNameMatches({
-    relativePaths: PATHS,
+    candidates: prepareNameMatchCandidates(PATHS, ROOT),
     query,
     worktreePath: ROOT,
     displayRootPath: overrides.displayRootPath ?? ROOT,
@@ -57,6 +61,20 @@ describe('findNameMatches', () => {
       }
     ])
     expect(find('guide', null, { displayRootPath: `${ROOT}/src` }).total).toBe(0)
+  })
+
+  it('finds decomposed names from a composed query and keeps their listed spelling', () => {
+    const decomposed = 'notes/Café.md'.normalize('NFD')
+    const result = findNameMatches({
+      candidates: prepareNameMatchCandidates([decomposed, 'notes/cafe.md'], ROOT),
+      query: 'café',
+      worktreePath: ROOT,
+      displayRootPath: ROOT,
+      showDotfiles: false,
+      limit: null
+    })
+    expect(result.total).toBe(1)
+    expect(result.matches.map((match) => match.relativePath)).toEqual([decomposed])
   })
 
   it('matches nothing for a blank query', () => {

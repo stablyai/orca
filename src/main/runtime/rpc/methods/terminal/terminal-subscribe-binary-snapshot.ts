@@ -5,9 +5,10 @@ import {
   serializeStableMobileRendererSnapshot
 } from './terminal-snapshot-publication'
 import {
+  bufferedOutputAfterSnapshot,
   getOutputAfterSnapshotSeq,
   isTerminalReadPayloadIncomplete,
-  stripSnapshotBoundaryQuerySuffixes,
+  snapshotCoveredQueryReplay,
   trimPendingOutputCoveredBySnapshot
 } from './terminal-stream-replay'
 import type {
@@ -50,7 +51,7 @@ async function publishSnapshot(
   } = args
   const { signal } = registration
   if (isMobile && clientId) {
-    await registration.addMobilePresence(ptyId, clientId, params.viewport)
+    await registration.addMobilePresence(ptyId, clientId, params.viewport, params.intent)
   } else if (clientId && params.viewport) {
     // Subscribe observes geometry; only explicit activity/claim may suppress the host.
     state.registeredRemoteDesktopDriver = true
@@ -73,7 +74,8 @@ async function publishSnapshot(
   if (state.closed) {
     return
   }
-  let read = await runtime.readTerminal(params.terminal)
+  // Binary subscribers render from the serialized binary snapshot frames and ignore subscribed.lines.
+  let read = sendBinary ? null : await runtime.readTerminal(params.terminal)
   // Share metadata with publication; re-read displayMode is omitted here and budgeted at its widest.
   const scrollbackFrame = { kind: 'scrollback' } as const
   let serialized = await serializeBudgetedMobileSnapshot(
@@ -143,7 +145,9 @@ async function publishSnapshot(
   }
   let rendererSeed: { seq?: number } | null = null
   if (rendererReady && seedsFromRenderer()) {
-    read = await runtime.readTerminal(params.terminal)
+    if (!sendBinary) {
+      read = await runtime.readTerminal(params.terminal)
+    }
     const stableRendererSnapshot = await serializeStableMobileRendererSnapshot(
       runtime,
       ptyId,
@@ -180,7 +184,9 @@ async function publishSnapshot(
     state.pendingOutput.splice(0)
     state.pendingOutputBytes = 0
     state.pendingOutputOverflowed = false
-    read = await runtime.readTerminal(params.terminal)
+    if (!sendBinary) {
+      read = await runtime.readTerminal(params.terminal)
+    }
     serialized = await serializeBudgetedMobileSnapshot(
       runtime,
       ptyId,
@@ -205,11 +211,17 @@ async function publishSnapshot(
   const layoutSeq = runtime.getLayout(ptyId)?.seq
   // Only output offsets cover buffered bytes; layout versions use a separate domain.
   let snapshotOutputSeq = serialized?.seq
+  // Phones have no escape-tail field: end the image in it so the next live chunk finishes the escape.
+  // An overflowed replay drops the live bytes that would complete it.
+  let escapeTail =
+    isMobile && !initialOutputOverflowed ? (serialized?.pendingEscapeTailAnsi ?? '') : ''
   emit({
     type: 'subscribed',
     streamId: state.streamId,
-    lines: read.tail,
-    truncated: initialOutputOverflowed || (!sendBinary && isTerminalReadPayloadIncomplete(read)),
+    lines: read ? read.tail : [],
+    truncated:
+      initialOutputOverflowed ||
+      (!sendBinary && read !== null && isTerminalReadPayloadIncomplete(read)),
     cols: serialized?.cols ?? size?.cols,
     rows: serialized?.rows ?? size?.rows,
     displayMode: state.displayMode,
@@ -230,7 +242,7 @@ async function publishSnapshot(
     alternateScreen: serialized?.alternateScreen,
     terminalOwner: serialized?.terminalOwner,
     lastTitle: serialized?.lastTitle,
-    data: serialized?.data ?? ''
+    data: (serialized?.data ?? '') + escapeTail
   })
   console.log('[mobile-terminal-stream] snapshot', {
     terminal: params.terminal,
@@ -266,48 +278,32 @@ async function publishSnapshot(
     state.pendingOutput = trimmed.chunks
     state.pendingOutputBytes = trimmed.bytes
     snapshotOutputSeq = recoverySeq
+    escapeTail = '' // The recovery image replaced the screen that ended in this tail.
   }
   streamToken?.ledger?.anchor(initialOutputOverflowed ? undefined : snapshotOutputSeq)
   state.buffering = false
   const bufferedOutput = state.pendingOutput.splice(0)
   const queryReplayData = state.pendingQueryOverflowed
     ? ''
-    : state.pendingQuerySequences
-        .filter(
-          (query) =>
-            initialOutputOverflowed ||
-            (typeof snapshotOutputSeq === 'number' && query.startSeq < snapshotOutputSeq)
-        )
-        .map((query) => query.data)
-        .join('')
+    : snapshotCoveredQueryReplay(
+        state.pendingQuerySequences,
+        initialOutputOverflowed ? Infinity : snapshotOutputSeq,
+        escapeTail
+      )
   if (queryReplayData) {
     // Snapshots omit queries but trim their live chunks by seq; replay the post-snapshot query for one mobile response.
     state.outputBatcher.push(queryReplayData)
   }
   if (!initialOutputOverflowed) {
     for (const item of bufferedOutput) {
-      const uncovered = getOutputAfterSnapshotSeq(item, snapshotOutputSeq)
-      let uncoveredData = uncovered?.data ?? null
-      let uncoveredMeta = uncovered?.meta
-      if (
-        uncoveredData &&
-        uncoveredData !== item.data &&
-        typeof snapshotOutputSeq === 'number' &&
-        typeof item.meta?.seq === 'number' &&
-        typeof item.meta.rawLength === 'number'
-      ) {
-        uncoveredData = stripSnapshotBoundaryQuerySuffixes(
-          uncoveredData,
-          snapshotOutputSeq,
-          snapshotOutputSeq,
-          state.pendingQuerySequences
-        )
-        if (!item.meta.transformed && item.meta.rawLength === item.data.length) {
-          uncoveredMeta = { ...item.meta, rawLength: uncoveredData.length }
-        }
-      }
-      if (uncoveredData) {
-        state.outputBatcher.push(uncoveredData, uncoveredMeta)
+      const output = bufferedOutputAfterSnapshot(
+        item,
+        snapshotOutputSeq,
+        state.pendingQuerySequences,
+        escapeTail
+      )
+      if (output) {
+        state.outputBatcher.push(output.data, output.meta)
       }
     }
   }

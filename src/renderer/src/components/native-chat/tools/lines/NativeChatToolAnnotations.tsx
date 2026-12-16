@@ -42,7 +42,7 @@ export function NativeChatCommandMetadata({
     return null
   }
   return (
-    <span className="ml-auto flex shrink-0 gap-1.5 font-sans text-xs tabular-nums text-chat-foreground-faint">
+    <span className="ml-auto flex shrink-0 gap-1.5 pl-2 font-sans text-xs tabular-nums text-chat-foreground-faint">
       {exitCode !== undefined ? (
         <span className={cn(exitCode !== 0 && 'text-destructive')}>
           {t('components.native-chat.tool.exitCode', 'exit {{value0}}', {
@@ -73,7 +73,6 @@ export function NativeChatSearchResults({
             href={hit.url}
             target="_blank"
             rel="noreferrer"
-            title={hit.url}
             className="block truncate text-chat-foreground underline underline-offset-2 hover:text-chat-foreground-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onClick={(event) => {
               event.stopPropagation()

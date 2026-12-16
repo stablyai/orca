@@ -2,14 +2,17 @@
 // refreshed here when due or refused, one refresh per login at a time, and handed back to its owner
 // to save, or to forget when the provider says the grant is gone.
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { inlineUntrusted } from '../../shared/quoted-text-fence'
+import type { MainHttpClient } from '../network/http-client'
+import { mainSessionFetch } from '../network/main-session-fetch'
 
 const REFRESH_TIMEOUT_MS = 15_000
 
-export type HostOAuthRefreshDeps = { now: () => number; request: typeof fetch }
+export type HostOAuthRefreshDeps = { now: () => number; request: MainHttpClient['fetch'] }
 export const defaultHostOAuthRefreshDeps: HostOAuthRefreshDeps = {
   now: Date.now,
-  request: (input, init) => fetch(input, init)
+  request: mainSessionFetch
 }
 
 /** What a refresh needs from a saved login. `clientSecret` only for providers that require it. */
@@ -58,22 +61,28 @@ export type HostOAuthRefresherConfig<TLogin> = {
   ended: (id: string, login: TLogin, refusal: HostOAuthRefusal) => void | Promise<void>
 }
 
-const TokenResponse = z.object({
-  access_token: z.string().min(1),
-  refresh_token: z.string().min(1).optional(),
-  expires_in: z.number().positive(),
-  scope: z.string().min(1).optional()
-})
+const TokenResponse = lazyZodSchema(() =>
+  z.object({
+    access_token: z.string().min(1),
+    refresh_token: z.string().min(1).optional(),
+    expires_in: z.number().positive(),
+    scope: z.string().min(1).optional()
+  })
+)
 // The provider's words are kept and shown, so they arrive as one plain, bounded line.
-const ProviderText = z
-  .string()
-  .transform((text) => inlineUntrusted(text.replace(/\p{Cc}/gu, ' '), 200))
-  .pipe(z.string().min(1))
-const ErrorResponse = z.object({
-  error: ProviderText,
-  error_subtype: ProviderText.optional().catch(undefined),
-  error_description: ProviderText.optional().catch(undefined)
-})
+const ProviderText = lazyZodSchema(() =>
+  z
+    .string()
+    .transform((text) => inlineUntrusted(text.replace(/\p{Cc}/gu, ' '), 200))
+    .pipe(z.string().min(1))
+)
+const ErrorResponse = lazyZodSchema(() =>
+  z.object({
+    error: ProviderText,
+    error_subtype: ProviderText.optional().catch(undefined),
+    error_description: ProviderText.optional().catch(undefined)
+  })
+)
 
 export type HostOAuthRefresher = {
   /** Refreshes when due, or now when the provider refused the token (force). */
@@ -160,15 +169,24 @@ export function createHostOAuthRefresher<TLogin>(
     return 'offline'
   }
 
-  return {
-    isDue,
-    refresh: (id, deps = defaultHostOAuthRefreshDeps, force = false) => {
-      let refresh = running.get(id)
-      if (!refresh) {
-        refresh = refreshOnce(id, deps, force).finally(() => running.delete(id))
-        running.set(id, refresh)
-      }
-      return refresh
+  const refresh: HostOAuthRefresher['refresh'] = async (
+    id,
+    deps = defaultHostOAuthRefreshDeps,
+    force = false
+  ) => {
+    const current = running.get(id)
+    if (!current) {
+      const started = refreshOnce(id, deps, force).finally(() => running.delete(id))
+      running.set(id, started)
+      return started
     }
+    const outcome = await current
+    // A non-forced check that saw the token as fresh must not satisfy a concurrent forced refresh.
+    if (force && outcome === 'fresh') {
+      return refresh(id, deps, true)
+    }
+    return outcome
   }
+
+  return { isDue, refresh }
 }

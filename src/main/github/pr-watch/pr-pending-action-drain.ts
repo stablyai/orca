@@ -77,14 +77,18 @@ export class PRPendingActionDrain<Row> {
 
   private async runPasses(): Promise<void> {
     try {
-      // Work that ends during a pass (expired rows end at once) loops it instead of recursing.
+      // Work that ends during a pass (expired rows end at once) loops it instead of recursing. A
+      // wake while the backoff is read loops too: `nextAt` skips rows already due.
+      let next: number | null
       do {
-        this.again = false
-        if (!(await this.pass())) {
-          return
-        }
-      } while (this.again)
-      const next = await this.deps.nextAt()
+        do {
+          this.again = false
+          if (!(await this.pass())) {
+            return
+          }
+        } while (this.again)
+        next = await this.deps.nextAt()
+      } while (this.again && !this.stopped)
       if (!this.stopped) {
         this.schedule(next)
       }

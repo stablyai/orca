@@ -16,34 +16,31 @@ import { registerBrowserGuestDiscardHandlers } from './browser-guest-discard-ipc
 import {
   syncBrowserMemorySaverPolicy,
   type BrowserMemorySaverSettingsSource
-} from '../../browser/guest-lifecycle/browser-page-idle-discard'
-import { registerBrowserDictationHandlers } from './browser-dictation-ipc'
-import { registerBrowserGrabHandlers } from './browser-grab-ipc'
+} from '../../browser/guest-lifecycle/browser-memory-saver-settings-sync'
 import {
-  disposeGrabModeStateForPage,
-  resetGrabModeState
-} from '../../browser/element-grab/browser-grab-mode-sequencer'
-import { registerBrowserSessionProfileHandlers } from './browser-session-profile-ipc'
+  disposeLazyGrabModeStateForPage,
+  registerLazyBrowserDictationHandlers,
+  registerLazyBrowserGrabHandlers,
+  resetLazyGrabModeState
+} from './lazy-browser-grab-and-dictation-ipc'
+import { registerLazyBrowserSessionProfileHandlers } from './lazy-browser-session-profile-ipc'
 import type { BrowserCertificateProceedResult } from '../../../shared/browser/workspaces/browser-workspace-types'
+import { cancelBrowserWebAuthnAccountRequests } from '../../browser/webauthn/browser-webauthn-account-picker'
 import {
-  cancelBrowserWebAuthnAccountRequests,
-  respondToBrowserWebAuthnAccountRequest
-} from '../../browser/webauthn/browser-webauthn-account-picker'
-import type { BrowserWebAuthnAccountResponse } from '../../../shared/browser/prompts/browser-webauthn-account'
-import type {
-  BrowserPagePromptResponse,
-  BrowserPagePromptResult
-} from '../../../shared/browser/prompts/browser-page-prompt'
-import { respondToBrowserPagePrompt } from '../../browser/guest-lifecycle/prompts/browser-page-prompts'
-import { openStreamedBrowserExternalAppLink } from '../../browser/guest-lifecycle/prompts/browser-external-app-launch'
-import { recordActiveBrowserPage } from '../../browser/extensions/tabs-and-windows/browser-extension-tab-model'
-import { announceRegisteredBrowserExtensionTab } from '../../browser/extensions/tabs-and-windows/browser-extension-tab-lifecycle'
-import { registerBrowserExtensionHandlers } from './browser-extensions'
-import { registerBrowserExtensionContextMenuHandlers } from './browser-extension-context-menu'
+  announceRegisteredBrowserExtensionTabIfLoaded,
+  recordActiveBrowserPageIfLoaded
+} from '../../browser/extensions/browser-extension-runtime-hooks'
+import { isBrowserClientPageGuest } from '../../browser/client-pages/lifecycle/browser-client-page-memory-registry'
+import { registerLazyBrowserExtensionIpcHandlers } from './lazy-browser-extension-ipc'
+import { registerBrowserPromptHandlers } from './browser-prompt-ipc'
 import {
   registerBrowserPasswordsHandlers,
   type BrowserPasswordsSettingsSource
 } from './browser-passwords-ipc'
+import {
+  registerBrowserSignInImportHandlers,
+  type BrowserSignInImportSettingsSource
+} from './browser-sign-in-import-ipc'
 
 let agentBrowserBridgeRef: AgentBrowserBridge | null = null
 
@@ -60,9 +57,11 @@ export function setAgentBrowserBridgeRef(bridge: AgentBrowserBridge | null): voi
 }
 
 export function registerBrowserHandlers(
-  store: BrowserPasswordsSettingsSource & BrowserMemorySaverSettingsSource
+  store: BrowserPasswordsSettingsSource &
+    BrowserMemorySaverSettingsSource &
+    BrowserSignInImportSettingsSource
 ): void {
-  resetGrabModeState()
+  resetLazyGrabModeState()
   ipcMain.removeHandler('browser:registerGuest')
   ipcMain.removeHandler('browser:isGuestRegistered')
   ipcMain.removeHandler('browser:getGuestMetadata')
@@ -70,9 +69,6 @@ export function registerBrowserHandlers(
   ipcMain.removeHandler('browser:unregisterGuest')
   ipcMain.removeHandler('browser:activeTabChanged')
   ipcMain.removeHandler('browser:proceedCertificate')
-  ipcMain.removeHandler('browser:respondWebAuthnAccount')
-  ipcMain.removeHandler('browser:respondPagePrompt')
-  ipcMain.removeHandler('browser:openStreamedExternalAppLink')
 
   const registerGuest = (
     event: Electron.IpcMainInvokeEvent,
@@ -116,7 +112,7 @@ export function registerBrowserHandlers(
       agentBrowserBridgeRef.onProcessSwap(args.browserPageId, args.webContentsId, previousWcId)
     }
     resolveTabRegistrationWaiters(args.browserPageId, args.worktreeId)
-    announceRegisteredBrowserExtensionTab(args.browserPageId, args.webContentsId)
+    announceRegisteredBrowserExtensionTabIfLoaded(args.browserPageId, args.webContentsId)
     return true
   }
 
@@ -242,38 +238,12 @@ export function registerBrowserHandlers(
         args.browserPageId,
         args.replacement ? 'guest-destroyed' : 'page-closed'
       )
-      disposeGrabModeStateForPage(args.browserPageId)
+      disposeLazyGrabModeStateForPage(args.browserPageId)
       return true
     }
   )
 
-  ipcMain.handle(
-    'browser:respondWebAuthnAccount',
-    (event, response: BrowserWebAuthnAccountResponse): boolean => {
-      if (!isTrustedBrowserRenderer(event.sender)) {
-        return false
-      }
-      return respondToBrowserWebAuthnAccountRequest(event.sender, response)
-    }
-  )
-
-  ipcMain.handle(
-    'browser:respondPagePrompt',
-    (event, response: BrowserPagePromptResponse): Promise<BrowserPagePromptResult> => {
-      if (!isTrustedBrowserRenderer(event.sender)) {
-        return Promise.resolve('rejected')
-      }
-      return respondToBrowserPagePrompt(event.sender, response)
-    }
-  )
-
-  ipcMain.handle(
-    'browser:openStreamedExternalAppLink',
-    (event, rawUrl: unknown): Promise<boolean> =>
-      isTrustedBrowserRenderer(event.sender)
-        ? openStreamedBrowserExternalAppLink(rawUrl)
-        : Promise.resolve(false)
-  )
+  registerBrowserPromptHandlers()
 
   ipcMain.handle(
     'browser:proceedCertificate',
@@ -298,12 +268,13 @@ export function registerBrowserHandlers(
       return false
     }
     // Why before the bridge check: extensions need the active tab even when no agent bridge exists.
-    recordActiveBrowserPage(args.browserPageId)
+    recordActiveBrowserPageIfLoaded(args.browserPageId)
     if (!agentBrowserBridgeRef) {
       return false
     }
     const wcId = browserManager.getGuestWebContentsId(args.browserPageId)
-    if (wcId !== null) {
+    // Why skip client-hosted pages: they belong to a paired server, never this desktop's local bridge.
+    if (wcId !== null && !isBrowserClientPageGuest(args.browserPageId, wcId)) {
       // Update worktree-scoped active state as well as the global guest.
       agentBrowserBridgeRef.onTabChanged(
         wcId,
@@ -316,13 +287,13 @@ export function registerBrowserHandlers(
   registerBrowserGuestViewHandlers()
   registerBrowserGuestDiscardHandlers()
   syncBrowserMemorySaverPolicy(store)
-  registerBrowserDictationHandlers()
+  registerLazyBrowserDictationHandlers()
 
-  registerBrowserGrabHandlers()
+  registerLazyBrowserGrabHandlers()
 
-  registerBrowserSessionProfileHandlers()
+  registerLazyBrowserSessionProfileHandlers()
 
-  registerBrowserExtensionHandlers()
-  registerBrowserExtensionContextMenuHandlers()
+  registerLazyBrowserExtensionIpcHandlers()
   registerBrowserPasswordsHandlers(store)
+  registerBrowserSignInImportHandlers(store)
 }

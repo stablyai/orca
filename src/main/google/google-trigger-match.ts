@@ -20,7 +20,7 @@ import type { GoogleDefaultAccount } from './google-credential-store'
 import { senderAddress, type NewMail } from './google-gmail-changes'
 
 type GmailRule = Extract<AutomationGoogleTrigger, { source: 'gmail' }>
-type CalendarRule = Extract<AutomationGoogleTrigger, { source: 'calendar' }>
+export type CalendarRule = Extract<AutomationGoogleTrigger, { source: 'calendar' }>
 
 export type GoogleRuleTarget<Rule extends AutomationGoogleTrigger = AutomationGoogleTrigger> = {
   automationId: string
@@ -30,6 +30,26 @@ export type GoogleRuleTarget<Rule extends AutomationGoogleTrigger = AutomationGo
 }
 
 export type GoogleRunEvent = { automationId: string; event: AutomationRunEvent }
+
+export type GoogleRuleSources = {
+  automations(): readonly Pick<Automation, 'id' | 'enabled' | 'bot' | 'on'>[]
+  bots(): readonly Pick<Bot, 'id' | 'google' | 'googleAccounts'>[]
+  /** Accounts signed in here that Google still accepts. */
+  accounts(): string[] | Promise<string[]>
+  /** Where a rule without an account listens. */
+  defaultAccount(): Promise<GoogleDefaultAccount>
+}
+
+export async function currentGoogleRuleTargets(
+  sources: GoogleRuleSources
+): Promise<{ fallback: GoogleDefaultAccount; targets: GoogleRuleTarget[] }> {
+  const fallback = await sources.defaultAccount()
+  const accounts = await sources.accounts()
+  return {
+    fallback,
+    targets: googleRuleTargets(sources.automations(), sources.bots(), accounts, fallback)
+  }
+}
 
 /**
  * The enabled bot automations' Google rules on accounts connected here that the bot may use, for bots
@@ -196,4 +216,21 @@ export function calendarRunEvent(
     ].join('\n'),
     google: { account: target.account, ref: summary.ref }
   }
+}
+
+export function groupGoogleTargets<T extends GoogleRuleTarget>(
+  targets: T[],
+  keyOf: (target: T) => string
+): Map<string, T[]> {
+  const groups = new Map<string, T[]>()
+  for (const target of targets) {
+    const key = keyOf(target)
+    const group = groups.get(key)
+    if (group) {
+      group.push(target)
+    } else {
+      groups.set(key, [target])
+    }
+  }
+  return groups
 }

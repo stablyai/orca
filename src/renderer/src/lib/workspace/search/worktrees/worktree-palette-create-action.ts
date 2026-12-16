@@ -50,6 +50,7 @@ const SELECTABLE_ENTRY_TYPES = [
   'worktree',
   'create-worktree',
   'settings',
+  'task',
   'quick-action',
   'browser-page',
   'workspace-tab',
