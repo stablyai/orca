@@ -8,6 +8,7 @@ import type {
   Terminal
 } from '@xterm/xterm'
 import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import {
   findOrchestrationPointerSpans,
   type ScreenRow
@@ -225,11 +226,12 @@ export function installTerminalOrchestrationNoticeMask(terminal: Terminal): IDis
       schedule()
     })
   ]
-  const unsubscribeSettings = useAppStore.subscribe((state, previous) => {
-    if (state.settings?.showOrchestrationNotices === previous.settings?.showOrchestrationNotices) {
+  const unsubscribeSettings = subscribeAppStoreKeys(['settings'], () => {
+    const next = noticesHidden()
+    if (next === hidden) {
       return
     }
-    hidden = noticesHidden()
+    hidden = next
     if (timer !== null) {
       clearTimeout(timer)
     }
