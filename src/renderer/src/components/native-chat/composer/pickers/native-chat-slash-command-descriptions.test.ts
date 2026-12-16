@@ -111,6 +111,14 @@ describe('localizeBuiltinSkillDescription and safety guards', () => {
     ).toBe('[zh] Clear the conversation')
   })
 
+  it('passes the reactive t to built-in Antigravity command descriptions', () => {
+    const mockT: Translate = (_key, fallback) => `[zh] ${fallback}`
+
+    expect(
+      localizeSlashCommandDescription('plan', 'Plan carefully before executing a task.', mockT)
+    ).toBe('[zh] Plan carefully before executing a task.')
+  })
+
   it('guards prototype keys and passes through unknown or empty descriptions safely', () => {
     expect(localizeSlashCommandDescription('__proto__', 'toString')).toBe('toString')
     expect(localizeSlashCommandDescription('constructor', 'valueOf')).toBe('valueOf')
