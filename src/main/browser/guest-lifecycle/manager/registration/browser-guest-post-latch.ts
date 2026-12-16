@@ -124,10 +124,12 @@ export function createGuestProtectionRefresher(args: {
 }) {
   let published: BrowserGuestDiscardProtection | undefined
   let hadPictureInPicture = false
+  let waitingForChild = false
   let stopWatchingUnload: (() => void) | undefined
   let retryEpisode: ReturnType<typeof readBrowserGuestHiddenEpisode>
   let retry: ReturnType<typeof setTimeout> | undefined
   const cancelRetry = (): void => {
+    waitingForChild = false
     stopWatchingUnload?.()
     stopWatchingUnload = undefined
     retryEpisode = undefined
@@ -137,6 +139,7 @@ export function createGuestProtectionRefresher(args: {
   const publish = (invalidateDocument = false): BrowserGuestDiscardProtection => {
     const next = args.readProtection()
     const clean =
+      !waitingForChild &&
       (hadPictureInPicture || retryEpisode !== undefined) &&
       next.protection === 'discardable' &&
       !hasRecentBrowserGuestAudio(args.guest, publish)
@@ -234,7 +237,7 @@ export function createGuestProtectionRefresher(args: {
         } else if (outcome === 'admit' && signal && episode && !episode.retriedRefresh) {
           stopWatchingUnload = onBrowserGuestUnloadInterrupted(signal, () => {
             stopWatchingUnload = undefined
-            if (rememberInterruption()) {
+            if (rememberInterruption() && !waitingForChild) {
               args.challengeAllFrames()
             }
           })
@@ -257,6 +260,24 @@ export function createGuestProtectionRefresher(args: {
     refresh,
     publish,
     clear,
+    abortForChildNavigation(): void {
+      finish?.('interrupted')
+      waitingForChild = Boolean(retryEpisode || stopWatchingUnload)
+      clearTimeout(retry)
+      retry = undefined
+    },
+    resumeAfterChildNavigation(): boolean {
+      if (!waitingForChild || args.guest.isLoading()) {
+        return false
+      }
+      waitingForChild = false
+      // If the native veto is still pending, its callback will start the fresh challenges.
+      return (
+        retryEpisode !== undefined &&
+        retryEpisode === readBrowserGuestHiddenEpisode(args.guest) &&
+        args.challengeAllFrames()
+      )
+    },
     abortForSameDocumentNavigation(): void {
       if (finish) {
         finish('interrupted')

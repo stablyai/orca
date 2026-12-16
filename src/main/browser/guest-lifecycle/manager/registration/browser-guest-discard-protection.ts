@@ -104,6 +104,7 @@ export function installBrowserGuestDiscardProtection(
     },
     onChallenge: refresher.challenge,
     onSubframeReport: refresher.report,
+    resumeAfterChildNavigation: refresher.resumeAfterChildNavigation,
     publish
   })
   const invalidate = (): void => {
@@ -188,8 +189,8 @@ export function installBrowserGuestDiscardProtection(
   ): void => {
     if (details.isSameDocument) {
       refresher.abortForSameDocumentNavigation()
-    } else {
-      refresher.clear()
+    } else if (!details.isMainFrame) {
+      refresher.abortForChildNavigation()
     }
     if (details.isMainFrame && !details.isSameDocument) {
       owner.navigating = true
@@ -235,7 +236,7 @@ export function installBrowserGuestDiscardProtection(
     if (needsSnapshot) {
       snapshot()
       subframes.snapshotSubframes('rechallenge', stopped)
-    } else {
+    } else if (!refresher.resumeAfterChildNavigation()) {
       publish()
       subframes.snapshotSubframes('missing', stopped)
     }

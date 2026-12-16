@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { shallow } from '@/store/shallow'
 import {
+  nativeChatSameNoteMark,
   renumberNativeChatNotes,
   type NativeChatMediaNote,
   type NativeChatNoteMark
@@ -253,7 +253,7 @@ export function useNativeChatNotesEditor(initial: {
         return
       }
       setPending((current) => (current?.id === id ? { ...current, mark } : current))
-      if (notes.some((note) => note.id === id && !shallow(note.mark, mark))) {
+      if (notes.some((note) => note.id === id && !nativeChatSameNoteMark(note.mark, mark))) {
         record()
         setNotes((current) => current.map((note) => (note.id === id ? { ...note, mark } : note)))
       }

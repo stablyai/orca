@@ -27,17 +27,10 @@ export function createSubframeProtectionController(args: {
   markFallbackPost: () => void
   onChallenge: (previous: string | null | undefined, generation: string) => void
   onSubframeReport: (state: SubframeProtection) => boolean
+  resumeAfterChildNavigation: () => boolean
   publish: () => void
 }) {
-  const {
-    guest,
-    isGuestBlocked,
-    getSubframes,
-    formData,
-    markFallbackPost,
-    onSubframeReport,
-    publish
-  } = args
+  const { guest, isGuestBlocked, getSubframes, formData, publish } = args
   const frames = createSubframeFrameIndex(guest, getSubframes)
 
   const snapshotSubframe = (
@@ -121,7 +114,10 @@ export function createSubframeProtectionController(args: {
     const frame = frames.resolve(frameProcessId, frameRoutingId)
     const state = frame ? getSubframes().get(frame) : undefined
     // Preserve retry budget across generic load-stop events; only unchallenged or navigating frames snapshot here.
-    if (frame && (!state || !state.challenged || state.navigating)) {
+    if (state?.navigating && args.resumeAfterChildNavigation()) {
+      return
+    }
+    if (frame && (!state?.challenged || state.navigating)) {
       snapshotSubframe(frame)
     }
   }
@@ -139,7 +135,7 @@ export function createSubframeProtectionController(args: {
     }
     const frame = frames.resolve(frameProcessId, frameRoutingId)
     const state = frame ? getSubframes().get(frame) : undefined
-    if (frame && state?.navigating) {
+    if (frame && state?.navigating && !args.resumeAfterChildNavigation()) {
       snapshotSubframe(frame)
     }
   }
@@ -181,6 +177,7 @@ export function createSubframeProtectionController(args: {
   guest.on('frame-created', handleFrameCreated)
   guest.on('did-frame-navigate', handleCommitted)
   guest.on('did-frame-finish-load', handleFinishedLoad)
+  guest.on('did-fail-provisional-load', handleFailedLoad)
   guest.on('did-fail-load', handleFailedLoad)
   guest.on('did-navigate-in-page', handleInPageNavigation)
 
@@ -254,7 +251,7 @@ export function createSubframeProtectionController(args: {
       }
       if (!frame) {
         if (formData.readCount() !== 0) {
-          markFallbackPost()
+          args.markFallbackPost()
         }
         scheduler.schedulePublish()
         return
@@ -292,7 +289,7 @@ export function createSubframeProtectionController(args: {
       const state = subframes.get(senderFrame)
       if (!isGuestBlocked() && state && applySubframeReportPayload(state, payload)) {
         frames.unanswered.delete(senderFrame)
-        if (!onSubframeReport(state)) {
+        if (!args.onSubframeReport(state)) {
           scheduler.schedulePublish()
         }
       }
@@ -303,6 +300,7 @@ export function createSubframeProtectionController(args: {
       guest.off('frame-created', handleFrameCreated)
       guest.off('did-frame-navigate', handleCommitted)
       guest.off('did-frame-finish-load', handleFinishedLoad)
+      guest.off('did-fail-provisional-load', handleFailedLoad)
       guest.off('did-fail-load', handleFailedLoad)
       guest.off('did-navigate-in-page', handleInPageNavigation)
     }

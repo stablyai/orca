@@ -15,7 +15,7 @@ const checks = new WeakMap<AbortSignal, UnloadCheck>()
 // An interrupted check still owns its native reply until Electron acknowledges the veto.
 const attempts = new WeakMap<Electron.WebContents, UnloadAttempt | UnloadCheck>()
 
-/** Only the refresh admitted by this unload can retry after an in-page navigation. */
+/** Only the refresh admitted by this unload can retry while the main document survives. */
 export function onBrowserGuestUnloadInterrupted(
   signal: AbortSignal,
   retry: () => void
@@ -105,7 +105,7 @@ export async function attemptBrowserGuestUnload(
     : navigation.signal
   const check: UnloadCheck = {}
   checks.set(signal, check)
-  const abortInPage = (): void => {
+  const interrupt = (): void => {
     if (signal.aborted) {
       return
     }
@@ -119,11 +119,11 @@ export async function attemptBrowserGuestUnload(
   }
   const started = (
     event: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>
-  ): void => (event.isSameDocument ? abortInPage() : abort())
+  ): void => (event.isMainFrame && !event.isSameDocument ? abort() : interrupt())
   guest.on('did-start-navigation', started)
   guest.on('did-navigate', abort)
   guest.on('did-frame-navigate', abort)
-  guest.on('did-navigate-in-page', abortInPage)
+  guest.on('did-navigate-in-page', interrupt)
   try {
     if (options.prepare && !(await options.prepare(signal))) {
       return 'aborted'
@@ -139,7 +139,7 @@ export async function attemptBrowserGuestUnload(
     guest.off('did-start-navigation', started)
     guest.off('did-navigate', abort)
     guest.off('did-frame-navigate', abort)
-    guest.off('did-navigate-in-page', abortInPage)
+    guest.off('did-navigate-in-page', interrupt)
   }
 }
 

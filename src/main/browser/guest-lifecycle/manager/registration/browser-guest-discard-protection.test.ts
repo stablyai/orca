@@ -466,7 +466,7 @@ describe('browser guest discard protection across subframes', () => {
     }
   })
 
-  it.each(['failed child send', 'iframe history during native unload'])(
+  it.each(['failed child send', 'iframe history', 'cancel before veto', 'cancel after veto'])(
     'requires fresh reports for one hidden retry after %s',
     async (interruption) => {
       vi.useFakeTimers()
@@ -498,13 +498,15 @@ describe('browser guest discard protection across subframes', () => {
           reportClean(mainFrame)
           reportClean(child)
           await closing.promise
+          const isSameDocument = interruption === 'iframe history'
+          emitter.emit('did-start-navigation', { isMainFrame: false, isSameDocument, frame: child })
+          if (isSameDocument) {
+            emitter.emit('did-navigate-in-page', {}, 'https://example.com/#next', false, 2, 7)
+          } else if (interruption === 'cancel before veto') {
+            emitter.emit('did-fail-provisional-load', {}, -3, 'ERR_ABORTED', '', false, 2, 7)
+            reportClean(child)
+          }
           stale = child.challenges.at(-1)!
-          emitter.emit('did-start-navigation', {
-            isMainFrame: false,
-            isSameDocument: true,
-            frame: child
-          })
-          emitter.emit('did-navigate-in-page', {}, 'https://example.com/#next', false, 2, 7)
           expect(await unload).toBe('aborted')
           vi.advanceTimersByTime(10_000)
           expect(rearms).toBe(0)
@@ -513,6 +515,13 @@ describe('browser guest discard protection across subframes', () => {
           emitter.emit(late.type, late, true)
           expect(late.defaultPrevented).toBe(true)
           expect(canAttemptBrowserGuestUnload(guest)).toBe(true)
+          if (interruption === 'cancel after veto') {
+            reportClean(mainFrame)
+            reportClean(child)
+            vi.advanceTimersByTime(10_000)
+            expect(rearms).toBe(0)
+            emitter.emit('did-stop-loading')
+          }
         }
         reportClean(mainFrame)
         reportClean(child, stale)
@@ -535,6 +544,50 @@ describe('browser guest discard protection across subframes', () => {
       }
     }
   )
+
+  it('keeps one hidden retry when a provisional iframe navigation cancels during backoff', async () => {
+    vi.useFakeTimers()
+    const { guest, emitter, mainFrame, reportClean, verifyClean } = createFakeGuest()
+    const child = createFakeFrame(2, 7, mainFrame)
+    mainFrame.framesInSubtree = [mainFrame, child]
+    let rearms = 0
+    const dispose = installBrowserGuestDiscardProtection(guest, (rearm) => {
+      if (rearm) {
+        rearms += 1
+      }
+    })
+    try {
+      verifyClean(mainFrame)
+      verifyClean(child)
+      setBrowserGuestSemanticVisibility(guest, false)
+      const refresh = refreshBrowserGuestDiscardProtection(guest)
+      vi.advanceTimersByTime(600)
+      expect(await refresh).toBe(false)
+      const stale = mainFrame.challenges.at(-1)!
+      reportClean(mainFrame)
+      reportClean(child)
+      vi.advanceTimersByTime(1_000)
+
+      emitter.emit('did-start-navigation', {
+        isMainFrame: false,
+        isSameDocument: false,
+        frame: child
+      })
+      vi.advanceTimersByTime(10_000)
+      expect(rearms).toBe(0)
+      emitter.emit('did-stop-loading')
+      reportClean(mainFrame, stale)
+      reportClean(child)
+      vi.advanceTimersByTime(10_000)
+      expect(rearms).toBe(0)
+      reportClean(mainFrame)
+      vi.advanceTimersByTime(10_000)
+      expect(rearms).toBe(1)
+    } finally {
+      dispose()
+      vi.useRealTimers()
+    }
+  })
 
   it('rejects live challenges across an in-page navigation but keeps the hidden episode retry', async () => {
     vi.useFakeTimers()
