@@ -1,3 +1,7 @@
+import {
+  offHostLimitRecorder,
+  type CooldownStore
+} from '../../terminal/recovery/terminal-usage-limit-cooldown'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   normalizeAgentProviderSession,
@@ -23,7 +27,7 @@ import { readAgentPaneForeground } from './agent-pane-foreground-read'
 type CodexSettings = Parameters<typeof isCodexHistorySharedAcrossAccounts>[0] &
   Parameters<typeof hostSelectionId>[1]
 export type CodexAutomaticTerminalRuntime = Omit<AutomaticTerminalRuntime, 'store'> & {
-  readonly store: () => { getSettings(): CodexSettings } | undefined
+  readonly store: () => CooldownStore<CodexSettings> | undefined
   codexPaneAccount(ptyId: string): CodexPaneAccountRecord | null
   /** The home a host-account Codex launches in; null is ~/.codex, undefined unknown. */
   codexLaunchHome?(): string | null | undefined
@@ -71,16 +75,18 @@ export function createCodexAutomaticTerminalAdapter(
       return isCodexHistorySharedAcrossAccounts(settings())
     },
     limit: detectCodexTerminalUsageLimit,
+    noteOffHostLimit: offHostLimitRecorder(rt.store, 'codex'),
     hostAccount: () => hostSelectionId('codex', settings()),
     paneForKey: (paneKey: string) => {
       const pty = rt.getPtyRecordForPaneKey?.(paneKey)
       return pty ? codexPaneOf(pty) : null
     },
     warm: async () => {
-      await Promise.all([
+      const [, ready] = await Promise.all([
         rt.warmCodexPaneAccounts?.(),
-        ...(rt.persistedPaneAccounts ? [warmTerminalPaneAccounts()] : [])
+        rt.persistedPaneAccounts ? warmTerminalPaneAccounts() : true
       ])
+      return ready && (rt.isCodexPaneAccountsWarm?.() ?? true)
     },
     ...liveSnapshotGuards(rt, 'codex', isRemoteRuntimePtyId),
     panes: async () => {

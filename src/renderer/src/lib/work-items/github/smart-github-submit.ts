@@ -197,9 +197,7 @@ export function getSmartGitHubSubmitResolution(
 ): SmartGitHubSubmitResolution {
   const identity = resolveGitHubWorkItemIdentity(item)
   const normalizedItem = { ...item, type: identity.type, number: identity.number }
-  const fallbackName = `${identity.type}-${identity.number}`
-  const titleName = getLinkedWorkItemWorkspaceName(normalizedItem)
-  const workspaceName = titleName?.seedName || fallbackName
+  const { seedName: workspaceName, displayName } = getLinkedWorkItemWorkspaceName(normalizedItem)
   const linkedWorkItem: LinkedWorkItemSummary = {
     type: identity.type,
     number: identity.number,
@@ -209,7 +207,7 @@ export function getSmartGitHubSubmitResolution(
 
   return {
     workspaceName,
-    displayName: titleName?.displayName ?? fallbackName,
+    displayName,
     linkedWorkItem,
     linkedIssueNumber: identity.type === 'issue' ? identity.number : null,
     linkedPR: identity.type === 'pr' ? identity.number : null

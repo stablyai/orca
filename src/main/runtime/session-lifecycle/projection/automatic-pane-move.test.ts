@@ -141,9 +141,7 @@ it('moves idle panes off the spent account, skips busy/unknown/shared/cannotFoll
     }
   })
 
-  for (const pane of panes) {
-    await mover.movePane('claude', adapter, pane)
-  }
+  await Promise.all(panes.map((pane) => mover.movePane('claude', adapter, pane)))
   expect(restarted).toEqual(['p1', 'p2'])
   expect(noted.get('p1-next')).toBe('acct-b')
   expect(noted.get('p2-next')).toBe('acct-b')
@@ -151,9 +149,7 @@ it('moves idle panes off the spent account, skips busy/unknown/shared/cannotFoll
   hostAccount = 'acct-c'
   panes.splice(0, 2, makePane('p1-next', 't1:l1', 's1'), makePane('p2-next', 't2:l2', 's2'))
   const beforeSecond = restarted.length
-  for (const pane of panes.slice(0, 2)) {
-    await mover.movePane('claude', adapter, pane)
-  }
+  await Promise.all(panes.slice(0, 2).map((pane) => mover.movePane('claude', adapter, pane)))
   expect(restarted.slice(beforeSecond)).toEqual(['p1-next', 'p2-next'])
   expect(noted.get('p1-next-next')).toBe('acct-c')
   expect(noted.get('p2-next-next')).toBe('acct-c')

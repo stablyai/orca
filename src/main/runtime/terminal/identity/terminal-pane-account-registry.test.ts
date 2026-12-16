@@ -13,7 +13,6 @@ import {
 import { matchTerminalPaneAccount } from './terminal-pane-account-match'
 import {
   isTerminalOutcomeHandled,
-  markTerminalOutcomeResolvedAccount,
   trackTerminalOutcome,
   type TerminalOutcomeEntry
 } from '../recovery/terminal-outcome-tracking'
@@ -55,16 +54,15 @@ describe('terminal pane account registry and replay dedupe (D5)', () => {
     resetTerminalPaneAccountRegistryForTests()
     await warmTerminalPaneAccounts()
 
-    // Exact match preserves proven system-default null and managed ID.
-    expect(
-      matchTerminalPaneAccount(peekTerminalPaneAccount('pty-1'), {
-        provider: 'claude',
-        paneKey: 'pane-a',
-        incarnationId: 'inc-1',
-        launchTokenHash: 'hash-1',
-        sessionId: 'sess-1'
-      })
-    ).toEqual({ matched: true, accountId: null })
+    const record = peekTerminalPaneAccount('pty-1')
+    const identity = {
+      provider: 'claude' as const,
+      paneKey: 'pane-a',
+      incarnationId: 'inc-1',
+      launchTokenHash: 'hash-1',
+      sessionId: 'sess-1'
+    }
+    expect(matchTerminalPaneAccount(record, identity)).toEqual({ matched: true, accountId: null })
     expect(
       matchTerminalPaneAccount(peekTerminalPaneAccount('pty-2'), {
         provider: 'antigravity',
@@ -72,35 +70,20 @@ describe('terminal pane account registry and replay dedupe (D5)', () => {
         incarnationId: 'inc-2'
       })
     ).toEqual({ matched: true, accountId: 'acct-agy-a' })
-
-    // Reused PTY ID with different incarnation, foreign launch token, or foreign session is rejected.
-    expect(
-      matchTerminalPaneAccount(peekTerminalPaneAccount('pty-1'), {
-        provider: 'claude',
-        paneKey: 'pane-a',
-        incarnationId: 'inc-reused',
-        launchTokenHash: 'hash-1',
-        sessionId: 'sess-1'
+    expect(matchTerminalPaneAccount(record, { ...identity, provider: 'codex' })).toEqual({
+      matched: false,
+      hasRecord: false
+    })
+    for (const mismatch of [
+      { incarnationId: 'inc-reused' },
+      { launchTokenHash: 'hash-foreign' },
+      { sessionId: 'sess-foreign' }
+    ]) {
+      expect(matchTerminalPaneAccount(record, { ...identity, ...mismatch })).toEqual({
+        matched: false,
+        hasRecord: true
       })
-    ).toEqual({ matched: false, hasRecord: true })
-    expect(
-      matchTerminalPaneAccount(peekTerminalPaneAccount('pty-1'), {
-        provider: 'claude',
-        paneKey: 'pane-a',
-        incarnationId: 'inc-1',
-        launchTokenHash: 'hash-foreign',
-        sessionId: 'sess-1'
-      })
-    ).toEqual({ matched: false, hasRecord: true })
-    expect(
-      matchTerminalPaneAccount(peekTerminalPaneAccount('pty-1'), {
-        provider: 'claude',
-        paneKey: 'pane-a',
-        incarnationId: 'inc-1',
-        launchTokenHash: 'hash-1',
-        sessionId: 'sess-foreign'
-      })
-    ).toEqual({ matched: false, hasRecord: true })
+    }
 
     // Teardown clears persisted record.
     forgetTerminalPaneAccount('pty-1')
@@ -122,8 +105,8 @@ describe('terminal pane account registry and replay dedupe (D5)', () => {
       settled,
       'pane-a',
       replayedRow,
-      () => {
-        markTerminalOutcomeResolvedAccount(outcomes, 'pane-a', replayedRow.stateStartedAt)
+      (entry) => {
+        entry.resolvedAccount = true
         return Promise.resolve({ outcome: 'unmoved' })
       },
       true

@@ -159,30 +159,18 @@ export function noteHolderSnapshotPtyExited(
 
 export class AutomaticPaneHolderStore {
   private readonly byProvider = new Map<AutomaticSwitchProvider, AutomaticPaneHolderSnapshot>()
-  private readonly generationByProvider = new Map<AutomaticSwitchProvider, number>()
   private readonly inFlightScanByProvider = new Map<
     AutomaticSwitchProvider,
-    {
-      target: string | null
-      clearGen: number
-      providerGen: number
-      promise: Promise<{
-        panes: readonly AutomaticSwitchTerminalPane[]
-        snapshot: AutomaticPaneHolderSnapshot
-      }>
-    }
+    { target: string | null; promise: ReturnType<typeof scanAutomaticPaneHolders> }
   >()
-  private clearGeneration = 0
   private activeScans = 0
   private readonly exitedDuringScan = new Set<string>()
 
   clear(provider?: AutomaticSwitchProvider): void {
     if (provider !== undefined) {
-      this.generationByProvider.set(provider, (this.generationByProvider.get(provider) ?? 0) + 1)
       this.byProvider.delete(provider)
       this.inFlightScanByProvider.delete(provider)
     } else {
-      this.clearGeneration += 1
       this.byProvider.clear()
       this.inFlightScanByProvider.clear()
     }
@@ -220,28 +208,14 @@ export class AutomaticPaneHolderStore {
     terminal: AutomaticSwitchTerminalAdapter,
     target: string | null
   ) {
-    const clearGen = this.clearGeneration
     const existing = this.inFlightScanByProvider.get(provider)
-    const providerGen = this.generationByProvider.get(provider) ?? 0
-    if (
-      existing &&
-      existing.target === target &&
-      existing.clearGen === clearGen &&
-      existing.providerGen === providerGen
-    ) {
+    if (existing?.target === target) {
       return existing.promise
-    }
-    const nextGen = existing ? providerGen + 1 : providerGen
-    if (existing) {
-      this.generationByProvider.set(provider, nextGen)
     }
     this.activeScans += 1
     const promise = scanAutomaticPaneHolders(terminal, target)
       .then((result) => {
-        if (
-          this.clearGeneration === clearGen &&
-          (this.generationByProvider.get(provider) ?? 0) === nextGen
-        ) {
+        if (this.inFlightScanByProvider.get(provider)?.promise === promise) {
           for (const ptyId of this.exitedDuringScan) {
             noteHolderSnapshotPtyExited(result.snapshot, ptyId)
           }
@@ -262,7 +236,7 @@ export class AutomaticPaneHolderStore {
           this.exitedDuringScan.clear()
         }
       })
-    this.inFlightScanByProvider.set(provider, { target, clearGen, providerGen: nextGen, promise })
+    this.inFlightScanByProvider.set(provider, { target, promise })
     return promise
   }
 

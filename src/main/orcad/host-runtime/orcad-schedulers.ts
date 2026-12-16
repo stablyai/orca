@@ -19,8 +19,12 @@ export function startOrcadSchedulers(
   const cleanupRunner = startWorkspaceCleanupRunner(runtime, store)
   registerCleanup(() => cleanupRunner?.stop())
   registerAgentCliConsent(runtime, store)
+  void store.gcStaleWorktreeMeta().catch((error) => {
+    console.warn('[worktrees] Failed to collect stale worktree metadata:', error)
+  })
   runtime.agentCliAutoUpdate().activate()
   registerCleanup(() => disposeAgentCliAutoUpdate(runtime))
+  registerCleanup(() => runtime.disposeTerminalUsageLimit())
   return { automations }
 }
 

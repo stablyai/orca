@@ -64,6 +64,8 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     setTimer: unrefTimer,
     now: Date.now
   })
+  disposeTerminalUsageLimit = (): void => this.terminalUsageLimit.dispose()
+
   private readonly terminalAgentPhonePush = new TerminalAgentPhonePush({
     // Pending desktop windows seed missed state without announcing it; do not duplicate their phone pushes.
     hasWindow: () =>

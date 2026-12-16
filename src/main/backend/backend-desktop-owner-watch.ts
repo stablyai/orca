@@ -3,7 +3,7 @@ import { readFile, readlink, unlink } from 'node:fs/promises'
 import { createConnection, createServer, type Server, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { parseLinuxStartTicks } from '../agent-hooks/installation/locking/managed-hook-owner-identity'
+import { parseLinuxStartTicks } from '../orcad/instance-lock/parse-linux-start-ticks'
 import type { BackendDesktopOwner } from '../../shared/backend/backend-service-contract'
 
 export const DESKTOP_OWNER_POLL_MS = 2_000

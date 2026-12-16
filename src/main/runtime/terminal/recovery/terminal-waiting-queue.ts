@@ -6,13 +6,37 @@ import type {
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
 import {
-  earliestReliableTerminalResetAt,
+  pruneSettledTerminalOutcomes,
+  settleTerminalOutcomeKey,
   terminalRowTurnEndedAt,
-  type TerminalOutcomeEntry,
-  type TerminalWaitingStop
+  type TerminalOutcomeEntry
 } from './terminal-outcome-tracking'
 import type { TerminalUsageLimitDeps } from './terminal-usage-limit-detect'
 import { isAgentPaneIdlePhase } from '../../session-lifecycle/projection/automatic-pane-move'
+
+export type TerminalWaitingStop = {
+  provider: AutomaticSwitchProvider
+  row: AgentStatusIpcPayload
+  limit: AutomaticSwitchTerminalLimit
+  ptyId: string
+  incarnationId: string | null | undefined
+  nextDueAt: number | null
+}
+
+function earliestReliableTerminalResetAt(
+  limit: AutomaticSwitchTerminalLimit,
+  cooldowns: Readonly<Record<string, number>> | undefined,
+  now: number,
+  targetHold?: number | null
+): number | null {
+  let earliest: number | null = null
+  for (const at of [limit.resetsAt, targetHold, ...Object.values(cooldowns ?? {})]) {
+    if (typeof at === 'number' && Number.isFinite(at) && at > now) {
+      earliest = earliest === null ? at : Math.min(earliest, at)
+    }
+  }
+  return earliest
+}
 
 const MAX_TIMEOUT_MS = 2_147_483_647
 
@@ -20,69 +44,6 @@ const defaultSetTimer = (run: () => void, delayMs: number): { cancel: () => void
   const t = setTimeout(run, Math.min(MAX_TIMEOUT_MS, Math.max(1, delayMs)))
   t.unref?.()
   return { cancel: () => clearTimeout(t) }
-}
-
-const PROVIDER_KEYS: readonly (readonly [AutomaticSwitchProvider, readonly string[]])[] = [
-  [
-    'claude',
-    [
-      'activeClaudeManagedAccountId',
-      'activeClaudeManagedAccountIdsByRuntime',
-      'claudeManagedAccounts',
-      'pausedClaudeAccountIds'
-    ]
-  ],
-  [
-    'codex',
-    [
-      'activeCodexManagedAccountId',
-      'activeCodexManagedAccountIdsByRuntime',
-      'codexManagedAccounts',
-      'pausedCodexAccountIds'
-    ]
-  ],
-  ['antigravity', ['antigravityChatAuth', 'pausedAntigravityAccountIds']]
-]
-
-export function subscribeTerminalLimitAvailability(
-  store: {
-    onSettingsChanged?: (listener: (updates: Readonly<Record<string, unknown>>) => void) => unknown
-  },
-  agySelection: { onChanged: (listener: (committed: () => boolean) => void) => unknown },
-  limit: {
-    notifyAvailabilityChanged: (providers?: Iterable<AutomaticSwitchProvider>) => void
-    registerDisposer?: (dispose: () => void) => void
-  },
-  mover: { clearHolderSnapshots: () => void }
-): () => void {
-  const unsubSettings = store.onSettingsChanged?.((updates) => {
-    if ('automaticAccountSwitching' in updates && updates.automaticAccountSwitching !== true) {
-      mover.clearHolderSnapshots()
-    }
-    if (
-      'automaticAccountSwitching' in updates ||
-      'accountCooldowns' in updates ||
-      'automaticAccountSwitchFloors' in updates
-    ) {
-      limit.notifyAvailabilityChanged()
-      return
-    }
-    const changed = PROVIDER_KEYS.filter(([, keys]) => keys.some((k) => k in updates)).map(
-      ([p]) => p
-    )
-    if (changed.length > 0) {
-      limit.notifyAvailabilityChanged(changed)
-    }
-  })
-  const unsubAgy = agySelection.onChanged((committed) =>
-    committed() ? limit.notifyAvailabilityChanged(['antigravity']) : undefined
-  )
-  const dispose = () => {
-    ;(typeof unsubSettings === 'function' ? unsubSettings : () => {})()
-    ;(typeof unsubAgy === 'function' ? unsubAgy : () => {})()
-  }
-  limit.registerDisposer?.(dispose)
-  return dispose
 }
 
 /** Tracks waiting limited panes indexed by provider with one shared earliest-reset timer. */
@@ -108,9 +69,10 @@ export class TerminalWaitingQueue {
     >,
     private readonly onWake: (
       w: TerminalWaitingStop,
-      adapter: AutomaticSwitchAdapter
-    ) => Promise<void>,
-    private readonly onCleared?: () => void
+      adapter: AutomaticSwitchAdapter,
+      entry: TerminalOutcomeEntry
+    ) => Promise<unknown>,
+    private readonly settledOutcomeKeys: Set<string>
   ) {}
 
   registerDisposer(dispose: () => void): void {
@@ -126,38 +88,28 @@ export class TerminalWaitingQueue {
     return this.byProvider.size > 0
   }
 
-  retainIfEligible(
+  retain(
+    entry: TerminalOutcomeEntry,
     adapter: AutomaticSwitchAdapter,
     pane: AutomaticSwitchTerminalPane,
     row: AgentStatusIpcPayload,
     limit: AutomaticSwitchTerminalLimit,
-    account: string | null,
-    turnEndedAt: number
+    targetHold?: number | null
   ): void {
-    const after = adapter.after()
-    if (!Number.isFinite(after) || turnEndedAt <= after) {
-      this.clear(pane.paneKey)
-      return
-    }
-    const entry = this.outcomeByPane.get(pane.paneKey)
-    if (!entry || entry.stateStartedAt !== row.stateStartedAt || entry.superseded) {
-      return
-    }
     if (entry.waiting && entry.waiting.ptyId !== pane.pty.ptyId) {
       this.byPtyId.delete(entry.waiting.ptyId)
     }
     entry.waiting = {
       provider: adapter.provider,
-      paneKey: pane.paneKey,
       row,
       limit,
       ptyId: pane.pty.ptyId,
       incarnationId: pane.pty.incarnationId,
-      account,
       nextDueAt: earliestReliableTerminalResetAt(
         limit,
         this.deps.readCooldowns(adapter.provider),
-        this.deps.now()
+        this.deps.now(),
+        targetHold
       )
     }
     this.byPtyId.set(pane.pty.ptyId, pane.paneKey)
@@ -169,7 +121,7 @@ export class TerminalWaitingQueue {
 
   syncRow(paneKey: string, row: AgentStatusIpcPayload | null): void {
     const existing = this.outcomeByPane.get(paneKey)?.waiting
-    if (!existing || !row || existing.row.stateStartedAt === row.stateStartedAt) {
+    if (!existing || !row || existing.row === row) {
       return
     }
     if (terminalRowTurnEndedAt(existing.row) === terminalRowTurnEndedAt(row)) {
@@ -200,7 +152,7 @@ export class TerminalWaitingQueue {
     if (set?.size === 0) {
       this.byProvider.delete(provider)
     }
-    this.onCleared?.()
+    pruneSettledTerminalOutcomes(this.outcomeByPane, this.settledOutcomeKeys)
     this.reschedule()
   }
 
@@ -215,7 +167,7 @@ export class TerminalWaitingQueue {
     this.pendingRewakePanes.clear()
     this.wakeTimer?.cancel()
     this.wakeTimer = null
-    this.onCleared?.()
+    pruneSettledTerminalOutcomes(this.outcomeByPane, this.settledOutcomeKeys)
   }
 
   wakeProviders(providers?: Iterable<AutomaticSwitchProvider>, excludePaneKey?: string): void {
@@ -259,12 +211,19 @@ export class TerminalWaitingQueue {
       return
     }
     this.inFlightPanes.add(paneKey)
-    void this.onWake(w, adapter)
+    this.settledOutcomeKeys.delete(paneKey)
+    void this.onWake(w, adapter, entry)
       .catch((error: unknown) =>
         console.warn('[runtime] waiting terminal wake failed', { paneKey, error })
       )
       .finally(() => {
         this.inFlightPanes.delete(paneKey)
+        settleTerminalOutcomeKey(
+          this.outcomeByPane,
+          this.settledOutcomeKeys,
+          paneKey,
+          entry.promise
+        )
         if (this.pendingRewakePanes.delete(paneKey) && this.outcomeByPane.get(paneKey)?.waiting) {
           this.wakePane(paneKey)
         }

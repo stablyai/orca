@@ -39,6 +39,7 @@ import {
   withSavedAccounts
 } from './usage-limit-account-usage'
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
+import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings/host-owned-settings'
 import { continuesAfterUsageLimit } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import { hostSleepKey } from '../../terminal/stop/worktree-terminal-sleep-key'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
@@ -52,11 +53,8 @@ import {
 } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import type { TerminalUsageLimit } from '../../terminal/recovery/terminal-usage-limit'
-import { subscribeTerminalLimitAvailability } from '../../terminal/recovery/terminal-waiting-queue'
-import {
-  createAutomaticSwitchStateKey,
-  createHostAutomaticSwitchAdapters
-} from './automatic-switch-host-adapters'
+import { subscribeTerminalLimitAvailability } from '../../terminal/recovery/terminal-limit-availability'
+import { createHostAutomaticSwitchAdapters } from './automatic-switch-host-adapters'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 
 type TabGroupLayout = OrcaRuntimeWithPruneMobileSessionTabGroupLayout
@@ -139,7 +137,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       .modelCatalog
   }
 
-  protected getAutomaticSwitchRuntime() {
+  getAutomaticSwitchRuntime() {
     return (this.cachedAutomaticSwitch ??= this.buildAutomaticSwitchRuntime())
   }
 
@@ -166,7 +164,14 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       claudeLaunchEnv: (value) => this.structuredAgentLaunchEnv('claude', value)
     })
     const accountSources = withSavedAccounts(sources, () => settings().antigravityChatAuth)
-    const stateKey = createAutomaticSwitchStateKey(settings, accountSources.accountWitness)
+    const stateKey = (provider: AutomaticAccountSwitchProvider, now: number, extra = '') => {
+      const activeCooldowns = Object.entries(settings().accountCooldowns?.[provider] ?? {})
+        .filter(([, until]) => Number.isFinite(until) && until > now)
+        .map(([key]) => key)
+        .sort()
+        .join(',')
+      return `${accountSources.accountWitness(provider)}:${activeCooldowns}${extra}`
+    }
     const paneMover = new AutomaticPaneMover({
       isSwitchingEnabled: () => settings().automaticAccountSwitching === true,
       continuesAfterUsageLimit: () => continuesAfterUsageLimit(settings()),
@@ -178,7 +183,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       this.requireStore(),
       AGY_HOST_SELECTION,
       this.terminalUsageLimit,
-      paneMover
+      paneMover,
+      () => this.claudeSelectionEpoch++
     )
     const adapters = createHostAutomaticSwitchAdapters({
       settings,
@@ -195,9 +201,6 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         (await this.resolveRuntimeFileTarget(`id:${id}`)).worktree.path,
       requireStore: () => this.requireStore(),
       onAntigravityAccountSwitched: (change) => this.onAntigravityAccountSwitched(change),
-      onAutomaticClaudeAccountSelected: () => {
-        this.claudeSelectionEpoch += 1
-      },
       terminalRuntime: {
         ptysById: this.ptysById,
         ptyController: () => this.ptyController,

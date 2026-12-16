@@ -1,3 +1,4 @@
+import { offHostLimitRecorder } from '../../terminal/recovery/terminal-usage-limit-cooldown'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
@@ -7,7 +8,7 @@ import {
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
-import { agyCooldownKey } from '../../../antigravity/agy-quota-group'
+import { isAgyAccountCoolingDown } from '../../../antigravity/agy-quota-group'
 import { agyTerminalIsForeign } from '../../../antigravity/agy-terminal-authority'
 import { normalizeClaudeRuntimeSelection } from '../../../claude-accounts/selection/runtime-selection'
 import {
@@ -95,7 +96,8 @@ export const liveSnapshotGuards = (
 })
 
 export function createClaudeAutomaticTerminalAdapter(
-  rt: AutomaticTerminalRuntime
+  rt: AutomaticTerminalRuntime,
+  accountRevision?: () => number
 ): AutomaticSwitchTerminalAdapter {
   let cachedKey: string | null = null
   let cachedSnapshot: ClaudeRateLimitAccountsState | null = null
@@ -126,8 +128,8 @@ export function createClaudeAutomaticTerminalAdapter(
     agents: ['claude'],
     resumes: true,
     limit: detectClaudeTerminalUsageLimit,
-    noteOffHostLimit: (accountId, resetAt, now) =>
-      paneAccounts.noteClaudeOffHostCooldown(rt.store(), accountId, resetAt, now),
+    noteOffHostLimit: offHostLimitRecorder(rt.store, 'claude'),
+    accountRevision,
     hostAccount: () => {
       const host = getSnapshot()
       return claudeLaunchAccountId(host, host.activeAccountId)
@@ -137,12 +139,10 @@ export function createClaudeAutomaticTerminalAdapter(
       const pane = paneAccounts.isLocalLivePty(pty) ? rt.claudePaneOf(pty) : null
       return pane ? toClaudePane(pane, paneKey) : null
     },
-    ...(rt.persistedPaneAccounts ? { warm: () => warmTerminalPaneAccounts() } : {}),
+    ...(rt.persistedPaneAccounts && { warm: warmTerminalPaneAccounts }),
     ...liveSnapshotGuards(rt, 'claude'),
     panes: async () => {
-      if (rt.persistedPaneAccounts) {
-        await warmTerminalPaneAccounts()
-      }
+      await (rt.persistedPaneAccounts && warmTerminalPaneAccounts())
       for (const ptyId of rt.restartedClaudePanes.keys()) {
         if (!rt.ptysById.get(ptyId)?.connected) {
           rt.restartedClaudePanes.delete(ptyId)
@@ -215,24 +215,26 @@ export function createAntigravityAutomaticTerminalAdapter(
     agents: ['antigravity'],
     resumes: true,
     limit: detectAntigravityTerminalUsageLimit,
+    accountRevision: () => AGY_HOST_SELECTION.selectionRevision(),
     hostAccount: () => AGY_HOST_SELECTION.current(),
+    noteOffHostLimit: offHostLimitRecorder(rt.store, 'antigravity'),
     isAccountSpent: (accountId, cooldowns, now, group) =>
-      accountId !== null &&
-      (group === 'gemini' || group === '3p'
-        ? (['all', group] as const)
-        : (['all', 'gemini', '3p'] as const)
-      ).some((g) => (cooldowns?.[agyCooldownKey(accountId, g)] ?? 0) > now),
+      !!accountId &&
+      isAgyAccountCoolingDown(
+        cooldowns,
+        accountId,
+        group === 'gemini' || group === '3p' ? group : 'all',
+        now
+      ),
     paneForKey: (paneKey) => {
       const pty = rt.getPtyRecordForPaneKey?.(paneKey)
       const terminal = paneAccounts.isLocalLivePty(pty) ? rt.agyTerminalOf(pty) : null
       return terminal ? toAgyPane(terminal, paneKey) : null
     },
-    ...(rt.persistedPaneAccounts ? { warm: () => warmTerminalPaneAccounts() } : {}),
+    ...(rt.persistedPaneAccounts && { warm: warmTerminalPaneAccounts }),
     ...liveSnapshotGuards(rt, 'antigravity'),
     panes: async () => {
-      if (rt.persistedPaneAccounts) {
-        await warmTerminalPaneAccounts()
-      }
+      await (rt.persistedPaneAccounts && warmTerminalPaneAccounts())
       await rt.agyPanePlans().catch(() => {})
       for (const ptyId of new Set([...rt.agyTerminalNotes.keys(), ...explicitlyNotedPtyIds])) {
         if (!rt.ptysById.get(ptyId)?.connected) {

@@ -1,3 +1,4 @@
+import { launchTokenHash } from '../../../../shared/agent-hook-listener/transport/agent-hook-spool'
 import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import type { CodexPaneAccountRecord } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
@@ -18,7 +19,8 @@ export function publishSpawnAccount(
   >,
   paneKey: string | null,
   resumeArgvDropped: boolean,
-  codexRoute: CodexPaneAccountRecord | null
+  codexRoute: CodexPaneAccountRecord | null,
+  launchToken?: string
 ): void {
   const { args, result, antigravityLaunchAccountId } = state
   if (result.isReattach || state.stablePaneOwner) {
@@ -54,7 +56,8 @@ export function publishSpawnAccount(
             paneKey,
             incarnationId: result.incarnationId,
             accountId,
-            ...(sessionId ? { sessionId } : {})
+            launchTokenHash: launchTokenHash(launchToken) ?? undefined,
+            sessionId
           }
         : null
     )

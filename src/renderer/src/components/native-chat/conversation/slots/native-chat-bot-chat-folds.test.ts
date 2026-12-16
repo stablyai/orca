@@ -87,10 +87,16 @@ function slotInput(
     workers = NO_WORKERS,
     timedRows,
     foldedRequestMail,
+    resolvedAskMessageIds,
     unfoldBotUpdates
   }: Pick<
     NativeChatTranscriptSlotsInput,
-    'botChat' | 'workers' | 'timedRows' | 'foldedRequestMail' | 'unfoldBotUpdates'
+    | 'botChat'
+    | 'workers'
+    | 'timedRows'
+    | 'foldedRequestMail'
+    | 'resolvedAskMessageIds'
+    | 'unfoldBotUpdates'
   > = {}
 ): NativeChatTranscriptSlotsInput {
   return {
@@ -108,7 +114,8 @@ function slotInput(
     botChat,
     unfoldBotUpdates,
     timedRows,
-    foldedRequestMail
+    foldedRequestMail,
+    resolvedAskMessageIds
   }
 }
 
@@ -477,8 +484,93 @@ it('estimates folded updates, handoffs, and clamped Needs you rows as one line d
     'you',
     'handoff'
   ])
-  expect(slots[0]!.estimatedHeight).toBe(24)
+  expect(slots[0]!.estimatedHeight).toBe(28)
   expect(slots[1]!.estimatedHeight).toBeGreaterThan(200)
-  expect(slots[2]!.estimatedHeight).toBe(32)
-  expect(slots[4]!.estimatedHeight).toBe(24)
+  expect(slots[2]!.estimatedHeight).toBe(28)
+  expect(slots[4]!.estimatedHeight).toBe(28)
+})
+
+it('folds botContext, tidyUp, agent status notes, and resolved asks into one unbroken update fold while leaving open asks standalone', () => {
+  const contextNotice = row('ctx-1', 'system', 'Updated soul applied', {
+    blocks: [
+      {
+        type: 'text',
+        text: 'Updated soul applied · Memory edited outside this chat',
+        presentation: 'bot-context',
+        botContext: { botId: 'b1', changed: ['soul', 'memory'] }
+      }
+    ]
+  })
+  const tidyNotice = row('tidy-1', 'system', 'Tidied memory · 2 changes', {
+    blocks: [
+      {
+        type: 'text',
+        text: 'Tidied memory · 2 changes',
+        presentation: 'bot-tidy-up',
+        tidyUp: { botId: 'b1', changes: 2 }
+      }
+    ]
+  })
+  const agentStatus = note('status-1', {
+    noteId: 'w-status-1',
+    by: 'bot',
+    entries: [{ ...ITEM, status: 'working', event: 'status', from: 'planned', to: 'working' }]
+  })
+  const resolvedStructuredAsk = askNote('ask-resolved', 'e1')
+  const resolvedLegacyAsk = askNote('ask-legacy-resolved')
+  const openAsk = askNote('ask-open', 'e9')
+  const messages = [
+    mail('m1'),
+    agentStatus,
+    resolvedStructuredAsk,
+    contextNotice,
+    tidyNotice,
+    resolvedLegacyAsk,
+    mail('m2'),
+    openAsk,
+    mail('m3')
+  ]
+  const resolved = new Set(['ask-resolved', 'ask-legacy-resolved'])
+  expect(shape(slotsOf(messages, { resolvedAskMessageIds: resolved }))).toEqual([
+    'fold:m1,status-1,ask-resolved,ctx-1,tidy-1,ask-legacy-resolved,m2',
+    'needs-you:item-7',
+    'm3'
+  ])
+})
+
+it('renders pre-change transcripts cleanly: restores agent status moves, keeps legacy asks working, and hides owner/teammate notes', () => {
+  const legacyOwnerMove = note('legacy-owner-move', {
+    noteId: 'm-old-1',
+    by: 'owner',
+    entries: [{ ...ITEM, status: 'done', event: 'status', from: 'working', to: 'done' }]
+  })
+  const legacyTeammateComment = note('legacy-teammate-comment', {
+    noteId: 'm-old-2',
+    by: 'owner',
+    entries: [{ ...ITEM, status: 'working', event: 'commented', text: 'Looks good to me.' }]
+  })
+  const legacyBotCreated = note('legacy-bot-made', {
+    noteId: 'w-old-1',
+    by: 'bot',
+    entries: [{ ...ITEM, status: 'working', event: 'made' }]
+  })
+  const legacyAskWithoutId = askNote('legacy-ask-no-id')
+  const messages = [
+    row('you', 'user', 'Check the release.'),
+    legacyOwnerMove,
+    legacyTeammateComment,
+    legacyBotCreated,
+    mail('worker-1'),
+    legacyAskWithoutId
+  ]
+  // Before live status loads, legacy ask stays standalone while agent status folds with worker mail.
+  expect(shape(slotsOf(messages))).toEqual([
+    'you',
+    'fold:legacy-bot-made,worker-1',
+    'needs-you:item-7'
+  ])
+  // Once live status confirms legacy ask moved on, it folds into the same update group.
+  expect(
+    shape(slotsOf(messages, { resolvedAskMessageIds: new Set(['legacy-ask-no-id']) }))
+  ).toEqual(['you', 'fold:legacy-bot-made,worker-1,legacy-ask-no-id'])
 })

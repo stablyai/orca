@@ -401,24 +401,7 @@ describe('TerminalUsageLimit', () => {
     ])
   })
 
-  it('moves a late A failure directly onto eligible C even without an A cooldown, and respects manual switch floor', async () => {
-    const lateA = makeClaudeHarness({
-      hostAccount: 'acc-c',
-      paneAccount: 'acc-a',
-      after: 0,
-      cooldowns: undefined
-    })
-    lateA.trigger.observe(movedToDone())
-    expect(await lateA.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual({
-      outcome: 'moved',
-      continued: true
-    })
-    expect(lateA.switchSpy).not.toHaveBeenCalled()
-    expect(lateA.restarted).toEqual([
-      { ptyId: PTY_ID, followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }
-    ])
-
-    // Manual switch floor after turnEndedAt supersedes an older restored refusal.
+  it('keeps a restored pane in place when its refusal predates a manual switch', async () => {
     const manualFloor = makeClaudeHarness({
       hostAccount: 'acc-b',
       paneAccount: 'acc-a',
@@ -562,7 +545,8 @@ describe('TerminalUsageLimit', () => {
     expect(panesSpy).not.toHaveBeenCalled()
   })
 
-  it('single-flights concurrent limits on two panes and gives both the continue prompt', async () => {
+  it.each([false, true])('recovers concurrent limits (retry %s)', async (retry) => {
+    let wrapper = NOW - 1000
     let host: string | null = 'acc-a'
     const panes: AutomaticSwitchTerminalPane[] = [1, 2].map((n) => ({
       agent: 'claude',
@@ -605,6 +589,9 @@ describe('TerminalUsageLimit', () => {
     }
     const switchSpy = vi.fn(async (req: { cuts: readonly AutomaticAccountSwitchCut[] }) => {
       await Promise.resolve()
+      if (retry && switchSpy.mock.calls.length === 1) {
+        return undefined
+      }
       host = 'acc-b'
       return { ...req.cuts[0], movedTo: 'Account B' }
     })
@@ -627,7 +614,8 @@ describe('TerminalUsageLimit', () => {
       adapters: () => adapters,
       paneMover: () => paneMover,
       hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
-      readHookRow: (k) => makeRow({ paneKey: k }),
+      readHookRow: (k) =>
+        makeRow({ paneKey: k, stateStartedAt: k === 't:2' ? wrapper : NOW - 1000 }),
       phaseOf: () => 'done',
       readCooldowns: () => undefined,
       now: () => NOW
@@ -635,6 +623,12 @@ describe('TerminalUsageLimit', () => {
     trigger.observe(movedToDone({ paneKey: 't:1' }))
     trigger.observe(movedToDone({ paneKey: 't:2' }))
     const moved = { outcome: 'moved', continued: true }
+    if (retry) {
+      wrapper++
+      trigger.observe(movedToDone({ paneKey: 't:2' }))
+      expect(await trigger.awaitLimitSwitch('t:2', wrapper)).toEqual(moved)
+      return
+    }
     expect(
       await Promise.all([
         trigger.awaitLimitSwitch('t:1', NOW - 1000),

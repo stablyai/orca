@@ -1,3 +1,4 @@
+import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
@@ -23,7 +24,7 @@ type RegistryFile = { version: 1; panes: Record<string, TerminalPaneAccountRecor
 const MAX_TRACKED_PANES = 2000
 
 let cached: RegistryFile | null = null
-let warmInFlight: Promise<void> | null = null
+let warmInFlight: Promise<boolean> | null = null
 let flushInFlight: Promise<void> | null = null
 const pending = new Map<string, TerminalPaneAccountRecord | null>()
 
@@ -49,17 +50,10 @@ const sameRecord = (
   )
 
 function parseRecord(raw: unknown): TerminalPaneAccountRecord | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+  if (!isRecord(raw)) {
     return null
   }
-  const r = Object.entries(raw)
-  const get = (k: string): unknown => r.find(([key]) => key === k)?.[1]
-  const provider = get('provider')
-  const paneKey = get('paneKey')
-  const incarnationId = get('incarnationId')
-  const accountId = get('accountId')
-  const launchTokenHash = get('launchTokenHash')
-  const sessionId = get('sessionId')
+  const { provider, paneKey, incarnationId, accountId, launchTokenHash, sessionId } = raw
   if (
     !isProvider(provider) ||
     typeof paneKey !== 'string' ||
@@ -87,14 +81,10 @@ function parseRegistry(raw: string | null): RegistryFile {
   }
   try {
     const parsed: unknown = JSON.parse(raw)
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    if (!isRecord(parsed) || !isRecord(parsed.panes)) {
       return empty
     }
-    const panesEntry = Object.entries(parsed).find(([k]) => k === 'panes')?.[1]
-    if (!panesEntry || typeof panesEntry !== 'object' || Array.isArray(panesEntry)) {
-      return empty
-    }
-    for (const [ptyId, value] of Object.entries(panesEntry)) {
+    for (const [ptyId, value] of Object.entries(parsed.panes)) {
       const record = parseRecord(value)
       if (record) {
         empty.panes[ptyId] = record
@@ -151,33 +141,27 @@ async function flushAsync(): Promise<boolean> {
       changed = true
     }
   }
-  if (!changed) {
-    for (const [ptyId, record] of snapshot) {
-      if (pending.get(ptyId) === record) {
-        pending.delete(ptyId)
-      }
+  if (changed) {
+    const next = trimPanes({ version: 1, panes: nextPanes })
+    const path = registryPath()
+    const tmp = `${path}.${process.pid}.${Date.now()}.tmp`
+    try {
+      await mkdir(dirname(path), { recursive: true })
+      await writeFile(tmp, `${JSON.stringify(next)}\n`, { encoding: 'utf-8', mode: 0o600 })
+      await rename(tmp, path)
+      cached = next
+    } catch (error) {
+      console.warn('[terminal-pane-accounts] Failed to persist registry:', error)
+      await rm(tmp, { force: true }).catch(() => {})
+      return false
     }
-    return true
   }
-  const next = trimPanes({ version: 1, panes: nextPanes })
-  const path = registryPath()
-  const tmp = `${path}.${process.pid}.${Date.now()}.tmp`
-  try {
-    await mkdir(dirname(path), { recursive: true })
-    await writeFile(tmp, `${JSON.stringify(next)}\n`, { encoding: 'utf-8', mode: 0o600 })
-    await rename(tmp, path)
-    cached = next
-    for (const [ptyId, record] of snapshot) {
-      if (pending.get(ptyId) === record) {
-        pending.delete(ptyId)
-      }
+  for (const [ptyId, record] of snapshot) {
+    if (pending.get(ptyId) === record) {
+      pending.delete(ptyId)
     }
-    return true
-  } catch (error) {
-    console.warn('[terminal-pane-accounts] Failed to persist registry:', error)
-    await rm(tmp, { force: true }).catch(() => {})
-    return false
   }
+  return true
 }
 
 function scheduleFlush(): void {
@@ -203,10 +187,7 @@ export function recordTerminalPaneAccount(
     return
   }
   const current = pending.has(ptyId) ? pending.get(ptyId) : cached?.panes[ptyId]
-  if (record === null && cached !== null && current == null) {
-    return
-  }
-  if (record !== null && sameRecord(current, record)) {
+  if (record === null ? cached !== null && current == null : sameRecord(current, record)) {
     return
   }
   pending.delete(ptyId)
@@ -230,9 +211,9 @@ export function peekTerminalPaneAccount(ptyId: string): TerminalPaneAccountRecor
 
 export const isTerminalPaneAccountsWarm = (): boolean => cached !== null
 
-export function warmTerminalPaneAccounts(): Promise<void> {
+export function warmTerminalPaneAccounts(): Promise<boolean> {
   if (cached) {
-    return Promise.resolve()
+    return Promise.resolve(true)
   }
   if (warmInFlight) {
     return warmInFlight
@@ -255,6 +236,7 @@ export function warmTerminalPaneAccounts(): Promise<void> {
         warmInFlight = null
       }
     })
+    .then(isTerminalPaneAccountsWarm)
   warmInFlight = read
   return read
 }

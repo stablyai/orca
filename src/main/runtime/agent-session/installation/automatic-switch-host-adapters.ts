@@ -1,3 +1,8 @@
+import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { switchTargetHold } from './switch-target-hold'
+import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
+import { followAgyHostMove } from '../../../providers/accounts/automatic-antigravity-follow'
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -38,6 +43,7 @@ import {
   createCodexAutomaticTerminalAdapter,
   type CodexAutomaticTerminalRuntime
 } from '../../session-lifecycle/projection/codex-automatic-terminal-adapter'
+import { runAdvanceBlockedCodexSelectionForResume } from '../../../codex/history/resume/codex-resume-account-eligibility'
 
 export type HostAutomaticSwitchAdapterDeps = {
   settings: () => AccountSwitchSettings
@@ -58,6 +64,7 @@ export type HostAutomaticSwitchAdapterDeps = {
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   requireStore: () => {
     getSettings: () => AccountSwitchSettings
+    onSettingsChanged?: RuntimeStore['onSettingsChanged']
     updateSettings?: (patch: AccountSwitchStatePatch) => void
     flushPendingOrThrowAsync?: (opts: {
       drainToStableGeneration: boolean
@@ -67,22 +74,7 @@ export type HostAutomaticSwitchAdapterDeps = {
   onAntigravityAccountSwitched: (
     change: AntigravityHostSwitch
   ) => Promise<Pick<AntigravityAccountSelectResult, 'runningTerminals' | 'runningSessions'>>
-  onAutomaticClaudeAccountSelected: () => void
   terminalRuntime: AutomaticTerminalRuntime & CodexAutomaticTerminalRuntime
-}
-
-export function createAutomaticSwitchStateKey(
-  settings: () => AccountSwitchSettings,
-  accountWitness: (provider: AutomaticAccountSwitchProvider) => string
-) {
-  return (provider: AutomaticAccountSwitchProvider, now: number, extra = '') => {
-    const activeCooldowns = Object.entries(settings().accountCooldowns?.[provider] ?? {})
-      .filter(([, until]) => Number.isFinite(until) && until > now)
-      .map(([key]) => key)
-      .sort()
-      .join(',')
-    return `${accountWitness(provider)}:${activeCooldowns}${extra}`
-  }
 }
 
 export function createHostAutomaticSwitchAdapters(
@@ -99,7 +91,16 @@ export function createHostAutomaticSwitchAdapters(
           agentHookServer
         )
       }
-  const claudeTerminal = createClaudeAutomaticTerminalAdapter(terminalRuntime)
+  let host = hostSelectionId('claude', deps.settings())
+  let revision = 0
+  deps.requireStore().onSettingsChanged?.((_updates, settings) => {
+    const selected = hostSelectionId('claude', settings)
+    if (selected !== host) {
+      host = selected
+      revision += 1
+    }
+  })
+  const claudeTerminal = createClaudeAutomaticTerminalAdapter(terminalRuntime, () => revision)
   const codexTerminal = createCodexAutomaticTerminalAdapter(terminalRuntime)
   const agyTerminal = createAntigravityAutomaticTerminalAdapter(terminalRuntime)
 
@@ -112,6 +113,12 @@ export function createHostAutomaticSwitchAdapters(
     let inFlightSwitch: Promise<void> | null = null
     return {
       provider,
+      targetHold: switchTargetHold(
+        provider,
+        deps.settings,
+        deps.usageRateLimits,
+        terminal.hostAccount
+      ),
       label,
       after: () => automaticAccountSwitchAfter(deps.settings(), provider),
       idle: () => deps.hostAccountSelection(provider)?.accountMutationIdle() ?? true,
@@ -119,6 +126,21 @@ export function createHostAutomaticSwitchAdapters(
       hasOtherAccount: () => otherSavedAccount(deps.settings()),
       ...onwardAdapterMethods(provider, deps.settings),
       ...(terminal ? { terminal } : {}),
+      ...(provider === 'codex'
+        ? {
+            advanceBlockedSelectionForResume: (input) =>
+              runAdvanceBlockedCodexSelectionForResume(input, {
+                getInFlight: () => inFlightSwitch,
+                setInFlight: (flight) => {
+                  inFlightSwitch = flight
+                },
+                settings: deps.settings,
+                usageRateLimits: deps.usageRateLimits,
+                structuredAgentLaunchEnv: (s) => deps.structuredAgentLaunchEnv('codex', s),
+                selection: () => deps.hostAccountSelection('codex')
+              })
+          }
+        : {}),
       switch: async (input) => {
         if (inFlightSwitch) {
           await withTimeoutResult(inFlightSwitch, 15_000)
@@ -170,13 +192,7 @@ export function createHostAutomaticSwitchAdapters(
                 return recovery.transcriptPath
               },
               canPrepare: selection.accountMutationIdle,
-              select: async (id, beforeCommit) => {
-                const moved = await selection.selectHostAccountIfIdle(id, beforeCommit)
-                if (moved?.activeAccountId === id && provider === 'claude') {
-                  deps.onAutomaticClaudeAccountSelected()
-                }
-                return moved
-              }
+              select: (id, beforeCommit) => selection.selectHostAccountIfIdle(id, beforeCommit)
             }
           )
         } finally {
@@ -192,6 +208,7 @@ export function createHostAutomaticSwitchAdapters(
   const antigravityAdapter: AutomaticSwitchAdapter = {
     provider: 'antigravity',
     label: 'Antigravity',
+    targetHold: switchTargetHold('antigravity', deps.settings, deps.usageRateLimits),
     after: () =>
       deps.isAgyHost() ? automaticAccountSwitchAfter(deps.settings(), 'antigravity') : Infinity,
     idle: () => true,
@@ -199,6 +216,7 @@ export function createHostAutomaticSwitchAdapters(
       deps.stateKey('antigravity', now, `:${antigravityChatSignIn.get().revision}`),
     ...onwardAdapterMethods('antigravity', deps.settings, deps.launchAccountId),
     terminal: agyTerminal,
+    followHostMove: followAgyHostMove(deps, AGY_HOST_SELECTION.target),
     switch: async (input) => {
       const store = deps.requireStore()
       if (
