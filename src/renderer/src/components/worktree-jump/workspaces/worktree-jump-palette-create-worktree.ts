@@ -26,7 +26,7 @@ import {
 export function createWorktreeJumpPaletteWorktreeHandler({
   workspaces,
   openSession,
-  closeModal,
+  dismissForSelection,
   createLookupGuard,
   createWorktreeName,
   currentGitHubWorkItemPreview,
@@ -41,7 +41,6 @@ export function createWorktreeJumpPaletteWorktreeHandler({
   recordFeatureInteraction,
   repoMap,
   explicitSelectionRef,
-  skipRestoreFocusRef,
   taskSourceUrl,
   taskUrlCreatePreview
 }: WorktreeJumpPaletteCreateWorktreeInput): () => void {
@@ -71,11 +70,10 @@ export function createWorktreeJumpPaletteWorktreeHandler({
     const ghLink = parseGitHubIssueOrPRLink(trimmed)
     const ghNumber = parseGitHubIssueOrPRNumber(trimmed)
     const openComposer = (data: Record<string, unknown>): void => {
-      skipRestoreFocusRef.current = true
       prefetchCreateWorkspaceBaseForComposer(
         typeof data.initialRepoId === 'string' ? data.initialRepoId : undefined
       )
-      closeModal()
+      dismissForSelection()
       recordFeatureInteraction('cmd-j-create-workspace')
       queueMicrotask(() => {
         if (useAppStore.getState().activeModal === 'none') {
@@ -114,11 +112,10 @@ export function createWorktreeJumpPaletteWorktreeHandler({
                 ? { prefilledName: trimmed, initialRepoId: preview.initialRepoId }
                 : { prefilledName: trimmed }
             unsubscribe()
-            skipRestoreFocusRef.current = true
             prefetchCreateWorkspaceBaseForComposer(
               typeof data.initialRepoId === 'string' ? data.initialRepoId : undefined
             )
-            closeModal()
+            dismissForSelection()
             recordFeatureInteraction('cmd-j-create-workspace')
             openModal('new-workspace-composer', { ...data, telemetrySource: 'command_palette' })
             return true
@@ -211,8 +208,7 @@ export function createWorktreeJumpPaletteWorktreeHandler({
         if (!activation) {
           return
         }
-        skipRestoreFocusRef.current = true
-        closeModal()
+        dismissForSelection()
         if (!queueWorkspaceActivationTerminalFocus(activeMatch.id, activation)) {
           focusFallbackSurface()
         }
@@ -234,9 +230,8 @@ export function createWorktreeJumpPaletteWorktreeHandler({
       })
       const token = createLookupGuard.start()
       preserveCreateLookupOnCloseRef.current = true
-      skipRestoreFocusRef.current = true
       recordFeatureInteraction('cmd-j-create-workspace')
-      closeModal()
+      dismissForSelection()
       const closedModalData = useAppStore.getState().modalData
       void lookupGitHubWorkItemForSource({
         repoPath: repo.path,

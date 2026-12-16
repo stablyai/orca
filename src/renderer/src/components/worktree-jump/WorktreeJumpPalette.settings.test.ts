@@ -37,9 +37,11 @@ it('only defers the implicit default while ranking, and abandons it after lost n
     droppedNavigation: false
   }
   expect(getPaletteEnterAction(search)).toBe('defer')
-  expect(getPaletteEnterAction({ ...search, droppedNavigation: true })).toBe('discard')
+  const dropped = { ...search, droppedNavigation: true }
+  expect(getPaletteEnterAction(dropped)).toBe('discard')
+  expect(getPaletteEnterAction({ ...dropped, waitingForSettings: false })).toBe('discard')
   const explicitSelection = { query: 'terminal', itemId: 'new-terminal' }
-  expect(getPaletteEnterAction({ ...search, explicitSelection })).toBe('activate')
+  expect(getPaletteEnterAction({ ...dropped, explicitSelection })).toBe('activate')
   expect(
     getPaletteEnterAction({
       ...search,

@@ -115,29 +115,25 @@ export function usePalettePendingEnter({
       }
       const openInComposer = navigator.userAgent.includes('Mac') ? event.metaKey : event.ctrlKey
       cancel()
-      if (openInComposer && selectedTask) {
-        event.preventDefault()
-        event.stopPropagation()
-        if (query === deferredQuery) {
-          handleSelectTask(selectedTask.result, true)
-        }
-        return
-      }
+      const taskToCompose = openInComposer && selectedTask
       const action = getPaletteEnterAction({
         query,
         deferredQuery,
-        waitingForSettings,
+        // The composer shortcut targets the highlighted task even during a retry.
+        waitingForSettings: waitingForSettings && !taskToCompose,
         selectedItemId:
           resultsReady && selectedItemId === commandSelectedItemId ? selectedItemId : null,
         explicitSelection: explicitSelectionRef.current,
-        droppedNavigation: droppedNavigation.current
+        droppedNavigation: droppedNavigation.current && !rankingReady
       })
-      if (action === 'activate') {
+      if (action === 'activate' && !taskToCompose) {
         return
       }
       event.preventDefault()
       event.stopPropagation()
-      if (action === 'defer') {
+      if (action === 'activate' && taskToCompose) {
+        handleSelectTask(taskToCompose.result, true)
+      } else if (action === 'defer') {
         pending.current = { openInComposer }
       }
     }

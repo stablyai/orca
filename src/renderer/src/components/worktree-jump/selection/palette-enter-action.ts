@@ -18,11 +18,11 @@ export function getPaletteEnterAction({
   if (query !== deferredQuery) {
     return waitingForSettings && !explicitSelection && !droppedNavigation ? 'defer' : 'discard'
   }
-  if (
-    !waitingForSettings ||
-    (explicitSelection?.query === query && explicitSelection.itemId === selectedItemId)
-  ) {
+  if (explicitSelection?.query === query && explicitSelection.itemId === selectedItemId) {
     return 'activate'
   }
-  return droppedNavigation ? 'discard' : 'defer'
+  if (droppedNavigation) {
+    return 'discard'
+  }
+  return waitingForSettings ? 'defer' : 'activate'
 }

@@ -7,7 +7,7 @@ import type { WorktreeJumpPaletteTaskUrl } from '../tasks/use-worktree-jump-pale
 
 export type WorktreeJumpPaletteCreateWorktreeInput = Pick<
   WorktreeJumpPaletteStoreState,
-  'workspaces' | 'closeModal' | 'openModal' | 'recordFeatureInteraction'
+  'workspaces' | 'openModal' | 'recordFeatureInteraction'
 > &
   Pick<WorktreeJumpPaletteFilter, 'repoMap'> &
   Pick<
@@ -18,7 +18,6 @@ export type WorktreeJumpPaletteCreateWorktreeInput = Pick<
     | 'liveQueryRef'
     | 'preserveCreateLookupOnCloseRef'
     | 'explicitSelectionRef'
-    | 'skipRestoreFocusRef'
     | 'taskSourceUrl'
   > &
   Pick<WorktreeJumpPaletteQuickActions, 'prefetchCreateWorkspaceBaseForComposer'> &
@@ -30,4 +29,6 @@ export type WorktreeJumpPaletteCreateWorktreeInput = Pick<
     | 'linearIssueUrlIntent'
     | 'linearLookupRef'
     | 'taskUrlCreatePreview'
-  >
+  > & {
+    dismissForSelection: () => void
+  }
