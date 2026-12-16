@@ -2,12 +2,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, KeyRound } from 'lucide-react'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   checkProjectSecretsReadiness,
   isProjectSecretsMethodUnsupportedError
 } from '@/lib/project-secrets/project-secret-host-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
+import { appStoreActions } from '@/store/actions'
 
 type ProjectSecretsMissingBannerProps = {
   repoId: string
@@ -21,9 +23,9 @@ export function ProjectSecretsMissingBanner({
   hostId
 }: ProjectSecretsMissingBannerProps): React.JSX.Element | null {
   const t = useTranslate()
-  const projects = useAppStore((s) => s.projects)
-  const projectHostSetups = useAppStore((s) => s.projectHostSetups)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
+  const projects = useAppStoreKey('projects')
+  const projectHostSetups = useAppStoreKey('projectHostSetups')
+  const openSettingsTarget = appStoreActions.openSettingsTarget
 
   const project = useMemo(() => {
     if (projectId) {

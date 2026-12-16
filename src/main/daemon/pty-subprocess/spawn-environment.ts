@@ -1,3 +1,4 @@
+import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
 import { getLegacyOpenCodeEnvKeysToDelete } from '../../opencode/status-hooks/legacy-shared-config-dir'
 import { restoreManagedDataAccountEnvironment } from '../../../shared/agent-launch/environment/managed-data-account-environment'
 import { restoreOrStripOverlayEnv } from '../../../shared/agent-launch/startup/agent-overlay-env'
@@ -248,11 +249,17 @@ export function finalizeDaemonPtyEnvironment(
   stripPiProcessOwnerEnv(env)
   // A live daemon pins this runtime across app updates; callers cannot name the host executable.
   for (const key of Object.keys(env)) {
-    if (key.toUpperCase() === 'ORCA_AGENT_HOOK_NODE') {
+    const upper = key.toUpperCase()
+    if (
+      upper === 'ORCA_AGENT_HOOK_NODE' ||
+      upper === 'ORCA_TERMINAL_HOST_BIN' ||
+      upper === 'ORCA_APP_RESOURCES_PATH'
+    ) {
       delete env[key]
     }
   }
-  if (process.platform === 'win32') {
+  // A Bun AOT binary cannot run arbitrary .cjs hook scripts; let hook scripts use their Electron/Node path.
+  if (process.platform === 'win32' && !isBunAotExecutable()) {
     env.ORCA_AGENT_HOOK_NODE = process.execPath
   }
 }

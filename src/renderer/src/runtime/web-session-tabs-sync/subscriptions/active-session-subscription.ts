@@ -2,7 +2,6 @@ import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rp
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isRuntimeSubscriptionReplayResponse } from '../../../../../shared/remote-runtime/rpc/runtime-subscription-replay'
 import { useAppStore } from '../../../store/index'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { isFrameDrawnServerWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
 import { isActiveSessionSubscriptionSelected } from './active-session-subscription-selection'
 import { getRuntimeEnvironmentRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
@@ -49,6 +48,7 @@ import { hostSnapshotAffirmsWorktreeContents } from '../../../../../shared/remot
 import type { SessionTabsSnapshotHandler } from '../visibility-resume/visibility-resume-types'
 import { subscribeRuntimeEnvironment } from '../../rpc/environment-revisions/runtime-environment-pairing-refresh'
 import * as streamEvents from './session-tabs-stream-events'
+import { holdWhileRelayedHostAsleep } from './relayed-host-held-subscription'
 
 type Ref<T> = { current: T }
 
@@ -145,9 +145,9 @@ export function installActiveSessionTabsSubscription({
       hasLiveLocalPty,
       skipWakeRespawn:
         shouldSkipWebRuntimeWakeTerminalRespawn(activeWorktreeId) ||
-        // Switch point: ORCA_LAYOUT_OWNER_IS_MAIN && — a frame-drawn workspace's terminals are not the mirror's to respawn.
-        // Interim (ledger L240): respawn stays only for servers without `layout.intents.v1`, until Phase 2.
-        (ORCA_LAYOUT_OWNER_IS_MAIN && isFrameDrawnServerWorkspace(environmentId, activeWorktreeId))
+        // A frame-drawn workspace's terminals are not the mirror's to respawn.
+        // Interim (ledger L240): respawn stays only for servers without `layout.remoteClient.v1`, until Phase 2.
+        isFrameDrawnServerWorkspace(environmentId, activeWorktreeId)
     })
     let settle: HostSessionMirrorSettle | null = decision.apply
       ? null
@@ -219,7 +219,7 @@ export function installActiveSessionTabsSubscription({
   }
 
   const parking = installWindowVisibilitySubscriptionParking([
-    {
+    holdWhileRelayedHostAsleep(environmentId, {
       subscribe: (isCurrent, { ended }) =>
         subscribeRuntimeEnvironment(
           {
@@ -294,7 +294,7 @@ export function installActiveSessionTabsSubscription({
         ),
       onSubscribeError: streamEvents.warnSessionTabsSubscribeFailed,
       onUnsubscribeError: streamEvents.warnSessionTabsUnsubscribeFailed
-    }
+    })
   ])
   return Object.assign(
     () => {

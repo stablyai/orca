@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { Activity, useLayoutEffect, useRef } from 'react'
+import { Activity, useLayoutEffect } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { render } from '@testing-library/react'
 import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
@@ -97,10 +97,8 @@ function RetiredHarness({
   virtualizer: FakeVirtualizer
   transcriptKey: string
 }): null {
-  const scrollRef = useRef<HTMLDivElement | null>(null)
   useNativeChatRetiredMeasurements({
     itemKeys,
-    scrollRef,
     virtualizer: asVirtualizer(virtualizer),
     transcriptKey
   })
@@ -218,6 +216,25 @@ describe('use-native-chat-kept-row-sizes invariants', () => {
     expect(virtualizer.measure).not.toHaveBeenCalled()
     expect(virtualizer.itemSizeCache.get('r2')).toBe(160)
     expect(virtualizer.itemSizeCache.get('r3')).toBe(180)
+  })
+
+  it("keeps a row's fractional height, and the cached one while hidden", () => {
+    const virtualizer = createFakeVirtualizer([makeItem(0, 'r0', 25)])
+    const el = document.createElement('div')
+    el.setAttribute('data-index', '0')
+
+    const size = measureNativeChatRowElement(
+      el,
+      makeResizeEntry(25.125),
+      asVirtualizer(virtualizer)
+    )
+    expect(size).toBe(25.125)
+
+    virtualizer.itemSizeCache.set('r0', size)
+    virtualizer.options.useCachedMeasurements = true
+    expect(measureNativeChatRowElement(el, makeResizeEntry(0), asVirtualizer(virtualizer))).toBe(
+      25.125
+    )
   })
 
   it('drops unmeasured seeded rows that leave the visible range before ResizeObserver fires', () => {
@@ -505,7 +522,10 @@ describe('use-native-chat-kept-row-sizes invariants', () => {
       <RetiredHarness itemKeys={['keep-0']} virtualizer={virtualizer} transcriptKey="chat-a" />
     )
 
-    expect(virtualizer.measure).toHaveBeenCalledTimes(1)
+    expect(virtualizer.measure).not.toHaveBeenCalled()
+    expect(virtualizer.resizeItem).not.toHaveBeenCalled()
+    expect(virtualizer.itemSizeCache.has('retired-0')).toBe(false)
+    expect(virtualizer.itemSizeCache.get('keep-0')).toBe(80)
     expect(mermaidDiagramCountChanged(handle, 'retired-0')).toBe(false)
     expect(mermaidDiagramCountChanged(handle, 'keep-0')).toBe(true)
     const returning = document.createElement('div')

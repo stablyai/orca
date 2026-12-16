@@ -11,6 +11,7 @@ import {
 } from '../../shared/connector-bot-lark-contract'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { connectorStateFolder } from '../bots/profile-state-root'
+import { writeSealedConnectorCredentials } from '../connector-cloud/local-connector-host-lifecycle'
 import { credentialFileExists, inCredentialFileOrder } from '../credentials/credential-file-io'
 import {
   CredentialDecryptionError,
@@ -31,6 +32,7 @@ const LarkAppCredentialSchema = lazyZodSchema(() =>
     botOpenId: z.string().min(1).optional(),
     botName: z.string().optional(),
     groupMsgStatus: LarkGroupMsgStatusSchema.optional(),
+    appEnabled: z.boolean().optional(),
     installationId: z.string().min(1).optional(),
     updatedAt: z.string().min(1)
   })
@@ -54,6 +56,7 @@ export type LarkAppCredential = {
   botOpenId?: string
   botName?: string
   groupMsgStatus?: LarkGroupMsgStatus
+  appEnabled?: boolean
   installationId?: string
   updatedAt: string
 }
@@ -108,6 +111,23 @@ export class LarkCredentialStore {
       })
       map[saved.appId] = saved
       await this.writeMap(map)
+      return saved
+    })
+  }
+
+  /** Atomically overwrites an unreadable store with a single validated app entry. */
+  overwriteWithApp(input: LarkAppCredentialInput): Promise<LarkAppCredential> {
+    return this.serialized(async () => {
+      const saved: LarkAppCredential = LarkAppCredentialSchema.parse({
+        ...input,
+        installationId: input.installationId ?? randomUUID(),
+        updatedAt: input.updatedAt ?? new Date().toISOString()
+      })
+      await writeSealedConnectorCredentials(
+        'Lark',
+        this.filePath,
+        JSON.stringify({ version: 1, apps: { [saved.appId]: saved } })
+      )
       return saved
     })
   }

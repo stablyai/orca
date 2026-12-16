@@ -15,6 +15,7 @@ import { RichMarkdownTaskItem } from '../lists/rich-markdown-task-item'
 import { createRichMarkdownTable } from '../tables/rich-markdown-table'
 import { TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import { BlockMath, InlineMath } from '@tiptap/extension-mathematics'
+import { MARKDOWN_MATH_KATEX_SETTINGS } from '../../../../../../shared/markdown/markdown-math-rules'
 import { createRichMarkdownExtension } from './rich-markdown-extension'
 import { RichMarkdownClipboardLinkOrigin } from '../clipboard/rich-markdown-clipboard-link-origin'
 import {
@@ -41,6 +42,7 @@ import { createRichMarkdownAnnotationHighlightExtension } from '../review/rich-m
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { createRichMarkdownHtmlSuperscriptLink } from '../citations/rich-markdown-html-superscript-link'
 import type { RichMarkdownHtmlSuperscriptLinkContext } from '../citations/rich-markdown-html-superscript-link-context'
+import { RichMarkdownListItem } from '../lists/rich-markdown-list-item'
 import { RichMarkdownOrderedList } from '../lists/rich-markdown-ordered-list'
 import { RichMarkdownParagraph } from './rich-markdown-paragraph'
 import { RichMarkdownHeading } from './rich-markdown-heading'
@@ -83,10 +85,12 @@ export function createRichMarkdownExtensions({
       code: false,
       codeBlock: false,
       orderedList: false,
+      listItem: false,
       heading: false,
       paragraph: false,
       trailingNode: false
     }),
+    RichMarkdownListItem,
     RichMarkdownParagraph,
     RichMarkdownHeading,
     RichMarkdownTrailingParagraph,
@@ -265,9 +269,7 @@ export function createRichMarkdownExtensions({
     TableHeader,
     TableCell,
     InlineMath.configure({
-      katexOptions: {
-        throwOnError: false
-      }
+      katexOptions: { ...MARKDOWN_MATH_KATEX_SETTINGS, throwOnError: false }
     }),
     BlockMath.extend({
       markdownTokenizer:
@@ -279,10 +281,7 @@ export function createRichMarkdownExtensions({
             }
           : BlockMath.config.markdownTokenizer
     }).configure({
-      katexOptions: {
-        displayMode: true,
-        throwOnError: false
-      }
+      katexOptions: { ...MARKDOWN_MATH_KATEX_SETTINGS, displayMode: true, throwOnError: false }
     }),
     createRichMarkdownLiteral(codec.transport),
     ...(htmlSuperscriptLinks

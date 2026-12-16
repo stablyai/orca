@@ -26,7 +26,7 @@ export type SameFileDefinitions = {
   ownDeclTargets: SymbolDefinitionTarget[]
   /** Definitions local to a function that does not contain the cursor. */
   outOfScopeTargets: SymbolDefinitionTarget[]
-  /** Real import / `export ... from` statements that mention the symbol, joined in document order.
+  /** Real import / `export ... from` / macro statements that mention the symbol, joined in document order.
    * Null when the grammar has no import captures or the tree has syntax errors. */
   importStatementsText: string | null
 }
@@ -51,7 +51,8 @@ const FUNCTION_SCOPE_TYPES: Partial<Record<TreeSitterGrammarId, ReadonlySet<stri
 export async function lookupSameFileDefinitions(
   request: ResolveDefinitionRequest,
   grammarId: TreeSitterGrammarId,
-  findDefinitions: DefinitionSearchHost['findDefinitions']
+  findDefinitions: DefinitionSearchHost['findDefinitions'],
+  scanFile: typeof scanSameFileDefinitions
 ): Promise<SameFileDefinitions> {
   const { lineNumber, column, sourceText, symbolName } = request
   const scan: SameFileDefinitionScan = findDefinitions
@@ -59,7 +60,7 @@ export async function lookupSameFileDefinitions(
         sites: await findDefinitions(grammarId, sourceText, symbolName),
         importStatementsText: null
       }
-    : await scanSameFileDefinitions(grammarId, sourceText, symbolName, lineNumber, column)
+    : await scanFile(grammarId, sourceText, symbolName, lineNumber, column)
   // `obj.pay()` / `obj?.pay()` names a member, so same-file methods stay ahead of a same-named import.
   const isMemberAccess = isMemberAccessAtCursor(request.lineText, column, symbolName)
   const targets: SymbolDefinitionTarget[] = []
@@ -83,12 +84,13 @@ export async function lookupSameFileDefinitions(
   }
 }
 
-async function scanSameFileDefinitions(
+export async function scanSameFileDefinitions(
   grammarId: TreeSitterGrammarId,
   sourceText: string,
   symbolName: string,
   lineNumber: number,
-  column: number
+  column: number,
+  { moduleScopeImportsOnly = false }: { moduleScopeImportsOnly?: boolean } = {}
 ): Promise<SameFileDefinitionScan> {
   const unavailable: SameFileDefinitionScan = { sites: [], importStatementsText: null }
   if (!symbolName || !sourceText.includes(symbolName)) {
@@ -99,7 +101,11 @@ async function scanSameFileDefinitions(
     grammarId,
     sourceText,
     (tree, grammar) => {
-      const { definitionNodes, importNodes } = collectSymbolCaptures(tree, grammar, symbolName)
+      const captures = collectSymbolCaptures(tree, grammar, symbolName)
+      if (!captures) {
+        return unavailable
+      }
+      const { definitionNodes, importNodes } = captures
       const sites = definitionNodes.map((node): SameFileDefinitionSite => {
         const site = nodeToSite(node)
         return scopeTypes && isLocalToFunctionOutside(node, scopeTypes, lineNumber, column)
@@ -110,6 +116,7 @@ async function scanSameFileDefinitions(
         return { sites, importStatementsText: null }
       }
       const importStatementsText = importNodes
+        .filter((node) => !moduleScopeImportsOnly || !isInsidePythonLocalScope(node))
         .map((node) => node.text)
         .filter((statement) => statement.includes(symbolName))
         .join('\n')
@@ -117,6 +124,15 @@ async function scanSameFileDefinitions(
     },
     unavailable
   )
+}
+
+function isInsidePythonLocalScope(importNode: Node): boolean {
+  for (let node = importNode.parent; node; node = node.parent) {
+    if (node.type === 'function_definition' || node.type === 'class_definition') {
+      return true
+    }
+  }
+  return false
 }
 
 function isLocalToFunctionOutside(

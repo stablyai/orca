@@ -21,54 +21,6 @@
   outline: none;
 }
 
-.pane-manager-root .xterm {
-  height: 100%;
-  width: 100%;
-}
-
-/* xterm 6 uses .xterm-scrollable-element's DOM scrollbar; suppress xterm.css's legacy native
-   scrollbar on the unused .xterm-viewport so Linux classic scrollbars cannot allocate a wider gutter (#61189). */
-.xterm .xterm-viewport {
-  overflow-y: hidden;
-  scrollbar-width: none;
-}
-
-.xterm .xterm-viewport::-webkit-scrollbar {
-  display: none;
-}
-
-/* Override xterm.css’s black viewport layer, which leaks 1px lines on light terminals at fractional positions.
-   Reuse the themed xterm background and main.css scrollbar rules, including outside the pane manager. */
-.xterm:not(.allow-transparency) .xterm-viewport {
-  background-color: transparent;
-}
-
-/* Why: under forced colors the theme already paints OS colors; opting out keeps the DOM renderer's
-   ANSI colors and cursor, matching the WebGL canvas the browser cannot recolor. */
-.xterm .xterm-screen {
-  forced-color-adjust: none;
-}
-
-/* Round DOM scrollbar thumbs; xterm’s square default has no configuration option. */
-.xterm .xterm-scrollable-element > .xterm-scrollbar > .xterm-slider {
-  border-radius: 4px;
-}
-
-/* Set left:0 explicitly: xterm’s left:auto lets Blink offset IME candidates from the cursor. */
-.pane-manager-root .xterm .xterm-helpers {
-  left: 0;
-}
-
-.pane-manager-root .xterm .xterm-helper-textarea {
-  /* Why: Chromium can still paint the native caret for xterm's hidden helper
-     textarea on Windows, which shows up as a stale cursor during redraws. */
-  caret-color: transparent;
-}
-
-.xterm.orca-ime-composer-placeholder .xterm-composition-remainder {
-  visibility: hidden;
-}
-
 /* Divider (pre-E′ look): a line between split terminal panes, drawn by ::after so that setting
    `background` on the element never hides it. Settings own the color (--orca-terminal-divider-color, set on
    the terminal container) and thickness (--orca-terminal-divider-thickness, set on the pane root); the values
@@ -428,11 +380,11 @@
   container-type: inline-size;
 }
 
-.pane-title-bar[data-split] {
+.pane-title-bar[data-pane-header] {
   --orca-pane-title-button-fg: var(--orca-pane-title-fg);
 }
 
-.pane-title-bar[data-split] .pane-title-main {
+.pane-title-bar[data-pane-header] .pane-title-main {
   align-items: center;
   gap: 5px;
   overflow: hidden;
@@ -451,12 +403,12 @@
   overflow: hidden;
 }
 
-.pane-title-bar[data-split] .pane-title-labels:has(~ .pane-title-recent-images) {
+.pane-title-bar[data-pane-header] .pane-title-labels:has(~ .pane-title-recent-images) {
   flex: 1 1 auto;
   min-width: min(40%, calc(var(--spacing) * 16));
 }
 
-.pane-title-bar[data-split] .pane-title-text {
+.pane-title-bar[data-pane-header] .pane-title-text {
   flex: 0 1 auto;
   max-width: 100%;
   height: var(--orca-pane-title-height);
@@ -540,8 +492,8 @@
 }
 
 @container (max-width: 64px) {
-  .pane-title-bar[data-split] .pane-title-lead + .pane-title-labels,
-  .pane-title-bar[data-split] .pane-title-drag-handle {
+  .pane-title-bar[data-pane-header] .pane-title-lead + .pane-title-labels,
+  .pane-title-bar[data-pane-header] .pane-title-drag-handle {
     display: none;
   }
 
@@ -798,6 +750,7 @@
 
 /* Reserve the header row plus vertical padding (at least 1px so subpixel header rounding never clips row 0). */
 :is(
+    .terminal-pane-root[data-pane-headers] .pane,
     .pane[data-has-title],
     .pane[data-has-recent-images],
     .has-multiple-panes .pane:not([data-pane-zoomed])
@@ -820,6 +773,7 @@
 }
 
 :is(
+    .terminal-pane-root[data-pane-headers] .pane,
     .pane[data-has-title],
     .pane[data-has-recent-images],
     .has-multiple-panes .pane:not([data-pane-zoomed])
@@ -866,6 +820,7 @@
 }
 
 :is(
+    .terminal-pane-root[data-pane-headers] .pane,
     .pane[data-has-title],
     .pane[data-has-recent-images],
     .has-multiple-panes .pane:not([data-pane-zoomed])

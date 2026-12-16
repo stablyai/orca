@@ -62,6 +62,10 @@ export function useTerminalPaneLayoutBindings(controller: TerminalPaneLayoutCont
         notifyQueuedRestartPaneBound(tabId, ptyId)
         return
       }
+      // Why: main's close frame already dropped this leaf; rewriting the layout would be a no-op save.
+      if (!Object.hasOwn(existingBindings, leafId) && !repairActiveLeafOnClear) {
+        return
+      }
       const nextBindings = { ...existingBindings }
       delete nextBindings[leafId]
       const nextLayout = {

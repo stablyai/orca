@@ -33,11 +33,7 @@ import {
   nativeChatFontScale,
   useNativeChatTextSettings
 } from '../../preferences/native-chat-text-settings'
-import {
-  scaledType,
-  TRANSCRIPT_GLYPH_SLOT,
-  TRANSCRIPT_TEXT_INDENT
-} from '../../transcript/messages/mobile-native-chat-message-styles'
+import { scaledType } from '../../transcript/messages/mobile-native-chat-message-styles'
 
 type DockRow = WorkerDockEntry & { question?: string }
 
@@ -269,7 +265,12 @@ function MobileNativeChatWorkerDockImpl({
               onPress={() => setOpen(true)}
             >
               <View style={styles.dotSlot}>
-                <AgentStateDot state={dotState(shown[0].state)} decorative />
+                <AgentStateDot
+                  state={dotState(shown[0].state)}
+                  size={WORKER_DOCK_RING_SIZE}
+                  ringStrokeWidth={WORKER_DOCK_RING_STROKE}
+                  decorative
+                />
               </View>
               <Text
                 style={[styles.line, scaledType(LINE_SIZE, fontScale, 5)]}
@@ -291,15 +292,21 @@ function MobileNativeChatWorkerDockImpl({
 export const MobileNativeChatWorkerDock = memo(MobileNativeChatWorkerDockImpl)
 
 const LINE_SIZE = 17
+// Centred in the shell strip's 14pt icon slot, so mark and label share that strip's columns at any zoom.
+const WORKER_DOCK_SLOT_SIZE = 14
+const WORKER_DOCK_RING_SIZE = 12
+const WORKER_DOCK_RING_STROKE = 1.5
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  // The dot centres on the transcript's icon column and the words start on its text column.
   header: {
     minHeight: 44,
-    paddingLeft: 0,
-    gap: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT
+    gap: spacing.xs
   },
-  dotSlot: { width: TRANSCRIPT_GLYPH_SLOT, alignItems: 'center' },
+  dotSlot: {
+    width: WORKER_DOCK_SLOT_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
   line: {
     flex: 1,
     minWidth: 0,

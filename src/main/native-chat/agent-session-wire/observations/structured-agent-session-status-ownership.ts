@@ -280,8 +280,8 @@ export class StructuredAgentSessionStatusOwnership {
     }
   }
 
-  childWorkOpen(sessionId: string): boolean {
-    return this.open.hasOpen(sessionId)
+  childWorkOpen(sessionId: string, filter?: 'non-agent'): boolean {
+    return this.open.hasOpen(sessionId, filter)
   }
 
   /** Includes provider work rejected by display storage. */

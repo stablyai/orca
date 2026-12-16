@@ -206,6 +206,16 @@ export class AcpSessionRuntime {
     )
   }
 
+  // This command's end_turn belongs only to its own request. Leave the primary prompt slot alone.
+  steerCommand(text: string, settled?: () => void): Promise<PromptResponse> {
+    const prompt: PromptRequest['prompt'] = [{ type: 'text', text: `/steer ${text}` }]
+    const params = { sessionId: this.sessionId(), prompt }
+    // Clear the receipt before another update in the same read can reach the primary prompt.
+    return this.call('session/prompt', params, PromptResponseSchema, settled, 30_000, {
+      rejected: settled
+    })
+  }
+
   /** Stop and steering share this notification; the adapter owns their completion policy. */
   cancel(options: { meta?: CancelNotification['_meta'] } = {}): Promise<void> {
     if (!this.started) {

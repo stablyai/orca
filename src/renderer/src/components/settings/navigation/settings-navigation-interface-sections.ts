@@ -27,6 +27,7 @@ export function buildInterfaceSettingsSections(
     managedBrowserCreationEnabled,
     mobileEmulatorCreationEnabled,
     showWorkspaceCardLayout,
+    showPluginIconTheme,
     worktreeCardStyleInSettings,
     floatingWorkspaceShortcutsActive,
     workspaceBoardAvailable = true
@@ -49,7 +50,8 @@ export function buildInterfaceSettingsSections(
           showSystemTray: showDesktopOnlySettings && !isMac,
           showMenuBarIcon: showDesktopOnlySettings && isMac,
           showTilingWindowMode: showDesktopOnlySettings && !isMac && !isWindows,
-          showWorkspaceCardLayout
+          showWorkspaceCardLayout,
+          showPluginIconTheme
         }),
         ...(worktreeCardStyleInSettings ? [getWorktreeCardStyleEntry()] : [])
       ],
@@ -108,6 +110,7 @@ export function buildInterfaceSettingsSections(
         'Keyboard shortcuts for common actions.'
       ),
       icon: Keyboard,
+      searchKeywords: ['hotkeys', 'keybinds', 'keybindings', 'keymaps'],
       searchEntries: getShortcutsPaneSearchEntries({
         includeManagedBrowser: managedBrowserCreationEnabled,
         includeMobileEmulator: mobileEmulatorCreationEnabled,

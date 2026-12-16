@@ -28,6 +28,8 @@ export type ProfileStateWorkerAuthorityOptions = {
   onSaveDelayChanged?: (delayed: boolean) => void
   /** Close the writer thread after this long without a command; the next one reopens it (~22 ms). */
   writerIdleStopMs?: number
+  /** Upper bound when repeated short reopens adaptively extend the idle stop delay. */
+  writerIdleStopMaxMs?: number
 }
 
 /** Main owns backup scheduling; the worker owns every live SQL command while it runs. */
@@ -49,6 +51,7 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
   ) {
     this.idleStop = new ProfileStateIdleWriterStop({
       delay: () => this.options.writerIdleStopMs,
+      maxDelay: () => this.options.writerIdleStopMaxMs,
       getWriter: () => this.writer,
       shouldSchedule: () => Boolean(this.closing || this.inFlight > 0),
       stop: (writer) => this.stopIdleWriter(writer)
@@ -248,6 +251,7 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
       throw error
     }
     this.reopenPolicy.recordSuccess()
+    this.idleStop.recordReopen()
     return writer
   }
 
@@ -310,6 +314,7 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
         if (this.writer === writer) {
           this.writer = null
           this.stoppedRevision = revision
+          this.idleStop.recordIdleStop()
         }
       }
     )

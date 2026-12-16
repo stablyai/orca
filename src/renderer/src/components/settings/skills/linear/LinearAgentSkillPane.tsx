@@ -11,7 +11,7 @@ import {
 import { LinearApiKeyDialog } from '@/components/integrations/task-trackers/linear-api-key-dialog'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { Button } from '@/components/ui/button'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ORCA_LINEAR_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { getLinearUsageExamples } from '@/lib/work-items/linear/linear-usage-examples'
 import type { SkillUsageExample } from '@/lib/skills/examples/skill-usage-example'
@@ -31,6 +31,7 @@ import { SkillUsageExamplesSection } from '../../../skills/examples/SkillUsageEx
 import { LINEAR_INTEGRATION_SECTION_ID } from '../../../integrations/task-trackers/task-provider-integration-section-ids'
 import { useLinearAgentSkillSetup } from '../../../../hooks/skills/installation/use-linear-agent-skill-setup'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 const LINEAR_EXAMPLE_ICONS: Record<string, LucideIcon> = {
   'read-ticket': BookOpen,
@@ -46,13 +47,13 @@ function resolveLinearExampleIcon(example: SkillUsageExample): LucideIcon {
 
 export function LinearAgentSkillPane(): React.JSX.Element {
   const t = useTranslate()
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
-  const settings = useAppStore((state) => state.settings)
-  const linearStatusChecked = useAppStore((state) => state.linearStatusChecked)
-  const linearStatusContextKey = useAppStore((state) => state.linearStatusContextKey)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const settings = useAppStoreKey('settings')
+  const linearStatusChecked = useAppStoreKey('linearStatusChecked')
+  const linearStatusContextKey = useAppStoreKey('linearStatusContextKey')
   const linearConnected = useLinearProviderConnected()
-  const checkLinearConnection = useAppStore((state) => state.checkLinearConnection)
+  const checkLinearConnection = appStoreActions.checkLinearConnection
   const [linearKeyDialogOpen, setLinearKeyDialogOpen] = useState(false)
   const skillSetup = useLinearAgentSkillSetup()
 
@@ -80,12 +81,11 @@ export function LinearAgentSkillPane(): React.JSX.Element {
   const connectionChecking =
     linearStatusContextKey !== providerRuntimeContextKey || !linearStatusChecked
 
-  const skillPanel = (
+  const renderSkillRow = (title: string, description: string): React.JSX.Element => (
     <AgentSkillSetupPanel
-      variant="inline"
-      hideHeader
-      title={t('auto.components.settings.LinearAgentSkillPane.skillTitle', 'Linear skill')}
-      description={null}
+      variant="checklist"
+      title={title}
+      description={description}
       skillNames={[ORCA_LINEAR_SKILL_NAME]}
       installedSkillNames={[skillSetup.updateSkillName]}
       installed={skillSetup.skillInstalled}
@@ -105,7 +105,7 @@ export function LinearAgentSkillPane(): React.JSX.Element {
         'How Linear works in Orca: browse issues, start linked workspaces, and let agents update tickets with /orca-linear.'
       )}
       keywords={getLinearAgentSkillPaneSearchEntries()[0].keywords}
-      className="space-y-8"
+      className="space-y-10"
     >
       <LinearAgentSkillGuide
         readiness={{
@@ -120,7 +120,7 @@ export function LinearAgentSkillPane(): React.JSX.Element {
         onManageLinearAccess={
           linearConnected ? openIntegrationSettings : () => setLinearKeyDialogOpen(true)
         }
-        skillPanel={skillPanel}
+        renderSkillRow={renderSkillRow}
       />
 
       <SkillUsageExamplesSection

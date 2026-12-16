@@ -4,7 +4,11 @@ import {
 } from '@/lib/browser/navigation/http-link-destinations'
 import { canShowWorkspaceFileBrowserAction } from '@/lib/browser/documents/file-preview'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
-import { statConfinedFile } from './terminal-file-open-deps'
+import {
+  reportTerminalFileOpenError,
+  statConfinedFile,
+  type TerminalFileOpenDeps
+} from './terminal-file-open-deps'
 import { openDetectedFilePath } from './terminal-file-open-routing'
 import {
   getTerminalFileContext,
@@ -33,6 +37,8 @@ import { isRevealOrEditorOpenBlocked } from '@/lib/files/os-open/local-path-open
 import '@/store/slices/editor/tabs/editor-open-target-group'
 import { canOpenLinkInSourceGroup } from '@/lib/links/placement/link-open-intent'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { showFileLinkOpenFailureToast } from '@/lib/files/open/file-link-open-failure-toast'
+import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import type { FileOpenFailure } from './terminal-file-open-failure'
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
@@ -55,6 +61,7 @@ export type TerminalFileLinkActionDeps = {
   /** Require the resolved file to stay inside worktreePath (no cross-workspace fallback, host grant, symlink escape, or directory). */
   confineToWorktree?: boolean
   onContainmentRefused?: (reason: 'outside-worktree' | 'is-directory') => void
+  openInOwnerWindow?: TerminalFileOpenDeps['openInOwnerWindow']
 }
 
 export type FileLinkActions = Pick<
@@ -190,6 +197,9 @@ export function buildFileLinkActions(
         external: true,
         label: getRevealInFileManagerLabel(t),
         run: async () => {
+          if (refuseStoppedWslHostFile(fileContext, mappedPath, true)) {
+            return
+          }
           if (deps.confineToWorktree) {
             const confinedStat = await statConfinedFile(
               fileContext,
@@ -205,23 +215,27 @@ export function buildFileLinkActions(
             await revealInFileManager(mappedPath, revealOwner)
             return
           }
+          const reportFailure =
+            deps.onOpenFailure ?? ((failure) => showFileLinkOpenFailureToast(mappedPath, failure))
           try {
             const resolved = await resolveHostWorkspaceFile(fileContext, mappedPath, {
               terminalHandle: deps.terminalHandle,
               hostFileOnly: true,
               openWithSystemDefault: true
             })
-            const revealPath =
-              resolved && (resolved.kind === 'host' || resolved.kind === 'grant')
-                ? resolved.absolutePath
-                : mappedPath
-            await revealInFileManager(revealPath, revealOwner)
-          } catch (error) {
-            if (deps.onOpenFailure) {
-              deps.onOpenFailure({ verdict: 'unverifiable', error })
+            if (resolved && (resolved.kind === 'host' || resolved.kind === 'grant')) {
+              await revealInFileManager(resolved.absolutePath, revealOwner)
               return
             }
-            await revealInFileManager(mappedPath, revealOwner)
+            reportFailure({ verdict: 'missing' })
+          } catch (error) {
+            reportTerminalFileOpenError(
+              error,
+              () => true,
+              { onOpenFailure: reportFailure },
+              fileContext,
+              mappedPath
+            )
           }
         }
       }

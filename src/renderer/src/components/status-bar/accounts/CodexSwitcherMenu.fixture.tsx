@@ -9,7 +9,7 @@ import type {
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Toaster } from '@/components/ui/sonner'
 import { CodexSwitcherMenu } from './CodexSwitcherMenu'
 import {
@@ -150,7 +150,7 @@ function managed(account: SampleAccount): CodexManagedAccount {
 }
 
 function FixtureSwitcher(props: React.ComponentProps<typeof CodexSwitcherMenu>) {
-  const rateLimits = useAppStore((state) => state.rateLimits)
+  const rateLimits = useAppStoreKey('rateLimits')
   const local = useAccountOwnerUsage({ target: { kind: 'local' }, wslHostDistro: null }, rateLimits)
   if (props.ownerUsage.owner?.target.kind !== 'local' || !local.rateLimits.codex) {
     return <CodexSwitcherMenu {...props} />

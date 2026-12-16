@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { createWorktreePaletteRequestGuard } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import { PALETTE_CLOSE_LINGER_MS } from './worktree-jump-palette-model'
 import { WorktreeJumpPaletteSurface } from './worktree-jump-palette-surface'
@@ -7,7 +7,7 @@ import { useWorktreeJumpPaletteController } from './use-worktree-jump-palette-co
 import { useResultsReadyAfterOpeningPaint } from './state/use-results-ready-after-opening-paint'
 
 export default function WorktreeJumpPalette(): React.JSX.Element | null {
-  const visible = useAppStore((state) => state.activeModal === 'worktree-palette')
+  const visible = useAppStoreKey('activeModal', (activeModal) => activeModal === 'worktree-palette')
   const [lingering, setLingering] = useState(visible)
   useEffect(() => {
     if (visible) {

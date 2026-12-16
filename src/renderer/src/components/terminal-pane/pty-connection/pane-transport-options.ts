@@ -2,7 +2,6 @@ import { useAppStore } from '@/store'
 import { resolveWindowsShellOverride } from '@/lib/pane-manager/terminal-protocol/windows-pty-compatibility'
 import { notifyTerminalTypingDiscardedBeforeBind } from '../input/terminal-input-not-sent-notice'
 import { terminalShowsReplayedHistory } from '../snapshots/replayed-history-terminals'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import { mirroredPaneResumeHint } from './startup/mirrored-pane-resume-hint'
 import { shouldRetainDisposedPaneSpawn } from './spawn/disposed-spawn-retention'
@@ -10,6 +9,7 @@ import { findColdRestoreResumeSource } from './startup/cold-restore-resume-start
 import { mainStartsPane } from './spawn/main-starts-pane'
 import { requestTerminalPaneRecovery } from '../render-health/recovery/terminal-pane-recovery'
 import type { IpcPtyTransportOptions } from '../pty-transport/pty-transport-types'
+import { commandSessionOptions } from '@/lib/agent-session/launch/startup/command-session-options'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 
 /** A split waiting on its inherited cwd, or remounted with handed-off keys; it holds keys as before. */
@@ -135,14 +135,12 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
       ? {
           keepTypeAheadForNewTerminal: (phase: 'connect' | 'bind') =>
             !paneMayShowOldTerminal(session, phase === 'bind'),
-          ...(ORCA_LAYOUT_OWNER_IS_MAIN
-            ? {
-                // The server marked this pane slept: the terminal its wake binds is its own, not a replacement.
-                keepTypeAheadThroughWake: () =>
-                  useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status ===
-                  'sleeping'
-              }
-            : {})
+          // The server marked this pane slept/resuming: the terminal its wake binds is its own, not a replacement.
+          keepTypeAheadThroughWake: () => {
+            const status =
+              useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status
+            return status === 'sleeping' || status === 'resuming'
+          }
         }
       : {}),
     // Why gated: a seed alone arms the transport hold, which would flush ahead of startup work.
@@ -212,6 +210,7 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
       ? { trustWorktreeId: session.paneStartup.trustWorktreeId }
       : {}),
     ...(session.paneStartup?.agentLaunch ? { agentLaunch: session.paneStartup.agentLaunch } : {}),
+    ...commandSessionOptions(session.paneStartup),
     ...(session.paneStartup?.telemetry ? { telemetry: session.paneStartup.telemetry } : {}),
     onPtyExit: session.onExit,
     onPtySpawn: session.onPtySpawn,

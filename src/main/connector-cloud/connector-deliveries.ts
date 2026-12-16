@@ -5,6 +5,7 @@ import {
   type ConnectorConversation,
   type ConnectorDeliveryResult
 } from '../../shared/connectors/connector-cloud-contract'
+import { opaqueSlackPlaceFromRef, parseSlackPlace } from '../../shared/connectors/slack-place'
 import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import { parseBotItemAskChoice } from '../bots/bot-item-question-origin-card'
 import {
@@ -149,18 +150,27 @@ export function dispatchDelivery(
   }
   if (delivery.kind === 'pr_event') {
     const hold = machine.prEvent
-    if (!hold) {
-      return refuse(deliveryId, { outcome: 'unsupported' })
-    }
-    const done = settle(async () => {
-      await hold(delivery)
-      return { outcome: 'accepted' }
-    })
-    return { deliveryId, received: false, done }
+    return hold
+      ? {
+          deliveryId,
+          received: false,
+          done: settle(() => hold(delivery).then(() => ({ outcome: 'accepted' })))
+        }
+      : refuse(deliveryId, { outcome: 'unsupported' })
+  }
+  // Fail closed until host-side item_answer admission is wired; never fall through to chat.
+  if (delivery.kind === 'item_answer') {
+    return refuse(deliveryId, { outcome: 'unsupported' })
   }
   const startTarget = delivery.kind === 'start' ? placeLaunchTarget(delivery.placeId) : null
   if (delivery.kind === 'start' && !startTarget) {
     return refuse(deliveryId, { outcome: 'unsupported' })
+  }
+  const isRequest = delivery.kind === 'start' || delivery.kind === 'send'
+  const place =
+    isRequest && opaqueSlackPlaceFromRef(delivery.conversation, delivery.asker?.messageRef, later)
+  if (place) {
+    seam.noteSlackPlace(delivery.conversation, place)
   }
   if (delivery.kind === 'send') {
     const heldByMute = seam.receipts.heldByMute(delivery.conversation, deliveryId, [delivery.text])
@@ -169,26 +179,16 @@ export function dispatchDelivery(
       return { deliveryId, received: false, done }
     }
   }
-  const knownRequest =
-    (delivery.kind === 'start' || delivery.kind === 'send') &&
-    seam.receipts.known(delivery.conversation, deliveryId)
-  if ((delivery.kind === 'start' || delivery.kind === 'send') && !knownRequest) {
-    const record = (handled: () => Promise<Delivery>) =>
+  const knownRequest = isRequest && seam.receipts.known(delivery.conversation, deliveryId)
+  if (isRequest && !knownRequest) {
+    const [method, args] =
       delivery.kind === 'start'
-        ? seam.receipts.run(
-            delivery.conversation,
-            deliveryId,
-            'connector.start',
-            [delivery.agent, startTarget, delivery.prompt],
-            async () => mutedDeliveryResult(delivery, await handled())
-          )
-        : seam.receipts.run(
-            delivery.conversation,
-            deliveryId,
-            'connector.mute',
-            [requestText(delivery)],
-            async () => mutedDeliveryResult(delivery, await handled())
-          )
+        ? (['connector.start', [delivery.agent, startTarget, delivery.prompt]] as const)
+        : (['connector.mute', [requestText(delivery)]] as const)
+    const record = (handled: () => Promise<Delivery>) =>
+      seam.receipts.run(delivery.conversation, deliveryId, method, [...args], async () =>
+        mutedDeliveryResult(delivery, await handled())
+      )
     const muted = machine.threadMute?.(delivery, record, carriedBefore)
     if (muted) {
       const alone = { ...machine, threadMute: undefined }
@@ -214,7 +214,14 @@ export function dispatchDelivery(
     }
   }
   const key = delivery.conversation
-  const reply = connectorDeliveryReply(outboxAccount, delivery, later)
+  const reply = connectorDeliveryReply(
+    outboxAccount,
+    delivery,
+    later,
+    outboxAccount && isRequest && key.source === 'slack' && parseSlackPlace(key.externalId) === null
+      ? seam.slackPlaceOf(key)
+      : null
+  )
   const prepareAutomations = (request: RequestDelivery) =>
     request.automations?.length || laterAutomations.length
       ? (machine.turnAutomations?.([...(request.automations ?? []), ...laterAutomations]) ?? null)
@@ -269,16 +276,12 @@ export function dispatchDelivery(
       )
       break
     }
-    case 'answer':
-      done = settle(() =>
-        seam.answer(
-          host,
-          key,
-          delivery.promptId,
-          delivery.text !== undefined ? { text: delivery.text } : { optionId: delivery.optionId! }
-        )
-      )
+    case 'answer': {
+      const choice =
+        delivery.text !== undefined ? { text: delivery.text } : { optionId: delivery.optionId! }
+      done = settle(() => seam.answer(host, key, delivery.promptId, choice))
       break
+    }
     case 'cancel':
       done = settle(() => seam.cancel(host, key, deliveryId, delivery.turnId))
       break

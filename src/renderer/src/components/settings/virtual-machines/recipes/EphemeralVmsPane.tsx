@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../../ui/button'
 import { AgentSkillSetupPanel } from '../../../skills/setup/AgentSkillSetupPanel'
 import { EphemeralVmRecipeRow } from './EphemeralVmRecipeRow'
@@ -20,6 +21,7 @@ import {
   launchEnvironmentSetupAgent,
   pickEnvironmentSetupRepo
 } from '@/lib/agent-session/launch/environment-setup-agent-launch'
+import { appStoreActions } from '@/store/actions'
 
 type RecipeCatalogEntry = Awaited<
   ReturnType<typeof window.api.ephemeralVm.listRecipeCatalog>
@@ -31,9 +33,9 @@ const AGENT_PROMPT =
 
 export function EphemeralVmsPane(): React.JSX.Element {
   const t = useTranslate()
-  const openModal = useAppStore((state) => state.openModal)
+  const openModal = appStoreActions.openModal
   const repos = useUserManagedRepos()
-  const activeRepoId = useAppStore((state) => state.activeRepoId)
+  const activeRepoId = useAppStoreKey('activeRepoId')
   const setupRepo = pickEnvironmentSetupRepo(repos, activeRepoId)
   const [agentLaunching, setAgentLaunching] = useState(false)
   const activeSkillRuntime = useActiveProjectSkillRuntime()

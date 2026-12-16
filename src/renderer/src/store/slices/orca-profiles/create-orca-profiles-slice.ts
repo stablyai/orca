@@ -1,6 +1,7 @@
 import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type {
   OrcaCloudSignInProgress,
   OrcaProfileAuthStatus,
@@ -20,12 +21,15 @@ export type OrcaProfilesSlice = OrcaProfilesAuthActions & {
   activeOrcaProfileId: string | null
   orcaProfileAuthStatus: OrcaProfileAuthStatus | null
   orcaProfileAuthStatusError: string | null
+  orcaProfileAuthStatusLoading: boolean
   orcaProfileSignInProgress: OrcaCloudSignInProgress | null
   orcaProfilesMultiProfileUi: boolean
   orcaProfilesLoading: boolean
   orcaProfileSwitching: boolean
   fetchOrcaProfiles: () => Promise<void>
-  fetchOrcaProfileAuthStatus: () => Promise<OrcaProfileAuthStatus | null>
+  fetchOrcaProfileAuthStatus: (
+    reason?: 'initial' | 'retry' | 'refresh'
+  ) => Promise<OrcaProfileAuthStatus | null>
   createLocalOrcaProfile: (name?: string) => Promise<OrcaProfileSummary | null>
   switchOrcaProfile: (profileId: string) => Promise<SwitchOrcaProfileResult | null>
   transferOrcaProfileProject: (
@@ -34,12 +38,57 @@ export type OrcaProfilesSlice = OrcaProfilesAuthActions & {
 }
 
 function formatAuthStatusError(err: unknown): string {
-  return err instanceof Error && err.message.trim().length > 0
-    ? err.message
-    : translate(
-        'auto.store.slices.orca.profiles.authStatusFailed',
-        'Could not verify your organization sign-in status.'
-      )
+  return (
+    readIpcErrorDetail(err) ??
+    translate(
+      'auto.store.slices.orca.profiles.authStatusFailed',
+      'Could not verify your organization sign-in status.'
+    )
+  )
+}
+
+const createAuthStatusReader: StateCreator<
+  AppState,
+  [],
+  [],
+  OrcaProfilesSlice['fetchOrcaProfileAuthStatus']
+> = (set, get) => {
+  let pending: Promise<OrcaProfileAuthStatus | null> | null = null
+
+  return (reason = 'refresh') => {
+    const { orcaProfileAuthStatus, orcaProfileAuthStatusError } = get()
+    if (reason === 'initial' && (orcaProfileAuthStatus || orcaProfileAuthStatusError)) {
+      return Promise.resolve(orcaProfileAuthStatus)
+    }
+    // Gate mounts and retries share a read. An auth-change notification needs a fresh snapshot.
+    if (pending && reason !== 'refresh') {
+      return pending
+    }
+    const request = Promise.resolve()
+      .then(() => window.api.orcaProfiles.authStatus())
+      .then((status) => {
+        if (pending === request) {
+          set({ orcaProfileAuthStatus: status, orcaProfileAuthStatusError: null })
+        }
+        return status
+      })
+      .catch((err: unknown) => {
+        if (pending === request) {
+          console.error('Failed to fetch Orca profile auth status:', err)
+          set({ orcaProfileAuthStatusError: formatAuthStatusError(err) })
+        }
+        return null
+      })
+      .finally(() => {
+        if (pending === request) {
+          pending = null
+          set({ orcaProfileAuthStatusLoading: false })
+        }
+      })
+    pending = request
+    set({ orcaProfileAuthStatusLoading: true })
+    return request
+  }
 }
 
 export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfilesSlice> = (
@@ -51,6 +100,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
   activeOrcaProfileId: null,
   orcaProfileAuthStatus: null,
   orcaProfileAuthStatusError: null,
+  orcaProfileAuthStatusLoading: false,
   orcaProfileSignInProgress: null,
   orcaProfilesMultiProfileUi: false,
   orcaProfilesLoading: false,
@@ -59,40 +109,23 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
   fetchOrcaProfiles: async () => {
     set({ orcaProfilesLoading: true })
     try {
-      const [state, authStatus] = await Promise.all([
+      const [state] = await Promise.all([
         window.api.orcaProfiles.list(),
-        window.api.orcaProfiles.authStatus()
+        get().fetchOrcaProfileAuthStatus('initial')
       ])
       set({
         activeOrcaProfileId: state.activeProfileId,
         orcaProfiles: state.profiles,
-        orcaProfilesMultiProfileUi: state.multiProfileUi,
-        orcaProfileAuthStatus: authStatus,
-        orcaProfileAuthStatusError: null,
-        orcaProfilesLoading: false
+        orcaProfilesMultiProfileUi: state.multiProfileUi
       })
     } catch (err) {
       console.error('Failed to fetch Orca profiles:', err)
-      set({
-        orcaProfilesLoading: false,
-        ...(get().orcaProfileAuthStatus === null
-          ? { orcaProfileAuthStatusError: formatAuthStatusError(err) }
-          : {})
-      })
+    } finally {
+      set({ orcaProfilesLoading: false })
     }
   },
 
-  fetchOrcaProfileAuthStatus: async () => {
-    try {
-      const authStatus = await window.api.orcaProfiles.authStatus()
-      set({ orcaProfileAuthStatus: authStatus, orcaProfileAuthStatusError: null })
-      return authStatus
-    } catch (err) {
-      console.error('Failed to fetch Orca profile auth status:', err)
-      set({ orcaProfileAuthStatusError: formatAuthStatusError(err) })
-      return null
-    }
-  },
+  fetchOrcaProfileAuthStatus: createAuthStatusReader(set, get, api),
 
   createLocalOrcaProfile: async (name) => {
     try {
@@ -108,7 +141,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
       toast.error(
         translate('auto.store.slices.orca.profiles.612f7f6861', 'Failed to create profile'),
         {
-          description: err instanceof Error ? err.message : String(err)
+          description: readIpcErrorDetail(err) ?? String(err)
         }
       )
       return null
@@ -135,7 +168,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
       toast.error(
         translate('auto.store.slices.orca.profiles.7d4bc516ee', 'Failed to switch profile'),
         {
-          description: err instanceof Error ? err.message : String(err)
+          description: readIpcErrorDetail(err) ?? String(err)
         }
       )
       return null
@@ -162,7 +195,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
       toast.error(
         translate('auto.store.slices.orca.profiles.f03ae7f27b', 'Failed to transfer project'),
         {
-          description: err instanceof Error ? err.message : String(err)
+          description: readIpcErrorDetail(err) ?? String(err)
         }
       )
       return null

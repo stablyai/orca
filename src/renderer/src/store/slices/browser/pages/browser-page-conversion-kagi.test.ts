@@ -1,3 +1,4 @@
+import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { resolveBrowserAddressBarSubmission } from '@/components/browser-pane/navigate/browser-address-bar-navigation'
@@ -10,6 +11,10 @@ import {
   takeKagiPrivateInitialNavigation
 } from '@/lib/kagi-private-initial-navigation'
 import { buildBrowserSessionData } from '@/lib/workspace/persistence/workspace-session-browser-tabs'
+import {
+  drawTabsFromMain,
+  type TabsDrawnFromMain
+} from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
 import type {
   BrowserPage,
@@ -18,10 +23,19 @@ import type {
 } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 
-// It reads tab writes back from the window store; with the switch on they go to main first.
-vi.mock('../../../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: false
-}))
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply({
+    ...(await importOriginal<typeof RuntimeRpcCallModule>()),
+    callRuntimeRpc: vi.fn().mockResolvedValue({ ok: true })
+  })
+)
+vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeLayoutClientWithTestFrames(await importOriginal())
+)
 
 const INITIAL_STORE_STATE = {
   browserTabsByWorktree: useAppStore.getState().browserTabsByWorktree,
@@ -35,21 +49,26 @@ const INITIAL_STORE_STATE = {
 }
 
 const queuedIdsToClean: string[] = []
+let main: TabsDrawnFromMain | undefined
 
 afterEach(() => {
+  main?.close()
+  main = undefined
   for (const id of queuedIdsToClean.splice(0)) {
     discardKagiPrivateInitialNavigation(id)
   }
   useAppStore.setState(INITIAL_STORE_STATE)
 })
 
-function seedDocPreview(params: {
+async function seedDocPreview(params: {
   worktreeId: string
   workspaceId: string
   pageId: string
   filePath: string
   executionHostId?: `runtime:${string}`
-}): { docLocation: BrowserPageDocLocation } {
+}): Promise<{ docLocation: BrowserPageDocLocation }> {
+  main?.close()
+  main = undefined
   const docLocation: BrowserPageDocLocation = {
     kind: 'workspace-doc',
     worktreeId: params.worktreeId,
@@ -92,7 +111,36 @@ function seedDocPreview(params: {
     browserTabsByWorktree: { [params.worktreeId]: [workspace] },
     browserPagesByWorkspace: { [params.workspaceId]: [page] },
     recentlyClosedBrowserPagesByWorkspace: {},
-    unifiedTabsByWorktree: {},
+    unifiedTabsByWorktree: {
+      [params.worktreeId]: [
+        {
+          id: `tab-${params.workspaceId}`,
+          entityId: params.workspaceId,
+          groupId: 'group-1',
+          worktreeId: params.worktreeId,
+          contentType: 'browser',
+          label: page.title,
+          customLabel: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 1
+        }
+      ]
+    },
+    groupsByWorktree: {
+      [params.worktreeId]: [
+        {
+          id: 'group-1',
+          worktreeId: params.worktreeId,
+          activeTabId: `tab-${params.workspaceId}`,
+          tabOrder: [`tab-${params.workspaceId}`]
+        }
+      ]
+    },
+    layoutByWorktree: {
+      [params.worktreeId]: { type: 'leaf', groupId: 'group-1' }
+    },
+    activeGroupIdByWorktree: { [params.worktreeId]: 'group-1' },
     folderWorkspaces: [
       {
         id: folderId,
@@ -112,18 +160,21 @@ function seedDocPreview(params: {
       }
     ]
   })
+  if (!params.executionHostId) {
+    main = await drawTabsFromMain(useAppStore)
+  }
   return { docLocation }
 }
 
 describe('convertBrowserPage Kagi private initial navigation', () => {
-  it('carries generated and pasted Kagi session URLs once on local folder doc-preview conversion without persisting tokens', () => {
+  it('carries generated and pasted Kagi session URLs once on local folder doc-preview conversion without persisting tokens', async () => {
     const worktreeId = folderWorkspaceKey('local-docs')
     useAppStore.setState({
       browserDefaultSearchEngine: 'kagi',
       browserKagiSessionLink: 'https://kagi.com/search?token=tok-gen-1'
     })
 
-    seedDocPreview({
+    await seedDocPreview({
       worktreeId,
       workspaceId: 'bw-gen',
       pageId: 'doc-gen',
@@ -142,6 +193,7 @@ describe('convertBrowserPage Kagi private initial navigation', () => {
     const convertedGenerated = useAppStore
       .getState()
       .convertBrowserPage('doc-gen', { kind: 'web', url: generated.url })
+    await main!.settle()
     expect(convertedGenerated).not.toBeNull()
     queuedIdsToClean.push(convertedGenerated!.id)
     expect(convertedGenerated!.url).toBe('https://kagi.com/search?q=orca+preview+search')
@@ -160,7 +212,7 @@ describe('convertBrowserPage Kagi private initial navigation', () => {
     )
     expect(JSON.stringify(serializedGen)).not.toContain('tok-gen-1')
 
-    seedDocPreview({
+    await seedDocPreview({
       worktreeId,
       workspaceId: 'bw-paste',
       pageId: 'doc-paste',
@@ -180,6 +232,7 @@ describe('convertBrowserPage Kagi private initial navigation', () => {
     const convertedPasted = useAppStore
       .getState()
       .convertBrowserPage('doc-paste', { kind: 'web', url: pasted.url })
+    await main!.settle()
     expect(convertedPasted).not.toBeNull()
     queuedIdsToClean.push(convertedPasted!.id)
     expect(convertedPasted!.url).toBe('https://kagi.com/search?q=pasted+term#top')
@@ -199,11 +252,11 @@ describe('convertBrowserPage Kagi private initial navigation', () => {
     expect(JSON.stringify(serializedPaste)).not.toContain('tok-paste-2')
   })
 
-  it('never replays tokens across Back/Forward history legs, conversion away, or close/Undo', () => {
+  it('never replays tokens across Back/Forward history legs, conversion away, or close/Undo', async () => {
     const worktreeId = folderWorkspaceKey('local-history')
     const raw = 'https://kagi.com/search?token=tok-hist-3&q=history'
     const safe = 'https://kagi.com/search?q=history'
-    seedDocPreview({
+    await seedDocPreview({
       worktreeId,
       workspaceId: 'bw-hist',
       pageId: 'doc-hist',
@@ -214,11 +267,13 @@ describe('convertBrowserPage Kagi private initial navigation', () => {
       kind: 'web',
       url: raw
     })
+    await main!.settle()
     expect(webPage?.convertedFrom?.kind).toBe('workspace-doc')
     queuedIdsToClean.push(webPage!.id)
 
     // Convert Back before webPage even mounts: old queued token must be discarded and provenance stays redacted.
     returnAcrossBrowserPageConversion(webPage!.id, webPage!.convertedFrom!)
+    await main!.settle()
     expect(takeKagiPrivateInitialNavigation(webPage!.id, safe)).toBe(safe)
     const backPage = useAppStore.getState().browserPagesByWorkspace['bw-hist']?.[0]
     expect(backPage?.convertedTo).toEqual({
@@ -228,21 +283,24 @@ describe('convertBrowserPage Kagi private initial navigation', () => {
     })
 
     advanceAcrossBrowserPageConversion(backPage!.id, backPage!.convertedTo!)
+    await main!.settle()
     const forwardPage = useAppStore.getState().browserPagesByWorkspace['bw-hist']?.[0]
     expect(forwardPage?.url).toBe(safe)
     expect(takeKagiPrivateInitialNavigation(forwardPage!.id, safe)).toBe(safe)
 
     // Even a direct history-advance leg with a token-bearing URL must never queue a bearer.
     returnAcrossBrowserPageConversion(forwardPage!.id, forwardPage!.convertedFrom!)
+    await main!.settle()
     const backAgain = useAppStore.getState().browserPagesByWorkspace['bw-hist']?.[0]
     const directForward = useAppStore
       .getState()
       .convertBrowserPage(backAgain!.id, { kind: 'web', url: raw }, { leg: 'history-advance' })
+    await main!.settle()
     expect(directForward?.url).toBe(safe)
     expect(takeKagiPrivateInitialNavigation(directForward!.id, safe)).toBe(safe)
 
     // Close before mount discards queued token, and Undo restores redacted state without replaying.
-    seedDocPreview({
+    await seedDocPreview({
       worktreeId,
       workspaceId: 'bw-undo',
       pageId: 'doc-undo',
@@ -252,18 +310,21 @@ describe('convertBrowserPage Kagi private initial navigation', () => {
       kind: 'web',
       url: 'https://kagi.com/search?token=tok-undo-4&q=undo'
     })
+    await main!.settle()
     const safeUndo = 'https://kagi.com/search?q=undo'
     useAppStore.getState().closeBrowserPage(beforeClose!.id)
+    await main!.settle()
     expect(takeKagiPrivateInitialNavigation(beforeClose!.id, safeUndo)).toBe(safeUndo)
 
     const reopened = useAppStore.getState().reopenClosedBrowserPage('bw-undo')
+    await main!.settle()
     expect(reopened?.url).toBe(safeUndo)
     expect(takeKagiPrivateInitialNavigation(reopened!.id, safeUndo)).toBe(safeUndo)
   })
 
-  it('supports client-local conversion on a remote-owned workspace and skips local queueing for explicit remote runtime targets', () => {
+  it('supports client-local conversion on a remote-owned workspace and skips local queueing for explicit remote runtime targets', async () => {
     const remoteWorktreeId = folderWorkspaceKey('remote-docs')
-    seedDocPreview({
+    await seedDocPreview({
       worktreeId: remoteWorktreeId,
       workspaceId: 'bw-remote-local',
       pageId: 'doc-remote-local',
@@ -294,7 +355,7 @@ describe('convertBrowserPage Kagi private initial navigation', () => {
     )
     expect(JSON.stringify(serialized)).not.toContain('tok-remote-5')
 
-    seedDocPreview({
+    await seedDocPreview({
       worktreeId: remoteWorktreeId,
       workspaceId: 'bw-remote-host',
       pageId: 'doc-remote-host',

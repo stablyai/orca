@@ -10,7 +10,7 @@ import { extractIpcErrorMessage, renameFileOnDisk } from '@/lib/editor/file-oper
 import type { InlineInput } from './file-explorer-inline-input-row'
 import type { TreeNode } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
-import { commitFileExplorerOp } from './fileExplorerUndoRedo'
+import { commitFileExplorerOp, getFileExplorerHistoryMark } from './fileExplorerUndoRedo'
 import {
   createRuntimePath,
   deleteRuntimePath
@@ -29,6 +29,7 @@ import { readWorktreeFileContent } from '@/runtime/files/reads/runtime-file-read
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { translate } from '@/i18n/i18n'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import { appStoreActions } from '@/store/actions'
 
 type UseFileExplorerInlineInputParams = {
   activeWorktreeId: string | null
@@ -46,6 +47,8 @@ type UseFileExplorerInlineInputResult = {
   startNew: (type: 'file' | 'folder', parentPath: string, depth: number) => void
   startRename: (node: TreeNode) => void
   dismissInlineInput: () => void
+  /** Closes the input without moving focus to the tree, for when the user went elsewhere. */
+  clearInlineInput: () => void
   handleInlineSubmit: (value: string) => void
 }
 
@@ -112,8 +115,8 @@ export function useFileExplorerInlineInput({
   scrollRef,
   refreshDir
 }: UseFileExplorerInlineInputParams): UseFileExplorerInlineInputResult {
-  const toggleDir = useAppStore((s) => s.toggleDir)
-  const openFile = useAppStore((s) => s.openFile)
+  const toggleDir = appStoreActions.toggleDir
+  const openFile = appStoreActions.openFile
   const [inlineInput, setInlineInput] = useState<InlineInput | null>(null)
   const scrollFocusFrameRef = useRef<number | null>(null)
 
@@ -177,6 +180,8 @@ export function useFileExplorerInlineInput({
     []
   )
 
+  const clearInlineInput = useCallback(() => setInlineInput(null), [])
+
   const dismissInlineInput = useCallback(() => {
     setInlineInput(null)
     scheduleScrollFocus()
@@ -205,6 +210,7 @@ export function useFileExplorerInlineInput({
           })
         } else {
           const fullPath = joinPath(inlineInput.parentPath, name)
+          const historyMark = getFileExplorerHistoryMark()
           try {
             const operationGuard = captureFileExplorerOperationGuard(
               activeWorktreeId,
@@ -232,7 +238,7 @@ export function useFileExplorerInlineInput({
             operationGuard.assertCurrent()
             await createRuntimePath(fileContext, fullPath, kind)
             const parentForRefresh = inlineInput.parentPath
-            commitFileExplorerOp({
+            commitFileExplorerOp(historyMark, {
               undo: async () => {
                 const context = currentContext()
                 await assertCreatedPathUnchanged(context, fullPath, kind)
@@ -287,6 +293,7 @@ export function useFileExplorerInlineInput({
     startNew,
     startRename,
     dismissInlineInput,
+    clearInlineInput,
     handleInlineSubmit
   }
 }

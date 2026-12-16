@@ -15,7 +15,7 @@ import { getAdvancedSearchEntry } from './advanced-search'
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { OrcaUninstallSection } from './uninstall/OrcaUninstallSection'
 import { DeleteAccountSection } from './account-deletion/DeleteAccountSection'
 
@@ -26,8 +26,8 @@ type AdvancedPaneProps = {
 
 export function AdvancedPane({ settings, updateSettings }: AdvancedPaneProps): React.JSX.Element {
   const t = useTranslate()
-  const searchQuery = useAppStore((s) => s.settingsSearchQuery)
-  const authStatus = useAppStore((s) => s.orcaProfileAuthStatus)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
+  const authStatus = useAppStoreKey('orcaProfileAuthStatus')
   const showAccountDeletion = !isWebClientLocation() && isOrcaAccountSelfDeleteAvailable(authStatus)
   useOrcaProfileAuthStatusRefresh()
   const mountedRef = useMountedRef()
@@ -52,7 +52,7 @@ export function AdvancedPane({ settings, updateSettings }: AdvancedPaneProps): R
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <SettingsGroup
         title={t('auto.components.settings.AdvancedPane.8d8d8ac599', 'Compatibility')}
         description={t(

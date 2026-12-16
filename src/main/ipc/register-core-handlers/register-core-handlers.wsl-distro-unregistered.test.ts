@@ -51,6 +51,7 @@ vi.mock('../browser/browser-renderer-trust', () => ({
   setTrustedBrowserRendererWebContentsId: vi.fn()
 }))
 vi.mock('../session', () => ({ registerSessionHandlers: vi.fn() }))
+vi.mock('../settings/agent-cli-auto-update', () => ({ registerAgentCliAutoUpdate: vi.fn() }))
 vi.mock('../settings/settings', () => ({ registerSettingsHandlers: vi.fn() }))
 vi.mock('../../keybindings/floating-workspace-keybinding-sync', () => ({
   installFloatingWorkspaceKeybindingSync: vi.fn()
@@ -65,7 +66,7 @@ vi.mock('../ports/lazy-workspace-ports-handlers', () => ({
 vi.mock('../lazy-automations-handlers', () => ({ registerLazyAutomationHandlers: vi.fn() }))
 vi.mock('../lazy-keybindings-handlers', () => ({ registerLazyKeybindingHandlers: vi.fn() }))
 vi.mock('../telemetry', () => ({ registerTelemetryHandlers: vi.fn() }))
-vi.mock('../plugins/plugins', () => ({ registerPluginHandlers: vi.fn() }))
+vi.mock('../plugins/lazy-plugins-ipc', () => ({ registerLazyPluginHandlers: vi.fn() }))
 vi.mock('../ui', () => ({
   registerUIHandlers: vi.fn(),
   setTrustedUIRendererWebContentsId: vi.fn()
@@ -123,7 +124,6 @@ it('registers the channel a window uses to report an unregistered WSL distro', a
     {},
     {},
     {},
-    null,
     undefined,
     undefined,
     undefined,

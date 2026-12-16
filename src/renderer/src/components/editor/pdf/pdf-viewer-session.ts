@@ -11,6 +11,7 @@ import {
   type PdfScalePreference
 } from './pdf-scale-preference'
 import {
+  type EditorTabViewStateOwner,
   pdfViewPositionCache,
   setWithLRU
 } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
@@ -44,6 +45,7 @@ export function createPdfViewerSession({
   viewerDiv,
   doc,
   scrollCacheKey,
+  viewStateOwner,
   formsEditable,
   getScalePreference,
   scaleBounds,
@@ -54,6 +56,7 @@ export function createPdfViewerSession({
   viewerDiv: HTMLDivElement
   doc: pdfjsLib.PDFDocumentProxy
   scrollCacheKey: string | null
+  viewStateOwner?: EditorTabViewStateOwner
   formsEditable: boolean
   getScalePreference: () => PdfScalePreference
   scaleBounds: { min: number; max: number }
@@ -68,7 +71,11 @@ export function createPdfViewerSession({
   let cancelled = false
   const eventBus = new EventBus()
 
-  const linkService = new PDFLinkService({ eventBus })
+  const linkService = new PDFLinkService({
+    eventBus,
+    externalLinkTarget: 2,
+    externalLinkRel: 'noopener noreferrer nofollow'
+  })
 
   const findController = new PDFFindController({ linkService, eventBus })
 
@@ -114,7 +121,8 @@ export function createPdfViewerSession({
   const recorder = scrollCacheKey
     ? createPdfViewPositionRecorder({
         key: scrollCacheKey,
-        write: (key, position) => setWithLRU(pdfViewPositionCache, key, position)
+        write: (key, position) =>
+          setWithLRU(pdfViewPositionCache, key, position, undefined, viewStateOwner)
       })
     : null
 
@@ -168,16 +176,9 @@ export function createPdfViewerSession({
     visibilityObserver.observe(container)
   }
 
-  // Why: restore again with real page heights unless the reader already moved.
-  const handlePagesLoaded = (): void => {
-    // Why: a hidden viewer cannot restore; keep its recorder disarmed until visible.
-    if (container.clientHeight === 0) {
-      observeVisibility()
-      return
-    }
-    disconnectVisibilityObserver()
-    const destination = restored
-    restored = null
+  const finishRestore = (
+    destination: ReturnType<typeof buildPdfScrollDestination> | null
+  ): void => {
     detachInputWatcher?.()
     if (cancelled) {
       return
@@ -188,6 +189,47 @@ export function createPdfViewerSession({
       viewer.update()
     }
     recorder?.arm()
+  }
+
+  // Why: restore again with real page heights unless the reader already moved.
+  const handlePagesLoaded = (): void => {
+    // Why: a hidden viewer cannot restore; keep its recorder disarmed until visible.
+    if (container.clientHeight === 0) {
+      observeVisibility()
+      return
+    }
+    disconnectVisibilityObserver()
+    const destination = restored
+    restored = null
+    if (cancelled || !destination || userMoved) {
+      finishRestore(null)
+      return
+    }
+    const targetPageView = viewer.getPageView(destination.pageNumber - 1)
+    // Why: with disableAutoFetch, pagesloaded fires before pages > 1 have real dimensions; load the target page first.
+    if (targetPageView && !targetPageView.pdfPage) {
+      void doc
+        .getPage(destination.pageNumber)
+        .then((pdfPage) => {
+          if (cancelled || userMoved) {
+            return
+          }
+          if (!targetPageView.pdfPage) {
+            targetPageView.setPdfPage(pdfPage)
+          }
+          if (container.clientHeight === 0) {
+            restored = destination
+            observeVisibility()
+            return
+          }
+          finishRestore(destination)
+        })
+        .catch(() => {
+          finishRestore(destination)
+        })
+      return
+    }
+    finishRestore(destination)
   }
 
   // Why: pdf.js computes 'page-width' once; split resizes and maximize must refit it.

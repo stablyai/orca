@@ -11,6 +11,7 @@ import {
   commentMarkdownRehypePlugins
 } from '../../markdown/chat-markdown-pipeline'
 import { NATIVE_CHAT_FIND_SEGMENT_BREAK } from './native-chat-find-match-count'
+import { plainMarkdownParagraphText } from '../../markdown/plain-markdown-paragraph'
 import { boundUnclosedHtmlComments } from '../../markdown/markdown-html-comment-guard'
 import { agentMessageDisplayText } from '../../agent-session/view/messages/agent-message-display-text'
 import { stripNativeChatAttachmentTokens } from '../attachments/native-chat-text-attachment-references'
@@ -72,8 +73,30 @@ function collect(node: Nodes, out: string[], inCode: boolean): void {
   }
 }
 
-/** The text runs a message's markdown draws, one parse through the transcript's own pipeline. */
+// A blank line separates paragraphs in the rendered transcript. Leave line breaks within them to remark.
+function plainFindText(markdown: string): string | null {
+  let start = 0
+  let result = ''
+  for (;;) {
+    const end = markdown.indexOf('\n\n', start)
+    const text = plainMarkdownParagraphText(markdown.slice(start, end === -1 ? undefined : end))
+    if (text === null) {
+      return null
+    }
+    if (end === -1) {
+      return result + text
+    }
+    result += text + NATIVE_CHAT_FIND_SEGMENT_BREAK
+    start = end + 2
+  }
+}
+
+/** The text runs drawn by the transcript, with the same breaks between matches. */
 export function nativeChatFindText(markdown: string): string {
+  const plain = plainFindText(markdown)
+  if (plain !== null) {
+    return plain
+  }
   processor ??= createProcessor()
   const source = boundUnclosedHtmlComments(markdown)
   const segments: string[] = []

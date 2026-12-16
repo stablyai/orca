@@ -34,6 +34,9 @@ let liveHostIds: readonly ExecutionHostId[] = hostIds
 let flattened: readonly Bot[] = []
 // Paired servers whose Orca is too old to list bots, for the sidebar's update line.
 let updateNeeded: readonly ExecutionHostId[] = []
+let listingHydrated = false
+
+export const isBotHostListingHydrated = (): boolean => listingHydrated
 
 function entryOf(hostId: ExecutionHostId): BotHostEntry | undefined {
   return hosts.get(hostId)
@@ -153,10 +156,12 @@ export type BotHostListing = {
  */
 export function setBotHostListing(
   next: BotHostListing,
-  beforePublish?: (becameLive: readonly ExecutionHostId[]) => void
+  beforePublish?: (becameLive: readonly ExecutionHostId[]) => void,
+  hydrated = false
 ): ExecutionHostId[] {
   const nextIds = next.hosts.map((host) => host.hostId)
   let changed =
+    hydrated !== listingHydrated ||
     nextIds.length !== hostIds.length ||
     nextIds.some((id, index) => id !== hostIds[index]) ||
     next.updateNeeded.length !== updateNeeded.length ||
@@ -182,6 +187,7 @@ export function setBotHostListing(
   if (!changed) {
     return becameLive
   }
+  listingHydrated = hydrated
   hosts.clear()
   for (const [hostId, entry] of nextHosts) {
     hosts.set(hostId, entry)

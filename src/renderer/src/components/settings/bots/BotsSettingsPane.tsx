@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { botQueueFollowUps } from '../../../../../shared/bots/bot-follow-up-behavior'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
@@ -56,19 +57,32 @@ export function BotsSettingsPane({
     />
   )
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <div>
         {enableRow}
         {enabled ? (
           <SettingsSwitchRow
-            label={t('settings.bots.askNewHomeChat', 'Ask before a new Home Chat')}
+            label={t('settings.bots.askAgentSwitch', 'Ask before switching a bot’s agent')}
             description={t(
-              'settings.bots.askNewHomeChatDescription',
-              'Confirm before New Home Chat replaces the conversation a bot carries.'
+              'settings.bots.askAgentSwitchDescription',
+              'Confirm before switching the agent in a bot’s Home Chat, which also changes the bot’s default agent.'
             )}
-            checked={!settings.skipNewHomeChatConfirm}
+            checked={!settings.skipBotAgentSwitchConfirm}
             onChange={() =>
-              updateSettings({ skipNewHomeChatConfirm: !settings.skipNewHomeChatConfirm })
+              updateSettings({ skipBotAgentSwitchConfirm: !settings.skipBotAgentSwitchConfirm })
+            }
+          />
+        ) : null}
+        {enabled ? (
+          <SettingsSwitchRow
+            label={t('settings.bots.queueFollowUps', 'Queue follow-ups while a bot works')}
+            description={t(
+              'settings.bots.queueFollowUpsDescription',
+              'On, a message you send while a bot is working waits until it finishes. Off, the bot picks it up at its next step. Slack messages aren’t affected.'
+            )}
+            checked={botQueueFollowUps(settings)}
+            onChange={() =>
+              updateSettings({ botFollowUps: botQueueFollowUps(settings) ? 'steer' : 'queue' })
             }
           />
         ) : null}

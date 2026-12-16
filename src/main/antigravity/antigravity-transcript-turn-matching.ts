@@ -28,6 +28,8 @@ export type DecodedAntigravityStep = {
   contextStripped?: true
   altFullText?: string
   observedAt?: number
+  /** True when this assistant step followed a SYSTEM_MESSAGE wakeup and must not join the user's owner turn. */
+  afterSystemMessage?: true
 }
 
 export type AntigravityTranscriptTurn = {

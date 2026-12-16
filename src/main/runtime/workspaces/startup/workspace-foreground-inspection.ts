@@ -2,6 +2,7 @@ import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-te
 import { OrcaRuntimeWithListManagedWorktrees } from '../managed-workspace-operations'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { resolveTerminalTitlePolicyAgentType } from '../../../../shared/agent-status/title/terminal-title-agent-type'
 import type { ForegroundShellProbe } from '../../orchestration/mailbox/routing/mailbox-delivery-target'
 import {
   describeLaunchedAgentHost,
@@ -22,7 +23,7 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
   /** Read at the physical owner; discard a result that outlived this runtime binding. */
   async readLaunchedAgentForeground(
     ptyId: string,
-    agent: TuiAgent,
+    agent: TuiAgent | null,
     exact?: ExactAgentName
   ): Promise<LaunchedAgentForeground> {
     const pty = this.ptysById.get(ptyId)
@@ -44,18 +45,22 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
   /** Mail waits while a shell is in front: the pane's agent status outlives the agent's exit.
    *  A local daemon without per-terminal foreground observation would list every session per read. */
   protected mailForegroundShellProbe(ptyId: string): ForegroundShellProbe | null {
-    const agent = this.getPaneTerminalAgent(ptyId)
+    const pty = this.ptysById.get(ptyId)
+    const agent =
+      this.getPaneTerminalAgent(ptyId) ??
+      (pty?.lastOscTitle ? resolveTerminalTitlePolicyAgentType(pty.lastOscTitle) : null)
     const host = this.launchedAgentHost(ptyId)
     // Windows proves only a local non-WSL shell alone; wsl.exe and SSH reads never see the agent.
     const unprovable = host.windows
       ? !host.shellAloneProvable
       : !host.remote && !this.ptyController?.supportsForegroundObservation?.(ptyId)
-    if (!isTuiAgent(agent) || unprovable) {
+    if ((!isTuiAgent(agent) && (agent !== null || !pty?.lastExplicitAgentStatus)) || unprovable) {
       return null
     }
+    const tuiAgent = isTuiAgent(agent) ? agent : null
     return {
       incarnationId: this.ptysById.get(ptyId)?.incarnationId ?? null,
-      read: async () => (await this.readLaunchedAgentForeground(ptyId, agent)) === 'shell'
+      read: async () => (await this.readLaunchedAgentForeground(ptyId, tuiAgent)) === 'shell'
     }
   }
 

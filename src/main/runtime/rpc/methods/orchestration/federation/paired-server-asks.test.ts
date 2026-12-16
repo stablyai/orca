@@ -576,6 +576,8 @@ describe('agents on a paired server messaging an agent on this computer', () => 
       fromBotName: 'Ranger',
       fromPairedComputer: 'Build Box'
     })
+    // The asking chat on the server has this ask's card, so its answer is shown there.
+    expect(record).not.toHaveProperty('cardless')
     const expected = 'Ranger on Build Box'
     expect(JSON.parse(request!.payload!).botRequest.from).toBe(expected)
     const { body } = structuredMailMessage({

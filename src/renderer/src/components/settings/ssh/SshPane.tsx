@@ -2,6 +2,7 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { toastSshConnectFailure } from '@/ssh/ssh-connect-failure-toast'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { SshTargetList } from './targets/SshTargetList'
@@ -40,6 +41,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useSshAddTargetIntent } from './targets/use-ssh-add-target-intent'
 import { syncSshConfigTargetsPassively } from '../../../runtime/hosts/ssh/ssh-config-passive-sync'
 import type { SshTarget } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import { appStoreActions } from '@/store/actions'
 
 type SshPaneProps = { addTargetIntentSignal?: number }
 
@@ -47,8 +49,8 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
   const t = useTranslate()
   const [targets, setTargets] = useState<SshTarget[]>([])
   // Reuse globally hydrated SSH state instead of duplicate listeners and per-target IPC reads.
-  const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const sshConnectionStates = useAppStoreKey('sshConnectionStates')
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState<EditingTarget>(EMPTY_FORM)
@@ -82,7 +84,7 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
   }
   const totalBySource = useMemo(() => countSshTargetsBySource(targets), [targets])
 
-  const setSshTargetsMetadata = useAppStore((s) => s.setSshTargetsMetadata)
+  const setSshTargetsMetadata = appStoreActions.setSshTargetsMetadata
 
   const loadTargets = useCallback(
     async (opts?: { signal?: AbortSignal }) => {

@@ -57,6 +57,7 @@ export type NativeChatMediaViewerProps = {
   offset?: number
   fallback?: React.ReactNode
   annotatable?: boolean
+  annotateHidden?: boolean
   startAnnotating?: boolean
   onInteractOutside?: React.ComponentProps<typeof DialogContent>['onInteractOutside']
   copySrc?: string
@@ -133,6 +134,7 @@ function ViewerBody({
   offset = 0,
   fallback,
   annotatable = true,
+  annotateHidden = false,
   startAnnotating = false,
   onPrevious,
   onNext,
@@ -179,17 +181,16 @@ function ViewerBody({
   const annotateReason =
     video.annotateReason ??
     nativeChatAnnotateReason(t, annotatable, isVideo ? undefined : loaded?.size)
-  const canAnnotate = annotateReason === null && Boolean(loaded) && !phone
+  const canAnnotate = annotateReason === null && Boolean(loaded) && !phone && !annotateHidden
   // An image too large to draw on, found once it loads, stays view-only even when opened to annotate.
   const annotating = wantsAnnotating && annotateReason === null
   // Where the notes panel shows now: beside the picture (wide or compact), as a sheet, or not at all.
   const panelShown = annotating && !panelHidden ? layout : null
   const { notes } = editor
   // Focus stays on the viewport for keyboard pan, zoom, stepping, and Escape.
-  const focusMedia = useCallback(
-    (): void => viewportRef.current?.focus({ preventScroll: true }),
-    []
-  )
+  const focusMedia = useCallback(() => {
+    viewportRef.current?.focus({ preventScroll: true })
+  }, [])
   const resumeAnnotating = useCallback(() => setAnnotating(true), [])
   const showPanel = useCallback(() => setPanelHidden(false), [])
   const { close, resumeClose } = useNativeChatNotesDelivery({
@@ -396,7 +397,7 @@ function ViewerBody({
           noteCount={notes.length}
           step={step}
           annotateReason={annotateReason}
-          annotateHidden={phone}
+          annotateHidden={phone || annotateHidden}
           aboveSheet={panelShown === 'sheet'}
           pictureBottom={pictureBottom}
           frozenTop={frozenDockTop}

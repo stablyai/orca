@@ -19,7 +19,10 @@ import {
   shouldOpenTerminalFileWithSystemDefault,
   terminalLinkWslDistro
 } from '../../host-files/terminal-file-path-mapping'
-import { getConnectionExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  getConnectionExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import {
   CLIENT_LOCAL_FILE_TARGET,
@@ -34,13 +37,13 @@ import { refuseOpenInGroupRequest } from './terminal-file-open-in-group-toast'
 import { isExplicitEditorScopeKept, openLinkedFileInEditor } from './terminal-file-link-editor-open'
 import { resolveLinkedFileEditorTarget } from '../../host-files/terminal-file-editor-target'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import { isHtmlFilePath } from './local-html-file-destinations'
+import { htmlPageDestination, isHtmlFilePath } from './local-html-file-destinations'
 import { openDetectedFolder } from './terminal-folder-open'
 import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
-import { tryOpenDetectedFileWithSystemDefault } from './terminal-file-system-open'
 import {
   refuseUnresolvedTerminalHost,
   reportTerminalFileOpenError,
+  routeFileOpenToOwnerWindow,
   statConfinedFile,
   type TerminalFileOpenDeps
 } from './terminal-file-open-deps'
@@ -51,12 +54,13 @@ export function openDetectedFilePath(
   column: number | null,
   deps: TerminalFileOpenDeps
 ): void {
+  const { runtimeEnvironmentId } = deps
   const openWithSystemDefault = deps.openWithSystemDefault === true || deps.downloadOnly === true
   let { worktreeId, worktreePath } = deps
   let mappedFilePath = mapTerminalFilePath(
     filePath,
     worktreePath,
-    terminalLinkWslDistro(deps.wslDistro, deps.runtimeEnvironmentId)
+    terminalLinkWslDistro(deps.wslDistro, runtimeEnvironmentId)
   )
   const isCurrentRequest = reserveDetectedFilePathOpenTurn()
   const explicitGroupRequest =
@@ -85,7 +89,7 @@ export function openDetectedFilePath(
 
   void (async () => {
     let statResult
-    let fileContext = getTerminalFileContext(worktreeId, worktreePath, deps.runtimeEnvironmentId)
+    let fileContext = getTerminalFileContext(worktreeId, worktreePath, runtimeEnvironmentId)
     const sourceFileHostId =
       terminalFileSourceHost(useAppStore.getState(), fileContext) ??
       getConnectionExecutionHostId(fileContext.connectionId)
@@ -146,7 +150,7 @@ export function openDetectedFilePath(
             connectionId: undefined
           }
           statResult = { isDirectory: linkOwner.isDirectory, escapesWorktree: false }
-        } else if (linkOwner) {
+        } else if (linkOwner?.kind === 'host') {
           hostWorkspaceFile = linkOwner
           // Why: the host already stat'ed the path inside the workspace that holds it; open it there.
           ;({ worktreeId, worktreePath, absolutePath: mappedFilePath } = hostWorkspaceFile)
@@ -166,8 +170,6 @@ export function openDetectedFilePath(
     }
 
     const canOpenLocalClientFile = shouldOpenTerminalFileWithSystemDefault(fileContext)
-    const systemOpenOwnerHostId = getTerminalFileSystemOpenOwnerHostId(fileContext)
-    const canOpenWithSystemDefault = systemOpenOwnerHostId !== null
     if (explicitGroupRequest && openWithSystemDefault) {
       refuseExplicitNonEditorRoute()
       return
@@ -179,40 +181,37 @@ export function openDetectedFilePath(
         : downloadRemoteTerminalFile(fileContext, mappedFilePath, hostGrant))
       return
     }
-    if (
-      await tryOpenDetectedFileWithSystemDefault({
-        filePath: mappedFilePath,
-        systemOpenOwnerHostId,
-        canOpenLocalClientFile,
-        clientLocal,
-        hasHostGrant: hostGrant !== null,
-        isDirectory: statResult.isDirectory,
-        explicitGroupRequest,
-        explicitEditor,
-        explicitBrowser,
-        openWithSystemDefault,
-        browserDestination: deps.browserDestination,
-        line,
-        column,
-        isCurrentRequest,
-        onFailure: deps.onOpenFailure
-      })
-    ) {
-      return
+    // Remote hints promise Orca before resolution; explicit group requests must reach HTML branch to be refused.
+    const pageDestination = htmlPageDestination(mappedFilePath, deps, {
+      systemDefault: canOpenLocalClientFile && !clientLocal && hostGrant === null,
+      explicitGroupRequest,
+      openWithSystemDefault
+    })
+    const opensWithSystemDefault = pageDestination
+      ? pageDestination === 'system'
+      : openWithSystemDefault
+    // Why folders skip this: the folder branch opens them with the OS too, and reports a failed open.
+    if (opensWithSystemDefault && canOpenLocalClientFile && !statResult.isDirectory) {
+      // Shift+Cmd/Ctrl follows URL-link behavior and OS file associations without new editor settings.
+      const location = line === null ? undefined : { line, column: column ?? undefined }
+      if (await window.api.shell.openFilePath(mappedFilePath, LOCAL_EXECUTION_HOST_ID, location)) {
+        return
+      }
     }
 
     if (statResult.isDirectory) {
       if (refuseExplicitNonEditorRoute()) {
         return
       }
+      const owner = getTerminalFileSystemOpenOwnerHostId(fileContext)
       await openDetectedFolder({
         folderPath: mappedFilePath,
         worktreeId,
         worktreePath,
         hostWorkspaceFile,
         sourceHostId: sourceFileHostId,
-        openWithSystemDefault: canOpenWithSystemDefault,
-        systemOpenOwnerHostId,
+        openWithSystemDefault: canOpenLocalClientFile || (openWithSystemDefault && owner !== null),
+        systemOpenOwnerHostId: owner,
         onFailure: (failure) => {
           // Why: the OS open is awaited, so a newer click may own the toast by now.
           if (isCurrentRequest()) {
@@ -224,11 +223,17 @@ export function openDetectedFilePath(
     }
 
     // Shift+Cmd/Ctrl must match popover’s Download & open with default app; OS cannot directly launch remote paths.
-    if (openWithSystemDefault && !canOpenWithSystemDefault) {
+    if (openWithSystemDefault && !canOpenLocalClientFile) {
       const download = { grant: hostGrant, isCurrent: isCurrentRequest }
       if (await downloadAndOpenRemoteTerminalFile(fileContext, mappedFilePath, download)) {
         return
       }
+    }
+
+    // A bot's file opens in the window that shows its workspace; that window re-resolves it.
+    const ownerOpen = { worktreeId, filePath, line, column, pageDestination, isCurrentRequest }
+    if (routeFileOpenToOwnerWindow(deps, ownerOpen)) {
+      return
     }
 
     // Route local HTML to Orca browser, including system-browser opens OS could not launch.
@@ -244,6 +249,7 @@ export function openDetectedFilePath(
         openTerminalHtmlFileInBrowser({
           filePath: mappedFilePath,
           worktreeId,
+          placementWorkspaceId: deps.worktreeId,
           clientLocal,
           canOpenWithSystemDefault: canOpenLocalClientFile,
           ...(linkContext && !clientLocal ? { fileExecutionHostId } : {}),
@@ -301,12 +307,12 @@ export function openDetectedFilePath(
       })
     }
 
-    const opened = openLinkedFileInEditor(
+    const opened = await openLinkedFileInEditor(
       {
         filePath: mappedFilePath,
         relativePath,
         worktreeId: targetWorktreeId || '',
-        runtimeEnvironmentId: clientLocal ? null : deps.runtimeEnvironmentId,
+        runtimeEnvironmentId: clientLocal ? null : runtimeEnvironmentId,
         // Why: a tab's owner must match its workspace's to be editable; this one is this computer's.
         ...(clientLocal && targetWorktreeId === worktreeId ? { readOnly: true } : {}),
         ...hostGrant,

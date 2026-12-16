@@ -6,7 +6,7 @@ import { getDefaultSettings } from '../../../../../shared/orca-profiles/constant
 import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
 import { ChatNamingSetting } from './ChatNamingSetting'
 
-const { mockState, useAppStoreMock, rpcCallMock } = vi.hoisted(() => {
+const { mockState, rpcCallMock } = vi.hoisted(() => {
   const mockState = {
     settingsSearchQuery: '',
     runtimeEnvironments: [
@@ -14,22 +14,11 @@ const { mockState, useAppStoreMock, rpcCallMock } = vi.hoisted(() => {
       { id: 'wsl-ubuntu', name: 'Ubuntu', orcadDeployment: { kind: 'wsl', distro: 'Ubuntu' } }
     ]
   }
-  const useAppStoreMock = Object.assign(
-    (selector?: (state: typeof mockState) => unknown) =>
-      selector ? selector(mockState) : mockState,
-    { getState: () => mockState }
-  )
-  return {
-    mockState,
-    useAppStoreMock,
-    rpcCallMock: vi.fn()
-  }
+  return { mockState, rpcCallMock: vi.fn() }
 })
 
-vi.mock('@/store/index', () => ({ useAppStore: useAppStoreMock }))
-vi.mock('@/store', () => ({ useAppStore: useAppStoreMock }))
-vi.mock('@/store/retained-views/app-state-view', () => ({
-  useAppStateValue: (selector: (state: typeof mockState) => unknown) => selector(mockState)
+vi.mock('@/store/index', async () => ({
+  useAppStore: (await import('zustand')).create(() => mockState)
 }))
 vi.mock('@/store/slices/runtime-status/views/use-runtime-status-view', () => ({
   useRuntimeHostStatusSelector: () => true

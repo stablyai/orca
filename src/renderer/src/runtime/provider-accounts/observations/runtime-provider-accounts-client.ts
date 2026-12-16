@@ -120,11 +120,12 @@ export function watchProviderAccounts(
   let closed = false
   let unsubscribe: (() => void) | null = null
   let receivedSnapshot = false
+  let failed = false
   let latest: ProviderAccountsSnapshot | undefined
   let rosterRevision: number | undefined
   // Missing first snapshot otherwise looks perpetually loading; surface an error.
   const firstSnapshotTimer = window.setTimeout(() => {
-    if (!closed && !receivedSnapshot) {
+    if (!closed && !receivedSnapshot && !failed) {
       handlers.onError(new Error('Timed out waiting for remote provider accounts.'))
     }
   }, REMOTE_ACCOUNTS_FIRST_SNAPSHOT_TIMEOUT_MS)
@@ -143,6 +144,7 @@ export function watchProviderAccounts(
           }
           const typed = response as RuntimeRpcResponse<ProviderAccountsSubscriptionMessage>
           if (typed.ok === false) {
+            failed = true
             handlers.onError(new RuntimeRpcCallError(typed))
             return
           }
@@ -177,7 +179,9 @@ export function watchProviderAccounts(
             return
           }
           if (!receivedSnapshot) {
-            handlers.onError(new Error('Remote provider account subscription closed.'))
+            if (!failed) {
+              handlers.onError(new Error('Remote provider account subscription closed.'))
+            }
           } else {
             handlers.onClosedAfterSnapshot?.()
           }
@@ -274,7 +278,7 @@ async function renameOnHost<T>(
   target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
   method: 'accounts.renameClaude' | 'accounts.renameCodex',
   rename: ProviderAccountRename,
-  hostLabel: string
+  hostLabel: string | null
 ): Promise<T> {
   try {
     return await callRuntimeRpc<T>(target, method, rename, {
@@ -286,22 +290,28 @@ async function renameOnHost<T>(
 }
 
 /** Hosts older than account names lack the rename methods; say what to do instead of the raw RPC error. */
-export function renameUnsupportedOnOldHost(error: unknown, hostLabel: string): unknown {
-  return error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
-    ? new Error(
-        translate(
+export function renameUnsupportedOnOldHost(error: unknown, hostLabel: string | null): unknown {
+  if (!(error instanceof RuntimeRpcCallError && error.code === 'method_not_found')) {
+    return error
+  }
+  return new Error(
+    hostLabel === null
+      ? translate(
+          'accounts.rename.unsupportedHostNoName',
+          'Update Orca on the remote server to change this setting there.'
+        )
+      : translate(
           'accounts.rename.unsupportedHost',
           'Update Orca on {{host}} to change this setting there.',
           { host: hostLabel }
         )
-      )
-    : error
+  )
 }
 
 export function renameClaudeProviderAccount(
   target: RuntimeClientTarget,
   rename: ProviderAccountRename,
-  hostLabel: string
+  hostLabel: string | null
 ): Promise<ClaudeRateLimitAccountsState> {
   return target.kind === 'environment'
     ? renameOnHost(target, 'accounts.renameClaude', rename, hostLabel)
@@ -311,7 +321,7 @@ export function renameClaudeProviderAccount(
 export function renameCodexProviderAccount(
   target: RuntimeClientTarget,
   rename: ProviderAccountRename,
-  hostLabel: string
+  hostLabel: string | null
 ): Promise<CodexRateLimitAccountsState> {
   return target.kind === 'environment'
     ? renameOnHost(target, 'accounts.renameCodex', rename, hostLabel)
