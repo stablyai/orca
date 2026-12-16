@@ -26,7 +26,7 @@ export function mapIssueWorkItem(
     type: 'issue',
     number: Number(item.number),
     title: String(item.title ?? ''),
-    state: String(item.state ?? 'open') === 'closed' ? 'closed' : 'open',
+    state: String(item.state ?? 'open').toLowerCase() === 'closed' ? 'closed' : 'open',
     ...(stateReason !== undefined ? { stateReason } : {}),
     url: String(item.html_url ?? item.url ?? ''),
     labels: Array.isArray(item.labels)

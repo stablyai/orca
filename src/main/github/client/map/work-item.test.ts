@@ -40,9 +40,8 @@ describe('mapIssueWorkItem', () => {
     expect(
       mapIssueWorkItem({ ...issue, state: 'open', state_reason: 'reopened' }).stateReason
     ).toBe('reopened')
-    expect(
-      mapIssueWorkItem({ ...issue, state: 'closed', stateReason: 'COMPLETED' }).stateReason
-    ).toBe('completed')
+    const cliIssue = mapIssueWorkItem({ ...issue, state: 'CLOSED', stateReason: 'COMPLETED' })
+    expect(cliIssue).toMatchObject({ state: 'closed', stateReason: 'completed' })
     expect(
       mapIssueWorkItem({ ...issue, state: 'closed', stateReason: 'NOT_PLANNED' }).stateReason
     ).toBe('not_planned')
