@@ -2242,15 +2242,23 @@
         "commandDescription": "Diesen Chat ab der letzten Antwort abzweigen"
       },
       "usage": {
-        "description": "Nutzung für das Codex-Konto dieses Chats anzeigen",
+        "description": "Konto und Nutzung für diesen Chat anzeigen",
         "sharedAccount": "Aktuell geteiltes Konto",
-        "failed": "Die Codex-Nutzung konnte nicht geladen werden. Erneut versuchen.",
+        "failed": "Die {{provider}}-Nutzung konnte nicht geladen werden.",
         "codexVersion": "Diese Codex-Version meldet keine Nutzung. Codex aktualisieren.",
         "apiKeyAuth": "Die Codex-Nutzung ist mit einem API-Schlüssel nicht verfügbar. Zum Anzeigen der Nutzung bei Codex mit einem ChatGPT-Konto anmelden.",
-        "title": "Codex-Nutzung",
-        "loading": "Codex-Nutzung wird geladen…",
+        "title": "{{provider}}-Nutzung",
+        "loading": "{{provider}}-Nutzung wird geladen…",
         "account": "Von diesem Chat verwendetes Konto",
-        "retry": "Erneut versuchen"
+        "retry": "Erneut versuchen",
+        "noQuota": "Für dieses Konto ist kein Kontingent verfügbar.",
+        "claudeAccount": "Claude-Konto",
+        "googleAccount": "Gespeichertes Google-Konto",
+        "customAuth": "API-Schlüssel oder benutzerdefinierter Endpunkt",
+        "geminiKey": "Gemini-API-Schlüssel",
+        "signedOut": "Nicht angemeldet",
+        "unknown": "Konto nicht verfügbar",
+        "payPerUse": "Nutzungsabhängige Abrechnung"
       },
       "workerDock": {
         "coordinator": "Wartet auf den Koordinator",
@@ -2296,6 +2304,15 @@
         "role": {
           "generalPurpose": "Allgemeiner Zweck"
         }
+      },
+      "botContext": {
+        "soul": "Aktualisierte Seele angewendet",
+        "memory": "Gedächtnis außerhalb dieses Chats bearbeitet"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} Änderung",
+        "changes_other": "{{count}} Änderungen",
+        "tidiedMemory": "Gedächtnis aufgeräumt"
       }
     },
     "hostOfflineBanner": {
@@ -4235,6 +4252,7 @@
       "chat": "Chat",
       "cli": "CLI",
       "cliOnly": "Nur CLI",
+      "chatOnly": "Nur Chat",
       "saveChangesTo": "Änderungen an {{name}} speichern?",
       "saveChangesToNotes": "Änderungen an {{count}} Notizen speichern?",
       "editsOnPhone": "Deine Änderungen sind nur auf diesem Smartphone vorhanden.",
@@ -7206,7 +7224,8 @@
       "action": "Neuer Home-Chat",
       "hint": "beginnt neu",
       "title": "Neuen Home-Chat starten?",
-      "description": "{{name}} behält Seele und Gedächtnis, aber nicht diese Unterhaltung."
+      "description": "{{name}} behält Seele und Gedächtnis, aber nicht diese Unterhaltung.",
+      "sheetLabel": "Home-Chat"
     },
     "sideChatsWith": "Neben-Chats mit {{name}}",
     "newAgentChat": "Neuer {{agent}}-Chat",
@@ -7350,7 +7369,8 @@
       "stopValue": "{{value0}} stoppen",
       "peerNeedsNewerOrca": "Um seine Bots einer Gruppe hinzuzufügen, ist eine neuere Version nötig.",
       "stoppedBeforeReply": "Vor der Antwort gestoppt",
-      "noReply": "Ohne Antwort beendet"
+      "noReply": "Ohne Antwort beendet",
+      "continuedInNextMessage": "Mit deiner nächsten Nachricht fortgesetzt"
     },
     "templates": {
       "title": "Bot-Vorlagen",
@@ -8415,7 +8435,13 @@
     },
     "agentSwitch": {
       "title": "{{name}} zu {{agent}} wechseln?",
-      "action": "Zu {{agent}} wechseln"
+      "action": "Zu {{agent}} wechseln",
+      "changesHeading": "Änderungen",
+      "homeChatContinuesOn": "Home-Chat läuft mit {{agent}} weiter",
+      "newChatsUse": "Neue Chats und Automatisierungen nutzen {{agent}}",
+      "staysSameHeading": "Bleibt gleich",
+      "keptItems": "Home-Chat-Verlauf, Gedächtnis, Skills und Tools",
+      "otherChatsKeep": "Andere Chats behalten ihren Agenten"
     },
     "tools": {
       "add": "Werkzeug hinzufügen",
@@ -9019,7 +9045,10 @@
         "moved": "Dieser Link wurde an anderer Stelle aktualisiert. Öffne „Bot teilen“ erneut, um ihn zu sehen.",
         "unavailable": "Orca Cloud nimmt noch keine geteilten Bots an.",
         "avatarRefused": "Orca Cloud hat das Bild des Bots abgelehnt. Wähle ein anderes Bild und versuche es erneut.",
-        "tooLarge": "Dieser Bot ist zu groß zum Teilen. Lass einen Teil des Gedächtnisses oder einige Skills weg und versuche es erneut."
+        "tooLarge": "Dieser Bot ist zu groß zum Teilen. Lass einen Teil des Gedächtnisses oder einige Skills weg und versuche es erneut.",
+        "unreachable": "Orca Cloud konnte nicht erreicht werden. Prüfe deine Verbindung und versuche es erneut.",
+        "newerSchema": "Aktualisiere Orca, um diesen geteilten Bot zu öffnen.",
+        "packageInvalid": "Dieser geteilte Bot konnte nicht geöffnet werden. Bitte die Person, die ihn geteilt hat, um einen neuen Link."
       },
       "reconnect": "Melde dich erneut bei Orca an, um zu teilen.",
       "flag": {

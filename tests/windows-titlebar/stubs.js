@@ -17,6 +17,7 @@ export {
   empty as PluginUpdateReviewHost,
   empty as AddToChatPointMenuHost,
   empty as ManagedSignInGate,
+  empty as ManagedSignInGateHost,
   empty as TitleBarOverlaySync,
   empty as ActivityTitlebarControls,
   empty as isWebClientLocation,
@@ -59,6 +60,8 @@ export const useAppChromeLayout = () => ({
   workspaceChromeActive: true,
   showRightSidebarControls: true
 })
+export const lazyWithRetry = () => empty
+export const RightSidebar = Object.assign(() => null, { preload: () => {} })
 export {
   empty as ContextMenu,
   empty as ContextMenuTrigger,

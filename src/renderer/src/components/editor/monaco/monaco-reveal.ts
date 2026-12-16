@@ -12,11 +12,14 @@ export function performReveal(
   matchLength: number,
   clearTransientRevealHighlight: () => void,
   revealDecorationRef: React.RefObject<editor.IEditorDecorationsCollection | null>,
-  revealHighlightTimerRef: React.RefObject<ReturnType<typeof setTimeout> | null>
+  revealHighlightTimerRef: React.RefObject<ReturnType<typeof setTimeout> | null>,
+  canFocus?: () => boolean
 ): void {
   const model = ed.getModel()
   if (!model) {
-    ed.focus()
+    if (canFocus?.() !== false) {
+      ed.focus()
+    }
     return
   }
 
@@ -61,5 +64,7 @@ export function performReveal(
     }, 1200)
   }
 
-  ed.focus()
+  if (canFocus?.() !== false) {
+    ed.focus()
+  }
 }

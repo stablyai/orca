@@ -26,3 +26,10 @@ it('reads and edits a Devin config.json saved with a UTF-8 BOM', () => {
   expect(edited.startsWith(`${BOM}{\n  "hooks": {\n    // keep the user hook\n`)).toBe(true)
   expect(parseDevinHooksConfigText(edited, 'Devin config.json')).toEqual({ hooks: nextHooks })
 })
+
+it('removes a sole hook property that ends with a trailing comma without leaving a stray comma', () => {
+  const saved = `${BOM}{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"orca"}]}],}}`
+  const removed = serializeDevinHooksConfig(saved, { hooks: {} })
+  expect(removed).toBe(`${BOM}{"hooks":{}}`)
+  expect(parseDevinHooksConfigText(removed, 'Devin config.json')).toEqual({ hooks: {} })
+})

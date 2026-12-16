@@ -1,5 +1,5 @@
 // @orca-isolated-worker -- Suite hooks own the temporary SQL worker bundle.
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -8,13 +8,17 @@ import {
   journalSqlWorkerPath
 } from '../../../native-chat/agent-session-journal/journal-sql-worker-bundle.test-fixture'
 import { initializeJournalDomainDatabase } from '../../../native-chat/agent-session-journal/database/journal-domain-database'
-import { journalDatabasePath } from '../../../native-chat/agent-session-journal/database/journal-host-database'
+import {
+  journalDatabasePath,
+  journalDomainDatabasePath
+} from '../../../native-chat/agent-session-journal/database/journal-host-database'
 import { openJournalDatabase } from '../../../native-chat/agent-session-journal/database/journal-database'
 import { acquireOrcadInstanceLock } from '../../../orcad/instance-lock/orcad-instance-lock'
 import {
   setLegacyJournalRetirementHost,
   type LegacyJournalRetirementEvent
 } from '../../../native-chat/agent-session-journal/journal-legacy-retirement-outcome'
+import * as legacyRetirementFiles from '../../../native-chat/agent-session-journal/journal-legacy-retirement-files'
 import { retireAgentSessionRecordStore } from './agent-session-record-store-slot'
 import * as startupOpen from './local-agent-session-record-store-startup-open'
 import { chatJournalHostServing } from '../../../startup/runtime-startup/chat-journal-startup'
@@ -83,6 +87,42 @@ it('reaches old-history retirement at serving on empty profiles through both hos
       rmSync(root, { recursive: true, force: true })
     }
   }
+  for (const serve of hosts) {
+    await withProfile(async (filename) => {
+      // Brand-new profile with no chat DB or legacy journal files must not open the store or create DB files.
+      const originalCompanions = legacyRetirementFiles.legacyCompanionsPresent
+      let companionsDone: Promise<boolean> | undefined
+      const companionsChecked = vi
+        .spyOn(legacyRetirementFiles, 'legacyCompanionsPresent')
+        .mockImplementation((file) => {
+          companionsDone = originalCompanions(file)
+          return companionsDone
+        })
+      await serve()
+      await vi.waitFor(() => expect(companionsChecked).toHaveBeenCalledWith(filename))
+      await expect(companionsDone).resolves.toBe(false)
+      await Promise.resolve()
+      await Promise.resolve()
+      companionsChecked.mockRestore()
+      let openedOnFreshProfile = false
+      await retireAgentSessionRecordStore(async (opened) => {
+        openedOnFreshProfile = opened !== null
+        await opened?.journalDatabase.close()
+      })
+      expect(openedOnFreshProfile).toBe(false)
+      expect(existsSync(journalDomainDatabasePath(profile.directory))).toBe(false)
+      expect(existsSync(filename)).toBe(false)
+    })
+  }
+  await withProfile(async (filename) => {
+    // A leftover legacy companion file alone still opens the store so retirement can report it.
+    writeFileSync(`${filename}-wal`, '')
+    const events: LegacyJournalRetirementEvent[] = []
+    setLegacyJournalRetirementHost({ report: async (event) => events.push(event) > 0 })
+    chatJournalHostServing()
+    await vi.waitFor(() => expect(events).toHaveLength(1), { timeout: 10_000 })
+    expect(events).toMatchObject([{ outcome: 'deferred', defer: 'leftover_files' }])
+  })
   for (const serve of hosts) {
     await withProfile(async (filename) => {
       await initializeJournalDomainDatabase(profile.directory)
