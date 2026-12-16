@@ -18,7 +18,7 @@ import { isSeenHostReplay } from '@/hooks/ipc-events/agent-status/agent-status-r
 import { isClientAuthoritativeAgentStatusPane } from '@/components/terminal-pane/agent-status/renderer-owned-agent-status-registry'
 import { observeAgentHookCompletionForNotification } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import { remapHostAgentStatus } from '../agent-status/agent-status-primitives'
-import { agentStatusEntryEqual } from './state-equality-core'
+import { agentStatusEntryMatchesHostSnapshot } from './state-equality-core'
 import {
   HOST_WORKING_CLIENT_BOUNDARY_LIMIT,
   hostWorkingClientBoundaryByPaneKey,
@@ -103,7 +103,7 @@ export function applyWebSessionTabsStorePatch(
             (!clientOwnedNotification &&
               (!accepted ||
                 accepted === state.agentStatusByPaneKey.get(remapped.paneKey) ||
-                !agentStatusEntryEqual(accepted, remapped)))
+                !agentStatusEntryMatchesHostSnapshot(accepted, remapped)))
           ) {
             continue
           }

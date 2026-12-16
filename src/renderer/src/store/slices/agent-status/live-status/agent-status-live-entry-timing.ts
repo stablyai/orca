@@ -2,7 +2,7 @@ import {
   pickHostTurnEnd,
   type AgentStatusEntry
 } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { sameAgentStatusSessionOwner } from '../../../../../../shared/agent-status/identity/agent-status-terminal-owner'
+import { sameMessageOwner } from '../../../../../../shared/agent-status/contracts/agent-message-time'
 import type {
   AgentStatusMetadata,
   AgentStatusRouting,
@@ -14,28 +14,22 @@ function previousLiveTurnContext(
   existing: AgentStatusEntry | undefined,
   agentType: AgentStatusEntry['agentType'],
   routing: AgentStatusRouting | undefined,
-  metadata: AgentStatusMetadata | undefined
+  metadata: AgentStatusMetadata | undefined,
+  observation: AgentStatusPayload['observation']
 ): AgentStatusEntry | undefined {
-  if (!existing || agentType !== 'codex') {
-    return existing
-  }
-  return existing.agentType !== 'codex' ||
-    !sameAgentStatusSessionOwner(
-      {
-        connectionId: existing.connectionId ?? null,
-        worktreeId: existing.worktreeId,
-        providerSession: existing.providerSession
-      },
-      {
-        connectionId:
-          (routing?.connectionId === undefined ? existing.connectionId : routing.connectionId) ??
-          null,
-        worktreeId: routing?.worktreeId ?? existing.worktreeId,
-        providerSession: metadata?.providerSession
-      }
-    )
-    ? undefined
-    : existing
+  return existing &&
+    !metadata?.authorityRestartId &&
+    sameMessageOwner(existing, {
+      agentType,
+      connectionId:
+        routing?.connectionId === undefined ? existing.connectionId : routing.connectionId,
+      worktreeId: routing?.worktreeId ?? existing.worktreeId,
+      providerSession: metadata?.providerSession,
+      orcaSessionId: metadata?.orcaSessionId,
+      observation
+    })
+    ? existing
+    : undefined
 }
 
 export function resolveAgentStatusLiveEntryTiming(
@@ -56,7 +50,13 @@ export function resolveAgentStatusLiveEntryTiming(
   },
   commandCodeNewTurn: boolean
 ) {
-  const previousTurn = previousLiveTurnContext(existing, agentType, routing, metadata)
+  const previousTurn = previousLiveTurnContext(
+    timing?.latestMessageAt === null ? undefined : existing,
+    agentType,
+    routing,
+    metadata,
+    payload.observation
+  )
   const stateStartedAt =
     timing?.stateStartedAt ??
     (commandCodeNewTurn

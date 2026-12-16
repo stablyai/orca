@@ -15,10 +15,13 @@ import {
   resetAppWindowRegistryForTests,
   type AppWindowKind
 } from '../../window/app-window-registry'
+import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
+import { setMigrationUnsupportedPtyListener } from '../../agent-hooks/observations/migration-unsupported-pty-state'
 import { setWindowOwnershipReader } from '../../runtime/window-ownership/window-ownership-reader'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import {
   clearClosedMainWorkingBaselineForPane,
+  installMainWindowAgentStatusListeners,
   resetClosedMainEffectDelegateForTests,
   sendAgentStatusToFullWindows
 } from './main-window-agent-status'
@@ -75,6 +78,33 @@ describe('closed-main agent status effect delegation (D10 / F4)', () => {
       claimsSnapshot: () => ({ claims: [], ownerByWorkspace: {} }),
       hasNonMainOwners: () => false
     })
+  })
+
+  it('relays the message clock independently of the receipt and state clocks', () => {
+    const main = open('main', 'main')
+    const setListener = vi.spyOn(agentHookServer, 'setListener').mockImplementation(() => {})
+    try {
+      installMainWindowAgentStatusListeners({ onRecordAgentState: () => {} })
+      setListener.mock.calls.at(-1)?.[0]?.({
+        paneKey: 'tab:leaf',
+        connectionId: null,
+        payload: { state: 'working', prompt: 'Question', agentType: 'claude' },
+        latestMessageAt: 42,
+        receivedAt: 80,
+        stateStartedAt: 60
+      })
+      expect(
+        main.webContents.sent.find(([channel]) => channel === 'agentStatus:set')?.[1]
+      ).toMatchObject({
+        latestMessageAt: 42,
+        receivedAt: 80,
+        stateStartedAt: 60
+      })
+    } finally {
+      setListener.mockRestore()
+      agentHookServer.setPaneStatusClearListener(null)
+      setMigrationUnsupportedPtyListener(null)
+    }
   })
 
   it('pins one pop-out delegate across focus changes while main is closed and clears the pin when main reopens', () => {

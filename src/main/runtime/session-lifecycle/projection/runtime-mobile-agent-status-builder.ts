@@ -130,7 +130,7 @@ export function buildRuntimeMobileAgentStatus(
   // completion to announce. Only updatedAt advances, so the client's copy cannot outrank it.
   const identityOnly = (
     updatedAt: number,
-    segment: { stateStartedAt: number } & HostTurnEndFacts
+    segment: { stateStartedAt: number; latestMessageAt?: number } & HostTurnEndFacts
   ): { agentStatus: AgentStatusEntry } => {
     const agentType = ownerAgent ?? hookRow.agentType ?? hookRow.providerSessionAgentType
     return {
@@ -140,6 +140,9 @@ export function buildRuntimeMobileAgentStatus(
           prompt: '',
           updatedAt,
           stateStartedAt: segment.stateStartedAt,
+          ...(segment.latestMessageAt !== undefined
+            ? { latestMessageAt: segment.latestMessageAt }
+            : {}),
           ...pickHostTurnEnd(segment),
           // Why: clients render an unverifiable row as no status yet keep its identity, so native
           // chat still finds the session; clients that cannot read it get the legacy `done`.
@@ -197,6 +200,9 @@ export function buildRuntimeMobileAgentStatus(
           ? { evidenceObservedAt: liveRow.evidenceObservedAt }
           : {}),
         stateStartedAt: liveRow.stateStartedAt,
+        ...(liveRow.latestMessageAt !== undefined
+          ? { latestMessageAt: liveRow.latestMessageAt }
+          : {}),
         ...pickHostTurnEnd(liveRow),
         stateHistory: [],
         ...(terminalHandle ? { terminalHandle } : {}),
@@ -244,6 +250,9 @@ export function buildRuntimeMobileAgentStatus(
           prompt: restored.payload.prompt,
           updatedAt: restored.updatedAt,
           stateStartedAt: restored.stateStartedAt,
+          ...(restored.latestMessageAt !== undefined
+            ? { latestMessageAt: restored.latestMessageAt }
+            : {}),
           restoredUnconfirmed: true,
           paneKey,
           ...(terminalHandle ? { terminalHandle } : {}),

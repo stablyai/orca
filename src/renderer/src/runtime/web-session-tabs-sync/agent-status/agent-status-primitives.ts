@@ -72,6 +72,15 @@ export function remapHostAgentStatus(
   }
 }
 
+// Why host-only: client OSC writes have no facet channel, so the host's facet is the current one.
+export function withHostProgramStatus(
+  entry: AgentStatusEntry,
+  programStatus: AgentStatusEntry['programStatus']
+): AgentStatusEntry {
+  const { programStatus: _clientFacet, ...rest } = entry
+  return programStatus ? { ...rest, programStatus } : rest
+}
+
 export function isMirroredAgentPaneKeyForTabs(
   paneKey: string,
   tabIds: ReadonlySet<string>

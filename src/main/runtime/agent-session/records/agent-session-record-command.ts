@@ -13,7 +13,10 @@ import {
   withEndedPooledRunPart,
   withRelayedRunRootExited
 } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
-import type { AgentSessionLastTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-last-turn'
+import {
+  withAgentSessionLastTurn,
+  type AgentSessionLastTurn
+} from '../../../../shared/agent-session/lifecycle/records/agent-session-last-turn'
 import {
   applyAgentSessionOwnerProof,
   type createAgentSessionOwnerProof
@@ -105,7 +108,7 @@ export type AgentSessionRecordCommand =
   | { kind: 'cancel-continue'; cut: UsageLimitContinueIdentity }
   | { kind: 'clear-cancel-continue'; cut: UsageLimitContinueIdentity }
   | { kind: 'skip-async-questions'; itemId: string }
-  | { kind: 'last-turn'; lastTurn?: AgentSessionLastTurn }
+  | { kind: 'last-turn'; lastTurn?: AgentSessionLastTurn; latestMessageAt?: number | null }
   | { kind: 'rewind'; fence: number; rewind: AgentSessionRewindRecord }
   | { kind: 'sleep'; now: number; fence: number }
   | {
@@ -217,11 +220,9 @@ export function applyAgentSessionRecordCommand(
     case 'skip-async-questions':
       next = { ...record, asyncQuestionsSkippedThrough: command.itemId }
       break
-    case 'last-turn': {
-      const { lastTurn: previous, ...rest } = record
-      next = command.lastTurn ? { ...rest, lastTurn: command.lastTurn } : previous ? rest : record
+    case 'last-turn':
+      next = withAgentSessionLastTurn(record, command.lastTurn, command.latestMessageAt)
       break
-    }
     case 'rewind':
       if (record.lease.runtimeFence !== command.fence) {
         throw new Error('agent_session_checkpoint_stale')

@@ -184,6 +184,7 @@ export function sanitizeHydratedEntry(
     payload,
     receivedAt,
     stateStartedAt,
+    ...(isTurnEndedAt(record.latestMessageAt) ? { latestMessageAt: record.latestMessageAt } : {}),
     ...(typeof turnStartedAt === 'number' && Number.isFinite(turnStartedAt) && turnStartedAt > 0
       ? { turnStartedAt }
       : {}),

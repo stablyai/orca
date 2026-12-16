@@ -6,7 +6,10 @@ import {
   openCommandCodeDoneSettle,
   setCommandCodeDoneSettleExecutor
 } from '../../agent-completion/command-code/command-code-done-settle'
-import { canCommandCodeOutputOwnPane } from '../../agent-completion/command-code/command-code-output-ownership'
+import {
+  canCommandCodeOutputOwnPane,
+  commandCodePromptTiming
+} from '../../agent-completion/command-code/command-code-output-ownership'
 import {
   rendererAgentStatusObservations,
   hostOwnsCommandCodeStatus
@@ -50,6 +53,7 @@ export function bindCommandCodeOutputStatus(session: ConnectPanePtySession): voi
     ) {
       return
     }
+    const observedAt = Date.now()
     currentState.setAgentStatus(
       session.cacheKey,
       {
@@ -58,12 +62,12 @@ export function bindCommandCodeOutputStatus(session: ConnectPanePtySession): voi
         agentType: 'command-code',
         observation: rendererAgentStatusObservations.observe(session.cacheKey, {
           origin: 'process',
-          observedAt: Date.now(),
+          observedAt,
           kind: 'transition'
         })
       },
       currentTitle,
-      undefined,
+      commandCodePromptTiming(currentEntry, normalizedPrompt, observedAt),
       routing
     )
   }

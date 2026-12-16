@@ -1,4 +1,8 @@
 import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import {
+  agentMessageTime,
+  validMessageTime
+} from '../../../../../../shared/agent-status/contracts/agent-message-time'
 import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
 import {
   agentChildWorkProjectionCandidateFromBackgroundTask,
@@ -188,11 +192,16 @@ export function projectStatus(
     current?.mainAgent
   )
   const { subagents, children, agentType: effectiveAgent } = desired
+  const latestMessageAt =
+    validMessageTime(summary.latestMessageAt) ?? (desired.sessionBoundary ? null : undefined)
   if (
     current?.state === desired.state &&
     current.workingMode === desired.workingMode &&
     mainAgentStatusEqual(current.mainAgent, desired.mainAgent) &&
     current.prompt === desired.prompt &&
+    (latestMessageAt === null
+      ? agentMessageTime(current) === undefined
+      : latestMessageAt === undefined || current.latestMessageAt === latestMessageAt) &&
     current.agentType === desired.agentType &&
     // A row keeps the last model it was told about, so only a reported one can differ.
     (summary.model === undefined || current.model === summary.model) &&
@@ -219,6 +228,7 @@ export function projectStatus(
     terminalTitle: tab.label,
     timing: {
       updatedAt: summary.updatedAt,
+      latestMessageAt,
       // This ordered host feed can correct a legacy publication clock after upgrade.
       allowOlderTimestamp: true,
       stateStartedAt:

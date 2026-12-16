@@ -11,6 +11,7 @@ import { ownerOfTab, sendToAllFullWindows, sendToMainWindow } from '../../window
 import { mainProcessState as state } from '../main-process-state'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../shared/backend/desktop-core-owner-switch'
 import { pickHostTurnEnd } from '../../../shared/agent-status/contracts/agent-status-types'
+import { validMessageTime } from '../../../shared/agent-status/contracts/agent-message-time'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { getWindowOwnershipReader } from '../../runtime/window-ownership/window-ownership-reader'
 import { cliWriterTopology } from '../../agent-hooks/server/cli-writer-topology'
@@ -255,6 +256,7 @@ export function installMainWindowAgentStatusListeners(
       ...(evidenceObservedAt !== undefined ? { evidenceObservedAt } : {}),
       stateStartedAt,
       ...(turnStartedAt !== undefined ? { turnStartedAt } : {}),
+      latestMessageAt: validMessageTime(row.latestMessageAt),
       ...pickHostTurnEnd({ turnEndedAt, turnEndDisposition }),
       ...(providerSession ? { providerSession } : {}),
       ...(publishedOrcaSessionId(agentIdentity) !== undefined

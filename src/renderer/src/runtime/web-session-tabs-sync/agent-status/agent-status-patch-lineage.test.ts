@@ -104,4 +104,29 @@ describe('buildMirroredAgentStatusPatch worker lineage', () => {
 
     expect(patch?.agentStatusByPaneKey.get(PANE_KEY)?.orchestration).toEqual(ORCHESTRATION)
   })
+
+  it('publishes a message clock correction when the rest of the host snapshot is identical', () => {
+    const frame = (latestMessageAt?: number) => workerSurface(hostWorkerRow({ latestMessageAt }))
+    const state = makeState(buildPatch(makeState(), frame(100)) ?? {})
+    const patch = buildPatch(state, frame(200))
+    expect(patch?.agentStatusByPaneKey.get(PANE_KEY)?.latestMessageAt).toBe(200)
+    expect(patch?.sortEpoch).toBe(state.sortEpoch)
+    const updated = makeState({ ...state, ...patch })
+    expect(buildPatch(updated, frame(200))).toBeNull()
+    expect(buildPatch(updated, frame())).toBeNull()
+    expect(buildPatch(updated, frame(Infinity))).toBeNull()
+    expect(
+      buildPatch(updated, frame(150))?.agentStatusByPaneKey.get(PANE_KEY)?.latestMessageAt
+    ).toBe(150)
+  })
+
+  it('keeps the message clock with its conversation when a mirrored pane is reused', () => {
+    const frame = (id: string, latestMessageAt?: number) =>
+      workerSurface(hostWorkerRow({ providerSession: { key: 'session_id', id }, latestMessageAt }))
+    const state = makeState(buildPatch(makeState(), frame('first', 100)) ?? {})
+    expect(buildPatch(state, frame('first'))).toBeNull()
+    const changed = buildPatch(state, frame('second'))?.agentStatusByPaneKey.get(PANE_KEY)
+    expect(changed?.providerSession?.id).toBe('second')
+    expect(changed?.latestMessageAt).toBeUndefined()
+  })
 })

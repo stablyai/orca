@@ -3,12 +3,30 @@ import {
   type AgentTurnOutcome
 } from '../../../agent-status/lifecycle/agent-turn-outcome'
 
+import type { AgentSessionRecord } from '../agent-session-record'
+
 export type AgentSessionLastTurn = {
   state: 'open' | 'settled'
   outcome?: AgentTurnOutcome
   at: number
   prompt?: string
   reply?: string
+}
+
+export function withAgentSessionLastTurn(
+  record: AgentSessionRecord,
+  lastTurn: AgentSessionLastTurn | undefined,
+  latestMessageAt: number | null | undefined
+): AgentSessionRecord {
+  if (record.lastTurn === lastTurn && record.latestMessageAt === latestMessageAt) {
+    return record
+  }
+  const { lastTurn: _previous, latestMessageAt: _previousMessageAt, ...rest } = record
+  return {
+    ...rest,
+    ...(lastTurn ? { lastTurn } : {}),
+    ...(latestMessageAt !== undefined ? { latestMessageAt } : {})
+  }
 }
 
 export const AGENT_SESSION_TURN_PREVIEW_CHARS = 280

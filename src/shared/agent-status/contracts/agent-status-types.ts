@@ -60,6 +60,8 @@ export type AgentStatusEntry = {
   workingMode?: AgentWorkingMode
   /** Cache the latest prompt across tool events until a new prompt/reset; empty means unknown. */
   prompt: string
+  /** Most recent conversation message, independent of tools and status changes. */
+  latestMessageAt?: number
   /** Timestamp (ms) of the last status update. */
   updatedAt: number
   /** Original evidence clock; delivery updatedAt restamps reconnect replays. Local/older-host rows omit this and use updatedAt for freshness. */

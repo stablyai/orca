@@ -6,6 +6,7 @@ import {
   parseAgentStatusProviderAlias
 } from '../contracts/agent-status-run'
 import { normalizeAgentStatusPayload } from '../contracts/agent-status-types'
+import { validMessageTime } from '../contracts/agent-message-time'
 import { assertJsonTextStructureWithinLimits } from '../../json-stream/json-text-structure-limit'
 import { measureUtf8ByteLength } from '../../text/utf8-byte-limits'
 
@@ -210,6 +211,10 @@ export function parseAgentStatusIpcPayloadCopy(value: unknown): AgentStatusIpcPa
   }
   if (isTimestamp(copied.evidenceObservedAt)) {
     parsed.evidenceObservedAt = copied.evidenceObservedAt
+  }
+  const messageTime = validMessageTime(copied.latestMessageAt)
+  if (messageTime !== undefined) {
+    parsed.latestMessageAt = messageTime
   }
   if (copied.providerSession !== undefined) {
     const providerSession = normalizeAgentProviderSession(copied.providerSession)

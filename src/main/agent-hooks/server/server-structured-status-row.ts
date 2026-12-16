@@ -13,6 +13,7 @@ export function structuredStatusLegacyEvent(
     connectionId: row.connectionId,
     receivedAt: row.receivedAt,
     stateStartedAt: row.stateStartedAt,
+    latestMessageAt: row.latestMessageAt,
     evidenceObservedAt: row.evidenceObservedAt,
     structuredHost: row.structuredHost,
     launchToken: row.launchToken,

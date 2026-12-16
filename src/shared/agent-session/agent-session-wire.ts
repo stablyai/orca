@@ -233,6 +233,8 @@ export type AgentSessionStatusSummary = {
   restartResume?: {
     phase: 'queued' | 'starting' | 'continued' | 'refused' | 'unconfirmed' | 'skipped'
   }
+  /** Journal timestamp of the newest user message or assistant reply. */
+  latestMessageAt?: number
   /** Display only: the held usage-limit turn another saved account may take over. Never saved; older hosts omit it. */
   usageLimitSwitch?: { turnItemId: string }
   latestPrompt: string

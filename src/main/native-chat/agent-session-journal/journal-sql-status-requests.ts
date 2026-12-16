@@ -5,6 +5,7 @@ import {
   structuredAgentSessionRequestFromItem,
   type StructuredAgentSessionLatestRequest
 } from '../../../shared/agent-session/requests/structured-agent-session-latest-request'
+import { isConversationMessage } from '../../../shared/agent-session/journal/agent-session-conversation-message'
 import {
   commandTurnsByBody,
   isStructuredAgentSessionCommandRow
@@ -28,6 +29,7 @@ import { resolveQuietSqlAssistant } from './journal-sql-quiet-answer'
 
 export type JournalRequestStatus = {
   hasRequest: boolean
+  latestMessageAt?: number
   latestPrompt: string
   latestRequest: StructuredAgentSessionLatestRequest | null
   lastAssistantMessage?: string
@@ -180,17 +182,29 @@ export function readJournalSqlRequestStatus(
         latestTurnOrdinal
       })
     : { assistant, quietAnswer: false }
+  const latestMessageAt = latestJournalMessageAt(state)
   const lastAssistantMessage = normalizeOptionalField(
     botSession ? stripQuietBotMarker(resolved.assistant) : resolved.assistant,
     AGENT_STATUS_MAX_FIELD_LENGTH
   )
   return {
     hasRequest: true,
+    ...(latestMessageAt !== undefined ? { latestMessageAt } : {}),
     latestPrompt: normalizePromptField(prompt ? latestStructuredAgentSessionPrompt([prompt]) : ''),
     latestRequest,
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
     ...(resolved.quietAnswer ? { quietAnswer: true as const } : {})
   }
+}
+
+function latestJournalMessageAt(state: JournalSqlStatusContext): number | undefined {
+  const commands = commandTurnsByBody((id) => state.displayed(id)?.body)
+  for (const { item } of state.select({ kind: 'conversation-messages' })) {
+    if (isConversationMessage(item, commands)) {
+      return item.observedAt
+    }
+  }
+  return undefined
 }
 
 /** Why the settled latest request failed: a refused send's rejection, else the newest failure status

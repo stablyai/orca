@@ -21,3 +21,16 @@ export function agentProviderSessionsEqual(
     (!providerSessionLocatorIdentifies(agent) || left.transcriptPath === right.transcriptPath)
   )
 }
+
+/** Partial provider updates can omit the transcript location of the same session. */
+export function agentProviderSessionsCompatible(
+  agent: string | undefined,
+  previous: AgentProviderSessionMetadata,
+  incoming: AgentProviderSessionMetadata
+): boolean {
+  return agentProviderSessionsEqual(
+    agent,
+    { ...previous, transcriptPath: previous.transcriptPath ?? incoming.transcriptPath },
+    { ...incoming, transcriptPath: incoming.transcriptPath ?? previous.transcriptPath }
+  )
+}
