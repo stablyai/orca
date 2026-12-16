@@ -76,9 +76,20 @@ export async function resolveReadyBrowserTargetWindowId(
   }
   let windowId = resolved.windowId
   const deadline = Date.now() + timeoutMs
+  // 0ms is an immediate status check (see whenBrowserWindowReady): true only if the window
+  // already accepts tab requests. Re-resolving keeps a second ownership move from being
+  // accepted blindly; resolveBrowserTargetWindowId still refuses an unavailable owner.
+  const isReadyOwnerNow = async (candidateWindowId: number): Promise<boolean> =>
+    (await desktop.whenBrowserTabsReady(candidateWindowId, 0)) &&
+    resolveBrowserTargetWindowId(host, target) === candidateWindowId
   for (let hop = 0; hop < MAX_TRANSFER_HOPS; hop++) {
     const remaining = Math.max(0, deadline - Date.now())
     if (remaining === 0) {
+      // The previous owner's wait may have consumed the deadline after ownership moved to
+      // an already-ready window: check that owner now instead of failing without looking.
+      if (await isReadyOwnerNow(windowId)) {
+        return windowId
+      }
       throw new Error(NOT_READY)
     }
     const ready = await desktop.whenBrowserTabsReady(windowId, remaining)
@@ -90,6 +101,11 @@ export async function resolveReadyBrowserTargetWindowId(
       return nextId
     }
     windowId = nextId
+  }
+  // The last hop transferred ownership again: the new owner was never waited on, so accept
+  // it only when it is already ready (still without extending the deadline).
+  if (await isReadyOwnerNow(windowId)) {
+    return windowId
   }
   throw new Error(NOT_READY)
 }

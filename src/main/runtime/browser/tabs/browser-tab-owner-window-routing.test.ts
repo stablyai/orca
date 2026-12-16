@@ -198,4 +198,60 @@ describe('browser tab owner-window routing invariants', () => {
     await ownership.handleWindowUnregistered(popKey)
     expect(await ready(host, WS_POPOUT)).toBe(1)
   })
+
+  // 0ms mirrors whenBrowserWindowReady (ready now, or false when the wait ends); the timed
+  // wait below ends at the deadline, so only the 0ms recheck can still accept the new owner.
+  function deadlineMoveHarness(newOwnerReady: boolean) {
+    let now = 1_000
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    let ownerId = 7
+    const waits: [number, number][] = []
+    const readyByWindow = new Map([
+      [7, false],
+      [1, newOwnerReady]
+    ])
+    setRuntimeDesktopSurface({
+      ...electronRendererWindows,
+      windowIdOfKey: () => ownerId,
+      hasLiveRenderer: () => true,
+      whenBrowserTabsReady: async (id, timeoutMs) => {
+        waits.push([id, timeoutMs])
+        if (timeoutMs === 0) {
+          return readyByWindow.get(id) ?? false
+        }
+        ownerId = 1
+        now += timeoutMs
+        return false
+      }
+    })
+    const host: BrowserTargetWindowHost = {
+      getAuthoritativeWindowId: () => ownerId,
+      ownerWindowKeyForBrowserTarget: () => 'workspace-key'
+    }
+    return { host, waits, restoreNow: () => nowSpy.mockRestore() }
+  }
+
+  it('accepts a ready new owner when the old owner wait consumed the deadline', async () => {
+    const { host, waits, restoreNow } = deadlineMoveHarness(true)
+    try {
+      await expect(
+        resolveReadyBrowserTargetWindowId(host, { worktreeId: WS_POPOUT }, 5_000)
+      ).resolves.toBe(1)
+      expect(waits).toContainEqual([1, 0])
+    } finally {
+      restoreNow()
+    }
+  })
+
+  it('still refuses at the deadline when the new owner is not ready', async () => {
+    const { host, waits, restoreNow } = deadlineMoveHarness(false)
+    try {
+      await expect(
+        resolveReadyBrowserTargetWindowId(host, { worktreeId: WS_POPOUT }, 5_000)
+      ).rejects.toThrow('No renderer window became ready in time')
+      expect(waits).toContainEqual([1, 0])
+    } finally {
+      restoreNow()
+    }
+  })
 })

@@ -1,6 +1,8 @@
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { captureActiveRpcCall } from '../../rpc/callers/active-call'
 import { retainBrowserMemoryPageForAgent } from '../../../browser/guest-lifecycle/browser-page-memory'
+import { BrowserError } from '../../../browser/browser-error'
+import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { BrowserOwnerWindowTarget } from '../commands/browser-command-contracts'
 import type { BrowserTabSplitDirection } from '../../../../shared/browser/workspaces/browser-tab-split-direction'
@@ -32,7 +34,7 @@ function browserTabCreateOwnerTarget(
     worktreeId,
     hostId: place?.hostId,
     browserPageId,
-    tabId: browserPageId ? undefined : (place?.afterTabId ?? split?.fromTabId)
+    tabId: browserPageId ? undefined : (split?.fromTabId ?? place?.afterTabId)
   }
 }
 
@@ -58,6 +60,17 @@ export async function createBrowserTabInRenderer(
     browserTabCreateOwnerTarget(worktreeId, split, clientHostedSourcePageId, place),
     TAB_CREATE_TIMEOUT_MS
   )
+  // Deleted while the renderer became ready: revalidate like profile switching, so an explicit
+  // profile's captured id/partition is never dispatched after the wait. Undefined keeps the
+  // renderer's default-profile inheritance below.
+  if (profileId !== undefined) {
+    const profile =
+      browserSessionRegistry.getProfile(profileId) ??
+      (profileId === 'default' ? browserSessionRegistry.getDefaultProfile() : null)
+    if (!profile) {
+      throw new BrowserError('invalid_argument', `Browser profile ${profileId} was not found`)
+    }
+  }
   const withCaller = captureActiveRpcCall()
   const request: Omit<BrowserTabCreateRequest, 'requestId'> = {
     url,
