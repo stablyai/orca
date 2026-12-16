@@ -313,7 +313,7 @@ describe('local connector outbound files (CLI -> RPC -> shared owner -> Feishu R
       msg: 'missing im:resource'
     })
     await expect(runCli(client, ['--file', docPath])).rejects.toThrow(
-      /check the app's file permissions in Feishu \/ Lark/
+      /ask your owner to check the app's file permissions in Feishu \/ Lark/
     )
 
     const { client: offlineClient } = makeRpcClient(
@@ -333,6 +333,51 @@ describe('local connector outbound files (CLI -> RPC -> shared owner -> Feishu R
       expect(err.message).toMatch(/may have been sent/)
     }
     expect(server.ops).toEqual([])
+  })
+
+  it('names what already posted when a reply with text or multiple files fails partway through', async () => {
+    const extId = larkConversationExternalId(APP_ID, 'oc_dm_wren')
+    const imgA = join(dir, 'a.png')
+    const imgB = join(dir, 'b.png')
+    const pdfPath = join(dir, 'c.pdf')
+    writeFileSync(imgA, PNG_BYTES)
+    writeFileSync(imgB, PNG_BYTES)
+    writeFileSync(pdfPath, '%PDF-1.4 c')
+    const { client } = makeRpcClient({ source: 'lark', externalId: extId })
+
+    // Text + 1 file that fails: tells bot the text already posted.
+    appConfig.fileUploadErrors!.push({ httpStatus: 400, code: 234001, msg: 'bad file' })
+    await expect(runCli(client, ['--text', 'Here is the file', '--file', pdfPath])).rejects.toThrow(
+      /Feishu \/ Lark refused c\.pdf\. Already posted: the text; send only the rest\./
+    )
+
+    // Text + 3 files where 3rd fails: names text and both posted files.
+    appConfig.fileUploadErrors!.push({ httpStatus: 400, code: 234001, msg: 'bad file' })
+    await expect(
+      runCli(client, [
+        '--text',
+        'Bundle incoming',
+        '--file',
+        imgA,
+        '--file',
+        imgB,
+        '--file',
+        pdfPath
+      ])
+    ).rejects.toThrow(
+      /Feishu \/ Lark refused c\.pdf\. Already posted: the text and a\.png, b\.png; send only the rest\./
+    )
+
+    // 2 files where 2nd hits unknown_outcome: tells bot to check chat and names the 1st file.
+    appConfig.sendErrors!.push({
+      msgType: 'file',
+      httpStatus: 500,
+      code: 500,
+      msg: 'gateway reset'
+    })
+    await expect(runCli(client, ['--file', imgA, '--file', pdfPath])).rejects.toThrow(
+      /may have been sent\. Check the chat before trying again\. Already posted: a\.png\./
+    )
   })
 
   it('keeps refusing --file on Telegram and iMessage without mentioning Discord, and redirects Slack to direct upload', async () => {

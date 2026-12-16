@@ -117,13 +117,13 @@ async function replyWithFiles(
   RuntimeRpcSuccess<ActionResult & { place?: string; posts: number; unconfirmed?: true }>
 > {
   try {
+    const localFiles = files.map(({ path, name }) => ({ path, name }))
     const posted = await client.call<ConnectorReply & { posts?: number }>(
       'connector.reply',
-      { ...caller, replyId: randomUUID(), ...(text ? { text } : {}), files },
+      { ...caller, replyId: randomUUID(), ...withText(text), files: localFiles },
       { timeoutMs: FILE_REPLY_TIMEOUT_MS }
     )
-    const { place, posts = files.length, notices } = posted.result
-    return { ...posted, result: { place, posts, ...(notices ? { notices } : {}) } }
+    return { ...posted, result: { ...posted.result, posts: posted.result.posts ?? files.length } }
   } catch (error: unknown) {
     if (error instanceof RuntimeClientError && error.code === CONNECTOR_REPLY_CLOUD_FILES) {
       return postStaged(client, sessionId, await stageReplyFiles(client, sessionId, files), text)

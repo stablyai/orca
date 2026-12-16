@@ -105,14 +105,11 @@ export const CONNECTOR_METHODS = [
             files
           })
         }
-        if (!text) {
-          throw new InvalidArgumentError('Missing text')
-        }
         await queueLocalReply(journal, {
           paneKey,
           replyId,
           key: target.key,
-          text,
+          text: text!,
           turnId: target.turnId
         })
         wakeReplyDrainers(context.runtime)

@@ -171,18 +171,15 @@ export class LarkHttpTransport {
     })
   }
 
-  authedMultipart(
-    path: string,
-    form: FormData | (() => FormData),
-    options?: { timeoutMs?: number }
-  ): Promise<LarkRawRecord> {
-    return this.executeWithAuthRetry(async (token) => {
-      const body = typeof form === 'function' ? form() : form
-      const init = { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body }
-      return this.request(path, init, (response) => this.readJsonResponse(path, response), {
-        timeoutMs: Math.max(this.timeoutMs, options?.timeoutMs ?? UPLOAD_TIMEOUT_MS)
-      })
-    })
+  authedMultipart(path: string, body: FormData): Promise<LarkRawRecord> {
+    return this.executeWithAuthRetry((token) =>
+      this.request(
+        path,
+        { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body },
+        (response) => this.readJsonResponse(path, response),
+        { timeoutMs: Math.max(this.timeoutMs, UPLOAD_TIMEOUT_MS) }
+      )
+    )
   }
 
   authedBinary(

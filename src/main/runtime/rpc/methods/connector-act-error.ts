@@ -72,13 +72,10 @@ export function localConnectorTextOnly(
 }
 
 export function localTextOnlyRefusal(source: ConnectorSource): ConnectorActError {
-  const supportsFiles =
-    (source === 'lark' || source === 'telegram' || source === 'imessage') &&
-    LOCAL_CONNECTOR_CAPABILITIES[source].fileOut !== null
+  const caps: Partial<Record<ConnectorSource, { fileOut: unknown }>> = LOCAL_CONNECTOR_CAPABILITIES
+  const canFile = Boolean(caps[source]?.fileOut)
   return new ConnectorActError(
     'local_connector_text_only',
-    supportsFiles
-      ? `Nothing was posted: in ${CONNECTOR_SOURCE_NAMES[source]}, \`orca bot reply\` takes --text and --file. Cards, buttons, reactions and line notes work in Slack, GitHub and Linear.`
-      : `Nothing was posted: in ${CONNECTOR_SOURCE_NAMES[source]}, \`orca bot reply\` takes only --text. Files, cards, buttons, reactions and line notes work in Slack, GitHub and Linear.`
+    `Nothing was posted: in ${CONNECTOR_SOURCE_NAMES[source]}, \`orca bot reply\` takes ${canFile ? '--text and --file. Cards' : 'only --text. Files, cards'}, buttons, reactions and line notes work in Slack, GitHub and Linear.`
   )
 }

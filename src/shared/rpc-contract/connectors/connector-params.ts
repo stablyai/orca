@@ -39,13 +39,7 @@ const createReplyText = () => ({
   replyId: z.string().min(1, 'Missing reply id'),
   text: z.string().min(1, 'Missing text').optional(),
   files: z
-    .array(
-      z.object({
-        path: z.string().min(1),
-        name: z.string().min(1),
-        size: z.number().int().nonnegative()
-      })
-    )
+    .array(z.object({ path: z.string().min(1), name: z.string().min(1) }))
     .min(1)
     .max(CONNECTOR_REPLY_MAX_FILES)
     .optional(),

@@ -6,7 +6,7 @@ import type {
   OutboundFileItem,
   OutboundFileRefusalReason,
   OutboundFileSendResult
-} from '../local-connectors/chat-adapter'
+} from '../local-connectors/outbound-files'
 import { deliverLarkMessage, resolveLarkDeliveryTarget } from './lark-bridge-delivery'
 import {
   isLarkAuthError,
@@ -35,98 +35,68 @@ function classify(err: unknown, phase: 'upload' | 'send'): OutboundFileRefusalRe
     return 'permission'
   }
   if (err instanceof LarkApiError && !isLarkTransientError(err)) {
-    const big =
-      err.httpStatus === 413 || /size|exceed|too large|30\s*mb|10\s*mb/i.test(err.apiMessage)
-    return phase === 'upload' && big ? 'too_large' : 'rejected'
+    return 'rejected'
   }
   return phase === 'send' ? 'unknown_outcome' : 'unreachable'
 }
 
-async function trySend(
-  upload: () => Promise<string>,
-  send: (key: string) => Promise<unknown>,
-  index: number,
-  canFallback: boolean
-): Promise<OutboundFileSendResult | null> {
-  let key = ''
-  try {
-    key = await upload()
-  } catch (err: unknown) {
-    const reason = classify(err, 'upload')
-    return canFallback && (reason === 'rejected' || reason === 'too_large')
-      ? null
-      : { ok: false, index, reason }
+async function uploadKey(client: LarkRestClient, file: OutboundFileItem, asImage: boolean) {
+  const bytes = await openAsBlob(file.path)
+  if (asImage) {
+    return (await client.uploadImage({ fileName: file.name, bytes })).imageKey
   }
-  if (!key) {
-    return canFallback ? null : { ok: false, index, reason: 'rejected' }
-  }
-  try {
-    await send(key)
-    return { ok: true, index }
-  } catch (err: unknown) {
-    const reason = classify(err, 'send')
-    return canFallback && reason === 'rejected' ? null : { ok: false, index, reason }
-  }
+  const fileType = FILE_TYPES[extname(file.name).toLowerCase()] ?? 'stream'
+  return (await client.uploadFile({ fileName: file.name, fileType, bytes })).fileKey
 }
 
-export async function sendLarkFiles(
-  deps: {
-    stateStore: LarkStateStore
-    getClient: (id: string) => LarkRestClient | null
-    getBotNameForApp: (id: string) => string
-  },
-  replyInThreadDisabled: Set<string>,
-  drainReplies: (appId: string) => Promise<void>,
-  externalId: string,
-  replyId: string,
+export async function sendLarkFiles(input: {
+  stateStore: LarkStateStore
+  getClient: (id: string) => LarkRestClient | null
+  getBotNameForApp: (id: string) => string
+  replyInThreadDisabled: Set<string>
+  drainReplies: (appId: string) => Promise<void>
+  externalId: string
+  replyId: string
   files: readonly OutboundFileItem[]
-): Promise<OutboundFileSendResult[]> {
+}): Promise<OutboundFileSendResult> {
+  const { externalId, replyId, files, replyInThreadDisabled } = input
   const parsed = parseLarkConversationExternalId(externalId)
-  const client = parsed ? deps.getClient(parsed.appId) : null
+  const client = parsed ? input.getClient(parsed.appId) : null
   const target = parsed
-    ? resolveLarkDeliveryTarget(deps.stateStore, deps.getBotNameForApp, parsed.appId, externalId)
+    ? resolveLarkDeliveryTarget(input.stateStore, input.getBotNameForApp, parsed.appId, externalId)
     : null
   if (!parsed || !client || !target) {
-    return [{ ok: false, index: files[0]?.index ?? 0, reason: 'unreachable' }]
+    return { sent: 0, failed: 'unreachable' }
   }
-  await drainReplies(parsed.appId)
+  await input.drainReplies(parsed.appId)
   const prefix = createHash('sha256').update(replyId).digest('hex').slice(0, 32)
-  const results: OutboundFileSendResult[] = []
-  for (const file of files) {
-    const deliver = (msgType: 'image' | 'file', content: Record<string, unknown>, tag: string) =>
-      deliverLarkMessage(client, target, msgType, content, {
-        replyInThreadDisabled,
-        uuid: `${prefix}:${tag}${file.index}`
-      })
-    const imgRes = file.isImage
-      ? await trySend(
-          async () =>
-            (await client.uploadImage({ fileName: file.name, bytes: await openAsBlob(file.path) }))
-              .imageKey,
-          (image_key) => deliver('image', { image_key }, 'f'),
-          file.index,
-          true
-        )
-      : null
-    const fileType = FILE_TYPES[extname(file.name).toLowerCase()] ?? 'stream'
-    const res = imgRes ??
-      (await trySend(
-        async () =>
-          (
-            await client.uploadFile({
-              fileName: file.name,
-              fileType,
-              bytes: await openAsBlob(file.path)
-            })
-          ).fileKey,
-        (file_key) => deliver('file', { file_key }, file.isImage ? 'd' : 'f'),
-        file.index,
-        false
-      )) ?? { ok: false as const, index: file.index, reason: 'rejected' as const }
-    results.push(res)
-    if (!res.ok) {
-      break
+  for (const [index, file] of files.entries()) {
+    const sendAs = async (asImage: boolean): Promise<OutboundFileRefusalReason | null> => {
+      let phase: 'upload' | 'send' = 'upload'
+      try {
+        const key = await uploadKey(client, file, asImage)
+        if (!key) {
+          return 'rejected'
+        }
+        phase = 'send'
+        const tag = asImage || !file.isImage ? 'f' : 'd'
+        const body = asImage ? { image_key: key } : { file_key: key }
+        await deliverLarkMessage(client, target, asImage ? 'image' : 'file', body, {
+          replyInThreadDisabled,
+          uuid: `${prefix}:${tag}${index}`
+        })
+        return null
+      } catch (err: unknown) {
+        return classify(err, phase)
+      }
+    }
+    let reason = await sendAs(file.isImage)
+    if (reason === 'rejected' && file.isImage) {
+      reason = await sendAs(false)
+    }
+    if (reason) {
+      return { sent: index, failed: reason }
     }
   }
-  return results
+  return { sent: files.length }
 }
