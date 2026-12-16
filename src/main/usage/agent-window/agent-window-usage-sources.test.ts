@@ -247,3 +247,59 @@ describe('Grok chat window usage', () => {
     expect(result).toMatchObject({ status: 'known', providerSessionId: 'grok-answered' })
   })
 })
+
+describe('Claude chat window usage with usage tracking off', () => {
+  it("reads the chat's live meters instead of the disabled usage store", async () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the collector reads only getRecord's provider and chain.
+    vi.mocked(readAgentSessionRecordStore).mockReturnValue({
+      getRecord: () => ({
+        provider: 'claude',
+        providerHandleChain: [{ handle: { nativeId: 'claude-session' } }]
+      })
+    } as unknown as ReturnType<typeof readAgentSessionRecordStore>)
+    const start = Date.parse('2099-02-01T00:00:00Z')
+    recordChatResponseUsage('claude-session', start + 1_000, {
+      inputTokens: 500,
+      cacheReadInputTokens: 60_000,
+      cacheCreationInputTokens: 2_000,
+      outputTokens: 40
+    })
+    const disabled = {
+      getAutomationRunUsage: async () => ({
+        status: 'unavailable' as const,
+        provider: 'claude' as const,
+        model: null,
+        inputTokens: null,
+        outputTokens: null,
+        cacheReadTokens: null,
+        cacheWriteTokens: null,
+        reasoningOutputTokens: null,
+        totalTokens: null,
+        estimatedCostUsd: null,
+        estimatedCostSource: null,
+        providerSessionId: null,
+        attribution: null,
+        collectedAt: start,
+        unavailableReason: 'usage_not_enabled' as const,
+        unavailableMessage: 'Claude usage tracking is not enabled.'
+      })
+    }
+    const result = await collectAgentWindowUsage(
+      'claude',
+      {
+        worktreeId: null,
+        terminalSessionId: null,
+        startedAt: start,
+        completedAt: start + 10_000,
+        chatSessionId: 'chat-2'
+      },
+      { claudeUsage: disabled, codexUsage: null }
+    )
+    expect(result).toMatchObject({
+      status: 'known',
+      inputTokens: 500,
+      cacheReadTokens: 60_000,
+      cacheWriteTokens: 2_000
+    })
+  })
+})

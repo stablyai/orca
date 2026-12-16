@@ -7,6 +7,9 @@ import {
 export const PROMPT_CACHE_SOURCES = ['automations', 'workers', 'bots'] as const
 export type PromptCacheSource = (typeof PROMPT_CACHE_SOURCES)[number]
 
+/** Bot chat turns of an agent Orca reads no cache numbers for; their rows say unknown. */
+export const PROMPT_CACHE_OTHER_AGENT = 'other'
+
 export type PromptCacheBreakdownRow = {
   source: PromptCacheSource
   agent: string

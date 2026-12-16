@@ -11,6 +11,7 @@ import {
   type PromptCacheSummary
 } from '#shared/agent-usage/prompt-cache/prompt-cache-stats'
 import {
+  PROMPT_CACHE_OTHER_AGENT,
   parsePromptCacheBreakdown,
   type PromptCacheBreakdown,
   type PromptCacheSource
@@ -33,8 +34,13 @@ export type Loaded =
   | { kind: 'unavailable' }
   | { kind: 'loaded'; breakdown: PromptCacheBreakdown }
 
-export function providerLabel(agent: string): string {
-  return isTuiAgent(agent) ? getAgentLabel(agent) : agent
+export function providerLabel(agent: string, t: Translate): string {
+  if (isTuiAgent(agent)) {
+    return getAgentLabel(agent)
+  }
+  return agent === PROMPT_CACHE_OTHER_AGENT
+    ? t('auto.components.stats.PromptCacheStatsSection.otherAgents', 'Other agents')
+    : agent
 }
 
 function sourceLabel(source: PromptCacheSource, t: Translate): string {
@@ -198,7 +204,7 @@ export function PromptCacheStatsTable({
                   {isTuiAgent(provider.agent) ? (
                     <AgentIcon agent={provider.agent} size={14} />
                   ) : null}
-                  <span className="truncate">{providerLabel(provider.agent)}</span>
+                  <span className="truncate">{providerLabel(provider.agent, t)}</span>
                 </span>
               </td>
               <SummaryCells

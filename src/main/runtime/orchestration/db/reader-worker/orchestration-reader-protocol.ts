@@ -114,6 +114,10 @@ export type OrchestrationReads = {
     args: { now: number }
     value: { botId: string; summary: PromptCacheSummary }[]
   }
+  botTurnPromptCacheByProvider: {
+    args: { now: number }
+    value: { provider: string | null; summary: PromptCacheSummary }[]
+  }
   linkedWorkerReportsAndReasons: {
     args: { reportDispatchIds: readonly string[]; reasonDispatchIds: readonly string[] }
     value: {
