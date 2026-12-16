@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { DaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
 import type { TerminalHostHandoverAccess } from './terminal-host-handover'
 import { terminalSessionExitCode } from './terminal-host-returned-process'
@@ -178,8 +179,8 @@ export class TerminalHost {
     return getAliveTerminalHostSession(this.sessions, sessionId).closeStartupQueryAuthority()
   }
 
-  resize(sessionId: string, cols: number, rows: number): void {
-    getAliveTerminalHostSession(this.sessions, sessionId).resize(cols, rows)
+  resize(sessionId: string, cols: number, rows: number, cell?: PtyCellSize): void {
+    getAliveTerminalHostSession(this.sessions, sessionId).resize(cols, rows, cell)
   }
 
   pauseProducer(sessionId: string, source?: 'stream', onStreamStall?: StreamStallHandler) {

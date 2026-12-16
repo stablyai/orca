@@ -8,6 +8,7 @@ import {
   adoptMainBinding,
   clearPaneStartFailure,
   showPaneStartFailure,
+  showPaneTerminalEnded,
   waitsForMainPaneStart
 } from './main-pane-start-wait'
 import { startDeferredSessionReattach } from '../reattach/deferred-session-reattach-connect'
@@ -22,6 +23,8 @@ type MainPaneStartHandlers = {
   today?: () => void
   /** Main refused the start, or showed it failed. */
   refused?: () => void
+  /** Main started nothing: the pane's start ran its course and its terminal ended. */
+  exited?: () => void
 }
 
 /** Ask main and attach after its start; false preserves paired-server ownership for the caller. */
@@ -44,8 +47,12 @@ export function startPaneThroughMain(
     { type: 'startPane', tabId, paneKey: session.cacheKey },
     {
       // Main's reply lands after the frame that shows the pane starting, or bound when it was live.
-      apply: () => {
+      apply: (result) => {
         if (session.disposed || waitsForMainPaneStart(session, handlers.attach, handlers.refused)) {
+          return
+        }
+        if (result.exited && handlers.exited) {
+          handlers.exited()
           return
         }
         adoptMainBinding(session, useAppStore.getState())
@@ -121,6 +128,10 @@ export function startPaneThroughMainThenAttach(
         }, ROUTED_START_WAIT_TIMEOUT_MS)
       }
     }
+    const startToday = (): void => {
+      settlePaneStartOwner(session.cacheKey, 'window')
+      finish(today())
+    }
     const sent = startPaneThroughMain(session, {
       attach: () => {
         if (session.disposed || attached) {
@@ -142,11 +153,17 @@ export function startPaneThroughMainThenAttach(
         }
         finish(ptyId)
       },
-      today: () => {
-        settlePaneStartOwner(session.cacheKey, 'window')
-        finish(today())
-      },
-      refused: teardown
+      today: startToday,
+      refused: teardown,
+      // Main never reruns a spent start: the pane shows it exited, and a user Restart starts in the window.
+      exited: () => {
+        if (session.deps.restartsPane) {
+          startToday()
+          return
+        }
+        showPaneTerminalEnded(session)
+        teardown()
+      }
     })
     if (!sent) {
       finish(today())

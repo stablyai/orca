@@ -26,6 +26,8 @@ import type { RuntimeAccountController } from '../environment/runtime-account-co
 import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
 import type { RecoveryContextCache } from '../lifecycle/structured-session-recovery-options'
 import type { AntigravityHostSwitch } from '../../session-lifecycle/projection/antigravity-running-pane-account-move'
+import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
+import { createPersistedPaneAccountOps } from '../../terminal/identity/terminal-pane-account-match'
 import {
   AutomaticPaneMover,
   type AutomaticPaneMoveDeps
@@ -84,9 +86,19 @@ export function createHostAutomaticSwitchAdapters(
 ): ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter> {
   const transcripts = new WeakMap<AgentSessionRecord, RecoveryContextCache>()
   const paneMover = deps.paneMover ?? new AutomaticPaneMover(deps.paneMove)
-  const claudeTerminal = createClaudeAutomaticTerminalAdapter(deps.terminalRuntime)
-  const codexTerminal = createCodexAutomaticTerminalAdapter(deps.terminalRuntime)
-  const agyTerminal = createAntigravityAutomaticTerminalAdapter(deps.terminalRuntime)
+  const terminalRuntime = deps.terminalRuntime.persistedPaneAccounts
+    ? deps.terminalRuntime
+    : {
+        ...deps.terminalRuntime,
+        persistedPaneAccounts: createPersistedPaneAccountOps(
+          deps.terminalRuntime.ptysById,
+          (pty) => deps.terminalRuntime.paneOfPty(pty),
+          agentHookServer
+        )
+      }
+  const claudeTerminal = createClaudeAutomaticTerminalAdapter(terminalRuntime)
+  const codexTerminal = createCodexAutomaticTerminalAdapter(terminalRuntime)
+  const agyTerminal = createAntigravityAutomaticTerminalAdapter(terminalRuntime)
 
   const managedAdapter = (
     provider: OrderedAccountProvider,

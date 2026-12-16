@@ -25,6 +25,7 @@ import {
 import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
 import { getDaemonPidPath, type DaemonProcessHandle } from './daemon-spawner'
 import { killStaleDaemon } from './daemon-stale-kill'
+import { replaceStaleOrMismatchedDaemon } from './daemon-stale-replacement'
 import { getMacDaemonTccAttributionHealth } from '../permissions/daemon-tcc-attribution'
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
@@ -44,7 +45,10 @@ export type DaemonLaunchPolicy = {
   entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
 }
 
-type PreserveDaemon = (mode?: 'degraded-new-pty-fallback') => Promise<DaemonProcessHandle>
+type PreserveDaemon = (
+  mode?: 'degraded-new-pty-fallback',
+  connectedClient?: DaemonClient
+) => Promise<DaemonProcessHandle>
 
 type ReplacementPreflightOptions = {
   runtimeDir: string
@@ -61,7 +65,11 @@ type ReplacementPreflightOptions = {
   releaseAdoptionClient: () => void
   takeAdoptionClient: () => DaemonClient | null
   preserveDaemon: PreserveDaemon
-  tryLiveHandover?: (identity: DaemonEndpointIdentity) => Promise<LiveHandoverAttemptResult>
+  tryLiveHandover?: (options?: {
+    incumbentIdentity?: DaemonEndpointIdentity
+    incumbentPid?: number
+    incumbentClient?: DaemonClient
+  }) => Promise<LiveHandoverAttemptResult>
   launchNonce: string
   signal?: AbortSignal
 }
@@ -112,6 +120,22 @@ export async function prepareDaemonReplacement(
     }
     const { pid, startedAtMs, launchNonce } = incumbent
     const expected = { pid, startedAtMs, launchNonce }
+    if (reason === 'different_app_path' || reason === 'stale_bundle') {
+      return replaceStaleOrMismatchedDaemon(
+        {
+          runtimeDir,
+          stalePackagedBundle: reason === 'stale_bundle',
+          expectedOwner: expected,
+          pidRecordPid: pid,
+          isCanceled,
+          releaseAdoptionClient,
+          takeAdoptionClient,
+          preserveDaemon,
+          tryLiveHandover
+        },
+        { cleanupIdleDaemon: cleanupDaemonForProtocol }
+      )
+    }
     // Keep the adoption connection through shutdownIfIdle so the last disconnect cannot retire it first.
     const { cleaned } = await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, expected, {
       idleOnly: true,
@@ -119,17 +143,7 @@ export async function prepareDaemonReplacement(
       existingClient: takeAdoptionClient() ?? undefined
     })
     if (!cleaned) {
-      options.signal?.throwIfAborted()
-      if (!mayReplace() || (reason !== 'different_app_path' && reason !== 'stale_bundle')) {
-        return reprobeOwner()
-      }
-      const handover = await tryLiveHandover?.(expected)
-      if (handover?.status === 'handed-over') {
-        return handover.handle
-      }
-      if (handover?.status !== 'incumbent-exited') {
-        return reprobeOwner()
-      }
+      return reprobeOwner()
     }
     trackDaemonReplaced(reason === 'failed_health_check' ? (attributedReason ?? reason) : reason, 0)
     return null

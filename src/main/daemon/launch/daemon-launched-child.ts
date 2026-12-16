@@ -1,3 +1,5 @@
+import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
+import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { isDurableDaemonScopeSupported } from '../process-scopes/daemon-cgroup-scope'
@@ -9,7 +11,10 @@ import {
   usesBunAotForDaemonChild,
   type DaemonChildSpawnOptions
 } from './daemon-launched-child-spawn'
-import { startBunAotHelperHealthProbe } from '../../runtime/bun-aot-runtime-health'
+import {
+  recordBunAotFallback,
+  startBunAotHelperHealthProbe
+} from '../../runtime/bun-aot-runtime-health'
 import { parseDaemonReadyIdentity } from '../endpoint/identity/daemon-ready-identity'
 import { unlinkOwnedDaemonPidFile, type DaemonProcessHandle } from './daemon-spawner'
 import { watchLaunchedDaemonExit } from './daemon-exit-record'
@@ -59,6 +64,8 @@ export async function launchDaemonChild(
       ? [{ from: 'the AppImage', options: { ...options, extractedGeneration: undefined } }]
       : [])
   ]
+  const isTerminal = (e: unknown): boolean =>
+    e instanceof DaemonEndpointUnavailableError || e instanceof DaemonStartupCleanupError
   for (const rung of appImageRungs) {
     signal?.throwIfAborted()
     try {
@@ -69,11 +76,7 @@ export async function launchDaemonChild(
         signal
       )
     } catch (error) {
-      if (
-        signal?.aborted ||
-        error instanceof DaemonEndpointUnavailableError ||
-        error instanceof DaemonStartupCleanupError
-      ) {
+      if (signal?.aborted || isTerminal(error)) {
         throw error
       }
       // Try the next launch source; the current mount remains available while this window lives.
@@ -93,15 +96,15 @@ export async function launchDaemonChild(
         signal?.aborted ||
         directOptions.disableDesktopBunAot ||
         !usesBunAotForDaemonChild(directOptions) ||
-        error instanceof DaemonEndpointUnavailableError ||
-        error instanceof DaemonStartupCleanupError
+        isTerminal(error)
       ) {
         throw error
       }
       console.warn(
-        '[daemon] Bun AOT daemon launch failed; falling back to standard runtime:',
+        '[daemon] Bun AOT launch failed; falling back to standard runtime:',
         error instanceof Error ? error.message : String(error)
       )
+      recordBunAotFallback('daemon', 'launch_failed')
       directOptions = { ...directOptions, disableDesktopBunAot: true, launchNonce: randomUUID() }
     }
   }
@@ -278,4 +281,22 @@ async function launchDaemonChildAttempt(
     throw new Error('Daemon readiness identity is incomplete')
   }
   return { child, identity: launchedIdentity }
+}
+
+export async function cleanupFailedChildLease(
+  launched: LaunchedDaemonChild,
+  pidPath: string,
+  error: unknown
+): Promise<void> {
+  const removeExitedPidRecord = (): void => {
+    unlinkOwnedDaemonPidFile(pidPath, launched.identity.pid, launched.identity.launchNonce)
+  }
+  if (error instanceof DaemonEndpointOwnershipError) {
+    await terminateLaunchedDaemonChild(launched.child)
+    removeExitedPidRecord()
+  } else if (childProcessHasExited(launched.child)) {
+    removeExitedPidRecord()
+  } else {
+    launched.child.once('exit', removeExitedPidRecord)
+  }
 }

@@ -194,7 +194,6 @@
 2 src/renderer/src/components/native-chat/pane/ownership/use-structured-agent-session-host-label.ts:wildcard
 1 src/renderer/src/components/native-chat/pane/routing/NativeChatSurfaceHost.tsx:wildcard
 1 src/renderer/src/components/native-chat/pane/routing/StructuredAgentSessionPaneOverlayLayer.tsx:wildcard
-1 src/renderer/src/components/native-chat/session/attention/StructuredAgentSessionAttentionBridge.tsx:wildcard
 1 src/renderer/src/components/native-chat/session/options/controls/NativeChatHarnessSwitcherPopover.tsx:wildcard
 1 src/renderer/src/components/native-chat/slack-mirror/native-chat-slack-mirror.ts:wildcard
 1 src/renderer/src/components/native-chat/tools/runs/NativeChatBrowserPageButton.tsx:wildcard
@@ -538,7 +537,6 @@
 1 src/renderer/src/lib/agent-session/launch/startup/agent-startup-delayed-delivery.ts:wildcard
 1 src/renderer/src/lib/agent-session/launch/structured-agent-session-launch-create-message.test-fixture.ts:wildcard
 1 src/renderer/src/lib/agent-session/launch/structured-agent-session-launch-surface.ts:wildcard
-1 src/renderer/src/lib/agent-session/messaging/paste/agent-paste-draft.ts:wildcard
 1 src/renderer/src/lib/agent-session/open/bot-thread-open-navigation.ts:wildcard
 1 src/renderer/src/lib/agent-session/open/chat-open-intent.ts:wildcard
 1 src/renderer/src/lib/agent-session/resume/host-mirror-handle-gap-wait.ts:wildcard

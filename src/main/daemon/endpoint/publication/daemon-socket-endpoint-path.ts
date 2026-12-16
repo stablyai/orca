@@ -82,6 +82,7 @@ async function ensureOwnedPrivateDirAsync(dir: string, uid: number): Promise<voi
   }
 }
 
+/** Async equivalent of `ensureDaemonSocketDir` that preserves underlying filesystem/ownership errors. */
 export async function ensureDaemonSocketDirAsync(
   socketPath: string,
   uid: number | undefined = process.getuid?.()
@@ -94,6 +95,7 @@ export async function ensureDaemonSocketDirAsync(
   await ensureOwnedPrivateDirAsync(runtimeDir, uid)
 }
 
+/** Async equivalent of `daemonSocketDirIsTrusted` for runtime socket connects. */
 export async function daemonSocketDirIsTrustedAsync(
   socketPath: string,
   uid: number | undefined = process.getuid?.()
