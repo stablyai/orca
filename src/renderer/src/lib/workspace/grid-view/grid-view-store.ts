@@ -21,21 +21,26 @@ import {
   type GridViewState
 } from './grid-view-core-store'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { isMainWindow } from '../ownership/window-ownership-identity'
 
 export { getShownWorkspaceIds, gridViewStore, shownGridColumns, type GridViewState }
 import type { GridViewScreen } from '../../../../../shared/keybindings/grid-view-shortcuts'
 
-function isWebClient(): boolean {
-  return (globalThis as { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__ === true
+// Popped-out windows show one workspace or a scoped set, and must not write the main window's saved grid.
+function isOutsideMainDesktopWindow(): boolean {
+  return (
+    (globalThis as { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__ === true ||
+    !isMainWindow()
+  )
 }
 
 function isGridViewSettingOn(): boolean {
   return useAppStore.getState().settings?.experimentalGridView === true
 }
 
-/** Desktop only, behind Settings → Experimental → Grid view. */
+/** The desktop main window only, behind Settings → Experimental → Grid view. */
 export function canUseGridView(): boolean {
-  return !isWebClient() && isGridViewSettingOn()
+  return !isOutsideMainDesktopWindow() && isGridViewSettingOn()
 }
 
 export function useCanUseGridView(): boolean {
@@ -43,7 +48,7 @@ export function useCanUseGridView(): boolean {
     'settings',
     (settings) => settings?.experimentalGridView === true
   )
-  return !isWebClient() && settingOn
+  return !isOutsideMainDesktopWindow() && settingOn
 }
 
 // The view a restart (or crash) left open comes back from the main-process file; cells whose
@@ -71,7 +76,7 @@ export function flushGridViewSave(): void {
   saveGridView(gridViewStore.getState())
 }
 
-if (!isWebClient()) {
+if (!isOutsideMainDesktopWindow()) {
   globalThis.addEventListener?.('pagehide', flushGridViewSave)
   void loadSavedGridView().then((saved) => {
     // A view built before the load answered wins over the saved one; tags from both stay.
