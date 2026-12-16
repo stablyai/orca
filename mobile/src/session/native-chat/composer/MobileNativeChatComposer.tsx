@@ -205,19 +205,20 @@ export function MobileNativeChatComposer({
     intent?: MobileNativeChatSendIntent,
     keepFocus = false
   ): Promise<void> => {
+    const text =
+      canSend && !delivery.inFlight() ? menu.sendableDraft(fieldRef.current, attachmentCount) : null
     if (
-      !canSend ||
-      delivery.inFlight() ||
+      text === null ||
       // Before goal mode too, so an Orca command never becomes an objective.
-      orca.consume(value) ||
-      goal.consumeBareGoal(value, () => onChangeText(''))
+      orca.consume(text) ||
+      goal.consumeBareGoal(text, () => onChangeText(''))
     ) {
       return
     }
     // Raw, not trimmed: the send seam owns the wire trim, and a rejection has
     // to hand the user back exactly what they typed (#14819).
     await delivery.send(
-      () => goal.send(onSend, value, intent),
+      () => goal.send(onSend, text, intent),
       () => {
         menu.resetCursor()
         // Why: the turn is now the agent's — the keyboard would cover the reply.

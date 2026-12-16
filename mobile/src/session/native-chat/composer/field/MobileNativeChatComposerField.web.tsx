@@ -102,10 +102,13 @@ export function MobileNativeChatComposerField({
     field.addEventListener('compositionstart', reset)
     field.addEventListener('compositionupdate', update)
     field.addEventListener('compositionend', finish)
+    // Leaving the field can end an IME edit that fired neither input nor compositionend.
+    field.addEventListener('blur', finish)
     return () => {
       field.removeEventListener('compositionstart', reset)
       field.removeEventListener('compositionupdate', update)
       field.removeEventListener('compositionend', finish)
+      field.removeEventListener('blur', finish)
     }
   }, [input])
   const hasSuggestion = onAcceptSuggestion !== undefined

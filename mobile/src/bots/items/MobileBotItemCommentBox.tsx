@@ -232,10 +232,11 @@ export function MobileBotItemCommentBox({
   const canSend =
     online && (text.trim().length > 0 || photos.images.length > 0) && !photos.uploading && !micLive
   const send = () => {
-    if (canSend) {
+    const draft = canSend ? menu.sendableDraft(input.current, photos.images.length) : null
+    if (draft !== null) {
       let skills: BotItemCommentSkill[]
       try {
-        skills = sentBotItemCommentSkills(text, pickedSkills.get(key) ?? NO_SKILLS, bot.agent)
+        skills = sentBotItemCommentSkills(draft, pickedSkills.get(key) ?? NO_SKILLS, bot.agent)
       } catch (error) {
         if (!(error instanceof SkillRefLimitError)) {
           throw error
@@ -251,7 +252,7 @@ export function MobileBotItemCommentBox({
         return
       }
       const limit = onSend(
-        text.trim(),
+        draft.trim(),
         photos.images.map((image) => image.path),
         quote?.id ?? null,
         skills

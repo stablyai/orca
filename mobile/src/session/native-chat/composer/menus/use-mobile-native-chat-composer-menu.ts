@@ -33,6 +33,7 @@ import {
 import type { SlashCommandSuggestion } from '../../../../../../src/shared/native-chat/input/commands/native-chat-slash-commands'
 import { rankNativeChatRoomMembers } from '../../../../../../src/shared/native-chat/input/native-chat-room-mentions'
 import { useBotMentionField } from './mobile-native-chat-bot-mention-display'
+import { useSendableFieldDraft } from './mobile-native-chat-sendable-draft'
 import { useMobileNativeChatMentionBotMenu } from './use-mobile-native-chat-mention-bot-menu'
 import type { MentionBots } from './use-mobile-native-chat-mention-bots'
 import { useMobileNativeChatComposerCatalog } from './use-mobile-native-chat-composer-catalog'
@@ -81,6 +82,7 @@ export function useMobileNativeChatComposerMenu(input: {
   const { value, onChangeText, agent, structuredCatalog, filePaths, roomMentions, skillDiscovery } =
     input
   const field = useBotMentionField(value)
+  const live = useSendableFieldDraft(field.display.text, value, onChangeText)
   const { cursor, place: placeCaret } = field
   const [menuKind, setMenuKind] = useState<MenuKind | null>(null)
 
@@ -98,7 +100,7 @@ export function useMobileNativeChatComposerMenu(input: {
     if (!next.startsWith('/')) {
       setMenuKind(null)
     }
-    onChangeText(next)
+    live.change(next)
   }
   const onFieldChange = (typed: string): void => {
     // Phones have no paste event, so every field edit is read for what it put in.
@@ -297,6 +299,7 @@ export function useMobileNativeChatComposerMenu(input: {
 
   return {
     onFieldChange,
+    sendableDraft: live.sendable,
     /** This chat's own commands, which the + sheet reads for /compact and /goal. */
     commands: catalog.commands,
     skillToken,
