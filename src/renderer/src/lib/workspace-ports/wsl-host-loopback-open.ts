@@ -4,7 +4,8 @@ import { serverIsWslHost } from './server-port-forward-support'
 /** Opens a mirrored WSL host's localhost URL as is, where a forward would take the next port; true when opened. */
 export async function openWslHostLoopbackDirectly(
   rawUrl: string,
-  environmentId: string
+  environmentId: string,
+  isCurrentRequest?: () => boolean
 ): Promise<boolean> {
   const url = new URL(rawUrl)
   const sharesLoopback = window.api.runtimeEnvironments.portForwards?.wslHostSharesLoopback
@@ -14,6 +15,9 @@ export async function openWslHostLoopbackDirectly(
   }
   // A failed check keeps the forward, which reaches the distro in any networking mode.
   if (!(await sharesLoopback({ environmentId }).catch(() => false))) {
+    return false
+  }
+  if (isCurrentRequest?.() === false) {
     return false
   }
   // A wildcard bind opens as localhost, so the browser tries both address families as for a local server.

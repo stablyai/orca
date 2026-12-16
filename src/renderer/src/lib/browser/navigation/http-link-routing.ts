@@ -296,7 +296,13 @@ function openInBrowser(url: string, opts: OpenHttpLinkOptions, remoteRuntimeActi
       }
     })
   } else {
-    openOwnedSystemHttpLink(url, effectiveSourceOwner, worktreeId, openSystemHttpLink)
+    openOwnedSystemHttpLink(
+      url,
+      effectiveSourceOwner,
+      worktreeId,
+      openSystemHttpLink,
+      opts.linkContext?.isCurrentRequest
+    )
   }
   return 'system-browser'
 }
