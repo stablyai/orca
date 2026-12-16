@@ -18,6 +18,7 @@ import {
   webRuntimeState
 } from '../../runtime/client/web-runtime-session'
 import { zcodePlanSiteOwner, settingsForZcodePlanSiteOwner } from './web-zcode-plan-site'
+import { writeHostVoiceEnabled } from './web-host-voice-state'
 import * as cardPreferences from '../workspaces/web-worktree-card-style-sync'
 import { seedBrowserCohortDefaults } from './web-defaults-cohort'
 import { SETTINGS_STORAGE_KEY, UI_STORAGE_KEY, readJson, writeJson } from '../web-storage'
@@ -112,9 +113,7 @@ function settleRuntimeSettings(patch: Partial<GlobalSettings>): GlobalSettings {
   return next
 }
 
-export async function getRuntimeBackedStoredSettings(
-  onHostVoiceResolved?: (enabled: boolean) => void
-): Promise<GlobalSettings> {
+export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> {
   const local = getStoredSettings()
   const requestedEnvironment = requireActiveEnvironmentOrNull()
   const requestedSiteOwner = zcodePlanSiteOwner(requestedEnvironment)
@@ -128,7 +127,7 @@ export async function getRuntimeBackedStoredSettings(
     const sameEnv = prefNorm.isSameRuntimeEnvironment(currentEnvironment, requestedEnvironment)
     const runtimeSettings = sameEnv ? followHostVoiceSettings(local, result.settings) : {}
     if (runtimeSettings.voice) {
-      onHostVoiceResolved?.(runtimeSettings.voice.enabled === true)
+      writeHostVoiceEnabled(requestedSiteOwner, runtimeSettings.voice.enabled === true)
     }
     if (currentEnvironment?.id === requestedEnvironment.id) {
       const visibilityDefaults = normalizeWorktreeVisibilityDefaults(

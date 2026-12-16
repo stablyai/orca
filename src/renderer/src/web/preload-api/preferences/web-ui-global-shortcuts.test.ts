@@ -12,7 +12,12 @@ vi.mock('../../runtime/client/web-runtime-calls', async (importOriginal) => ({
 import { getDefaultVoiceSettings } from '../../../../../shared/orca-profiles/constants'
 import { webRuntimeState } from '../../runtime/client/web-runtime-session'
 import { createWebKeybindingsApi } from '../keybindings/web-keybindings-api'
-import { SEARCH_DEFAULTS_STORAGE_KEY, SETTINGS_STORAGE_KEY } from '../web-storage'
+import {
+  HOST_VOICE_STORAGE_KEY,
+  SEARCH_DEFAULTS_STORAGE_KEY,
+  SETTINGS_STORAGE_KEY
+} from '../web-storage'
+import { zcodePlanSiteOwner } from './web-zcode-plan-site'
 import { createWebSettingsApi } from './web-settings-api'
 import { createWebUiApi } from './web-ui-api'
 
@@ -365,26 +370,78 @@ describe('web global UI shortcuts', () => {
       ).toBe(true)
       expect(dictationCalls).toHaveBeenCalledTimes(1)
 
+      // Cross-tab host disable must not be reversed by a subsequent local disable in this tab.
+      const toggleVoice = {
+        ...getDefaultVoiceSettings(),
+        dictationMode: 'toggle' as const,
+        dictationHoldToRecord: false
+      }
+      const hostAOwner = zcodePlanSiteOwner(webRuntimeState.activeEnvironment)!
+      window.localStorage.setItem(HOST_VOICE_STORAGE_KEY, JSON.stringify({ [hostAOwner]: false }))
+      window.localStorage.setItem(
+        SETTINGS_STORAGE_KEY,
+        JSON.stringify({ voice: { ...toggleVoice, enabled: false } })
+      )
+      window.dispatchEvent(new StorageEvent('storage', { key: HOST_VOICE_STORAGE_KEY }))
+      expect(
+        dispatchKey('keydown', { key: 'e', code: 'KeyE', metaKey: true }).defaultPrevented
+      ).toBe(false)
+      await settings.set?.({ voice: { ...toggleVoice, enabled: false } })
+      expect(
+        dispatchKey('keydown', { key: 'e', code: 'KeyE', metaKey: true }).defaultPrevented
+      ).toBe(false)
+      expect(dictationCalls).toHaveBeenCalledTimes(1)
+
+      // Re-enable on host A, then switch pairing to host B: handoff must immediately invalidate host A's dictation state.
+      callRuntimeResult.mockResolvedValueOnce({
+        settings: { voice: { enabled: true, sttModel: 'whisper-large' } }
+      })
+      await settings.get?.()
+      expect(
+        dispatchKey('keydown', { key: 'e', code: 'KeyE', metaKey: true }).defaultPrevented
+      ).toBe(true)
+      expect(dictationCalls).toHaveBeenCalledTimes(2)
+
+      const hostB = {
+        ...webRuntimeState.activeEnvironment,
+        id: 'env-voice-test-b',
+        name: 'Voice Host B',
+        runtimeId: 'runtime-voice-test-b'
+      }
+      webRuntimeState.activeEnvironment = hostB
+      expect(
+        dispatchKey('keydown', { key: 'e', code: 'KeyE', metaKey: true }).defaultPrevented
+      ).toBe(false)
+
+      // Another tab still paired to host A writing settings must not enable dictation for host B.
+      window.localStorage.setItem(HOST_VOICE_STORAGE_KEY, JSON.stringify({ [hostAOwner]: true }))
+      window.localStorage.setItem(
+        SETTINGS_STORAGE_KEY,
+        JSON.stringify({ voice: { ...toggleVoice, enabled: true } })
+      )
+      window.dispatchEvent(new StorageEvent('storage', { key: SETTINGS_STORAGE_KEY }))
+      expect(
+        dispatchKey('keydown', { key: 'e', code: 'KeyE', metaKey: true }).defaultPrevented
+      ).toBe(false)
+
+      // Local settings.set must not enable dictation while host B disables voice.
       callRuntimeResult.mockResolvedValueOnce({
         settings: { voice: { enabled: false, sttModel: '' } }
       })
       await settings.get?.()
-
+      await settings.set?.({ voice: { ...toggleVoice, enabled: true } })
       expect(
         dispatchKey('keydown', { key: 'e', code: 'KeyE', metaKey: true }).defaultPrevented
       ).toBe(false)
-      expect(dictationCalls).toHaveBeenCalledTimes(1)
-
-      // Local settings.set must not re-enable dictation while the paired host keeps voice disabled.
-      await settings.set?.({
-        voice: { ...getDefaultVoiceSettings(), enabled: true, dictationMode: 'toggle' }
-      })
-      expect(
-        dispatchKey('keydown', { key: 'e', code: 'KeyE', metaKey: true }).defaultPrevented
-      ).toBe(false)
-      expect(dictationCalls).toHaveBeenCalledTimes(1)
+      expect(dictationCalls).toHaveBeenCalledTimes(2)
 
       // A delayed settings.get reply from host A must not overwrite host B's disabled voice state.
+      webRuntimeState.activeEnvironment = {
+        ...hostB,
+        id: 'env-voice-test-a',
+        name: 'Voice Host A',
+        runtimeId: 'runtime-voice-test-a'
+      }
       let resolveHostA!: (value: unknown) => void
       callRuntimeResult.mockImplementationOnce(
         () =>
@@ -393,19 +450,14 @@ describe('web global UI shortcuts', () => {
           })
       )
       const hostAGet = settings.get?.()
-      webRuntimeState.activeEnvironment = {
-        ...webRuntimeState.activeEnvironment,
-        id: 'env-voice-test-b',
-        name: 'Voice Host B',
-        runtimeId: 'runtime-voice-test-b'
-      }
+      webRuntimeState.activeEnvironment = hostB
       resolveHostA({ settings: { voice: { enabled: true, sttModel: 'whisper-large' } } })
       await hostAGet
 
       expect(
         dispatchKey('keydown', { key: 'e', code: 'KeyE', metaKey: true }).defaultPrevented
       ).toBe(false)
-      expect(dictationCalls).toHaveBeenCalledTimes(1)
+      expect(dictationCalls).toHaveBeenCalledTimes(2)
     } finally {
       unsub()
     }

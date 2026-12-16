@@ -16,8 +16,14 @@ import {
   webKeybindingListeners,
   type WebKeybindingsApi
 } from '../keybindings/web-keybindings-api'
-import { KEYBINDINGS_STORAGE_KEY, SETTINGS_STORAGE_KEY } from '../web-storage'
+import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
+import {
+  HOST_VOICE_STORAGE_KEY,
+  KEYBINDINGS_STORAGE_KEY,
+  SETTINGS_STORAGE_KEY
+} from '../web-storage'
 import type { WebSettingsApi } from './web-preferences-store'
+import { zcodePlanSiteOwner } from './web-zcode-plan-site'
 import {
   dispatchResolvedWebShortcutAction,
   effectiveWebVoiceSettings,
@@ -72,7 +78,8 @@ export function createWebUiGlobalShortcuts(
   let doubleTapEnabled = false
   let cachedSettings: WebShortcutSettingsSnapshot = {
     terminalShortcutPolicy: 'orca-first',
-    voice: undefined
+    voice: undefined,
+    voiceOwner: null
   }
 
   const applySnapshot = (next: KeybindingFileSnapshot): void => {
@@ -103,7 +110,10 @@ export function createWebUiGlobalShortcuts(
     const { platform, overrides: keybindings } = currentSnapshot
     const floatingWorkspaceShortcutsActive =
       currentSnapshot.floatingWorkspaceShortcutsActive === true
-    const { terminalShortcutPolicy, voice: voiceSettings } = cachedSettings
+    const { terminalShortcutPolicy } = cachedSettings
+    const activeOwner = zcodePlanSiteOwner(requireActiveEnvironmentOrNull())
+    const voiceSettings =
+      cachedSettings.voiceOwner === activeOwner ? cachedSettings.voice : undefined
     const terminalShortcutContext: KeybindingMatchOptions = {
       context:
         focus.terminalInputFocused ||
@@ -214,9 +224,7 @@ export function createWebUiGlobalShortcuts(
     doubleTapDetector.process(toWebDoubleTapEvent(event, 'keyUp'), Date.now())
   }
 
-  const onBlur = (): void => {
-    doubleTapDetector.reset()
-  }
+  const onBlur = (): void => doubleTapDetector.reset()
 
   const attach = (): void => {
     if (detachRuntimeListeners) {
@@ -251,12 +259,13 @@ export function createWebUiGlobalShortcuts(
       if ('voice' in updates) {
         cachedSettings = {
           ...cachedSettings,
-          voice: effectiveWebVoiceSettings(updates.voice)
+          voice: effectiveWebVoiceSettings(updates.voice),
+          voiceOwner: zcodePlanSiteOwner(requireActiveEnvironmentOrNull())
         }
       }
     })
-    const onSettingsStorage = (event: StorageEvent): void => {
-      if (event.key === SETTINGS_STORAGE_KEY || event.key === null) {
+    const onSettingsStorage = ({ key }: StorageEvent): void => {
+      if (key === SETTINGS_STORAGE_KEY || key === HOST_VOICE_STORAGE_KEY || key === null) {
         cachedSettings = readStoredWebShortcutSettings()
       }
     }
@@ -276,7 +285,7 @@ export function createWebUiGlobalShortcuts(
       doubleTapDetector.reset()
       snapshot = null
       doubleTapEnabled = false
-      cachedSettings = { terminalShortcutPolicy: 'orca-first', voice: undefined }
+      cachedSettings = { terminalShortcutPolicy: 'orca-first', voice: undefined, voiceOwner: null }
     }
   }
 

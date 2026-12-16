@@ -16,6 +16,7 @@ import {
   mergeSettings,
   stripRetiredWebChatSettings
 } from './web-preference-normalization'
+import { readHostVoiceEnabled } from './web-host-voice-state'
 import { zcodePlanSiteOwner } from './web-zcode-plan-site'
 import {
   getRuntimeBackedStoredSettings,
@@ -50,7 +51,6 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
   const settingsListeners = new Set<(updates: Partial<GlobalSettings>) => void>()
   let terminalPolicyWriteVersion = 0
   let voiceWriteVersion = 0
-  let hostFollowedVoice: { owner: string; enabled: boolean } | null = null
   const notifySettingsListeners = (updates: Partial<GlobalSettings>): void => {
     for (const listener of settingsListeners) {
       listener(updates)
@@ -63,11 +63,7 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
         const requestedOwner = zcodePlanSiteOwner(requestedEnvironment)
         const policyWriteVersionAtStart = terminalPolicyWriteVersion
         const voiceWriteVersionAtStart = voiceWriteVersion
-        const next = await getRuntimeBackedStoredSettings((enabled) => {
-          if (requestedOwner) {
-            hostFollowedVoice = { owner: requestedOwner, enabled }
-          }
-        })
+        const next = await getRuntimeBackedStoredSettings()
         const currentEnvironment = requireActiveEnvironmentOrNull()
         const sameEnvironment = isSameRuntimeOwner(currentEnvironment, requestedEnvironment)
         const updates: Partial<GlobalSettings> = {}
@@ -78,7 +74,11 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
           sameEnvironment &&
           (requestedEnvironment !== null || voiceWriteVersion === voiceWriteVersionAtStart)
         ) {
-          updates.voice = next.voice
+          const hostVoiceEnabled = requestedOwner ? readHostVoiceEnabled(requestedOwner) : undefined
+          updates.voice =
+            requestedOwner && next.voice
+              ? { ...next.voice, enabled: hostVoiceEnabled === true && next.voice.enabled === true }
+              : next.voice
         }
         if (Object.keys(updates).length > 0) {
           notifySettingsListeners(updates)
@@ -167,13 +167,12 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
           preserveAutoRenameBranchFromWorkUpdate: 'autoRenameBranchFromWork' in sanitizedUpdates
         })
         const currentOwner = zcodePlanSiteOwner(runtimeEnvironment)
-        if (
-          'voice' in localUpdates &&
-          currentOwner &&
-          next.voice &&
-          hostFollowedVoice?.owner === currentOwner
-        ) {
-          next.voice = { ...next.voice, enabled: hostFollowedVoice.enabled }
+        if ('voice' in localUpdates && currentOwner && next.voice) {
+          const hostEnabled = readHostVoiceEnabled(currentOwner)
+          next.voice = {
+            ...next.voice,
+            enabled: hostEnabled === true && next.voice.enabled === true
+          }
         }
         writeStoredSettings(next)
         const localShortcutUpdates: Partial<GlobalSettings> = {}

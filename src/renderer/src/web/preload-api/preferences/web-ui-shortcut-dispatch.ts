@@ -19,7 +19,10 @@ import {
 } from '../../../../../shared/keybindings/window-shortcut-dispatch'
 import type { WindowShortcutAction } from '../../../../../shared/keybindings/window-shortcut-policy'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
 import { SETTINGS_STORAGE_KEY } from '../web-storage'
+import { readHostVoiceEnabled } from './web-host-voice-state'
+import { zcodePlanSiteOwner } from './web-zcode-plan-site'
 import type { WebUiShortcutEmitter } from './web-ui-shortcut-emitter'
 
 export type WebUiFocusMirrorState = {
@@ -33,6 +36,7 @@ export type WebUiFocusMirrorState = {
 export type WebShortcutSettingsSnapshot = {
   terminalShortcutPolicy: TerminalShortcutPolicy
   voice: WindowShortcutVoiceSettings | undefined
+  voiceOwner: string | null
 }
 
 export function elementMatchesClosest(target: unknown, selector: string): boolean {
@@ -93,33 +97,46 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** Pure read-only settings snapshot for shortcuts; never triggers load-time migration writes. */
 export function readStoredWebShortcutSettings(): WebShortcutSettingsSnapshot {
+  const activeOwner = zcodePlanSiteOwner(requireActiveEnvironmentOrNull())
+  const hostVoiceEnabled = activeOwner ? readHostVoiceEnabled(activeOwner) : undefined
+  const fallbackVoice =
+    hostVoiceEnabled !== undefined
+      ? effectiveWebVoiceSettings({ enabled: hostVoiceEnabled })
+      : undefined
   const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY)
   if (!raw) {
-    return { terminalShortcutPolicy: 'orca-first', voice: undefined }
+    return { terminalShortcutPolicy: 'orca-first', voice: fallbackVoice, voiceOwner: activeOwner }
   }
   try {
     const parsed: unknown = JSON.parse(raw)
     if (!isRecord(parsed)) {
-      return { terminalShortcutPolicy: 'orca-first', voice: undefined }
+      return { terminalShortcutPolicy: 'orca-first', voice: fallbackVoice, voiceOwner: activeOwner }
     }
     const rawPolicy = parsed.terminalShortcutPolicy
     const terminalShortcutPolicy = normalizeTerminalShortcutPolicy(
       rawPolicy === 'terminal-first' || rawPolicy === 'orca-first' ? rawPolicy : undefined
     )
     const rawVoice = isRecord(parsed.voice) ? parsed.voice : null
+    // When paired, dictation enablement comes exclusively from the current pairing's host state.
+    const enabled =
+      activeOwner !== null
+        ? hostVoiceEnabled === true && rawVoice?.enabled !== false
+        : typeof rawVoice?.enabled === 'boolean'
+          ? rawVoice.enabled
+          : undefined
     const voice =
-      rawVoice && typeof rawVoice.enabled === 'boolean'
+      enabled !== undefined
         ? effectiveWebVoiceSettings({
-            enabled: rawVoice.enabled,
-            dictationMode: rawVoice.dictationMode === 'hold' ? 'hold' : 'toggle',
-            ...(typeof rawVoice.dictationHoldToRecord === 'boolean'
+            enabled,
+            dictationMode: rawVoice?.dictationMode === 'hold' ? 'hold' : 'toggle',
+            ...(typeof rawVoice?.dictationHoldToRecord === 'boolean'
               ? { dictationHoldToRecord: rawVoice.dictationHoldToRecord }
               : {})
           })
         : undefined
-    return { terminalShortcutPolicy, voice }
+    return { terminalShortcutPolicy, voice, voiceOwner: activeOwner }
   } catch {
-    return { terminalShortcutPolicy: 'orca-first', voice: undefined }
+    return { terminalShortcutPolicy: 'orca-first', voice: fallbackVoice, voiceOwner: activeOwner }
   }
 }
 
