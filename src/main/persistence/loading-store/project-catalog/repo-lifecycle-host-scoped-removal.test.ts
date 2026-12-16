@@ -45,7 +45,20 @@ function profile(withLocalRow = false): string {
       [HOST_WORKTREE_ID]: { ...worktreeMeta('host'), hostId: HOST }
     },
     workspaceSession: sessionWith(state.workspaceSession, LOCAL_WORKTREE_ID),
-    workspaceSessionsByHostId: { [HOST]: sessionWith(state.workspaceSession, HOST_WORKTREE_ID) }
+    workspaceSessionsByHostId: { [HOST]: sessionWith(state.workspaceSession, HOST_WORKTREE_ID) },
+    sparsePresetsByRepo: {
+      'orphan-1': [
+        {
+          id: 'preset-1',
+          repoId: 'orphan-1',
+          name: 'Preset',
+          directories: ['src'],
+          createdAt: 1,
+          updatedAt: 1
+        }
+      ]
+    },
+    retiredWorktreeNamesByRepo: { 'orphan-1': { exhaustedTiers: 0, names: ['otter'] } }
   })
 }
 
@@ -93,5 +106,26 @@ describe('removeProjectForHost with an orphaned repo ID', () => {
     expect(store.getWorktreeMeta(LOCAL_WORKTREE_ID)).toBeUndefined()
     expect(store.getWorktreeMeta(HOST_WORKTREE_ID)?.displayName).toBe('host')
     expect(store.getWorkspaceSession(HOST).unifiedTabs?.[HOST_WORKTREE_ID]).toHaveLength(1)
+  })
+
+  it('hostScoped preserves shared repo-ID identity state when the desktop catalog has no owner', async () => {
+    const store = await open()
+
+    store.removeProjectForHost({ id: 'orphan-1', executionHostId: 'local' }, { hostScoped: true })
+
+    expect(store.getSparsePresets('orphan-1')).toEqual([
+      {
+        id: 'preset-1',
+        repoId: 'orphan-1',
+        name: 'Preset',
+        directories: ['src'],
+        createdAt: 1,
+        updatedAt: 1
+      }
+    ])
+    expect(store.getRetiredWorktreeNameRegistry('orphan-1')).toEqual({
+      exhaustedTiers: 0,
+      names: ['otter']
+    })
   })
 })

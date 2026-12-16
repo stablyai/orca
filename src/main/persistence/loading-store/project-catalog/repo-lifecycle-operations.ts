@@ -131,7 +131,10 @@ export class RepoLifecycleOperations {
       bumpLocalWorktreeScanGeneration(id)
     }
     const idStillPresent = state.repos.some((r) => r.id === id)
-    if (!idStillPresent) {
+    // Host-scoped removal cannot use desktop catalog absence to retire shared identity state.
+    const pairedHost = parseExecutionHostId(hostId)?.kind === 'runtime'
+    const scopeToHost = pairedHost || options?.hostScoped === true
+    if (!idStillPresent && !scopeToHost) {
       const notice = withoutWslRuntimeRetiredNotices(this.runtime.state.settings, [id])
       if (notice) {
         this.saveSettingsChange(notice, ['settings'])
@@ -144,8 +147,6 @@ export class RepoLifecycleOperations {
     }
     this.catalog.syncProjectHostSetups()
     // Paired repos may be absent locally while same-ID rows remain on another host; prune only this host.
-    const pairedHost = parseExecutionHostId(hostId)?.kind === 'runtime'
-    const scopeToHost = pairedHost || options?.hostScoped === true
     const pruneHostId = idStillPresent || scopeToHost ? hostId : null
     const removedWorktreeMetaIds = collectRemovedRepoWorktreeMetaIds(
       state.worktreeMeta,

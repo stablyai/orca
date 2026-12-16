@@ -43,6 +43,17 @@ export function resolveWorktreeRemovalRepoOwner(
     : { kind: 'missing' }
 }
 
+export function assertWorktreeRemovalProjectStillOrphaned(
+  store: WorktreeRemovalRepoSource,
+  repoId: string
+): void {
+  if (resolveWorktreeRemovalRepoOwner(store, repoId).kind !== 'missing') {
+    throw new Error(
+      `Project ${repoId} is tracked again; refresh projects before removing this workspace.`
+    )
+  }
+}
+
 /** Conservatively preserve process state for any other host's repo copy, even if no same-ID worktree is known. */
 export function hasWorktreeRemovalRepoOwnerOnOtherHost(
   store: Pick<WorktreeRemovalRepoSource, 'getRepos'>,
