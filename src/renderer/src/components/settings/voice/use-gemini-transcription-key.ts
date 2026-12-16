@@ -27,6 +27,8 @@ export function useGeminiTranscriptionKey({
   // The model to select once the key saves. Any later selection or dismissal drops it, so a save
   // that lands after A -> B -> A never overrides the user; identity marks which open it belongs to.
   const pendingSelection = useRef<{ modelId: string } | null>(null)
+  // Replaced on every open, so a save or clear that finishes late only closes the dialog it started from.
+  const dialogSession = useRef({})
   const mounted = useRef(true)
 
   useEffect(() => {
@@ -47,6 +49,7 @@ export function useGeminiTranscriptionKey({
 
   const open = useCallback((modelId: string | null): void => {
     pendingSelection.current = modelId ? { modelId } : null
+    dialogSession.current = {}
     setDraft('')
     setDialogOpenState(true)
   }, [])
@@ -67,6 +70,7 @@ export function useGeminiTranscriptionKey({
     success: string,
     failure: string
   ): Promise<void> => {
+    const session = dialogSession.current
     setPending(true)
     try {
       await action()
@@ -74,9 +78,11 @@ export function useGeminiTranscriptionKey({
       setConfigured(status.configured)
       setProtection(status.protection)
       await refreshModelStates()
-      setDialogOpenState(false)
-      setDraft('')
-      pendingSelection.current = null
+      if (dialogSession.current === session) {
+        setDialogOpenState(false)
+        setDraft('')
+        pendingSelection.current = null
+      }
       toast.success(success)
     } catch (err) {
       toast.error(readIpcErrorMessage(err) ?? failure)

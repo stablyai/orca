@@ -65,3 +65,23 @@ it('keeps the user choice when they pick A -> B -> A while the save is pending',
   expect(selectedId).toBe('model-a')
   expect(updateVoiceSettings).toHaveBeenCalledTimes(2)
 })
+
+it('leaves a dialog reopened during a pending save open with its own selection', async () => {
+  const key = renderKey()
+  act(() => key.result.current.open('gemini'))
+  const saving = key.result.current.save()
+  act(() => key.result.current.setDialogOpen(false))
+  act(() => key.result.current.open('gemini-next'))
+  await act(async () => {
+    finishSave()
+    await saving
+  })
+  expect(key.result.current.dialogOpen).toBe(true)
+  expect(updateVoiceSettings).not.toHaveBeenCalled()
+  const savingNext = key.result.current.save()
+  await act(async () => {
+    finishSave()
+    await savingNext
+  })
+  expect(selectedId).toBe('gemini-next')
+})
