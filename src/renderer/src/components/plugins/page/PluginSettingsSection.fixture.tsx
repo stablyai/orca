@@ -82,3 +82,12 @@ export const scopedBanks = defineFixture({
   ]),
   render
 })
+
+export const unavailableBanks = defineFixture({
+  width: 640,
+  setup: setupWith({ bank: 'legacy', 'bank/nova': 'release' }, [
+    picker,
+    { key: 'bank/nova', title: 'Memory bank · nova', type: 'string', dynamicOptions: true }
+  ]),
+  render
+})

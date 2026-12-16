@@ -9,7 +9,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Switch } from '../../ui/switch'
 import { Textarea } from '../../ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
-import type { PluginSettingContribution } from '../../../../../shared/plugins/contributions/plugin-settings-contribution'
+import {
+  PLUGIN_SETTING_LIMIT,
+  type PluginSettingContribution
+} from '../../../../../shared/plugins/contributions/plugin-settings-contribution'
 import type { PluginJsonValue } from '../../../../../shared/plugins/workers/plugin-host-api'
 import { DetailSection } from './PluginDetailSections'
 import { usePluginDeclaredSettings } from '../state/use-plugin-declared-settings'
@@ -65,6 +68,19 @@ function TextSetting({ id, setting, value, onCommit }: SettingControlProps): Rea
 
 function SettingControl(props: SettingControlProps): React.JSX.Element {
   const { id, setting, value, onCommit } = props
+  const t = useTranslate()
+  const unavailable = t('components.integrations.statusUnavailable', 'Unavailable')
+  if (setting.dynamicOptions && setting.key.includes('/') && !setting.enum) {
+    return (
+      <Input
+        id={id}
+        density="compact"
+        className="w-56"
+        readOnly
+        value={`${unavailable} · ${value}`}
+      />
+    )
+  }
   if (setting.type === 'boolean') {
     return (
       <Switch id={id} checked={value === true} onCheckedChange={(checked) => onCommit(checked)} />
@@ -76,9 +92,11 @@ function SettingControl(props: SettingControlProps): React.JSX.Element {
       raw: option,
       label: setting.enumLabels?.[index] ?? String(option)
     }))
+    const stale =
+      setting.dynamicOptions && typeof value === 'string' && !setting.enum.includes(value)
     return (
       <Select
-        value={value === undefined || value === null ? undefined : String(value)}
+        value={stale || value === undefined || value === null ? '' : String(value)}
         onValueChange={(next) => {
           const option = options.find((entry) => entry.value === next)
           if (option) {
@@ -87,7 +105,7 @@ function SettingControl(props: SettingControlProps): React.JSX.Element {
         }}
       >
         <SelectTrigger id={id} size="sm" className="w-56">
-          <SelectValue placeholder={setting.placeholder} />
+          <SelectValue placeholder={stale ? `${unavailable} · ${value}` : setting.placeholder} />
         </SelectTrigger>
         <SelectContent>
           {options.map((option) => (
@@ -194,13 +212,14 @@ export function PluginSettingsSection({
   revision: string
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const [shown, setShown] = useState(PLUGIN_SETTING_LIMIT)
   const { snapshot, errors, write } = usePluginDeclaredSettings(pluginKey, revision)
   if (!snapshot || snapshot.settings.length === 0) {
     return null
   }
   return (
     <DetailSection title={t('auto.components.settings.PluginSettingsSection.title', 'Settings')}>
-      {snapshot.settings.map((setting) => (
+      {snapshot.settings.slice(0, shown).map((setting) => (
         <SettingRow
           key={setting.key}
           setting={setting}
@@ -209,6 +228,18 @@ export function PluginSettingsSection({
           onWrite={(value) => write(setting.key, value)}
         />
       ))}
+      {shown < snapshot.settings.length ? (
+        <Button
+          variant="outline"
+          size="sm"
+          className="mt-3 w-full"
+          onClick={() => setShown(shown + PLUGIN_SETTING_LIMIT)}
+        >
+          {t('auto.components.plugins.PluginBrowseAll.showMore', 'Show more · {{value0}} left', {
+            value0: snapshot.settings.length - shown
+          })}
+        </Button>
+      ) : null}
     </DetailSection>
   )
 }

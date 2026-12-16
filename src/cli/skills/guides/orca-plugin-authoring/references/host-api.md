@@ -19,7 +19,7 @@ Host API 1.10 (`"pluginApi": 1`). Call `host.call(method, params, { signal })`; 
 - `host: HostApi<'worker'>`
 - `panels: PanelsApi`: This plugin's panels and custom editors.
 - `storage: StorageApi`: Same store as panels' `storage` (`storage:own`); `onDidChange` hears their writes too.
-- `settings: SettingsApi`: `settings:own`; `onDidChange` also hears the person changing them in Settings.
+- `settings: SettingsApi & { provideOptions(key: string, handler: (signal: AbortSignal) => Promise<PluginSettingOptions>): Disposable }`: `settings:own`; `onDidChange` also hears the person changing them in Settings.
 - `secrets: SecretsApi`: `secrets:own`.
 - `grantedCapabilities: readonly string[]`: Consented capability kinds; informational, the host re-checks every call.
 - `log(message: string)`: Lands in `orca plugin logs`.

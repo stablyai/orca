@@ -1,7 +1,8 @@
-import { resolvePluginSettings } from '../../plugins/storage/plugin-setting-options'
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { z } from 'zod'
+import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import { resolvePluginSettings } from '../../plugins/storage/plugin-setting-options'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
 import type { PluginService } from '../../plugins/plugin-service'
@@ -37,10 +38,14 @@ export function registerPluginSettingsHandlers(
     const fields = await resolvePluginSettings(pluginService, pluginKey)
     return readPluginDeclaredSettings({ ...host(), fields }, pluginKey)
   })
+  const writes = new Map<string, Promise<void>>()
   ipc.handle('plugins:setSetting', async (_event, args: unknown) => {
-    await pluginService.whenReady()
     const { pluginKey, key, value } = writeArgsSchema.parse(args)
-    const fields = await resolvePluginSettings(pluginService, pluginKey, key)
-    return writePluginDeclaredSetting({ ...host(), fields }, pluginKey, key, value)
+    return runKeyedSerializedOperation(writes, `${pluginKey}/${key}`, async () => {
+      await pluginService.whenReady()
+      const fields =
+        value === null ? undefined : await resolvePluginSettings(pluginService, pluginKey, key)
+      return writePluginDeclaredSetting({ ...host(), fields }, pluginKey, key, value)
+    })
   })
 }

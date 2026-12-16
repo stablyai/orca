@@ -236,10 +236,11 @@ export function createPluginWorkerOrcaApi(input: {
         if (typeof handler !== 'function' || tables.settingOptions.has(key)) {
           throw new TypeError('Register one options handler per setting')
         }
-        tables.settingOptions.set(key, handler)
+        const registered: SettingOptionsHandler = (signal) => handler(signal)
+        tables.settingOptions.set(key, registered)
         return {
           dispose() {
-            if (tables.settingOptions.get(key) === handler) {
+            if (tables.settingOptions.get(key) === registered) {
               tables.settingOptions.delete(key)
             }
           }

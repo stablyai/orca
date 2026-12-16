@@ -364,9 +364,9 @@ async function bankFor(orca, botId) {
 }
 ```
 
-Reset removes the override. Reserve the `bank/` prefix for these scoped keys. Scope IDs use up to 128 letters, digits, underscores, hyphens or dots. Choices and scopes must have distinct IDs within their lists. The host accepts up to 64 choices per field and shows up to 64 fields total, prioritizing manifest entries. The host requests options again before saving. Keep the handler fast and cache remote results where appropriate.
+Reset removes the override. Reserve the `bank/` prefix for these scoped keys. Scope IDs use up to 128 letters, digits, underscores, hyphens or dots. Choices and scopes must have distinct IDs within their lists. The host accepts up to 64 choices per field. Declared fields and saved overrides have priority within a 64-field budget. Settings will not create more overrides once that budget is full. Existing overrides beyond the limit remain accessible through Show more. The host requests options again before saving a new value and applies edits to the same key in order. Keep the handler fast and cache remote results where appropriate.
 
-If the worker is unavailable, the base string field stays editable and stored overrides are preserved. A choice list is a UI aid. Validate the selected ID again in your provider. Never put tokens or other credentials into values, choice labels or errors. Use the plugin secrets API and its separate permission for credentials.
+If the worker is unavailable, the base string field stays editable. A saved override whose scope is missing remains visible and can be reset offline. When a previously selected choice disappears, the picker still offers current choices. Never reuse a scope ID for another bot. A choice list is a UI aid. Validate the selected ID again in your provider. Never put tokens or other credentials into values, choice labels or errors. Use the plugin secrets API and its separate permission for credentials.
 
 #### Panel events
 

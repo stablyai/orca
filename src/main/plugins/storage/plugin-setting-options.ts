@@ -1,7 +1,6 @@
 import { pluginSettingOptionsSchema } from '../../../shared/plugins/workers/plugin-setting-options-protocol'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import {
-  PLUGIN_SETTING_LIMIT,
   pluginSettingValueIssue,
   type PluginSettingContribution
 } from '../../../shared/plugins/contributions/plugin-settings-contribution'
@@ -20,8 +19,7 @@ export function expandPluginSetting(
   if (
     new Set(values).size !== values.length ||
     new Set(scopes.map((s) => s.id)).size !== scopes.length ||
-    values.some((value) => pluginSettingValueIssue(field, value)) ||
-    (field.default !== undefined && !values.some((value) => value === field.default))
+    values.some((value) => pluginSettingValueIssue(field, value))
   ) {
     return [field]
   }
@@ -78,14 +76,5 @@ export async function resolvePluginSettings(
   if (service.findApprovedPlugin(pluginKey) !== plugin) {
     return []
   }
-  let remaining = PLUGIN_SETTING_LIMIT - fields.length
-  return fields.flatMap((field) => {
-    const group = expanded[dynamic.indexOf(field)]
-    if (!group) {
-      return [field]
-    }
-    const visible = group.slice(0, remaining + 1)
-    remaining -= visible.length - 1
-    return visible
-  })
+  return fields.flatMap((field) => expanded[dynamic.indexOf(field)] ?? [field])
 }

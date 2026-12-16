@@ -107,7 +107,12 @@ declare module 'orca/worker' {
     /** Same store as panels' `storage` (`storage:own`); `onDidChange` hears their writes too. */
     readonly storage: StorageApi
     /** `settings:own`; `onDidChange` also hears the person changing them in Settings. */
-    readonly settings: SettingsApi
+    readonly settings: SettingsApi & {
+      provideOptions(
+        key: string,
+        handler: (signal: AbortSignal) => Promise<PluginSettingOptions>
+      ): Disposable
+    }
     /** `secrets:own`. */
     readonly secrets: SecretsApi
     /** Consented capability kinds; informational, the host re-checks every call. */
@@ -120,4 +125,9 @@ declare module 'orca/worker' {
    *  `activate`. An optional `export function deactivate()` is awaited, for up to 2 seconds,
    *  before it stops. */
   export type Activate = (orca: OrcaWorkerApi) => void | Promise<void>
+
+  export type PluginSettingOptions = {
+    choices: { value: string; label: string }[]
+    scopes?: { id: string; label: string }[]
+  }
 }

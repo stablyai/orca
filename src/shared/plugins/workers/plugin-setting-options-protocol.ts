@@ -6,6 +6,8 @@ import {
   PLUGIN_SETTING_ENUM_LIMIT
 } from '../contributions/plugin-settings-contribution'
 
+export const PLUGIN_SETTING_SCOPE_ID = /^[a-zA-Z0-9_.-]{1,128}$/
+
 export const pluginSettingOptionsSchema = lazyZodSchema(() => {
   const label = safePluginDisplayText(z.string().trim().min(1).max(120))
   return z.strictObject({
@@ -14,7 +16,7 @@ export const pluginSettingOptionsSchema = lazyZodSchema(() => {
       .min(1)
       .max(PLUGIN_SETTING_ENUM_LIMIT),
     scopes: z
-      .array(z.strictObject({ id: z.string().regex(/^[a-zA-Z0-9_.-]{1,128}$/), label }))
+      .array(z.strictObject({ id: z.string().regex(PLUGIN_SETTING_SCOPE_ID), label }))
       .max(PLUGIN_SETTING_LIMIT)
       .optional()
   })
