@@ -24,7 +24,7 @@ import {
   telegramReplyAccount,
   type PendingTelegramPrompt
 } from './telegram-bridge-delivery'
-import { TelegramTurnSlots } from './telegram-bridge-slots'
+import { telegramDeliveryId, TelegramTurnSlots } from './telegram-bridge-slots'
 import { prepareInboundTelegramText } from './telegram-media'
 import {
   drainTelegramOutboxForBot,
@@ -136,7 +136,7 @@ export class TelegramBridge {
     const { target, externalId, message } = routed
     const msgId = message.message_id
     const key = { source: 'telegram' as const, externalId }
-    const deliveryId = `tg:${target.telegramBotId}:${target.chatId}:${msgId}`
+    const deliveryId = telegramDeliveryId(target.telegramBotId, target.chatId, msgId)
     // A repeat of a delivery the seam already took starts no turn, so it gets no status.
     if (seam.receipts.known(key, deliveryId)) {
       return
@@ -233,8 +233,8 @@ export class TelegramBridge {
       client,
       stateStore: this.deps.stateStore,
       getBot: () => this.deps.getBotForTelegramId(id),
-      finishSlot: (extId, count) => this.slots.finishOldestSlots(client, extId, count),
-      clearAckReactions: (targets) => this.slots.clearAckTargets(id, targets),
+      finishSlot: (extId, count) => this.slots.finishOldest(client, extId, count),
+      clearAckReactions: (deliveryIds) => this.slots.clearAckDeliveries(id, deliveryIds),
       progress: this.progress,
       onRetryAfter: (delayMs) => this.scheduleDrainRetry(id, delayMs),
       now: () => this.now()
@@ -310,14 +310,14 @@ export class TelegramBridge {
       const head = this.slots.turns.get(externalId)?.[0]
       await this.drainReplies(target.telegramBotId)
       // Same head means the drain answered nothing here; otherwise the head is the next queued message.
-      // While a retry waits or on a state-only outbox end, the reply is still owed.
+      // While a retry waits, the reply may still be owed, and its retry closes this slot itself.
       if (
-        !(event.stateOnly && this.deps.replyJournal?.()) &&
         head &&
         this.slots.turns.get(externalId)?.[0] === head &&
         !this.retryTimers.has(target.telegramBotId)
       ) {
-        await this.slots.finish(client, externalId, undefined, { clearAck: true })
+        const clearAck = !(event.stateOnly && this.deps.replyJournal?.())
+        await this.slots.finish(client, externalId, undefined, { clearAck })
       }
     }
   }

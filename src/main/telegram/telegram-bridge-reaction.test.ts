@@ -61,6 +61,7 @@ describe('Telegram acknowledgement reaction lifecycle', () => {
   const servers: FakeTelegramServer[] = []
 
   afterEach(async () => {
+    vi.useRealTimers()
     vi.restoreAllMocks()
     while (servers.length > 0) {
       await servers.pop()!.close()
@@ -329,5 +330,201 @@ describe('Telegram acknowledgement reaction lifecycle', () => {
     )
     expect(clearWarns).toHaveLength(1)
     bridge2.stopWatching()
+  })
+
+  it('closes typing and Working on it on a state-only turn end while keeping 👀 until reply delivery', async () => {
+    const { fake, stateStore, client, bot, router } = await createHarness()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    let watchListener: ((e: ConversationEvent | ConversationSnapshot) => void) | null = null
+    const owedRows: JournalConnectorReplyRow[] = []
+    const journal: ConnectorReplyJournal = {
+      read: async () => [...owedRows],
+      fillOutcomes: async () => false,
+      readOwed: async () => [...owedRows],
+      sent: async () => {
+        owedRows.length = 0
+      }
+    }
+    const seamStub: Pick<ExternalConversationSeam, 'watch' | 'send' | 'start' | 'linkedChat'> & {
+      receipts: { known: () => boolean }
+    } = {
+      receipts: { known: () => false },
+      watch: (_h, cb) => {
+        watchListener = cb
+        return () => {
+          watchListener = null
+        }
+      },
+      linkedChat: () => null,
+      send: async () => ({ outcome: 'accepted' as const }),
+      start: async (_h, key) => ({ conversation: key, initial: { outcome: 'accepted' as const } })
+    }
+    const bridge = new TelegramBridge({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow seam double
+      seam: () => seamStub as unknown as ExternalConversationSeam,
+      host: () => ({}),
+      stateStore,
+      getClient: (id) => (id === BOT_ID ? client : null),
+      listConnectedBotIds: () => [BOT_ID],
+      getBotForTelegramId: () => bot,
+      replyJournal: () => journal,
+      now: () => FIXED_NOW_MS
+    })
+
+    const routed = await router.routeUpdate(CRED, {
+      update_id: 101,
+      message: {
+        message_id: 40,
+        chat: { id: 500001, type: 'private' },
+        from: { id: 500001, is_bot: false, first_name: 'Maya', last_name: 'Lin' },
+        date: Math.floor(FIXED_NOW_MS / 1000),
+        text: 'state-only check'
+      }
+    })
+    if (routed.kind === 'message') {
+      await bridge.dispatchInbound(routed)
+    }
+    const clearCalls = () =>
+      fake.recordedCalls.filter(
+        (c) =>
+          c.method === 'setMessageReaction' &&
+          c.body.message_id === 40 &&
+          Array.isArray(c.body.reaction) &&
+          c.body.reaction.length === 0
+      )
+
+    watchListener!({
+      kind: 'turn-ended',
+      conversation: { source: 'telegram', externalId: EXT_ID },
+      worktreeId: 'ws-scout',
+      paneKey: 'pane-1',
+      origin: 'delivery',
+      turnId: 1,
+      stopReason: 'success',
+      at: FIXED_NOW_MS,
+      stateOnly: true
+    })
+    await vi.waitFor(() =>
+      expect(fake.recordedCalls.some((c) => c.method === 'deleteMessage')).toBe(true)
+    )
+    const typingCountAfterEnd = fake.recordedCalls.filter(
+      (c) => c.method === 'sendChatAction'
+    ).length
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(fake.recordedCalls.filter((c) => c.method === 'sendChatAction')).toHaveLength(
+      typingCountAfterEnd
+    )
+    expect(clearCalls()).toHaveLength(0)
+
+    owedRows.push({
+      account: telegramReplyAccount(BOT_ID),
+      deliveryId: `tg:${BOT_ID}:500001:40`,
+      conversation: { source: 'telegram', externalId: EXT_ID },
+      sessionId: 's-40',
+      epoch: 'e-1',
+      messageId: 'm-40',
+      queued: false,
+      fill: {
+        answerDeliveryId: 'ans-40',
+        outcome: 'answered',
+        prose: 'Delivered after state-only end.',
+        tookMs: 2_000,
+        filledAt: FIXED_NOW_MS
+      }
+    })
+    await bridge.drainReplies(BOT_ID)
+    expect(clearCalls()).toHaveLength(1)
+    bridge.stopWatching()
+  })
+
+  it('clears 👀 after delivery on a turn longer than the 10-minute slot lifetime', async () => {
+    const { fake, stateStore, client, bot, router } = await createHarness()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    let nowMs = FIXED_NOW_MS
+    const owedRows: JournalConnectorReplyRow[] = []
+    const journal: ConnectorReplyJournal = {
+      read: async () => [...owedRows],
+      fillOutcomes: async () => false,
+      readOwed: async () => [...owedRows],
+      sent: async () => {
+        owedRows.length = 0
+      }
+    }
+    const seamStub: Pick<ExternalConversationSeam, 'watch' | 'send' | 'start' | 'linkedChat'> & {
+      receipts: { known: () => boolean }
+    } = {
+      receipts: { known: () => false },
+      watch: () => () => undefined,
+      linkedChat: () => null,
+      send: async () => ({ outcome: 'accepted' as const }),
+      start: async (_h, key) => ({ conversation: key, initial: { outcome: 'accepted' as const } })
+    }
+    const bridge = new TelegramBridge({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow seam double
+      seam: () => seamStub as unknown as ExternalConversationSeam,
+      host: () => ({}),
+      stateStore,
+      getClient: (id) => (id === BOT_ID ? client : null),
+      listConnectedBotIds: () => [BOT_ID],
+      getBotForTelegramId: () => bot,
+      replyJournal: () => journal,
+      now: () => nowMs
+    })
+
+    const routed = await router.routeUpdate(CRED, {
+      update_id: 102,
+      message: {
+        message_id: 41,
+        chat: { id: 500001, type: 'private' },
+        from: { id: 500001, is_bot: false, first_name: 'Maya', last_name: 'Lin' },
+        date: Math.floor(FIXED_NOW_MS / 1000),
+        text: 'long running build'
+      }
+    })
+    if (routed.kind === 'message') {
+      await bridge.dispatchInbound(routed)
+    }
+    const clearCalls = () =>
+      fake.recordedCalls.filter(
+        (c) =>
+          c.method === 'setMessageReaction' &&
+          c.body.message_id === 41 &&
+          Array.isArray(c.body.reaction) &&
+          c.body.reaction.length === 0
+      )
+
+    // Advance past the 10-minute slot TTL: status card is deleted, 👀 stays until reply delivery.
+    nowMs += 11 * 60_000
+    await vi.advanceTimersByTimeAsync(5_000)
+    await vi.waitFor(() =>
+      expect(fake.recordedCalls.some((c) => c.method === 'deleteMessage')).toBe(true)
+    )
+    expect(clearCalls()).toHaveLength(0)
+
+    owedRows.push({
+      account: telegramReplyAccount(BOT_ID),
+      deliveryId: `tg:${BOT_ID}:500001:41`,
+      conversation: { source: 'telegram', externalId: EXT_ID },
+      sessionId: 's-41',
+      epoch: 'e-1',
+      messageId: 'm-41',
+      queued: false,
+      fill: {
+        answerDeliveryId: 'ans-41',
+        outcome: 'answered',
+        prose: 'Long build finished.',
+        tookMs: 11 * 60_000,
+        filledAt: nowMs
+      }
+    })
+    await bridge.drainReplies(BOT_ID)
+    expect(
+      fake.recordedCalls.some(
+        (c) =>
+          c.method === 'sendMessage' && String(c.body.text ?? '').includes('Long build finished.')
+      )
+    ).toBe(true)
+    expect(clearCalls()).toHaveLength(1)
+    bridge.stopWatching()
   })
 })

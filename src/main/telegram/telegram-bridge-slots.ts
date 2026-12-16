@@ -9,9 +9,8 @@ import type { TelegramStateStore } from './telegram-state-store'
 const MAX_SLOT_TTL_MS = 10 * 60_000
 const TYPING_REFRESH_MS = 4_500
 
-export type TelegramAckTarget = { chatId: number; messageId: number }
-
-const ackKey = (chatId: number, messageId: number): string => `${chatId}:${messageId}`
+export const telegramDeliveryId = (botId: string, chatId: number, msgId: number): string =>
+  `tg:${botId}:${chatId}:${msgId}`
 
 export type TurnSlot = {
   shortTurnId: string
@@ -28,7 +27,7 @@ export class TelegramTurnSlots {
   readonly turns = new Map<string, TurnSlot[]>()
   readonly stopIndex = new Map<string, string>()
   private readonly opening = new Set<TurnSlot>()
-  private readonly ackReactions?: ConnectorAckReactions<TelegramAckTarget>
+  private readonly ackReactions?: ConnectorAckReactions<{ chatId: number; messageId: number }>
 
   constructor(
     private readonly stateStore: TelegramStateStore,
@@ -36,7 +35,7 @@ export class TelegramTurnSlots {
     getClient?: (id: string) => TelegramBotApiClient | null
   ) {
     if (getClient) {
-      this.ackReactions = new ConnectorAckReactions<TelegramAckTarget>(async (botId, _k, t) => {
+      this.ackReactions = new ConnectorAckReactions(async (botId, _id, t) => {
         await getClient(botId)?.setMessageReaction({ chatId: t.chatId, messageId: t.messageId })
       }, '[telegram-bridge]')
     }
@@ -49,12 +48,12 @@ export class TelegramTurnSlots {
     msgId: number
   ): Promise<TurnSlot> {
     const threadId = target.kind === 'topic' ? target.threadId : undefined
-    const key = ackKey(target.chatId, msgId)
+    const deliveryId = telegramDeliveryId(target.telegramBotId, target.chatId, msgId)
     const addReaction = client
       .setMessageReaction({ chatId: target.chatId, messageId: msgId, emoji: '👀' })
       .then(() => ({ chatId: target.chatId, messageId: msgId }))
     if (this.ackReactions) {
-      this.ackReactions.track(target.telegramBotId, key, addReaction, externalId)
+      this.ackReactions.track(target.telegramBotId, deliveryId, addReaction, externalId)
     } else {
       void addReaction.catch(() => undefined)
     }
@@ -112,14 +111,14 @@ export class TelegramTurnSlots {
       }
     } catch (error) {
       await this.retire(client, slot)
-      await this.ackReactions?.clear(target.telegramBotId, [key])
+      await this.ackReactions?.clear(target.telegramBotId, [deliveryId])
       throw error
     } finally {
       this.opening.delete(slot)
     }
     if (!slot.active) {
       await this.retire(client, slot)
-      await this.ackReactions?.clear(target.telegramBotId, [key])
+      await this.ackReactions?.clear(target.telegramBotId, [deliveryId])
       return slot
     }
     this.turns.set(externalId, [...(this.turns.get(externalId) ?? []), slot])
@@ -147,26 +146,10 @@ export class TelegramTurnSlots {
     await this.retire(client, slot)
     if (options?.clearAck) {
       await this.ackReactions?.clear(slot.target.telegramBotId, [
-        ackKey(slot.target.chatId, slot.replyToMessageId)
+        telegramDeliveryId(slot.target.telegramBotId, slot.target.chatId, slot.replyToMessageId)
       ])
     }
     return slot
-  }
-
-  /** Closes one slot per message an answer covers; returns all retired slots in FIFO order. */
-  async finishOldestSlots(
-    client: TelegramBotApiClient,
-    externalId: string,
-    count: number
-  ): Promise<TurnSlot[]> {
-    const retired: TurnSlot[] = []
-    for (let i = 0; i < count; i += 1) {
-      const slot = await this.finish(client, externalId)
-      if (slot) {
-        retired.push(slot)
-      }
-    }
-    return retired
   }
 
   /** Closes one slot per message an answer covers; the first, which carries the reply target. */
@@ -175,16 +158,15 @@ export class TelegramTurnSlots {
     externalId: string,
     count: number
   ): Promise<TurnSlot | undefined> {
-    return (await this.finishOldestSlots(client, externalId, count))[0]
+    const first = await this.finish(client, externalId)
+    for (let i = 1; i < count; i += 1) {
+      await this.finish(client, externalId)
+    }
+    return first
   }
 
-  clearAckTargets(botId: string, targets: readonly TelegramAckTarget[]): Promise<void> {
-    return (
-      this.ackReactions?.clear(
-        botId,
-        targets.map((t) => ackKey(t.chatId, t.messageId))
-      ) ?? Promise.resolve()
-    )
+  clearAckDeliveries(botId: string, deliveryIds: readonly string[]): Promise<void> {
+    return this.ackReactions?.clear(botId, deliveryIds) ?? Promise.resolve()
   }
 
   clearAckConversation(botId: string, externalId: string): Promise<void> {
