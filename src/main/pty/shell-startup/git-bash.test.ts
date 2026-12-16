@@ -7,7 +7,6 @@ import {
 import { resolveSetupRunnerShellAsync } from '../../workspace-hooks/worktree-runner-script'
 import {
   isGitBashAvailableAsync,
-  isGitForWindowsBashLauncherPath,
   isGitForWindowsBashLauncherPathAsync,
   isGitForWindowsBashPath,
   readCachedGitBashAvailability,
@@ -69,7 +68,7 @@ describe('Scoop Git Bash', () => {
 
   it.each([`${SCOOP}\\apps\\git\\2.47.1`, 'D:\\Tools\\apps\\git\\current'])(
     'resolves and accepts GIT_INSTALL_ROOT %s under any Scoop root',
-    (gitInstallRoot) => {
+    async (gitInstallRoot) => {
       const bash = `${gitInstallRoot}\\bin\\bash.exe`
       expect(
         resolveGitBashPath({
@@ -78,15 +77,19 @@ describe('Scoop Git Bash', () => {
           exists: (path) => path === bash
         })
       ).toBe(bash)
-      expect(isGitForWindowsBashLauncherPath(bash, { exists: () => false })).toBe(true)
+      expect(
+        await isGitForWindowsBashLauncherPathAsync(bash, { pathExists: async () => false })
+      ).toBe(true)
     }
   )
 
-  it('treats Scoop Git as Git Bash while still refusing MSYS2 bash', () => {
+  it('treats Scoop Git as Git Bash while still refusing MSYS2 bash', async () => {
     expect(isGitForWindowsBashPath(`${SCOOP}\\apps\\git\\2.47.1\\usr\\bin\\bash.exe`)).toBe(true)
     expect(isGitForWindowsBashPath('C:\\msys64\\usr\\bin\\bash.exe')).toBe(false)
     expect(
-      isGitForWindowsBashLauncherPath('C:\\apps\\git\\usr\\bin\\bash.exe', { exists: () => false })
+      await isGitForWindowsBashLauncherPathAsync('C:\\apps\\git\\usr\\bin\\bash.exe', {
+        pathExists: async () => false
+      })
     ).toBe(false)
   })
 })

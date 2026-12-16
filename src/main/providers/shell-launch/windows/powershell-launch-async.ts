@@ -40,6 +40,8 @@ async function resolveAppExecutionAliasAsync(candidate: string): Promise<string 
 const PWSH_DISCOVERY_CACHE_TTL_MS = 30_000
 let cachedWindowsPwsh: { path: string | null; checkedAt: number } | null = null
 let windowsPwshProbeInFlight: Promise<string | null> | null = null
+let windowsPwshFreshProbeInFlight: Promise<string | null> | null = null
+let windowsPwshCacheGeneration = 0
 
 function isDefaultPwshOptions(options: WindowsPowerShellResolveOptions): boolean {
   return (
@@ -99,6 +101,14 @@ async function scanWindowsPwshAsync(
   return firstPreview
 }
 
+async function probeDefaultWindowsPwshAsync(generation: number): Promise<string | null> {
+  const path = await scanWindowsPwshAsync({})
+  if (generation === windowsPwshCacheGeneration) {
+    cachedWindowsPwsh = { path, checkedAt: Date.now() }
+  }
+  return path
+}
+
 /** Same search as the sync resolver; default calls share a 30s single-flight cache. */
 export async function findWindowsPwshAsync(
   options: WindowsPowerShellResolveOptions = {}
@@ -112,17 +122,16 @@ export async function findWindowsPwshAsync(
   if (cachedWindowsPwsh && isPwshCacheFresh(cachedWindowsPwsh.checkedAt)) {
     return cachedWindowsPwsh.path
   }
+  if (windowsPwshFreshProbeInFlight) {
+    return windowsPwshFreshProbeInFlight
+  }
   if (!windowsPwshProbeInFlight) {
-    const inFlight = scanWindowsPwshAsync({})
-      .then((path) => {
-        cachedWindowsPwsh = { path, checkedAt: Date.now() }
-        return path
-      })
-      .finally(() => {
-        if (windowsPwshProbeInFlight === inFlight) {
-          windowsPwshProbeInFlight = null
-        }
-      })
+    const generation = windowsPwshCacheGeneration
+    const inFlight = probeDefaultWindowsPwshAsync(generation).finally(() => {
+      if (windowsPwshProbeInFlight === inFlight) {
+        windowsPwshProbeInFlight = null
+      }
+    })
     windowsPwshProbeInFlight = inFlight
   }
   return windowsPwshProbeInFlight
@@ -152,9 +161,26 @@ export async function resolveWindowsPowerShellLaunchAsync(
   return pwsh ?? given ?? ((await isRealExecutable(inbox)) ? inbox : null)
 }
 
-/** What Settings offers as "PowerShell 7+": the same search a spawn uses. */
+/** Fresh async availability check for explicit IPC/RPC capability reads; joins concurrent requests. */
 export async function isWindowsPwshInstalledAsync(
   options: WindowsPowerShellResolveOptions = {}
 ): Promise<boolean> {
-  return (await findWindowsPwshAsync(options)) !== null
+  if (!isDefaultPwshOptions(options)) {
+    return (await scanWindowsPwshAsync(options)) !== null
+  }
+  if (process.platform !== 'win32') {
+    return false
+  }
+  if (!windowsPwshFreshProbeInFlight) {
+    windowsPwshCacheGeneration += 1
+    windowsPwshProbeInFlight = null
+    const generation = windowsPwshCacheGeneration
+    const inFlight = probeDefaultWindowsPwshAsync(generation).finally(() => {
+      if (windowsPwshFreshProbeInFlight === inFlight) {
+        windowsPwshFreshProbeInFlight = null
+      }
+    })
+    windowsPwshFreshProbeInFlight = inFlight
+  }
+  return (await windowsPwshFreshProbeInFlight) !== null
 }

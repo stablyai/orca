@@ -60,7 +60,8 @@ import {
 import { getLocalPtyProfiles } from '../../providers/local-pty/local-pty-session-operations'
 import {
   findWindowsPwshAsync,
-  isWindowsPwshInstalledAsync
+  isWindowsPwshInstalledAsync,
+  resolveWindowsPowerShellLaunchAsync
 } from '../../providers/shell-launch/windows/powershell-launch-async'
 import { HOST_CAPABILITY_METHODS } from '../../runtime/rpc/methods/host-management/host-capabilities'
 import { resolveSetupRunnerShellAsync } from '../../workspace-hooks/worktree-runner-script'
@@ -246,14 +247,34 @@ describe('Windows shell discovery operation-count contract (#57994)', () => {
       fsSpies.stat.mockClear()
       const warm = await Promise.all(
         Array.from({ length: count }, (_, index) =>
-          index % 2 === 0 ? findWindowsPwshAsync() : isWindowsPwshInstalledAsync()
+          index % 2 === 0
+            ? findWindowsPwshAsync()
+            : resolveWindowsPowerShellLaunchAsync('powershell.exe', 'auto')
         )
       )
-      expect(warm.every(Boolean)).toBe(true)
+      expect(warm).toEqual(Array(count).fill(PWSH_EXE))
       expect(fsSpies.readdir).toHaveBeenCalledTimes(0)
       expect(fsSpies.stat).toHaveBeenCalledTimes(0)
 
+      // Explicit IPC/RPC fresh capability checks join concurrent callers into 1 scan regardless of N.
+      const pwshCapability = HOST_CAPABILITY_METHODS.find(
+        (method) => method.name === 'host.pwsh.isAvailable'
+      )!
+      const refreshed = await Promise.all(
+        Array.from({ length: count }, (_, index) =>
+          index % 2 === 0
+            ? isWindowsPwshInstalledAsync()
+            : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: host.pwsh.isAvailable ignores its handler context.
+              pwshCapability.handler(undefined as never, {} as never)
+        )
+      )
+      expect(refreshed).toEqual(Array(count).fill(true))
+      expect(fsSpies.readdir).toHaveBeenCalledTimes(1)
+      expect(fsSpies.stat).toHaveBeenCalledTimes(1)
+
       // Expiring the 30s TTL re-scans once for a new burst.
+      fsSpies.readdir.mockClear()
+      fsSpies.stat.mockClear()
       vi.advanceTimersByTime(30_000)
       const afterTtl = await Promise.all(
         Array.from({ length: count }, () => findWindowsPwshAsync())

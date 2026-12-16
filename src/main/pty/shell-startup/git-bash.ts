@@ -11,10 +11,7 @@ import {
   isGitForWindowsBashPath
 } from './git-bash-paths'
 
-export {
-  isGitForWindowsBashLauncherPath,
-  isGitForWindowsBashLauncherPathAsync
-} from './git-bash-launcher'
+export { isGitForWindowsBashLauncherPathAsync } from './git-bash-launcher'
 export {
   getGitBashCandidatePaths,
   isGitForWindowsBashPath,

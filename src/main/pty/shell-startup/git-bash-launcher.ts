@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { win32 as pathWin32 } from 'node:path'
 import { GIT_FOR_WINDOWS_ROOT_MARKERS, classifyGitForWindowsBashLauncher } from './git-bash-paths'
@@ -12,21 +11,6 @@ function pathExists(path: string): Promise<boolean> {
   return access(path).then(
     () => true,
     () => false
-  )
-}
-
-/** bin/bash.exe launches usr/bin/bash.exe; unknown install names need layout-based detection. */
-export function isGitForWindowsBashLauncherPath(
-  shellPath: string,
-  options: { exists?: (path: string) => boolean } = {}
-): boolean {
-  const check = classifyGitForWindowsBashLauncher(shellPath)
-  if (check.kind === 'known') {
-    return check.isLauncher
-  }
-  const exists = options.exists ?? existsSync
-  return GIT_FOR_WINDOWS_ROOT_MARKERS.every((marker) =>
-    exists(pathWin32.join(check.installRoot, ...marker))
   )
 }
 
