@@ -78,20 +78,20 @@ export function growSpacedPathStartRanges(
 ): { ranges: DetectedTerminalFileLinkRange[]; wordEndIndex: number } {
   const ranges: DetectedTerminalFileLinkRange[] = []
   let wordEndIndex = 0
-  let lastGrownStartIndex = -1
-  let lastGrownWordEndIndex = -1
+  const grownByStart: { startIndex: number; wordEndIndex: number }[] = []
   for (const start of starts) {
     if (
-      start.range.startIndex === lastGrownStartIndex &&
-      start.rawEndIndex === lastGrownWordEndIndex
+      grownByStart.some(
+        (seen) =>
+          seen.startIndex === start.range.startIndex && seen.wordEndIndex === start.rawEndIndex
+      )
     ) {
       continue
     }
     const grown = growSpacedPathRanges(lineText, start.range, start.rawEndIndex)
     wordEndIndex = Math.max(wordEndIndex, grown.wordEndIndex)
     if (grown.ranges.length > 0) {
-      lastGrownStartIndex = start.range.startIndex
-      lastGrownWordEndIndex = grown.wordEndIndex
+      grownByStart.push({ startIndex: start.range.startIndex, wordEndIndex: grown.wordEndIndex })
     }
     ranges.push(...grown.ranges)
   }

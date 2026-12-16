@@ -112,8 +112,15 @@ export function openFilePathLinkAtBufferPosition(
     })
   }
 
-  // Why: only a written path or a confirmed guess takes the click; prose beside a path stays ordinary text.
-  if (!links.some((link) => !link.guess || link.cachedExists === true)) {
+  // Why: only a written path, a confirmed guess, or an unspaced `$` guess takes the click; prose beside a path stays ordinary text.
+  if (
+    !links.some(
+      (link) =>
+        !link.guess ||
+        link.cachedExists === true ||
+        (link.cachedExists !== false && link.pathText.includes('$') && !/\s/.test(link.pathText))
+    )
+  ) {
     return false
   }
   // Why: a failure names the path the user sees, never a guess.

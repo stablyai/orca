@@ -14,6 +14,14 @@ describe('terminal paths with a $ in a name', () => {
     ['($routes/$id/post.ts:3)', '$routes/$id/post.ts', 3, null],
     ['(src/a.ts)$routes/$id.tsx', '$routes/$id.tsx', null, null],
     ['[src/a.ts]$routes/$id.tsx', '$routes/$id.tsx', null, null],
+    ['($routes/a.ts)$other/b.ts', '$other/b.ts', null, null],
+    ['(src/$a.ts)$routes/$id.tsx', '$routes/$id.tsx', null, null],
+    ['[src/$a.ts]$routes/$id.tsx', 'src/$a.ts', null, null],
+    ['[src/$a.ts]$routes/$id.tsx', '$routes/$id.tsx', null, null],
+    ['(see src/a.ts)$routes/$id.tsx', '$routes/$id.tsx', null, null],
+    ['pkg/func($routes/$id.tsx:12:5)', '$routes/$id.tsx', 12, 5],
+    ['src/routes/($lang)/$postId.tsx', 'src/routes/($lang)/$postId.tsx', null, null],
+    ['app/routes/users.($id).tsx', 'app/routes/users.($id).tsx', null, null],
     ['at (src/a.ts)foo$bar/baz.ts', 'foo$bar/baz.ts', null, null],
     ['error in @scope/pkg/$id.tsx:12', '@scope/pkg/$id.tsx', 12, null],
     ['见src/$id.tsx文件', 'src/$id.tsx', null, null],
@@ -67,9 +75,12 @@ describe('terminal paths with a $ in a name', () => {
     expect(guesses.map((link) => link.pathText)).not.toContain('$HOME')
   })
 
-  it('does not duplicate spaced growth for a shell prompt ending in $', () => {
-    const { guesses } = extractTerminalFileLinkReadings('user@host:~/proj$ echo hi')
-    const spans = guesses.map((link) => `${link.startIndex}:${link.endIndex}`)
-    expect(spans).toEqual([...new Set(spans)])
-  })
+  it.each(['user@host:~/proj$ echo hi', '-IC:\\proj$ a.txt'])(
+    'does not duplicate spaced growth spans for %s',
+    (lineText) => {
+      const { guesses } = extractTerminalFileLinkReadings(lineText)
+      const spans = guesses.map((link) => `${link.startIndex}:${link.endIndex}`)
+      expect(spans).toEqual([...new Set(spans)])
+    }
+  )
 })
