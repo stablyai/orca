@@ -11,6 +11,8 @@ import { analyzeWorkspaceSpace } from '../../workspaces/space-analysis/workspace
 import { retryHeavyWorkers } from '../../utility-worker-host/heavy-worker-spawn'
 import { WorkspaceSpaceScanCancelledError } from '../../workspaces/space-analysis/workspace-space-scan-control'
 import {
+  beginWorkspaceSpaceSnapshotScan,
+  excludeWorkspaceSpaceRowsPrunedDuringScan,
   persistWorkspaceSpaceAnalysisSnapshot,
   readWorkspaceSpaceAnalysisSnapshot
 } from '../../workspaces/space-analysis/workspace-space-analysis-snapshot'
@@ -91,6 +93,8 @@ export function registerWorkspaceSpaceHandlers(
         promise: Promise.resolve(null as never)
       }
       inFlightScan = scan
+      const endSnapshotScan = beginWorkspaceSpaceSnapshotScan(snapshotDirectory)
+      let handedOffSnapshotScan = false
       scan.promise = analyzeWorkspaceSpace(store, {
         scanId,
         signal: controller.signal,
@@ -101,9 +105,16 @@ export function registerWorkspaceSpaceHandlers(
         }
       })
         .then((analysis): WorkspaceSpaceAnalyzeResult => {
+          const prunedAnalysis = excludeWorkspaceSpaceRowsPrunedDuringScan(
+            snapshotDirectory,
+            analysis
+          )
           // Persist cold-analysis results without delaying or failing the reply.
-          void persistWorkspaceSpaceAnalysisSnapshot(snapshotDirectory, analysis)
-          return { ok: true, analysis }
+          handedOffSnapshotScan = true
+          void persistWorkspaceSpaceAnalysisSnapshot(snapshotDirectory, prunedAnalysis).finally(
+            endSnapshotScan
+          )
+          return { ok: true, analysis: prunedAnalysis }
         })
         .catch((error: unknown): WorkspaceSpaceAnalyzeResult => {
           if (error instanceof WorkspaceSpaceScanCancelledError) {
@@ -112,6 +123,9 @@ export function registerWorkspaceSpaceHandlers(
           throw error
         })
         .finally(() => {
+          if (!handedOffSnapshotScan) {
+            endSnapshotScan()
+          }
           inFlightScan = null
         })
     }
