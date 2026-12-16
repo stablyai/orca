@@ -82,21 +82,22 @@ const CUSTOM_MARKERS = new Set([
 ])
 const PWSH_ROOT = 'C:\\Program Files\\PowerShell'
 const PWSH_EXE = 'C:\\Program Files\\PowerShell\\7\\pwsh.exe'
-const WINDOWS_ENV_KEYS = [
-  'ProgramFiles',
-  'PROGRAMFILES',
-  'ProgramW6432',
-  'PROGRAMW6432',
-  'ProgramFiles(x86)',
-  'PROGRAMFILES(X86)',
-  'LOCALAPPDATA',
-  'LocalAppData',
-  'USERPROFILE',
-  'UserProfile',
-  'GIT_INSTALL_ROOT',
-  'Path',
-  'PATH'
-] as const
+const TEST_USER_PROFILE = 'C:\\Users\\orca-test'
+const WINDOWS_ENV_STUBS: Record<string, string> = {
+  ProgramFiles: 'C:\\Program Files',
+  PROGRAMFILES: 'C:\\Program Files',
+  ProgramW6432: '',
+  PROGRAMW6432: '',
+  'ProgramFiles(x86)': '',
+  'PROGRAMFILES(X86)': '',
+  LOCALAPPDATA: '',
+  LocalAppData: '',
+  USERPROFILE: TEST_USER_PROFILE,
+  UserProfile: TEST_USER_PROFILE,
+  GIT_INSTALL_ROOT: '',
+  Path: '',
+  PATH: ''
+}
 
 const originalPlatform = process.platform
 let nextTestClockMs = Date.parse('2026-12-16T00:00:00.000Z')
@@ -108,8 +109,8 @@ describe('Windows shell discovery operation-count contract (#57994)', () => {
     nextTestClockMs += 60_000
     vi.setSystemTime(nextTestClockMs)
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
-    for (const key of WINDOWS_ENV_KEYS) {
-      vi.stubEnv(key, key === 'ProgramFiles' || key === 'PROGRAMFILES' ? 'C:\\Program Files' : '')
+    for (const [key, value] of Object.entries(WINDOWS_ENV_STUBS)) {
+      vi.stubEnv(key, value)
     }
     setGitBashAvailabilityCacheForTests(null)
     fsSpies.existsSync.mockClear()
@@ -160,7 +161,7 @@ describe('Windows shell discovery operation-count contract (#57994)', () => {
       const profiles = await getLocalPtyProfiles()
       expect(profiles.some((profile) => profile.path === DEFAULT_BASH)).toBe(true)
       const deferred = createLocalPtyLaunchPlan(
-        { cols: 80, rows: 24, shellOverride: 'git-bash' },
+        { cols: 80, rows: 24, cwd: process.cwd(), shellOverride: 'git-bash' },
         () => ({})
       )
       expect(deferred).toBeInstanceOf(DeferredLocalPtyLaunchPlan)
