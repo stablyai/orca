@@ -1,5 +1,6 @@
 import {
   getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
@@ -8,7 +9,11 @@ import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import type { DetectedWorktree, Worktree } from '../../../../../shared/worktree/types'
+import type {
+  DetectedWorktree,
+  DetectedWorktreeListSource,
+  Worktree
+} from '../../../../../shared/worktree/types'
 import { findWorktreeById } from '../../github/refresh/worktree-refresh'
 import type { AppState } from '../../types'
 import { selectDetectedWorktreesByRepo } from '../../workspaces/catalog/workspace-record-fields'
@@ -46,27 +51,48 @@ function resolveWorktreeOwnerHostId(
   return normalizeExecutionHostId(worktree.hostId)
 }
 
+function matchesWorktreeOwnerHost(
+  state: AppState,
+  repoId: string,
+  candidate: Pick<Worktree, 'hostId' | 'runtimeOwnerEnvironmentId'>,
+  targetHostId: ExecutionHostId
+): boolean {
+  const candidateHostId = resolveWorktreeOwnerHostId(candidate)
+  if (candidateHostId) {
+    return candidateHostId === targetHostId
+  }
+  // Hostless rows inherit a sole repo owner, or stay local when that repo has host twins.
+  const repoHosts = new Set(
+    state.repos.filter((repo) => repo.id === repoId).map((repo) => getRepoExecutionHostId(repo))
+  )
+  return repoHosts.size === 1
+    ? repoHosts.has(targetHostId)
+    : targetHostId === LOCAL_EXECUTION_HOST_ID &&
+        (repoHosts.size === 0 || repoHosts.has(targetHostId))
+}
+
 function findDetectedWorktree(
   state: AppState,
   worktree: Worktree,
   executionHostId?: ExecutionHostId
-): DetectedWorktree | undefined {
-  const detected = selectDetectedWorktreesByRepo(state)?.[worktree.repoId]?.worktrees
+): { detected: DetectedWorktree; source: DetectedWorktreeListSource } | undefined {
+  const result = selectDetectedWorktreesByRepo(state)?.[worktree.repoId]
+  const detected = result?.worktrees
   if (!detected?.length) {
     return undefined
   }
   const matches = detected.filter((candidate) => candidate.id === worktree.id)
-  if (matches.length <= 1) {
-    return matches[0]
+  if (matches.length === 0) {
+    return undefined
   }
   const targetHostId = resolveWorktreeOwnerHostId(worktree, executionHostId)
   if (!targetHostId) {
-    return undefined
+    return matches.length === 1 ? { detected: matches[0], source: result.source } : undefined
   }
-  const hostMatches = matches.filter(
-    (candidate) => resolveWorktreeOwnerHostId(candidate) === targetHostId
+  const hostMatches = matches.filter((candidate) =>
+    matchesWorktreeOwnerHost(state, worktree.repoId, candidate, targetHostId)
   )
-  return hostMatches.length === 1 ? hostMatches[0] : undefined
+  return hostMatches.length === 1 ? { detected: hostMatches[0], source: result.source } : undefined
 }
 
 function findRepoForWorktree(
@@ -75,12 +101,12 @@ function findRepoForWorktree(
   executionHostId?: ExecutionHostId
 ) {
   const matches = state.repos.filter((repo) => repo.id === worktree.repoId)
-  if (matches.length <= 1) {
-    return matches[0]
+  if (matches.length === 0) {
+    return undefined
   }
   const targetHostId = resolveWorktreeOwnerHostId(worktree, executionHostId)
   if (!targetHostId) {
-    return undefined
+    return matches.length === 1 ? matches[0] : undefined
   }
   return matches.find((repo) => getRepoExecutionHostId(repo) === targetHostId)
 }
@@ -105,13 +131,19 @@ export function isOrcaCreatedGitWorktree(
   if (repo && isFolderRepo(repo)) {
     return false
   }
-  const detected = findDetectedWorktree(state, worktree, executionHostId)
-  if (detected) {
-    return (
-      !detected.selectedCheckout &&
-      !detected.isMainWorktree &&
-      detected.ownership === 'orca-managed'
-    )
+  const match = findDetectedWorktree(state, worktree, executionHostId)
+  if (match) {
+    const { detected, source } = match
+    if (detected.selectedCheckout || detected.isMainWorktree) {
+      return false
+    }
+    // Legacy worktree.list fallback stamps every visible row as orca-managed; verify provenance there.
+    if (source === 'session-fallback') {
+      return (
+        hasOrcaWorktreeCreationProvenance(detected) || hasOrcaWorktreeCreationProvenance(worktree)
+      )
+    }
+    return detected.ownership === 'orca-managed'
   }
   return hasOrcaWorktreeCreationProvenance(worktree)
 }

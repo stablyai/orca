@@ -46,6 +46,8 @@ vi.stubGlobal('window', {
 const { useAppStore: store } = await import('@/store/index')
 const { installWorktreeChatAutoPin } = await import('@/app-shell/worktree-chat-auto-pin')
 const { dispatchWorkspaceTabCommand } = await import('@/lib/workspace/tabs/workspace-tab-commands')
+const { isOrcaCreatedGitWorktree } =
+  await import('@/store/slices/tabs/worktree-chat-auto-pin-policy')
 const { openStructuredAgentSessionProvisionalTab } =
   await import('@/lib/agent-session/launch/structured-agent-session-launch-surface')
 
@@ -402,5 +404,176 @@ describe('worktree chat auto-pin', () => {
     await main.settle()
     expect(store.getState().pinnedTabCloseConfirm).toBeNull()
     expect(hasTab(ORCA_WT_ID, secondChat.id)).toBe(false)
+  })
+
+  it('ignores another host sole detected row when a newly created local worktree is not in detectedWorktreesByRepo yet', async () => {
+    const TWIN_REPO_ID = 'repo-twin'
+    const TWIN_WT_ID = `${TWIN_REPO_ID}::/workspaces/shared-name`
+    const sshExternalDetected = detected({
+      id: TWIN_WT_ID,
+      repoId: TWIN_REPO_ID,
+      path: '/workspaces/shared-name',
+      hostId: 'ssh:box',
+      isMainWorktree: false,
+      ownership: 'external'
+    })
+    const localCreatedWorktree = makeWorktree({
+      id: TWIN_WT_ID,
+      repoId: TWIN_REPO_ID,
+      path: '/workspaces/shared-name',
+      hostId: 'local',
+      isMainWorktree: false,
+      createdAt: 2000
+    })
+
+    savedSettingsUpdates.length = 0
+    store.setState(store.getInitialState(), true)
+    store.setState({
+      workspaceSessionReady: true,
+      settings: {
+        ...getDefaultSettings('/tmp'),
+        autoPinWorktreeChatTabs: true,
+        confirmClosePinnedTab: false,
+        skipCloseTerminalWithRunningProcessConfirm: true
+      },
+      repos: [
+        { ...GIT_REPO, id: TWIN_REPO_ID, executionHostId: 'local' },
+        { ...GIT_REPO, id: TWIN_REPO_ID, connectionId: 'box', executionHostId: 'ssh:box' }
+      ],
+      worktreesByRepo: {
+        [TWIN_REPO_ID]: [localCreatedWorktree, sshExternalDetected]
+      },
+      detectedWorktreesByRepo: {
+        [TWIN_REPO_ID]: {
+          repoId: TWIN_REPO_ID,
+          authoritative: true,
+          source: 'git',
+          // Only the SSH host's external detected row has arrived so far.
+          worktrees: [sshExternalDetected]
+        }
+      }
+    })
+
+    const localChat = store.getState().createUnifiedTab(TWIN_WT_ID, 'agent-session', {
+      entityId: 'session-local-new',
+      executionHostId: 'local',
+      label: 'Local new worktree chat'
+    })
+    main = await drawTabsFromMain(store)
+    // Add the SSH sibling chat after local main hydrates so it retains its ssh:box executionHostId.
+    const sshExternalChat = store.getState().createUnifiedTab(TWIN_WT_ID, 'agent-session', {
+      entityId: 'session-ssh-external',
+      executionHostId: 'ssh:box',
+      label: 'SSH external chat'
+    })
+    disposeAutoPin = installWorktreeChatAutoPin(store)
+    await main.settle()
+
+    expect(isOrcaCreatedGitWorktree(store.getState(), TWIN_WT_ID, 'local')).toBe(true)
+    expect(isOrcaCreatedGitWorktree(store.getState(), TWIN_WT_ID, 'ssh:box')).toBe(false)
+    expect(isTabPinned(TWIN_WT_ID, localChat.id)).toBe(true)
+    expect(isTabPinned(TWIN_WT_ID, sshExternalChat.id)).toBe(false)
+  })
+
+  it('checks creation provenance on session-fallback hosts without weakening authoritative detectedList rows', async () => {
+    const LEGACY_REPO_ID = 'repo-legacy'
+    const LEGACY_ORCA_WT_ID = `${LEGACY_REPO_ID}::/workspaces/legacy-orca`
+    const LEGACY_EXTERNAL_WT_ID = `${LEGACY_REPO_ID}::/external/legacy-ext`
+    const GIT_DETECTED_ORCA_WT_ID = `${GIT_REPO_ID}::/workspaces/detected-orca-no-ts`
+
+    // Legacy worktree.list fallback stamps every row as ownership: 'orca-managed'.
+    const legacyOrca = detected({
+      id: LEGACY_ORCA_WT_ID,
+      repoId: LEGACY_REPO_ID,
+      path: '/workspaces/legacy-orca',
+      isMainWorktree: false,
+      createdAt: 1500,
+      ownership: 'orca-managed'
+    })
+    const legacyExternal = detected({
+      id: LEGACY_EXTERNAL_WT_ID,
+      repoId: LEGACY_REPO_ID,
+      path: '/external/legacy-ext',
+      isMainWorktree: false,
+      ownership: 'orca-managed'
+    })
+    // Authoritative git scan row classified as orca-managed without createdAt on the Worktree payload.
+    const authoritativeOrca = detected({
+      id: GIT_DETECTED_ORCA_WT_ID,
+      repoId: GIT_REPO_ID,
+      path: '/workspaces/detected-orca-no-ts',
+      isMainWorktree: false,
+      ownership: 'orca-managed'
+    })
+
+    savedSettingsUpdates.length = 0
+    store.setState(store.getInitialState(), true)
+    store.setState({
+      workspaceSessionReady: true,
+      settings: {
+        ...getDefaultSettings('/tmp'),
+        autoPinWorktreeChatTabs: true,
+        confirmClosePinnedTab: false,
+        skipCloseTerminalWithRunningProcessConfirm: true
+      },
+      repos: [
+        GIT_REPO,
+        { ...GIT_REPO, id: LEGACY_REPO_ID, path: '/repos/legacy', displayName: 'legacy' }
+      ],
+      worktreesByRepo: {
+        [GIT_REPO_ID]: [authoritativeOrca],
+        [LEGACY_REPO_ID]: [legacyOrca, legacyExternal]
+      },
+      detectedWorktreesByRepo: {
+        [GIT_REPO_ID]: {
+          repoId: GIT_REPO_ID,
+          authoritative: true,
+          source: 'git',
+          worktrees: [authoritativeOrca]
+        },
+        [LEGACY_REPO_ID]: {
+          repoId: LEGACY_REPO_ID,
+          authoritative: true,
+          source: 'session-fallback',
+          worktrees: [legacyOrca, legacyExternal]
+        }
+      }
+    })
+
+    const legacyOrcaChat = store.getState().createUnifiedTab(LEGACY_ORCA_WT_ID, 'agent-session', {
+      entityId: 'session-legacy-orca',
+      label: 'Legacy Orca chat'
+    })
+    const legacyExternalChat = store
+      .getState()
+      .createUnifiedTab(LEGACY_EXTERNAL_WT_ID, 'agent-session', {
+        entityId: 'session-legacy-external',
+        label: 'Legacy external chat'
+      })
+    const authoritativeOrcaChat = store
+      .getState()
+      .createUnifiedTab(GIT_DETECTED_ORCA_WT_ID, 'agent-session', {
+        entityId: 'session-authoritative-orca',
+        label: 'Authoritative Orca chat'
+      })
+
+    main = await drawTabsFromMain(store)
+    disposeAutoPin = installWorktreeChatAutoPin(store)
+    await main.settle()
+
+    expect(isTabPinned(LEGACY_ORCA_WT_ID, legacyOrcaChat.id)).toBe(true)
+    expect(isTabPinned(LEGACY_EXTERNAL_WT_ID, legacyExternalChat.id)).toBe(false)
+    expect(isTabPinned(GIT_DETECTED_ORCA_WT_ID, authoritativeOrcaChat.id)).toBe(true)
+
+    // External legacy worktree chat closes without mandatory confirmation even if manually pinned.
+    store.getState().pinTab(legacyExternalChat.id)
+    await main.settle()
+    dispatchWorkspaceTabCommand({
+      type: 'close',
+      target: { kind: 'tab', worktreeId: LEGACY_EXTERNAL_WT_ID, tabId: legacyExternalChat.id }
+    })
+    await main.settle()
+    expect(store.getState().pinnedTabCloseConfirm).toBeNull()
+    expect(hasTab(LEGACY_EXTERNAL_WT_ID, legacyExternalChat.id)).toBe(false)
   })
 })
