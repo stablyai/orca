@@ -1,7 +1,5 @@
 // An item's comment box draft, kept in chat's draft store so it outlives the box.
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
-import { moveNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-move'
-import { subscribeToNativeChatComposerDraftSave } from '../../native-chat/drafts/native-chat-composer-draft-persistence'
 import { moveNativeChatStagedFiles } from '../../native-chat/drafts/native-chat-draft-attachment-staging'
 import {
   botItemPendingCommentKeys,
@@ -10,14 +8,14 @@ import {
   subscribeToBotItemPendingCommentKeys,
   type BotItemPendingComment
 } from '../../../../../shared/bots/bot-item-pending-comments'
-import {
-  botItemClearDeliveredAnswers,
-  botItemHeldAnswersScope,
-  returnBotItemHeldAnswer
-} from './bot-item-held-answers'
+import { botItemClearDeliveredAnswers, botItemHeldAnswersScope } from './bot-item-held-answers'
 import { botItemClearDeliveredOtherDrafts, botItemOtherDraftsScope } from './bot-item-other-drafts'
 import { botItemAnswerDraftRecovery } from './bot-item-answer-draft-recovery'
-import type { BotItemHeldAnswer } from '../../../../../shared/bots/bot-item-held-answers'
+import {
+  hasBotItemCommentDraft,
+  moveBotItemCommentDraft,
+  restoreBotItemAnswer
+} from './bot-item-comment-draft-transfer'
 import { botItemQuestionPairing } from '../../../../../shared/bots/bot-item-question-answers'
 import { botItemEventAssignee } from '../../../../../shared/bots/bot-item-schema'
 import {
@@ -86,34 +84,6 @@ export function returnBotItemCommentDraft(bot: BotRef, uid: string, text: string
   }
 }
 
-function hasDraft(scope: string): boolean {
-  const draft = readNativeChatComposerDraft(scope)
-  return draft.text !== '' || draft.images.length > 0
-}
-
-function restoreAnswer(scope: string, answer: BotItemHeldAnswer, retire: () => void): void {
-  const saved = returnBotItemHeldAnswer(scope, answer)
-  if (!hasDraft(scope)) {
-    return
-  }
-  if (saved) {
-    retire()
-    return
-  }
-  // A full journal can leave the draft live until storage commits or the box sends and clears it.
-  const stopSave = subscribeToNativeChatComposerDraftSave(scope, finish)
-  const stopDraft = subscribeToNativeChatComposerDraft(scope, () => {
-    if (!hasDraft(scope)) {
-      finish()
-    }
-  })
-  function finish(): void {
-    stopSave()
-    stopDraft()
-    retire()
-  }
-}
-
 // Local keys warrant an older read, but only the assignment history can verify a former owner.
 function unverifiedOwnerKeys(
   bot: BotRef,
@@ -146,7 +116,7 @@ function unverifiedOwnerKeys(
   return {
     present: () => {
       for (const scope of nativeChatComposerDraftScopes()) {
-        if (draft(scope) && hasDraft(scope)) {
+        if (draft(scope) && hasBotItemCommentDraft(scope)) {
           return true
         }
       }
@@ -239,11 +209,11 @@ export function botItemDraftRecovery(
     return { scope, pending, answers }
   })
   const recoverable = () => {
-    if (hasDraft(destination)) {
+    if (hasBotItemCommentDraft(destination)) {
       return undefined
     }
     for (const source of candidates) {
-      if (hasDraft(source.scope)) {
+      if (hasBotItemCommentDraft(source.scope)) {
         return source
       }
       const entry = source.pending.firstFailure()
@@ -288,14 +258,14 @@ export function botItemDraftRecovery(
       const { scope, pending } = source
       // Recovered words must never answer a new question on the item.
       putBackBotItemReplyTarget(botItemReplyTargetDrafts, destination)
-      if (hasDraft(scope)) {
-        moveNativeChatComposerDraft(scope, destination)
+      if (hasBotItemCommentDraft(scope)) {
+        moveBotItemCommentDraft(scope, destination)
         writeNativeChatDraftCache(botItemReplyTargetKey(scope), '')
         return
       }
       if ('draft' in source) {
         moveNativeChatStagedFiles(scope, destination)
-        restoreAnswer(destination, source.draft.answer, source.draft.retire)
+        restoreBotItemAnswer(destination, source.draft.answer, source.draft.retire)
         return
       }
       pending.recover((entry, retire) => {
@@ -308,7 +278,7 @@ export function botItemDraftRecovery(
           images: entry.paths,
           skills: entry.skills ?? []
         }
-        restoreAnswer(destination, answer, () => {
+        restoreBotItemAnswer(destination, answer, () => {
           source.answers.retirePending(entry)
           retire()
         })

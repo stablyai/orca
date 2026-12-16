@@ -6,6 +6,7 @@ import {
   botItemHeldAnswerIsReply,
   type BotItemHeldAnswer
 } from '../../../../../shared/bots/bot-item-held-answers'
+import type { BotItemOtherDraft } from './bot-item-other-drafts'
 import { BotItemQuestionStep } from './BotItemQuestionStep'
 import type { BotItemQuestionSteps, BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
@@ -108,7 +109,9 @@ function Card({
   const [picks, setPicks] = useState(() =>
     picked.map((pick) => (typeof pick === 'string' ? botItemHeldAnswer(pick) : pick))
   )
-  const [drafts, setDrafts] = useState<readonly string[]>(() => shape.decisions.map(() => ''))
+  const [drafts, setDrafts] = useState<(BotItemOtherDraft | null)[]>(() =>
+    shape.decisions.map(() => null)
+  )
   const [reopened, setReopened] = useState<number | null>(null)
   const [skipped, setSkipped] = useState<readonly number[]>([])
   const lines = shape.decisions.flatMap((_, index) => (answered[index] ? [] : [index]))
@@ -159,8 +162,10 @@ function Card({
         steps={steps}
         actions={actions}
         drafts={drafts}
-        onDraftChange={(index, words) =>
-          setDrafts((previous) => previous.map((draft, at) => (at === index ? words : draft)))
+        onDraftChange={(index, edit) =>
+          setDrafts((previous) =>
+            previous.map((draft, at) => (at === index ? (edit?.(draft) ?? null) : draft))
+          )
         }
       />
     </div>

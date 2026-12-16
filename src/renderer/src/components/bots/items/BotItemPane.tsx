@@ -13,7 +13,6 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { BotItemView } from './BotItemView'
-import { BotItemWaitDraftScope } from './BotItemStatusNoteDialog'
 import type { BotItemCommentBoxHandle } from './use-bot-item-comment-box-handle'
 import { canBotItemPaneTakeFocus, handleBotItemPaneKeyDown } from './bot-item-comment-typing'
 import { registerDictationInputOwner } from '../../dictation/dictation-insertion-target'
@@ -62,22 +61,20 @@ export function BotItemPane({
   return (
     <BotItemPaneFrame walk={walk} offline={offline} onBack={onBack} owner={named ? bot : null}>
       {(slots) => (
-        <BotItemWaitDraftScope value={`${bot.hostId}\0${uid}`}>
-          <BotItemView
-            key={`${botRefKey(bot)}\0${uid}`}
-            group={group}
-            previousBot={address.from}
-            bot={bot}
-            uid={uid}
-            listed={listed}
-            takeFocus={canBotItemPaneTakeFocus}
-            commentRef={slots.comment}
-            nav={slots.nav}
-            onShown={slots.onShown}
-            onLoading={slots.onLoading}
-            onGone={walk.markGone}
-          />
-        </BotItemWaitDraftScope>
+        <BotItemView
+          key={`${botRefKey(bot)}\0${uid}`}
+          group={group}
+          previousBot={address.from}
+          bot={bot}
+          uid={uid}
+          listed={listed}
+          takeFocus={canBotItemPaneTakeFocus}
+          commentRef={slots.comment}
+          nav={slots.nav}
+          onShown={slots.onShown}
+          onLoading={slots.onLoading}
+          onGone={walk.markGone}
+        />
       )}
     </BotItemPaneFrame>
   )

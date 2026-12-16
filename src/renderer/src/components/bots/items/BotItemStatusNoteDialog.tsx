@@ -1,5 +1,12 @@
 // Waiting asks what it waits on; every other move, Cancel too, happens at once.
-import { createContext, useContext, useState, useSyncExternalStore } from 'react'
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import { toast } from 'sonner'
 import type { BotRef } from '@/lib/bot-hosts'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -89,6 +96,13 @@ export function useBotItemStatusNotes(
   const t = useTranslate()
   const [dialog, setDialog] = useState<WaitDialog | null>(null)
   const noting = dialog?.noting ?? null
+  const active = useRef<BotItemNoting | null>(null)
+  useLayoutEffect(() => {
+    active.current = noting
+    return () => {
+      active.current = null
+    }
+  }, [noting])
   const scope = useContext(BotItemWaitDraftScope)
   const edit = ({ owners }: BotItemNoting, text: string) =>
     updateWaitDraft(scope, () => ({ owners, text }))
@@ -112,12 +126,14 @@ export function useBotItemStatusNotes(
               ? { ...draft, owners: retry.owners, submitting: false }
               : draft
           )
-          setDialog((current) =>
-            current?.noting === opening ? { noting: retry, error: message } : current
-          )
-        } else {
-          toast.error(message)
+          if (active.current === opening) {
+            setDialog((current) =>
+              current?.noting === opening ? { noting: retry, error: message } : current
+            )
+            return
+          }
         }
+        toast.error(message)
       }
       try {
         const groups = botItemsByBot(items, bot, opening?.owners)

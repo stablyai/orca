@@ -1,17 +1,17 @@
 import type { BotRef } from '@/lib/bot-hosts'
-import {
-  botItemHeldAnswer,
-  botItemHeldAnswersComment,
-  readBotItemHeldAnswers
-} from '../../../../../shared/bots/bot-item-held-answers'
+import { readBotItemHeldAnswers } from '../../../../../shared/bots/bot-item-held-answers'
 import type { BotItemPendingComment } from '../../../../../shared/bots/bot-item-pending-comments'
 import type { BotItemQuestionPairing } from '../../../../../shared/bots/bot-item-question-answers'
 import { subscribeToNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-store'
 import { readNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
-import { botItemClearDeliveredAnswers, botItemHeldAnswersScope } from './bot-item-held-answers'
+import {
+  botItemClearDeliveredAnswers,
+  botItemHeldAnswersDraft,
+  botItemHeldAnswersScope
+} from './bot-item-held-answers'
 import {
   botItemClearDeliveredOtherDrafts,
-  botItemOtherDraftEdit,
+  botItemDraftAnswer,
   botItemOtherDraftsScope,
   readBotItemOtherDrafts
 } from './bot-item-other-drafts'
@@ -69,17 +69,14 @@ export function botItemAnswerDraftRecovery(
           if (answered || queued) {
             return null
           }
-          const pick = held[at]
-          const words = other[at] ?? ''
-          const edit = pick ? botItemOtherDraftEdit(decision, pick, words) : words.trim()
-          return edit ? botItemHeldAnswer(edit) : (pick ?? null)
+          return botItemDraftAnswer(decision, held[at] ?? null, other[at] ?? null)
         })
         if (!picked.some(Boolean)) {
           continue
         }
-        const { text, paths, skills, answers } = botItemHeldAnswersComment(shape, picked)
+        const { answer, answers } = botItemHeldAnswersDraft(shape, picked)
         return {
-          answer: { words: text, images: paths, skills },
+          answer,
           retire: () => {
             if (heldText && readNativeChatDraftCache(heldScope) === heldText) {
               const original = picked.map((line, at) => line && (held[at]?.words ?? null))

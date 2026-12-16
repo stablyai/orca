@@ -1,7 +1,14 @@
 // @vitest-environment happy-dom
 import { useEffect, useSyncExternalStore } from 'react'
 import { act, renderHook } from '@testing-library/react'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import { botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
+import { hydrateNativeChatComposerDrafts } from '../../native-chat/drafts/native-chat-composer-draft-load'
+import { nativeChatComposerDraftStorage } from '../../native-chat/drafts/native-chat-composer-draft-storage'
+import {
+  hasRestoredNativeChatDraftPaths,
+  releaseNativeChatStagedFiles
+} from '../../native-chat/drafts/native-chat-draft-attachment-staging'
 import { createBotItemPendingCommentsHook } from '../../../../../shared/bots/bot-item-pending-comments'
 import {
   botItemHeldAnswer,
@@ -149,7 +156,13 @@ it('recovers unsent answers by their original questions once the owner and ask a
     kind: 'commented',
     actor: { kind: 'bot', botId: bot.id, chatId: 'chat' },
     data: {
-      ask: { questions: ['Region?', 'Ship?', 'Review?'].map((prompt) => ({ prompt, options: [] })) }
+      ask: {
+        questions: [
+          { prompt: 'Region?', options: [] },
+          { prompt: 'Ship?', options: [] },
+          { prompt: 'Review?', multi: true, options: [{ label: 'A' }, { label: 'B' }] }
+        ]
+      }
     },
     at: 2
   }
@@ -172,23 +185,95 @@ it('recovers unsent answers by their original questions once the owner and ask a
     hasEarlier: true
   })!
   expect(partial.available()).toBe(false)
-  writeNativeChatDraftCache(other, writeBotItemOtherDrafts(shape, ['', 'Revised', 'EU only']))
+  writeNativeChatDraftCache(
+    other,
+    writeBotItemOtherDrafts(shape, [
+      null,
+      { words: 'Also\n  check this', labels: ['B'] },
+      { words: 'EU only' }
+    ])
+  )
   expect(partial.available()).toBeNull()
   partial.recover()
   expect(readNativeChatComposerDraft(destination).text).toBe('')
   writeNativeChatDraftCache(
     held,
-    writeBotItemHeldAnswers(shape, [botItemHeldAnswer('Yes'), botItemHeldAnswer('Old'), null])
+    writeBotItemHeldAnswers(shape, [
+      botItemHeldAnswer('See @"/tmp/two  spaces.txt"\n\nThen ship'),
+      botItemHeldAnswer('A'),
+      null
+    ])
   )
   const read = { events: [ask, changed], hasEarlier: false }
   const recovery = botItemDraftRecovery(next, item.uid, item, read)!
   expect(recovery.available()).toBe(true)
   recovery.recover()
   expect(readNativeChatComposerDraft(destination).text).toBe(
-    'Region? → EU only\nShip? → Yes\nReview? → Revised'
+    'Region? → EU only\nShip? → See @"/tmp/two  spaces.txt"\n\nThen ship\nReview? → B, Also\n  check this'
   )
   writeNativeChatDraftCache(destination, '')
   expect(recovery.available()).toBe(false)
   expect(readNativeChatComposerDraft(held).text).toBe('')
   expect(readNativeChatComposerDraft(other).text).toBe('')
+})
+
+it('keeps the original held image through two moves until the final box commits', async () => {
+  await hydrateNativeChatComposerDrafts()
+  const owner = { hostId: 'runtime:away', id: 'original' } as const
+  const middle = { ...owner, id: 'middle' }
+  const final = { ...owner, id: 'final' }
+  const item = makeTestBotItem(45, { owner: { botId: middle.id, name: null } })
+  const ask: BotItemEvent = {
+    id: 'e1',
+    kind: 'commented',
+    actor: { kind: 'bot', botId: owner.id, chatId: 'chat' },
+    data: { ask: { questions: ['Design?', 'Ship?'].map((prompt) => ({ prompt, options: [] })) } },
+    at: 1
+  }
+  const held = botItemHeldAnswersScope(owner, item.uid, ask.id)
+  const first = botItemCommentDraftScope(middle, item.uid)
+  const last = botItemCommentDraftScope(final, item.uid)
+  const original = writeBotItemHeldAnswers(botItemQuestionShape(ask.data), [
+    botItemHeldAnswer('See [Image #1]', ['/tmp/design.png']),
+    null
+  ])
+  updateNativeChatComposerDraft(held, { text: original }, 'immediate')
+  const storage = nativeChatComposerDraftStorage()
+  const save = storage.write.bind(storage)
+  const intermediate = Promise.withResolvers<void>()
+  const destination = Promise.withResolvers<void>()
+  const writes = vi
+    .spyOn(storage, 'write')
+    .mockImplementation((scope, draft) =>
+      scope === first
+        ? intermediate.promise
+        : scope === last
+          ? destination.promise
+          : save(scope, draft)
+    )
+  const journal = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw new DOMException('full', 'QuotaExceededError')
+  })
+  try {
+    const read = { events: [ask], hasEarlier: false }
+    botItemDraftRecovery(middle, item.uid, item, read, owner)!.recover()
+    expect(hasRestoredNativeChatDraftPaths(first)).toBe(true)
+    const moved = { ...item, owner: { botId: final.id, name: null } }
+    botItemDraftRecovery(final, item.uid, moved, read, middle)!.recover()
+    expect(readNativeChatComposerDraft(first).images).toEqual([])
+    expect(readNativeChatComposerDraft(last).images).toMatchObject([{ path: '/tmp/design.png' }])
+    expect(hasRestoredNativeChatDraftPaths(last)).toBe(true)
+    intermediate.resolve()
+    await intermediate.promise
+    expect(readNativeChatComposerDraft(held).text).toBe(original)
+    destination.resolve()
+    await destination.promise
+    expect(readNativeChatComposerDraft(held).text).toBe('')
+  } finally {
+    intermediate.resolve()
+    destination.resolve()
+    writes.mockRestore()
+    journal.mockRestore()
+    releaseNativeChatStagedFiles(last)
+  }
 })

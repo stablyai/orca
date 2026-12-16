@@ -32,7 +32,7 @@ import {
 } from '../../native-chat/links/actions/native-chat-link-click-context'
 import { NativeChatLinkPeekProvider } from '../../native-chat/links/previews/native-chat-link-peek-context'
 import { BotItemActivityList } from './BotItemActivityList'
-import { useBotItemStatusNotes } from './BotItemStatusNoteDialog'
+import { BotItemWaitDraftScope, useBotItemStatusNotes } from './BotItemStatusNoteDialog'
 import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemCommentBox, type BotItemCommentBoxHandle } from './BotItemCommentBox'
 import { NativeChatSelectionQuote } from '../../native-chat/selection-quotes/NativeChatSelectionQuote'
@@ -108,16 +108,18 @@ export function BotItemView({
     )
   }
   return (
-    <BotItemBody
-      bot={bot}
-      view={view}
-      item={item}
-      address={{ uid, previousBot }}
-      deleted={deleted}
-      takeFocus={takeFocus}
-      commentRef={commentRef}
-      nav={nav}
-    />
+    <BotItemWaitDraftScope value={`${bot.hostId}\0${uid}`}>
+      <BotItemBody
+        bot={bot}
+        view={view}
+        item={item}
+        address={{ uid, previousBot }}
+        deleted={deleted}
+        takeFocus={takeFocus}
+        commentRef={commentRef}
+        nav={nav}
+      />
+    </BotItemWaitDraftScope>
   )
 }
 
