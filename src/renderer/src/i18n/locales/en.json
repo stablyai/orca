@@ -8569,7 +8569,7 @@
           "shortOnly": "Short runs only",
           "unknown": "Unknown",
           "title": "Prompt cache",
-          "window": "Each automation's kept runs and the last 30 days of workers and bot chats; runs under {{floor}} prompt tokens left out.",
+          "window": "Each automation's kept runs, a bot's automations included; runs under {{floor}} prompt tokens left out.",
           "viewBreakdown": "View breakdown",
           "firstRate": "First-run hit rate",
           "resumedRate": "Resumed hit rate",
