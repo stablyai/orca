@@ -64,11 +64,18 @@ export function stageActivityCursor(event: BrowserAgentCursorEvent, at: number):
 
 export function takeStagedActivityCursor(
   pageId: string,
-  now: number
+  now: number,
+  activityId?: string
 ): StagedCursorPoint | undefined {
   const entry = stagingByPage.get(pageId)?.pending
+  if (!entry || (activityId && entry.event.activityId !== activityId)) {
+    return undefined
+  }
   clearStagedCursor(pageId)
-  return entry && now - entry.at <= PENDING_CURSOR_MAX_AGE_MS ? entry : undefined
+  if (now - entry.at <= PENDING_CURSOR_MAX_AGE_MS) {
+    return entry
+  }
+  return activityId ? { ...entry, event: { ...entry.event, press: false } } : undefined
 }
 
 export function clearStagedCursor(pageId: string): void {

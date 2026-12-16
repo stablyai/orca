@@ -173,6 +173,10 @@ export class BrowserAgentActivity {
     return this.pages.has(browserPageId)
   }
 
+  activeId(browserPageId: string): string | undefined {
+    return this.pages.get(browserPageId)?.activityId
+  }
+
   activePageIds(): IterableIterator<string> {
     return this.pages.keys()
   }

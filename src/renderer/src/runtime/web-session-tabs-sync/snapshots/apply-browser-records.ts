@@ -113,7 +113,7 @@ export function applyBrowserRecordUpdates(context: BrowserRecordContext) {
     certificateFailure,
     audible,
     audioMuted,
-    agentDriving,
+    sourceTab,
     remotePageId,
     browserProfileId,
     placement,
@@ -203,7 +203,8 @@ export function applyBrowserRecordUpdates(context: BrowserRecordContext) {
         audioMuted
       )
     }
-    mirrorBrowserAgentPageActive(page.id, placement?.kind !== 'client' && agentDriving, worktreeId)
+    const active = placement?.kind === 'client' ? null : sourceTab.agentDriving === true
+    mirrorBrowserAgentPageActive(page.id, active, worktreeId, sourceTab.agentDrivingActivityId)
   }
 
   return {

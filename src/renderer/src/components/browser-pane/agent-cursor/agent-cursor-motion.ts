@@ -261,7 +261,7 @@ export function createAgentCursor(
       if (hidden) {
         // Appear where the agent acts instead of flying in from a stale spot.
         jumpTo(target)
-      } else {
+      } else if (motion?.end.x !== target.x || motion.end.y !== target.y) {
         motion = planCursorMotion(point, target, {
           width: layer.clientWidth,
           height: layer.clientHeight
@@ -275,10 +275,6 @@ export function createAgentCursor(
     },
     press(target) {
       markActive()
-      if (target) {
-        jumpTo(target)
-        render()
-      }
       pressRings.play(target ?? point, options.reducedMotion())
     },
     hasActivePressRings: pressRings.hasActive,

@@ -23,6 +23,7 @@ type BrowserAgentCursorSink = {
 
 type BrowserAgentActivity = {
   streamed: boolean
+  activityId?: string
   controllerHostLabel?: string
   cursor?: StagedCursorPoint
 }
@@ -83,20 +84,22 @@ export function setBrowserAgentPageActive(
   )
 }
 
-/** A paired host's row can clear its own mark, never a local command's. */
+/** A paired host's row can clear its own mark, never a local command's. Null means the page left the server. */
 export function mirrorBrowserAgentPageActive(
   browserPageId: string,
-  active: boolean,
-  worktreeId: string
+  active: boolean | null,
+  worktreeId: string,
+  activityId?: string
 ): void {
   const previous = activeByPage.get(browserPageId)
-  if (!active) {
+  if (active === null) {
     clearStagedCursor(browserPageId)
   }
-  if (previous?.streamed === false || Boolean(previous) === active) {
+  const unchanged = previous ? active && previous.activityId === activityId : !active
+  if (previous?.streamed === false || unchanged) {
     return
   }
-  updateBrowserAgentPage(browserPageId, active ? { streamed: true } : null, worktreeId)
+  updateBrowserAgentPage(browserPageId, active ? { streamed: true, activityId } : null, worktreeId)
 }
 
 function updateBrowserAgentPage(
@@ -106,12 +109,17 @@ function updateBrowserAgentPage(
   agentSessionId?: string
 ): void {
   const previous = activeByPage.get(browserPageId)
-  const starting = activity !== null && previous?.streamed !== activity.streamed
-  if (previous && (!activity || starting)) {
-    retireBrowserAgentActivity(browserPageId, previous.cursor?.event.activityId)
-  }
+  const starting =
+    activity !== null &&
+    (previous?.streamed !== activity.streamed || previous.activityId !== activity.activityId)
   const pending =
-    starting && activity.streamed ? takeStagedActivityCursor(browserPageId, nowMs()) : undefined
+    starting && activity.streamed
+      ? takeStagedActivityCursor(browserPageId, nowMs(), activity.activityId)
+      : undefined
+  if (previous && (!activity || starting)) {
+    const previousId = previous.activityId ?? previous.cursor?.event.activityId
+    retireBrowserAgentActivity(browserPageId, previousId)
+  }
   if (activity) {
     activity.cursor = starting ? pending : previous?.cursor
     activeByPage.set(browserPageId, activity)
@@ -144,7 +152,7 @@ export function createStreamedBrowserAgentCursor(
       awaitsArrival: false
     }
     const active = activeByPage.get(event.browserPageId)
-    if (!active) {
+    if (!active || (active.activityId && active.activityId !== event.activityId)) {
       stageActivityCursor(event, nowMs())
     } else if (active.streamed) {
       deliverCursor(active, event)
