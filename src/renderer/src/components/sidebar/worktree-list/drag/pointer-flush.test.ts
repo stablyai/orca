@@ -61,7 +61,6 @@ function flush(drag: WorktreePointerDragFrameArgs['drag'], startPreview: () => v
     ctx: stub({ refreshWorktreeDragSession: () => true }),
     workspaceBoardOpen: false,
     onWorkspaceBoardDragPreviewStart: startPreview,
-    onWorkspaceBoardDragPreviewCommit: () => {},
     shouldShowWorkspaceBoardDropIndicator: () => false,
     setWorktreeDragState: () => {},
     setDragOverStatus: () => {},
