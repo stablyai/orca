@@ -55,6 +55,8 @@ import { PluginShotReplayMount } from './components/plugins/view/PluginShotRepla
 import { AddToChatPointMenuHost } from './components/native-chat/selection-quotes/AddToChatPointMenuHost'
 import { installActiveWorktreeRemovalSuccessor } from './lib/workspace/activation/active-worktree-removal-successor'
 import { isManagedAuthBlocked } from '../../shared/orca-profiles/orca-managed-auth-gate'
+import { useHoldQuitActivity } from './app-shell/use-hold-quit-activity'
+import { HoldQuitNotice } from './components/HoldQuitNotice'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 const ManagedSignInGate = lazy(
@@ -117,6 +119,7 @@ function App(): React.JSX.Element {
   const onboardingGate = useOnboardingAndFeatureTips()
 
   useAppShellServices()
+  useHoldQuitActivity()
   // Load drafts before the startup chain so no failed step can skip them.
   useEffect(startNativeChatDraftLoad, [])
   // Committed WSL moves only: the list is empty otherwise, and always with the internal gate closed.
@@ -201,6 +204,7 @@ function App(): React.JSX.Element {
           document.body
         )}
       </TooltipProvider>
+      <HoldQuitNotice />
       {!managedAuthBlocked && (
         <>
           <SkillFreshnessNudge />

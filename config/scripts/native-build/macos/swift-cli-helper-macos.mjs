@@ -6,7 +6,13 @@ import path from 'node:path'
 const repoRoot = path.resolve(import.meta.dirname, '../../../..')
 
 /** Builds a single-file Swift CLI helper from native/<nativeDir>/main.swift (universal unless --single-arch). */
-export function buildSwiftCliHelper({ nativeDir, executable, argv, minimumMacOSVersion = '11.0' }) {
+export function buildSwiftCliHelper({
+  nativeDir,
+  executable,
+  argv,
+  minimumMacOSVersion = '11.0',
+  additionalSources = []
+}) {
   if (process.platform !== 'darwin') {
     return
   }
@@ -23,7 +29,15 @@ export function buildSwiftCliHelper({ nativeDir, executable, argv, minimumMacOSV
       const output = path.join(workDir, `${executable}-${triple}`)
       execFileSync(
         'swiftc',
-        ['-O', sourcePath, '-target', `${triple}${minimumMacOSVersion}`, '-o', output],
+        [
+          '-O',
+          sourcePath,
+          ...additionalSources.map((source) => path.join(repoRoot, 'native', nativeDir, source)),
+          '-target',
+          `${triple}${minimumMacOSVersion}`,
+          '-o',
+          output
+        ],
         { stdio: 'inherit' }
       )
       return output
@@ -57,6 +71,7 @@ export function buildDevSwiftCliHelpers(macOsDir) {
       buildSwiftCliHelper({
         nativeDir,
         executable,
+        additionalSources: nativeDir === 'keyboard-layout-macos' ? ['QuitChordWatch.swift'] : [],
         argv: ['--single-arch', '--output', path.join(macOsDir, executable)]
       })
     } catch (error) {

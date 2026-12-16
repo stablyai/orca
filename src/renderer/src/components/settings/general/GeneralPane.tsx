@@ -184,7 +184,7 @@ function GeneralRootSettings({
   const t = useTranslate()
   const nestWorkspaces = useNestWorkspacesSetting(hostScope, settings, updateSettings)
   const workspaceDir = useWorkspaceDirSetting(hostScope, settings, updateSettings)
-  const tabsEntries = getGeneralNavigationSearchEntries()
+  const tabsEntries = getGeneralNavigationSearchEntries({ showHoldQuit: false })
   const runtimeEntries = getGeneralProjectRuntimeSearchEntries()
   const showRuntime = shouldShowProjectRuntimeSection(wslSupportedPlatform, query, runtimeEntries)
   const hasDefaultWorktreeHostChoice = useAppStore(selectHasDefaultWorktreeHostChoice)
