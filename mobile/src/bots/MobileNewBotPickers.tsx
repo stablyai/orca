@@ -205,7 +205,14 @@ export function NewBotComputerSheet(props: {
         renderIcon: () => <HostKindIcon hostId={computer.hostId} size={16} />,
         checked: computer.id === props.chosen,
         disabled: computer.refusal !== undefined,
-        ...(computer.refusal ? { hint: computer.refusal } : {}),
+        mutedWhenDisabled: true,
+        ...(computer.refusal
+          ? {
+              hint: computer.refusal,
+              hintLines: 0,
+              accessibilityLabel: `${computer.label}, ${computer.refusal}`
+            }
+          : {}),
         onPress: () => props.onPick(computer.id)
       }))}
     />

@@ -108,5 +108,5 @@ export function MobileBotSharePasteLink(props: {
 
 const stylesSheet = themedStyleSheet((colors) => ({
   description: { fontSize: 14, color: colors.textSecondary, marginBottom: spacing.sm },
-  error: { fontSize: 13, color: colors.statusRed, marginTop: spacing.sm }
+  error: { fontSize: 13, color: colors.answerCardDestructiveText, marginTop: spacing.sm }
 }))
