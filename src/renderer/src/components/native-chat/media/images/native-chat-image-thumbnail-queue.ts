@@ -248,7 +248,7 @@ export type ThumbnailJobResult = {
   url: string | null
   byteSize: number
   blocked: boolean
-  originalMimeType?: string
+  originalBlob?: Blob
 }
 
 export function needsNativeChatImageInspection(src: string | undefined): src is string {
@@ -286,8 +286,11 @@ export async function generateThumbnailWithSlot(
     }
     const inspection = await inspectRasterBlobForThumbnail(blob)
     validated = inspection !== 'blocked'
-    if (signal.aborted || inspection !== 'static' || !geometry || !canGenerateThumbnail()) {
-      return { url: null, byteSize: 0, blocked: !validated }
+    if (signal.aborted || !validated) {
+      return { url: null, byteSize: 0, blocked: true }
+    }
+    if (!geometry || inspection !== 'static' || !canGenerateThumbnail()) {
+      return { url: null, byteSize: 0, blocked: false, originalBlob: geometry ? undefined : blob }
     }
     bitmap = await createImageBitmap(blob)
     const plan = computeThumbnailDrawPlan(bitmap.width, bitmap.height, geometry)
@@ -304,7 +307,7 @@ export async function generateThumbnailWithSlot(
       url: URL.createObjectURL(thumbBlob),
       byteSize: thumbBlob.size,
       blocked: false,
-      originalMimeType: blob.type.split(';', 1)[0].trim()
+      originalBlob: blob
     }
   } catch {
     return { url: null, byteSize: 0, blocked: !validated }

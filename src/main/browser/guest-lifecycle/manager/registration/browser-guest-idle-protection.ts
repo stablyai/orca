@@ -7,7 +7,8 @@ type IdleProtection = {
 }
 const idleProtection = new WeakMap<Electron.WebContents, IdleProtection>()
 // Orca's page visibility, not the native window's: a page shown in a minimized window stays visible.
-const semanticVisibility = new WeakMap<Electron.WebContents, boolean>()
+type HiddenEpisode = { retriedRefresh: boolean }
+const semanticVisibility = new WeakMap<Electron.WebContents, true | HiddenEpisode>()
 const notificationGrants = new WeakMap<Electron.Session, (pageUrl: string) => boolean>()
 const RECENT_AUDIO_MS = 60_000
 
@@ -19,8 +20,10 @@ export function setBrowserGuestSemanticVisibility(
 ): void {
   if (visible === null) {
     semanticVisibility.delete(guest)
-  } else {
-    semanticVisibility.set(guest, visible)
+  } else if (visible) {
+    semanticVisibility.set(guest, true)
+  } else if (!readBrowserGuestHiddenEpisode(guest)) {
+    semanticVisibility.set(guest, { retriedRefresh: false })
   }
   for (const listener of semanticVisibilityListeners) {
     listener(guest)
@@ -36,7 +39,15 @@ export function onBrowserGuestSemanticVisibilityChanged(
 
 /** Null until the owning renderer has reported this page's visibility. */
 export function readBrowserGuestSemanticVisibility(guest: Electron.WebContents): boolean | null {
-  return semanticVisibility.get(guest) ?? null
+  const state = semanticVisibility.get(guest)
+  return state === undefined ? null : state === true
+}
+
+export function readBrowserGuestHiddenEpisode(
+  guest: Electron.WebContents
+): HiddenEpisode | undefined {
+  const state = semanticVisibility.get(guest)
+  return state === true ? undefined : state
 }
 
 /** The partition's existing permission answers; read without prompting. */
@@ -47,7 +58,7 @@ export function registerBrowserSessionNotificationGrant(
   notificationGrants.set(sess, isGranted)
 }
 
-/** Only a pending PiP release needs a wakeup when the audio grace period ends. */
+/** A pending rearm needs a wakeup when the audio grace period ends. */
 export function hasRecentBrowserGuestAudio(
   guest: Electron.WebContents,
   onExpiry?: () => void
@@ -128,7 +139,7 @@ export function installBrowserGuestIdleProtection(
   let title: string | null = null
   let favicons: string | null = null
   const backgroundUpdate = (changed: boolean): void => {
-    if (changed && semanticVisibility.get(guest) === false && !guest.isLoading()) {
+    if (changed && readBrowserGuestSemanticVisibility(guest) === false && !guest.isLoading()) {
       owner.backgroundActivity = true
     }
   }

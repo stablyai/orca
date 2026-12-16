@@ -1,8 +1,34 @@
+const heldUrls = new Map<string, { count: number; expired: boolean }>()
 const pinnedKeys = new Map<string, number>()
 const oversizedGraceUntil = new Map<string, number>()
 let oversizedPruneTimer: ReturnType<typeof setTimeout> | null = null
 let deferredPruneEpoch = 0
 let deferredPruneScheduled = false
+
+/** A viewer can keep its last decoded frame after a refocus has invalidated the cache key. */
+export function holdLocalImageUrl(url: string): () => void {
+  const hold = heldUrls.get(url) ?? { count: 0, expired: false }
+  hold.count += 1
+  heldUrls.set(url, hold)
+  return () => {
+    hold.count -= 1
+    if (hold.count === 0 && heldUrls.get(url) === hold) {
+      heldUrls.delete(url)
+      if (hold.expired) {
+        URL.revokeObjectURL(url)
+      }
+    }
+  }
+}
+
+export function retireLocalImageUrl(url: string): void {
+  const hold = heldUrls.get(url)
+  if (hold) {
+    hold.expired = true
+  } else {
+    URL.revokeObjectURL(url)
+  }
+}
 
 export function pinLocalImageCacheKey(key: string): void {
   clearOversizedLocalImageGrace(key)
@@ -28,6 +54,12 @@ export function isLocalImageCacheKeyPinned(key: string): boolean {
 }
 
 export function clearLocalImageCachePins(): void {
+  for (const [url, hold] of heldUrls) {
+    if (hold.expired) {
+      URL.revokeObjectURL(url)
+    }
+  }
+  heldUrls.clear()
   pinnedKeys.clear()
   oversizedGraceUntil.clear()
   deferredPruneEpoch += 1
@@ -201,7 +233,7 @@ export function evictLocalImageCacheKey(
   clearOversizedLocalImageGrace(key)
   evictedKeys.push(key)
   if (url) {
-    URL.revokeObjectURL(url)
+    retireLocalImageUrl(url)
   }
   return byteLength
 }

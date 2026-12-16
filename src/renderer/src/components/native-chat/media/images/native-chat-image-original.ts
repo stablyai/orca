@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
+import { holdLocalImageUrl } from '@/components/editor/document-images/local-image-cache-pinning'
+import type { NativeChatMediaLoaded } from '../notes/native-chat-notes-handoff'
 import { useNativeChatFollowedImage } from './native-chat-captured-image'
 import type { ImageRef } from './transcript-image-source'
 import {
@@ -35,15 +37,31 @@ export function useNativeChatImageOriginal(
   return { src: blocked ? undefined : src, blocked }
 }
 
+/** The viewer body is keyed by owner and source. A failed replacement leaves the decoded frame intact. */
+export function useNativeChatImageFrame(failed: boolean, onRejected?: () => void) {
+  const [frame, setFrame] = useState<(NativeChatMediaLoaded & { src: string }) | null>(null)
+  useLayoutEffect(() => {
+    if (frame?.src.startsWith('blob:')) {
+      return holdLocalImageUrl(frame.src)
+    }
+    return undefined
+  }, [frame])
+  useLayoutEffect(() => {
+    if (!frame && failed) {
+      onRejected?.()
+    }
+  }, [failed, frame, onRejected])
+  return [frame, setFrame] as const
+}
+
 export type TilePreview = {
   key: string
   register: (key: string, src: string | null) => () => void
-  mode?: 'viewer' | 'folded'
 }
 
-type ImageTile = { key: string; block: ImageRef }
+type ImageTile = { key: string; block: ImageRef; eligible: boolean }
 
-/** A missing verdict can be a reread. Only a confirmed rejection (null) closes a selected tile. */
+/** Capture eligible identities in order. Only the selected original needs a viewer lease. */
 export function useNativeChatImagePreviews(tiles: readonly ImageTile[]) {
   const [previews, setPreviews] = useState<ReadonlyMap<string, string | null>>(() => new Map())
   const register = useCallback((key: string, src: string | null) => {
@@ -58,26 +76,44 @@ export function useNativeChatImagePreviews(tiles: readonly ImageTile[]) {
   }, [])
   const [viewing, setViewing] = useNativeChatFollowedImage(tiles.map(({ block }) => block))
   const selected = viewing === null ? undefined : tiles[viewing]
-  const validatedSrc = selected && previews.get(selected.key)
-  if (validatedSrc === null) {
+  const [skipped, setSkipped] = useState<ReadonlySet<string>>(() => new Set())
+  const [direction, setDirection] = useState(1)
+  if (selected && !selected.eligible) {
     setViewing(null)
   }
-  const ready = tiles.flatMap((tile) => {
-    const src = previews.get(tile.key)
-    return src ? [{ ...tile, validatedSrc: src }] : []
-  })
-  const steps = tiles.filter((tile) => tile === selected || previews.get(tile.key))
+  if (!selected && skipped.size) {
+    setSkipped(new Set())
+  }
+  const eligible = tiles.filter((tile) => tile.eligible)
+  const candidates = eligible.filter((tile) => previews.get(tile.key) !== null)
+  const steps = selected
+    ? eligible.filter(
+        (tile) => tile === selected || (previews.get(tile.key) !== null && !skipped.has(tile.key))
+      )
+    : []
+  const index = selected ? steps.indexOf(selected) : null
+  const onIndexChange = (to: number | null): void => {
+    setDirection(to !== null && index !== null && to < index ? -1 : 1)
+    setViewing(to === null ? null : tiles.indexOf(steps[to]))
+  }
   return {
-    ready,
+    candidates,
+    previews,
     register,
     selected,
     setViewing,
     viewer: {
       blocks: steps.map(({ block }) => block),
-      index: selected ? steps.indexOf(selected) : null,
-      validatedSrc: validatedSrc ?? null,
-      onIndexChange: (index: number | null) =>
-        setViewing(index === null ? null : tiles.indexOf(steps[index]))
+      index,
+      validatedSrc: selected ? (previews.get(selected.key) ?? undefined) : undefined,
+      onIndexChange,
+      onImageRejected: () => {
+        if (selected && index !== null) {
+          setSkipped((current) => new Set(current).add(selected.key))
+          const to = index + direction
+          onIndexChange(steps[to] ? to : steps[index - direction] ? index - direction : null)
+        }
+      }
     }
   }
 }

@@ -7,7 +7,7 @@ import { useTranslate } from '../../../../i18n/use-translate'
 import { useNativeChatPaneVisible } from '../../pane/ownership/native-chat-pane-lifetime'
 import type { RuntimeFileOperationArgs } from '../../../../runtime/files/runtime-file-client-types'
 import { copyableNativeChatImageSrc } from './native-chat-image-copy'
-import { useNativeChatImageOriginal, type TilePreview } from './native-chat-image-original'
+import type { TilePreview } from './native-chat-image-original'
 import { nativeChatImageLabel } from './native-chat-image-label'
 import {
   resolveNativeChatTileGeometry,
@@ -38,12 +38,13 @@ import {
 function dragOriginalImage(
   event: React.DragEvent<HTMLImageElement>,
   original: string,
-  type: string,
+  blob: Blob,
   source: string,
   label: string
 ): void {
   const { currentTarget, dataTransfer } = event
   const file = readBrowserAttachmentFile(source)
+  const type = blob.type.split(';', 1)[0].trim()
   const extension = type === 'image/jpeg' ? 'jpg' : type.slice('image/'.length)
   const stem = (file?.name ?? label).replace(/\.(?:jpe?g|png|bmp|webp)$/i, '')
   const name = sanitizeAgentSessionAttachmentName(`${stem}.${extension}`)
@@ -52,9 +53,7 @@ function dragOriginalImage(
   dataTransfer.setData('text/uri-list', original)
   dataTransfer.setData('text/plain', original)
   dataTransfer.setData('DownloadURL', `${type}:${name}:${original}`)
-  if (file) {
-    dataTransfer.items.add(file)
-  }
+  dataTransfer.items.add(file ?? new File([blob], name, { type }))
   dataTransfer.setDragImage(
     currentTarget,
     currentTarget.naturalWidth / 2,
@@ -94,9 +93,6 @@ export function NativeChatImageTile({
         localApprovedUrl !== remote.url &&
         !isApprovedRemoteChatImageUrl(remote.url)))
   if (needsRemoteGate) {
-    if (preview?.mode === 'folded') {
-      return null
-    }
     return (
       <NativeChatRemoteImageGate
         key={remote.url}
@@ -163,9 +159,7 @@ function NativeChatImageTileContent({
   if (!paneVisible && near) {
     setNear(false)
   }
-  const folded = preview?.mode === 'folded'
-  const active = near && paneVisible && !folded
-  const inspectOnly = !active && paneVisible && preview?.mode !== undefined
+  const active = near && paneVisible
   if (!active && thumbnailErrorSrc !== null) {
     setThumbnailErrorSrc(null)
   }
@@ -186,12 +180,7 @@ function NativeChatImageTileContent({
     : block.path && wasStagedPath === block.path
       ? null
       : runtimeContext
-  const { source, displaySrc, failed } = useTranscriptImageSrc(
-    block,
-    effectiveContext,
-    active || inspectOnly
-  )
-  const original = useNativeChatImageOriginal(inspectOnly ? displaySrc : undefined)
+  const { source, displaySrc } = useTranscriptImageSrc(block, effectiveContext, active)
   const thumbnailGeometry = resolveNativeChatTileGeometry(
     className,
     imageClassName,
@@ -210,7 +199,7 @@ function NativeChatImageTileContent({
 
   const isCoverTile = /\bobject-cover\b/.test(imageClassName)
   useEffect(() => {
-    const element = paneVisible && !folded ? ref.current : null
+    const element = paneVisible ? ref.current : null
     if (!element) {
       return
     }
@@ -235,13 +224,13 @@ function NativeChatImageTileContent({
       stopVisibility()
       observer.disconnect()
     }
-  }, [folded, isCoverTile, paneVisible])
+  }, [isCoverTile, paneVisible])
 
   const showPreview = source && active && renderedSrc && displaySrc !== thumbnailErrorSrc
   const { register, key } = preview ?? {}
-  const rejected =
-    failed || thumbnail.blocked || original.blocked || displaySrc === thumbnailErrorSrc
-  const verdict = rejected ? null : showPreview ? displaySrc : original.src
+  // A failed read may just be cache pressure. The viewer gets its own attempt when selected.
+  const rejected = thumbnail.blocked || displaySrc === thumbnailErrorSrc
+  const verdict = rejected ? null : showPreview ? displaySrc : undefined
   useLayoutEffect(() => {
     if (register && key && verdict !== undefined) {
       return register(key, verdict)
@@ -249,9 +238,6 @@ function NativeChatImageTileContent({
     return undefined
   }, [key, register, verdict])
 
-  if (folded) {
-    return null
-  }
   if (!source) {
     return (
       <div ref={ref} className="min-w-0">
@@ -305,8 +291,8 @@ function NativeChatImageTileContent({
           decoding="async"
           draggable
           onDragStart={(event) => {
-            if (displaySrc && renderedSrc !== displaySrc && thumbnail.originalMimeType) {
-              dragOriginalImage(event, displaySrc, thumbnail.originalMimeType, source, label)
+            if (displaySrc && renderedSrc !== displaySrc && thumbnail.originalBlob) {
+              dragOriginalImage(event, displaySrc, thumbnail.originalBlob, source, label)
             }
           }}
           onError={() => {

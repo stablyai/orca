@@ -7,7 +7,10 @@ import {
 import { localImagePathToSrc } from '../../../editor/document-images/local-image-src-path'
 import type { RuntimeFileOperationArgs } from '../../../../runtime/files/runtime-file-client-types'
 import { chatImageAccess } from '../../../../lib/files/access/local-file-access'
-import { classifyRemoteImageRefBlock } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
+import {
+  classifyRemoteImageRefBlock,
+  isApprovedRemoteChatImageUrl
+} from '../../../../../../shared/native-chat/media/remote-chat-image-url'
 import { isNativeChatStagedFileInScope } from '../../drafts/native-chat-draft-attachment-staging'
 
 export type ImageRef = Extract<NativeChatBlock, { type: 'image-ref' }>
@@ -37,35 +40,33 @@ export function renderableImageSource(source: string | undefined): boolean {
   return Boolean(source && /^(?:https?|data|blob):/i.test(source))
 }
 
-function transcriptImageIdentity(
-  block: ImageRef,
-  runtimeContext: RuntimeFileOperationArgs | null | undefined
-): string {
-  const remote = classifyRemoteImageRefBlock(block)
-  const source = remote ? remote.url : block.url?.trim() || block.path
-  const filePath = block.path ?? source ?? ''
-  if (renderableImageSource(source)) {
-    return `external\0${source ?? ''}`
-  }
-  return `${source ?? ''}\0${filePath}\0${
-    runtimeContext === null
-      ? 'unresolved'
-      : runtimeContext === undefined
-        ? 'pending'
-        : getLocalImageCacheKey(source ?? '', runtimeContext.connectionId, runtimeContext)
-  }`
-}
-
 export function transcriptImageTiles(
   images: readonly ImageRef[],
-  contextOf: (block: ImageRef) => RuntimeFileOperationArgs | null | undefined
+  contextOf: (block: ImageRef) => RuntimeFileOperationArgs | null | undefined,
+  loadedRemoteUrls?: ReadonlySet<string>
 ) {
   const counts = new Map<string, number>()
   return images.map((block) => {
-    const identity = transcriptImageIdentity(block, contextOf(block))
+    const remote = classifyRemoteImageRefBlock(block)
+    const source = remote ? remote.url : block.url?.trim() || block.path
+    const external = renderableImageSource(source)
+    const context = contextOf(block)
+    const eligible = remote
+      ? remote.kind === 'https' &&
+        (loadedRemoteUrls?.has(remote.url) || isApprovedRemoteChatImageUrl(remote.url))
+      : Boolean(source && (external || context))
+    const identity = external
+      ? `external\0${source ?? ''}`
+      : `${source ?? ''}\0${block.path ?? source ?? ''}\0${
+          context === null
+            ? 'unresolved'
+            : context === undefined
+              ? 'pending'
+              : getLocalImageCacheKey(source ?? '', context.connectionId, context)
+        }`
     const occurrence = counts.get(identity) ?? 0
     counts.set(identity, occurrence + 1)
-    return { block, key: `${identity}\0${occurrence}` }
+    return { block, key: `${identity}\0${occurrence}`, eligible }
   })
 }
 
@@ -90,6 +91,8 @@ export function useTranscriptImageSrc(
   displaySrc: string | undefined
   external: boolean
   failed: boolean
+  cacheKey: string | null
+  retry: (() => void) | undefined
 } {
   const remote = classifyRemoteImageRefBlock(block)
   const source = remote ? remote.url : block?.url?.trim() || block?.path
@@ -108,6 +111,8 @@ export function useTranscriptImageSrc(
     source: external || runtimeContext != null ? source : undefined,
     displaySrc: external && active ? source : local.status === 'ready' ? local.src : undefined,
     external,
+    cacheKey: local.cacheKey,
+    retry: local.cacheKey ? local.retry : undefined,
     failed: Boolean(localRawSrc) && local.status === 'failed'
   }
 }

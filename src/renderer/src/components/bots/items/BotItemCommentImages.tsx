@@ -1,6 +1,6 @@
 // A comment's images, fitted to the card: one at its own size, two side by side, more in rows of three,
 // read from the bot's host. One or two carry user-supplied filenames outside chat.
-// Past six, show five and a "+N" tile. Folded images are checked only when the viewer opens.
+// Past six, show five and a "+N" tile. The viewer checks folded images on demand.
 import { useContext, useMemo, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -11,7 +11,11 @@ import {
   NativeChatImageViewer
 } from '../../native-chat/media/images/NativeChatImageAttachments'
 import { useNativeChatImagePreviews } from '../../native-chat/media/images/native-chat-image-original'
-import { transcriptImageTiles } from '../../native-chat/media/images/transcript-image-source'
+import { useNativeChatStagedScopePaths } from '../../native-chat/drafts/native-chat-draft-attachment-staging'
+import {
+  LOCAL_STAGED_IMAGE_CONTEXT,
+  transcriptImageTiles
+} from '../../native-chat/media/images/transcript-image-source'
 import { NativeChatMarkdownImageOwnerContext } from '../../native-chat/media/images/native-chat-markdown-image-owner'
 
 const SHOWN = 5
@@ -55,8 +59,13 @@ export function BotItemCommentImages({
       })),
     [images]
   )
-  const tiles = transcriptImageTiles(blocks, () => runtimeContext)
-  const { register, selected, setViewing, viewer } = useNativeChatImagePreviews(tiles)
+  const staged = useNativeChatStagedScopePaths(stagedScope)
+  const tiles = transcriptImageTiles(
+    blocks,
+    (block) =>
+      runtimeContext ?? (block.path && staged.has(block.path) ? LOCAL_STAGED_IMAGE_CONTEXT : null)
+  )
+  const { register, setViewing, viewer } = useNativeChatImagePreviews(tiles)
   if (images.length === 0) {
     return null
   }
@@ -71,27 +80,20 @@ export function BotItemCommentImages({
       data-bot-item-comment-images=""
     >
       {tiles.map(({ block, key }, index) => {
-        const hidden = folded && index >= SHOWN
-        if (hidden && !selected) {
+        if (folded && index >= SHOWN) {
           return null
         }
-        const tile = (
-          <NativeChatImageTile
-            key={key}
-            block={block}
-            preview={{ key, register, mode: hidden ? 'folded' : selected ? 'viewer' : undefined }}
-            runtimeContext={runtimeContext}
-            stagedScope={stagedScope}
-            onOpen={() => setViewing(index)}
-            className={layout.tile}
-            imageClassName={layout.image}
-          />
-        )
-        return hidden ? (
-          tile
-        ) : (
+        return (
           <div key={key} className="flex min-w-0 max-w-full flex-col gap-0.5">
-            {tile}
+            <NativeChatImageTile
+              block={block}
+              preview={{ key, register }}
+              runtimeContext={runtimeContext}
+              stagedScope={stagedScope}
+              onOpen={() => setViewing(index)}
+              className={layout.tile}
+              imageClassName={layout.image}
+            />
             {captioned && block.alt ? (
               <span className="truncate text-2xs text-muted-foreground">{block.alt}</span>
             ) : null}

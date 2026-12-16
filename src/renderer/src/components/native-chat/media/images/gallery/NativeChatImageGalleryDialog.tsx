@@ -86,16 +86,17 @@ export function NativeChatImageGalleryDialog({
   const original =
     image.source.kind === 'url' ? image.source.url : read.status === 'ready' ? read.src : undefined
   const { src: readable, blocked } = useNativeChatImageOriginal(original, image.validatedSrc)
-  useLayoutEffect(() => {
-    if (open && blocked) {
-      onBlocked()
-    }
-  }, [blocked, onBlocked, open])
   // The payload that would not decode, not the image: a reread brings a new URL and another try.
   const [undecodable, setUndecodable] = useState<string | null>(null)
   const decoded = !readable || readable !== undecodable
   const src = decoded ? readable : undefined
-  const failed = blocked || !decoded || (!readable && read.status === 'failed')
+  const failed = blocked || !decoded || (local !== null && read.status === 'failed')
+  const rejected = blocked || (failed && image.label !== undefined && !image.validatedSrc)
+  useLayoutEffect(() => {
+    if (open && rejected) {
+      onBlocked()
+    }
+  }, [onBlocked, open, rejected])
   // Copy waits for this entry's image to load: a loading or failed image offers none.
   const [loaded, setLoaded] = useState<{ key: string; src: string } | null>(null)
   const copySrc =
@@ -163,9 +164,7 @@ export function NativeChatImageGalleryDialog({
   const loading = chip(t('components.native-chat.imageGallery.loading', 'Loading image…'), false)
   // Notes need a pointer and a keyboard, so phones view images only, as in the message's own viewer.
   const annotate =
-    readable && entry.annotate && !window.matchMedia('(pointer: coarse)').matches
-      ? entry.annotate
-      : null
+    src && entry.annotate && !window.matchMedia('(pointer: coarse)').matches ? entry.annotate : null
   const startAnnotating = (): void => {
     if (!annotate) {
       return

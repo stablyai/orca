@@ -1,5 +1,8 @@
 import type { BrowserGuestDiscardProtection } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
-import { hasRecentBrowserGuestAudio } from './browser-guest-idle-protection'
+import {
+  hasRecentBrowserGuestAudio,
+  readBrowserGuestHiddenEpisode
+} from './browser-guest-idle-protection'
 import { readBrowserGuestCurrentFormDataCount } from './browser-page-state-form-data'
 import {
   readSubframesDiscardProtection,
@@ -107,6 +110,7 @@ export function evaluateGuestDiscardProtection(
 }
 
 const REFRESH_CHALLENGE_TIMEOUT_MS = 500
+const REFRESH_RETRY_BACKOFF_MS = 5_000
 
 type FrameReport = Pick<ProtectionOwner, 'generation' | 'dirty' | 'pictureInPicture' | 'pdf'>
 
@@ -115,16 +119,43 @@ export function createGuestProtectionRefresher(args: {
   guest: Electron.WebContents
   readProtection: () => BrowserGuestDiscardProtection
   challengeAllFrames: () => boolean
-  changed: (pictureInPictureCleared: boolean) => void
+  changed: (rearmIdle: boolean) => void
 }) {
   let published: BrowserGuestDiscardProtection | undefined
   let hadPictureInPicture = false
+  let timedOut: ReturnType<typeof readBrowserGuestHiddenEpisode>
+  let retry: ReturnType<typeof setTimeout> | undefined
+  const cancelRetry = (): void => {
+    timedOut = undefined
+    clearTimeout(retry)
+    retry = undefined
+  }
   const publish = (invalidateDocument = false): BrowserGuestDiscardProtection => {
     const next = args.readProtection()
-    const cleared =
-      hadPictureInPicture &&
+    const clean =
+      (hadPictureInPicture || timedOut !== undefined) &&
       next.protection === 'discardable' &&
       !hasRecentBrowserGuestAudio(args.guest, publish)
+    const cleared = hadPictureInPicture && clean
+    if (cleared) {
+      cancelRetry()
+    } else if (timedOut && clean && !retry) {
+      const episode = timedOut
+      // A late reply can request one new admission, never authorize the failed attempt.
+      retry = setTimeout(() => {
+        cancelRetry()
+        if (
+          episode === readBrowserGuestHiddenEpisode(args.guest) &&
+          !episode.retriedRefresh &&
+          args.readProtection().protection === 'discardable' &&
+          !hasRecentBrowserGuestAudio(args.guest)
+        ) {
+          episode.retriedRefresh = true
+          args.changed(true)
+        }
+      }, REFRESH_RETRY_BACKOFF_MS)
+      retry.unref?.()
+    }
     if (
       !cleared &&
       !invalidateDocument &&
@@ -143,7 +174,10 @@ export function createGuestProtectionRefresher(args: {
   const outstanding = new Set<string>()
   let challenging = false
   let finish: ((ok: boolean) => void) | undefined
-  const clear = (): void => finish?.(false)
+  const clear = (): void => {
+    cancelRetry()
+    finish?.(false)
+  }
   const checkComplete = (): void => {
     if (!challenging && outstanding.size === 0) {
       finish?.(publish().protection === 'discardable')
@@ -160,8 +194,15 @@ export function createGuestProtectionRefresher(args: {
     if (current.protection !== 'discardable' && current.reason !== 'picture-in-picture') {
       return Promise.resolve(false)
     }
+    cancelRetry()
+    const episode = readBrowserGuestHiddenEpisode(args.guest)
     return new Promise<boolean>((resolve) => {
-      const timer = setTimeout(clear, timeoutMs)
+      const timer = setTimeout(() => {
+        if (episode && !episode.retriedRefresh) {
+          timedOut = episode
+        }
+        finish?.(false)
+      }, timeoutMs)
       timer.unref?.()
       finish = (ok) => {
         finish = undefined

@@ -6,6 +6,11 @@ export type NativeChatMediaViewerProps = {
   onOpenChange: (open: boolean) => void
   src: string | null
   validatedSrc?: string
+  /** Stable across rereads, distinct across image owners. */
+  imageKey?: string
+  imageFailed?: boolean
+  onRetryImage?: () => void
+  onImageRejected?: () => void
   title: string
   source: NativeChatNotesSource
   opener: React.RefObject<Element | null>

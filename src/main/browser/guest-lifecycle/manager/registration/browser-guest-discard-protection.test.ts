@@ -8,7 +8,8 @@ import {
   installBrowserGuestDiscardProtection,
   noteBrowserGuestFormData,
   readBrowserGuestDiscardProtection,
-  refreshBrowserGuestDiscardProtection
+  refreshBrowserGuestDiscardProtection,
+  setBrowserGuestSemanticVisibility
 } from './browser-guest-discard-protection'
 
 type FakeFrame = {
@@ -451,6 +452,50 @@ describe('browser guest discard protection across subframes', () => {
         protection: 'discardable',
         reason: 'clean'
       })
+    } finally {
+      dispose()
+      vi.useRealTimers()
+    }
+  })
+
+  it('lets late verification rearm once per hidden episode without admitting a timed-out challenge', async () => {
+    vi.useFakeTimers()
+    const { guest, mainFrame, reply, verifyClean } = createFakeGuest()
+    let rearms = 0
+    const dispose = installBrowserGuestDiscardProtection(guest, (rearm) => {
+      if (rearm) {
+        rearms += 1
+      }
+    })
+    const late = async (): Promise<void> => {
+      const attempt = refreshBrowserGuestDiscardProtection(guest)
+      vi.advanceTimersByTime(600)
+      expect(await attempt).toBe(false)
+      reply(mainFrame, {
+        generation: mainFrame.challenges.at(-1)!,
+        dirty: false,
+        pictureInPicture: false,
+        contentType: 'text/html'
+      })
+    }
+    try {
+      verifyClean(mainFrame)
+      setBrowserGuestSemanticVisibility(guest, false)
+      await late()
+      expect(rearms).toBe(0)
+      vi.advanceTimersByTime(10_000)
+      expect(rearms).toBe(1)
+      await late()
+      vi.advanceTimersByTime(10_000)
+      expect(rearms).toBe(1)
+
+      setBrowserGuestSemanticVisibility(guest, true)
+      setBrowserGuestSemanticVisibility(guest, false)
+      await late()
+      setBrowserGuestSemanticVisibility(guest, true)
+      setBrowserGuestSemanticVisibility(guest, false)
+      vi.advanceTimersByTime(10_000)
+      expect(rearms).toBe(1)
     } finally {
       dispose()
       vi.useRealTimers()

@@ -1,3 +1,4 @@
+import { retireLocalImageUrl } from './local-image-cache-pinning'
 import { notifyLocalImageCacheKeysListeners } from './local-image-cache-key-listeners'
 
 export const BLOB_URL_REVOCATION_GRACE_MS = 30_000
@@ -17,7 +18,7 @@ function revokePendingBlobUrls(forceAll = false): void {
   for (const [url, entry] of pendingBlobUrlRevocations) {
     if (forceAll || entry.revokeAt <= now) {
       pendingBlobUrlRevocations.delete(url)
-      URL.revokeObjectURL(url)
+      retireLocalImageUrl(url)
       revokedKeys.push(entry.key)
     } else if (entry.revokeAt < nextRevokeAt) {
       nextRevokeAt = entry.revokeAt

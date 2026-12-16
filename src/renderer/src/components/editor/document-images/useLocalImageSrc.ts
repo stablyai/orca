@@ -5,6 +5,7 @@ import type { LocalFileAccess } from '../../../../../shared/file-access/local-fi
 import {
   blobUrlCache,
   cacheLocalImageBlob,
+  discardFailedLocalImage,
   getLocalImageCacheGeneration,
   inFlightBlobUrlLoads,
   isImmutableLocalImageCacheKey,
@@ -62,13 +63,19 @@ export function useLocalImageSrcResult(
   runtimeContext?: LocalImageRuntimeContext | null,
   access?: LocalFileAccess,
   retryKey?: number
-): { src: string | undefined; status: LocalImageSrcStatus } {
+): {
+  src: string | undefined
+  status: LocalImageSrcStatus
+  cacheKey: string | null
+  retry: () => void
+} {
   // Read live: a pane hidden by <Activity> drops its listener and would come back on a stale generation.
   const generation = useSyncExternalStore(onImageCacheInvalidated, getLocalImageCacheGeneration)
   const externalSrc =
     rawSrc && runtimeContext !== null && isExternalUrl(rawSrc) ? rawSrc : undefined
   // Key leases by semantic identity; equal rebuilt context objects must not revoke a still-displayed image URL.
   const cacheKey = getLocalImageSrcCacheKey(rawSrc, filePath, connectionId, runtimeContext, access)
+  const [attempt, setAttempt] = useState(0)
   const readImage = useEffectEvent((): Promise<string | null> => {
     if (rawSrc && readBrowserAttachmentFile(rawSrc)) {
       return loadLocalImageAbsolutePath(rawSrc)
@@ -133,7 +140,7 @@ export function useLocalImageSrcResult(
     return () => {
       cancelled = true
     }
-  }, [cacheKey, externalSrc, generation, retryKey])
+  }, [attempt, cacheKey, externalSrc, generation, retryKey])
 
   const subscribeKey = useCallback(
     (listener: () => void) =>
@@ -172,7 +179,14 @@ export function useLocalImageSrcResult(
     generation,
     owned: Boolean(cachedSrc)
   })
-  return { src: externalSrc ?? cachedSrc ?? retainedSrc, status }
+  const retry = (): void => {
+    if (cacheKey && cachedSrc) {
+      discardFailedLocalImage(cacheKey, cachedSrc)
+    }
+    setOutcome(undefined)
+    setAttempt((value) => value + 1)
+  }
+  return { src: externalSrc ?? cachedSrc ?? retainedSrc, status, cacheKey, retry }
 }
 
 /** Load through the same IPC/blob cache outside React, including ProseMirror node views. */

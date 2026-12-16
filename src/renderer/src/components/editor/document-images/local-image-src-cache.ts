@@ -8,7 +8,8 @@ import {
   measureLocalImageCacheUsage,
   protectOversizedLocalImage,
   pruneLocalImageCacheEntries,
-  releaseLocalImageCachePin
+  releaseLocalImageCachePin,
+  retireLocalImageUrl
 } from './local-image-cache-pinning'
 import {
   BLOB_URL_REVOCATION_GRACE_MS,
@@ -130,7 +131,7 @@ export function cacheLocalImageBlob(key: string, url: string, byteLength: number
     projectedTotalBytes -= candidateBytes
   }
   if (previousUrl !== undefined && previousUrl !== url) {
-    URL.revokeObjectURL(previousUrl)
+    retireLocalImageUrl(previousUrl)
   }
   blobUrlCacheBytes.delete(key)
   blobUrlCacheBytes.set(key, byteLength)
@@ -185,6 +186,13 @@ export function subscribeToLocalImageCacheInvalidation(listener: () => void): ()
 /** Committed chat attachments never change, so a re-read on focus would only download them again. */
 export function isImmutableLocalImageCacheKey(key: string): boolean {
   return isCommittedAgentSessionAttachmentPath(key.slice(key.lastIndexOf('\0') + 1))
+}
+
+export function discardFailedLocalImage(key: string, url: string): void {
+  if (blobUrlCache.get(key) === url) {
+    evictLocalImageCacheKey(blobUrlCache, blobUrlCacheBytes, key, [])
+    notifyKeyListeners(key)
+  }
 }
 
 export function invalidateLocalImageCache(): void {

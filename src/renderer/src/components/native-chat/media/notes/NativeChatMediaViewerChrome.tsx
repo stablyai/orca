@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { toast } from 'sonner'
 import { ChevronLeft, ChevronRight, MessageSquare, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { hasCustomTitleBar, hasMacTrafficLights } from '@/app-shell/chrome/app-window-chrome'
 import { cn } from '@/lib/class-names'
@@ -10,6 +11,8 @@ import type { PanZoomViewport } from '@/components/editor/viewer-viewport/use-pa
 import { NativeChatMediaViewerFileActions } from './NativeChatMediaViewerFileActions'
 import type { NativeChatMediaViewerLayout } from './use-native-chat-media-viewer-narrow'
 import { NativeChatMediaNotesPanel } from './NativeChatMediaNotesPanel'
+import { copyNativeChatNotesText } from './native-chat-notes-copy'
+import { nativeChatNotesWithUnadded } from './use-native-chat-notes-delivery'
 import { nativeChatNoteTimeDigits } from './native-chat-media-notes'
 import type { NativeChatMediaViewerStep } from './native-chat-media-viewport-keys'
 import type { NativeChatNotesConfirm, NativeChatNotesEditor } from './use-native-chat-notes-editor'
@@ -17,18 +20,20 @@ import type { NativeChatNotesConfirm, NativeChatNotesEditor } from './use-native
 /** Quiet top bar: title clear of macOS traffic lights, and a single Close button clear of Windows/Linux controls. */
 export function NativeChatMediaViewerTopBar({
   title,
-  noteCount,
+  retryImage,
+  editor,
   onClose
 }: {
   title: string
-  noteCount: number
+  retryImage?: () => void
+  editor: NativeChatNotesEditor
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const isFullScreen = useAppStoreKey('isFullScreen')
   const reserveMacTrafficLights = hasMacTrafficLights && !isFullScreen
   const closeLabel =
-    noteCount > 0
+    editor.notes.length > 0
       ? t('components.native-chat.notes.closeAndAdd', 'Close and add notes to message')
       : t('components.native-chat.notes.close', 'Close')
 
@@ -47,6 +52,39 @@ export function NativeChatMediaViewerTopBar({
         {title}
       </div>
       <div className="flex-1" />
+      {retryImage ? (
+        <div
+          role="status"
+          className="pointer-events-auto flex min-w-0 items-center gap-1 text-xs text-media-canvas-foreground"
+        >
+          <span className="truncate">
+            {t('components.native-chat.imageGallery.loadFailed', "Couldn't load {{name}}", {
+              name: title
+            })}
+          </span>
+          <Button type="button" variant="media-tool" size="xs" onClick={retryImage}>
+            {t('common.retry', 'Retry')}
+          </Button>
+          {editor.notes.length > 0 || editor.hasUnadded ? (
+            <Button
+              type="button"
+              variant="media-tool"
+              size="xs"
+              onClick={async () => {
+                if (await copyNativeChatNotesText(title, nativeChatNotesWithUnadded(editor))) {
+                  toast.success(t('components.native-chat.copyMessage.copied', 'Copied'))
+                } else {
+                  toast.error(
+                    t('components.native-chat.notes.notesCopyFailed', 'Couldn’t copy the notes.')
+                  )
+                }
+              }}
+            >
+              {t('components.native-chat.notes.copyNotes', 'Copy notes')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       <span className="pointer-events-auto">
         <Button
           type="button"

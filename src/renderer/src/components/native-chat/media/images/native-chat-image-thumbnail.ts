@@ -73,6 +73,8 @@ function retainEntry(entry: ThumbnailCacheEntry): ThumbnailHandle {
     released = true
     entry.refs = Math.max(0, entry.refs - 1)
     if (entry.refs === 0) {
+      // Only live tiles need the original bytes for a synchronous file drag.
+      delete entry.originalBlob
       if (entry.url === null && entry.ephemeralNegative) {
         deleteCacheEntry(entry)
       } else {
@@ -83,7 +85,7 @@ function retainEntry(entry: ThumbnailCacheEntry): ThumbnailHandle {
   return {
     url: entry.url,
     blocked: entry.blocked,
-    originalMimeType: entry.originalMimeType,
+    originalBlob: entry.originalBlob,
     release
   }
 }
@@ -185,7 +187,18 @@ export function acquireNativeChatImageThumbnail(
       }
       const existing = thumbnailCache.get(key)
       if (existing) {
-        return retainEntry(existing)
+        const handle = retainEntry(existing)
+        if (!handle.url || handle.originalBlob) {
+          return handle
+        }
+        return generateThumbnailWithSlot(src, null, signal).then(({ originalBlob }) => {
+          if (!originalBlob || signal.aborted) {
+            handle.release()
+            return { url: null, blocked: true, release: () => {} }
+          }
+          existing.originalBlob = originalBlob
+          return { ...handle, originalBlob }
+        })
       }
       const activeJob = startOrJoinJob(key, src, geometry)
       let waited = true
@@ -220,7 +233,7 @@ export function useNativeChatImageThumbnail(
   src: string | undefined,
   active: boolean,
   geometry: ThumbnailGeometry
-): { src: string | undefined; originalMimeType?: string; blocked: boolean } {
+): { src: string | undefined; originalBlob?: Blob; blocked: boolean } {
   const eligible = active && needsNativeChatImageInspection(src)
   const geometryKey = formatThumbnailGeometryKey(geometry)
   const activeHandleRef = useRef<{
@@ -279,7 +292,7 @@ export function useNativeChatImageThumbnail(
     if (retained.blocked) {
       return { src: undefined, blocked: true }
     }
-    return { src: retained.url ?? src, originalMimeType: retained.originalMimeType, blocked: false }
+    return { src: retained.url ?? src, originalBlob: retained.originalBlob, blocked: false }
   }
   return { src: undefined, blocked: false }
 }

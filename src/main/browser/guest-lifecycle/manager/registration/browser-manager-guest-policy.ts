@@ -50,9 +50,9 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
     const disposePopupPolicy = this.installGuestPopupPolicy(guest)
     const disposeNavigationPolicy = this.installGuestNavigationPolicy(guest)
     const disposeFileProtocolGate = attachGuestFileProtocolRequestGate(guest)
-    const disposeDiscardProtection = installBrowserGuestDiscardProtection(guest, (pipCleared) => {
+    const disposeDiscardProtection = installBrowserGuestDiscardProtection(guest, (rearmIdle) => {
       this.invalidateGuestMemoryProtection(guest)
-      if (pipCleared && readBrowserGuestSemanticVisibility(guest) === false) {
+      if (rearmIdle && readBrowserGuestSemanticVisibility(guest) === false) {
         const pageId = this.tabIdByWebContentsId.get(guest.id)
         if (pageId && this.webContentsIdByTabId.get(pageId) === guest.id) {
           getBrowserPageIdleDiscard().rearm(pageId)

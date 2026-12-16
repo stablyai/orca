@@ -238,9 +238,7 @@ function NativeChatImageThumbnail({
   const file = useNativeChatImageOriginal(localSrc === chipSrc ? undefined : localSrc)
   const thumbnailSrc = chip.src
   const fullSizeSrc = isPending || localSrc === chipSrc ? chip.src : chip.src && file.src
-  if (isOpen && (chip.blocked || file.blocked || (!isPending && local.status === 'failed'))) {
-    setIsOpen(false)
-  }
+  const imageFailed = chip.blocked || file.blocked || (!isPending && local.status === 'failed')
   const canRetry = uploadFailedState && uploadCtx === null
   const filename = attachmentLabel(attachment.path, t)
   const converting =
@@ -330,6 +328,9 @@ function NativeChatImageThumbnail({
         onOpenChange={setIsOpen}
         src={fullSizeSrc ?? null}
         validatedSrc={fullSizeSrc}
+        imageKey={JSON.stringify([attachment.id, notesScopeKey, local.cacheKey ?? attachment.path])}
+        imageFailed={imageFailed}
+        onRetryImage={local.cacheKey ? local.retry : undefined}
         title={label}
         source={{
           path: attachment.path,

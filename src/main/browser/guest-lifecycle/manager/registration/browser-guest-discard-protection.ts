@@ -61,7 +61,7 @@ export function refreshBrowserGuestDiscardProtection(
 
 export function installBrowserGuestDiscardProtection(
   guest: Electron.WebContents,
-  changed: (pictureInPictureCleared?: boolean) => void
+  changed: (rearmIdle?: boolean) => void
 ): () => void {
   const formData = createGuestFormDataTracker(guest)
   const owner: ProtectionOwner = {
