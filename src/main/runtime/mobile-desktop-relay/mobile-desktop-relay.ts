@@ -84,7 +84,9 @@ export class MobileDesktopRelay {
   async forward(
     phone: RelayedPhone,
     environmentId: string,
-    request: { id: string; method: string; binaryChannel?: unknown; idlePassive?: unknown },
+    request: Pick<RpcRequest, 'id' | 'method' | 'params' | 'binaryChannel'> & {
+      idlePassive?: unknown
+    },
     frame: string
   ): Promise<void> {
     const refusal = this.binaryLanes.refusal(phone, request)

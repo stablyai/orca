@@ -177,6 +177,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         environmentId,
         fence: relayHostFence(environment),
         pairingRevision: pairingRevision(environment),
+        runtimeId: environment.runtimeId,
         ...(wokenByOpening ? { wokenByOpening: true as const } : {}),
         pairing: getPreferredPairingOffer(environment)
       }
