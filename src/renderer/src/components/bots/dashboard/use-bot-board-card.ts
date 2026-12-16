@@ -3,7 +3,7 @@ import { useShallow } from '@/store/shallow'
 import { useWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/useWorktreeAgentRows'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotOthersWorkScope, useBotOwnChats } from '@/lib/bot-own-work'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { formatAgentToolPreview } from '../../../../../shared/agent-status/presentation/agent-row-tool-preview'
 import { getAgentRowPrimaryText } from '../../../../../shared/agent-status/presentation/agent-row-primary-text'
@@ -39,10 +39,11 @@ function useBotLastExchange(fact: BotDashboardFact): AgentStatusEntry | null {
     ],
     [bot.chatSessionId, links, chats]
   )
-  const entries = useAppStore(
-    useShallow((state) =>
+  const entries = useAppStoreKey(
+    'agentStatusByPaneKey',
+    useShallow((agentStatusByPaneKey) =>
       paneKeys.flatMap((paneKey) => {
-        const entry = state.agentStatusByPaneKey.get(paneKey)
+        const entry = agentStatusByPaneKey.get(paneKey)
         return entry && (entry.prompt || lastReply(entry)) ? [entry] : []
       })
     )

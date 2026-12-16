@@ -2,18 +2,19 @@ import { SquareKanban } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { canOpenAgentDashboardPopout } from '@/components/dashboard/settings/agent-dashboard-open-mode'
 
 /** Opens or closes the Bots board from the Bots header, beside search. */
 export function BotDashboardButton(): React.JSX.Element {
   const t = useTranslate()
-  const open = useAppStore((s) => s.botDashboardDrawerOpen)
+  const open = useAppStoreKey('botDashboardDrawerOpen')
   const setOpen = appStoreActions.setBotDashboardDrawerOpen
   // A browser tab cannot open a second window, so a web client keeps the in-window board.
-  const popout = useAppStore(
-    (s) => s.settings?.botDashboardMode === 'popout' && canOpenAgentDashboardPopout()
+  const popout = useAppStoreKey(
+    'settings',
+    (settings) => settings?.botDashboardMode === 'popout' && canOpenAgentDashboardPopout()
   )
   const label = t('botDashboard.open', 'Bots board')
   return (
