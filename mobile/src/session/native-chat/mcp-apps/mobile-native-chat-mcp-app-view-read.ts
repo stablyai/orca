@@ -21,7 +21,12 @@ export type MobileNativeChatMcpAppViewRead =
 
 export type MobileNativeChatMcpAppViewCall =
   | { ok: true; result: McpAppToolResult }
-  | { ok: false; code: 'desktop-required' | 'unknown' | 'failed'; message?: string }
+  | {
+      ok: false
+      code: 'desktop-required' | 'unknown' | 'failed'
+      receipt?: string
+      message?: string
+    }
 
 const READ_TIMEOUT_MS = 30_000
 // A view's tool call may wait for the person to answer a permission ask on the host.
@@ -37,6 +42,7 @@ const toolResult = z.object({
 const failure = z.object({
   ok: z.literal(false),
   message: z.string(),
+  receipt: z.string().uuid().optional(),
   unknownOutcome: z.boolean().optional(),
   confirm: z.object({ tool: z.string() }).optional()
 })
@@ -81,7 +87,10 @@ const viewToolCall = bindDeferredRpcOperation(
     barrier: 'after-caller-barrier',
     read: rpcResultVariant(
       'native-chat-mcp-app-view-call',
-      z.union([z.object({ ok: z.literal(true), value: toolResult }), failure])
+      z.union([
+        z.object({ ok: z.literal(true), value: toolResult, receipt: z.string().uuid().optional() }),
+        failure
+      ])
     )
   })
 )
@@ -149,6 +158,24 @@ export async function readMobileNativeChatMcpAppView(
   }
 }
 
+// A lost acknowledgement can leave a warning on the host. Never replay the tool to clear it.
+export async function acknowledgeMobileMcpAppCall(
+  source: MobileNativeChatMcpAppViewSource,
+  itemId: string,
+  viewId: string | undefined,
+  acknowledge: string
+) {
+  try {
+    await viewToolCall.request(
+      source.client,
+      { sessionId: source.sessionId, itemId, ...(viewId ? { viewId } : {}), acknowledge },
+      { timeoutMs: 5000, budgetSpansConnect: true }
+    )
+  } catch {
+    // Keep the original result even if the client disconnected before sending the receipt.
+  }
+}
+
 export async function callMobileNativeChatMcpAppViewTool(
   source: MobileNativeChatMcpAppViewSource,
   itemId: string,
@@ -170,7 +197,10 @@ export async function callMobileNativeChatMcpAppViewTool(
       return { ok: false, code: refused ? 'failed' : 'unknown' }
     }
     if (!reply.ok && reply.unknownOutcome) {
-      return { ok: false, code: 'unknown' }
+      return { ok: false, code: 'unknown', receipt: reply.receipt }
+    }
+    if (reply.ok && reply.receipt) {
+      await acknowledgeMobileMcpAppCall(source, itemId, viewId, reply.receipt)
     }
     if (!reply.ok && reply.confirm) {
       return { ok: false, code: 'desktop-required' }

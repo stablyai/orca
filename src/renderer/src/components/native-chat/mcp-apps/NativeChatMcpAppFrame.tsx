@@ -30,7 +30,7 @@ import { useNativeChatVisualTheme } from '../media/visuals/use-native-chat-visua
 import { useWebviewDragPassthroughActive } from '../../browser-pane/host-guest/drag/use-webview-drag-passthrough-active'
 import { useNativeChatPaneVisible } from '../pane/ownership/native-chat-pane-lifetime'
 import { attachMcpAppDocumentLink } from './mcp-app-document-link'
-import { askWithPromptSignal } from './mcp-app-prompt-signal'
+import { askWithPromptSignal, mcpAppToolPrompt } from './mcp-app-prompt-signal'
 import { createMcpAppHost, type McpAppHost, type McpAppHostContext } from './mcp-app-host'
 import { mcpAppStyleVariables } from './mcp-app-style-variables'
 import { callMcpAppTool, readMcpAppResource, type McpAppRow } from './mcp-app-requests'
@@ -257,40 +257,18 @@ export function NativeChatMcpAppFrame({
           : prompts.signal
         return askWithPromptSignal(combined, (signal) => ask({ ...options, signal }))
       }
-      const confirmTool = async (
-        tool: string,
-        args: Record<string, unknown>,
-        requestSignal?: AbortSignal
-      ): Promise<boolean> => {
-        const { t } = live.current
-        return confirm(
-          {
-            title: t(
-              'components.native-chat.mcpApp.confirmTitle',
-              'Let the {{server}} app run {{tool}}?',
-              { server: live.current.app.server, tool }
-            ),
-            subtitle: t(
-              'components.native-chat.mcpApp.confirmSubtitle',
-              "Your agent doesn't ask before running tools an app calls."
-            ),
-            // Every argument the call sends stays readable, a long one scrolling in place.
-            description: JSON.stringify(args, null, 2),
-            descriptionClassName:
-              'max-h-48 overflow-y-auto whitespace-pre-wrap break-all font-mono text-xs',
-            confirmLabel: t('components.native-chat.mcpApp.confirmRun', 'Run'),
-            surface: 'security'
-          },
-          requestSignal
-        )
-      }
       const host = createMcpAppHost({
         appVersion,
         csp: snapshot.csp,
         post: link.post,
         hostContext,
         callTool: (name, args, signal) =>
-          callMcpAppTool(row, name, args, (tool) => confirmTool(tool, args, signal)),
+          callMcpAppTool(row, name, args, (tool, checkOutcome) =>
+            confirm(
+              mcpAppToolPrompt(live.current.t, live.current.app.server, tool, args, checkOutcome),
+              signal
+            )
+          ),
         readResource: (uri) => readMcpAppResource(row, uri),
         openLink: async (url) => {
           // A click in the app, not a page that opens links as it loads.

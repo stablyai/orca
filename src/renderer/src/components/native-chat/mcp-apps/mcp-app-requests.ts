@@ -103,7 +103,7 @@ export async function callMcpAppTool(
   row: McpAppRow,
   name: string,
   args: Record<string, unknown>,
-  confirm: (tool: string) => Promise<boolean>
+  confirm: (tool: string, checkOutcome?: boolean) => Promise<boolean>
 ): Promise<McpAppToolResult> {
   const call = (confirmed?: true) =>
     callStructuredAgentSession<AgentSessionMcpAppCallToolResult>(
@@ -122,6 +122,13 @@ export async function callMcpAppTool(
       throw new Error('Declined by the user.')
     }
     answer = await call(true)
+  }
+  if (!answer.ok && 'unknownOutcome' in answer && answer.receipt) {
+    if (await confirm(name, true)) {
+      await request(row, 'agentSession.mcpAppCallTool', { acknowledge: answer.receipt })
+    }
+    // Checking a previous outcome never authorizes a new call.
+    throw new Error(answer.message)
   }
   if (!answer.ok) {
     throw new Error(answer.message)

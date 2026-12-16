@@ -31,6 +31,7 @@ export function mobileMcpAppOutcome(
 function createOutcome(store: PageDeviceStore | null, key: string) {
   const listeners = new Set<() => void>()
   let pending: symbol | undefined
+  let hostReceipt: string | undefined
   let marker: string | null = null
   let lostReply = false
   let active: string | null = null
@@ -44,7 +45,8 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
     )
     return next
   }
-  function publish(token?: symbol) {
+  function publish(token?: symbol, receipt?: string) {
+    hostReceipt = receipt
     pending = token
     for (const listener of listeners) {
       listener()
@@ -135,7 +137,7 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
         unsettled = null
         return 'started' as const
       }),
-    finish: (unknown: boolean) =>
+    finish: (unknown: boolean, receipt?: string) =>
       serialize(async () => {
         if (!active) {
           return
@@ -159,19 +161,22 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
               marker = value
             }
           }
-          publish(Symbol())
+          publish(Symbol(), receipt)
         } else if (marker !== null && !pending) {
           publish(Symbol())
         }
       }),
     acknowledge: (token: symbol) =>
       serialize(async () => {
+        const receipt = hostReceipt
         if (pending === token && !active && (await clear())) {
           lostReply = false
           if (pending) {
             publish()
           }
+          return receipt
         }
+        return undefined
       })
   }
 }

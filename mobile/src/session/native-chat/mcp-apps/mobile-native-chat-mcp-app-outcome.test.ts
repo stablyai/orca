@@ -98,7 +98,7 @@ it('blocks overlapping calls and keeps a newer page warning across stale acknowl
   const view = mount(rows)
   expect(await view.begin()).toBe('started')
   expect(await view.begin()).toBe('busy')
-  await view.finish(true)
+  await view.finish(true, 'older-receipt')
   const earlier = view.snapshot()
   if (!earlier) {
     throw new Error('Missing initial warning')
@@ -112,7 +112,7 @@ it('blocks overlapping calls and keeps a newer page warning across stale acknowl
   await other.acknowledge(warning)
   expect(await other.begin()).toBe('started')
   await other.finish(true)
-  await view.acknowledge(earlier)
+  expect(await view.acknowledge(earlier)).toBeUndefined()
   expect(rows.size).toBe(1)
   const current = view.snapshot()
   if (!current) {
@@ -203,7 +203,7 @@ it('settles the original call after a subscriber observes a missing marker', asy
   expect(await view.begin()).toBe('started')
   rows.clear()
   const unsubscribe = view.subscribe(() => {})
-  await view.finish(true)
+  await view.finish(true, 'current-receipt')
   unsubscribe()
   expect(await view.begin()).toBe('unknown')
   expect(rows.size).toBe(1)
@@ -211,6 +211,6 @@ it('settles the original call after a subscriber observes a missing marker', asy
   if (!warning) {
     throw new Error('Missing outcome warning')
   }
-  await view.acknowledge(warning)
+  expect(await view.acknowledge(warning)).toBe('current-receipt')
   expect(await view.begin()).toBe('started')
 })

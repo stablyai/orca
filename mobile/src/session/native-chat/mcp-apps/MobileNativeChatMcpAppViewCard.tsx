@@ -10,6 +10,7 @@ import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { mobileNativeChatMcpAppViewNeedsNetwork } from './mobile-native-chat-mcp-app-view-exchange'
 import { useMcpAppCardHandlers } from './use-mcp-app-card-handlers'
+import { acknowledgeMobileMcpAppCall } from './mobile-native-chat-mcp-app-view-read'
 import { mobileMcpAppOutcome } from './mobile-native-chat-mcp-app-outcome'
 import type { MobileNativeChatMcpAppViewSource } from './mobile-native-chat-mcp-app-view-source'
 import {
@@ -97,7 +98,16 @@ function ExpandableCard(props: CardProps): React.JSX.Element {
           </Text>
           <Pressable
             accessibilityRole="button"
-            onPress={() => void uncertain.acknowledge(pending).catch(() => {})}
+            onPress={() =>
+              void uncertain
+                .acknowledge(pending)
+                .then((receipt) => {
+                  if (receipt) {
+                    return acknowledgeMobileMcpAppCall(source, callId, app.viewId, receipt)
+                  }
+                })
+                .catch(() => {})
+            }
           >
             <Text style={styles.header}>
               {t('session.nativeChatMcpApp.checked', 'I checked the result')}

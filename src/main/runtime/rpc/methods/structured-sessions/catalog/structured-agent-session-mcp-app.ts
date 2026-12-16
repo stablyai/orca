@@ -24,7 +24,8 @@ import {
   readMcpAppSnapshot
 } from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
 import {
-  claimMobileMcpAppCall,
+  acknowledgeMcpAppCall,
+  runMcpAppCall,
   McpAppToolOutcomeUnknown
 } from '../../../../../native-chat/mcp-apps/mcp-app-tool-outcome'
 import { McpAppConfirmationRequired } from '../../../../../native-chat/mcp-apps/mcp-app-confirmation'
@@ -99,7 +100,12 @@ async function answer<T>(
     return { ok: true, value: await run() }
   } catch (error) {
     if (error instanceof McpAppToolOutcomeUnknown) {
-      return { ok: false, message: error.message, unknownOutcome: true }
+      return {
+        ok: false,
+        message: error.message,
+        unknownOutcome: true,
+        ...(error.receipt && { receipt: error.receipt })
+      }
     }
     if (error instanceof McpAppConfirmationRequired) {
       return { ok: false, message: error.message, confirm: { tool: error.tool } }
@@ -179,30 +185,45 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AgentSessionMcpAppCallToolParams,
-    handler: ({ sessionId, itemId, viewId, name, arguments: args, confirmed }, ctx) =>
-      answer(async () => {
-        if (confirmed && ctx.clientKind === 'mobile') {
+    handler: async (params, ctx): Promise<AgentSessionMcpAppCallToolResult> => {
+      const { sessionId, itemId, viewId } = params
+      const reply = await answer(async () => {
+        using action = guardMcpAppAction(sessionId, itemId, viewId)
+        const { app, agent, legacyRow } = await actionableApp(ctx, sessionId, itemId, viewId)
+        action.check()
+        requireStructuredSessionHost(ctx, sessionId)
+        const key = JSON.stringify([sessionId, itemId, viewId, legacyRow])
+        if ('acknowledge' in params) {
+          acknowledgeMcpAppCall(key, params.acknowledge)
+          return { result: { content: [] }, receipt: undefined }
+        }
+        const { name, arguments: args, confirmed } = params
+        const mobile = ctx.clientKind === 'mobile'
+        if (confirmed && mobile) {
           throw new Error('This tool requires confirmation on a computer.')
         }
-        using _mobileCall =
-          ctx.clientKind === 'mobile' ? claimMobileMcpAppCall(sessionId, itemId, viewId) : undefined
-        using action = guardMcpAppAction(sessionId, itemId, viewId)
-        const { app, agent } = await actionableApp(ctx, sessionId, itemId, viewId)
-        action.check()
-        return await agent.callTool(
-          sessionId,
-          {
-            server: app.server,
-            tool: name,
-            arguments: args,
-            ...(confirmed ? { confirmed } : {})
-          },
-          () => {
-            action.check()
-            requireStructuredSessionHost(ctx, sessionId)
-          }
+        return runMcpAppCall(key, mobile, () =>
+          agent.callTool(
+            sessionId,
+            {
+              server: app.server,
+              tool: name,
+              arguments: args,
+              ...(confirmed ? { confirmed } : {})
+            },
+            () => {
+              action.check()
+              requireStructuredSessionHost(ctx, sessionId)
+            }
+          )
         )
-      }) satisfies Promise<AgentSessionMcpAppCallToolResult>
+      })
+      if (!reply.ok) {
+        return reply
+      }
+      const { result, receipt } = reply.value
+      return { ok: true, value: result, ...(receipt && { receipt }) }
+    }
   }),
   defineMethod({
     name: 'agentSession.mcpAppSetModelContext',

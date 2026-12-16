@@ -31,14 +31,17 @@ export const AgentSessionMcpAppDocumentParams = lazyZodSchema(() =>
 )
 
 export const AgentSessionMcpAppCallToolParams = lazyZodSchema(() =>
-  z
-    .object({
-      ...AppRow(),
-      name: z.string().min(1).max(512),
-      arguments: z.record(z.string(), z.unknown()),
-      confirmed: z.literal(true).optional()
-    })
-    .strict()
+  z.union([
+    z
+      .object({
+        ...AppRow(),
+        name: z.string().min(1).max(512),
+        arguments: z.record(z.string(), z.unknown()),
+        confirmed: z.literal(true).optional()
+      })
+      .strict(),
+    z.object({ ...AppRow(), acknowledge: z.string().uuid() }).strict()
+  ])
 )
 
 export const AgentSessionMcpAppReadResourceParams = lazyZodSchema(() =>
@@ -71,10 +74,11 @@ export type AgentSessionMcpAppRequestResult<T> =
   | { ok: false; message: string }
 
 /** `confirm`: the agent would run this tool unasked, so the person confirms it, then the client asks again. */
-export type AgentSessionMcpAppCallToolResult =
+export type AgentSessionMcpAppCallToolResult = (
   | AgentSessionMcpAppRequestResult<McpAppToolResult>
   | { ok: false; message: string; unknownOutcome: true }
   | { ok: false; message: string; confirm: { tool: string } }
+) & { receipt?: string }
 export type AgentSessionMcpAppReadResourceResult = AgentSessionMcpAppRequestResult<unknown>
 export type PendingMcpAppContext = { id: string; text: string; inFlight: boolean }
 export type McpAppContextInspection = PendingMcpAppContext | 'not-removed' | null
