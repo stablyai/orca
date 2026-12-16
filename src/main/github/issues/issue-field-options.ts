@@ -230,7 +230,7 @@ export async function readGitHubReviewerCandidates(
         CANDIDATE_PAGES,
         ghOptions
       ),
-      fetchBoundedRows(`${base}/teams`, '.[] | .slug', TEAM_PAGES, ghOptions).catch(() => null)
+      fetchBoundedRows(`${base}/teams`, '.[] | {slug}', TEAM_PAGES, ghOptions).catch(() => null)
     ])
     const users = new Map<string, { login: string; avatarUrl: string }>()
     for (const row of people) {
@@ -245,9 +245,15 @@ export async function readGitHubReviewerCandidates(
       users: [...users.values()],
       teams:
         teams &&
-        [...new Set(teams.filter((slug): slug is string => typeof slug === 'string'))].map(
-          (slug) => ({ slug, combinedSlug: `${ownerRepo.owner}/${slug}` })
-        )
+        [
+          ...new Set(
+            teams.flatMap((row) => {
+              // Each row is {slug}: gh prints bare strings unquoted, which isn't JSON.
+              const slug = row && typeof row === 'object' ? Reflect.get(row, 'slug') : null
+              return typeof slug === 'string' && slug ? [slug] : []
+            })
+          )
+        ].map((slug) => ({ slug, combinedSlug: `${ownerRepo.owner}/${slug}` }))
     }
   } finally {
     release()

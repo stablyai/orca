@@ -300,6 +300,12 @@ it('reads one reviewer snapshot and lists teams only when the viewer may', async
     }
   })
   gh.mockResolvedValueOnce({ stdout: '{"login":"maya","avatar_url":"a"}\n', stderr: '' })
+  gh.mockResolvedValueOnce({ stdout: '{"slug":"web"}\n{"slug":"web"}\n', stderr: '' })
+  await expect(call('hostedReview.reviewerCandidates')).resolves.toMatchObject({
+    ok: true,
+    result: { users: [{ login: 'maya' }], teams: [{ slug: 'web', combinedSlug: 'acme/web' }] }
+  })
+  gh.mockResolvedValueOnce({ stdout: '{"login":"maya","avatar_url":"a"}\n', stderr: '' })
   gh.mockRejectedValueOnce(new Error('HTTP 403: Must have admin rights to Repository.'))
   await expect(call('hostedReview.reviewerCandidates')).resolves.toMatchObject({
     ok: true,
