@@ -6,6 +6,9 @@ import { normalizeRightSidebarRoute } from '@/store/slices/right-sidebar/right-s
 import { resolveRightSidebarEffectiveTab } from './right-sidebar-effective-tab'
 import { useInstalledPluginRouteReconciliation } from '../plugin-panels/use-installed-plugin-route-reconciliation'
 import type { RightSidebarActivityItems } from './use-right-sidebar-activity-items'
+
+// Routing ignores the Pull request tab's status.
+type RoutingItems = Omit<RightSidebarActivityItems, 'checksStatus'>
 import { openBotConnectorPage } from '@/components/bots/bot-connector-page'
 import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
 import { appStoreActions } from '@/store/actions'
@@ -29,7 +32,7 @@ export function useRightSidebarTabSelection(
     pluginFetchStatus,
     installedPluginTabKeys,
     isBotPage
-  }: RightSidebarActivityItems,
+  }: RoutingItems,
   lastRequestId = seenRouteRequestId,
   rememberedFolderTab?: ActiveRightSidebarTab
 ) {
@@ -55,9 +58,7 @@ export function useRightSidebarTabSelection(
   return { effectiveTab, normalizedActiveTab, rightSidebarTab, rightSidebarRouteRequestId }
 }
 
-export function useRightSidebarTabRouting(
-  items: RightSidebarActivityItems
-): RightSidebarTabRouting {
+export function useRightSidebarTabRouting(items: RoutingItems): RightSidebarTabRouting {
   const { visibleItems, activeFolderWorkspaceKey, pluginSystemEnabled, pluginFetchStatus } = items
   const rememberedFolderTabByWorkspaceKeyRef = useRef<Record<string, ActiveRightSidebarTab>>({})
   const lastRightSidebarRouteRequestIdRef = useRef(seenRouteRequestId)
