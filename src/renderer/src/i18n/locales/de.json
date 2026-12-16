@@ -8207,6 +8207,7 @@
               "statusEnabled": "Aktiviert",
               "statusOff": "Aus",
               "recentCombinedActivity": "Jüngste gemeinsame Token-Aktivität von Claude, Codex, OpenCode und Muse.",
+              "outsideLoadedRange": "{{day}} liegt außerhalb des geladenen Zeitraums.",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "{{tokens}} Token",
               "sessionCount_one": "{{formatted}} Sitzung",

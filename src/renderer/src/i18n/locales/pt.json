@@ -19513,6 +19513,7 @@
               "statusEnabled": "Ativado",
               "statusOff": "Desativado",
               "recentCombinedActivity": "Atividade recente combinada de tokens do Claude, Codex, OpenCode e Muse.",
+              "outsideLoadedRange": "{{day}} está fora do intervalo de datas carregado.",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "Tokens: {{tokens}}",
               "sessionCount_one": "{{formatted}} sessão",

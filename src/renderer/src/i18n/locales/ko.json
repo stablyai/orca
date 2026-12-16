@@ -7145,6 +7145,7 @@
               "9365b14a4e": "새 입력",
               "3de9bf87fc": "아직 모델이 없습니다.",
               "recentCombinedActivity": "최근 Claude, Codex, OpenCode, Muse의 통합 토큰 활동입니다.",
+              "outsideLoadedRange": "{{day}}은(는) 불러온 날짜 범위에 포함되지 않습니다.",
               "sessionCount_one": "세션 {{formatted}}개",
               "statusScanning": "스캔 중",
               "statusEnabled": "활성화됨",

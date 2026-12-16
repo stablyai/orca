@@ -8210,6 +8210,7 @@
               "statusEnabled": "啟用",
               "statusOff": "關",
               "recentCombinedActivity": "近期 Claude、Codex、OpenCode 與 Muse 的 Token 活動。",
+              "outsideLoadedRange": "{{day}} 不在已載入的日期範圍內。",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "{{tokens}} token",
               "sessionCount_other": "{{formatted}} 個工作階段",

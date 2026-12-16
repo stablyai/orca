@@ -7908,6 +7908,7 @@
               "statusEnabled": "Activé",
               "statusOff": "Désactivé",
               "recentCombinedActivity": "Activité récente combinée des tokens Claude, Codex, OpenCode et Muse.",
+              "outsideLoadedRange": "Le {{day}} se situe en dehors de la période chargée.",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "Tokens : {{tokens}}",
               "sessionCount_one": "{{formatted}} session",

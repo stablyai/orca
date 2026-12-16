@@ -7145,6 +7145,7 @@
               "9365b14a4e": "新規入力",
               "3de9bf87fc": "まだモデルがありません",
               "recentCombinedActivity": "最近の Claude、Codex、OpenCode、Muse のトークンアクティビティの組み合わせ。",
+              "outsideLoadedRange": "{{day}} は読み込まれた期間の範囲外です。",
               "statusScanning": "走査",
               "statusEnabled": "有効",
               "statusOff": "オフ",

@@ -8230,6 +8230,7 @@
               "statusEnabled": "Enabled",
               "statusOff": "Off",
               "recentCombinedActivity": "Recent combined Claude, Codex, OpenCode, and Muse token activity.",
+              "outsideLoadedRange": "{{day}} is outside the loaded date range.",
               "sessionCount_one": "{{formatted}} session",
               "sessionCount_other": "{{formatted}} sessions",
               "turnCount_one": "{{formatted}} turn",

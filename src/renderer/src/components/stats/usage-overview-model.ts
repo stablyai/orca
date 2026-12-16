@@ -1,4 +1,8 @@
-import { buildDailyOverview, countActiveDays } from './usage-overview-daily-series'
+import {
+  buildDailyOverview,
+  countActiveDays,
+  getLoadedUsageDayCount
+} from './usage-overview-daily-series'
 import type {
   UsageOverviewDailyPoint,
   UsageOverviewInput,
@@ -73,6 +77,7 @@ export function buildUsageOverview(input: UsageOverviewInput, t?: Translate): Us
     cacheShare:
       newInputTokens + cacheTokens > 0 ? cacheTokens / (newInputTokens + cacheTokens) : null,
     daily,
+    loadedDayCount: getLoadedUsageDayCount(input),
     bestDay,
     lastUpdatedAt
   }

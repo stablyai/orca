@@ -1,5 +1,10 @@
 import type { ClaudeUsageDailyPoint } from '../../../../shared/agent-usage/analytics/claude-usage-types'
-import type { UsageOverviewDailyPoint, UsageOverviewInput } from './usage-overview-types'
+import type {
+  UsageHeatmapDay,
+  UsageOverviewDailyPoint,
+  UsageOverviewInput,
+  UsageOverviewModel
+} from './usage-overview-types'
 
 export function getClaudeDailyTotal(entry: ClaudeUsageDailyPoint): number {
   return entry.inputTokens + entry.outputTokens + entry.cacheReadTokens + entry.cacheWriteTokens
@@ -89,22 +94,41 @@ function formatLocalDay(date: Date): string {
   return `${year}-${month}-${day}`
 }
 
+const HEATMAP_DAY_COUNT = 42
+
+export function getLoadedUsageDayCount(input: UsageOverviewInput): number {
+  // The summary belongs to the loaded snapshot, even while a new range is being fetched.
+  let days = 0
+  for (const { scanState, summary } of Object.values(input)) {
+    if (!scanState?.enabled || !summary) {
+      continue
+    }
+    const count = summary.range === '7d' ? 7 : summary.range === '30d' ? 30 : HEATMAP_DAY_COUNT
+    days = Math.max(days, count)
+  }
+  return days
+}
+
 export function getRecentUsageDays(
-  daily: UsageOverviewDailyPoint[],
-  dayCount: number,
+  { daily, loadedDayCount }: Pick<UsageOverviewModel, 'daily' | 'loadedDayCount'>,
   anchorDate = new Date()
-): UsageOverviewDailyPoint[] {
+): UsageHeatmapDay[] {
   const byDay = new Map(daily.map((entry) => [entry.day, entry]))
-  const count = Math.max(1, Math.floor(dayCount))
   const end = new Date(anchorDate)
   end.setHours(0, 0, 0, 0)
 
-  const result: UsageOverviewDailyPoint[] = []
-  for (let offset = count - 1; offset >= 0; offset--) {
+  const result: UsageHeatmapDay[] = []
+  for (let offset = HEATMAP_DAY_COUNT - 1; offset >= 0; offset--) {
     const date = new Date(end)
     date.setDate(end.getDate() - offset)
     const day = formatLocalDay(date)
-    result.push(byDay.get(day) ?? { ...emptyDailyTotals(day), intensity: 0 })
+    // Keep actual rows across host timezone boundaries. Only a loaded day may default to zero.
+    result.push(
+      byDay.get(day) ??
+        (offset < loadedDayCount
+          ? { ...emptyDailyTotals(day), intensity: 0 }
+          : { day, totalTokens: null })
+    )
   }
   return result
 }

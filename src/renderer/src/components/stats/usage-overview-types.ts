@@ -55,6 +55,8 @@ export type UsageOverviewDailyPoint = {
   intensity: 0 | 1 | 2 | 3 | 4
 }
 
+export type UsageHeatmapDay = UsageOverviewDailyPoint | { day: string; totalTokens: null }
+
 export type UsageOverviewModel = {
   providers: UsageProviderOverview[]
   enabledProviderCount: number
@@ -73,6 +75,7 @@ export type UsageOverviewModel = {
   hasPartialCost: boolean
   cacheShare: number | null
   daily: UsageOverviewDailyPoint[]
+  loadedDayCount: number
   bestDay: UsageOverviewDailyPoint | null
   lastUpdatedAt: number | null
 }
