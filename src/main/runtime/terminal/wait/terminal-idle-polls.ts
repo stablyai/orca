@@ -66,12 +66,12 @@ type IdlePollSample = {
 /** A foreground read pinned to the quiet stretch it was taken in; output moving on retires it. */
 type QuietForegroundRead = {
   pty: RuntimePtyWorktreeRecord
-  process: string | null
+  /** Absent while the shared read is pending, null when it failed. */
+  process?: string | null
   outputClockAt: number | null
+  sequence: number
   /** When the read began; a failed (null) read is retried only after the retry interval. */
   readAt: number
-  /** Still awaiting its answer; every wait on the pane shares it rather than reading again. */
-  pending: boolean
 }
 
 export class RuntimeTerminalIdlePolls {
@@ -87,7 +87,7 @@ export class RuntimeTerminalIdlePolls {
   constructor(private readonly deps: RuntimeTerminalIdlePollDependencies) {
     this.evidenceSource = {
       ...deps,
-      getQuietForegroundProcess: (ptyId) => this.quietForegroundProcessOf(ptyId)
+      getQuietForegroundProcess: (ptyId) => this.quietForegroundRead(ptyId)?.process ?? null
     }
     this.restTitleReads = new ReattachedRestTitleReads(
       (pty) => outputClockOf(deps, pty),
@@ -95,9 +95,13 @@ export class RuntimeTerminalIdlePolls {
     )
   }
 
-  private quietForegroundProcessOf(ptyId: string | null | undefined): string | null {
+  private quietForegroundRead(ptyId: string | null | undefined): QuietForegroundRead | undefined {
     const read = ptyId ? this.quietForegroundByPtyId.get(ptyId) : undefined
-    return read && outputClockOf(this.deps, read.pty) === read.outputClockAt ? read.process : null
+    return read &&
+      this.deps.getOutputSequence(read.pty.ptyId) === read.sequence &&
+      outputClockOf(this.deps, read.pty) === read.outputClockAt
+      ? read
+      : undefined
   }
 
   /** `verdict` is what the caller just evaluated; weak ready is checked at once, not a sweep later. */
@@ -228,7 +232,9 @@ export class RuntimeTerminalIdlePolls {
       if (verdict.kind !== 'pending') {
         return
       }
-      const restTitleRead = sample.isQuiet('closed') ? this.restTitleReads.confirm(entry.pty) : null
+      const restTitleRead = sample.isQuiet('closed')
+        ? this.restTitleReads.confirm(entry.pty, sequence)
+        : null
       if (restTitleRead) {
         if (await restTitleRead) {
           this.pendingSample(entry, sequence)
@@ -237,7 +243,7 @@ export class RuntimeTerminalIdlePolls {
       }
       const lane = verdict.quietForeground
       if (lane === 'closed') {
-        await this.readTitleOnlyQuietForeground(entry, sample)
+        await this.readTitleOnlyQuietForeground(entry, sample, sequence)
         return
       }
       // Why quiet before the read too: a streaming or not-yet-painted pane cannot settle, so it
@@ -278,13 +284,15 @@ export class RuntimeTerminalIdlePolls {
    *  this read (STA-14925). */
   private async readTitleOnlyQuietForeground(
     entry: IdlePollEntry,
-    sample: IdlePollSample
+    sample: IdlePollSample,
+    sequence: number
   ): Promise<void> {
+    const { pty } = entry
     const { ptyId } = sample
     // Why paint first: before the command paints anything, no foreground answer can make it ready.
     // Why idle only: the answer feeds the paint gate, which cannot turn a permission or working title ready.
     if (
-      (entry.pty.lastAgentStatus ?? 'idle') !== 'idle' ||
+      (pty.lastAgentStatus ?? 'idle') !== 'idle' ||
       entry.foregroundPollInFlight ||
       this.deps.getPaneAgent(ptyId) !== null ||
       !sample.isQuiet('closed') ||
@@ -292,23 +300,18 @@ export class RuntimeTerminalIdlePolls {
     ) {
       return
     }
-    const outputClockAt = outputClockOf(this.deps, entry.pty)
-    const last = this.quietForegroundByPtyId.get(ptyId)
+    const outputClockAt = outputClockOf(this.deps, pty)
+    const last = this.quietForegroundRead(ptyId)
     // Why per pane: every wait on it shares one read in flight and its answer for the quiet
     // stretch; a failed read says nothing, so it is retried after the interval, not every sweep.
-    if (
-      last?.outputClockAt === outputClockAt &&
-      (last.pending ||
-        last.process !== null ||
-        Date.now() - last.readAt < FAILED_FOREGROUND_RETRY_MS)
-    ) {
+    if (last && (last.process !== null || Date.now() - last.readAt < FAILED_FOREGROUND_RETRY_MS)) {
       return
     }
     const foregroundRead = this.deps.getForegroundProcess(ptyId)
     if (!foregroundRead) {
       return
     }
-    const read = { pty: entry.pty, process: null, outputClockAt, readAt: Date.now(), pending: true }
+    const read: QuietForegroundRead = { pty, outputClockAt, sequence, readAt: Date.now() }
     this.quietForegroundByPtyId.set(ptyId, read)
     entry.foregroundPollInFlight = true
     try {
@@ -317,7 +320,7 @@ export class RuntimeTerminalIdlePolls {
       if (this.quietForegroundByPtyId.get(ptyId) !== read) {
         return
       }
-      this.quietForegroundByPtyId.set(ptyId, { ...read, process, pending: false })
+      read.process = process
       // Why a tick now, not settling here: the weak-ready path reads the cached answer and checks
       // the rendered screen for a blocker first; waiting for the next sweep could outlast a short wait.
       // Every wait on the pane, not only the one that asked: that one may have ended meanwhile.
