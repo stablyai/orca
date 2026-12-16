@@ -3,7 +3,12 @@ import type { DeviceStoreRoots } from './device-store-files'
 import type { DeviceStoreKeychain } from './device-store-key'
 import type { DeviceStoreTable } from './device-store-seal'
 
-export type DeviceStoreWriteOp = { readonly key: string; readonly value: string | null }
+export type DeviceStoreWriteOp = {
+  readonly key: string
+  readonly value: string | null
+  /** Single-row conditional write. Null requires an absent row. */
+  readonly expectedValue?: string | null
+}
 
 export type DeviceStoreRefusal = 'too-large' | 'over-cap' | 'unavailable'
 

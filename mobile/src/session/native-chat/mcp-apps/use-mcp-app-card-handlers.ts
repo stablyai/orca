@@ -23,17 +23,20 @@ export function useMcpAppCardHandlers(
   const openLink = useContext(MarkdownLinkHandlerContext)
   return useMemo<McpAppHostHandlers>(
     () => ({
-      callTool: async (name, args) => {
-        if (uncertain.snapshot()) {
-          throw new Error(mobileNativeChatMcpAppViewCallFailureText('unknown'))
+      callTool: async (name, args, signal) => {
+        const start = await uncertain.begin().catch(() => 'unavailable')
+        if (start !== 'started') {
+          const code = start === 'unknown' ? 'unknown' : 'storage'
+          onCallOutcome(code === 'unknown' ? null : code)
+          throw new Error(mobileNativeChatMcpAppViewCallFailureText(code))
+        }
+        if (signal?.aborted) {
+          await uncertain.finish(false)
+          throw signal.reason
         }
         const reply = await callMobileNativeChatMcpAppViewTool(source, callId, viewId, name, args)
-        if (!reply.ok && reply.code === 'unknown') {
-          uncertain.markUnknown()
-          onCallOutcome(null)
-        } else if (!uncertain.snapshot()) {
-          onCallOutcome(reply.ok ? null : reply.code)
-        }
+        await uncertain.finish(!reply.ok && reply.code === 'unknown')
+        onCallOutcome(reply.ok || uncertain.snapshot() ? null : reply.code)
         if (reply.ok) {
           return reply.result
         }

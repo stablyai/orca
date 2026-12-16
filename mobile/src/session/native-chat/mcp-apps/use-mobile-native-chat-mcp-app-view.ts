@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
-import { createMcpAppRefresh } from '../../../../../src/shared/native-chat/mcp-apps/mcp-app-refresh'
+import {
+  createMcpAppRefresh,
+  watchMcpAppPreview
+} from '../../../../../src/shared/native-chat/mcp-apps/mcp-app-refresh'
 import type { McpAppSnapshot } from '../../../../../src/shared/native-chat/mcp-apps/native-chat-mcp-app'
-import { readMobileNativeChatMcpAppView } from './mobile-native-chat-mcp-app-view-read'
+import {
+  checkMobileMcpAppPreview,
+  readMobileNativeChatMcpAppView
+} from './mobile-native-chat-mcp-app-view-read'
 import type { MobileNativeChatMcpAppViewSource } from './mobile-native-chat-mcp-app-view-source'
 
 export type MobileNativeChatMcpAppViewState =
@@ -27,6 +33,7 @@ export function useMobileNativeChatMcpAppView(
 
   useEffect(() => {
     const reader = createMcpAppRefresh()
+    let stop: (() => void) | undefined
     const load = async (retries: number): Promise<void> => {
       const read = await readMobileNativeChatMcpAppView(source, callId, revision, viewId)
       if (!reader.active) {
@@ -34,6 +41,16 @@ export function useMobileNativeChatMcpAppView(
       }
       if (read.kind === 'ready') {
         setState({ kind: 'ready', view: read.view })
+        if (read.view.preview) {
+          stop = watchMcpAppPreview(
+            () => checkMobileMcpAppPreview(source, callId, revision, viewId),
+            (terminal) =>
+              setState({
+                kind: 'ready',
+                view: { ...read.view, ...terminal, preview: false }
+              })
+          )
+        }
         return
       }
       const delay = read.kind === 'unreachable' ? AUTO_RETRY_DELAYS_MS[retries] : undefined
@@ -44,7 +61,10 @@ export function useMobileNativeChatMcpAppView(
       setState({ kind: 'failed', error: read.kind === 'refused' ? read.error : 'unavailable' })
     }
     void load(0)
-    return reader.dispose
+    return () => {
+      reader.dispose()
+      stop?.()
+    }
   }, [source, callId, revision, viewId, attempt])
 
   const retry = useCallback(() => {

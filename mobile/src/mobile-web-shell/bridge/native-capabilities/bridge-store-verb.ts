@@ -30,7 +30,13 @@ export const storeParamsSchema = z.discriminatedUnion('action', [
     action: z.literal('write'),
     table: tableSchema,
     ops: z
-      .array(z.strictObject({ key: keySchema, value: z.string().nullable() }))
+      .array(
+        z.strictObject({
+          key: keySchema,
+          value: z.string().nullable(),
+          expectedValue: z.string().max(256).nullable().optional()
+        })
+      )
       .min(1)
       .max(BRIDGE_STORE_MAX_KEYS)
   })

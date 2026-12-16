@@ -40,6 +40,11 @@ export function mobileNativeChatMcpAppViewCallFailureText(
   t: Translate = translate
 ): string {
   switch (error) {
+    case 'storage':
+      return t(
+        'session.nativeChatMcpApp.call.storage',
+        'The phone could not save the retry warning. The tool was not called.'
+      )
     case 'unknown':
       return t(
         'session.nativeChatMcpApp.call.unknown',

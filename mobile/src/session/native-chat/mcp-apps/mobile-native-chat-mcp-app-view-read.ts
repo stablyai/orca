@@ -46,6 +46,7 @@ const snapshot = z.object({
   input: z.unknown(),
   result: toolResult.nullable(),
   cancelled: z.string().optional(),
+  preview: z.boolean().optional(),
   tool: record.optional(),
   csp: z
     .object({ connectDomains: domains, resourceDomains: domains, baseUriDomains: domains })
@@ -98,6 +99,21 @@ const viewResourceRead = bindDeferredRpcOperation(
     )
   })
 )
+
+export async function checkMobileMcpAppPreview(
+  source: MobileNativeChatMcpAppViewSource,
+  itemId: string,
+  revision: string | undefined,
+  viewId: string | undefined
+) {
+  const response = await viewRead.request(
+    source.client,
+    { sessionId: source.sessionId, itemId, revision, viewId, checkPreview: true },
+    { timeoutMs: READ_TIMEOUT_MS, budgetSpansConnect: true }
+  )
+  const reply = viewRead.interpret(response)
+  return reply?.ok ? reply.snapshot : undefined
+}
 
 export async function readMobileNativeChatMcpAppView(
   source: MobileNativeChatMcpAppViewSource,

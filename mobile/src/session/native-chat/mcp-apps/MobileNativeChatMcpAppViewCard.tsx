@@ -95,7 +95,10 @@ function ExpandableCard(props: CardProps): React.JSX.Element {
           <Text style={styles.notice}>
             {mobileNativeChatMcpAppViewCallFailureText('unknown', t)}
           </Text>
-          <Pressable accessibilityRole="button" onPress={() => uncertain.acknowledge(pending)}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => void uncertain.acknowledge(pending).catch(() => {})}
+          >
             <Text style={styles.header}>
               {t('session.nativeChatMcpApp.checked', 'I checked the result')}
             </Text>

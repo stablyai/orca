@@ -190,6 +190,15 @@ export function createDeviceStore(options: DeviceStoreOptions): DeviceStore {
           ops.map((op) => op.key)
         )
         try {
+          if (ops.some((op) => op.expectedValue !== undefined)) {
+            if (ops.length !== 1) {
+              return UNAVAILABLE
+            }
+            const current = await readDeviceStoreRow(fs, cryptoKey, rows[0]!)
+            if ((current?.value ?? null) !== ops[0]!.expectedValue) {
+              return UNAVAILABLE
+            }
+          }
           const sealed = await Promise.all(
             ops.map(async (op, at) => {
               const row = rows[at]!

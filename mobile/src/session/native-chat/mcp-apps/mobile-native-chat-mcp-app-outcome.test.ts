@@ -1,25 +1,82 @@
-import { expect, it } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import { createFakeRpcClient } from '../../../mobile-web-shell/test-support/bridge-host-test-fakes'
+import {
+  publishPageDeviceStore,
+  type PageDeviceStore
+} from '../../../mobile-web-shell/bridge/page-storage/page-device-store'
 import { mobileMcpAppOutcome } from './mobile-native-chat-mcp-app-outcome'
 
-it('keeps a newer lost result blocked when another reader acknowledges an earlier one', () => {
+function mount(rows: Map<string, string>, writable = true) {
+  const store: PageDeviceStore = {
+    available: () => true,
+    read: async (_, keys) => ({ status: 'ok', values: keys.map((key) => rows.get(key) ?? null) }),
+    write: async (_, ops) => {
+      if (!writable) {
+        return { written: false, refusal: 'unavailable' }
+      }
+      for (const { key, value, expectedValue } of ops) {
+        if (expectedValue !== (rows.get(key) ?? null)) {
+          return { written: false, refusal: 'unavailable' }
+        }
+        if (value === null) {
+          rows.delete(key)
+        } else {
+          rows.set(key, value)
+        }
+      }
+      return { written: true }
+    }
+  }
+  publishPageDeviceStore(store)
   const source = { client: createFakeRpcClient(), clientKey: 1, sessionId: 'chat', draftKey: null }
-  const first = mobileMcpAppOutcome(source, 'item', 'view')
-  first.markUnknown()
-  const earlier = first.snapshot()
+  return mobileMcpAppOutcome(source, 'item', 'view')
+}
+
+afterEach(() => publishPageDeviceStore(null))
+
+it('blocks a repeat after process loss before the first reply, even with another RPC client', async () => {
+  const rows = new Map<string, string>()
+  const before = mount(rows)
+  expect(await before.begin()).toBe('started')
+  const reopened = mount(rows)
+  expect(await reopened.begin()).toBe('unknown')
+  const token = reopened.snapshot()
+  if (!token) {
+    throw new Error('Missing warning')
+  }
+  await reopened.acknowledge(token)
+  expect(await reopened.begin()).toBe('started')
+  await before.finish(false)
+  expect(await mount(rows).begin()).toBe('unknown')
+  await reopened.finish(false)
+  expect(rows.size).toBe(0)
+})
+
+it('keeps the latest warning across overlapping calls and refuses an unwritten marker', async () => {
+  const rows = new Map<string, string>()
+  expect(await mount(rows, false).begin()).toBe('unavailable')
+  const view = mount(rows)
+  expect(await view.begin()).toBe('started')
+  expect(await view.begin()).toBe('started')
+  await view.finish(true)
+  const earlier = view.snapshot()
   if (!earlier) {
     throw new Error('Missing initial warning')
   }
-
-  const reopened = mobileMcpAppOutcome({ ...source }, 'item', 'view')
-  expect(reopened.snapshot()).toBe(earlier)
-  first.markUnknown()
-  reopened.acknowledge(earlier)
-  const current = reopened.snapshot()
+  await view.finish(true)
+  await view.acknowledge(earlier)
+  const current = view.snapshot()
   if (!current) {
     throw new Error('A stale acknowledgement allowed a duplicate call')
   }
-  expect(mobileMcpAppOutcome(source, 'item', 'other').snapshot()).toBeUndefined()
-  reopened.acknowledge(current)
-  expect(first.snapshot()).toBeUndefined()
+  await view.acknowledge(current)
+  expect(view.snapshot()).toBeUndefined()
+  expect(rows.size).toBe(0)
+})
+
+it('admits only one of two pages that read the same empty row', async () => {
+  const rows = new Map<string, string>()
+  const left = mount(rows)
+  const right = mount(rows)
+  expect((await Promise.all([left.begin(), right.begin()])).sort()).toEqual(['started', 'unknown'])
 })
