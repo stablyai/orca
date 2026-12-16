@@ -16,12 +16,14 @@ export function reuseEqualJson<T>(previous: unknown, next: T): T {
     return next
   }
   if (Array.isArray(previous) && Array.isArray(next)) {
-    let same = previous.length === next.length
-    const merged = next.map((item: unknown, index) => {
-      const kept = index < previous.length ? reuseEqualJson(previous[index], item) : item
-      same &&= kept === previous[index]
-      return kept
-    })
+    let merged: unknown[] | undefined = previous.length===next.length ? undefined : []
+    for(let index=0;index<next.length;index++){
+      const item:unknown=next[index]
+      const kept=index<previous.length ? reuseEqualJson(previous[index],item) : item
+      if(!merged && kept!==previous[index]) merged=previous.slice(0,index)
+      if(merged) merged.push(kept)
+    }
+    const same=!merged
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `previous` equals `next` part for part, so it is a T.
     return (same ? previous : merged) as T
   }
