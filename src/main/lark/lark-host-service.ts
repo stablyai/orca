@@ -5,7 +5,11 @@ import { recheckLarkApproval } from './lark-approval-recheck'
 import { LarkBridge } from './lark-bridge'
 import type { LarkAppRuntimeState, LarkHostServiceDeps } from './lark-host-service-types'
 import { replyLarkNote, replyLarkText } from './lark-bridge-delivery'
-import { completeLarkOwnerPairing, resolveLarkActorName } from './lark-identity-lookup'
+import {
+  completeLarkOwnerPairing,
+  createLarkPlaceNamer,
+  resolveLarkActorName
+} from './lark-identity-lookup'
 import {
   defaultLarkCredentialStorePath,
   LarkCredentialStore,
@@ -28,6 +32,7 @@ export class LarkHostService {
   readonly wsManager: LarkWsManager
   readonly router: LarkRouter
   readonly bridge: LarkBridge
+  readonly placeNames: ReturnType<typeof createLarkPlaceNamer>
   private readonly deps: LarkHostServiceDeps
   private readonly isEnabled: () => boolean
   private readonly appsCache = new Map<string, LarkAppCredential>()
@@ -47,6 +52,7 @@ export class LarkHostService {
       new LarkCredentialStore(defaultLarkCredentialStorePath(deps.userDataPath))
     this.stateStore =
       deps.stateStore ?? new LarkStateStore(join(deps.userDataPath, 'lark-state.json'))
+    this.placeNames = createLarkPlaceNamer(this.appsCache, this.clients, this.stateStore, deps)
     this.bridge = new LarkBridge({
       seam: deps.seam,
       host: deps.host,
@@ -280,6 +286,7 @@ export class LarkHostService {
     this.wsManager.disconnectApp(appId)
     this.appsCache.delete(appId)
     this.clients.delete(appId)
+    this.placeNames.clearApp(appId)
     this.router.clearAppMemory(appId)
     this.bridge.clearApp(appId)
   }
@@ -308,5 +315,6 @@ export class LarkHostService {
     this.bridge.stopWatching()
     this.appsCache.clear()
     this.clients.clear()
+    this.placeNames.clear()
   }
 }
