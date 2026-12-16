@@ -177,7 +177,11 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
 
   /** Shows an open chat's workspace and selects its tab, as `focusTerminal` reveals a pane: false when
    *  the tab is not open, no window took it, or a newer focus request won. */
-  async focusStructuredAgentSessionTab(workspaceId: string, sessionId: string): Promise<boolean> {
+  async focusStructuredAgentSessionTab(
+    workspaceId: string,
+    sessionId: string,
+    assertCallerActive?: () => void
+  ): Promise<boolean> {
     // A closed chat must not cancel a pending focus it would never claim.
     if (!this.hasPublishedStructuredAgentSessionTab(workspaceId, sessionId)) {
       return false
@@ -185,11 +189,16 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
     return this.terminalFocusNavigationCoalescer.run({
       key: sessionId,
       resolveSuperseded: () => false,
-      run: async (ctx) =>
-        ctx.isCurrent() &&
-        this.hasPublishedStructuredAgentSessionTab(workspaceId, sessionId) &&
-        this.focusLaunchedChatInHostWindow(workspaceId, sessionId) &&
-        ctx.isCurrent()
+      run: async (ctx) => {
+        if (
+          !ctx.isCurrent() ||
+          !this.hasPublishedStructuredAgentSessionTab(workspaceId, sessionId)
+        ) {
+          return false
+        }
+        assertCallerActive?.()
+        return this.focusLaunchedChatInHostWindow(workspaceId, sessionId) && ctx.isCurrent()
+      }
     })
   }
 

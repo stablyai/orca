@@ -18,7 +18,7 @@ export const STRUCTURED_AGENT_SESSION_FOCUS_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: FocusParams,
-    handler: async (params, { runtime, clientKind }) => {
+    handler: async (params, { runtime, clientKind, plugin }) => {
       const resolved = await resolveAgentConversation(runtime, params.sessionId)
       if (resolved.kind !== 'chat') {
         throw new AgentConversationRefusal(
@@ -38,7 +38,9 @@ export const STRUCTURED_AGENT_SESSION_FOCUS_METHODS = [
         navigateHost &&
         (await runtime.focusStructuredAgentSessionTab(
           open.record.location.workspaceId,
-          open.sessionId
+          open.sessionId,
+          // A plugin disabled while this waited behind another focus must not move the window.
+          plugin?.assertActive
         ))
       return { focus: { sessionId: resolved.orcaSessionId, worktreeId, navigated } }
     }

@@ -28,7 +28,7 @@ const chatFocusResult = lazyZodSchema(() =>
 export const PLUGIN_CHAT_ACTIONS_API = {
   'chat.focus': spec({
     summary:
-      "Shows any open native chat's workspace and brings its tab to the front, as clicking it does; desktop app only. `focused` is false when the chat's tab is not open, a newer focus request won or the window did not move to it.",
+      "Shows any open native chat's workspace and brings its tab to the front, as clicking it does; desktop app only. `sessionId` is the chat's Orca session id (`orcaSessionId` in `orca agent list --json`), not the id `agents.list` returns. `focused` is false when the chat's tab is not open, a newer focus request won or the window did not move to it.",
     since: 11,
     scope: 'any-workspace',
     capability: 'workspace:write',

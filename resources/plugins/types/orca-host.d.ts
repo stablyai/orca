@@ -238,7 +238,7 @@ declare module 'orca/host' {
       result: { closed: true }
       surfaces: "worker"
     }
-    /** Shows any open native chat's workspace and brings its tab to the front, as clicking it does; desktop app only. `focused` is false when the chat's tab is not open, a newer focus request won or the window did not move to it. Since host API 1.11. */
+    /** Shows any open native chat's workspace and brings its tab to the front, as clicking it does; desktop app only. `sessionId` is the chat's Orca session id (`orcaSessionId` in `orca agent list --json`), not the id `agents.list` returns. `focused` is false when the chat's tab is not open, a newer focus request won or the window did not move to it. Since host API 1.11. */
     "chat.focus": {
       params: { sessionId: string }
       result: { focused: boolean }
