@@ -157,29 +157,28 @@ export function countPathSpellings(
     counts.get(path) ?? counts.get(listedPathSpelling(path, isCounted, foldsUnicodeSpellings)) ?? 0
 }
 
-function hasPathOrComposed(paths: ReadonlySet<string>, relativePath: string): boolean {
-  if (paths.has(relativePath)) {
-    return true
-  }
-  const composed = composedVariant(relativePath)
-  return composed !== null && paths.has(composed)
-}
-
 export function isPathIgnored(ignored: Set<string>, relativePath: string): boolean {
   if (ignored.size === 0) {
     return false
   }
-  if (hasPathOrComposed(ignored, relativePath)) {
+  if (hasIgnoredAncestor(ignored, relativePath)) {
     return true
   }
-  let candidate = relativePath
+  const composed = composedVariant(relativePath)
+  return composed !== null && hasIgnoredAncestor(ignored, composed)
+}
+
+function hasIgnoredAncestor(ignored: ReadonlySet<string>, candidate: string): boolean {
+  if (ignored.has(candidate)) {
+    return true
+  }
   for (;;) {
     const idx = candidate.lastIndexOf('/')
     if (idx <= 0) {
       return false
     }
     candidate = candidate.slice(0, idx)
-    if (hasPathOrComposed(ignored, candidate)) {
+    if (ignored.has(candidate)) {
       return true
     }
   }
