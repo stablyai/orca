@@ -112,6 +112,26 @@ export function useNativeChatSessionRecreate(input: {
   return useMemo(() => ({ rowId, pending, recreate }), [rowId, pending, recreate])
 }
 
+/** Failure words for the row that offers Recreate session, pointing at the button instead of a new chat. */
+export function nativeChatSessionRecreateNoticeText(
+  kind: string,
+  t: ReturnType<typeof useTranslate>
+): string | null {
+  if (kind === 'savedConversationMissing') {
+    return t(
+      'components.native-chat.sessionRecreate.savedConversationMissing',
+      "Claude couldn't find this chat's saved conversation. Recreate the session to continue with your current sign-in; your next message brings the earlier conversation along."
+    )
+  }
+  if (kind === 'historyInOtherAccount') {
+    return t(
+      'components.native-chat.sessionRecreate.historyInOtherAccount',
+      "This chat's history is in another Claude account. Switch back to that account, or recreate the session to continue with your current sign-in; your next message brings the earlier conversation along."
+    )
+  }
+  return null
+}
+
 export function NativeChatSessionRecreateButton({
   rowId
 }: {

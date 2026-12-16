@@ -30,7 +30,10 @@ import {
 import { useNativeChatOrcaStopView } from './native-chat-orca-stop-context'
 import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-chat-usage-limit-dock-state'
 import { NativeChatInterruptedContinueButton } from '../../usage/NativeChatInterruptedContinue'
-import { NativeChatSessionRecreateButton } from './NativeChatSessionRecreate'
+import {
+  NativeChatSessionRecreateButton,
+  nativeChatSessionRecreateNoticeText
+} from './NativeChatSessionRecreate'
 import { nativeChatOrcaStopRowText } from '../../../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
 import { sayNativeChatOrcaStopTranslated } from './native-chat-orca-stop-words-text'
 import { openBotSettings } from '@/components/bots/bot-settings-open'
@@ -254,24 +257,30 @@ export function NativeChatNoticeRow({
   const continueOffered =
     orcaStop?.turnItemId !== undefined && orcaStop.turnItemId === orcaStopView.offeredTurnItemId
   const failure = readWholeAgentSessionFailureFact(block.failure)
-  const text = named
-    ? nativeChatOrcaStopRowText(
-        orcaStop.cause,
-        machine,
-        { continueAvailable, remoteHost },
-        sayNativeChatOrcaStopTranslated
-      )
-    : (hostCopyStatusRowText(block, t) ??
-      nativeChatFailureNoticeText({
-        text: block.text,
-        failure,
-        agentName,
-        hostAgentName,
-        hostLabel,
-        remoteHost,
-        wslDistro,
-        t
-      }))
+  const recreateText =
+    failure && messageId !== undefined && orcaStopView.sessionRecreate?.rowId === messageId
+      ? nativeChatSessionRecreateNoticeText(failure.kind, t)
+      : null
+  const text = recreateText
+    ? recreateText
+    : named
+      ? nativeChatOrcaStopRowText(
+          orcaStop.cause,
+          machine,
+          { continueAvailable, remoteHost },
+          sayNativeChatOrcaStopTranslated
+        )
+      : (hostCopyStatusRowText(block, t) ??
+        nativeChatFailureNoticeText({
+          text: block.text,
+          failure,
+          agentName,
+          hostAgentName,
+          hostLabel,
+          remoteHost,
+          wslDistro,
+          t
+        }))
   const failureDetail = agentSessionFailureDetailText(failure)
   // The dock's card says the chat's current stop, and a past one leaves only Antigravity's sign-in
   // offer; a current notice the card is not saying (e.g. a /compact's) keeps its full row.
