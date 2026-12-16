@@ -6,6 +6,8 @@ export type JournalRequestMark = {
   mark: string
   fence: number
   clientMessageId?: string
+  /** The original task was rejected before the provider took it. */
+  undeliveredTaskDispatchId?: string
   turnState?: string
   commandTurn?: true
   personStopped?: boolean
