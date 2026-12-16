@@ -52,7 +52,7 @@ export type HostQuerySignal = {
   floorMs?: number
   // Narrows a listed event to the queries it names; without it every query in the family is stale.
   matches?: (event: HostSignalEvent, target: HostQueryTarget, key?: QueryKey) => boolean
-  catchUp?: (key: QueryKey, alreadyReady: boolean) => boolean
+  catchUp?: (key: QueryKey, duplicate: boolean) => boolean
 }
 
 type HostQueryFetch<TInput extends HostQueryParams, TData> = (

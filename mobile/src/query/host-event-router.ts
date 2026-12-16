@@ -101,6 +101,8 @@ function startHostEventRouter(
   }
   // When the stream last said it was live (0: never); a replayed ready may have missed events since.
   let readyAt = 0
+  let subscriptionId: string | undefined
+  let same = false
   const floorTimers = new Map<string, ReturnType<typeof setTimeout>>()
   const signalledQueries = (matches: (signal: HostQuerySignal, query: Query) => boolean): Query[] =>
     queryClient.getQueryCache().findAll({
@@ -144,14 +146,14 @@ function startHostEventRouter(
   const catchUp = (readSince: number): void => {
     for (const query of signalledQueries(() => true)) {
       if (query.state.fetchStatus === 'fetching') {
-        if (readSince === Infinity && signalOf(query)?.catchUp?.(query.queryKey, ready) !== false) {
+        if (readSince === Infinity && signalOf(query)?.catchUp?.(query.queryKey, same) !== false) {
           onChange(query)
         }
         continue
       }
       if (
         query.state.dataUpdatedAt >= readSince ||
-        signalOf(query)?.catchUp?.(query.queryKey, ready) === false
+        signalOf(query)?.catchUp?.(query.queryKey, same) === false
       ) {
         continue
       }
@@ -173,6 +175,8 @@ function startHostEventRouter(
     if (event.type === 'ready') {
       // Events are not queued while disconnected or between a stream's end and its reopen.
       if (!('joined' in event)) {
+        same = ready && subscriptionId === event.subscriptionId
+        subscriptionId = event.subscriptionId
         invalidateHostSettingsCache(client)
       }
       if ('replayed' in event) {

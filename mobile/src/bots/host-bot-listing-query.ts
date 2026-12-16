@@ -44,12 +44,11 @@ const listingQuery = defineHostQuery<HostQueryParams, Answer>({
       })
       return true
     },
-    catchUp(key, alreadyReady) {
-      if (alreadyReady) {
-        return false
+    catchUp(key, duplicate) {
+      if (!duplicate) {
+        pending.set(key, reads.ALL_FACTS)
       }
-      pending.set(key, reads.ALL_FACTS)
-      return true
+      return !duplicate
     }
   }
 })
@@ -143,7 +142,7 @@ export function deadlineFor(key: Query.QueryKey, result: Query.UseQueryResult<An
   const scheduled = Math.min(countsAt, groupsAt)
   if (
     fetchStatus !== 'idle' ||
-    (data ? scheduled === Infinity : !error) ||
+    (!error && (!data || scheduled === Infinity)) ||
     failures > MAX_RETRIES
   ) {
     return null
