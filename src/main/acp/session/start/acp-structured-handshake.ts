@@ -276,8 +276,11 @@ export async function initializeAcpStructuredSession(
   child.childStops = childStops
   child.lane = liveLane
   cursorSync.bindAcpResumeCursor(child, deps, resumeCursor)
+  const steering = spec.dialect.sessionSteering
   child.turns = new AcpStructuredTurns({
-    steeringSessionId: spec.dialect.sessionSteering?.(initialized) ? started.sessionId : undefined,
+    steering: steering?.supported(initialized)
+      ? { sessionId: started.sessionId, protocol: steering }
+      : undefined,
     connection,
     withdrawRequests: () => prompts.withdrawAll(),
     withdrawPromptRequests: (clientMessageId) => prompts.withdrawPrompt(clientMessageId),

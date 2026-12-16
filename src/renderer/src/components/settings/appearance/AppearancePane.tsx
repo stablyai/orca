@@ -222,7 +222,7 @@ export function AppearancePane({
             title={t('auto.components.settings.AppearancePane.907888cd09', 'App icon')}
             description={t(
               'auto.components.settings.AppearancePane.0cd9b8228f',
-              'Choose the app icon shown in the Dock and window switcher.'
+              'Appears in the Dock and window switcher.'
             )}
             keywords={getAppIconEntries().flatMap((entry) => [
               entry.title,

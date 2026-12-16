@@ -85,8 +85,7 @@ function failedContinueOpener(
     const turn = readAgentJournalTurn(item.body)
     if (
       !turn?.userItemId ||
-      agentTurnVerdict({ state: turn.state, outcome: readAgentJournalTurnOutcome(turn) }) !==
-        'failure' ||
+      !isFailedTurn(turn) ||
       (!classified && !turnSignedOut(state, item.itemId, floor))
     ) {
       return null
@@ -173,6 +172,7 @@ function resolveSwitchedContinueRoot(
       ? {
           ...base,
           chain: readUsageLimitChain(state, ptr.turnItemId, rootPos).chain,
+          turnEndedAt: rootTurn.completedAt ?? rootItem.recoveredAt,
           ...(origLimit.resetsAt !== undefined && { resetsAt: origLimit.resetsAt })
         }
       : null
@@ -278,7 +278,7 @@ export function readJournalSqlSignedOutContinue(
         chain: readUsageLimitChain(state, prev.item.itemId, prev.position).chain,
         ...(fence === undefined ? {} : { fence }),
         resetsAt: limit.resetsAt,
-        turnEndedAt: prev.item.recoveredAt ?? prevTurn.completedAt,
+        turnEndedAt: prevTurn.completedAt ?? prev.item.recoveredAt,
         signedOut: { at: head.at, ...(head.fence !== undefined ? { fence: head.fence } : {}) }
       }
     }

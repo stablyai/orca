@@ -1,9 +1,4 @@
-import { extname } from 'node:path'
-import type { Dirent } from 'node:fs'
-import { setImmediate } from 'node:timers/promises'
 import { readdir } from 'node:fs/promises'
-import { openDirectory } from '../../../shared/open-directory'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { forEachSessionFile } from '../../ai-vault/discovery/session-scanner-discovery'
 import {
   COMPRESSED_ROLLOUT_SUFFIX,
@@ -25,7 +20,6 @@ export type HostSessionLookupOptions = {
   strictErrors?: boolean
   assertCurrent?: () => void
   includeCompressed?: boolean
-  streamDirectory?: boolean
 }
 
 export async function findHostSessionFile(
@@ -61,17 +55,9 @@ export async function findHostSessionFile(
   const { fileMatchesId, directoryPredicate } = SESSION_FILE_ID_LAYOUTS[agent]
   const wanted = (id: string): boolean => id === sessionId
   const compressed = agent === 'codex' && options.includeCompressed === true
-  const extensions = new Set(compressed ? ['.jsonl', COMPRESSED_ROLLOUT_SUFFIX] : ['.jsonl'])
   // An id names one file, so the walk stops at the first match through its own abort reason.
   const found = new AbortController()
   let hit: string | null = null
-  let visited = 0
-  const matches = (path: string) =>
-    path.endsWith(COMPRESSED_ROLLOUT_SUFFIX)
-      ? compressed &&
-        path.endsWith(`.jsonl${COMPRESSED_ROLLOUT_SUFFIX}`) &&
-        fileMatchesId(rolloutTwinPath(path), sessionId)
-      : fileMatchesId(path, sessionId)
   try {
     // The walk handles missing roots; synchronous existence probes would block the main thread.
     await forEachSessionFile(
@@ -79,45 +65,24 @@ export async function findHostSessionFile(
       agent,
       [],
       {
-        extensions,
-        filePredicate: matches,
+        extensions: new Set(compressed ? ['.jsonl', COMPRESSED_ROLLOUT_SUFFIX] : ['.jsonl']),
+        filePredicate: (path) =>
+          path.endsWith(COMPRESSED_ROLLOUT_SUFFIX)
+            ? path.endsWith(`.jsonl${COMPRESSED_ROLLOUT_SUFFIX}`) &&
+              fileMatchesId(rolloutTwinPath(path), sessionId)
+            : fileMatchesId(path, sessionId),
         directoryPredicate: directoryPredicate
           ? (name, depth) => directoryPredicate(name, depth, wanted)
           : undefined,
         signal: signal ? AbortSignal.any([signal, found.signal]) : found.signal,
         readDirectory:
-          assertCurrent || options.streamDirectory
-            ? async (path) => {
-                assertCurrent?.()
-                if (options.streamDirectory) {
-                  const entries: Dirent[] = []
-                  for await (const entry of await openDirectory(path)) {
-                    signal?.throwIfAborted()
-                    if (++visited % 4096 === 0) {
-                      await setImmediate(undefined, { signal })
-                      assertCurrent?.()
-                    }
-                    if (entry.isDirectory()) {
-                      entries.push(entry)
-                    } else if (
-                      entry.isFile() &&
-                      extensions.has(extname(entry.name).toLowerCase()) &&
-                      matches(entry.name)
-                    ) {
-                      return [entry]
-                    }
-                  }
-                  assertCurrent?.()
-                  return entries
-                }
-                const pending = readdir(path, { withFileTypes: true })
-                const entries = signal
-                  ? await waitForPromiseWithSignal(pending, signal)
-                  : await pending
-                assertCurrent?.()
-                return entries
-              }
-            : undefined,
+          assertCurrent &&
+          (async (path) => {
+            assertCurrent()
+            const entries = await readdir(path, { withFileTypes: true })
+            assertCurrent()
+            return entries
+          }),
         strictErrors
       },
       (path) => {
