@@ -12,6 +12,8 @@ import {
   warmTerminalPaneAccounts
 } from './terminal-pane-account-registry'
 import { matchTerminalPaneAccount } from './terminal-pane-account-match'
+import { appendBatch } from './terminal-pane-account-storage'
+import type * as Storage from './terminal-pane-account-storage'
 import {
   isTerminalOutcomeHandled,
   trackTerminalOutcome,
@@ -23,6 +25,11 @@ let tempDir: string | null = null
 vi.mock('../../../codex/configuration/homes/codex-home-paths', () => ({
   getOrcaUserDataPath: () => tempDir ?? tmpdir()
 }))
+
+vi.mock('./terminal-pane-account-storage', async (importOriginal) => {
+  const actual = await importOriginal<typeof Storage>()
+  return { ...actual, appendBatch: vi.fn(actual.appendBatch) }
+})
 
 afterEach(() => {
   resetTerminalPaneAccountRegistryForTests()
@@ -141,6 +148,25 @@ describe('terminal pane account registry and replay dedupe (D5)', () => {
     await warmTerminalPaneAccounts()
     expect(peekTerminalPaneAccount('new')).toEqual(row)
     expect(peekTerminalPaneAccount('old')).toBeNull()
+  })
+
+  it('persists a forget after an append that committed its bytes but reported failure', async () => {
+    tempDir = mkdtempSync(join(tmpdir(), 'orca-pane-eio-'))
+    const real = vi.mocked(appendBatch).getMockImplementation()!
+    // Fail the flush and its retry so the bind stays out of the cache.
+    vi.mocked(appendBatch).mockImplementation(async (...args) => {
+      await real(...args)
+      throw Object.assign(new Error('close failed'), { code: 'EIO' })
+    })
+    const row = { provider: 'codex' as const, paneKey: 'a', incarnationId: 'one', accountId: null }
+    recordTerminalPaneAccount('p', row)
+    await flushTerminalPaneAccounts()
+    vi.mocked(appendBatch).mockImplementation(real)
+    forgetTerminalPaneAccount('p')
+    await flushTerminalPaneAccounts()
+    resetTerminalPaneAccountRegistryForTests()
+    await warmTerminalPaneAccounts()
+    expect(peekTerminalPaneAccount('p')).toBeNull()
   })
 
   it('dedupes replay/live overlap by original turnEndedAt and allows retry when pane was unhydrated', () => {

@@ -36,6 +36,8 @@ let checkpointAt = 0
 let warmInFlight: Promise<boolean> | null = null
 let flushInFlight: Promise<void> | null = null
 const pending = new Map<string, TerminalPaneAccountRecord | null>()
+// A failed append may still have committed its bytes, so the cache cannot vouch for these IDs.
+const uncertain = new Set<string>()
 
 const registryPath = (): string => join(getOrcaUserDataPath(), 'terminal-pane-accounts.json')
 
@@ -147,7 +149,7 @@ function parseRegistry(base: string, journal: string): Panes {
   return panes
 }
 
-function trimPanes(panes: Map<string, TerminalPaneAccountRecord | null>): void {
+function trimPanes(panes: Map<string, unknown> | Set<string>): void {
   while (panes.size > MAX_TRACKED_PANES) {
     const oldest = panes.keys().next().value
     if (oldest === undefined) {
@@ -164,6 +166,7 @@ async function compact(path: string, panes: Panes): Promise<void> {
     generation = next
     loggedChanges = 0
     checkpointAt = 2 * MAX_TRACKED_PANES - panes.size
+    uncertain.clear()
     // After rename, even an interrupted cleanup leaves the old generation inert.
     await rm(journalPath(), { force: true })
   } catch (error) {
@@ -183,15 +186,24 @@ async function flushAsync(): Promise<boolean> {
   }
   const snapshot = [...pending.entries()]
   const panes = cached
-  const changes = snapshot.filter(([id, record]) =>
-    record ? !sameRecord(panes.get(id), record) : panes.has(id)
+  const changes = snapshot.filter(
+    ([id, record]) =>
+      uncertain.has(id) || (record ? !sameRecord(panes.get(id), record) : panes.has(id))
   )
   if (changes.length) {
     try {
       await appendBatch(journalPath(), generation, changes)
     } catch (error) {
+      for (const [id] of changes) {
+        uncertain.delete(id)
+        uncertain.add(id)
+      }
+      trimPanes(uncertain)
       console.warn('[terminal-pane-accounts] Failed to persist registry:', error)
       return false
+    }
+    for (const [id] of changes) {
+      uncertain.delete(id)
     }
     applyChanges(panes, changes)
     loggedChanges += changes.length
@@ -318,4 +330,5 @@ export function resetTerminalPaneAccountRegistryForTests(): void {
   warmInFlight = null
   flushInFlight = null
   pending.clear()
+  uncertain.clear()
 }
