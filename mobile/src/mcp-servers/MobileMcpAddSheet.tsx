@@ -1,7 +1,7 @@
 // Add an MCP server: Custom server on top, then the apps the desktop's Add dialog lists, with search
 // and the category filter in the bar under the thumb, as Add a connector has them. An app already on
 // the host says Added and opens its page; one that takes a token opens Custom server filled in.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { Plus, SlidersHorizontal, X } from 'lucide-react-native'
 import { botMcpAppLine } from '../../../src/shared/bots/bot-app-lines'
@@ -21,8 +21,7 @@ import { useSheetPageFooter } from '../components/nav-bar/sheet-page-scroll'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
-import { colors } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileMcpCustomServerPage, type McpCustomPreset } from './MobileMcpCustomServerPage'
 import { mcpServerAdd, type PhoneMcpServer } from './mcp-server-operations'
@@ -36,12 +35,15 @@ export function MobileMcpAddSheet(props: {
   hostName: string
   servers: readonly PhoneMcpServer[]
   online: boolean
+  banner?: ReactNode
   onClose: () => void
   /** A server on the host now, added here or already there: its page opens. */
   onOpen: (server: PhoneMcpServer) => void
+  /** Multiple servers added at once from a pasted config: return to the list with all of them. */
+  onAddedMany: (servers: PhoneMcpServer[]) => void
 }) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const colors = useMobileColors()
   const [page, setPage] = useState<Page>({ kind: 'catalog' })
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<McpServerCatalogCategory | null>(null)
@@ -154,8 +156,18 @@ export function MobileMcpAddSheet(props: {
         taken={taken}
         preset={page.preset}
         online={props.online}
+        banner={props.banner}
         onCancel={() => setPage({ kind: 'catalog' })}
-        onAdded={(server) => open.current && props.onOpen(server)}
+        onAdded={(addedServers) => {
+          if (!open.current) {
+            return
+          }
+          if (addedServers.length === 1 && addedServers[0]) {
+            props.onOpen(addedServers[0])
+          } else if (addedServers.length > 1) {
+            props.onAddedMany(addedServers)
+          }
+        }}
       />
     )
   }
@@ -198,6 +210,7 @@ export function MobileMcpAddSheet(props: {
           />
         }
       />
+      {props.banner}
       <SettingsSection first separatorInset={LIST_LEADING_INSET}>
         <ListRow
           title={t('mcpServers.customServer', 'Custom server')}

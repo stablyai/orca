@@ -1,0 +1,131 @@
+// A packaged daemon left over from before an update, kept because it was busy, is replaced once its
+// terminals and agents drain, on every platform (#57828).
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
+const { stale } = vi.hoisted(() => ({ stale: { value: true } }))
+vi.mock('../../launch/daemon-bundle-staleness', () => ({
+  isDaemonStaleForCurrentBundle: async () => stale.value
+}))
+
+import { DaemonPtyAdapter } from './daemon-pty-adapter'
+import { STALE_BUNDLE_RECHECK_MS } from './stale-bundle-recheck'
+
+let live: { sessions: number; relays: number }
+
+function staleAdapter(): { adapter: DaemonPtyAdapter; respawns: string[] } {
+  const respawns: string[] = []
+  const adapter = new DaemonPtyAdapter({
+    socketPath: '/nonexistent',
+    tokenPath: '/nonexistent',
+    runtimeDir: '/nonexistent-runtime',
+    packagedAppVersion: '1.4.291',
+    respawn: async (reason) => {
+      respawns.push(reason)
+    }
+  })
+  Object.assign(adapter, {
+    ensureConnected: async () => {},
+    client: {
+      ensureConnected: async () => {},
+      disconnect: () => {},
+      request: async (method: string) => {
+        if (method !== 'listSessions') {
+          throw new Error(`unexpected ${method}`)
+        }
+        return {
+          sessions: Array.from({ length: live.sessions }, (_, index) => ({
+            sessionId: `s-${index}`,
+            isAlive: true
+          })),
+          liveRelays: live.relays
+        }
+      }
+    }
+  })
+  return { adapter, respawns }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  stale.value = true
+  live = { sessions: 1, relays: 1 }
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+it('keeps re-checking a busy stale daemon and replaces it at its first idle check', async () => {
+  const { adapter, respawns } = staleAdapter()
+  adapter.watchStaleBundleDaemon()
+
+  // A terminal and a kept agent: preserved, and looked at again later.
+  await vi.advanceTimersByTimeAsync(STALE_BUNDLE_RECHECK_MS)
+  expect(respawns).toEqual([])
+  // Terminals gone, an agent still kept: the agent alone keeps it too.
+  live = { sessions: 0, relays: 1 }
+  await vi.advanceTimersByTimeAsync(STALE_BUNDLE_RECHECK_MS)
+  expect(respawns).toEqual([])
+
+  live = { sessions: 0, relays: 0 }
+  await vi.advanceTimersByTimeAsync(STALE_BUNDLE_RECHECK_MS)
+  expect(respawns).toEqual(['stale_bundle'])
+  adapter.dispose()
+})
+
+it('stops once the daemon is current, and never fires after dispose', async () => {
+  const current = staleAdapter()
+  stale.value = false
+  current.adapter.watchStaleBundleDaemon()
+  await vi.advanceTimersByTimeAsync(STALE_BUNDLE_RECHECK_MS)
+  live = { sessions: 0, relays: 0 }
+  stale.value = true
+  await vi.advanceTimersByTimeAsync(STALE_BUNDLE_RECHECK_MS * 3)
+  expect(current.respawns).toEqual([])
+
+  const disposed = staleAdapter()
+  disposed.adapter.watchStaleBundleDaemon()
+  disposed.adapter.dispose()
+  await vi.advanceTimersByTimeAsync(STALE_BUNDLE_RECHECK_MS * 3)
+  expect(disposed.respawns).toEqual([])
+})
+
+it('watches nothing for an unpackaged (dev) app', async () => {
+  const respawns: string[] = []
+  const adapter = new DaemonPtyAdapter({
+    socketPath: '/nonexistent',
+    tokenPath: '/nonexistent',
+    runtimeDir: '/nonexistent-runtime',
+    packagedAppVersion: null,
+    respawn: async (reason) => {
+      respawns.push(reason)
+    }
+  })
+  live = { sessions: 0, relays: 0 }
+  adapter.watchStaleBundleDaemon()
+  await vi.advanceTimersByTimeAsync(STALE_BUNDLE_RECHECK_MS * 2)
+  expect(respawns).toEqual([])
+})
+
+it('recycles stale packaged daemons on Windows and Linux desktops too, never in dev', async () => {
+  const { setAppEnvironment } = await import('../../../../shared/app-lifecycle/app-environment')
+  const { resolveStaleDaemonRecycleVersion } = await import('../../launch/daemon-launch-paths')
+  const environment = (packaged: boolean) => ({
+    getPath: () => '/nonexistent',
+    getAppPath: () => '/nonexistent',
+    getVersion: () => '1.4.291',
+    isPackaged: () => packaged,
+    onWillQuit: () => {},
+    exit: () => {},
+    getAppMetrics: () => []
+  })
+  for (const platform of ['win32', 'linux', 'darwin'] as const) {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
+    setAppEnvironment(environment(true))
+    expect(resolveStaleDaemonRecycleVersion()).toBe('1.4.291')
+    setAppEnvironment(environment(false))
+    expect(resolveStaleDaemonRecycleVersion()).toBeNull()
+  }
+})

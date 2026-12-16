@@ -11,33 +11,35 @@ export function updateTerminalCounts(
   count: (options: OrcadTerminalCensusRequestOptions) => Promise<OrcadTerminalCensus>
 ): {
   countFirst: () => Promise<OrcadTerminalCensus>
-  recountCensus: () => Promise<OrcadTerminalCensus>
-  releaseIncumbentAdmission: () => Promise<void>
+  recountCensus: (admissionFenceId?: string) => Promise<OrcadTerminalCensus>
+  releaseIncumbentAdmission: (admissionFenceId?: string) => Promise<void>
 } {
   // Release finished automation shells or scheduled hosts would defer every update; the server restarts anyway.
   const release = { releaseFinishedAutomationTerminals: true }
   return {
     countFirst: () => count(release),
-    recountCensus: () =>
-      count({ ...release, closeAdmissionForMs: ORCAD_UPDATE_ADMISSION_FENCE_MS }),
-    releaseIncumbentAdmission: async () => {
-      await count({ closeAdmissionForMs: 0 })
+    recountCensus: (admissionFenceId) =>
+      count({ ...release, closeAdmissionForMs: ORCAD_UPDATE_ADMISSION_FENCE_MS, admissionFenceId }),
+    releaseIncumbentAdmission: async (admissionFenceId) => {
+      await count({ closeAdmissionForMs: 0, admissionFenceId })
     }
   }
 }
 
 export type FencedStop<Stopped, Refused> = {
+  /** Present when the serving slot understands instance-bound admission proof. */
+  admissionFenceId?: string
   /** Counts again, closing admission; called under the host lock, so no peer's fence is touched. */
-  recountCensus: () => Promise<OrcadTerminalCensus>
-  releaseIncumbentAdmission: () => Promise<void>
+  recountCensus: (admissionFenceId?: string) => Promise<OrcadTerminalCensus>
+  releaseIncumbentAdmission: (admissionFenceId?: string) => Promise<void>
   now: () => number
   refuse: (census: OrcadTerminalCensus) => Refused | null
   /** What must land between the count and the stop, such as the journal. */
-  prepare?: () => Promise<void>
+  prepare?: (admissionDeadline?: number) => Promise<void>
   /** The refusal once the count may have outlived its fence. */
   stale: () => Refused
   /** `stillFenced` is for reads that run before the stop is actually sent. */
-  stop: (stillFenced: () => boolean) => Promise<Stopped>
+  stop: (stillFenced: () => boolean, admissionDeadline?: number) => Promise<Stopped>
   /** Whether the stop may have been sent; if not, the server keeps serving and admission reopens. */
   stopMayHaveBeenSent: (stopped: Stopped) => boolean
 }
@@ -48,16 +50,29 @@ export async function runFencedStop<Stopped, Refused>(
 ): Promise<{ refused: Refused } | { stopped: Stopped }> {
   // Start the deadline before recount so it expires before the server's admission fence.
   const stopBy = fence.now() + ORCAD_UPDATE_ADMISSION_STOP_BY_MS
-  const reopen = (): Promise<void> => fence.releaseIncumbentAdmission().catch(() => {})
-  const refusal = fence.refuse(
-    await fence.recountCensus().catch(() => UNVERIFIABLE_ORCAD_TERMINAL_CENSUS)
-  )
+  const { admissionFenceId } = fence
+  const reopen = (): Promise<void> =>
+    fence.releaseIncumbentAdmission(admissionFenceId).catch(() => {})
+  const census = await fence
+    .recountCensus(admissionFenceId)
+    .catch(() => UNVERIFIABLE_ORCAD_TERMINAL_CENSUS)
+  const refusal = fence.refuse(census)
   if (refusal !== null) {
     await reopen()
     return { refused: refusal }
   }
+  const admissionDeadline = admissionFenceId ? census.admissionClosedUntil : undefined
+  if (
+    admissionFenceId &&
+    (admissionDeadline === undefined ||
+      admissionDeadline <= 0 ||
+      !Number.isSafeInteger(admissionDeadline))
+  ) {
+    await reopen()
+    return { refused: fence.stale() }
+  }
   try {
-    await fence.prepare?.()
+    await fence.prepare?.(admissionDeadline)
   } catch (error) {
     await reopen()
     throw error
@@ -66,7 +81,7 @@ export async function runFencedStop<Stopped, Refused>(
     await reopen()
     return { refused: fence.stale() }
   }
-  const stopped = await fence.stop(() => fence.now() <= stopBy)
+  const stopped = await fence.stop(() => fence.now() <= stopBy, admissionDeadline)
   if (!fence.stopMayHaveBeenSent(stopped)) {
     await reopen()
   }

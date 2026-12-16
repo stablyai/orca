@@ -7,7 +7,7 @@ import {
   proposalIdentity,
   type BotProposal
 } from '../../../../shared/bots/bot-proposal'
-import { botTemplate } from '../../../../shared/bots/bot-templates'
+import { botTemplate, type BotTemplateSkill } from '../../../../shared/bots/bot-templates'
 import { botTemplateText } from '../../../../shared/bots/bot-template-text'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { finalSentenceStop, joinSentences } from '../../../../shared/text/sentence-joining'
@@ -109,6 +109,38 @@ export function canonicalDraft(
     does: kept(draft.does, shown.does, own.does),
     reports: kept(draft.reports, shown.reports, own.reports)
   }
+}
+
+/** Whether the dialog differs from what it opened with — a typed field, a picture, agent or
+ *  permission choice (`setupDirty`), or a template skill switched off — so leaving must confirm
+ *  the discard. */
+export function hasUnsavedNewBotDraft(
+  current: {
+    typedName: string | null
+    draft: NewBotDraft
+    setupDirty: boolean
+    skills: ReadonlySet<BotTemplateSkill>
+  },
+  opened: {
+    proposal: BotProposal | undefined
+    fromShare: boolean
+    initialName: string | undefined
+    initialPurpose: string | undefined
+  }
+): boolean {
+  const initial = draftOf(opened.proposal, opened.initialPurpose)
+  const skills = botTemplate(opened.proposal?.templateId)?.skills ?? []
+  return (
+    current.setupDirty ||
+    current.skills.size !== skills.length ||
+    skills.some((skill) => !current.skills.has(skill)) ||
+    current.typedName !==
+      (opened.fromShare ? null : (opened.proposal?.name ?? opened.initialName ?? '')) ||
+    current.draft.purpose !== initial.purpose ||
+    current.draft.watches !== initial.watches ||
+    current.draft.does !== initial.does ||
+    current.draft.reports !== initial.reports
+  )
 }
 
 /** Whether the identity box still holds the template's text, as written or as shown. */

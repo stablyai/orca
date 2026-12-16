@@ -18,7 +18,6 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { colors } from '../../theme/mobile-theme'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
 import type { PhoneBot } from '../host-bots-operations'
@@ -34,6 +33,8 @@ import {
   useGoogleAccountCalls,
   type PhoneGoogle
 } from './phone-google-accounts'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 
 /** What a new account asks for: what this one has, as the desktop's Add another Google account. */
 function accountChoices(account: GoogleAccount) {
@@ -61,6 +62,7 @@ export function MobileBotGooglePage(props: {
   /** Google's sign-in; `account`: the account page to come back to. */
   onSignIn: (ask: GoogleSignInAsk, account?: string) => void
 }) {
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { bot, google, hostName } = props
   // An older host signs Google in only itself, so its pages say so instead.
@@ -110,286 +112,299 @@ export function MobileBotGooglePage(props: {
     return () => back.remove()
   }, [turningOn, refresh])
 
-  if (disconnecting) {
-    return (
-      <GoogleDisconnectConfirm
-        client={props.client}
-        google={google}
-        {...disconnecting}
-        onClose={() => setDisconnecting(null)}
-        onConfirmed={() => setOpenAccount(null)}
-        failed={failed}
-      />
-    )
-  }
-  if (confirmRemove) {
-    return (
-      <ConfirmContent
-        title={t('bots.google.bot.removeTitle', 'Remove Google from {{name}}?', { name: bot.name })}
-        message={t(
-          'bots.google.bot.removeNoteOnHost',
-          '{{name}} can no longer use your Gmail, Calendar and Drive. Google stays connected on {{host}}.',
-          { name: bot.name, host: hostName }
-        )}
-        confirmLabel={t('bots.google.bot.removeConfirm', 'Remove')}
-        destructive
-        onCancel={() => setConfirmRemove(false)}
-        onConfirm={() => {
-          setConfirmRemove(false)
-          const client = props.client
-          if (!client) {
-            return
-          }
-          setBusy(true)
-          void googleBotSet
-            .request(client, { botId: bot.id, on: false }, { failWhenDisconnected: true })
-            .then((reply) => googleBotSet.interpret(reply))
-            .then(() => props.onBack(), failed)
-            .finally(() => setBusy(false))
-        }}
-      />
-    )
-  }
-
-  const several = accounts.length > 1
-  // The account the bot uses: the host's default, or the only one; its readiness is the page's.
-  // With several, a host whose saved default it can't read says null: the person picks one first.
-  const shown =
-    accounts.find((account) => account.email === defaultAccount) ??
-    (several && defaultAccount === null ? undefined : accounts[0])
-  const problemCount = (account: GoogleAccount) => googleProblemCount(account, t)
-  const servicesGroup = (account: GoogleAccount, first: boolean) =>
-    account.status === 'reconnect' ? null : (
-      <GoogleReadinessGroup
-        account={account}
-        google={google}
-        botName={first ? null : bot.name}
-        hostName={hostName}
-        online={props.online}
-        first={first}
-        showToast={props.showToast}
-        onAllowAgain={
-          signsIn
-            ? () => props.onSignIn({ account: account.email }, first ? account.email : undefined)
-            : null
-        }
-      />
-    )
-  const ended = signsIn
-    ? t('bots.google.headline.ended', 'Google access ended.')
-    : t('bots.google.headline.endedOnHost', 'Google access ended. Sign in again on {{host}}.', {
-        host: hostName
-      })
-  // Google's own reason, when it gave one, follows Orca's sentence.
-  const endedText = (account: GoogleAccount) =>
-    account.googleError ? `${ended}\n${account.googleError}` : ended
-  // An ended sign-in's one fix, in the slot its services had.
-  const reconnectGroup = (account: GoogleAccount, back: string | undefined) =>
-    signsIn ? (
-      <SettingsSection>
-        <ListRow
-          leading={<ArrowUpRight size={18} color={colors.accentBlue} />}
-          accent
-          title={t('bots.google.reconnect', 'Reconnect')}
-          accessibilityRole="link"
-          disabled={!props.online}
-          onPress={() => props.onSignIn({ account: account.email }, back)}
+  // An account's page slides in over Google's.
+  const levelNode = (): ReactNode => {
+    if (disconnecting) {
+      return (
+        <GoogleDisconnectConfirm
+          client={props.client}
+          google={google}
+          {...disconnecting}
+          onClose={() => setDisconnecting(null)}
+          onConfirmed={() => setOpenAccount(null)}
+          failed={failed}
         />
-      </SettingsSection>
-    ) : null
-  if (opened) {
-    const canSetDefault = several && defaultAccount !== undefined && opened.email !== defaultAccount
+      )
+    }
+    if (confirmRemove) {
+      return (
+        <ConfirmContent
+          title={t('bots.google.bot.removeTitle', 'Remove Google from {{name}}?', {
+            name: bot.name
+          })}
+          message={t(
+            'bots.google.bot.removeNoteOnHost',
+            '{{name}} can no longer use your Gmail, Calendar and Drive. Google stays connected on {{host}}.',
+            { name: bot.name, host: hostName }
+          )}
+          confirmLabel={t('bots.google.bot.removeConfirm', 'Remove')}
+          destructive
+          onCancel={() => setConfirmRemove(false)}
+          onConfirm={() => {
+            setConfirmRemove(false)
+            const client = props.client
+            if (!client) {
+              return
+            }
+            setBusy(true)
+            void googleBotSet
+              .request(client, { botId: bot.id, on: false }, { failWhenDisconnected: true })
+              .then((reply) => googleBotSet.interpret(reply))
+              .then(() => props.onBack(), failed)
+              .finally(() => setBusy(false))
+          }}
+        />
+      )
+    }
+
+    const several = accounts.length > 1
+    // The account the bot uses: the host's default, or the only one; its readiness is the page's.
+    // With several, a host whose saved default it can't read says null: the person picks one first.
+    const shown =
+      accounts.find((account) => account.email === defaultAccount) ??
+      (several && defaultAccount === null ? undefined : accounts[0])
+    const problemCount = (account: GoogleAccount) => googleProblemCount(account, t)
+    const servicesGroup = (account: GoogleAccount, first: boolean) =>
+      account.status === 'reconnect' ? null : (
+        <GoogleReadinessGroup
+          account={account}
+          google={google}
+          botName={first ? null : bot.name}
+          hostName={hostName}
+          online={props.online}
+          first={first}
+          showToast={props.showToast}
+          onAllowAgain={
+            signsIn
+              ? () => props.onSignIn({ account: account.email }, first ? account.email : undefined)
+              : null
+          }
+        />
+      )
+    const ended = signsIn
+      ? t('bots.google.headline.ended', 'Google access ended.')
+      : t('bots.google.headline.endedOnHost', 'Google access ended. Sign in again on {{host}}.', {
+          host: hostName
+        })
+    // Google's own reason, when it gave one, follows Orca's sentence.
+    const endedText = (account: GoogleAccount) =>
+      account.googleError ? `${ended}\n${account.googleError}` : ended
+    // An ended sign-in's one fix, in the slot its services had.
+    const reconnectGroup = (account: GoogleAccount, back: string | undefined) =>
+      signsIn ? (
+        <SettingsSection>
+          <ListRow
+            leading={<ArrowUpRight size={18} color={colors.accentBlue} />}
+            accent
+            title={t('bots.google.reconnect', 'Reconnect')}
+            accessibilityRole="link"
+            disabled={!props.online}
+            onPress={() => props.onSignIn({ account: account.email }, back)}
+          />
+        </SettingsSection>
+      ) : null
+    if (opened) {
+      const canSetDefault =
+        several && defaultAccount !== undefined && opened.email !== defaultAccount
+      return (
+        <>
+          <SheetHeader
+            title={t('bots.connect.account', 'Account')}
+            subtitle={opened.email}
+            onBack={{
+              label: t('bots.connectors.backShort', 'Back'),
+              onPress: () => setOpenAccount(null)
+            }}
+          />
+          {props.banner}
+          {opened.status === 'reconnect' ? (
+            <>
+              <SettingsNote>{endedText(opened)}</SettingsNote>
+              {reconnectGroup(opened, opened.email)}
+            </>
+          ) : opened === shown ? null : (
+            servicesGroup(opened, true)
+          )}
+          {canSetDefault ? (
+            <SettingsSection first={opened === shown && opened.status !== 'reconnect'}>
+              <ListRow
+                title={t('bots.google.setDefault', 'Set as default')}
+                accent
+                disabled={!props.online}
+                accessibilityRole="button"
+                onPress={() => {
+                  makeDefault(opened.email)
+                  setOpenAccount(null)
+                }}
+              />
+            </SettingsSection>
+          ) : null}
+          <SettingsSection
+            first={opened === shown && opened.status !== 'reconnect' && !canSetDefault}
+          >
+            {[false, true].map((revoke) => (
+              <ListRow
+                key={String(revoke)}
+                title={
+                  revoke
+                    ? t('bots.google.disconnect.revoke', 'Remove and revoke at Google')
+                    : t('bots.google.disconnect.removeFromHost', 'Remove from {{host}}', {
+                        host: hostName
+                      })
+                }
+                destructive
+                disabled={!props.online}
+                accessibilityRole="button"
+                onPress={() => setDisconnecting({ email: opened.email, revoke })}
+              />
+            ))}
+          </SettingsSection>
+        </>
+      )
+    }
+
+    const shownProblems = shown ? problemCount(shown) : 0
+    const status = !shown
+      ? several
+        ? t('bots.google.headline.noDefault', 'Choose a default account')
+        : null
+      : shown.status === 'reconnect'
+        ? endedText(shown)
+        : shownProblems === 0
+          ? t('bots.google.headline.connected', 'Google is connected')
+          : shownProblems === 1
+            ? t('bots.google.headline.toFixOne', 'Almost there: 1 thing to fix')
+            : t('bots.google.headline.toFix', 'Almost there: {{count}} things to fix', {
+                count: shownProblems
+              })
+    const accountLine = (account: GoogleAccount): string | undefined => {
+      if (account === shown) {
+        return undefined
+      }
+      if (account.status === 'reconnect') {
+        return t('bots.google.row.signedOut', 'Signed out by Google')
+      }
+      const count = problemCount(account)
+      return count === 0
+        ? undefined
+        : count === 1
+          ? t('bots.google.headline.toFixOne', 'Almost there: 1 thing to fix')
+          : t('bots.google.headline.toFix', 'Almost there: {{count}} things to fix', { count })
+    }
+    // A host too old to keep a default can't take a second account.
+    const canAdd = signsIn && accounts.length > 0 && defaultAccount !== undefined
+    const menu = [
+      ...(canAdd
+        ? [
+            {
+              label: t('bots.google.addAccount', 'Add another account'),
+              icon: Plus,
+              disabled: !props.online,
+              onPress: () =>
+                props.onSignIn(shown ? { services: accountChoices(shown) } : {}, undefined)
+            }
+          ]
+        : []),
+      ...(google.status?.client
+        ? [
+            {
+              label: t('bots.google.shareButton', 'Share setup'),
+              icon: Share,
+              disabled: !props.online,
+              closeBeforePress: true,
+              onPress: shareSetup
+            }
+          ]
+        : [])
+    ]
     return (
       <>
         <SheetHeader
-          title={t('bots.connect.account', 'Account')}
-          subtitle={opened.email}
-          onBack={{
-            label: t('bots.connectors.backShort', 'Back'),
-            onPress: () => setOpenAccount(null)
-          }}
+          title={BOT_CONNECTOR_NAMES.google}
+          subtitle={shown?.email}
+          onBack={{ label: t('bots.connectors.back', 'Back to Connectors'), onPress: props.onBack }}
+          trailingButtons={
+            menu.length > 0 ? (
+              <NavBarButton
+                ref={menuAnchor}
+                icon={Ellipsis}
+                accessibilityLabel={t('bots.connector.actions', '{{name}} actions', {
+                  name: BOT_CONNECTOR_NAMES.google
+                })}
+                onPress={() => setMenuOpen(true)}
+              />
+            ) : undefined
+          }
         />
         {props.banner}
-        {opened.status === 'reconnect' ? (
+        {google.status && accounts.length === 0 ? (
           <>
-            <SettingsNote>{endedText(opened)}</SettingsNote>
-            {reconnectGroup(opened, opened.email)}
+            <SettingsNote>
+              {t('bots.google.bot.signedOutOnHost', 'Not connected on {{host}}', {
+                host: hostName
+              })}
+            </SettingsNote>
+            <SettingsSection>
+              <ListRow
+                title={t('bots.google.connect', 'Connect Google')}
+                navigates
+                disabled={!props.online}
+                onPress={props.onConnect}
+              />
+            </SettingsSection>
           </>
-        ) : opened === shown ? null : (
-          servicesGroup(opened, true)
-        )}
-        {canSetDefault ? (
-          <SettingsSection first={opened === shown && opened.status !== 'reconnect'}>
-            <ListRow
-              title={t('bots.google.setDefault', 'Set as default')}
-              accent
-              disabled={!props.online}
-              accessibilityRole="button"
-              onPress={() => {
-                makeDefault(opened.email)
-                setOpenAccount(null)
-              }}
-            />
+        ) : null}
+        {status ? <SettingsNote>{status}</SettingsNote> : null}
+        {shown
+          ? shown.status === 'reconnect'
+            ? reconnectGroup(shown, undefined)
+            : servicesGroup(shown, false)
+          : null}
+        {accounts.length > 0 ? (
+          <SettingsSection
+            title={
+              several ? t('bots.google.accounts', 'Accounts') : t('bots.connect.account', 'Account')
+            }
+          >
+            {accounts.map((account) => (
+              <ListRow
+                key={account.email}
+                title={account.email}
+                subtitle={accountLine(account)}
+                value={
+                  several && account.email === defaultAccount
+                    ? t('bots.google.defaultBadge', 'Default')
+                    : undefined
+                }
+                navigates
+                onPress={() => setOpenAccount(account.email)}
+              />
+            ))}
           </SettingsSection>
         ) : null}
-        <SettingsSection
-          first={opened === shown && opened.status !== 'reconnect' && !canSetDefault}
-        >
-          {[false, true].map((revoke) => (
-            <ListRow
-              key={String(revoke)}
-              title={
-                revoke
-                  ? t('bots.google.disconnect.revoke', 'Remove and revoke at Google')
-                  : t('bots.google.disconnect.removeFromHost', 'Remove from {{host}}', {
-                      host: hostName
-                    })
-              }
-              destructive
-              disabled={!props.online}
-              accessibilityRole="button"
-              onPress={() => setDisconnecting({ email: opened.email, revoke })}
-            />
-          ))}
+        <SettingsSection>
+          <ListRow
+            title={t('bots.google.bot.removeFrom', 'Remove Google from {{name}}…', {
+              name: bot.name
+            })}
+            destructive
+            disabled={!props.online || busy}
+            accessibilityRole="button"
+            onPress={() => setConfirmRemove(true)}
+          />
         </SettingsSection>
+        <PullDownMenu
+          visible={menuOpen}
+          anchorRef={menuAnchor}
+          onClose={() => setMenuOpen(false)}
+          groups={[menu]}
+        />
       </>
     )
   }
-
-  const shownProblems = shown ? problemCount(shown) : 0
-  const status = !shown
-    ? several
-      ? t('bots.google.headline.noDefault', 'Choose a default account')
-      : null
-    : shown.status === 'reconnect'
-      ? endedText(shown)
-      : shownProblems === 0
-        ? t('bots.google.headline.connected', 'Google is connected')
-        : shownProblems === 1
-          ? t('bots.google.headline.toFixOne', 'Almost there: 1 thing to fix')
-          : t('bots.google.headline.toFix', 'Almost there: {{count}} things to fix', {
-              count: shownProblems
-            })
-  const accountLine = (account: GoogleAccount): string | undefined => {
-    if (account === shown) {
-      return undefined
-    }
-    if (account.status === 'reconnect') {
-      return t('bots.google.row.signedOut', 'Signed out by Google')
-    }
-    const count = problemCount(account)
-    return count === 0
-      ? undefined
-      : count === 1
-        ? t('bots.google.headline.toFixOne', 'Almost there: 1 thing to fix')
-        : t('bots.google.headline.toFix', 'Almost there: {{count}} things to fix', { count })
-  }
-  // A host too old to keep a default can't take a second account.
-  const canAdd = signsIn && accounts.length > 0 && defaultAccount !== undefined
-  const menu = [
-    ...(canAdd
-      ? [
-          {
-            label: t('bots.google.addAccount', 'Add another account'),
-            icon: Plus,
-            disabled: !props.online,
-            onPress: () =>
-              props.onSignIn(shown ? { services: accountChoices(shown) } : {}, undefined)
-          }
-        ]
-      : []),
-    ...(google.status?.client
-      ? [
-          {
-            label: t('bots.google.shareButton', 'Share setup'),
-            icon: Share,
-            disabled: !props.online,
-            closeBeforePress: true,
-            onPress: shareSetup
-          }
-        ]
-      : [])
-  ]
   return (
-    <>
-      <SheetHeader
-        title={BOT_CONNECTOR_NAMES.google}
-        subtitle={shown?.email}
-        onBack={{ label: t('bots.connectors.back', 'Back to Connectors'), onPress: props.onBack }}
-        trailingButtons={
-          menu.length > 0 ? (
-            <NavBarButton
-              ref={menuAnchor}
-              icon={Ellipsis}
-              accessibilityLabel={t('bots.connector.actions', '{{name}} actions', {
-                name: BOT_CONNECTOR_NAMES.google
-              })}
-              onPress={() => setMenuOpen(true)}
-            />
-          ) : undefined
-        }
-      />
-      {props.banner}
-      {google.status && accounts.length === 0 ? (
-        <>
-          <SettingsNote>
-            {t('bots.google.bot.signedOutOnHost', 'Not connected on {{host}}', { host: hostName })}
-          </SettingsNote>
-          <SettingsSection>
-            <ListRow
-              title={t('bots.google.connect', 'Connect Google')}
-              navigates
-              disabled={!props.online}
-              onPress={props.onConnect}
-            />
-          </SettingsSection>
-        </>
-      ) : null}
-      {status ? <SettingsNote>{status}</SettingsNote> : null}
-      {shown
-        ? shown.status === 'reconnect'
-          ? reconnectGroup(shown, undefined)
-          : servicesGroup(shown, false)
-        : null}
-      {accounts.length > 0 ? (
-        <SettingsSection
-          title={
-            several ? t('bots.google.accounts', 'Accounts') : t('bots.connect.account', 'Account')
-          }
-        >
-          {accounts.map((account) => (
-            <ListRow
-              key={account.email}
-              title={account.email}
-              subtitle={accountLine(account)}
-              value={
-                several && account.email === defaultAccount
-                  ? t('bots.google.defaultBadge', 'Default')
-                  : undefined
-              }
-              navigates
-              onPress={() => setOpenAccount(account.email)}
-            />
-          ))}
-        </SettingsSection>
-      ) : null}
-      <SettingsSection>
-        <ListRow
-          title={t('bots.google.bot.removeFrom', 'Remove Google from {{name}}…', {
-            name: bot.name
-          })}
-          destructive
-          disabled={!props.online || busy}
-          accessibilityRole="button"
-          onPress={() => setConfirmRemove(true)}
-        />
-      </SettingsSection>
-      <PullDownMenu
-        visible={menuOpen}
-        anchorRef={menuAnchor}
-        onClose={() => setMenuOpen(false)}
-        groups={[menu]}
-      />
-    </>
+    <PushLevels level={opened ? `account:${opened.email}` : 'accounts'} depth={opened ? 1 : 0}>
+      {levelNode()}
+    </PushLevels>
   )
 }

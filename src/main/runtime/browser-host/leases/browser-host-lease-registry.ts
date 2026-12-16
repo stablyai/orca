@@ -13,7 +13,8 @@ import type {
   BrowserHostLeaseHandle,
   BrowserHostLeaseIdentity,
   BrowserHostLeaseState,
-  BrowserTunnelLeaseHandle
+  BrowserTunnelLeaseHandle,
+  LeaseSelection
 } from './browser-host-lease-records'
 import { BrowserHostGenerationCounter } from './browser-host-generation-counter'
 import {
@@ -113,8 +114,8 @@ export class BrowserHostLeaseRegistry {
     this.controllers.sealInitializations(identity, blocked)
   }
 
-  select(browserHostClientId?: string, capabilities: readonly string[] = []): BrowserHostLease {
-    return selectActiveBrowserHostLease(this.leasesByClientId, browserHostClientId, capabilities)
+  select(...selection: LeaseSelection): BrowserHostLease {
+    return selectActiveBrowserHostLease(this.leasesByClientId, ...selection)
   }
 
   requireLease(identity: BrowserHostLeaseIdentity): BrowserHostLease {

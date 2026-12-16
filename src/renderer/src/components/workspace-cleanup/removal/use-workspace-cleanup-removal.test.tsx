@@ -13,7 +13,9 @@ import { useWorkspaceCleanupRunStore } from './run/workspace-cleanup-run-store'
 import { WORKSPACE_CLEANUP_PROVISIONAL_CEILING_MS } from './run/workspace-cleanup-run-reporter'
 import { startWorkspaceCleanupRowAttempt } from './workspace-cleanup-row-failures'
 
-vi.mock('sonner', () => ({ toast: { info: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
+vi.mock('sonner', () => ({
+  toast: { info: vi.fn(), error: vi.fn(), warning: vi.fn(), custom: vi.fn() }
+}))
 
 // Production timeout (120s) plus settlement grace (5s).
 const UNRESOLVED_AFTER_MS = 125_000
@@ -138,9 +140,9 @@ describe('useWorkspaceCleanupRemoval Browse failures', () => {
       expect(status(siblingIdentity)).toBe('deleted')
       expect(toast.error).not.toHaveBeenCalled()
       expect(toast.info).not.toHaveBeenCalled()
-      expect(toast.warning).toHaveBeenCalledWith(
-        '1 workspace removed, 1 branch kept',
-        expect.anything()
+      expect(toast.custom).toHaveBeenCalledWith(
+        expect.any(Function),
+        expect.objectContaining({ id: `preserved-branch-batch:${sibling.worktreeId}:1` })
       )
     }
   )
@@ -231,8 +233,10 @@ describe('useWorkspaceCleanupRemoval Browse failures', () => {
       act(() => submit(newer))
       await act(() => vi.advanceTimersByTimeAsync(0))
       expect(result.current.rowFailures[identity]).toEqual(newerFailure)
-      expect(toast.error).toHaveBeenCalledWith('Workspaces not removed: 1', {
-        description: newerFailure.message
+      expect(toast.error).toHaveBeenCalledTimes(1)
+      const [errorTitle] = vi.mocked(toast.error).mock.calls[0]
+      expect(errorTitle).toMatchObject({
+        props: { text: `Couldn't remove "\u2068${row.displayName}\u2069"` }
       })
       vi.mocked(toast.error).mockClear()
       act(() => useWorkspaceCleanupRunStore.getState().dismissRun())

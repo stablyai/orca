@@ -8,8 +8,8 @@ export type ReviewSheet =
   | { kind: 'composer'; composer: ComposerState }
   | { kind: 'completion' }
   | { kind: 'files' }
-  /** Lines picked in the diff, inclusive, waiting for a note to send or post. */
-  | { kind: 'range'; startLine: number; line: number }
+  /** Lines picked in the diff, inclusive, in the file `itemKey` names, waiting for a note to send or post. */
+  | { kind: 'range'; startLine: number; line: number; itemKey: string }
 
 export type ReviewSheetKind = ReviewSheet['kind']
 
@@ -67,10 +67,6 @@ export function reduceReviewSheets(
       }
       return { requested: { ...requested, load: action.load }, deferred }
   }
-}
-
-export function reviewComposer(state: ReviewSheetsState): ComposerState | null {
-  return state.requested?.kind === 'composer' ? state.requested.composer : null
 }
 
 export function reviewSheetIntents(dispatch: (action: ReviewSheetsAction) => void) {

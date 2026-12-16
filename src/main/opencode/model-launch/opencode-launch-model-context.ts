@@ -72,13 +72,14 @@ export async function probeOpenCodeLaunchModelContext(options: {
     // opencode serve ignores stdin EOF; POSIX supervision must stop it with Orca.
     { lifetime: 'one-shot' }
   )
+  // Only Windows runs unsupervised. Do not detach: that drops the hidden console, so every
+  // console program opencode starts would open its own window.
   const unsupervisedChild = !spawnSpec.supervised
     ? spawnProcess({
         program: spawnSpec.program,
         args: spawnSpec.args,
         cwd: options.cwd,
         env: spawnSpec.env,
-        detached: true,
         stdio: ['pipe', 'pipe', 'pipe']
       })
     : null

@@ -2,6 +2,12 @@
 import type { AvatarGenerationFailure } from '../../shared/avatar-generation/avatar-generation-contract'
 
 const SAFE_ID = /^[A-Za-z0-9-]+$/
+const ANTIGRAVITY_CONVERSATION_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export function isAntigravityConversationId(value: string): boolean {
+  return ANTIGRAVITY_CONVERSATION_ID.test(value)
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -35,6 +41,44 @@ export function codexThreadId(stdout: string): string | null {
     }
   }
   return null
+}
+
+function pushAntigravityId(value: unknown, into: string[], seen: Set<string>): void {
+  if (typeof value !== 'string' || !isAntigravityConversationId(value)) {
+    return
+  }
+  const key = value.toLowerCase()
+  if (!seen.has(key)) {
+    seen.add(key)
+    into.push(value)
+  }
+}
+
+/** agy's stream-json conversation ids, its own first: reads only documented event envelope fields, never tool_info or arbitrary payloads. */
+export function antigravityConversationIds(stdout: string): string[] {
+  const mainIds: string[] = []
+  const subagentIds: string[] = []
+  const seen = new Set<string>()
+  for (const record of jsonLines(stdout)) {
+    if (typeof record.event !== 'string' || record.event.length === 0) {
+      continue
+    }
+    pushAntigravityId(record.conversation_id, mainIds, seen)
+    if (isRecord(record.result)) {
+      pushAntigravityId(record.result.conversation_id, mainIds, seen)
+    }
+    if (record.event === 'step_update' && isRecord(record.step_update)) {
+      const { subagent_info: subagentInfo } = record.step_update
+      if (isRecord(subagentInfo) && Array.isArray(subagentInfo.subagents)) {
+        for (const subagent of subagentInfo.subagents) {
+          if (isRecord(subagent)) {
+            pushAntigravityId(subagent.conversation_id, subagentIds, seen)
+          }
+        }
+      }
+    }
+  }
+  return [...mainIds, ...subagentIds]
 }
 
 function grokToolPath(text: string): string | null {
@@ -91,20 +135,28 @@ function stringField(record: Record<string, unknown>, key: string): string {
 /** Only error events' messages: usage events carry bare numbers like 401 or 429 tokens. */
 export function agentErrorText(stdout: string): string {
   return jsonLines(stdout)
-    .flatMap((record) =>
-      record.type === 'error' || record.type === 'turn.failed'
-        ? [`${stringField(record, 'message')} ${stringField(record, 'error')}`]
+    .flatMap((record) => {
+      if (record.type === 'error' || record.type === 'turn.failed' || record.event === 'error') {
+        return [`${stringField(record, 'message')} ${stringField(record, 'error')}`]
+      }
+      // agy ends with one result event; anything but SUCCESS carries why.
+      const result = record.event === 'result' ? record.result : null
+      return isRecord(result) && result.status !== 'SUCCESS'
+        ? [`${stringField(result, 'error')} ${stringField(result, 'response')}`]
         : []
-    )
+    })
     .join('\n')
 }
 
-/** What the agent said back: Codex agent messages or Grok's streamed text. */
+/** What the agent said back: Codex agent messages, Grok's streamed text, or agy's result. */
 export function agentReplyText(stdout: string): string {
   return jsonLines(stdout)
     .map((record) => {
       if (record.type === 'text' && typeof record.data === 'string') {
         return record.data
+      }
+      if (record.event === 'result' && isRecord(record.result)) {
+        return `${stringField(record.result, 'response')}\n`
       }
       const item = record.type === 'item.completed' ? record.item : null
       return isRecord(item) && item.type === 'agent_message' && typeof item.text === 'string'

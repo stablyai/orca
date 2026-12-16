@@ -3,6 +3,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { getGitPaneSearchEntries } from './git-search'
 import { BranchPrefixFeedback } from './BranchPrefixFeedback'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import {
@@ -65,7 +66,7 @@ export function BranchPrefixSetting({
         'auto.components.settings.GitPane.1ffaadf0a0',
         'Prefix added to branch names when creating worktrees.'
       )}
-      keywords={['branch naming', 'git username', 'custom']}
+      keywords={getGitPaneSearchEntries()[0]?.keywords}
       className="space-y-3 py-3"
     >
       <div className="space-y-0.5">
@@ -77,17 +78,17 @@ export function BranchPrefixSetting({
             ? getHostSettingUnsupportedNote(hostLabel, t)
             : t(
                 'auto.components.settings.GitPane.1ec5c91e1d',
-                'Choose whether branch names use your Git username, a custom prefix, or no prefix.'
+                'Use your Git username, a custom prefix or no prefix.'
               )}
         </p>
       </div>
-      <div className="flex w-fit gap-1 rounded-md border border-border/50 p-1">
+      <div className="flex w-fit max-w-full flex-wrap gap-1 rounded-md border border-border/50 p-1">
         {(['git-username', 'custom', 'none'] as const).map((option) => (
           <button
             key={option}
             disabled={!ready}
             onClick={() => void strategy.update(option)}
-            className={`rounded-sm px-3 py-1 text-sm transition-colors disabled:pointer-events-none disabled:opacity-50 ${
+            className={`grow rounded-sm px-3 py-1 text-sm transition-colors disabled:pointer-events-none disabled:opacity-50 ${
               branchPrefix === option
                 ? 'bg-accent font-medium text-accent-foreground'
                 : 'text-muted-foreground hover:text-foreground'

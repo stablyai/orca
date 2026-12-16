@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# Keep the repository UI settings for everything not set here.
+inheritance: true
+reviews:
+  pre_merge_checks:
+    custom_checks:
+      - name: Screenshots use fixture data only
+        mode: warning
+        instructions: |
+          Fail if PR images, GIFs or videos show real user data (chats, repos, paths, accounts,
+          tokens); ask for a seeded/fixture capture.

@@ -15,6 +15,8 @@ export type ProviderProcessTree = {
   /** A live root targeted by a reap can no longer count as a voluntary exit. */
   readonly forcedReapAttempted?: boolean
   readonly killDelivered?: boolean
+  /** The root exited before its descendants were captured; no later reap can observe them. */
+  readonly treeUnobservable?: boolean
 }
 
 export type ProviderProcessClosePolicy = {
