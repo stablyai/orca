@@ -33,6 +33,7 @@ beforeEach(async () => {
 afterEach(() => {
   server.stop()
   probe.mockReset()
+  vi.useRealTimers()
 })
 
 // A launched agent's finish mark retires its pane. An agent started there afterwards whose hooks
@@ -105,11 +106,17 @@ it('replaces only an ended agent’s row, and keeps that agent’s late exit pro
   const own = { session: undefined, resumeOnly: undefined }
 
   // The same agent restarts once its exit is proven; the retired row matches its report.
+  const START = Date.parse('2026-01-01T00:00:00Z')
+  vi.useFakeTimers({ toFake: ['Date'], now: START })
   probe.mockResolvedValueOnce('exited')
   expect((await turn('first', 4001)).status).toBe(204)
   server.retireProcessAuthority(PANE, { confirmedExit: true })
   await new Promise((resolve) => setImmediate(resolve))
+  vi.setSystemTime(START + 60_000)
   ingestProgramStatusOsc(server, report('state=working:app=claude-code'))
+  expect(server.getStatusSnapshot()[0]?.stateStartedAt).toBe(START + 60_000)
+  // The ended agent's exit no longer answers for the pane.
+  expect(await server.checkAgentPresenceSince(PANE, 0)).toBeNull()
   await postHookEvent(server, buildBody({ hook_event_name: 'Stop', session_id: 'first' }))
   expect(shown()).toEqual([{ agent: 'claude', state: 'working', ...own }])
   expect(server.paneAgentIdentity(PANE)?.ended).toBe(false)
