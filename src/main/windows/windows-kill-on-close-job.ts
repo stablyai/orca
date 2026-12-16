@@ -46,7 +46,7 @@ export class WindowsKillOnCloseJob {
     this.lastRootHandleReleasedAtMs = () => null
     const started =
       requireNestedJob || this.outsideCallerJob
-        ? spawnSuspendedChildInJob(this.api, this.job, spec, undefined, { requireNestedJob })
+        ? spawnSuspendedChildInJob(this.api, this.job, spec, { requireNestedJob })
         : null
     if (started) {
       this.unassigned = !started.assigned

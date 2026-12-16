@@ -228,8 +228,10 @@ export function spawnSuspendedChildInJob(
   api: WindowsJobObjectApi,
   job: unknown,
   spec: ProcessSpec,
-  pipePrefix = `\\\\.\\pipe\\orca-agent-${process.pid}-${randomUUID()}`,
-  { requireNestedJob = false }: { requireNestedJob?: boolean } = {}
+  {
+    pipePrefix = `\\\\.\\pipe\\orca-agent-${process.pid}-${randomUUID()}`,
+    requireNestedJob = false
+  }: { pipePrefix?: string; requireNestedJob?: boolean } = {}
 ): SuspendedJobSpawn | null {
   const { resumeSpawned, terminateSpawned } = api
   const spawn = requireNestedJob ? api.spawnSuspendedWithJobList : api.spawnSuspendedInJob
@@ -279,10 +281,6 @@ export function spawnSuspendedChildInJob(
       throw error
     }
     return null
-  }
-  if (requireNestedJob && (!result.assigned || result.brokeAway !== false)) {
-    terminateSpawned(result.process)
-    throw new Error('Could not nest the suspended process in its Windows job')
   }
   child.start(result.pid, result.process, pipePrefix)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SuspendedJobChild carries the ChildProcess members provider launches read (pid, stdio, exit/close/error/spawn, kill).

@@ -30,6 +30,9 @@ const SNAPSHOT_CREATION_TIME_MARKER = 'NtQuerySystemInformation'
 /** Only an addon built with the snapshot getter registers this (profile-state recovery needs it). */
 export const SNAPSHOT_CREATION_TIME_EXPORT = 'getSnapshotProcessCreationTime'
 
+/** Only an addon built with the job-list patch registers this (Windows quota probes need it). */
+export const SPAWN_WITH_JOB_LIST_EXPORT = 'spawnSuspendedWithJobList'
+
 const CREATION_TIME_PATCH_MARKERS = [
   ['src/process.h', 'CREATIONTIME = 4'],
   ['src/process.h', 'ULONGLONG creationTimeMs'],
@@ -44,8 +47,8 @@ const CREATION_TIME_PATCH_MARKERS = [
   ['src/addon.cc', 'exports.Set("getProcessCreationTime"'],
   ['src/addon.cc', `exports.Set("${SNAPSHOT_CREATION_TIME_EXPORT}"`],
   ['src/process_job.cc', 'CreateChildPipe(pipe_prefix + L"-0", PIPE_ACCESS_DUPLEX)'],
-  ['src/addon.cc', 'exports.Set("spawnSuspendedWithJobList"'],
-  ['lib/index.js', 'exports.spawnSuspendedWithJobList'],
+  ['src/addon.cc', `exports.Set("${SPAWN_WITH_JOB_LIST_EXPORT}"`],
+  ['lib/index.js', `exports.${SPAWN_WITH_JOB_LIST_EXPORT}`],
   ['lib/index.js', '["CreationTime"] = 4'],
   ['lib/index.js', 'exports.getProcessCreationTime'],
   ['lib/index.js', `exports.${SNAPSHOT_CREATION_TIME_EXPORT}`],
@@ -167,7 +170,7 @@ export function windowsProcessTreeAddonDefect(addonPath, arch) {
     KILL_ON_CLOSE_JOB_EXPORT,
     RELEASE_JOB_EXPORT,
     SPAWN_IN_JOB_EXPORT,
-    'spawnSuspendedWithJobList'
+    SPAWN_WITH_JOB_LIST_EXPORT
   ]) {
     if (!binary.includes(name)) {
       return `it does not export ${name}, so it predates the job patch`

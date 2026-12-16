@@ -20,7 +20,6 @@ it('reports one child error when all three startup pipes are missing', async () 
     },
     {},
     { program: process.execPath },
-    undefined,
     { requireNestedJob: true }
   )
   if (!spawned) {

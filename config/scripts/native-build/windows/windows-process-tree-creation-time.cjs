@@ -17,12 +17,6 @@ function assertWindowsProcessTreeCreationTime({ module, platform = process.platf
     typeof module?.getProcessCreationTime === 'function' &&
     typeof module?.getSnapshotProcessCreationTime === 'function'
   ) {
-    // Shared Node/Electron builds can predate the nested launcher even with current JS.
-    if (typeof module.spawnSuspendedWithJobList !== 'function') {
-      throw new Error(
-        'Rebuild @vscode/windows-process-tree with spawnSuspendedWithJobList support.'
-      )
-    }
     return
   }
   throw new Error(
