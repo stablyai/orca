@@ -5,6 +5,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 // Opt-in: a caller holding afterSnapshotId's repos gets `unchanged`; older hosts take no params and ignore it.
 export const RepoList = lazyZodSchema(() =>
   z.object({
+    deferInlineIcons: z.literal(true).optional(),
     afterSnapshotId: z.string().min(1).max(128).nullable().optional()
   })
 )
@@ -15,13 +16,15 @@ import {
   requiredString
 } from '../rpc-param-primitives'
 import { createRepoUpdateSchema } from './repo-update-params'
-import { RepoSelector, RepoShow } from '../github/github-repo-target-params'
+import { RepoSelector, RepoWithHost } from '../github/github-repo-target-params'
 
 export const RepoPath = lazyZodSchema(() =>
   z.object({
     path: requiredString('Missing repo path'),
     kind: z.enum(['git', 'folder']).optional(),
-    displayName: OptionalString
+    displayName: OptionalString,
+    // A WSL host's agents-only folder on a Windows drive; hosts without the capability drop it and refuse.
+    allowWindowsDrive: OptionalBoolean
   })
 )
 
@@ -41,10 +44,15 @@ export const RepoClone = lazyZodSchema(() =>
   })
 )
 
+export const RepoCloneCancel = lazyZodSchema(() => z.object({ operationId: z.uuid() }))
+
+export const RepoCloneCancellable = lazyZodSchema(() => RepoClone.extend(RepoCloneCancel.shape))
+
 export const RepoSetBaseRef = lazyZodSchema(() =>
   z.object({
     repo: requiredString('Missing repo selector'),
-    ref: requiredString('Missing base ref')
+    // A padded ref never resolves, so create would silently fall back to the default branch.
+    ref: requiredString('Missing base ref').pipe(z.string().trim().min(1, 'Missing base ref'))
   })
 )
 
@@ -52,7 +60,7 @@ export const RepoUpdate = createRepoUpdateSchema(RepoSelector.shape)
 
 /** `repo.setHidden`: sidebar-only; `repoHostId` picks one host's copy of a repo id set up on several. */
 export const RepoSetHidden = lazyZodSchema(() =>
-  RepoShow.extend({
+  RepoWithHost.extend({
     hidden: z.boolean()
   })
 )
@@ -165,6 +173,12 @@ export const ProjectGroupScanNested = lazyZodSchema(() =>
 
 export const ProjectGroupImportNested = lazyZodSchema(() =>
   z.discriminatedUnion('mode', [
+    z.object({
+      parentPath: requiredString('Missing parent path'),
+      groupName: z.string().optional().default(''),
+      projectPaths: z.array(z.string()),
+      mode: z.literal('project')
+    }),
     z.object({
       parentPath: requiredString('Missing parent path'),
       groupName: z.string().optional().default(''),

@@ -40,7 +40,14 @@ export function publishSyntheticExit(
   if (evidence instanceof PtyRetirementWithoutProof) {
     deps.runtime?.markPtyLivenessUnverifiable?.(ptyId, evidence.unverifiableReason)
   }
-  deps.runtime?.onPtyExit(ptyId, code, incarnationId)
+  if (
+    evidence instanceof PtyExitProof &&
+    (evidence.source === 'exit-observed' || evidence.source === 'absent')
+  ) {
+    deps.runtime?.onPtyExit(ptyId, code, incarnationId, { hostExitConfirmed: true })
+  } else {
+    deps.runtime?.onPtyExit(ptyId, code, incarnationId)
+  }
   deps.rememberSyntheticKillExit(ptyId, incarnationId)
   deps.sendPtyExitToRenderer({ id: ptyId, code, ...(incarnationId ? { incarnationId } : {}) })
 }
@@ -101,6 +108,7 @@ export function killPtyFromRuntimeController(
         const incarnationId = finishPtyShutdown(ptyId, connectionId, store, unproven)
         publishSyntheticExit(deps, ptyId, -1, incarnationId, unproven)
       }
+      runtime?.clearPtyStopRequest?.(ptyId)
       return false
     }
     const stoppingIncarnationId = ptyIncarnationById.get(ptyId)

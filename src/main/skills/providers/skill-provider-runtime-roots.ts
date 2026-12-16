@@ -7,6 +7,7 @@ import {
   type DefaultHermesHomeInput,
   resolveDefaultHermesHome
 } from '../../hermes/hermes-default-home'
+import { qwenTrustConfigDir } from '../../qwen-code/qwen-config-dir'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import type { SkillProviderRootOverrides } from './skill-provider-destinations'
 
@@ -65,16 +66,29 @@ export function resolveEnvironmentSkillProviderRoots(
   return roots
 }
 
-// HERMES_HOME relocates profile trees; honor it without adding Hermes to install-provider overrides.
-export function resolveEnvironmentHermesSkillsRoot(
+// HERMES_HOME and DSH_HOME relocate their agent homes; honor them without adding install-provider overrides.
+export function resolveEnvironmentHomeSkillsRoot(
+  variable: 'HERMES_HOME' | 'DSH_HOME',
   env: NodeJS.ProcessEnv = process.env
 ): string | null {
-  const hermesHome = normalizedRoot(env.HERMES_HOME)
-  return hermesHome ? join(hermesHome, 'skills') : null
+  const agentHome = normalizedRoot(env[variable])
+  return agentHome ? join(agentHome, 'skills') : null
 }
 
 export function resolveDefaultHermesSkillsRoot(input: DefaultHermesHomeInput): string {
   return join(resolveDefaultHermesHome(input), 'skills')
+}
+
+export function resolveQwenCodeSkillsRoot(
+  homeDir: string = homedir(),
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  const candidate = normalizedRoot(qwenTrustConfigDir(env, homeDir))
+  const configDir =
+    candidate && isUsableProviderHome(candidate, resolve(homeDir), path)
+      ? candidate
+      : join(homeDir, '.qwen')
+  return join(configDir, 'skills')
 }
 
 export function withClaudeSkillProviderRoot(

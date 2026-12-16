@@ -12,7 +12,6 @@ import { botChatOffersDelete, type BotChatTreeChat } from '../../../src/shared/b
 import type { PresentAutomationSheet } from '../automations/AutomationSheets'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { triggerMediumImpact } from '../platform/haptics/haptics'
 import { callAgentSession } from '../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
@@ -93,10 +92,8 @@ export function MobileBotChatMenu({
   }
   return (
     <View ref={anchor} collapsable={false}>
-      {children(() => {
-        triggerMediumImpact()
-        setOpen(true)
-      })}
+      {/* ListRow buzzes on long-press. */}
+      {children(() => setOpen(true))}
       <PullDownMenu
         visible={open}
         anchorRef={anchor}

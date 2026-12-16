@@ -1,14 +1,17 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId,
+  isLocalExecutionHost,
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
 import {
   getHostContextLabel,
-  getMixedHostContextLabels as getSharedMixedHostContextLabels
+  getMixedHostContextLabels as getSharedMixedHostContextLabels,
+  type HostContextLabelSources
 } from '../../../../src/shared/worktree/row-display/host-context-labels'
 import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
+import type { Translate } from '../../i18n/mobile-i18n'
 
 import type { ExecutionHostHealth } from '../../../../src/shared/execution-host/execution-host-health'
 import type { Worktree, WorktreeHostContextView } from '../workspace-list/workspace-list-types'
@@ -31,6 +34,27 @@ export function buildRepoHostIdByRepoId(
   repos: readonly { id: string; connectionId?: string | null; executionHostId?: string | null }[]
 ): Map<string, ExecutionHostId> {
   return new Map(repos.map((repo) => [repo.id, getRepoExecutionHostId(repo)]))
+}
+
+/** The host's label with this computer's built-in name in the UI language; names set on the host stay literal. */
+export function getTranslatedHostContextLabel(
+  hostId: ExecutionHostId,
+  sources: HostContextLabelSources,
+  t: Translate
+): string {
+  if (sources.hostLabelById?.get(hostId)?.trim() || !isLocalExecutionHost(hostId)) {
+    return getHostContextLabel(hostId, sources)
+  }
+  if (sources.hostPlatform === 'darwin') {
+    return t('hostScreen.workspaceOptionsSheet.localMac', 'Local Mac')
+  }
+  if (sources.hostPlatform === 'win32') {
+    return t('hostScreen.workspaceOptionsSheet.localWindows', 'Local Windows')
+  }
+  if (sources.hostPlatform === 'linux') {
+    return t('hostScreen.workspaceOptionsSheet.localLinux', 'Local Linux')
+  }
+  return t('hostScreen.workspaceOptionsSheet.thisComputer', 'This computer')
 }
 
 export function resolveWorktreeHostId(

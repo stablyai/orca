@@ -2,20 +2,21 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { splitSlackHtmlReply } from '../../shared/connectors/slack-html-reply'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { LocalFile } from '../slack/slack-action-files'
-
-// Names Windows reserves for devices, whatever the extension.
-const WINDOWS_DEVICE_NAME = /^(con|prn|aux|nul|com\d|lpt\d)$/
 
 /** A page's file name from its title, never one an earlier page in the reply took. */
 function htmlFileName(document: string, taken: Set<string>): string {
   const title = /<title[^>]*>([^<]*)<\/title>/i.exec(document)?.[1] ?? ''
-  const slug = title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 60)
-  const stem = !slug ? 'page' : WINDOWS_DEVICE_NAME.test(slug) ? `${slug}-page` : slug
+  const slug = sliceAtCodeUnitLimit(
+    title
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/[^\p{L}\p{M}\p{N}]+/gu, '-')
+      .replace(/^-+|-+$/g, ''),
+    60
+  )
+  const stem = slug || 'page'
   let name = `${stem}.html`
   for (let n = 2; taken.has(name); n++) {
     name = `${stem}-${n}.html`
@@ -51,7 +52,8 @@ async function stagePages(
     const taken = new Set<string>()
     for (const document of documents) {
       const name = htmlFileName(document, taken)
-      const path = join(dir, name)
+      // Indexed: a case-insensitive disk can fold two distinct page names into one file.
+      const path = join(dir, `${files.length}.html`)
       await writeFile(path, document)
       files.push({ path, name, size: Buffer.byteLength(document) })
     }

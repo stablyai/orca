@@ -2,7 +2,10 @@
 // its echo there records the join, as a steer's does, so whom the turn answered (and who typed in
 // it) includes it. A start that opens its own fresh turn records no join.
 import { describe, expect, it, vi } from 'vitest'
+import { readCodexDispatchEcho } from './codex-dispatch-receipt-correlation'
 import { createCodexDispatchEchoes } from './codex-structured-dispatch-echo'
+import { codexAcquisitionNotificationHandler } from '../acquisition/codex-structured-acquisition-notification'
+import { CodexAcquisitionWindow } from '../acquisition/codex-structured-acquisition-window'
 import {
   codexAcceptedSend,
   codexEchoVia
@@ -25,9 +28,171 @@ vi.mock('./codex-structured-turn-permission', () => ({
   ) => write({}).response
 }))
 
-import { startCodexTurn } from './codex-structured-turn-start'
+import { dispatchCodexTurn, startCodexTurn } from './codex-structured-turn-start'
 
-const body = { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] }
+const body = {
+  kind: 'message',
+  role: 'user',
+  blocks: [{ type: 'text', text: 'go' }]
+} satisfies Parameters<typeof dispatchCodexTurn>[1]['body']
+
+it('attributes identical sends to their own replies when untagged echoes arrive out of order', async () => {
+  const receipts: [string, string][] = []
+  const dispatchEchoes = createCodexDispatchEchoes(undefined, (id, identity) => {
+    if (identity.provider === 'codex') {
+      receipts.push([id, identity.turnId])
+    }
+  })
+  const written = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+  const replies = [Promise.withResolvers<unknown>(), Promise.withResolvers<unknown>()]
+  const request = vi.fn(
+    (_method: string, { clientUserMessageId }: { clientUserMessageId: string }) => {
+      const index = clientUserMessageId === 'first' ? 0 : 1
+      written[index].resolve()
+      return replies[index].promise
+    }
+  )
+  const host = {
+    threadId: 'thread',
+    options: new Map(),
+    dispatchEchoes,
+    connection: { request }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dispatch reads only these host fields.
+  const codexHost = host as unknown as Parameters<typeof dispatchCodexTurn>[0]
+  const send = (clientMessageId: string) =>
+    dispatchCodexTurn(codexHost, { body, clientMessageId, sessionId: 'chat' }, 1000)
+  running.turnId = null
+  const first = send('first')
+  await written[0].promise
+  const second = send('second')
+  await written[1].promise
+
+  const echo = (turnId: string, text = 'go') =>
+    readCodexDispatchEcho(
+      { id: `user-${turnId}`, type: 'userMessage', content: [{ type: 'text', text }] },
+      { provider: 'codex', threadId: 'thread', turnId, ordinal: 0 },
+      dispatchEchoes
+    )
+  expect(echo('turn-2')).toBeNull()
+  replies[0].resolve({ turn: { id: 'turn-1' } })
+  await first
+  replies[1].resolve({ turn: { id: 'turn-2' } })
+  await second
+  expect(receipts).toEqual([['second', 'turn-2']])
+  expect(echo('turn-1', 'provider-adjusted content')?.clientMessageId).toBe('first')
+})
+
+it('does not give an ambiguous steer echo to either send sharing the turn', () => {
+  const echoes = createCodexDispatchEchoes()
+  const identity = { provider: 'codex' as const, threadId: 'thread', turnId: 'turn', ordinal: 2 }
+  const user = { type: 'userMessage', id: 'turn-item', content: [{ type: 'text', text: 'go' }] }
+  const beforeEitherWrite = echoes.latestSequence()
+  for (const id of ['first', 'second']) {
+    echoes.arm(id)
+    echoes.expect(id, 'thread', 'steer', 'turn')
+    echoes.bindTurn(id, 'thread', 'turn', 'steer')
+  }
+  expect(readCodexDispatchEcho(user, identity, echoes)).toBeNull()
+  expect(
+    readCodexDispatchEcho({ ...user, clientId: 'first' }, identity, echoes)?.clientMessageId
+  ).toBe('first')
+  echoes.settle('first')
+  expect(readCodexDispatchEcho(user, identity, echoes)?.clientMessageId).toBe('first')
+  expect(
+    readCodexDispatchEcho({ ...user, id: 'old-replay' }, identity, echoes, {
+      params: { turnId: 'turn' },
+      dispatchSequenceAtReceipt: beforeEitherWrite
+    })
+  ).toBeNull()
+})
+
+it('keeps relay replay outside the writes in this acquisition while exact receipts still apply', () => {
+  const echoes = createCodexDispatchEchoes()
+  const identity = { provider: 'codex' as const, threadId: 'thread', turnId: 'turn', ordinal: 1 }
+  const acquisition = new CodexAcquisitionWindow()
+  let recordSeq = 3
+  const relay = {
+    reattached: true,
+    recordSeq: () => recordSeq,
+    replayThrough: () => 4
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler only reads the connection's relay facts.
+  acquisition.connection = { relay } as typeof acquisition.connection
+  const read = vi.fn(
+    (
+      _id: string,
+      _method: string,
+      params: { item: { type: string; id: string } },
+      _at?: number,
+      sequence?: number
+    ) =>
+      readCodexDispatchEcho(params.item, identity, echoes, {
+        params,
+        dispatchSequenceAtReceipt: sequence
+      })
+  )
+  const receive = codexAcquisitionNotificationHandler({
+    acquisition,
+    sessionId: 'chat',
+    dispatchEchoes: echoes,
+    primaryThreadId: () => 'thread',
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only handle is called for these notices.
+    notificationRetries: { handle: read } as never,
+    deliver: (_acquisition, _id, deliver) => {
+      deliver()
+    },
+    now: () => 1_000
+  })
+  echoes.arm('new-steer')
+  echoes.expect('new-steer', 'thread', 'steer', 'turn')
+  echoes.bindTurn('new-steer', 'thread', 'turn', 'steer')
+  const item = { type: 'userMessage', id: 'old-item' }
+  receive('item/completed', { threadId: 'thread', turnId: 'turn', item })
+  expect(read.mock.calls[0]?.[4]).toBe(-1)
+  expect(read.mock.results[0]?.value).toBeNull()
+  receive('item/completed', {
+    threadId: 'thread',
+    turnId: 'turn',
+    item: { ...item, clientId: 'old-steer' }
+  })
+  expect(read.mock.results[1]?.value?.clientMessageId).toBe('old-steer')
+  recordSeq = 5
+  receive('item/completed', {
+    threadId: 'thread',
+    turnId: 'turn',
+    item: { ...item, id: 'new-item' }
+  })
+  expect(read.mock.results[2]?.value?.clientMessageId).toBe('new-steer')
+})
+
+it('reconciles a deferred echo after the competing timed-out send receives exact evidence', () => {
+  const accepted: string[] = []
+  const echoes = createCodexDispatchEchoes(undefined, (id) => accepted.push(id))
+  for (const id of ['first', 'second']) {
+    echoes.arm(id)
+    echoes.expect(id, 'thread', 'start')
+  }
+  const firstTurn = {
+    provider: 'codex' as const,
+    threadId: 'thread',
+    turnId: 'first-turn',
+    ordinal: 0
+  }
+  const item = { type: 'userMessage', id: 'item' }
+  expect(readCodexDispatchEcho(item, firstTurn, echoes)).toBeNull()
+  echoes.bindTurn('first', 'thread', 'first-turn', 'start')
+  echoes.answered('second', echoes.tick())
+  expect(accepted).toEqual([])
+  const exact = readCodexDispatchEcho(
+    { ...item, clientId: 'second' },
+    { ...firstTurn, turnId: 'second-turn' },
+    echoes
+  )
+  expect(exact?.clientMessageId).toBe('second')
+  echoes.settle('second')
+  expect(accepted).toEqual(['first'])
+})
 
 /** A host with one turn running that takes no steer (interrupt-acknowledged), so the send falls
  *  back to turn/start; Codex answers it with `replyTurnId`. */
@@ -97,7 +262,7 @@ describe('a turn/start written while a turn runs', () => {
     // A's turn/start timed out: Orca never bound its turn, and nothing is running or opening.
     const { host, dispatchEchoes } = hostWith(null, 'turn-9')
     dispatchEchoes.arm('a', 0)
-    dispatchEchoes.expect('a', 'thread', 'start', [{ type: 'text', text: 'a' }])
+    dispatchEchoes.expect('a', 'thread', 'start')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the start path reads only these host fields here.
     const codexHost = host as unknown as Parameters<typeof startCodexTurn>[0]
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a send with only the fields the start reads.
@@ -125,7 +290,7 @@ describe('a turn/start written while a turn runs', () => {
     const echoes = createCodexDispatchEchoes()
     for (const id of ['a', 'b']) {
       echoes.arm(id, 0)
-      echoes.expect(id, 'thread', 'start', [{ type: 'text', text: id }])
+      echoes.expect(id, 'thread', 'start')
     }
     const into = { provider: 'codex' as const, threadId: 'thread', turnId: 'turn-t', ordinal: 0 }
     expect(codexEchoVia(echoes, 'a', into)).toBe('start')
@@ -141,9 +306,9 @@ describe('a turn/start written while a turn runs', () => {
   it('keeps a fresh start its own turn, and an explicit steer a join', () => {
     const echoes = createCodexDispatchEchoes()
     echoes.arm('a', 0)
-    echoes.expect('a', 'thread', 'start', [{ type: 'text', text: 'a' }])
+    echoes.expect('a', 'thread', 'start')
     echoes.arm('s', 1)
-    echoes.expect('s', 'thread', 'steer', [{ type: 'text', text: 's' }], 'turn-1')
+    echoes.expect('s', 'thread', 'steer', 'turn-1')
     const identity = (turnId: string) => ({
       provider: 'codex' as const,
       threadId: 'thread',

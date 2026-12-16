@@ -1,9 +1,11 @@
 import { NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE } from '../../subagents/native-chat-open-subagent'
 import {
   useCallback,
+  useContext,
   useEffect,
+  useLayoutEffect,
+  useMemo,
   useRef,
-  useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject
 } from 'react'
@@ -12,6 +14,10 @@ import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '../../../../store/index'
+import {
+  NativeChatViewTabContext,
+  useNativeChatViewState
+} from '../../pane/ownership/native-chat-view-memory'
 import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
 import { focusNativeChatPromptCard } from '../../prompts/use-native-chat-prompt-card-focus'
@@ -30,8 +36,14 @@ export type NativeChatFind = {
   rootRef: RefObject<HTMLDivElement | null>
   barRef: RefObject<HTMLDivElement | null>
   inputRef: RefObject<HTMLInputElement | null>
+  /** Whether the bar now mounting was opened here, so takes focus; a bar restored with its chat leaves focus be. */
+  takeOpenFocus: () => boolean
+  /** An explicitly opened host-backed Find can seek its first hit. */
+  isOpenedHere?: () => boolean
   /** Brings a match into the transcript's view, clear of the bar, as a reader step would. */
   revealMatch: (match: Range) => void
+  /** Brings a loaded message's row into the drawn window, so its matches can be stepped to. */
+  revealRow: NativeChatMessageListHandle['revealFindRow']
 }
 
 function ownsEscape(target: EventTarget | null): boolean {
@@ -51,13 +63,38 @@ export function useNativeChatFind(
   enabled: boolean,
   rootRef: RefObject<HTMLDivElement | null>,
   composerRef: RefObject<Pick<NativeChatComposerHandle, 'focus'> | null>,
-  messageListRef: RefObject<Pick<NativeChatMessageListHandle, 'revealFindMatch'> | null>
+  messageListRef: RefObject<
+    | (Pick<NativeChatMessageListHandle, 'revealFindMatch'> &
+        Partial<Pick<NativeChatMessageListHandle, 'revealFindRow'>>)
+    | null
+  >,
+  scopeKey?: string
 ): NativeChatFind {
-  const [isOpen, setIsOpen] = useState(false)
-  const [query, setQuery] = useState('')
+  const tab = useContext(NativeChatViewTabContext)
+  const key = scopeKey ?? tab?.tabId
+  const conversation = tab?.conversation
+  const focusOwner = useMemo(() => ({ key, conversation }), [key, conversation])
+  // Kept with the chat tab: a released view returns with Find open on the same query.
+  const [isOpen, setIsOpen] = useNativeChatViewState('find-open', false)
+  const [query, setQuery] = useNativeChatViewState('find-query', '')
   const barRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const focusBeforeOpenRef = useRef<HTMLElement | null>(null)
+  const foldBeforeOpenRef = useRef<string | undefined>(undefined)
+  const restoreFocusFrame = useRef(0)
+  const openedHereRef = useRef<typeof focusOwner | null>(null)
+  useLayoutEffect(() => {
+    focusBeforeOpenRef.current = null
+    foldBeforeOpenRef.current = undefined
+    openedHereRef.current = null
+    return () => cancelAnimationFrame(restoreFocusFrame.current)
+  }, [focusOwner])
+  const isOpenedHere = useCallback(() => openedHereRef.current === focusOwner, [focusOwner])
+  const takeOpenFocus = useCallback(() => {
+    const opened = isOpenedHere()
+    openedHereRef.current = null
+    return opened
+  }, [isOpenedHere])
 
   const close = useCallback(() => {
     const root = rootRef.current
@@ -71,6 +108,8 @@ export function useNativeChatFind(
     }
     const previous = focusBeforeOpenRef.current
     focusBeforeOpenRef.current = null
+    const foldKey = foldBeforeOpenRef.current
+    foldBeforeOpenRef.current = undefined
     const usable =
       previous?.isConnected && root.contains(previous) && !previous.closest('[hidden], [inert]')
         ? previous
@@ -83,22 +122,47 @@ export function useNativeChatFind(
       usable.focus({ preventScroll: true })
       return
     }
+    if (foldKey) {
+      restoreFocusFrame.current = requestAnimationFrame(() => {
+        const active = root.ownerDocument.activeElement
+        if (
+          !root.isConnected ||
+          (active && active !== root.ownerDocument.body && active !== root)
+        ) {
+          return
+        }
+        const toggle = root.querySelector<HTMLElement>(
+          `[data-native-chat-row-key="${CSS.escape(foldKey)}"] [data-native-chat-bot-fold-toggle]`
+        )
+        if (toggle) {
+          toggle.focus({ preventScroll: true })
+        } else if (!composerRef.current?.focus()) {
+          root.focus({ preventScroll: true })
+        }
+      })
+      return
+    }
     if (!composerRef.current?.focus()) {
       root.focus({ preventScroll: true })
     }
-  }, [composerRef, rootRef])
+  }, [composerRef, rootRef, setIsOpen])
 
   const open = useCallback(
     (returnFocusTo = rootRef.current?.ownerDocument.activeElement) => {
+      cancelAnimationFrame(restoreFocusFrame.current)
       // A mounted input means the bar is open: refocus it, keeping the current match.
       if (inputRef.current) {
         focusInput(inputRef.current)
         return
       }
       focusBeforeOpenRef.current = returnFocusTo instanceof HTMLElement ? returnFocusTo : null
+      foldBeforeOpenRef.current = returnFocusTo?.matches('[data-native-chat-bot-fold-toggle]')
+        ? returnFocusTo.closest<HTMLElement>('[data-native-chat-row-key]')?.dataset.nativeChatRowKey
+        : undefined
+      openedHereRef.current = focusOwner
       setIsOpen(true)
     },
-    [rootRef]
+    [focusOwner, rootRef, setIsOpen]
   )
 
   useEffect(() => {
@@ -156,6 +220,17 @@ export function useNativeChatFind(
       ),
     [messageListRef]
   )
+  const revealRow = useCallback(
+    (messageId: string, onFailed?: () => void) => {
+      const list = messageListRef.current
+      if (list?.revealFindRow) {
+        list.revealFindRow(messageId, onFailed)
+      } else {
+        onFailed?.()
+      }
+    },
+    [messageListRef]
+  )
 
   return {
     isOpen,
@@ -167,6 +242,9 @@ export function useNativeChatFind(
     rootRef,
     barRef,
     inputRef,
-    revealMatch
+    takeOpenFocus,
+    isOpenedHere,
+    revealMatch,
+    revealRow
   }
 }

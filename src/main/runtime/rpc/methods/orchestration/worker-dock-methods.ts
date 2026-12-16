@@ -19,6 +19,11 @@ import {
   refreshWorkerDockActivity,
   workerDockActivitySource
 } from '../../../orchestration/dock/worker-dock-activity'
+import {
+  refreshWorkerDockElsewhereActivity,
+  releaseWorkerDockElsewhereActivity,
+  workerDockElsewhereActivitySource
+} from '../../../orchestration/dock/worker-dock-elsewhere-activity'
 import { subscribeWorkerDock } from '../../../orchestration/dock/worker-dock-stream'
 import { stopWorkerAndHelpers } from './worker/worker-stop'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
@@ -41,6 +46,7 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.workerDockRead',
     permission: 'workspace',
+    share: 'not-shared',
     access: { kind: 'localOnly', targets: { party: 'party' } },
     params: WorkerDockRead,
     handler: (request, { runtime }) => {
@@ -52,13 +58,23 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
       if (!request.seed) {
         refreshWorkerDockActivity(db, request.party, runtime)
       }
-      const result = readWorkerDock(db, request)
-      return result
+      // Other chats' counted ready workers are refreshed on every read, seeds included; the copy
+      // is kept only while an open island of this chat watches them.
+      try {
+        return readWorkerDock(db, request, {
+          refreshElsewhere: (ready) => {
+            refreshWorkerDockElsewhereActivity(db, source, ready, runtime)
+          }
+        })
+      } finally {
+        releaseWorkerDockElsewhereActivity(db, source)
+      }
     }
   }),
   defineOrchestrationMethod({
     name: 'orchestration.workerDockAcknowledge',
     permission: 'workspace',
+    share: 'not-shared',
     access: { kind: 'localOnly', targets: { party: 'party' }, rule: requireOwner },
     params: WorkerDockAcknowledge,
     handler: (request, { runtime }) => {
@@ -69,6 +85,7 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.workerDockResult',
     permission: 'workspace',
+    share: 'not-shared',
     access: { kind: 'localOnly', targets: { party: 'party', dispatch: 'dispatch' } },
     params: WorkerDockResultRead,
     handler: ({ party, dispatch }, { runtime }) =>
@@ -77,6 +94,7 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.workerDockStop',
     permission: 'workspace',
+    share: 'not-shared',
     access: {
       kind: 'localOnly',
       targets: { party: 'party', dispatch: 'dispatch' },
@@ -108,6 +126,7 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
   defineOrchestrationStreamingMethod({
     name: 'orchestration.workerDockSubscribe',
     permission: 'workspace',
+    share: 'not-shared',
     access: { kind: 'localOnly', targets: { party: 'party' } },
     params: WorkerDockSubscribe,
     handler: (
@@ -129,7 +148,8 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
           emit,
           workerDockActivitySource(db, party, runtime),
           includeRows !== false,
-          currentOnly
+          currentOnly,
+          workerDockElsewhereActivitySource(db, workerDockSession(party), runtime)
         )
         runtime.registerSubscriptionCleanup(
           key,

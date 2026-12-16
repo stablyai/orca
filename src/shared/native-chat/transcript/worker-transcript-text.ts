@@ -8,10 +8,21 @@ import {
 import { subagentFallbackText } from './subagents/native-chat-subagent-items'
 import type { NativeChatMessage } from '../native-chat-types'
 import { isInlineDataUrl } from '../attachments/native-chat-inline-data-url'
+import {
+  isWordlessProviderFrameBlock,
+  isWordlessProviderFrameMessage
+} from './notices/native-chat-provider-frame-summary'
 
-export function formatWorkerTranscriptMessage(message: NativeChatMessage): string {
+/** Null for wordless provider-frame rows (such as reply boundaries), which carry no text to read. */
+export function formatWorkerTranscriptMessage(message: NativeChatMessage): string | null {
+  if (isWordlessProviderFrameMessage(message)) {
+    return null
+  }
   const fallbacks = workerTranscriptBlockFallbacks(message.blocks)
   const blocks = message.blocks.map((block, index) => {
+    if (isWordlessProviderFrameBlock(block)) {
+      return null
+    }
     if (block.type === 'text') {
       return block.text
     }

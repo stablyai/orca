@@ -174,7 +174,7 @@ export function getDiagnosticBundleDescription(
   }
   return t(
     'auto.components.settings.PrivacyDiagnosticBundleControls.19ec5e29b3',
-    'Collects recent app activity and errors into a redacted file you can review before sending. Nothing is uploaded until you choose to send it.'
+    'Review a redacted file of recent activity and errors. Nothing uploads until you choose to send it.'
   )
 }
 
@@ -186,8 +186,6 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024) {
     return `${bytes} B`
   }
-  if (bytes < 1024 * 1024) {
-    return `${Math.round(bytes / 1024)} KB`
-  }
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  const kilobytes = Math.round(bytes / 1024)
+  return kilobytes < 1024 ? `${kilobytes} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }

@@ -9,6 +9,7 @@ import type {
   RateLimitBucket,
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { parseUsageNumber } from '../usage-number'
 
 const MONTHLY_WINDOW_MINUTES = 43_200
 
@@ -70,17 +71,6 @@ export type CursorUsageMapping = {
   isUnlimited: boolean
 }
 
-function finiteNumber(value: unknown): number | null {
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    return value
-  }
-  if (typeof value !== 'string' || !value.trim()) {
-    return null
-  }
-  const parsed = Number(value)
-  return Number.isFinite(parsed) ? parsed : null
-}
-
 export function parseCursorTimestampMs(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) {
     // Dashboard billing fields mix epoch seconds and milliseconds.
@@ -135,12 +125,12 @@ function poolPercent(
   if (!pool) {
     return null
   }
-  const used = finiteNumber(pool.used)
-  const limit = finiteNumber(pool.limit)
+  const used = parseUsageNumber(pool.used)
+  const limit = parseUsageNumber(pool.limit)
   if (used !== null && limit !== null && limit > 0) {
     return (used / limit) * 100
   }
-  return finiteNumber(pool[percentField])
+  return parseUsageNumber(pool[percentField])
 }
 
 export function mapCursorUsageSummary(summary: CursorUsageSummary): CursorUsageMapping {
@@ -159,11 +149,11 @@ export function mapCursorUsageSummary(summary: CursorUsageSummary): CursorUsageM
   // Team-owned zero pools must not imply healthy quota or suppress legacy fallback.
   const planEnabled = plan?.enabled !== false
   const buckets: RateLimitBucket[] = []
-  const cursorModels = planEnabled ? finiteNumber(plan?.autoPercentUsed) : null
+  const cursorModels = planEnabled ? parseUsageNumber(plan?.autoPercentUsed) : null
   if (cursorModels !== null) {
     buckets.push({ name: CURSOR_MODELS_BUCKET_NAME, ...toWindow(cursorModels) })
   }
-  const otherModels = planEnabled ? finiteNumber(plan?.apiPercentUsed) : null
+  const otherModels = planEnabled ? parseUsageNumber(plan?.apiPercentUsed) : null
   if (otherModels !== null) {
     buckets.push({ name: CURSOR_OTHER_MODELS_BUCKET_NAME, ...toWindow(otherModels) })
   }
@@ -178,7 +168,7 @@ export function mapCursorUsageSummary(summary: CursorUsageSummary): CursorUsageM
 
   // The raw base allowance can report 100% while the actual plan still has capacity.
   const planPercent = planEnabled
-    ? (finiteNumber(plan?.totalPercentUsed) ?? poolPercent(plan, 'totalPercentUsed'))
+    ? (parseUsageNumber(plan?.totalPercentUsed) ?? poolPercent(plan, 'totalPercentUsed'))
     : null
   const membership = summary.membershipType
   return {
@@ -254,8 +244,8 @@ export function mapCursorLegacyRequestQuota(payload: unknown): RateLimitWindow |
     if (!entry.success) {
       continue
     }
-    const limit = finiteNumber(entry.data.maxRequestUsage)
-    const used = finiteNumber(entry.data.numRequests)
+    const limit = parseUsageNumber(entry.data.maxRequestUsage)
+    const used = parseUsageNumber(entry.data.numRequests)
     if (limit === null || limit <= 0 || used === null) {
       continue
     }

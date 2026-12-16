@@ -53,8 +53,7 @@ export function isImageSourceUserTurn(message: NativeChatMessage): boolean {
   return imageSourcePathsFromMessage(message).length > 0
 }
 
-/** Normalizes PTY-backed user text into the pending-echo comparison key. */
-export function normalizeNativeChatUserText(text: string): string {
+function cleanNativeChatUserText(text: string): string {
   // Strip sequences first so their printable tails cannot survive a lone-control pass.
   return stripImagePromptMarker(
     stripAnsiEscapeSequences(unwrapClaudePastedContent(text)).replace(
@@ -62,8 +61,19 @@ export function normalizeNativeChatUserText(text: string): string {
       ''
     )
   )
-    .trim()
-    .replace(/\s+/g, ' ')
+}
+
+/** Normalizes PTY-backed user text into the pending-echo comparison key. */
+export function normalizeNativeChatUserText(text: string): string {
+  return cleanNativeChatUserText(text).trim().replace(/\s+/g, ' ')
+}
+
+/** Preserves line breaks while normalizing each non-empty line for merged-send boundary matching. */
+export function normalizeNativeChatUserLines(text: string): string[] {
+  return cleanNativeChatUserText(text)
+    .split(/\r?\n/)
+    .map((line) => line.trim().replace(/\s+/g, ' '))
+    .filter((line) => line.length > 0)
 }
 
 export function normalizedNativeChatUserMessageText(message: NativeChatMessage): string | null {
@@ -77,6 +87,18 @@ export function normalizedNativeChatUserMessageText(message: NativeChatMessage):
       .join(' ')
   )
   return normalized || null
+}
+
+export function normalizedNativeChatUserMessageLines(message: NativeChatMessage): string[] {
+  if (message.role !== 'user') {
+    return []
+  }
+  return normalizeNativeChatUserLines(
+    message.blocks
+      .filter(isTextBlock)
+      .map((block) => unwrapClaudePastedContent(block.text))
+      .join(' ')
+  )
 }
 
 function stripImagePromptMarkersFromTextBlocks(

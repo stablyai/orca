@@ -143,3 +143,47 @@ it.each(['url', 'title', 'text'])(
     })
   }
 )
+
+it('masks filled password inputs in get value while preserving empty passwords and literal-bullet text inputs', async () => {
+  const { runInNewContext } = await import('node:vm')
+  const elements: Record<string, { localName: string; type: string; value: string }> = {
+    '#pw-filled': { localName: 'input', type: 'password', value: 'super-secret-password' },
+    '#pw-empty': { localName: 'input', type: 'password', value: '' },
+    '#notes': { localName: 'input', type: 'text', value: '•••' }
+  }
+  const guest = mockWebContents(100, 'https://example.com/login')
+  guest.debugger.sendCommand.mockImplementation(async (method, params) => {
+    if (
+      method === 'Runtime.callFunctionOn' &&
+      typeof params === 'object' &&
+      params !== null &&
+      'objectId' in params &&
+      'functionDeclaration' in params &&
+      typeof params.objectId === 'string' &&
+      typeof params.functionDeclaration === 'string'
+    ) {
+      return {
+        result: {
+          value: runInNewContext(`(${params.functionDeclaration}).call(target)`, {
+            target: elements[params.objectId]
+          })
+        }
+      }
+    }
+    return {}
+  })
+  mocks.fromId.mockReturnValue(guest)
+  answerAgentBrowserCommands(mocks.exec, mocks.stdin, (command, cb) => {
+    const selector = command[2] ?? ''
+    mocks.proxies
+      .at(-1)
+      ?.elementCapture.observe('Runtime.callFunctionOn', { objectId: selector }, undefined)
+    cb(null, JSON.stringify({ success: true, data: { value: null } }), '')
+  })
+  const bridge = new AgentBrowserBridge(mockBrowserManager())
+  bridge.setActiveTab(100)
+
+  expect(await bridge.get('value', '#pw-filled')).toEqual({ value: '••••••••' })
+  expect(await bridge.get('value', '#pw-empty')).toEqual({ value: '' })
+  expect(await bridge.get('value', '#notes')).toEqual({ value: '•••' })
+})

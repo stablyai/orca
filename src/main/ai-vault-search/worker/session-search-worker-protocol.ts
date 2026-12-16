@@ -42,6 +42,7 @@ export type SearchWorkerCommand =
   | { op: 'discard'; handle: number }
   | { op: 'state'; path: string; state: SessionSearchFileState; mtime?: number }
   | { op: 'remove'; path: string }
+  | { op: 'updateCwds'; updates: [string, string][] }
   | { op: 'purge'; cutoff: number | null }
   | { op: 'sync' }
   | { op: 'query'; request: AiVaultSearchRequest; scope?: SessionSearchHostScope }

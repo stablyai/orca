@@ -28,8 +28,11 @@ export function useWorkingRingRotation(
     animation.start()
     return () => animation.stop()
   }, [active, spin])
-  const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] })
-  return { ref: noRef, style: { transform: [{ rotate }] } }
+  const rotate = useMemo(
+    () => spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }),
+    [spin]
+  )
+  return useMemo(() => ({ ref: noRef, style: { transform: [{ rotate }] } }), [rotate])
 }
 
 /** Live-work text breathing between full and half opacity on desktop's animate-pulse curve. */
