@@ -77,7 +77,7 @@ describe('bots.wecom RPC over the real host', () => {
     }
   })
 
-  async function setup() {
+  async function setup(beforeUpdate?: () => Promise<void>) {
     const server = await startFakeWeComServer()
     servers.push(server)
     const dir = mkdtempSync(join(tmpdir(), 'wecom-rpc-'))
@@ -99,6 +99,7 @@ describe('bots.wecom RPC over the real host', () => {
         bots: {
           list: () => bots,
           update: async (id: string, edit: (bot: Bot) => Partial<Bot>) => {
+            await beforeUpdate?.()
             const index = bots.findIndex((bot) => bot.id === id)
             bots[index] = { ...bots[index]!, ...edit(bots[index]!) }
             return bots[index]!
@@ -110,6 +111,60 @@ describe('bots.wecom RPC over the real host', () => {
     } as unknown as RpcContext
     return { server, ctx, bots, credentialStore, service }
   }
+
+  it('does not publish credentials for a failed catalog update or rotate the previous secret', async () => {
+    const { ctx, credentialStore, service } = await setup(async () => {
+      throw new Error('read-only')
+    })
+    const connect = handlerOf<ConnectorWeComResult<unknown>>('bots.wecom.connect')
+    const params = { botId: 'bot-a', wecomBotId: BOT_ID, secret: 'test-rotation' }
+    expect((await connect(params, ctx)).ok).toBe(false)
+    expect(await credentialStore.getBot(BOT_ID)).toBeNull()
+    await credentialStore.saveBot({ ...params, secret: 'test-original' })
+    expect((await connect(params, ctx)).ok).toBe(false)
+    expect((await credentialStore.getBot(BOT_ID))?.secret).toBe('test-original')
+    expect(service.getClient(BOT_ID)).toBeNull()
+  })
+
+  it('keeps an owner pairing received during a secret rotation on the same installation', async () => {
+    const entered = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    let pause = false
+    const { ctx, service, server, credentialStore } = await setup(async () => {
+      if (pause) {
+        entered.resolve()
+        await release.promise
+      }
+    })
+    await service.start()
+    const connect =
+      handlerOf<ConnectorWeComResult<{ bot: { pairingCode?: string } }>>('bots.wecom.connect')
+    const params = { botId: 'bot-a', wecomBotId: BOT_ID, secret: 'test-original' }
+    const first = await connect(params, ctx)
+    const code = first.ok && first.value.bot.pairingCode
+    await waitFor(() => service.connectedBotIds().includes(BOT_ID))
+    pause = true
+    const rotating = connect({ ...params, secret: 'test-rotated' }, ctx)
+    await entered.promise
+    const received = Promise.withResolvers<void>()
+    service.onInbound = () => received.resolve()
+    server.pushMessage(server.connections[0]!, {
+      msgid: 'pair-during-save',
+      aibotid: BOT_ID,
+      chattype: 'single',
+      from: { userid: OWNER },
+      msgtype: 'text',
+      text: { content: `pair ${code}` }
+    })
+    await received.promise
+    release.resolve()
+    expect((await rotating).ok).toBe(true)
+    await waitFor(async () => (await credentialStore.getBot(BOT_ID))?.ownerWecomUserId === OWNER)
+    expect(await credentialStore.getBot(BOT_ID)).toMatchObject({
+      secret: 'test-rotated',
+      ownerWecomUserId: OWNER
+    })
+  })
 
   it('returns a pairing code from bots.wecom.state for a saved bot with no owner', async () => {
     const { ctx, credentialStore, service } = await setup()

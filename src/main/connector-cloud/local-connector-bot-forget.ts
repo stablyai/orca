@@ -1,3 +1,4 @@
+import type { Bot } from '../../shared/bot-types'
 // A deleted bot takes every local connector's connection, credentials and dedupe state with it.
 import type { LarkHostService } from '../lark/lark-host-install'
 import type { InstalledTelegramHost, TelegramHostService } from '../telegram/telegram-host-install'
@@ -21,12 +22,26 @@ export function forgetLocalConnectorBots(hosts: LocalConnectorHosts, botId: stri
       : hosts.telegramHostLifecycle?.startIfConfigured().then((host) => host?.forgetBot(botId))
   )?.catch(() => undefined)
   void hosts.larkHost?.forgetBot(botId).catch(() => undefined)
+}
+
+// The catalog must retain the bot for retry until its encrypted connection and queue are gone.
+export async function removeWeComBindings(
+  hosts: LocalConnectorHosts,
+  bot: Pick<Bot, 'id' | 'wecomBots'>
+): Promise<void> {
   const lifecycle = hosts.wecomHostLifecycle
-  void (
-    hosts.wecomHost
-      ? hosts.wecomHost.forgetBot(botId)
-      : lifecycle
-        ? new WeComCredentialStore(lifecycle.credentialFilePath()).deleteBotsForBot(botId)
-        : undefined
-  )?.catch(() => console.warn('[wecom] could not remove saved bot credentials'))
+  try {
+    if (hosts.wecomHost) {
+      await hosts.wecomHost.forgetBot(bot.id)
+    } else if (lifecycle) {
+      await new WeComCredentialStore(lifecycle.credentialFilePath()).deleteBotsForBot(bot.id)
+    } else if (bot.wecomBots?.length) {
+      throw new Error('wecom_host_unavailable')
+    }
+  } catch (error) {
+    if (bot.wecomBots?.length) {
+      throw error
+    }
+    console.warn('[wecom] could not check for legacy credentials on an unlinked bot')
+  }
 }

@@ -23,6 +23,9 @@ const MAX_REPLY_BINDINGS = 5_000
 const PRUNE_EVERY_INSERTS = 100
 const DEFAULT_PERSIST_DEBOUNCE_MS = 50
 
+// Closing stores retain ownership until their last write has reached disk.
+const closing = new Map<string, WeComStateStore>()
+
 export class WeComStateStore {
   private readonly filePath: string
   private readonly persistDebounceMs: number
@@ -50,6 +53,13 @@ export class WeComStateStore {
     if (this.filePath === ':memory:') {
       return
     }
+    const previous = closing.get(this.filePath)
+    if (previous) {
+      await previous.close()
+      if (closing.has(this.filePath)) {
+        throw new Error('wecom_state_flush_failed')
+      }
+    }
     const snapshot = await readSnapshotFile(this.filePath)
     if (snapshot === 'unreadable') {
       return
@@ -73,6 +83,11 @@ export class WeComStateStore {
   }
 
   close(): Promise<void> {
+    if (!this.loaded) {
+      this.closed = true
+      return this.flushChain
+    }
+    closing.set(this.filePath, this)
     this.closed = true
     if (this.persistTimer) {
       clearTimeout(this.persistTimer)
@@ -81,7 +96,13 @@ export class WeComStateStore {
     if (this.dirty) {
       this.queuePersist()
     }
-    return this.flushChain.then(() => this.untrack?.())
+    return this.flushChain.then(() => {
+      if (!this.dirty && closing.get(this.filePath) === this) {
+        closing.delete(this.filePath)
+        this.untrack?.()
+        this.loaded = false
+      }
+    })
   }
 
   /** Whether this callback was already answered, within the TTL: read-only, so handling can decide. */

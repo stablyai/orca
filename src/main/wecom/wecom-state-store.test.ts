@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { flushWeComOnQuit } from './wecom-shutdown'
@@ -9,6 +9,43 @@ const BOT = 'wecom-bot-0001'
 const OTHER = 'wecom-bot-0002'
 
 describe('WeComStateStore', () => {
+  it('waits for a closing store before reading the replacement snapshot', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'wecom-switch-'))
+    try {
+      const path = join(dir, 'state.json')
+      const old = new WeComStateStore(path)
+      await old.load()
+      old.markMessageSeen(BOT, 'old', 1000)
+      const closing = old.close()
+      const next = new WeComStateStore(path)
+      await next.load()
+      expect(next.hasSeenMessage(BOT, 'old', 1001)).toBe(true)
+      await closing
+      await next.close()
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('retries a failed final write at quit', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'wecom-retry-'))
+    try {
+      const path = join(dir, 'state.json')
+      const store = new WeComStateStore(path)
+      await store.load()
+      store.markMessageSeen(BOT, 'pending', 1000)
+      await mkdir(path)
+      await store.close()
+      await rm(path, { recursive: true })
+      await flushWeComOnQuit()
+      expect(JSON.parse(await readFile(path, 'utf8')).seenMessages).toEqual([
+        { wecomBotId: BOT, msgid: 'pending', seenAt: 1000 }
+      ])
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
   it('persists fresh callbacks on immediate quit after moving a corrupt snapshot aside', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'wecom-state-'))
     try {

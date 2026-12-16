@@ -8,7 +8,7 @@ import type { InstalledTelegramHost, TelegramHostService } from '../telegram/tel
 import type { IMessageHost } from '../imessage/imessage-host'
 import type { InstalledLarkHost, LarkHostService } from '../lark/lark-host-install'
 import type { InstalledWeComHost, WeComHostService } from '../wecom/wecom-host-install'
-import { forgetLocalConnectorBots } from '../connector-cloud/local-connector-bot-forget'
+import * as localConnectors from '../connector-cloud/local-connector-bot-forget'
 import { BotChangeNotices } from '../bots/bot-change-notices'
 import { deleteAutomationsOfBot } from '../bots/bot-automations-removal'
 import { syncBotAutomationAgents, type BotAutomationSync } from '../bots/bot-automation-agent-sync'
@@ -130,6 +130,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
       this.servedOrcaProfileId
         ? profileAccountUserId(this.servedOrcaProfileId, getProfileUserDataPath())
         : null,
+    removeConnectorBindings: (bot) => localConnectors.removeWeComBindings(this, bot),
     forgetBot: async (botId) => {
       const pendingPicks = this.botSharePicks()
       void pendingPicks.then((picks) => picks.forget(botId)).catch(() => undefined)
@@ -141,7 +142,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
       const salvage = hostSalvageStore()
       void salvage.forget(botId).catch(() => undefined)
       await this.forgetSharedBot(botId)
-      forgetLocalConnectorBots(this, botId)
+      localConnectors.forgetLocalConnectorBots(this, botId)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)
     }
   })

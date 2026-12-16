@@ -108,10 +108,8 @@ export const BOT_WECOM_METHODS = [
             updatedAt: new Date().toISOString()
           }
           try {
-            const savedCredential = await host.credentialStore.saveBot(credential)
-            const owner = savedCredential.ownerWecomUserId
             await ctx.runtime.bots.update(botId, (bot) => ({
-              ...(!owner
+              ...(!confirmedOwner
                 ? {
                     members: bot.members.filter(
                       (m) => m.source !== 'wecom' || m.workspaceId !== wecomBotId
@@ -123,13 +121,40 @@ export const BOT_WECOM_METHODS = [
                 {
                   wecomBotId,
                   ...(previous?.botName ? { botName: previous.botName } : {}),
-                  ...(owner ? { ownerWecomUserId: owner } : {}),
-                  ...(owner && savedCredential.ownerName
-                    ? { ownerName: savedCredential.ownerName }
-                    : {})
+                  ...(confirmedOwner ? { ownerWecomUserId: confirmedOwner } : {}),
+                  ...(confirmedOwner && confirmedOwnerName ? { ownerName: confirmedOwnerName } : {})
                 }
               ]
             }))
+            // The encrypted record alone can start a socket on restart. Publish it only after the card.
+            const stillLinked = () =>
+              ctx.runtime.bots
+                .list()
+                .some(
+                  (bot) =>
+                    bot.id === botId &&
+                    botWeComBots(bot).some((entry) => entry.wecomBotId === wecomBotId)
+                )
+            if (!stillLinked()) {
+              return fail('bot_not_found')
+            }
+            let savedCredential: WeComBotCredential
+            try {
+              savedCredential = await host.credentialStore.saveBot(credential)
+            } catch (error) {
+              if (!previous && stillLinked()) {
+                await ctx.runtime.bots.update(botId, (bot) => ({
+                  wecomBots: (bot.wecomBots ?? []).filter(
+                    (entry) => entry.wecomBotId !== wecomBotId
+                  )
+                }))
+              }
+              throw error
+            }
+            if (!stillLinked()) {
+              await host.credentialStore.deleteBot(wecomBotId, savedCredential.installationId)
+              return fail('bot_not_found')
+            }
             host.connectBot(savedCredential)
             const status = (await host.listBotStates(botId)).find(
               (entry) => entry.wecomBotId === wecomBotId

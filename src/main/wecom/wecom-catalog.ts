@@ -1,3 +1,4 @@
+import type { WeComBotCredential } from './wecom-credential-store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { WeComHostServiceDeps } from './wecom-host-service-types'
 
@@ -32,5 +33,22 @@ export function weComCatalog(
           }
         : {})
     }))
+  }
+}
+
+export async function reconcileWeComBinding(
+  deps: WeComHostServiceDeps,
+  credential: WeComBotCredential
+): Promise<boolean> {
+  const { botId, wecomBotId, ownerWecomUserId, botName } = credential
+  if (!deps.getBots().some((bot) => bot.id === botId)) {
+    return false
+  }
+  try {
+    await deps.reconcileBinding?.({ botId, wecomBotId, ownerWecomUserId, botName })
+    return true
+  } catch {
+    console.warn('[wecom] could not restore one binding; reconnect to retry')
+    return false
   }
 }

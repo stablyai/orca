@@ -1,13 +1,13 @@
 // Host coordinator for WeCom AI bots: one long connection per BotID, on the host that owns the
 // credential file. The SDK owns heartbeats and backoff, so this class never schedules a retry of
 // its own and a network close can never become two competing backoffs.
-import { changeConnection } from './wecom-connection-changes'
+import { reconcileWeComBinding } from './wecom-catalog'
 import type { ConnectorWeComBotStatus } from '../../shared/connector-bot-wecom-contract'
 import { WeComScheduledDelivery } from './wecom-scheduled-delivery'
 import { WeComFollowups } from './wecom-followups'
 import type { WeComBridge } from './wecom-bridge'
 import { WeComCallbackAdmission } from './wecom-callback-admission'
-import { ownerPairing, pairWeComOwner, type WeComOwnerPairingDeps } from './wecom-owner-pairing'
+import { ownerPairing, pairCurrentOwner, type WeComOwnerPairingDeps } from './wecom-owner-pairing'
 import {
   defaultWeComCredentialStorePath,
   WeComCredentialStore,
@@ -91,12 +91,7 @@ export class WeComHostService {
         await client.reply(reqId, { msgtype: 'markdown', markdown: { content: text } })
       },
       onOwnerPaired: (credential, senderUserId) =>
-        changeConnection(async () => {
-          if (this.live.get(credential.wecomBotId)?.credential !== credential) {
-            throw new Error('wecom_binding_changed')
-          }
-          await pairWeComOwner(this.ownerPairing, credential, senderUserId)
-        }),
+        pairCurrentOwner(this.live, this.ownerPairing, credential, senderUserId),
       ...(deps.now ? { now: deps.now } : {})
     })
     this.bridge = createWeComBridge(deps, this.live, this.stateStore)
@@ -132,19 +127,14 @@ export class WeComHostService {
     if (this.closed || !this.isEnabled()) {
       return
     }
-    const botIds = new Set(this.deps.getBots().map((bot) => bot.id))
     const epoch = this.epoch
-    const saved = await this.credentialStore.listBots()
-    if (epoch !== this.epoch) {
-      return
-    }
-    for (const credential of saved.filter((entry) => botIds.has(entry.botId))) {
-      const { botId, wecomBotId, ownerWecomUserId, botName } = credential
-      await this.deps.reconcileBinding?.({ botId, wecomBotId, ownerWecomUserId, botName })
-      if (epoch !== this.epoch || this.closed) {
+    for (const credential of await this.credentialStore.listBots()) {
+      if (this.closed || !this.isEnabled()) {
         return
       }
-      this.connectBot(credential)
+      if ((await reconcileWeComBinding(this.deps, credential)) && this.epoch === epoch) {
+        this.connectBot(credential)
+      }
     }
   }
 
@@ -228,6 +218,9 @@ export class WeComHostService {
     const epoch = this.epoch
     const stored = await this.credentialStore.getBot(wecomBotId)
     if (!stored || epoch !== this.epoch || this.closed) {
+      return false
+    }
+    if (!(await reconcileWeComBinding(this.deps, stored)) || epoch !== this.epoch) {
       return false
     }
     const existing = this.live.get(wecomBotId)

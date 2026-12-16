@@ -57,7 +57,10 @@ describe('WeComHostService', () => {
     }
   })
 
-  async function setup(bots: Bot[] = [botRecord('bot-a')]) {
+  async function setup(
+    bots: Bot[] = [botRecord('bot-a')],
+    reconcileBinding?: (binding: { botId: string }) => Promise<void>
+  ) {
     const server = await startFakeWeComServer()
     servers.push(server)
     const dir = mkdtempSync(join(tmpdir(), 'wecom-host-'))
@@ -66,6 +69,7 @@ describe('WeComHostService', () => {
     const service = new WeComHostService({
       userDataPath: dir,
       getBots: () => bots,
+      reconcileBinding,
       isEnabled: () => true,
       credentialStore,
       now: () => Date.parse(FIXED_AT),
@@ -75,6 +79,28 @@ describe('WeComHostService', () => {
     services.push(service)
     return { server, credentialStore, service }
   }
+
+  it('isolates a failed catalog repair and retries only the skipped binding', async () => {
+    let blocked = true
+    const { service, credentialStore } = await setup(
+      [botRecord('bot-a'), botRecord('bot-b')],
+      async ({ botId }) => {
+        if (blocked && botId === 'bot-a') {
+          throw new Error('read-only')
+        }
+      }
+    )
+    for (const botId of ['bot-a', 'bot-b']) {
+      await credentialStore.saveBot({ botId, wecomBotId: botId, secret: 'test-only' })
+    }
+    await service.start()
+    await waitFor(() => service.connectedBotIds().includes('bot-b'))
+    expect(service.getClient('bot-a')).toBeNull()
+    expect(await service.reconnectBot('bot-a')).toBe(false)
+    blocked = false
+    expect(await service.reconnectBot('bot-a')).toBe(true)
+    await waitFor(() => service.connectedBotIds().length === 2)
+  })
 
   it('delivers a second chat while the first destination is refusing posts', async () => {
     const { server, service, credentialStore } = await setup()

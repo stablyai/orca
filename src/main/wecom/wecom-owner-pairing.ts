@@ -1,3 +1,4 @@
+import { changeConnection } from './wecom-connection-changes'
 import type { WeComHostServiceDeps } from './wecom-host-service-types'
 import type { LiveBot } from './wecom-status'
 // The owner's first code makes them the only person this bot answers, and drops what the previous
@@ -82,4 +83,25 @@ export function ownerPairing(
     },
     ...(deps.onStateChanged ? { onStateChanged: deps.onStateChanged } : {})
   }
+}
+
+export function pairCurrentOwner(
+  live: ReadonlyMap<string, LiveBot>,
+  deps: WeComOwnerPairingDeps,
+  expected: WeComBotCredential,
+  sender: string
+): Promise<void> {
+  return changeConnection(async () => {
+    const current = live.get(expected.wecomBotId)?.credential
+    // A rotated Secret can replace the socket while the same installation is waiting to pair.
+    if (
+      !current ||
+      current.botId !== expected.botId ||
+      current.installationId !== expected.installationId ||
+      current.ownerWecomUserId
+    ) {
+      throw new Error('wecom_binding_changed')
+    }
+    await pairWeComOwner(deps, current, sender)
+  })
 }

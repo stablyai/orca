@@ -70,6 +70,7 @@ export type BotControllerDependencies = {
   filesystem: BotHomeFilesystem
   /** The Orca account signed in now, recorded on the links a bot gets. */
   accountUserId?: () => string | null
+  removeConnectorBindings?: (bot: Bot) => Promise<void>
   /** Drops what this host keeps for a bot outside its record (its Look around), once it is deleted;
    *  the delete answers after it, so teammates' devices are ended by then. */
   forgetBot?: (botId: string) => Promise<void>
@@ -338,6 +339,7 @@ export class BotController {
       await this.deps.leaveBotGroups?.(botId)
       // Missing after a by-hand removal or an earlier failed delete; either way, go on.
       const workspace = findBotDeleteWorkspace(store, bot, folderPath, includePending)
+      await this.deps.removeConnectorBindings?.(bot)
       if (workspace) {
         // Stops the workspace's processes, which could otherwise hold the folder open.
         await this.deps.deleteFolderWorkspace(workspace.id)

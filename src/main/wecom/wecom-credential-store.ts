@@ -190,10 +190,13 @@ export class WeComCredentialStore {
     })
   }
 
-  deleteBot(wecomBotId: string): Promise<boolean> {
+  deleteBot(wecomBotId: string, installationId?: string): Promise<boolean> {
     return this.serialized(async () => {
       const map = await this.readMap()
-      if (!(wecomBotId in map)) {
+      if (
+        !(wecomBotId in map) ||
+        (installationId && map[wecomBotId]?.installationId !== installationId)
+      ) {
         return false
       }
       delete map[wecomBotId]
