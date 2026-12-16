@@ -66,6 +66,8 @@ export function automationUsagePending(runs: readonly Run[], now: number): boole
     (run) =>
       run.status === 'completed' &&
       !run.usage &&
+      // A run a bot handled in its conversation turn is never collected; that turn counts it.
+      !run.handledInTurn &&
       (run.dispatchedAt ?? run.startedAt ?? run.createdAt) >= now - USAGE_COLLECTION_WINDOW_MS
   )
 }

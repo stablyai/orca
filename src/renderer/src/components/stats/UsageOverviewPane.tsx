@@ -1,6 +1,6 @@
 import { usageFailureMessage } from './usage-failure-message'
 import { useUsageObservation } from '../../store/slices/usage/use-usage-observation'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Activity, CalendarDays, Coins, DatabaseZap, RefreshCw, Sparkles } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Badge } from '../ui/badge'
@@ -119,12 +119,14 @@ export function UsageOverviewPane({
     muse: museScanState
   }
   const allProvidersKnown = Object.values(knownProviders).every(Boolean)
+  const [promptCacheRefresh, setPromptCacheRefresh] = useState(0)
   const canRefresh =
     overview.hasAnyEnabledProvider ||
     failureGroups.size > 0 ||
     Object.values(knownProviders).some((state) => !state)
 
   const handleRefresh = (): void => {
+    setPromptCacheRefresh((count) => count + 1)
     void Promise.all([
       claudeScanState?.enabled || claudeFailure || !claudeScanState
         ? refreshClaudeUsage()
@@ -140,6 +142,16 @@ export function UsageOverviewPane({
         : Promise.resolve()
     ])
   }
+
+  // Prompt cache numbers come from recorded runs, not from the log scans the tiles need.
+  const promptCacheCard = (
+    <div className="mt-4">
+      <PromptCacheOverviewCard
+        onViewBreakdown={onViewPromptCache}
+        refreshKey={promptCacheRefresh}
+      />
+    </div>
+  )
 
   return (
     <div className="space-y-4" data-testid="usage-overview-pane">
@@ -270,9 +282,7 @@ export function UsageOverviewPane({
                 icon={<DatabaseZap className="size-4" />}
               />
             </div>
-            <div className="mt-4">
-              <PromptCacheOverviewCard onViewBreakdown={onViewPromptCache} />
-            </div>
+            {promptCacheCard}
 
             {!overview.hasAnyData && allProvidersKnown ? (
               <div className="mt-4 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-5 text-sm text-muted-foreground">
@@ -289,6 +299,7 @@ export function UsageOverviewPane({
             ) : null}
           </>
         ) : null}
+        {overview.hasAnyEnabledProvider ? null : promptCacheCard}
       </section>
 
       <section className="@container space-y-3">

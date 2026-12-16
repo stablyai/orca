@@ -230,5 +230,9 @@ describe('automation prompt cache breakdown', () => {
     // The completed run's usage is still being collected.
     expect(automationUsagePending(runs, 1_000)).toBe(true)
     expect(automationUsagePending(runs.slice(0, 1), 1_000)).toBe(false)
+    // A run a bot handled in its turn gets no usage written, so nothing is pending for it.
+    expect(automationUsagePending([{ ...runs[1], handledInTurn: true as const }], 1_000)).toBe(
+      false
+    )
   })
 })
