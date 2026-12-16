@@ -1,7 +1,8 @@
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 
-/** How an inventory may announce rows: `true` for a live update, or a hidden window's wake. */
-export type MirrorCompletionNotification = boolean | { wakeHiddenSinceMs: number }
+/** How an inventory may announce rows: `true` for a live update, or a hidden window's wake. A
+ *  woken stream's live update (`live`) announces as any live update does. */
+export type MirrorCompletionNotification = boolean | { wakeHiddenSinceMs: number; live?: true }
 
 type EdgeFields = Pick<AgentStatusEntry, 'state' | 'stateStartedAt' | 'turnEndedAt'>
 
@@ -24,4 +25,13 @@ export function isWakeAttentionEdge(
     prior.stateStartedAt !== next.stateStartedAt ||
     prior.turnEndedAt !== next.turnEndedAt
   )
+}
+
+/** A wake edge the host itself attests as a turn end or a need for input: a done carrying the
+ *  host's turn-end stamp, or a waiting/blocked row. Such an edge is a turn this window can announce
+ *  without having watched it start. */
+export function isHostAttestedWakeEdge(next: EdgeFields): boolean {
+  return next.state === 'done'
+    ? next.turnEndedAt !== undefined
+    : next.state === 'waiting' || next.state === 'blocked'
 }

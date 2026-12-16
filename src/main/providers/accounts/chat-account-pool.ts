@@ -9,7 +9,6 @@ import {
   normalizeProviderAccountOrder,
   type OrderedAccountProvider
 } from '../../../shared/agent-accounts/provider-account-order'
-import { subscriptionSpentUntil } from '../../../shared/agent-accounts/next-account-in-order'
 import { switchDestinationBlock } from '../../../shared/agent-accounts/switch-destination'
 import type {
   ClaudeManagedAccount,
@@ -17,16 +16,15 @@ import type {
 } from '../../../shared/agent-accounts/managed-account-types'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
-import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { canonicalPath, hasClaudeNonSubscriptionSettingsEnv } from './account-recovery-history'
 import { hostSelectionId } from './host-account-mutation-queue'
 import {
+  classifyAccountUsage,
+  isFableModel,
   latestAccountReading,
-  recoveryModelWindow,
-  spentUntilKnownReset
+  usageRejectsLogin
 } from './next-account-resolution'
 import { claudeRecoveryLogin, resolveCandidateLogin } from './next-account-sign-in'
 import type { AccountSwitchSettings } from './automatic-switch-reason'
@@ -96,7 +94,7 @@ export async function resolveChatPoolAccount(input: {
   )
   const paused = readPausedAccountIds(settings, provider)
   const now = Date.now()
-  const modelWindow = recoveryModelWindow([{ record }])
+  const modelWindow = isFableModel(record.options?.model) ? 'fableWeekly' : undefined
   const candidates = [...ordered.slice(start), ...ordered.slice(0, start)].filter((account) => {
     const block = switchDestinationBlock(account, paused)
     if (block === 'other-runtime' || (account.signedOutAt ?? -1) >= account.lastAuthenticatedAt) {
@@ -112,12 +110,10 @@ export async function resolveChatPoolAccount(input: {
     if (!reading || reading.updatedAt < account.lastAuthenticatedAt) {
       return true
     }
-    if ((usageSignedOutAt(reading) ?? -1) >= account.lastAuthenticatedAt) {
-      return false
-    }
-    return now - reading.updatedAt <= STALE_THRESHOLD_MS
-      ? subscriptionSpentUntil(reading, modelWindow, now) === undefined
-      : !spentUntilKnownReset(reading, account, modelWindow, now)
+    return (
+      !usageRejectsLogin(reading, account) &&
+      classifyAccountUsage(reading, account, modelWindow, now) !== 'spent'
+    )
   })
   const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
   const readClaudeLogin = router && claudeRecoveryLogin(router, launchEnv)
