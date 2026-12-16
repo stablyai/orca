@@ -243,18 +243,15 @@ export function ingestGitGrepLine(
   const lineNum = Number(lineNumberText)
 
   const absPath = joinSearchRoot(rootPath, relPath)
-  const getFileResult = (): SearchFileResult => {
-    let fileResult = acc.fileMap.get(absPath)
-    if (!fileResult) {
-      fileResult = { filePath: absPath, relativePath: relPath, matches: [], matchCount: 0 }
-      acc.fileMap.set(absPath, fileResult)
-    }
-    return fileResult
+  // A valid git grep line always produces at least the fallback hit.
+  let fileResult=acc.fileMap.get(absPath)
+  if(!fileResult){
+    fileResult={filePath:absPath,relativePath:relPath,matches:[],matchCount:0}
+    acc.fileMap.set(absPath,fileResult)
   }
 
   // Git-valid patterns can be invalid JS regexes; keep their hits with whole-line highlighting.
   if (submatchRegex === null) {
-    const fileResult = getFileResult()
     return pushSearchMatch({
       fileResult,
       accumulator: acc,
@@ -270,7 +267,6 @@ export function ingestGitGrepLine(
   let m: RegExpExecArray | null
   let acceptedLineMatch = false
   while ((m = submatchRegex.exec(lineContent)) !== null) {
-    const fileResult = getFileResult()
     acceptedLineMatch = true
     if (
       pushSearchMatch({
@@ -292,7 +288,6 @@ export function ingestGitGrepLine(
   }
   // JS regex disagreement must not discard a Git-confirmed, navigable hit.
   if (!acceptedLineMatch) {
-    const fileResult = getFileResult()
     if (
       pushSearchMatch({
         fileResult,
