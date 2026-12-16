@@ -8,6 +8,10 @@ import { sendStructuredAgentSessionMessage } from '@/components/native-chat/sess
 import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import { AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { findBotForChat } from '@/components/bots/bot-workspace'
+import { readBots } from '@/lib/bot-catalog'
+import { selectBotsEnabled } from '@/lib/bots-enabled'
+import { botQueueFollowUps } from '../../../../../shared/bots/bot-follow-up-behavior'
 import { nativeChatQueueFollowUps } from '../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import { useAppStore } from '@/store/index'
 
@@ -68,9 +72,13 @@ export async function sendMessageToAgent(args: {
         ? { status: 'unconfirmed', code: 'runtime-unverifiable' }
         : { status: 'not-writable', code: 'session-send-refused' }
   }
+  const isBotChat =
+    args.queueLikeChat &&
+    selectBotsEnabled(state) &&
+    findBotForChat(readBots(), { worktreeId, target: runtime }) !== null
   const queueIfActive =
     args.queueLikeChat &&
-    nativeChatQueueFollowUps(state.settings) &&
+    (isBotChat ? botQueueFollowUps(state.settings) : nativeChatQueueFollowUps(state.settings)) &&
     (await structuredAgentSessionHostSupports(
       runtime,
       AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY
