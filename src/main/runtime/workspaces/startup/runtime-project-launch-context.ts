@@ -1,4 +1,3 @@
-import { detectProjectLaunchContext } from '../../../preflight/workspace-agent-detection'
 import type { RuntimeRepoSelector } from '../catalog/runtime-repo-selector'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -11,6 +10,8 @@ export abstract class RuntimeProjectLaunchContext extends RuntimeWorktreeLineage
 
   async detectProjectLaunchContext(repoSelector: string, onlyTuiAgent?: TuiAgent) {
     const repo = await this.resolveRepoSelector(repoSelector)
+    const { detectProjectLaunchContext } =
+      await import('../../../preflight/workspace-agent-detection')
     return detectProjectLaunchContext(this.requireStore(), repo, onlyTuiAgent)
   }
 }

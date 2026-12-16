@@ -650,3 +650,115 @@ it.each([
     })
   }
 )
+
+it('refuses local and server retries after a paired-server attempt hits circuit_broken', async () => {
+  await withPairedServer(async ({ home, server, startOnServer, deliver }) => {
+    const startAndFail = async (
+      params: Record<string, unknown>,
+      requestId: string,
+      error: string,
+      syncQueue: boolean
+    ) => {
+      vi.mocked(server.runtime.createTerminal).mockRejectedValueOnce(new Error(error))
+      const started = await startOnServer({ agent: 'codex', ...params }, requestId)
+      if (
+        !isStartReceipt(started) ||
+        !('taskId' in started) ||
+        typeof started.taskId !== 'string'
+      ) {
+        throw new Error('expected a start receipt from the server')
+      }
+      const conversationId = getRemoteDispatch(home.db, started.dispatchId)!.conversation_id
+      if (syncQueue) {
+        deliver(conversationId)
+      }
+      return { taskId: started.taskId, dispatchId: started.dispatchId, conversationId }
+    }
+
+    const first = await startAndFail({ spec: 'circuit breaker test' }, 'req_cb_1', 'boom 1', true)
+    const second = await startAndFail(
+      { task: first.taskId, retryOf: first.dispatchId },
+      'req_cb_2',
+      'boom 2',
+      true
+    )
+    // Skip delivering the third queue item so the failed-start answer itself must carry circuit_broken.
+    const third = await startAndFail(
+      { task: first.taskId, retryOf: second.dispatchId },
+      'req_cb_3',
+      'boom 3',
+      false
+    )
+
+    expect(getRemoteDispatch(home.db, third.dispatchId)).toMatchObject({
+      status: 'circuit_broken',
+      worker_state: 'failed',
+      last_failure: expect.stringContaining('boom 3')
+    })
+    expect(home.db.getTask(first.taskId)?.status).toBe('failed')
+
+    const expectedRefusal = {
+      code: 'task_not_startable',
+      data: expect.objectContaining({
+        taskId: first.taskId,
+        retryOf: third.dispatchId,
+        failureCount: 3
+      })
+    }
+    await expect(
+      startWorker(
+        WorkerStartParams.parse({
+          from: 'term_coord',
+          task: first.taskId,
+          retryOf: third.dispatchId,
+          worktree: 'id:repo::worktree',
+          agent: 'codex'
+        }),
+        { runtime: home.runtime }
+      )
+    ).rejects.toMatchObject(expectedRefusal)
+    await expect(
+      startOnServer({ task: first.taskId, retryOf: third.dispatchId }, 'req_cb_4')
+    ).rejects.toMatchObject(expectedRefusal)
+
+    // Queue delivery and even a subsequent server-side removal must keep circuit_broken intact.
+    deliver(third.conversationId)
+    const link = getRemoteRunLink(home.db, third.conversationId)!
+    importRemoteOwnedItem(home.db, remoteServerPin(SERVER), {
+      conversationId: third.conversationId,
+      sequence: link.last_imported_sequence + 1,
+      messageId: 'msg_removed_cb',
+      kind: 'worker_state',
+      payload: JSON.stringify({
+        v: 1,
+        id: 'msg_removed_cb',
+        homeRunId: link.run_id,
+        peerRunId: link.peer_run_id!,
+        dispatch: {
+          id: third.dispatchId,
+          taskId: first.taskId,
+          status: 'failed',
+          workerState: 'abandoned',
+          lastFailure: 'server reset',
+          agent: 'codex'
+        },
+        task: { status: 'failed', result: 'server reset' },
+        correctedUnobservedPrompt: false,
+        removed: { reason: 'server reset' }
+      })
+    })
+    expect(getRemoteDispatch(home.db, third.dispatchId)?.status).toBe('circuit_broken')
+    await expect(
+      startWorker(
+        WorkerStartParams.parse({
+          from: 'term_coord',
+          task: first.taskId,
+          retryOf: third.dispatchId,
+          worktree: 'id:repo::worktree',
+          agent: 'codex'
+        }),
+        { runtime: home.runtime }
+      )
+    ).rejects.toMatchObject(expectedRefusal)
+  })
+})
