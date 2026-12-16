@@ -88,7 +88,7 @@ it('fails closed at completion without clearing the saved selection when the vau
     provider: 'antigravity',
     session: null,
     weekly: { usedPercent: 42, windowMinutes: 10_080, resetsAt: null, resetDescription: null },
-    updatedAt: Date.now(),
+    updatedAt: Date.parse('2026-12-01T12:00:00Z'),
     error: null,
     status: 'ok'
   }
