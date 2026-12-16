@@ -43,14 +43,23 @@ export function isDollarAmount(body: string): boolean {
   return !/\\[a-zA-Z]|[\^_]/.test(body) && !isFinishedExpression(body)
 }
 
-/** Ends on a term (a letter, digit, closing bracket or one of `!%|°…∞.`) with its brackets paired.
+/** Ends on a term (a letter, digit, closing bracket or one of `!%|°…∞.`) with its brackets nested.
  *  A bare `%` is a TeX comment that would hide the rest, so only `\%` passes. */
 function isFinishedExpression(body: string): boolean {
-  return (
-    /[\p{L}\p{M}\p{N}\p{Pe}!%|°…∞.]$/u.test(body) &&
-    !body.replace(/\\[\s\S]/g, '').includes('%') &&
-    (body.match(/\p{Ps}/gu)?.length ?? 0) === (body.match(/\p{Pe}/gu)?.length ?? 0)
-  )
+  if (
+    !/[\p{L}\p{M}\p{N}\p{Pe}!%|°…∞.]$/u.test(body) ||
+    body.replace(/\\[\s\S]/g, '').includes('%')
+  ) {
+    return false
+  }
+  let depth = 0
+  for (const [bracket] of body.matchAll(/[\p{Ps}\p{Pe}]/gu)) {
+    depth += /\p{Ps}/u.test(bracket) ? 1 : -1
+    if (depth < 0) {
+      return false
+    }
+  }
+  return depth === 0
 }
 
 /** Takes a `$` body one character at a time and returns true once it starts with an amount and has
