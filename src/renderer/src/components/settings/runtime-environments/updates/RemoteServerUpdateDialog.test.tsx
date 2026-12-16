@@ -14,7 +14,11 @@ import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-e
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import type { RemoteServerUpdateCheck } from '@/store/slices/runtime-host-updates/remote-server-updates'
 import type { UpdateCheckOptions } from '../../../../../../shared/updater/update-status-types'
-import { RemoteServerUpdateDialog, openRemoteServerUpdateDialog } from './RemoteServerUpdateDialog'
+import {
+  RemoteServerUpdateDialog,
+  getRemoteServerBatchState,
+  openRemoteServerUpdateDialog
+} from './RemoteServerUpdateDialog'
 import { getRemoteServerManualUpdateHelp } from './RemoteServerUpdateStatus'
 
 afterEach(() => {
@@ -226,32 +230,16 @@ it('keeps Update all and the restart warning while a held row sits beside an upd
     liveTabCount: 0,
     liveLeafCount: 0
   }
-  useAppStore.setState({
-    remoteServerUpdates: new Map([
-      [held.environmentId, held],
-      [other.environmentId, other]
-    ]),
-    remoteServerUpdateDialogOpen: true,
-    refreshRemoteServerUpdates: () => new Promise<RemoteServerUpdateCheck | undefined>(() => {})
-  })
-  render(
-    <TooltipProvider>
-      <RemoteServerUpdateDialog />
-    </TooltipProvider>
-  )
-  expect(screen.getByRole('button', { name: 'Update all (1)' })).toBeTruthy()
-  expect(screen.getByText(/Updating restarts these servers/)).toBeTruthy()
+  const mixed = getRemoteServerBatchState([held, other])
+  expect(mixed.eligible.map((entry) => entry.environmentId)).toEqual(['env-2'])
+  expect(mixed.showUpdateAll).toBe(true)
+  expect(mixed.showRestartWarning).toBe(true)
+  expect([mixed.liveTabCount, mixed.liveLeafCount]).toEqual([1, 1])
 
-  act(() =>
-    useAppStore.setState({
-      remoteServerUpdates: new Map([
-        [held.environmentId, held],
-        [other.environmentId, { ...other, phase: 'updated' }]
-      ])
-    })
-  )
-  expect(screen.queryByRole('button', { name: /Update all/ })).toBeNull()
-  expect(screen.queryByText(/Updating restarts these servers/)).toBeNull()
+  const onlyHeld = getRemoteServerBatchState([held, { ...other, phase: 'updated' }])
+  expect(onlyHeld.eligible).toEqual([])
+  expect(onlyHeld.showUpdateAll).toBe(false)
+  expect(onlyHeld.showRestartWarning).toBe(false)
 })
 
 it('shows the one-time manual update tip only for old Linux orcad servers', () => {
