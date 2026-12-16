@@ -146,8 +146,8 @@ export function GoogleAccountRow({
   }
 
   return (
-    <div className="flex items-center gap-3 px-3 py-2">
-      <div className="min-w-0 flex-1">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
+      <div className="min-w-0 grow basis-40">
         <p className="flex min-w-0 items-center gap-2 text-sm font-medium">
           <span className="truncate">{account.email}</span>
           {isDefault ? (
@@ -170,54 +170,57 @@ export function GoogleAccountRow({
           <p className="text-xs break-words text-muted-foreground">{account.googleError}</p>
         ) : null}
       </div>
-      {!connected ? (
-        signIn ? (
-          <Button size="sm" onClick={() => signIn(googleSignInChoices(account), account.email)}>
-            {t('bots.google.reconnect', 'Reconnect')}
+      {/* One group, so the actions move under the email together instead of splitting across lines. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        {!connected ? (
+          signIn ? (
+            <Button size="sm" onClick={() => signIn(googleSignInChoices(account), account.email)}>
+              {t('bots.google.reconnect', 'Reconnect')}
+            </Button>
+          ) : null
+        ) : problem && fixLabel ? (
+          <Button size="sm" variant="outline" onClick={() => fix(problem.readiness)}>
+            {googleFixLabel(fixLabel)}
           </Button>
-        ) : null
-      ) : problem && fixLabel ? (
-        <Button size="sm" variant="outline" onClick={() => fix(problem.readiness)}>
-          {googleFixLabel(fixLabel)}
-        </Button>
-      ) : null}
-      {canSetDefault && !isDefault ? (
-        <Button size="sm" variant="outline" onClick={makeDefault}>
-          {t('bots.google.setDefault', 'Set as default')}
-        </Button>
-      ) : null}
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t('bots.google.accountActions', '{{email}} actions', {
-              email: account.email
-            })}
-          >
-            <Ellipsis />
+        ) : null}
+        {canSetDefault && !isDefault ? (
+          <Button size="sm" variant="outline" onClick={makeDefault}>
+            {t('bots.google.setDefault', 'Set as default')}
           </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {connected && signIn ? (
-            <>
-              <DropdownMenuItem onSelect={() => setAdding(true)}>
-                <Plus />
-                {t('bots.google.addServiceMenu', 'Add a service…')}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-            </>
-          ) : null}
-          <DropdownMenuItem variant="destructive" onSelect={() => void disconnect(false)}>
-            <Unplug />
-            {t('bots.google.disconnect.remove', 'Remove from this computer')}
-          </DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" onSelect={() => void disconnect(true)}>
-            <Unplug />
-            {t('bots.google.disconnect.revoke', 'Remove and revoke at Google')}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+        ) : null}
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t('bots.google.accountActions', '{{email}} actions', {
+                email: account.email
+              })}
+            >
+              <Ellipsis />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {connected && signIn ? (
+              <>
+                <DropdownMenuItem onSelect={() => setAdding(true)}>
+                  <Plus />
+                  {t('bots.google.addServiceMenu', 'Add a service…')}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            ) : null}
+            <DropdownMenuItem variant="destructive" onSelect={() => void disconnect(false)}>
+              <Unplug />
+              {t('bots.google.disconnect.remove', 'Remove from this computer')}
+            </DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onSelect={() => void disconnect(true)}>
+              <Unplug />
+              {t('bots.google.disconnect.revoke', 'Remove and revoke at Google')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
       {signIn ? (
         <GoogleAddServiceDialog
           open={adding}
