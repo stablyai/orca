@@ -108,10 +108,11 @@ export async function catchUpClaudeGoneRun(
     if (!caughtUp) {
       return declined ? undefined : 'incomplete'
     }
-    assertCurrent?.()
-    signal?.throwIfAborted()
     if (read.end && runningItem) {
-      await completeRunningTurn(journal, record.currentFence, runningItem.itemId, read.end)
+      await completeRunningTurn(journal, record.currentFence, runningItem.itemId, read.end, () => {
+        assertCurrent?.()
+        signal?.throwIfAborted()
+      })
     }
   } finally {
     release()
@@ -133,28 +134,37 @@ async function findTranscript(
     ...(router ? [router.systemDefaultHome()] : [])
   ])
   return withTimeoutSignal(FIND_MS, parentSignal, async (signal) => {
-    const find = async (homes: Iterable<string>) => {
-      for (const home of homes) {
-        const filePath = await resolveSessionFilePath(
-          'claude',
-          providerSessionId,
-          { claudeProjectsDir: join(home, 'projects'), strictErrors: true, cwd },
-          signal
-        )
-        signal.throwIfAborted()
-        if (filePath) {
-          return { home, filePath }
-        }
+    const probe = (home: string) =>
+      resolveSessionFilePath(
+        'claude',
+        providerSessionId,
+        { claudeProjectsDir: join(home, 'projects'), cwd, strictErrors: true },
+        signal
+      )
+
+    for (const home of known) {
+      const filePath = await probe(home)
+      signal.throwIfAborted()
+      if (filePath) {
+        return { home, filePath }
       }
-      return null
     }
-    const preferred = await find(known)
-    if (preferred || !router) {
-      return preferred
+    if (!router) {
+      return null
     }
     const fallbacks = await router.accountHomesAsync({ strictErrors: true })
     signal.throwIfAborted()
-    return find([...new Set(fallbacks)].filter((home) => !known.has(home)))
+    for (const home of new Set(fallbacks)) {
+      if (known.has(home)) {
+        continue
+      }
+      const filePath = await probe(home)
+      signal.throwIfAborted()
+      if (filePath) {
+        return { home, filePath }
+      }
+    }
+    return null
   })
 }
 
@@ -178,7 +188,8 @@ async function completeRunningTurn(
   journal: Journal,
   fence: number,
   itemId: string,
-  end: ClaudeTranscriptTurnEnd
+  end: ClaudeTranscriptTurnEnd,
+  assertCurrent: () => void
 ): Promise<void> {
   // Catch-up may have imported later turns after this one ended, so read the running turn by id.
   const item = await journal.reads.item(itemId)
@@ -192,6 +203,7 @@ async function completeRunningTurn(
   const { outcome: _outcome, completedAt: _completedAt, durationMs: _durationMs, ...kept } = turn
   const began = Math.max(turn.requestedAt ?? 0, turn.startedAt ?? 0)
   const completedAt = end.at === undefined ? undefined : Math.max(end.at, began)
+  assertCurrent()
   await journal.appendLifecycleBatch({
     settlementId: `claude-transcript-turn-end:${item.itemId}`,
     fence,

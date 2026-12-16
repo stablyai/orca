@@ -1,3 +1,4 @@
+import { SqlJournalAppends } from '../../native-chat/agent-session-journal/journal-sql-appends'
 import { EventEmitter } from 'node:events'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -110,6 +111,7 @@ async function relaunchAfter(
     savePartialReply?: boolean
     transcriptHome?: string
     background?: boolean
+    catchUp?: typeof catchUpClaudeGoneRun
   } = {}
 ) {
   const { leafUuid = 'a0', savePartialReply = true, transcriptHome } = options
@@ -184,7 +186,7 @@ async function relaunchAfter(
       agent === 'claude'
         ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: open reads only the adapter's gone-run catch-up.
           ({
-            adapter: { catchUpGoneRun: catchUpClaudeGoneRun }
+            adapter: { catchUpGoneRun: options.catchUp ?? catchUpClaudeGoneRun }
           } as unknown as StructuredAgentRegistration)
         : null
   }
@@ -349,28 +351,45 @@ it('probes known homes before enumerating profiles and discovers fallbacks async
   expect(miss.state).toBe('completed')
   expect(syncHomes).not.toHaveBeenCalled()
   expect(asyncHomes).toHaveBeenCalledTimes(1)
+
+  const lookup = vi.spyOn(sessionFileResolver, 'resolveSessionFilePath').mockResolvedValue(null)
+  lookup.mockRejectedValueOnce(new Error('lookup unavailable'))
+  asyncHomes.mockRejectedValueOnce(new Error('roster unavailable'))
+  for (const state of ['running', 'running', 'interrupted']) {
+    expect((await relaunchAfter([], { background: true })).state).toBe(state)
+  }
+  expect(asyncHomes).toHaveBeenLastCalledWith({ strictErrors: true })
+  expect(lookup.mock.calls.every(([, , options]) => options?.strictErrors)).toBe(true)
 })
 
-it('preserves a running root on lookup and roster failures but settles a complete miss', async () => {
-  const lookup = vi.spyOn(sessionFileResolver, 'resolveSessionFilePath').mockResolvedValue(null)
-  const homes = vi
-    .fn(async (_options: { strictErrors: boolean }) => [])
-    .mockRejectedValueOnce(new Error('roster unavailable'))
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recovery uses only the default home and the async roster.
-  installClaudeProfileRouter({
-    systemDefaultHome: () => '/missing-claude-home',
-    accountHomesAsync: homes
-  } as unknown as ClaudeProfileRouter)
-  lookup.mockRejectedValueOnce(new Error('lookup unavailable'))
-  for (let attempt = 0; attempt < 2; attempt++) {
-    expect(await relaunchAfter([], { background: true })).toMatchObject({
-      state: 'running'
-    })
-  }
-  const missing = await relaunchAfter([], { background: true })
-  expect(missing.state).toBe('interrupted')
-  expect(homes.mock.calls).toEqual([[{ strictErrors: true }], [{ strictErrors: true }]])
-  expect(lookup.mock.calls.every(([, , options]) => options?.strictErrors)).toBe(true)
+it('admits no terminal append when retirement races the exact turn read', async () => {
+  let retired = false
+  using append = vi.spyOn(SqlJournalAppends.prototype, 'appendLifecycleBatch')
+  const transcript = [...before, asked, firstPart, lastPart, turnEnded('d1', 'a2', 7)]
+  const opened = await relaunchAfter(transcript, {
+    background: true,
+    catchUp: async (input) => {
+      const { reads } = input.journal
+      const item = reads.item
+      using _read = vi.spyOn(reads, 'item').mockImplementationOnce(async (id) => {
+        const held = await item(id)
+        retired = true
+        return held
+      })
+      return await catchUpClaudeGoneRun({
+        ...input,
+        assertCurrent: () => {
+          if (retired) {
+            throw new Error('retired')
+          }
+        }
+      })
+    }
+  })
+  expect(retired).toBe(true)
+  expect(opened.state).toBe('running')
+  const writes = append.mock.calls.map(([batch]) => batch.settlementId)
+  expect(writes.filter((id) => id.startsWith('claude-transcript-turn-end:'))).toEqual([])
 })
 
 it('a task-notification provider cycle after an interrupted user turn does not falsely complete the user turn', async () => {

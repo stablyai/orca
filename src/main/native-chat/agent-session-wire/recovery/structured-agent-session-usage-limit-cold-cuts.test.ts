@@ -311,10 +311,8 @@ it('retries cold cuts fairly, promotes once on reader success, and retains typed
     ['schema', new JournalUnreleasedSchemaError('schema')],
     ['decode', new JournalOutcomeDecodeError('decode')]
   ])
-  const attempts: string[] = []
   const botCut = { turnItemId: 'turn', resetsAt: RESET_AT, chain: 0 }
   const cutRead = vi.fn(async (id: string) => {
-    attempts.push(id)
     const error = damage.get(id)
     if (error) {
       throw error
@@ -335,12 +333,13 @@ it('retries cold cuts fairly, promotes once on reader success, and retains typed
     logger: noopLogger,
     switchReset: (_id, cut) => cut
   })
+  const attempts = () => cutRead.mock.calls.flat()
   await cold.readUnread(['bot'])
   now = 1_000
   await cold.readUnread(['healthy'])
-  expect(attempts).toEqual(['bot', 'healthy'])
+  expect(attempts()).toEqual(['bot', 'healthy'])
   await cold.readUnread(['bot', ...damage.keys()])
-  expect(attempts).toEqual(['bot', 'healthy', 'bot', 'sqlite', 'schema'])
+  expect(attempts()).toEqual(['bot', 'healthy', 'bot', 'sqlite', 'schema'])
   await cold.readUnread(['bot', ...damage.keys()])
   for (const due of [21_000, 61_000, 141_000, 301_000, 601_000, 901_000]) {
     now = due - 1
@@ -353,9 +352,33 @@ it('retries cold cuts fairly, promotes once on reader success, and retains typed
   }
   expect(await cold.read('bot')).toEqual(botCut)
   for (const id of damage.keys()) {
-    expect(attempts.filter((read) => read === id)).toHaveLength(1)
+    expect(attempts().filter((read) => read === id)).toHaveLength(1)
   }
-  expect(attempts.filter((read) => read === 'healthy')).toHaveLength(1)
+  expect(attempts().filter((read) => read === 'healthy')).toHaveLength(1)
+})
+
+it('visits 100 delayed cuts once across 100 successful loaded reads', async () => {
+  const cold = new UsageLimitColdCuts({
+    now: () => 0,
+    sessions: new Map([['loaded', {}]]),
+    logger: noopLogger,
+    readLoadedCut: async () => null,
+    switchReset: (_id, cut) => cut,
+    readSavedCut: async () => {
+      throw new Error('reader unavailable')
+    }
+  })
+  for (let id = 0; id < 100; id++) {
+    await cold.readForSweep(String(id), true)
+  }
+  const delayed = cold['delayed']
+  using iterated = vi.spyOn(delayed, Symbol.iterator)
+  using read = vi.spyOn(delayed, 'get')
+  for (let count = 0; count < 100; count++) {
+    await cold.readForSweep('loaded')
+  }
+  expect(iterated).not.toHaveBeenCalled()
+  expect(read).toHaveBeenCalledTimes(100)
 })
 
 it('backs off a failed indexed filter and retries the remaining cohort without promoting it', async () => {
@@ -374,16 +397,16 @@ it('backs off a failed indexed filter and retries the remaining cohort without p
     logger: noopLogger,
     switchReset: (_id, cut) => cut
   })
-  await cold.readUnread(ids)
-  expect(read.mock.calls.flat()).toEqual(ids.slice(0, 3))
-  now = 9_999
-  await cold.readUnread(ids)
-  expect(classify).toHaveBeenCalledTimes(1)
-  expect(read.mock.calls.flat()).toEqual(ids.slice(0, 6))
-  now = 10_000
-  await cold.readUnread(ids)
-  expect(classify.mock.calls).toEqual([[ids], [ids.slice(6)]])
-  expect(read.mock.calls.flat()).toEqual(ids.slice(0, 7))
+  for (const [at, points] of [
+    [0, 3],
+    [9_999, 6],
+    [10_000, 7]
+  ]) {
+    now = at
+    await cold.readUnread(ids)
+    expect(read.mock.calls.flat()).toEqual(ids.slice(0, points))
+    expect(classify.mock.calls).toEqual(at < 10_000 ? [[ids]] : [[ids], [ids.slice(6)]])
+  }
   for (let tick = 0; tick < 360; tick++) {
     now += 10_000
     await cold.readUnread(ids)

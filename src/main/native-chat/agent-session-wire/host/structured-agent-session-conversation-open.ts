@@ -157,15 +157,16 @@ export async function openStructuredAgentSessionConversationJournal(
   })
   options.onJournalOpened?.(journal)
   // No local child writes unopened journals; settle the gone generation before readers/new children.
-  const incomplete =
-    !options.acquisition &&
-    !kept &&
-    (await settleGoneGeneration(deps, record, journal, { ...options, readHistory: true }).catch(
-      async (error: unknown) => {
-        await journal.close().catch(() => {})
-        throw error
-      }
-    ))
+  let incomplete = false
+  if (!options.acquisition && !kept) {
+    incomplete = await settleGoneGeneration(deps, record, journal, {
+      ...options,
+      readHistory: true
+    }).catch(async (error: unknown) => {
+      await journal.close().catch(() => {})
+      throw error
+    })
+  }
   try {
     // CI lines that landed while the chat was closed go in before any new turn can start.
     await deliverPendingPullRequestEvents({
@@ -227,20 +228,18 @@ async function settleGoneGeneration(
   record: AgentSessionConversationView,
   journal: AgentSessionJournal,
   /** Only where no agent of this app writes the chat. */
-  options: StructuredAgentSessionConversationOpenOptions & { readHistory: boolean } = {
-    readHistory: false
-  }
+  options?: StructuredAgentSessionConversationOpenOptions & { readHistory: boolean }
 ): Promise<boolean> {
-  if (options.readHistory) {
+  if (options?.readHistory) {
     const incomplete = await catchUpGoneRun(deps, record, journal, options.assertGoneRunCurrent)
     if (incomplete && options.skipStaleOnIncomplete) {
       return true
     }
   }
-  options.assertGoneRunCurrent?.()
+  options?.assertGoneRunCurrent?.()
   try {
     await repairRunningUsageLimitTurn(journal, record.currentFence)
-    options.assertGoneRunCurrent?.()
+    options?.assertGoneRunCurrent?.()
     await settleStaleStructuredAgentSessionState({
       journal,
       sessionId: record.sessionId,
@@ -251,7 +250,7 @@ async function settleGoneGeneration(
       failureTextContext: structuredAgentSessionFailureWordsContext(record)
     })
   } catch (error) {
-    if (options.assertGoneRunCurrent && isPermanentJournalFailure(error)) {
+    if (options?.assertGoneRunCurrent && isPermanentJournalFailure(error)) {
       throw error
     }
     // Best effort; next open/acquisition retries.

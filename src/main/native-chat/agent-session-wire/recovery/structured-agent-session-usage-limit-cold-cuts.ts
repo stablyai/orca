@@ -29,10 +29,10 @@ type PointRetry = RecoveryRetry & { promoted: boolean }
 export class UsageLimitColdCuts {
   private readonly cuts = new Map<string, HostUsageLimitCut | null | 'damage'>()
   private readonly candidates = new Set<string>()
+  private readonly unpromoted = new Set<string>()
   private readonly delayed = new Map<string, PointRetry>()
   private readonly sweepFailures = new Set<string>()
   private filterRetry?: RecoveryRetry
-  private clearGeneration = 0
   private readonly activeReads = new Map<Set<string>, ReadonlySet<string>>()
   private readonly points = new Map<string, Promise<HostUsageLimitCut | null>>()
 
@@ -50,28 +50,17 @@ export class UsageLimitColdCuts {
   }
 
   private promoteRetries(): void {
-    const now = this.now()
-    for (const [id, retry] of this.delayed) {
-      if (!retry.promoted && !this.candidates.has(id) && !this.points.has(id)) {
+    for (const id of this.unpromoted) {
+      const retry = this.delayed.get(id)
+      if (retry && !this.candidates.has(id) && !this.points.has(id)) {
         retry.promoted = true
-        retry.due = Math.min(retry.due, now)
+        retry.due = Math.min(retry.due, this.now())
       }
     }
+    this.unpromoted.clear()
   }
 
-  isReady(id: string): boolean {
-    return this.candidates.has(id)
-  }
-
-  private watchRead(ids: ReadonlySet<string>) {
-    const generation = this.clearGeneration
-    const forgotten = new Set<string>()
-    this.activeReads.set(forgotten, ids)
-    return {
-      current: (id: string) => generation === this.clearGeneration && !forgotten.has(id),
-      done: () => this.activeReads.delete(forgotten)
-    }
-  }
+  isReady = (id: string) => this.candidates.has(id)
 
   private isOpen = (id: string) => this.deps.isOpen?.(id) ?? true
 
@@ -81,20 +70,20 @@ export class UsageLimitColdCuts {
       const cut = this.cuts.get(id)
       return Promise.resolve(cut === 'damage' ? null : (cut ?? null))
     }
-    const retry = this.delayed.get(id)
+    const retry = loaded ? undefined : this.delayed.get(id)
     const existing = this.points.get(id)
     if (existing || (!loaded && retry && retry.due > this.now())) {
       return existing ?? Promise.resolve(null)
     }
     const session = this.deps.sessions.get(id)
     const shown = this.isOpen(id)
-    const watch = this.watchRead(new Set(loaded ? [] : [id]))
     const current = () =>
-      watch.current(id) &&
+      this.points.get(id) === read &&
       this.deps.sessions.has(id) === loaded &&
       this.deps.sessions.get(id) === session &&
       (loaded || !shown || this.isOpen(id))
     this.candidates.delete(id)
+    this.unpromoted.delete(id)
     const read = Promise.resolve().then(async () => {
       try {
         if (!current()) {
@@ -124,12 +113,14 @@ export class UsageLimitColdCuts {
               ...deferRecovery(this.now(), retry),
               promoted: retry?.promoted ?? false
             })
+            if (!retry?.promoted) {
+              this.unpromoted.add(id)
+            }
           }
         }
         this.warnRead(id, error)
         throw error
       } finally {
-        watch.done()
         if (this.points.get(id) === read) {
           this.points.delete(id)
         }
@@ -150,14 +141,16 @@ export class UsageLimitColdCuts {
     }
   }
 
-  readForSweep(id: string, cold = false): Promise<HostUsageLimitCut | null | 'unreadable'> {
+  async readForSweep(id: string, cold = false): Promise<HostUsageLimitCut | null | 'unreadable'> {
     return this.readJournal(id, cold).catch(() => 'unreadable')
   }
 
   async readUnread(visible: readonly string[], recovered?: ReadonlySet<string>): Promise<void> {
-    const read = this.watchRead(new Set(visible))
+    const forgotten = new Set<string>()
+    this.activeReads.set(forgotten, new Set(visible))
     const unread = (id: string) =>
-      read.current(id) &&
+      this.activeReads.has(forgotten) &&
+      !forgotten.has(id) &&
       this.isOpen(id) &&
       !this.deps.sessions.has(id) &&
       !this.cuts.has(id) &&
@@ -221,7 +214,7 @@ export class UsageLimitColdCuts {
         }
       }
     } finally {
-      read.done()
+      this.activeReads.delete(forgotten)
     }
   }
 
@@ -233,13 +226,7 @@ export class UsageLimitColdCuts {
         }
       }
     }
-    for (const cache of [
-      this.cuts,
-      this.candidates,
-      this.delayed,
-      this.points,
-      this.sweepFailures
-    ]) {
+    for (const cache of this.caches) {
       for (const id of cache.keys()) {
         if (!shown.has(id) && !this.deps.sessions.has(id)) {
           this.forget(id)
@@ -252,20 +239,21 @@ export class UsageLimitColdCuts {
     for (const forgotten of this.activeReads.keys()) {
       forgotten.add(id)
     }
-    this.cuts.delete(id)
-    this.candidates.delete(id)
-    this.delayed.delete(id)
-    this.sweepFailures.delete(id)
-    this.points.delete(id)
+    this.caches.forEach((cache) => cache.delete(id))
   }
 
+  private readonly caches = [
+    this.cuts,
+    this.candidates,
+    this.delayed,
+    this.unpromoted,
+    this.sweepFailures,
+    this.points
+  ]
+
   clear(): void {
-    this.clearGeneration++
+    this.activeReads.clear()
     this.filterRetry = undefined
-    this.cuts.clear()
-    this.candidates.clear()
-    this.delayed.clear()
-    this.sweepFailures.clear()
-    this.points.clear()
+    this.caches.forEach((cache) => cache.clear())
   }
 }

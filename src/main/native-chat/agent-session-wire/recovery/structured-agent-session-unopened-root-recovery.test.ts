@@ -17,7 +17,8 @@ import { openStructuredAgentSessionConversationJournal } from '../host/structure
 import { recordingStructuredAgentSessionLogger } from '../host/testing/structured-agent-session-logger.test-fixture'
 import { DaemonClient } from '../../../daemon/transport/client/daemon-client'
 import * as relayRoute from '../../../provider-relay/provider-relay-route'
-import { signalProviderRelayInstance } from '../../../provider-relay/provider-relay-instance-signals'
+import * as relaySignals from '../../../provider-relay/provider-relay-instance-signals'
+import { TOOL_RELAY_FRONT_EVENT } from '../../../daemon/protocol/daemon-tool-relay-front-protocol'
 import { unopenedRelays } from './structured-agent-session-unopened-relays'
 import { createUnopenedRootRecovery } from './structured-agent-session-unopened-root-recovery'
 import {
@@ -82,10 +83,9 @@ async function seedRunningRoot(cleanup: (close: () => Promise<void>) => void, li
     listVisibleSessionIds: () => [SESSION],
     listBackgroundSessionIds: () => []
   }
-  let now = NOW
-  let blocked = false
+  const clock = { now: NOW, blocked: false }
   let recordsChanged: ((ids: readonly string[], tabsChanged: boolean) => void) | undefined
-  const reconcileLeases = vi.fn(async () => !blocked)
+  const reconcileLeases = vi.fn(async () => !clock.blocked)
   const onRecovered = vi.fn()
   const sessions = new Map<string, unknown>()
   const recovery = createUnopenedRootRecovery({
@@ -93,8 +93,8 @@ async function seedRunningRoot(cleanup: (close: () => Promise<void>) => void, li
     store,
     sessions,
     serialize: (_id, work) => work(),
-    now: () => now,
-    hasUnreconciled: () => blocked,
+    now: () => clock.now,
+    hasUnreconciled: () => clock.blocked,
     onRecordsChanged: (listener) => {
       recordsChanged = listener
       return () => {
@@ -112,12 +112,7 @@ async function seedRunningRoot(cleanup: (close: () => Promise<void>) => void, li
   return {
     recovery,
     reconcileLeases,
-    advance: (ms: number) => {
-      now += ms
-    },
-    leaseBlocked: (value: boolean) => {
-      blocked = value
-    },
+    clock,
     recordsChanged: (...ids: string[]) => recordsChanged?.(ids, false),
     readTurn: () => reads.itemBody(turn.itemId),
     reads,
@@ -145,14 +140,14 @@ it('recovers a running root after an idle empty schedule', async ({ onTestFinish
 it('retries the same running root when stale settlement fails before commit', async ({
   onTestFinished
 }) => {
-  const { recovery, readTurn, advance } = await seedRunningRoot(onTestFinished)
+  const { recovery, readTurn, clock } = await seedRunningRoot(onTestFinished)
   using _settlement = vi
     .spyOn(SqlJournalAppends.prototype, 'settleStaleState')
     .mockRejectedValueOnce(new Error('transient stale settlement failure'))
 
   await recovery.recoverNow([SESSION])
   expect(await readTurn()).toMatchObject({ state: 'running' })
-  advance(10_000)
+  clock.now += 10_000
   await recovery.recoverNow([SESSION])
   expect(await readTurn()).toMatchObject({ state: 'interrupted' })
 })
@@ -160,14 +155,14 @@ it('retries the same running root when stale settlement fails before commit', as
 it('leaves a usage-limited root running after failed repair I/O so the next sweep can settle it', async ({
   onTestFinished
 }) => {
-  const { recovery, readTurn, reads, advance } = await seedRunningRoot(onTestFinished, true)
+  const { recovery, readTurn, reads, clock } = await seedRunningRoot(onTestFinished, true)
   using _repair = vi
     .spyOn(SqlJournalAppends.prototype, 'appendLifecycleBatch')
     .mockRejectedValueOnce(new Error('transient usage-limit repair failure'))
 
   await recovery.recoverNow([SESSION])
   expect(await readTurn()).toMatchObject({ state: 'running' })
-  advance(10_000)
+  clock.now += 10_000
   await recovery.recoverNow([SESSION])
   expect(await readTurn()).toMatchObject({ state: 'completed', outcome: 'failure' })
   expect(await reads.usageLimitCut()).toMatchObject({ resetsAt: NOW + 9000 })
@@ -176,7 +171,7 @@ it('leaves a usage-limited root running after failed repair I/O so the next swee
 it('notifies only committed recovery when releasing the journal owner fails', async ({
   onTestFinished
 }) => {
-  const { recovery, readTurn, reads, onRecovered, entries, advance } = await seedRunningRoot(
+  const { recovery, readTurn, reads, onRecovered, entries, clock } = await seedRunningRoot(
     onTestFinished,
     true
   )
@@ -199,7 +194,7 @@ it('notifies only committed recovery when releasing the journal owner fails', as
   expect(await readTurn()).toMatchObject({ state: 'running' })
   expect(onRecovered).not.toHaveBeenCalled()
 
-  advance(10_000)
+  clock.now += 10_000
   await recovery.recoverNow([SESSION])
   expect(await reads.usageLimitCut()).toMatchObject({ resetsAt: NOW + 9000 })
   expect(onRecovered.mock.calls).toEqual([[SESSION]])
@@ -212,45 +207,37 @@ it('notifies only committed recovery when releasing the journal owner fails', as
 it('backs off lease reconciliation and goes idle after a different holder releases', async ({
   onTestFinished
 }) => {
-  const {
-    recovery,
-    advance,
-    reconcileLeases,
-    leaseBlocked,
-    recordsChanged,
-    journalDatabase,
-    readTurn
-  } = await seedRunningRoot(onTestFinished)
+  const { recovery, clock, reconcileLeases, recordsChanged, journalDatabase, readTurn } =
+    await seedRunningRoot(onTestFinished)
   using database = vi.spyOn(journalDatabase.readers, 'database')
   using epoch = vi.spyOn(journalDatabase, 'sessionEpoch')
-  leaseBlocked(true)
+  clock.blocked = true
   reconcileLeases.mockRejectedValueOnce(new Error('lease read unavailable'))
-  await recovery.recoverNow([SESSION])
-  recordsChanged('unrelated')
-  advance(9_999)
-  await recovery.recoverNow([SESSION])
-  expect(reconcileLeases).toHaveBeenCalledTimes(1)
-  advance(1)
-  await recovery.recoverNow([SESSION])
-  expect(reconcileLeases).toHaveBeenCalledTimes(2)
-  expect(database).not.toHaveBeenCalled()
-  expect(epoch).not.toHaveBeenCalled()
+  for (const [ms, calls] of [
+    [0, 1],
+    [9_999, 1],
+    [1, 2]
+  ]) {
+    clock.now += ms
+    await recovery.recoverNow([SESSION])
+    recordsChanged('unrelated')
+    expect(reconcileLeases).toHaveBeenCalledTimes(calls)
+  }
+  expect([database.mock.calls.length, epoch.mock.calls.length]).toEqual([0, 0])
 
-  leaseBlocked(false)
+  clock.blocked = false
   recordsChanged('different-lease-holder')
-  await Promise.resolve()
   await recovery.recoverNow([])
   expect(await readTurn()).toMatchObject({ state: 'interrupted' })
-  const reads = database.mock.calls.length
-  const epochs = epoch.mock.calls.length
+  const io = () => [database.mock.calls.length, epoch.mock.calls.length]
+  const settled = io()
   for (let tick = 0; tick < 360; tick++) {
-    advance(10_000)
+    clock.now += 10_000
     recovery.tick()
     await recovery.recoverNow([])
   }
   expect(reconcileLeases).toHaveBeenCalledTimes(3)
-  expect(database).toHaveBeenCalledTimes(reads)
-  expect(epoch).toHaveBeenCalledTimes(epochs)
+  expect(io()).toEqual(settled)
 })
 
 it.each(['own', 'concurrent', 'tokenless'] as const)(
@@ -329,12 +316,15 @@ it('leaves the recovery backlog empty when classification resolves after disposa
   expect(epoch).not.toHaveBeenCalled()
 })
 
-it('lists kept relays once per start when due, rotates the capped batch and ignores stale replies', async () => {
+it('bounds relay polls and routes exit hints without scanning parked chats', async ({
+  onTestFinished
+}) => {
   const client = new DaemonClient({ socketPath: '/unused-endpoint', tokenPath: '/unused-token' })
-  using _identity = vi
-    .spyOn(client, 'getDaemonIdentity')
-    .mockReturnValue({ launchNonce: 'start', pid: 12, startedAtMs: 0 })
+  const daemon = { launchNonce: 'start', pid: 12, startedAtMs: 0 }
+  using _identity = vi.spyOn(client, 'getDaemonIdentity').mockReturnValue(daemon)
   using connection = vi.spyOn(client, 'getAuthenticatedConnectionGeneration').mockReturnValue(1)
+  using events = vi.spyOn(client, 'onEvent')
+  relaySignals.watchProviderRelayClient(client)
   using request = vi
     .spyOn(client, 'request')
     .mockRejectedValueOnce(new Error('disconnect'))
@@ -346,27 +336,21 @@ it('lists kept relays once per start when due, rotates the capped batch and igno
     idleStopMs: () => null
   })
   let now = 0
-  const wake = vi.fn()
+  const wake = vi.fn((id: string) => relays.clear(id))
   const relays = unopenedRelays(() => now, wake)
-  const daemon = { instance: 'start', pid: 12, startedAtMs: 0 }
+  const placement = {
+    kind: 'relayed',
+    fence: 1,
+    daemon: { ...daemon, instance: daemon.launchNonce },
+    agent: { hostId: 'local', pid: 13, processStartTimeMs: null, spawnToken: 'test-process' }
+  } as const
   for (let rank = 0; rank < 1_025; rank++) {
-    relays.park(
-      String(rank),
-      {
-        kind: 'relayed',
-        fence: 1,
-        daemon,
-        relayId: `relay-${rank}`,
-        agent: { hostId: 'local', pid: 13, processStartTimeMs: null, spawnToken: 'test-process' }
-      },
-      true
-    )
+    relays.park(String(rank), { ...placement, relayId: `relay-${rank}` }, true)
   }
-  for (now = 0; now < 300_000; now += 10_000) {
-    relays.tick()
-  }
-  expect(route).not.toHaveBeenCalled()
+  now = 299_999
   relays.tick()
+  expect(route).not.toHaveBeenCalled()
+  now++
   relays.tick()
   await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1))
   const first = Array.from({ length: 1_024 }, (_, rank) => `relay-${rank}`)
@@ -380,14 +364,24 @@ it('lists kept relays once per start when due, rotates the capped batch and igno
     { relayIds: ['relay-1024', ...first.slice(0, -1)] },
     1_500
   ])
-  expect(wake).not.toHaveBeenCalled()
-  signalProviderRelayInstance('unrelated', 'relay-1')
-  signalProviderRelayInstance('start', 'relay-2')
-  expect(wake.mock.calls).toEqual([['2']])
+  const openWake = vi.fn()
+  onTestFinished(relaySignals.watchProviderRelayInstance('start', openWake))
+  using entries = vi.spyOn(Map.prototype, Symbol.iterator)
+  using values = vi.spyOn(Map.prototype, 'values')
+  events.mock.calls[0][0]({ event: TOOL_RELAY_FRONT_EVENT, payload: { keptEnded: 'relay-2' } })
+  const namedWake = wake.mock.calls.map(([id]) => id)
+  const openAfterExit = openWake.mock.calls.length
+  client.connectedListeners.each((hello) => hello())
+  const scans = entries.mock.calls.length + values.mock.calls.length
+  expect([
+    namedWake,
+    openAfterExit,
+    wake.mock.calls.length,
+    scans,
+    openWake.mock.calls.length
+  ]).toEqual([['2'], 0, 1_025, 0, 1])
   relays.dispose()
   now += 300_000
   relays.tick()
-  signalProviderRelayInstance('start', 'relay-1')
   expect(route).toHaveBeenCalledTimes(2)
-  expect(wake.mock.calls).toEqual([['2']])
 })

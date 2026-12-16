@@ -37,10 +37,8 @@ export function recoverUnopenedRoot(
     }
     const db = deps.openDeps.journalDatabase
     const epoch = await db.sessionEpoch(id)
-    if (!epoch || !current()) {
-      return
-    }
-    const turn = await journalSqlReads(db.readers, id).runningTurn({ root: true })
+    const turn =
+      epoch && current() && (await journalSqlReads(db.readers, id).runningTurn({ root: true }))
     if (!turn || !current()) {
       return
     }

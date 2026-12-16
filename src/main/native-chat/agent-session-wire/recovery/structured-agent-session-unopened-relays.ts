@@ -9,52 +9,58 @@ import {
 import type { AgentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 
 const POLL_MS = 300_000
-const WAIT_MS = 1_500
 
 type Placement = Extract<AgentSessionRunPlacement, { kind: 'relayed' }>
-type Parked = { relayId: string; kept: boolean }
+type Parked = { daemon: Daemon; relayId: string }
 type Daemon = {
   instance: string
-  ids: Map<string, Parked>
-  due: number
-  polling: boolean
+  byRelay: Map<string, Set<string>>
+  kept: Set<string>
+  due?: number
   unwatch: () => void
 }
 
 export function unopenedRelays(now: () => number, wake: (id: string) => void) {
   const daemons = new Map<string, Daemon>()
-  const placements = new Map<string, Daemon>()
+  const placements = new Map<string, Parked>()
 
   function clear(id: string): void {
-    const daemon = placements.get(id)
-    if (!daemon) {
+    const entry = placements.get(id)
+    if (!entry) {
       return
     }
+    const { daemon, relayId } = entry
     placements.delete(id)
-    daemon.ids.delete(id)
-    if (daemon.ids.size === 0) {
+    daemon.kept.delete(id)
+    const group = daemon.byRelay.get(relayId)
+    if (group?.delete(id) && group.size === 0) {
+      daemon.byRelay.delete(relayId)
+    }
+    if (!daemon.byRelay.size) {
       daemon.unwatch()
       daemons.delete(daemon.instance)
-    } else if (![...daemon.ids.values()].some(({ kept }) => kept)) {
+    }
+    if (!daemon.kept.size && daemon.due !== undefined) {
       daemon.due = Infinity
     }
   }
 
   async function poll(daemon: Daemon): Promise<void> {
-    daemon.polling = true
-    daemon.due = now() + POLL_MS
-    const { ids, instance } = daemon
+    const deadline = now() + POLL_MS
+    daemon.due = undefined
+    const { instance, kept } = daemon
     const selected = new Map<string, Parked>()
     const relayIds = new Set<string>()
-    for (const [id, entry] of ids) {
-      if (entry.kept && (relayIds.size < RELAY_LIST_NAMED_MAX || relayIds.has(entry.relayId))) {
+    for (const id of kept) {
+      const entry = placements.get(id)
+      if (entry && (relayIds.size < RELAY_LIST_NAMED_MAX || relayIds.has(entry.relayId))) {
         selected.set(id, entry)
         relayIds.add(entry.relayId)
       }
     }
-    for (const [id, entry] of selected) {
-      ids.delete(id)
-      ids.set(id, entry)
+    for (const id of selected.keys()) {
+      kept.delete(id)
+      kept.add(id)
     }
     try {
       const clients = await providerRelayRoute()?.all()
@@ -63,7 +69,7 @@ export function unopenedRelays(now: () => number, wake: (id: string) => void) {
       if (!client || generation == null || daemons.get(instance) !== daemon) {
         return
       }
-      const reply = await providerRelayChannel(client).list(WAIT_MS, [...relayIds])
+      const reply = await providerRelayChannel(client).list(1_500, [...relayIds])
       if (
         (reply.daemonInstance ?? instance) !== instance ||
         client.getAuthenticatedConnectionGeneration() !== generation
@@ -75,16 +81,16 @@ export function unopenedRelays(now: () => number, wake: (id: string) => void) {
           keptProviderRelayOutstanding(info) ||
           keptProviderRelayAttachable(info, reply.closesFinishedRelays === true, instance)
       )
-      const kept = new Set(active.map(({ relayId }) => relayId))
+      const present = new Set(active.map(({ relayId }) => relayId))
       for (const [id, entry] of selected) {
-        if (ids.get(id) === entry && !kept.has(entry.relayId)) {
+        if (placements.get(id) === entry && !present.has(entry.relayId)) {
           wake(id)
         }
       }
     } catch {
-      // An unavailable listing is no evidence that a run ended.
+      // A failed listing leaves parked runs eligible for a later poll.
     } finally {
-      daemon.polling = false
+      daemon.due = kept.size ? deadline : Infinity
     }
   }
 
@@ -94,33 +100,40 @@ export function unopenedRelays(now: () => number, wake: (id: string) => void) {
       const instance = placement.daemon.instance
       let daemon = daemons.get(instance)
       if (!daemon) {
-        const ids = new Map<string, Parked>()
+        const byRelay = new Map<string, Set<string>>()
+        const wakeRelay = (relayId?: string) =>
+          relayId === undefined
+            ? byRelay.forEach((group) => group.forEach(wake))
+            : byRelay.get(relayId)?.forEach(wake)
+        const stops = [
+          watchProviderRelayInstance(instance, wakeRelay),
+          watchProviderRelayInstance(instance, wakeRelay, 'kept')
+        ]
         daemon = {
           instance,
-          ids,
+          byRelay,
+          kept: new Set(),
           due: Infinity,
-          polling: false,
-          unwatch: watchProviderRelayInstance(instance, (relayId) => {
-            for (const [chat, entry] of ids) {
-              if (relayId === undefined || relayId === entry.relayId) {
-                wake(chat)
-              }
-            }
-          })
+          unwatch: () => stops.forEach((stop) => stop())
         }
         daemons.set(instance, daemon)
       }
-      daemon.ids.set(id, { relayId: placement.relayId, kept })
-      placements.set(id, daemon)
-      // Unattached clients lack guaranteed exit notifications, even when a front is serving.
-      if (kept && daemon.due === Infinity) {
-        daemon.due = now() + POLL_MS
+      const { relayId } = placement
+      const group = daemon.byRelay.get(relayId) ?? new Set()
+      group.add(id)
+      daemon.byRelay.set(relayId, group)
+      placements.set(id, { daemon, relayId })
+      if (kept) {
+        daemon.kept.add(id)
+        if (daemon.due === Infinity) {
+          daemon.due = now() + POLL_MS
+        }
       }
     },
     tick(): void {
       const at = now()
       daemons.forEach((daemon) => {
-        if (!daemon.polling && daemon.due <= at) {
+        if ((daemon.due ?? Infinity) <= at) {
           void poll(daemon)
         }
       })

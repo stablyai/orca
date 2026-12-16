@@ -57,8 +57,7 @@ export function start(
   const { journalDatabase: db } = context.deps
   const readLoaded = (id: string) => delivery.readUsageLimitCut(id, true)
   let limit: StructuredAgentSessionUsageLimitContinue | undefined
-  const hasUnreconciled = () =>
-    context.deps.store.listLeaseHolders().some((r) => r.lease.unreconciled)
+  const hasUnreconciled = () => context.deps.store.hasUnreconciledLease()
   const unopenedRoots = createUnopenedRootRecovery({
     openDeps: context.deps,
     store: context.deps.store,
