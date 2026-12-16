@@ -35,6 +35,7 @@ export function BotSoulEditor({
   const t = useTranslate()
   const offline = useBotHostOffline(owner.hostId)
   const confirm = useConfirmationDialog()
+  const overwriteLabel = t('auto.components.editor.ExternalFileChangeBanner.overwrite', 'Overwrite')
   const {
     text: draft,
     dirty,
@@ -101,10 +102,7 @@ export function BotSoulEditor({
               'auto.components.editor.ExternalFileChangeBanner.7c41e90d12',
               'This file changed on disk while you have unsaved edits. Overwrite replaces the newer disk content.'
             ),
-            confirmLabel: t(
-              'auto.components.editor.ExternalFileChangeBanner.overwrite',
-              'Overwrite'
-            ),
+            confirmLabel: overwriteLabel,
             initialFocus: 'cancel',
             ignoresOpeningGesture: 'buttons'
           })
@@ -142,7 +140,7 @@ export function BotSoulEditor({
                 disabled={saving !== null}
                 onClick={() => void save(file.disk)}
               >
-                {t('settings.bots.keepMine', 'Keep mine')}
+                {overwriteLabel}
               </Button>
             </>
           }

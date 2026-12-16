@@ -1280,7 +1280,6 @@
       "soul": "ソウル",
       "memory": "メモリー",
       "useTheirs": "相手の内容を使う",
-      "keepMine": "自分の内容を残す",
       "connectors": "コネクター",
       "connectorsDescription": "ボットに連絡できる場所です。",
       "noSlackWorkspaces": "Slack ワークスペースはまだありません",

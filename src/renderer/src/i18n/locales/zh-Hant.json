@@ -1993,7 +1993,6 @@
       "soul": "靈魂",
       "memory": "記憶",
       "useTheirs": "使用磁碟版本",
-      "keepMine": "保留我的版本",
       "connectors": "連接器",
       "connectorsDescription": "大家可以透過哪些方式聯絡你的機器人。",
       "noSlackWorkspaces": "還沒有 Slack 工作區",

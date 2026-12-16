@@ -1339,7 +1339,6 @@
       "soul": "灵魂",
       "memory": "记忆",
       "useTheirs": "使用磁盘版本",
-      "keepMine": "保留我的版本",
       "connectors": "连接器",
       "connectorsDescription": "人们可以通过这些渠道联系你的 bots",
       "noSlackWorkspaces": "还没有 Slack 工作区",
