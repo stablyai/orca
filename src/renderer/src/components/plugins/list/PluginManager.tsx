@@ -192,8 +192,7 @@ export function PluginManager({
     filter === 'available' &&
     !narrowed &&
     !browse.onlyNew &&
-    !catalog.loading &&
-    installedReady &&
+    resultsReady &&
     !catalog.error &&
     catalog.sources.length > 0 &&
     catalog.sources.every((source) => !source.error) &&
@@ -321,6 +320,7 @@ export function PluginManager({
     <>
       <PluginCatalogLayout
         filter={filter}
+        listFilter={listFilter}
         onFilterChange={setTab}
         onAllReselect={browse.showEverything}
         search={search}

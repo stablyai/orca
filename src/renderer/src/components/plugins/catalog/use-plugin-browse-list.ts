@@ -31,7 +31,8 @@ function scrollToTopOfScroller(element: HTMLElement): void {
     return
   }
   const offset = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top
-  scroller.scrollTo({ top: scroller.scrollTop + offset - 16, behavior: 'smooth' })
+  const toolbarHeight = Number.parseFloat(scroller.style.scrollPaddingTop) || 0
+  scroller.scrollTo({ top: scroller.scrollTop + offset - toolbarHeight - 8, behavior: 'smooth' })
 }
 
 /** All plugins' rows, order, title and the storefront's "See all" jumps into it. */
