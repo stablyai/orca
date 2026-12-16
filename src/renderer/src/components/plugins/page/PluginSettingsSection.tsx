@@ -70,7 +70,12 @@ function SettingControl(props: SettingControlProps): React.JSX.Element {
   const { id, setting, value, onCommit } = props
   const t = useTranslate()
   const unavailable = t('components.integrations.statusUnavailable', 'Unavailable')
-  if (setting.dynamicOptions && setting.key.includes('/') && !setting.enum) {
+  if (
+    setting.dynamicOptions &&
+    setting.key.includes('/') &&
+    !setting.enum &&
+    typeof value === 'string'
+  ) {
     return (
       <Input
         id={id}

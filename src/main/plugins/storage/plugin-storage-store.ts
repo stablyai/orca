@@ -45,7 +45,7 @@ export class PluginKvStore {
       }
     } catch (error) {
       // Read denial cannot prove corruption; rewriting an empty store would discard existing keys.
-      if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
         return {}
       }
       if (strict || isUnreadableError(error)) {

@@ -107,7 +107,10 @@ declare module 'orca/worker' {
     /** Same store as panels' `storage` (`storage:own`); `onDidChange` hears their writes too. */
     readonly storage: StorageApi
     /** `settings:own`; `onDidChange` also hears the person changing them in Settings. */
-    readonly settings: SettingsApi & {
+    readonly settings: {
+      get: SettingsApi['get']
+      set: SettingsApi['set']
+      onDidChange: SettingsApi['onDidChange']
       provideOptions(
         key: string,
         handler: (signal: AbortSignal) => Promise<PluginSettingOptions>
