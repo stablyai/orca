@@ -285,10 +285,8 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
     if (isStoppedOrDisabled()) {
       return { reading: null, accounts: [] }
     }
-    const resolveSignal = AbortSignal.any([
-      AbortSignal.timeout(ANTIGRAVITY_TARGET_KEY_RESOLVE_TIMEOUT_MS),
-      providerSignal
-    ])
+    const resolveTimeout = AbortSignal.timeout(ANTIGRAVITY_TARGET_KEY_RESOLVE_TIMEOUT_MS)
+    const resolveSignal = AbortSignal.any([resolveTimeout, providerSignal])
     const targetKey = await resolveNormalizedAntigravityTargetKey(target, resolveSignal)
     if (isStoppedOrDisabled()) {
       return { reading: null, accounts: [] }
@@ -303,6 +301,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
           isStoppedOrDisabled,
           getLiveFetchTarget: () => this.antigravityFetchTarget,
           getLiveGeneration: () => this.antigravityFetchGeneration,
+          getLiveSwitches: () => this.antigravitySwitchesSeen,
           isLiveLaneFetching: () => this.isAntigravityFetching,
           waitForLiveLaneIdle: () => this.waitForAntigravityFetchIdle(),
           shouldRefreshLiveLaneNow: () =>

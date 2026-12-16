@@ -57,7 +57,8 @@ export type AntigravityUsageSnapshot = {
 export type AntigravityUsageRecordResult = {
   switched: boolean
   account: { id: string | null; email: string | null } | null
-  accounts: AntigravityAccountUsage[]
+  /** Null when the vault couldn't be read; the current roster stays. */
+  accounts: AntigravityAccountUsage[] | null
 }
 
 export type AntigravityUsageReadDeps = {
@@ -77,6 +78,8 @@ type PromptFreeLoginResult = {
   login: AntigravityUsageLoginToken | null
   activeAccountId: string | null
   subjectKnown?: boolean
+  /** The read failed or timed out, so it neither confirms nor rules out a signed-in login. */
+  unreadable?: true
 }
 
 export async function resolvePromptFreeLogin(
@@ -113,7 +116,7 @@ export async function resolvePromptFreeLogin(
   if (deps.backend.readWithoutPrompt) {
     const quiet = await deps.backend.readWithoutPrompt().catch(() => undefined)
     if (!quiet) {
-      return { login: null, activeAccountId: null }
+      return { login: null, activeAccountId: null, unreadable: true }
     }
     if ('credential' in quiet) {
       return credentialLogin(quiet.credential)
@@ -150,8 +153,10 @@ export async function resolvePromptFreeLogin(
       subjectKnown: Boolean(known?.subject)
     }
   }
-  const credential = await deps.backend.read(signal).catch(() => null)
-  return credentialLogin(credential)
+  const credential = await deps.backend.read(signal).catch(() => undefined)
+  return credential === undefined
+    ? { login: null, activeAccountId: null, unreadable: true }
+    : credentialLogin(credential)
 }
 
 /** Removals keep the vault file, so an empty vault gives no more reason to read agy's login than a missing one. */
@@ -197,7 +202,7 @@ export async function recordAntigravityUsageReading(
   before: AntigravityUsageLoginToken,
   limits: ProviderRateLimits,
   signal?: AbortSignal
-): Promise<AntigravityUsageRecordResult> {
+): Promise<AntigravityUsageRecordResult | null> {
   if (signal?.aborted) {
     throw signal.reason ?? new Error('Aborted')
   }
@@ -210,11 +215,13 @@ export async function recordAntigravityUsageReading(
     throw signal.reason ?? new Error('Aborted')
   }
   if (!after.login) {
-    return {
-      switched: true,
-      account: null,
-      accounts: buildAntigravityAccountUsageList(vault, target, null)
+    // An unreadable login neither proves nor rules out a switch: keep a quota-free reading such as a sign-in
+    // hold, and drop quota without a roster so the generation and saved accounts stay put.
+    if (after.unreadable) {
+      return limits.status === 'ok' ? { switched: true, account: null, accounts: null } : null
     }
+    const accounts = buildAntigravityAccountUsageList(vault, target, null)
+    return { switched: true, account: null, accounts }
   }
   let account: { id: string | null; email: string | null } | null = null
   if (before.kind === 'credential') {

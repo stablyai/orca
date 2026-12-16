@@ -42,6 +42,20 @@ export const SAVED_ACCOUNT: StoredAntigravityAccount = {
   updatedAt: START
 }
 
+/** Runs with `process.platform` reporting `platform`, restoring it afterwards. */
+export async function withPlatform<T>(
+  platform: NodeJS.Platform,
+  run: () => Promise<T>
+): Promise<T> {
+  const original = Object.getOwnPropertyDescriptor(process, 'platform')!
+  Object.defineProperty(process, 'platform', { value: platform })
+  try {
+    return await run()
+  } finally {
+    Object.defineProperty(process, 'platform', original)
+  }
+}
+
 export function installDirectLogin(controls: { email: string }, record: (event: string) => void) {
   const write = vi.fn(async () => {})
   const saved: StoredAntigravityAccount[] = []
@@ -93,6 +107,10 @@ export class UsageService extends RateLimitService {
   supersede() {
     this.antigravityFetchGeneration++
   }
+
+  generation() {
+    return this.antigravityFetchGeneration
+  }
 }
 
 export function createDirectHost(fetchMock: Mock<typeof realFetch>) {
@@ -106,6 +124,7 @@ async function directHost(fetchMock: Mock<typeof realFetch>, platform: NodeJS.Pl
     version: string
     available: boolean
     signInRequired: boolean
+    guestAgy: boolean
     presence: 'present' | 'absent' | 'locked'
     running: boolean
     onEvent: (event: string) => void
@@ -114,6 +133,7 @@ async function directHost(fetchMock: Mock<typeof realFetch>, platform: NodeJS.Pl
     version: '1.5.22',
     available: true,
     signInRequired: false,
+    guestAgy: false,
     presence: 'present',
     running: false,
     onEvent: (_event: string) => {}
@@ -151,6 +171,12 @@ async function directHost(fetchMock: Mock<typeof realFetch>, platform: NodeJS.Pl
       },
       isWslDistroRunning: async () => controls.running,
       runWslCommand: async (spec) => {
+        if (controls.guestAgy && !spec.script) {
+          return {
+            ...(await runCommand({ program: 'agy', args: spec.args })),
+            environmentResolved: true
+          }
+        }
         record(spec.script ? 'guest-file' : 'guest-version')
         return {
           code: spec.script ? 0 : 127,

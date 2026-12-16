@@ -3,7 +3,8 @@ import {
   fakeCredential,
   createDirectHost,
   SAVED_ACCOUNT,
-  START
+  START,
+  withPlatform
 } from './service-antigravity-accounts.test-fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type {
@@ -121,35 +122,45 @@ it('preserves the saved selection and skips native login reads on EACCES', async
   await expect(recorder.readSnapshot(HOST)).rejects.toBe(denied)
 })
 
-it('checks the unchanged login at completion after its saved accounts are removed', async () => {
-  const { recorder, saved, events } = await directHost()
+it('compares the login at completion even when the vault is gone', async () => {
+  const { recorder, controls, saved, events } = await directHost()
   saved.push({ ...SAVED_ACCOUNT })
   vaultStat.mockResolvedValueOnce(undefined)
   const { login } = await recorder.readSnapshot(HOST)
   expect(login).toBeTruthy()
   events.length = 0
-  const finish = (signal?: AbortSignal) => recorder.finish(HOST, login!, antigravityOk(42), signal)
-  vaultStat.mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'EACCES' }))
-  expect(await finish()).toBeNull()
+  const finish = (limits = antigravityOk(42), signal?: AbortSignal) =>
+    recorder.finish(HOST, login!, limits, signal)
   const resolving = new AbortController()
-  const pending = finish(resolving.signal)
+  const pending = finish(undefined, resolving.signal)
   resolving.abort()
   expect(await pending).toBeNull()
-  const checking = new AbortController()
-  vaultStat.mockImplementationOnce(async () => {
-    checking.abort()
-    throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
-  })
-  expect(await finish(checking.signal)).toBeNull()
   expect(events).toEqual([])
   const kept = { switched: false, account: { id: null, email: alice } }
   expect(await finish()).toMatchObject(kept)
-  vaultStat.mockRejectedValueOnce(Object.assign(new Error('not a directory'), { code: 'ENOTDIR' }))
-  expect(await finish()).toMatchObject(kept)
   saved.length = 0
-  vaultStat.mockResolvedValueOnce(undefined)
   expect(await finish()).toMatchObject(kept)
-  expect(events).toEqual(['service', alice, 'service', alice, 'service', alice])
+  controls.email = bob
+  expect(await finish()).toMatchObject({ switched: true })
+  controls.onEvent = (event) => {
+    if (event === bob) {
+      throw new Error('security timed out')
+    }
+  }
+  // An unverified login keeps a quota-free hold but never quota.
+  expect(await finish()).toMatchObject({ switched: true })
+  expect(await finish({ ...antigravityOk(0), status: 'unavailable' })).toBeNull()
+})
+
+it('keeps the roster when the target stops resolving mid-fetch', async () => {
+  const { recorder, saved } = await directHost()
+  saved.push({ ...SAVED_ACCOUNT })
+  vaultStat.mockResolvedValueOnce(undefined)
+  const { login } = await recorder.readSnapshot(HOST)
+  const wsl: RateLimitRuntimeTarget = { runtime: 'wsl', wslDistro: 'Ubuntu' }
+  await withPlatform('linux', async () => {
+    expect(await recorder.finish(wsl, login!, antigravityOk(42))).toBeNull()
+  })
 })
 
 it('decrypts the vault once per read around a saved-login poll', async () => {
@@ -178,6 +189,45 @@ it('keeps a sign-in hold when the last saved account is removed during the read'
     account: { id: null, email: alice }
   })
   expect(events.filter((event) => event === 'usage')).toHaveLength(1)
+})
+
+it('keeps a sign-in hold when the login cannot be read again after usage', async () => {
+  const { rate, controls, events } = await directHost()
+  controls.signInRequired = true
+  controls.onEvent = (event) => {
+    if (event === alice && events.includes('usage')) {
+      throw new Error('security timed out')
+    }
+  }
+  const { antigravity } = await rate.refreshAntigravity()
+  expect(antigravity?.usageMetadata).toMatchObject({
+    failureKind: 'missing-credentials',
+    retryAtMs: expect.any(Number)
+  })
+  expect(events.filter((event) => event === 'usage')).toHaveLength(1)
+})
+
+it('lets a joined WSL target read reuse the one re-read after a vault error at completion', async () => {
+  const { rate, controls, saved } = await directHost('win32')
+  await withPlatform('win32', async () => {
+    const ubuntu: RateLimitRuntimeTarget = { runtime: 'wsl', wslDistro: 'Ubuntu' }
+    rate.setAntigravityFetchTarget(ubuntu)
+    await rate.syncAntigravityAccountsSnapshot()
+    Object.assign(controls, { running: true, guestAgy: true })
+    saved.push({ ...SAVED_ACCOUNT })
+    let usages = 0
+    controls.onEvent = (event) => {
+      if (event === 'usage') {
+        controls.signInRequired = usages++ > 0
+      }
+    }
+    vaultStat
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValue(Object.assign(new Error('denied'), { code: 'EACCES' }))
+    const { reading } = await rate.readAntigravityUsageForTarget(ubuntu, true)
+    expect(reading?.usageMetadata?.failureKind).toBe('missing-credentials')
+    expect(usages).toBe(2)
+  })
 })
 
 it('re-reads a switched login once, then leaves it to the next poll', async () => {

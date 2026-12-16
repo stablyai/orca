@@ -280,8 +280,10 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     limits: ProviderRateLimits,
     options?: readingFetch.AntigravityFetchOptions
   ): Promise<ProviderRateLimits | null> {
+    // A re-read that can't verify its login must not publish the quota its first attempt dropped.
+    const unverified = options?.switchRetry && limits.status === 'ok' ? null : limits
     if (!read?.login) {
-      return limits
+      return unverified
     }
     const { signal, isStillValid, targetKey, snapshotGen } = read
     const nameGeneration = this.displayNames.capture()
@@ -289,18 +291,18 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     try {
       finish = await read.recorder.finish(read.target, read.login, limits, signal)
     } catch {
-      return isStillValid() ? limits : null
+      return isStillValid() ? unverified : null
     }
-    if (!isStillValid()) {
-      return null
+    if (!isStillValid() || !finish) {
+      return isStillValid() ? unverified : null
     }
-    if (!finish) {
-      return limits
+    if (finish.accounts) {
+      this.publishReconciledAccounts(finish.accounts, targetKey, nameGeneration, snapshotGen)
     }
-    this.publishReconciledAccounts(finish.accounts, targetKey, nameGeneration, snapshotGen)
     if (finish.switched) {
-      // Login changed mid-fetch; drop the stale reading and queue one fresh read for the new login.
-      this.antigravityFetchGeneration += 1
+      // Drop the unverified reading and queue one re-read; only a confirmed switch (roster) moves the generation.
+      this.antigravityFetchGeneration += finish.accounts ? 1 : 0
+      this.antigravitySwitchesSeen += 1
       const enabled = this.isProviderUsageEnabled('antigravity')
       this.updateState({ ...this.state, antigravity: this.pendingAntigravitySnapshot(enabled) })
       if (enabled && !options?.switchRetry) {
