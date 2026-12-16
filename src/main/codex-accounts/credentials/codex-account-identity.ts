@@ -1,6 +1,6 @@
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import { readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { hostCodexAccountHome } from '../../codex-cli/codex-home-path'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import type { CodexSystemDefaultIdentity } from '../../../shared/agent-accounts/managed-account-types'
@@ -111,15 +111,16 @@ export class CodexAccountIdentity {
     usesProviderAuth: boolean,
     networkProxySettings?: NetworkProxySettings
   ): Promise<CodexSystemDefaultIdentity | undefined> {
+    const home = hostCodexAccountHome()
     let contents: string
     try {
-      contents = readFileSync(join(homedir(), '.codex', 'auth.json'), 'utf-8')
+      contents = readFileSync(join(home, 'auth.json'), 'utf-8')
     } catch (error) {
       const code = (error as NodeJS.ErrnoException | null)?.code
       if (code === 'ENOENT' || code === 'ENOTDIR') {
         if (!usesProviderAuth && !this.hasEnvApiKey()) {
           const { readKeyringAuthKind } = await import('./codex-keyring-account')
-          const kind = await readKeyringAuthKind(join(homedir(), '.codex'), networkProxySettings)
+          const kind = await readKeyringAuthKind(home, networkProxySettings)
           return kind === undefined ? undefined : this.systemDefaultIdentity(kind !== 'none', kind)
         }
         return this.systemDefaultIdentity(false, 'api-key')

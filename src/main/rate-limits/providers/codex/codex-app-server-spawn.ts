@@ -142,7 +142,12 @@ export async function runCodexAppServerProbe<T>(
     ? ['-c', 'cli_auth_credentials_store=file', ...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
     : [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
   const wslCodex = codexHomePath ? buildWslCodexCommand(codexHomePath, codexArgs) : null
-  const codexCommand = wslCodex ? 'codex' : await resolveCodexCommandAsync()
+  const codexCommand = wslCodex
+    ? 'codex'
+    : await waitForPromiseWithSignal(
+        resolveCodexCommandAsync({ signal: options.signal }),
+        options.signal
+      )
   const env = withCliRuntimeOnPath(
     codexCommand,
     options.envOverride ?? {
@@ -153,6 +158,7 @@ export async function runCodexAppServerProbe<T>(
     }
   )
   const runOnce = async (cwd: string | undefined) => {
+    options.signal?.throwIfAborted()
     let spawnError: Error | null = null
     const child = spawnProcessOnWorkerThread({
       program: wslCodex ? wslCodex.command : codexCommand,

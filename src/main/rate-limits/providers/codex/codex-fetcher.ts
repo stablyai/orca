@@ -10,12 +10,16 @@ import {
   resolveCodexHomeProcessLockKey,
   withCodexHomeProcessLock
 } from '../../../codex-cli/codex-home-process-lock'
-import { readCodexStateDbBackfillPendingStateOffMain } from '../../../codex/history/index/codex-state-db-off-main'
+import {
+  readCodexStateDbBackfillOffMain,
+  readCodexStateDbBackfillPendingStateOffMain
+} from '../../../codex/history/index/codex-state-db-off-main'
 import {
   codexAuthPresenceFailureMessage,
   resolveManagedCodexAuthFallback,
   runCodexProbeWithProxyPlan
 } from './codex-rpc-proxy-env'
+import { getCodexHomePath } from './codex-backend-auth'
 import { probeCodexAuthPresence } from './codex-auth-presence'
 import {
   codexProbeKey,
@@ -179,7 +183,7 @@ async function readCodexRateLimits(
     return readUnselectedSystemDefaultCodexUsage(options, fetchViaRpc)
   }
 
-  const home = options?.codexHomePath
+  const home = probeKeyring ? getCodexHomePath(options?.codexHomePath) : options?.codexHomePath
   const wslHome = home && parseWslUncPath(home) ? home : null
   const wslBackendResult = wslHome
     ? await fetchBackendUsage({ ...options, withoutRefreshRetry: true })
@@ -211,7 +215,22 @@ async function readCodexRateLimits(
 
   let rpcFailure: ProviderRateLimits
   try {
-    const rpcResult = (await fetchViaRpc(options)) ?? codexUnavailable('RPC failed', 'error')
+    // Proxy selection and home-lock contention can outlast the initial rebuild check.
+    let rebuilding = false
+    const result = await fetchViaRpc(
+      options,
+      probeKeyring && home
+        ? async () => {
+            rebuilding =
+              (await readCodexStateDbBackfillOffMain(home, { fresh: true })).pending === 'pending'
+            return !rebuilding
+          }
+        : undefined
+    )
+    if (rebuilding && home && !options?.signal?.aborted) {
+      return readCodexUsageDuringStateDbBackfill(home, wslHome, wslBackendResult, options)
+    }
+    const rpcResult = result ?? codexUnavailable('RPC failed', 'error')
     if (options?.signal?.aborted) {
       return abortedCodexRateLimitResult()
     }

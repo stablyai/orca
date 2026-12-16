@@ -1,4 +1,4 @@
-import { readCodexStateDbBackfillPendingStateOffMain } from '../../codex/history/index/codex-state-db-off-main'
+import { readCodexStateDbBackfillOffMain } from '../../codex/history/index/codex-state-db-off-main'
 import { resolveCodexHostProxyPlan } from '../../rate-limits/providers/codex/codex-rpc-proxy-env'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
@@ -58,7 +58,14 @@ async function probeAccount(
   return withCodexHomeProcessLock(key, async (): Promise<AuthKind> => {
     signal.throwIfAborted()
     // A short-lived app-server must not claim the session index rebuild.
-    if ((await readCodexStateDbBackfillPendingStateOffMain(home)) === 'pending') {
+    if (
+      (
+        await waitForPromiseWithSignal(
+          readCodexStateDbBackfillOffMain(home, { fresh: true }),
+          signal
+        )
+      ).pending === 'pending'
+    ) {
       return undefined
     }
     signal.throwIfAborted()

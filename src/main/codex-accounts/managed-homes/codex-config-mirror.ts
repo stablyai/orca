@@ -1,3 +1,4 @@
+import { hostCodexAccountHome } from '../../codex-cli/codex-home-path'
 import { existsSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -32,11 +33,11 @@ export type CanonicalCodexConfig = {
 
 export class CodexConfigMirror {
   private readonly hostSkipsOpenAiAuth = createIntegrationStateFileCache({
-    filePath: () => join(homedir(), '.codex', 'config.toml'),
+    filePath: () => join(hostCodexAccountHome(), 'config.toml'),
     readFromDisk: () => {
       try {
         return codexModelProviderSkipsOpenAiAuth(
-          this.readHostConfigContents(join(homedir(), '.codex', 'config.toml'))
+          this.readHostConfigContents(join(hostCodexAccountHome(), 'config.toml'))
         )
       } catch (error) {
         if (!isDefinitiveAbsence(error)) {

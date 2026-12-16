@@ -72,7 +72,7 @@ function keyringHome(store: string) {
   const root = homeWithAuth('{}')
   vi.stubEnv('HOME', root)
   vi.stubEnv('USERPROFILE', root)
-  const home = join(root, '.codex')
+  const home = join(root, store === 'auto' ? 'custom-home' : '.codex')
   mkdirSync(home)
   writeFileSync(join(home, 'config.toml'), `cli_auth_credentials_store = "${store}"`)
   vi.stubEnv('CODEX_HOME', home)
