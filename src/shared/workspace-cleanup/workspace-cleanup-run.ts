@@ -18,7 +18,13 @@ export const WORKSPACE_CLEANUP_REPORT_RUN_LIMIT = 20
 export const WORKSPACE_CLEANUP_REPORT_ROW_LIMIT = 200
 
 /** Who started a run. 'run-now' is an app's Run rules now; 'cli' is `orca` on the command line. */
-export type WorkspaceCleanupRunTrigger = 'startup' | 'hourly' | 'settings' | 'run-now' | 'cli'
+export type WorkspaceCleanupRunTrigger =
+  | 'startup'
+  | 'hourly'
+  | 'settings'
+  | 'run-now'
+  | 'cli'
+  | 'work-settled'
 
 export type WorkspaceCleanupRunOutcome = 'removed' | 'archived' | 'kept' | 'failed'
 

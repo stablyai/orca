@@ -236,7 +236,7 @@ export class BotItemsHost {
     }
   }
 
-  private notifyChanged(items: readonly Pick<BotItemRecord, 'uid' | 'ownerBotId'>[]): void {
+  private notifyChanged = (items: readonly Pick<BotItemRecord, 'uid' | 'ownerBotId'>[]): void => {
     const scope = botItemsChangeScope(items)
     if (scope) {
       this.deps.notify(scope)
@@ -277,7 +277,7 @@ export class BotItemsHost {
     this.mailing ??= (async () => {
       while (this.mailAgain) {
         this.mailAgain = false
-        await sendOwedBotItemMailOnce(store, this.deps.sendMail, warn)
+        await sendOwedBotItemMailOnce(store, this.deps.sendMail, warn, this.notifyChanged)
       }
     })().finally(() => {
       this.mailing = null

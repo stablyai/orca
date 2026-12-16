@@ -12,7 +12,6 @@ import type {
   WorkspaceCleanupPreview,
   WorkspaceCleanupReport,
   WorkspaceCleanupRun,
-  WorkspaceCleanupRunRow,
   WorkspaceCleanupRunTrigger
 } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
@@ -35,6 +34,7 @@ import {
 } from './workspace-cleanup-bot-automation-index'
 import { ChatHistorySweepSchedule } from './chat-history/chat-history-sweep-schedule'
 import { OldOrcaChats } from './chat-history/old-orca-chats'
+import { WorkspaceCleanupWorkChanges } from './workspace-cleanup-work-changes'
 import { runWithGitCause } from '../../observability/git-operation-cause'
 import type { WorkspaceCleanupGitEvidencePass } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
 import { WorkspaceCleanupScanCancelledError } from '../../ipc/workspace-cleanup/workspace-cleanup-scan-primitives'
@@ -72,10 +72,8 @@ export class WorkspaceCleanupRunner {
   private readonly runGate: WorkspaceCleanupRunGate
   private readonly progress: WorkspaceCleanupProgress
   private readonly chatHistory: ChatHistorySweepSchedule
-  private readonly recordRun: (
-    run: WorkspaceCleanupRun,
-    allRows?: readonly WorkspaceCleanupRunRow[]
-  ) => Promise<boolean>
+  private readonly workChanges: WorkspaceCleanupWorkChanges
+  private readonly recordRun: ReturnType<typeof createWorkspaceCleanupRunRecorder>
 
   constructor(private readonly deps: WorkspaceCleanupRunnerDeps) {
     this.runGate = new WorkspaceCleanupRunGate(deps.store, this.abort.signal)
@@ -83,6 +81,11 @@ export class WorkspaceCleanupRunner {
     this.chatHistory = new ChatHistorySweepSchedule(deps.store, this.abort.signal)
     this.oldOrcaChats = new OldOrcaChats(deps.store, this.abort.signal, this.chatHistory)
     this.recordRun = createWorkspaceCleanupRunRecorder(deps.store, deps.historyDirectory)
+    this.workChanges = new WorkspaceCleanupWorkChanges({
+      ...deps,
+      enabled: () => this.enabledRules.size > 0,
+      run: (ids) => this.runGate.runWorkSettled(() => this.execute('work-settled', { ids }))
+    })
   }
 
   start(): void {
@@ -96,10 +99,12 @@ export class WorkspaceCleanupRunner {
         if (isWorkspaceCleanupRulesChangeEvent(event)) {
           this.noteRulesChanged()
         }
+        this.workChanges.note(event)
       },
       // Counting as a consumer would turn on per-chunk terminal output scanning on headless hosts.
       { consumesTerminalSideEffects: false }
     )
+    this.workChanges.start()
     this.schedule(STARTUP_DELAY_MS, 'startup')
     // Only the untouched startup timer moves: a rules change or a run asked for meanwhile wins.
     void deferStartupRun(this.deps.historyDirectory, this.progress.load(), (delayMs) => {
@@ -112,6 +117,7 @@ export class WorkspaceCleanupRunner {
   stop(): void {
     this.unsubscribe?.()
     this.unsubscribe = null
+    this.workChanges.stop()
     clearTimeout(this.timer ?? undefined)
     this.timer = null
     this.nextRunAt = null
@@ -171,9 +177,8 @@ export class WorkspaceCleanupRunner {
     }
   }
 
-  private globalRules(): WorkspaceCleanupRules {
-    return this.deps.store.getSettings().workspaceCleanupPolicy ?? getDefaultWorkspaceCleanupRules()
-  }
+  private globalRules = () =>
+    this.deps.store.getSettings().workspaceCleanupPolicy ?? getDefaultWorkspaceCleanupRules()
 
   private schedule(delayMs: number, trigger: WorkspaceCleanupRunTrigger): void {
     clearTimeout(this.timer ?? undefined)
@@ -190,10 +195,7 @@ export class WorkspaceCleanupRunner {
     let ranMs = 0
     try {
       // A run already going may have read the rules before the change that scheduled this one.
-      await this.runGate.current?.catch(() => undefined)
-      while (this.runGate.pending) {
-        await this.runGate.pending.catch(() => undefined)
-      }
+      await this.runGate.waitUntilIdle()
       // Off by default: with nothing due, a scheduled run costs nothing and leaves no record.
       if (
         this.unsubscribe &&
@@ -252,7 +254,7 @@ export class WorkspaceCleanupRunner {
     only?: WorkspaceCleanupScopedSelection
   ): Promise<WorkspaceCleanupRun> {
     const startedAt = Date.now()
-    const rows: WorkspaceCleanupRunRow[] = []
+    const rows: WorkspaceCleanupRun['rows'] = []
     let error: string | undefined
     const passAutomationIndex = createPassBotAutomationIndex(this.deps.store, this.deps.runtime)
     try {
