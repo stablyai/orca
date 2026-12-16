@@ -35641,5 +35641,10 @@
   "rightSidebar": {
     "loadingNamedPanel": "Loading {{panel}}…",
     "loadingPanel": "Loading panel…"
+  },
+  "remoteTerminal": {
+    "newTerminalOn": "New Terminal on {{server}}",
+    "shortcutGroup": "Remote Orca Servers",
+    "noWorkspace": "Open a workspace on {{server}} first, then try again."
   }
 }
