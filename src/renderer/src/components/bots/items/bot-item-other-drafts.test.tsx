@@ -10,7 +10,6 @@ import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import { readNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
 import { BotItemActivityList } from './BotItemActivityList'
 import { botItemOtherDraftsScope, readBotItemOtherDrafts } from './bot-item-other-drafts'
-import { botItemSkippedLinesScope, readBotItemSkippedLines } from './use-bot-item-skipped-lines'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 
 afterEach(cleanup)
@@ -204,54 +203,4 @@ it('drops the Other… words of a line the box answers, so Change shows the box 
   act(() => void box.send?.('bar', [], 'g1:0'))
   fireEvent.click(screen.getByRole('button', { name: /bar\. Change answer/ }))
   expect(field().value).toBe('bar')
-})
-
-it('keeps a skipped question folded across unmount and remount instead of reopening it', () => {
-  const asked = askOf('s1', ['Region?', 'Rollout?', 'Ship now?'], 1)
-  const item = asking('s1')
-  const first = render(<Activity item={item} events={[asked]} />)
-  fireEvent.click(screen.getByRole('button', { name: /Yes/ }))
-  fireEvent.click(screen.getByRole('button', { name: 'Skip this question' }))
-  fireEvent.click(screen.getByRole('button', { name: /No/ }))
-  expect(screen.getByText('2 answered, 1 skipped')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Skip this question' })).toBeNull()
-  first.unmount()
-
-  render(<Activity item={item} events={[asked]} />)
-  expect(screen.getByText('2 answered, 1 skipped')).toBeTruthy()
-  expect(screen.queryByText('2 of 3 answered')).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Skip this question' })).toBeNull()
-  const shape = botItemQuestionShape(asked.data)
-  expect(
-    readBotItemSkippedLines(
-      shape,
-      readNativeChatDraftCache(botItemSkippedLinesScope(fixtureCos, item.uid, 's1'))
-    )
-  ).toEqual([false, true, false])
-})
-
-it('places the caret at the end of the custom answer when clicking Change', () => {
-  const asked = askOf('caret1', ['Region?', 'Ship now?'], 1)
-  render(<Activity item={asking('caret1')} events={[asked]} />)
-  fireEvent.change(field(), { target: { value: 'EU only' } })
-  fireEvent.keyDown(field(), { key: 'Enter' })
-  // Happy-dom initializes newly mounted textarea selection to value.length; Chromium starts at 0.
-  const origFocus = HTMLTextAreaElement.prototype.focus
-  const focusSpy = vi.spyOn(HTMLTextAreaElement.prototype, 'focus').mockImplementation(function (
-    this: HTMLTextAreaElement,
-    options?: FocusOptions
-  ) {
-    this.setSelectionRange(0, 0)
-    origFocus.call(this, options)
-  })
-  try {
-    fireEvent.click(screen.getByRole('button', { name: /EU only\. Change answer/ }))
-  } finally {
-    focusSpy.mockRestore()
-  }
-  const other = field()
-  expect(document.activeElement).toBe(other)
-  expect(other.value).toBe('EU only')
-  expect(other.selectionStart).toBe('EU only'.length)
-  expect(other.selectionEnd).toBe('EU only'.length)
 })

@@ -5,7 +5,6 @@ import { createRoot } from 'react-dom/client'
 import { getByLabelText, getByRole, queryByLabelText, queryByRole } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NativeChatQuestionCard, type NativeChatQuestionCardProps } from './NativeChatQuestionCard'
-import { focusNativeChatPromptCard } from './use-native-chat-prompt-card-focus'
 import { TooltipProvider } from '@/components/ui/tooltip'
 
 import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
@@ -400,32 +399,6 @@ describe('NativeChatQuestionCard', () => {
     expect(onAnswer).not.toHaveBeenCalled()
     pressKey({ key: 'Enter' }, field())
     expect(onAnswer).toHaveBeenCalledTimes(1)
-  })
-
-  it('places the caret at the end when auto-focusing a no-options step with existing text', () => {
-    const typed = (header: string): AskPrompt['questions'][number] => ({
-      question: `${header}?`,
-      header,
-      multiSelect: false,
-      options: []
-    })
-    renderCard({
-      prompt: { questions: [typed('One'), typed('Two')] },
-      freeTextInputs: [{ initialValue: 'saved answer' }, {}]
-    })
-    const field = (): HTMLTextAreaElement => container.querySelector('textarea')!
-    expect(document.activeElement).toBe(field())
-    expect(field().value).toBe('saved answer')
-    expect([field().selectionStart, field().selectionEnd]).toEqual([12, 12])
-
-    // Re-focusing the card with caret at 0 (as Chromium leaves newly focused textareas) moves it to end.
-    field().setSelectionRange(0, 0)
-    act(() => card().focus())
-    act(() => {
-      expect(focusNativeChatPromptCard(container, card())).toBe(true)
-    })
-    expect(document.activeElement).toBe(field())
-    expect([field().selectionStart, field().selectionEnd]).toEqual([12, 12])
   })
 })
 

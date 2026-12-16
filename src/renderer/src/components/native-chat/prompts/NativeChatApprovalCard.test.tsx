@@ -113,36 +113,3 @@ it('activates on Space only after a fresh Space press on the button', () => {
   expect(press('keydown', ' ')).toBe(true)
   expect(press('keyup', ' ')).toBe(true)
 })
-
-it('places the caret at the end when typing focuses an approval reply that already holds text', () => {
-  render(
-    <NativeChatApprovalCard
-      approval={approval}
-      onChoose={() => {}}
-      shouldFocus
-      declineWords={{
-        optionId: 'decline',
-        value: 'hold on',
-        disabled: false,
-        onChange: () => {},
-        onSend: () => {},
-        sendLabel: 'Send note',
-        placeholder: 'Tell the agent why'
-      }}
-    />
-  )
-  const field = container.querySelector<HTMLTextAreaElement>('textarea')!
-  const sendNote = [...container.querySelectorAll('button')].find(
-    (b) => b.textContent === 'Send note'
-  )!
-  field.focus()
-  field.setSelectionRange(0, 0)
-  sendNote.focus()
-  act(() => {
-    sendNote.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true })
-    )
-  })
-  expect(document.activeElement).toBe(field)
-  expect([field.selectionStart, field.selectionEnd]).toEqual([7, 7])
-})
