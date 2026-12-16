@@ -34950,6 +34950,7 @@
     "unreadAfterUpdate": "업데이트 후 Orca가 {{location}}의 버전을 읽지 못했습니다.",
     "readsVersion": "Orca는 {{location}}에서 {{agent}} {{version}}을(를) 읽습니다.",
     "readsBehindLatest": "Orca는 {{location}}에서 {{agent}} {{version}}을(를) 읽습니다. 최신 릴리스는 {{latest}}입니다.",
+    "unwritableInstall": "Orca가 {{agent}}을(를) 업데이트할 수 없습니다. {{directory}}에 설치되어 있으며 이 계정에는 쓰기 권한이 없습니다. 설치할 때 사용한 도구로 업데이트하세요.",
     "failedStatus": "실패",
     "cliOnHost": "{{host}}의 {{cli}}",
     "openInstructions": "업데이트 안내 열기",

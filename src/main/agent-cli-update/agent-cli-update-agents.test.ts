@@ -3,11 +3,7 @@ import {
   agentCliManualUpdate,
   type AgentCliUpdateAgent
 } from '../../shared/agent-launch/installation/agent-cli-update'
-import {
-  agentCliUpdateDefinition,
-  agentCliUpdaterLimits,
-  planForNpmPackageInstall
-} from './agent-cli-update-agents'
+import { agentCliUpdateDefinition, agentCliUpdaterLimits } from './agent-cli-update-agents'
 import { updatePlan } from './agent-cli-update-plan'
 import type { OwnAgentCli } from './agent-cli-own-install'
 import { SILENT_DOWNLOAD_UPDATER_MAX_MS, UPDATER_MAX_MS } from './agent-cli-updater-process'
@@ -256,53 +252,46 @@ describe('cursor and grok unified CLI release sources', () => {
   })
 })
 
-describe('npm package install update plan', () => {
-  const directory = '/usr/lib/node_modules/@openai/codex'
-  const install = { packageName: '@openai/codex', directory, writable: false }
-  const message = `Orca can't update @openai/codex: it's installed in ${directory}, which this account can't write to. Update it with the tool that installed it.`
-
-  it('replaces a doomed self-update or npm manual command with the explanation', () => {
-    for (const plan of [
-      { runnable: true, args: ['update'] },
-      { runnable: false, command: 'npm install -g @openai/codex@latest' }
-    ] as const) {
-      expect(planForNpmPackageInstall(plan, install)).toEqual({
-        runnable: false,
-        command: '',
-        message
-      })
-    }
+// An install this account can't write is explained, not offered; a package manager's own command still applies.
+describe('installs this account cannot write', () => {
+  const found = (realPath: string, unwritable = true): OwnAgentCli => ({
+    program: '/usr/bin/cli',
+    realPath,
+    env: {},
+    command: 'cli',
+    version: { prefixArgs: [], env: {} },
+    ...(unwritable ? { unwritableDirectory: '/usr/lib/cli' } : {})
+  })
+  const EXPLAINED = {
+    runnable: false,
+    command: '',
+    message:
+      "Orca can't update {{agent}}: it's installed in /usr/lib/cli, which this account can't write to. Update it with the tool that installed it."
+  }
+  const explained = (agent: string) => ({
+    ...EXPLAINED,
+    message: EXPLAINED.message.replace('{{agent}}', agent)
   })
 
-  it('leaves writable, unknown, and other manual installs on their existing plans', () => {
-    expect(planForNpmPackageInstall(SELF_UPDATE, undefined)).toBe(SELF_UPDATE)
-    expect(planForNpmPackageInstall(SELF_UPDATE, { ...install, writable: true })).toBe(SELF_UPDATE)
-    const brew = { runnable: false as const, command: 'brew upgrade --cask codex' }
-    expect(planForNpmPackageInstall(brew, install)).toBe(brew)
-    const page = { runnable: false as const, command: 'https://chatgpt.com/codex' }
-    expect(planForNpmPackageInstall(page, install)).toBe(page)
+  it.each([
+    // A system package's wrapper, and a root-owned npm global.
+    ['codex', '/usr/bin/codex', explained('Codex CLI')],
+    ['codex', '/usr/lib/node_modules/@openai/codex/bin/codex.js', explained('Codex CLI')],
+    // `npm install -g` can't write there either.
+    ['aug', '/usr/lib/node_modules/@augmentcode/auggie/augment.mjs', explained('Auggie')],
+    // Copilot's npm loader runs the copy its updater writes to the user's cache.
+    ['copilot', '/usr/lib/node_modules/@github/copilot/npm-loader.js', SELF_UPDATE],
+    ['copilot', '/usr/bin/copilot', explained('GitHub Copilot CLI')],
+    // A command the user runs themselves stays.
+    ['devin', '/usr/bin/devin', { runnable: false, command: 'devin update' }]
+  ] as const)('%s at %s', (agent, realPath, plan) => {
+    expect(updatePlan(agent, found(realPath), '1.0.0')).toEqual(plan)
   })
 
-  it('keeps Copilot runnable from its cache but still stops other npm self-updaters', () => {
-    const cli = (packageName: string): OwnAgentCli => ({
-      program: `/usr/bin/${packageName}`,
-      realPath: `/usr/lib/node_modules/${packageName}/bin.js`,
-      env: {},
-      command: packageName,
-      version: { prefixArgs: [], env: {} },
-      npmPackage: {
-        packageName,
-        directory: `/usr/lib/node_modules/${packageName}`,
-        writable: false
-      }
-    })
-
-    expect(updatePlan('copilot', cli('@github/copilot'), '1.0.0')).toEqual(SELF_UPDATE)
-    expect(updatePlan('qwen-code', cli('@qwen-code/qwen-code'), '0.25.0')).toMatchObject({
-      runnable: false,
-      command: '',
-      message: expect.stringContaining('@qwen-code/qwen-code')
-    })
+  it('keeps the one-click update where the account can write', () => {
+    expect(updatePlan('codex', found('/home/a/.npm/bin/codex.js', false), '0.177.3')).toEqual(
+      SELF_UPDATE
+    )
   })
 })
 

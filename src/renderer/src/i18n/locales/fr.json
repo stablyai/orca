@@ -35554,6 +35554,7 @@
     "unreadAfterUpdate": "Orca n'a pas pu lire la version de {{location}} après la mise à jour.",
     "readsVersion": "Orca lit {{agent}} {{version}} depuis {{location}}.",
     "readsBehindLatest": "Orca lit {{agent}} {{version}} depuis {{location}} ; la dernière version est {{latest}}.",
+    "unwritableInstall": "Orca ne peut pas mettre à jour {{agent}} : il est installé dans {{directory}}, où ce compte ne peut pas écrire. Mettez-le à jour avec l'outil qui l'a installé.",
     "failedStatus": "Échec",
     "cliOnHost": "{{cli}} sur {{host}}",
     "openInstructions": "Ouvrir les instructions de mise à jour",

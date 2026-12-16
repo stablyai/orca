@@ -36161,6 +36161,7 @@
     "unreadAfterUpdate": "После обновления Orca не удалось прочитать версию из {{location}}.",
     "readsVersion": "Orca видит {{agent}} {{version}} в {{location}}.",
     "readsBehindLatest": "Orca видит {{agent}} {{version}} в {{location}}; последняя версия — {{latest}}.",
+    "unwritableInstall": "Orca не может обновить {{agent}}: он установлен в {{directory}}, а у этой учётной записи нет прав на запись туда. Обновите его тем инструментом, которым он был установлен.",
     "cliOnHost": "{{cli}} (сервер: {{host}})",
     "failedStatus": "Ошибка",
     "openInstructions": "Открыть инструкцию по обновлению",

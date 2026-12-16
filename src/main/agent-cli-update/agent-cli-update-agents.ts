@@ -21,7 +21,7 @@ type AgentCliUpdateDefinition = {
   parseVersion?: typeof parseCliVersion
   /** Its launcher runs a newer copy from elsewhere, so an unchanged file doesn't mean an unchanged version. */
   updatesOutsideLauncher?: true
-  /** Its updater writes a user-owned cache copy, so a read-only npm launcher doesn't block it. */
+  /** Its npm loader runs the copy its updater writes to a user-owned cache, so a read-only install doesn't block it. */
   updatesPackageCache?: true
   /** Its own updater downloads without printing progress, so going quiet doesn't mean it waits on a prompt. */
   silentDownload?: true
@@ -102,7 +102,7 @@ function voltaInstallCommand(pkg: string, realPath: string): string | null {
 const opencodePackage = (installed: string): string =>
   compareAppVersions(installed, '2.0.0') >= 0 ? '@opencode/cli' : 'opencode-ai'
 
-function isNpmInstall(realPath: string): boolean {
+export function isNpmInstall(realPath: string): boolean {
   return /[/\\]node_modules[/\\]/.test(realPath)
 }
 
@@ -283,24 +283,6 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
       }
       return { runnable: false, command: 'npm install -g @deepseek-ai/dsh@latest' }
     }
-  }
-}
-
-export function planForNpmPackageInstall(
-  plan: AgentCliUpdatePlan,
-  install: { packageName: string; directory: string; writable: boolean } | undefined,
-  keepsRunnableOnUnwritableInstall = false
-): AgentCliUpdatePlan {
-  if (!install || install.writable || keepsRunnableOnUnwritableInstall) {
-    return plan
-  }
-  if (!plan.runnable && plan.command !== `npm install -g ${install.packageName}@latest`) {
-    return plan
-  }
-  return {
-    runnable: false,
-    command: '',
-    message: `Orca can't update ${install.packageName}: it's installed in ${install.directory}, which this account can't write to. Update it with the tool that installed it.`
   }
 }
 

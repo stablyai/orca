@@ -4,9 +4,10 @@ import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation
 import type { OwnAgentCli } from './agent-cli-own-install'
 import {
   agentCliUpdateDefinition,
-  planForNpmPackageInstall,
+  isNpmInstall,
   type AgentCliUpdatePlan
 } from './agent-cli-update-agents'
+import { agentCliUnwritableInstallNote } from './agent-cli-version-read-note'
 
 export function updatePlan(
   agent: AgentCliUpdateAgent,
@@ -14,11 +15,20 @@ export function updatePlan(
   version: string
 ): AgentCliUpdatePlan {
   const definition = agentCliUpdateDefinition(agent)
-  return planForNpmPackageInstall(
-    definition.plan(version, cli.realPath),
-    cli.npmPackage,
-    definition.updatesPackageCache === true
-  )
+  const plan = definition.plan(version, cli.realPath)
+  const directory = cli.unwritableDirectory
+  if (!directory || (definition.updatesPackageCache && isNpmInstall(cli.realPath))) {
+    return plan
+  }
+  // A package manager's own command stays; npm's can't write there either.
+  if (!plan.runnable && !plan.command.startsWith('npm install -g ')) {
+    return plan
+  }
+  return {
+    runnable: false,
+    command: '',
+    message: agentCliUnwritableInstallNote(agent, directory)
+  }
 }
 
 export function planCommand(cli: OwnAgentCli, plan: AgentCliUpdatePlan): string {
