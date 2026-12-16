@@ -84,6 +84,9 @@ export type StructuredAgentSessionSendAttempt =
   | { kind: 'not-sent'; parts: AgentSessionWriteNoticePart[] }
   /** Held in Orca Cloud for a shared agent's host that is away, until that host records it. */
   | { kind: 'held' }
+  | { kind: 'stale' }
+
+class StaleSendError extends Error {}
 
 const NOT_SENT = agentSessionWriteNotDoneParts('composer-send')
 
@@ -124,11 +127,12 @@ function sharedBotHostAnswer(error: unknown): StructuredAgentSessionSendAttempt 
 export async function attemptStructuredAgentSessionSend(args: {
   entry: StructuredAgentSessionPendingSend
   target: RuntimeClientTarget
+  isCurrent?: () => boolean
   beforeIssue: () => void
   abandoned: () => boolean
   reconcile: (uncertain: boolean) => void
 }): Promise<StructuredAgentSessionSendAttempt | null> {
-  const { entry, target } = args
+  const { entry, target, isCurrent } = args
   // Measured as the host measures it, so a message it would refuse comes back saying why.
   if (structuredAgentSessionBlocksTooLarge(entry.body.blocks)) {
     return { kind: 'not-sent', parts: [...AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS] }
@@ -164,6 +168,9 @@ export async function attemptStructuredAgentSessionSend(args: {
   if (fence === null && !shared) {
     return { kind: 'not-sent', parts: NOT_SENT }
   }
+  if (isCurrent && !isCurrent()) {
+    return { kind: 'stale' }
+  }
   args.beforeIssue()
   const params = structuredAgentSessionMessageSendMutation({
     sessionId: entry.sessionId,
@@ -185,11 +192,22 @@ export async function attemptStructuredAgentSessionSend(args: {
     const result =
       target.kind === 'environment'
         ? await callStructuredAgentSession<SendAnswer>(target, 'agentSession.send', params, {
-            skipCompatibilityCheck: true
+            skipCompatibilityCheck: true,
+            // A relayed runtime can move and retry after a second compatibility check.
+            beforeSend: isCurrent
+              ? () => {
+                  if (!isCurrent()) {
+                    throw new StaleSendError()
+                  }
+                }
+              : undefined
           })
         : await callStructuredAgentSession<SendAnswer>(target, 'agentSession.send', params)
     answer = { kind: 'result', result }
   } catch (error) {
+    if (error instanceof StaleSendError) {
+      return { kind: 'stale' }
+    }
     // Re-pairing errors are raised before forwarding, proving the request never went out.
     if (error instanceof RuntimeRpcCallError && error.code === RUNTIME_ENVIRONMENT_CHANGED) {
       args.reconcile(false)

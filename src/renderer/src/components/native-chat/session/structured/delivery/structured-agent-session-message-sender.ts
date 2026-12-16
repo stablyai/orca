@@ -181,7 +181,7 @@ function createSendReservation(
         }
         sent = true
         reservations.delete(entry.clientMessageId)
-        const sending = dispatchStructuredAgentSessionSend(pending, target)
+        const sending = dispatchStructuredAgentSessionSend(pending, target, isCurrent)
         void sending.settlement.then(settleReservation)
         return sending
       }

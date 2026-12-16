@@ -5,11 +5,18 @@ import {
   flush,
   mocks,
   okSubmission,
+  refusedSend,
   send
 } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender.test-fixture'
-import { resetStructuredAgentSessionSendsForTests } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
+import {
+  reserveStructuredAgentSessionSend,
+  resetStructuredAgentSessionSendsForTests
+} from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
 import { getStructuredAgentSessionPendingSends } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
-import { noteStructuredAgentSessionFence } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-attempt'
+import {
+  forgetStructuredAgentSessionFence,
+  noteStructuredAgentSessionFence
+} from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-attempt'
 import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { makeStructuredChatTab } from '@/store/slices/tabs/tab-group.test-fixture'
@@ -129,3 +136,63 @@ it('does not guess the preference when a failed catalog remains unavailable', as
   expect((await annotate()).status).toBe('not-ready')
   expect(pending()).toEqual([])
 })
+
+it('drops a note changed during the history read and lets the next message through', async () => {
+  publishBots([], { threadReplies: false, webhooks: false }, 'local')
+  forgetStructuredAgentSessionFence(SESSION)
+  const history = Promise.withResolvers<{ ok: true; page: { fence: number } }>()
+  const reading = Promise.withResolvers<void>()
+  mocks.call
+    .mockImplementationOnce(() => {
+      reading.resolve()
+      return history.promise
+    })
+    .mockResolvedValue(refusedSend)
+  let current = true
+  const note = annotate(() => current)
+  await reading.promise
+  current = false
+  history.resolve({ ok: true, page: { fence: 4 } })
+  expect((await note).status).toBe('not-ready')
+  expect(pending()).toEqual([])
+  const calls = deferredCalls()
+  const next = send('next')
+  await vi.waitFor(() => expect(pending()[0]?.issued).toBe(true))
+  calls[0]!.resolve(okSubmission(next.clientMessageId, 'accepted'))
+  expect(await next.outcome).toBe('recorded')
+})
+
+it.each(['compatibility check', 'relay retry'])(
+  'drops a reserved send invalidated during a %s',
+  async (stage) => {
+    const checking = Promise.withResolvers<void>()
+    const compatible = Promise.withResolvers<void>()
+    mocks.compatible.mockImplementationOnce(() => {
+      checking.resolve()
+      return compatible.promise
+    })
+    const slot = reserveStructuredAgentSessionSend({
+      sessionId: SESSION,
+      text: 'annotation',
+      callerKeepsText: true
+    })
+    expect(slot).not.toBeNull()
+    let current = true
+    mocks.call.mockImplementation(
+      (_target, _method, _params, options: { beforeSend?: () => void }) => {
+        if (stage === 'relay retry') {
+          options.beforeSend?.()
+          current = false
+          options.beforeSend?.()
+        }
+        return Promise.resolve(okSubmission(slot!.clientMessageId, 'accepted'))
+      }
+    )
+    const sent = slot!.send({ kind: 'environment', environmentId: 'test-env' }, () => current)
+    await checking.promise
+    current = stage === 'relay retry'
+    compatible.resolve()
+    expect(await sent?.outcome).toBe('dropped')
+    expect(pending()).toEqual([])
+  }
+)
