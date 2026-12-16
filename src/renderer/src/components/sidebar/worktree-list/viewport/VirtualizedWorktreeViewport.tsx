@@ -400,6 +400,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
           })}
           {renderWorktreeVirtualRows(rowContext, virtualItems, t)}
         </div>
+        {props.footer}
       </div>
       {showScrollToTop ? <WorktreeListScrollToTopButton onClick={scrollToTop} /> : null}
     </div>

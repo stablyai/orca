@@ -8996,6 +8996,9 @@
           "uncountedChangesLost": "Uncommitted changes will be lost",
           "moreLoadedPaths": "and {{value0}} more loaded paths"
         },
+        "SleepingWorkspacesFooter": {
+          "sleeping": "Sleeping"
+        },
         "ImportedWorktreesVisibilityLine": {
           "b7a87dc32f": "Show worktree",
           "ad99f4eea9": "Keep hidden",

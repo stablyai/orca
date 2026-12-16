@@ -43,6 +43,7 @@ import { useSidebarWorktreeSelection } from '../navigation/use-selection'
 import { useWindowSidebarListModel } from './use-window-list-model'
 import { useMainSidebarListModel } from './use-main-list-model'
 import { useCurrentWindowProjectScope } from '@/lib/workspace/ownership/window-ownership-client'
+import { useSleepingWorkspacesFooter } from './SleepingWorkspacesFooter'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { useWorktreeStatusMutations } from '../drag/use-status-mutations'
@@ -191,6 +192,7 @@ const WorktreeList = React.memo(function WorktreeList({
     agentSendTargetWorktreeId,
     projectWindowScope
   })
+  const sleepingFooter = useSleepingWorkspacesFooter(visibleWorktrees, projectWindowScope)
   const visibleProjectRepoIdsBySection = useMemo(
     () => new Map(rowModel.occurrencePlan.sections.map(({ key, group }) => [key, group.repoIds])),
     [rowModel.occurrencePlan]
@@ -406,6 +408,7 @@ const WorktreeList = React.memo(function WorktreeList({
         onReorderWorktrees={statusMutations.reorderWorktrees}
         scrollOffsetRef={scrollOffsetRef}
         scrollAnchorRef={scrollAnchorRef}
+        footer={sleepingFooter}
       />
     </>
   )

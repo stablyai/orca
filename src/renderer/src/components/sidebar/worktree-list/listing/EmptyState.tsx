@@ -10,6 +10,10 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { everyUserProjectHidden } from '../../../../../../shared/project/catalog/hidden-projects'
 import type { ProjectWindowScope } from '../../../../../../shared/sidebar-list/project-window-scope'
 import { WorktreeListShortcutKeyboard } from '../navigation/WorktreeListShortcutKeyboard'
+import type { Worktree } from '../../../../../../shared/worktree/types'
+import { useSleepingWorkspacesFooter } from './SleepingWorkspacesFooter'
+
+const NO_VISIBLE_WORKTREES: readonly Worktree[] = []
 
 export function SidebarWorktreeListEmptyState({
   hasFilters,
@@ -32,6 +36,8 @@ export function SidebarWorktreeListEmptyState({
     () => !projectScope && everyUserProjectHidden(repos),
     [projectScope, repos]
   )
+  // Why empty: this state renders only when no workspace row is visible.
+  const footer = useSleepingWorkspacesFooter(NO_VISIBLE_WORKTREES, projectWindowScope)
   if (projectWindowScope?.kind === 'pending' || projectWindowScope?.kind === 'tab') {
     return (
       <div
@@ -92,6 +98,7 @@ export function SidebarWorktreeListEmptyState({
             </Button>
           ) : null}
         </div>
+        {footer}
       </div>
     </div>
   )
