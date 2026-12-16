@@ -1,3 +1,4 @@
+import { trackMcpAppWheel } from './mcp-app-wheel'
 import { McpAppPresentation } from './McpAppPresentation'
 import { NativeChatForwardedGestureContext } from '../viewport/scroll/native-chat-reader-scroll-input'
 import {
@@ -183,6 +184,11 @@ export function NativeChatMcpAppFrame({
         },
         ...(snapshot.tool ? { toolInfo: { tool: snapshot.tool } } : {})
       })
+      const wheel = trackMcpAppWheel(frame, (deltaY) => {
+        if (hostRef.current === host && live.current.displayMode === 'inline') {
+          live.current.forwardGesture?.({ kind: 'wheel', deltaY, zoom: false })
+        }
+      })
       const link = attachMcpAppDocumentLink(
         frame,
         built.proof,
@@ -208,14 +214,20 @@ export function NativeChatMcpAppFrame({
                 sourceOwner: { kind: 'local' },
                 forceSystemBrowser: true
               })
-            } else if (typeof data.reader === 'number' && Number.isFinite(data.reader)) {
-              live.current.forwardGesture?.({ kind: 'wheel', deltaY: data.reader, zoom: false })
+            } else if (
+              typeof data.reader === 'number' &&
+              Number.isFinite(data.reader) &&
+              'at' in data &&
+              typeof data.at === 'number'
+            ) {
+              wheel.report(data.reader, data.at)
             }
             return
           }
           host.receive(data)
         },
         (reason) => {
+          wheel.dispose()
           hostRef.current = null
           host.dispose()
           setStopped(reason)
@@ -318,6 +330,7 @@ export function NativeChatMcpAppFrame({
       hostRef.current = host
       host.setToolCall(snapshot)
       return () => {
+        wheel.dispose()
         prompts.abort()
         // A stopped or closed app already wrapped up, and its banner stays.
         const running = hostRef.current === host
