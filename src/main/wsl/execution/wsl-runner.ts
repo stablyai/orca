@@ -87,7 +87,19 @@ function assertNotShellString(program: string): void {
 
 /** Always request UTF-8 for wsl.exe's own error messages; default UTF-16 would corrupt stderr even when guest output is ASCII (#9010). */
 function buildHostEnv(env: WslSpec['env']): NodeJS.ProcessEnv {
-  const merged: NodeJS.ProcessEnv = { ...process.env, ...env, WSL_UTF8: '1' }
+  const merged: NodeJS.ProcessEnv = { ...process.env }
+  if (process.platform === 'win32') {
+    const overridden = new Set([...Object.keys(env ?? {}), 'WSL_UTF8'].map((k) => k.toUpperCase()))
+    for (const key of Object.keys(merged)) {
+      if (overridden.has(key.toUpperCase())) {
+        delete merged[key]
+      } else if (key !== 'WSLENV' && key.toUpperCase() === 'WSLENV') {
+        merged.WSLENV ??= merged[key]
+        delete merged[key]
+      }
+    }
+  }
+  Object.assign(merged, env, { WSL_UTF8: '1' })
   // Exclude path-shaped variables from WSLENV translation or Windows values replace the guest's own paths.
   const crossable = Object.keys(env ?? {}).filter(
     (key) => !['PATH', 'HOME', 'TMP', 'TEMP'].includes(key)
