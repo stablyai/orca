@@ -28,7 +28,7 @@ export type OrcaProfilesSlice = OrcaProfilesAuthActions & {
   orcaProfileSwitching: boolean
   fetchOrcaProfiles: () => Promise<void>
   fetchOrcaProfileAuthStatus: (
-    reason?: 'initial' | 'retry' | 'refresh'
+    reason?: 'initial' | 'retry' | 'refresh' | 'mount'
   ) => Promise<OrcaProfileAuthStatus | null>
   createLocalOrcaProfile: (name?: string) => Promise<OrcaProfileSummary | null>
   switchOrcaProfile: (profileId: string) => Promise<SwitchOrcaProfileResult | null>
@@ -47,6 +47,9 @@ function formatAuthStatusError(err: unknown): string {
   )
 }
 
+// Main pushes session and team-policy changes as forced reads, so a surface mount just after a good read reuses it.
+const MOUNT_READ_FRESH_MS = 60_000
+
 const createAuthStatusReader: StateCreator<
   AppState,
   [],
@@ -54,10 +57,19 @@ const createAuthStatusReader: StateCreator<
   OrcaProfilesSlice['fetchOrcaProfileAuthStatus']
 > = (set, get) => {
   let pending: Promise<OrcaProfileAuthStatus | null> | null = null
+  let readAt = Number.NEGATIVE_INFINITY
 
   return (reason = 'refresh') => {
     const { orcaProfileAuthStatus, orcaProfileAuthStatusError } = get()
     if (reason === 'initial' && (orcaProfileAuthStatus || orcaProfileAuthStatusError)) {
+      return Promise.resolve(orcaProfileAuthStatus)
+    }
+    if (
+      reason === 'mount' &&
+      orcaProfileAuthStatus &&
+      !orcaProfileAuthStatusError &&
+      Date.now() - readAt < MOUNT_READ_FRESH_MS
+    ) {
       return Promise.resolve(orcaProfileAuthStatus)
     }
     // Gate mounts and retries share a read. An auth-change notification needs a fresh snapshot.
@@ -68,6 +80,7 @@ const createAuthStatusReader: StateCreator<
       .then(() => window.api.orcaProfiles.authStatus())
       .then((status) => {
         if (pending === request) {
+          readAt = Date.now()
           set({ orcaProfileAuthStatus: status, orcaProfileAuthStatusError: null })
         }
         return status

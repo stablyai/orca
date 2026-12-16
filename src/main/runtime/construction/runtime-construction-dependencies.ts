@@ -79,6 +79,8 @@ export type RuntimeConstructionDependencies = {
     paneKey: string,
     options?: { confirmedExit?: boolean; launchRetired?: true; userEnded?: number }
   ) => void
+  /** Main committed the user's close of this split pane; retire its resume before teardown. */
+  retireUserClosedPaneResume?: (paneKey: string) => void
   readHookCliWriterObservation?: (row: AgentStatusIpcPayload) => CliWriterObservation | null
   /** `exitedSince`: also answer `exited` for an exit the hook store proved at or after it. */
   /** `settleForSleep`: only settle the pane's exit proofs for a sleep capture (a fresh one for a

@@ -245,6 +245,7 @@ describe('floating workspace default cohort', () => {
     expect(withTelemetry.settings.experimentalNewWorktreeCardStyle).toBe(true)
     expect(withTelemetry.ui.worktreeCardsIntroNoticeSeen).toBe(true)
     expect(withTelemetry.ui.worktreeCardsUpdateNoticeSeen).toBe(true)
+    expect(withTelemetry.ui.appRailIntroSeen).toBe(true)
   })
 
   it('preserves existing ui state when updating agent hooks on a non-empty SQLite authority', () => {
@@ -320,6 +321,20 @@ describe('floating workspace default cohort', () => {
     ).toEqual({ floatingTerminalEnabled: true })
   })
 
+  it('skips the intro after an existing user turns App rail off and relaunches', async () => {
+    writeDataFile({ repos: [makeRepo()], settings: { experimentalAppRail: true } })
+    const store = createStore()
+    await store.flushPendingOrThrowAsync({ trackedOnly: true })
+    store.updateSettings({ experimentalAppRail: false })
+    await store.flushPendingOrThrowAsync({ trackedOnly: true })
+    expect(readPersistedState().ui.appRailIntroSeen).toBe(true)
+    await closeTestStores()
+
+    const reopened = createStore()
+    expect(reopened.getSettings().experimentalAppRail).toBe(false)
+    expect(reopened.getUI().appRailIntroSeen).toBe(true)
+  })
+
   it('keeps existing v1/classic profiles on their card style with switcher, while new profiles get v2 without switcher', async () => {
     // Existing v1 profile: stays on v1, keeps switcher, v2 intro notice remains unseen.
     writeDataFile({
@@ -334,6 +349,9 @@ describe('floating workspace default cohort', () => {
       worktreeCardStyleInSettings: true
     })
     expect(existingV1.getUI().worktreeCardsV2IntroNoticeSeen).not.toBe(true)
+    // Existing profiles keep the rail off and stay due for its one-time intro.
+    expect(existingV1.getSettings().experimentalAppRail).toBe(false)
+    expect(existingV1.getUI().appRailIntroSeen).not.toBe(true)
     await closeTestStores()
 
     // Existing Classic profile: stays on classic, keeps switcher.
@@ -362,7 +380,8 @@ describe('floating workspace default cohort', () => {
       worktreeCardsIntroNoticeSeen: true,
       worktreeCardsUpdateNoticeSeen: true,
       worktreeCardsV2IntroNoticeSeen: true,
-      worktreeCardsMinimalDisplayIntroSeen: false
+      worktreeCardsMinimalDisplayIntroSeen: false,
+      appRailIntroSeen: true
     })
   })
 })

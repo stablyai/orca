@@ -113,6 +113,8 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
     | HostBindings['retireAgentHookCompatibilityAuthority']
     | null
 
+  protected retireUserClosedPaneResumeFn: HostBindings['retireUserClosedPaneResume'] | null = null
+
   protected readonly checkHookAgentPresenceFn!: HostBindings['checkHookAgentPresence'] | null
 
   protected readonly reconcileAgentStatusForEndedProcessFn!:
