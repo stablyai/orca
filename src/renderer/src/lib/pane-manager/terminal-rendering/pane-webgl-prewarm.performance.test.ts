@@ -161,3 +161,48 @@ it('holds the last spare for late focus and requires a new reservation after a p
     releaseHiddenWebglRetention(otherGroup)
   }
 })
+
+// #70472: an explicit hover reuses a speculative slot across dwells and yields it to real tabs.
+it('reuses a hovered renderer at the hidden context cap without displacing real tabs for a neighbor', async () => {
+  vi.stubGlobal('navigator', { userAgent: 'Linux' })
+  await primeTerminalWebglAddon()
+  const tabs = Array.from({ length: 6 }, () => createPane(true))
+  const retain = (pane: ManagedPaneInternal) =>
+    suspendPaneManagerRendering(pane, () => [pane], true, 'tab')
+  tabs.slice(0, 5).forEach(retain)
+  const neighbor = createPane()
+  const target = createPane()
+  const neighborGroup = group([neighbor])
+  const focused = group([target])
+  const schedule = createWorktreePanePrewarm('focused', {
+    targetTabIds: new Set(['focused']),
+    isHovered: () => true,
+    onFocusedReady() {}
+  })
+  try {
+    const stop = createWorktreePanePrewarm('neighbor')('neighbor', neighborGroup)
+    await Promise.resolve()
+    stop()
+    finishHiddenPanePrewarm(neighborGroup, true)
+    expect(neighbor.webglAddon).not.toBeNull()
+    const hover = async (): Promise<void> => {
+      const cancel = schedule('focused', focused)
+      await Promise.resolve()
+      cancel()
+    }
+    await hover()
+    const warmed = target.webglAddon
+    expect(warmed).not.toBeNull()
+    expect(neighbor.webglAddon).toBeNull()
+    finishHiddenPanePrewarm(focused, false)
+    await hover()
+    expect(target.webglAddon).toBe(warmed)
+    finishHiddenPanePrewarm(focused, false)
+    retain(tabs[5])
+    expect(target.webglAddon).toBeNull()
+    expect(tabs.every((pane) => pane.webglAddon)).toBe(true)
+  } finally {
+    releaseHiddenWebglRetention(focused)
+    releaseHiddenWebglRetention(neighborGroup)
+  }
+})
