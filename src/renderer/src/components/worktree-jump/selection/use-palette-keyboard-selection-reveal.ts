@@ -132,8 +132,11 @@ export function usePaletteKeyboardSelectionReveal(
         })
       }
     },
-    onBlur: () => {
-      cancelKeyboardMove()
+    onBlur: (event: React.FocusEvent) => {
+      // cmdk moves focus from the root to the input before calling onValueChange.
+      if (event.target !== event.currentTarget || event.relatedTarget !== inputRef.current) {
+        cancelKeyboardMove()
+      }
       cancelPendingActivation()
     },
     onPointerSelection: (event: MouseEvent) => {
