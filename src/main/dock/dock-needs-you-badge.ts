@@ -63,6 +63,8 @@ export class DockNeedsYouBadge {
   private started = false
   private timer: DockBadgeTimer | null = null
   private retryAttempt = 0
+  /** `at` of the newest count applied. An older queued notice must not replace it. */
+  private publishedAt = -1
   private stopSettings: (() => void) | null = null
   private stopEvents: (() => void) | null = null
   private stopBotsWritten: (() => void) | null = null
@@ -185,6 +187,11 @@ export class DockNeedsYouBadge {
   }
 
   private publish(counts: BotNeedsYouCounts): void {
+    // A notice can carry a count that started before a newer direct read finished.
+    if (counts.at < this.publishedAt) {
+      return
+    }
+    this.publishedAt = counts.at
     this.retryAttempt = 0
     this.ports.setNeedsYouCount(sumNeedsYou(counts.counts))
     this.arm(counts.at, counts.staleInMs)

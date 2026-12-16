@@ -115,11 +115,14 @@ function badgeRig(options?: { enabled?: boolean }) {
     }
   }
 
-  function emitNeedsYou(): void {
-    const needsYou = store.needsYou([BOT.botId], now)
+  function emit(change: DockNeedsYouChange): void {
     for (const listener of changeListeners) {
-      listener({ kinds: ['items'], needsYou })
+      listener(change)
     }
+  }
+
+  function emitNeedsYou(): void {
+    emit({ kinds: ['items'], needsYou: store.needsYou([BOT.botId], now) })
   }
 
   return {
@@ -128,6 +131,7 @@ function badgeRig(options?: { enabled?: boolean }) {
     badge,
     applied,
     flush,
+    emit,
     emitNeedsYou,
     at: () => now,
     snoozeUntil: (from = now) => from + DAY_MS,
@@ -280,6 +284,26 @@ it('waits out a snooze longer than one timer, then counts the item when it ends'
   await rig.fireSnooze()
   expect(rig.applied).toEqual([1])
   expect(rig.label()).toBe('1')
+  rig.stop()
+})
+
+it('ignores a Needs you snapshot older than the count already applied', async () => {
+  const rig = badgeRig()
+  ask(rig.store, 'Which release?', rig.at())
+  rig.badge.start()
+  await rig.flush()
+  expect(rig.applied).toEqual([1])
+
+  const current = rig.store.needsYou([BOT.botId], rig.at())
+  rig.emit({
+    kinds: ['items'],
+    needsYou: { ...current, at: rig.at() - DAY_MS, counts: {} }
+  })
+  expect(rig.applied).toEqual([1])
+  expect(rig.label()).toBe('1')
+
+  rig.emitNeedsYou()
+  expect(rig.applied).toEqual([1])
   rig.stop()
 })
 
