@@ -308,28 +308,25 @@ export function forgetJournalConnectorReplies(
   ).run(sessionId)
 }
 
-/** Inserts a pre-filled outbox row if absent (idempotent per account + deliveryId). */
+/** Ensures a pre-filled outbox row exists (idempotent per account + deliveryId); returns true once stored. */
 export function enqueueFilledJournalConnectorReply(
   db: Database.Database,
   row: JournalConnectorFilledReply
 ): boolean {
-  return (
-    db
-      .prepare(`INSERT INTO journal_connector_replies
-        (account,delivery_id,source,external_id,session_id,epoch,message_id,queued,outcome,answer_delivery_id,prose,filled_at,turn_started_at)
-        VALUES(?,?,?,?,?,'','',0,'answered',?,?,?,?) ON CONFLICT(account,delivery_id) DO NOTHING`)
-      .run(
-        row.account,
-        row.deliveryId,
-        row.conversation.source,
-        row.conversation.externalId,
-        row.sessionId,
-        row.deliveryId,
-        row.prose,
-        row.filledAt,
-        row.turnStartedAt ?? null
-      ).changes > 0
+  db.prepare(`INSERT INTO journal_connector_replies
+      (account,delivery_id,source,external_id,session_id,epoch,message_id,queued,outcome,answer_delivery_id,prose,filled_at,turn_started_at)
+      VALUES(?,?,?,?,?,'','',0,'answered',?,?,?,?) ON CONFLICT(account,delivery_id) DO NOTHING`).run(
+    row.account,
+    row.deliveryId,
+    row.conversation.source,
+    row.conversation.externalId,
+    row.sessionId,
+    row.deliveryId,
+    row.prose,
+    row.filledAt,
+    row.turnStartedAt ?? null
   )
+  return true
 }
 
 /** The cloud accepted these rows: marked sent, then gone. */

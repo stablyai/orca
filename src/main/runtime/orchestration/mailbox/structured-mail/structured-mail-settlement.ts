@@ -3,7 +3,10 @@ import type { OrchestrationCliCommand } from '../../workers/launch/orchestration
 import type { StructuredMailSendRow } from '../../db/messages/structured-mail-send-store'
 import type { StructuredMailboxPointerHost } from '../structured-pointer/structured-mailbox-pointer-host-contract'
 import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
-import type { JournalMailObservation } from '../../../../native-chat/agent-session-journal/journal-mail-observation'
+import type {
+  JournalMailObservation,
+  StructuredSendAnswer
+} from '../../../../native-chat/agent-session-journal/journal-mail-observation'
 import { structuredMailCardIdOf } from '../structured-pointer/structured-pointer-operation-id'
 import {
   observeStructuredMailAttempt,
@@ -29,6 +32,10 @@ export async function settleStructuredMailSends(input: {
   }
   /** Bounded backoff retries for transiently rejected sends that never reached the agent. */
   retryRejected?: {
+    /** The owner's final start failures; true when they hold its mail. */
+    final?: (rows: readonly StructuredMailSendRow[]) => boolean
+    /** A final failure a running agent released, probed like a transient one. */
+    released?: (row: StructuredMailSendRow) => boolean
     due: (row: StructuredMailSendRow) => boolean
     accepted?: () => void
     rejected: (rows: readonly StructuredMailSendRow[]) => void
@@ -89,22 +96,52 @@ export async function settleStructuredMailSends(input: {
   if (observedAccepted) {
     input.retryRejected?.accepted?.()
   }
+  const owedRows = new Map<StructuredMailSendRow, QueuedMessageOwed>()
+  const owedOf = (row: StructuredMailSendRow) => {
+    const owed = owedRows.get(row) ?? input.owed(row.session_id, [row.message_id])
+    owedRows.set(row, owed)
+    return owed
+  }
+  // Still owed and unrecovered: a transient failure, a start that cannot succeed, or one of those
+  // a running agent released.
+  const unsettledRejection = (row: StructuredMailSendRow, state: StructuredSendAnswer) =>
+    state.kind === 'rejected' &&
+    !state.cancelled &&
+    !state.recovered &&
+    state.retryable !== undefined &&
+    isCurrentAttempt(db, row) &&
+    owedOf(row) === 'owed'
+      ? state.retryable
+        ? 'transient'
+        : input.retryRejected?.released?.(row)
+          ? 'released'
+          : 'final'
+      : undefined
+  const rejections = new Map<StructuredMailSendRow, ReturnType<typeof unsettledRejection>>()
+  for (const [key, rows] of cards) {
+    const state = observed.get(key)?.state
+    rows.forEach((row) => rejections.set(row, state && unsettledRejection(row, state)))
+  }
+  const held =
+    input.retryRejected?.final?.(
+      [...rejections].flatMap(([row, kind]) => (kind === 'final' ? [row] : []))
+    ) === true
+  // A released failure probes now, ahead of any transient wave.
+  const releasing = [...rejections.values()].includes('released')
   for (const [key, rows] of cards) {
     const observation = observed.get(key)
     if (!rows[0] || !observation) {
       continue
     }
     for (const row of rows) {
-      const retryable =
-        observation.state.kind === 'rejected' &&
-        !observation.state.cancelled &&
-        observation.state.retryable === true &&
-        !observation.state.recovered &&
-        isCurrentAttempt(db, row)
-      let cachedOwed: QueuedMessageOwed | undefined
-      const owed = () => (cachedOwed ??= input.owed(row.session_id, [row.message_id]))
-      const isRetryableOwed = retryable && owed() === 'owed'
-      const retryDue = isRetryableOwed ? (input.retryRejected?.due(row) ?? false) : false
+      const owed = () => owedOf(row)
+      const rejection = rejections.get(row)
+      const isRetryableOwed = rejection === 'transient'
+      // A final failure blocks older transient rows too: none is due while it holds.
+      const retryDue =
+        !held &&
+        (rejection === 'released' ||
+          (isRetryableOwed && !releasing && (input.retryRejected?.due(row) ?? false)))
       if (isRetryableOwed) {
         retryableRejected.push(row)
       }
@@ -120,7 +157,7 @@ export async function settleStructuredMailSends(input: {
         outstanding.add(row.message_id)
       }
       if (decision.resend) {
-        resend.push({ row, renew: decision.renew })
+        resend.push({ row, renew: decision.renew, ...(retryDue ? { probe: true as const } : {}) })
       }
       if (decision.wake) {
         wake.add(row.session_id)

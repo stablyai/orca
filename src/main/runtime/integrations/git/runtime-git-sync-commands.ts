@@ -10,7 +10,8 @@ import type {
   ContinueRebaseRequest,
   ContinueRebaseResult,
   GitUpstreamStatus,
-  RebaseFromBaseResult
+  RebaseFromBaseResult,
+  GitPullResult
 } from '../../../../shared/git/status/git-status-types'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
 import { materializeWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
@@ -130,11 +131,12 @@ export class RuntimeGitSyncCommands {
 
   async fetchRuntimeGit(
     worktreeSelector: string,
-    pushTarget?: GitPushTarget
+    pushTarget?: GitPushTarget,
+    forSync?: boolean
   ): Promise<{ ok: true }> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const sync = await this.prepareRemoteSync(target, pushTarget)
-    await sync.provider.fetchRemote(target.worktree.path, sync.pushTarget)
+    await sync.provider.fetchRemote(target.worktree.path, sync.pushTarget, forSync)
     return { ok: true }
   }
 
@@ -199,22 +201,23 @@ export class RuntimeGitSyncCommands {
 
   async pullRuntimeGit(
     worktreeSelector: string,
-    pushTarget?: GitPushTarget
-  ): Promise<{ ok: true }> {
+    pushTarget?: GitPushTarget,
+    afterFetch?: boolean
+  ): Promise<{ ok: true } & GitPullResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const sync = await this.prepareRemoteSync(target, pushTarget)
-    await sync.provider.pullBranch(target.worktree.path, sync.pushTarget)
-    return { ok: true }
+    const result = await sync.provider.pullBranch(target.worktree.path, sync.pushTarget, afterFetch)
+    return { ok: true, ...result }
   }
 
   async fastForwardRuntimeGit(
     worktreeSelector: string,
     pushTarget?: GitPushTarget
-  ): Promise<{ ok: true }> {
+  ): Promise<{ ok: true } & GitPullResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const sync = await this.prepareRemoteSync(target, pushTarget)
-    await sync.provider.fastForwardBranch(target.worktree.path, sync.pushTarget)
-    return { ok: true }
+    const result = await sync.provider.fastForwardBranch(target.worktree.path, sync.pushTarget)
+    return { ok: true, ...result }
   }
 
   async rebaseRuntimeGitFromBase(

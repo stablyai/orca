@@ -86,7 +86,7 @@ export class JournalSqlConnectorReplies {
     return result === true
   }
 
-  /** Inserts a pre-filled outbox row if absent (idempotent per account + deliveryId). */
+  /** Ensures a pre-filled outbox row exists (idempotent per account + deliveryId); false if read-only. */
   async enqueueFilled(row: JournalConnectorFilledReply): Promise<boolean> {
     return await this.maintain({ kind: 'connector-replies-enqueue-filled', row })
   }

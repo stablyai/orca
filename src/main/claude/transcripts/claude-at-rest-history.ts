@@ -10,7 +10,10 @@ import {
   isAgentSessionProviderHandleInNamespace
 } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { createAtRestHistorySink } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
-import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
+import type {
+  StructuredAgentSessionExternalHistoryAdvanceInput as Advance,
+  StructuredAgentSessionGoneRun
+} from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import {
   buildAtRestHistoryIdentityKey,
   createAtRestHistorySourceCache,
@@ -29,6 +32,8 @@ import { isLocalCommandCaveatRow } from './claude-rewind-fork'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
 import type { ClaudeTranscriptTail } from './claude-transcript-tail'
 import { isClaudeTranscriptFinalReply } from './claude-transcript-turn-end'
+import { withAtRestProofSignal } from '../../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-refresh'
+import { proveClaudeExternalHistoryAdvance } from './claude-at-rest-history-proof'
 
 export const CLAUDE_AT_REST_TIMEOUT_MS = 10_000
 export const CLAUDE_AT_REST_MAX_BYTES = 8 * 1024 * 1024
@@ -36,6 +41,7 @@ export const CLAUDE_AT_REST_MAX_RECORDS = 2_000
 
 export type ClaudeAtRestHistoryReconciler = {
   reconcile: (input: StructuredAgentSessionGoneRun) => Promise<void>
+  proveAdvance: (input: Advance) => Promise<boolean>
   forget: (sessionId: string) => void
   clear: () => void
   readonly cacheSize: number
@@ -84,8 +90,8 @@ export function createClaudeAtRestHistoryReconciler(options?: {
   const maxBytes = options?.maxBytes ?? CLAUDE_AT_REST_MAX_BYTES
   const maxRecords = options?.maxRecords ?? CLAUDE_AT_REST_MAX_RECORDS
 
-  return {
-    async reconcile(input) {
+  const history = {
+    async run(input: StructuredAgentSessionGoneRun, advance?: Advance): Promise<boolean | void> {
       const { record, journal, logger, assertCurrent } = input
       const head = activeProviderContext(record).head?.handle
       const leafUuid = head ? claudeProviderHandleLeafUuid(head) : undefined
@@ -123,8 +129,10 @@ export function createClaudeAtRestHistoryReconciler(options?: {
       })
       const deadline = Date.now() + timeoutMs
       const controller = new AbortController()
-      const timer = setTimeout(() => controller.abort(new Error('at-rest-deadline')), timeoutMs)
-      timer.unref?.()
+      const timer = advance
+        ? undefined
+        : setTimeout(() => controller.abort(new Error('at-rest-deadline')), timeoutMs)
+      timer?.unref?.()
       const onAbort = () => controller.abort(input.signal?.reason)
       input.signal?.addEventListener('abort', onAbort, { once: true })
       if (input.signal?.aborted) {
@@ -192,6 +200,37 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           return
         }
 
+        const validateTail = (tail: ClaudeTranscriptTail) =>
+          tail.rows.every(
+            (row) => row.sessionId === undefined || row.sessionId === providerSessionId
+          ) && isCompleteClaudeAtRestTail(tail)
+        const signal = controller.signal
+        const current = async (s = signal) => {
+          const latest = await cache.statAdmittedFile(proof.transcriptPath, s, assertCurrent)
+          return latest.kind === 'found' && isAtRestHistoryProofEqual(latest.proof, proof)
+        }
+        if (advance) {
+          advance.onRevalidate?.(current)
+          const state = { proof, signal, assertCurrent, boundary: cursorBoundaryKey(cursor) }
+          const save = (clean: boolean) =>
+            (clean ? cache.commitClean : cache.recordDeclined)(token, {
+              ...state,
+              offset: proof.size
+            })
+          return await proveClaudeExternalHistoryAdvance({
+            ...advance,
+            signal,
+            providerSessionId,
+            leafUuid,
+            proof,
+            previous: probed.previousCleanProof,
+            maxBytes,
+            maxRecords,
+            validateTail,
+            current,
+            save
+          })
+        }
         let sourceChangedBeforeCommit = false
         let deterministicDecline = false
         const caughtUp = await catchUpClaudeTranscript({
@@ -202,17 +241,8 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           transcriptPath: proof.transcriptPath,
           ...(cwd ? { cwd } : {}),
           sink: createAtRestHistorySink(journal, record.currentFence, async () => {
-            const rechecked = await cache.statAdmittedFile(
-              proof.transcriptPath,
-              controller.signal,
-              assertCurrent
-            )
-            const unchanged =
-              rechecked.kind === 'found' && isAtRestHistoryProofEqual(rechecked.proof, proof)
-            if (!unchanged) {
-              sourceChangedBeforeCommit = true
-            }
-            return unchanged
+            sourceChangedBeforeCommit = !(await current())
+            return !sourceChangedBeforeCommit
           }),
           signal: controller.signal,
           ...(assertCurrent ? { assertCurrent } : {}),
@@ -224,7 +254,7 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           allowFullRecovery: false,
           skipEmptyCommit: true,
           skipIfRunningTurn: true,
-          validateTail: isCompleteClaudeAtRestTail,
+          validateTail,
           onDeterministicDecline: () => {
             deterministicDecline = true
           }
@@ -255,6 +285,23 @@ export function createClaudeAtRestHistoryReconciler(options?: {
         clearTimeout(timer)
         input.signal?.removeEventListener('abort', onAbort)
       }
+    }
+  }
+  return {
+    async reconcile(input) {
+      await history.run(input)
+    },
+    async proveAdvance(input) {
+      const { committedAt } = input
+      return (
+        Number.isFinite(committedAt) &&
+        committedAt > 0 &&
+        withAtRestProofSignal(
+          input.signal,
+          timeoutMs,
+          async (signal) => (await history.run({ ...input, signal }, input)) === true
+        )
+      )
     },
     forget: (sessionId) => cache.forget(sessionId),
     clear: () => cache.clear(),
