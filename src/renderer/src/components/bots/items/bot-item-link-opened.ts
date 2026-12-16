@@ -148,7 +148,10 @@ export function botItemDirectLinkOpen(
   }
   if (/^mailto:/i.test(route.url)) {
     if (event.defaultPrevented) {
-      return 'immediate'
+      const actions =
+        isTerminalLinkActionActivation(event) &&
+        nativeChatPlainLinkClickBehavior(useAppStore.getState().settings) === 'actions'
+      return actions ? 'none' : 'immediate'
     }
     return isWebClientLocation() && isNativeAnchorNavigation(event) ? 'defer' : 'none'
   }

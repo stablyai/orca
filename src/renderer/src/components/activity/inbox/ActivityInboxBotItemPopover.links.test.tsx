@@ -190,6 +190,8 @@ function ItemLinkSurface({
 const previousApiDescriptor = Object.getOwnPropertyDescriptor(window, 'api')
 let windowOpenSpy: { mockRestore: () => void } | null = null
 
+const openMailto = vi.fn(async (_url: string) => {})
+
 beforeEach(() => {
   vi.clearAllMocks()
   vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X) Orca' })
@@ -199,7 +201,7 @@ beforeEach(() => {
     writable: true,
     value: {
       ui: { writeClipboardText: vi.fn(async () => {}) },
-      shell: { openMailto: vi.fn(async () => {}) }
+      shell: { openMailto }
     }
   })
   useAppStore.setState({
@@ -414,7 +416,7 @@ describe('ActivityInboxBotItemPopover link dismissal', () => {
     expect(openRoutedHttpLink).toHaveBeenCalledTimes(1)
     expect(onOpenChange).toHaveBeenCalledWith(false)
 
-    // mailto: anchor defers close to a microtask so browser default navigation runs first.
+    // Plain mailto click in actions mode shows the chooser: nothing opens, popover stays.
     cleanup()
     vi.clearAllMocks()
     render(
@@ -426,7 +428,25 @@ describe('ActivityInboxBotItemPopover link dismissal', () => {
     await act(async () => {
       await Promise.resolve()
     })
+    expect(openMailto).not.toHaveBeenCalled()
+    expect(onOpenChange).not.toHaveBeenCalled()
+
+    // Plain click in open mode hands off to the mail app and closes.
+    cleanup()
+    vi.clearAllMocks()
+    setPlainLinkBehavior('open')
+    render(
+      <PopoverLinkHarness onOpenChangeSpy={onOpenChange}>
+        <BotItemMarkdown text="Contact [email](mailto:hi@example.com)." />
+      </PopoverLinkHarness>
+    )
+    fireEvent.click(screen.getByRole('link', { name: 'email' }))
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(openMailto).toHaveBeenCalledWith('mailto:hi@example.com')
     expect(onOpenChange).toHaveBeenCalledWith(false)
+    setPlainLinkBehavior('actions')
 
     // Fallback when fileContext is missing: plain web anchor still closes after default action.
     cleanup()
