@@ -3,10 +3,8 @@ import type { WorktreeCreateRequest } from './worktree-create-payload'
 import { assertLegacyHostSetupApproved } from './host-planned-agent-launch'
 
 function request(
-  overrides: Partial<
-    Pick<WorktreeCreateRequest, 'setupDecision' | 'approvedSetupHash' | 'approvedSetupHashes'>
-  > = {}
-): Pick<WorktreeCreateRequest, 'setupDecision' | 'approvedSetupHash' | 'approvedSetupHashes'> {
+  overrides: Partial<Pick<WorktreeCreateRequest, 'setupDecision' | 'options'>> = {}
+): Pick<WorktreeCreateRequest, 'setupDecision' | 'options'> {
   return {
     setupDecision: 'inherit',
     ...overrides
@@ -28,8 +26,17 @@ describe('assertLegacyHostSetupApproved', () => {
 
   it('allows content-approved setup on a legacy host', () => {
     expect(() =>
-      assertLegacyHostSetupApproved(request({ approvedSetupHash: 'approved-content' }), false)
+      assertLegacyHostSetupApproved(
+        request({ options: { approvedSetupHash: 'approved-content' } }),
+        false
+      )
     ).not.toThrow()
+  })
+
+  it('does not mistake top-level approval fields for payload approvals', () => {
+    expect(() =>
+      assertLegacyHostSetupApproved({ ...request(), approvedSetupHash: 'not-in-payload' }, false)
+    ).toThrow('This workspace host cannot verify setup approval')
   })
 
   it('preserves capable-host local-only setup behavior', () => {
