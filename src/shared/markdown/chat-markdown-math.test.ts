@@ -26,7 +26,11 @@ describe('chat inline math beside currency', () => {
     ],
     [String.raw`$5 \text{a {b {c}} mol}$`, [String.raw`5 \text{a {b {c}} mol}`]],
     ['$5 mol x^2$', []],
-    ['$5 for x_1 and ($y$)', ['y']]
+    ['$5 for x_1 and ($y$)', ['y']],
+    // A number-led body is a price when a bare word follows it or it is no finished expression.
+    ['$2 + 2 = 4$', ['2 + 2 = 4']],
+    ['$5!$', ['5!']],
+    ['It costs $5 ($x$ units).', ['x']]
   ])('%s', (source, expected) => {
     expect(inlineMath(source)).toEqual(expected)
   })
