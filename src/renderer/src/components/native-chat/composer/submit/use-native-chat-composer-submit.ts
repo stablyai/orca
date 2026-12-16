@@ -228,11 +228,8 @@ export function useNativeChatComposerSubmit(args: {
 
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
-      if (holdSendForMode()) {
-        return
-      }
       // Before goal mode too: a navigation command must never become an objective.
-      if (orcaCommands?.consume(draft)) {
+      if (holdSendForMode() || orcaCommands?.consume(draft)) {
         return
       }
       if (held) {
