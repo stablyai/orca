@@ -149,6 +149,7 @@ export function BotConnectorRow(props: {
   defaultOpen?: boolean
   add?: BotConnectorActions['add']
   addAccount?: BotConnectorActions['addAccount']
+  extra?: BotConnectorActions['extra']
   /** The connector's own page, in the row's menu. */
   link?: BotConnectorActions['link']
   update?: BotConnectorActions['update']
@@ -182,7 +183,14 @@ export function BotConnectorRow(props: {
           </span>
         ) : null
       }
-      actions={{ add, addAccount: props.addAccount, link, update: props.update, remove }}
+      actions={{
+        add,
+        addAccount: props.addAccount,
+        extra: props.extra,
+        link,
+        update: props.update,
+        remove
+      }}
       narrowSpans={props.body !== undefined}
     >
       {props.lead ? <div className="mt-2">{props.lead}</div> : null}

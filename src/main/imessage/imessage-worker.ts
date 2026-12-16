@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import type SyncDatabase from '../sqlite/sync-database'
 import { connect, recoverPending, type Reader } from './chat-db-reader'
 import {
   isAccessPause,
@@ -34,7 +35,7 @@ export function lockLogin(profile: string, home?: string): DatabaseSync {
   }
 }
 
-export function workerCommands(state: DatabaseSync, path: string, send: Send, now = Date.now) {
+export function workerCommands(state: SyncDatabase, path: string, send: Send, now = Date.now) {
   let reader: Reader | undefined
   return async (command: Command): Promise<Result> => {
     requireIMessageHost()

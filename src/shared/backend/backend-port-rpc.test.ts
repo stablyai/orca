@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { BackendPortRpc, type BackendPort } from './backend-port-rpc'
+import { lightweightBackendPortRpcValidator } from './backend-port-rpc-core'
+import { BackendRequestSchema } from './backend-service-contract'
+import { RuntimeRpcEnvelopeSchema } from '../remote-runtime/rpc/runtime-rpc-envelope'
 
 function createLinkedPorts(): [BackendPort, BackendPort] {
   const listenersA = new Set<(message: unknown) => void>()
@@ -192,4 +195,76 @@ describe('BackendPortRpc', () => {
       vi.useRealTimers()
     }
   })
+})
+
+it('rejects a burst on one channel without disconnecting other calls', async () => {
+  const [a, b] = createLinkedPorts()
+  const server = new BackendPortRpc(b, 'one', async (method) => method, undefined, undefined, {
+    limits: { channels: { pty: 2 }, requestsPerSecond: { pty: 1 } }
+  })
+  const client = new BackendPortRpc(a, 'renderer', async () => null)
+  const now = vi.spyOn(performance, 'now').mockReturnValue(1_000)
+  try {
+    await expect(client.call('pty:writeAccepted')).resolves.toBe('pty:writeAccepted')
+    await expect(client.call('pty:writeAccepted')).rejects.toThrow('Too many pty')
+    await expect(client.call('claudeUsage:getSummary')).resolves.toBe('claudeUsage:getSummary')
+
+    now.mockReturnValue(2_000)
+    await expect(client.call('pty:writeAccepted')).resolves.toBe('pty:writeAccepted')
+  } finally {
+    now.mockRestore()
+    server.close()
+  }
+})
+
+it('lightweight preload RPC validator matches Zod request and response envelope parsing', () => {
+  const responseCases: unknown[] = [
+    { id: '1', ok: true, result: { a: 1 }, _meta: { runtimeId: 'r1', extra: 1 }, extra: 2 },
+    { id: '2', ok: true, result: undefined, _meta: { runtimeId: 'r1' } },
+    { id: '2b', ok: true, _meta: { runtimeId: 'r1' } },
+    {
+      id: '3',
+      ok: false,
+      error: { code: 'err', message: 'boom', data: { x: 1 }, extra: true },
+      _meta: { runtimeId: null, extra: true },
+      extra: true
+    },
+    { id: '4', ok: false, error: { code: 'err', message: 'boom' } },
+    { id: '4b', ok: false, error: { code: 'err', message: 'boom' }, _meta: undefined },
+    { _keepalive: true, extra: 1 },
+    { id: '3b', ok: true, _keepalive: true },
+    { id: '5', ok: true, _meta: { runtimeId: null } },
+    { id: '6', ok: false, error: { code: 123, message: 'bad' } },
+    null,
+    ['not', 'an', 'object']
+  ]
+  for (const input of responseCases) {
+    const zodResult = RuntimeRpcEnvelopeSchema.safeParse(input)
+    const expected = zodResult.success ? zodResult.data : null
+    expect(lightweightBackendPortRpcValidator.parseResponse(input)).toEqual(expected)
+  }
+  expect(
+    lightweightBackendPortRpcValidator.parseResponse(
+      Object.create({ id: '7', ok: true, result: 1, _meta: { runtimeId: 'r1' } })
+    )
+  ).toBeNull()
+
+  const requestCases: unknown[] = [
+    { id: '1', method: 'claudeUsage:getSummary', params: { range: '7d' }, extra: 1 },
+    { id: '2', method: 'ping' },
+    { id: '', method: 'ping' },
+    { id: 'a'.repeat(129), method: 'ping' },
+    { id: '3', method: '' },
+    { id: '4', method: 'm'.repeat(129) },
+    null,
+    []
+  ]
+  for (const input of requestCases) {
+    const zodResult = BackendRequestSchema.safeParse(input)
+    const expected = zodResult.success ? zodResult.data : null
+    expect(lightweightBackendPortRpcValidator.parseRequest(input)).toEqual(expected)
+  }
+  expect(
+    lightweightBackendPortRpcValidator.parseRequest(Object.create({ id: '5', method: 'ping' }))
+  ).toBeNull()
 })

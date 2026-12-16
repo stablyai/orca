@@ -1,5 +1,5 @@
 import React from 'react'
-import { toast } from 'sonner'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { Unplug } from 'lucide-react'
 import {
   DropdownMenu,
@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isWslHostsSettingOn } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { wslSetVersion2Command } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import type { WslMoveRowRef } from '../../../../shared/wsl-move/wsl-move-driver-types'
@@ -49,7 +50,7 @@ export function WslBridgeOfflineIndicator({
 }): React.JSX.Element {
   const t = useTranslate()
   const registry = useWslBridgeDistroRegistry((s) => s.registry)
-  const settingOn = useAppStore((s) => isWslHostsSettingOn(s.settings))
+  const settingOn = useAppStoreKey('settings', (settings) => isWslHostsSettingOn(settings))
   const acceptsNewWork = useWslHostsAcceptNewWork()
   const step = wslBridgeOfflineNextStep({ distro, registry, settingOn, acceptsNewWork })
   const title = t('wslMove.offline.title', 'Offline: opened from Windows in {{distro}}', {
@@ -84,9 +85,11 @@ export function WslBridgeOfflineIndicator({
           <>
             <DropdownMenuItem
               onSelect={() =>
-                void window.api.ui
-                  .writeClipboardText(wslSetVersion2Command(distro))
-                  .then(() => toast.success(t('wslMove.removalNotice.copied', 'Command copied')))
+                void copyClipboardText({
+                  text: wslSetVersion2Command(distro),
+                  failureMessage: t('browser.grabToast.copyFailed', "Couldn't copy"),
+                  successMessage: t('wslMove.removalNotice.copied', 'Command copied')
+                })
               }
             >
               {t('wslMove.offline.copyCommand', 'Copy {{command}}', {

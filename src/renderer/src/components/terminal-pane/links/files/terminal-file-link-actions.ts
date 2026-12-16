@@ -4,7 +4,7 @@ import {
 } from '@/lib/browser/navigation/http-link-destinations'
 import { canShowWorkspaceFileBrowserAction } from '@/lib/browser/documents/file-preview'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
-import { statConfinedFile } from './terminal-file-open-deps'
+import { statConfinedFile, type TerminalFileOpenDeps } from './terminal-file-open-deps'
 import { openDetectedFilePath } from './terminal-file-open-routing'
 import {
   getTerminalFileContext,
@@ -53,6 +53,7 @@ export type TerminalFileLinkActionDeps = {
   /** Require the resolved file to stay inside worktreePath (no cross-workspace fallback, host grant, symlink escape, or directory). */
   confineToWorktree?: boolean
   onContainmentRefused?: (reason: 'outside-worktree' | 'is-directory') => void
+  openInOwnerWindow?: TerminalFileOpenDeps['openInOwnerWindow']
 }
 
 export type FileLinkActions = Pick<
