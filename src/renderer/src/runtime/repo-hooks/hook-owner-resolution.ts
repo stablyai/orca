@@ -4,6 +4,7 @@ import { selectRuntimeAwareSshTargetLabel } from '@/store/slices/ssh/runtime-env
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { wslHostEnvironmentLabel } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { AppState } from '@/store/types'
+import { withClientSetupSettings } from '@/store/slices/worktrees/create/client-hook-settings'
 import {
   projectGroupHookOwner,
   projectGroupHookTrustKey,
@@ -56,6 +57,18 @@ export function hookExecutionHostLabel(
     }
   }
   return selectExecutionHostDisplayLabel(state, host.id).trim() || host.id
+}
+
+/** The repo as the runtime host will run setup for it, so approval and execution share one policy. */
+export function findHookPolicyRepo(
+  state: Pick<AppState, 'repos' | 'projectGroups'>,
+  repoId: string,
+  scriptKind: string,
+  hostId?: ExecutionHostId
+) {
+  const found = findHookRepo(state, repoId, hostId)
+  const row = scriptKind === 'setup' ? state.repos.find((repo) => repo === found) : undefined
+  return row ? withClientSetupSettings(row, state.repos) : found
 }
 
 /** Inspect on the captured runtime owner, then explicit host, then repo owner; never substitute focused host, including server-owned SSH repos. */

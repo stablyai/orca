@@ -1,4 +1,4 @@
-import { findHookRepo, hookRepoOwnerHostId } from './hook-owner-resolution'
+import { findHookRepo, findHookPolicyRepo, hookRepoOwnerHostId } from './hook-owner-resolution'
 import { projectGroupHookTrustKey } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { AppState } from '@/store/types'
 import type {
@@ -248,7 +248,7 @@ export async function ensureHooksApproved(
         }
         scriptContent = getIssueCommandTrustContent(result)
       } else {
-        const repo = findHookRepo(state, repoId, hostId)
+        const repo = findHookPolicyRepo(state, repoId, scriptKind, hostId)
         const localScript = repo?.hookSettings?.scripts?.[scriptKind]?.trim()
         const sourcePolicy = resolveHookCommandSourcePolicy(
           repo?.hookSettings?.commandSourcePolicy,
