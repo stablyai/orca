@@ -4571,7 +4571,8 @@
         "handedOff": "Handed off",
         "task": "Task"
       },
-      "agentWorker": "{{agent}} worker"
+      "agentWorker": "{{agent}} worker",
+      "openChat": "Open chat"
     },
     "fork": {
       "busy": "Another chat or terminal is opening. Wait, then fork the {{agent}} chat again.",

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { Check, ChevronRight, MessageCircleQuestion, X } from 'lucide-react-native'
 import { WorkingRing } from '../../../../agents/presentation/AgentStateDot'
@@ -114,8 +114,8 @@ export function MobileNativeChatEventRow({
   /** Its state or running time in the row's right column, in place of a time. */
   value?: ReactNode
   valueTone?: 'failed' | 'attention'
-  /** What the row opens, in a sheet. */
-  details?: ReactNode
+  /** What the row opens, in a sheet; given `close`, which shuts it and then runs `after`. */
+  details?: ReactNode | ((close: (after?: () => void) => void) => ReactNode)
   /** Opens the row's details somewhere else instead of its own sheet. */
   onOpen?: () => void
   /** The details sheet's title; the row's label by default. */
@@ -145,6 +145,12 @@ export function MobileNativeChatEventRow({
             ? workerActivityBadgeLabel(badge, t)
             : null
   const [open, setOpen] = useState(false)
+  // What runs once the sheet is gone, such as opening a worker's chat in its place.
+  const afterClose = useRef<(() => void) | null>(null)
+  const close = (after?: () => void) => {
+    afterClose.current = after ?? null
+    setOpen(false)
+  }
   const time = useMobileNativeChatMessageTimeLabel(timestamp, true)
   const previewWords = typeof preview === 'function' ? preview(open) : preview
   const large = fontScale >= PREVIEW_MAX_SCALE
@@ -234,12 +240,17 @@ export function MobileNativeChatEventRow({
       {toggles && !onOpen ? (
         <MobileNativeChatEventSheet
           visible={open}
-          onClose={() => setOpen(false)}
+          onClose={() => close()}
+          onAfterClose={() => {
+            const after = afterClose.current
+            afterClose.current = null
+            after?.()
+          }}
           title={sheetTitle ?? label}
           subtitle={sheetSubtitle}
         >
           {moved ? <Text style={[styles.moved, type]}>{moved}</Text> : null}
-          {details}
+          {typeof details === 'function' ? details(close) : details}
         </MobileNativeChatEventSheet>
       ) : null}
     </View>
