@@ -53,9 +53,24 @@ export type AgentJournalMcpApp = {
   tool: string
   resourceUri: string
   /** The call's input, result and the app's policy; the document lives apart, once per content. */
+  viewId?: string
+  revision?: string
+  cancelled?: boolean
+  previewState?: 'running' | 'unavailable'
   snapshotPath: string
   documentPath: string
   prefersBorder?: boolean
+}
+
+// Older hosts look only at mcpApp and cannot enforce view identity or completion.
+export function journalMcpApp<T extends { viewId?: string }>(body: {
+  mcpAppView?: T
+  mcpApp?: T
+}): T | undefined {
+  if (body.mcpAppView !== undefined) {
+    return body.mcpAppView.viewId ? body.mcpAppView : undefined
+  }
+  return body.mcpApp
 }
 
 /** On a tool-call block: the row to ask the chat's host about; its storage stays on the host. */

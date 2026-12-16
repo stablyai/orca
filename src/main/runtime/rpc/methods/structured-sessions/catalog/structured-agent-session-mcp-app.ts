@@ -1,6 +1,9 @@
 // An MCP App's document and requests; its server comes from the journal row the host captured, never the client.
 
-import type { AgentJournalMcpApp } from '../../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import {
+  journalMcpApp,
+  type AgentJournalMcpApp
+} from '../../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import {
   AgentSessionMcpAppCallToolParams,
   AgentSessionMcpAppDocumentParams,
@@ -26,14 +29,20 @@ import {
   requireStructuredSessionHost
 } from '../creation/structured-agent-session-gate'
 
+async function capturedApp(ctx: RpcContext, sessionId: string, itemId: string) {
+  const host = await requireInstalledStructuredHost(ctx, sessionId, true)
+  const item = await host.historyItem(sessionId, itemId)
+  return item?.body.kind === 'tool-call' ? journalMcpApp(item.body) : undefined
+}
+
 async function appOfRow(
   ctx: RpcContext,
   sessionId: string,
   itemId: string
 ): Promise<AgentJournalMcpApp | null> {
-  const host = await requireInstalledStructuredHost(ctx, sessionId, true)
-  const item = await host.historyItem(sessionId, itemId)
-  return item?.body.kind === 'tool-call' ? (item.body.mcpApp ?? null) : null
+  const app = await capturedApp(ctx, sessionId, itemId)
+  // Codex reuses item IDs. Never carry an approval or context across two views.
+  return app && app.viewId === undefined && !app.previewState && !app.cancelled ? app : null
 }
 
 async function agentOf(ctx: RpcContext, sessionId: string): Promise<StructuredAgentSessionMcpApps> {
@@ -74,7 +83,17 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     share: 'not-shared',
     params: AgentSessionMcpAppDocumentParams,
     handler: async ({ sessionId, itemId }, ctx): Promise<AgentSessionMcpAppDocumentResult> => {
-      const app = await appOfRow(ctx, sessionId, itemId)
+      const app = await capturedApp(ctx, sessionId, itemId)
+      if (app?.viewId || app?.previewState || app?.cancelled) {
+        return {
+          ok: true,
+          snapshot: {
+            html: '<p>Update the Orca host to open this interactive app. The tool output remains in the chat.</p>',
+            input: null,
+            result: { content: [] }
+          }
+        }
+      }
       if (!app) {
         return { ok: false, reason: 'not-an-app' }
       }
