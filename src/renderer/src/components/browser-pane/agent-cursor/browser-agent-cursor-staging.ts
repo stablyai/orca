@@ -11,6 +11,7 @@ export type StagedCursorPoint = {
 
 type CursorStaging = {
   pending?: StagedCursorPoint
+  retracted?: { activityId: string; point?: StagedCursorPoint }
   stoppedAt?: number
   retired: Set<string>
 }
@@ -62,9 +63,30 @@ export function retireBrowserAgentActivity(
   }
 }
 
+export function retractActivityCursor(pageId: string, activityId?: string): void {
+  const staging = activityId ? writableStaging(pageId) : stagingByPage.get(pageId)
+  if (staging) {
+    staging.pending = undefined
+    if (activityId) {
+      staging.retracted = { activityId }
+    }
+  }
+}
+
+export function discardRetractedCursor(pageId: string): void {
+  const staging = stagingByPage.get(pageId)
+  if (staging) {
+    staging.retracted = undefined
+  }
+}
+
 export function stageActivityCursor(event: BrowserAgentCursorEvent, at: number): void {
   const staging = writableStaging(event.browserPageId)
   if (event.activityId && staging.retired.has(event.activityId)) {
+    // A visibility retraction can be reversed only by the same host activity.
+    if (staging.retracted?.activityId === event.activityId) {
+      staging.retracted.point = { event, at }
+    }
     return
   }
   // After a stop, an untagged press may still belong to the previous command.
@@ -80,11 +102,17 @@ export function takeStagedActivityCursor(
   now: number,
   activityId?: string
 ): StagedCursorPoint | undefined {
-  const entry = stagingByPage.get(pageId)?.pending
+  const staging = stagingByPage.get(pageId)
+  const retracted = staging?.retracted
+  const restored = retracted && retracted.activityId === activityId ? retracted.point : undefined
+  discardRetractedCursor(pageId)
+  const entry = restored ?? staging?.pending
   if (!entry || (activityId && entry.event.activityId !== activityId)) {
     return undefined
   }
-  clearStagedCursor(pageId)
+  if (!restored) {
+    clearStagedCursor(pageId)
+  }
   if (now - entry.at <= PENDING_CURSOR_MAX_AGE_MS) {
     return entry
   }
@@ -95,6 +123,7 @@ export function clearStagedCursor(pageId: string): void {
   const staging = stagingByPage.get(pageId)
   if (staging?.stoppedAt !== undefined) {
     staging.pending = undefined
+    staging.retracted = undefined
   } else {
     stagingByPage.delete(pageId)
   }

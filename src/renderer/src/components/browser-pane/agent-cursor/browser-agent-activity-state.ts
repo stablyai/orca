@@ -6,10 +6,12 @@ import type {
 } from '../../../../../shared/browser/automation/browser-agent-activity-contract'
 import {
   clearStagedCursor,
+  discardRetractedCursor,
   forgetStagedBrowserAgentPage,
   isRetiredActivityId,
   reaffirmBrowserAgentActivity,
   retireBrowserAgentActivity,
+  retractActivityCursor,
   stageActivityCursor,
   takeStagedActivityCursor,
   type StagedCursorPoint
@@ -91,14 +93,19 @@ export function setBrowserAgentPageActive(
 /** A paired host's row can clear its own mark, never a local command's. Null means the page left the server. */
 export function mirrorBrowserAgentPageActive(
   browserPageId: string,
-  active: boolean | null,
+  status: boolean | null | 'retracted',
   worktreeId: string,
   activityId?: string
 ): void {
   const previous = activeByPage.get(browserPageId)
-  if (active === null) {
+  if (status === 'retracted') {
+    retractActivityCursor(browserPageId, previous?.activityId)
+  } else if (status === null) {
     clearStagedCursor(browserPageId)
+  } else if (status === false) {
+    discardRetractedCursor(browserPageId)
   }
+  const active = status === true
   const unchanged = previous ? active && previous.activityId === activityId : !active
   if (previous?.streamed === false || unchanged) {
     return

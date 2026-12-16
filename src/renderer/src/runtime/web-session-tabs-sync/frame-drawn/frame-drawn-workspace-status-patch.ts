@@ -47,6 +47,10 @@ export function buildFrameDrawnWorkspaceStatusPatch(
       if (getBrowserPageRemoteOwnerEnvironmentId(state, page, environmentId) !== environmentId) {
         continue
       }
+      if (removalFrame) {
+        mirrorBrowserAgentPageActive(page.id, 'retracted', worktreeId)
+        continue
+      }
       const row = browserRows.get(page.id)
       browserRows.delete(page.id)
       const active = !row || row.placement?.kind === 'client' ? null : row.agentDriving === true
