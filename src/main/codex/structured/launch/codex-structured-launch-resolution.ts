@@ -1,4 +1,6 @@
 import { sharedCodexServerPool } from '../../app-server/shared-servers/codex-shared-server-pool'
+import { waitForConfirmedCodexThreadUnload } from '../../app-server/codex-thread-closings'
+import { KeptProviderRelayUnreachableError } from '../../../provider-relay/app-provider-relays'
 import { deliverHostMcpServers } from '../../../mcp-servers/session-host-mcp-delivery'
 import { codexPooledRunOf } from '../../app-server/shared-servers/codex-shared-server-kept-runs'
 import { pinProviderRelayFront } from '../../../provider-relay/provider-relay-front-pins'
@@ -204,6 +206,12 @@ export function codexStructuredLaunchPart(
       selectedHome &&
       !agentSessionAccountHomesEqual(selectedHome, record.accountHome)
     ) {
+      if (!(await waitForConfirmedCodexThreadUnload(resumeThreadId))) {
+        throw new KeptProviderRelayUnreachableError(record.sessionId, 'tree-close-unproven')
+      }
+      if (basis.start?.current() === false) {
+        throw new Error('Codex launch superseded')
+      }
       await moveCodexThreadIntoAccountHome({
         threadId: resumeThreadId,
         fromHome: recordHome.path,

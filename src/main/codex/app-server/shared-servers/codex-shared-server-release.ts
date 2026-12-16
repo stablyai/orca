@@ -76,7 +76,8 @@ export async function stopLeaseWork(
   }
   // Only now do the chat's threads stop routing to it; their late frames are refused.
   server.leases.delete(lease)
-  const owned = server.router.release(lease).filter((threadId) => lease.liveThreads.has(threadId))
+  const released = server.router.release(lease)
+  const owned = released.filter((threadId) => lease.liveThreads.has(threadId))
   const abandonedGone = (await Promise.all(lease.abandoning)).every(Boolean)
   const commandsGone = quietOnly ? true : await listWork(owned)
   // A chat that resumed one of these threads here owns its subscription now; abandoned threads
@@ -86,9 +87,10 @@ export async function stopLeaseWork(
     current?.() !== false &&
     (await unsubscribeCodexThreads(
       physical,
-      owned.filter((threadId) => !server.router.isClaimed(threadId)),
+      (moving ? released : owned).filter((threadId) => !server.router.isClaimed(threadId)),
       RELEASE_REQUEST_TIMEOUT_MS,
-      server.threadClosings
+      server.threadClosings,
+      moving
     ))
   const workloadGone = abandonedGone && commandsGone && unsubscribed
   if (!workloadGone && !server.exited) {
@@ -96,7 +98,7 @@ export async function stopLeaseWork(
       server.keep.recordPartial?.(
         lease.sessionId,
         lease.id,
-        [...owned, ...lease.abandonedThreads],
+        [...(moving ? released : owned), ...lease.abandonedThreads],
         !quietOnly
       )
     }

@@ -60,6 +60,13 @@ export function answer(relay: ScriptedRelay, line: string, recordPlacement: bool
     )
   } else if (request.method === 'thread/resume') {
     reply({ thread: { id: request.params?.threadId } })
+  } else if (request.method === 'thread/unsubscribe') {
+    reply({ status: 'unsubscribed' })
+    if (typeof request.params?.threadId === 'string') {
+      relay.channel.emit(
+        JSON.stringify({ method: 'thread/closed', params: { threadId: request.params.threadId } })
+      )
+    }
   } else if (
     request.method === 'thread/backgroundTerminals/list' ||
     request.method === 'thread/loaded/list'

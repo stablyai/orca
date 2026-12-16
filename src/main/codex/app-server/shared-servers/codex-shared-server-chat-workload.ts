@@ -68,14 +68,17 @@ export async function unsubscribeCodexThreads(
   rpc: Pick<CodexAppServerConnection, 'request'>,
   threads: readonly string[],
   timeoutMs: number,
-  closings?: CodexThreadClosings
+  closings?: CodexThreadClosings,
+  confirmUnload = false
 ): Promise<boolean> {
   const results = await mapSettledWithConcurrency(threads, CLOSE_RPC_CONCURRENCY, (threadId) => {
     const request = () => rpc.request('thread/unsubscribe', { threadId }, { timeoutMs })
-    return closings ? closings.unsubscribe(threadId, request) : request()
+    return closings ? closings.unsubscribe(threadId, request, confirmUnload) : request()
   })
   return results.every(
-    (result) => result.status === 'fulfilled' || isCodexAppServerUnsupportedError(result.reason)
+    (result) =>
+      result.status === 'fulfilled' ||
+      (!confirmUnload && isCodexAppServerUnsupportedError(result.reason))
   )
 }
 

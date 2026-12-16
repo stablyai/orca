@@ -1,7 +1,4 @@
-import {
-  KeptProviderRelayEndedError,
-  KeptProviderRelayUnreachableError
-} from '../../../provider-relay/app-provider-relays'
+import { KeptProviderRelayUnreachableError } from '../../../provider-relay/app-provider-relays'
 import {
   codexPooledRunOf,
   sameCodexRun,
@@ -80,14 +77,7 @@ export async function cleanKept(
   input: KeptChat & { current?: () => boolean; quietOnly?: (() => void) | undefined }
 ): Promise<boolean> {
   const moving = input.current !== undefined
-  const resolved = await host.kept
-    .serverForDelete(input.sessionId, input.run, !moving)
-    .catch((error: unknown) => {
-      if (moving && error instanceof KeptProviderRelayEndedError) {
-        return { kind: 'gone' as const }
-      }
-      throw error
-    })
+  const resolved = await host.kept.serverForDelete(input.sessionId, input.run)
   if (resolved.kind !== 'server') {
     if (resolved.kind === 'gone') {
       host.kept.discard(input.sessionId, input.run)
