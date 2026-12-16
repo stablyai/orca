@@ -56,6 +56,14 @@ function watchPluginSurface(
   }
   const visibility = visible ? null : new IntersectionObserver(checkVisibility, { threshold: 1 })
   visibility?.observe(surface)
+  // A fully visible frame can move without resizing, then return before teardown.
+  const checkPosition = (): void => {
+    check()
+    if (!changed) {
+      frame = requestAnimationFrame(checkPosition)
+    }
+  }
+  let frame = requestAnimationFrame(checkPosition)
   const sizes = new ResizeObserver(check)
   sizes.observe(surface)
   sizes.observe(document.documentElement)
@@ -68,6 +76,7 @@ function watchPluginSurface(
     changes.observe(shell, { attributeFilter: ['data-bottom-sidebar'] })
   }
   return () => {
+    cancelAnimationFrame(frame)
     checkVisibility(visibility?.takeRecords() ?? [])
     visibility?.disconnect()
     sizes.disconnect()

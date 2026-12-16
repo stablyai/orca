@@ -235,7 +235,7 @@ export async function shootPluginEditor(
         await rm(scratchDir, { recursive: true, force: true })
       }
     }
-    requireVerifiedCapture(ended, 'editor')
+    requireVerifiedCapture(ended, 'editor', params.inPlace ? shot.acted : undefined)
     return shot
   })
 }

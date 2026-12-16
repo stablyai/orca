@@ -7,9 +7,21 @@ import type {
 
 export function requireVerifiedCapture(
   ended: PluginViewReply | null,
-  target: 'panel' | 'editor'
+  target: 'panel' | 'editor',
+  inPlaceActions = 0
 ): Extract<PluginViewReply, { ok: true }> {
   if (!ended?.ok || !ended.surfaceVerified) {
+    if (inPlaceActions > 0) {
+      throw new PluginCliError(
+        'invalid_argument',
+        'Orca could not verify the screenshot after sending input to the original editor. Changes may already be saved.',
+        {
+          reason: 'capture_changed_after_input',
+          acted: inPlaceActions,
+          nextSteps: ['Inspect the open editor and the file on disk before repeating any actions.']
+        }
+      )
+    }
     throw new PluginCliError(
       'invalid_argument',
       `Orca could not verify the ${target} stayed in place during capture.`,
