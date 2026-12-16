@@ -10,7 +10,7 @@ import {
   Reply
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
+import { NativeChatMarkdown } from '@/components/native-chat/markdown/NativeChatMarkdown'
 import { CommentReactions } from '@/components/github/CommentReactions'
 import { GitHubImageTextarea } from '@/components/github/GitHubImageTextarea'
 import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
@@ -41,8 +41,7 @@ import {
   CommentMoreMenu,
   CopyButton
 } from '../comments/comment-controls'
-import { getPRCommentPresentationClasses } from '../comments/pr-comment-presentation'
-import { reviewCommentMarkdown } from '../comments/review-comment-markdown'
+import { reviewCommentImageMarkdown } from '../comments/review-comment-markdown'
 import type { PRCommentsListProps } from '../comments/use-comments-list-state'
 
 const SPIN = 'animate-spin motion-reduce:animate-none'
@@ -53,7 +52,6 @@ const FIELD =
 const LOC =
   'min-w-0 truncate rounded px-1 font-mono text-2xs text-muted-foreground hover:bg-accent/50 hover:text-foreground'
 const RAIL = 'ml-[9px] flex min-w-0 flex-col gap-1.5 border-l border-panel-border pl-4'
-const MD_CLS = getPRCommentPresentationClasses().commentBodyMarkdown
 
 export type ActivityEventIcon = 'ok' | 'bad' | 'run' | 'merged' | 'pr'
 export type ActivityEventEntry = {
@@ -311,11 +309,12 @@ export function ReviewCommentThread(
                 </div>
               </div>
             ) : (
-              <div className="min-w-0 text-[12.5px] leading-[1.48] text-foreground/90">
-                <CommentMarkdown
+              <div className="native-chat-appearance min-w-0 text-foreground/90">
+                <NativeChatMarkdown
                   content={c.body}
-                  className={MD_CLS}
-                  extension={reviewCommentMarkdown}
+                  variant="document"
+                  className="text-sm"
+                  extension={reviewCommentImageMarkdown}
                   bodyImageUrls={c.bodyImageUrls}
                 />
               </div>

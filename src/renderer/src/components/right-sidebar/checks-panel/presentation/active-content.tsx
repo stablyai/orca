@@ -183,12 +183,16 @@ export function ChecksPanelActiveContent({
           {...{ model, actions, aiBlocker, hasPendingChecks, onBack, hideLinkActions }}
           hideDeleteWorkspace={hideDeleteWorkspace}
           titleInputRef={model.titleInputRef}
+          author={details?.item.author}
+          authorAvatarUrl={details?.item.authorAvatarUrl}
         />
       ) : (
         <PullRequestSidebarHeader
           {...{ model, onBack, hideLinkActions }}
           review={activeReview}
           titleInputRef={model.titleInputRef}
+          author={details?.item.author}
+          authorAvatarUrl={details?.item.authorAvatarUrl}
         />
       )}
       {(detachedHeadDisplay || (activeReview.provider === 'github' && pr?.stack)) && (
