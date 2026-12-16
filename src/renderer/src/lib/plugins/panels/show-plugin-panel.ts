@@ -111,15 +111,15 @@ function createPluginPanelTab(
   return drawnId
 }
 
-/** Resolves once the requested panel is drawn in the visible workspace. */
+/** Main can accept an open before a stalled frame reaches this window. */
 export async function openPluginPanelTab(
   panel: Pick<ShownPluginPanel, 'tabKey' | 'title'>,
   target: PluginPanelTabTarget = {}
-): Promise<boolean> {
+): Promise<'shown' | 'not_shown' | 'unavailable'> {
   const state = useAppStore.getState()
   const worktreeId = target.worktreeId ?? state.activeWorktreeId
   if (!worktreeId || !selectWorkspaceShown(state, worktreeId)) {
-    return false
+    return 'unavailable'
   }
   const existing = findPluginPanelTab(state, worktreeId, panel.tabKey)
   if (existing && isTabClosePending(existing.id)) {
@@ -128,14 +128,17 @@ export async function openPluginPanelTab(
     const current = collectPluginTabPanels(usePluginPanelsStore.getState().plugins).find(
       (candidate) => candidate.tabKey === panel.tabKey
     )
-    return current ? openPluginPanelTab(current, { ...target, worktreeId }) : false
+    return current ? openPluginPanelTab(current, { ...target, worktreeId }) : 'unavailable'
   }
   if (existing) {
     activatePluginPanelTab(worktreeId, existing.id)
   }
   const tabId = existing?.id ?? createPluginPanelTab(panel, worktreeId, target.groupId)
   const shownId = await new Promise<string | null>((resolve) => afterPendingTab(tabId, resolve))
-  return shownId !== null && isCurrentPanelTab(worktreeId, panel.tabKey, shownId)
+  if (shownId === null) {
+    return 'unavailable'
+  }
+  return isCurrentPanelTab(worktreeId, panel.tabKey, shownId) ? 'shown' : 'not_shown'
 }
 
 export async function leaveSettingsForPluginPanel(): Promise<boolean> {
@@ -165,7 +168,7 @@ export async function showPluginPanel(panel: ShownPluginPanel): Promise<boolean>
     }
   }
   if (isPluginTabPanel(panel)) {
-    return openPluginPanelTab(panel)
+    return (await openPluginPanelTab(panel)) === 'shown'
   }
   appStoreActions.setRightSidebarTab(panel.tabKey)
   appStoreActions.setRightSidebarOpen(true)

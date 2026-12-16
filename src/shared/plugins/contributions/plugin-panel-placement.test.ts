@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { PLUGIN_SCHEMA_NEWEST_SINCE } from '../installation/plugin-host-version'
 import { satisfiesOrcaEngineRange } from '../manifest/plugin-manifest-engine-range'
-import { parsePluginManifest } from '../manifest/plugin-manifest'
+import { parseHostPluginManifest, parsePluginManifest } from '../manifest/plugin-manifest'
 import { PLUGIN_PANEL_PLACEMENT_SINCE } from '../manifest/plugin-schema-field-docs'
 
 const panel = { id: 'board', title: 'Board', entry: 'dist/board.html' }
@@ -132,6 +132,30 @@ describe('the release that reads panel placement', () => {
     expect(
       satisfiesOrcaEngineRange(PLUGIN_SCHEMA_NEWEST_SINCE, `>=${PLUGIN_PANEL_PLACEMENT_SINCE}`)
     ).toBe(true)
+  })
+
+  it('checks format 1 panel fields during authoring but still loads installed plugins', () => {
+    const legacy = {
+      ...manifestWith({ panels: [panel] }),
+      manifestVersion: 1,
+      publisher: 'acme',
+      engines: { orca: '>=1.0.0' }
+    }
+    expect(errorOf(legacy)).toBeNull()
+    for (const contributes of [
+      { panels: [tabPanel] },
+      { panels: [{ ...panel, scope: 'global' }] },
+      { panels: [panel], statusBarItems: [{ id: 'open', panel: 'board' }] }
+    ]) {
+      const manifest = {
+        ...legacy,
+        contributes,
+        engines: { orca: '>=1.4.248' }
+      }
+      expect(errorOf(manifest)).toContain('must be at least >=1.4.313')
+      expect(parseHostPluginManifest(manifest).ok).toBe(true)
+      expect(errorOf({ ...manifest, engines: { orca: '>=1.4.313' } })).toBeNull()
+    }
   })
 
   it('is the engine floor of a manifest that uses any of the three fields', () => {

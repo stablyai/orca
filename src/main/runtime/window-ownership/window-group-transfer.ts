@@ -31,6 +31,7 @@ import {
 import { groupOfTab, ownerOfTab } from './window-group-ownership'
 import { joinGroup, moveIntoTabWindow } from './window-group-join'
 import { moveBack } from './window-group-release'
+import { incomingPanelDuplicates } from './window-group-panel-tabs'
 
 export type TabsMoveParams = {
   readonly hostId: ExecutionHostId
@@ -102,6 +103,9 @@ export async function executeTabsMove(
   let createdWindow = false
   try {
     if (targetKey === null) {
+      if (incomingPanelDuplicates(ctx, ws, layout, tabIds, windowKey).length) {
+        return { ok: false, code: 'invalid_target' }
+      }
       const anchor = groupOfTab(layout, tabIds[0]!)!
       const opened = await Promise.resolve(
         ports.windows.openWindow({

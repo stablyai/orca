@@ -38,3 +38,30 @@ export function openPluginPanelTab(
   const target = withSendersGroup(model, key, command.groupId)
   return applied(placeContentTab(target, key, tab, command, context).model, { tabId: tab.id })
 }
+
+export function canFoldPanelTabs(
+  model: WorkspaceLayoutModel,
+  command: CommandOf<'closeTabs'>
+): boolean {
+  const { panelFolds, tabIds } = command
+  if (!panelFolds) {
+    return true
+  }
+  const panels = new Map(
+    (model.workspaces[command.workspace]?.tabs ?? [])
+      .filter((tab) => tab.kind === 'plugin-panel')
+      .map((tab) => [tab.id, tab.entityId])
+  )
+  const closing = new Set(tabIds)
+  return (
+    closing.size === tabIds.length &&
+    tabIds.length === panelFolds.length &&
+    panelFolds.every(
+      ({ tabId, keepId, key }, index) =>
+        tabIds[index] === tabId &&
+        panels.get(tabId) === key &&
+        panels.get(keepId) === key &&
+        !closing.has(keepId)
+    )
+  )
+}

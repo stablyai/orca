@@ -72,6 +72,8 @@ export type LayoutCommand =
   | (On & {
       type: 'closeTabs'
       tabIds: string[]
+      /** Desktop window rejoin. Every source must still have its matching survivor. */
+      panelFolds?: readonly { tabId: string; keepId: string; key: string }[]
       force?: boolean
       /** The sender confirms pinned closes itself (new phones, the CLI without --force). */
       refusePinned?: boolean

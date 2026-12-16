@@ -156,10 +156,11 @@ as hidden for `whenHidden` while another tab in its group is in front.
 `"scope": "workspace"` (needs `workspace:read`) makes Orca tell the panel which workspace its tab was
 opened in. That id never changes while the tab lives, even when another workspace is brought to the
 front, and every workspace method of the host API takes it. An html panel reads it from
-`orca.panel.ready`, a components panel from `ctx.panel.workspaceId`:
+`orca.panel.ready`, a components panel from `ctx.panel.workspaceId`. The HTML API requires Orca
+1.4.313. If your sidebar panel supports older releases, check for `orca.panel` before using it.
 
 ```js
-const { workspaceId } = await orca.panel.ready // null for a panel that is told no workspace
+const { workspaceId } = await orca.panel.ready
 ```
 
 A workspace Orca cannot name without its path gives no id: `null` in an html panel, and no

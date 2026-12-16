@@ -32,6 +32,14 @@ export function pluginPanelPlacementWarnings(
     )
 }
 
+export function usesPanelPlacementFields({ contributes }: PanelPlacementManifest): boolean {
+  return (
+    contributes.panels.some(
+      (panel) => panel.placement !== undefined || panel.scope !== undefined
+    ) || contributes.statusBarItems.some((item) => item.panel !== undefined)
+  )
+}
+
 export function validatePluginPanelPlacement(
   manifest: PanelPlacementManifest,
   ctx: RefinementCtx

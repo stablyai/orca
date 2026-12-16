@@ -175,6 +175,15 @@ export function clientLayoutCommand(
   visible?: LayoutClientVisibility,
   mintId?: () => string
 ): LayoutCommand | RenameTabsCommand | ClientCommandRefusal {
+  if (command.type === 'openPluginPanelTab' && !command.groupId && command.afterTabId) {
+    const { workspace, afterTabId } = command
+    const anchor = model.workspaces[workspace]?.groups.find((group) =>
+      group.tabOrder.includes(afterTabId)
+    )
+    if (anchor) {
+      command = { ...command, groupId: anchor.id }
+    }
+  }
   if (!visible) {
     return command
   }

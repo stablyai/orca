@@ -12,7 +12,6 @@ import type { TransferReason } from '../../../shared/window-ownership/window-own
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
 import {
   claimedGroupsOf,
-  closeFoldedTabs,
   finishHeld,
   noClaimChange,
   ownerOfWorkspace,
@@ -26,7 +25,7 @@ import {
   type HeldInput
 } from './window-group-commit'
 import { groupOfTab, ownershipLevelsOf } from './window-group-ownership'
-import { incomingPanelDuplicates } from './window-group-panel-tabs'
+import { finishPanelTransfer, incomingPanelDuplicates } from './window-group-panel-tabs'
 
 /**
  * §6.2/S8: claimed tabs go back to the workspace's owner. A window's lone popped-out group returns into
@@ -52,16 +51,11 @@ export async function moveBack(
   for (const holder of new Set(claimed.values())) {
     heldAtStart.set(holder, claimedGroupsOf(state, holder))
   }
-  const folds = incomingPanelDuplicates(ctx, ws, initial, tabIds, ownerOfWorkspace(state, ws))
-  if (folds.length > 0) {
-    const closed = await closeFoldedTabs(ctx, ws, initial.worktreeId, folds, held, reason, extra)
-    if (!closed.ok || folds.length === tabIds.length) {
-      return closed
-    }
-  }
+  const receiver = ownerOfWorkspace(state, ws)
+  const folds = incomingPanelDuplicates(ctx, ws, initial, tabIds, receiver)
   const byGroup = new Map<string, string[]>()
   for (const tabId of tabIds) {
-    if (folds.includes(tabId)) {
+    if (folds.some((fold) => fold.tabId === tabId)) {
       continue
     }
     const groupId = groupOfTab(initial, tabId)
@@ -91,12 +85,12 @@ export async function moveBack(
           reason,
           extra
         )
-      : await splitTabsBack(ctx, ws, layout, claim, moving, held, reason)
+      : await splitTabsBack(ctx, ws, layout, claim, moving, held, reason, extra)
     if (!committed.ok) {
       return committed
     }
   }
-  return { ok: true }
+  return finishPanelTransfer(ctx, ws, initial.worktreeId, receiver, folds, held, reason, extra)
 }
 
 async function moveWholeGroupBack(
@@ -146,7 +140,8 @@ async function splitTabsBack(
   claim: GroupWindowClaim,
   moving: readonly string[],
   held: HeldInput,
-  reason: TransferReason
+  reason: TransferReason,
+  extra: CommitExtra
 ): Promise<Committed> {
   const { workspaceKey, groupId, returnTo } = claim
   const receiver = ownerOfWorkspace(ctx.state, ws)
@@ -161,7 +156,8 @@ async function splitTabsBack(
       { type: 'moveTabs', workspace: workspaceKey, toGroupId: origin.id, moves },
       noClaimChange,
       held,
-      reason
+      reason,
+      extra
     )
   }
   let newGroupId: string | undefined
@@ -180,7 +176,8 @@ async function splitTabsBack(
       return noClaimChange(windows)
     },
     held,
-    reason
+    reason,
+    extra
   )
   if (!split.ok || !newGroupId || moving.length === 1) {
     return split
@@ -196,7 +193,8 @@ async function splitTabsBack(
     },
     noClaimChange,
     held,
-    reason
+    reason,
+    extra
   )
 }
 

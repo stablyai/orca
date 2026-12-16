@@ -20,7 +20,7 @@ import {
   type HeldInput
 } from './window-group-commit'
 import { groupOfTab, ownershipLevelsOf } from './window-group-ownership'
-import { incomingPanelDuplicates } from './window-group-panel-tabs'
+import { finishPanelTransfer, incomingPanelDuplicates } from './window-group-panel-tabs'
 
 /**
  * §6.3: a whole group moves into a tab window as it is (a new split there, keeping its place and its
@@ -42,19 +42,14 @@ export async function moveIntoTabWindow(
   }
   const folds = incomingPanelDuplicates(ctx, ws, layout, tabIds, windowKey)
   if (folds.length > 0) {
-    const closed = await closeFoldedTabs(ctx, ws, claim.workspaceKey, folds, held, 'claim', {
-      liveTarget: windowKey
-    })
-    if (!closed.ok || folds.length === tabIds.length) {
-      return closed
+    const moving = tabIds.filter((id) => !folds.some((fold) => fold.tabId === id))
+    if (moving.length) {
+      const moved = await moveIntoTabWindow(ctx, ws, moving, windowKey, held)
+      if (!moved.ok) {
+        return moved
+      }
     }
-    return moveIntoTabWindow(
-      ctx,
-      ws,
-      tabIds.filter((id) => !folds.includes(id)),
-      windowKey,
-      held
-    )
+    return finishPanelTransfer(ctx, ws, claim.workspaceKey, windowKey, folds, held, 'claim')
   }
   const whole = layout.groups.filter(
     (group) =>

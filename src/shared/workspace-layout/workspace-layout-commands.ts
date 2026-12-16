@@ -31,7 +31,7 @@ import { closeEmptyGroup, createEmptyGroup } from './commands/workspace-layout-e
 import { renameEditorFiles } from './editor-tabs/workspace-layout-editor-rekey'
 import { clearEditorFileUntitled } from './editor-tabs/workspace-layout-editor-untitled'
 import { openSimulatorTab } from './commands/workspace-layout-simulator-tab'
-import { openPluginPanelTab } from './commands/workspace-layout-plugin-panel-tab'
+import { canFoldPanelTabs, openPluginPanelTab } from './commands/workspace-layout-plugin-panel-tab'
 import { updateLegacyPersistence } from './persistence/workspace-layout-legacy-persistence'
 import { runDroppedLeafStep } from './commands/workspace-layout-dropped-leaves'
 import type { WorkspaceLayoutModel } from './workspace-layout-model'
@@ -112,6 +112,9 @@ function applyCommand(
   }
   if (command.type === 'applyDefaultTabs') {
     return applyDefaultTabs(model, command, context, setDefaultTabsApplied)
+  }
+  if (command.type === 'closeTabs' && !canFoldPanelTabs(model, command)) {
+    return refuse('group_set_changed')
   }
   if (!model.workspaces[command.workspace] && !CREATES_WORKSPACE.has(command.type)) {
     // Closing what is already gone is not an error (#10747).

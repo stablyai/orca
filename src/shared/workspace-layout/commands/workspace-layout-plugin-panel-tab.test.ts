@@ -51,6 +51,28 @@ describe('openPluginPanelTab', () => {
     ])
   })
 
+  it('uses the anchor group unless an explicit group takes precedence', () => {
+    const context = testContext()
+    const { model } = build(context, [
+      { type: 'createTerminalTab', workspace: WS, tabId: 'a', groupId: 'first' },
+      {
+        type: 'createTerminalTab',
+        workspace: WS,
+        tabId: 'b',
+        groupId: 'second',
+        split: { besideGroupId: 'first', direction: 'right' }
+      }
+    ])
+    const open = (groupId?: string) =>
+      build(
+        context,
+        [openBoard({ tabId: 'panel', afterTabId: 'b', groupId })],
+        model
+      ).model.workspaces[WS]!.groups.map((group) => group.tabOrder)
+    expect(open()).toEqual([['a'], ['b', 'panel']])
+    expect(open('first')).toEqual([['a', 'panel'], ['b']])
+  })
+
   it('answers with the tab the workspace already has for that panel and adds none', () => {
     const context = testContext()
     const opened = build(context, [openBoard()])
@@ -76,6 +98,36 @@ describe('openPluginPanelTab', () => {
       ['other-window', ['original']],
       ['here', ['new']]
     ])
+  })
+
+  it('refuses the entire fold if the second receiver disappeared', () => {
+    const context = testContext()
+    const notes = 'plugin:acme.board/notes'
+    const first = build(context, [openBoard({ tabId: 'kept', groupId: 'other' })])
+    const visibility = layoutGroupsVisibility(first.model.workspaces[WS]!, new Set())
+    const { model } = build(
+      { ...context, visibility },
+      [
+        openBoard({ tabId: 'board', groupId: 'here' }),
+        openBoard({ tabId: 'notes', groupId: 'here', panelTabKey: notes })
+      ],
+      first.model
+    )
+    const result = applyLayoutCommand(
+      model,
+      {
+        type: 'closeTabs',
+        workspace: WS,
+        tabIds: ['board', 'notes'],
+        panelFolds: [
+          { tabId: 'board', keepId: 'kept', key: BOARD },
+          { tabId: 'notes', keepId: 'gone', key: notes }
+        ]
+      },
+      context
+    )
+    expect(result).toMatchObject({ ok: false, code: 'group_set_changed' })
+    expect(panelTabs(model).map((tab) => tab.id)).toEqual(['kept', 'board', 'notes'])
   })
 
   it('refuses an id another tab holds and a key that names no panel', () => {

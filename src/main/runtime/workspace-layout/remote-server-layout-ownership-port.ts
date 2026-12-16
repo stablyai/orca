@@ -217,7 +217,8 @@ export function translateOwnershipCommandForServer(
     }
   }
   if (command.type === 'closeTabs') {
-    return { ...command, tabIds: command.tabIds.map(mapTab) }
+    // A paired server cannot condition a desktop panel fold on local window ownership.
+    return command.panelFolds ? null : { ...command, tabIds: command.tabIds.map(mapTab) }
   }
   if (
     command.type === 'createEmptyGroup' ||

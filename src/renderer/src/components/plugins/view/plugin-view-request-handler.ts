@@ -134,7 +134,15 @@ async function openPanel(
   }
   if (tabPanel) {
     // Main can refuse the request or show an existing tab instead.
-    return (await openPluginPanelTab(tabPanel))
+    const outcome = await openPluginPanelTab(tabPanel)
+    if (outcome === 'not_shown') {
+      return fail(
+        requestId,
+        PLUGIN_VIEW_NOT_SHOWN_CODE,
+        'Orca accepted the panel tab but it is not visible in this workspace yet.'
+      )
+    }
+    return outcome === 'shown'
       ? { requestId, ok: true }
       : fail(requestId, 'panel_unavailable', PLUGIN_VIEW_TAB_PANEL_NOT_OPENED_MESSAGE)
   }

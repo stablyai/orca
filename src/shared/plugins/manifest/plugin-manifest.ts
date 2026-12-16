@@ -26,7 +26,10 @@ import {
   withDrawablePluginPanelIcons
 } from './plugin-panel-icon-fallback'
 import { pluginPanelWhenHiddenWarnings } from './plugin-panel-when-hidden'
-import { pluginPanelPlacementWarnings } from './plugin-panel-placement-validation'
+import {
+  pluginPanelPlacementWarnings,
+  usesPanelPlacementFields
+} from './plugin-panel-placement-validation'
 import { formatPluginSchemaIssues } from './plugin-schema-issues'
 import { pluginApiMajorSchema } from '../workers/plugin-host-api-major'
 import {
@@ -208,7 +211,13 @@ function buildPluginManifestSchema(enforceEngineFloor: boolean) {
   return z.preprocess(
     upgradePluginManifestV1Names,
     z.discriminatedUnion('manifestVersion', [
-      pluginManifestV1Object.superRefine(validatePluginManifestContributions),
+      pluginManifestV1Object.superRefine((manifest, ctx) => {
+        validatePluginManifestContributions(manifest, ctx)
+        // Format 1 historically accepts older declarations for existing fields.
+        if (enforceEngineFloor && usesPanelPlacementFields(manifest)) {
+          validatePluginEngineFloor(pluginManifestV1Object, manifest, ctx)
+        }
+      }),
       pluginManifestV2Object.superRefine((manifest, ctx) => {
         validatePluginManifestContributions(manifest, ctx)
         validatePluginExecutionProfile(manifest, ctx)
