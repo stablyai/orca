@@ -1,7 +1,6 @@
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { stubBots } from '../../component-fixtures/fixture-bots'
-import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { publishBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
@@ -197,7 +196,9 @@ export const newBotOnTop = defineFixture({
   width: 280,
   store: { folderWorkspaces: HOMES([...PLACED_AND_NEW, NEW_GROUP]) },
   setup: () => {
-    publishBots(PLACED_AND_NEW, { threadReplies: false, webhooks: undefined, waits: {} })
+    stubBots(PLACED_AND_NEW, undefined, {
+      results: { 'bots.groups.list': { groups: [NEW_GROUP] } }
+    })
     publishBotGroups([NEW_GROUP])
   },
   render: () => (
@@ -209,7 +210,7 @@ export const newBotOnTop = defineFixture({
   )
 })
 
-/** The Bots + menu open: its rows are 28px, taller than other menus'. */
+/** The Bots + menu with the different ways to create a bot. */
 export const plusMenu = defineFixture({
   width: 320,
   store: { folderWorkspaces: HOMES(BOTS.slice(0, 3)) },
@@ -278,19 +279,11 @@ export const expandedRowContextMenu = defineFixture({
   }
 })
 
-/** The Bots + menu with New bot's submenu opened from the keyboard: Start from scratch leads and takes focus. */
-export const plusMenuNewBotSubmenu = defineFixture({
+/** With a single bot the group action stays disabled. */
+export const plusMenuOneBot = defineFixture({
   ...plusMenu,
-  width: 520,
-  interact: async (frame) => {
-    await plusMenu.interact?.(frame)
-    const newBot = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-      (item) => item.textContent === 'New bot'
-    )
-    newBot?.focus()
-    newBot?.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowRight' }))
-    await new Promise((resolve) => setTimeout(resolve, 300))
-  }
+  store: { folderWorkspaces: HOMES(BOTS.slice(0, 1)) },
+  setup: () => stubBots(BOTS.slice(0, 1))
 })
 
 const MASCOTS: BotMascotId[] = ['A1', 'B1', 'D1', 'F1', 'H1', 'J1', 'K2', 'M1']

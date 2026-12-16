@@ -21,7 +21,10 @@ import { BotRow } from './BotRow'
 import type { BotSidebarRowSelection } from './BotSidebarRow'
 import { BotSidebarChats } from './BotSidebarChats'
 import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
-import type { BotLineLive } from '../../../../shared/bots/bot-sidebar-chat-groups'
+import {
+  botSidebarListedChats,
+  type BotLineLive
+} from '../../../../shared/bots/bot-sidebar-chat-groups'
 import { useBotOwnChatTree } from './use-bot-chat-tree'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { useBotHostOffline } from '@/lib/bot-host-views'
@@ -32,7 +35,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-index'
 import { useBotLineLive, useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
 import { observeBotActiveLine } from './bot-auto-unfold-memory'
-import { setBotSidebarChildren } from './bot-sidebar-child-presence'
+import { setBotSidebarChildren, useBotSidebarHasChildren } from './bot-sidebar-child-presence'
 import { useBotSidebarPaging } from './bot-sidebar-paging'
 import { useBotsRevealSettle } from './bots-sidebar-reveal-context'
 import { useBotSidebarEntryWorkspaces } from './use-bot-sidebar-entry-workspaces'
@@ -109,6 +112,7 @@ export function BotSidebarEntry({
     [statusWorkspaces]
   )
   const entryKey = botSidebarEntryKey(bot)
+  const hasChildren = useBotSidebarHasChildren(entryKey)
   const listsUnderRow = !windowMarkerKey && botListsUnderRow({ folded, hostDown: offline })
   useBotEntryShortcutWorkersLifecycle(onShortcutWorkersChange, entryKey, listsUnderRow)
   useEffect(() => {
@@ -152,9 +156,9 @@ export function BotSidebarEntry({
         beginRename={beginRename}
         onBeginRenameConsumed={onBeginRenameConsumed}
         selection={selection}
-        // A popped-out bot or down host's bot is its row alone, so it has nothing to fold.
+        // A saved fold always needs a way back, even before its chats have been read.
         fold={
-          alwaysExpanded || offline || windowMarkerKey
+          alwaysExpanded || offline || windowMarkerKey || (!folded && !hasChildren)
             ? null
             : {
                 folded,
@@ -167,11 +171,7 @@ export function BotSidebarEntry({
       {/* Folded or popped out to another window, the bot reads nothing from its host. */}
       {!listsUnderRow ? null : (
         <div
-          className={cn(
-            // Nested workspace rows' spacing, so a selected row's highlight clears its neighbours.
-            'flex flex-col gap-1 pt-1 pb-2 transition-opacity duration-200 empty:hidden',
-            bot.paused && 'opacity-60'
-          )}
+          className="flex flex-col gap-1 pt-1 pb-2 empty:hidden"
           style={{
             marginLeft: newCardStyle
               ? BOT_WORKSPACE_LINE_INDENT_NEW_CARD_STYLE
@@ -225,11 +225,15 @@ export function BotSidebarList({
   const t = useTranslate()
   const chatTree = useBotOwnChatTree(bot)
   const entryKey = botSidebarEntryKey(bot)
+  const hasListedChats = useMemo(
+    () => botSidebarListedChats(chatTree.chats).length > 0,
+    [chatTree.chats]
+  )
   useEffect(() => {
     if (chatTree.state === 'ready') {
-      setBotSidebarChildren(entryKey, { chats: chatTree.chats.length > 0 })
+      setBotSidebarChildren(entryKey, { chats: hasListedChats })
     }
-  }, [entryKey, chatTree.state, chatTree.chats.length])
+  }, [entryKey, chatTree.state, hasListedChats])
   const {
     showAllWorkspaces,
     toggleWorkspaces,
@@ -361,7 +365,8 @@ export function BotSidebarDragFrame({
       <div
         className={cn(
           'flex flex-col',
-          drag?.settling && 'transition-transform duration-150 ease-out will-change-transform'
+          drag?.settling &&
+            'transition-transform duration-150 ease-out will-change-transform motion-reduce:transition-none'
         )}
         style={drag?.offset ? { transform: `translateY(${drag.offset}px)` } : undefined}
       >

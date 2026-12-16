@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useShallow } from '@/store/shallow'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
+import { TruncatedSidebarLabel } from '@/components/ui/truncated-sidebar-label'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
@@ -339,6 +340,7 @@ function BotSidebarChat({
   const title = chat.origin === 'home' ? t('bots.chats.home', 'Home Chat') : chat.title
   const label = useBotChatLabel(chat, title)
   const trailing = trailingText(t, view.trailing, intlLocale)
+  const summary = view.trailing?.kind === 'summary' ? trailing : null
   // A press only switches to the chat; only the chevron shows or hides its workers. Pressed while
   // its chat is already in front, it flashes that chat's pane so the press visibly lands.
   const pressRow = (event: { detail: number; repeat?: boolean }): void => {
@@ -363,46 +365,46 @@ function BotSidebarChat({
       onBlur={folded ? () => onOlderFocus(null) : undefined}
     >
       <BotChatContextMenu bot={bot} chat={chat} onOpen={() => pressRow({ detail: 1 })}>
-        {/* Its label names the slot's kind and state; pr-0.5 puts the chevron on the bot chevron's edge. */}
         <div
-          role="button"
-          data-bot-sidebar-chat={chat.chatId}
-          aria-label={[label, trailing].filter(Boolean).join(' · ')}
-          // The chat whose tab is in front reads as the current row, as the open workspace's does.
-          aria-current={active ? 'true' : undefined}
-          tabIndex={0}
-          aria-expanded={foldable ? open : undefined}
           className={cn(
-            'group/bot-chat flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md pr-0.5 pl-1 text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
+            'group/bot-chat relative grid min-h-6 min-w-0 cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1.5 rounded-md pr-0.5 pl-1 text-xs text-muted-foreground hover:bg-sidebar-accent',
             active && 'bg-sidebar-accent'
           )}
-          onClick={pressRow}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault()
-              pressRow(event)
-            }
-          }}
         >
-          <BotChatStatusSlot chat={chat} />
-          <span
+          <button
+            type="button"
+            data-bot-sidebar-chat={chat.chatId}
+            aria-label={[label, trailing].filter(Boolean).join(' · ')}
+            aria-current={active ? 'true' : undefined}
+            data-current={active || undefined}
             className={cn(
-              'min-w-0 flex-1 truncate text-foreground',
+              'col-span-2 grid min-h-6 cursor-pointer grid-cols-subgrid items-center text-left outline-none before:absolute before:inset-0 before:rounded-md focus-visible:before:ring-2 focus-visible:before:ring-ring focus-visible:before:ring-inset text-foreground',
               (chat.unread || active) && 'font-semibold'
             )}
+            onClick={pressRow}
+            onKeyDown={(event) => {
+              if (event.repeat) {
+                event.preventDefault()
+              }
+            }}
           >
-            {title}
-          </span>
+            <BotChatStatusSlot chat={chat} />
+            <TruncatedSidebarLabel text={title} className="relative" />
+          </button>
           <BotChatRowEnd
-            text={trailing}
+            text={summary ? null : trailing}
             fold={foldable ? { open, name: title, onToggle: () => toggle(open) } : null}
             menu={
               botChatHasMenu(chat) ? (
                 <BotChatMoreButton bot={bot} chat={chat} onOpen={() => pressRow({ detail: 1 })} />
               ) : null
             }
-            className="max-w-[60%]"
           />
+          {summary ? (
+            <span className="col-span-2 col-start-2 -mt-0.5 pb-0.5 text-2xs leading-4 text-balance">
+              {summary}
+            </span>
+          ) : null}
         </div>
       </BotChatContextMenu>
       {open ? (

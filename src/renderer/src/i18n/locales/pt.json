@@ -32534,7 +32534,8 @@
         "needsYou": "Nada precisa de você.",
         "title": "Nenhum item ainda",
         "short": "Nenhum item ainda. Quando {{bot}} assume algo, aparece aqui.",
-        "person": "Nenhum item de {{name}}."
+        "person": "Nenhum item de {{name}}.",
+        "openHome": "Abrir Home Chat"
       },
       "field": {
         "chat": "Chat",
@@ -33187,7 +33188,8 @@
         "noMembers": "Nenhum bot neste grupo"
       },
       "claimWindowFailed": "Não foi possível adicionar este grupo a esta janela.",
-      "attachmentsHostUnreachable": "Não é possível alcançar {{host}}. Verifique se ele está online e conectado e tente novamente."
+      "attachmentsHostUnreachable": "Não é possível alcançar {{host}}. Verifique se ele está online e conectado e tente novamente.",
+      "needsTwo": "Crie pelo menos dois bots para formar um grupo."
     },
     "host": {
       "botWorkspaceUnavailable": "O espaço de trabalho deste agente não está disponível aqui agora, então a página não pode ser aberta nele.",
@@ -33402,7 +33404,6 @@
     "section": {
       "scrollLeft": "Rolar para a esquerda · {{amount}} ocultos",
       "scrollRight": "Rolar para a direita · {{amount}} ocultos",
-      "startFromScratch": "Começar do zero",
       "title": "Bots",
       "newBot": "Novo bot",
       "emptyCardTitle": "Seu colega de equipe de IA",
@@ -33412,7 +33413,11 @@
       "summary": "{{action}}, {{total}} bots, {{attention}} precisam de você, {{unread}} não lidos, {{working}} trabalhando",
       "new": "Novo bot ou grupo",
       "expandAll": "Expandir todos os bots",
-      "collapseAll": "Recolher todos os bots"
+      "collapseAll": "Recolher todos os bots",
+      "settingsFailed": "Não foi possível atualizar as configurações dos bots.",
+      "turnedOff": "Bots desativados",
+      "turnOnAgain": "Reative-os em Configurações → Bots.",
+      "skipHint": "Desativar os bots neste computador"
     },
     "settingsView": {
       "project": "Projeto",
@@ -34556,7 +34561,6 @@
       "pausedMatches_other": "{{count}} resultados pausados",
       "pausedMatches_many": "{{count}} resultados pausados",
       "showPaused": "Mostrar bots pausados",
-      "show": "Mostrar",
       "matchCount_one": "{{count}} resultado",
       "matchCount_other": "{{count}} resultados",
       "matchCount_many": "{{count}} resultados",

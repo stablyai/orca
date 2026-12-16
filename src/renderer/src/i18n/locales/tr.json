@@ -31505,7 +31505,8 @@
         "needsYou": "İlginizi bekleyen bir şey yok.",
         "title": "Henüz öğe yok",
         "short": "Henüz öğe yok. {{bot}} bir iş üstlendiğinde burada görünür.",
-        "person": "{{name}} kişisinden öğe yok."
+        "person": "{{name}} kişisinden öğe yok.",
+        "openHome": "Ana sohbeti aç"
       },
       "field": {
         "chat": "Sohbet",
@@ -32101,7 +32102,8 @@
       },
       "renameThreadNeedsHostUpdate": "İleti dizilerini yeniden adlandırmak için {{host}} üzerindeki Orca'yı güncelleyin.",
       "claimWindowFailed": "Bu grup bu pencereye eklenemedi.",
-      "attachmentsHostUnreachable": "{{host}} ana bilgisayarına ulaşılamıyor. Çevrimiçi ve bağlı olduğunu kontrol edip tekrar deneyin."
+      "attachmentsHostUnreachable": "{{host}} ana bilgisayarına ulaşılamıyor. Çevrimiçi ve bağlı olduğunu kontrol edip tekrar deneyin.",
+      "needsTwo": "Grup kurmak için en az iki bot oluşturun."
     },
     "host": {
       "botWorkspaceUnavailable": "Bu ajanın çalışma alanı şu anda burada kullanılamıyor, bu yüzden sayfa orada açılamıyor.",
@@ -32186,7 +32188,6 @@
     "section": {
       "scrollLeft": "Sola kaydır · {{amount}} gizli",
       "scrollRight": "Sağa kaydır · {{amount}} gizli",
-      "startFromScratch": "Sıfırdan başla",
       "title": "Bots",
       "newBot": "Yeni bot",
       "emptyCardTitle": "Yapay zekâ takım arkadaşınız",
@@ -32196,7 +32197,11 @@
       "summary": "{{action}}: {{total}} bot; {{attention}} bot sizden işlem bekliyor, {{unread}} okunmamış, {{working}} bot çalışıyor",
       "new": "Yeni bot veya grup",
       "expandAll": "Tüm botları genişlet",
-      "collapseAll": "Tüm botları daralt"
+      "collapseAll": "Tüm botları daralt",
+      "settingsFailed": "Bot ayarları güncellenemedi.",
+      "turnedOff": "Botlar kapatıldı",
+      "turnOnAgain": "Ayarlar → Botlar bölümünden tekrar açabilirsiniz.",
+      "skipHint": "Bu bilgisayarda botları kapat"
     },
     "settingsView": {
       "project": "Proje",
@@ -33805,7 +33810,6 @@
       "pausedMatches_one": "{{count}} duraklatılmış eşleşme",
       "pausedMatches_other": "{{count}} duraklatılmış eşleşme",
       "showPaused": "Duraklatılmış botları göster",
-      "show": "Göster",
       "matchCount_one": "{{count}} eşleşme",
       "matchCount_other": "{{count}} eşleşme",
       "announcement": "{{matches}}. {{paused}}"

@@ -42,6 +42,7 @@ import {
 import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
 import {
   arrangeBotSidebarEntries,
+  DEFAULT_BOT_SIDEBAR_VIEW,
   withoutPoppedOutBots,
   withoutSharedBots
 } from '../../../../shared/bots/bot-sidebar-view'
@@ -163,14 +164,7 @@ export function useBotSidebarArrangement(
   const canHide = !ignoreFilters && canHidePoppedOut()
   // The Hosts filter picks among this account's own computers; a shared agent is never filtered by it.
   const isShared = (hostId: ExecutionHostId): boolean => anyShared && isSharedBotHost(hostId)
-  const effectiveView = ignoreFilters
-    ? {
-        ...view,
-        hideSleepingBots: false,
-        hideSharedBots: false,
-        hidePoppedOutBots: false
-      }
-    : view
+  const effectiveView = ignoreFilters ? { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: view.sortBy } : view
   const effectiveVisibleHostIds = ignoreFilters ? null : visibleHostIds
   // Why gated: empty lists and Manual/Name order read no activity, so stamps must not rerank them.
   const readsActivity = entries.length > 0 && view.sortBy !== 'manual' && view.sortBy !== 'name'

@@ -118,14 +118,9 @@ export const normal = fixtureFor(normalDay(HOME_WORKERS))
 export const folded = fixtureFor(normalDay(HOME_WORKERS), { home: 'folded', 'side-2': 'folded' })
 
 /** A selected worker with 12 child workspaces, folded under its children pill, between its neighbours. */
-export const selectedWithChildren = defineFixture({
-  ...fixtureFor(normalDay(HOME_WORKERS), {}, false, {
-    worker: 'phone-one-bots-list',
-    children: 12
-  }),
-  interact: async (frame) => {
-    await clickText(frame, '12 children')
-  }
+export const selectedWithChildren = fixtureFor(normalDay(HOME_WORKERS), { home: 'open' }, false, {
+  worker: 'phone-one-bots-list',
+  children: 12
 })
 
 /** The whole bot folded: it reads none of its chats. */
@@ -133,7 +128,7 @@ export const botFolded = fixtureFor(normalDay(HOME_WORKERS), {}, true)
 
 /** After one step on the rollout chat: 8 more finished lines, then Show fewer. */
 export const linesStep = defineFixture({
-  ...normal,
+  ...fixtureFor(normalDay(HOME_WORKERS), { 'side-2': 'open' }),
   interact: async (frame) => {
     await clickText(frame, 'Show 8 more')
   }

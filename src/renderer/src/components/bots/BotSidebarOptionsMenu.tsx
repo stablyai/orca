@@ -1,7 +1,17 @@
 import React from 'react'
-import { GitBranch, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
+import {
+  ChevronsDownUp,
+  ChevronsUpDown,
+  GitBranch,
+  Moon,
+  Pause,
+  SquareArrowOutUpRight,
+  Users
+} from 'lucide-react'
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
-import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS } from '@/components/sidebar/sidebar-header-reveal'
+import { cn } from '@/lib/class-names'
 import { FilterToggleRow } from '@/components/sidebar/worktree-list/controls/FilterToggleRow'
 import { OptionChoiceSubmenu } from '@/components/sidebar/worktree-list/controls/OptionChoiceSubmenu'
 import { SidebarOptionsPopover } from '@/components/sidebar/worktree-list/controls/SidebarOptionsPopover'
@@ -31,6 +41,7 @@ import {
   type BotSidebarSortBy
 } from '../../../../shared/bots/bot-sidebar-view'
 import { appStoreActions } from '@/store/actions'
+import type { BotCollapseAll } from './use-bot-collapse-all'
 
 // Take the render's t: React Compiler caches the choices on their inputs, so module translate()
 // here kept the sort menu in the previous language after a switch.
@@ -71,10 +82,10 @@ function BotHostsOptionItem({
 /** The Bots header's options: which computers' bots list, how they order and what they leave out. */
 export function BotSidebarOptionsMenu({
   entries,
-  onMenuOpenChange
+  collapseAll
 }: {
   entries: readonly HostedEntry[]
-  onMenuOpenChange?: (open: boolean) => void
+  collapseAll?: BotCollapseAll | null
 }): React.JSX.Element {
   const t = useTranslate()
   const sharingOffered = useTeamSharingOffered()
@@ -104,25 +115,20 @@ export function BotSidebarOptionsMenu({
     }) + Number(hostFiltered)
   // Only while team sharing is offered and something is shared with this account (or on to undo).
   const showHideShared = sharingOffered && (anyShared || view.hideSharedBots)
-  const title = t('bots.options.title', 'Bot options')
+  const title =
+    activeFilterCount > 0
+      ? t('bots.options.activeFilters', 'Bot options ({{count}} filters active)', {
+          count: activeFilterCount,
+          defaultValue_one: 'Bot options ({{count}} filter active)'
+        })
+      : t('bots.options.title', 'Bot options')
   const choices = BOT_SIDEBAR_SORT_CHOICES.map(({ id }) => ({
     id,
     label: SORT_LABELS[id](t),
     description: SORT_DESCRIPTIONS[id]?.(t) ?? null
   }))
-  return (
-    <SidebarOptionsPopover
-      ariaLabel={
-        activeFilterCount > 0
-          ? t('bots.options.activeFilters', 'Bot options ({{count}} filters active)', {
-              count: activeFilterCount,
-              defaultValue_one: 'Bot options ({{count}} filter active)'
-            })
-          : title
-      }
-      tooltip={title}
-      onMenuOpenChange={onMenuOpenChange}
-    >
+  const popover = (
+    <SidebarOptionsPopover ariaLabel={title} tooltip={title}>
       {showHosts ? (
         <>
           <SectionHeading section="show" />
@@ -136,6 +142,14 @@ export function BotSidebarOptionsMenu({
         value={view.sortBy}
         onChange={(sortBy) => setView({ sortBy })}
       />
+      {collapseAll ? (
+        <DropdownMenuItem onSelect={collapseAll.toggle}>
+          {collapseAll.allCollapsed ? <ChevronsUpDown /> : <ChevronsDownUp />}
+          {collapseAll.allCollapsed
+            ? t('bots.section.expandAll', 'Expand all bots')
+            : t('bots.section.collapseAll', 'Collapse all bots')}
+        </DropdownMenuItem>
+      ) : null}
       <DropdownMenuSeparator />
       <SectionHeading section="filters" />
       <FilterToggleRow
@@ -181,5 +195,20 @@ export function BotSidebarOptionsMenu({
         />
       ) : null}
     </SidebarOptionsPopover>
+  )
+  return (
+    <div
+      className={cn(
+        'flex shrink-0 items-center rounded-md',
+        activeFilterCount > 0
+          ? 'bg-worktree-sidebar-accent'
+          : [
+              SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
+              'can-hover:has-[[aria-expanded=true]]:opacity-100'
+            ]
+      )}
+    >
+      {popover}
+    </div>
   )
 }

@@ -32713,7 +32713,8 @@
         "needsYou": "Nada requiere tu atención.",
         "title": "Aún no hay elementos",
         "short": "Aún no hay elementos. Cuando {{bot}} se encargue de algo, aparecerá aquí.",
-        "person": "No hay elementos de {{name}}."
+        "person": "No hay elementos de {{name}}.",
+        "openHome": "Abrir Home Chat"
       },
       "field": {
         "chat": "Chat",
@@ -32882,7 +32883,6 @@
       "pausedMatches_other": "{{count}} coincidencias en pausa",
       "pausedMatches_many": "{{count}} coincidencias en pausa",
       "showPaused": "Mostrar bots en pausa",
-      "show": "Mostrar",
       "matchCount_one": "{{count}} coincidencia",
       "matchCount_other": "{{count}} coincidencias",
       "matchCount_many": "{{count}} coincidencias",
@@ -33052,7 +33052,6 @@
       "scrollRight": "Desplazar a la derecha · {{amount}} ocultos",
       "title": "Bots",
       "newBot": "Nuevo bot",
-      "startFromScratch": "Empezar de cero",
       "emptyCardTitle": "Tu compañero de equipo con IA",
       "emptySkip": "Omitir",
       "expand": "Expandir Bots",
@@ -33060,7 +33059,11 @@
       "summary": "{{action}}, total de bots: {{total}}, requieren tu atención: {{attention}}, sin leer: {{unread}}, en actividad: {{working}}",
       "new": "Nuevo bot o grupo",
       "expandAll": "Expandir todos los bots",
-      "collapseAll": "Contraer todos los bots"
+      "collapseAll": "Contraer todos los bots",
+      "settingsFailed": "No se pudieron actualizar los ajustes de los bots.",
+      "turnedOff": "Bots desactivados",
+      "turnOnAgain": "Vuelve a activarlos en Ajustes → Bots.",
+      "skipHint": "Desactivar los bots en este equipo"
     },
     "errors": {
       "nameTaken": "Otro bot ya tiene ese nombre.",
@@ -33821,7 +33824,8 @@
       "continuedInNextMessage": "Continuó con tu siguiente mensaje",
       "renameThreadNeedsHostUpdate": "Actualiza Orca en {{host}} para renombrar hilos.",
       "claimWindowFailed": "No se pudo añadir este grupo a esta ventana.",
-      "attachmentsHostUnreachable": "No se puede conectar con {{host}}. Comprueba que esté en línea y conectado e inténtalo de nuevo."
+      "attachmentsHostUnreachable": "No se puede conectar con {{host}}. Comprueba que esté en línea y conectado e inténtalo de nuevo.",
+      "needsTwo": "Crea al menos dos bots para formar un grupo."
     },
     "import": {
       "nudgeOne": "Hemos encontrado un bot en {{app}}.",

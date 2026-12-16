@@ -32190,7 +32190,8 @@
         "needsYou": "対応が必要な項目はありません。",
         "title": "項目はまだありません",
         "short": "項目はまだありません。{{bot}} が何かを引き受けると、ここに表示されます。",
-        "person": "{{name}} の項目はありません。"
+        "person": "{{name}} の項目はありません。",
+        "openHome": "ホームチャットを開く"
       },
       "field": {
         "chat": "チャット",
@@ -32354,7 +32355,6 @@
       "noMatches": "一致なし",
       "pausedMatches_other": "検索に一致した一時停止中のボット {{count}} 件",
       "showPaused": "一時停止中のボットを表示",
-      "show": "表示",
       "matchCount_other": "{{count}} 件一致",
       "announcement": "{{matches}}。{{paused}}",
       "pausedMatches_one": "一時停止中の一致 {{count}} 件",
@@ -32516,7 +32516,6 @@
       "scrollRight": "右にスクロール · 非表示 {{amount}} 件",
       "title": "Bots",
       "newBot": "新規ボット",
-      "startFromScratch": "最初から作成",
       "emptyCardTitle": "あなたの AI チームメイト",
       "emptySkip": "スキップ",
       "expand": "Botsを展開",
@@ -32524,7 +32523,11 @@
       "summary": "{{action}}、ボット {{total}} 件、対応が必要 {{attention}} 件、未読 {{unread}} 件、作業中 {{working}} 件",
       "new": "新規ボットまたはグループ",
       "expandAll": "すべてのボットを展開",
-      "collapseAll": "すべてのボットを折りたたむ"
+      "collapseAll": "すべてのボットを折りたたむ",
+      "settingsFailed": "ボットの設定を更新できませんでした。",
+      "turnedOff": "ボットをオフにしました",
+      "turnOnAgain": "「設定 → Bots」でオンに戻せます。",
+      "skipHint": "このコンピュータでボットをオフにする"
     },
     "errors": {
       "nameTaken": "その名前はすでに別のボットが使っています。",
@@ -33281,7 +33284,8 @@
       "continuedInNextMessage": "次のメッセージで続行しました",
       "renameThreadNeedsHostUpdate": "スレッド名を変更するには、{{host}} の Orca を更新してください。",
       "claimWindowFailed": "このグループをこのウィンドウに追加できませんでした。",
-      "attachmentsHostUnreachable": "{{host}} に接続できません。オンラインで接続されていることを確認してから、もう一度お試しください。"
+      "attachmentsHostUnreachable": "{{host}} に接続できません。オンラインで接続されていることを確認してから、もう一度お試しください。",
+      "needsTwo": "グループを作成するには、ボットを 2 つ以上作成してください。"
     },
     "import": {
       "nudgeOne": "{{app}} にボットが見つかりました。",

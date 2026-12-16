@@ -3,6 +3,8 @@ import { ChevronDown, Server } from 'lucide-react'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotWorkspace, updateBot } from '@/lib/bot-catalog'
+import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
 import {
   focusWindowByKey,
   routeWorkspaceSelectionToOwner
@@ -33,7 +35,6 @@ import {
   type BotWorkspaceLiveCounts
 } from '../../../../shared/bots/bot-sidebar-workspaces'
 import { BotAvatar } from './BotAvatar'
-import { FOLD_TOGGLE_CLASS } from './BotChatRowControls'
 import { botRowLineAge, BotRowLineView } from './BotRowActivityLine'
 import { BotRowMenuFooter, BotRowMenuItems, BotRowWindowMenuItems } from './BotRowContextMenu'
 import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
@@ -113,9 +114,7 @@ export function BotRow({
       return
     }
     if (windowMarkerKey) {
-      void focusWindowByKey(windowMarkerKey).catch((error: unknown) => {
-        console.warn('[ownership] Focus bot window failed:', error)
-      })
+      focusSidebarBotWindow(windowMarkerKey)
       return
     }
     openBotFromSidebar(bot, onOpen)
@@ -202,9 +201,7 @@ export function BotRow({
             showHostOnFocus={keyboardFocus}
             onOpenHome={() => {
               if (windowMarkerKey) {
-                void focusWindowByKey(windowMarkerKey).catch((error: unknown) => {
-                  console.warn('[ownership] Focus bot window failed:', error)
-                })
+                focusSidebarBotWindow(windowMarkerKey)
                 return
               }
               openBotHomePanelFromSidebar(bot, onOpen)
@@ -242,6 +239,21 @@ export function BotRow({
 // Each row open; a fallback Home open still in flight yields to any later sidebar open.
 let rowOpenClick = 0
 
+// Routing to another window leaves this window's active workspace unchanged.
+function beginSidebarBotOpen(): void {
+  endSharedBotPendingOpen()
+  cancelPendingBotThreadOpen()
+  cancelPendingChatOpen()
+  rowOpenClick += 1
+}
+
+function focusSidebarBotWindow(windowKey: string): void {
+  beginSidebarBotOpen()
+  void focusWindowByKey(windowKey).catch((error: unknown) => {
+    console.warn('[ownership] Focus bot window failed:', error)
+  })
+}
+
 function startSidebarBotOpen(bot: Bot, onOpened: () => void, current?: () => boolean): void {
   void openBotWorkspace(bot, current ? { current } : undefined)
     .then((opened) => {
@@ -254,10 +266,9 @@ function startSidebarBotOpen(bot: Bot, onOpened: () => void, current?: () => boo
     })
 }
 
-/** Opens the bot's workspace on its last active tab (falling back to Home if none); `onOpened` runs once opened. */
+/** Returns false when routed to the owning window. Local opens call `onOpened` when ready. */
 export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
-  endSharedBotPendingOpen()
-  rowOpenClick += 1
+  beginSidebarBotOpen()
   const home = folderWorkspaceKey(bot.folderWorkspaceId)
   if (routeWorkspaceSelectionToOwner(home, bot.hostId)) {
     return false
@@ -330,10 +341,10 @@ function BotRowFoldToggle({
     <button
       type="button"
       className={cn(
-        FOLD_TOGGLE_CLASS,
+        'flex shrink-0 cursor-pointer items-center justify-center text-muted-foreground outline-none hover:text-foreground focus-visible:ring-ring/50',
         // Negative margins cancel the row's padding so the strip spans its full height and right
         // edge; the row's rounded overflow clips its corners.
-        '-mt-1.25 -mr-1.5 -mb-1.25 min-w-10 gap-0.5 self-stretch rounded-none px-1.5 text-xs tabular-nums',
+        '-mt-1.25 -mr-1.5 -mb-1.25 min-w-7 gap-0.5 self-stretch rounded-none px-1.5 text-xs tabular-nums',
         'focus-visible:ring-2 focus-visible:ring-inset',
         // A narrow row keeps more width for the name and time where a pointer can hover: a compact
         // strip, still a 24px target, whose size never changes, so hover and focus never move the
@@ -364,10 +375,8 @@ function BotRowFoldToggle({
       <span className="flex size-4 items-center justify-center">
         <ChevronDown
           className={cn(
-            'size-3.5 transition-transform',
-            folded
-              ? '-rotate-90'
-              : "can-hover:opacity-0 group-hover/bot-row:opacity-100 [[class~='group/bot-row']:has(:focus-visible)_&]:opacity-100"
+            'size-3.5 transition-transform motion-reduce:transition-none',
+            folded && '-rotate-90'
           )}
         />
       </span>

@@ -19,7 +19,10 @@ import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation
 import { SidebarBotsSection } from './SidebarBotsSection'
 import { pruneBotSidebarPaging } from './bot-sidebar-paging'
 import { pruneBotSidebarOlderChats } from './use-bot-sidebar-older-chats'
-import { getLineageGroupKey } from '../../../../shared/sidebar-list/sections/group-keys'
+import {
+  getLineageGroupKey,
+  getWorktreeLineageGroupKey
+} from '../../../../shared/sidebar-list/sections/group-keys'
 
 export const NOW = Date.now()
 export const HOUR = 3_600_000
@@ -120,6 +123,7 @@ export function fixtureFor(
       )
     : []
   const worktrees = [...lines, ...children]
+  const selectedWorker = lines.find((each) => each.id === selectedId)
   return defineFixture({
     width: 260,
     store: {
@@ -151,8 +155,7 @@ export function fixtureFor(
             worktreeId: child.id,
             worktreeInstanceId: child.instanceId ?? '',
             parentWorktreeId: selectedId!,
-            parentWorktreeInstanceId:
-              lines.find((each) => each.id === selectedId)?.instanceId ?? '',
+            parentWorktreeInstanceId: selectedWorker?.instanceId ?? '',
             origin: 'orchestration' as const,
             capture: { source: 'orchestration-context' as const, confidence: 'explicit' as const },
             createdAt: 1
@@ -162,13 +165,10 @@ export function fixtureFor(
       ...(selectedId
         ? { activeWorktreeId: selectedId, activeWorkspaceKey: worktreeWorkspaceKey(selectedId) }
         : {}),
-      ...(botFolded
-        ? {
-            collapsedGroups: new Set([
-              getLineageGroupKey(folderWorkspaceKey(BOT.folderWorkspaceId))
-            ])
-          }
-        : {}),
+      collapsedGroups: new Set([
+        ...(botFolded ? [getLineageGroupKey(folderWorkspaceKey(BOT.folderWorkspaceId))] : []),
+        ...(selectedWorker ? [getWorktreeLineageGroupKey(selectedWorker)] : [])
+      ]),
       botChatFolds: Object.fromEntries(
         Object.entries(folds).map(([chatId, fold]) => [
           botChatFoldKey('local', BOT.id, chatId),

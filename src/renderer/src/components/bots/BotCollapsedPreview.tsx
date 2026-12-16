@@ -1,10 +1,8 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useShallow } from '@/store/shallow'
-import { toast } from 'sonner'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { ActivityThreadHoverCardRoot } from '@/components/activity/thread-preview/activity-thread-hover-card-root'
-import { openBotWorkspace } from '@/lib/bot-catalog'
 import { isBotHostDown } from '@/lib/bot-host-views'
 import {
   readBotHostState,
@@ -30,9 +28,8 @@ import { useAppStore } from '@/store'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { BotAvatar } from './BotAvatar'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
-import { openBotHomePanelFromSidebar } from './BotRow'
+import { openBotFromSidebar, openBotHomePanelFromSidebar } from './BotRow'
 import { BotRowContextMenuContent } from './BotRowContextMenu'
-import { botErrorMessage } from './bot-presentation'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { BotPreviewEdge, BotPreviewPip } from './bot-preview-indicators'
 import type { BotHomeWorkersEntry } from './use-bot-sidebar-arrangement'
@@ -168,7 +165,7 @@ export function BotCollapsedPreview({
     trackRef,
     trackWidth,
     totalWidth,
-    overflow,
+    minimumWidth,
     before,
     after,
     firstVisible,
@@ -210,13 +207,7 @@ export function BotCollapsedPreview({
   }
   const openChat = (bot: Bot): void => {
     setOpenCardKey(null)
-    void openBotWorkspace(bot)
-      .then((opened) => {
-        if (opened) {
-          onOpenBot()
-        }
-      })
-      .catch((error: unknown) => toast.error(botErrorMessage(error)))
+    openBotFromSidebar(bot, onOpenBot)
   }
   const openHomePanel = (bot: Bot): void => {
     setOpenCardKey(null)
@@ -232,10 +223,8 @@ export function BotCollapsedPreview({
   return (
     <span
       ref={previewRef}
-      className={cn(
-        'pointer-events-none isolate flex min-w-0 flex-1 items-center pr-1 pl-0.5',
-        overflow ? 'justify-start' : 'justify-center'
-      )}
+      className="pointer-events-none isolate mr-1 ml-0.5 flex flex-1 items-center justify-center"
+      style={{ minWidth: minimumWidth }}
       data-bot-preview=""
     >
       <span

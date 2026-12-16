@@ -12,8 +12,8 @@ export function BotsCollapseAllButton({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    // Above the header's fold button, so it takes its own clicks.
-    <span className="relative flex">
+    // A narrow header keeps this action in Bot options so the section title still fits.
+    <span className="relative flex @max-[12rem]/bots-sidebar:hidden">
       <SectionCollapseAllButton
         allCollapsed={collapseAll.allCollapsed}
         onToggle={collapseAll.toggle}

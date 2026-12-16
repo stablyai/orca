@@ -163,6 +163,7 @@ export function BotSidebarRow({
         <div
           data-worktree-card-surface="true"
           data-worktree-card-active={isActive ? 'primary' : undefined}
+          data-current={isActive || undefined}
           data-worktree-card-selected={(isMultiSelected && !isActive) || undefined}
           data-bot-window-marker={windowMarkerKey ?? undefined}
           aria-selected={isMultiSelected || undefined}
@@ -178,8 +179,7 @@ export function BotSidebarRow({
             isActive &&
               isMultiSelected &&
               selection?.isBatchSelection &&
-              'ring-1 ring-worktree-sidebar-ring/35',
-            dimmed && !isWindowMarker && 'opacity-60'
+              'ring-1 ring-worktree-sidebar-ring/35'
           )}
           onClick={(event) => {
             if (!renaming && event.detail <= 1 && selection?.onSelectionGesture(event)) {
@@ -210,6 +210,7 @@ export function BotSidebarRow({
           {/* Exceptions sit on the picture's corner, the same in both card styles. */}
           <BotSidebarRowPicture
             picture={avatar}
+            pictureClassName={dimmed && !isWindowMarker ? 'opacity-60' : undefined}
             pictureStyle={botAvatarBadgeCutout(badge)}
             mark={<BotAvatarStatusBadge {...badge} />}
             windowMarker={isWindowMarker}
