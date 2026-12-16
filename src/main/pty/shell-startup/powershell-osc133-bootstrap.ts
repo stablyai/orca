@@ -1,10 +1,15 @@
+import { encodePowerShellCommand } from '../../../shared/shell/launch/powershell-command-encoding'
 import { getPowerShellOmpShellWrapper } from './omp-shell-wrapper'
 import { MANAGED_DATA_ACCOUNT_POWERSHELL_RESTORE } from '../../../shared/shell/launch/agents/managed-data-account-shell'
 import { getPowerShellAgentWrappers } from '../../../shared/shell/launch/agents/powershell-agent-wrappers'
 
 // Inline scripts work under Restricted/AllSigned policies that block dot-sourced files.
 // EncodedCommand preserves quoting for appended cwd/startup commands; AMSI and script logging still decode it.
-const POWERSHELL_OSC133_BOOTSTRAP = `# Orca OSC 133 shell integration for PowerShell.
+function buildPowerShellOsc133Bootstrap(publishReady: boolean): string {
+  const firstPrompt = publishReady
+    ? '\nif (-not $Global:__OrcaOsc133State.HasSeenPrompt) { $result += "$($Global:__OrcaOsc133State.Esc)]777;orca-shell-ready$($Global:__OrcaOsc133State.Bel)" }'
+    : ''
+  return `# Orca OSC 133 shell integration for PowerShell.
 # Profiles have already loaded normally by the time -EncodedCommand runs.
 # Restore managed ownership before the shell-integration compatibility guard.
 if ($env:ORCA_OPENCODE_CONFIG_DIR) { $env:OPENCODE_CONFIG_DIR = $env:ORCA_OPENCODE_CONFIG_DIR }
@@ -41,7 +46,7 @@ ${getPowerShellAgentWrappers()}
         # Capture FIRST; any other expression can clobber PowerShell's success bit.
         $fakeExitCode = [int](!$global:?)
         Set-StrictMode -Off
-        $result = ""
+        $result = ""${firstPrompt}
 
         if ($PWD.Provider.Name -eq 'FileSystem') {
             $cwdPath = $PWD.ProviderPath
@@ -92,12 +97,23 @@ ${getPowerShellAgentWrappers()}
     }
 }
 `
+    .replace(/^[ \t]*#.*\n/gm, '')
+    .replace(/^[ \t]+/gm, '')
+}
 
-// Strip comments and indentation to leave command-line space for appended startup commands (no multi-line strings).
-const POWERSHELL_OSC133_BOOTSTRAP_PAYLOAD = POWERSHELL_OSC133_BOOTSTRAP.replace(
-  /^[ \t]*#.*\n/gm,
-  ''
-).replace(/^[ \t]+/gm, '')
+const POWERSHELL_OSC133_BOOTSTRAP_PAYLOAD = buildPowerShellOsc133Bootstrap(false)
+let readyBootstrap: string | undefined
+
+export function getPowerShellUnixLaunchConfig(publishReady: boolean) {
+  const bootstrap = publishReady
+    ? (readyBootstrap ??= buildPowerShellOsc133Bootstrap(true))
+    : POWERSHELL_OSC133_BOOTSTRAP_PAYLOAD
+  return {
+    args: ['-NoLogo', '-NoExit', '-EncodedCommand', encodePowerShellCommand(bootstrap)],
+    env: {},
+    supportsReadyMarker: publishReady
+  }
+}
 
 export function getPowerShellOsc133Bootstrap(): string {
   return POWERSHELL_OSC133_BOOTSTRAP_PAYLOAD
