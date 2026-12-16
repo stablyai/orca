@@ -52,7 +52,6 @@ import {
   useOpenClaudeAccountSettings
 } from './claude-account-card-sign-in'
 import { useClaudeResetSlots } from './claude-reset-slots'
-import { isAccountPaused } from './use-host-paused-accounts'
 import { appStoreActions } from '@/store/actions'
 
 const EMPTY_CLAUDE_ACCOUNTS = emptyClaudeAccountsState()
@@ -83,8 +82,10 @@ export function ClaudeSwitcherForOwner({
   const openAccountSettings = useOpenClaudeAccountSettings(runtimeTarget, Boolean(chatAction))
   const activeRuntimeEnvironmentId = runtimeTargetEnvironmentId(runtimeTarget)
   const hasActiveRuntimeEnvironment = activeRuntimeEnvironmentId !== null
-  const { settings, ownHostName, accountSettings, claudeAccountSyncKey, pausedAccounts } =
-    useClaudeSwitcherState(chatAction, activeRuntimeEnvironmentId, open && wslHostDistro === null)
+  const { settings, ownHostName, accountSettings, claudeAccountSyncKey } = useClaudeSwitcherState(
+    chatAction,
+    activeRuntimeEnvironmentId
+  )
   const providerAccountHostLabel = hasActiveRuntimeEnvironment
     ? (ownHostName ?? t('auto.components.status.bar.StatusBar.remoteServerLabel', 'Remote server'))
     : undefined
@@ -293,10 +294,6 @@ export function ClaudeSwitcherForOwner({
       label={target.label}
       detail={target.detail ?? target.hint}
       active={target.active}
-      paused={
-        target.runtimeTarget.runtime === 'host' &&
-        isAccountPaused(pausedAccounts, 'claude', target.id)
-      }
       key={`${selectedGroup?.key}:${target.id ?? 'system'}`}
       aria-description={
         !signInId &&

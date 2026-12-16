@@ -198,6 +198,7 @@ export async function composeDesktopCore(
     isPackaged: paths.isPackaged,
     servedOrcaProfileId: native.servedOrcaProfileId(),
     desktopHost: native.desktopHost,
+    awaitLocalPtyProviderStartup: deps.awaitLocalPtyProviderStartup,
     registerCleanup: deps.registerCleanup
   })
   if (!native.isServeMode()) {
