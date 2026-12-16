@@ -32,10 +32,11 @@ import {
 export type StructuredAgentSessionRideAlong = {
   /** Claims what rides, after the pending write. A fresh agent started for this send reads the host's
    *  context again, so it never gets what its start already gave it. */
-  claim: (fence: number, turnScope: AgentJournalTurnScope) => Promise<void>
+  claim: (fence: number, turnScope: AgentJournalTurnScope, signal?: AbortSignal) => Promise<void>
   /** Reads and writes any owed replacement history outside the chat's serialized queue. */
   prepareCatchUp: (signal?: AbortSignal) => Promise<void>
-  outgoing: (sent: AgentJournalMessageItem) => AgentJournalMessageItem
+  /** `sent` with what rides along, behind any provider `handoff` context. */
+  outgoing: (sent: AgentJournalMessageItem, handoff?: string | null) => AgentJournalMessageItem
   /** The agent took the turn: the host's context is given, and its row is written. */
   taken: (fence: number) => Promise<void>
 }
@@ -50,25 +51,38 @@ export function structuredAgentSessionRideAlong(
   body: AgentJournalMessageItem
 ): StructuredAgentSessionRideAlong {
   // Every message that starts a turn names it, attachments or not; the plan rides only on some.
-  const readPlan = (scope: AgentJournalTurnScope) => {
-    if (scope.kind === 'thread') {
+  const readPlan = (scope: AgentJournalTurnScope, signal?: AbortSignal) => {
+    const run = () => {
+      if (signal?.aborted) {
+        return Promise.resolve(null)
+      }
+      synced = true
+      if (scope.kind !== 'thread') {
+        return Promise.resolve(null)
+      }
       ctx.turnContext?.handedOver?.(ctx.sessionId, body)
+      if (!ctx.turnContext) {
+        return Promise.resolve(null)
+      }
+      carried = sendCarriesRideAlong(scope, submission, body)
+      if (carried) {
+        return ctx.turnContext.plan(ctx.sessionId, body, held, submission.clientMessageId)
+      }
+      // A command must open the prompt; the update waits for the next turn it can go ahead of.
+      return isPromptCommand(body)
+        ? Promise.resolve(null)
+        : (ctx.turnContext.launchUpdate?.(ctx.sessionId, body, held) ?? Promise.resolve(null))
     }
-    if (!ctx.turnContext || scope.kind !== 'thread') {
-      return Promise.resolve(null)
-    }
-    carried = sendCarriesRideAlong(scope, submission, body)
-    if (carried) {
-      return ctx.turnContext.plan(ctx.sessionId, body, held, submission.clientMessageId)
-    }
-    // A command must open the prompt; the update waits for the next turn it can go ahead of.
-    return isPromptCommand(body)
-      ? Promise.resolve(null)
-      : (ctx.turnContext.launchUpdate?.(ctx.sessionId, body, held) ?? Promise.resolve(null))
+    const ready =
+      synced || signal?.aborted
+        ? null
+        : ctx.turnContext?.beforeHandover?.(ctx.sessionId, signal, scope.kind !== 'thread')
+    return ready ? ready.then(run) : run()
   }
-  // Whether the whole ride-along goes with this send; otherwise only a launch update, kept apart from
-  // the message's own blocks.
+  // Whether the whole ride-along goes with this send; otherwise only the host's context update
+  // (`launchUpdate`), kept apart from the message's own blocks.
   let carried = false
+  let synced = false
   let plan: Awaited<ReturnType<typeof readPlan>> = null
   let results: AutomationResultNote[] = []
   let mentions: string | null = null
@@ -81,7 +95,7 @@ export function structuredAgentSessionRideAlong(
   let replacementPreparedLinkId: string | undefined
   let catchUp: Awaited<ReturnType<typeof readReplacementCatchUp>> = null
   return {
-    claim: async (fence, scope) => {
+    claim: async (fence, scope, signal) => {
       const record = ctx.record?.()
       const link = owedHistoryCatchUp(record)
       if (
@@ -104,7 +118,7 @@ export function structuredAgentSessionRideAlong(
       context = record ? agentSessionInstructionsContext(record) : null
       held = record ? (record.instructionsKey ?? null) : undefined
       const [read, named] = await Promise.all([
-        readPlan(scope),
+        readPlan(scope, signal),
         agentSessionSendDeliversStoppedHistory(submission, body)
           ? ctx.turnContext?.mentions?.(ctx.sessionId, body).catch(() => null)
           : null
@@ -141,17 +155,21 @@ export function structuredAgentSessionRideAlong(
       replacementPreparedLinkId = target.linkId
       catchUp = prepared
     },
-    outgoing: (sent) => {
+    outgoing: (sent, handoff) => {
       // A plan may only vouch for what the launch gave, with nothing to say.
       const text = plan?.text || null
-      let own =
-        carried || !text
-          ? withRideAlong(sent, [...(text ? [text] : []), ...automationResultsRideAlong(results)])
-          : { ...sent, blocks: [{ type: 'text' as const, text }, ...sent.blocks] }
-      if (mentions) {
-        own = prepend(own, mentions)
+      const ahead = [handoff, catchUp?.text, mentions].filter((part): part is string => !!part)
+      if (!carried && text) {
+        // One context block ahead of the words: merging them would glue it on with a single `\n`.
+        return {
+          ...sent,
+          blocks: [{ type: 'text', text: [...ahead, text].join('\n\n') }, ...sent.blocks]
+        }
       }
-      return catchUp?.text ? prepend(own, catchUp.text) : own
+      return prepend(
+        withRideAlong(sent, [...(text ? [text] : []), ...automationResultsRideAlong(results)]),
+        ahead
+      )
     },
     taken: async (fence) => {
       if (catchUp) {
@@ -204,8 +222,14 @@ function sendDeliversReplacementCatchUp(
   )
 }
 
-function prepend(body: AgentJournalMessageItem, text: string): AgentJournalMessageItem {
+function prepend(body: AgentJournalMessageItem, parts: readonly string[]): AgentJournalMessageItem {
+  if (parts.length === 0) {
+    return body
+  }
   return agentSessionSendCarriesStoppedHistory(body)
-    ? withRideAlong(body, [text])
-    : { ...body, blocks: [{ type: 'text', text }, ...body.blocks] }
+    ? withRideAlong(body, parts)
+    : {
+        ...body,
+        blocks: [...parts.map((text) => ({ type: 'text' as const, text })), ...body.blocks]
+      }
 }

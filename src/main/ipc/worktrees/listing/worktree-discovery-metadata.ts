@@ -7,7 +7,10 @@ import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-i
 import type { ProjectHostSetup } from '../../../../shared/project/project-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import { getProjectHostSetupWorktreeMeta } from '../../../../shared/project/host-setup/project-host-setup-lookup'
+import {
+  getProjectHostSetupWorktreeMeta,
+  getWorkspaceOwnershipUpdates
+} from '../../../../shared/project/host-setup/project-host-setup-lookup'
 import {
   hostWorktreeTargetForRepo,
   readWorktreeMetaForRepo
@@ -25,19 +28,7 @@ export function getProjectHostSetupMetaUpdates(
   existing?: WorktreeMeta
 ): Partial<Pick<WorktreeMeta, 'projectId' | 'hostId' | 'projectHostSetupId'>> {
   const ownership = getProjectHostSetupWorktreeMeta(store.getProjectHostSetups(), repo)
-  const sameSetup =
-    existing?.projectHostSetupId === undefined ||
-    existing.projectHostSetupId === ownership.projectHostSetupId
-  return {
-    // Repair legacy project identity only when host setup still matches.
-    ...(sameSetup && existing?.projectId !== ownership.projectId
-      ? { projectId: ownership.projectId }
-      : {}),
-    ...(sameSetup && existing?.hostId === undefined ? { hostId: ownership.hostId } : {}),
-    ...(existing?.projectHostSetupId === undefined
-      ? { projectHostSetupId: ownership.projectHostSetupId }
-      : {})
-  }
+  return getWorkspaceOwnershipUpdates(ownership, existing)
 }
 
 export function singleReadyProjectHostSetup(
@@ -72,7 +63,9 @@ export function createProjectHostSetupStamp(
   return (
     id: string,
     existing: WorktreeMeta | undefined,
-    listed: WorktreeMeta | undefined
+    listed: WorktreeMeta | undefined,
+    // Multi-owner local scans still stamp verified checkouts (#71052).
+    localCheckout = false
   ): WorktreeMeta | undefined => {
     // Single-owner lookup can return another host's row; writing here would mint a new identity.
     if (existing?.hostId && existing.hostId !== hostId) {
@@ -80,7 +73,8 @@ export function createProjectHostSetupStamp(
     }
     const ownershipUpdates = projectHostSetupOwnershipUpdates(readySetup, repo, existing)
     const stampIdentity =
-      !existing?.instanceId && (Boolean(existing) || (!listed && repoOwnerCount === 1))
+      !existing?.instanceId &&
+      (Boolean(existing) || (!listed && repoOwnerCount === 1) || localCheckout)
     if (!stampIdentity && !(existing && Object.keys(ownershipUpdates).length > 0)) {
       return undefined
     }

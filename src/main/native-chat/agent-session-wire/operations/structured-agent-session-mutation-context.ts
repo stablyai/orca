@@ -43,7 +43,7 @@ export type StructuredAgentSessionMutationContext = {
   sealEventSink: (sessionId: string) => void
   captureChildWorkStops: (sessionId: string, handleIds: readonly string[]) => CapturedChildWorkStops
   /** Includes running child work without records. */
-  childWorkOpen: (sessionId: string) => boolean
+  childWorkOpen: (sessionId: string, filter?: 'non-agent') => boolean
   childWorkIncomplete: (sessionId: string) => boolean
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
   /** Open within the caller’s existing serialization. */
@@ -61,6 +61,7 @@ export type StructuredAgentSessionMutationContext = {
   joinChildClose: (sessionId: string) => Promise<AgentSessionMutationSessionPreparation>
   readStopping: (sessionId: string) => Promise<boolean>
   wakeDelivery: (sessionId: string) => void
+  awaitDelivery?: (sessionId: string) => Promise<void>
   /** Stop the provider child inside serialization, retaining the conversation. */
   stopAgent: (sessionId: string, ending: StructuredAgentSessionStopEnding) => Promise<void>
   /** Wake for row-free record-store gates; draft writes already notify through journal commits. */

@@ -147,6 +147,7 @@ export function dispatcher(
     })),
     getStructuredAgentSessionCreateSupport: vi.fn(async () => ({ supported: true })),
     structuredAgentSessionLaunchSeedOptions: vi.fn(() => undefined),
+    openAgentSessionRecordStore: vi.fn(async () => ({})),
     resolveStructuredAgentSessionCreateIntent: vi.fn(async (params) => ({
       envelope: params.envelope,
       location: {
@@ -202,7 +203,7 @@ export async function call(
   params: unknown,
   client?: Pick<
     RpcContext,
-    'clientId' | 'connectionId' | 'clientKind' | 'clientCapabilities' | 'signal'
+    'clientId' | 'connectionId' | 'clientKind' | 'clientCapabilities' | 'callerScope' | 'signal'
   >,
   runtimeOverrides: Record<string, unknown> = {},
   methods?: readonly RpcAnyMethodDeclaration[]

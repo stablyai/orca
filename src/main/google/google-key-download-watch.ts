@@ -11,12 +11,26 @@ import type {
 } from '../../shared/google/google-setup-ipc-types'
 import { parseGoogleClientFile } from './google-client-file'
 import { watchedDirectoryDeletionCheck } from '../../shared/file-watch/windows-deleted-directory-watch'
+import { englishTranslate } from '../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 
 // Google names the key client_secret_<id>.json; a repeat download adds " (1)" before .json.
 export const GOOGLE_KEY_FILE_NAME = /^client_secret_.+\.json$/
 // A file older than the watch is a key from an earlier setup, not this one.
 const CLOCK_SLACK_MS = 2_000
-const UNWATCHABLE = "Orca can't watch your Downloads folder. Add the file instead."
+
+function unwatchableDownloadsMessage(): string {
+  const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+  return translate(
+    'bots.google.setup.unwatchableDownloads',
+    "Orca can't watch your Downloads folder. Add the file instead."
+  )
+}
+
+function stoppedWatchingMessage(): string {
+  const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+  return translate('bots.google.setup.stoppedWatching', 'Stopped watching Downloads.')
+}
 
 /** Resolves with the first new key file's text, or why not; `signal` stops the watch. */
 export function watchFolderForGoogleKey(
@@ -43,25 +57,32 @@ export function watchFolderForGoogleKey(
       if (!info?.isFile() || info.mtimeMs < since || settled) {
         return
       }
+      const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
       settle(
         info.size > GOOGLE_CLIENT_FILE_MAX_BYTES
-          ? { ok: false, message: "This file is too large to be your team's Google app file." }
+          ? {
+              ok: false,
+              message: translate(
+                'bots.google.setup.teamFileTooLarge',
+                "This file is too large to be your team's Google app file."
+              )
+            }
           : { ok: true, text: await readFile(file, 'utf8') }
       )
     }
     if (signal.aborted) {
-      settle({ ok: false, message: 'Stopped watching Downloads.' })
+      settle({ ok: false, message: stoppedWatchingMessage() })
       return
     }
     signal.addEventListener(
       'abort',
-      () => settle({ ok: false, message: 'Stopped watching Downloads.' }),
+      () => settle({ ok: false, message: stoppedWatchingMessage() }),
       {
         once: true
       }
     )
     const settleUnwatchable = (): void =>
-      settle({ ok: false, message: UNWATCHABLE, unwatchable: true })
+      settle({ ok: false, message: unwatchableDownloadsMessage(), unwatchable: true })
     const isFolderDeleted = watchedDirectoryDeletionCheck(folder)
     try {
       watcher = watch(folder, (kind, name) => {

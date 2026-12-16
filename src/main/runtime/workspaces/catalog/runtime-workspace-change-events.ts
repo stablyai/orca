@@ -49,15 +49,24 @@ export abstract class RuntimeWorkspaceChangeEvents extends NativeChatLaunchDraft
     this.worktreeLifecycleEvents.emit(event)
   }
 
+  private catalogDesktopSink: { reposChanged(): void } | null = null
+
+  setCatalogDesktopSink(sink: { reposChanged(): void } | null): void {
+    this.catalogDesktopSink = sink
+  }
+
   protected notifyReposChanged(): void {
     this.pruneUnregisteredWorktreeScans()
     wakeFolderRepoGitUpgradeWatch()
-    this.notifier?.reposChanged()
+    const desktop = this.notifier ?? this.catalogDesktopSink
+    desktop?.reposChanged()
     this.emitClientEvent({ type: 'reposChanged' })
     // Same as the desktop IPC path: repo or nesting changes move the roots the watcher follows.
     scheduleCurrentWorktreeBaseDirectoryWatcherSync()
     // Automation owners are projected from projects, so open lists must re-read them (STA-12812).
     this.notifyAutomationsChanged({ reason: 'definition' })
+    // Project-bound bots derive host MCP scope and checklist exclusions from the project's local repos.
+    this.notifyProjectBoundBotMcpScopesChanged()
   }
 
   // Automation/IPC writes need a public stream entry; older clients drop this unknown event without negotiation.

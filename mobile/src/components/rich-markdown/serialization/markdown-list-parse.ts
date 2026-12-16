@@ -1,3 +1,4 @@
+import { HTML_BLOCK_TAG } from '../../../../../src/shared/markdown/markdown-code-span-scanner'
 import { closesFence, openingFence } from './markdown-code-fence'
 import { isTableSeparator } from './markdown-table-rows'
 
@@ -9,6 +10,8 @@ export type ParsedListItem = {
   /** Whether the item's checkbox is ticked, or null when it is not a task at all. */
   task: boolean | null
   text: string
+  /** Indent of the leftmost wrapped line, measured from the marker's content column; negative for a lazy one. */
+  wrapIndent?: number
   /** The item's own lines, first line included, when they hold a fenced code block. */
   blockSource?: string
   children: ParsedListItem[]
@@ -65,6 +68,16 @@ export function listKind(item: ParsedListItem): 'task' | 'ol' | 'ul' {
   return item.ordered ? 'ol' : 'ul'
 }
 
+function leadingIndentWidth(line: string): number {
+  return indentationWidth(line.match(/^[ \t]*/)?.[0] ?? '')
+}
+
+/** The column the marker's content starts at, or null when the line has no marker followed by a space or tab. */
+function markerContentColumn(line: string): number | null {
+  const marker = line.match(/^\s*(?:[-*+]|\d+[.)])[ \t]+/)
+  return marker ? indentationWidth(marker[0]) : null
+}
+
 function removeIndentation(line: string, width: number): string {
   let index = 0
   let removed = 0
@@ -84,14 +97,10 @@ function removeIndentation(line: string, width: number): string {
 // Headings, quotes, rules and tables end the item's blocks, so they keep reading as they did before.
 function endsItemBlocks(content: string, next: string): boolean {
   const line = content.trimStart()
-  return (
-    /^(#{1,6}\s|>)/.test(line) ||
-    isThematicBreak(line) ||
-    (line.includes('|') && isTableSeparator(next))
-  )
+  return /^(#{1,6}\s|>)/.test(line) || isThematicBreak(line) || isTableSeparator(line, next)
 }
 
-// Indented continuation lines join the item only when they hold a fence; other items keep one-line reading.
+// Blocks after the marker line join the item only when they hold a fence; otherwise only its wrapped lines do.
 function listItemBlocks(
   lines: string[],
   startIndex: number,
@@ -103,11 +112,10 @@ function listItemBlocks(
   ) {
     return null
   }
-  const marker = (lines[startIndex] ?? '').match(/^(\s*)(?:[-*+]|\d+[.)])([ \t]+)/)
-  if (!marker) {
+  const width = markerContentColumn(lines[startIndex] ?? '')
+  if (width === null) {
     return null
   }
-  const width = indentationWidth(marker[0])
   const body = [item.text]
   let fence = openingFence(item.text)
   let hasCode = fence !== null
@@ -123,7 +131,7 @@ function listItemBlocks(
       }
       continue
     }
-    if (indentationWidth(line.match(/^[ \t]*/)?.[0] ?? '') < width) {
+    if (leadingIndentWidth(line) < width) {
       break
     }
     const content = removeIndentation(line, width)
@@ -150,6 +158,42 @@ function listItemBlocks(
     return null
   }
   return { source: body.slice(0, end - startIndex).join('\n'), nextIndex: end }
+}
+
+// CommonMark HTML blocks of types 1-6 interrupt a paragraph, so they end the wrapped lines; an inline tag such as `<img>` cannot.
+const HTML_BLOCK_OPEN = new RegExp(
+  `^<(?:(?:script|pre|style|textarea)(?:[ \\t>]|$)|!--|\\?|![A-Za-z]|!\\[CDATA\\[|/?(?:${HTML_BLOCK_TAG})(?:[ \\t>]|/>|$))`,
+  'i'
+)
+
+// A wrapped line keeps its indent, so one the source left outside the item (a front matter key) stays out.
+function joinWrappedLines(lines: string[], startIndex: number, item: ParsedListItem): number {
+  let index = startIndex + 1
+  const width = markerContentColumn(lines[startIndex] ?? '')
+  if (width === null || !item.text.trim() || (item.task === null && openingFence(item.text))) {
+    return index
+  }
+  for (; index < lines.length; index += 1) {
+    const line = lines[index] ?? ''
+    const text = line.trim()
+    if (
+      !text ||
+      parseListLine(line) ||
+      openingFence(text) ||
+      HTML_BLOCK_OPEN.test(text) ||
+      /^(?:[-*+]|\d+[.)])$/.test(text) ||
+      endsItemBlocks(text, lines[index + 1] ?? '')
+    ) {
+      break
+    }
+  }
+  const wrapped = lines.slice(startIndex + 1, index)
+  if (wrapped.length) {
+    const least = wrapped.map(leadingIndentWidth).reduce((a, b) => Math.min(a, b))
+    item.wrapIndent = least - width
+    item.text = [item.text, ...wrapped.map((line) => removeIndentation(line, least))].join('\n')
+  }
+  return index
 }
 
 // Parse contiguous list run with stack: indent can drop several levels and caller needs end index to resume block parsing.
@@ -179,7 +223,7 @@ export function parseListTree(
     if (blocks) {
       item.blockSource = blocks.source
     }
-    index = blocks?.nextIndex ?? index + 1
+    index = blocks?.nextIndex ?? joinWrappedLines(lines, index, item)
   }
   return { items: root.children, nextIndex: index }
 }

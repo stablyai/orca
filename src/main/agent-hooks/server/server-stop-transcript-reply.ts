@@ -17,7 +17,12 @@ import {
   type StopTranscriptRead
 } from './server-stop-transcript-reads'
 import { AgentHookServerStatusRetries } from './server-status-retries'
-import type { EnrichedAgentHookEventPayload, NormalizedLocalHook } from './server-types'
+import {
+  stampReplayedHookTimestamp,
+  type EnrichedAgentHookEventPayload,
+  type IncomingAgentHookEvent,
+  type NormalizedLocalHook
+} from './server-types'
 
 /** One Stop's pending transcript reads. Each retries on its own timer and publishes its find at
  *  once; any later hook that changes the row ends them all. */
@@ -63,7 +68,7 @@ export abstract class AgentHookServerStopTranscriptReply extends AgentHookServer
   protected applyLocalHookAndReply(
     source: AgentHookSource,
     body: unknown,
-    event: AgentHookEventPayload,
+    event: IncomingAgentHookEvent,
     normalized: NormalizedLocalHook
   ): EnrichedAgentHookEventPayload | undefined {
     const rowBefore = this.state.lastStatusByPaneKey.get(event.paneKey)
@@ -86,7 +91,8 @@ export abstract class AgentHookServerStopTranscriptReply extends AgentHookServer
     receivedAt: number
   ): EnrichedAgentHookEventPayload | undefined {
     const rowBefore = this.state.lastStatusByPaneKey.get(event.paneKey)
-    const enriched = this.applyObservedLocalHook(event, normalized.onAccepted, receivedAt)
+    const replay = stampReplayedHookTimestamp(event, receivedAt, rowBefore)
+    const enriched = this.applyObservedLocalHook(replay, normalized.onAccepted, receivedAt)
     if (enriched) {
       this.followStopReply(rowBefore, enriched, normalized)
     }

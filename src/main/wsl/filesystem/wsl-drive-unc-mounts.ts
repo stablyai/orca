@@ -11,6 +11,7 @@ import { wslUncPathToLinux } from '../../../shared/file-access/wsl-paths'
 import { parseWindowsDriveMountInfo, type WindowsDriveMount } from './wsl-guest-drive-mountinfo'
 import { resolveWslInteropSpawnCwd } from '../execution/wsl-interop-spawn-directory'
 import { resolveWslExecutablePath } from '../execution/wsl-executable-path'
+import { signalWslDistroLaunched } from '../discovery/wsl-distro-launch-signal'
 
 const READ_TIMEOUT_MS = 10_000
 
@@ -27,6 +28,7 @@ export async function readWslDistroDriveMounts(
     timeoutMs: READ_TIMEOUT_MS,
     maxOutputBytes: 1_048_576
   })
+  signalWslDistroLaunched(distro)
   const mountInfo = result.timedOut || result.code !== 0 ? null : fence.readStdout(result.stdout)
   return mountInfo === null ? null : parseWindowsDriveMountInfo(mountInfo)
 }

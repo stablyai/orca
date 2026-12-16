@@ -68,7 +68,7 @@ export async function createQueuedMessageTestRig(
     options,
     () => host
   )
-  const { adapter, proveOpen } = provider
+  const { adapter, dispatch, proveOpen } = provider
   const journalDatabase = await openTestAgentSessionDatabase(root)
   const makeHost = () =>
     new StructuredAgentSessionHost({
@@ -211,7 +211,7 @@ export async function createQueuedMessageTestRig(
     }))
   }
 
-  /** Wait for startup proof before the first send can hold work. */
+  /** Wait for startup proof and provider dispatch before the first send can hold work. */
   async function workingSend(options?: RigSendOptions): Promise<string> {
     const sessionId = options?.sessionId ?? SESSION
     const { id, result } = send('work on this', undefined, options)
@@ -220,7 +220,7 @@ export async function createQueuedMessageTestRig(
       if (host.collaboratorsForTests().sessions.get(sessionId)?.child?.phase === 'starting') {
         proveOpen()
       }
-      expect((await submission(id, sessionId))?.handedOverAt).toBeDefined()
+      expect(dispatch.mock.calls.some(([c]) => c.clientMessageId === id)).toBe(true)
     })
     return id
   }

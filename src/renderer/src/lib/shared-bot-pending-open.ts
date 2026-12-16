@@ -28,11 +28,15 @@ export type BotHomeOpenOptions = {
 export type SharedBotPendingOpen = { hostId: ExecutionHostId; botId: string }
 
 let pending: SharedBotPendingOpen | null = null
+let pendingRevision = 0
 let stop: (() => void) | null = null
 const listeners = new Set<() => void>()
 
 function set(next: SharedBotPendingOpen | null): void {
   pending = next
+  if (next) {
+    pendingRevision += 1
+  }
   listeners.forEach((listener) => listener())
 }
 
@@ -121,6 +125,10 @@ export function readSharedBotPendingOpen(): SharedBotPendingOpen | null {
   return pending
 }
 
+export function readSharedBotPendingOpenRevision(): number {
+  return pendingRevision
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
@@ -131,9 +139,12 @@ export function useSharedBotPendingOpen(): SharedBotPendingOpen | null {
 }
 
 /** The bot a remembered click waits on, as its row shows it. */
+export function readSharedBotPendingBot(open = readSharedBotPendingOpen()): Bot | null {
+  return open ? (readHostBots(open.hostId).find((bot) => bot.id === open.botId) ?? null) : null
+}
+
 export function useSharedBotPendingBot(): Bot | null {
   const open = useSharedBotPendingOpen()
-  const read = (): Bot | null =>
-    open ? (readHostBots(open.hostId).find((bot) => bot.id === open.botId) ?? null) : null
+  const read = () => readSharedBotPendingBot(open)
   return useSyncExternalStore(subscribeToBotChanges, read, read)
 }

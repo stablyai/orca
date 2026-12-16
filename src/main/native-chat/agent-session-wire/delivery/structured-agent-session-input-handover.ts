@@ -7,8 +7,11 @@ import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-s
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { continuingStructuredAgentSessionInput } from './structured-agent-session-handing-over'
-import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
-import { awaitToolsRefresh } from './structured-agent-session-delivery-loop-deps'
+import {
+  awaitToolsRefresh,
+  launchRefreshDue,
+  type StructuredAgentSessionDeliveryLoopDeps
+} from './structured-agent-session-delivery-loop-deps'
 import type {
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChild
@@ -44,12 +47,11 @@ export async function beginStructuredAgentSessionInputHandover(
   isDisposed: () => boolean
 ): Promise<StructuredAgentSessionPendingHandover | null> {
   let binding = awaitedChild
-  let recorder = deps.recordRanOptions?.(sessionId, binding.fence)
+  let recorder = deps.recordRanOptions?.(sessionId, binding.fence, next)
   const ownsInput = () => deps.sessions.get(sessionId) === session
   const isBound = () => deps.sessions.get(sessionId) === session && session.child === binding
   const isCurrent = () => isBound() && !binding.close
-  const toolsRefresh = async () =>
-    (await deps.launchToolsRefreshDue?.(sessionId, next.clientMessageId)) ?? 'not-due'
+  const toolsRefresh = () => launchRefreshDue(deps, sessionId, next.clientMessageId)
   const toolsDue = async () => (await toolsRefresh()) === 'due'
   const accountDue = (signal?: AbortSignal) =>
     accountSwitchRefreshDue(deps, sessionId, next.clientMessageId, signal)
@@ -90,6 +92,7 @@ export async function beginStructuredAgentSessionInputHandover(
       ...(deps.clearProviderHandoff
         ? { clearProviderHandoff: () => deps.clearProviderHandoff!(sessionId) }
         : {}),
+      ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
       ...(deps.captureTurnBaseline
         ? {
             captureTurnBaseline: (
@@ -243,7 +246,7 @@ export async function beginStructuredAgentSessionInputHandover(
                 )
               }
               binding = current
-              recorder = deps.recordRanOptions?.(sessionId, binding.fence)
+              recorder = deps.recordRanOptions?.(sessionId, binding.fence, next)
               await rebind(current.fence)
               await validate(signal)
               return null

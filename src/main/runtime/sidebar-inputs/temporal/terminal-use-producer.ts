@@ -26,6 +26,8 @@ export type TerminalUseSources = {
 export class TerminalUseProducer {
   private readonly writtenAt = new Map<string, number>()
 
+  private lastSweepAt = -Infinity
+
   constructor(private readonly sources: TerminalUseSources) {}
 
   noteTerminalUse(ptyId: string, now: number): void {
@@ -39,6 +41,14 @@ export class TerminalUseProducer {
       return
     }
     // Throttled even when nothing is written, so a fenced or recordless workspace stays cheap.
+    if (this.writtenAt.size > 64 && now - this.lastSweepAt >= TERMINAL_USE_THROTTLE_MS) {
+      this.lastSweepAt = now
+      for (const [entryKey, ts] of this.writtenAt) {
+        if (now - ts >= TERMINAL_USE_THROTTLE_MS) {
+          this.writtenAt.delete(entryKey)
+        }
+      }
+    }
     this.writtenAt.set(key, now)
     // A WSL move only takes this machine's projects.
     if (!workspace.sshHostId && this.sources.isWriteFenced(workspace.worktreeId)) {
@@ -46,8 +56,16 @@ export class TerminalUseProducer {
     }
     const store = this.sources.store()
     // Only a workspace with a record is written; writing would create one for a stale id.
-    if (readWorkspaceRecord(store, workspace)) {
-      writeWorkspaceRecord(store, workspace, { lastTerminalUseAt: now })
+    const record = readWorkspaceRecord(store, workspace)
+    if (!record) {
+      return
     }
+    // A clock rollback can put a swept stamp back inside the throttle window.
+    const stamp = record.lastTerminalUseAt
+    if (now < this.lastSweepAt && stamp !== undefined && now - stamp < TERMINAL_USE_THROTTLE_MS) {
+      this.writtenAt.set(key, stamp)
+      return
+    }
+    writeWorkspaceRecord(store, workspace, { lastTerminalUseAt: now })
   }
 }

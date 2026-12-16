@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { healPendingCodexAccountThreads } from '../index/codex-account-session-index-heal'
+import { resolveCodexStoreRolloutCandidatePaths } from '../index/codex-session-index-heal-filter'
 import type { CodexSessionIndexHealOptions } from '../index/codex-session-index-heal'
 import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
 import { listCodexIndexPendingRollouts } from './codex-account-history-links'
@@ -33,6 +34,7 @@ export function isCodexAccountHistoryWorkStopping(): boolean {
  */
 export async function healCodexIndexPendingRollouts(args: {
   storeHome: string
+  stateDbCodexHomePath?: string
   rolloutNames: readonly string[]
   clear: (rolloutNames: readonly string[]) => Promise<void>
   /** True once a history pass started after this heal did: its markers may name unmoved files. */
@@ -42,6 +44,8 @@ export async function healCodexIndexPendingRollouts(args: {
   const pending = new Map<string, string>()
   // A thread may own several rollouts (a .zst twin, a revert); one read settles them all.
   const markersByThreadId = new Map<string, string[]>()
+  const rolloutPathsByThreadId = new Map<string, string[]>()
+  const stateDbHome = args.stateDbCodexHomePath ?? args.storeHome
   const withoutThread: string[] = []
   for (const name of args.rolloutNames) {
     const rollout = parseCodexRolloutThreadId(name)
@@ -52,6 +56,9 @@ export async function healCodexIndexPendingRollouts(args: {
       const markers = markersByThreadId.get(rollout.threadId) ?? []
       markers.push(name)
       markersByThreadId.set(rollout.threadId, markers)
+      const paths = rolloutPathsByThreadId.get(rollout.threadId) ?? []
+      paths.push(...resolveCodexStoreRolloutCandidatePaths(stateDbHome, name, rollout.rolloutStamp))
+      rolloutPathsByThreadId.set(rollout.threadId, paths)
     } else {
       withoutThread.push(name)
     }
@@ -69,7 +76,15 @@ export async function healCodexIndexPendingRollouts(args: {
   const options = args.options ?? {}
   const summary = await healPendingCodexAccountThreads(args.storeHome, pending, {
     ...options,
+    stateDbCodexHomePath: stateDbHome,
+    rolloutPathsByThreadId,
     shouldStop: () => stopping || options.shouldStop?.() === true,
+    onSkippedThreads: async (threadIds) => {
+      const names = threadIds.flatMap((threadId) => markersByThreadId.get(threadId) ?? [])
+      if (names.length > 0) {
+        await args.clear(names)
+      }
+    },
     afterBatch: async (settled) => {
       await options.afterBatch?.(settled)
       // A file a newer pass has yet to move reads as missing; its marker must stay.

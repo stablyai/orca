@@ -179,6 +179,9 @@ function rowFromStored(row: SqliteRow): PRPendingActionRow[] {
   ]
 }
 
+const PR_PENDING_ACTION_COLUMNS =
+  'chat_id, anchor_item_id, anchor_revision, evidence_json, finished_at, resolve_deadline_at, verify_deadline_at, attempts'
+
 /** Rows due now and not already running (`chat\0anchor` keys), oldest attempt first. */
 export function readDuePRPendingActions(
   db: Database.Database,
@@ -188,7 +191,7 @@ export function readDuePRPendingActions(
 ): PRPendingActionRow[] {
   const rows = db
     .prepare(
-      `SELECT * FROM pr_pending_actions WHERE next_attempt_at <= ?
+      `SELECT ${PR_PENDING_ACTION_COLUMNS} FROM pr_pending_actions WHERE next_attempt_at <= ?
         AND chat_id || char(0) || anchor_item_id NOT IN (SELECT value FROM json_each(?))
         ORDER BY next_attempt_at LIMIT ?`
     )

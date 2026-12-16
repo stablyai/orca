@@ -1,5 +1,10 @@
 // Share renderer/mobile countdown copy without platform imports.
 
+/** The reset time when it is a representable Date (the range Intl date formatting accepts), else null. */
+export function validResetAt(resetsAt: number | null | undefined): number | null {
+  return resetsAt != null && Number.isFinite(new Date(resetsAt).getTime()) ? resetsAt : null
+}
+
 /** Floor durations to whole units (47m, 3h 54m, 6d 7h); nonpositive values return now for reset-specific copy. */
 export function formatResetDuration(
   ms: number,

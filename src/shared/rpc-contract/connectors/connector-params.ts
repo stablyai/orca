@@ -10,6 +10,8 @@ export const CONNECTOR_REPLY_ERROR_CODES = [
   'connector_not_connected',
   'not_this_hosts_thread',
   'connector_unavailable',
+  // A local chat's reply could not be saved to the reply outbox (e.g. read-only journal).
+  'reply_not_saved',
   // A bot's Chat, which answers whichever direct message wrote last; its final message still posts.
   'bot_chat_reply',
   // The chat's conversation names a bot that is gone, off, or lives in another home.
