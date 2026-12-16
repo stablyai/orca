@@ -4,6 +4,7 @@ import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import * as paramsSchema from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
 import { AntigravityChatAuthConfigSchema } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import { pruneRemovedAgyCooldownsOnStore } from '../../../../providers/accounts/automatic-switch-source-recording'
 import { getAntigravityAccountService } from '../../../../antigravity/native-account-host'
 import * as chatBackend from './antigravity-chat-backend'
 import * as chatRoute from '../../../../antigravity/antigravity-chat-route'
@@ -28,6 +29,7 @@ import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storag
 import { ANTIGRAVITY_LOGIN_METHODS } from './antigravity-login-methods'
 import { agyGoogleSignInEnv } from '../../../../antigravity/antigravity-chat-credential'
 import { assertHostCredentialAuthority } from '../../../../antigravity/agy-launch-credential-authority'
+import { withStrictMacOSProbeRunner } from '../../../../antigravity/native-macos-credentials'
 
 type SignInHost = chatSignIn.AntigravityChatSignInHost
 const releaseIdleAuthChats = () => chatBackend.releaseIdleAntigravityChats('auth settings')
@@ -121,20 +123,28 @@ function signInOwner({ caller }: Pick<RpcContext, 'caller'>): string {
 
 type AccountService = Awaited<ReturnType<typeof getAntigravityAccountService>>
 
+type ListTarget = Parameters<typeof getAntigravityAccountService>[0] & { usageMenu?: true }
+
 const accountsAnswer =
   (
     operation: (service: AccountService) => ReturnType<AccountService['listAccounts']>,
     mode: 'read' | 'sync' | 'remove' = 'read'
   ) =>
-  async (target: Parameters<typeof getAntigravityAccountService>[0], ctx: RpcContext) => {
-    const state = await operation(await getAntigravityAccountService(target))
+  async ({ usageMenu, ...target }: ListTarget, ctx: RpcContext) => {
+    const reduced =
+      ctx.clientId === 'desktop-renderer' &&
+      usageMenu === true &&
+      process.platform === 'darwin' &&
+      target.runtime === 'host'
+    const run = () => getAntigravityAccountService(target).then(operation)
+    const state = await (reduced ? withStrictMacOSProbeRunner(run) : run())
     if (target.runtime === 'host' && (mode === 'remove' || state.accounts.length > 0)) {
       prunePausedAccountsOnStore(ctx.runtime.requireStore?.(), 'antigravity', state.accounts)
     }
     if (mode !== 'read') {
-      void loginChange.syncAntigravityUsageAfterAccountMutation(ctx.runtime, target)
+      void loginChange.syncAntigravityUsageAfterAccountMutation(ctx.runtime, target, reduced)
     }
-    return chatBackend.withAntigravityChatBackend(ctx.runtime, target, state)
+    return reduced ? state : chatBackend.withAntigravityChatBackend(ctx.runtime, target, state)
   }
 
 async function applyApiKeyChange(
@@ -161,7 +171,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     // Re-reads the vault quietly; forces a usage fetch only when the active account changed.
     name: 'accounts.antigravityList',
     ...notShared('workspace'),
-    params: paramsSchema.AntigravityAccountTargetParams,
+    params: paramsSchema.AntigravityAccountListParams,
     handler: accountsAnswer((service) => service.listAccounts(), 'sync')
   }),
   defineMethod({
@@ -199,6 +209,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
         (service) =>
           service.removeAccount(accountId).then((state) => {
             ctx.runtime.getUsageRateLimits?.()?.deleteAccountReadings('antigravity', accountId)
+            pruneRemovedAgyCooldownsOnStore(ctx.runtime, target, accountId)
             return chatBackend.evictRemovedAgyAccount(target, accountId, state)
           }),
         'remove'
