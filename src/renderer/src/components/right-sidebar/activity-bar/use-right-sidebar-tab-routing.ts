@@ -28,13 +28,16 @@ export function useRightSidebarTabSelection(
     pluginSystemEnabled,
     pluginFetchStatus,
     installedPluginTabKeys,
-    isBotPage
+    isBotPage,
+    isGroupHome
   }: RightSidebarActivityItems,
   lastRequestId = seenRouteRequestId,
   rememberedFolderTab?: ActiveRightSidebarTab
 ) {
   const rightSidebarTab = useAppStoreKey('rightSidebarTab')
   const rightSidebarRouteRequestId = useAppStoreKey('rightSidebarRouteRequestId')
+  // A bot's page or a group home leads with its Home tab until a tab is picked there.
+  const leadsWithHomeTab = isBotPage || isGroupHome
   // Preserve stored routes when hidden; folder effective-tab memory keeps parent overviews, while authoritative installed-panel keys discard uninstalled plugin routes.
   const normalizedActiveTab = normalizeRightSidebarRoute(rightSidebarTab, {
     installedPluginTabKeys:
@@ -49,7 +52,7 @@ export function useRightSidebarTabSelection(
     visibleItems,
     activeFolderWorkspaceKey,
     rememberedFolderTab: requestedFolderTab ?? rememberedFolderTab,
-    leadWithFirstTab: isBotPage
+    leadWithFirstTab: leadsWithHomeTab
   })
 
   return { effectiveTab, normalizedActiveTab, rightSidebarTab, rightSidebarRouteRequestId }

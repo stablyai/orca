@@ -56,6 +56,7 @@ import {
 import { useRightSidebarActivityItems } from './activity-bar/use-right-sidebar-activity-items'
 import { useRightSidebarTabRouting } from './activity-bar/use-right-sidebar-tab-routing'
 import { useRightSidebarPanelWidth } from './layout/use-right-sidebar-panel-width'
+import { BotGroupNeedsYouPublisher } from '../bots/bot-group-needs-you-publisher'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { appStoreActions } from '@/store/actions'
 
@@ -92,22 +93,9 @@ function RightSidebarInner(): React.JSX.Element {
   const activityBarPosition = useAppStoreKey('activityBarPosition')
   const setActivityBarPosition = appStoreActions.setActivityBarPosition
   const [topActivityStripWidth, setTopActivityStripWidth] = useState<number | null>(null)
-  const {
-    visibleItems: availableItems,
-    activeFolderWorkspaceKey,
-    pluginSystemEnabled,
-    pluginFetchStatus,
-    installedPluginTabKeys,
-    isBotPage
-  } = useRightSidebarActivityItems({ rightSidebarOpen })
-  const { effectiveTab, selectActivityTab } = useRightSidebarTabRouting({
-    visibleItems: availableItems,
-    activeFolderWorkspaceKey,
-    pluginSystemEnabled,
-    pluginFetchStatus,
-    installedPluginTabKeys,
-    isBotPage
-  })
+  const activityItems = useRightSidebarActivityItems({ rightSidebarOpen })
+  const { visibleItems: availableItems, isBotPage, isGroupHome, groupMembers } = activityItems
+  const { effectiveTab, selectActivityTab } = useRightSidebarTabRouting(activityItems)
 
   const { order, botOrder, hidden } = useAppStoreFields(
     ['activityBarOrder', 'activityBarBotOrder', 'activityBarHidden'],
@@ -361,6 +349,10 @@ function RightSidebarInner(): React.JSX.Element {
             ) : null}
             {shownPluginPanel ? null : panelContent}
             <RetainedPluginPanels shownTabKey={shownPluginPanel} />
+            {/* Publishes the group's Needs you while a plugin tab or a creation unmounts the panel that also publishes it. */}
+            {rightSidebarOpen && isGroupHome && (
+              <BotGroupNeedsYouPublisher members={groupMembers} />
+            )}
           </RightSidebarPanelCard>
         </div>
 

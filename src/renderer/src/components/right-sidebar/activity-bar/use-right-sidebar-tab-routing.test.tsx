@@ -30,7 +30,9 @@ function mountRouting(visibleItems: ActivityBarItem[]): (items: ActivityBarItem[
         pluginSystemEnabled: false,
         pluginFetchStatus: 'ready',
         installedPluginTabKeys: new Set(),
-        isBotPage: false
+        isBotPage: false,
+        isGroupHome: false,
+        groupMembers: []
       }),
     { initialProps: visibleItems }
   )
@@ -71,4 +73,24 @@ it('publishes nothing when mounted during creation, then the shown tab once it e
 
   setCreationShown(false)
   expect(published()).toBe('explorer')
+})
+
+it('leads a group home with its first tab over a stored plugin tab', () => {
+  const pluginTab = 'plugin:test.panel/panel'
+  useAppStore.setState({ rightSidebarTab: pluginTab })
+  const { result } = renderHook(() =>
+    useRightSidebarTabRouting({
+      visibleItems: [item('bot-activity'), item(pluginTab)],
+      activeFolderWorkspaceKey: null,
+      pluginSystemEnabled: false,
+      pluginFetchStatus: 'ready',
+      installedPluginTabKeys: new Set(),
+      isBotPage: false,
+      isGroupHome: true,
+      groupMembers: []
+    })
+  )
+
+  expect(result.current.effectiveTab).toBe('bot-activity')
+  expect(published()).toBe('bot-activity')
 })
