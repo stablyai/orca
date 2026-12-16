@@ -64,7 +64,10 @@ export function routeBotOpen(
       targetKind: target.kind,
       reason
     })
-    routeWorkspaceSelectionToOwner(homeWorkspaceKey, bot.hostId)
+    // Keep the sender's file error visible.
+    if (target.kind !== 'file') {
+      routeWorkspaceSelectionToOwner(homeWorkspaceKey, bot.hostId)
+    }
     onResult?.(false)
   }
   void openBot({ hostId: bot.hostId, homeWorkspaceKey, botId: bot.id, target }).then(

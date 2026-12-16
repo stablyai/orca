@@ -109,6 +109,7 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
     this.credentialAbortController = new AbortController()
     this.setState('connecting')
     this.killProxy()
+    this.ssh2AgentForwardEnabled = false
     this.keyboardInteractiveCancelled = false
     this.keyboardInteractivePasswordState = { passwordAutoAnswered: false }
 
@@ -252,6 +253,7 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
       hostKeyRejection: () => verdict.rejection,
       adoptClient: (client) => {
         this.client = client
+        this.ssh2AgentForwardEnabled = Boolean(config.agentForward)
         this.proxyProcess = null
         this.setupDisconnectHandler(client)
       },

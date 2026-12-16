@@ -17,6 +17,7 @@ import {
 import { Pressable, Text, View, type HostInstance, type TextInputInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { WifiOff, X } from 'lucide-react-native'
+import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { BotItem, BotItemCommentSkill } from '../../../../src/shared/bots/bot-items'
 import type { BotItemWaitingLine } from '../../../../src/shared/bots/bot-item-question-answers'
 import type { BotItemReplyMarkState } from '../../../../src/shared/bots/bot-item-reply-target'
@@ -31,6 +32,7 @@ import {
 } from '../../../../src/shared/skills/capabilities/skill-install-capability'
 import { MobileNativeChatComposerSuggestions } from '../../session/native-chat/composer/menus/MobileNativeChatComposerMenu'
 import { useMobileNativeChatComposerMenu } from '../../session/native-chat/composer/menus/use-mobile-native-chat-composer-menu'
+import { useMobileNativeChatMentionBots } from '../../session/native-chat/composer/menus/use-mobile-native-chat-mention-bots'
 import { shownDictationPreview } from '../../session/native-chat/composer/menus/mobile-native-chat-bot-mention-display'
 import { useMobileNativeChatWorkspaceCatalog } from '../../session/native-chat/composer/attachments/use-mobile-native-chat-workspace-catalog'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
@@ -81,7 +83,9 @@ export type BotItemWaitingQuestion = BotItemWaitingLine & { asker: string }
 
 export function MobileBotItemCommentBox({
   client,
+  hostKey,
   hostId,
+  executionHost,
   bot,
   item,
   online,
@@ -94,9 +98,11 @@ export function MobileBotItemCommentBox({
   fieldRef: input
 }: {
   client: RpcClient | null
+  hostKey: string
   hostId: string
-  /** The item's bot: its folder's files list at `@` and its skills at `/`, as in its chat. */
-  bot: { folderWorkspaceId: string; agent: string }
+  executionHost?: ExecutionHostId
+  /** The item's bot: its host's bots and folder's files list at `@` and its skills at `/`, as in its chat. */
+  bot: { id: string; folderWorkspaceId: string; agent: string }
   item: BotItem
   online: boolean
   hostName: string
@@ -142,9 +148,7 @@ export function MobileBotItemCommentBox({
     shownDrafts.set(key, setText)
     // Text returned to the draft between the first render and this registration shows too.
     setTextState(drafts.get(key) ?? '')
-    return () => {
-      shownDrafts.delete(key)
-    }
+    return () => void shownDrafts.delete(key)
   }, [key, setText])
   // A late transcript lands in this item's draft even after the box closed.
   const insertDictation = useCallback(
@@ -152,23 +156,30 @@ export function MobileBotItemCommentBox({
     [setText, key]
   )
   const boxRef = useRef<HostInstance>(null)
+  const discoverWorkspaceSkills = useRouteCapability(SKILL_DISCOVER_WORKSPACE_CAPABILITY)
+  const discoverCompactSkills = useRouteCapability(SKILL_DISCOVER_COMPACT_CAPABILITY)
+  const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
   const imageSource = useMemo(
-    () => (client ? { client, worktreeId: folderWorkspaceKey(bot.folderWorkspaceId) } : undefined),
-    [client, bot.folderWorkspaceId]
+    () => (client ? { client, worktreeId } : undefined),
+    [client, worktreeId]
   )
   const catalog = useMobileNativeChatWorkspaceCatalog(
     {
       hostId,
       client,
-      worktreeId: folderWorkspaceKey(bot.folderWorkspaceId),
-      agentSessionHostSupport: {
-        discoverWorkspaceSkills: useRouteCapability(SKILL_DISCOVER_WORKSPACE_CAPABILITY),
-        discoverCompactSkills: useRouteCapability(SKILL_DISCOVER_COMPACT_CAPABILITY)
-      }
+      worktreeId,
+      agentSessionHostSupport: { discoverWorkspaceSkills, discoverCompactSkills }
     },
     bot.agent
   )
-  // The chat composer's `@` files and `/` skills; commands act on a chat, which a comment is not.
+  // The chat composer's `@` bots/files and `/` skills; commands act on a chat, which a comment is not.
+  const mentionBots = useMobileNativeChatMentionBots(true, {
+    client,
+    hostKey,
+    pairedHostId: hostId,
+    executionHost,
+    selfBotId: bot.id
+  })
   const hidden = useMobileNativeChatHiddenCharacters(key, text)
   const menu = useMobileNativeChatComposerMenu({
     value: text,
@@ -177,6 +188,7 @@ export function MobileBotItemCommentBox({
     agent: bot.agent,
     structuredCatalog: undefined,
     skillsOnly: true,
+    mentionBots,
     filePaths: catalog.nativeChatFilePaths,
     onNeedFiles: catalog.loadNativeChatFiles,
     skillDiscovery: catalog.nativeChatSkills,
@@ -184,22 +196,24 @@ export function MobileBotItemCommentBox({
     // A scanned skill names no file chat would send; the comment's mail names the one it was found at.
     onPickSkill: (skill) => {
       const path = skill.path ?? skill.sources[0]?.skillFilePath
-      const name = skill.token.slice(1)
-      if (path) {
-        const kept = (pickedSkills.get(key) ?? NO_SKILLS).filter((held) => held.name !== name)
-        pickedSkills.set(key, [...kept, { name, path }])
+      if (!path) {
+        return
       }
+      const name = skill.token.slice(1)
+      pickedSkills.set(key, [
+        ...(pickedSkills.get(key) ?? NO_SKILLS).filter((held) => held.name !== name),
+        { name, path }
+      ])
     },
     focusField: () => input.current?.focus()
   })
-  const placeCaret = menu.placeCaret
   const scope = `bot-item-comment:${uid}`
   const { focused, fieldFocusProps } = useMobileComposerFocus(scope)
   const dictation = useMobileNativeChatComposerDictation({
     draftScopeKey: scope,
     value: text,
     insertDictation,
-    placeCaret
+    placeCaret: menu.placeCaret
   })
   const photos = useBotDraftImages({
     client,
@@ -244,8 +258,7 @@ export function MobileBotItemCommentBox({
       )
       // Refused, the comment stays in the box, saying why.
       if (limit) {
-        setError(botItemHeldAnswersLimitNotice(t, limit))
-        return
+        return setError(botItemHeldAnswersLimitNotice(t, limit))
       }
       triggerSelection()
       pickedSkills.delete(key)
@@ -260,16 +273,16 @@ export function MobileBotItemCommentBox({
         { host: hostName }
       )
     : hidden.removal && hiddenCharacterRemovalNotice(hidden.removal, t)
-  const collapsed =
-    !focused &&
-    displayedText === '' &&
-    photos.images.length === 0 &&
-    !micLive &&
-    !dictationFailed &&
-    menu.rows.length === 0 &&
-    !quote &&
-    !error &&
-    !notice
+  const hasChrome = Boolean(
+    photos.images.length ||
+    micLive ||
+    dictationFailed ||
+    menu.rows.length ||
+    quote ||
+    error ||
+    notice
+  )
+  const collapsed = !focused && displayedText === '' && !hasChrome
   const collapse = useMobileNativeChatComposerCollapse(collapsed)
   const placeholderText = !quote
     ? t('bots.items.comment.add', 'Add a comment…')
@@ -278,7 +291,12 @@ export function MobileBotItemCommentBox({
       : t('bots.items.comment.replyTo', 'Reply to {{name}}…', { name: quote.asker })
   return (
     <View ref={boxRef} style={styles.group}>
-      <MobileNativeChatComposerSuggestions anchorRef={boxRef} rows={menu.rows} onPick={menu.pick} />
+      <MobileNativeChatComposerSuggestions
+        anchorRef={boxRef}
+        rows={menu.rows}
+        onPick={menu.pick}
+        onOpenBotChats={menu.openBotChats}
+      />
       <Animated.View style={[chatStyles.bar, collapse.frame]}>
         <View
           style={[chatStyles.barContent, collapsed && chatStyles.barContentPill]}
@@ -327,14 +345,7 @@ export function MobileBotItemCommentBox({
                 dictation.readSelection(menu.dictationAnchor(event))
                 menu.onSelectionChange(event.nativeEvent.selection)
               }}
-              onKeyboardSubmit={() => {
-                const first = menu.rows[0]
-                if (first) {
-                  menu.pick(first)
-                } else {
-                  send()
-                }
-              }}
+              onKeyboardSubmit={() => void (menu.submit() || send())}
               multiline
               textAlignVertical="top"
               accessibilityLabel={

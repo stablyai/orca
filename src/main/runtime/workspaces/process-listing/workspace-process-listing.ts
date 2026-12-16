@@ -218,7 +218,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
 
   /** CI-line watches run on every host once it serves (`admit`), whether or not a chat was ever opened. */
   startPullRequestWatches(options: { admit?: boolean } = {}): void {
-    void import('../../agent-session/installation/runtime-structured-agent-session-bootstrap').then(
+    void import('../../agent-session/lifecycle/pr-watch-workspace-sources').then(
       ({ startRuntimePullRequestWatches }) =>
         startRuntimePullRequestWatches(
           {

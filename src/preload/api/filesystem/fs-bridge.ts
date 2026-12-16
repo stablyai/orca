@@ -1,6 +1,7 @@
 import type { PathExistenceResult } from '../../../shared/file-access/path-existence-batch'
 import type { PathStat } from '../../../shared/file-access/path-stat'
 import { ipcRenderer, webUtils } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type {
   PrepareDroppedPathsRequest,
   PreparedDroppedPaths
@@ -98,8 +99,7 @@ export const fsApi = {
       _event: Electron.IpcRendererEvent,
       payload: LocalLogTailChangedPayload
     ): void => callback(payload)
-    ipcRenderer.on('fs:localLogTailChanged', listener)
-    return () => ipcRenderer.removeListener('fs:localLogTailChanged', listener)
+    return subscribeToIpc('fs:localLogTailChanged', listener)
   },
   downloadFile: (args: {
     filePath: string
@@ -276,19 +276,16 @@ export const fsApi = {
   onAgentSessionAttachmentUploadProgress: (callback) => {
     const listener = (_: Electron.IpcRendererEvent, p: AgentSessionAttachmentUploadProgressEvent) =>
       callback(p)
-    ipcRenderer.on('agentSessionAttachment:uploadProgress', listener)
-    return () => ipcRenderer.removeListener('agentSessionAttachment:uploadProgress', listener)
+    return subscribeToIpc('agentSessionAttachment:uploadProgress', listener)
   },
   watchWorktree: (args) => ipcRenderer.invoke('fs:watchWorktree', args),
   unwatchWorktree: (args) => ipcRenderer.invoke('fs:unwatchWorktree', args),
   onFsChanged: (callback) => {
     const listener = (_: Electron.IpcRendererEvent, p: FsChangedPayload) => callback(p)
-    ipcRenderer.on('fs:changed', listener)
-    return () => ipcRenderer.removeListener('fs:changed', listener)
+    return subscribeToIpc('fs:changed', listener)
   },
   onWatchPaused: (callback) => {
     const listener = (_: Electron.IpcRendererEvent, p: FsWatchPausedPayload) => callback(p)
-    ipcRenderer.on('fs:watchPaused', listener)
-    return () => ipcRenderer.removeListener('fs:watchPaused', listener)
+    return subscribeToIpc('fs:watchPaused', listener)
   }
 } satisfies PreloadApi['fs']

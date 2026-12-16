@@ -5,7 +5,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 
 async function copySignInLink(link: string): Promise<void> {
@@ -30,7 +30,9 @@ export function OrcaSignInButton({
 }): React.JSX.Element {
   const t = useTranslate()
   const connect = appStoreActions.connectCurrentOrcaProfile
-  const signingIn = useAppStore((state) => Boolean(state.orcaProfileSignInProgress))
+  const signingIn = useAppStoreKey('orcaProfileSignInProgress', (orcaProfileSignInProgress) =>
+    Boolean(orcaProfileSignInProgress)
+  )
   const mountedRef = useMountedRef()
   return (
     <Button
@@ -65,7 +67,10 @@ export function OrcaSignInWaitNotice({
   cancelLabel?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const link = useAppStore((state) => state.orcaProfileSignInProgress?.link)
+  const link = useAppStoreKey(
+    'orcaProfileSignInProgress',
+    (orcaProfileSignInProgress) => orcaProfileSignInProgress?.link
+  )
   if (!link) {
     return null
   }

@@ -12,6 +12,7 @@ import {
 } from '@/lib/provider-accounts/antigravity-account-switch-toasts'
 import { selectAntigravityAccount } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
 import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { ACCOUNTS_SECTION_IDS } from '../../settings/accounts/accounts-search'
 import { useOnLaterChange } from '../../settings/accounts/providers/use-on-later-change'
@@ -56,6 +57,16 @@ type AntigravitySwitcherRow = {
   /** True when agy already holds this account and launches keep it, so clicking is a no-op. */
   current: boolean
   cachedUsage: ProviderRateLimits | null
+}
+
+function isLocalDarwinDesktopHost(owner: AccountOwner, target: AntigravityAccountTarget): boolean {
+  return (
+    owner.target.kind === 'local' &&
+    target.runtime === 'host' &&
+    !isWebClientLocation() &&
+    typeof window !== 'undefined' &&
+    window.api?.platform?.get?.()?.platform === 'darwin'
+  )
 }
 
 function resolveAntigravityTarget(
@@ -141,6 +152,7 @@ function AntigravitySwitcherForOwner({
   const fetchInactiveAntigravityAccountUsage = appStoreActions.fetchInactiveAntigravityAccountUsage
 
   const targetRuntime = runtimeTarget.runtime
+  const darwinUsageMenu = isLocalDarwinDesktopHost(owner, runtimeTarget)
   const streamAccounts = antigravity.usageMetadata?.unverifiableOwner
     ? []
     : (ownerUsage.rateLimits.antigravityAccounts ?? [])
@@ -152,6 +164,7 @@ function AntigravitySwitcherForOwner({
   const { state, activeAccountId, selectedAccountId, refresh, apply, captureSequence } =
     useAgyAccountList(owner.target, runtimeTarget, {
       follow: open,
+      usageMenu: darwinUsageMenu,
       fallback: {
         liveAccountId,
         activeAccountId: streamActiveId,
@@ -161,16 +174,25 @@ function AntigravitySwitcherForOwner({
 
   // If the usage stream reports a new active account while open (e.g. WSL or remote client switch),
   // re-list once instead of overriding store state with a potentially stale stream id.
-  useOnLaterChange(open ? streamActiveId : null, () => void refresh({ fresh: true, quiet: true }))
+  useOnLaterChange(
+    open ? streamActiveId : null,
+    () => void refresh({ fresh: true, quiet: true }),
+    darwinUsageMenu && !open
+  )
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean): void => {
       setOpen(nextOpen)
-      if (nextOpen && owner.target.kind === 'local' && targetRuntime === 'host') {
+      if (
+        nextOpen &&
+        owner.target.kind === 'local' &&
+        targetRuntime === 'host' &&
+        !darwinUsageMenu
+      ) {
         void fetchInactiveAntigravityAccountUsage()
       }
     },
-    [fetchInactiveAntigravityAccountUsage, owner.target.kind, targetRuntime]
+    [darwinUsageMenu, fetchInactiveAntigravityAccountUsage, owner.target.kind, targetRuntime]
   )
 
   const openAccountSettings = useCallback((): void => {
@@ -360,6 +382,12 @@ function AntigravitySwitcherForOwner({
               label={row.label}
               detail={row.detail}
               active={row.active}
+              paused={
+                owner.wslHostDistro === null &&
+                targetRuntime === 'host' &&
+                row.id !== null &&
+                ownerUsage.pausedAccounts?.antigravity?.has(row.id)
+              }
               disabled={isSwitching || row.current}
               onSelect={(event) => {
                 // Keep the menu open while switching so any running-terminal prompt stays in flow.
