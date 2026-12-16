@@ -1,5 +1,6 @@
 import {
   acpEffortOption,
+  acpInteractionModeOption,
   acpListedModels,
   acpSelectByCategory,
   acpSelectChoices
@@ -191,6 +192,7 @@ export function buildAcpOptionsMenu(
     | 'modelVariantFamilies'
     | 'invalidOptionValue'
     | 'fastConfigId'
+    | 'interactionModes'
     | 'wireEffortValue'
   >,
   configOptions: readonly SessionConfigOption[],
@@ -200,6 +202,10 @@ export function buildAcpOptionsMenu(
   const modelOption = acpSelectByCategory(configOptions, 'model')
   const effortOption = acpEffortOption(configOptions)
   const current = acpCurrentModelAndEffort(dialect, configOptions, state)
+  const interactionMode = acpInteractionModeOption(
+    dialect.interactionModes,
+    acpSelectByCategory(configOptions, 'mode')
+  )
   const models = acpModelMenuModels({
     dialect,
     modelOption,
@@ -218,6 +224,7 @@ export function buildAcpOptionsMenu(
       current: {
         ...(current.model ? { model: current.model } : {}),
         ...(current.effort !== undefined ? { effort: current.effort } : {}),
+        ...(interactionMode ? { interactionMode } : {}),
         confirmed
       }
     },

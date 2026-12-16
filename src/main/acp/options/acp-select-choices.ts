@@ -6,7 +6,10 @@ import {
   type SessionModelState
 } from '../generated/acp-protocol.generated'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
-import { isAgentSessionInteractionMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+import {
+  type AgentSessionInteractionMode,
+  isAgentSessionInteractionMode
+} from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 
@@ -131,4 +134,24 @@ export function acpInteractionModeValue(
     acpSelectChoices(modeOption).some((choice) => choice.value === native)
     ? native
     : null
+}
+
+/**
+ * The session's advertised Build/Plan mode, only when its mode select maps both Orca modes.
+ * A missing mode select or a menu without either choice cannot apply that mode.
+ */
+export function acpInteractionModeOption(
+  interactionModes: AcpDialect['interactionModes'],
+  modeOption: SelectOption | null
+): AgentSessionInteractionMode | undefined {
+  if (!interactionModes || !modeOption) {
+    return undefined
+  }
+  const choices = acpSelectChoices(modeOption)
+  const hasDefault = choices.some((choice) => choice.value === interactionModes.default)
+  const hasPlan = choices.some((choice) => choice.value === interactionModes.plan)
+  if (!hasDefault || !hasPlan) {
+    return undefined
+  }
+  return modeOption.currentValue === interactionModes.plan ? 'plan' : 'default'
 }

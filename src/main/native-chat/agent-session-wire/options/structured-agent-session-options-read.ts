@@ -24,6 +24,7 @@ import { journalOpenReadRefusal } from '../../agent-session-journal/replay/journ
 import {
   confirmedCurrentOptions,
   structuredAgentSessionCapabilityView,
+  structuredAgentSessionInteractionMode,
   type StructuredAgentSessionLiveOptions,
   type StructuredAgentSessionRestingOptions as RestingOptions
 } from './structured-agent-session-option-models'
@@ -172,6 +173,11 @@ export async function readStructuredAgentSessionOptions(
   const saved: Readonly<Record<string, string>> = effort ? { ...choices, effort } : choices
   const projected = live?.projectCurrent?.({ ...saved, ...(model ? { model } : {}) })
   const reportedEffort = projected?.confirmed?.includes('effort') ? projected.effort : undefined
+  const interactionMode = structuredAgentSessionInteractionMode(
+    context.deps.agents.definition(agent)?.restingOptions,
+    live,
+    saved
+  )
   const current = {
     ...selected.current,
     ...options.current,
@@ -186,13 +192,7 @@ export async function readStructuredAgentSessionOptions(
     fastMode:
       selected.current.fastMode ??
       (model === options.current.model ? options.current.fastMode : undefined),
-    // The saved tier as the shared speed rule runs it under the saved model.
-    ...(context.deps.agents.definition(agent)?.restingOptions.acceptsKey('interactionMode')
-      ? {
-          interactionMode:
-            saved.interactionMode === 'plan' ? ('plan' as const) : ('default' as const)
-        }
-      : {}),
+    ...(interactionMode ? { interactionMode } : {}),
     serviceTier:
       saved.serviceTier !== undefined
         ? selected.current.serviceTier

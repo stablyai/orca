@@ -4,6 +4,7 @@ import type {
   InitializeResponse,
   SessionConfigOption
 } from '../generated/acp-protocol.generated'
+import { buildAcpOptionsMenu } from '../options/acp-model-menu'
 import { resolveAcpOptionWrite } from '../options/acp-option-write-resolution'
 import { OMP_ACP_DIALECT } from './omp-dialect'
 import {
@@ -65,6 +66,9 @@ it('ignores OMP info updates without a readable goal', () => {
   expect(reported(info())).toBeUndefined()
   expect(reported(info({}, 'Title'))).toBeUndefined()
   expect(reported(info(goal('unknown')))).toBeUndefined()
+  expect(reported(info(goal('constructor')))).toBeUndefined()
+  expect(reported(info(goal('toString')))).toBeUndefined()
+  expect(reported(info(goal('__proto__')))).toBeUndefined()
   expect(reported(info(goal('active', { objective: '   ' })))).toBeUndefined()
   expect(
     OMP_ACP_DIALECT.notification?.(
@@ -115,4 +119,38 @@ it('maps OMP plan mode to the ACP mode config option', () => {
   expect(
     resolveAcpOptionWrite(OMP_ACP_DIALECT, [modeOption], null, 'interactionMode', 'default')
   ).toEqual({ method: 'config', configId: 'mode', value: 'default' })
+})
+
+it('exposes Build/Plan only while the OMP mode select advertises both choices', () => {
+  const modeOption = (
+    options: { value: string; name: string }[],
+    currentValue = 'default'
+  ): SessionConfigOption => ({
+    id: 'mode',
+    name: 'Mode',
+    category: 'mode',
+    type: 'select',
+    currentValue,
+    options
+  })
+  const both = modeOption(
+    [
+      { value: 'default', name: 'Default' },
+      { value: 'plan', name: 'Plan' }
+    ],
+    'plan'
+  )
+  expect(buildAcpOptionsMenu(OMP_ACP_DIALECT, [both], null, 'unknown').current).toMatchObject({
+    interactionMode: 'plan'
+  })
+  const defaultOnly = modeOption([{ value: 'default', name: 'Default' }])
+  expect(
+    buildAcpOptionsMenu(OMP_ACP_DIALECT, [defaultOnly], null, 'unknown').current.interactionMode
+  ).toBeUndefined()
+  expect(
+    buildAcpOptionsMenu(OMP_ACP_DIALECT, [], null, 'unknown').current.interactionMode
+  ).toBeUndefined()
+  expect(
+    resolveAcpOptionWrite(OMP_ACP_DIALECT, [defaultOnly], null, 'interactionMode', 'plan')
+  ).toBeNull()
 })

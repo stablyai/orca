@@ -37,7 +37,7 @@ function goalReport(value: unknown): AcpThreadGoalReport | undefined {
   if (goal.status === 'dropped') {
     return { goal: null }
   }
-  const status = STATUS[goal.status]
+  const status = Object.hasOwn(STATUS, goal.status) ? STATUS[goal.status] : undefined
   if (!status) {
     return undefined
   }

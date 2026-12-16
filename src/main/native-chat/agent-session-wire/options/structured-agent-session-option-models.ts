@@ -78,6 +78,22 @@ export function structuredAgentSessionCapabilityView(
   }
 }
 
+/** Resolve the next-turn interaction mode, honoring a live adapter's advertised mode choices. */
+export function structuredAgentSessionInteractionMode(
+  rules: { acceptsKey: (key: string) => boolean; interactionModeAdvertised?: true } | undefined,
+  live: Pick<AgentSessionOptionsResult, 'current'> | null,
+  saved: Readonly<Record<string, string>>
+): 'default' | 'plan' | undefined {
+  if (rules?.acceptsKey('interactionMode') !== true) {
+    return undefined
+  }
+  const liveMode = live?.current.interactionMode
+  if (rules.interactionModeAdvertised === true && live !== null && liveMode === undefined) {
+    return undefined
+  }
+  return liveMode ?? (saved.interactionMode === 'plan' ? 'plan' : 'default')
+}
+
 export function confirmedCurrentOptions(
   current: AgentSessionOptionsResult['current'],
   reported: AgentSessionOptionsResult['current'],

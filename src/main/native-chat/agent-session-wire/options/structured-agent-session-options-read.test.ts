@@ -159,6 +159,42 @@ it('narrows live steering from declared capability and never widens it', async (
   expect((await omp.read()).steering).toBe('queue')
 })
 
+it('projects Build/Plan only when a live OMP session advertises both mode choices', async () => {
+  const omp = optionRefreshHost({
+    provider: 'omp',
+    options: {},
+    definition: acpStructuredAgentDefinition({
+      ...ANTIGRAVITY_LAUNCH_SPEC,
+      agent: 'omp',
+      dialect: OMP_ACP_DIALECT
+    })
+  })
+  const seed = getAgentSessionOptionCatalog('omp')!
+  const shown = async () => {
+    const answer = await omp.read()
+    const state = applyStructuredAgentSessionOptions(
+      createStructuredAgentSessionOptionState('omp', seed),
+      seed,
+      answer
+    )
+    return {
+      current: answer.current.interactionMode,
+      descriptor: structuredAgentSessionOptionSnapshot(state).some(
+        (entry) => entry.id === 'interactionMode'
+      )
+    }
+  }
+
+  // Before a child runs there is no live mode menu to contradict the definition.
+  expect(await shown()).toEqual({ current: 'default', descriptor: true })
+  // A live session without a mode select (or with only Default) advertises no Build/Plan control.
+  omp.live = { models: [], current: {}, steering: 'queue' }
+  expect(await shown()).toEqual({ current: undefined, descriptor: false })
+  // Both choices advertised: the session's current mode is reflected.
+  omp.live = { models: [], current: { interactionMode: 'plan' }, steering: 'queue' }
+  expect(await shown()).toEqual({ current: 'plan', descriptor: true })
+})
+
 const AGY_FAMILY_CATALOG = parseAgyModelListing(
   [
     'gemini-4-neon-xhigh\tGemini 4 Neon (Extra high)',
