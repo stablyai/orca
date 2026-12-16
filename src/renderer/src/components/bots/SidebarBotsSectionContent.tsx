@@ -1,4 +1,4 @@
-import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
 import { useTranslate } from '@/i18n/use-translate'
@@ -8,7 +8,7 @@ import { useKnownNoBot } from '@/lib/bot-known-no-bot'
 import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
-import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
+import * as group from '../../../../shared/sidebar-list/sections/group-keys'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import type { SidebarBotsSectionProps } from './SidebarBotsSection'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -38,10 +38,12 @@ import {
   summarizeBotPreview
 } from '../../../../shared/bots/bot-collapsed-preview'
 import { BotSidebarSearchHost } from './BotSidebarSearch'
+import { observeBotActiveLine } from './bot-auto-unfold-memory'
+import { readSidebarRevealTarget } from '../sidebar/sidebar-reveal-target-state'
 import { useBotCollapseAll } from './use-bot-collapse-all'
 import { useBotSidebarSearch } from './use-bot-sidebar-search'
 import { useBotsSidebarReveal } from './bots-sidebar-reveal'
-import { BotsRevealProvider } from './bots-sidebar-reveal-context'
+import { BotsRevealProvider, type BotsRevealRequest } from './bots-sidebar-reveal-context'
 import { findBotsRevealElement } from './bots-sidebar-reveal-dom'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
 import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
@@ -55,15 +57,19 @@ import {
   useBotWindowShortcutTargetsSync
 } from './bot-window-scope'
 import { appStoreActions } from '@/store/actions'
-import {
-  useBotsActiveHome,
-  useBotsKeyboardCyclePublication
-} from './bots-keyboard-cycle-publication'
+import * as cycle from './bots-keyboard-cycle-publication'
 
 const BotEntry = lazyWithPreload(
   () => import('./BotSidebarEntry').then((module) => ({ default: module.BotSidebarEntry })),
   { reloadKey: 'bot-sidebar-entry' }
 )
+
+// The live reveal still scrolls, but its completion must no longer start an editor.
+function cancelWorkerRename(request: BotsRevealRequest | null): void {
+  if (request?.beginRename) {
+    request.beginRename = false
+  }
+}
 
 /** Lists bots from this computer and paired servers in the sidebar. */
 export function SidebarBotsSectionContent({
@@ -80,7 +86,7 @@ export function SidebarBotsSectionContent({
 }): React.JSX.Element {
   const t = useTranslate()
   const hasRequests = useSharedBotRequests(!windowScoped).length > 0 && !windowScoped
-  const savedCollapsed = useAppStoreKey('collapsedGroups', (s) => s.has(BOTS_GROUP_KEY))
+  const savedCollapsed = useAppStoreKey('collapsedGroups', (s) => s.has(group.BOTS_GROUP_KEY))
   const activeRoomId = useAppStore(selectActiveBotGroupRoomId)
   const cycleOrigin = useAppStoreFields(
     ['activeView', 'activeWorkspaceKey', 'activeWorktreeId'],
@@ -107,56 +113,35 @@ export function SidebarBotsSectionContent({
     () => getHostKeyedBotSidebarEntries(bots, groups, folderWorkspaces),
     [bots, groups, folderWorkspaces]
   )
-  const unresolvedClaims = useMemo(
-    () => (windowScoped ? collectUnresolvedBotWindowClaims(windowClaims, bots, savedEntries) : []),
-    [windowScoped, windowClaims, bots, savedEntries]
-  )
+  const unresolvedClaims = windowScoped
+    ? collectUnresolvedBotWindowClaims(windowClaims, bots, savedEntries)
+    : []
   // Compute home & worker statuses once and share across sorting and folded preview.
   const ownershipIndex = useWindowOwnershipIndex()
-  const poppedOutEntryKeys = useMemo(
-    () => poppedOutBotEntryKeys(savedEntries, ownershipIndex),
-    [savedEntries, ownershipIndex]
-  )
-  const savedHomeBots = useMemo(
-    () =>
-      savedEntries.map((entry) => ({
-        home: entry.home,
-        bot: entry.kind === 'bot' && !poppedOutEntryKeys.has(entry.id) ? entry.bot : null
-      })),
-    [savedEntries, poppedOutEntryKeys]
-  )
+  const poppedOutEntryKeys = poppedOutBotEntryKeys(savedEntries, ownershipIndex)
+  const savedHomeBots = savedEntries.map((entry) => ({
+    home: entry.home,
+    bot: entry.kind === 'bot' && !poppedOutEntryKeys.has(entry.id) ? entry.bot : null
+  }))
   const homeWorkers = useBotHomeWorkers(savedHomeBots)
-  const homeWorkersByHostIdentity = useMemo(
-    () =>
-      new Map(
-        savedEntries.map(({ home }, i) => [getFolderWorkspaceHostIdentity(home), homeWorkers[i]!])
-      ),
-    [savedEntries, homeWorkers]
+  const homeWorkersByHostIdentity = new Map(
+    savedEntries.map(({ home }, i) => [getFolderWorkspaceHostIdentity(home), homeWorkers[i]!])
   )
-  const savedRows = useMemo(() => savedEntries.filter((e) => e.kind === 'bot'), [savedEntries])
+  const savedRows = savedEntries.filter((e) => e.kind === 'bot')
   const savedFacts = useBotPreviewFacts(savedRows, homeWorkersByHostIdentity)
-  const sortSignals = useMemo(
-    () => new Map(savedFacts.map((fact) => [botSidebarEntryKey(fact.bot), fact.sortSignal])),
-    [savedFacts]
-  )
+  const sortSignals = new Map(savedFacts.map((f) => [botSidebarEntryKey(f.bot), f.sortSignal]))
   // Hide sleeping bots keeps the open bot and any popped-out bot (it is open in another window, §4.1).
-  const asleepIds = useMemo(
-    () =>
-      new Set(
-        savedFacts
-          .filter(
-            (fact) =>
-              botPreviewSignal(fact) === null &&
-              !poppedOutEntryKeys.has(botSidebarEntryKey(fact.bot)) &&
-              botWorkspaceId !== folderWorkspaceKey(fact.home.id) &&
-              !homeWorkersByHostIdentity
-                .get(getFolderWorkspaceHostIdentity(fact.home))
-                ?.workers.some((worker) => worker.id === activeWorkspaceId)
-          )
-          .map((fact) => botSidebarEntryKey(fact.bot))
-      ),
-    [savedFacts, poppedOutEntryKeys, activeWorkspaceId, botWorkspaceId, homeWorkersByHostIdentity]
-  )
+  const asleepIds = new Set<string>()
+  for (const fact of savedFacts) {
+    const key = botSidebarEntryKey(fact.bot)
+    const home = getFolderWorkspaceHostIdentity(fact.home)
+    const active =
+      botWorkspaceId === folderWorkspaceKey(fact.home.id) ||
+      homeWorkersByHostIdentity.get(home)?.workers.some((w) => w.id === activeWorkspaceId)
+    if (botPreviewSignal(fact) === null && !poppedOutEntryKeys.has(key) && !active) {
+      asleepIds.add(key)
+    }
+  }
   const entries = useBotSidebarArrangement(
     savedEntries,
     homeWorkers,
@@ -193,48 +178,66 @@ export function SidebarBotsSectionContent({
     setNewMenuOpen(false)
   }
   const collapseAll = useBotCollapseAll(entries, savedEntries)
-  const facts = useMemo(() => {
-    const factById = new Map(savedFacts.map((fact) => [botSidebarEntryKey(fact.bot), fact]))
-    return entries.flatMap((entry) => factById.get(entry.id) ?? [])
-  }, [savedFacts, entries])
+  // Record the active line even if its bot is still waiting for its first lazy mount.
+  const allCollapsed = collapseAll?.allCollapsed
+  useLayoutEffect(() => {
+    const target = allCollapsed ? readSidebarRevealTarget() : null
+    if (target?.section === 'bots' && target.worker) {
+      const home = savedEntries.find((e) => e.id === target.entryKey)?.home
+      if (home) {
+        const line = target.worker.ancestors[0] ?? target.worker
+        observeBotActiveLine(group.getLineageGroupKey(folderWorkspaceKey(home.id)), line.id, true)
+      }
+    }
+  }, [allCollapsed, savedEntries])
+  const factById = new Map(savedFacts.map((fact) => [botSidebarEntryKey(fact.bot), fact]))
+  const facts = entries.flatMap((entry) => factById.get(entry.id) ?? [])
   // Bots reorder through the project-group header drag: one root bucket, each bot's order saved on its host.
   const drag = useBotSidebarReorder(entries, listRef, draggable)
 
   const listShown = !collapsed && entries.length > 0
   const onlyBot = windowScoped && savedEntries.length === 1 && unresolvedClaims.length === 0
-  const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, homeWorkers, endForReveal)
+  const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, homeWorkers, () => {
+    endForReveal()
+    setPendingRenameKey(null)
+  })
   const revealId = pendingRenameKey ?? focusRequest?.entryId ?? reveal.request?.target.entryKey
   // Previous/Next workspace reaches the bot rows on screen, and a held key previews them as in Projects.
-  useBotsKeyboardCyclePublication({ entries, listRef, listShown, onOpenBot })
-  const { keyboardPreview, isActiveHome } = useBotsActiveHome(botWorkspaceId, entries)
-  const handleRenameEntry = useCallback(
-    (entryKey: string) => {
-      endForReveal()
-      setPendingRenameKey(entryKey)
-      if (useAppStore.getState().collapsedGroups.has(BOTS_GROUP_KEY)) {
-        appStoreActions.toggleCollapsedGroup(BOTS_GROUP_KEY)
-      }
-    },
-    [endForReveal]
-  )
-  const rowFocus = focusRequest || keyboardPreview || reveal.request?.beginRename
-  const cancelRename =
-    !sidebarOpen || collapsed || searchOpen || newMenuOpen || creation || editingGroup || rowFocus
+  cycle.useBotsKeyboardCyclePublication({ entries, listRef, listShown, onOpenBot })
+  const { keyboardPreview, isActiveHome } = cycle.useBotsActiveHome(botWorkspaceId, entries)
+  const handleRenameEntry = (entryKey: string) => {
+    cancelWorkerRename(reveal.request)
+    endForReveal()
+    setPendingRenameKey(entryKey)
+    if (useAppStore.getState().collapsedGroups.has(group.BOTS_GROUP_KEY)) {
+      appStoreActions.toggleCollapsedGroup(group.BOTS_GROUP_KEY)
+    }
+  }
+  const busy = Boolean(searchOpen || newMenuOpen || creation || editingGroup)
+  const cancelRename = !sidebarOpen || collapsed || busy || !!focusRequest || !!keyboardPreview
   if (pendingRenameKey && (cancelRename || !entries.some((e) => e.id === pendingRenameKey))) {
     setPendingRenameKey(null)
   }
   useLayoutEffect(() => {
     const list = listRef.current
+    const worker = reveal.request
+    if (worker?.beginRename && list) {
+      if (cancelRename) {
+        return cancelWorkerRename(worker)
+      }
+      const getWorker = () => findBotsRevealElement(list, worker.target, 3)
+      return watchPendingSidebarRename(getWorker, () => cancelWorkerRename(worker))
+    }
     if (!pendingRenameKey || !list) {
       return
     }
     botSidebarVirtualScrollers.get(list)?.(pendingRenameKey)
     const getRow = () => findBotsRevealElement(list, { entryKey: pendingRenameKey }, 1)
     return watchPendingSidebarRename(getRow, () => setPendingRenameKey(null))
-  }, [pendingRenameKey])
+  }, [pendingRenameKey, reveal.request, cancelRename])
   const toggleBots = (): void => {
     if (!search.endForFold()) {
-      appStoreActions.toggleCollapsedGroup(BOTS_GROUP_KEY)
+      appStoreActions.toggleCollapsedGroup(group.BOTS_GROUP_KEY)
     }
   }
   const collapseLabel = collapsed

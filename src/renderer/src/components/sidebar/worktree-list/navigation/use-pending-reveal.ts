@@ -23,7 +23,7 @@ import {
   isPendingRevealOwnedOutsideProjects,
   MAX_REVEAL_RETRIES,
   preparePendingSidebarRowReveal,
-  resolvePendingWorktreeRevealTarget,
+  resolvePendingWorktreeRevealTarget as resolveWorktree,
   type PendingSidebarRevealArgs
 } from './pending-reveal-inputs'
 import { appStoreActions } from '@/store/actions'
@@ -118,10 +118,18 @@ export function usePendingSidebarReveal(
       target.worktreeId !== pendingRevealWorktree.worktreeId ||
       target.executionHostId !== (pendingRevealWorktree.executionHostId ?? null)
     ) {
-      cancel()
-      return
+      return cancel()
     }
-    return watchPendingSidebarRename(() => argsRef.current.scrollRef.current, cancel)
+    return watchPendingSidebarRename(() => {
+      const current = argsRef.current
+      const list = current.scrollRef.current
+      const { targetIndex } = resolveWorktree(current, pendingRevealWorktree)
+      const row = current.renderRows[targetIndex]
+      const id =
+        list && row && getPreferredMountedWorktreeOptionId(list, row, pendingRevealWorktree)
+      const option = id ? document.getElementById(id) : null
+      return list?.contains(option) ? option : null
+    }, cancel)
   }, [pendingRevealWorktree, clearPendingRevealWorktreeId])
 
   // The store replaces a row reveal with a workspace reveal and vice versa.
@@ -189,24 +197,17 @@ export function usePendingSidebarReveal(
       if (!pendingRevealWorktree || !isCurrent()) {
         return
       }
-      const currentRows = argsRef.current.renderRows
-      const { targetIndex, outcome } = resolvePendingWorktreeRevealTarget(
-        argsRef.current,
-        pendingRevealWorktree
-      )
+      const live = argsRef.current
+      const { targetIndex, outcome } = resolveWorktree(live, pendingRevealWorktree)
       if (outcome === 'clear') {
         finish(isPendingBotsReveal(pendingRevealWorktree))
         return
       }
-      if (
-        outcome !== 'scroll-and-clear' ||
-        unfoldProjectsSectionForReveal(argsRef.current) ||
-        !virtualizer
-      ) {
+      if (outcome !== 'scroll-and-clear' || unfoldProjectsSectionForReveal(live) || !virtualizer) {
         return
       }
-      const targetRow = currentRows[targetIndex]
-      const container = argsRef.current.scrollRef.current
+      const targetRow = live.renderRows[targetIndex]
+      const container = live.scrollRef.current
       const revealedOption = container
         ? revealMountedWorktreeElement(
             container,
