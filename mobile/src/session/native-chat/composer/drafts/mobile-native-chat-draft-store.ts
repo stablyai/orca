@@ -1,6 +1,7 @@
 import { useSyncExternalStore, type SetStateAction } from 'react'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { appendReturnedDraftText } from '../../../../../../src/shared/native-chat/input/drafts/returned-draft-text'
+import { isNativeChatPickedSkillDraft } from '../../../../../../src/shared/native-chat/input/commands/native-chat-side-chat-command'
 import {
   returnMobileNativeChatDraftAttachments,
   closeMobileNativeChatEditInputs,
@@ -112,9 +113,7 @@ export function readMobileNativeChatPickedSkills(draftKey: string): AgentJournal
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
+  return () => void listeners.delete(listener)
 }
 
 function writeDraft(
@@ -137,8 +136,8 @@ function writeDraft(
   if (userEdit) {
     pruneMobileNativeChatDraftSkills(draftKey, next)
   }
-  const skillOrigin =
-    userEdit && current?.skillOrigin !== next.split(/\s/, 1)[0] ? undefined : current?.skillOrigin
+  const origin = current?.skillOrigin
+  const skillOrigin = userEdit && !isNativeChatPickedSkillDraft(origin, next) ? undefined : origin
   drafts.set(draftKey, {
     text: next,
     editGeneration: (current?.editGeneration ?? 0) + 1,

@@ -19,6 +19,7 @@ import {
 } from '../../drafts/native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from '../../drafts/native-chat-draft-scope'
 import { promptHasAttachmentReferences } from '../editor/native-chat-prompt-document'
+import { promptHasAgentReferences } from './native-chat-agent-reference-send'
 
 export function withNativeChatSideChatRows(
   commands: readonly SlashCommandSuggestion[],
@@ -103,7 +104,7 @@ export function useNativeChatSideChatCommand(args: {
         nativeChatPendingAttachmentSnapshot(draftScopeKey).length > 0 ||
         promptHasAttachmentReferences(submitted.document) ||
         NATIVE_CHAT_PASTED_TEXT_TOKEN.test(draft) ||
-        mayHoldAgentReferences(draft)
+        (mayHoldAgentReferences(draft) && promptHasAgentReferences(submitted.document))
       ) {
         onError(
           translate(

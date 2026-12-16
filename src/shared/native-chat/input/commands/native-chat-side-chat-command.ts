@@ -10,20 +10,142 @@ export function isNativeChatSideChatCommand(
   return NATIVE_CHAT_SIDE_CHAT_COMMANDS.some((command) => command === name)
 }
 
-/** A side command at the start of a draft or after a transcript quote. */
-export function parseNativeChatSideChatDraft(draft: string): { question: string } | null {
-  const text = draft.trim()
-  const quote = text.startsWith('>')
-    ? /^(?:(?:>(?: [^\r\n]*)?\r?\n)+(?:[ \t]*\r?\n)+)+/.exec(text)?.[0]
-    : undefined
-  const command = quote ? text.slice(quote.length).trimStart() : text
-  const match = /^\/(?:side|btw)(?:\s+([\s\S]*))?$/i.exec(command)
+const SIDE_CHAT_COMMAND = /^(\/(?:side|btw))(?:\s+([\s\S]*))?$/i
+const LINE_BREAK = /\r\n|[\r\n\u2028\u2029]/g
+
+function isLineBreakCode(code: number): boolean {
+  return code === 10 || code === 13 || code === 0x2028 || code === 0x2029
+}
+
+function nextLineEnd(text: string, start: number): number {
+  let cursor = start
+  while (cursor < text.length && !isLineBreakCode(text.charCodeAt(cursor))) {
+    cursor++
+  }
+  return cursor
+}
+
+function afterLineBreak(text: string, lineEnd: number): number {
+  if (lineEnd >= text.length) {
+    return lineEnd
+  }
+  return text.charCodeAt(lineEnd) === 13 && text.charCodeAt(lineEnd + 1) === 10
+    ? lineEnd + 2
+    : lineEnd + 1
+}
+
+function isHorizontalWhitespace(text: string, index: number): boolean {
+  const code = text.charCodeAt(index)
+  if (code === 32 || code === 9 || code === 11 || code === 12) {
+    return true
+  }
+  return code > 127 && !isLineBreakCode(code) && /\s/.test(text[index])
+}
+
+function isBlankRange(text: string, start: number, end: number): boolean {
+  for (let i = start; i < end; i++) {
+    if (!isHorizontalWhitespace(text, i)) {
+      return false
+    }
+  }
+  return true
+}
+
+function isBlockquoteRange(text: string, start: number, end: number): boolean {
+  let spaces = 0
+  let i = start
+  while (i < end && spaces < 3 && text.charCodeAt(i) === 32) {
+    spaces++
+    i++
+  }
+  return i < end && text.charCodeAt(i) === 62
+}
+
+function matchSideChatDraft(
+  draft: string
+): { token: string; quoteStart: number; quoteEnd: number; rawQuestion: string } | null {
+  const trimmed = draft.trim()
+  const direct = SIDE_CHAT_COMMAND.exec(trimmed)
+  if (direct) {
+    return { token: direct[1], quoteStart: -1, quoteEnd: -1, rawQuestion: direct[2]?.trim() ?? '' }
+  }
+  if (!trimmed.startsWith('>')) {
+    return null
+  }
+  let lineStart = 0
+  while (lineStart < draft.length) {
+    const lineEnd = nextLineEnd(draft, lineStart)
+    if (!isBlankRange(draft, lineStart, lineEnd)) {
+      break
+    }
+    lineStart = afterLineBreak(draft, lineEnd)
+  }
+  const quoteStart = lineStart
+  let quoteEnd = -1
+  let sawBlankAfterQuote = false
+  while (lineStart < draft.length) {
+    const lineEnd = nextLineEnd(draft, lineStart)
+    if (isBlockquoteRange(draft, lineStart, lineEnd)) {
+      quoteEnd = lineEnd
+      sawBlankAfterQuote = false
+      lineStart = afterLineBreak(draft, lineEnd)
+      continue
+    }
+    if (isBlankRange(draft, lineStart, lineEnd)) {
+      sawBlankAfterQuote = true
+      lineStart = afterLineBreak(draft, lineEnd)
+      continue
+    }
+    break
+  }
+  if (quoteEnd === -1 || !sawBlankAfterQuote || lineStart >= draft.length) {
+    return null
+  }
+  let cmdStart = lineStart
+  while (cmdStart < draft.length && isHorizontalWhitespace(draft, cmdStart)) {
+    cmdStart++
+  }
+  if (draft.charCodeAt(cmdStart) !== 47) {
+    return null
+  }
+  const match = SIDE_CHAT_COMMAND.exec(draft.slice(cmdStart).trimEnd())
   if (!match) {
     return null
   }
+  return { token: match[1], quoteStart, quoteEnd, rawQuestion: match[2]?.trim() ?? '' }
+}
 
-  const question = match[1]?.trim() ?? ''
-  return { question: quote ? [quote.trimEnd(), question].filter(Boolean).join('\n\n') : question }
+/** `/side [question]` or `/btw [question]` alone, or after leading quote blocks and a blank line. */
+export function parseNativeChatSideChatDraft(draft: string): { question: string } | null {
+  const matched = matchSideChatDraft(draft)
+  if (!matched) {
+    return null
+  }
+  if (matched.quoteStart === -1) {
+    return { question: matched.rawQuestion }
+  }
+  const quote = draft
+    .slice(matched.quoteStart, matched.quoteEnd)
+    .replace(LINE_BREAK, '\n')
+    .trimEnd()
+  const question = matched.rawQuestion.replace(LINE_BREAK, '\n')
+  return { question: question ? `${quote}\n\n${question}` : quote }
+}
+
+/** The `/side` or `/btw` command token of a side-chat draft (including after quotes), or null. */
+export function nativeChatSideChatCommandToken(draft: string): string | null {
+  return matchSideChatDraft(draft)?.token ?? null
+}
+
+/** True while a picked skill token still occupies the command position (leading, or after quotes). */
+export function isNativeChatPickedSkillDraft(
+  skillOrigin: string | null | undefined,
+  draft: string
+): boolean {
+  if (!skillOrigin) {
+    return false
+  }
+  return skillOrigin === (nativeChatSideChatCommandToken(draft) ?? draft.split(/\s/, 1)[0] ?? '')
 }
 
 /** Orca's rows replace the agent's own `side` and `btw`; while unavailable they say why. */
