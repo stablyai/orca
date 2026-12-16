@@ -27,7 +27,7 @@ export function attachMcpAppDocumentLink(
   let handshakeTimer: ReturnType<typeof setTimeout> | undefined
   let nextProbe = 0
   const anchors = new Set<number>()
-  let latestClick: number | undefined
+  let activeClick: number | undefined
   const unconfirmed = new Map<number, unknown>()
 
   const dispose = (): void => {
@@ -40,6 +40,7 @@ export function attachMcpAppDocumentLink(
       port.close()
       port = undefined
     }
+    anchors.clear()
     unconfirmed.clear()
   }
   const stop = (reason: 'missing' | 'navigated'): void => {
@@ -105,24 +106,41 @@ export function attachMcpAppDocumentLink(
     }
     if (typeof data === 'object' && data) {
       if ('method' in data && data.method === 'ui/open-link') {
-        if (latestClick !== undefined) {
-          anchors.delete(latestClick)
+        if (activeClick !== undefined) {
+          anchors.delete(activeClick)
         }
-      } else if ('proof' in data && data.proof === proof) {
-        if ('anchorStart' in data && typeof data.anchorStart === 'number') {
-          latestClick = data.anchorStart
-          anchors.add(latestClick)
-          return
+      } else if (
+        'proof' in data &&
+        data.proof === proof &&
+        'anchor' in data &&
+        typeof data.anchor === 'number' &&
+        'phase' in data
+      ) {
+        const id = data.anchor
+        switch (data.phase) {
+          case 'start':
+            anchors.add(id)
+            activeClick = id
+            break
+          case 'resume':
+            activeClick = id
+            break
+          case 'pause':
+          case 'end':
+            if (activeClick === id) {
+              activeClick = undefined
+            }
+            if (
+              data.phase === 'end' &&
+              anchors.delete(id) &&
+              'url' in data &&
+              typeof data.url === 'string'
+            ) {
+              probeDocument({ reader: data.url, proof })
+            }
+            break
         }
-        if ('anchorEnd' in data && typeof data.anchorEnd === 'number' && 'url' in data) {
-          if (latestClick === data.anchorEnd) {
-            latestClick = undefined
-          }
-          if (anchors.delete(data.anchorEnd) && typeof data.url === 'string') {
-            probeDocument({ reader: data.url, proof })
-          }
-          return
-        }
+        return
       }
     }
     probeDocument(data)

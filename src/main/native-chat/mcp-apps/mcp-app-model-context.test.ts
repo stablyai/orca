@@ -52,3 +52,24 @@ it('blocks removal from handoff until every writer declines or delivery consumes
   send?.delivered()
   expect(inspectMcpAppModelContext(session, 'row', next.id)).toBe('not-removed')
 })
+
+it('omits a cleared entry and a removed replacement at provider handoff', () => {
+  const session = 'revoked'
+  const update = (itemId: string, text: string) =>
+    setMcpAppModelContext(session, { itemId, server: 's', tool: 't', text })
+  update('a', 'private')
+  update('b', 'cleared')
+  update('c', 'keep')
+  using send = reserveMcpAppModelContext(session)
+  update('a', 'replacement')
+  update('b', '')
+  const next = inspectMcpAppModelContext(session, 'a')
+  if (!next || next === 'not-removed') {
+    throw new Error('Missing replacement')
+  }
+  expect(inspectMcpAppModelContext(session, 'a', next.id)).toBeNull()
+  expect(send?.text).toBe(
+    '<mcp-app-context id="c">\nThe s app (t) in this chat reports:\nkeep\n</mcp-app-context>'
+  )
+  send?.delivered()
+})

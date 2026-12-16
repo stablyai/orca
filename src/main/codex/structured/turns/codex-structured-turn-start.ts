@@ -147,7 +147,7 @@ export async function startCodexTurn(
           {
             threadId: host.threadId,
             clientUserMessageId: input.clientMessageId,
-            input: turnInputFor(host, body, input.mcpAppContext),
+            input: turnInputFor(host, body, input.mcpAppContext?.()),
             ...permission,
             ...nativeOptions,
             collaborationMode
@@ -238,7 +238,7 @@ export async function dispatchCodexTurn(
   try {
     answer = await startCodexTurn(session, {
       ...input,
-      ...(context ? { mcpAppContext: context.text } : {}),
+      ...(context ? { mcpAppContext: () => context.text } : {}),
       timeoutMs,
       onReply
     })

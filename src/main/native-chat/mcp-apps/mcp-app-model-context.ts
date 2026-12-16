@@ -59,16 +59,22 @@ class McpAppModelContext {
   }
 
   /** `delivered` clears what was read, not what an app set since. */
-  reserve(): McpAppModelContextSend | null {
+  reserve(sessionId: string): McpAppModelContextSend | null {
     if (this.latest.size === 0) {
       return null
     }
+    const ownsEntry = (key: string) => contexts.get(sessionId) === this && this.latest.get(key)
     const read = new Map(this.latest)
     for (const entry of read.values()) {
       entry.writers++
     }
     return {
-      text: [...read.values()].map((entry) => entry.quoted).join('\n\n'),
+      get text() {
+        return [...read]
+          .filter(([key, entry]) => ownsEntry(key) === entry)
+          .map(([, entry]) => entry.quoted)
+          .join('\n\n')
+      },
       [Symbol.dispose]: () => {
         for (const entry of read.values()) {
           entry.writers--
@@ -135,10 +141,13 @@ export function reserveMcpAppModelContext(
   sessionId: string | undefined
 ): McpAppModelContextSend | null {
   const context = sessionId === undefined ? undefined : contexts.get(sessionId)
-  const send = context?.reserve()
+  const send = sessionId === undefined ? null : context?.reserve(sessionId)
   return send && sessionId !== undefined && context
     ? {
-        ...send,
+        get text() {
+          return send.text
+        },
+        [Symbol.dispose]: () => send[Symbol.dispose](),
         delivered: () => {
           send.delivered()
           if (context.empty() && contexts.get(sessionId) === context) {

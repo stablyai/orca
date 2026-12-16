@@ -1,4 +1,4 @@
-import { trackMcpAppWheel } from './mcp-app-wheel'
+import { trackMcpAppScroll } from './mcp-app-wheel'
 import { McpAppPresentation } from './McpAppPresentation'
 import { NativeChatForwardedGestureContext } from '../viewport/scroll/native-chat-reader-scroll-input'
 import {
@@ -184,9 +184,11 @@ export function NativeChatMcpAppFrame({
         },
         ...(snapshot.tool ? { toolInfo: { tool: snapshot.tool } } : {})
       })
-      const wheel = trackMcpAppWheel(frame, (deltaY) => {
+      const scroll = trackMcpAppScroll(frame, (deltaY, touch) => {
         if (hostRef.current === host && live.current.displayMode === 'inline') {
-          live.current.forwardGesture?.({ kind: 'wheel', deltaY, zoom: false })
+          live.current.forwardGesture?.(
+            touch ? { kind: 'touch-drag' } : { kind: 'wheel', deltaY, zoom: false }
+          )
         }
       })
       const link = attachMcpAppDocumentLink(
@@ -202,8 +204,6 @@ export function NativeChatMcpAppFrame({
           ) {
             if (data.reader === 'escape') {
               setDisplayMode('inline')
-            } else if (data.reader === 'touch') {
-              live.current.forwardGesture?.({ kind: 'touch-drag' })
             } else if (
               typeof data.reader === 'string' &&
               /^https?:\/\//i.test(data.reader) &&
@@ -218,16 +218,18 @@ export function NativeChatMcpAppFrame({
               typeof data.reader === 'number' &&
               Number.isFinite(data.reader) &&
               'at' in data &&
-              typeof data.at === 'number'
+              typeof data.at === 'number' &&
+              Number.isFinite(data.at) &&
+              live.current.displayMode === 'inline'
             ) {
-              wheel.report(data.reader, data.at)
+              scroll.report(data.reader, data.at, 'touch' in data && data.touch === true)
             }
             return
           }
           host.receive(data)
         },
         (reason) => {
-          wheel.dispose()
+          scroll.dispose()
           hostRef.current = null
           host.dispose()
           setStopped(reason)
@@ -330,7 +332,7 @@ export function NativeChatMcpAppFrame({
       hostRef.current = host
       host.setToolCall({ input: snapshot.input, result: snapshot.result })
       return () => {
-        wheel.dispose()
+        scroll.dispose()
         prompts.abort()
         // A stopped or closed app already wrapped up, and its banner stays.
         const running = hostRef.current === host

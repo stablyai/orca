@@ -170,7 +170,7 @@ export async function dispatchClaudeTurn(
   // A command keeps its own words; the apps' context waits for the next prompt, as it does for a
   // send that never reached Claude.
   using appContext = acceptsResult ? null : reserveMcpAppModelContext(input.sessionId)
-  content = withClaudeMcpAppContext(content, appContext?.text)
+  const userMessage = { role: 'user', content }
   const sentUuid =
     input.sentUuid ??
     (input.sessionId && input.clientMessageId
@@ -181,13 +181,14 @@ export async function dispatchClaudeTurn(
       : randomUUID())
   const renamesSession = claudeDispatchRenamesSession(content)
   const arm = () => {
+    userMessage.content = withClaudeMcpAppContext(content, appContext?.text)
     session.historyCatchUp?.abort()
     ++session.dispatchSequence
     const replay = waitForReplay(
       session,
       acceptsResult,
       sentUuid,
-      claudeDispatchContentKey(content),
+      claudeDispatchContentKey(userMessage.content),
       input.clientMessageId ?? null,
       input.requestedAt ?? null
     )
@@ -199,37 +200,37 @@ export async function dispatchClaudeTurn(
   const message: Record<string, unknown> = {
     type: 'user',
     uuid: sentUuid,
-    message: { role: 'user', content },
+    message: userMessage,
     parent_tool_use_id: null,
     session_id: session.providerSessionId,
     ...(clientComposed ? { client_composed: true } : {})
   }
-  const pending = { replay: beforeDispatch ? undefined : arm() }
-  const authorize = beforeDispatch
-    ? async () => {
-        const { steers } = await beforeDispatch()
-        await admitStructuredAgentSessionInput(input.admitFreshInput, () => {
-          if (session.dispatchWaiters.length >= MAX_ACTIVE_DISPATCH_WAITERS) {
-            throw claudeUnwrittenUserMessageError(new Error(DISPATCH_REJECTED_QUEUE_FULL))
-          }
-          pending.replay = arm()
-          if (steers) {
-            // `now` ends the running step at once; its open turn carries on with this message. It
-            // would also abort and restart Claude's compaction, so `next` joins the request after
-            // the summary. Read at commit, after admission's wait, so the write sees current state.
-            message.priority =
-              session.compacting && claudeNextJoinsCompactedRequest(session.translator?.cliVersion)
-                ? 'next'
-                : 'now'
-            pending.replay.waiter.steers = true
-          }
-        })
-      }
-    : undefined
+  const pending = { replay: beforeDispatch || appContext ? undefined : arm() }
+  const authorize =
+    beforeDispatch || appContext
+      ? async () => {
+          const steers = (await beforeDispatch?.())?.steers
+          await admitStructuredAgentSessionInput(input.admitFreshInput, () => {
+            if (session.dispatchWaiters.length >= MAX_ACTIVE_DISPATCH_WAITERS) {
+              throw claudeUnwrittenUserMessageError(new Error(DISPATCH_REJECTED_QUEUE_FULL))
+            }
+            pending.replay = arm()
+            if (steers) {
+              // `now` ends the running step at once; its open turn carries on with this message. It
+              // would also abort and restart Claude's compaction, so `next` joins the request after
+              // the summary. Read at commit, after admission's wait, so the write sees current state.
+              message.priority =
+                session.compacting &&
+                claudeNextJoinsCompactedRequest(session.translator?.cliVersion)
+                  ? 'next'
+                  : 'now'
+              pending.replay.waiter.steers = true
+            }
+          })
+        }
+      : undefined
   try {
-    await (authorize
-      ? session.connection.send(message, authorize)
-      : session.connection.send(message))
+    await session.connection.send(message, authorize)
   } catch (error) {
     const replay = pending.replay
     if (!replay) {
