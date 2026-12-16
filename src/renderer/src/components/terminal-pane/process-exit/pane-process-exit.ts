@@ -3,9 +3,14 @@ import type { TerminalEndedAgent } from '../agent-exit/terminal-ended-agent'
 
 export type PaneProcessExit = {
   paneId: number
-  exitCode: number
-  reason: 'git-bash-console-capacity' | 'process-failed' | 'agent-terminal-ended'
   startup: PtyPaneStartup
-  /** Set for 'agent-terminal-ended': the agent whose conversation the pane offers back. */
-  endedAgent?: TerminalEndedAgent
-}
+} & (
+  | { reason: 'git-bash-console-capacity' | 'ended'; endedAgent?: undefined }
+  | {
+      reason: 'agent-terminal-ended'
+      /** Only this path reads a real exit code, from the agent's own terminal exit. */
+      exitCode: number
+      /** The agent whose conversation the pane offers back. */
+      endedAgent: TerminalEndedAgent
+    }
+)

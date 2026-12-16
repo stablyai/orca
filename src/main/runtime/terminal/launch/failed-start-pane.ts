@@ -14,6 +14,7 @@ import {
   clearPaneSleeping,
   clearSleepingPanesForLivePty,
   isPaneStartHeld,
+  markPaneExited,
   markPaneSleeping,
   paneStartFailure,
   type PaneFactSources,
@@ -177,6 +178,13 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     )
   }
 
+  protected override isRestoredPaneExited(
+    paneKey: string,
+    boundPtyId: string | undefined
+  ): boolean {
+    return this.paneStartStatuses.peekBoundTo(paneKey, boundPtyId)?.status === 'exited'
+  }
+
   protected paneStartStatusArgs: PaneStartArgsOf = (opts) => ({
     startStatus: {
       sink: this.paneStartStatuses,
@@ -278,19 +286,24 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     start: PaneStartFact | null
   }> {
     const found = await this.settledPaneStart(pane)
+    const paneKey = `${pane.tabId}:${pane.leafId}`
     return {
       ...found,
       resumable: storedPaneResumeRecordIn(
         this.getWorkspaceSessionForWorktree(pane.worktreeId),
         pane
       ),
-      start: this.paneStartStatuses.peek(`${pane.tabId}:${pane.leafId}`)
+      start: this.paneStartStatuses.peekBoundTo(paneKey, found.ptyId ?? undefined)
     }
   }
 
   /** Layout-owner build: whether an attached view's terminal still runs (it may exit while registering). */
   isAttachedTerminalLive(ptyId: string): boolean {
     return this.ptysById.get(ptyId)?.connected === true
+  }
+
+  protected override notePaneExited(paneKey: string, exitCode: number, ptyId: string): void {
+    markPaneExited(this.paneStartStatuses, paneKey, exitCode, ptyId)
   }
 
   protected notePaneSleeping(paneKey: string): void {

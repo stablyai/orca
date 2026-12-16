@@ -20,7 +20,7 @@ export type NetworkInterface = {
 
 // VPN/TUN adapters by their usual names on macOS, Linux and Windows.
 const TUNNEL_INTERFACE_NAME_PATTERN =
-  /^(?:utun|tun|tap|wg|ppp|ipsec|gpd)\d+$|^zt[0-9a-z]{8}$|^(?:ZeroTier One|OpenVPN|NordLynx|CloudflareWARP|Mullvad|ProtonVPN)\b|(?:^|[\s_-])tun\d*$/i
+  /^(?:utun|tun|tap|wg|ppp|ipsec|gpd)\d+$|^zt[0-9a-z]{8}$|^(?:ZeroTier One|OpenVPN|SSLCon|NordLynx|CloudflareWARP|Mullvad|ProtonVPN)\b|(?:^|[\s_-])tun\d*$/i
 const NO_HARDWARE_ADDRESS = '00:00:00:00:00:00'
 
 /**

@@ -22,18 +22,13 @@ import { LIST_LEADING_INSET, ListGroup } from '../../../../components/list/ListG
 import { MobileBotWorkerRow } from '../../../../bots/MobileBotWorkerRow'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { MobileNativeChatEventIcon } from '../../transcript/messages/MobileNativeChatEventRow'
-import { spacing } from '../../../../theme/mobile-theme'
+import { spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileAgentMessageOpenContext } from '../../transcript/agent-messages/mobile-agent-message-context'
 import { dispatchOpener } from '../prompts/MobileNativeChatWorkerApproval'
 import type { MobileWorkerApproval } from '../prompts/use-mobile-worker-approvals'
 import { trayStripStylesSheet, useTrayStripListStyle } from './mobile-native-chat-tray-strip-styles'
-import {
-  nativeChatFontScale,
-  useNativeChatTextSettings
-} from '../../preferences/native-chat-text-settings'
-import { scaledType } from '../../transcript/messages/mobile-native-chat-message-styles'
 
 type DockRow = WorkerDockEntry & { question?: string }
 
@@ -61,8 +56,8 @@ function stateLabel(t: Translate, state: WorkerDockEntry['state']): string | und
   }
 }
 
-/** "3 workers · 1 needs you", in the desktop dock's words. */
-function summary(t: Translate, rows: readonly DockRow[]): string {
+/** "3 workers" and "1 needs you", in the desktop dock's words. */
+function summary(t: Translate, rows: readonly DockRow[]): { count: string; status: string } {
   const workers = rows.filter((row) => row.kind === 'worker').length
   const count = workers
     ? t('components.native-chat.workerDock.workerCount', '{{count}} workers', {
@@ -94,7 +89,7 @@ function summary(t: Translate, rows: readonly DockRow[]): string {
         })
       : ''
   ]
-  return [count, ...status].filter(Boolean).join(' · ')
+  return { count, status: status.filter(Boolean).join(' · ') }
 }
 
 function dotState(state: WorkerDockEntry['state']): AgentDotState {
@@ -151,7 +146,6 @@ function MobileNativeChatWorkerDockImpl({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const openSender = useContext(MobileAgentMessageOpenContext)
-  const fontScale = nativeChatFontScale(useNativeChatTextSettings().size)
   const [open, setOpen] = useState(false)
   // The worker opens once the sheet is gone, as the tabs sheet's new tab does.
   const afterClose = useRef<(() => void) | null>(null)
@@ -251,38 +245,38 @@ function MobileNativeChatWorkerDockImpl({
       </View>
     </BottomDrawer>
   )
-  const line = shown.length > 0 ? summary(t, shown) : null
+  const parts = shown.length > 0 ? summary(t, shown) : null
+  const line = parts?.status ? `${parts.count} · ${parts.status}` : parts?.count
   return (
     <>
-      {line === null ? null : (
-        <View style={stripList} testID="worker-dock-strip">
-          <View style={strip.box}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={line}
-              hitSlop={spacing.xs}
-              style={({ pressed }) => [strip.header, styles.header, pressed && strip.pressed]}
-              onPress={() => setOpen(true)}
-            >
-              <View style={styles.dotSlot}>
-                <AgentStateDot
-                  state={dotState(shown[0].state)}
-                  size={WORKER_DOCK_RING_SIZE}
-                  ringStrokeWidth={WORKER_DOCK_RING_STROKE}
-                  decorative
-                />
+      {parts === null ? null : (
+        <Pressable
+          testID="worker-dock-strip"
+          accessibilityRole="button"
+          accessibilityLabel={line}
+          style={[stripList, styles.hitArea]}
+          onPress={() => setOpen(true)}
+        >
+          {({ pressed }) => (
+            <View style={strip.box}>
+              <View style={[strip.header, styles.header, pressed && strip.pressed]}>
+                <View style={styles.dotSlot}>
+                  <AgentStateDot
+                    state={dotState(shown[0].state)}
+                    size={WORKER_DOCK_RING_SIZE}
+                    ringStrokeWidth={WORKER_DOCK_RING_STROKE}
+                    decorative
+                  />
+                </View>
+                <Text style={styles.line} numberOfLines={1} ellipsizeMode="tail">
+                  {parts.count}
+                  {parts.status ? <Text style={styles.status}>{` · ${parts.status}`}</Text> : null}
+                </Text>
+                <ChevronRight size={14} color={colors.textMuted} strokeWidth={2} />
               </View>
-              <Text
-                style={[styles.line, scaledType(LINE_SIZE, fontScale, 5)]}
-                numberOfLines={1}
-                ellipsizeMode="tail"
-              >
-                {line}
-              </Text>
-              <ChevronRight size={14} color={colors.textMuted} strokeWidth={2} />
-            </Pressable>
-          </View>
-        </View>
+            </View>
+          )}
+        </Pressable>
       )}
       {sheet}
     </>
@@ -291,15 +285,18 @@ function MobileNativeChatWorkerDockImpl({
 
 export const MobileNativeChatWorkerDock = memo(MobileNativeChatWorkerDockImpl)
 
-const LINE_SIZE = 17
 // Centred in the shell strip's 14pt icon slot, so mark and label share that strip's columns at any zoom.
 const WORKER_DOCK_SLOT_SIZE = 14
 const WORKER_DOCK_RING_SIZE = 12
 const WORKER_DOCK_RING_STROKE = 1.5
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  // The strip's 4pt vertical margins as padding: the clipped 36pt box keeps a 44pt tap target.
+  hitArea: {
+    marginVertical: 0,
+    paddingVertical: spacing.xs
+  },
   header: {
-    minHeight: 44,
     gap: spacing.xs
   },
   dotSlot: {
@@ -311,7 +308,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flex: 1,
     minWidth: 0,
     color: colors.textPrimary,
+    fontSize: typography.metaSize,
     fontWeight: '500'
+  },
+  status: {
+    color: colors.textMuted,
+    fontWeight: '400'
   },
   body: { paddingBottom: spacing.lg },
   footer: {

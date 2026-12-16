@@ -11,7 +11,10 @@ import type {
   AgentChildWorkOutcomeBasis,
   AgentChildWorkRecord
 } from './agent-status-child-work'
-import type { AgentChildWorkLiveObservation } from './agent-status-child-work-evidence'
+import type {
+  AgentChildWorkLiveObservation,
+  AgentChildWorkResultModelEvidence
+} from './agent-status-child-work-evidence'
 import {
   agentChildWorkHandleAliases,
   currentAgentChildWorkAliases,
@@ -209,6 +212,29 @@ export function applyAgentChildWorkLive(
       : ctx.admission.announce({ ...fields, fence: existing.invocation, lifetime: 'current' })
   counted(ctx, handle.id, result, 'admitted')
   admitted(result, false)
+}
+
+export function applyResultModel(
+  ctx: AgentChildWorkEvidenceContext,
+  edge: AgentChildWorkResultModelEvidence
+): void {
+  const record = resolveAgentChildWorkHandle(ctx, ['task_id'], edge.taskId)?.child
+  if (record?.kind !== 'agent' || record.model !== undefined) {
+    return
+  }
+  const current = currentAgentChildWorkAliases(ctx, record)
+  if (current.runId !== edge.toolUseId || current.stableId !== edge.taskId) {
+    return
+  }
+  // A result describes the original spawn, not new activity or another ending.
+  const result = ctx.admission.announce({
+    ...record,
+    model: edge.model,
+    aliases: current.aliases,
+    fence: record.invocation,
+    lifetime: 'current'
+  })
+  counted(ctx, edge.taskId, result, 'admitted')
 }
 
 export function settleAgentChildWork(

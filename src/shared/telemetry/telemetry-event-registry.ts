@@ -145,8 +145,10 @@ import {
   worktreeCardsIntroActionSchema,
   worktreeCardStyleChangedSchema
 } from './schemas/telemetry-worktree-card-event-schemas'
-import { workspaceCreateMoreSchema } from './schemas/telemetry-workspace-create-schemas'
-import { appRailAutoHideToggledSchema } from './schemas/telemetry-app-rail-event-schemas'
+import {
+  appRailAutoHideToggledSchema,
+  appRailIntroActionSchema
+} from './schemas/telemetry-app-rail-event-schemas'
 import {
   sshHostServerConversionSchema,
   sshHostServerDecidedSchema,
@@ -183,7 +185,6 @@ export const eventSchemas = {
   multi_repo_project_changed: multiRepoProjectChangedSchema,
   workspace_created: workspaceCreatedSchema,
   workspace_create_failed: workspaceCreateFailedSchema,
-  workspace_create_more: workspaceCreateMoreSchema,
   setup_script_prompt_shown: setupScriptPromptShownSchema,
   setup_script_prompt_action: setupScriptPromptActionSchema,
 
@@ -220,6 +221,7 @@ export const eventSchemas = {
   worktree_card_style_changed: worktreeCardStyleChangedSchema,
   worktree_cards_intro_action: worktreeCardsIntroActionSchema,
   app_rail_auto_hide_toggled: appRailAutoHideToggledSchema,
+  app_rail_intro_action: appRailIntroActionSchema,
 
   native_chat_toggled: nativeChatToggledSchema,
   native_chat_message_sent: nativeChatMessageSentSchema,

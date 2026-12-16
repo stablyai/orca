@@ -35,6 +35,11 @@ class DeferredPipe {
       endpoint.destroy()
       return
     }
+    // An endpoint can close while the launcher waits for the other pipes.
+    if (endpoint.destroyed) {
+      this.stream.destroy()
+      return
+    }
     let ended = false
     endpoint.once('end', () => (ended = true))
     endpoint.once('close', () => {
