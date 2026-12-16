@@ -68,6 +68,8 @@ function badgeRig(options?: { enabled?: boolean }) {
   const catalogListeners = new Set<() => void>()
   let failReads = 0
   let catalogEmpty = false
+  let holdRead = false
+  let releaseRead: (() => void) | null = null
   let scheduled: { run: () => void; delayMs: number } | null = null
   const badge = new DockNeedsYouBadge({
     isEnabled: () => enabled,
@@ -80,10 +82,15 @@ function badgeRig(options?: { enabled?: boolean }) {
         failReads -= 1
         return Promise.resolve(null)
       }
-      if (catalogEmpty) {
-        return Promise.resolve({ counts: {}, othersLast: {}, at })
+      const read = () =>
+        catalogEmpty ? { counts: {}, othersLast: {}, at } : store.needsYou([BOT.botId], at)
+      if (holdRead) {
+        holdRead = false
+        return new Promise((resolve) => {
+          releaseRead = () => resolve(read())
+        })
       }
-      return Promise.resolve(store.needsYou([BOT.botId], at))
+      return Promise.resolve(read())
     },
     onBotsChanged: (listener) => {
       changeListeners.add(listener)
@@ -138,6 +145,25 @@ function badgeRig(options?: { enabled?: boolean }) {
     scheduledDelay: () => scheduled?.delayMs ?? null,
     failNextReads(count: number) {
       failReads = count
+    },
+    holdNextRead() {
+      holdRead = true
+    },
+    releaseHeldRead() {
+      const release = releaseRead
+      releaseRead = null
+      if (!release) {
+        throw new Error('no read is held')
+      }
+      release()
+    },
+    setNow(next: number) {
+      now = next
+    },
+    touchCatalog() {
+      for (const listener of catalogListeners) {
+        listener()
+      }
     },
     dropCatalog() {
       catalogEmpty = true
@@ -304,6 +330,53 @@ it('ignores a Needs you snapshot older than the count already applied', async ()
 
   rig.emitNeedsYou()
   expect(rig.applied).toEqual([1])
+  rig.stop()
+})
+
+it('keeps a snooze reload when an older notice arrives while it is reading', async () => {
+  const rig = badgeRig()
+  const snoozed = ask(rig.store, 'Which release?', rig.at())
+  rig.store.ownerSnooze({ items: [snoozed], until: rig.snoozeUntil() }, OWNER, rig.at())
+  rig.badge.start()
+  await rig.flush()
+  expect(rig.applied).toEqual([])
+  const publishedAt = rig.at()
+
+  rig.holdNextRead()
+  await rig.fireSnooze()
+  const current = rig.store.needsYou([BOT.botId], rig.at())
+  rig.emit({
+    kinds: ['items'],
+    needsYou: { ...current, at: publishedAt - 1, counts: {} }
+  })
+  rig.releaseHeldRead()
+  await rig.flush()
+  expect(rig.applied).toEqual([1])
+  expect(rig.label()).toBe('1')
+  rig.stop()
+})
+
+it('counts a read after the clock steps backward and ignores a notice from the old clock', async () => {
+  const rig = badgeRig()
+  ask(rig.store, 'Which release?', rig.at())
+  rig.badge.start()
+  await rig.flush()
+  expect(rig.applied).toEqual([1])
+  const oldAt = rig.at()
+
+  rig.setNow(oldAt - 60 * 60 * 1000)
+  ask(rig.store, 'Which headline?', rig.at())
+  rig.touchCatalog()
+  await rig.flush()
+  expect(rig.applied).toEqual([1, 2])
+
+  const current = rig.store.needsYou([BOT.botId], rig.at())
+  rig.emit({
+    kinds: ['items'],
+    needsYou: { ...current, at: oldAt, counts: {} }
+  })
+  expect(rig.applied).toEqual([1, 2])
+  expect(rig.label()).toBe('2')
   rig.stop()
 })
 

@@ -6,6 +6,8 @@ const MAX_TIMER_MS = 2 ** 31 - 1
 const WAKE_MARGIN_MS = 250
 // A failed read tries again a few times, then waits for the next item or catalog change.
 const RETRY_DELAYS_MS = [2_000, 8_000, 30_000]
+// A notice stamped further ahead than this was counted before the clock stepped backward.
+const NOTICE_CLOCK_SKEW_MS = 1_000
 
 export type DockNeedsYouChange = {
   kinds?: readonly string[]
@@ -118,6 +120,7 @@ export class DockNeedsYouBadge {
     if (!enabled) {
       this.watching = false
       this.revision += 1
+      this.publishedAt = -1
       this.clearTimer()
       this.ports.setNeedsYouCount(0)
       return
@@ -134,6 +137,10 @@ export class DockNeedsYouBadge {
       return
     }
     if (event.needsYou) {
+      // Reject before touching revision, so a stale notice cannot drop an in-flight reload.
+      if (this.isStaleNotice(event.needsYou.at)) {
+        return
+      }
       this.revision += 1
       this.publish(event.needsYou)
       return
@@ -186,11 +193,13 @@ export class DockNeedsYouBadge {
     }, delayMs)
   }
 
+  /** A queued notice older than the applied count, or stamped ahead of a clock that stepped back. */
+  private isStaleNotice(at: number): boolean {
+    return this.publishedAt < 0 || at < this.publishedAt || at > this.now() + NOTICE_CLOCK_SKEW_MS
+  }
+
   private publish(counts: BotNeedsYouCounts): void {
-    // A notice can carry a count that started before a newer direct read finished.
-    if (counts.at < this.publishedAt) {
-      return
-    }
+    // Direct reads always apply, including after the clock steps backward.
     this.publishedAt = counts.at
     this.retryAttempt = 0
     this.ports.setNeedsYouCount(sumNeedsYou(counts.counts))
