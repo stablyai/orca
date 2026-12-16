@@ -19,6 +19,7 @@ import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
 import { TabColorPickerRow } from './TabColorPickerRow'
 import { AiVaultSessionMoveDialog } from '../../right-sidebar/ai-vault/session-list/AiVaultSessionMoveDialog'
 import { useNativeChatMoveOffer } from '../session-actions/native-chat-move-offer'
+import { useNativeChatMoveSourceDistro } from '../session-actions/native-chat-move-source-distro'
 
 type SortableTabContextMenuProps = {
   tab: Pick<TerminalTab, 'id' | 'worktreeId' | 'color'>
@@ -84,7 +85,10 @@ export function SortableTabContextMenu({
 }: SortableTabContextMenuProps): React.JSX.Element {
   const t = useTranslate()
   const [moveOpen, setMoveOpen] = useState(false)
-  const moveOffer = useNativeChatMoveOffer(tab.worktreeId, unifiedTabId, nativeChat, open)
+  const offer = useNativeChatMoveOffer(tab.worktreeId, unifiedTabId, nativeChat, open)
+  // The picker lists only the chat's own distro, so a chat whose distro is unknown is not offered.
+  const chatDistro = useNativeChatMoveSourceDistro(offer ? tab.worktreeId : null)
+  const moveOffer = offer && chatDistro !== undefined ? offer : null
   const keybindings = useAppStoreKey('keybindings')
   const splitRightShortcut = formatShortcutLabel('terminal.splitRight', keybindings)
   const splitDownShortcut = formatShortcutLabel('terminal.splitDown', keybindings)
@@ -204,6 +208,7 @@ export function SortableTabContextMenu({
           session={{
             agent: moveOffer.agent,
             executionHostId: moveOffer.hostId,
+            accountWslDistro: chatDistro,
             ...(moveOffer.pairingRevision !== undefined
               ? { hostPairingRevision: moveOffer.pairingRevision }
               : {})
