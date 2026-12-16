@@ -10,3 +10,9 @@ Open a local workspace in a Mac build with the Orca Computer Use helper. Load th
 Picking requires macOS 14 or newer, Accessibility and Screen Recording access for every choice. Even element text requires Screen Recording so the helper can verify the window's sharing state. Only **I** and **O** capture pixels. Grants depend on code signing and macOS. Protected or unverifiable targets are refused. Each image is at most 4096 pixels per side, 4 megapixels and 720 KiB after encoding. Treat selected text and images as private data. Orca opens the window before loading plugin HTML. The panel checks for an offer on startup because a notification can arrive before it loads. The worker matches the returned `instanceId` to the requesting `panel.id`. Only that panel can retry a read. It acknowledges the draft after displaying it. The worker drops its in-memory copy on acknowledgement or after 30 seconds and never writes it to disk.
 
 A desktop command receives a short-lived `args.desktopActivation`. Use it during that invocation only. A worker is trusted Node code. Review it before installation, including how it handles content after you share it. The picker controls disclosure through Orca's API and cannot sandbox a worker.
+
+## Recover system shortcuts
+
+If Orca cannot read `plugin-desktop-shortcuts.json` during uninstall, it keeps the original file and records removed plugin keys in `plugin-desktop-shortcuts.json.pending-removals` in the same profile. Quit Orca, back up both files and repair the JSON or restore read access. Leave the pending file in place. On startup Orca removes those keys from the repaired file before registering shortcuts. Assign a new shortcut explicitly after reinstalling a plugin.
+
+If Orca cannot save a required removal or record it for recovery, uninstall stops before deleting plugin files or clearing approval. Check free space and write permissions in the profile, then retry.

@@ -24,6 +24,7 @@ export class PluginDesktopShortcuts {
   private readonly registered = new Map<string, Binding>()
   private saved?: Binding[]
   private readonly pluginsDir: string
+  private readonly removals = new Map<string, number>()
   private disposed = false
   private pending?: Binding
   private mutations: Promise<void>
@@ -41,6 +42,7 @@ export class PluginDesktopShortcuts {
   }
 
   forget(key: string): void {
+    this.removals.set(key, (this.removals.get(key) ?? 0) + 1)
     this.saved = this.saved?.filter((binding) => binding.key !== key)
     this.refresh()
   }
@@ -110,6 +112,7 @@ export class PluginDesktopShortcuts {
     command: string,
     local: () => Promise<boolean>
   ): Promise<void> {
+    const generation = this.removals.get(key)
     await this.mutations
     if (!(await local())) {
       return
@@ -124,18 +127,25 @@ export class PluginDesktopShortcuts {
         return false
       }
       const live = this.service.findApprovedPlugin(key)
-      return !!live && pluginApprovedRevision(live) === revision
+      return (
+        generation === this.removals.get(key) && !!live && pluginApprovedRevision(live) === revision
+      )
     }
     const target = { key, command, root: plugin.rootDir, chord: '' }
     const current = this.saved?.find((binding) => sameCommand(binding, target))
     const assign = async (chord: string): Promise<void> => {
       const previous = this.saved
       try {
-        const saved = previous ?? (await readDesktopShortcuts(this.service.options.userDataPath))
+        const saved = await readDesktopShortcuts(this.service.options.userDataPath)
         if (!(await authorized()) || !this.eligible(target)) {
           return
         }
-        this.saved = saved.filter((item) => !sameCommand(item, target))
+        this.saved = saved
+          .filter((item) => !sameCommand(item, target))
+          .map((item) => {
+            const active = this.registered.get(item.chord)
+            return active && active.root === item.root && sameCommand(active, item) ? active : item
+          })
         if (chord) {
           if (this.saved.some((item) => item.chord === chord && this.eligible(item))) {
             throw new Error('conflict')
