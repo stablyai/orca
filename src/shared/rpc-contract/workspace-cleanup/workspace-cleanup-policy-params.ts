@@ -28,7 +28,8 @@ export const WorkspaceCleanupRulesParam = lazyZodSchema(() =>
         .strict(),
       automationRuns: z.object({ enabled: z.boolean() }).strict(),
       orchestrationWorkers: z.object({ enabled: z.boolean() }).strict(),
-      keepWhen: z.enum(WORKSPACE_CLEANUP_KEEP_WHEN_VALUES)
+      keepWhen: z.enum(WORKSPACE_CLEANUP_KEEP_WHEN_VALUES),
+      includeHiddenExternalWorktrees: z.boolean().optional()
     })
     .strict()
 )

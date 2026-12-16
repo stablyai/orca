@@ -137,13 +137,17 @@ export function isWorkspaceCleanupRulesChangeEvent(event: RuntimeClientEvent): b
 /** One entry per rule on in a project this process cleans; a new entry means a rule was turned on or changed. */
 export function listEnabledWorkspaceCleanupRules(store: RuntimeStore): Set<string> {
   const settings = store.getSettings()
+  const includeHiddenExternalWorktrees =
+    settings.workspaceCleanupPolicy?.includeHiddenExternalWorktrees === true
   const enabled = new Set<string>()
   for (const repo of listWorkspaceCleanupOwnedRepos(store).values()) {
     const { rules } = resolveWorkspaceCleanupPolicy(settings, repo)
     for (const key of WORKSPACE_CLEANUP_RULE_KEYS) {
       if (rules[key].enabled) {
         // keepWhen decides what counts as local work, so loosening it can make a workspace removable.
-        enabled.add(`${repo.id}:${key}:${JSON.stringify(rules[key])}:${rules.keepWhen}`)
+        enabled.add(
+          `${repo.id}:${key}:${JSON.stringify(rules[key])}:${rules.keepWhen}:${includeHiddenExternalWorktrees}`
+        )
       }
     }
   }

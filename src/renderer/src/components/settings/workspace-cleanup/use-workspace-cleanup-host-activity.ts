@@ -34,7 +34,7 @@ export function useWorkspaceCleanupRulesPreview(
         owner,
         'workspaceCleanup.preview',
         {
-          rules: serializeWorkspaceCleanupRulesForHost(rules, supportsBotWorkspaces)
+          rules: serializeWorkspaceCleanupRulesForHost(rules, supportsBotWorkspaces, false)
         },
         { timeoutMs: EVALUATE_TIMEOUT_MS }
       ),
@@ -53,7 +53,8 @@ export type WorkspaceCleanupHostReport =
 export function useWorkspaceCleanupHostActivity(
   owner: RuntimeClientTarget,
   rules: WorkspaceCleanupRules | null,
-  supportsBotWorkspaces = true
+  supportsBotWorkspaces = true,
+  supportsHiddenExternalWorktrees = false
 ): {
   hostReport: WorkspaceCleanupHostReport
   /** What the host's current rules match now; null until read or while no rule is on. */
@@ -176,7 +177,22 @@ export function useWorkspaceCleanupHostActivity(
     setCleaningUp(false)
   }, [owner, t])
 
-  const previewRules = useWorkspaceCleanupRulesPreview(owner, supportsBotWorkspaces)
+  const previewRules = useCallback(
+    (nextRules: WorkspaceCleanupRules): Promise<WorkspaceCleanupPreview> =>
+      callRuntimeRpc<WorkspaceCleanupPreview>(
+        owner,
+        'workspaceCleanup.preview',
+        {
+          rules: serializeWorkspaceCleanupRulesForHost(
+            nextRules,
+            supportsBotWorkspaces,
+            supportsHiddenExternalWorktrees
+          )
+        },
+        { timeoutMs: EVALUATE_TIMEOUT_MS }
+      ),
+    [owner, supportsBotWorkspaces, supportsHiddenExternalWorktrees]
+  )
 
   return {
     hostReport: reportState?.ownerKey === ownerKey ? reportState.hostReport : { state: 'loading' },

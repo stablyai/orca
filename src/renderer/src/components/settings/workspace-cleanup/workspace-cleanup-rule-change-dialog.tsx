@@ -16,7 +16,7 @@ import { WorkspaceCleanupRuleChangeList } from './workspace-cleanup-rule-change-
 
 export type WorkspaceCleanupRuleChangeRequest = {
   /** `change`: a setting other than a rule switch, such as the inactive days, widened what is deleted. */
-  kind: 'enable' | 'change' | 'disable-ignored-files'
+  kind: 'enable' | 'change' | 'disable-ignored-files' | 'include-hidden-worktrees'
   ruleTitle: string
   rows: WorkspaceCleanupPreviewRow[]
 }

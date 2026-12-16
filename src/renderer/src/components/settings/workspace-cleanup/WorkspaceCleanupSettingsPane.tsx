@@ -48,13 +48,23 @@ export function WorkspaceCleanupSettingsPane({
   )
   const rules = hostRules.state === 'ready' ? hostRules.rules : null
   const supportsBotWorkspaces = hostRules.state === 'ready' ? hostRules.supportsBotWorkspaces : true
+  const supportsHiddenExternal =
+    hostRules.state === 'ready' && hostRules.supportsHiddenExternalWorktrees
   const { hostReport, preview, cleaningUp, cleanUpNow, previewRules, adoptPreview } =
-    useWorkspaceCleanupHostActivity(owner, botRuleOnly ? null : rules, supportsBotWorkspaces)
+    useWorkspaceCleanupHostActivity(
+      owner,
+      botRuleOnly ? null : rules,
+      supportsBotWorkspaces,
+      supportsHiddenExternal
+    )
   const matches = useMemo(() => summarizeMatches(preview), [preview])
   const flow = useWorkspaceCleanupChangeFlow<WorkspaceCleanupRules, WorkspaceCleanupRules>({
     owner,
     readBaseline: readLatest,
-    shouldPreview: (_latest, nextRules) => hasEnabledWorkspaceCleanupRule(nextRules),
+    shouldPreview: (latest, nextRules) =>
+      hasEnabledWorkspaceCleanupRule(nextRules) ||
+      (latest.includeHiddenExternalWorktrees !== true &&
+        nextRules.includeHiddenExternalWorktrees === true),
     previewPair: (latest, nextRules) =>
       Promise.all([previewRules(nextRules), previewRules(latest)]),
     save: async (nextRules, nextPreview) => {
@@ -134,7 +144,10 @@ export function WorkspaceCleanupSettingsPane({
     search.automationRuns,
     search.orchestrationWorkers
   ])
-  const showProtection = matchesSettingsSearch(query, [search.keepIgnoredFiles])
+  const showProtection = matchesSettingsSearch(query, [
+    search.keepIgnoredFiles,
+    ...(supportsHiddenExternal ? [search.includeHiddenWorktrees] : [])
+  ])
   const showActivity = matchesSettingsSearch(query, [search.activity])
 
   const ruleRows = (
@@ -181,22 +194,12 @@ export function WorkspaceCleanupSettingsPane({
       </WorkspaceCleanupAutomaticSection>
       {showProtection ? (
         <WorkspaceCleanupProtectionSection
-          keepIgnoredFiles={currentRules.keepWhen === 'any-local-files'}
+          rules={currentRules}
           disabled={flow.busy}
-          onToggleKeepIgnoredFiles={() => {
-            const keepIgnored = currentRules.keepWhen !== 'any-local-files'
-            void flow.applyChange({
-              buildNext: (latest) => ({
-                ...latest,
-                keepWhen: keepIgnored ? 'any-local-files' : 'uncommitted'
-              }),
-              // Keeping more can only delete less; letting ignored files go asks first.
-              request: () =>
-                keepIgnored
-                  ? null
-                  : { kind: 'disable-ignored-files', ruleTitle: search.keepIgnoredFiles.title }
-            })
-          }}
+          supportsHiddenExternal={supportsHiddenExternal}
+          onChangeRules={(buildNext, request) =>
+            flow.applyChange({ buildNext, request: () => request })
+          }
         />
       ) : null}
       {showActivity ? <WorkspaceCleanupActivitySection hostReport={hostReport} /> : null}
