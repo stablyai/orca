@@ -214,3 +214,37 @@ it('keeps each ordinary weekly rejection until its own raw meter allows work', (
   limits.observe(rejection('seven_day_sonnet', 'allowed'), NOW, attempt)
   expect(read()).toEqual(expected)
 })
+
+it('resolves the next exact wall-clock reset across calendar and clock changes', () => {
+  const cases = [
+    ['2026-11-01T05:29Z', '1:30am (America/New_York)', '2026-11-01T05:30Z'],
+    ['2026-11-01T05:30Z', '1:30am (America/New_York)', '2026-11-01T06:30Z'],
+    ['2026-11-01T05:45Z', '1:30am (America/New_York)', '2026-11-01T06:30Z'],
+    ['2026-11-01T05:45Z', 'Nov 1, 1:30am (America/New_York)', '2026-11-01T06:30Z'],
+    ['2026-11-01T06:31Z', '1:30am (America/New_York)', '2026-11-02T06:30Z'],
+    ['2026-11-01T06:31Z', 'Nov 1, 1:30am (America/New_York)', undefined],
+    ['2026-04-04T14:55Z', '1:45am (Australia/Lord_Howe)', '2026-04-04T15:15Z'],
+    ['2026-10-25T00:45Z', '2:30am (Europe/Berlin)', '2026-10-25T01:30Z'],
+    ['2026-03-08T06:00Z', '2:30am (America/New_York)', undefined],
+    ['2026-03-08T07:29Z', '2:30am (America/New_York)', undefined],
+    ['2026-03-08T07:30Z', '2:30am (America/New_York)', '2026-03-09T06:30Z'],
+    ['2026-03-08T07:30Z', 'Mar 8 at 2:30am (America/New_York)', undefined],
+    ['2026-02-28T00:00Z', 'Feb 30, 1:30am (UTC)', undefined],
+    ['2026-04-30T00:00Z', 'Apr 31, 1:30am (UTC)', undefined],
+    ['2026-12-31T02:00Z', '1:30am (UTC)', '2027-01-01T01:30Z'],
+    ['2026-11-01T05:45Z', '1:30am (America/Unknown)', undefined],
+    ['2026-11-01T05:45Z', '13:30am (UTC)', undefined]
+  ] as const
+
+  for (const [observedAt, reset, expected] of cases) {
+    const row = new ClaudeUsageLimits().assistant(
+      limitAssistant(`You’ve hit your session limit · resets ${reset}`),
+      Date.parse(observedAt)
+    )
+    const fact = readAgentSessionFailureFact(row?.failure)
+    expect(fact?.kind).toBe('usageLimitReached')
+    expect
+      .soft(fact?.usageLimit?.resetsAt, `${observedAt} with reset ${reset}`)
+      .toBe(expected ? Date.parse(expected) : undefined)
+  }
+})
