@@ -52,6 +52,32 @@ export function claudeFrameParentRef(frame: Record<string, unknown>): string | n
     : null
 }
 
+export function claudeFrameInputUuid(frame: Record<string, unknown>): string | null {
+  const inputs = frame.user_message_uuids
+  return (
+    claudeText(frame.user_message_uuid) ??
+    (Array.isArray(inputs) && inputs.length === 1 ? claudeText(inputs[0]) : null)
+  )
+}
+
+export type ClaudeOpenerOutput = { messageId: string | null; inputUuid: string | null }
+
+export function observeClaudeOpenerOutput(
+  first: ClaudeOpenerOutput | null,
+  output: Record<string, unknown>
+): ClaudeOpenerOutput {
+  if (first?.inputUuid) {
+    return first
+  }
+  const event = claudeRecord(output.event)
+  const messageId = claudeText(claudeRecord(output.message ?? event?.message)?.id)
+  const inputUuid = claudeFrameInputUuid(output)
+  // A final assistant frame can label the same message that opened via streaming.
+  return !first || (inputUuid && messageId && messageId === first.messageId)
+    ? { messageId, inputUuid }
+    : first
+}
+
 export type ClaudeTurnSource = { sessionId: string; uuid: string; assistant: boolean }
 
 export function claudeStreamTurnSource(frame: Record<string, unknown>): ClaudeTurnSource | null {
