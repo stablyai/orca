@@ -1,58 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { MIN_COLUMN_WIDTH } from './column-widths'
+import type { ColumnPair, ResizeColumnPair } from './column-widths'
 import { useTranslate } from '@/i18n/use-translate'
 
 type Props = {
   fieldId: string
   fieldName?: string
-  pxBeforeFr: boolean
+  columnIndex: number
   nextFieldId: string
   currentWidth: number
   nextWidth: number
-  onResize: (fieldId: string, width: number, nextFieldId: string, nextWidth: number) => void
-}
-
-type ColumnPair = { pxA: number; pxB: number; widthA: number; widthB: number }
-
-function resizePair(
-  { pxA, pxB, widthA, widthB }: ColumnPair,
-  delta: number,
-  {
-    fieldId,
-    nextFieldId,
-    pxBeforeFr,
-    onResize
-  }: Pick<Props, 'fieldId' | 'nextFieldId' | 'pxBeforeFr' | 'onResize'>
-): void {
-  const totalPx = pxA + pxB
-  if (totalPx <= MIN_COLUMN_WIDTH * 2) {
-    return
-  }
-  const newPxA = Math.max(MIN_COLUMN_WIDTH, Math.min(totalPx - MIN_COLUMN_WIDTH, pxA + delta))
-  if (pxBeforeFr) {
-    // The grid shares remaining space among the flexible tracks. Keep their weights intact.
-    onResize(fieldId, Math.round(newPxA), nextFieldId, widthB)
-    return
-  }
-  if (newPxA === pxA) {
-    onResize(fieldId, widthA, nextFieldId, widthB)
-    return
-  }
-  // CSS clamps pixels, not fr weights. The unclamped track gives the scale for both tracks.
-  const pxPerUnit =
-    pxA === MIN_COLUMN_WIDTH || pxB === MIN_COLUMN_WIDTH
-      ? Math.min(pxA / widthA, pxB / widthB)
-      : totalPx / (widthA + widthB)
-  onResize(fieldId, newPxA / pxPerUnit, nextFieldId, (totalPx - newPxA) / pxPerUnit)
+  onResize: ResizeColumnPair
 }
 
 export default function ColumnResizeHandle(props: Props): React.JSX.Element {
-  const { fieldName, currentWidth, nextWidth, fieldId, nextFieldId, pxBeforeFr, onResize } = props
+  const { fieldName, currentWidth, nextWidth, fieldId, nextFieldId, columnIndex, onResize } = props
   const t = useTranslate()
   const [dragging, setDragging] = useState(false)
   const [split, setSplit] = useState<number>()
   const handleRef = useRef<HTMLDivElement | null>(null)
-  const keyboardRef = useRef<(ColumnPair & Pick<Props, 'nextFieldId' | 'onResize'>) | null>(null)
   const dragRef = useRef<(ColumnPair & { startX: number }) | null>(null)
   const header = fieldName !== undefined
 
@@ -63,6 +28,9 @@ export default function ColumnResizeHandle(props: Props): React.JSX.Element {
       return null
     }
     return {
+      fieldId,
+      nextFieldId,
+      columnIndex,
       pxA: cell.getBoundingClientRect().width,
       pxB: next.getBoundingClientRect().width,
       widthA: currentWidth,
@@ -99,7 +67,7 @@ export default function ColumnResizeHandle(props: Props): React.JSX.Element {
     const onMove = (e: MouseEvent): void => {
       const drag = dragRef.current
       if (drag) {
-        resizePair(drag, e.clientX - drag.startX, { fieldId, nextFieldId, pxBeforeFr, onResize })
+        onResize(drag, e.clientX - drag.startX)
       }
     }
     const onUp = (): void => {
@@ -118,7 +86,7 @@ export default function ColumnResizeHandle(props: Props): React.JSX.Element {
       document.body.style.cursor = prevCursor
       document.body.style.userSelect = prevSelect
     }
-  }, [dragging, fieldId, nextFieldId, pxBeforeFr, onResize])
+  }, [dragging, onResize])
 
   return (
     <div
@@ -142,23 +110,9 @@ export default function ColumnResizeHandle(props: Props): React.JSX.Element {
         if (pair) {
           e.preventDefault()
           e.stopPropagation()
-          // Like a drag, reversing the keys must recover even a weight hidden by CSS's minimum.
-          let start = keyboardRef.current
-          if (
-            !start ||
-            start.nextFieldId !== nextFieldId ||
-            start.onResize !== onResize ||
-            Math.abs(start.pxA + start.pxB - pair.pxA - pair.pxB) >= 0.5
-          ) {
-            start = { ...pair, nextFieldId, onResize }
-            keyboardRef.current = start
-          }
           const step = (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 40 : 8)
-          resizePair(start, pair.pxA - start.pxA + step, props)
+          onResize(pair, step)
         }
-      }}
-      onBlur={() => {
-        keyboardRef.current = null
       }}
       onMouseDown={(e) => {
         if (e.button !== 0) {
@@ -168,7 +122,6 @@ export default function ColumnResizeHandle(props: Props): React.JSX.Element {
         if (pair) {
           e.preventDefault()
           e.stopPropagation()
-          keyboardRef.current = null
           dragRef.current = { ...pair, startX: e.clientX }
           setDragging(true)
         }

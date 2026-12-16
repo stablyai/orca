@@ -11,6 +11,9 @@ import { groupRows, sortRows } from '../../../../../shared/github/projects/proje
 import { getAvailableColumns, loadHiddenColumns, saveHiddenColumns } from './columns'
 import {
   ACTION_COLUMN_WIDTH,
+  resizeColumns,
+  type ColumnLayout,
+  type ResizeColumnPair,
   loadColumnWidths,
   MIN_COLUMN_WIDTH,
   resolveWidth,
@@ -96,18 +99,17 @@ export default function ProjectViewList({
 
   const persistedWidths = useMemo(() => loadColumnWidths(scopeKey), [scopeKey])
   const [widthsByScope, setWidthsByScope] = useState<
-    Readonly<Record<string, Readonly<Record<string, number>> | undefined>>
+    Readonly<Record<string, ColumnLayout | undefined>>
   >({})
-  const widths = widthsByScope[scopeKey] ?? persistedWidths
+  const { widths } = widthsByScope[scopeKey] ?? persistedWidths
 
-  const setColumnPair = useCallback(
-    (fieldId: string, width: number, nextFieldId: string, nextWidth: number): void => {
+  const setColumnPair = useCallback<ResizeColumnPair>(
+    (pair, delta) => {
       setWidthsByScope((prev) => {
         const currentWidths = prev[scopeKey] ?? persistedWidths
-        const updated = {
-          ...currentWidths,
-          [fieldId]: width,
-          [nextFieldId]: nextWidth
+        const updated = resizeColumns(currentWidths, pair, delta)
+        if (updated === currentWidths) {
+          return prev
         }
         saveColumnWidths(scopeKey, updated)
         return { ...prev, [scopeKey]: updated }
@@ -278,7 +280,7 @@ function ProjectHeaderRow({
   onSortClick: (fieldId: string) => void
   widths: Readonly<Record<string, number>>
   gridTemplate: string
-  onResizeColumn: (fieldId: string, width: number, nextFieldId: string, nextWidth: number) => void
+  onResizeColumn: ResizeColumnPair
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -297,10 +299,11 @@ function ProjectHeaderRow({
             key={f.id}
             className={cn(
               'flex min-w-0 items-center',
-              !frozen && 'relative',
+              !frozen && 'relative z-0',
               frozen &&
                 cn(
-                  'relative z-20 focus-within:z-30 backdrop-blur before:absolute before:-left-3 before:top-0 before:bottom-0 before:w-3 before:bg-inherit',
+                  idx === 0 ? 'z-30' : 'z-20',
+                  'relative backdrop-blur before:absolute before:-left-3 before:top-0 before:bottom-0 before:w-3 before:bg-inherit',
                   PROJECT_FROZEN_COLUMN_HEADER_SURFACE_CLASS
                 ),
               idx === 1 && 'border-r border-border/50'
@@ -332,7 +335,7 @@ function ProjectHeaderRow({
             </button>
             {next ? (
               <ColumnResizeHandle
-                pxBeforeFr={idx === 1}
+                columnIndex={idx}
                 fieldName={f.name}
                 fieldId={f.id}
                 nextFieldId={next.id}
