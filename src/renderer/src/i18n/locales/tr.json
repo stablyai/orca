@@ -24408,9 +24408,7 @@
         "copyFailed": "Kopyalanamadı",
         "copyIdentity": "{{value0}} kopyala",
         "detachedCommit": "Commit {{head}} (dal değil)",
-        "mainCheckout": "Ana çalışma kopyası",
-        "turnWorking": "Bu sohbet turunun bitmesini bekleyin.",
-        "worktree": "Worktree"
+        "turnWorking": "Bu sohbet turunun bitmesini bekleyin."
       },
       "explicitChatWindows": "Bu ajanın sohbeti henüz Windows'ta kullanılamıyor. Bunun yerine bir terminalde açın.",
       "fork": {
