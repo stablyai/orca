@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { ChevronRight, LoaderCircle, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
+import { NativeChatMarkdown } from '@/components/native-chat/markdown/NativeChatMarkdown'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -101,7 +101,14 @@ export function PullRequestDescriptionSection(props: {
               </div>
             </div>
           ) : props.body?.trim() ? (
-            <CommentMarkdown content={props.body} bodyImageUrls={props.bodyImageUrls} />
+            <div className="native-chat-appearance">
+              <NativeChatMarkdown
+                content={props.body}
+                bodyImageUrls={props.bodyImageUrls}
+                variant="document"
+                className="text-sm"
+              />
+            </div>
           ) : (
             <span className="text-muted-foreground">{props.loading ? loadLbl : noneLbl}</span>
           )}
