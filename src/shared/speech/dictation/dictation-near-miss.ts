@@ -48,6 +48,9 @@ export function createNearMissMatcher<T>(
   terms: readonly (readonly [key: string, term: T])[],
   languages: readonly string[] | undefined
 ): NearMissMatcher<T> | null {
+  if (languages && !languages.includes('en')) {
+    return null
+  }
   const bySound = new Map<string, NearMissTerm<T>[]>()
   for (const [key, term] of terms) {
     if (key.length >= MIN_TERM_KEY_LENGTH && LATIN_LETTERS_RE.test(key)) {
@@ -56,7 +59,7 @@ export function createNearMissMatcher<T>(
       bySound.set(sound, [...(bySound.get(sound) ?? []), { key, consonants, term }])
     }
   }
-  if (bySound.size === 0 || (languages && !languages.includes('en'))) {
+  if (bySound.size === 0) {
     return null
   }
   loadCommonWords()
