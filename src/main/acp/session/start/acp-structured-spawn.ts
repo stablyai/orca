@@ -24,6 +24,7 @@ import type { AcpStructuredConnection } from '../../process/acp-structured-conne
 import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts'
 import { withAcpUrlElicitation } from '../../requests/acp-url-elicitation'
 import { acpSharedToolLaunch } from '../acp-shared-tool-launch'
+import { commitStructuredLaunchInstructions } from '../../../runtime/agent-session/launch/structured-agent-launch-instructions-commit'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import { acpRunRequests } from '../acp-tool-free-run'
 import type { AcpStructuredChild } from '../children/acp-structured-child'
@@ -289,6 +290,9 @@ export async function spawnAcpStructuredConnection(input: {
             return opened
           })
         )
+        if (!relayed?.reattached) {
+          commitStructuredLaunchInstructions(spawnedLaunch)
+        }
         return {
           connection,
           launch: spawnedLaunch,

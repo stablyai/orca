@@ -4,9 +4,17 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BotSchema, type Bot } from '../../shared/bot-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { CODEX_STRUCTURED_AGENT } from '../codex/structured/launch/codex-structured-agent-definition'
 import { CLAUDE_STRUCTURED_AGENT } from '../claude/structured/claude-structured-agent-definition'
+import { PI_RPC_AGENT } from '../pi/rpc-agent-definition'
+import {
+  composeStructuredLaunch,
+  composeStructuredLaunchRead,
+  type StructuredAgentLaunchSources
+} from '../runtime/agent-session/launch/structured-agent-launch-composition'
+import { commitStructuredLaunchInstructions } from '../runtime/agent-session/launch/structured-agent-launch-instructions-commit'
 import { structuredAgentsDeclaringNothing } from '../native-chat/agent-session-wire/providers/testing/structured-agent-session-adapter-router.test-fixture'
 import {
   createQueuedMessageTestRig,
@@ -115,6 +123,11 @@ async function setupRigWithBot(options: {
     record: Pick<AgentSessionRecord, 'sessionId' | 'location' | 'conversationCommand'>
   ) => boolean
   homeFs?: Parameters<typeof botStructuredSessionWiring>[0]['homeFs']
+  keptLaunchOutgrown?: (
+    sessionId: string,
+    outdated: boolean,
+    owes: () => Promise<boolean>
+  ) => boolean | 'pending' | undefined | Promise<boolean | 'pending' | undefined>
 }) {
   const homeDir = await mkdtemp(join(tmpdir(), 'orca-soul-refresh-'))
   tempDirs.push(homeDir)
@@ -169,7 +182,8 @@ async function setupRigWithBot(options: {
           launchedPrompts.push(prompt)
         }
         return scripted.acquire(acquireInput)
-      }
+      },
+      ...(options.keptLaunchOutgrown ? { keptLaunchOutgrown: options.keptLaunchOutgrown } : {})
     }),
     hostDeps: {
       agents: structuredAgentsDeclaringNothing([
@@ -484,5 +498,130 @@ describe('bot SOUL.md outgrown-child refresh (Part A)', () => {
     expect(ctx.startCount()).toBe(2)
     expect(ctx.launchedPrompts[1]).toContain('Rule B: coordinator updated.')
     expect(ctx.dispatchTexts()[1]).not.toContain('Your SOUL.md was updated')
+  })
+})
+
+describe('Pi-reattach launch-instructions regressions', () => {
+  it('7. composeStructuredLaunchRead does not write or overwrite the tracked baseline, and reattach keeps prior baseline until a new child spawns', async () => {
+    const homeDir = await mkdtemp(join(tmpdir(), 'orca-soul-reattach-'))
+    tempDirs.push(homeDir)
+    await writeFile(join(homeDir, 'SOUL.md'), 'SOUL A', 'utf8')
+
+    const bot = makeSyntheticBot('b-reattach', 'codex')
+    const wiring = createBotWiring(bot, homeDir)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the record fields read by launch composition.
+    const record = {
+      sessionId: SESSION,
+      provider: 'pi',
+      accountHome: agentSessionAccountHome(PI_RPC_AGENT, homeDir),
+      location: {
+        executionHostId: 'local',
+        workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
+        workspaceKind: 'folder',
+        wslDistro: null
+      },
+      providerHandleChain: []
+    } as unknown as AgentSessionRecord
+
+    const storeStub = {
+      selectWritableRecord: () => ({ kind: 'writable', record }),
+      requireWritableRecord: () => record
+    }
+    const sources: StructuredAgentLaunchSources = {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store stub supplies only selectWritableRecord/requireWritableRecord read by admittedRecord.
+      store: storeStub as unknown as StructuredAgentLaunchSources['store'],
+      resolveWorkspacePath: async () => homeDir,
+      resolveBaseEnvironment: async () => ({}),
+      resolveAgentEnvironment: async () => ({}),
+      resolveInstructions: wiring.resolveSessionInstructions
+    }
+    type TestLaunch = {
+      cwd: string
+      env: Record<string, string>
+      envToDelete: string[]
+      instructions: string | null
+    }
+    const part = async (
+      basis: Parameters<Parameters<typeof composeStructuredLaunch<TestLaunch>>[2]>[0]
+    ) => ({
+      launch: { instructions: await basis.instructions(null) },
+      env: {},
+      inheritedEnvToDelete: []
+    })
+
+    const readLaunch = composeStructuredLaunchRead<TestLaunch>(PI_RPC_AGENT, sources, part)
+    const resolveLaunch = composeStructuredLaunch<TestLaunch>(PI_RPC_AGENT, sources, part)
+    const identity = {
+      sessionId: SESSION,
+      workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
+      hostId: 'local',
+      agent: 'pi',
+      providerHandle: null
+    }
+
+    // 7a. Read-only composition on an unlaunched session must not write a baseline.
+    const readBefore = await readLaunch(identity)
+    expect(readBefore.instructions).toContain('SOUL A')
+    expect(await wiring.launchInstructionsChanged(SESSION)).toBe(false)
+
+    // 7b. Fresh child launch commits SOUL A baseline.
+    const launchA = await resolveLaunch({ identity, spawnToken: 'tok-1' })
+    expect(launchA.instructions).toContain('SOUL A')
+    expect(await wiring.launchInstructionsChanged(SESSION)).toBe(false)
+    commitStructuredLaunchInstructions(launchA)
+    expect(await wiring.launchInstructionsChanged(SESSION)).toBe(false)
+
+    // 7c. SOUL.md changes to B; read-only composition must not overwrite baseline A.
+    await writeFile(join(homeDir, 'SOUL.md'), 'SOUL B', 'utf8')
+    const readAfterEdit = await readLaunch(identity)
+    expect(readAfterEdit.instructions).toContain('SOUL B')
+    expect(await wiring.launchInstructionsChanged(SESSION)).toBe(true)
+
+    // 7d. Reattaching a kept Pi child that still holds A skips commitInstructions, keeping baseline A.
+    const reattachLaunch = await resolveLaunch({
+      identity,
+      spawnToken: 'tok-2'
+    })
+    expect(reattachLaunch.instructions).toContain('SOUL B')
+    // Reattached child does not call commitStructuredLaunchInstructions(reattachLaunch).
+    expect(await wiring.launchInstructionsChanged(SESSION)).toBe(true)
+
+    // 7e. Once a new child actually spawns with B and commits, baseline updates to B.
+    commitStructuredLaunchInstructions(reattachLaunch)
+    expect(await wiring.launchInstructionsChanged(SESSION)).toBe(false)
+  })
+
+  it('8. unacknowledged reattached child blocks instruction retirement until replay is acknowledged', async () => {
+    let replayAcked = false
+    const ctx = await setupRigWithBot({
+      agent: 'pi',
+      soul: 'SOUL A',
+      keptLaunchOutgrown: async (_id, outdated) => {
+        if (!outdated) {
+          return replayAcked ? undefined : false
+        }
+        return undefined
+      }
+    })
+
+    // Warm up on SOUL A.
+    const t1 = await ctx.rig.workingSend()
+    await ctx.rig.settleAccepted(t1, 'ack A')
+    expect(ctx.startCount()).toBe(1)
+
+    // Edit SOUL.md to SOUL B while reattached replay is still unacknowledged.
+    await writeFile(join(ctx.homeDir, 'SOUL.md'), 'SOUL B', 'utf8')
+    const t2 = await ctx.rig.workingSend()
+    await ctx.rig.settleAccepted(t2, 'ack while unacked')
+    expect(ctx.startCount()).toBe(1)
+    expect(ctx.warnLogs.some((entry) => entry.context?.reason === 'instructions')).toBe(false)
+
+    // Once replay is acknowledged, the next eligible turn retires with reason 'instructions' and relaunches with SOUL B.
+    replayAcked = true
+    const t3 = await ctx.rig.workingSend()
+    await ctx.rig.settleAccepted(t3, 'ack after acked')
+    expect(ctx.startCount()).toBe(2)
+    expect(ctx.launchedPrompts[1]).toContain('SOUL B')
+    expect(ctx.warnLogs.some((entry) => entry.context?.reason === 'instructions')).toBe(true)
   })
 })

@@ -118,10 +118,19 @@ export async function launchInstructionsChangedForSession(
   return (await deps.launchInstructionsChanged(sessionId).catch(() => false)) === true
 }
 
+async function keptInstructionsRefreshAllowed(
+  adapter: Pick<StructuredAgentSessionHostDeps['adapter'], 'keptLaunchOutgrown'>,
+  sessionId: string,
+  owes: () => Promise<boolean>
+): Promise<boolean> {
+  const kept = await adapter.keptLaunchOutgrown?.(sessionId, false, owes)
+  return kept !== false && kept !== 'pending'
+}
+
 function createLaunchInstructionsRefreshDue(
   deps: Pick<
     StructuredAgentSessionHostDeps,
-    'store' | 'agents' | 'hasOpenDispatch' | 'launchInstructionsChanged'
+    'store' | 'agents' | 'adapter' | 'hasOpenDispatch' | 'launchInstructionsChanged'
   >,
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>,
   owesWork: (sessionId: string, continuingId: string) => Promise<boolean>
@@ -134,10 +143,12 @@ function createLaunchInstructionsRefreshDue(
     if (!child || child.phase !== 'ready' || child.close) {
       return false
     }
-    return (
-      (await launchInstructionsChangedForSession(deps, sessionId)) &&
-      !(await owesWork(sessionId, continuingId))
-    )
+    if (!(await launchInstructionsChangedForSession(deps, sessionId))) {
+      return false
+    }
+    let owed: Promise<boolean> | undefined
+    const owes = () => (owed ??= owesWork(sessionId, continuingId))
+    return (await keptInstructionsRefreshAllowed(deps.adapter, sessionId, owes)) && !(await owes())
   }
 }
 
@@ -222,7 +233,11 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
           ? false
           : (kept ?? (await launchTools?.changed(sessionId)) === true)
       },
-      launchInstructionsChanged: () => launchInstructionsChangedForSession(deps, sessionId),
+      launchInstructionsChanged: async () =>
+        (await launchInstructionsChangedForSession(deps, sessionId)) &&
+        (await keptInstructionsRefreshAllowed(deps.adapter, sessionId, () =>
+          structuredAgentSessionChildOwesWork(input.retainedWork(sessionId, continuingId))
+        )),
       launchCliOutdated: async () => {
         if (session?.child?.phase !== 'ready') {
           return false

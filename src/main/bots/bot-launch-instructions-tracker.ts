@@ -30,29 +30,49 @@ export function createBotLaunchInstructionsTracker(
       record: AgentSessionRecord,
       launchDirectory: string,
       linkedSkills: string | null,
-      eachStart: boolean
+      eachStart: boolean,
+      options?: {
+        readOnly?: boolean
+        deferCommit?: (commit: () => void) => void
+      }
     ): Promise<string | null> => {
       const bot = botOfRecord(record)
-      launchedSoul.delete(record.sessionId)
+      let pendingState: LaunchedSoulState | null = null
       const base = await botSessionInstructions(
-        {
-          ...turnContext,
-          launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed) => {
-            launchedSoul.set(sessionId, {
-              botId,
-              fingerprint: botTurnFingerprint(files.soul),
-              eachStart,
-              delivered
-            })
-            turnContext.launched(sessionId, botId, folder, files, delivered, orcaRules, resumed)
-          }
-        },
+        options?.readOnly
+          ? { launched: () => {}, linkedSkillsLaunched: () => {} }
+          : {
+              ...turnContext,
+              launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed) => {
+                pendingState = {
+                  botId,
+                  fingerprint: botTurnFingerprint(files.soul),
+                  eachStart,
+                  delivered
+                }
+                turnContext.launched(sessionId, botId, folder, files, delivered, orcaRules, resumed)
+              }
+            },
         bot ? [bot] : [],
         { ...record, instructionsEachStart: eachStart },
         launchDirectory,
         linkedSkills,
         homeFs
       )
+      if (!options?.readOnly) {
+        const commit = () => {
+          if (pendingState) {
+            launchedSoul.set(record.sessionId, pendingState)
+          } else {
+            launchedSoul.delete(record.sessionId)
+          }
+        }
+        if (options?.deferCommit) {
+          options.deferCommit(commit)
+        } else {
+          commit()
+        }
+      }
       return appendBotBoundProjectInstructions(base, bot, store())
     },
     launchInstructionsChanged: async (sessionId: string): Promise<boolean> => {

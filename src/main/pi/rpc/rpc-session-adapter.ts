@@ -24,6 +24,7 @@ import { supportsSupervisedProviderChildLocation } from '../../provider-process/
 import * as piHistory from './history/rpc-history-capture'
 import * as piRelay from './relay/pi-relay-launch'
 import { piSessionKeptOutgrown, piSessionRelayOpenWork } from './relay/pi-relay-reattach'
+import { commitStructuredLaunchInstructions } from '../../runtime/agent-session/launch/structured-agent-launch-instructions-commit'
 
 export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
   resolveLaunch: (input: {
@@ -118,6 +119,9 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       if (session.connection.closed || attempt.signal.aborted) {
         const ending = attempt.signal.aborted ? undefined : this.endings.get(id, session.generation)
         throw ending ?? new Error('Pi exited while starting')
+      }
+      if (!relayed?.reattached) {
+        commitStructuredLaunchInstructions(launch)
       }
       return {
         process,

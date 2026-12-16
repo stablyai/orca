@@ -93,7 +93,11 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     record: AgentSessionRecord,
     launchDirectory: string,
     linkedSkills: string | null,
-    eachStart: boolean
+    eachStart: boolean,
+    options?: {
+      readOnly?: boolean
+      deferCommit?: (commit: () => void) => void
+    }
   ) => Promise<string | null>
   /** See `StructuredAgentLaunchSources.readOnlySession`. */
   readOnlySession?: (sessionId: string) => ReadOnlySessionMode | null

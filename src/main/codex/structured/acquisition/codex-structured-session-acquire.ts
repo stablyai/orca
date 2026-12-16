@@ -29,6 +29,7 @@ import {
   handleCodexSessionExit
 } from '../session-lifecycle/codex-structured-session-close'
 import { openCodexStructuredSession } from '../session-lifecycle/codex-structured-session-start'
+import { commitStructuredLaunchInstructions } from '../../../runtime/agent-session/launch/structured-agent-launch-instructions-commit'
 import {
   assertCodexConnectionOpen,
   mintCodexAcquisitionGeneration,
@@ -131,8 +132,7 @@ export async function acquireCodexStructuredSession(input: {
     acquisitions.assertCurrent(sessionId, attempt)
     const launch = await prepareCodexConnectionLaunch(deps.resolveLaunch, acquireInput, start)
     acquisitions.assertCurrent(sessionId, attempt)
-    const startup = { attempt, signal: acquireInput.signal, start }
-    const open = codexConnectionOpener(deps, sessionId, launch, startup)
+    const open = codexConnectionOpener(deps, sessionId, launch, { attempt, signal: acquireInput.signal, start })
     // Read at spawn: a Windows shared open can fall back to the chat's own server.
     sharedServer = () => opensSharedCodexServer(open)
     const connection = await open(
@@ -255,6 +255,7 @@ export async function acquireCodexStructuredSession(input: {
       translator?.dispose()
     }
     const launchAccount = codexRunAccount(launch, connection)
+    commitStructuredLaunchInstructions(launch, launchAccount.kind !== 'kept')
     attempt.open = (openInput) => {
       const codexHome =
         launchAccount.kind === 'kept'

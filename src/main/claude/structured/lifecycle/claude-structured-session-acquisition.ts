@@ -17,6 +17,7 @@ import * as publication from '../startup/claude-structured-session-publication'
 import type * as sessionState from '../claude-structured-session-state'
 import { resolveClaudeAcquisitionError } from './claude-structured-session-close'
 import * as startupExit from '../startup/claude-structured-session-startup-exit'
+import { commitStructuredLaunchInstructions } from '../../../runtime/agent-session/launch/structured-agent-launch-instructions-commit'
 import { readClaudeTranscriptEntryUuid } from '../../transcripts/claude-transcript-entry-uuid'
 import { claudeTurnResumePointWriter } from '../turns/claude-structured-resume-point'
 import { withAgentSessionCreatePhase } from '../../../observability/agent-session-instrumentation'
@@ -267,6 +268,7 @@ export async function acquireClaudeSession({
         naming
       }
     })
+    commitStructuredLaunchInstructions(launch, !acquisition.reattached)
     session.reportedOptions = observedOptions
     liveSession = session
     session.firstRootInit = firstRootInit
