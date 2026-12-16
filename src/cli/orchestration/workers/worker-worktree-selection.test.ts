@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   assertWorkerShowTarget,
+  nextWorkspaceWorkerCursor,
   assertWorktreeFilteredWorkerList,
   resolveWorkerShowDispatchFromList,
   workerListWorkspaceId
@@ -81,6 +82,14 @@ describe('worker worktree selection', () => {
     assertWorktreeFilteredWorkerList([paired], 'wt-1')
     expect(resolveWorkerShowDispatchFromList([paired], 'wt-1')).toBe('d')
     expect(() => assertWorktreeFilteredWorkerList([paired], 'wt-other')).toThrow(RuntimeClientError)
+  })
+
+  it('requires the complete paired and local inventory before choosing a dispatch', () => {
+    const last = { total: 103, hasMore: false, nextCursor: null }
+    expect(nextWorkspaceWorkerCursor({ ...last, hasMore: true, nextCursor: 'p2' }, 101)).toBe('p2')
+    expect(() => nextWorkspaceWorkerCursor(last, 102)).toThrow(/incomplete/)
+    expect(nextWorkspaceWorkerCursor(last, 103)).toBeUndefined()
+    expect(() => nextWorkspaceWorkerCursor({ ...last, hasMore: true }, 101)).toThrow(/incomplete/)
   })
 
   it('reads workspace ids from list rows', () => {

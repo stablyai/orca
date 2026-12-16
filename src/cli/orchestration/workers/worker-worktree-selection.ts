@@ -59,6 +59,24 @@ export function assertWorktreeFilteredWorkerList(
   }
 }
 
+// Paired workers only appear on the first page. A local cursor cannot recover
+// omitted remote rows, so never pick a dispatch from a partial inventory.
+export function nextWorkspaceWorkerCursor(
+  page: WorkerListResult['page'],
+  workersRead: number
+): string | undefined {
+  if (page?.hasMore && page.nextCursor) {
+    return page.nextCursor
+  }
+  if (!page || page.hasMore || workersRead !== page.total) {
+    throw new RuntimeClientError(
+      'worker_inventory_incomplete',
+      'The workspace worker inventory is incomplete. Use --dispatch to select a worker explicitly.'
+    )
+  }
+  return undefined
+}
+
 export async function listWorkersForOrchestrationWorktree(
   client: RuntimeClientType,
   worktreeId: string
@@ -74,10 +92,7 @@ export async function listWorkersForOrchestrationWorktree(
     const page = list.result.workers
     assertWorktreeFilteredWorkerList(page, worktreeId)
     workers.push(...page)
-    const nextCursor =
-      list.result.page?.hasMore && list.result.page.nextCursor
-        ? list.result.page.nextCursor
-        : undefined
+    const nextCursor = nextWorkspaceWorkerCursor(list.result.page, workers.length)
     if (!nextCursor) {
       break
     }
