@@ -1,6 +1,7 @@
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { StructuredAgentSessionTargetSelection } from '../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { WorkerDockEntry } from '../../../../src/shared/orchestration/dock/worker-dock'
+import type { MobileWorkerDockActions } from './input/live-rail/use-mobile-worker-dock-actions'
 import type { NativeChatSkillDiscoverySnapshot } from '../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
 import type { AgentSessionRewindSurface } from '../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import type { MobileNativeChatRewindUnavailable } from './transcript/message-actions/mobile-native-chat-rewind-context'
@@ -87,6 +88,8 @@ export type MobileNativeChatController = {
   nativeChatWorkerApprovals: MobileWorkerApprovals
   /** Its current workers, for the strip above the message box. */
   nativeChatWorkerDock: readonly WorkerDockEntry[]
+  /** Stop and Clear for those workers, sent as the person; null where the phone can't send them. */
+  nativeChatWorkerActions: MobileWorkerDockActions | null
   // A new prompt occurrence resets local card submission state only.
   nativeChatPromptKey: string | null
   /** Only a structured chat's journal question; a terminal chat's questions are asks. */

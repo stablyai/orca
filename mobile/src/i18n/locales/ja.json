@@ -2348,16 +2348,7 @@
         "saving": "結果を保存中…",
         "failed": "失敗",
         "unexpected": "予期せず停止しました",
-        "stopping": "停止中…",
-        "workerCount_one": "{{count}} 件のワーカー",
-        "workerCount_other": "{{count}} 件のワーカー",
-        "taskCount_one": "{{count}} 件のタスク",
-        "taskCount_other": "{{count}} 件のタスク",
-        "failedCount": "失敗 {{count}} 件",
-        "needsYouCount": "対応待ち {{count}} 件",
-        "runningCount": "実行中 {{count}} 件",
-        "workersRegion": "ワーカー",
-        "stopOnComputer": "ワーカーの停止やクリアは、実行中のコンピュータで行ってください"
+        "stopping": "停止中…"
       },
       "steer": {
         "notAnswered": "未回答",
@@ -4649,7 +4640,6 @@
       "badge": "ワーカー",
       "badgeTooltip": "オーケストレーションワーカー",
       "keepOpen": "閉じない",
-      "running": "完了2分後に閉じる",
       "finished": "{{countdown}}後に閉じる"
     },
     "terminalLayoutSheet": {

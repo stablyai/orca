@@ -2384,18 +2384,7 @@
         "saving": "Salvando resultado…",
         "failed": "Falhou",
         "unexpected": "Parou inesperadamente",
-        "stopping": "Parando…",
-        "workerCount_many": "{{count}} workers",
-        "workerCount_one": "{{count}} worker",
-        "workerCount_other": "{{count}} workers",
-        "taskCount_many": "{{count}} tarefas",
-        "taskCount_one": "{{count}} tarefa",
-        "taskCount_other": "{{count}} tarefas",
-        "failedCount": "{{count}} com falha",
-        "needsYouCount": "{{count}} aguardando você",
-        "runningCount": "{{count}} em execução",
-        "workersRegion": "Workers",
-        "stopOnComputer": "Pare ou limpe os workers no computador em que são executados"
+        "stopping": "Parando…"
       },
       "steer": {
         "notAnswered": "Não respondida",
@@ -4778,7 +4767,6 @@
       "badge": "Worker",
       "badgeTooltip": "Worker de orquestração",
       "keepOpen": "Manter aberto",
-      "running": "Fecha 2 min após o fim",
       "finished": "Fecha em {{countdown}}"
     },
     "terminalLayoutSheet": {

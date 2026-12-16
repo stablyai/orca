@@ -6,6 +6,7 @@ import { readRuntimeStatusProbe } from '../../../transport/connection/runtime-st
 import { useMobileWorkerApprovals } from '../input/prompts/use-mobile-worker-approvals'
 import { useMobilePairedServerAsks } from '../input/prompts/use-mobile-paired-server-asks'
 import { useMobileWorkerDock } from '../input/tasks/use-mobile-worker-dock'
+import { useMobileWorkerDockActions } from '../input/live-rail/use-mobile-worker-dock-actions'
 import type { MobileNativeChatController } from '../mobile-native-chat-controller-contract'
 import type { StructuredAgentSessionHostSupport } from '../agent-session/mobile-structured-agent-session-host-support'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
@@ -67,6 +68,7 @@ export function useMobileNativeChatSessionLane({
     | 'nativeChatSessionCommands'
     | 'nativeChatWorkerApprovals'
     | 'nativeChatWorkerDock'
+    | 'nativeChatWorkerActions'
     | 'nativeChatPromptSuggestion'
     | 'nativeChatRewindUnavailable'
     | 'nativeChatPickedTargetSelection'
@@ -156,6 +158,12 @@ export function useMobileNativeChatSessionLane({
     sessionId: structured ? sessionId : null,
     presence: structured ? structuredSession.backgroundTasks.view.workerDock : undefined
   })
+  const workerActions = useMobileWorkerDockActions({
+    client,
+    connState,
+    sessionId: structured ? sessionId : null,
+    onError: onSendError
+  })
   // Asks from paired servers' agents wait in this agent's Home chat on its host.
   const pairedServerAsks = useMobilePairedServerAsks({
     client,
@@ -171,6 +179,7 @@ export function useMobileNativeChatSessionLane({
       nativeChatSessionCommands: sessionCommands,
       nativeChatWorkerApprovals: { ...workerApprovals, pairedServerAsks },
       nativeChatWorkerDock: workerDock,
+      nativeChatWorkerActions: workerActions,
       nativeChatPromptSuggestion: structured ? structuredSession.promptSuggestion : null,
       nativeChatRewindUnavailable: structured ? structuredSession.rewindUnavailable : null,
       nativeChatPickedTargetSelection: structured

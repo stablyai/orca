@@ -2438,22 +2438,9 @@
         "idle": "В ожидании",
         "failed": "Ошибка",
         "stopping": "Останавливается…",
-        "failedCount": "С ошибкой: {{count}}",
-        "needsYouCount": "Требуют внимания: {{count}}",
-        "runningCount": "Выполняется: {{count}}",
         "coordinator": "Ожидает координатора",
         "saving": "Сохранение результата…",
-        "unexpected": "Неожиданно остановлен",
-        "workersRegion": "Исполнители",
-        "stopOnComputer": "Останавливайте или убирайте исполнителей на компьютере, где они запущены",
-        "workerCount_one": "{{count}} исполнитель",
-        "workerCount_few": "{{count}} исполнителя",
-        "workerCount_many": "{{count}} исполнителей",
-        "workerCount_other": "{{count}} исполнителя",
-        "taskCount_one": "{{count}} задача",
-        "taskCount_few": "{{count}} задачи",
-        "taskCount_many": "{{count}} задач",
-        "taskCount_other": "{{count}} задачи"
+        "unexpected": "Неожиданно остановлен"
       },
       "steer": {
         "notAnswered": "Без ответа",
@@ -4903,7 +4890,6 @@
       "badge": "Воркер",
       "badgeTooltip": "Воркер оркестрации",
       "keepOpen": "Не закрывать",
-      "running": "Закроется через 2 мин по завершении",
       "finished": "Закроется через {{countdown}}"
     },
     "terminalLayoutSheet": {

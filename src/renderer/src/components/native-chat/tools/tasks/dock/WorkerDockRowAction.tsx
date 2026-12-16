@@ -5,7 +5,8 @@ import { Square, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import type { WorkerDockRowView } from './WorkerDockRow'
-import { WorkerDockFeedLossesContext, workerDockCanStop } from './worker-dock-stop-check'
+import { WorkerDockFeedLossesContext } from './worker-dock-stop-check'
+import { workerDockCanStop } from '../../../../../../../shared/orchestration/dock/worker-dock-can-stop'
 
 type Press = {
   row: WorkerDockRowView
