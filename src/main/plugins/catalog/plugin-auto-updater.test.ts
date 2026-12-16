@@ -85,7 +85,7 @@ function createUpdater(
     }),
     install: installRelease
   } as unknown as ConstructorParameters<typeof PluginAutoUpdater>[0]['installer']
-  const updater = new PluginAutoUpdater({
+  const options: ConstructorParameters<typeof PluginAutoUpdater>[0] = {
     pluginService: {
       options: {
         userDataPath,
@@ -106,8 +106,8 @@ function createUpdater(
     refreshKillList,
     approve: async () => undefined,
     onChanged: (_state, updated) => changes.push(updated)
-  })
-  return { updater, installs, installer, plugins, changes }
+  }
+  return { updater: new PluginAutoUpdater(options), options, installs, installer, plugins, changes }
 }
 
 async function runPass(userDataPath: string, listed: string) {
@@ -117,6 +117,76 @@ async function runPass(userDataPath: string, listed: string) {
 }
 
 describe('PluginAutoUpdater', () => {
+  it.each(['disabled', 'replaced'])(
+    'skips a predecessor %s during the safety check',
+    async (change) => {
+      const { updater, options, plugins } = createUpdater(await tempRoot(), '1.1.0')
+      options.refreshKillList = async () => {
+        if (change === 'disabled') {
+          options.pluginService.options.getDisabledPlugins = () => [KEY]
+        } else {
+          plugins[0] = { ...plugins[0], manifest: manifestOf('1.2.0'), contentHash: 'd'.repeat(64) }
+        }
+      }
+      await updater.run()
+      expect(updater.getState()).toEqual({ updated: {}, needsReview: {} })
+    }
+  )
+
+  it('reports a published worker awaiting approval when auto-update stops during discovery', async () => {
+    const { updater, options, installer, plugins, changes } = createUpdater(
+      await tempRoot(),
+      '1.1.0'
+    )
+    const worker = (version: string, contentHash: string) => {
+      const manifest = { ...manifestOf(version), main: 'worker.js' }
+      return {
+        ...plugins[0],
+        manifest,
+        contentHash,
+        consentFingerprint: fingerprintPluginConsent(manifest, contentHash)
+      }
+    }
+    const previous = worker('1.0.0', 'a'.repeat(64))
+    const next = worker('1.1.0', 'b'.repeat(64))
+    plugins[0] = previous
+    let approval = previous.consentFingerprint
+    options.pluginService.options.getPluginConsents = () => ({ [KEY]: approval })
+    options.approve = async (_key, fingerprint) => {
+      approval = fingerprint
+    }
+    const preview = installer.previewInstalledUpdate
+    installer.previewInstalledUpdate = async (key) => ({
+      ...(await preview(key)),
+      manifest: next.manifest,
+      repositoryMoved: true
+    })
+    await updater.run()
+    expect(updater.getHeldForReview()[KEY]?.reason).toBe('repository')
+    installer.previewInstalledUpdate = async (key) => ({
+      ...(await preview(key)),
+      manifest: next.manifest
+    })
+    installer.install = async () => ({
+      ok: true,
+      pluginKey: KEY,
+      version: '1.1.0',
+      contentHash: next.contentHash,
+      consentFingerprint: next.consentFingerprint,
+      resolvedCommit: 'c'.repeat(40)
+    })
+    options.pluginService.refresh = async () => {
+      plugins[0] = next
+      updater.syncPeriodicRun(false)
+    }
+    changes.length = 0
+    await updater.run()
+    expect(approval).toBe(previous.consentFingerprint)
+    expect(changes).toEqual([{}])
+    expect(updater.getHeldForReview()).toEqual({})
+    expect(updater.getState()).toEqual({ updated: {}, needsReview: { 'samples.demo': '1.1.0' } })
+  })
+
   it('drains a revoked safety-list pass and admits only the newly enabled pass', async () => {
     const checking = Promise.withResolvers<void>()
     const resume = Promise.withResolvers<void>()

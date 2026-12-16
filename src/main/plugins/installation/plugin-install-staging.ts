@@ -24,7 +24,11 @@ import type {
 import { validatePluginInstallTree } from '../artifacts/plugin-artifact-validation'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 import { hashPluginTree } from '../artifacts/plugin-content-hash'
-import { PluginInstallBlockedError, publishPluginInstall } from './plugin-install-publication'
+import {
+  PluginInstallBlockedError,
+  publishPluginInstall,
+  type PluginPublicationCanceled
+} from './plugin-install-publication'
 import { discardUnpublishedPluginVersion } from './plugin-install-provenance'
 import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
 import { pluginInstallTrustError } from './plugin-install-trust'
@@ -152,7 +156,7 @@ export async function installStagedPluginTree(input: {
   /** A refusal decided by the inspected manifest itself, e.g. full access being off. */
   manifestError?: (manifest: PluginManifest) => string | null
   /** Runs inside the install lock only after all validation succeeds, right before publication. */
-  beforePublish?: () => Promise<void>
+  beforePublish?: () => Promise<void | PluginPublicationCanceled>
 }): Promise<PluginInstallResult> {
   const sourceInspection = await inspectPluginInstallTree({
     rootDir: input.stagingDir,
@@ -300,7 +304,7 @@ export async function installStagedPluginTree(input: {
   try {
     await publishPluginInstall({ pluginsDir, pluginDir, entry, blockedPluginReason, beforePublish })
   } catch (error) {
-    if (copiedVersion && error instanceof PluginInstallBlockedError) {
+    if (copiedVersion) {
       await discardUnpublishedPluginVersion(pluginDir, contentHash, createdPluginDir)
     }
     return { ok: false, error: error instanceof Error ? error.message : String(error) }

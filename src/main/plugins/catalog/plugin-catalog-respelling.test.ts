@@ -4,6 +4,9 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pluginMarketplaceListingSchema } from '../../../shared/plugins/catalog/plugin-marketplace'
 import { pluginLockfileSchema } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import { revokePluginConsent } from '../activation/plugin-enablement'
+import { discoverPlugins, isInvalidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { pluginCatalogTakeoverError } from '../installation/plugin-catalog-install-guard'
 import { checkoutPluginGitSource } from '../installation/plugin-git-repository'
 import type * as PluginGitRepository from '../installation/plugin-git-repository'
@@ -207,7 +210,7 @@ describe('plugin catalog re-registered under another URL spelling', () => {
     )
   })
 
-  it('does not revoke consent when a moved self-hosted Git replacement is rejected by guards or checkout', async () => {
+  it('revokes consent only for a published move and respects newer decisions on cancellation', async () => {
     const root = await mkdtemp(join(tmpdir(), 'orca-catalog-consent-guard-'))
     roots.push(root)
     const pluginsDir = join(root, 'plugins')
@@ -217,20 +220,11 @@ describe('plugin catalog re-registered under another URL spelling', () => {
       store,
       hostVersion: '2.0.0'
     })
-    // Why the queue: applying the revoke waits on the plugin service queue, which an uninstall
-    // holds while it waits for the install queue, so it would hang if run inside that queue.
-    const applyRevokedConsent = vi.fn(() => serializePluginMutation(pluginsDir, async () => {}))
-    const revokeConsent = vi.fn((_pluginKey: string) => applyRevokedConsent)
-    const installer = new PluginMarketplaceInstaller({
-      marketplace,
-      userDataPath: root,
-      hostVersion: '2.0.0',
-      revokeConsent
-    })
     const initialCatalogUrl = 'alice@git.corp.example:team/catalog'
     const movedCatalogUrl = 'bob@git.corp.example:team/catalog'
     const initialCommit = 'a'.repeat(40)
     const nextCommit = 'c'.repeat(40)
+    let checkout = { version: '1.0.0', commit: initialCommit }
     vi.mocked(checkoutPluginGitSource).mockImplementation(async ({ destination }) => {
       await writeFile(
         join(destination, 'orca-plugin.json'),
@@ -239,14 +233,14 @@ describe('plugin catalog re-registered under another URL spelling', () => {
           id: 'demo',
           publisher: 'acme',
           name: 'Demo',
-          version: '1.0.0',
+          version: checkout.version,
           engines: { orca: '>=1.0.0' },
           pluginApi: 1,
           contributes: { panels: [], commands: [], events: [] },
           capabilities: []
         })
       )
-      return initialCommit
+      return checkout.commit
     })
     expect(
       (
@@ -262,87 +256,102 @@ describe('plugin catalog re-registered under another URL spelling', () => {
       ).ok
     ).toBe(true)
 
-    const movedCatalog = await store.addSource({ kind: 'git', url: movedCatalogUrl, ref: 'main' })
-    await store.writeSnapshot({
-      source: movedCatalog,
-      marketplaceCommit: 'd'.repeat(40),
-      marketplace: pluginMarketplaceListingSchema.parse({
-        name: 'Moved',
-        owner: 'bob',
-        plugins: [
-          {
-            id: pluginKey,
-            categories: [],
-            source: { kind: 'git', url: 'bob@git.corp.example:team/demo', ref: 'main' }
+    const [prior] = await discoverPlugins({ pluginsDir, hostVersion: '2.0.0', devPluginPaths: [] })
+    if (!prior || isInvalidDiscoveredPlugin(prior)) {
+      throw new Error('missing predecessor')
+    }
+    let settings = getDefaultSettings(root)
+    settings.pluginConsents = { [pluginKey]: prior.consentFingerprint }
+    let active = true
+    const installer = new PluginMarketplaceInstaller({
+      marketplace,
+      userDataPath: root,
+      hostVersion: '2.0.0',
+      revokeConsent: (key) =>
+        revokePluginConsent({
+          pluginKey: key,
+          store: {
+            getSettings: () => settings,
+            updateSettings: (updates) => {
+              settings = { ...settings, ...updates }
+              return settings
+            }
+          },
+          pluginService: {
+            findValidPlugin: () => prior,
+            // An uninstall may hold the service queue while waiting for the install queue.
+            reconcileActivationState: () =>
+              serializePluginMutation(pluginsDir, async () => {
+                active = settings.pluginConsents[pluginKey] === prior.consentFingerprint
+              })
           }
-        ]
-      })
-    })
-
-    // 1. Rejected by takeover guard: consent must stay intact.
-    const takeoverResult = await installer.install({
-      marketplaceSourceId: movedCatalog.id,
-      marketplaceCommit: 'd'.repeat(40),
-      pluginKey,
-      resolvedCommit: nextCommit
-    })
-    expect(takeoverResult.ok).toBe(false)
-    expect(revokeConsent).not.toHaveBeenCalled()
-
-    // 2. Same catalog, moved plugin repo, rejected by expectedResolvedCommit mismatch: consent stays intact.
-    const sameCatalog = await store.addSource({ kind: 'git', url: initialCatalogUrl, ref: 'main' })
-    await store.writeSnapshot({
-      source: sameCatalog,
-      marketplaceCommit: 'e'.repeat(40),
-      marketplace: pluginMarketplaceListingSchema.parse({
-        name: 'Same',
-        owner: 'alice',
-        plugins: [
-          {
-            id: pluginKey,
-            categories: [],
-            source: { kind: 'git', url: 'bob@git.corp.example:team/demo', ref: 'main' }
-          }
-        ]
-      })
-    })
-    const commitMismatch = await installer.install({
-      marketplaceSourceId: sameCatalog.id,
-      marketplaceCommit: 'e'.repeat(40),
-      pluginKey,
-      resolvedCommit: nextCommit
-    })
-    expect(commitMismatch.ok).toBe(false)
-    expect(revokeConsent).not.toHaveBeenCalled()
-
-    // 3. Same catalog, moved plugin repo, checkout matches and succeeds: consent is revoked before publish.
-    vi.mocked(checkoutPluginGitSource).mockImplementation(async ({ destination }) => {
-      await writeFile(
-        join(destination, 'orca-plugin.json'),
-        JSON.stringify({
-          manifestVersion: 1,
-          id: 'demo',
-          publisher: 'acme',
-          name: 'Demo',
-          version: '1.0.1',
-          engines: { orca: '>=1.0.0' },
-          pluginApi: 1,
-          contributes: { panels: [], commands: [], events: [] },
-          capabilities: []
         })
-      )
-      return nextCommit
     })
-    const succeeded = await installer.install({
-      marketplaceSourceId: sameCatalog.id,
-      marketplaceCommit: 'e'.repeat(40),
-      pluginKey,
-      resolvedCommit: nextCommit
+    const movedPreview = async (url: string) => {
+      const source = await store.addSource({ kind: 'git', url, ref: 'main' })
+      const marketplaceCommit = 'e'.repeat(40)
+      await store.writeSnapshot({
+        source,
+        marketplaceCommit,
+        marketplace: pluginMarketplaceListingSchema.parse({
+          name: 'Catalog',
+          owner: 'alice',
+          plugins: [
+            {
+              id: pluginKey,
+              categories: [],
+              source: { kind: 'git', url: 'bob@git.corp.example:team/demo', ref: 'main' }
+            }
+          ]
+        })
+      })
+      return {
+        marketplaceSourceId: source.id,
+        marketplaceCommit,
+        pluginKey,
+        resolvedCommit: nextCommit
+      }
+    }
+
+    const takeoverResult = await installer.install(await movedPreview(movedCatalogUrl))
+    expect(takeoverResult.ok).toBe(false)
+    expect(settings.pluginConsents[pluginKey]).toBe(prior.consentFingerprint)
+
+    const preview = await movedPreview(initialCatalogUrl)
+    const commitMismatch = await installer.install(preview)
+    expect(commitMismatch.ok).toBe(false)
+    expect(settings.pluginConsents[pluginKey]).toBe(prior.consentFingerprint)
+
+    checkout = { version: '1.0.1', commit: nextCommit }
+    const canceled = await installer.install(preview, {
+      stillAllowed: () => pluginKey in settings.pluginConsents
     })
+    expect(canceled.ok).toBe(false)
+    expect((await readPluginLockfile(pluginsDir)).plugins[pluginKey].contentHash).toBe(
+      prior.contentHash
+    )
+    expect(settings.pluginConsents[pluginKey]).toBe(prior.consentFingerprint)
+    expect(active).toBe(true)
+
+    const declined = await installer.install(preview, {
+      stillAllowed: () => {
+        if (pluginKey in settings.pluginConsents) {
+          return true
+        }
+        settings.pluginConsents = {}
+        return false
+      }
+    })
+    expect(declined.ok).toBe(false)
+    expect(settings.pluginConsents).toEqual({})
+    expect(active).toBe(false)
+
+    settings.pluginConsents = { [pluginKey]: prior.consentFingerprint }
+    active = true
+    const succeeded = await installer.install(preview)
     expect(succeeded).toMatchObject({ ok: true, repositoryMoved: true })
-    expect(revokeConsent).toHaveBeenCalledTimes(1)
-    expect(revokeConsent).toHaveBeenCalledWith(pluginKey)
-    expect(applyRevokedConsent).toHaveBeenCalledTimes(1)
+    expect(settings.pluginConsents).toEqual({})
+    expect(active).toBe(false)
   })
 })
 
@@ -363,7 +372,7 @@ async function setUp(installed: typeof installedSource = installedSource): Promi
     marketplace,
     userDataPath: root,
     hostVersion: '2.0.0',
-    revokeConsent: () => async () => undefined
+    revokeConsent: () => null
   })
   const lock = pluginLockfileSchema.parse({
     version: 1,

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { lstat, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdtemp, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -12,6 +12,7 @@ import { PluginService } from '../plugin-service'
 import { listPluginsForClients } from '../discovery/plugin-client-list'
 import { readPluginCurrentPointer } from './plugin-current-pointer'
 import { readPluginRollbackVersion } from './plugin-rollback-candidate'
+import { readPluginInstallProvenance } from './plugin-install-provenance'
 import { installStagedPluginTree } from './plugin-install-staging'
 import { getRequiredTeamPlugins } from './plugin-team-install-policy'
 import { createDefaultLocalOrcaProfile } from '../../../shared/orca-profiles/orca-profiles'
@@ -170,7 +171,7 @@ describe('installPluginFromLocalPath', () => {
     }
   )
 
-  it('keeps the previous version if authorization lapses at publication', async () => {
+  it.each(['revoked', 'failed'])('cleans up a %s publication', async (reason) => {
     const stagingDir = await tempRoot('orca-plugin-source-')
     const pluginsDir = await tempRoot('orca-plugin-installs-')
     await writePluginSource(stagingDir)
@@ -193,15 +194,56 @@ describe('installPluginFromLocalPath', () => {
       resolvedCommit: null,
       blockedPluginReason: () => (allowed ? null : 'revoked'),
       beforePublish: async () => {
+        if (reason === 'failed') {
+          throw new Error('failed')
+        }
         allowed = false
       }
     })
-    expect(result).toEqual({ ok: false, error: 'revoked' })
+    expect(result).toEqual({ ok: false, error: reason })
     expect(await readPluginCurrentPointer(join(pluginsDir, 'samples.demo'))).toBe(first.contentHash)
     expect((await readPluginLockfile(pluginsDir)).plugins['samples.demo'].contentHash).toBe(
       first.contentHash
     )
     expect(await readPluginRollbackVersion(join(pluginsDir, 'samples.demo'))).toBeNull()
+    expect(await readdir(join(pluginsDir, 'samples.demo', '.install-provenance'))).toEqual([
+      `${first.contentHash}.json`
+    ])
+  })
+
+  it('restores the retained rollback repository when publication is canceled', async () => {
+    const stagingDir = await tempRoot('orca-plugin-source-')
+    const pluginsDir = await tempRoot('orca-plugin-installs-')
+    const pluginDir = join(pluginsDir, 'samples.demo')
+    await writePluginSource(stagingDir)
+    const original = {
+      pluginsDir,
+      stagingDir,
+      hostVersion: '1.4.0',
+      source: { kind: 'git' as const, url: 'https://example.test/original/demo', ref: 'main' },
+      identity: { pluginKey: 'samples.demo' },
+      resolvedCommit: 'a'.repeat(40)
+    }
+    const first = await installStagedPluginTree(original)
+    if (!first.ok) {
+      throw new Error(first.error)
+    }
+    await writeFile(join(stagingDir, 'panel.html'), 'updated')
+    expect((await installStagedPluginTree(original)).ok).toBe(true)
+    await writePluginSource(stagingDir)
+    let allowed = true
+    const result = await installStagedPluginTree({
+      ...original,
+      source: { ...original.source, url: 'https://example.test/rejected/demo' },
+      blockedPluginReason: () => (allowed ? null : 'revoked'),
+      beforePublish: async () => {
+        allowed = false
+      }
+    })
+    expect(result.ok).toBe(false)
+    expect((await readPluginInstallProvenance(pluginDir, first.contentHash))?.source).toEqual(
+      original.source
+    )
   })
 
   it('restores the previous current pointer when lockfile publication fails', async () => {

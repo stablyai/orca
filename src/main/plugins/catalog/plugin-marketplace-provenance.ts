@@ -102,7 +102,32 @@ export async function pruneMarketplaceImageCache(
   await cache.prune(retain)
 }
 
-export async function cacheValidatedMarketplace(
+export type MarketplaceFetcher = (
+  source: PluginMarketplaceRegisteredSource,
+  cachedSnapshot?: PluginMarketplaceCachedSnapshot | null,
+  stillAllowed?: () => boolean
+) => Promise<PluginMarketplaceFetchResult>
+
+export function createValidatedMarketplaceFetcher(
+  imageCache: PluginImageCache | null,
+  fetcher?: MarketplaceFetcher
+): MarketplaceFetcher {
+  const load: MarketplaceFetcher =
+    fetcher ??
+    (async (source, cachedSnapshot, stillAllowed) => {
+      const { fetchPluginMarketplace } = await import('./plugin-marketplace-fetch')
+      if (stillAllowed?.() === false) {
+        throw new Error('This catalog refresh is no longer allowed.')
+      }
+      return fetchPluginMarketplace(source, { stillAllowed, cachedSnapshot, imageCache })
+    })
+  return async (source, cachedSnapshot, stillAllowed) => {
+    const fetched = await load(source, cachedSnapshot, stillAllowed)
+    return cacheValidatedMarketplace(source, fetched, imageCache)
+  }
+}
+
+async function cacheValidatedMarketplace(
   source: PluginMarketplaceRegisteredSource,
   fetched: PluginMarketplaceFetchResult,
   cache: PluginImageCache | null

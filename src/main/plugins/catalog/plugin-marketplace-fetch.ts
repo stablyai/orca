@@ -64,6 +64,7 @@ export type PluginMarketplaceFetchResult = {
 }
 
 export type FetchPluginMarketplaceOptions = {
+  stillAllowed?: () => boolean
   /** Current cached snapshot; lets an unchanged remote commit skip cloning. */
   cachedSnapshot?: PluginMarketplaceCachedSnapshot | null
   /** Local verified image cache; lets refreshes reuse unchanged catalog images without fetching them. */
@@ -78,7 +79,11 @@ export async function fetchPluginMarketplace(
   const { url } = source.source
   const cached = options.cachedSnapshot
   if (cached?.schemaVersion === 2) {
-    const remoteCommit = await resolvePluginGitRefCommit({ url, ref: source.source.ref })
+    const remoteCommit = await resolvePluginGitRefCommit({
+      url,
+      ref: source.source.ref,
+      stillAllowed: options.stillAllowed
+    })
     const read = catalogLoadsImagesOnDemand(url, cached.marketplaceCommit)
     if (
       remoteCommit === cached.marketplaceCommit &&
@@ -97,6 +102,7 @@ export async function fetchPluginMarketplace(
       ref: source.source.ref,
       workingDirectory: tmpdir(),
       maxDownloadBytes: MARKETPLACE_DOWNLOAD_MAX_BYTES,
+      stillAllowed: options.stillAllowed,
       // Why: preview assets dominate catalog repositories; only the blobs extraction reads are fetched.
       // SSH, also when an insteadOf rewrite leads there, keeps one download: each blob round opens a
       // connection, and a touch key or confirming agent prompts for every one.

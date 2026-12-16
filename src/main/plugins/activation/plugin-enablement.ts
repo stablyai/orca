@@ -5,6 +5,7 @@ import {
 import type { Store } from '../../persistence/loading-store/store'
 import type { PluginService } from '../plugin-service'
 import type { PluginConsentRequest } from '../../../shared/plugins/approval/plugin-consent-request'
+import type { PluginLockEntry } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import { verifyDeclarativePluginContent } from '../artifacts/plugin-declarative-content-integrity'
 import { isRequiredTeamPluginInstall } from '../installation/plugin-team-install-policy'
 
@@ -60,29 +61,57 @@ export async function applyPluginConsent(input: {
   await pluginService.reconcileActivationState()
 }
 
-/**
- * Drops a plugin's recorded approval without disabling it, so it waits for review. Returns the
- * step that applies the drop to running plugins.
- * Why two steps: applying waits on the plugin service queue, which an uninstall holds while it
- * waits for the install queue. An install drops inside its queue and applies after leaving it.
- */
+export type RevokedPluginConsent = {
+  reconcile: () => Promise<void>
+  restore: (prior: PluginLockEntry) => boolean
+}
+
+/** Revoke inside the install queue and reconcile outside it to avoid deadlocking an uninstall. */
 export function revokePluginConsent(input: {
-  store: Store
-  pluginService: PluginService | null
+  store: Pick<Store, 'getSettings' | 'updateSettings'>
+  pluginService: Pick<PluginService, 'findValidPlugin' | 'reconcileActivationState'> | null
   pluginKey: string
-}): () => Promise<void> {
+}): RevokedPluginConsent | null {
   const { store, pluginService, pluginKey } = input
   // Why throw: an install that cannot drop the old approval must not publish.
   if (!pluginService) {
     throw new Error('plugin service is not running')
   }
-  const consents = normalizePluginConsents(store.getSettings().pluginConsents)
-  if (!(pluginKey in consents)) {
-    return async () => undefined
+  const settings = store.getSettings()
+  const consents = normalizePluginConsents(settings.pluginConsents)
+  const approval = consents[pluginKey]
+  if (!approval) {
+    return null
   }
+  const wasDisabled = normalizePluginIdList(settings.disabledPlugins).includes(pluginKey)
   delete consents[pluginKey]
   store.updateSettings({ pluginConsents: consents }, { notifyListeners: true })
-  return () => pluginService.reconcileActivationState()
+  return {
+    reconcile: () => pluginService.reconcileActivationState(),
+    restore: (prior) => {
+      const current = store.getSettings()
+      const plugin = pluginService.findValidPlugin(pluginKey)
+      // Consent writes replace the map, including a new decision that leaves this key absent.
+      if (
+        current.pluginConsents !== consents ||
+        normalizePluginIdList(current.disabledPlugins).includes(pluginKey) !== wasDisabled ||
+        pluginKey in consents ||
+        prior.pluginKey !== pluginKey ||
+        prior.consentFingerprint !== approval ||
+        !plugin ||
+        plugin.isDev ||
+        plugin.contentHash !== prior.contentHash ||
+        plugin.consentFingerprint !== approval
+      ) {
+        return false
+      }
+      store.updateSettings(
+        { pluginConsents: { ...consents, [pluginKey]: approval } },
+        { notifyListeners: true }
+      )
+      return true
+    }
+  }
 }
 
 /** Enabling cannot bypass missing/stale consent. */

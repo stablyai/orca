@@ -6,7 +6,6 @@ import {
   type PluginMarketplaceEntry,
   type PluginMarketplaceGitSource
 } from '../../../shared/plugins/catalog/plugin-marketplace'
-import type { PluginMarketplaceFetchResult } from './plugin-marketplace-fetch'
 import {
   marketplaceSourceId,
   PluginMarketplaceStore,
@@ -19,7 +18,8 @@ import type {
 } from '../../../shared/plugins/catalog/plugin-kill-list'
 import type { PluginImageCache } from '../media/plugin-image-cache'
 import {
-  cacheValidatedMarketplace,
+  createValidatedMarketplaceFetcher,
+  type MarketplaceFetcher,
   pruneMarketplaceImageCache,
   readMarketplaceSnapshots,
   saveMarketplaceSnapshot
@@ -29,7 +29,7 @@ import { COMMUNITY_MARKETPLACE_GIT_SOURCE } from '../../../shared/plugins/catalo
 import type { OrcaCloudCapabilities } from '../../../shared/orca-profiles/orca-cloud-capabilities'
 import { PluginMarketplaceTeamPolicy } from './plugin-marketplace-team-policy'
 import { pluginMarketplaceErrorMessage } from './plugin-marketplace-error-message'
-import { sharedSourceRefresh } from './plugin-marketplace-shared-refresh'
+import { coalesceSourceRefresh, sharedSourceRefresh } from './plugin-marketplace-shared-refresh'
 import {
   pluginMarketplaceListing,
   pluginMarketplaceSourceState,
@@ -41,20 +41,14 @@ export type {
   PluginMarketplaceSourceState
 } from './plugin-marketplace-projection'
 
-type MarketplaceFetcher = (
-  source: PluginMarketplaceRegisteredSource,
-  cachedSnapshot?: PluginMarketplaceCachedSnapshot | null
-) => Promise<PluginMarketplaceFetchResult>
-
 export class PluginMarketplaceService {
   private readonly store: PluginMarketplaceStore
-  private readonly fetcher: MarketplaceFetcher
+  private readonly fetchAndValidate: MarketplaceFetcher
   private readonly getKillListEntry: (
     pluginKey: string
   ) => (PluginKillListEntry & PluginBlockNotice) | null
   private readonly hostVersion: string | null
   private readonly imageCache: PluginImageCache | null
-  private readonly inFlightRefreshes = new Map<string, Promise<PluginMarketplaceSourceState>>()
   private readonly sourceErrors = new Map<string, string>()
   private officialSeedPromise: Promise<PluginMarketplaceSourceState> | null = null
   private officialSeedRequested = false
@@ -74,13 +68,7 @@ export class PluginMarketplaceService {
     this.hostVersion = options.hostVersion ?? null
     this.imageCache = options.imageCache ?? null
     this.store = options.store ?? new PluginMarketplaceStore(options.pluginsDataDir)
-    this.fetcher =
-      options.fetcher ??
-      (async (source, cachedSnapshot) =>
-        (await import('./plugin-marketplace-fetch')).fetchPluginMarketplace(source, {
-          cachedSnapshot: cachedSnapshot ?? null,
-          imageCache: this.imageCache
-        }))
+    this.fetchAndValidate = createValidatedMarketplaceFetcher(this.imageCache, options.fetcher)
     this.getKillListEntry = options.getKillListEntry ?? (() => null)
     this.teamPolicy = new PluginMarketplaceTeamPolicy(options.getTeamCapabilities)
     this.communitySeed = new CommunityMarketplaceSeed(this.store, (source) =>
@@ -187,27 +175,24 @@ export class PluginMarketplaceService {
       : Promise.resolve()
   }
 
-  async refreshSource(sourceId: string): Promise<PluginMarketplaceSourceState> {
-    const inFlight = this.inFlightRefreshes.get(sourceId)
-    if (inFlight) {
-      return inFlight
-    }
-    const refresh = this.performRefresh(sourceId).finally(() => {
-      if (this.inFlightRefreshes.get(sourceId) === refresh) {
-        this.inFlightRefreshes.delete(sourceId)
-      }
-    })
-    this.inFlightRefreshes.set(sourceId, refresh)
-    return refresh
+  refreshSource(sourceId: string): Promise<PluginMarketplaceSourceState> {
+    return this.requestRefresh(sourceId)
   }
+
+  private readonly requestRefresh = coalesceSourceRefresh((id, allowed) =>
+    this.performRefresh(id, allowed)
+  )
 
   /** See sharedSourceRefresh: one update review's previews share one catalog fetch. */
   readonly refreshSourceShared = sharedSourceRefresh((sourceId) => this.refreshSource(sourceId))
 
-  async refreshAll(): Promise<PluginMarketplaceSourceState[]> {
+  async refreshAll(stillAllowed?: () => boolean): Promise<PluginMarketplaceSourceState[]> {
     await this.waitForOfficialSeed()
+    if (stillAllowed?.() === false) {
+      return []
+    }
     const sources = await this.teamPolicy.list(this.store)
-    return Promise.all(sources.map((source) => this.refreshSource(source.id)))
+    return Promise.all(sources.map((source) => this.requestRefresh(source.id, stillAllowed)))
   }
 
   async listPlugins(): Promise<PluginMarketplaceListing[]> {
@@ -258,7 +243,10 @@ export class PluginMarketplaceService {
     return snapshot && entry ? this.listingFromEntry(source, snapshot, entry) : null
   }
 
-  private async performRefresh(sourceId: string): Promise<PluginMarketplaceSourceState> {
+  private async performRefresh(
+    sourceId: string,
+    stillAllowed?: () => boolean
+  ): Promise<PluginMarketplaceSourceState> {
     const source = (await this.teamPolicy.list(this.store)).find(
       (candidate) => candidate.id === sourceId
     )
@@ -266,18 +254,31 @@ export class PluginMarketplaceService {
       throw new Error(`unknown marketplace source: ${sourceId}`)
     }
     const cached = await this.store.readSnapshot(source.id).catch(() => null)
+    const cachedState = (): PluginMarketplaceSourceState =>
+      pluginMarketplaceSourceState(
+        source,
+        cached,
+        this.sourceErrors.get(source.id),
+        this.teamPolicy
+      )
+    if (stillAllowed?.() === false) {
+      return cachedState()
+    }
     try {
-      const fetched = await this.fetchAndValidate(source, cached)
+      const fetched = await this.fetchAndValidate(source, cached, stillAllowed)
       const snapshot = await saveMarketplaceSnapshot(this.store, source, fetched, this.imageCache)
       this.sourceErrors.delete(source.id)
       return pluginMarketplaceSourceState(source, snapshot, undefined, this.teamPolicy)
     } catch (error) {
+      if (stillAllowed?.() === false) {
+        return cachedState()
+      }
       const message = pluginMarketplaceErrorMessage(error)
       this.sourceErrors.set(source.id, message)
       if (!cached) {
         throw error
       }
-      return pluginMarketplaceSourceState(source, cached, message, this.teamPolicy)
+      return cachedState()
     }
   }
 
@@ -303,14 +304,6 @@ export class PluginMarketplaceService {
   private async waitForOfficialSeed(): Promise<void> {
     await this.officialSeedPromise?.catch(() => undefined)
     await this.communitySeed.settled()
-  }
-
-  private async fetchAndValidate(
-    source: PluginMarketplaceRegisteredSource,
-    cachedSnapshot?: PluginMarketplaceCachedSnapshot | null
-  ): Promise<PluginMarketplaceFetchResult> {
-    const fetched = await this.fetcher(source, cachedSnapshot)
-    return cacheValidatedMarketplace(source, fetched, this.imageCache)
   }
 
   private listingFromEntry(

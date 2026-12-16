@@ -53,8 +53,8 @@ export class PluginAutoUpdater {
     installer: AutoUpdateInstaller
     firstSeen: Pick<PluginReleaseFirstSeenStore, 'firstSeen'>
     isEnabled: () => boolean
-    refreshCatalogs: () => Promise<unknown>
-    refreshKillList: () => Promise<unknown>
+    refreshCatalogs: (stillAllowed: () => boolean) => Promise<unknown>
+    refreshKillList: (stillAllowed: () => boolean) => Promise<unknown>
     approve: (
       pluginKey: string,
       reviewedFingerprint: string,
@@ -139,14 +139,15 @@ export class PluginAutoUpdater {
     // Why: with no catalog installs nothing can update, so skip the catalog clones (#45214).
     if ((await hasMarketplaceInstall(readInstallLock)) && stillAllowed()) {
       await this.options
-        .refreshCatalogs()
+        .refreshCatalogs(stillAllowed)
         .catch((error) => console.warn('[plugins] auto-update kept cached catalogs:', error))
     }
     // Why once, lazily: the kill list can be hours old, so take a fresh copy only when about to install.
     let killListFresh: Promise<void> | null = null
     const refreshKillList = (): Promise<void> =>
-      (killListFresh ??= this.options.refreshKillList().then(() => undefined))
+      (killListFresh ??= this.options.refreshKillList(stillAllowed).then(() => undefined))
     const updatedNow: PluginAutoUpdateState['updated'] = {}
+    const pendingApproval: PluginAutoUpdateState['needsReview'] = {}
     let needsReview: PluginAutoUpdateState['needsReview'] = {}
     let held: Record<string, PluginUpdateHold> = {}
     for (const plugin of this.options.pluginService.getDiscovered()) {
@@ -169,9 +170,11 @@ export class PluginAutoUpdater {
           updatedNow[plugin.pluginKey] = verdict.version
           console.info(`[plugins] auto-updated ${plugin.pluginKey} to ${verdict.version}`)
         } else if (verdict?.kind === 'needs-review') {
-          needsReview[plugin.pluginKey] = verdict.version
           if (verdict.held) {
+            needsReview[plugin.pluginKey] = verdict.version
             held[plugin.pluginKey] = { version: verdict.version, reason: verdict.held }
+          } else {
+            pendingApproval[plugin.pluginKey] = verdict.version
           }
           console.info(`[plugins] update ${verdict.version} of ${plugin.pluginKey} needs review`)
         }
@@ -180,7 +183,7 @@ export class PluginAutoUpdater {
       }
     }
     if (!stillAllowed()) {
-      const committed = Object.keys(updatedNow)
+      const committed = [...Object.keys(updatedNow), ...Object.keys(pendingApproval)]
       if (!committed.length) {
         return
       }
@@ -192,6 +195,7 @@ export class PluginAutoUpdater {
         delete held[key]
       }
     }
+    Object.assign(needsReview, pendingApproval)
     const updated = { ...this.state.updated, ...updatedNow }
     for (const key of Object.keys(needsReview)) {
       delete updated[key]
@@ -206,7 +210,7 @@ export class PluginAutoUpdater {
     now: number,
     refreshKillList: () => Promise<void>,
     readInstallLock: () => Promise<PluginLockfile>,
-    stillAllowed: () => boolean
+    runAllowed: () => boolean
   ): Promise<{
     kind: 'updated' | 'needs-review'
     version: string
@@ -214,7 +218,18 @@ export class PluginAutoUpdater {
   } | null> {
     const { pluginService, installer } = this.options
     // Why approved only: a disabled or never-approved plugin is the user's to update.
-    if (!readApprovedPredecessor(pluginService.options, plugin)) {
+    const { contentHash, consentFingerprint } = plugin
+    const stillAllowed = (): boolean => {
+      if (!runAllowed()) {
+        return false
+      }
+      const live = readApprovedPredecessor(
+        pluginService.options,
+        pluginService.findValidPlugin(plugin.pluginKey)
+      )
+      return live?.contentHash === contentHash && live.consentFingerprint === consentFingerprint
+    }
+    if (!contentHash || !stillAllowed()) {
       return null
     }
     const lock = await readInstallLock()
@@ -282,15 +297,16 @@ export class PluginAutoUpdater {
         stillAllowed()
           ? installer.install(preview, {
               requireInstalled: true,
+              expectedInstalledContentHash: contentHash,
               trigger: 'auto_update',
               stillAllowed
             })
-          : { ok: false, error: 'automatic updates were turned off' },
+          : { ok: false, error: 'automatic update is no longer allowed' },
       approve: async (key, fingerprint) => {
-        if (!stillAllowed()) {
+        if (!runAllowed()) {
           throw new Error('automatic updates were turned off')
         }
-        await this.options.approve(key, fingerprint, stillAllowed)
+        await this.options.approve(key, fingerprint, runAllowed)
       }
     })
     if (!outcome.ok) {

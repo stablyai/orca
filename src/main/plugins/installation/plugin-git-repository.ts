@@ -92,11 +92,13 @@ async function runBoundedDownload(
   args: string[],
   cwd: string,
   repository: string,
-  maxBytes: number,
+  { maxDownloadBytes: maxBytes, stillAllowed }: PluginGitCommitOptions,
   stdin?: string
 ): Promise<void> {
+  if (stillAllowed?.() === false) {
+    throw new Error('This plugin download is no longer allowed.')
+  }
   const controller = new AbortController()
-  let exceeded = false
   let measuring = false
   const timer = setInterval(() => {
     if (measuring) {
@@ -106,8 +108,7 @@ async function runBoundedDownload(
     void directoryBytes(repository)
       .then((bytes) => {
         if (bytes > maxBytes && !controller.signal.aborted) {
-          exceeded = true
-          controller.abort()
+          controller.abort(new Error(PLUGIN_GIT_DOWNLOAD_TOO_LARGE))
         }
       })
       .finally(() => {
@@ -117,9 +118,7 @@ async function runBoundedDownload(
   try {
     await runPluginGit(args, cwd, controller.signal, stdin)
   } catch (error) {
-    if (exceeded) {
-      throw new Error(PLUGIN_GIT_DOWNLOAD_TOO_LARGE)
-    }
+    controller.signal.throwIfAborted()
     throw error
   } finally {
     clearInterval(timer)
@@ -157,17 +156,22 @@ type PluginGitCommitReader<T> = (
   blobFetcher: PluginGitObjectFetcher | undefined
 ) => Promise<T>
 
+type PluginGitCommitOptions = {
+  url: string
+  ref: string
+  workingDirectory: string
+  maxDownloadBytes: number
+  blobless?: boolean
+  stillAllowed?: () => boolean
+}
+
+type Download = (args: readonly string[], cwd?: string, stdin?: string) => Promise<void>
+
 /** Downloads one ref without a checkout, hands the exact commit to `read`, then deletes it.
  *  `blobless` leaves blobs on the remote until `read` asks for them through `blobFetcher`,
  *  which is absent when the download is not blobless (also when Git is too old for blob fetches). */
 export async function readPluginGitCommit<T>(
-  input: {
-    url: string
-    ref: string
-    workingDirectory: string
-    maxDownloadBytes: number
-    blobless?: boolean
-  },
+  input: PluginGitCommitOptions,
   read: PluginGitCommitReader<T>
 ): Promise<{ commit: string; value: T }> {
   if (!isAllowedPluginGitUrl(input.url)) {
@@ -183,7 +187,7 @@ export async function readPluginGitCommit<T>(
   }
   if (input.blobless && (await gitSupportsBlobFetch())) {
     try {
-      return await readPluginGitCommitOnce({ ...input, ref }, read, true)
+      return await readPluginGitCommitOnce({ ...input, ref }, read)
     } catch (error) {
       // Why: a server can accept a blobless clone yet refuse fetching blobs by id or by size,
       // and a read can need more blobs than it may fetch one round at a time.
@@ -192,15 +196,14 @@ export async function readPluginGitCommit<T>(
       }
     }
   }
-  return readPluginGitCommitOnce({ ...input, ref }, read, false)
+  return readPluginGitCommitOnce({ ...input, ref, blobless: false }, read)
 }
 
 async function readPluginGitCommitOnce<T>(
-  input: { url: string; ref: string; workingDirectory: string; maxDownloadBytes: number },
-  read: PluginGitCommitReader<T>,
-  blobless: boolean
+  input: PluginGitCommitOptions,
+  read: PluginGitCommitReader<T>
 ): Promise<{ commit: string; value: T }> {
-  const { ref } = input
+  const { ref, blobless = false } = input
   const exactCommit = PLUGIN_COMMIT_PATTERN.test(ref)
   // Why fetch a full ref: `clone --branch` takes only a short branch or tag name.
   const fetchesRevision = exactCommit || ref.startsWith('refs/')
@@ -209,13 +212,13 @@ async function readPluginGitCommitOnce<T>(
   const hooks = join(temporaryRoot, 'no-hooks')
   const config = pluginGitConfigArgs(hooks)
   // Every download has the first one's cap: the poller measures the whole repository, so it bounds the total.
-  const download = (args: readonly string[], cwd = repository, stdin?: string): Promise<void> =>
-    runBoundedDownload([...config, ...args], cwd, repository, input.maxDownloadBytes, stdin)
+  const download: Download = (args, cwd = repository, stdin) =>
+    runBoundedDownload([...config, ...args], cwd, repository, input, stdin)
   // Why only refusals a full download avoids: a transport, auth, timeout or size failure would fail
   // a full download too, and retrying it would repeat credential prompts and timeouts.
   const downloadOrRequireFull =
-    (refusal: RegExp) =>
-    (args: readonly string[], cwd = repository, stdin?: string): Promise<void> =>
+    (refusal: RegExp): Download =>
+    (args, cwd, stdin) =>
       download(args, cwd, stdin).catch((error: unknown) => {
         throw refusal.test(readGitCommandFailureText(error))
           ? new PluginGitFullDownloadRequired({ cause: error })
@@ -273,7 +276,7 @@ const LIST_LOCAL_OBJECTS_ARGS = ['cat-file', '--batch-check=%(objectname)', '--b
 function createBlobFetcher(
   repository: string,
   commit: string,
-  download: (args: readonly string[], cwd?: string, stdin?: string) => Promise<void>
+  download: Download
 ): PluginGitObjectFetcher {
   // Listed from local packs, which never lazily fetches; a server that ignored the filter sent every blob.
   const listLocal = async (): Promise<Set<string>> =>
@@ -321,6 +324,7 @@ export async function checkoutPluginGitSource(input: {
   destination: string
   workingDirectory: string
   maxDownloadBytes?: number
+  stillAllowed?: () => boolean
 }): Promise<string> {
   await mkdir(input.destination, { recursive: true })
   if ((await readdir(input.destination)).length > 0) {

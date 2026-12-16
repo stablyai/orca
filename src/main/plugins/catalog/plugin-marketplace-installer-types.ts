@@ -3,7 +3,16 @@ import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-man
 import type { PluginHostImages } from '../../../shared/plugins/images/plugin-image-url'
 import type { PluginVmRecipeIdentities } from '../../../shared/plugins/approval/plugin-update-access-growth'
 import type { PluginInstallResult } from '../installation/plugin-install'
+import type { PluginInstallTrigger } from '../../telemetry/plugin-install-telemetry'
 import type { PluginMarketplaceListing } from './plugin-marketplace-service'
+
+export type PluginMarketplaceInstallOptions = {
+  requireInstalled?: boolean
+  requireMissing?: boolean
+  expectedInstalledContentHash?: string
+  trigger?: PluginInstallTrigger
+  stillAllowed?: () => boolean
+}
 
 export type PluginMarketplaceInstallPreview = {
   marketplaceSourceId: string

@@ -36,6 +36,16 @@ export async function writePluginInstallProvenance(
   )
 }
 
+export function restorePluginInstallProvenance(
+  pluginDir: string,
+  contentHash: string,
+  previous: PluginLockEntry | null
+): Promise<void> {
+  return previous
+    ? writePluginInstallProvenance(pluginDir, previous)
+    : rm(provenancePath(pluginDir, contentHash), { force: true })
+}
+
 /** An unpublished hash directory would be offered as a rollback. */
 export async function discardUnpublishedPluginVersion(
   pluginDir: string,
