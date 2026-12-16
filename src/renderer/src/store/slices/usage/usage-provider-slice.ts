@@ -1,15 +1,16 @@
 import type { StateCreator } from 'zustand'
-import type {
-  UsageApi,
-  ProviderUsageSlice,
-  UsageProviderConfig
-} from './usage-provider-slice-contract'
+import type { ProviderUsageSlice, UsageProviderConfig } from './usage-provider-slice-contract'
 import type { AppState } from '../../types'
 
 import type { UsageSnapshot, UsageProviderTypes } from './usage-provider-types'
 
 import { createUsagePatch, createInitialUsageData } from './usage-provider-slice-state'
 import { createUsageProviderHostWrites } from './usage-provider-host-writes'
+import {
+  createUsageProviderProjection,
+  type ProjectionIntent,
+  type ProjectionOperation
+} from './usage-provider-projection'
 
 export function createUsageProviderSlice<
   Prefix extends string,
@@ -22,59 +23,23 @@ export function createUsageProviderSlice<
     const { shownView, read, update, updateFailure, stopLoading, markLoading } =
       createUsageProviderHostWrites<T>(config.prefix, set, get)
 
-    type Intent = 0 | 1 | 2
-    type Operation = {
-      /** The Stats host view this operation serves; once it is no longer shown, the operation neither writes nor runs queued intents. */
-      view: number
-      intent: Intent
-      phase: 'reading' | 'refreshing' | 'projecting'
-      disconnected: boolean
+    type Intent = ProjectionIntent
+    type Operation = ProjectionOperation & {
       readOnFailure: boolean
       promise: Promise<void>
     }
-    // A lost connection or a view no longer shown ends the operation at its next step.
-    const ended = (op: Operation): boolean => op.disconnected || op.view !== shownView()
     let operation: Operation | null = null
     let pending: Intent | null = null
+    const { ended, project, ensureSideProjection } = createUsageProviderProjection<T>({
+      shownView,
+      read,
+      update,
+      getOperation: () => operation,
+      getPending: () => pending,
+      hasCachedData: config.hasCachedData
+    })
     const queueIntent = (intent: Intent): void => {
       pending = pending === null || intent > pending ? intent : pending
-    }
-    const project = async (
-      api: UsageApi<T>,
-      current: Operation,
-      beforeRefresh: boolean
-    ): Promise<T['snapshot']['scanState'] | undefined> => {
-      while (!ended(current)) {
-        const { scope, range } = read()
-        const snapshot = await api.getSnapshot(
-          { scope, range, limit: 10 },
-          current.intent === 0 ? 'recovery' : undefined
-        )
-        if (ended(current)) {
-          return
-        }
-        if (scope !== read().scope || range !== read().range) {
-          continue
-        }
-        const loading = pending === 2 || (current.intent === 2 && current.phase !== 'projecting')
-        if (
-          beforeRefresh &&
-          current.intent > 0 &&
-          snapshot.scanState.lastScanCompletedAt === null &&
-          !config.hasCachedData(snapshot.scanState)
-        ) {
-          update(current.view, {
-            scanState: { ...snapshot.scanState, isScanning: true, lastScanError: null }
-          })
-        } else {
-          update(current.view, {
-            ...snapshot,
-            scanState: loading ? { ...snapshot.scanState, isScanning: true } : snapshot.scanState
-          })
-        }
-        return snapshot.scanState
-      }
-      return undefined
     }
     const request = (intent: Intent, recovery = false): Promise<void> => {
       const target = get().statsHost
@@ -105,6 +70,7 @@ export function createUsageProviderSlice<
       const current: Operation = {
         view,
         intent,
+        generation: 0,
         phase: 'reading',
         disconnected: false,
         readOnFailure: false,
@@ -131,6 +97,7 @@ export function createUsageProviderSlice<
         .then(async () => {
           let next: Intent | null = intent
           while (next !== null && view === shownView()) {
+            current.generation += 1
             current.intent = next
             current.phase = 'reading'
             current.disconnected = false
@@ -217,13 +184,10 @@ export function createUsageProviderSlice<
       request(opts?.forceRefresh ? 2 : 1)
     // A refresh scan can take minutes before it projects; show a new scope or range from cached rows now.
     // One side projection is enough: project() re-reads the selection until the shown one matches.
-    let selecting: Promise<unknown> | null = null
     const select = (patch: Parameters<typeof update>[1]): Promise<void> => {
       update(shownView(), patch)
       if (operation?.phase === 'refreshing') {
-        selecting ??= project(config.getApi(get().statsHost), operation, false)
-          .catch(console.error)
-          .finally(() => (selecting = null))
+        ensureSideProjection(operation, config.getApi(get().statsHost))
       }
       return fetchUsage()
     }
