@@ -1,0 +1,45 @@
+# Roll back bot switching without losing chat history
+
+This source rollback targets Orca `ad47c96d5b`. Its original reader rejects
+`botChatOnly` in a saved Home selection. Even a delivered queue card can leave a
+marked submission in the chat. Emptying the queue cannot make that history readable.
+
+1. In the newer build, let active switches and recovery finish. Resolve pending
+   Home picks and queued sends, then quit all hosts using the profile. If recovery
+   is stuck, stay on the newer build. Keep an untouched backup of the stopped profile.
+2. Build the older application with the reader and handoff fixes below. Use a clean,
+   disposable source checkout of the older revision with the switch branch available
+   locally. Install dependencies per the [development guide](../development.md).
+   Set `reader` to the revision containing this guide. Do not run an
+   unpatched older binary against the profile.
+
+```sh
+(
+set -e
+base=ad47c96d5bd1e240d36b638938ebf0bff8682ca5
+test "$(git rev-parse HEAD)" = "$base" || exit 1
+test -z "$(git status --porcelain)" || exit 1
+git restore --source="${reader:?Set reader to the switch revision}" -- \
+  src/main/native-chat/agent-session-journal/durable-rows/journal-storage-row-schema.ts \
+  src/main/native-chat/agent-session-journal/durable-rows/journal-storage-schema.ts \
+  src/main/native-chat/agent-session-journal/outcomes/journal-outcome-format-1.ts \
+  src/shared/agent-session/requests/structured-agent-session-send-mutation.ts \
+  src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch.ts \
+  src/main/native-chat/agent-session-wire/operations/structured-agent-session-provider-switch-commit.ts \
+  src/main/native-chat/agent-session-wire/operations/structured-agent-session-queued-target-commit.ts \
+  src/main/bots/bot-provider-switch-sync.ts \
+  src/main/native-chat/agent-session-journal/outcomes/journal-home-handoff.test.ts
+ORCA_BACKGROUND_LAUNCH=1 pnpm test src/main/native-chat/agent-session-journal/outcomes/journal-home-handoff.test.ts --maxWorkers=2
+)
+```
+
+3. Follow the [development guide](../development.md) for dependencies and builds.
+   Require a passing replay test and verify a previously switched chat in an
+   isolated copy before using the rollback build. Check that earlier messages
+   open and the bot default stays unchanged. If validation fails, return to the
+   newer build with the untouched profile.
+
+This keeps the base UI and accepts the extra selection field in input rows,
+dispatched cards and submissions. The handoff code honors its original scope.
+No journal edits, queue deletion or schema resets are required. Other base
+versions need separate compatibility testing.
