@@ -75,6 +75,8 @@ export type AiVaultAgentSource = {
   mergeRootDiscoveries?: boolean
   // Skip a root that resolves (symlink or junction) to an earlier one.
   dedupeRealRootDirs?: boolean
+  // List directory links directly under a root (a project folder moved elsewhere and linked back).
+  followRootChildLinks?: boolean
 }
 
 type AiVaultAgentSourceTable = Record<
@@ -96,7 +98,8 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     // Subagent transcripts are read under their parent instead of duplicating History rows.
     directoryPredicate: isClaudeProjectBucketDirectory,
     // Account homes link their projects folder to the user's shared one.
-    dedupeRealRootDirs: true
+    dedupeRealRootDirs: true,
+    followRootChildLinks: true
   },
   qoder: {
     rootDirs: (options, wslHomeDirs) =>
