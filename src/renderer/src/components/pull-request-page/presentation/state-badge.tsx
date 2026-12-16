@@ -18,6 +18,13 @@ export function getSolidStateTone(item: GitHubWorkItem): string {
     if (item.state === 'draft') {
       return 'bg-slate-500 text-white'
     }
+  } else if (item.state === 'closed') {
+    if (item.stateReason === 'completed') {
+      return 'bg-purple-600 text-white'
+    }
+    if (item.stateReason === 'not_planned' || item.stateReason === 'duplicate') {
+      return 'bg-slate-500 text-white'
+    }
   }
   return item.state === 'closed' ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'
 }

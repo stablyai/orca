@@ -5850,6 +5850,8 @@
         "linearModeHasWorktree": "Çalışma Alanı Var",
         "linearModeHasWorktreeTooltip": "Bir Orca çalışma alanına bağlı Linear kayıtları",
         "linearEmptyHasWorktree": "Henüz bir Orca çalışma alanına bağlı Linear sorunu yok. Burada görmek için bir Linear sorunu üzerinden çalışmaya başlayın.",
+        "linearDueDate": "Son tarih {{date}}",
+        "linearOverdue": "Gecikmiş · {{date}}",
         "linearOpenAttachedWorkspace": "{{value0}} öğesine bağlı çalışma alanını aç",
         "linearWorktreesColumn": "Çalışma Alanları",
         "jiraBoardEmptyColumn": "Sorun yok",
@@ -24406,9 +24408,7 @@
         "copyFailed": "Kopyalanamadı",
         "copyIdentity": "{{value0}} kopyala",
         "detachedCommit": "Commit {{head}} (dal değil)",
-        "mainCheckout": "Ana çalışma kopyası",
-        "turnWorking": "Bu sohbet turunun bitmesini bekleyin.",
-        "worktree": "Worktree"
+        "turnWorking": "Bu sohbet turunun bitmesini bekleyin."
       },
       "explicitChatWindows": "Bu ajanın sohbeti henüz Windows'ta kullanılamıyor. Bunun yerine bir terminalde açın.",
       "fork": {
@@ -24492,14 +24492,14 @@
         "recover": "Oluşturmayı kontrol et"
       },
       "usage": {
-        "description": "Bu sohbette kullanılan Codex hesabının kullanım bilgilerini göster",
-        "loading": "Codex kullanım bilgileri yükleniyor…",
-        "failed": "Codex kullanım bilgileri yüklenemedi. Yeniden deneyin.",
+        "description": "Bu sohbetin hesabını ve kullanımını göster",
+        "loading": "{{provider}} kullanımı yükleniyor…",
+        "failed": "{{provider}} kullanımı yüklenemedi.",
         "codexVersion": "Bu Codex sürümü kullanım bilgilerini bildirmiyor. Codex’i güncelleyin.",
         "apiKeyAuth": "API anahtarıyla Codex kullanım bilgileri görüntülenemez. Kullanım bilgilerini görmek için Codex’te bir ChatGPT hesabıyla oturum açın.",
-        "title": "Codex kullanımı",
+        "title": "{{provider}} kullanımı",
         "account": "Bu sohbetin kullandığı hesap",
-        "retry": "Yeniden dene",
+        "retry": "Tekrar dene",
         "resetFailed": "Codex kullanım sınırları sıfırlanamadı. Yeniden deneyin.",
         "confirmReset": "{{account}} hesabı için bir Codex hız sınırı sıfırlama kredisi kullanılır ve hesabın mevcut kullanım sınırı hemen sıfırlanır.",
         "sharedAccount": "Geçerli ortak hesap",
@@ -24508,7 +24508,14 @@
           "nothingToReset": "Şu anda sıfırlanacak bir sınır yok.",
           "noCredit": "Bu hesapta Codex kullanım sınırını sıfırlamak için kredi kalmadı.",
           "alreadyRedeemed": "Bu sıfırlama kredisi zaten kullanıldı."
-        }
+        },
+        "noQuota": "Bu hesap için kota bilgisi mevcut değil.",
+        "claudeAccount": "Claude hesabı",
+        "googleAccount": "Kayıtlı Google hesabı",
+        "customAuth": "API anahtarı veya özel uç nokta",
+        "geminiKey": "Gemini API anahtarı",
+        "signedOut": "Oturum açılmadı",
+        "unknown": "Hesap kullanılamıyor"
       },
       "ciResultLine": {
         "failingLead": "CI başarısız:",
@@ -27909,7 +27916,6 @@
         "google": "google",
         "accounts": "hesaplar"
       },
-      "authMethod": "Şununla oturum aç",
       "personal": "Google hesabı",
       "gcpProject": "Google Cloud projesi",
       "settingsIncomplete": "Bir Antigravity hesap türü seçin ve Google Cloud projesini ve konumunu girin.",
@@ -27961,8 +27967,6 @@
       "description": "Sohbetler ve terminaldeki agy, agy'nin Google hesaplarını paylaşır. Sohbetler bunun yerine Gemini API anahtarı veya gcloud ile oturum açabilir.",
       "descriptionWindows": "Sohbetler ve terminaldeki agy, agy'nin Google hesaplarını paylaşır. Geçiş, ana makinenin varsayılan agy kimlik bilgisine uygulanır. Sohbetler bunun yerine Gemini API anahtarı veya gcloud ile oturum açabilir.",
       "signInGoogle": "Google ile oturum aç",
-      "addAccount": "Hesap ekle",
-      "addAccountInApp": "Başka bir Google hesabında oturum açın. Aralarında geçiş yapabilmeniz için ikisi de burada kayıtlı kalır.",
       "chatCancelSignIn": "Oturum açmayı iptal et",
       "chatCopied": "Kopyalandı",
       "chatCopySignInLink": "Oturum açma bağlantısını kopyala",
@@ -28015,7 +28019,6 @@
       "terminalAccountFallbackDescription": "{{selected}} kullanılamadı: {{reason}}",
       "errors": {
         "accountsLoadFailed": "Antigravity hesapları yüklenemedi.",
-        "incompleteAuthConfig": "Antigravity hesap ayarları eksik. Bir hesap türü seçin ve Gemini Enterprise için bir Google Cloud projesi ile konum girin.",
         "missingGcpFields": "Bir Google Cloud projesi ve konum girin."
       },
       "addAdc": "Bu ana bilgisayar gcloud kullanıyor. Google hesabı eklemek için AGY_ADC_AUTH değişkenini kaldırın.",
@@ -31364,9 +31367,7 @@
         "heldTextLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} karakter alır. Bir yanıtı kısaltıp yeniden dene.",
         "answeredSkippedCount": "{{count}} yanıtlandı, {{skipped}} atlandı",
         "skip": "Atla",
-        "skipQuestion": "Bu soruyu atla",
-        "gotIt": "Anladım",
-        "navigateTip": "Gezin"
+        "skipQuestion": "Bu soruyu atla"
       },
       "chat": {
         "moreItems": "+{{count}} tane daha",
