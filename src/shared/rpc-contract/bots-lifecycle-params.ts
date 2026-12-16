@@ -187,8 +187,8 @@ export const BotUpdate = lazyZodSchema(() =>
         projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional(),
         // Only the changed fields; the host merges them into the saved setting.
         lookAround: BotLookAroundSchema.omit({ since: true }).partial().optional(),
-        // Only the changed fields, like Look around.
         nativeMemory: z.strictObject({ on: z.boolean() }).optional(),
+        // Only the changed fields, like Look around.
         tidyUp: z
           .object({
             on: z.boolean().optional(),

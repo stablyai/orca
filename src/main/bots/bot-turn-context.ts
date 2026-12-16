@@ -92,6 +92,29 @@ export function createBotTurnContext(
     }
     return given.get(sessionId) ?? entry
   }
+  const readTurnHome = async (
+    sessionId: string,
+    stored: Given,
+    held: Held,
+    personTurn: boolean
+  ) => {
+    const nativeOn = isNativeMemoryEnabled(stored.botId)
+    update(sessionId, rewoundBotTurnFiles(stored, held))
+    const version = nativeOn ? record.version(stored.botId) : 0
+    const [entry, files, topics] = await Promise.all([
+      relinked(sessionId, stored),
+      readBotHomeFiles(fs, stored.folder, { readMemory: nativeOn }),
+      nativeOn ? readTopics(stored.folder) : Promise.resolve<BotMemoryTopics>(new Map())
+    ])
+    update(sessionId, {
+      memoryAtStart: nativeOn ? fingerprint(files.memory) : null,
+      receiptAtStart: nativeOn ? { memory: files.memory, topics, version } : null,
+      topicsAtStart: nativeOn ? botMemoryTopicsKey(topics) : null,
+      ...(nativeOn && !entry.topics ? { topics } : {})
+    })
+    const home = botTurnHomeUpdate(entry, files, topics, version, personTurn, nativeOn)
+    return { entry, home, soul: files.soul }
+  }
   /** Orca's Tools and Rules, under the bot's current name, go first, where they outrank memory. */
   const withOrcaRules = (sessionId: string, entry: Given, held: Held, plan: TurnPlan | null) => {
     const known = { ...entry.orcaRules, name: currentBotName(entry.botId) ?? entry.orcaRules.name }
@@ -149,26 +172,13 @@ export function createBotTurnContext(
       if (!stored) {
         return null
       }
-      const nativeOn = isNativeMemoryEnabled(stored.botId)
-      update(sessionId, rewoundBotTurnFiles(stored, held))
-      const receiptVersion = nativeOn ? record.version(stored.botId) : 0
-      const [entry, files, topics, unanswered] = await Promise.all([
-        relinked(sessionId, stored),
-        readBotHomeFiles(fs, stored.folder, { readMemory: nativeOn }),
-        nativeOn ? readTopics(stored.folder) : Promise.resolve<BotMemoryTopics>(new Map()),
+      const [{ entry, home, soul }, unanswered] = await Promise.all([
+        readTurnHome(sessionId, stored, held, false),
         unansweredQuestionNote(sessionId, stored.botId, message).catch(() => null)
       ])
-      update(sessionId, {
-        memoryAtStart: nativeOn ? fingerprint(files.memory) : null,
-        receiptAtStart: nativeOn ? { memory: files.memory, topics, version: receiptVersion } : null,
-        topicsAtStart: nativeOn ? botMemoryTopicsKey(topics) : null,
-        ...(nativeOn && !entry.topics ? { topics } : {})
-      })
-      const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, false, nativeOn)
-      const rules = await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
+      const rules = await botTurnFirstRunRules(fs, firstRun, sessionId, entry, soul)
       const skillsNow = skillsUpdate(entry)
-      const updates = home.updates
-      const text = [rules, ...updates, skillsNow?.text, unanswered?.text].filter(Boolean)
+      const text = [rules, ...home.updates, skillsNow?.text, unanswered?.text].filter(Boolean)
       const taken = withNoteGiven(unanswered, () =>
         update(sessionId, {
           ...home.given(),
@@ -190,26 +200,14 @@ export function createBotTurnContext(
       if (!stored) {
         return null
       }
-      const nativeOn = isNativeMemoryEnabled(stored.botId)
-      update(sessionId, rewoundBotTurnFiles(stored, held))
-      const receiptVersion = nativeOn ? record.version(stored.botId) : 0
-      const [entry, files, work, topics, recent, unanswered] = await Promise.all([
-        relinked(sessionId, stored),
-        readBotHomeFiles(fs, stored.folder, { readMemory: nativeOn }),
+      const [{ entry, home, soul }, work, recent, unanswered] = await Promise.all([
+        readTurnHome(sessionId, stored, held, true),
         workNote(sessionId, message).catch(() => null),
-        nativeOn ? readTopics(stored.folder) : Promise.resolve<BotMemoryTopics>(new Map()),
         recentChats(stored.botId, sessionId).catch(() => null),
         unansweredQuestionNote(sessionId, stored.botId, message, clientMessageId).catch(() => null)
       ])
-      update(sessionId, {
-        memoryAtStart: nativeOn ? fingerprint(files.memory) : null,
-        receiptAtStart: nativeOn ? { memory: files.memory, topics, version: receiptVersion } : null,
-        topicsAtStart: nativeOn ? botMemoryTopicsKey(topics) : null,
-        ...(nativeOn && !entry.topics ? { topics } : {})
-      })
-      const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, true, nativeOn)
       const skillsNow = skillsUpdate(entry)
-      const rules = await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
+      const rules = await botTurnFirstRunRules(fs, firstRun, sessionId, entry, soul)
       const others = recent && recent.key !== entry.recentChats ? recent.text : null
       const workNotes = [work, unanswered?.text].filter(Boolean)
       const updates = [...home.updates, skillsNow?.text, others].filter(Boolean)
