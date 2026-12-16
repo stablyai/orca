@@ -1,5 +1,7 @@
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { getPtyIpc } from '../pty-host-bindings'
+import { resolvePersistedStablePaneOwner } from '../pane/stable-owner'
+import { resolveEarlyPaneKey } from './spawn-begin'
 import { runPtyIpcSpawn } from './spawn-run'
 import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from './spawn-types'
 import {
@@ -12,6 +14,15 @@ import { isActiveManagedAuthBlocked } from '../../../orca-profiles/cloud-auth/ac
 import { isDeferredDaemonInitPending } from '../../../daemon/providers/lifecycle/daemon-provider-state'
 import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { LocalPtyHostShuttingDownError } from '../provider/local-startup-promises'
+
+function hasSavedOwner(deps: PtySpawnIpcDeps, args: PtySpawnIpcArgs): boolean {
+  const key = resolveEarlyPaneKey(args)
+  return Boolean(
+    key &&
+    args.worktreeId &&
+    resolvePersistedStablePaneOwner(deps.store, key, args.worktreeId, args.connectionId)
+  )
+}
 
 export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
   const ipcMain = getPtyIpc()
@@ -30,7 +41,9 @@ export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
         hostId === LOCAL_EXECUTION_HOST_ID &&
         isDeferredDaemonInitPending() &&
         args.replacesPtyId === undefined &&
-        !attachOnlyViewOf(args)
+        !args.sessionId &&
+        !attachOnlyViewOf(args) &&
+        !hasSavedOwner(deps, args)
       const startupPromise = getLocalPtyStartupPromise(hostId)
       if (startupPromise) {
         if (overlapDeferredInit) {

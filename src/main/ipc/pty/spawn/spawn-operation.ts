@@ -212,6 +212,7 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
     let outcome: PtySpawnOutcome | undefined
     const adopted = await ctx.deps.adoptStablePane({
       ...adapter.adoption?.(),
+      deferredStartupPromise: ctx.deferredStartupPromise,
       cols: args.cols,
       rows: args.rows,
       cwd: ctx.cwd,

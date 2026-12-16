@@ -1,4 +1,5 @@
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
+import { withTimeoutResult } from '../../shared/concurrency/promise-timeout-fallback'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { homedir } from 'node:os'
@@ -55,6 +56,8 @@ import {
 } from '../daemon/launch/local-terminal-daemon-stop'
 import { readLocalCliInstallStatus, removeLocalCliRegistration } from './cli'
 
+const UNINSTALL_LAUNCH_DRAIN_MS = 10_000
+
 async function createHost(store: Store): Promise<OrcaUninstallHost> {
   const userDataPath = app.getPath('userData')
   return {
@@ -109,6 +112,27 @@ export function registerOrcaUninstallHandlers(
   const serialize = <T>(operation: () => Promise<T>) =>
     runKeyedSerializedOperation(queue, 'uninstall', operation)
   let committed: OrcaUninstallPlan | null = null
+  // Approval survives preview eviction and reconfirmation until each process has really exited.
+  const pendingExits = new Set<string>()
+  const recordCommit = (plan: OrcaUninstallPlan): OrcaUninstallPlan => {
+    committed = plan
+    for (const target of plan.terminalDaemon?.targets ?? []) {
+      if (plan.terminalDaemon?.state === 'removed') {
+        pendingExits.delete(target)
+      } else {
+        pendingExits.add(target)
+      }
+    }
+    return plan
+  }
+  const reconcileExits = (listed: readonly string[]): void => {
+    for (const target of pendingExits) {
+      if (!listed.includes(target)) {
+        reconcileUninstallDaemonExits([target], listed)
+        pendingExits.delete(target)
+      }
+    }
+  }
   const rememberPlan = (plan: OrcaUninstallPlan): OrcaUninstallPlan => {
     const planId = randomUUID()
     previews.set(planId, plan)
@@ -126,7 +150,9 @@ export function registerOrcaUninstallHandlers(
   }
   const buildPlan = async () => {
     const host = await createHost(store)
-    return { host, plan: await buildOrcaUninstallPlan(host) }
+    const plan = await buildOrcaUninstallPlan(host)
+    reconcileExits(plan.terminalDaemon?.targets ?? [])
+    return { host, plan }
   }
   const preview = async () => rememberPlan((await buildPlan()).plan)
 
@@ -143,8 +169,11 @@ export function registerOrcaUninstallHandlers(
       const releaseHostFence = acquireHostUninstallValidationFence()
       const releaseDeferredFence = acquireDeferredAdmissionFence()
       try {
-        await Promise.all([cancelAndDrainPendingLocalPtySpawns(), drainHostLaunches()])
-        if (!(await waitForDrainingDaemonInits())) {
+        const drained = await withTimeoutResult(
+          Promise.all([cancelAndDrainPendingLocalPtySpawns(), drainHostLaunches()]),
+          UNINSTALL_LAUNCH_DRAIN_MS
+        )
+        if (!drained.ok || !(await waitForDrainingDaemonInits())) {
           throw new Error('Terminal startup is still stopping. Try again in a moment.')
         }
         const { host, plan: latest } = await buildPlan()
@@ -177,8 +206,7 @@ export function registerOrcaUninstallHandlers(
             )
           }
         }
-        committed = plan
-        return { status: 'committed', plan }
+        return { status: 'committed', plan: recordCommit(plan) }
       } finally {
         releaseDeferredFence()
         releaseHostFence()
@@ -197,8 +225,9 @@ export function registerOrcaUninstallHandlers(
         const only = Array.isArray(args.only)
           ? args.only.filter((id): id is string => typeof id === 'string')
           : undefined
-        committed = await runOrcaUninstallStep(plan, args.step, await createHost(store), only)
-        return committed
+        return recordCommit(
+          await runOrcaUninstallStep(plan, args.step, await createHost(store), only)
+        )
       })
   )
 
@@ -216,16 +245,11 @@ export function registerOrcaUninstallHandlers(
         const next = (await isLocalTerminalDaemonLive(userDataPath))
           ? (await buildPlan()).plan
           : null
-        if (plan.terminalDaemon && plan.terminalDaemon.state !== 'removed') {
-          reconcileUninstallDaemonExits(
-            plan.terminalDaemon.targets,
-            next?.terminalDaemon?.targets ?? []
-          )
-        }
         if (next) {
           committed = null
           return rememberPlan(next)
         }
+        reconcileExits([])
         if (action === 'open-windows-uninstaller') {
           await openWindowsUninstaller(plan.appPath)
         }

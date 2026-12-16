@@ -173,7 +173,7 @@
 1 src/main/daemon/launch/daemon-generation-liveness.ts
 1 src/main/daemon/launch/daemon-launch-paths.ts
 1 src/main/daemon/launch/daemon-legacy-process-liveness.ts
-11 src/main/daemon/launch/daemon-spawner.ts
+8 src/main/daemon/launch/daemon-spawner.ts
 1 src/main/daemon/observability/daemon-file-log.ts
 3 src/main/daemon/permissions/daemon-tcc-attribution.ts
 5 src/main/daemon/process-scopes/daemon-cgroup-scope.ts

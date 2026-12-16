@@ -101,8 +101,8 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
     }
   }
   const ipcMain = getPtyIpc()
-  const { getLocalPtyStartupPromise, getLocalPtyProviderStartupPromise } =
-    createLocalPtyStartupPromises(options)
+  const startupPromises = createLocalPtyStartupPromises(options)
+  const { getLocalPtyProviderStartupPromise } = startupPromises
 
   clearPtyIpcChannels(ipcMain)
 
@@ -161,8 +161,7 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
     runtime,
     store,
     adoptStablePane: adoptStablePaneBound,
-    getLocalPtyStartupPromise,
-    getLocalPtyProviderStartupPromise,
+    ...startupPromises,
     prepareCodexResumeHome: prepareCodexResumeHomeBound,
     resolveCodexResumeLaunch,
     noCodexResumeLaunch,
@@ -210,7 +209,7 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
     getSelectedCodexHomePath,
     prepareClaudeAuth,
     options,
-    getLocalPtyStartupPromise,
+    ...startupPromises,
     adoptStablePane: adoptStablePaneBound,
     assertWorkspaceAcceptsNewPty,
     resolvePtySpawnStartupCwd,

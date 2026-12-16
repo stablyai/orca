@@ -8,7 +8,7 @@ import {
   type PaneAttachReply
 } from '../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { resolvePtyExecutionHost } from '../provider/registry'
 import { isClosedPaneRefusal } from '../../../../shared/workspace-layout/closed-pane-spawn-refusal'
 import { attachViewAfterHiddenStart } from '../pane/attach-only-view'
 import { runPtyIpcSpawn } from './spawn-run'
@@ -32,7 +32,7 @@ export async function attachPaneView(
   ) {
     return { state: 'unknown' }
   }
-  await deps.getLocalPtyStartupPromise(getConnectionExecutionHostId(null))
+  await deps.getLocalPtyProviderStartupPromise?.()
   const { worktreeId, tabId, leafId, cols, rows, initiallyHidden } = request
   // Waits for any start of the pane in main, so the attach is ordered after it, never a frame.
   const found = await deps.runtime.settledPaneForAttach({ worktreeId, tabId, leafId })
@@ -48,6 +48,7 @@ export async function attachPaneView(
       return { state: 'unknown' }
     }
     const sessionId = found.ptyId
+    await deps.getLocalPtyStartupPromise(resolvePtyExecutionHost(sessionId))
     const attach = (): Promise<PtySpawnResult> =>
       runPtyIpcSpawn(deps, {
         cols,

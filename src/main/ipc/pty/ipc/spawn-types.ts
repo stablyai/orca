@@ -78,6 +78,7 @@ export type PtySpawnIpcArgs = {
 }
 
 export type AdoptStablePaneArgs = {
+  deferredStartupPromise?: Promise<void>
   cols: number
   rows: number
   cwd?: string
@@ -119,6 +120,7 @@ export type PtySpawnIpcDeps = PtySpawnCodexResumeDeps & {
     prepareCodexSessionResume?: PrepareCodexSessionResume
     onCodexHomePtySpawned?: (args: CodexHomePtySpawnedLifecycleArgs) => void
   }
+  getLocalPtyProviderStartupPromise?: (hostId?: ResolvedPtyHost) => Promise<void> | undefined
   getLocalPtyStartupPromise: (hostId?: ResolvedPtyHost) => Promise<void> | undefined
   adoptStablePane: (args: AdoptStablePaneArgs) => Promise<AdoptStablePaneResult | null>
   assertWorkspaceAcceptsNewPty: (

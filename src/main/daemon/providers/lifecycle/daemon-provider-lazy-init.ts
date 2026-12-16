@@ -6,6 +6,7 @@ import {
 import { LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS } from '../../../startup/pty-startup/first-window-startup-services'
 import { isHoldingForNewerProtocolDaemon } from '../routing/daemon-newer-protocol-hold'
 import type { DaemonProvider } from './daemon-provider-routing'
+import { expireDeferredDaemonPreview } from './daemon-deferred-preview'
 import { settledDaemonRestart } from './daemon-restart-state'
 import {
   beginFullDaemonSpawnersShutdown,
@@ -65,6 +66,7 @@ export function registerDeferredDaemonProviderInitializer(
   options: { onTimeout?: (error: Error) => void } = {}
 ): void {
   lifecycleEpoch += 1
+  expireDeferredDaemonPreview()
   if (inFlightInit) {
     const stale = inFlightInit
     stale.finishPublic({ outcome: 'canceled', provider: null })
@@ -113,11 +115,8 @@ export async function waitForDrainingDaemonInits(
     return true
   }
   const pending = [...drainingAttempts].map((attempt) => attempt.workPromise)
-  return withTimeout(
-    Promise.allSettled(pending).then(() => drainingAttempts.size === 0),
-    timeoutMs,
-    false
-  )
+  const drained = Promise.allSettled(pending).then(() => drainingAttempts.size === 0)
+  return withTimeout(drained, timeoutMs, false)
 }
 
 /** Single-flight lazy daemon startup with cancellable admission waiting and fail-open timeout racing. */
@@ -194,8 +193,9 @@ function startOrJoinDeferredInit(
     if (inFlightInit === attempt) {
       inFlightInit = null
     }
-    if (result.outcome === 'failed' && epoch === lifecycleEpoch) {
-      initFailed = true
+    if (result.outcome !== 'ready' && epoch === lifecycleEpoch) {
+      expireDeferredDaemonPreview()
+      initFailed = result.outcome === 'failed'
     }
     settlePublic(result)
   }
@@ -297,6 +297,7 @@ export async function cancelDeferredDaemonProviderInit(
   reason: DaemonInitCancelReason
 ): Promise<void> {
   lifecycleEpoch += 1
+  expireDeferredDaemonPreview()
   deferredInitializer = null
   deferredOnTimeout = null
   const isKill = reason === 'shutdown-kill'

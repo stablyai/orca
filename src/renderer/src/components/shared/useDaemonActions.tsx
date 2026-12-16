@@ -155,14 +155,14 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
 
   // Why keep it open on failure: nothing ran, so the same confirmation can retry in place.
   const settlePendingAction = useCallback(
-    (failure: string | null, adoptedNonce?: string): void => {
+    (failure: string | null, next?: NonNullable<PendingConfirm>): void => {
       if (!mountedRef.current) {
         return
       }
       setBusyKind(null)
       setError(failure)
-      if (adoptedNonce) {
-        setPending({ adoptedNonce })
+      if (next) {
+        setPending(next)
       } else if (failure === null) {
         setPending(null)
       }
@@ -178,24 +178,30 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
       'Couldn’t restart the terminal service.'
     )
     let outcome: string | null = failure
-    let adoptedNonce: string | undefined
+    let next: NonNullable<PendingConfirm> | undefined
     try {
       const result = await window.api.pty.management.restart(
         pending && typeof pending === 'object' ? pending.adoptedNonce : undefined
       )
-      if (result.adoptedNonce) {
-        adoptedNonce = result.adoptedNonce
-        outcome = null
-      } else if (result.success) {
+      if (result.success) {
         outcome = null
         toast.success(
           translate('auto.components.shared.useDaemonActions.0e9da1b98e', 'Daemon restarted.')
+        )
+      } else if (result.reason === 'confirmation-required') {
+        next = { adoptedNonce: result.adoptedNonce }
+        outcome = null
+      } else if (result.reason === 'stale') {
+        next = 'restart'
+        outcome = translate(
+          'components.shared.useDaemonActions.serviceChanged',
+          'The terminal service changed. Review the restart again.'
         )
       }
     } catch (err) {
       console.error('[terminal-service] restart failed:', err)
     } finally {
-      settlePendingAction(outcome, adoptedNonce)
+      settlePendingAction(outcome, next)
       if (mountedRef.current) {
         callbacks?.onRestartSettled?.()
       }

@@ -1,4 +1,5 @@
 import { assertProviderSpawnAllowed, trackHostLaunch } from '../startup/quit/host-shutdown-state'
+import { isDaemonRestartInFlight } from '../daemon/providers/lifecycle/daemon-restart-state'
 import { connectedRelayClient } from './provider-relay-connected-client'
 import { traceProviderRelayLaunchFallback } from './provider-relay-capability-fallback'
 import { settleUnansweredSpawn, spawnSettlingUnanswered } from './provider-relay-unanswered-spawn'
@@ -27,7 +28,11 @@ import {
 import { settleEndedKeptProviderRelay } from './provider-relay-ended-settlement'
 export { settleListedEndedProviderRelay } from './provider-relay-ended-settlement'
 export { type KeptProviderRelay, keptProviderRelay } from './provider-relay-launch-inventory'
-import { providerRelayRoute, withRelaySpawnAdmission } from './provider-relay-route'
+import {
+  currentRelaySpawnClient,
+  providerRelayRoute,
+  withRelaySpawnAdmission
+} from './provider-relay-route'
 import { providerRelayRunGate } from './provider-relay-run-liveness'
 import { refuseUnprovenUnroutedRun } from './provider-relay-unrouted-gate'
 import {
@@ -239,7 +244,7 @@ async function launchRelayed(
   return (
     kept ??
     withRelaySpawnAdmission(installed, async () => {
-      const current = async () => connectedRelayClient(await installed.current().catch(() => null))
+      const current = () => currentRelaySpawnClient(installed)
       // An earlier spawn of this chat's that went unanswered is settled before anything starts for it.
       await settleUnansweredSpawn(
         () => current().then((c) => c && providerRelayChannel(c)),
@@ -248,25 +253,37 @@ async function launchRelayed(
       if (relay.only === 'reattach') {
         return null
       }
-      assertProviderSpawnAllowed()
       const client = await current()
+      const generation = client?.getAuthenticatedConnectionGeneration?.()
+      const nonce = client?.getDaemonIdentity()?.launchNonce
       // An agent given one daemon start's tool front never runs under another start.
-      await refuseMovedProviderRelayFront(chatKey, front, client?.getDaemonIdentity()?.launchNonce)
+      await refuseMovedProviderRelayFront(chatKey, front, nonce)
       const prepared = await prepareProviderRelaySpawn(launch, client, installed.appVersion, relay)
       if (!prepared) {
         return null
       }
       const { spec, identity: spawnedBy } = prepared
+      const latest = await current()
       const channel = providerRelayChannel(prepared.client)
       relay.assertBeforeSpawn?.()
       assertProviderSpawnAllowed()
+      if (
+        isDaemonRestartInFlight() ||
+        providerRelayRoute() !== installed ||
+        latest !== prepared.client ||
+        !nonce ||
+        latest.getDaemonIdentity()?.launchNonce !== nonce ||
+        latest.getAuthenticatedConnectionGeneration?.() !== generation
+      ) {
+        throw new Error('Terminal service changed during agent startup. Try again.')
+      }
       const spawned = await trackHostLaunch(
         spawnSettlingUnanswered(
           channel,
           chatKey,
           () => channel.spawn(spec, chatKey, policyFor(markers), markers.agent, keep, front?.kept),
           relay.recordSpawn,
-          relay.beforeSpawn ? spawnedBy?.launchNonce : undefined
+          nonce
         )
       )
       if (!('relayId' in spawned)) {

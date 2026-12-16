@@ -13,6 +13,7 @@ import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdow
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import {
   assertDaemonEndpointOwner,
+  DaemonEndpointOwnershipError,
   cleanupFailedDaemonAdoption,
   releaseDaemonAdoptionLease,
   takeDaemonAdoptionLeaseRelease
@@ -42,8 +43,11 @@ import {
 } from './daemon-provider-state'
 import {
   cleanupCurrentProtocolRelayDaemon,
-  describeAdoptedDaemon,
+  currentRestartRelay,
+  discoverRestartRelay,
+  verifyRestartRelay,
   endProviderRelaysOfStoppedHost,
+  recoverRetiredJobsForRestart,
   requireFreshDaemonLaunch,
   restartDeferredOrRetryableDaemon
 } from './daemon-provider-deferred-restart'
@@ -56,28 +60,17 @@ import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
 import {
   isDaemonRestartInFlight,
   runCoalescedDaemonRestart,
+  type RestartOptions,
   type RestartDaemonResult
 } from './daemon-restart-state'
 import { getDaemonPidPath } from '../../launch/daemon-spawner'
 import { clearSeveredDaemon } from './daemon-host-image-state'
-import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
+import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
-import { recoverRetiredMacDaemonJobs } from '../../executable-host/macos/macos-retired-daemon-recovery'
 
-// Restart only the current protocol, preserving legacy adapter instances.
-export async function restartDaemon(
-  options: {
-    expectedDaemonPid?: number
-    confirmedDaemon?: DaemonEndpointIdentity
-    /** A retired daemon may already have left; only a different live owner aborts. */
-    endpointMayBeGone?: boolean
-  } = {}
-): Promise<RestartDaemonResult> {
+export async function restartDaemon(options: RestartOptions = {}): Promise<RestartDaemonResult> {
   return runCoalescedDaemonRestart(async () => {
-    const result = await runRestartDaemon(
-      options.confirmedDaemon ?? options.expectedDaemonPid,
-      options.endpointMayBeGone === true
-    )
+    const result = await runRestartDaemon(options)
     if (options.expectedDaemonPid === undefined && !result.adopted) {
       clearElevatedTerminalRestart()
     }
@@ -85,10 +78,7 @@ export async function restartDaemon(
   })
 }
 
-async function runRestartDaemon(
-  expectedOwner?: number | DaemonEndpointIdentity,
-  endpointMayBeGone = false
-): Promise<RestartDaemonResult> {
+async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonResult> {
   const startLifecycleEpoch = getDaemonLifecycleEpoch()
   const startShutdownSeq = getFullDaemonShutdownSeq()
   const isRestartCanceled = (): boolean =>
@@ -100,59 +90,85 @@ async function runRestartDaemon(
       throw new Error('Daemon restart canceled during shutdown')
     }
   }
-  if (
-    expectedOwner === undefined &&
-    hasPendingElevatedTerminalRestart() &&
-    (await getWindowsAdministratorStatus()) !== true
-  ) {
+  const targeted = options.expectedDaemonPid !== undefined
+  const elevated = !targeted && hasPendingElevatedTerminalRestart()
+  const initial = getDaemonProvider()
+  const initialAdapter = initial && getCurrentDaemonAdapter(initial)
+  const pinned =
+    initialAdapter?.getDaemonIdentity() ?? initialAdapter?.getLastAuthenticatedDaemonIdentity()
+  const knownRelay = targeted ? null : currentRestartRelay()
+  if (elevated && (await getWindowsAdministratorStatus()) !== true) {
     throw new Error('Could not verify administrator privileges for terminal restart')
   }
   let deferredKills = 0
-  if (!getDaemonProvider()) {
+  let started = false
+  if (!initial) {
     await getInFlightDaemonProviderInit()
     assertActive()
-    const installed = getDaemonProvider()
-    let result: RestartDaemonResult | undefined
-    if (expectedOwner === undefined) {
-      if (installed && getDaemonSpawner()?.getHandle()?.adopted) {
-        result = describeAdoptedDaemon(installed, 0)
-      } else if (!installed && canStartDeferredDaemonForManualRestart()) {
-        result = await restartDeferredOrRetryableDaemon(isRestartCanceled)
-      }
-    }
-    if (result) {
-      if (!result.adopted || !hasPendingElevatedTerminalRestart()) {
-        return result
-      }
-      // Elevation already included approval to replace the discovered daemon.
-      expectedOwner = result.adopted
-      deferredKills = result.killedCount
+    if (!targeted && !options.confirmedDaemon && canStartDeferredDaemonForManualRestart()) {
+      deferredKills = await restartDeferredOrRetryableDaemon(isRestartCanceled)
+      started = true
     }
   }
   assertActive()
   const currentSpawner = getDaemonSpawner()
   const currentAdapter = getDaemonProvider()
   if (!currentSpawner || !currentAdapter) {
+    if (options.confirmedDaemon) {
+      throw new DaemonEndpointOwnershipError('Terminal service unavailable for restart')
+    }
     throw new Error('restartDaemon called before initDaemonPtyProvider')
   }
 
-  const runtimeDir = getRuntimeDir()
-  if (expectedOwner === undefined) {
-    // A wedged retired service must not prevent restarting the current daemon.
-    await recoverRetiredMacDaemonJobs(runtimeDir).catch((error: unknown) => {
-      console.warn(
-        `[daemon] Retired macOS terminal service recovery failed: ${error instanceof Error ? error.message : String(error)}`
-      )
-    })
+  const currentOnly = getCurrentDaemonAdapter(currentAdapter)
+  // Refresh a disconnected adapter for the next confirmation, never for an already approved stop.
+  if (!targeted && !options.confirmedDaemon && !currentOnly.getDaemonIdentity()) {
+    await currentOnly.establishLifecycleLease().catch(() => {})
+    assertActive()
   }
-  if (expectedOwner !== undefined) {
-    // Verify the target before teardown so a replacement daemon's terminals survive.
-    await assertDaemonEndpointOwner(runtimeDir, expectedOwner, endpointMayBeGone)
+  const connected = currentOnly.getDaemonIdentity()
+  const expectedOwner = options.confirmedDaemon ?? pinned ?? connected
+  if (
+    !expectedOwner ||
+    (initial && initial !== currentAdapter) ||
+    (pinned && !sameEndpointIdentity(expectedOwner, pinned)) ||
+    (targeted && options.expectedDaemonPid !== expectedOwner.pid) ||
+    (connected && !sameEndpointIdentity(expectedOwner, connected))
+  ) {
+    throw new DaemonEndpointOwnershipError(
+      'Terminal restart found a different daemon than expected'
+    )
+  }
+  const handle = currentSpawner.getHandle()
+  const runtimeDir = getRuntimeDir()
+  const relay = targeted ? null : (knownRelay ?? (await discoverRestartRelay(runtimeDir)))
+  assertActive()
+  const adopted = handle?.adopted || handle?.launchNonce !== expectedOwner.launchNonce
+  if (!targeted && !options.confirmedDaemon && !elevated && (adopted || relay)) {
+    return { killedCount: deferredKills, adopted: expectedOwner, adoptedRelay: relay?.identity }
+  }
+  if (options.confirmedRelay || relay) {
+    await verifyRestartRelay(runtimeDir, relay, options.confirmedRelay)
+  }
+  if (started && !adopted) {
+    await cleanupCurrentProtocolRelayDaemon(runtimeDir, isRestartCanceled, null)
+    assertActive()
+    return { killedCount: deferredKills }
+  }
+  if (!targeted && !started) {
+    // A wedged retired service must not prevent restarting the current daemon.
+    await recoverRetiredJobsForRestart(runtimeDir)
+  }
+  if (targeted || options.confirmedDaemon || currentAdapter instanceof DegradedDaemonPtyProvider) {
+    await assertDaemonEndpointOwner(
+      runtimeDir,
+      expectedOwner,
+      options.endpointMayBeGone === true || !connected
+    )
   }
   assertActive()
   // Manual restart explicitly clears crash-loop containment so the UI can recover a wedged host.
   currentSpawner.resetRespawnWindow()
-  const currentOnly = getCurrentDaemonAdapter(currentAdapter)
   const fallbackKilledCount =
     currentAdapter instanceof DegradedDaemonPtyProvider
       ? await currentAdapter.shutdownFallbackSessions(isRestartCanceled)
@@ -199,8 +215,12 @@ async function runRestartDaemon(
       endProviderRelaysOfStoppedHost(primaryRelayHost)
     }
     assertActive()
-    if (expectedOwner === undefined) {
-      killedRelayCount += await cleanupCurrentProtocolRelayDaemon(runtimeDir, isRestartCanceled)
+    if (!targeted) {
+      killedRelayCount += await cleanupCurrentProtocolRelayDaemon(
+        runtimeDir,
+        isRestartCanceled,
+        relay
+      )
     }
 
     assertActive()

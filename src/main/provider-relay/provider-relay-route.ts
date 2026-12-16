@@ -1,3 +1,9 @@
+import {
+  isDaemonRestartInFlight,
+  settledDaemonRestart
+} from '../daemon/providers/lifecycle/daemon-restart-state'
+import { assertProviderSpawnAllowed } from '../startup/quit/host-shutdown-state'
+import { connectedRelayClient } from './provider-relay-connected-client'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { orcadProviderSpawnAdmission } from '../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'
 import type { ManagedProviderProcess } from '../provider-process/managed-provider-process'
@@ -47,6 +53,23 @@ export function providerRelayMayKeepChat(provider: string, ownerOnLocalHost: boo
 
 export function directProviderSpawnAdmission(): (() => Promise<() => void>) | undefined {
   return route?.admitSpawn ?? orcadProviderSpawnAdmission()
+}
+
+export async function currentRelaySpawnClient(
+  installed: ProviderRelayRoute
+): Promise<DaemonClient | null> {
+  for (;;) {
+    const restart = settledDaemonRestart()
+    if (restart) {
+      await restart
+      continue
+    }
+    assertProviderSpawnAllowed()
+    const client = await connectedRelayClient(await installed.current().catch(() => null))
+    if (!isDaemonRestartInFlight()) {
+      return client
+    }
+  }
 }
 
 export async function withRelaySpawnAdmission<T>(

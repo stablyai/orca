@@ -157,8 +157,17 @@ export async function adoptStablePane(
     if (args.signal?.aborted) {
       throw new Error('client_disconnected')
     }
+    // A pane can acquire a binding while the request waits for its reservation.
+    let initialOwner = resolveOwner()
+    if (initialOwner && args.deferredStartupPromise) {
+      await args.deferredStartupPromise
+      if (args.signal?.aborted) {
+        throw new Error('client_disconnected')
+      }
+      initialOwner = resolveOwner()
+    }
     return await reconcilePaneOwner<AdoptStablePaneResult | null>({
-      owner: resolveOwner(),
+      owner: initialOwner,
       resolveOwner,
       losses: 1 - remaining,
       attach: async (owner) => {

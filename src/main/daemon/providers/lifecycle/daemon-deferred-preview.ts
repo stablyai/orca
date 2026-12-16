@@ -1,26 +1,39 @@
 import { randomUUID } from 'node:crypto'
-import { getDaemonLifecycleEpoch } from './daemon-provider-lazy-init'
+import type { DaemonProcessHandle } from '../../launch/daemon-spawner'
 import { getCurrentDaemonAdapter, type DaemonProvider } from './daemon-provider-routing'
 
-let preview: { epoch: number; token: string; daemonNonce?: string | null } | undefined
+let preview: { token: string; daemonNonce?: string } | undefined
 
 export function deferredDaemonPreviewToken(): string {
-  const epoch = getDaemonLifecycleEpoch()
-  if (preview?.epoch !== epoch) {
-    preview = { epoch, token: randomUUID() }
-  }
+  preview ??= { token: randomUUID() }
   return preview.token
 }
 
 export function resolveDaemonPreviewNonce(token: string): string {
-  return preview?.token === token && preview.epoch === getDaemonLifecycleEpoch()
-    ? (preview.daemonNonce ?? token)
-    : token
+  return preview?.token === token ? (preview.daemonNonce ?? token) : token
 }
 
-// Bind a passive preview once, before a restart or reconnect can replace the first daemon.
-export function bindDeferredDaemonPreview(provider: DaemonProvider): void {
-  if (preview?.epoch === getDaemonLifecycleEpoch() && preview.daemonNonce === undefined) {
-    preview.daemonNonce = getCurrentDaemonAdapter(provider).getDaemonIdentity()?.launchNonce ?? null
+export function expireDeferredDaemonPreview(): void {
+  preview = undefined
+}
+
+// Disk policy only describes a daemon launched by this attempt.
+export function bindDeferredDaemonPreview(
+  provider: DaemonProvider,
+  handle: DaemonProcessHandle | null
+): void {
+  if (!preview) {
+    return
   }
+  if (
+    preview.daemonNonce ||
+    handle?.adopted ||
+    handle?.mode ||
+    !handle?.launchNonce ||
+    getCurrentDaemonAdapter(provider).getDaemonIdentity()?.launchNonce !== handle.launchNonce
+  ) {
+    expireDeferredDaemonPreview()
+    return
+  }
+  preview.daemonNonce = handle.launchNonce
 }

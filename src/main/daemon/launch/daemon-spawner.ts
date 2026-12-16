@@ -192,57 +192,33 @@ export function serializeDaemonPidFile(pidFile: DaemonPidFile): string {
   return JSON.stringify(pidFile)
 }
 
-function isMissingFileError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
-}
-
 export function publishDaemonPidFile(pidPath: string, pidFile: DaemonPidFile): void {
   writeFileSync(pidPath, serializeDaemonPidFile(pidFile), { mode: 0o600, flag: 'wx' })
 }
 
 /** Avoid released age-only sweeper patterns: a claim may hold the sole copy of a live owner's record. */
-export function getDaemonPidSwapClaimPath(pidPath: string): string {
-  return `${pidPath}.swap-${process.pid}-${randomUUID()}`
-}
-
 export function getDaemonArtifactHoldClaimPath(filePath: string): string {
   return `${filePath}.hold-${process.pid}-${randomUUID()}`
 }
 
-export function replaceDaemonPidFile(pidPath: string, pidFile: DaemonPidFile): boolean {
-  const claimedPath = getDaemonPidSwapClaimPath(pidPath)
-  let claimedExisting = false
-  try {
-    renameSync(pidPath, claimedPath)
-    claimedExisting = true
-  } catch (error) {
-    // Windows file locks can deny rename; only ENOENT permits publishing without a claim.
-    if (!isMissingFileError(error)) {
+export function replaceDaemonPidFile(
+  pidPath: string,
+  pidFile: DaemonPidFile,
+  observed: string | null
+): boolean {
+  const publish = (contents: string | null): boolean => {
+    if (contents !== observed) {
+      return false
+    }
+    try {
+      publishDaemonPidFile(pidPath, pidFile)
+      return true
+    } catch {
       return false
     }
   }
-
-  try {
-    publishDaemonPidFile(pidPath, pidFile)
-  } catch {
-    if (claimedExisting && restoreClaimedDaemonArtifact(claimedPath, pidPath)) {
-      try {
-        unlinkSync(claimedPath)
-      } catch {
-        // A uniquely named restored claim is inert.
-      }
-    }
-    return false
-  }
-
-  if (claimedExisting) {
-    try {
-      unlinkSync(claimedPath)
-    } catch {
-      // The canonical record is authoritative; the uniquely named claim is inert.
-    }
-  }
-  return true
+  // A missing record grants no permission to move a concurrent publisher's file.
+  return observed === null ? publish(null) : claimAndUnlinkOwnedFile(pidPath, publish)
 }
 
 export function unlinkOwnedDaemonPidFile(

@@ -83,7 +83,7 @@ export function installDaemonProvider(
 ): void {
   disconnectRetainedRelays()
   retainedRelays = retained
-  bindDeferredDaemonPreview(newAdapter)
+  bindDeferredDaemonPreview(newAdapter, newSpawner?.getHandle() ?? null)
   clearDeferredDaemonProviderInitializer()
   spawner = newSpawner
   replaceDaemonProvider(newAdapter)

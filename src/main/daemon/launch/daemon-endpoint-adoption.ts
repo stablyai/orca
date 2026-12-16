@@ -1,3 +1,6 @@
+import { readFile } from 'node:fs/promises'
+import { hasErrorCode } from '../endpoint/identity/daemon-process-inspection'
+import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import { DaemonClient } from '../transport/client/daemon-client'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { daemonRecoveryProbeTimeoutMs } from './daemon-recovery-budget'
@@ -133,7 +136,16 @@ export async function reconcileDaemonPidOwnership(
   if (!pidPath || !endpointIdentity) {
     return
   }
-  const record = await readDaemonPidRecordAsync(pidPath)
+  let observed: string | null
+  try {
+    observed = await readFile(pidPath, 'utf8')
+  } catch (error) {
+    if (!hasErrorCode(error, 'ENOENT')) {
+      return
+    }
+    observed = null
+  }
+  const record = observed === null ? null : parseDaemonPidFile(observed)
   if (
     record &&
     sameEndpointIdentity(record, endpointIdentity) &&
@@ -148,16 +160,13 @@ export async function reconcileDaemonPidOwnership(
   const { pid, startedAtMs, launchNonce } = endpointIdentity
   const ownerMetadata = await readDaemonOwnerMetadata(endpointIdentity)
   // Metadata collection can outlive both this connection and the observed PID record.
-  const current = await readDaemonPidRecordAsync(pidPath)
   const authenticated = readDaemonEndpointIdentity(client)
-  if (
-    !authenticated ||
-    !sameEndpointIdentity(endpointIdentity, authenticated) ||
-    (current && (!record || !sameEndpointIdentity(record, current)))
-  ) {
+  if (!authenticated || !sameEndpointIdentity(endpointIdentity, authenticated)) {
     return
   }
-  if (!replaceDaemonPidFile(pidPath, { pid, startedAtMs, launchNonce, ...ownerMetadata })) {
+  if (
+    !replaceDaemonPidFile(pidPath, { pid, startedAtMs, launchNonce, ...ownerMetadata }, observed)
+  ) {
     // Failed PID-record repair must not prevent adopting a healthy daemon.
     console.warn(
       '[daemon] Could not repair daemon PID ownership; adopting the authenticated endpoint anyway'

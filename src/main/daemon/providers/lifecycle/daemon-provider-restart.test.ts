@@ -1,8 +1,13 @@
+import type * as endpointAdoption from '../../launch/daemon-endpoint-adoption'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { restartDaemon } from './daemon-provider-restart'
 
 const sessions = new Set<string>()
+const primary = { pid: 101, startedAtMs: 1000, launchNonce: 'primary' }
+const relay = { pid: 102, startedAtMs: 2000, launchNonce: 'lazy' }
+const confirmed = { confirmedDaemon: primary, confirmedRelay: relay }
 const adapter = {
+  getDaemonIdentity: () => primary,
   getActiveSessionIds: () => [...sessions],
   fanoutSyntheticExits: () => sessions.clear()
 }
@@ -11,12 +16,13 @@ const ensureRunning = vi.fn(async () => {
 })
 const cleanupDaemonForProtocol = vi.fn()
 const primaryRelayClient = { name: 'primary' }
-const lazyRelayClient = { name: 'lazy', getDaemonIdentity: () => ({ launchNonce: 'lazy' }) }
+const lazyRelayClient = { name: 'lazy', getDaemonIdentity: () => relay }
 let connectedRelay: typeof lazyRelayClient | null
 const stoppedRelayHosts: unknown[] = []
 
 vi.mock('./daemon-provider-state', () => ({
   getDaemonSpawner: () => ({
+    getHandle: () => ({ launchNonce: primary.launchNonce }),
     resetRespawnWindow: () => {},
     resetHandle: () => {},
     ensureRunning
@@ -54,6 +60,10 @@ vi.mock('../../../ipc/pty/provider/listener-lifecycle', () => ({
   rebindLocalProviderListeners: () => {}
 }))
 // Stop the restart once its sessions have been ended.
+vi.mock('../../launch/daemon-endpoint-adoption', async (importOriginal) => ({
+  ...(await importOriginal<typeof endpointAdoption>()),
+  assertDaemonEndpointOwner: async () => {}
+}))
 vi.mock('../../launch/daemon-protocol-cleanup', () => ({
   cleanupDaemonForProtocol: (...args: unknown[]) => cleanupDaemonForProtocol(...args)
 }))
@@ -69,13 +79,13 @@ describe('daemon restart', () => {
 
   it('preserves live sessions if cleanup aborts before dispatching shutdown', async () => {
     cleanupDaemonForProtocol.mockRejectedValueOnce(new Error('Daemon cleanup canceled'))
-    await expect(restartDaemon()).rejects.toThrow('Daemon cleanup canceled')
+    await expect(restartDaemon(confirmed)).rejects.toThrow('Daemon cleanup canceled')
     expect([...sessions]).toEqual(['session-1'])
   })
 
   it('ends the relayed agents of each daemon it stopped, whose relayExit cannot come', async () => {
     cleanupDaemonForProtocol.mockResolvedValue({ cleaned: true, killedCount: 0 })
-    await expect(restartDaemon()).rejects.toThrow('stop after cleanup')
+    await expect(restartDaemon(confirmed)).rejects.toThrow('stop after cleanup')
     expect(stoppedRelayHosts).toHaveLength(2)
     expect(stoppedRelayHosts[0]).toBe(primaryRelayClient)
     expect(stoppedRelayHosts[1]).toBe(lazyRelayClient)
@@ -89,7 +99,7 @@ describe('daemon restart', () => {
       }
       return { cleaned: true, killedCount: 0 }
     })
-    await expect(restartDaemon()).rejects.toThrow('stop after cleanup')
+    await expect(restartDaemon(confirmed)).rejects.toThrow('stop after cleanup')
     expect(connectedRelay).toBe(lazyRelayClient)
     // Agents on a relay daemon that may still run are not counted as ended.
     expect(stoppedRelayHosts).toHaveLength(1)

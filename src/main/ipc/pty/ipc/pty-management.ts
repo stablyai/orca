@@ -7,7 +7,7 @@ import {
   hasDeferredDaemonInitFailed,
   isDeferredDaemonProvenEmpty
 } from '../../../daemon/providers/lifecycle/daemon-provider-state'
-import { restartDaemon } from '../../../daemon/providers/lifecycle/daemon-provider-restart'
+import { createDaemonRestartHandler } from './daemon-restart-confirmation'
 import {
   parseSeveredDaemonIncarnation,
   readSeveredDaemonStatus,
@@ -329,17 +329,5 @@ export function registerDaemonManagementHandlers(
     }
   )
 
-  ipc.handle('pty:management:restart', async (_event, confirmedNonce?: string) => {
-    try {
-      const confirmedDaemon = confirmedNonce === undefined ? undefined : readCurrentDaemonIdentity()
-      if (confirmedNonce !== undefined && confirmedDaemon?.launchNonce !== confirmedNonce) {
-        return { success: false }
-      }
-      const { adopted } = await restartDaemon({ confirmedDaemon: confirmedDaemon ?? undefined })
-      return adopted ? { success: false, adoptedNonce: adopted.launchNonce } : { success: true }
-    } catch (err) {
-      console.error('[pty:management] restart failed', err)
-      return { success: false }
-    }
-  })
+  ipc.handle('pty:management:restart', createDaemonRestartHandler())
 }

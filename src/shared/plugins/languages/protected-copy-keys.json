@@ -1915,6 +1915,7 @@
     "components.shared.useDaemonActions.adoptedTitle",
     "components.shared.useDaemonActions.killAllSessionsDescription",
     "components.shared.useDaemonActions.restartFailed",
+    "components.shared.useDaemonActions.serviceChanged",
     "components.shared.useDaemonActions.someSessionsUnchecked",
     "components.sidebar.ForgetSshWorkspaceDialog.disconnectedHostLine",
     "components.sidebar.ForgetSshWorkspaceDialog.filesStayLine",

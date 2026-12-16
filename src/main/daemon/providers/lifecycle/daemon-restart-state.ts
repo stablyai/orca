@@ -7,10 +7,19 @@ export class LocalPtyProviderChangedError extends Error {
   }
 }
 
+export type RestartOptions = {
+  expectedDaemonPid?: number
+  confirmedDaemon?: DaemonEndpointIdentity
+  confirmedRelay?: DaemonEndpointIdentity
+  /** A retired daemon may already have left; only a different live owner aborts. */
+  endpointMayBeGone?: boolean
+}
+
 export type RestartDaemonResult = {
   killedCount: number
-  /** A deferred start found a running daemon that has not been replaced. */
+  /** Both generations belong to one confirmation, including after the dialog is dismissed. */
   adopted?: DaemonEndpointIdentity
+  adoptedRelay?: DaemonEndpointIdentity
 }
 
 let restartInFlight: Promise<RestartDaemonResult> | null = null

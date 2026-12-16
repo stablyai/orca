@@ -20,7 +20,7 @@ import { macFolderAccessFolderName } from './mac-folder-access-folder-name'
 
 const FILES_AND_FOLDERS_PANE = { id: 'files-and-folders' } as const
 
-type RestartState = 'idle' | 'busy' | 'done' | 'failed'
+type RestartState = 'idle' | 'busy' | 'done' | 'failed' | 'stale'
 /** 'probed': the reset ran and a fresh probe answered; the verdict itself is on the mismatch. */
 type ResetState = 'idle' | 'busy' | 'probed' | 'failed'
 
@@ -121,6 +121,14 @@ function FixSteps({
           }
         />
       </ol>
+      {restartState === 'stale' ? (
+        <p className="text-sm text-muted-foreground">
+          {t(
+            'components.shared.useDaemonActions.serviceChanged',
+            'The terminal service changed. Review the restart again.'
+          )}
+        </p>
+      ) : null}
       {restartState === 'failed' ? (
         <p className="text-sm text-destructive">
           {t(
@@ -288,7 +296,12 @@ function FolderAccessFix({
       if (!mountedRef.current) {
         return
       }
-      if (result.adoptedNonce) {
+      if (!result.success && result.reason === 'stale') {
+        setAdoptedNonce(undefined)
+        setRestartState('stale')
+        return
+      }
+      if (!result.success && result.reason === 'confirmation-required') {
         setAdoptedNonce(result.adoptedNonce)
         setRestartState('idle')
         return

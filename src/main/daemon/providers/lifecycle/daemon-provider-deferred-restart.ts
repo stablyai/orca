@@ -6,6 +6,7 @@ import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
 import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import {
+  adoptExistingLazyRelayClients,
   currentLazyRelayClient,
   releaseCurrentLazyRelayClient,
   relayRuntimeDirFor
@@ -20,9 +21,13 @@ import {
   startDeferredDaemonForManualRestart,
   waitForDrainingDaemonInits
 } from './daemon-provider-state'
-import type { RestartDaemonResult } from './daemon-restart-state'
+import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
+import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
+import {
+  assertDaemonEndpointOwner,
+  DaemonEndpointOwnershipError
+} from '../../launch/daemon-endpoint-adoption'
 import type { DaemonProcessHandle } from '../../launch/daemon-spawner'
-import { getCurrentDaemonAdapter, type DaemonProvider } from './daemon-provider-routing'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 
 export function endProviderRelaysOfStoppedHost(client: DaemonClient | null): void {
@@ -31,29 +36,52 @@ export function endProviderRelaysOfStoppedHost(client: DaemonClient | null): voi
   }
 }
 
+export function currentRestartRelay() {
+  const client = currentLazyRelayClient()
+  const identity = client?.getDaemonIdentity()
+  return client && identity ? { client, identity } : null
+}
+
+type RestartRelay = ReturnType<typeof currentRestartRelay>
+
+export async function discoverRestartRelay(runtimeDir: string): Promise<RestartRelay> {
+  await adoptExistingLazyRelayClients(runtimeDir)
+  return currentRestartRelay()
+}
+
+export async function verifyRestartRelay(
+  runtimeDir: string,
+  relay: RestartRelay,
+  confirmed?: DaemonEndpointIdentity
+): Promise<void> {
+  if (!confirmed || !relay || !sameEndpointIdentity(confirmed, relay.identity)) {
+    throw new DaemonEndpointOwnershipError('The provider relay changed before restart')
+  }
+  await assertDaemonEndpointOwner(relayRuntimeDirFor(runtimeDir), confirmed, false)
+}
+
 /** Stops only the current protocol relay generation while preserving older kept relay clients. */
 export async function cleanupCurrentProtocolRelayDaemon(
   runtimeDir: string,
-  isCanceled: () => boolean
+  isCanceled: () => boolean,
+  approved: RestartRelay
 ): Promise<number> {
-  const client = currentLazyRelayClient()
-  const identity = client?.getDaemonIdentity()
   const relayCleanup = await cleanupDaemonForProtocol(
     relayRuntimeDirFor(runtimeDir),
     PROTOCOL_VERSION,
-    identity ?? undefined,
-    { isCanceled }
+    approved?.identity,
+    { isCanceled, idleOnly: !approved }
   ).catch((error: unknown) => {
     console.warn(
       `[daemon] Provider-relay daemon cleanup failed during restart: ${error instanceof Error ? error.message : String(error)}`
     )
     return null
   })
-  if (relayCleanup?.cleaned) {
-    const connected = client?.getDaemonIdentity()
-    if (!connected || connected.launchNonce === identity?.launchNonce) {
-      releaseCurrentLazyRelayClient(client)
-      endProviderRelaysOfStoppedHost(client ?? null)
+  if (relayCleanup?.cleaned && approved) {
+    const connected = approved.client.getDaemonIdentity()
+    if (!connected || sameEndpointIdentity(connected, approved.identity)) {
+      releaseCurrentLazyRelayClient(approved.client)
+      endProviderRelaysOfStoppedHost(approved.client)
     }
   }
   return relayCleanup?.killedRelayCount ?? 0
@@ -66,17 +94,17 @@ export function requireFreshDaemonLaunch(handle: DaemonProcessHandle | null): st
   return handle.launchNonce
 }
 
-export function describeAdoptedDaemon(provider: DaemonProvider, killedCount: number) {
-  const adopted = getCurrentDaemonAdapter(provider).getDaemonIdentity()
-  if (!adopted) {
-    throw new Error('Could not verify the adopted terminal daemon')
-  }
-  return { killedCount, adopted }
+export async function recoverRetiredJobsForRestart(runtimeDir: string): Promise<void> {
+  await recoverRetiredMacDaemonJobs(runtimeDir).catch((error: unknown) => {
+    console.warn(
+      `[daemon] Retired macOS terminal service recovery failed: ${error instanceof Error ? error.message : String(error)}`
+    )
+  })
 }
 
 export async function restartDeferredOrRetryableDaemon(
   isRestartCanceled: () => boolean
-): Promise<RestartDaemonResult> {
+): Promise<number> {
   // Never drain fallback PTYs or launch a second daemon while a timed-out/aborted launcher is still running.
   if (!(await waitForDrainingDaemonInits())) {
     throw new Error('Previous terminal daemon startup is still stopping; try again in a moment')
@@ -93,15 +121,7 @@ export async function restartDeferredOrRetryableDaemon(
   if (isRestartCanceled()) {
     throw new Error('Daemon restart canceled during shutdown')
   }
-  await recoverRetiredMacDaemonJobs(runtimeDir).catch((error: unknown) => {
-    console.warn(
-      `[daemon] Retired macOS terminal service recovery failed: ${error instanceof Error ? error.message : String(error)}`
-    )
-  })
-  if (isRestartCanceled()) {
-    throw new Error('Daemon restart canceled during shutdown')
-  }
-  const killedRelayCount = await cleanupCurrentProtocolRelayDaemon(runtimeDir, isRestartCanceled)
+  await recoverRetiredJobsForRestart(runtimeDir)
   if (isRestartCanceled()) {
     throw new Error('Daemon restart canceled during shutdown')
   }
@@ -112,14 +132,12 @@ export async function restartDeferredOrRetryableDaemon(
   if (!provider) {
     throw new Error('Failed to start terminal daemon')
   }
-  const killedCount = fallbackKilledCount + killedRelayCount
   const handle = getDaemonSpawner()?.getHandle() ?? null
-  if (handle?.adopted) {
-    return describeAdoptedDaemon(provider, killedCount)
+  if (!handle?.adopted) {
+    if (provider instanceof DegradedDaemonPtyProvider) {
+      throw new Error('The terminal daemon is still in degraded mode')
+    }
+    requireFreshDaemonLaunch(handle)
   }
-  if (provider instanceof DegradedDaemonPtyProvider) {
-    throw new Error('The terminal daemon is still in degraded mode')
-  }
-  requireFreshDaemonLaunch(handle)
-  return { killedCount }
+  return fallbackKilledCount
 }

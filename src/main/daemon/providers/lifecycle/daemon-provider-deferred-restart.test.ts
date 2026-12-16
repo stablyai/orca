@@ -1,3 +1,4 @@
+import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
@@ -9,6 +10,9 @@ import {
   getDaemonTokenPath
 } from '../../launch/daemon-spawner'
 import { DaemonClient } from '../../transport/client/daemon-client'
+import { relayRuntimeDirFor } from '../../provider-relay/lazy-relay-daemon-host'
+import { DaemonRelayServer } from '../../server/daemon-relay-server'
+import { deferredDaemonPreviewToken, resolveDaemonPreviewNonce } from './daemon-deferred-preview'
 import { DaemonServer } from '../../server/daemon-server'
 import { initDaemonPtyProvider } from './daemon-provider-init'
 import { restartDaemon } from './daemon-provider-restart'
@@ -51,6 +55,7 @@ it('keeps local shells on the fallback until a deferred restart passes PTY healt
     })
   try {
     registerDeferredDaemonProviderInitializer((ctx) => initDaemonPtyProvider(ctx.signal, ctx))
+    const diskPreview = deferredDaemonPreviewToken()
     const restart = restartDaemon()
     const demand = ensureDaemonPtyProviderInitialized()
     await Promise.race([checking.promise, restart])
@@ -63,6 +68,7 @@ it('keeps local shells on the fallback until a deferred restart passes PTY healt
     expect(getLocalPtyProvider()).toBe(fallback)
     expect(canStartDeferredDaemonForManualRestart()).toBe(true)
     await restartDaemon()
+    expect(resolveDaemonPreviewNonce(diskPreview)).toBe(diskPreview)
     expect(getLocalPtyProvider()).toBe(getDaemonProvider())
   } finally {
     health.resolve()
@@ -93,8 +99,11 @@ it('reports a discovered daemon and refuses to replace a different start with th
   try {
     await incumbent.start()
     registerDeferredDaemonProviderInitializer((ctx) => initDaemonPtyProvider(ctx.signal, ctx))
+    const diskPreview = deferredDaemonPreviewToken()
     const result = await restartDaemon()
     expect(result).toMatchObject({ killedCount: 0, adopted: { launchNonce: 'found' } })
+    expect(resolveDaemonPreviewNonce(diskPreview)).toBe(diskPreview)
+    await expect(restartDaemon()).resolves.toMatchObject({ adopted: { launchNonce: 'found' } })
     expect(getLocalPtyProvider()).toBe(getDaemonProvider())
     await incumbent.shutdown()
     await successor.start()
@@ -114,3 +123,56 @@ it('reports a discovered daemon and refuses to replace a different start with th
     await successor.shutdown()
   }
 })
+
+it.skipIf(process.platform === 'win32')(
+  'keeps an undiscovered relay alive until both starts are approved',
+  async () => {
+    const fallback = getLocalPtyProvider()
+    const dir = getDaemonRuntimeDir()
+    const relayDir = relayRuntimeDirFor(dir)
+    await mkdir(relayDir, { recursive: true, mode: 0o700 })
+    const relayOptions = {
+      socketPath: getDaemonSocketPath(relayDir),
+      tokenPath: getDaemonTokenPath(relayDir),
+      pidPath: getDaemonPidPath(relayDir),
+      launchNonce: 'relay'
+    }
+    const relay = new DaemonRelayServer(relayOptions)
+    const observer = new DaemonClient(relayOptions)
+    const primary = new DaemonServer({
+      socketPath: getDaemonSocketPath(dir),
+      tokenPath: getDaemonTokenPath(dir),
+      pidPath: getDaemonPidPath(dir),
+      launchNonce: 'primary',
+      hostTerminalLedgerDir: join(dir, 'terminals'),
+      spawnSubprocess: () => {
+        throw new Error('Unexpected session')
+      },
+      ptySpawnHealthCheck: async () => {}
+    })
+    try {
+      await primary.start()
+      await relay.start()
+      await observer.ensureConnected()
+      registerDeferredDaemonProviderInitializer((ctx) => initDaemonPtyProvider(ctx.signal, ctx))
+      const result = await restartDaemon()
+      expect(result).toMatchObject({
+        killedCount: 0,
+        adopted: { launchNonce: 'primary' },
+        adoptedRelay: { launchNonce: 'relay' }
+      })
+      await expect(restartDaemon({ confirmedDaemon: result.adopted })).rejects.toThrow(
+        'relay changed'
+      )
+      await expect(observer.request('listSessions', undefined)).resolves.toMatchObject({
+        sessions: []
+      })
+    } finally {
+      observer.disconnect()
+      await shutdownDaemon()
+      setLocalPtyProvider(fallback)
+      await relay.shutdown()
+      await primary.shutdown()
+    }
+  }
+)
