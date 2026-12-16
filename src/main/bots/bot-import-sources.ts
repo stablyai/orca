@@ -1,7 +1,7 @@
 // Which bots other apps keep on this host, for "Import from another app" and the first-bot nudge. Reads
 // folder names and a workspace's IDENTITY.md name line only; config, keys and databases are never opened.
 import { readdir, readFile, stat } from 'node:fs/promises'
-import { join, sep } from 'node:path'
+import { isAbsolute, join, resolve, sep } from 'node:path'
 import type { Bot } from '../../shared/bot-types'
 import {
   botNameFromId,
@@ -16,6 +16,7 @@ export type BotImportSourcesEnv = {
 }
 
 const MAX_BOTS_PER_APP = 24
+const LOCAL_APP_DATA_MAX_LENGTH = 32_768
 
 async function isDirectory(path: string): Promise<boolean> {
   return stat(path).then(
@@ -104,11 +105,42 @@ async function isHermesProfile(folder: string): Promise<boolean> {
   return (await exists(join(folder, 'SOUL.md'))) || (await exists(join(folder, 'config.yaml')))
 }
 
+function usableLocalAppData(value: string | undefined): string | null {
+  const candidate = value?.trim()
+  if (
+    !candidate ||
+    candidate.length > LOCAL_APP_DATA_MAX_LENGTH ||
+    candidate.includes('\0') ||
+    !isAbsolute(candidate)
+  ) {
+    return null
+  }
+  return resolve(candidate)
+}
+
+// Mirrors resolveDefaultHermesHome asynchronously: Windows installs land in %LOCALAPPDATA%\hermes,
+// falling back to ~/.hermes when only the legacy dotfolder exists.
+function defaultHermesRoots(input: BotImportSourcesEnv): string[] {
+  const dotfolderHome = join(input.home, '.hermes')
+  if (input.platform !== 'win32') {
+    return [dotfolderHome]
+  }
+  const localAppData = usableLocalAppData(input.env.LOCALAPPDATA)
+  return localAppData ? [join(localAppData, 'hermes'), dotfolderHome] : [dotfolderHome]
+}
+
 async function hermes(input: BotImportSourcesEnv): Promise<BotImportSource | null> {
   // A HERMES_HOME that names a profile points two levels below the Hermes folder.
-  const set = input.env.HERMES_HOME?.replace(/[\\/]profiles[\\/][^\\/]+[\\/]?$/, '')
-  const root = set || join(input.home, '.hermes')
-  if (!(await isDirectory(root))) {
+  const set = input.env.HERMES_HOME?.trim().replace(/[\\/]profiles[\\/][^\\/]+[\\/]?$/, '')
+  const candidates = set ? [set] : defaultHermesRoots(input)
+  let root: string | null = null
+  for (const candidate of candidates) {
+    if (await isDirectory(candidate)) {
+      root = candidate
+      break
+    }
+  }
+  if (!root) {
     return null
   }
   const bots: BotImportCandidate[] = []
