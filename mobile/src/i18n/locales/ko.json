@@ -885,7 +885,8 @@
       "triedSearchWeb": "웹 검색 시도",
       "task": "작업",
       "scheduling": "예약 중",
-      "scheduled": "예약됨"
+      "scheduled": "예약됨",
+      "opensDetails": "세부 정보 열기"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "전체 메시지 다시 불러오기",
@@ -1430,7 +1431,9 @@
     },
     "eventRow": {
       "running": "실행 중",
-      "failed": "실패"
+      "failed": "실패",
+      "failedValue": "실패",
+      "doneValue": "완료"
     },
     "workerApproval": {
       "allowFor": "{{worker}}에게 {{tool}}을(를) 허용할까요?",
@@ -1594,6 +1597,46 @@
       "serverUnsupported": "이 서버에서는 아직 에이전트를 전환할 수 없음",
       "hostUnreachable": "{{host}}에 연결할 수 없습니다",
       "loadFailed": "에이전트를 불러올 수 없습니다"
+    },
+    "turnSummary": {
+      "fileEdited": "파일 1개 수정됨",
+      "filesEdited": "파일 {{value0}}개 수정됨",
+      "fileRead": "파일 1개 읽음",
+      "filesRead": "파일 {{value0}}개 읽음",
+      "search": "검색 1회",
+      "searches": "검색 {{value0}}회",
+      "folderListed": "폴더 1개 나열됨",
+      "foldersListed": "폴더 {{value0}}개 나열됨",
+      "command": "명령 1개",
+      "commands": "명령 {{value0}}개",
+      "webSearch": "웹 검색 1회",
+      "webSearches": "웹 검색 {{value0}}회",
+      "browserStep": "브라우저 단계 1개",
+      "browserSteps": "브라우저 단계 {{value0}}개",
+      "integrationCall": "통합 호출 1개",
+      "integrationCalls": "통합 호출 {{value0}}개",
+      "agent": "에이전트 1개",
+      "agents": "에이전트 {{value0}}개",
+      "planUpdated": "계획 업데이트됨",
+      "tool": "도구 1개",
+      "tools": "도구 {{value0}}개",
+      "failed": "{{value0}}개 실패"
+    },
+    "toolSheet": {
+      "failed": "실패",
+      "done": "완료",
+      "stopped": "중지됨",
+      "exitCode": "종료 코드 {{value0}}",
+      "copyFailed": "복사 실패",
+      "copyCommand": "명령 복사",
+      "copyOutput": "출력 복사",
+      "command": "명령",
+      "output": "출력",
+      "openFile": "파일 열기",
+      "copyAnswer": "답변 복사",
+      "headOnly": "앞부분만 표시하고 있습니다. 나머지를 불러오려면 다시 여세요.",
+      "asked": "요청",
+      "answer": "답변"
     }
   },
   "common": {
@@ -2158,7 +2201,17 @@
         "model": "모델 선택",
         "effort": "추론 수준 선택",
         "planSwitch": "계획 모드로 전환",
-        "buildSwitch": "빌드 모드로 전환"
+        "buildSwitch": "빌드 모드로 전환",
+        "antigravityBoost": "복잡한 작업을 위해 Boost 멀티 에이전트 오케스트레이터 호출",
+        "antigravityBrowser": "웹 작업을 위해 브라우저 에이전트 호출",
+        "antigravityCompact": "지금 대화 압축(기록을 요약해 컨텍스트 창 확보)",
+        "antigravityGoal": "지정한 목표가 완전히 끝날 때까지 실행",
+        "antigravityGrillMe": "질문을 통해 계획 조율",
+        "antigravityLearn": "최근 성공이나 수정 사항을 돌아보고 재사용 가능한 스킬이나 규칙으로 정리",
+        "antigravityPlan": "작업을 실행하기 전에 신중하게 계획 수립",
+        "antigravitySchedule": "반복 일정 또는 일회성 타이머로 지시 실행",
+        "antigravityTeamwork": "에이전트 팀을 호출해 대규모 프로젝트를 자율적으로 처리",
+        "antigravityUsage": "세션 토큰 사용량과 계정 할당량 표시"
       },
       "turnDiff": {
         "changed_one": "변경된 파일 {{count}}개",
@@ -9958,5 +10011,27 @@
     "claudeUnrenderableContent": "Claude가 Orca에서 아직 표시할 수 없는 콘텐츠를 보냈습니다",
     "commandNotStarted": "명령이 아직 시작되지 않았습니다.",
     "piDialogTooLarge": "Pi가 너무 크거나 열 수 있는 대화상자 제한을 초과하는 대화상자를 요청해 Orca가 취소했습니다."
+  },
+  "workspaceRepos": {
+    "defaults": "프로젝트 기본값",
+    "load": "저장소를 불러올 수 없습니다. 생성 시 프로젝트 기본값이 사용됩니다.",
+    "retry": "다시 시도",
+    "title": "저장소",
+    "baseLabel": "기준",
+    "base": "{{repo}}의 기준 브랜치",
+    "default": "기본 브랜치"
+  },
+  "taskReview": {
+    "repos": "저장소",
+    "conflict": "충돌",
+    "new": "추적되지 않음",
+    "both": "스테이징 + 미스테이징",
+    "staged": "스테이징됨",
+    "modified": "스테이징 안 됨",
+    "noDiff": "텍스트 미리보기 없음",
+    "retry": "다시 시도",
+    "summary": "저장소 {{repos}} · 변경 사항 {{files}}",
+    "unavailable": "사용 가능한 체크아웃 없음",
+    "clean": "변경 없음"
   }
 }

@@ -552,13 +552,22 @@ describeOnPosix('commands on a distro without awk or ps (#65477)', () => {
   it.runIf(process.platform === 'linux')(
     'sees a launch exit during the readiness wait',
     async () => {
-      const parent = spawn('/bin/sh', ['-c', 'sleep 0 & echo $!; exec sleep 30'], {
-        stdio: ['ignore', 'pipe', 'ignore']
-      })
+      // Hold the child on stdin until exec replaces the shell that might otherwise reap it.
+      const parent = spawn(
+        '/bin/sh',
+        ['-c', 'exec 3<&0; read -r release <&3 & echo $!; exec sleep 30'],
+        {
+          stdio: ['pipe', 'pipe', 'ignore']
+        }
+      )
       try {
         const zombie = await new Promise<string>((resolve) =>
           parent.stdout.once('data', (data: Buffer) => resolve(data.toString().trim()))
         )
+        await expect
+          .poll(() => readFileSync(`/proc/${parent.pid}/comm`, 'utf8').trim())
+          .toBe('sleep')
+        parent.stdin.end()
         await expect
           .poll(() => readFileSync(`/proc/${zombie}/stat`, 'utf8').split(') ').at(-1)?.[0])
           .toBe('Z')
@@ -572,6 +581,7 @@ describeOnPosix('commands on a distro without awk or ps (#65477)', () => {
           expect(orcadLaunchExitedDuringWait(host, output)).toBe(true)
         }
       } finally {
+        parent.stdin.destroy()
         parent.kill('SIGKILL')
       }
     }
