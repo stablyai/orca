@@ -36,8 +36,7 @@ import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import { readInboxReply } from '../messages/inbox-reply-read'
 import {
   readBotTurnLastEndedAt,
-  readBotTurnPromptCache,
-  readBotTurnPromptCacheByProvider
+  readBotTurnPromptCache
 } from '../bot-turn-usage/bot-turn-usage-store'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
@@ -77,8 +76,6 @@ const IN_PLACE: {
   },
   botTurnLastEndedAt: (connection, args) => readBotTurnLastEndedAt(connection, args),
   botTurnPromptCache: (connection, args) => readBotTurnPromptCache(connection, args),
-  botTurnPromptCacheByProvider: (connection, args) =>
-    readBotTurnPromptCacheByProvider(connection, args),
   connectorWorkerCandidates: (connection, args) =>
     readConnectorWorkerCandidates(connection, args.sessionIds, args.now),
   workerTerminalListPage: (connection, args) => readWorkerTerminalListPage(connection, args),

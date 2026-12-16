@@ -12,6 +12,8 @@ export type AntigravityWindowUsage = {
   cacheReadTokens: number
   outputTokens: number
   model: string | null
+  /** The newest model step counted (agy numbers each conversation's steps); null when none was. */
+  lastStep: number | null
 }
 
 const count = (value: unknown): number =>
@@ -22,14 +24,17 @@ export function sumAntigravityTranscriptUsage(
   transcript: string,
   from: number,
   to: number,
-  takeFirstSecond = true
+  takeFirstSecond = true,
+  /** Steps up to this one were counted already; the window then takes its first second. */
+  afterStep: number | null = null
 ): AntigravityWindowUsage {
   const sum: AntigravityWindowUsage = {
     steps: 0,
     inputTokens: 0,
     cacheReadTokens: 0,
     outputTokens: 0,
-    model: null
+    model: null,
+    lastStep: null
   }
   for (const line of transcript.split('\n')) {
     if (!line.trim()) {
@@ -46,11 +51,19 @@ export function sumAntigravityTranscriptUsage(
     }
     const at = 'created_at' in step ? Date.parse(String(step.created_at)) : Number.NaN
     // Second precision: a run's step stamped in its first second still belongs to it.
-    const start = takeFirstSecond ? Math.floor(from / 1000) * 1000 : from
-    if (!Number.isFinite(at) || at < start || at > to) {
+    const start = takeFirstSecond || afterStep !== null ? Math.floor(from / 1000) * 1000 : from
+    const index =
+      'step_index' in step && typeof step.step_index === 'number' ? step.step_index : null
+    if (
+      !Number.isFinite(at) ||
+      at < start ||
+      at > to ||
+      (afterStep !== null && index !== null && index <= afterStep)
+    ) {
       continue
     }
     sum.steps += 1
+    sum.lastStep = index === null ? sum.lastStep : Math.max(sum.lastStep ?? index, index)
     sum.inputTokens += count(step.input_tokens)
     sum.cacheReadTokens += 'cache_read_tokens' in step ? count(step.cache_read_tokens) : 0
     sum.outputTokens += 'output_tokens' in step ? count(step.output_tokens) : 0
@@ -71,7 +84,8 @@ export async function readAntigravityWindowUsage(
   conversationId: string,
   from: number,
   to: number,
-  takeFirstSecond = true
+  takeFirstSecond = true,
+  afterStep: number | null = null
 ): Promise<AntigravityWindowUsage | null> {
   if (!isSafeAntigravityConversationId(conversationId)) {
     return null
@@ -93,5 +107,33 @@ export async function readAntigravityWindowUsage(
   const signal = AbortSignal.timeout(TRANSCRIPT_READ_TIMEOUT_MS)
   const parts = await Promise.all(found.source.files.map((path) => readFile(path, { encoding: 'utf8', signal })))
   return sumAntigravityTranscriptUsage(parts.join('
-'), from, to, takeFirstSecond)
+'), from, to, takeFirstSecond, afterStep)
+}
+
+// The newest step each conversation's last bot turn counted. A chat's turns are back to back and agy
+// stamps steps to the second, so the next turn counts from its first second but after this step.
+const MAX_CONVERSATIONS = 1_024
+const lastTurnSteps = new Map<string, number>()
+
+/** One chat turn's steps; each step counts for one turn. Without a remembered step (Orca restarted)
+ *  a step in the turn's first second is left to the earlier turn. */
+export async function readAntigravityTurnUsage(
+  chat: StructuredAgentSessionGoneRun['record'],
+  conversationId: string,
+  from: number,
+  to: number
+): Promise<AntigravityWindowUsage | null> {
+  const after = lastTurnSteps.get(conversationId) ?? null
+  const sum = await readAntigravityWindowUsage(chat, conversationId, from, to, false, after)
+  if (sum?.lastStep !== null && sum?.lastStep !== undefined) {
+    lastTurnSteps.delete(conversationId)
+    lastTurnSteps.set(conversationId, sum.lastStep)
+    if (lastTurnSteps.size > MAX_CONVERSATIONS) {
+      const oldest = lastTurnSteps.keys().next().value
+      if (oldest !== undefined) {
+        lastTurnSteps.delete(oldest)
+      }
+    }
+  }
+  return sum
 }

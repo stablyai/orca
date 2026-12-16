@@ -56,13 +56,31 @@ describe('Antigravity transcript usage', () => {
       inputTokens: 3_000,
       cacheReadTokens: 16_000,
       outputTokens: 20,
-      model: 'model-a'
+      model: 'model-a',
+      lastStep: 0
     })
     // A chat's next turn starts just after the previous one ended, mid-second: that second's step
     // was the previous turn's.
     expect(sumAntigravityTranscriptUsage(transcript, from, to, false)).toMatchObject({
       steps: 1,
       inputTokens: 1_000
+    })
+  })
+
+  it("counts a turn's step stamped in the second the previous turn ended, once", () => {
+    const numbered = (index: number, createdAt: string, input: number) =>
+      JSON.stringify({ step_index: index, created_at: createdAt, input_tokens: input })
+    const transcript = [
+      numbered(1, '2026-06-01T10:00:00Z', 4_000),
+      // The next turn's first step, written in the same second the previous turn ended.
+      numbered(3, '2026-06-01T10:00:00Z', 6_000)
+    ].join('\n')
+    const previousEnd = Date.parse('2026-06-01T10:00:00.300Z')
+    const to = Date.parse('2026-06-01T10:00:30Z')
+    expect(sumAntigravityTranscriptUsage(transcript, previousEnd + 1, to, false, 1)).toMatchObject({
+      steps: 1,
+      inputTokens: 6_000,
+      lastStep: 3
     })
   })
 })

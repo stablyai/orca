@@ -4,7 +4,10 @@ import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifec
 import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { CHAT_RESPONSE_LEDGER_STARTED_AT, sumChatResponseUsage } from './chat-response-usage-ledger'
-import { readAntigravityWindowUsage } from './antigravity-transcript-usage'
+import {
+  readAntigravityTurnUsage,
+  readAntigravityWindowUsage
+} from './antigravity-transcript-usage'
 import {
   chatProviderSessionIds,
   knownUsage,
@@ -127,12 +130,15 @@ async function antigravityTranscriptWindowUsage(
   ids: readonly string[],
   from: number,
   to: number,
-  /** Count a step stamped in the window's first second; off for back-to-back turn windows. */
-  takeFirstSecond = true
+  /** A run's window, or one of a chat's back-to-back turns, whose steps each count once. */
+  kind: 'run' | 'turn' = 'run'
 ): Promise<AutomationRunUsage> {
   const sums = await Promise.all(
     ids.map((id) =>
-      readAntigravityWindowUsage(chat, id, from, to, takeFirstSecond).catch(() => 'failed' as const)
+      (kind === 'turn'
+        ? readAntigravityTurnUsage(chat, id, from, to)
+        : readAntigravityWindowUsage(chat, id, from, to)
+      ).catch(() => 'failed' as const)
     )
   )
   // A transcript that could not be read may hold steps, so the run stays retryable.
@@ -211,7 +217,7 @@ export async function collectChatTurnUsage(
   const ids = chatProviderSessionIds(chatSessionId, provider)
   // A chat's turns are back to back: a step belongs to the turn whose window holds its stamp.
   return provider === 'antigravity'
-    ? antigravityTranscriptWindowUsage(record, ids, from, to, false)
+    ? antigravityTranscriptWindowUsage(record, ids, from, to, 'turn')
     : ledgerWindowUsage(provider, ids, from, to)
 }
 

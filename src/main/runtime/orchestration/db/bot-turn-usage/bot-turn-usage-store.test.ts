@@ -54,8 +54,11 @@ describe('bot chat turn usage', () => {
     turn('t1', false, 49_000, NOW - 1_000)
     turn('t2', true, 45_000, NOW)
 
-    const [bot] = readBotTurnPromptCache(db, { now: NOW })
+    const { byBot, byProvider } = readBotTurnPromptCache(db, { now: NOW })
+    const [bot] = byBot
     expect(bot.botId).toBe('bot-1')
+    // Both breakdowns count the same turns.
+    expect(byProvider.map(({ summary }) => summary)).toEqual([bot.summary])
     expect(bot.summary.first).toMatchObject({ runs: 1, cacheReadTokens: 10_000 })
     expect(bot.summary.resumed).toMatchObject({ runs: 1, cacheReadTokens: 45_000 })
     const count: Record<string, unknown> | undefined = db.db

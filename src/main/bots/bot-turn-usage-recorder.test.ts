@@ -62,7 +62,7 @@ describe('bot chat turn usage', () => {
     vi.setSystemTime(start + 3_000)
     await recordBotTurnUsage(runtime, 'chat-1', 'turn-2')
 
-    const [bot] = readBotTurnPromptCache(db, { now: start + 3_000 })
+    const [bot] = readBotTurnPromptCache(db, { now: start + 3_000 }).byBot
     expect(bot.summary.first).toMatchObject({ runs: 1, cacheReadTokens: 0 })
     expect(bot.summary.resumed).toMatchObject({ runs: 1, cacheReadTokens: 40_000 })
     expect(bot.summary.unknownRuns).toBe(0)

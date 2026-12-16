@@ -103,12 +103,13 @@ export async function collectAutomationRunUsage({
     },
     { claudeUsage, codexUsage }
   )
-  // A chat run had its provider session to itself: it began within the run, or in a chat made for it.
-  // A terminal run may have been sent to an agent already running there, so the summary infers that
-  // from earlier runs.
-  return usage.status === 'known' && run.sessionKind === 'chat'
-    ? { ...usage, continuedSession: false }
-    : usage
+  // A chat made for the run gave it a provider session of its own. A reused chat continued its
+  // session (Claude and Codex live meters measure it), and a terminal run may have been sent to an
+  // agent already running there, so the summary infers those from earlier runs.
+  if (usage.status !== 'known' || run.sessionKind !== 'chat') {
+    return usage
+  }
+  return sharedChat ? { ...usage, continuedSession: true } : { ...usage, continuedSession: false }
 }
 
 export async function writeAutomationRunUsage(input: {
