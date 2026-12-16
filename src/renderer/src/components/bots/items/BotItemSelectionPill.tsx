@@ -47,7 +47,7 @@ export function BotItemSelectionPill({
   const waiting = items.every((item) => botHostTakes(botOf(item), BOTS_ITEM_WAITING_CAPABILITY))
   return (
     <div className="sticky bottom-2 z-10 mx-auto flex max-w-full items-center gap-0.5 rounded-full border border-border bg-popover py-0.5 pl-3 pr-1 text-xs text-popover-foreground shadow-floating">
-      <span className="truncate font-medium tabular-nums">
+      <span className="truncate border-r border-border pr-2 tabular-nums text-muted-foreground">
         {t('bots.items.selected', '{{count}} selected', { count })}
       </span>
       <DropdownMenu>

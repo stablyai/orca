@@ -60,7 +60,7 @@ function NeedsYouRow({
       <span
         title={item.question}
         className={cn(
-          'order-last col-span-full line-clamp-3 min-w-0 grow text-sm leading-5 [overflow-wrap:anywhere] @[28em]/ask:order-none @[28em]/ask:line-clamp-2',
+          'order-last col-span-full line-clamp-3 min-w-0 grow text-sm leading-5 text-pretty [overflow-wrap:anywhere] @[28em]/ask:order-none @[28em]/ask:line-clamp-2',
           waiting ? 'font-medium text-chat-foreground-strong' : 'text-chat-foreground'
         )}
       >

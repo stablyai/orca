@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
-import { RefreshCw, X } from 'lucide-react'
+import { Lightbulb, RefreshCw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
@@ -113,7 +113,7 @@ function UpNextLookButton({
   if (looking) {
     return (
       <Button
-        variant="ghost"
+        variant="ghost-muted"
         size="icon-xs"
         aria-label={t('bots.upNext.lookingShort', 'Looking around')}
         aria-expanded={onToggleSteps ? stepsOpen : undefined}
@@ -128,8 +128,8 @@ function UpNextLookButton({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon-xs" aria-label={label} onClick={onLookNow}>
-          <RefreshCw />
+        <Button variant="ghost-muted" size="icon-xs" aria-label={label} onClick={onLookNow}>
+          <RefreshCw className="size-3.5" />
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={4}>
@@ -144,7 +144,7 @@ function UpNextLookButton({
 
 // The actions stay reachable by Tab. Once shown they take their own space beside the text.
 const ROW_ACTIONS_CLASS_NAME =
-  'flex shrink-0 items-center self-stretch pr-1.5 can-hover:pointer-events-none can-hover:absolute can-hover:inset-y-0 can-hover:right-0 can-hover:opacity-0 group-hover/upnext:static group-hover/upnext:pointer-events-auto group-hover/upnext:opacity-100 group-has-[:focus-visible]/upnext:static group-has-[:focus-visible]/upnext:pointer-events-auto group-has-[:focus-visible]/upnext:opacity-100'
+  'col-start-2 row-start-1 mt-0.5 self-start pr-1.5 can-hover:pointer-events-none can-hover:absolute can-hover:top-0 can-hover:right-0 can-hover:opacity-0 group-hover/upnext:static group-hover/upnext:pointer-events-auto group-hover/upnext:opacity-100 group-has-[:focus-visible]/upnext:static group-has-[:focus-visible]/upnext:pointer-events-auto group-has-[:focus-visible]/upnext:opacity-100'
 
 function UpNextRow({
   bot,
@@ -156,7 +156,7 @@ function UpNextRow({
   unseen: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const Icon = item.source ? SOURCE_ICONS[item.source] : null
+  const Icon = item.source ? SOURCE_ICONS[item.source] : Lightbulb
   const offline = useBotHostOffline(bot.hostId)
   const [pending, setPending] = useState<'start' | 'dismiss' | null>(null)
   const handle = (action: 'start' | 'dismiss'): void => {
@@ -234,7 +234,7 @@ function UpNextRow({
     </span>
   )
   return (
-    <div className="group/upnext relative flex w-full min-w-0 items-start rounded-sm hover:bg-accent has-focus-visible:bg-accent has-[>button:focus-visible]:ring-1 has-[>button:focus-visible]:ring-ring">
+    <div className="group/upnext @container/suggestion relative grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start rounded-sm hover:bg-accent has-focus-visible:bg-accent has-[>button:focus-visible]:ring-1 has-[>button:focus-visible]:ring-ring">
       <BotRowHoverCard
         card={
           <>
@@ -249,7 +249,7 @@ function UpNextRow({
         <button
           type="button"
           className={cn(
-            'flex min-w-0 flex-1 items-center gap-2 px-2 py-1 text-left focus-visible:outline-none',
+            'col-span-full row-start-1 grid min-w-0 grid-cols-subgrid py-1 text-left focus-visible:outline-none',
             link ? 'cursor-pointer' : 'cursor-default'
           )}
           aria-disabled={link ? undefined : true}
@@ -264,21 +264,26 @@ function UpNextRow({
               : undefined
           }
         >
-          {/* The slot stays without a source so every title in the panel starts at one edge. */}
-          <span className="flex h-5 w-4 shrink-0 items-center justify-center text-muted-foreground">
-            {Icon ? <Icon className="size-3.5" /> : null}
+          <span className="flex min-w-0 items-start gap-2 px-2">
+            <span className="flex h-5 w-4 shrink-0 items-center justify-center text-muted-foreground">
+              <Icon className="size-3.5" />
+            </span>
+            <span className="min-w-0 flex-1 line-clamp-1 text-[13px] leading-5 text-pretty text-foreground [overflow-wrap:anywhere] pointer-coarse:@max-xs/suggestion:line-clamp-2">
+              {item.title}
+            </span>
+            {unseen ? (
+              <span aria-hidden className="mt-1.5 size-1.5 shrink-0 rounded-full bg-foreground" />
+            ) : null}
           </span>
-          <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-foreground">
-            {item.title}
+          <span className="col-span-full line-clamp-2 pr-2 pl-8 text-xs text-pretty text-muted-foreground [overflow-wrap:anywhere]">
+            {item.why}
           </span>
-          {unseen ? (
-            <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-foreground" />
-          ) : null}
         </button>
       </BotRowHoverCard>
       <span
         className={cn(
           ROW_ACTIONS_CLASS_NAME,
+          'pointer-coarse:@max-xs/suggestion:col-span-full pointer-coarse:@max-xs/suggestion:row-start-2 pointer-coarse:@max-xs/suggestion:mb-2 pointer-coarse:@max-xs/suggestion:ml-8',
           pending && 'can-hover:static can-hover:pointer-events-auto can-hover:opacity-100'
         )}
       >

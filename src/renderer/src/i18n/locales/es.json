@@ -32704,7 +32704,7 @@
       },
       "empty": {
         "allClear": "Nada requiere tu atención",
-        "body": "Cuando {{bot}} se encargue de algo por ti, aparecerá aquí con lo que está haciendo y lo que necesita de ti.",
+        "body": "Pide a {{bot}} en el chat que haga seguimiento de una tarea. Aquí verás los avances y las preguntas.",
         "filtered": "Ningún elemento coincide.",
         "needsYou": "Nada requiere tu atención.",
         "title": "Aún no hay elementos",
@@ -32815,7 +32815,6 @@
       "snooze": {
         "until": "Pospuesto hasta {{when}}",
         "unsnooze": "Cancelar aplazamiento",
-        "rowUntil": "hasta {{when}}",
         "menu": "Posponer",
         "pick": "Elegir una hora…",
         "pickTitle": "Posponer hasta",

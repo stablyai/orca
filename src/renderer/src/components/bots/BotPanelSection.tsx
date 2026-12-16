@@ -35,7 +35,7 @@ export function BotPanelSectionHeader({
           aria-labelledby={summary ? `${titleId} ${summaryId}` : titleId}
           aria-expanded={fold.open}
           aria-controls={fold.open ? bodyId : undefined}
-          className="peer absolute inset-0 cursor-pointer rounded-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+          className="peer absolute inset-0 cursor-pointer rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
           onClick={(event) => {
             fold.onOpenChange(!fold.open)
             // A clicked header must not keep focus (and its revealed actions) once the pointer leaves.
@@ -45,6 +45,9 @@ export function BotPanelSectionHeader({
           }}
         />
       ) : null}
+      <span className="pointer-events-none relative mr-1 flex w-4 shrink-0 justify-center text-muted-foreground peer-hover:text-foreground">
+        {fold ? <BotFoldChevron open={fold.open} className="size-3.5 text-inherit" /> : null}
+      </span>
       <h3
         id={titleId}
         className="pointer-events-none relative min-w-0 truncate text-xs font-semibold text-muted-foreground select-none peer-hover:text-foreground"
@@ -58,9 +61,6 @@ export function BotPanelSectionHeader({
         >
           {summary}
         </span>
-      ) : null}
-      {fold ? (
-        <BotFoldChevron open={fold.open} className="relative size-3 peer-hover:text-foreground" />
       ) : null}
       {actions || live ? (
         <span className="relative ml-auto flex shrink-0 items-center gap-0.5">
