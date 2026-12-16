@@ -36,7 +36,7 @@ const escapeAttribute = (value: string): string =>
  * app navigating its own frame (an opaque document gets no `navigate` events): on desktop the main
  * process's frame guard blocks it, and on the web client the frame may leave, as any page's can.
  */
-function bootstrapScript(proof: string): string {
+function bootstrapScript(proof: string, declarativeShadow: boolean): string {
   return `<script>(function(){
 ["RTCPeerConnection","webkitRTCPeerConnection"].forEach(function(n){try{Object.defineProperty(window,n,{value:undefined,writable:false,configurable:false});}catch(e){}});
 try{void document.cookie;}catch(e){if(e&&e.name==="SecurityError"){Object.defineProperty(document,"cookie",{configurable:true,get:function(){return "";},set:function(){}});}}
@@ -46,12 +46,13 @@ var afterInput=window.setTimeout.bind(window);
 var check=new Event("orca-mcp-app-document-check"),confirmed=false;
 var checkDocument=document.dispatchEvent.bind(document);
 document.addEventListener(check.type,function(event){if(event===check)confirmed=true;},true);
-function canChainScroll(event,delta) {
+function canChainScroll(event,delta,touch) {
   var path = event.composedPath()
   for (var i = 0; i < path.length; i++) {
     var node = path[i]
     if (node.nodeType !== 1) continue
     var style = window.getComputedStyle(node), overflow = style.overflowY
+    if (touch && !/(auto|manipulation|pan-y|pan-up|pan-down)/.test(style.touchAction)) return false
     if (node !== document.scrollingElement && overflow !== 'auto' && overflow !== 'scroll' && overflow !== 'overlay') continue
     if (style.overscrollBehaviorY === 'contain' || style.overscrollBehaviorY === 'none') return false
     if (overflow === 'hidden' || overflow === 'clip') continue
@@ -60,20 +61,23 @@ function canChainScroll(event,delta) {
   }
   return true
 }
-// A wheel at the transcript's top can release a pin without scrolling. Check closed trees from inside.
-var internalWheels=new WeakSet(), attach=Element.prototype.attachShadow;
+// Closed roots hide nested scrollers from the window's event path.
+var closedRoots=new WeakSet(), attach=Element.prototype.attachShadow;
 Element.prototype.attachShadow=function(options){
   var root=attach.call(this,options);
-  if(root.mode==='closed')root.addEventListener('wheel',function(event){
-    if(event.isTrusted&&event.deltaY<0&&!canChainScroll(event,event.deltaY))internalWheels.add(event);
-  },{passive:true,capture:true});
+  if(root.mode==='closed')closedRoots.add(this);
   return root;
 };
-function reader(value,at,touch){if(live)post({reader:value,at:at,touch:touch,proof:${JSON.stringify(proof)}})}
+function reader(value,at,touch,edge){if(live)post({reader:value,at:at,touch:touch,edge:edge,proof:${JSON.stringify(proof)}})}
 function scrollInput(event,delta,touch){
-  if(!delta||internalWheels.has(event)||!canChainScroll(event,delta))return;
+  if(!delta||!canChainScroll(event,delta,touch))return;
   var at=performance.timeOrigin+event.timeStamp;
-  afterInput(function(){if(!event.defaultPrevented)reader(delta,at,touch)},0);
+  // Declarative roots bypass attachShadow. Require actual movement when the target may conceal one.
+  var target=event.composedPath()[0];
+  var mayHost=${declarativeShadow}&&target instanceof HTMLElement&&!target.shadowRoot&&
+    (target.localName.includes('-')||target.matches('article,aside,blockquote,body,div,footer,h1,h2,h3,h4,h5,h6,header,main,nav,p,section,span'));
+  var edge=!closedRoots.has(target)&&!mayHost;
+  afterInput(function(){if(!event.defaultPrevented)reader(delta,at,touch,edge)},0);
 }
 window.addEventListener('wheel',function(event){
   if(event.isTrusted&&!event.ctrlKey)scrollInput(event,event.deltaY,false);
@@ -156,7 +160,7 @@ export function buildMcpAppDocument(input: {
     `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(mcpAppContentSecurityPolicy(input.csp))}">`,
     // A meta tag, unlike an inline style, survives the app's own <html style>.
     `<meta name="color-scheme" content="${input.colorScheme}">`,
-    bootstrapScript(input.proof)
+    bootstrapScript(input.proof, /\bshadowrootmode\s*=\s*["']?closed\b/i.test(input.html))
   ].join('')
   // Ours leads: any character the app puts first, even a no-break space, would start the body and
   // move the policy out of the head, where the browser ignores it. Only the parser's whitespace
