@@ -1,4 +1,3 @@
-import { nativeChatVisualIsolatedCsp } from '../../../shared/native-chat/visuals/native-chat-visual-csp'
 import { NATIVE_CHAT_VISUAL_MAX_BYTES } from '../../../shared/native-chat/visuals/native-chat-visual-directive'
 import {
   isNativeChatVisualImagePage,
@@ -85,7 +84,6 @@ export async function nativeChatVisualPreviewResponse(
   return new Response(body, {
     headers: {
       ...headers,
-      'Content-Security-Policy': nativeChatVisualIsolatedCsp(),
       'Content-Length': String(Buffer.byteLength(body))
     }
   })
