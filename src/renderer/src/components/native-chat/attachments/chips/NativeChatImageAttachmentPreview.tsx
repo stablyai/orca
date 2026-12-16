@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { FileText, Image as ImageIcon, ImageOff, X } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { basename } from '@/lib/path'
+import { basename, dirname } from '@/lib/path'
 import { useLocalImageSrcResult } from '@/components/editor/document-images/useLocalImageSrc'
 import { localImagePathToSrc } from '@/components/editor/document-images/local-image-src-path'
 import type { NativeChatImageRuntimeContext } from '../../media/images/native-chat-image-runtime-context'
@@ -36,6 +36,9 @@ import { listedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revi
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatImageNumberLabel } from '../../composer/editor/NativeChatImageReferencePill'
+
+// Named annotations keep their filename and put the paste ID on the parent folder.
+const NAMED_PASTE_FOLDER = /^orca-paste-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 type Props = {
   attachment: NativeChatComposerImageAttachment
@@ -233,7 +236,9 @@ function NativeChatImageThumbnail({
   const terminalPaste =
     terminalHost !== undefined &&
     !attachment.connectionId &&
-    (attachment.previewUrl !== undefined || isNativeChatPastedImagePath(attachment.path))
+    (attachment.previewUrl !== undefined ||
+      isNativeChatPastedImagePath(attachment.path) ||
+      NAMED_PASTE_FOLDER.test(basename(dirname(attachment.path))))
   const local = useLocalImageSrcResult(
     !isPending && (isNearViewport || isOpen) ? localImagePathToSrc(attachment.path) : undefined,
     attachment.path,
