@@ -110,6 +110,10 @@ export type BrowserPage = {
   convertedFrom?: BrowserPageConversionOrigin | null
   /** Set on a page Back returned across a conversion to; Forward re-crosses it. */
   convertedTo?: BrowserPageConversionOrigin | null
+  /** In memory only: the blank URL a desktop-only tab's page was built with from the server's tab
+   *  shell, when no saved page reached this window. While the page still shows it, the desktop
+   *  overlay keeps the page it saved instead of this stand-in. */
+  shellFallbackUrl?: string
 }
 
 export type BrowserWorkspace = {

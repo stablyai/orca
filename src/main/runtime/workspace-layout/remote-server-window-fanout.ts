@@ -18,15 +18,12 @@ import type { WorkspaceLayoutStreamFrame } from '../../../shared/workspace-layou
 import { WindowGroupShareProjector } from '../terminal/surface/window-layout-group-share'
 import { createWindowShareFrames } from '../terminal/surface/window-layout-share-frames'
 import type { RemoteCacheApplyResult, RemoteServerLayoutCache } from './remote-server-layout-cache'
+import {
+  desktopOverlayDrafts,
+  type DesktopOverlayReader
+} from './remote-server-desktop-overlay-frame-pages'
 
 const NONE: WorkspaceShare = { kind: 'none' }
-
-const NOOP_DRAFTS = {
-  attach: (_key: string, layout: PublishedWorkspaceLayout) => layout,
-  forget: () => {},
-  refilter: () => undefined,
-  sync: () => {}
-}
 
 type WindowSubscription = {
   readonly subscriptionId: string
@@ -46,6 +43,8 @@ export class RemoteServerWindowFanout {
   private readonly heldWorkspaces = new Map<string, number>()
   private readonly heldDirty = new Set<string>()
   private readonly hostId: ReturnType<typeof toRuntimeExecutionHostId>
+  /** This desktop's saved pages for its own desktop-only tabs on this server; set by its manager. */
+  readDesktopOverlay: DesktopOverlayReader = () => null
 
   constructor(
     private readonly cache: RemoteServerLayoutCache,
@@ -78,7 +77,7 @@ export class RemoteServerWindowFanout {
       shareOf,
       drawn,
       groups,
-      drafts: NOOP_DRAFTS,
+      drafts: desktopOverlayDrafts(() => this.readDesktopOverlay()),
       getShownLayout: (key) => this.cache.get(key)
     })
     const sub: WindowSubscription = {

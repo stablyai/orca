@@ -188,4 +188,63 @@ describe('createPureClientDesktopOverlaySync', () => {
     expect(patches).toHaveLength(4)
     expect(patches[3].browserPagesRemove).toEqual([BROWSER_TAB_ID])
   })
+
+  it('keeps a stand-in page built from the server shell out of the overlay until it shows something', () => {
+    const patches: PureClientDesktopOverlayPatch[] = []
+    const overlaySync = createPureClientDesktopOverlaySync(ENV_ID, {
+      debounceMs: 0,
+      sendPatch: (_envId, patch) => {
+        patches.push(patch)
+      }
+    })
+    const base = makeBaseState()
+    const standIn: BrowserPage = {
+      ...base.browserPagesByWorkspace[BROWSER_TAB_ID]![0]!,
+      url: 'about:blank',
+      title: '',
+      shellFallbackUrl: 'about:blank'
+    }
+    const restored: AppState = {
+      ...base,
+      browserPagesByWorkspace: { [BROWSER_TAB_ID]: [standIn] }
+    }
+    const touchesTab = (patch: PureClientDesktopOverlayPatch) =>
+      Boolean(patch.browserPagesSet?.[BROWSER_TAB_ID]) ||
+      Boolean(patch.browserPagesRemove?.includes(BROWSER_TAB_ID)) ||
+      Boolean(patch.browserTabMetaRemove?.includes(BROWSER_TAB_ID))
+
+    // Startup's forced flush: the overlay keeps whatever it saved for this tab.
+    overlaySync.sync(restored, true)
+    expect(patches.some(touchesTab)).toBe(false)
+
+    // Navigating makes it a real page: saved, without the in-memory marker.
+    const navigated: AppState = {
+      ...restored,
+      browserPagesByWorkspace: {
+        [BROWSER_TAB_ID]: [{ ...standIn, url: 'https://new.example/', title: 'New' }]
+      }
+    }
+    overlaySync.sync(navigated)
+    const saved = patches.at(-1)?.browserPagesSet?.[BROWSER_TAB_ID]?.[0]
+    expect(saved?.url).toBe('https://new.example/')
+    expect(saved).not.toHaveProperty('shellFallbackUrl')
+  })
+
+  it('saves a blank page the user opened', () => {
+    const patches: PureClientDesktopOverlayPatch[] = []
+    const overlaySync = createPureClientDesktopOverlaySync(ENV_ID, {
+      debounceMs: 0,
+      sendPatch: (_envId, patch) => {
+        patches.push(patch)
+      }
+    })
+    const base = makeBaseState()
+    const blank: BrowserPage = {
+      ...base.browserPagesByWorkspace[BROWSER_TAB_ID]![0]!,
+      url: 'about:blank',
+      title: ''
+    }
+    overlaySync.sync({ ...base, browserPagesByWorkspace: { [BROWSER_TAB_ID]: [blank] } }, true)
+    expect(patches[0]?.browserPagesSet?.[BROWSER_TAB_ID]?.[0]?.url).toBe('about:blank')
+  })
 })

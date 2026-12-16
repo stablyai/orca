@@ -49,3 +49,82 @@ describe('restoring a session a server saved for its paired desktops', () => {
     expect(restored.browserTabsByWorktree[WT]?.map((tab) => tab.id)).toEqual(['own'])
   })
 })
+
+describe('drawing this desktop’s own tab from a server frame', () => {
+  const state = {
+    activeWorktreeId: null,
+    activeTabType: 'terminal' as const,
+    activeTabTypeByWorktree: {},
+    openFiles: [],
+    tabsByWorktree: {}
+  }
+
+  function sessionWith(
+    browserPagesByWorkspace?: WorkspaceSessionState['browserPagesByWorkspace']
+  ): WorkspaceSessionState {
+    return {
+      activeRepoId: null,
+      activeWorktreeId: null,
+      activeTabId: null,
+      tabsByWorktree: {},
+      terminalLayoutsByTabId: {},
+      browserTabsByWorktree: {
+        [WT]: [
+          savedTab('server-tab'),
+          savedTab('desktop-only', { browserHostClientId: 'host-a', desktopOnly: true })
+        ]
+      },
+      ...(browserPagesByWorkspace ? { browserPagesByWorkspace } : {})
+    }
+  }
+
+  it('keeps a desktop-only tab with no page record local, so it renders here and closes by layout', () => {
+    const restored = projectHydratedBrowserSession(state, sessionWith(), new Set([WT]), {
+      unchosenStaysUnset: true
+    })
+    const pages = restored.browserPagesByWorkspace['desktop-only']
+    expect(pages).toHaveLength(1)
+    expect(pages?.[0]?.browserRuntimeEnvironmentId).toBeNull()
+    // A tab without a client host still inherits the workspace's host.
+    expect(restored.browserPagesByWorkspace['server-tab']?.[0]).not.toHaveProperty(
+      'browserRuntimeEnvironmentId'
+    )
+    // Only the desktop-only stand-in is held back from replacing the page the overlay saved.
+    expect(pages?.[0]?.shellFallbackUrl).toBe(pages?.[0]?.url)
+    expect(restored.browserPagesByWorkspace['server-tab']?.[0]).not.toHaveProperty(
+      'shellFallbackUrl'
+    )
+  })
+
+  it('marks a desktop-only tab’s stored pages local when they arrive without an owner', () => {
+    const restored = projectHydratedBrowserSession(
+      state,
+      sessionWith({
+        'desktop-only': [
+          {
+            id: 'page-1',
+            workspaceId: 'desktop-only',
+            worktreeId: WT,
+            url: 'https://example.test/',
+            title: 'page',
+            loading: false,
+            faviconUrl: null,
+            canGoBack: false,
+            canGoForward: false,
+            loadError: null,
+            createdAt: 1
+          }
+        ]
+      }),
+      new Set([WT]),
+      { unchosenStaysUnset: true }
+    )
+    expect(
+      restored.browserPagesByWorkspace['desktop-only']?.[0]?.browserRuntimeEnvironmentId
+    ).toBeNull()
+    // A saved page is a real one: nothing holds it back.
+    expect(restored.browserPagesByWorkspace['desktop-only']?.[0]).not.toHaveProperty(
+      'shellFallbackUrl'
+    )
+  })
+})

@@ -87,12 +87,20 @@ export function projectHydratedBrowserSession(
         if (annotations?.length) {
           browserAnnotationsByPageId[page.id] = annotations
         }
+        // Reassert creation’s URL fence for old/handwritten sessions; persisted grants died with their originating process.
+        const url = page.docLocation ? ORCA_BROWSER_BLANK_URL : normalizeUrl(page.url)
+        const desktopOnly = tab.clientHost?.desktopOnly === true
         return {
           ...persistedPage,
           workspaceId: tab.id,
           worktreeId,
-          // Reassert creation’s URL fence for old/handwritten sessions; persisted grants died with their originating process.
-          url: page.docLocation ? ORCA_BROWSER_BLANK_URL : normalizeUrl(page.url),
+          // A desktop-only tab's pages run in this desktop's webview; unset would mean the workspace's host.
+          ...(desktopOnly ? { browserRuntimeEnvironmentId: null } : {}),
+          // A blank stand-in for a desktop-only page this window has no record of must not replace the one saved.
+          ...(desktopOnly && !storedPages?.length && !page.docLocation
+            ? { shellFallbackUrl: url }
+            : {}),
+          url,
           loading: false,
           loadError: page.loadError ?? null
         }

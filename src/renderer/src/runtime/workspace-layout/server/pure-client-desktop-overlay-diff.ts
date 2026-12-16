@@ -12,6 +12,11 @@ import { buildPersistedBrowserPagesByWorkspace } from '@/lib/workspace/persisten
 import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
 import { areDesktopPages } from './desktop-own-browser-tab'
 
+/** A stand-in page built from the server's tab shell that still shows what it was built with. */
+function isUnchangedShellFallback(page: BrowserPage): boolean {
+  return page.shellFallbackUrl !== undefined && page.url === page.shellFallbackUrl
+}
+
 export type TrackedDraft = { readonly draft: string; readonly entry: PersistedOpenFile }
 export type TrackedPages = {
   readonly pagesRef: readonly BrowserPage[]
@@ -118,6 +123,7 @@ export function diffBrowserOverlayEntries(
   const browserTabMetaSet: Record<string, PureClientDesktopBrowserTabMeta> = {}
   const browserTabMetaRemove: string[] = []
   const activePageWorktreeById = new Map<string, string>()
+  const heldWorkspaceIds = new Set<string>()
   const rawChanged: Record<string, BrowserPage[]> = {}
   for (const [wsId, pages] of Object.entries(state.browserPagesByWorkspace)) {
     if (!pages || pages.length === 0 || !areDesktopPages(state, pages)) {
@@ -128,6 +134,12 @@ export function diffBrowserOverlayEntries(
       !worktreeId ||
       mirroredRuntimeEnvironmentIdForWorkspace(state, worktreeId) !== environmentId
     ) {
+      continue
+    }
+    // Saving the stand-in would replace a page the overlay may still hold for this tab; removing
+    // the tab's entry would lose it the same way. Hold both until the page shows something.
+    if (pages.some(isUnchangedShellFallback)) {
+      heldWorkspaceIds.add(wsId)
       continue
     }
     activePageWorktreeById.set(wsId, worktreeId)
@@ -160,7 +172,7 @@ export function diffBrowserOverlayEntries(
     }
   }
   for (const wsId of sentPages.keys()) {
-    if (!activePageWorktreeById.has(wsId)) {
+    if (!activePageWorktreeById.has(wsId) && !heldWorkspaceIds.has(wsId)) {
       sentPages.delete(wsId)
       browserPagesRemove.push(wsId)
     }
@@ -186,7 +198,7 @@ export function diffBrowserOverlayEntries(
     }
   }
   for (const wsId of sentMeta.keys()) {
-    if (!activeMetaIds.has(wsId)) {
+    if (!activeMetaIds.has(wsId) && !heldWorkspaceIds.has(wsId)) {
       sentMeta.delete(wsId)
       browserTabMetaRemove.push(wsId)
     }

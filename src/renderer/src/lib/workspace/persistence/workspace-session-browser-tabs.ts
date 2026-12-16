@@ -48,17 +48,24 @@ export function buildPersistedBrowserPagesByWorkspace(
   return Object.fromEntries(
     Object.entries(browserPagesByWorkspace).map(([workspaceId, pages]) => [
       workspaceId,
-      pages.map(({ remoteBrowserPagePlacedHere: _stalePlacedHere, ...page }) => {
-        // Placed-here is recomputed from the live handle; a stale saved flag must not outlive it.
-        void _stalePlacedHere
-        const annotations = browserAnnotationsByPageId[page.id]
-        return {
-          ...redactBrowserMetadata(page),
-          loading: false,
-          ...persistedRemoteBrowserPageIdentity(remoteBrowserPageHandlesByPageId[page.id]),
-          ...(annotations?.length ? { annotations } : {})
+      pages.map(
+        ({
+          remoteBrowserPagePlacedHere: _stalePlacedHere,
+          shellFallbackUrl: _inMemoryOnly,
+          ...page
+        }) => {
+          // Placed-here is recomputed from the live handle; a stale saved flag must not outlive it.
+          void _stalePlacedHere
+          void _inMemoryOnly
+          const annotations = browserAnnotationsByPageId[page.id]
+          return {
+            ...redactBrowserMetadata(page),
+            loading: false,
+            ...persistedRemoteBrowserPageIdentity(remoteBrowserPageHandlesByPageId[page.id]),
+            ...(annotations?.length ? { annotations } : {})
+          }
         }
-      })
+      )
     ])
   )
 }

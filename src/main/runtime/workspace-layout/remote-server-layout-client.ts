@@ -36,10 +36,7 @@ import {
   type RemoteSplitWorkspaceLayouts,
   type SubscribeRemoteWindowOptions
 } from './remote-server-layout-types'
-import {
-  RemoteServerUpstreamSession,
-  type RemoteLayoutStructuralDelta
-} from './remote-server-upstream-session'
+import { RemoteServerUpstreamSession } from './remote-server-upstream-session'
 import {
   classifyRemoteStatusDecision,
   DowngradeTransitionGuard,
@@ -306,8 +303,12 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
         const guard = this.downgradeGuard.refused(envId, session.statusIdentity)
         this.partitions.onPureClientDowngraded(envId, guard)
       },
-      onCommitted: (delta) => this.notifyLayoutCommitted(envId, delta)
+      onCommitted: (delta) => {
+        this.partitions.noteCacheCommit(envId, this.sessions.get(envId)?.cache, delta)
+        emitCommitListeners(this.commitListeners, envId, this.logFailure, delta.notifyCommit)
+      }
     })
+    session.fanout.readDesktopOverlay = () => this.partitions.readDesktopOverlay(envId)
     this.sessions.set(envId, session)
     return session
   }
@@ -323,10 +324,5 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
     }
     this.pureClientEnvs.clear()
     this.refusedByEnv.clear()
-  }
-
-  private notifyLayoutCommitted(envId: string, delta: RemoteLayoutStructuralDelta): void {
-    this.partitions.noteCacheCommit(envId, this.sessions.get(envId)?.cache, delta)
-    emitCommitListeners(this.commitListeners, envId, this.logFailure, delta.notifyCommit)
   }
 }
