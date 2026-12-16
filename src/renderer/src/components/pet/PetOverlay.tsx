@@ -4,6 +4,7 @@ import { usePetUrl } from './usePetUrl'
 import type { DetectedSpriteCacheEntry } from './pet-blob-cache'
 import type { CustomPet } from '../../../../shared/pets/pet-types'
 import { useAppStore } from '../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import {
@@ -214,7 +215,7 @@ export function PetOverlay(): React.JSX.Element {
   const documentVisible = useDocumentVisible()
   const reducedMotion = usePrefersReducedMotion()
   const { url, sprite, detected } = usePetUrl()
-  const size = useAppStore((s) => s.petSize)
+  const size = useAppStoreKey('petSize')
 
   const { preferredPosition, position, moveTo } = usePetOverlayPosition(size)
   const { dragging, dragAnimation, hovering, dragGeneration, handlers } = usePetPointerInteraction(

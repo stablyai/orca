@@ -7,7 +7,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../ui/co
 import { cn } from '@/lib/class-names'
 import { SettingsSectionStack } from '../section-layout/SettingsSectionStack'
 import { matchesSettingsSearch } from '../search/settings-search'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isMacUserAgent, isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { getManageSessionsSearchEntries } from './session-management/manage-sessions-search'
 import { getTerminalDefaultShellSearchEntry } from './terminal-default-shell-search'
@@ -67,7 +67,7 @@ export function TerminalPane({
   isWindowsTerminalHost = false
 }: TerminalPaneProps): React.JSX.Element {
   const t = useTranslate()
-  const searchQuery = useAppStore((state) => state.settingsSearchQuery)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
   const isWindows = isWindowsUserAgent()
   const showPosixShellSettings = !(isLocalWindowsHost ?? isWindows)
   const showWindowsShellSettings = !showPosixShellSettings || isWindowsTerminalHost
@@ -119,6 +119,7 @@ export function TerminalPane({
       >
         <div className="space-y-3 py-3">
           <SettingsSegmentedControl
+            wrap
             ariaLabel={t('auto.components.settings.TerminalPane.fd05fb109c', 'Terminal shell')}
             value={shellMode}
             onChange={(value) => {
@@ -171,7 +172,7 @@ export function TerminalPane({
               <p id="default-shell-help" className="text-xs text-muted-foreground">
                 {t(
                   'auto.components.settings.TerminalPane.59573d0b33',
-                  'Enter a shell name on PATH or an executable path. Orca starts it as a login shell.'
+                  'Enter a name on PATH or an executable path. Orca launches a login shell.'
                 )}
               </p>
               {shellValidationError ? (

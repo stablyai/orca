@@ -98,3 +98,19 @@ it('still names an effort set by Arguments, without placing it on a level', () =
   expect(slider.getAttribute('aria-valuetext')).toBe('Set by Arguments')
   expect(thumbHidden).toBe(true)
 })
+
+it('widens the label column for a level longer than the known names, and only for that model', () => {
+  const sizers = (choices: { value: string; label: string }[]): string[] => {
+    const { slider } = renderControl(unreported({ kind: { type: 'select', choices } }))
+    const column = slider.previousElementSibling!
+    const names = [...column.querySelectorAll('.invisible')].map((span) => span.textContent!)
+    cleanup()
+    return names
+  }
+  const baseline = sizers([])
+  expect(sizers(LEVELS)).toEqual(baseline)
+  const persistent = [...LEVELS, { value: 'persistent', label: 'persistent' }]
+  const withPersistent = sizers(persistent)
+  expect(baseline).not.toContain('Persistent')
+  expect(withPersistent).toEqual([...baseline, 'Persistent'])
+})
