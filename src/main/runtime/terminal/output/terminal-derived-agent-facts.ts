@@ -179,8 +179,9 @@ export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector
             ...(chunk.programStatusRowRemovals?.has(payload)
               ? { removesProgramStatusRow: true }
               : {}),
-            ...((chunk.payloadCleanOffsets?.[index] ?? Infinity) <= commandFinishedAt
-              ? { precedesCommandFinish: true }
+            ...(chunk.programStatusEndProjections?.has(payload) ||
+            (chunk.payloadCleanOffsets?.[index] ?? Infinity) <= commandFinishedAt
+              ? { fromEndedProgram: true }
               : {})
           })
         } catch (err) {

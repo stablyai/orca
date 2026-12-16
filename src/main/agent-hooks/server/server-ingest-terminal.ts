@@ -60,8 +60,8 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
     fromProgramStatus?: true
     /** The program left no records: a row only OSC wrote is removed instead. */
     removesProgramStatusRow?: true
-    /** Written before a command-finish mark in the same chunk: maybe the ended program's last report. */
-    precedesCommandFinish?: true
+    /** Projected at a program end, or written before a finish mark in its chunk: not a running program's report. */
+    fromEndedProgram?: true
     /** A repeat that renews a live program row's freshness; the window must see it too. */
     renewsProgramStatusLease?: true
     /** The lease tick settled a child hold no child refreshed; see programStatusHookYieldEndsAt. */
@@ -120,15 +120,16 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
           ? { retainedLaunchTokenHash }
           : undefined
     )
-    // A running program's own report sits beside a live root record (a kept done/error one may be
-    // the ended program's) and was not written before a finish mark in its chunk.
+    // A running program's own report names its root at work or at rest; a done/error result alone
+    // may be the ended program's kept record.
     const programSpeaks =
       event.fromProgramStatus === true &&
       event.removesProgramStatusRow !== true &&
-      event.precedesCommandFinish !== true &&
+      event.fromEndedProgram !== true &&
       event.renewsProgramStatusLease !== true &&
       event.lapsesProgramStatusChildHold !== true &&
-      this.programStatusFacets.isLive(paneKey)
+      ((event.payload.mainAgent?.state ?? 'done') !== 'done' ||
+        event.payload.sessionBoundary === true)
     const hearsProgram =
       disposition === 'suppress' &&
       event.fromProgramStatus === true &&

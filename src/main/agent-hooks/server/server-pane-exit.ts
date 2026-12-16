@@ -69,14 +69,15 @@ export abstract class AgentHookServerPaneExit extends AgentHookServerState {
    *  resume-only row, whose exit proof it need not wait for. */
   protected takesOverEndedAgentRow(paneKey: string, retired: boolean, agent?: string): boolean {
     const row = this.state.lastStatusByPaneKey.get(paneKey)
+    // Why the cheap reads first: this runs on every live report, and few panes hold an exit.
+    const mayHaveEnded = row?.agentPresence?.ended || this.agentExitedAtByPaneKey.has(paneKey)
+    // An exit whose row is already gone would hide a successor reporting in the same millisecond.
+    if (mayHaveEnded && (!row || this.paneAgentIdentity(paneKey, null)?.ended)) {
+      this.forgetAgentExit(paneKey)
+      return row !== undefined
+    }
     if (!row) {
       return false
-    }
-    // Why the cheap reads first: this runs on every live report, and few panes hold an exit.
-    const mayHaveEnded = row.agentPresence?.ended || this.agentExitedAtByPaneKey.get(paneKey)
-    if (mayHaveEnded && this.paneAgentIdentity(paneKey, null)?.ended) {
-      this.forgetAgentExit(paneKey)
-      return true
     }
     const kept = row.payload.agentType
     return (

@@ -62,26 +62,35 @@ it('revives a retired pane only on a running program report written after the fi
     )
     expect(shown()).toEqual([`${PANE} pi working`])
 
+    const heard: string[] = []
+    server.subscribeEnrichedStatus((row) =>
+      heard.push(`${row.payload.agentType} ${row.payload.state}`)
+    )
     runtime.onPtyData(ptyId, FINISHED, 2)
-    // The prompt drops the working child and re-projects the kept done record.
-    runtime.onPtyData(ptyId, PROMPT, 3)
     expect(shown()).toEqual([])
-
-    runtime.onPtyData(ptyId, report('state=working:app=dsh-tui'), 4)
-    expect(shown()).toEqual([`${PANE} dsh working`])
-    // Once it has a row, the program's results are heard as well.
-    runtime.onPtyData(ptyId, report('state=error:app=dsh-tui'), 5)
+    // One chunk: the prompt re-projects the ended run's kept done record, then a new program
+    // works and fails. Only the new program is heard, its result included.
+    runtime.onPtyData(
+      ptyId,
+      PROMPT + report('state=working:app=dsh-tui') + report('state=error:app=dsh-tui'),
+      3
+    )
+    expect(heard).toEqual(['dsh working', 'dsh done'])
     expect(shown()).toEqual([`${PANE} dsh done`])
 
     // A backgrounded pane: the daemon's finish fact runs ahead of the chunk that held the mark.
     launch('tok-2')
     runtime.setPtyTransientFactDelegation(ptyId, true)
     runtime.emitDaemonPtyTransientFact(ptyId, { kind: 'command-finished', exitCode: 0 })
-    runtime.onPtyData(ptyId, report('state=working:app=dsh-tui') + FINISHED, 6)
+    const lastWords =
+      report('state=working:app=dsh-tui') + report('state=done:id=sub/1:app=dsh-tui')
+    runtime.onPtyData(ptyId, lastWords + FINISHED, 4)
     expect(shown()).toEqual([])
-
-    runtime.onPtyData(ptyId, PROMPT + report('state=idle:app=dsh-tui'), 7)
-    expect(shown()).toEqual([`${PANE} dsh done`])
+    // The prompt projects the rest its kept child leaves; a result alone may be the ended program's.
+    runtime.onPtyData(ptyId, PROMPT + report('state=done:app=dsh-tui'), 5)
+    expect(shown()).toEqual([])
+    runtime.onPtyData(ptyId, report('state=working:app=dsh-tui'), 6)
+    expect(shown()).toEqual([`${PANE} dsh working`])
   } finally {
     await runtime.onPtyExit(ptyId, 0)
   }
@@ -131,6 +140,13 @@ it('replaces only an ended agent’s row, and keeps that agent’s late exit pro
   proveExit('exited')
   await new Promise((resolve) => setImmediate(resolve))
   expect(shown()).toEqual([{ agent: 'dsh', state: 'done', ...own }])
+
+  // That row has no session to keep, so its proven exit removes it; the exit must not hide a
+  // successor reporting in the same millisecond.
+  server.reconcileEndedProcessForPaneKeys([PANE], { confirmedExit: 'proven' })
+  expect(shown()).toEqual([])
+  ingestProgramStatusOsc(server, report('state=working:app=dsh-tui'))
+  expect(server.paneAgentIdentity(PANE)?.ended).toBe(false)
 
   // A resume Orca types into the retired pane names its conversation first: that row is the run's own.
   server.recordLaunchResumeIdentity({
