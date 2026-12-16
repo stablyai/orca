@@ -15,7 +15,12 @@ import { notifyPeerMailQueued } from '../../federation/peer-mail/peer-mail-waite
 import { ORCHESTRATION_UNBOUND_RUN_ID as UNBOUND_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 import { callerMailProvenance, type OrcaAuthoredMail } from './message-orca-provenance'
-import { recordWorkerMailCutoff } from './worker-mail-cutoff'
+import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import {
+  clearWorkerMailCutoff,
+  recordWorkerMailCutoff,
+  workerMailCutoff
+} from './worker-mail-cutoff'
 import { recordMessageSenderDispatch } from './message-sender-dispatch'
 import { recordWorkerDockDelegation } from '../../dock/worker-dock-delegations'
 import { workerDockDelegationWake } from '../../dock/worker-dock-delegation-wake'
@@ -128,6 +133,16 @@ export function insertMessage(this: OrchestrationDb, msg: MessageInsert): Messag
       this.db.exec(`RELEASE ${HANDOFF_INSERT_SAVEPOINT}`)
     }
     throw error
+  }
+  if (
+    type !== 'heartbeat' &&
+    msg.from !== BACKGROUND_WAKE_SENDER &&
+    msg.to.startsWith('dispatch:')
+  ) {
+    const dispatchId = msg.to.slice('dispatch:'.length)
+    if (workerMailCutoff(this, dispatchId)?.remoteQuota) {
+      clearWorkerMailCutoff(this.db, dispatchId)
+    }
   }
   if (delegated) {
     workerDockDelegationWake(this).queue(delegated, id)

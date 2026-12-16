@@ -16,6 +16,7 @@ import { isWorkerStateIn, SETTLEABLE_WORKER_STATES } from '../reports/worker-rep
 import { chatWorkerErrorEscalationId } from './chat-worker-error-words'
 import { describeStop } from './worker-turn-stop-wording'
 import { hasRelayedWorkerReport } from '../../db/worker-presence/worker-presence-store'
+import { remoteQuotaRetryDedupe, type QuotaRetry } from './chat-request-error-read'
 import { observeWorker } from './worker-presence-report'
 import { stringifyRedactedPayload } from '../../terminal-authority/views/worker-terminal-redaction'
 import {
@@ -88,19 +89,17 @@ export async function settleRemoteChatWorkerTurnFailure(
   remote: { target: WorkerTurnStopDispatch; worker: string },
   turnFailure: { turnKey: string; requestError: WorkerRequestError },
   deps: WorkerTurnStopReportDeps,
-  movedOn: () => boolean
+  movedOn: () => boolean,
+  retry?: QuotaRetry
 ): Promise<void> {
   const dispatchId = workerTurnStopDispatchId(remote.target)
   const quota = turnFailure.requestError.kind === 'usageLimitReached'
-  const legacyReportId = quota ? chatWorkerErrorEscalationId(dispatchId, request) : undefined
   const rest = {
     from: remote.worker,
     reason: 'errored' as const,
     lastOutput: undefined,
     requestError: turnFailure.requestError
   }
-  const key = `request:${request.kind}:${request.id}`
-  const fence = `request:${request.sessionId}:${request.kind}:${request.id}`
   await settleCurrentChatWorkerTurn(
     db,
     request,
@@ -118,7 +117,14 @@ export async function settleRemoteChatWorkerTurnFailure(
       observeWorker(
         db,
         target,
-        { presence: 'at-rest', fence, legacyStopKey: key, rest, legacyReportId },
+        {
+          presence: 'at-rest',
+          fence: `request:${request.sessionId}:${request.kind}:${request.id}`,
+          legacyStopKey: `request:${request.kind}:${request.id}`,
+          rest,
+          legacyReportId: quota ? chatWorkerErrorEscalationId(dispatchId, request) : undefined,
+          unreported: remoteQuotaRetryDedupe(db, dispatchId, rest.from, retry)
+        },
         deps
       )
   )

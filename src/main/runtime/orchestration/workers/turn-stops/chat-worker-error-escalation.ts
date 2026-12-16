@@ -144,6 +144,11 @@ export async function escalateChatWorkerError(
       limit = { continues: false, ...limit, resetsAt }
     }
     const baseRequestError = buildChatWorkerRequestError(request, { ...error, text, detail }, limit)
+    const retries = failure?.quotaStop?.retries
+    const retry =
+      quotaTurn && limit?.continues && retries?.length
+        ? { sessionId: request.sessionId, ids: retries }
+        : undefined
     const turnFailure =
       request.kind === 'turn' &&
       request.outcome === 'failure' &&
@@ -153,7 +158,15 @@ export async function escalateChatWorkerError(
     if (remote) {
       if (turnFailure && remoteDispatchId) {
         const movedOn = () => movedOnSince(db, remoteDispatchId, seenRemote)
-        await settleRemoteChatWorkerTurnFailure(db, request, remote, turnFailure, deps, movedOn)
+        await settleRemoteChatWorkerTurnFailure(
+          db,
+          request,
+          remote,
+          turnFailure,
+          deps,
+          movedOn,
+          retry
+        )
       }
       return
     }
@@ -259,9 +272,6 @@ export async function escalateChatWorkerError(
           continue
         }
       }
-      const retries = failure?.quotaStop?.retries
-      const retry =
-        quotaTurn && retries?.length ? { sessionId: request.sessionId, ids: retries } : undefined
       const repeatKind = kind && (retry || REPEATABLE_START_FAILURES.has(kind)) ? kind : undefined
       const report = (target: WorkerTurnStopDispatch) =>
         observeWorker(

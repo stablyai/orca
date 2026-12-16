@@ -3,7 +3,11 @@ import type { OrchestrationDb } from '../orchestration-db'
 export const MAX_WORKER_MAIL_CUTOFF_ENTRIES = 1024
 
 type Connection = OrchestrationDb['db']
-type Receipt = { id: string; sequence: number | bigint }
+type Receipt = {
+  id: string
+  sequence: number | bigint
+  remoteQuota?: { sessionId: string; requestId: string; from: string }
+}
 
 // A writer that never ran this observer may have used the file between opens.
 const workerMail = new WeakMap<Connection, Map<string, Receipt>>()

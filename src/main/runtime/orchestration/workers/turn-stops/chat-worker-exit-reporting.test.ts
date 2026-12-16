@@ -444,29 +444,44 @@ it('reports distinct quota turns with no coordinator mail and also reports with 
   expect(reports[2]).not.toHaveProperty('orcaContinues')
 })
 
-it('suppresses a proven same-payer retry chain and reports a changed provider reset', async () => {
-  const worker = await startWorker({ autoContinue: { enabled: true } })
-  await worker.finishAtUsageLimit()
-  expect(await worker.readReports()).toHaveLength(1)
+it.each(['reset changes', 'continuation disabled'])(
+  'suppresses a proven same-payer retry chain until %s',
+  async (change) => {
+    const autoContinue = { enabled: true }
+    const worker = await startWorker({ autoContinue })
+    await worker.finishAtUsageLimit()
+    expect(await worker.readReports()).toHaveLength(1)
 
-  const { journal, current } = worker
-  for (const [index, resetsAt] of [60_000, 60_000, 120_000].entries()) {
-    const cut = (await journal.reads.usageLimitCut())!
-    const fence = worker.record().lease.runtimeFence
-    const mutation = await usageLimitContinueMutation({
-      sessionId: SESSION,
-      cut,
-      at: NOW + index,
-      expectedRuntimeFence: fence
-    })
-    expect(await current.host.send(QUEUED_RIG_CALLER, mutation)).toMatchObject({ ok: true })
-    const id = mutation.envelope.clientOperationId
-    await current.settleAccepted(id, id)
-    observeChatWorkerWorking(SESSION, worker.deps)
-    await worker.finishAtUsageLimit(`retry-${index}`, { resetsAt: NOW + resetsAt }, id)
-    expect(await worker.readReports()).toHaveLength(index < 2 ? 1 : 2)
+    const { journal, current } = worker
+    for (const [index, resetsAt] of [
+      60_000,
+      60_000,
+      change === 'reset changes' ? 120_000 : 60_000
+    ].entries()) {
+      const cut = (await journal.reads.usageLimitCut())!
+      const fence = worker.record().lease.runtimeFence
+      const mutation = await usageLimitContinueMutation({
+        sessionId: SESSION,
+        cut,
+        at: NOW + index,
+        expectedRuntimeFence: fence
+      })
+      expect(await current.host.send(QUEUED_RIG_CALLER, mutation)).toMatchObject({ ok: true })
+      const id = mutation.envelope.clientOperationId
+      await current.settleAccepted(id, id)
+      observeChatWorkerWorking(SESSION, worker.deps)
+      if (index === 2 && change === 'continuation disabled') {
+        autoContinue.enabled = false
+      }
+      await worker.finishAtUsageLimit(`retry-${index}`, { resetsAt: NOW + resetsAt }, id)
+      const reports = await worker.readReports()
+      expect(reports).toHaveLength(index < 2 ? 1 : 2)
+      if (!autoContinue.enabled) {
+        expect(reports[1]).not.toHaveProperty('orcaContinues')
+      }
+    }
   }
-})
+)
 
 it('sends no stall wake when the worker resumes before the deadline, and keeps no timer for it', async () => {
   const worker = await startWorker({ autoContinue: { enabled: true } })

@@ -4,7 +4,10 @@ import { performance } from 'node:perf_hooks'
 import type { JournalRequestFailureSnapshot } from '../../../../native-chat/agent-session-journal/journal-sql-request-failure-read'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
-import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
+import {
+  readWorkerPresence,
+  type WorkerPresenceRow
+} from '../../db/worker-presence/worker-presence-store'
 import { workerMailCutoff } from '../../db/messages/worker-mail-cutoff'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
@@ -89,13 +92,15 @@ export function unrecordedChatRequestError(
     : { text: `${agentName} ended its turn with an error and recorded no message.` }
 }
 
+export type QuotaRetry = { sessionId: string; ids: string[] }
+
 /** Require actual delivered mail and no intervening work. */
 export function lastReportWasSameFailure(
   db: OrchestrationDb,
   dispatch: DispatchContextRow,
   from: string,
   kind: string,
-  retry?: { sessionId: string; ids: string[] }
+  retry?: QuotaRetry
 ): boolean {
   const mailbox = dispatchReportMailbox(db, dispatch)
   let cutoff: number | undefined
@@ -149,4 +154,35 @@ export function lastReportWasSameFailure(
       WHERE to_handle = ? AND sequence > ? AND from_handle <> ? LIMIT 1`)
       .get(`dispatch:${dispatch.id}`, cutoff, BACKGROUND_WAKE_SENDER)
   )
+}
+
+export function remoteQuotaRetryDedupe(
+  db: OrchestrationDb,
+  dispatchId: string,
+  from: string,
+  retry: QuotaRetry | undefined
+): ((presence: WorkerPresenceRow | null) => boolean) | undefined {
+  if (!retry) {
+    return undefined
+  }
+  return (presence) => {
+    const generation = presence?.reportedGeneration
+    if (
+      generation == null ||
+      presence?.report ||
+      presence?.presence === 'gone' ||
+      presence?.presence === 'prompt'
+    ) {
+      return false
+    }
+    const sent = workerMailCutoff(db, dispatchId)
+    const quota = sent?.remoteQuota
+    return (
+      quota !== undefined &&
+      sent?.id === presenceReportId(dispatchId, generation) &&
+      quota.from === from &&
+      quota.sessionId === retry.sessionId &&
+      retry.ids.includes(quota.requestId)
+    )
+  }
 }
