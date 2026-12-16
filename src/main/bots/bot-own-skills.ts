@@ -19,18 +19,29 @@ import {
   syncManagedAgentSkillsFolder
 } from './bot-own-skill-copies'
 import { readManagedSkillCopies, writeManagedSkillCopies } from './bot-skill-copy-manifest'
+import { readAdmittedOwnSkillFast } from './bot-skill-copy-stat-cache'
 import { normalizeSkillEntryKey } from './bot-skill-copy-tree'
 import { createSkillLink, linksTo, syncSkillsDirLink } from './bot-own-skills-dir-link'
-import { admittedSkill, type ScannedSkill, scanSkillsFolder } from './bot-skill-projects'
+import { type ScannedSkill, scanSkillsFolder } from './bot-skill-projects'
 
 export type LinkBotOwnSkillsOptions = {
   agent?: string
   platform?: NodeJS.Platform
+  /** Only reconcile `.agents/skills` (skipping `.claude/skills`), for mid-chat copy syncs. */
+  agentsFolderOnly?: boolean
+  /** Skip creating a missing `skills/` folder (so mid-chat syncs never recreate deleted homes). */
+  createMissingSkillsDir?: boolean
+}
+
+type CoalescedLinkRequest = {
+  copy: boolean
+  agentsFolderOnly: boolean
+  createMissingSkillsDir: boolean
 }
 
 type ActiveLinkState = {
   running: Promise<void>
-  pending: { copy: boolean; promise: Promise<void> } | null
+  pending: (CoalescedLinkRequest & { promise: Promise<void> }) | null
 }
 
 const activeLinks = new Map<string, ActiveLinkState>()
@@ -39,13 +50,13 @@ const activeLinks = new Map<string, ActiveLinkState>()
  *  arriving mid-run share one queued follow-up pass that snapshots fresh after the active run. */
 function coalescedLink(
   key: string,
-  copy: boolean,
-  run: (copy: boolean) => Promise<void>
+  request: CoalescedLinkRequest,
+  run: (req: CoalescedLinkRequest) => Promise<void>
 ): Promise<void> {
   const existing = activeLinks.get(key)
   if (!existing) {
     const state: ActiveLinkState = { running: Promise.resolve(), pending: null }
-    const promise = run(copy).finally(() => {
+    const promise = run(request).finally(() => {
       if (activeLinks.get(key) === state && state.running === promise && !state.pending) {
         activeLinks.delete(key)
       }
@@ -55,18 +66,18 @@ function coalescedLink(
     return promise
   }
   if (existing.pending) {
-    if (copy) {
-      existing.pending.copy = true
-    }
+    existing.pending.copy ||= request.copy
+    existing.pending.agentsFolderOnly &&= request.agentsFolderOnly
+    existing.pending.createMissingSkillsDir ||= request.createMissingSkillsDir
     return existing.pending.promise
   }
-  const pending = { copy, promise: Promise.resolve() }
+  const pending = { ...request, promise: Promise.resolve() }
   const promise = existing.running
     .catch(() => {})
     .then(() => {
       existing.running = promise
       existing.pending = null
-      return run(pending.copy)
+      return run(pending)
     })
     .finally(() => {
       if (activeLinks.get(key) === existing && existing.running === promise && !existing.pending) {
@@ -125,8 +136,16 @@ const AGENT_FOLDERS: readonly (readonly [BotAgentSkillsFolder, string])[] = [
 ]
 
 /** skills/'s own skills: real folders right under it (never links) holding a SKILL.md. */
-async function ownSkillEntries(home: string, realHome: string): Promise<BotOwnSkills['skills']> {
-  if ((await realFolderUnderRoot(home, realHome, [BOT_OWN_SKILLS_FOLDER])) !== 'real') {
+async function ownSkillEntries(
+  home: string,
+  realHome: string,
+  platform: NodeJS.Platform = process.platform,
+  verifiedReal = false
+): Promise<BotOwnSkills['skills']> {
+  if (
+    !verifiedReal &&
+    (await realFolderUnderRoot(home, realHome, [BOT_OWN_SKILLS_FOLDER])) !== 'real'
+  ) {
     return []
   }
   const skillsDir = join(realHome, BOT_OWN_SKILLS_FOLDER)
@@ -135,7 +154,8 @@ async function ownSkillEntries(home: string, realHome: string): Promise<BotOwnSk
     entries
       .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
       .map(async (entry) => {
-        const skill = await admittedSkill(join(skillsDir, entry.name, 'SKILL.md'))
+        const expected = join(skillsDir, entry.name)
+        const skill = await readAdmittedOwnSkillFast(join(expected, 'SKILL.md'), expected, platform)
         return skill ? [{ ...skill, entry: entry.name }] : []
       })
   )
@@ -156,7 +176,7 @@ export async function readBotOwnSkills(
   platform: NodeJS.Platform = process.platform
 ): Promise<BotOwnSkills> {
   const realHome = await realpath(home)
-  const skills = await ownSkillEntries(home, realHome)
+  const skills = await ownSkillEntries(home, realHome, platform)
   const agentFound: BotOwnSkills['agentFound'] = []
   for (const [found, folder] of AGENT_FOLDERS) {
     const scanned = await scanSkillsFolder(join(home, folder), signal)
@@ -229,42 +249,36 @@ export async function linkBotOwnSkills(
   const copyAgentsFolder = platform === 'win32' && options.agent === 'antigravity'
   const realHome = await realpath(home)
   const lockKey = `${platform}:${platform === 'win32' ? realHome.toLowerCase() : realHome}`
-  return coalescedLink(lockKey, copyAgentsFolder, async (shouldCopyAgentsFolder) => {
+  const request: CoalescedLinkRequest = {
+    copy: copyAgentsFolder,
+    agentsFolderOnly: options.agentsFolderOnly === true,
+    createMissingSkillsDir: options.createMissingSkillsDir !== false
+  }
+  return coalescedLink(lockKey, request, async (req) => {
+    const { copy: shouldCopyAgentsFolder, agentsFolderOnly, createMissingSkillsDir } = req
     const skillsDir = join(realHome, BOT_OWN_SKILLS_FOLDER)
     const skillsState = await realFolderUnderRoot(home, realHome, [BOT_OWN_SKILLS_FOLDER])
-    const skills = skillsState === 'real' ? await ownSkillEntries(home, realHome) : []
-    if (skillsState === 'missing') {
+    const skills =
+      skillsState === 'real' ? await ownSkillEntries(home, realHome, platform, true) : []
+    if (skillsState === 'missing' && createMissingSkillsDir) {
       await mkdir(skillsDir, { recursive: true })
     }
     const manifest = await readManagedSkillCopies(home, realHome)
     const recorded = manifest.status === 'ok' ? manifest.entries : null
     const activeKeys = new Set(skills.map((skill) => normalizeSkillEntryKey(skill.entry, platform)))
     for (const [found, folder] of AGENT_FOLDERS) {
+      if (agentsFolderOnly && found !== 'agents') {
+        continue
+      }
       const segments = folder.split('/')
       const targetDir = join(realHome, ...segments)
       let manifestDirty = false
       if (found === 'agents' && recorded && recorded.size > 0) {
-        if (
-          await recoverPendingSkillCopyBackups({
-            home,
-            realHome,
-            agentSkillsDir: targetDir,
-            recorded,
-            platform
-          })
-        ) {
+        const base = { home, realHome, agentSkillsDir: targetDir, recorded, platform }
+        if (await recoverPendingSkillCopyBackups(base)) {
           manifestDirty = true
         }
-        if (
-          await pruneOrphanedSkillCopies({
-            home,
-            realHome,
-            agentSkillsDir: targetDir,
-            recorded,
-            activeKeys,
-            platform
-          })
-        ) {
+        if (await pruneOrphanedSkillCopies({ ...base, activeKeys })) {
           manifestDirty = true
         }
       }

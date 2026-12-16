@@ -45,23 +45,28 @@ export async function prepareManagedSkillCopy(args: {
 }): Promise<PrepareManagedCopyResult> {
   const { home, realHome, source, agentSkillsDir, agentSkillsDirIdentity } = args
   const { entry, previousName, recorded, createIfMissing, platform } = args
-  if (!(await verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, agentSkillsDirIdentity))) {
-    return { status: 'skipped' }
-  }
   const dest = join(agentSkillsDir, entry)
   const destState = await inspectPathState(dest)
   if (destState.state === 'unreadable') {
     return { status: 'unreadable' }
   }
+  const verifyParent = () =>
+    verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, agentSkillsDirIdentity)
   let mode: 'missing' | 'replace-link' | 'replace-copy'
   let liveDigest: string | undefined
 
   if (destState.state === 'missing') {
+    if (!(await verifyParent())) {
+      return { status: 'skipped' }
+    }
     if (!createIfMissing) {
       return { status: 'missing' }
     }
     mode = 'missing'
   } else if (destState.stat.isSymbolicLink()) {
+    if (!(await verifyParent())) {
+      return { status: 'skipped' }
+    }
     if (!createIfMissing) {
       return { status: recorded ? 'user-owned' : 'skipped' }
     }
@@ -72,7 +77,7 @@ export async function prepareManagedSkillCopy(args: {
     mode = 'replace-link'
   } else if (destState.stat.isDirectory()) {
     if (!recorded || !sameSkillPath(await realpath(dest).catch(() => null), dest, platform)) {
-      return { status: 'user-owned' }
+      return (await verifyParent()) ? { status: 'user-owned' } : { status: 'skipped' }
     }
     const cleanRecord =
       recorded.previousDigest === undefined && recorded.pendingBackup === undefined
@@ -90,7 +95,7 @@ export async function prepareManagedSkillCopy(args: {
       return { status: 'limit-exceeded' }
     }
     if (current.status !== 'ok' || !matchesManagedCopyDigest(recorded, current.digest)) {
-      return { status: 'user-owned' }
+      return (await verifyParent()) ? { status: 'user-owned' } : { status: 'skipped' }
     }
     liveDigest = current.digest
     const canTrustSourceStat = cleanRecord && recorded.digest === liveDigest
@@ -122,8 +127,14 @@ export async function prepareManagedSkillCopy(args: {
       }
       return { status: 'unchanged' }
     }
+    if (!(await verifyParent())) {
+      return { status: 'skipped' }
+    }
     mode = 'replace-copy'
   } else {
+    if (!(await verifyParent())) {
+      return { status: 'skipped' }
+    }
     return { status: recorded ? 'user-owned' : 'skipped' }
   }
 

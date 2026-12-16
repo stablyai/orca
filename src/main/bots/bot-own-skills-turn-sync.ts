@@ -1,0 +1,142 @@
+// Coordinates session-level own-skill linking (launch + Windows Antigravity mid-chat turn sync).
+import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import type { Bot, BotAgent } from '../../shared/bot-types'
+import { BoundedMap } from '../../shared/collections/bounded-map'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { botHomeFolder } from './bot-home'
+import { linkBotOwnSkills } from './bot-own-skills'
+import { botSessionAgent } from './bot-preamble'
+
+type TrackedRecord = Pick<AgentSessionRecord, 'sessionId' | 'provider' | 'location'>
+
+const MAX_SYNC_WAIT_MS = 2_000
+
+function waitWithTimeout(
+  promise: Promise<void>,
+  waitMs: number,
+  signal?: AbortSignal
+): Promise<void> {
+  if (signal?.aborted) {
+    return Promise.resolve()
+  }
+  return new Promise<void>((resolve) => {
+    const finish = () => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', finish)
+      resolve()
+    }
+    const timer = setTimeout(finish, waitMs)
+    timer.unref?.()
+    signal?.addEventListener('abort', finish, { once: true })
+    void promise.finally(finish)
+  })
+}
+
+export function createBotOwnSkillsTurnSync(deps: {
+  botById: (botId: string) => Bot | undefined
+  botOfRecord: (record: Pick<AgentSessionRecord, 'location'>) => Bot | null
+  isReadOnlySession: (sessionId: string) => boolean
+  scrubToolSecrets?: (bot: Bot, agent?: BotAgent) => Promise<void>
+  platform: NodeJS.Platform
+  waitMs?: number
+}) {
+  const waitMs = deps.waitMs ?? MAX_SYNC_WAIT_MS
+  const sessionProviders = new BoundedMap<string, { botId: string; provider: string }>({
+    maxEntries: 2_000
+  })
+  const unsyncedSessions = new BoundedMap<string, true>({ maxEntries: 2_000 })
+  const inFlightByBot = new Map<string, Promise<void>>()
+
+  const noteSession = (record: TrackedRecord): Bot | null => {
+    const bot = deps.botOfRecord(record)
+    if (bot) {
+      sessionProviders.set(record.sessionId, { botId: bot.id, provider: record.provider })
+    }
+    return bot
+  }
+
+  const copyModeBotOf = (sessionId: string): Bot | null => {
+    if (deps.platform !== 'win32' || deps.isReadOnlySession(sessionId)) {
+      return null
+    }
+    const liveRecord = readAgentSessionRecordStore()?.getRecord(sessionId)
+    const tracked = sessionProviders.get(sessionId)
+    const bot = liveRecord
+      ? deps.botOfRecord(liveRecord)
+      : tracked
+        ? (deps.botById(tracked.botId) ?? null)
+        : null
+    if (!bot) {
+      return null
+    }
+    const agent = botSessionAgent(bot.agent, liveRecord?.provider ?? tracked?.provider)
+    return bot.agent === 'antigravity' || agent === 'antigravity' ? bot : null
+  }
+
+  const startCopySync = (bot: Bot): Promise<void> => {
+    const home = botHomeFolder(bot)
+    const run = linkBotOwnSkills(home, {
+      agent: 'antigravity',
+      platform: deps.platform,
+      agentsFolderOnly: true,
+      createMissingSkillsDir: false
+    }).catch((error: unknown) => {
+      if (!isDefinitiveAbsence(error) && deps.botById(bot.id)) {
+        console.warn("[bots] the bot's own skills could not be linked", bot.id, error)
+      }
+    })
+    inFlightByBot.set(bot.id, run)
+    void run.finally(() => {
+      if (inFlightByBot.get(bot.id) === run) {
+        inFlightByBot.delete(bot.id)
+      }
+    })
+    return run
+  }
+
+  return {
+    noteSession,
+    prepareSessionLaunch: async (record: AgentSessionRecord): Promise<void> => {
+      unsyncedSessions.delete(record.sessionId)
+      const bot = noteSession(record)
+      if (!bot) {
+        return
+      }
+      const agent = botSessionAgent(bot.agent, record.provider)
+      await deps.scrubToolSecrets?.(bot, agent)
+      await linkBotOwnSkills(botHomeFolder(bot), { agent, platform: deps.platform }).catch(
+        (error: unknown) => {
+          console.warn("[bots] the bot's own skills could not be linked", bot.id, error)
+        }
+      )
+    },
+    beforeHandover: (sessionId: string, signal?: AbortSignal): Promise<void> | null => {
+      if (signal?.aborted) {
+        return null
+      }
+      const bot = copyModeBotOf(sessionId)
+      if (!bot) {
+        return null
+      }
+      if (unsyncedSessions.delete(sessionId)) {
+        return waitWithTimeout(startCopySync(bot), waitMs, signal)
+      }
+      const pending = inFlightByBot.get(bot.id)
+      return pending ? waitWithTimeout(pending, waitMs, signal) : null
+    },
+    turnTaken: (sessionId: string): void => {
+      if (copyModeBotOf(sessionId)) {
+        unsyncedSessions.set(sessionId, true)
+      }
+    },
+    turnReplied: (sessionId: string): void => {
+      const bot = copyModeBotOf(sessionId)
+      if (!bot) {
+        return
+      }
+      unsyncedSessions.delete(sessionId)
+      void startCopySync(bot)
+    }
+  }
+}
