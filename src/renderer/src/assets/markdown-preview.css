@@ -422,6 +422,37 @@
   transform: scaleX(-1);
 }
 
+/* Keep Lightning CSS's language fallback for web clients that predate :dir(). */
+@supports not selector(:dir(rtl)) {
+  .markdown-body
+    details.orca-details
+    > summary:is(
+      :lang(ae),
+      :lang(ar),
+      :lang(arc),
+      :lang(bcc),
+      :lang(bqi),
+      :lang(ckb),
+      :lang(dv),
+      :lang(fa),
+      :lang(glk),
+      :lang(he),
+      :lang(ku),
+      :lang(mzn),
+      :lang(nqo),
+      :lang(pnb),
+      :lang(ps),
+      :lang(sd),
+      :lang(ug),
+      :lang(ur),
+      :lang(yi)
+    )::after {
+    margin-inline-start: 0;
+    margin-right: 0.35em;
+    transform: scaleX(-1);
+  }
+}
+
 .markdown-body details.orca-details[open] > summary::after {
   transform: rotate(90deg);
 }

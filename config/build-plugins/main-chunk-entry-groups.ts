@@ -126,6 +126,12 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
     pattern: /\/src\/shared\/speech\/dictation\/dictation-english-words\.ts$/
   },
   {
+    // The renderer's idle update check reaches only these; inside misc it would load every lazy domain.
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}agent-cli-update`,
+    pattern:
+      /\/src\/main\/(?:agent-cli-update\/|runtime\/rpc\/methods\/host-management\/agent-cli-)/
+  },
+  {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}vault-usage`,
     pattern: /\/src\/(?:main|shared)\/(?:ai-vault|ai-vault-search|usage|speech|rate-limits)\//
   },
@@ -219,8 +225,9 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
       rule.chunk !== `${PACKED_LAZY_CHUNK_PREFIX}wsl-ipc`
   ).map((rule, index) => ({
     name: rule.chunk,
-    priority: 19 - index
+    priority: 19 - index * 0.5
   })),
+  { name: `${PACKED_LAZY_CHUNK_PREFIX}codex-session-backfill`, priority: 9.5 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}wsl-startup`, priority: 9 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}wsl-ipc`, priority: 8 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}misc`, priority: 6 },
@@ -276,6 +283,10 @@ export function classifyMainLazyChunk(id: string): string {
     normalized.endsWith('/wsl-usage-reporter.ts')
   ) {
     return `${PACKED_LAZY_CHUNK_PREFIX}wsl-startup`
+  }
+  // The scheduled history migration would otherwise share main-lazy-agents and load every lazy domain.
+  if (normalized.includes('/src/main/codex/history/backfill/')) {
+    return `${PACKED_LAZY_CHUNK_PREFIX}codex-session-backfill`
   }
   for (const rule of MAIN_LAZY_DOMAIN_RULES) {
     if (rule.pattern.test(normalized)) {

@@ -23,8 +23,6 @@ import { hostCooldownAccountKey } from '../../../providers/accounts/next-account
 import type { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 import type { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 
-import type { TerminalLimitUsageService } from './terminal-limit-availability'
-
 export type TerminalLimitSwitchOutcome =
   | { outcome: 'moved'; continued: boolean }
   | { outcome: 'unmoved'; reasonText?: string }
@@ -38,8 +36,6 @@ export type TerminalUsageLimitDeps = {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   phaseOf: (paneKey: string) => AgentPhase
   readCooldowns: (provider: AutomaticSwitchProvider) => Readonly<Record<string, number>> | undefined
-  usageService?: () => TerminalLimitUsageService | null
-  setTimer?: (run: () => void, delayMs: number) => { cancel: () => void }
   attemptTimeoutMs?: number
   now: () => number
 }
