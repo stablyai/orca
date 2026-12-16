@@ -68,7 +68,8 @@ export function StatusBarUsageArea({
     usageSurface,
     usageMenuFocusHandoff,
     usageMenuOpen,
-    usagePercentageDisplay
+    usagePercentageDisplay,
+    usageUnitLabelHidden
   } = controller
   const levelMode = (level: number) =>
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
@@ -88,7 +89,8 @@ export function StatusBarUsageArea({
   const usageCompact = USAGE_ROW_LEVELS[usageLayout.level]?.compact ?? false
   const shownProviders = rosterProviders.filter((p) => !usageLayout.collapsed.includes(p.provider))
   const hiddenProviders = rosterProviders.filter((p) => usageLayout.collapsed.includes(p.provider))
-  const showUnitLabel = shownProviders.some((p) => usageChipShowsPercentage(p, usageMode, t))
+  const showUnitLabel =
+    !usageUnitLabelHidden && shownProviders.some((p) => usageChipShowsPercentage(p, usageMode, t))
   // Why: chips show errors as bare alerts, so the menu button carries their messages for keyboard users.
   const alertDescriptionId = useId()
   const alertDescription = rosterProviders
@@ -296,9 +298,12 @@ export function StatusBarUsageArea({
           inert
           className="pointer-events-none invisible absolute left-0 top-0 flex w-max items-center"
         >
-          <span data-measure-unit="" className="inline-flex">
-            <UsageUnitLabel display={usagePercentageDisplay} />
-          </span>
+          {/* Why: with the label off, no measured width means the collapse never reserves room for it. */}
+          {usageUnitLabelHidden ? null : (
+            <span data-measure-unit="" className="inline-flex">
+              <UsageUnitLabel display={usagePercentageDisplay} />
+            </span>
+          )}
           {rosterProviders.flatMap((p) =>
             USAGE_ROW_LEVELS.map((level, index) => (
               <span

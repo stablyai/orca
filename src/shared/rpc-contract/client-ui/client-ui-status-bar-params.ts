@@ -66,5 +66,6 @@ export const ClientUiStatusBarFields = {
   statusBarVisible: OptionalBoolean,
   usagePercentageDisplay: lazyZodSchema(() => z.enum(['used', 'remaining']).optional()),
   statusBarUsageMode: lazyZodSchema(() => z.enum(['verbose', 'compact']).optional()),
+  statusBarUsageUnitLabelHidden: OptionalBoolean,
   statusBarUsageFormat: lazyZodSchema(() => StatusBarUsageFormat.optional())
 }

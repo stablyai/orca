@@ -195,6 +195,8 @@ export type PersistedUIState = {
   usagePercentageDisplay?: UsagePercentageDisplay
   /** Client-side footer presentation; verbose preserves the pre-roster all-window default. */
   statusBarUsageMode?: StatusBarUsageMode
+  /** Hides the Used/Remaining word at the start of the status bar usage row; unset shows it. */
+  statusBarUsageUnitLabelHidden?: boolean
   /** Machine the usage popover shows; null or absent follows the focused workspace. */
   usageMachine?: UsageMachine
   /** User template for footer usage text; empty template keeps the built-in rendering. */
