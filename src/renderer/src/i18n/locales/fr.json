@@ -23218,7 +23218,10 @@
         "mentionChecking": "Vérification du chat du bot…",
         "clearingHold": "Effacement de ce chat…",
         "sendingPreviousMessage": "Envoi de votre message précédent…",
-        "sendTemporarilyBlocked": "Envoi impossible pour le moment — attendez la fin de l’action en cours"
+        "sendTemporarilyBlocked": "Envoi impossible pour le moment — attendez la fin de l’action en cours",
+        "uploadNotSent": "Non envoyé : impossible de joindre {{host}}.",
+        "uploadHostUnreachable": "Impossible de joindre {{host}}.",
+        "uploadIncomplete": "Le téléversement de {{name}} n’a pas abouti. {{reason}}"
       },
       "tool": {
         "result": "Résultat",
@@ -33393,6 +33396,7 @@
       "pickTwo": "Sélectionnez au moins 2 bots",
       "sameComputer": "Les bots d’un groupe doivent être sur le même ordinateur.",
       "pairedComputersOnly": "Les groupes ne peuvent ajouter que des bots provenant d’ordinateurs associés.",
+      "relayedWslUnsupported": "Les bots de l’hôte WSL d’un autre ordinateur ne peuvent être dans un groupe qu’avec des bots de ce même hôte.",
       "needsLocalBot": "Ce groupe a besoin d’au moins un bot sur cet ordinateur.",
       "thisComputer": "Cet ordinateur",
       "remoteNeedsChat": "Ouvrez une fois un chat avec {{name}}, puis ajoutez-le au groupe.",
@@ -33847,6 +33851,7 @@
       "groupNameTaken": "{{name}} est déjà dans ce groupe. Les membres doivent avoir des noms différents pour que les mentions restent sans ambiguïté.",
       "groupPostFromHost": "Pour publier dans un groupe avec des bots sur d’autres ordinateurs, utilisez {{host}}.",
       "groupPeerTooOld": "Mettez à jour Orca sur {{host}} pour ajouter ses bots à un groupe.",
+      "groupRelayedWslHost": "Les bots de l’hôte WSL d’un autre ordinateur ne peuvent être dans un groupe qu’avec des bots de ce même hôte.",
       "attachmentUnreadable": "Impossible de lire {{name}}.",
       "attachmentTooLarge": "{{name}} dépasse {{maxMb}} Mo.",
       "attachmentUploading": "{{name}} est encore en cours d’envoi.",

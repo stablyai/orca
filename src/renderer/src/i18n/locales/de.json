@@ -23506,7 +23506,10 @@
         "mentionChecking": "Chat des Bots wird geprüft…",
         "clearingHold": "Chat wird geleert…",
         "sendingPreviousMessage": "Vorherige Nachricht wird gesendet…",
-        "sendTemporarilyBlocked": "Senden ist gerade nicht möglich – warte, bis der laufende Vorgang abgeschlossen ist"
+        "sendTemporarilyBlocked": "Senden ist gerade nicht möglich – warte, bis der laufende Vorgang abgeschlossen ist",
+        "uploadNotSent": "Nicht gesendet: {{host}} ist nicht erreichbar.",
+        "uploadHostUnreachable": "{{host}} ist nicht erreichbar.",
+        "uploadIncomplete": "{{name}} wurde nicht vollständig hochgeladen. {{reason}}"
       },
       "tool": {
         "exitCode": "Rückgabecode {{value0}}",
@@ -32996,6 +32999,7 @@
       "pickTwo": "Wähle mindestens 2 Bots aus",
       "sameComputer": "Bots in einer Gruppe müssen auf demselben Computer sein.",
       "pairedComputersOnly": "Du kannst einer Gruppe nur Bots von gekoppelten Computern hinzufügen.",
+      "relayedWslUnsupported": "Bots auf dem WSL-Host eines anderen Computers können nur mit Bots auf demselben Host in einer Gruppe sein.",
       "needsLocalBot": "Diese Gruppe braucht mindestens einen Bot auf diesem Computer.",
       "pickLocalBot": "Wähle einen Bot auf diesem Computer",
       "thisComputer": "Dieser Computer",
@@ -33689,6 +33693,7 @@
       "groupNameTaken": "{{name}} ist bereits in dieser Gruppe. Mitglieder brauchen unterschiedliche Namen, damit Erwähnungen eindeutig bleiben.",
       "groupPostFromHost": "Um in einer Gruppe mit Bots auf anderen Computern zu posten, verwende {{host}}.",
       "groupPeerTooOld": "Aktualisiere Orca auf {{host}}, um dessen Bots einer Gruppe hinzuzufügen.",
+      "groupRelayedWslHost": "Bots auf dem WSL-Host eines anderen Computers können nur mit Bots auf demselben Host in einer Gruppe sein.",
       "attachmentUnreadable": "{{name}} kann nicht gelesen werden.",
       "attachmentTooLarge": "{{name}} ist größer als {{maxMb}} MB.",
       "attachmentUploading": "{{name}} wird noch hochgeladen.",

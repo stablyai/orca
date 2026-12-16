@@ -22361,7 +22361,10 @@
         "mentionChecking": "ボットのチャットを確認中…",
         "clearingHold": "このチャットを消去中…",
         "sendingPreviousMessage": "前のメッセージを送信中…",
-        "sendTemporarilyBlocked": "現在は送信できません。現在の処理が終わるまでお待ちください"
+        "sendTemporarilyBlocked": "現在は送信できません。現在の処理が終わるまでお待ちください",
+        "uploadNotSent": "送信されませんでした: {{host}} に接続できません。",
+        "uploadHostUnreachable": "{{host}} に接続できません。",
+        "uploadIncomplete": "{{name}} のアップロードが完了しませんでした。{{reason}}"
       },
       "tool": {
         "result": "結果",
@@ -33302,6 +33305,7 @@
       "pickTwo": "ボットを 2 つ以上選択してください",
       "sameComputer": "グループ内のボットは同じコンピュータ上にある必要があります。",
       "pairedComputersOnly": "グループに追加できるのは、ペアリングされたコンピュータのボットのみです。",
+      "relayedWslUnsupported": "別のコンピューターの WSL ホスト上のボットは、同じホスト上のボットとだけグループにできます。",
       "needsLocalBot": "このグループには、このコンピュータ上のボットが少なくとも 1 件必要です。",
       "pickLocalBot": "このコンピュータ上のボットを選択",
       "thisComputer": "このコンピュータ",
@@ -33890,6 +33894,7 @@
       "groupNameTaken": "{{name}} はすでにこのグループにいます。メンションを区別できるよう、メンバーには別々の名前が必要です。",
       "groupPostFromHost": "他のコンピューター上のボットがいるグループに投稿するには、{{host}} を使用してください。",
       "groupPeerTooOld": "{{host}} の Orca を更新すると、そのボットをグループに追加できます。",
+      "groupRelayedWslHost": "別のコンピューターの WSL ホスト上のボットは、同じホスト上のボットとだけグループにできます。",
       "attachmentUnreadable": "{{name}} を読み取れません。",
       "attachmentTooLarge": "{{name}} は {{maxMb}} MB を超えています。",
       "attachmentUploading": "{{name}} はまだアップロード中です。",

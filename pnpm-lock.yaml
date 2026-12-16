@@ -711,6 +711,9 @@ importers:
       '@orca/windows-notifications':
         specifier: workspace:*
         version: link:native/windows-notifications
+      '@orca/windows-power':
+        specifier: workspace:*
+        version: link:native/windows-power
       '@orca/windows-registry':
         specifier: workspace:*
         version: link:native/windows-registry
@@ -740,6 +743,12 @@ importers:
         version: 0.6.0
 
   native/windows-notifications:
+    dependencies:
+      node-addon-api:
+        specifier: ^8.9.2
+        version: 8.9.2
+
+  native/windows-power:
     dependencies:
       node-addon-api:
         specifier: ^8.9.2

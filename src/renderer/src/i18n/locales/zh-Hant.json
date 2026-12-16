@@ -3504,6 +3504,12 @@
     },
     "tasksHeader": "任務",
     "taskCreate": "建立工作區",
+    "retrySettings": "重新搜尋設定",
+    "retryTasks": "重新搜尋任務",
+    "settingsSearchFailed": "無法搜尋設定",
+    "settingsSearchTimedOut": "搜尋設定逾時",
+    "waitForSettings": "繼續等待設定搜尋結果",
+    "waitAgain": "繼續等待",
     "taskSearchLoading": "正在搜尋任務…",
     "taskSearchFailed": "部分任務來源無法搜尋",
     "taskSearchRetry": "重試",
@@ -5859,6 +5865,9 @@
         "closeAsCompleted": "標記為已完成並關閉",
         "closeAsNotPlanned": "標記為不計畫處理並關閉",
         "closeAsDuplicate": "標記為重複議題並關閉",
+        "issueStateCompleted": "已完成",
+        "issueStateNotPlanned": "不予處理",
+        "issueStateDuplicate": "重複",
         "duplicateIssueMissing": "請輸入此存放庫中的議題編號。",
         "duplicateIssueNotInteger": "請使用整數議題編號。",
         "duplicateIssueNotPositive": "請使用正數議題編號。",
@@ -6113,7 +6122,7 @@
               "e42c5bae67": "GitHub 表示此 PR 可以合併，且檢查已通過",
               "cbf0113af6": "GitHub 表示此 PR 可以合併",
               "autoMergeOn": "自動合併已開啟",
-              "viewerMergeDenied": "您的 GitHub 帳戶無法合併到此存放庫"
+              "viewerMergeDenied": "你的 GitHub 帳戶無法合併到此存放庫"
             }
           }
         },
@@ -7203,7 +7212,9 @@
                   "097a982ee0": "正在載入檔案...",
                   "90eb94dc48": "輸入 http:// 或 https:// URL。",
                   "queryTooLarge": "搜尋文字過長。",
-                  "absolutePathRemoteBlocked": "絕對路徑需要本機工作區。"
+                  "absolutePathRemoteBlocked": "絕對路徑需要本機工作區。",
+                  "checkingDomain": "正在檢查網域…",
+                  "domainLookupFailed": "無法驗證網域。請輸入以 http:// 或 https:// 開頭的網址。"
                 }
               },
               "menu": {
@@ -16435,7 +16446,11 @@
           "sourceFailedBody": "已安裝的外掛仍可正常運作。",
           "sources": "來源…",
           "sourceStaleBody": "顯示的是 {{value0}} 的副本。",
-          "shownOf": "{{value0}} / {{value1}}"
+          "shownOf": "{{value0}} / {{value1}}",
+          "namedSourceFailedTitle": "無法載入 {{value0}}。",
+          "namedSourceStaleTitle": "無法重新整理 {{value0}}。",
+          "results": "結果",
+          "allPlugins": "所有外掛"
         },
         "PluginManagerRows": {
           "requiredByTeam": "由你的團隊要求",
@@ -17226,6 +17241,7 @@
             "createPrIntentPushing": "正在推送提交…",
             "createPrIntentFastForwarding": "正在更新分支…",
             "createPrIntentRemoteFailed": "無法更新遠端分支。請重試建立 PR。",
+            "createPrIntentAutostashConflict": "你未提交的變更與更新後的分支發生衝突。請解決衝突後，再按一次「建立 PR」。",
             "createPrIntentGeneratingDetails": "正在產生審查詳情…",
             "createPrIntentBranchChangedDuringDetails": "產生審查詳情時分支已變更。請重試建立 PR。",
             "createPrIntentCreatingReview": "正在建立審查…",
@@ -17354,7 +17370,8 @@
             "clearNotesFromWorkspace_one": "清除此工作區中的 {{count}} 則筆記？",
             "clearNotesFromFile_one": "清除 {{path}} 中的 {{count}} 則筆記？",
             "generateCommitFailed": "無法產生提交訊息",
-            "loadCommitsFailed": "無法載入提交記錄"
+            "loadCommitsFailed": "無法載入提交記錄",
+            "pullAutostashConflict": "已拉取。你未提交的變更無法完整套用，已保留在儲藏中。"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "無法啟動選定的代理程式。",
@@ -17721,7 +17738,14 @@
             "aiVaultSessionHistory": "代理程式",
             "folderWorkspaces": "已附加的工作樹",
             "parentPrChecks": "PR 檢查",
-            "creatingWorkspace": "工作區就緒後即可使用"
+            "creatingWorkspace": "工作區就緒後即可使用",
+            "explorer": "檔案總管",
+            "sourceControl": "原始碼控制",
+            "checks": "檢查項",
+            "ports": "連接埠",
+            "vault": "AI Vault",
+            "workspaces": "工作區",
+            "prChecks": "PR 檢查"
           },
           "right": {
             "panel": {
@@ -20509,7 +20533,10 @@
           },
           "diffCommentZoneCard": {
             "noteAlreadySent": "筆記已傳送"
-          }
+          },
+          "displacedFailedSubmit": "無法儲存第 {{line}} 行的留言",
+          "restoreDraft": "還原",
+          "discardDraft": "捨棄"
         }
       },
       "dictation": {
@@ -22131,6 +22158,14 @@
         "dismiss": "知道了"
       },
       "LinuxPackageInstallRecoveryCard": {
+        "title": "手動安裝更新",
+        "body": "請先結束 Orca，再於終端機中執行安裝命令。",
+        "bodyCommandUnavailable": "請先結束 Orca，再安裝套件。",
+        "copyCommand": "複製命令",
+        "showPackage": "顯示套件",
+        "download": "下載",
+        "downloadManually": "手動下載",
+        "checking": "正在檢查…",
         "53c4b8e148": "沒有可用的身分驗證代理程式回應需要特殊權限的安裝要求。",
         "aa57fa4f80": "命令已複製。請結束 Orca，在系統終端機執行命令以安裝 {{value0}}，然後重新開啟 Orca。",
         "b7e7c5bc95": "Orca 在建立此命令時，會依發布中繼資料檢查下載檔案。系統套件本身未經簽章驗證；此後 Orca 也無法保證檔案未變更。"
@@ -22571,10 +22606,25 @@
         },
         "PluginCatalogHighlights": {
           "justNow": "剛剛",
-          "added": "{{value0}}新增"
+          "added": "{{value0}}新增",
+          "seeAll": "查看全部",
+          "popular": "熱門",
+          "topThemes": "熱門主題",
+          "seeAllLabel": "查看全部：{{value0}}",
+          "popularDetail": "安裝次數最多的工具",
+          "topThemesDetail": "主題和圖示",
+          "newThisWeek": "本週新增"
         },
         "PluginsPage": {
           "close": "關閉外掛"
+        },
+        "PluginBrowseAll": {
+          "sortLabel": "排序外掛",
+          "sortPopular": "安裝次數最多",
+          "sortNewest": "最新",
+          "sortName": "名稱",
+          "showMore": "顯示更多 · 還有 {{value0}} 個",
+          "showEverything": "所有外掛"
         }
       },
       "agent-workspace-trust-decision": {
@@ -23502,6 +23552,11 @@
         "codeLanguagePick": "程式碼區塊語言",
         "retryUpload": "重試上傳",
         "uploadFailed": "上傳失敗",
+        "uploadTooLarge": "{{name}} 太大（上限為 {{limit}}）",
+        "uploadMissing": "找不到 {{name}}",
+        "uploadUnreadable": "無法讀取 {{name}}",
+        "uploadOldHost": "{{host}} 無法接收檔案。請更新該主機上的 Orca。",
+        "uploadMoreNotAttached": "另有 {{count}} 個檔案未附加",
         "uploadingLabel": "上傳中",
         "waitingForUpload": "正在等待上傳完成…",
         "pasteSaving": "正在儲存貼上的文字…",
@@ -23509,7 +23564,10 @@
         "mentionChecking": "正在檢查機器人的聊天…",
         "clearingHold": "正在清除此聊天…",
         "sendingPreviousMessage": "正在傳送你的上一則訊息…",
-        "sendTemporarilyBlocked": "暫時無法傳送，請等目前的操作完成"
+        "sendTemporarilyBlocked": "暫時無法傳送，請等目前的操作完成",
+        "uploadNotSent": "未傳送：無法連線至 {{host}}。",
+        "uploadHostUnreachable": "無法連線至 {{host}}。",
+        "uploadIncomplete": "{{name}} 未完成上傳。{{reason}}"
       },
       "tool": {
         "exitCode": "結束碼 {{value0}}",
@@ -25028,6 +25086,8 @@
         "titleCanContinueNow": "{{agent}} 現在可以繼續",
         "turnOnAutoContinue": "重設時自動繼續",
         "titleLimitHit": "{{agent}} 已達上限",
+        "titleModelLimitHit": "{{model}} 已達用量上限",
+        "titleUnnamedModelLimitHit": "模型已達用量上限",
         "titleIsBack": "{{agent}} 已恢復",
         "backAt": "{{time}} 恢復",
         "backOn": "{{time}} 恢復",
@@ -25183,6 +25243,8 @@
         "videoUnavailable": "此影片無法在此播放。",
         "zoomIn": "放大",
         "annotateTooLarge": "這張圖片太大，無法繪製備註（超過 3300 萬像素）。",
+        "imageChanged": "圖片已變更。請先清除備註，再新增備註。",
+        "imageChangedDraft": "圖片已變更。請捨棄這則備註以查看新圖片。",
         "imageNotReady": "圖片尚未準備好。",
         "closeNoMessageBox": "沒有可加入備註的訊息框。",
         "closeNoImages": "此聊天不接受圖片。",
@@ -26523,12 +26585,12 @@
         "keepOpen": "保持開啟",
         "badge": "工作者",
         "bannerRunning": "完成後 {{minutes}} 分鐘關閉",
-        "bannerFinished": "已完成 · {{countdown}}後關閉",
-        "bannerFinishedShort": "{{countdown}}後關閉",
+        "bannerFinished": "已完成 · {{countdown}} 後關閉",
+        "bannerFinishedShort": "{{countdown}} 後關閉",
         "bannerFinishedStatus": "工作者已完成 · 即將關閉",
         "boundRunning": "會隨 {{worker}} 一併關閉",
-        "boundFinished": "{{worker}} 已完成 · {{countdown}}後關閉",
-        "boundFinishedShort": "{{worker}} · {{countdown}}後關閉",
+        "boundFinished": "{{worker}} 已完成 · {{countdown}} 後關閉",
+        "boundFinishedShort": "{{worker}} · {{countdown}} 後關閉",
         "boundFallbackName": "其工作者"
       }
     },
@@ -26610,6 +26672,21 @@
         },
         "agent": {
           "folderBody": "建立此工作區時會自動開啟。"
+        }
+      },
+      "appRail": {
+        "activity": {
+          "title": "隨時掌握哪些代理程式需要你回應",
+          "body": "代理程式的提問、執行完成通知和機器人的請求都會集中在同一個收件匣。藍點表示有待處理的項目。"
+        },
+        "pages": {
+          "title": "按一下就能前往任何頁面",
+          "body": "「任務」、「自動化」、「技能」等頁面都移到導覽列了。按一下 ••• 就能選擇要顯示哪些頁面。"
+        },
+        "hide": {
+          "title": "需要更多空間？把導覽列收起來",
+          "body": "按一下導覽列邊緣的把手即可切換自動隱藏。導覽結束後，將游標移到視窗左緣就能叫出隱藏的導覽列。",
+          "action": "完成"
         }
       }
     },
@@ -28083,7 +28160,14 @@
       "addExpired": "請先重新登入已過期的帳戶。",
       "addInstall": "請在此主機上安裝 agy CLI 以新增帳戶。",
       "addPlatform": "請在終端機中使用 agy 在此主機上登入。",
-      "addWsl": "請在 WSL 終端機中使用 agy 登入以新增帳戶。"
+      "addWsl": "請在 WSL 終端機中使用 agy 登入以新增帳戶。",
+      "replaceKeyMenu": "更換金鑰…",
+      "editSettingsMenu": "編輯設定…",
+      "useGoogleInstead": "改用 Google 帳戶",
+      "chatsUseKey": "新聊天會使用此金鑰",
+      "chatsUseLogin": "新聊天會使用此登入身分",
+      "terminalUses": "終端機中的 agy 會使用此帳戶",
+      "chatsUseActive": "新聊天會使用目前的帳戶"
     },
     "claude": {
       "added": "已新增帳戶。選擇它即可將其用於你下次啟動的 Claude。",
@@ -28243,6 +28327,8 @@
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} 用量已用完。你只儲存了一個 {{agent}} 帳戶，因此沒有可切換的其他帳戶。",
       "allCoolingDown": "所有已儲存的 {{agent}} 帳戶用量皆已用完。任一帳戶重設後，此對話會繼續。",
+      "allCoolingDownModel": "所有已儲存的 {{agent}} 帳戶都已達到 {{model}} 的用量上限。任一帳戶的用量重設後，此聊天就會繼續。",
+      "allCoolingDownUnnamedModel": "所有已儲存的 {{agent}} 帳戶都已達到此模型的用量上限。任一帳戶的用量重設後，此聊天就會繼續。",
       "allPaused": "{{agent}} 用量已用完，且你的其他帳戶已暫停。請在設定中恢復其中一個帳戶以進行切換。",
       "notSignedIn": "{{agent}} 用量已用完。請先重新登入你的其他帳戶，Orca 才能切換。",
       "couldNotCheck": "無法檢查其他 {{agent}} 帳戶，因此此對話維持使用目前帳戶。",
@@ -28253,7 +28339,9 @@
     },
     "pause": {
       "pause": "自動切換時略過此帳戶",
-      "resume": "允許自動切換至此帳戶"
+      "resume": "允許自動切換至此帳戶",
+      "badge": "已暫停",
+      "badgeTooltip": "自動切換時會略過此帳戶"
     },
     "rowMenu": {
       "moreActions": "更多操作",
@@ -29528,8 +29616,8 @@
     "hint": "若要在 WSL 中執行代理程式，請改在對應的 WSL 主機上新增該專案。",
     "addedTitle": "{{name}} 在 Windows 上執行",
     "pinnedBody": "Orca 不再於 WSL 中執行儲存在 Windows 磁碟機上的專案，因此此專案的 Git、終端機和代理程式都會在 Windows 上執行。若也要在 {{distro}} 中執行代理程式，請一併將該資料夾新增至 {{distro}}。",
-    "leaveProject": "無法再次選取 WSL；您可以改在對應的 WSL 主機上新增該專案。",
-    "leaveDefault": "無法再次選取 WSL；您可以改在對應的 WSL 主機上新增專案。使用預設值的專案也會離開 WSL。"
+    "leaveProject": "無法再次選取 WSL；你可以改在對應的 WSL 主機上新增該專案。",
+    "leaveDefault": "無法再次選取 WSL；你可以改在對應的 WSL 主機上新增專案。使用預設值的專案也會離開 WSL。"
   },
   "wslDriveUnc": {
     "label": "位置",
@@ -30704,7 +30792,8 @@
       "needYou_one": "{{count}} 個需要你",
       "addAnotherServer": "新增另一個伺服器",
       "telegram": "在 Telegram 群組、論壇主題與私訊中與機器人聊天。",
-      "lark": "在 Feishu 或 Lark 群組與私訊中與機器人聊天。"
+      "lark": "在 Feishu 或 Lark 群組與私訊中與機器人聊天。",
+      "title": "連接器"
     },
     "files": {
       "tab": "檔案"
@@ -31554,6 +31643,7 @@
       "fromTemplate": "範本",
       "purposeLabel": "身分",
       "purposePlaceholder": "它是誰，負責做什麼",
+      "usePicture": "使用",
       "pasteHint": "使用 {{shortcut}} 貼上圖片",
       "changePicture": "更換圖片",
       "hostNeedsServer": "需要 Orca 伺服器",
@@ -32527,7 +32617,8 @@
       },
       "connect": {
         "linked": "Slack 已連結。"
-      }
+      },
+      "setupTitle": "設定 Slack"
     },
     "automations": {
       "paused": "已暫停",
@@ -33008,6 +33099,7 @@
       "pickTwo": "請選擇 2 個以上的機器人",
       "sameComputer": "群組中的機器人必須在同一台電腦上。",
       "pairedComputersOnly": "群組只能加入來自已配對電腦的機器人。",
+      "relayedWslUnsupported": "另一台電腦的 WSL 主機上的機器人只能與同一主機上的機器人組成群組。",
       "needsLocalBot": "此群組至少需要一個在此電腦上執行的機器人。",
       "pickLocalBot": "選擇這台電腦上的機器人",
       "thisComputer": "本機",
@@ -33702,6 +33794,7 @@
       "groupNameTaken": "{{name}} 已在這個群組中。成員需要不同的名稱，提及才不會混淆。",
       "groupPostFromHost": "要在包含其他電腦上機器人的群組中發文，請使用 {{host}}。",
       "groupPeerTooOld": "請更新 {{host}} 上的 Orca，才能把它的機器人加入群組。",
+      "groupRelayedWslHost": "另一台電腦的 WSL 主機上的機器人只能與同一主機上的機器人組成群組。",
       "attachmentUnreadable": "無法讀取 {{name}}。",
       "attachmentTooLarge": "{{name}} 超過 {{maxMb}} MB。",
       "attachmentUploading": "{{name}} 仍在上傳。",
@@ -34180,7 +34273,8 @@
         "title": "要登出 Discord 帳戶 @{{username}} 嗎？",
         "one": "目前由 {{bots}} 在 Discord 回覆。登出後，要再次以 @{{username}} 登入才會恢復回覆。",
         "many": "目前由 {{bots}} 在 Discord 回覆。登出後，它們都會暫停回覆，直到你再次以 @{{username}} 登入。"
-      }
+      },
+      "setupTitle": "設定 Discord"
     },
     "templateSkills": {
       "nameWithFolder": "{{name}}（{{folder}}）",
@@ -34236,7 +34330,8 @@
       "shareButton": "分享",
       "viewing": "正在檢視 {{name}} 的工作區",
       "back": "返回",
-      "backTip": "返回（Esc）"
+      "backTip": "返回（Esc）",
+      "title": "人員"
     },
     "telegram": {
       "setup": {
@@ -34319,7 +34414,8 @@
         "noMatchDetail": "{{name}} 在 Telegram 中見過的人員會顯示於此。請對方先在共同群組或私訊中傳送一則訊息。",
         "outsiders": "其他人會收到禮貌的回覆，請他們向你詢問。",
         "notYet": "請重新連線 Telegram 以新增人員。"
-      }
+      },
+      "setupTitle": "設定 Telegram"
     },
     "lark": {
       "setup": {
@@ -35046,7 +35142,33 @@
     "activityNew": "新活動",
     "autoHide": "自動隱藏導覽列",
     "keepOpen": "保持導覽列開啟",
-    "hide": "隱藏導覽列"
+    "hide": "隱藏導覽列",
+    "intro": {
+      "notNow": "稍後再說",
+      "eyebrow": "Orca 新功能",
+      "title": "認識「應用程式導覽列」",
+      "body": "按一下就能前往任何頁面。代理程式需要你回應時，「活動」收件匣會立即通知你。",
+      "preview": "預覽",
+      "heroActivity": "活動",
+      "heroNeedYou": "有 2 項需要你處理",
+      "heroRow1Title": "Claude 需要你回應",
+      "heroRow1Detail": "要核准遷移計畫嗎？",
+      "heroRow2Title": "發布機器人",
+      "heroRow2Detail": "為 PR 選擇審查者",
+      "heroRow3Title": "Codex 已完成",
+      "heroRow3Detail": "42 項測試全數通過",
+      "previewRegion": "應用程式導覽列預覽",
+      "previewTitle": "你正在預覽「應用程式導覽列」",
+      "previewBody": "選擇「保留」即可儲存你的導覽列設定。",
+      "goBack": "返回",
+      "keep": "保留",
+      "keepFailed": "無法儲存「應用程式導覽列」的設定。請再試一次。",
+      "keptTitle": "已開啟「應用程式導覽列」和「活動中心」",
+      "keptDescription": "你可以隨時到「設定 › 實驗性」調整或關閉這兩項功能。",
+      "openSettings": "開啟設定",
+      "declinedTitle": "「應用程式導覽列」維持關閉",
+      "declinedDescription": "你可以隨時到「設定 › 實驗性」開啟「應用程式導覽列」。"
+    }
   },
   "chats": {
     "delete": {
@@ -35556,5 +35678,9 @@
       "hostAsleep": "{{host}} 已休眠。喚醒後，這些轉送將恢復正常：在其上開啟終端機即可喚醒。",
       "hostNeedsUpdate": "需要先在 {{machine}} 上更新 {{host}}，這些轉送才能正常運作。"
     }
+  },
+  "rightSidebar": {
+    "loadingNamedPanel": "正在載入「{{panel}}」…",
+    "loadingPanel": "正在載入面板…"
   }
 }
