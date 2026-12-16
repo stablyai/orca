@@ -1,3 +1,4 @@
+import { availableLocalStorage } from '../../lib/available-local-storage'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import {
   PLUGIN_APP_THEME_TOKENS,
@@ -256,7 +257,7 @@ export function applyPluginAppTheme(
   theme: AppThemePaint | null,
   options: PluginThemePaintOptions & { storage?: Storage | null } = {}
 ): Record<string, string> {
-  const storage = options.storage === undefined ? globalThis.localStorage : options.storage
+  const storage = options.storage === undefined ? availableLocalStorage() : options.storage
   if (!theme) {
     lastUnpaintableWarning = ''
     setPluginTokens(options.root ?? document.documentElement, {})
@@ -270,7 +271,7 @@ export function applyPluginAppTheme(
 
 /** The last applied plugin theme, for painting before settings and plugins load. */
 export function readCachedPluginAppTheme(
-  storage: Storage | null = globalThis.localStorage ?? null
+  storage: Storage | null = availableLocalStorage()
 ): CachedPluginAppTheme | null {
   try {
     const cached: unknown = JSON.parse(storage?.getItem(PLUGIN_THEME_CACHE_KEY) ?? 'null')
