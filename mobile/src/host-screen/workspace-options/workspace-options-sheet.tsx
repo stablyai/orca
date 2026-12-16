@@ -27,7 +27,7 @@ import {
 import { withServerHosts } from '../../worktree/execution-hosts/server-workspaces'
 import { hostScreenStylesSheet as stylesSheet } from '../host-screen-styles'
 import type { HostScreenController } from '../use-host-screen-controller'
-import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
+import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { DrillRow } from './workspace-option-rows'
 import {
   WORKSPACE_OPTION_CONTROLS,
@@ -93,6 +93,13 @@ function withGroupByInArrange(sections: ShownSections): ShownSections {
     }
   }
   return merged
+}
+
+// Clear project filter sits where Projects does, so a sheet without that group still gets one.
+function withClearProjectFilterPlace(show: boolean, sections: ShownSections): ShownSections {
+  return show && sections[0]?.section !== 'show'
+    ? [{ section: 'show', options: [] }, ...sections]
+    : sections
 }
 
 function useWorkspaceOptionHosts(controller: HostScreenController): WorkspaceOptionHost[] {
@@ -173,18 +180,21 @@ function WorkspaceOptionsContent({
   const optionLabels = workspaceOptionLabels(t)
   const sectionLabels = workspaceSectionLabels(t)
   const pendingLine = pendingViewLine(settings, t)
-  const sections = withGroupByInArrange(
-    getShownWorkspaceViewSections({
-      groupBy: state.view.groupBy,
-      hideSleepingWorkspaces: state.view.filters.hideSleepingWorkspaces,
-      hideWorkspacesFromOtherDevices: state.view.filters.hideWorkspacesFromOtherDevices,
-      newCardStyle: state.view.newCardStyle,
-      hasRemoteHosts: hosts.some((host) => parseExecutionHostId(host.id)?.kind !== 'local'),
-      projectCount: controller.sectionsResult.uniqueRepos.length,
-      // Why the host's say-so: a host that keeps the filter to itself cannot apply the phone's value.
-      mayHaveServerHosts:
-        state.view.sharesOtherClientFilter === true && state.serverWorkspaces.hosts.length > 0
-    })
+  const sections = withClearProjectFilterPlace(
+    controller.showClearProjectFilter,
+    withGroupByInArrange(
+      getShownWorkspaceViewSections({
+        groupBy: state.view.groupBy,
+        hideSleepingWorkspaces: state.view.filters.hideSleepingWorkspaces,
+        hideWorkspacesFromOtherDevices: state.view.filters.hideWorkspacesFromOtherDevices,
+        newCardStyle: state.view.newCardStyle,
+        hasRemoteHosts: hosts.some((host) => parseExecutionHostId(host.id)?.kind !== 'local'),
+        projectCount: controller.sectionsResult.uniqueRepos.length,
+        // Why the host's say-so: a host that keeps the filter to itself cannot apply the phone's value.
+        mayHaveServerHosts:
+          state.view.sharesOtherClientFilter === true && state.serverWorkspaces.hosts.length > 0
+      })
+    )
   ).map(({ section, options }) => ({
     section,
     options: options.map((option) => ({ ...option, label: optionLabels[option.key] }))
@@ -253,6 +263,18 @@ function WorkspaceOptionsContent({
             const target = control.framed ? framedRows : bareRows
             target.push(<control.Row key={option.key} {...props} />)
           }
+        }
+        if (section === 'show' && controller.showClearProjectFilter) {
+          framedRows.push(
+            <ListRow
+              key="clearProjectFilter"
+              title={t(
+                'hostScreen.workspaceOptionsSheet.clearProjectFilter',
+                'Clear project filter'
+              )}
+              onPress={() => settings.setFilter('filterRepoIds', [])}
+            />
+          )
         }
         return (
           <View key={section} testID={`workspace-option-section-${section}`}>

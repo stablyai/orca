@@ -25,6 +25,7 @@ import {
 // With how the rig opens its record store, such as the bots teammates' Homes are titled by.
 export type QueuedRigProviderOptions = TestAgentSessionRecordStoreOptions & {
   acquiredAccountHome?: () => AgentSessionAccountHome
+  acquiredProcess?: { pid: number; processStartTimeMs: number | null }
   /** The saved account each child launches on, and what a start would record now. */
   accountKey?: () => string
   /** What a running child should match, when not `accountKey` (null: hold it where it is). */
@@ -147,15 +148,26 @@ export function createQueuedRigProvider(
       return {
         process: {
           hostId: 'local',
-          pid: 4242,
-          processStartTimeMs: 1_700_000_000_000,
+          pid: options.acquiredProcess?.pid ?? 4242,
+          processStartTimeMs:
+            options.acquiredProcess !== undefined
+              ? options.acquiredProcess.processStartTimeMs
+              : 1_700_000_000_000,
           spawnToken
         },
         acquisitionGeneration:
           options.endedBeforeAcquire && starts.mock.calls.length === 1
             ? KEPT_ENDED_GENERATION
             : 'generation-1',
-        ...(accountHome ? { accountHome } : {}),
+        launchAccount:
+          accountHome || accountKey !== undefined
+            ? {
+                kind: 'fresh' as const,
+                route: accountKey ? ('managed' as const) : ('unknown' as const),
+                ...(accountHome ? { accountHome } : {}),
+                ...(accountKey ? { accountId: accountKey } : {})
+              }
+            : { kind: 'untracked' as const },
         ...(accountKey === undefined ? {} : { accountKey }),
         ...(options.linksOnOpen ? {} : { link })
       }

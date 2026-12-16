@@ -805,5 +805,12 @@
     "text": "https://github.com/owner/repo",
     "dynamic": false,
     "count": 1
+  },
+  {
+    "filePath": "mobile/src/ui/theme/typography.ts",
+    "kind": "object-property:title",
+    "text": "title3",
+    "dynamic": false,
+    "count": 1
   }
 ]

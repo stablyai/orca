@@ -1,7 +1,7 @@
 import { FolderKanban, KeyRound } from 'lucide-react'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   Select,
@@ -26,7 +26,7 @@ export function BotProjectBindingGroup({
   update
 }: BotProjectBindingGroupProps): React.JSX.Element {
   const t = useTranslate()
-  const projects = useAppStore((state) => state.projects)
+  const projects = useAppStoreKey('projects')
   const boundProject = projects.find((entry) => entry.id === bot.projectId) ?? null
   const declaredSecrets = boundProject?.config?.secretDeclarations ?? []
   const grantedSet = new Set(bot.projectSecretGrants ?? [])
@@ -57,7 +57,7 @@ export function BotProjectBindingGroup({
           'Optional. Leave unset to keep this bot as a standalone folder bot.'
         )}
         wrapDetail
-        wrapEnd
+        wrapEnd="select"
         end={
           <Select
             value={boundProject ? boundProject.id : STANDALONE_VALUE}

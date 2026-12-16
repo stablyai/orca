@@ -1,9 +1,10 @@
-import { useAppStore } from '../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useClosedEditorTabCleanup } from '../components/editor/model-lifetime/retention/useClosedEditorTabCleanup'
 import { useIpcEvents } from '../hooks/useIpcEvents'
 import { useReadOnScreenAttention } from '../attention/useReadOnScreenAttention'
 import { useAppMenuPaste } from '../hooks/clipboard/menu/useAppMenuPaste'
 import { useAppMenuSelectionActions } from '../hooks/app-commands/useAppMenuSelectionActions'
+import { useMouseHistoryButtons } from '../hooks/app-commands/mouse-history-buttons'
 import { useLargeTextControlPaste } from '../hooks/text-input/paste/useLargeTextControlPaste'
 import {
   resolvePrimarySelectionMiddleClickPaste,
@@ -20,8 +21,8 @@ import { useLegacyChatRenameMigration } from '../runtime/native-chat/naming/lega
 import { useHostModelCatalogSnapshotsSync } from '../runtime/native-chat/model-catalogs/host-model-catalog-snapshots-sync'
 import { useRemoteRuntimeRecoveryTriggers } from '../runtime/hosts/connections/use-remote-runtime-recovery-triggers'
 import { useTerminalViewerColorPublication } from '../components/terminal-pane/appearance/use-terminal-viewer-color-publication'
-import { useBrowserIdentityMigrationNotice } from '../components/settings/browser/browser-user-agent-migration-notice'
 import { useBrowserClientHostedDownloadNotices } from '../components/browser-pane/navigate/browser-client-hosted-download-notices'
+import { useBotFollowUpsChangeNotice } from '../components/bots/bot-follow-ups-change-notice'
 import { useCodexTerminalServerIsolationNotice } from '../components/terminal-pane/provider-notices/codex-server-isolation/codex-terminal-server-isolation-notice'
 import { useClaudeThemeSyncOffer } from '../components/terminal-pane/provider-notices/claude-theme-sync/claude-theme-sync-offer'
 import { usePerfNotices } from '../components/perf-notices/use-perf-notices'
@@ -32,10 +33,10 @@ import { useUnsavedEditorHostReport } from '../runtime/workspace-cleanup/unsaved
 
 /** Keep subscriptions above surfaces that unmount or never appear on Landing. */
 export function useAppShellServices(): void {
-  const workspaceSessionReady = useAppStore((s) => s.workspaceSessionReady)
-  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
-  const primarySelectionMiddleClickPaste = useAppStore((s) =>
-    resolvePrimarySelectionMiddleClickPaste(s.settings?.primarySelectionMiddleClickPaste)
+  const workspaceSessionReady = useAppStoreKey('workspaceSessionReady')
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
+  const primarySelectionMiddleClickPaste = useAppStoreKey('settings', (settings) =>
+    resolvePrimarySelectionMiddleClickPaste(settings?.primarySelectionMiddleClickPaste)
   )
 
   useClosedEditorTabCleanup()
@@ -55,14 +56,15 @@ export function useAppShellServices(): void {
   useReadOnScreenAttention()
   useAppMenuPaste()
   useAppMenuSelectionActions()
+  useMouseHistoryButtons()
   useLargeTextControlPaste()
   usePrimarySelectionPaste(primarySelectionMiddleClickPaste)
   useOsc52ClipboardDefaultOnNotice(persistedUIReady)
   useWindowsTerminalFontWeightNotice(persistedUIReady)
   useTerminalAttentionDeprecationNotice(persistedUIReady)
-  useBrowserIdentityMigrationNotice()
   useBrowserClientHostedDownloadNotices()
   useCodexTerminalServerIsolationNotice()
+  useBotFollowUpsChangeNotice()
   useClaudeThemeSyncOffer()
   usePerfNotices()
 }

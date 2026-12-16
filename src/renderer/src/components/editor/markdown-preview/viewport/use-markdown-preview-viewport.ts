@@ -15,6 +15,7 @@ import { useMarkdownPreviewDomSearch } from '../search/use-markdown-preview-dom-
 import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-foundation'
 import { useMarkdownPreviewScrollViewport } from './use-markdown-preview-scroll-viewport'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
 export function useMarkdownPreviewViewport({
   foundation,
@@ -50,6 +51,7 @@ export function useMarkdownPreviewViewport({
     setActiveMatchIndex,
     keybindings,
     activeAnnotationBlockKeyRef,
+    annotationSelectionRef,
     setActiveAnnotationBlockKey,
     reviewNotesCopiedResetTimerRef,
     copiedReviewNoteResetTimerRef,
@@ -264,6 +266,9 @@ export function useMarkdownPreviewViewport({
         event.preventDefault()
         event.stopPropagation()
         activeAnnotationBlockKeyRef.current = reviewNoteKey.blockKey
+        annotationSelectionRef.current = reviewNoteKey.selectedText
+          ? { blockKey: reviewNoteKey.blockKey, selectedText: reviewNoteKey.selectedText }
+          : null
         setActiveAnnotationBlockKey(reviewNoteKey.blockKey)
         return
       }
@@ -272,7 +277,11 @@ export function useMarkdownPreviewViewport({
         return
       }
 
-      if (event.key === 'Escape' && (targetInsidePreview || target === inputRef.current)) {
+      if (
+        event.key === 'Escape' &&
+        !isImeOwnedKeyboardEvent(event) &&
+        (targetInsidePreview || target === inputRef.current)
+      ) {
         event.preventDefault()
         event.stopPropagation()
         closeSearch()
@@ -284,6 +293,7 @@ export function useMarkdownPreviewViewport({
     return () => removeAppKeyListener('keydown', handleKeyDown)
   }, [
     activeAnnotationBlockKeyRef,
+    annotationSelectionRef,
     closeSearch,
     inputRef,
     isSearchOpen,

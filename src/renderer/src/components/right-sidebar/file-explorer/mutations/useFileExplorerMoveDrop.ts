@@ -3,7 +3,7 @@ import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { basename, dirname, joinPath } from '@/lib/path'
 import { executeOpenEditorPathMove } from '@/lib/editor/file-operations/execute-open-editor-path-move'
-import { commitFileExplorerOp } from './fileExplorerUndoRedo'
+import { commitFileExplorerOp, getFileExplorerHistoryMark } from './fileExplorerUndoRedo'
 import type { FileExplorerOperationOwner } from '../tree/file-explorer-types'
 import { captureFileExplorerOperationGuard } from '../navigation/file-explorer-operation-owner'
 import { translate } from '@/i18n/i18n'
@@ -60,6 +60,7 @@ export function useFileExplorerMoveDrop({
       const operationOwner = getOperationOwnerForPath(sourcePath)
 
       const run = async (): Promise<void> => {
+        const historyMark = getFileExplorerHistoryMark()
         try {
           const operationGuard = captureFileExplorerOperationGuard(activeWorktreeId, operationOwner)
           const operationRoute = operationGuard.route
@@ -80,7 +81,7 @@ export function useFileExplorerMoveDrop({
             worktreeId: activeWorktreeId,
             worktreePath
           })
-          commitFileExplorerOp({
+          commitFileExplorerOp(historyMark, {
             undo: async () => {
               operationGuard.assertCurrent()
               await executeOpenEditorPathMove({

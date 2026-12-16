@@ -21,7 +21,7 @@ export function NoticeCloseButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        'absolute -top-2.5 -right-2.5 z-10 grid size-6 cursor-pointer place-items-center rounded-full border border-[var(--notice-border)] bg-[var(--notice-surface)] text-[var(--notice-description)] transition-colors hover:bg-[var(--notice-accent)] hover:text-[var(--notice-accent-foreground)] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50',
+        'absolute -top-2.5 -left-2.5 z-10 grid size-6 cursor-pointer place-items-center rounded-full border border-[var(--notice-border)] bg-[var(--notice-surface)] text-[var(--notice-description)] transition-colors hover:bg-[var(--notice-accent)] hover:text-[var(--notice-accent-foreground)] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50',
         className
       )}
     >

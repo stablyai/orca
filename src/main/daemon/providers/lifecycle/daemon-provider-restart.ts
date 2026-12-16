@@ -23,7 +23,14 @@ import {
   getLegacyDaemonAdapters,
   type DaemonProvider
 } from './daemon-provider-routing'
-import { getDaemonProvider, getDaemonSpawner, replaceDaemonProvider } from './daemon-provider-state'
+import {
+  getDaemonProvider,
+  getDaemonSpawner,
+  getProviderRelayHostClient,
+  getRetainedRelayClients,
+  replaceDaemonProvider
+} from './daemon-provider-state'
+import { adoptRetainedRelay } from '../routing/daemon-legacy-adapters'
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import type { DaemonRespawnReason } from '../adapter/daemon-pty-adapter-options'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
@@ -52,6 +59,10 @@ import {
   relayRuntimeDirFor,
   shutdownLazyRelayClient
 } from '../../provider-relay/lazy-relay-daemon-host'
+import {
+  providerRelayChannel,
+  providerRelayChannelBound
+} from '../../../provider-relay/provider-relay-channel'
 
 // Restart only the current protocol, preserving legacy adapter instances.
 export async function restartDaemon(
@@ -92,11 +103,6 @@ async function runRestartDaemon(
   // Manual restart explicitly clears crash-loop containment so the UI can recover a wedged host.
   currentSpawner.resetRespawnWindow()
   const currentOnly = getCurrentDaemonAdapter(currentAdapter)
-  // Retired generations cannot answer inventories; drop their routes.
-  const legacyAdapters = getLegacyDaemonAdapters(currentAdapter).filter(
-    (legacy) => !legacy.hasRetiredForIdle()
-  )
-
   // Fan out exits before teardown: daemon shutdown does not deliver session exits to the renderer.
   const fallbackKilledCount =
     currentAdapter instanceof DegradedDaemonPtyProvider
@@ -121,12 +127,19 @@ async function runRestartDaemon(
 
   let info: Awaited<ReturnType<DaemonSpawner['ensureRunning']>>
   let killedRelayCount = 0
+  const primaryRelayHost = getProviderRelayHostClient()
   try {
-    killedRelayCount =
-      (await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, expectedDaemonPid))
-        .killedRelayCount ?? 0
+    const primaryCleanup = await cleanupDaemonForProtocol(
+      runtimeDir,
+      PROTOCOL_VERSION,
+      expectedDaemonPid
+    )
+    killedRelayCount = primaryCleanup.killedRelayCount ?? 0
+    if (primaryCleanup.cleaned) {
+      endProviderRelaysOfStoppedHost(primaryRelayHost)
+    }
     if (expectedDaemonPid === undefined) {
-      await shutdownLazyRelayClient()
+      const relayClient = await shutdownLazyRelayClient()
       // The terminal daemon is already stopped and the relay host is re-adopted on demand, so a relay
       // that will not stop must not leave the restart without a terminal daemon.
       const relayCleanup = await cleanupDaemonForProtocol(
@@ -139,6 +152,9 @@ async function runRestartDaemon(
         return null
       })
       killedRelayCount += relayCleanup?.killedRelayCount ?? 0
+      if (relayCleanup?.cleaned) {
+        endProviderRelaysOfStoppedHost(relayClient)
+      }
     }
 
     // Reuse the spawner captured by long-lived respawn closures.
@@ -181,14 +197,7 @@ async function runRestartDaemon(
     await newCurrent.establishLifecycleLease()
     releaseDaemonAdoptionLease(currentSpawner.getHandle())
 
-    // Preserve legacy adapter instances and newer-protocol holds on the new router.
-    newProvider =
-      legacyAdapters.length > 0 || isHoldingForNewerProtocolDaemon()
-        ? new DaemonPtyRouter({
-            current: newCurrent,
-            legacy: legacyAdapters
-          })
-        : newCurrent
+    newProvider = createRestartedProvider(currentAdapter, newCurrent, runtimeDir)
     if (newProvider instanceof DaemonPtyRouter) {
       await newProvider.discoverLegacySessions()
     }
@@ -221,6 +230,12 @@ async function runRestartDaemon(
   return { killedCount: killedCount + killedRelayCount }
 }
 
+function endProviderRelaysOfStoppedHost(client: DaemonClient | null): void {
+  if (client && providerRelayChannelBound(client)) {
+    providerRelayChannel(client).hostStopped()
+  }
+}
+
 async function assertDaemonEndpointOwner(
   runtimeDir: string,
   expectedPid: number,
@@ -245,4 +260,23 @@ async function assertDaemonEndpointOwner(
   } finally {
     client.disconnect()
   }
+}
+
+export function createRestartedProvider(
+  currentAdapter: DaemonProvider,
+  newCurrent: DaemonPtyAdapter,
+  runtimeDir: string
+): DaemonPtyAdapter | DaemonPtyRouter {
+  // Preserve legacy adapter instances and newer-protocol holds on the new router.
+  const legacyAdapters = getLegacyDaemonAdapters(currentAdapter).filter(
+    (legacy) => !legacy.hasRetiredForIdle()
+  )
+  return legacyAdapters.length > 0 || isHoldingForNewerProtocolDaemon()
+    ? new DaemonPtyRouter({
+        current: newCurrent,
+        legacy: legacyAdapters,
+        onLegacyRetainedForChats: (adapter) =>
+          adoptRetainedRelay(runtimeDir, getRetainedRelayClients(), adapter)
+      })
+    : newCurrent
 }

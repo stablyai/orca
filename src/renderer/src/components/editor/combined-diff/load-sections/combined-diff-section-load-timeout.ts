@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import type { GitDiffResult } from '../../../../../../shared/git/diff/git-diff-compare-types'
 
 // Why: local Electron IPC has no RPC timeout; a hung git diff must become a retryable row error, not permanent "Loading...".
 const COMBINED_DIFF_SECTION_LOAD_TIMEOUT_MS = 30_000
@@ -24,6 +25,17 @@ export function withDiffSectionLoadTimeout<T>(promise: Promise<T>): Promise<T> {
       window.clearTimeout(timeoutId)
     }
   })
+}
+
+// A failed read shows an empty text diff beside the row error.
+export function getDiffSectionLoadErrorResult(): GitDiffResult {
+  return {
+    kind: 'text',
+    originalContent: '',
+    modifiedContent: '',
+    originalIsBinary: false,
+    modifiedIsBinary: false
+  }
 }
 
 export function getDiffSectionLoadErrorMessage(error: unknown): string {

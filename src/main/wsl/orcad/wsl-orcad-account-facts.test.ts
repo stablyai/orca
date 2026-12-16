@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -50,6 +50,46 @@ describe.skipIf(process.platform === 'win32')('WSL account facts probe', () => {
     dirs.push(dir)
     writeFileSync(join(dir, 'ps'), `${ROOT_ORCAD}\n`)
     const facts = run(wslAccountFactsCommand({ processes: `cat '${join(dir, 'ps')}'` }))
+    expect(facts?.otherServerAccount?.uid).toBe('0')
+  })
+
+  // #65477: stock Fedora WSL has no awk and no procps; the scan reads /proc there instead.
+  it.each([
+    ['with awk and ps', ''],
+    ['without awk or ps', 'awk() { return 127; }; ps() { return 127; };']
+  ])("names another account's managed orcad %s", (_label, shadow) => {
+    const proc = mkdtempSync(join(tmpdir(), 'orca-wsl-proc-'))
+    dirs.push(proc)
+    const me = String(process.getuid?.())
+    const orcad = (home: string): string[] => [
+      'node',
+      `${home}/.orca-remote/1.4.274/orcad.js`,
+      '--json',
+      '--bind',
+      '127.0.0.1'
+    ]
+    const processes: [string, string, string[]][] = [
+      // This account's own orcad is never a peer, and an argv without the entry never matches.
+      ['200', me, orcad('/home/me')],
+      ['300', '1002', ['node', '/srv/app.js', '--json']],
+      ['400', '0', orcad('/root')]
+    ]
+    const ps = processes.map(([, uid, argv]) => `${uid} ${argv.join(' ')}`)
+    mkdirSync(join(proc, 'self'))
+    for (const [pid, uid, argv] of processes) {
+      mkdirSync(join(proc, pid))
+      writeFileSync(
+        join(proc, pid, 'status'),
+        `Name:\tnode\nUid:\t${uid}\t${uid}\t${uid}\t${uid}\n`
+      )
+      writeFileSync(join(proc, pid, 'cmdline'), `${argv.join('\u0000')}\u0000`)
+    }
+    writeFileSync(join(proc, 'ps'), `${ps.join('\n')}\n`)
+    // With ps the list is ps's; without it, the same answer comes from the fake /proc.
+    const processesSource = shadow ? undefined : `cat '${join(proc, 'ps')}'`
+    const facts = run(
+      `${shadow} ${wslAccountFactsCommand({ procRoot: proc, ...(processesSource ? { processes: processesSource } : {}) })}`
+    )
     expect(facts?.otherServerAccount?.uid).toBe('0')
   })
 })

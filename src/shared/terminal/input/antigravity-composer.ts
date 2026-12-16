@@ -104,7 +104,17 @@ function matchesWrappedPlaceholder(normalizedRows: readonly string[], canonical:
   return pos === canonical.length
 }
 
-/** Whether 1..5 composer rows match an official Antigravity mode placeholder (single-row or wrapped). */
+// agy 1.5.27+ ellipsizes the placeholder onto one row in narrow panes (#61853). The kept text must
+// reach past the mode name (`> <mode> m`) so a short draft like `> plan...` is never the placeholder.
+function matchesTruncatedPlaceholder(normalizedRow: string, canonical: string): boolean {
+  if (!normalizedRow.endsWith('...')) {
+    return false
+  }
+  const kept = normalizedRow.slice(0, -3).trimEnd()
+  return kept.length > canonical.indexOf(' mode') + 1 && canonical.startsWith(kept)
+}
+
+/** Whether 1..5 composer rows match an official Antigravity mode placeholder (single-row, wrapped, or ellipsized). */
 export function isOfficialAntigravityModePlaceholder(rows: readonly string[]): boolean {
   if (rows.length === 0 || rows.length > MAX_MODE_HINT_ROWS) {
     return false
@@ -120,8 +130,10 @@ export function isOfficialAntigravityModePlaceholder(rows: readonly string[]): b
   if (!normalized[0].startsWith('> ')) {
     return false
   }
-  return OFFICIAL_MODE_PLACEHOLDERS.some((canonical) =>
-    matchesWrappedPlaceholder(normalized, canonical)
+  return OFFICIAL_MODE_PLACEHOLDERS.some(
+    (canonical) =>
+      matchesWrappedPlaceholder(normalized, canonical) ||
+      (normalized.length === 1 && matchesTruncatedPlaceholder(normalized[0], canonical))
   )
 }
 

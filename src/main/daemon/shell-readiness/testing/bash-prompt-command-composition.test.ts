@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { getDaemonBashShellReadyRcfileContent } from '../daemon-bash-shell-ready-rcfile'
 import { getBashShellReadyRcfileContent } from '../../../providers/local-pty/local-pty-shell-ready-bash-rcfile'
+import { POSIX_SHELL_STARTUP_COMMAND_ENV } from '../../../pty/shell-startup/posix-shell-startup-command'
 
 const hasBash = process.platform !== 'win32' && spawnSync('bash', ['--version']).status === 0
 const itWithBash = hasBash ? it : it.skip
@@ -16,6 +17,10 @@ const bashMinor = hasBash
   : 0
 const LEGACY_GATE = 'BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 1)'
 const bashPreservesOddTerminalBackslash = bashMajor > 4 || (bashMajor === 4 && bashMinor >= 4)
+const LIFECYCLE_MARKER = new RegExp(
+  `${String.fromCharCode(27)}]133;(?:A|C|D;[0-9]+)${String.fromCharCode(7)}`,
+  'g'
+)
 const START_BEFORE_PROMPT = new RegExp(
   `${String.fromCharCode(27)}]133;A${String.fromCharCode(7)}(?:(?!ORCA_PS1> )[\\s\\S])*${String.fromCharCode(27)}]133;C`
 )
@@ -25,33 +30,38 @@ function runInteractiveBash(
   tempHome: string,
   input = 'true\nfalse\nexit 0\n',
   rcfileContent = getDaemonBashShellReadyRcfileContent(),
-  bash = 'bash'
+  bash = 'bash',
+  extraEnv: NodeJS.ProcessEnv = {}
 ): string {
   const rcfile = join(tempHome, 'rcfile')
   writeFileSync(join(tempHome, '.bash_profile'), profile)
   writeFileSync(rcfile, rcfileContent)
+  // Why: the launcher must not source the test profile or a runner's BASH_ENV itself.
+  const { BASH_ENV: _bashEnv, ENV: _env, ...inheritedEnv } = process.env
   const result = spawnSync(
     bash,
-    ['-lc', '"$BASH" --noprofile --rcfile "$1" -i 2>&1', 'bash', rcfile],
+    ['--noprofile', '--norc', '-c', '"$BASH" --noprofile --rcfile "$1" -i 2>&1', 'bash', rcfile],
     {
       input,
       encoding: 'utf8',
-      env: { ...process.env, HOME: tempHome, ORCA_SHELL_FEATURES: 'ready', TERM: 'xterm' },
+      env: {
+        ...inheritedEnv,
+        HOME: tempHome,
+        ORCA_SHELL_FEATURES: 'ready',
+        TERM: 'xterm',
+        ...extraEnv
+      },
       timeout: 5000
     }
   )
-  expect(result.error).toBeUndefined()
+  expect(result.error, result.stdout).toBeUndefined()
   expect(result.status, result.stdout).toBe(0)
   return result.stdout
 }
 
 function expectLifecycle(output: string, secondExitCode = 1): void {
-  const lifecyclePattern = new RegExp(
-    `${String.fromCharCode(27)}]133;(?:A|C|D;[0-9]+)${String.fromCharCode(7)}`,
-    'g'
-  )
   expect(output).not.toContain('syntax error')
-  expect(output.match(lifecyclePattern)).toEqual([
+  expect(output.match(LIFECYCLE_MARKER)).toEqual([
     '\x1b]133;A\x07',
     '\x1b]133;C\x07',
     '\x1b]133;D;0\x07',
@@ -176,12 +186,8 @@ PROMPT_COMMAND='printf "PROMPT_REMATCH:<%s>\\n" "\${BASH_REMATCH[1]-unset}"'
       'PROMPT_COMMAND=\'printf "PROMPT_HOOK\\n"\''
     ].join('\n')
     const output = runInteractiveBash(profile, tempHome, '\ntrue\nfalse\nexit 0\n')
-    const lifecyclePattern = new RegExp(
-      `${String.fromCharCode(27)}]133;(?:A|C|D;[0-9]+)${String.fromCharCode(7)}`,
-      'g'
-    )
 
-    expect(output.match(lifecyclePattern)).toEqual([
+    expect(output.match(LIFECYCLE_MARKER)).toEqual([
       '\x1b]133;A\x07',
       '\x1b]133;A\x07',
       '\x1b]133;C\x07',
@@ -251,11 +257,16 @@ PROMPT_COMMAND='printf "PROMPT_REMATCH:<%s>\\n" "\${BASH_REMATCH[1]-unset}"'
 
   itWithBash('does not recurse when a user trap installs Orca preexec', () => {
     const profile = [
-      `trap 'trap '\\''__orca_osc133_preexec'\\'' DEBUG 2>/dev/null; printf "PRIVATE_TRAP\\n"' DEBUG`,
+      // Why: recursion then fails fast with a nesting error instead of exhausting the stack.
+      'FUNCNEST=100',
+      // Why: wait for Orca's preexec to exist; earlier, every rcfile command runs the system command-not-found handler.
+      `trap 'declare -F __orca_osc133_preexec >/dev/null && trap '\\''__orca_osc133_preexec'\\'' DEBUG 2>/dev/null; printf "PRIVATE_TRAP\\n"' DEBUG`,
       'PROMPT_COMMAND=\'printf "HOOK_PRIVATE\\n"\''
     ].join('\n')
     const output = runInteractiveBash(profile, tempHome)
 
+    expect(output).not.toContain('maximum function nesting level exceeded')
+    expect(output).not.toContain('command not found')
     expect(output).not.toContain('Segmentation fault')
     expect(output).toContain('HOOK_PRIVATE')
     expectLifecycle(output)
@@ -281,6 +292,73 @@ PROMPT_COMMAND='printf "PROMPT_REMATCH:<%s>\\n" "\${BASH_REMATCH[1]-unset}"'
 
   // Why: macOS /bin/bash 3.2 also reverts DEBUG traps set inside functions.
   const legacyBashes = process.platform === 'darwin' ? ['bash', '/bin/bash'] : ['bash']
+  const legacyBashProfiles = legacyBashes.flatMap((bash) =>
+    ['', 'set -T'].map((profile) => [bash, profile])
+  )
+  itWithBash.each(legacyBashProfiles)(
+    'brackets the local startup command after its echo (%s, profile `%s`)',
+    (bash, profile) => {
+      const startup = String.raw`printf '%s\n' "$ORCA_TEST_STARTUP_VALUE"; false`
+      const output = runInteractiveBash(
+        `${profile}\nPS1='ORCA_PS1> '\n`,
+        tempHome,
+        'true\nexit 0\n',
+        getBashShellReadyRcfileContent(),
+        bash,
+        { [POSIX_SHELL_STARTUP_COMMAND_ENV]: startup, ORCA_TEST_STARTUP_VALUE: 'PROGRAM_OUTPUT' }
+      )
+      const echo = output.indexOf(startup)
+      const start = output.indexOf('\x1b]133;C\x07')
+      const paint = output.indexOf('PROGRAM_OUTPUT')
+      const finish = output.indexOf('\x1b]133;D;1\x07')
+      expect(echo).toBeGreaterThanOrEqual(0)
+      expect(start).toBeGreaterThan(echo)
+      expect(paint).toBeGreaterThan(start)
+      expect(finish).toBeGreaterThan(paint)
+      // Nothing left in the hook (e.g. a trailing statement under functrace) starts a command.
+      expect(output.indexOf('\x1b]133;C\x07', finish)).toBeGreaterThan(
+        output.indexOf('ORCA_PS1> ', finish)
+      )
+      // The next typed command keeps its own start: the hook closed the startup command itself.
+      expect(output.match(LIFECYCLE_MARKER)).toEqual([
+        '\x1b]133;A\x07',
+        '\x1b]133;C\x07',
+        '\x1b]133;D;1\x07',
+        '\x1b]133;C\x07',
+        '\x1b]133;D;0\x07',
+        '\x1b]133;A\x07',
+        '\x1b]133;C\x07'
+      ])
+    }
+  )
+  // Why: /bin/bash 3.2 leaves FUNCNAME[1] naming the hook after an interrupt aborts it.
+  itWithBash.each(legacyBashProfiles)(
+    'marks commands typed after an interrupted startup command (%s, profile `%s`)',
+    (bash, profile) => {
+      const output = runInteractiveBash(
+        `${profile}\n`,
+        tempHome,
+        'true\nfalse\nexit 0\n',
+        getBashShellReadyRcfileContent(),
+        bash,
+        { [POSIX_SHELL_STARTUP_COMMAND_ENV]: 'kill -INT $$' }
+      )
+      const lifecycle = output.match(LIFECYCLE_MARKER) ?? []
+      expect(lifecycle.slice(0, 2)).toEqual(['\x1b]133;A\x07', '\x1b]133;C\x07'])
+      // An interrupted command's status: 1 on bash 3.2, 130 on bash 5.
+      expect(['\x1b]133;D;1\x07', '\x1b]133;D;130\x07']).toContain(lifecycle[2])
+      expect(lifecycle.slice(3)).toEqual([
+        '\x1b]133;A\x07',
+        '\x1b]133;C\x07',
+        '\x1b]133;D;0\x07',
+        '\x1b]133;A\x07',
+        '\x1b]133;C\x07',
+        '\x1b]133;D;1\x07',
+        '\x1b]133;A\x07',
+        '\x1b]133;C\x07'
+      ])
+    }
+  )
   // bash-preexec 0.5/0.6 (Atuin's hooks) defer install to a PROMPT_COMMAND string that runs `trap - DEBUG`.
   const bashPreexecStub = [
     '__bp_inside_precmd=0 __bp_inside_preexec=0 __bp_preexec_interactive_mode=""',

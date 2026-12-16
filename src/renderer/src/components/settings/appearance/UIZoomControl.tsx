@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { Button } from '../../ui/button'
 import { Minus, Plus, RotateCcw } from 'lucide-react'
 import { applyUIZoom } from '@/app-shell/chrome/ui-zoom'
+import { subscribeTerminalZoom } from '@/app-shell/chrome/zoom-dispatch'
 import {
   UI_ZOOM_STEP as ZOOM_STEP,
   UI_ZOOM_MIN as ZOOM_MIN,
@@ -22,7 +23,7 @@ export function UIZoomControl({ level, onChange }: UIZoomControlProps): React.JS
   const zoomLevel = level ?? windowZoomLevel
 
   useEffect(() => {
-    return window.api.ui.onTerminalZoom(() => {
+    return subscribeTerminalZoom(() => {
       setZoomLevel(window.api.ui.getZoomLevel())
     })
   }, [])
@@ -44,7 +45,7 @@ export function UIZoomControl({ level, onChange }: UIZoomControlProps): React.JS
   const percent = zoomLevelToPercent(zoomLevel)
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <Button
         variant="outline"
         size="icon-sm"

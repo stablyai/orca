@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { Info, Loader2, Plus, TriangleAlert, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -10,7 +10,7 @@ import type { Bot, BotMember } from '../../../../shared/bot-types'
 import type { BotSlackResult } from '../../../../shared/connector-bot-slack-contract'
 import { BOT_ACCESS_COPY } from '../../../../shared/bots/bot-access-copy'
 import { BotConnectorSection, BotPeopleChips } from './bot-connector-people'
-import { BotAccessDetails, BotAccessSummary } from './BotAccessReach'
+import { BotAccessControlLine, BotAccessDetails } from './BotAccessReach'
 import { BotAccessWarningLine } from './BotAccessWarningLine'
 import type { BotAccessConnector } from '../../../../shared/bots/bot-access-reach'
 import { AttentionDot } from './AttentionDot'
@@ -176,6 +176,16 @@ export function BotWhoCanAskList({
     decline
   } = useBotWhoCanAsk(bot, service)
   const others = listed.map((member) => member.name || member.id)
+  const [confirmOnlyMe, setConfirmOnlyMe] = useState(false)
+  const showConfirmOnlyMe = confirmOnlyMe && listed.length > 1
+  const requestOnlyMe = (): void => {
+    if (listed.length > 1) {
+      setConfirmOnlyMe(true)
+      return
+    }
+    setConfirmOnlyMe(false)
+    keepOnlyMe()
+  }
   const addPeople = (
     <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
       <PopoverTrigger asChild>
@@ -250,16 +260,61 @@ export function BotWhoCanAskList({
             ? undefined
             : t('bots.access.whoCanAsk', BOT_ACCESS_COPY.whoCanAsk, { name: bot.name })
         }
+        action={
+          !compact && listed.length > 0 && !showConfirmOnlyMe ? (
+            <Button size="xs" variant="ghost" disabled={saving} onClick={requestOnlyMe}>
+              {t('bots.whoCanAsk.onlyMe', 'Only me')}
+            </Button>
+          ) : undefined
+        }
       >
-        {compact ? null : <BotAccessSummary bot={bot} others={others} />}
+        {compact ? null : (
+          <BotAccessControlLine
+            bot={bot}
+            others={others}
+            brief
+            className="mb-2 text-xs leading-5 text-muted-foreground"
+          />
+        )}
         <BotPeopleChips
           owner={owner}
           members={listed}
-          onRemove={remove}
+          onRemove={(member) => {
+            setConfirmOnlyMe(false)
+            remove(member)
+          }}
           ownerTag={!compact}
           roleMeta={service.roleMeta}
           add={compact ? undefined : addPeople}
         />
+        {showConfirmOnlyMe ? (
+          <div
+            role="alert"
+            className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted px-2.5 py-1.5 text-xs"
+          >
+            <span>
+              {t('bots.whoCanAsk.removeAllPrompt', 'Remove all {{count}}?', {
+                count: listed.length
+              })}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Button
+                size="xs"
+                variant="destructive"
+                disabled={saving}
+                onClick={() => {
+                  setConfirmOnlyMe(false)
+                  keepOnlyMe()
+                }}
+              >
+                {t('bots.whoCanAsk.removeAll', 'Remove all')}
+              </Button>
+              <Button size="xs" variant="ghost" onClick={() => setConfirmOnlyMe(false)}>
+                {t('common.cancel', 'Cancel')}
+              </Button>
+            </span>
+          </div>
+        ) : null}
         {keptOnlyMe && listed.length === 0 && !saving ? (
           <div role="status" className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
             <span className="min-w-0 flex-1">
@@ -295,12 +350,7 @@ export function BotWhoCanAskList({
         <>
           {/* Only you can ask: nothing shows, so its access isn't read. */}
           {listed.length > 0 ? (
-            <BotAccessDetails
-              bot={bot}
-              others={listed.length}
-              connector={service.kind}
-              onKeepOnlyMe={keepOnlyMe}
-            />
+            <BotAccessDetails bot={bot} others={listed.length} connector={service.kind} />
           ) : null}
           <p className="mt-2.5 text-xs text-muted-foreground">
             {service.outsiders ?? service.notYet}

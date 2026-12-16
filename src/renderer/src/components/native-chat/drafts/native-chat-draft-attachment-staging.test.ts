@@ -5,7 +5,10 @@ import type {
 } from '../../../../../shared/agent-session/agent-session-attachments'
 import {
   captureNativeChatStagedInput,
+  hasNativeChatStagedFiles,
+  isNativeChatStagedFileInScope,
   isNativeChatStagedUploadPath,
+  moveNativeChatStagedFiles,
   noteRestoredNativeChatDraft,
   reconcileNativeChatStagedDraft,
   releaseNativeChatStagedFiles,
@@ -16,6 +19,17 @@ import {
   getNativeChatStagedUploadState,
   retryNativeChatStagedUpload
 } from './native-chat-staged-uploads'
+import {
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
+} from './native-chat-composer-draft-store'
+import { structuredAgentSessionDraftScopeKey } from './native-chat-draft-scope'
+import { FILE_REFERENCE_NODE } from '../composer/editor/native-chat-prompt-document-text'
+import {
+  dismissStructuredAgentSessionPendingSend,
+  resetStructuredAgentSessionSendsForTests,
+  sendStructuredAgentSessionMessage
+} from '../session/structured/delivery/structured-agent-session-message-sender'
 
 const OWNER = {
   kind: 'runtime-session' as const,
@@ -47,6 +61,28 @@ vi.mock('../attachments/uploads/native-chat-attachment-owner', () => ({
   resolveNativeChatRuntimeSessionAttachmentOwner: () => OWNER
 }))
 
+const host = vi.hoisted((): { state: string; regained: Map<string, Set<() => void>> } => ({
+  state: 'connected',
+  regained: new Map()
+}))
+
+vi.mock('@/runtime/hosts/connections/runtime-host-connection-state', () => ({
+  runtimeHostConnectionStateForEntry: () => host.state
+}))
+
+vi.mock('@/runtime/hosts/display/execution-host-display-label', () => ({
+  selectExecutionHostDisplayLabel: () => 'Remote Mac'
+}))
+
+vi.mock('@/runtime/hosts/connections/runtime-host-contact-regained', () => ({
+  subscribeRuntimeHostContactRegained: (environmentId: string, listener: () => void) => {
+    const listeners = host.regained.get(environmentId) ?? new Set()
+    host.regained.set(environmentId, listeners)
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+  }
+}))
+
 function deferred<T>() {
   let resolve!: (value: T) => void
   let reject!: (error: unknown) => void
@@ -62,10 +98,10 @@ describe('native-chat staged remote uploads', () => {
   let progressListener: ((event: AgentSessionAttachmentUploadProgressEvent) => void) | null = null
 
   beforeEach(() => {
+    host.state = 'connected'
     uploadMocks.prepare.mockReset().mockResolvedValue({ ok: true, target: TARGET })
     uploadMocks.upload.mockReset()
     uploadMocks.abort.mockReset()
-    progressListener = null
     vi.stubGlobal('window', {
       api: {
         fs: {
@@ -188,6 +224,68 @@ describe('native-chat staged remote uploads', () => {
     expect(uploadMocks.upload).toHaveBeenCalledTimes(2)
   })
 
+  it('retries an upload that failed while its host was down on the reconnect edge, and no other failure', async () => {
+    uploadMocks.upload.mockRejectedValue(new Error('Upload failed.'))
+    stageNativeChatDraftFile(scope, '/tmp/too-big.png')
+    await startNativeChatStagedUploads(scope, OWNER, ['/tmp/too-big.png'])
+    await vi.waitFor(() =>
+      expect(getNativeChatStagedUploadState('/tmp/too-big.png')).toMatchObject({
+        status: 'failed',
+        reason: 'Upload failed.'
+      })
+    )
+    host.state = 'reconnecting'
+    // The uploader reports a dropped link as a failed entry, not a rejection.
+    uploadMocks.upload.mockResolvedValueOnce({
+      uploaded: [],
+      skipped: [],
+      failed: [{ sourcePath: '/tmp/dropped.png', reason: 'Runtime environment disconnected' }]
+    })
+    stageNativeChatDraftFile(scope, '/tmp/dropped.png')
+    await startNativeChatStagedUploads(scope, OWNER, ['/tmp/dropped.png'])
+    await vi.waitFor(() =>
+      expect(getNativeChatStagedUploadState('/tmp/dropped.png')).toMatchObject({
+        status: 'failed',
+        reason: "Can't reach Remote Mac",
+        unreachable: true
+      })
+    )
+    // A file the host itself skipped stays failed even while the host is down.
+    uploadMocks.upload.mockResolvedValueOnce({
+      uploaded: [],
+      skipped: [{ sourcePath: '/tmp/missing.png', reason: 'missing' }],
+      failed: []
+    })
+    stageNativeChatDraftFile(scope, '/tmp/missing.png')
+    await startNativeChatStagedUploads(scope, OWNER, ['/tmp/missing.png'])
+    await vi.waitFor(() =>
+      expect(getNativeChatStagedUploadState('/tmp/missing.png')).toMatchObject({ status: 'failed' })
+    )
+    expect(getNativeChatStagedUploadState('/tmp/missing.png')).not.toHaveProperty('unreachable')
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(3)
+
+    host.state = 'connected'
+    uploadMocks.upload.mockReset().mockResolvedValue({
+      uploaded: [
+        { sourcePath: '/tmp/dropped.png', path: '/host/agent-session-attachments/u/d.png' }
+      ],
+      skipped: [],
+      failed: []
+    })
+    host.regained.get(OWNER.environmentId)?.forEach((listener) => listener())
+    // A second regain before the retry starts repeats nothing.
+    host.regained.get(OWNER.environmentId)?.forEach((listener) => listener())
+    await vi.waitFor(() =>
+      expect(getNativeChatStagedUploadState('/tmp/dropped.png')).toBeUndefined()
+    )
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(1)
+    expect(uploadMocks.upload.mock.calls[0]?.[0]).toEqual(['/tmp/dropped.png'])
+    expect(getNativeChatStagedUploadState('/tmp/too-big.png')).toMatchObject({ status: 'failed' })
+    expect(getNativeChatStagedUploadState('/tmp/missing.png')).toMatchObject({ status: 'failed' })
+    // Nothing waits on the host any more, so its watch is gone.
+    expect(host.regained.get(OWNER.environmentId)?.size ?? 0).toBe(0)
+  })
+
   it('re-uploads restored draft images alongside newly attached files, ignoring typed paths', async () => {
     uploadMocks.upload.mockImplementation(async (paths: string[]) => ({
       uploaded: paths.map((sourcePath) => ({
@@ -249,5 +347,264 @@ describe('native-chat staged remote uploads', () => {
     })
     await vi.waitFor(() => expect(uploadMocks.upload).toHaveBeenCalledTimes(4))
     expect(uploadMocks.upload.mock.calls[3]![0]).toEqual(['/tmp/f4.bin'])
+    inflight.slice(1).forEach((d) => d.reject(new Error('cleanup')))
+    await Promise.resolve()
+  })
+
+  it('forwards byte progress, aborts on stall for fresh retry, and only aborts unshared uploads on dismiss', async () => {
+    const first = deferred<AgentSessionAttachmentPathUploadResult>()
+    const retry = deferred<AgentSessionAttachmentPathUploadResult>()
+    uploadMocks.upload.mockReturnValueOnce(first.promise).mockReturnValueOnce(retry.promise)
+    stageNativeChatDraftFile(scope, '/tmp/stall.mov')
+    await startNativeChatStagedUploads(scope, OWNER, ['/tmp/stall.mov'])
+    const firstRequestId = String(uploadMocks.upload.mock.calls[0]?.[2] ?? '')
+
+    const captured = captureNativeChatStagedInput(scope, {
+      text: '@/tmp/stall.mov',
+      attachments: []
+    })
+    // Simulate composer clearing after send so only the send's lease retains the file.
+    reconcileNativeChatStagedDraft(scope, { text: '', images: [] })
+
+    const onProgress = vi.fn()
+    const stallAbort = new AbortController()
+    const attempt1 = captured.prepare(
+      { text: '@/tmp/stall.mov', attachments: [] },
+      { sessionId: 'session-1', runtimeEnvironmentId: 'env-1' },
+      { onProgress, signal: stallAbort.signal }
+    )
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    progressListener?.({
+      requestId: firstRequestId,
+      sourcePath: '/tmp/stall.mov',
+      sentBytes: 40,
+      totalBytes: 100
+    })
+    expect(onProgress).toHaveBeenCalledTimes(1)
+
+    // Stall aborts the hung upload and clears the cached promise so Retry starts a fresh upload.
+    stallAbort.abort('stalled')
+    await expect(attempt1).rejects.toThrow('Upload stalled.')
+    await vi.waitFor(() => expect(uploadMocks.abort).toHaveBeenCalledWith(firstRequestId))
+    expect(getNativeChatStagedUploadState('/tmp/stall.mov')).toMatchObject({
+      status: 'failed',
+      reason: 'Upload stalled'
+    })
+
+    // Retry starts a new upload; a second lease sharing the path prevents Dismiss from aborting it.
+    const otherLease = captureNativeChatStagedInput(scope, {
+      text: '@/tmp/stall.mov',
+      attachments: []
+    })
+    const dismissShared = new AbortController()
+    const attempt2 = captured.prepare(
+      { text: '@/tmp/stall.mov', attachments: [] },
+      { sessionId: 'session-1', runtimeEnvironmentId: 'env-1' },
+      { signal: dismissShared.signal }
+    )
+    await vi.waitFor(() => expect(uploadMocks.upload).toHaveBeenCalledTimes(2))
+    const secondRequestId = String(uploadMocks.upload.mock.calls[1]?.[2] ?? '')
+
+    dismissShared.abort('dismiss')
+    await expect(attempt2).rejects.toThrow('Upload cancelled.')
+    expect(uploadMocks.abort).toHaveBeenCalledTimes(1)
+
+    // Once no other lease retains the path, Dismiss aborts the in-flight upload and clears state.
+    otherLease.release()
+    const dismissUnshared = new AbortController()
+    const attempt3 = captured.prepare(
+      { text: '@/tmp/stall.mov', attachments: [] },
+      { sessionId: 'session-1', runtimeEnvironmentId: 'env-1' },
+      { signal: dismissUnshared.signal }
+    )
+    await Promise.resolve()
+    await Promise.resolve()
+    dismissUnshared.abort('dismiss')
+    await expect(attempt3).rejects.toThrow('Upload cancelled.')
+    await vi.waitFor(() => expect(uploadMocks.abort).toHaveBeenCalledWith(secondRequestId))
+    expect(getNativeChatStagedUploadState('/tmp/stall.mov')).toBeUndefined()
+    captured.release()
+    first.reject(new Error('aborted'))
+    retry.reject(new Error('aborted'))
+    await Promise.resolve()
+  })
+
+  it('handles progress in O(1) per event regardless of batch size and ignores late sibling completions after rejection', async () => {
+    const measureReadsForBatch = async (count: number): Promise<number> => {
+      const batchScope = `structured:batch-${count}`
+      const paths = Array.from({ length: count }, (_, i) => `/tmp/batch-${count}-${i}.bin`)
+      const inflight: ReturnType<typeof deferred<AgentSessionAttachmentPathUploadResult>>[] = []
+      uploadMocks.upload.mockImplementation(() => {
+        const d = deferred<AgentSessionAttachmentPathUploadResult>()
+        inflight.push(d)
+        return d.promise
+      })
+      paths.forEach((p) => stageNativeChatDraftFile(batchScope, p))
+      const text = paths.map((p) => `@${p}`).join(' ')
+      const captured = captureNativeChatStagedInput(batchScope, { text, attachments: [] })
+      const onProgress = vi.fn()
+      const pending = captured.prepare(
+        { text, attachments: [] },
+        { sessionId: 'session-1', runtimeEnvironmentId: 'env-1' },
+        { onProgress }
+      )
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const firstRequestId = String(uploadMocks.upload.mock.calls[0]?.[2] ?? '')
+      const mapGetSpy = vi.spyOn(Map.prototype, 'get')
+      progressListener?.({
+        requestId: firstRequestId,
+        sourcePath: paths[0]!,
+        sentBytes: 50,
+        totalBytes: 100
+      })
+      const reads = mapGetSpy.mock.calls.length
+      mapGetSpy.mockRestore()
+      expect(onProgress).toHaveBeenCalledTimes(1)
+
+      // Reject file 0, then complete sibling file 1 later: must not fire onProgress after rejection.
+      onProgress.mockClear()
+      inflight[0]!.reject(new Error('file 0 failed'))
+      await expect(pending).rejects.toThrow('file 0 failed')
+      inflight[1]!.resolve({
+        uploaded: [{ sourcePath: paths[1]!, path: `/host/agent-session-attachments/u/${count}-1` }],
+        skipped: [],
+        failed: []
+      })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(onProgress).not.toHaveBeenCalled()
+
+      captured.release()
+      releaseNativeChatStagedFiles(batchScope)
+      inflight.slice(2).forEach((d) => d.reject(new Error('cleanup')))
+      await Promise.resolve()
+      uploadMocks.upload.mockReset()
+      return reads
+    }
+
+    const readsFor5 = await measureReadsForBatch(5)
+    const readsFor40 = await measureReadsForBatch(40)
+    expect(readsFor40).toBe(readsFor5)
+  })
+
+  it('restores a file-reference chip (not raw @path text) and clean staged state when dismissing an uploading .mov send', async () => {
+    const draftScope = structuredAgentSessionDraftScopeKey('session-1')
+    const movPath = '/tmp/demo-recording.mov'
+    const pendingUpload = deferred<AgentSessionAttachmentPathUploadResult>()
+    uploadMocks.upload.mockReturnValueOnce(pendingUpload.promise)
+    stageNativeChatDraftFile(draftScope, movPath)
+    await startNativeChatStagedUploads(draftScope, OWNER, [movPath])
+    const requestId = String(uploadMocks.upload.mock.calls[0]?.[2] ?? '')
+
+    const text = `@${movPath} dismiss-during-upload`
+    const captured = captureNativeChatStagedInput(draftScope, { text, attachments: [] })
+    const sent = sendStructuredAgentSessionMessage({
+      sessionId: 'session-1',
+      target: { kind: 'environment', environmentId: 'env-1' },
+      text,
+      prepareAttachments: (input, _isCurrent, controls) =>
+        captured.prepare(input, { sessionId: 'session-1', runtimeEnvironmentId: 'env-1' }, controls)
+    })
+    expect(sent).not.toBeNull()
+    void sent!.outcome.then(() => captured.release())
+    // Simulate composer clearing after submit so only the send lease holds the file.
+    reconcileNativeChatStagedDraft(draftScope, { text: '', images: [] })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    dismissStructuredAgentSessionPendingSend(sent!.clientMessageId)
+    expect(await sent!.outcome).toBe('returned')
+    await vi.waitFor(() => expect(uploadMocks.abort).toHaveBeenCalledWith(requestId))
+
+    const restored = readNativeChatComposerDraft(draftScope)
+    expect(restored.text).toBe(text)
+    expect(restored.document).toEqual({
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            { type: FILE_REFERENCE_NODE, attrs: { token: `@${movPath}`, path: movPath } },
+            { type: 'text', text: ' dismiss-during-upload' }
+          ]
+        }
+      ]
+    })
+    expect(getNativeChatStagedUploadState(movPath)).toBeUndefined()
+    expect(isNativeChatStagedUploadPath(movPath)).toBe(true)
+
+    pendingUpload.reject(new Error('Aborted'))
+    await Promise.resolve()
+    updateNativeChatComposerDraft(
+      draftScope,
+      { text: '', images: [], document: undefined },
+      'immediate'
+    )
+    releaseNativeChatStagedFiles(draftScope)
+    resetStructuredAgentSessionSendsForTests()
+  })
+
+  it('clears draftPaths and aborts upload when an unreconciled staged draft is cleared to undefined before lease release', async () => {
+    const pending = deferred<AgentSessionAttachmentPathUploadResult>()
+    uploadMocks.upload.mockReturnValueOnce(pending.promise)
+    const pastePath = '/tmp/pasted-before-send.png'
+
+    stageNativeChatDraftFile(scope, pastePath)
+    await startNativeChatStagedUploads(scope, OWNER, [pastePath])
+    const requestId = String(uploadMocks.upload.mock.calls[0]?.[2] ?? '')
+
+    const captured = captureNativeChatStagedInput(scope, {
+      text: '',
+      attachments: [{ path: pastePath }]
+    })
+    reconcileNativeChatStagedDraft(scope, undefined)
+    captured.release()
+
+    expect(hasNativeChatStagedFiles(scope)).toBe(false)
+    await vi.waitFor(() => expect(uploadMocks.abort).toHaveBeenCalledWith(requestId))
+    pending.reject(new Error('Aborted'))
+    await Promise.resolve()
+    expect(getNativeChatStagedUploadState(pastePath)).toBeUndefined()
+  })
+
+  it('stages restored files under the moved scope when the draft moves during restore resolution', async () => {
+    const movedScope = 'draft:moved-session'
+    const statGate = deferred<{ isDirectory: boolean; size: number }>()
+    const origStat = window.api.fs.stat
+    window.api.fs.stat = vi.fn().mockReturnValueOnce(statGate.promise)
+    uploadMocks.upload.mockImplementation(async (paths: string[]) => ({
+      uploaded: paths.map((sourcePath) => ({
+        sourcePath,
+        path: `/host/agent-session-attachments/u/${sourcePath.split('/').pop()}`
+      })),
+      skipped: [],
+      failed: []
+    }))
+    try {
+      stageNativeChatDraftFile(scope, '/tmp/live.txt')
+      noteRestoredNativeChatDraft(scope, {
+        text: '',
+        images: [{ id: 'restored-1', path: '/tmp/restored.png' }]
+      })
+      const captured = captureNativeChatStagedInput(scope, {
+        text: '@/tmp/live.txt',
+        attachments: [{ path: '/tmp/restored.png' }]
+      })
+      const preparePromise = captured.prepare(
+        { text: '@/tmp/live.txt', attachments: [{ path: '/tmp/restored.png' }] },
+        { sessionId: 'session-1', runtimeEnvironmentId: 'env-1' }
+      )
+      moveNativeChatStagedFiles(scope, movedScope)
+      statGate.resolve({ isDirectory: false, size: 128 })
+      const result = await preparePromise
+      expect(result.attachments).toEqual([
+        { path: '/host/agent-session-attachments/u/restored.png' }
+      ])
+      expect(isNativeChatStagedFileInScope(movedScope, '/tmp/restored.png')).toBe(true)
+      expect(isNativeChatStagedFileInScope(scope, '/tmp/restored.png')).toBe(false)
+      captured.release()
+      releaseNativeChatStagedFiles(movedScope)
+    } finally {
+      window.api.fs.stat = origStat
+    }
   })
 })

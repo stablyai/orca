@@ -6,17 +6,15 @@ import {
   buildValidWorktreeIdsForSessionHydration,
   collectPersistedWorktreeIdsForSessionHydration
 } from '../../../../../shared/worktree/catalog/degraded-repo-worktree-validity'
-import { buildHydratedTabState } from './tabs-hydration'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import { buildHydratedTabState, type RestoredTerminalTitleChange } from './tabs-hydration'
 import { projectWorktreeTabModelReconciliation } from './tabs-reconciliation'
-import {
-  createWorktreeTabModelReconciliationBatch,
-  finishReconciliationDrafts
-} from './tabs-reconciliation-batch'
-import type { AppState } from '../../types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { selectFolderWorkspaces } from '../../workspaces/catalog/workspace-record-fields'
 import { markFullResync } from '../../record-transitions/keyed-record-transitions'
 import { markPatchFullResync } from '../../workspace-layout/seam-record-fields'
+import type { AppState } from '../../types'
 
 // Cold path: scoped hydration rebuilds the selected workspaces' entries from the session snapshot.
 function replaceWorkspaceRecordKeys<V>(
@@ -33,55 +31,41 @@ function replaceWorkspaceRecordKeys<V>(
   )
 }
 
-/** Fold in workspace order so shared unread/orphan maps see prior patches; defer only the store write and subscriber notifications. */
-function projectWorktreeTabModelReconciliations(
+function getRestoredLocalTerminalTitleChanges(
   state: AppState,
-  worktreeIds: readonly string[]
-): Partial<AppState> {
-  const batch = createWorktreeTabModelReconciliationBatch(state)
-  // Private working copy so batch-owned maps can be written in place.
-  const working = { ...state }
-  const merged: Partial<AppState> = {}
-  for (const worktreeId of worktreeIds) {
-    const { patch } = projectWorktreeTabModelReconciliation(working, worktreeId, batch)
-    if (Object.keys(patch).length === 0) {
-      continue
-    }
-    Object.assign(merged, patch)
-    Object.assign(working, patch)
+  session: WorkspaceSessionState,
+  worktreeId: string
+): ReadonlyMap<string, RestoredTerminalTitleChange> | undefined {
+  const savedRows = session.tabsByWorktree[worktreeId]
+  const restoredRows = state.tabsByWorktree[worktreeId]
+  if (!savedRows?.length || !restoredRows?.length) {
+    return undefined
   }
-  // The fold's drafts finish once, after every workspace has written its entries.
-  return Object.assign(merged, finishReconciliationDrafts(batch.drafts, batch.writtenDraftFields))
+  const savedTitles = new Map(savedRows.map((row) => [row.id, row.title]))
+  const changes = new Map<string, RestoredTerminalTitleChange>()
+  for (const row of restoredRows) {
+    const before = savedTitles.get(row.id)
+    if (row.restoredFromSession && before !== undefined && before !== row.title) {
+      changes.set(row.id, { before, after: row.title })
+    }
+  }
+  if (
+    changes.size === 0 ||
+    state.restoredRuntimeHostIdByWorkspaceSessionKey[worktreeId] ||
+    getResolvedExecutionHostIdForWorktree(state, worktreeId) !== LOCAL_EXECUTION_HOST_ID
+  ) {
+    return undefined
+  }
+  return changes
 }
-
 export function createTabsSessionActions(
   set: TabsSliceSet,
   get: TabsSliceGet
-): Pick<
-  TabsSlice,
-  'reconcileWorktreeTabModel' | 'reconcileWorktreeTabModels' | 'hydrateTabsSession'
-> {
+): Pick<TabsSlice, 'reconcileWorktreeTabModel' | 'hydrateTabsSession'> {
   return {
-    reconcileWorktreeTabModels: (worktreeIds) => {
-      if (worktreeIds.length === 0) {
-        return
-      }
-      // Switch point: main's frames draw the tab bar, so reconcile writes no structure of its own.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        return
-      }
-      const patch = projectWorktreeTabModelReconciliations(get(), worktreeIds)
-      if (Object.keys(patch).length > 0) {
-        set(patch)
-      }
-    },
-
     reconcileWorktreeTabModel: (worktreeId) => {
       const reconciliation = projectWorktreeTabModelReconciliation(get(), worktreeId)
-      // Switch point: the counts only; main's frames draw the tab bar.
-      if (!ORCA_LAYOUT_OWNER_IS_MAIN && Object.keys(reconciliation.patch).length > 0) {
-        set(reconciliation.patch)
-      }
+      // Return counts only; main's frames draw the tab bar.
       return {
         renderableTabCount: reconciliation.renderableTabCount,
         activeRenderableTabId: reconciliation.activeRenderableTabId
@@ -101,7 +85,11 @@ export function createTabsSessionActions(
         session,
         validWorktreeIds,
         undefined,
-        new Set(options?.wslMovedChatWorkspaceKeys)
+        new Set(options?.wslMovedChatWorkspaceKeys),
+        false,
+        options?.replaceWorkspaceKeys
+          ? undefined
+          : (worktreeId) => getRestoredLocalTerminalTitleChanges(state, session, worktreeId)
       )
       if (!options?.replaceWorkspaceKeys) {
         // Cold path: a full session hydration rebuilds every workspace's tab state.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   clipAtWord,
+  codePointWidthAt,
   sliceAtCodeUnitLimit,
   sliceAtGraphemeCodeUnitLimit,
   sliceFromCodeUnitStart,
@@ -10,6 +11,11 @@ import {
 const LONE_SURROGATE = /[\uD800-\uDFFF]/u
 
 describe('surrogate-safe slices', () => {
+  it('measures the code point at an index, treating a lone surrogate as one unit', () => {
+    const text = 'a\u{1D41A}\uD835'
+    expect([0, 1, 2, 3].map((index) => codePointWidthAt(text, index))).toEqual([1, 2, 1, 1])
+  })
+
   it('never leaves a lone surrogate at any head, start, or tail cut boundary', () => {
     const sample = '/Users/me/Code Projects/ 🟢 Julian HQ/🚩'
     for (let bound = -1; bound <= sample.length + 2; bound++) {

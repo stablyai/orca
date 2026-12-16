@@ -113,10 +113,11 @@ export function sendLeaseSetModel(
   sessionId: string,
   modelId: string,
   meta: AcpMeta,
+  received: ((response: SetSessionModelResponse) => void) | undefined,
   timeoutMs: number | null
 ): Promise<SetSessionModelResponse> {
   const params: SetSessionModelRequest = { sessionId, modelId, ...withAcpMeta(meta) }
-  return invoke('session/set_model', params, SetSessionModelResponseSchema, undefined, timeoutMs)
+  return invoke('session/set_model', params, SetSessionModelResponseSchema, received, timeoutMs)
 }
 
 export function sendLeaseSetConfigOption(

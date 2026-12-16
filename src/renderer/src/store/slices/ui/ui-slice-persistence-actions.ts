@@ -43,6 +43,8 @@ export function createUiPersistenceActions(set: UISliceSet, _get: UISliceGet): P
     sidebarZoomLevel: undefined,
     setSidebarZoomLevel: (level) => set({ sidebarZoomLevel: level }),
     editorFontZoomLevel: 0,
-    setEditorFontZoomLevel: (level) => set({ editorFontZoomLevel: level })
+    setEditorFontZoomLevel: (level) => set({ editorFontZoomLevel: level }),
+    nativeChatFontSize: null,
+    setNativeChatFontSize: (size) => set({ nativeChatFontSize: size })
   }
 }

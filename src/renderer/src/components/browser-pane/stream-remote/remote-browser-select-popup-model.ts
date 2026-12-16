@@ -8,6 +8,9 @@ const MAX_SELECT_POPUP_OPTIONS = 2_000
 const MAX_SELECT_POPUP_LABEL_LENGTH = 500
 // The read leaves the opened <select> here so the choice acts on that element, not on whatever has focus.
 const OPENED_SELECT_KEY = `Symbol.for('orca.remote-browser-opened-select')`
+// Page-side copy of sliceAtCodeUnitLimit: a cut through an emoji would leave a lone surrogate.
+const CLIP_SELECT_LABEL = `
+  const clipLabel = (label) => label.slice(0, ${MAX_SELECT_POPUP_LABEL_LENGTH} - (label.length > ${MAX_SELECT_POPUP_LABEL_LENGTH} && label.charCodeAt(${MAX_SELECT_POPUP_LABEL_LENGTH - 1}) >= 0xd800 && label.charCodeAt(${MAX_SELECT_POPUP_LABEL_LENGTH - 1}) <= 0xdbff ? 1 : 0));`
 
 // Walks to the focused element through shadow roots and same-origin frames, adding each frame's
 // content offset so the rect is in top-level viewport CSS pixels.
@@ -50,7 +53,7 @@ export function readRemoteSelectListOpenedResult(result: unknown): RemoteSelectL
 }
 
 /** Reads the open <select> list the last press or key opened, and closes the host's invisible copy. */
-export const REMOTE_OPEN_SELECT_POPUP_EXPRESSION = `(() => {${FIND_NATIVE_OPEN_SELECT}
+export const REMOTE_OPEN_SELECT_POPUP_EXPRESSION = `(() => {${FIND_NATIVE_OPEN_SELECT}${CLIP_SELECT_LABEL}
   if (!nativeListOpen) { return JSON.stringify({ selectFocused: Boolean(select), popup: null }); }
   window[${OPENED_SELECT_KEY}] = new WeakRef(select);
   // Why: the host's list would stay open unseen and take a later click; blurring closes it.
@@ -65,10 +68,10 @@ export const REMOTE_OPEN_SELECT_POPUP_EXPRESSION = `(() => {${FIND_NATIVE_OPEN_S
   const options = Array.from(select.options).slice(0, ${MAX_SELECT_POPUP_OPTIONS}).map((option) => {
     const group = option.parentElement && option.parentElement.tagName === 'OPTGROUP' ? option.parentElement : null;
     return {
-      label: option.label.slice(0, ${MAX_SELECT_POPUP_LABEL_LENGTH}),
+      label: clipLabel(option.label),
       disabled: option.disabled || Boolean(group && group.disabled),
       hidden: option.hidden || getComputedStyle(option).display === 'none' || Boolean(group && isHiddenGroup(group)),
-      group: group ? group.label.slice(0, ${MAX_SELECT_POPUP_LABEL_LENGTH}) : null
+      group: group ? clipLabel(group.label) : null
     };
   });
   return JSON.stringify({
@@ -88,13 +91,13 @@ export function buildRemoteSelectOptionChoiceExpression(choice: {
   optionCount: number
   label: string
 }): string {
-  return `(() => {
+  return `(() => {${CLIP_SELECT_LABEL}
   const opened = window[${OPENED_SELECT_KEY}];
   const select = opened ? opened.deref() : null;
   const option = select ? select.options[${JSON.stringify(choice.index)}] : null;
   const group = option && option.parentElement && option.parentElement.tagName === 'OPTGROUP' ? option.parentElement : null;
   // The page changed the select while the picker was open; choosing could hit the wrong option.
-  if (!option || !select.isConnected || select.disabled || select.options.length !== ${JSON.stringify(choice.optionCount)} || option.disabled || (group && group.disabled) || option.label.slice(0, ${MAX_SELECT_POPUP_LABEL_LENGTH}) !== ${JSON.stringify(choice.label)}) {
+  if (!option || !select.isConnected || select.disabled || select.options.length !== ${JSON.stringify(choice.optionCount)} || option.disabled || (group && group.disabled) || clipLabel(option.label) !== ${JSON.stringify(choice.label)}) {
     return 'stale';
   }
   if (select.selectedIndex === option.index) { return 'unchanged'; }
