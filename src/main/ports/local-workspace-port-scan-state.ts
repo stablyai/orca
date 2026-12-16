@@ -21,6 +21,7 @@ let metadataScanSequence = 0
 let reusedListenerKeys = new Set<string>()
 
 export type WorkspacePortScanOptions = {
+  repoId?: string
   background?: boolean
   requireMetadata?: boolean
   probeCache?: WorkspacePortProbeSnapshot

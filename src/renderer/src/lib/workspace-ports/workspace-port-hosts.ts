@@ -2,9 +2,8 @@ import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runt
 import { authorityKey } from '../../../../shared/execution-host/host-authority'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { resolveOwner, resolveOwnerOfRoute } from '@/lib/workspace/ownership/resolve-owner'
-import type { WorktreeOperationOwnerRecord } from '@/lib/workspace/ownership/worktree-operation-route'
+import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
 import { routeForOwner } from '@/lib/workspace/ownership/worktree-owner-route'
-import { findIndexedWorktrees } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { buildExecutionHostRegistry } from '../../../../shared/execution-host/execution-host-registry'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
@@ -12,6 +11,7 @@ import { isRemovedRuntimeHostId } from '@/store/host-catalog/removed-runtime-hos
 import type { AppState } from '@/store/types'
 import { getCachedHasAnyWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
+  selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -91,41 +91,41 @@ export function workspacePortScanTargets(
 
 /** A streamed browser tab must name a workspace on the endpoint that reported the listener. */
 export function workspaceForExternalPort(
-  state: WorktreeRuntimeOwnerState,
+  state: WorktreeRuntimeOwnerState & Pick<AppState, 'getKnownWorktreeById'>,
   host: ExecutionHostId
 ): string | null {
-  const matches = (owner: ReturnType<typeof resolveOwner>): boolean =>
-    owner.kind === 'resolved' && authorityKey(owner.owner) === host
-  const worktrees = selectWorktreesByRepo(state)
-  const matchesRow = (row: WorktreeOperationOwnerRecord): boolean => {
+  const canActivate = (workspaceId: string): boolean => {
+    // Activation can reject a physical local twin or resolve it through the detected catalog.
+    const row = state.getKnownWorktreeById(workspaceId, host)
+    if (!row || isWorktreeRetiredByRemoval(row)) {
+      return false
+    }
     const route = routeForOwner(row)
-    return matches(
-      route?.runtimeEnvironmentId
-        ? resolveOwnerOfRoute(state, row.id, route)
-        : resolveOwner(state, { workspaceId: row.id, hostId: row.hostId })
-    )
+    const owner = route?.runtimeEnvironmentId
+      ? resolveOwnerOfRoute(state, workspaceId, route)
+      : resolveOwner(state, { workspaceId, hostId: row.hostId })
+    return owner.kind === 'resolved' && authorityKey(owner.owner) === host
   }
   const active = state.activeWorktreeId
-  if (active) {
-    const rows = findIndexedWorktrees(worktrees, active)
-    if (
-      rows.length ? rows.some(matchesRow) : matches(resolveOwner(state, { workspaceId: active }))
-    ) {
-      return active
-    }
+  if (active && canActivate(active)) {
+    return active
   }
-  for (const rows of Object.values(worktrees ?? {})) {
-    const row = rows.find(matchesRow)
+  for (const rows of Object.values(selectWorktreesByRepo(state) ?? {})) {
+    const row = rows.find(({ id }) => canActivate(id))
     if (row) {
       return row.id
     }
   }
   for (const folder of selectFolderWorkspaces(state) ?? []) {
     const id = folderWorkspaceKey(folder.id)
-    if (
-      matches(resolveOwner(state, { workspaceId: id, hostId: folder.executionHostId ?? undefined }))
-    ) {
+    if (canActivate(id)) {
       return id
+    }
+  }
+  for (const { worktrees } of Object.values(selectDetectedWorktreesByRepo(state) ?? {})) {
+    const row = worktrees.find(({ id }) => canActivate(id))
+    if (row) {
+      return row.id
     }
   }
   return null

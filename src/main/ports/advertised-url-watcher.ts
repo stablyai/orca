@@ -14,7 +14,9 @@ import {
 import { considerAdvertisedUrl } from './advertised-url-cache-update'
 import {
   collectTrackedAdvertisedUrlWorktreeIds,
+  listenerScanState,
   lookupBestAdvertisedUrl,
+  pruneOrphanedLocalSnapshots,
   shouldEvictAdvertisedUrlAfterScan,
   updateAdvertisedUrlScanSnapshots,
   type AdvertisedUrlScanSnapshot
@@ -57,6 +59,7 @@ export class AdvertisedUrlWatcher {
   private readonly localPtys = new Set<string>()
   private readonly pending = new Map<string, string>()
   private readonly cache = new Map<CacheKey, AdvertisedUrl>()
+  private removalGeneration = 0
   private readonly scanSnapshots = new Map<string, AdvertisedUrlScanSnapshot>()
   private readonly validationBaselines = new Map<CacheKey, ListenerScanState>()
   private readonly startupAbsentAllowances = new Set<CacheKey>()
@@ -117,7 +120,12 @@ export class AdvertisedUrlWatcher {
     }
   }
 
+  get worktreeRemovalGeneration(): number {
+    return this.removalGeneration
+  }
+
   forgetWorktree(worktreeId: string): void {
+    this.removalGeneration += 1
     // Reused worktree IDs must not inherit removed-worktree scan baselines. A teammate's own
     // terminals (bound under their key) go with the Home they run in.
     for (const [ptyId, boundWorktreeId] of this.ptyToWorktree) {
@@ -167,6 +175,8 @@ export class AdvertisedUrlWatcher {
     }
     const timestamp = now ?? this.now()
     for (const url of extractUrlCandidates(finalized)) {
+      const listeners = this.scanSnapshots.get(worktreeId)?.listeners
+      const port = url.port ? Number(url.port) : url.protocol === 'https:' ? 443 : 80
       const events = considerAdvertisedUrl({
         url,
         ptyId,
@@ -175,10 +185,7 @@ export class AdvertisedUrlWatcher {
         cache: this.cache,
         validationBaselines: this.validationBaselines,
         startupAbsentAllowances: this.startupAbsentAllowances,
-        currentScanState: this.currentScanStateFor(
-          worktreeId,
-          url.port ? Number(url.port) : url.protocol === 'https:' ? 443 : 80
-        ),
+        currentScanState: listeners && listenerScanState(listeners, port),
         maxCacheEntries: this.maxCacheEntries
       })
       for (const event of events) {
@@ -198,12 +205,8 @@ export class AdvertisedUrlWatcher {
   }
 
   lookup(worktreeId: string, port: number, currentListenerPid?: number): AdvertisedUrl | undefined {
-    const key = cacheKey(worktreeId, port)
-    const entry = this.cache.get(key)
-    if (!entry) {
-      return undefined
-    }
-    if (currentListenerPid !== undefined) {
+    const entry = this.cache.get(cacheKey(worktreeId, port))
+    if (entry && currentListenerPid !== undefined) {
       if (entry.validatedListenerPid === undefined) {
         entry.validatedListenerPid = currentListenerPid
       } else if (entry.validatedListenerPid !== currentListenerPid) {
@@ -234,8 +237,12 @@ export class AdvertisedUrlWatcher {
   }
 
   reconcileWorkspaces(
-    observations: ReadonlyMap<string, readonly AdvertisedUrlListenerObservation[]>
+    observations: ReadonlyMap<string, readonly AdvertisedUrlListenerObservation[]>,
+    fullScan = false
   ): void {
+    if (fullScan) {
+      pruneOrphanedLocalSnapshots(this.scanSnapshots, observations)
+    }
     this.reconcileObservedWorkspaces(
       'local',
       new Map([...observations].map(([id, listeners]) => [id, observedListenersByPort(listeners)]))
@@ -254,9 +261,7 @@ export class AdvertisedUrlWatcher {
       if (!observedByPort) {
         continue
       }
-      const current = observedByPort.has(entry.port)
-        ? ({ kind: 'present', pid: observedByPort.get(entry.port) } as const)
-        : ({ kind: 'absent' } as const)
+      const current = listenerScanState(observedByPort, entry.port)
 
       if (
         shouldEvictAdvertisedUrlAfterScan({
@@ -313,6 +318,7 @@ export class AdvertisedUrlWatcher {
   }
 
   clear(): void {
+    this.removalGeneration += 1
     this.buffers.clear()
     this.ptyToWorktree.clear()
     this.localPtys.clear()
@@ -321,14 +327,6 @@ export class AdvertisedUrlWatcher {
     this.scanSnapshots.clear()
     this.validationBaselines.clear()
     this.startupAbsentAllowances.clear()
-  }
-
-  private currentScanStateFor(worktreeId: string, port: number): ListenerScanState | undefined {
-    const snapshot = this.scanSnapshots.get(worktreeId)?.listeners
-    if (!snapshot) {
-      return undefined
-    }
-    return snapshot.has(port) ? { kind: 'present', pid: snapshot.get(port) } : { kind: 'absent' }
   }
 }
 

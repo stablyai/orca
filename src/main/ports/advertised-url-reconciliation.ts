@@ -15,6 +15,24 @@ export type AdvertisedUrlScanSnapshot = {
   listeners: Map<number, number | undefined>
 }
 
+export function listenerScanState(
+  listeners: ReadonlyMap<number, number | undefined>,
+  port: number
+): ListenerScanState {
+  return listeners.has(port) ? { kind: 'present', pid: listeners.get(port) } : { kind: 'absent' }
+}
+
+export function pruneOrphanedLocalSnapshots(
+  snapshots: Map<string, AdvertisedUrlScanSnapshot>,
+  observations: ReadonlyMap<string, unknown>
+): void {
+  for (const [id, snapshot] of snapshots) {
+    if (snapshot.source === 'local' && !observations.has(id)) {
+      snapshots.delete(id)
+    }
+  }
+}
+
 export function updateAdvertisedUrlScanSnapshots(
   scanSnapshots: Map<string, AdvertisedUrlScanSnapshot>,
   source: AdvertisedUrlScanSnapshot['source'],

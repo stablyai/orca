@@ -23,7 +23,7 @@ type HostScans = {
   target: RuntimeClientTarget
   generation: number
   pollGeneration?: number
-  pending?: { mode: WorkspacePortScanMode; request: WorkspacePortScanRequest }
+  pending?: { mode: WorkspacePortScanMode; fresh: boolean; request: WorkspacePortScanRequest }
 }
 
 const hosts = new Map<string, HostScans>()
@@ -69,8 +69,10 @@ export function startWorkspacePortScan(
     return null
   }
   // Only coalesce with the latest scan. Explicit refreshes must observe changes since opening.
-  if (!fresh && host.pending) {
-    if (host.pending.mode === mode) {
+  if (host.pending && (!fresh || (polling && host.pending.fresh))) {
+    // A quiet opener can disappear before the result. Give the poll its own publication path.
+    const joinQuiet = polling && host.pending.mode === 'manual' && !host.pending.fresh
+    if (host.pending.mode === mode || joinQuiet) {
       if (polling) {
         host.pollGeneration = host.generation
       }
@@ -111,6 +113,6 @@ export function startWorkspacePortScan(
       }
     })
   }
-  host.pending = { mode, request }
+  host.pending = { mode, fresh, request }
   return request
 }

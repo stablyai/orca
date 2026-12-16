@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { isFollowableRelayedWslHost } from '../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import type { RelayedWslHostView } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
+import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -73,4 +76,58 @@ export function useQuietPortScan(scope: ScanScope | null): boolean {
     }
   }, [scope])
   return scope !== null && pending
+}
+
+// Without workspaces, an open popover follows additions and reawakened relays without an idle poller.
+export function useVisiblePortScanAdditions(
+  enabled: boolean,
+  targets: readonly RuntimeClientTarget[],
+  relayedHosts: ReadonlyMap<string, RelayedWslHostView>,
+  refresh: (options: {
+    force: true
+    targets: RuntimeClientTarget[]
+    freshKeys: ReadonlySet<string>
+  }) => Promise<void>
+): void {
+  const waitingRelays = useRef(new Set<string>())
+  useEffect(() => {
+    if (!enabled) {
+      waitingRelays.current.clear()
+      return
+    }
+    const waiting = new Set<string>()
+    const followable = targets.filter((target) => {
+      const relay = target.kind === 'environment' && relayedHosts.get(target.environmentId)
+      if (!relay) {
+        return true
+      }
+      const ready = isFollowableRelayedWslHost(relay)
+      if (!ready || waitingRelays.current.has(relay.environmentId)) {
+        waiting.add(relay.environmentId)
+      }
+      return ready
+    })
+    waitingRelays.current = waiting
+    const refreshVisible = (): void => {
+      const scans = useAppStore.getState().workspacePortScansByKey
+      const freshKeys = new Set<string>()
+      const additions = followable.filter((target) => {
+        const key = workspacePortScanKeyForTarget(target)
+        // A pre-recovery request can still be returning an unavailable result.
+        if (target.kind === 'environment' && waiting.delete(target.environmentId)) {
+          freshKeys.add(key)
+        }
+        return (freshKeys.has(key) || !scans[key]) && isPortScanVisible(key)
+      })
+      if (additions.length) {
+        void refresh({ force: true, targets: additions, freshKeys })
+      }
+    }
+    if (isWindowVisible()) {
+      refreshVisible()
+      return
+    }
+    document.addEventListener('visibilitychange', refreshVisible, { once: true })
+    return () => document.removeEventListener('visibilitychange', refreshVisible)
+  }, [enabled, targets, relayedHosts, refresh])
 }

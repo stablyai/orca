@@ -163,7 +163,8 @@ export function reconcileAdvertisedUrls(
   worktrees: readonly NormalizedWorkspacePortProbe[],
   urlWatcher: Pick<AdvertisedUrlWatcher, 'reconcileWorkspaces'> &
     Partial<Pick<AdvertisedUrlWatcher, 'getTrackedWorktreeIds'>>,
-  scannedWorktreeIds?: ReadonlySet<string>
+  scannedWorktreeIds?: ReadonlySet<string>,
+  fullScan = false
 ): void {
   const observationsByWorktree = new Map<string, { port: number; pid?: number }[]>()
   if (urlWatcher.getTrackedWorktreeIds && scannedWorktreeIds) {
@@ -191,7 +192,7 @@ export function reconcileAdvertisedUrls(
     }
   }
   // Invalidate disappeared/changed listeners before lazy lookup can pin a stale banner.
-  urlWatcher.reconcileWorkspaces(observationsByWorktree)
+  urlWatcher.reconcileWorkspaces(observationsByWorktree, fullScan)
 }
 
 export function compareWorkspacePorts(a: WorkspacePort, b: WorkspacePort): number {

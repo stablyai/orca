@@ -38,7 +38,8 @@ export class WorkspacePortProbeSnapshot {
     revision: number,
     cacheKey: string,
     probes: readonly WorkspacePortProbe[],
-    normalized: readonly NormalizedWorkspacePortProbe[]
+    normalized: readonly NormalizedWorkspacePortProbe[],
+    readonly repoId?: string
   ) {
     this.revision = revision
     this.cacheKey = cacheKey
@@ -59,6 +60,10 @@ export class WorkspacePortProbeSnapshot {
     this.uniquePaths = uniquePaths
     this.aliasesComplete = uniquePaths.length === 0
     this.aliasesCompleteGeneration = this.aliasesComplete ? owner.aliasRemovalGeneration : -1
+  }
+
+  isCurrent(): boolean {
+    return this.revision === this.owner.revision
   }
 
   hasPath(workspacePath: string): boolean {
@@ -82,7 +87,7 @@ export class WorkspacePortProbeSnapshot {
   }
 
   recordAlias(workspacePath: string, normalizedRealpath: string | null, now: number): boolean {
-    if (this.revision !== this.owner.revision) {
+    if (!this.isCurrent()) {
       return false
     }
     const base = this.normalizedByRawPath.get(workspacePath)
@@ -92,7 +97,7 @@ export class WorkspacePortProbeSnapshot {
   }
 
   invalidateAlias(workspacePath: string): void {
-    if (this.revision === this.owner.revision) {
+    if (this.isCurrent()) {
       this.owner.invalidateAlias(workspacePath)
     }
   }
@@ -244,7 +249,8 @@ class StorePortProbeCache {
       this.revision,
       `${this.revision}:repo:${repoId}`,
       probes,
-      normalized
+      normalized,
+      repoId
     )
     if (probes.length > 0) {
       this.byRepoId.set(repoId, repoSnapshot)
@@ -303,6 +309,7 @@ export function getCachedStoreWorkspacePortProbeSnapshot(
     oneShot.revision,
     `uncached:${repoId ? `repo:${repoId}` : 'all'}:${rows.join('\n')}`,
     probes,
-    normalizeProbes(probes)
+    normalizeProbes(probes),
+    repoId
   )
 }

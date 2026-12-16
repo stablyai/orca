@@ -21,7 +21,10 @@ import {
   selectWorkspacePortHosts,
   workspacePortScanTargets
 } from '@/lib/workspace-ports/workspace-port-hosts'
-import { isPortScanVisible } from '@/lib/workspace-ports/use-quiet-port-scan'
+import {
+  isPortScanVisible,
+  useVisiblePortScanAdditions
+} from '@/lib/workspace-ports/use-quiet-port-scan'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   mergeWorkspacePortScans,
@@ -50,6 +53,7 @@ const WORKSPACE_PORT_ADVERTISED_URL_SETTLE_MS = 1_000
 type WorkspacePortScannerRefreshOptions = {
   force?: boolean
   activation?: boolean
+  freshKeys?: ReadonlySet<string>
   targets?: readonly RuntimeClientTarget[]
 }
 // Why: keep live ports through one dropped SSH/IPC scan while reachable empty scans clear now.
@@ -162,7 +166,11 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
               : isPortScanVisible(key)
                 ? 'visible'
                 : 'poll'
-          const request = startWorkspacePortScan(target, { mode, polling: true })
+          const request = startWorkspacePortScan(target, {
+            mode,
+            polling: true,
+            fresh: options.freshKeys?.has(key)
+          })
           if (!request) {
             return null
           }
@@ -277,28 +285,13 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
     } else {
       replaceWorkspacePortScans(retainedScans, nextProjection)
     }
-    // Resuming after disable requires fresh cadence; enabled host-set changes probe only additions.
-    const targetsToRefresh =
-      wasDisabled && hasWorkspaces
-        ? targets
-        : targets.filter((target) => !retainedScans[workspacePortScanKeyForTarget(target)])
     if (!hasWorkspaces) {
-      // Follow host changes in an open popover without installing an idle poller.
-      const refreshVisibleAdditions = (): void => {
-        const additions = targetsToRefresh.filter((target) =>
-          isPortScanVisible(workspacePortScanKeyForTarget(target))
-        )
-        if (additions.length) {
-          void refresh({ force: true, targets: additions })
-        }
-      }
-      if (isWindowVisible()) {
-        refreshVisibleAdditions()
-        return
-      }
-      document.addEventListener('visibilitychange', refreshVisibleAdditions, { once: true })
-      return () => document.removeEventListener('visibilitychange', refreshVisibleAdditions)
+      return
     }
+    // Resuming after disable requires fresh cadence; enabled host-set changes probe only additions.
+    const targetsToRefresh = wasDisabled
+      ? targets
+      : targets.filter((target) => !retainedScans[workspacePortScanKeyForTarget(target)])
     // Visible changes preserve retained hosts’ cadence; hidden additions get their targeted scan on reveal.
     let shouldRefreshOnlyNewTargets = isWindowVisible() || targetsToRefresh.length > 0
 
@@ -331,6 +324,8 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
     setWorkspacePortScanProjection,
     replaceWorkspacePortScans
   ])
+
+  useVisiblePortScanAdditions(enabled && !hasWorkspaces, scanTargets, relayedHosts, refresh)
 
   useEffect(() => {
     const previous = previousWorkspaceHosts.current

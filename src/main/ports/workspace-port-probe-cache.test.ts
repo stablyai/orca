@@ -395,6 +395,40 @@ describe('workspace-port-probe-cache', () => {
     expect(reconcileSpy.mock.calls[1]?.[0]?.has(activeId)).toBe(true)
   })
 
+  it('does not restore local listener evidence after a worktree disappears mid-scan', async () => {
+    const watcher = new AdvertisedUrlWatcher()
+    const id = `repo::${workDir}`
+    const probe = { id, repoId: 'repo', displayName: 'App', path: workDir }
+    const delayed = Promise.withResolvers<PlatformListeningPortScan>()
+    vi.spyOn(platformScanner, 'scanPlatformListeningPorts').mockReturnValueOnce(delayed.promise)
+    const scan = scanWorkspacePorts([probe], watcher)
+    watcher.forgetWorktree(id)
+    delayed.resolve({
+      metadataAvailable: true,
+      ports: [{ host: '127.0.0.1', port: 5173, pid: 42, cwd: workDir }]
+    })
+    expect((await scan).ports[0]?.kind).toBe('workspace')
+    expect(watcher.hasLocalScanEvidence()).toBe(false)
+  })
+
+  it('prunes orphaned local snapshots only after a complete full scan and preserves SSH', async () => {
+    const store = createStore()
+    const watcher = new AdvertisedUrlWatcher()
+    watcher.reconcileWorkspaces(new Map([['gone::/app', [{ port: 5173 }]]]))
+    watcher.reconcileScan(['ssh::/other'], [{ port: 3000 }])
+    vi.spyOn(platformScanner, 'scanPlatformListeningPorts')
+      .mockResolvedValueOnce({ ports: [], metadataAvailable: false })
+      .mockResolvedValue({ ports: [], metadataAvailable: true })
+    const full = getCachedStoreWorkspacePortProbes(store)
+    const scoped = getCachedStoreWorkspacePortProbes(store, 'repo')
+    await scanWorkspacePorts([], watcher, { probeCache: full })
+    await scanWorkspacePorts([], watcher, { probeCache: scoped })
+    expect(watcher.hasLocalScanEvidence()).toBe(true)
+    await scanWorkspacePorts([], watcher, { probeCache: full, background: true })
+    expect(watcher.getTrackedWorktreeIds()).toEqual(new Set(['ssh::/other']))
+    expect((await scanWorkspacePorts([], watcher, { background: true })).skipped).toBe(true)
+  })
+
   it('shares an observation by revision but queues a fresh one even if the first fails', async () => {
     const store = createStore()
     const wt1 = join(workDir, 'wt-live')

@@ -1,4 +1,7 @@
 import { expect, it } from 'vitest'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { WorkspacePortScanResult } from '../../../../shared/workspace/ports/workspace-ports'
 import {
@@ -28,13 +31,20 @@ it('keeps duplicate external listeners on their own hosts and selects a matching
     'environment:dev:west:all': scan,
     'all-hosts:all': scan
   })
-  const state = {
+  const store = createTestStore()
+  store.setState({
     activeWorktreeId: 'app::/app',
+    worktreesByRepo: { app: [makeWorktree({ id: 'app::/app', repoId: 'app', hostId: 'local' })] },
     activeWorkspaceExecutionHostId: 'local',
     folderWorkspaces: [
-      { id: 'remote', projectGroupId: 'team', executionHostId: 'runtime:dev:west' }
+      makeFolderWorkspace({
+        id: 'remote',
+        projectGroupId: 'team',
+        executionHostId: 'runtime:dev%3Awest'
+      })
     ]
-  } as const
+  })
+  const state = store.getState()
   expect(
     rows.map(({ runtimeTarget }) =>
       workspaceForExternalPort(state, getRuntimeTargetHostId(runtimeTarget))
@@ -44,19 +54,45 @@ it('keeps duplicate external listeners on their own hosts and selects a matching
 })
 
 it('treats a paired runtime’s local checkout as local only to that runtime', () => {
-  const checkout = {
+  const checkout = makeWorktree({
     id: 'app::/app',
     repoId: 'app',
     hostId: 'local',
     runtimeOwnerEnvironmentId: 'dev'
-  } as const
-  const state = {
+  })
+  const store = createTestStore()
+  store.setState({
     activeWorktreeId: checkout.id,
     activeWorkspaceExecutionHostId: 'local',
     worktreesByRepo: { app: [checkout] }
-  } as const
+  })
+  const state = store.getState()
   expect(workspaceForExternalPort(state, 'local')).toBeNull()
   expect(workspaceForExternalPort(state, 'runtime:dev')).toBe('app::/app')
+})
+
+it('falls back when local activation cannot distinguish twins until detection resolves them', () => {
+  const local = makeWorktree({ id: 'app::/app', repoId: 'app', hostId: 'local' })
+  const paired = { ...local, runtimeOwnerEnvironmentId: 'dev' }
+  const fallback = { ...local, id: 'app::/other' }
+  const store = createTestStore()
+  store.setState({
+    activeWorktreeId: local.id,
+    activeWorkspaceExecutionHostId: 'local',
+    worktreesByRepo: { app: [local, paired, fallback] }
+  })
+  expect(workspaceForExternalPort(store.getState(), 'local')).toBe('app::/other')
+  store.setState({
+    detectedWorktreesByRepo: {
+      app: {
+        repoId: 'app',
+        authoritative: true,
+        source: 'git',
+        worktrees: [{ ...local, ownership: 'orca-managed', selectedCheckout: true, visible: true }]
+      }
+    }
+  })
+  expect(workspaceForExternalPort(store.getState(), 'local')).toBe('app::/app')
 })
 
 it('keeps identical workspace listeners on separate scan targets even with the same owner and PID', () => {
