@@ -11,6 +11,7 @@ vi.mock('../hooks/plugin-hook-dispatch', () => ({
 const { notifyAgentTurnAfter } = await import('./plugin-agent-turn-after-hook')
 
 function row(overrides: Record<string, unknown> = {}): EnrichedAgentHookEventPayload {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial test fixture; the hook only reads the fields set here.
   return {
     paneKey: 'tab-1:leaf-1',
     source: 'claude',
