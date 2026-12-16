@@ -21,6 +21,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
 import { HostedReviewUnlinkMenuItem } from '@/components/source-control/HostedReviewUnlinkMenuItem'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -59,6 +60,8 @@ export function PullRequestSidebarHeader(props: {
   review: ChecksPanelReview
   model: Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
   titleInputRef: React.RefObject<HTMLInputElement | null>
+  author?: string | null
+  authorAvatarUrl?: string | null
   onBack?: () => void
   hideLinkActions?: boolean
   inlineActions?: React.ReactNode
@@ -113,7 +116,7 @@ export function PullRequestSidebarHeader(props: {
     hint ? `${openLabel}. ${hint}` : openLabel
   ].join(' · ')
   return (
-    <div className="flex flex-col px-4 pt-[13px] pb-[14px]">
+    <div className="flex flex-col px-4 pt-1 pb-[14px]">
       <div className="flex min-h-7 items-center gap-2">
         {props.onBack && (
           <Button
@@ -268,24 +271,31 @@ export function PullRequestSidebarHeader(props: {
           <Pencil className="mt-[3px] size-3 shrink-0 text-muted-foreground/70 transition-opacity can-hover:opacity-0 group-hover/title:opacity-100" />
         </button>
       )}
-      {ageText && (
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <time
-                dateTime={review.updatedAt}
-                className="mt-1 inline-block w-fit whitespace-nowrap text-xs text-muted-foreground"
-              >
-                {ageText}
-              </time>
-            </TooltipTrigger>
-            {fullDateTooltip && (
-              <TooltipContent side="bottom" align="start" sideOffset={4}>
-                {fullDateTooltip}
-              </TooltipContent>
-            )}
-          </Tooltip>
-        </TooltipProvider>
+      {(props.author || ageText) && (
+        <div className="mt-1 flex min-w-0 items-center whitespace-nowrap text-xs">
+          {props.author && (
+            <>
+              <GitHubUserAvatar
+                login={props.author}
+                avatarUrl={props.authorAvatarUrl ?? null}
+                className="size-4 text-3xs"
+              />
+              <span className="ms-1.5 min-w-0 truncate text-foreground">{props.author}</span>
+            </>
+          )}
+          {props.author && ageText && (
+            <span className="shrink-0 whitespace-pre text-muted-foreground"> · </span>
+          )}
+          {ageText && (
+            <time
+              dateTime={review.updatedAt}
+              title={fullDateTooltip ?? undefined}
+              className="shrink-0 text-muted-foreground"
+            >
+              {ageText}
+            </time>
+          )}
+        </div>
       )}
       {props.actionError && (
         <div className="mt-1.5">
