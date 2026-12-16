@@ -58,7 +58,7 @@ function parseNpmDebugLog(text: string): NpmFailure {
     const [, level, message = ''] = /^\d+ ([a-z]+)(?: (.*))?$/.exec(line) ?? []
     if (level === 'error') {
       // A stack's frames say nothing to the user; Node prints the cause after them.
-      if (!/^\s+at \S/.test(message)) {
+      if (!/^\s+(?:at \S|\.\.\. \d+ lines matching )/.test(message)) {
         errors.push(message.trimEnd())
       }
     } else if (level === 'verbose' && message.startsWith('argv ')) {
@@ -127,7 +127,8 @@ async function dryRunFailures(
   env: Record<string, string>,
   dir: string
 ): Promise<NpmFailure[]> {
-  const args = ['install', '--global', '--dry-run', '--no-audit', '--no-fund', spec]
+  // npm's default retries outlast the time limit, which would leave an unreachable registry unexplained.
+  const args = ['install', '--global', '--dry-run', '--fetch-retries=0', spec]
   await runNpm(args, env, DRY_RUN_MS)
   return (await readNpmRuns(dir)).failures
 }

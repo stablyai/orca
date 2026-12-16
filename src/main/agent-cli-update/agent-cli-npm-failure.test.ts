@@ -76,7 +76,7 @@ const NPM_VIEW_FAILED = `7 verbose title npm view opencode-ai version
 17 verbose exit 1
 `
 const NPM_11_TOO_NEW = `6 verbose title npm install @openai/codex@0.178.0
-7 verbose argv "install" "--global" "--dry-run" "--no-audit" "--no-fund" "@openai/codex@0.178.0"
+7 verbose argv "install" "--global" "--dry-run" "--fetch-retries" "0" "@openai/codex@0.178.0"
 20 error code ETARGET
 21 error notarget No matching version found for @openai/codex@0.178.0 with a date before 11/16/2026, 6:10:18 AM.
 22 error notarget In most cases you or one of your dependencies are requesting a package version that doesn't exist.
@@ -184,7 +184,7 @@ warning: failed to install @moonshot-ai/kimi-code@2.10.1: update install exited 
     expect(note).toContain('min-release-age=30')
     expect(shown).toBe(
       [
-        'npm install --global --dry-run --no-audit --no-fund @openai/codex@0.178.0',
+        'npm install --global --dry-run --fetch-retries 0 @openai/codex@0.178.0',
         'npm error code ETARGET',
         'npm error notarget No matching version found for @openai/codex@0.178.0 with a date before 11/16/2026, 6:10:18 AM.',
         "npm error notarget In most cases you or one of your dependencies are requesting a package version that doesn't exist."
