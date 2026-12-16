@@ -1,3 +1,4 @@
+import React, { createContext, useCallback, useContext, useState } from 'react'
 import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -14,4 +15,41 @@ export function SidebarLoadingStatus({
         ? t('sidebar.loadingBots', 'Loading bots…')
         : t('sidebar.startupWorktreeRefresh.loading', 'Loading workspaces…')
   return <DelayedLoadingStatus label={label} className="mx-3 mb-2 empty:mb-0" />
+}
+
+const LoadingRef = createContext<React.RefCallback<HTMLDivElement> | null>(null)
+
+// Ref detach and attach share a commit, so a handoff between fallbacks keeps the live region mounted.
+export function SidebarLoadingBoundary({
+  section,
+  children
+}: {
+  section: 'activity' | 'bots'
+  children: React.ReactNode
+}): React.JSX.Element {
+  const [pending, setPending] = useState(0)
+  const track = useCallback((node: HTMLDivElement | null) => {
+    if (!node) {
+      return
+    }
+    setPending((count) => count + 1)
+    return () => setPending((count) => count - 1)
+  }, [])
+  return (
+    <LoadingRef.Provider value={track}>
+      {pending > 0 && <SidebarLoadingStatus section={section} />}
+      {children}
+    </LoadingRef.Provider>
+  )
+}
+
+export function LoadingMarker({
+  height,
+  active = true
+}: {
+  height?: number
+  active?: boolean
+}): React.JSX.Element {
+  const ref = useContext(LoadingRef)
+  return <div ref={active ? ref : null} hidden={height === undefined} style={{ height }} />
 }

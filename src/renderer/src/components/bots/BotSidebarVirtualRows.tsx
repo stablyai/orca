@@ -7,9 +7,8 @@ import {
   type ReactNode,
   type RefCallback
 } from 'react'
-import { createPortal } from 'react-dom'
 import { observeElementOffset, observeElementRect, type Range } from '@tanstack/react-virtual'
-import { SidebarLoadingStatus } from '@/components/sidebar/SidebarLoadingStatus'
+import { LoadingMarker } from '@/components/sidebar/SidebarLoadingStatus'
 import { revealElementInScrollContainer } from '@/components/sidebar/worktree-list/navigation/worktree-sidebar-reveal'
 import { useSidebarRowsVirtualizer } from '@/components/sidebar/worktree-list/viewport/use-virtualizer'
 import {
@@ -45,14 +44,14 @@ const observeListOffset: typeof observeElementOffset = (instance, report) =>
 
 export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' | 'group' }>({
   entries,
-  loadingTarget,
+  visible = true,
   draggingId,
   revealId,
   previewId,
   renderEntry
 }: {
   entries: readonly Entry[]
-  loadingTarget?: HTMLElement | null
+  visible?: boolean
   draggingId: string | null
   revealId: string | undefined
   previewId?: string
@@ -64,14 +63,6 @@ export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' |
   ) => ReactNode
 }): React.JSX.Element {
   const [focusedId, setFocusedId] = useState<string | null>(null)
-  const [pendingRows, setPendingRows] = useState(0)
-  const trackPlaceholder = useCallback((node: HTMLDivElement | null) => {
-    if (!node) {
-      return
-    }
-    setPendingRows((count) => count + 1)
-    return () => setPendingRows((count) => count - 1)
-  }, [])
   // Not the list's ref: when the list and rows mount together (sidebar reopen, or the first lazy
   // mount with bots already loaded), it attaches after these layout effects, so nothing is measured.
   const rowsRef = useRef<HTMLDivElement>(null)
@@ -148,12 +139,8 @@ export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' |
   // offset, a stale measure drew the next entry over those lines. In flow, the next entry always
   // starts below it, and a stale measure can only misjudge the spacers.
   const { gaps, tail } = flowSpacers(virtualRows, totalSize)
-  // The status shrinks the scrollport, so tying it to the visible range can hide its own last row.
   return (
     <div ref={rowsRef} className="shrink-0">
-      {pendingRows > 0 && loadingTarget
-        ? createPortal(<SidebarLoadingStatus section="bots" />, loadingTarget)
-        : null}
       {/* flatMap, not map: nested arrays would key rows by window position and remount them on scroll. */}
       {virtualRows.flatMap(({ key, index }, position) => {
         const entry = entries[index]!
@@ -178,7 +165,7 @@ export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' |
             {renderEntry(
               entry,
               index,
-              <div ref={trackPlaceholder} style={{ height: ESTIMATED_ENTRY_HEIGHT }} />,
+              <LoadingMarker active={visible} height={ESTIMATED_ENTRY_HEIGHT} />,
               entry.id === previewId ? revealPreview : undefined
             )}
           </div>

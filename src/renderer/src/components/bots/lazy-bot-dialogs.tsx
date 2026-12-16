@@ -9,6 +9,8 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { useDialogLayout } from '@/components/ui/dialog-layout-context'
+import { DialogCancel } from '@/components/ui/dialog-parts'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   focusBotDialogName,
@@ -61,6 +63,7 @@ function botDialogOpener(): HTMLElement | null {
 
 function PendingBody({ title }: { title: string }): React.JSX.Element {
   const t = useTranslate()
+  const { hasCloseButton } = useDialogLayout()
   return (
     <>
       <DialogHeader data-bot-dialog-pending="">
@@ -71,6 +74,7 @@ function PendingBody({ title }: { title: string }): React.JSX.Element {
         label={t('common.loading', 'Loading…')}
         className="absolute inset-0 items-center justify-center pointer-events-none"
       />
+      {!hasCloseButton && <DialogCancel variant="ghost" className="absolute right-4 bottom-4" />}
     </>
   )
 }

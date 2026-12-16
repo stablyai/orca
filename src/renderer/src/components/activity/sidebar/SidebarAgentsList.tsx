@@ -10,7 +10,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { hasActivityThreadWorkspace } from '@/components/activity/thread-list/activity-thread-actions'
 import { useActivityThreadActionBindings } from '@/components/activity/thread-list/use-activity-thread-action-bindings'
-import { SidebarLoadingStatus } from '@/components/sidebar/SidebarLoadingStatus'
+import { LoadingMarker } from '@/components/sidebar/SidebarLoadingStatus'
 import { SidebarActivityList } from './sidebar-activity-list-preload'
 import { useAgentPaneThreads } from '@/components/activity/threads/use-agent-pane-threads'
 import { getFocusedAgentPaneKeyForWorktree } from '@/components/sidebar/workspace-card/activity/focused-agent-row-highlight'
@@ -205,7 +205,7 @@ function SidebarAgentsListBody({
       ) : null}
       <SidebarActivityList.WithFallback
         recoveryEnabled={visible}
-        fallback={<SidebarLoadingStatus section="activity" />}
+        fallback={visible ? <LoadingMarker /> : null}
         activityFilterInputRef={activityFilterInputRef}
         query={query}
         onQueryChange={setQuery}

@@ -103,6 +103,7 @@ export const WorktreeViewport = React.memo(function WorktreeViewport({
         data-worktree-sidebar
         tabIndex={0}
         role="listbox"
+        aria-busy={virtualizer === null || undefined}
         aria-label={t('auto.components.sidebar.WorktreeList.bfbedc547b', 'Worktrees')}
         aria-orientation="vertical"
         aria-multiselectable="true"

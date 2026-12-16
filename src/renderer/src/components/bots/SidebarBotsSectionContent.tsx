@@ -94,7 +94,6 @@ export function SidebarBotsSectionContent({
   const deleteGroup = useBotGroupDelete()
   const [creation, setCreation] = useState<'new' | 'import' | null>(null)
   const [newMenuOpen, setNewMenuOpen] = useState(false)
-  const [loadingTarget, setLoadingTarget] = useState<HTMLDivElement | null>(null)
   const openNewBot = (): void => {
     setNewMenuOpen(false)
     setCreation('new')
@@ -248,6 +247,8 @@ export function SidebarBotsSectionContent({
       data-bot-window-host-id={windowScoped ? primaryHostId : undefined}
       className={cn(
         'flex min-h-0 flex-col',
+        // Keep the section's live region between the header and the scrolling rows.
+        !windowScoped && '[[role=status]+&]:contents [&>[data-sidebar-section-header]]:order-first',
         windowScoped && 'flex-1',
         tabScoped && 'pt-1',
         searchOpen && 'grow'
@@ -293,7 +294,6 @@ export function SidebarBotsSectionContent({
         }}
       >
         <BotsRevealProvider value={reveal}>
-          <div ref={setLoadingTarget} data-bots-loading-slot={!searchOpen} className="shrink-0" />
           <div
             ref={listRef}
             data-bot-sidebar-list=""
@@ -320,7 +320,7 @@ export function SidebarBotsSectionContent({
               <>
                 {entries.length > 0 ? (
                   <BotSidebarVirtualRows
-                    loadingTarget={loadingTarget}
+                    visible={recoveryEnabled}
                     entries={entries}
                     draggingId={drag.state.draggingGroupId}
                     revealId={revealId}

@@ -1,6 +1,6 @@
 import React from 'react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
-import { SidebarLoadingStatus } from './SidebarLoadingStatus'
+import { LoadingMarker, SidebarLoadingBoundary, SidebarLoadingStatus } from './SidebarLoadingStatus'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { selectRailPageHidesWorkspaceList } from '@/components/app-rail/app-rail-layout'
@@ -25,7 +25,6 @@ export function SidebarActivityBody({
     selectRailPageHidesWorkspaceList
   )
   const visible = props.active && !hiddenByRailPage
-  const fallback = visible ? <SidebarLoadingStatus section="activity" /> : null
   if (!inbox) {
     return !hiddenByRailPage || SidebarAgentsList.isLoaded() ? (
       <RecoverableRenderErrorBoundary
@@ -35,18 +34,20 @@ export function SidebarActivityBody({
         reportAsCrash={visible}
         fallback={visible ? undefined : () => null}
       >
-        <SidebarAgentsList.WithFallback
-          {...props}
-          visible={visible}
-          recoveryEnabled={visible}
-          fallback={fallback}
-        />
+        <SidebarLoadingBoundary section="activity">
+          <SidebarAgentsList.WithFallback
+            {...props}
+            visible={visible}
+            recoveryEnabled={visible}
+            fallback={visible ? <LoadingMarker /> : null}
+          />
+        </SidebarLoadingBoundary>
       </RecoverableRenderErrorBoundary>
     ) : null
   }
   return visible ? (
     <ActivityInbox.WithFallback
-      fallback={fallback}
+      fallback={<SidebarLoadingStatus section="activity" />}
       actionsTarget={props.optionsTarget}
       countTarget={countTarget}
       readFilter={props.readFilter}

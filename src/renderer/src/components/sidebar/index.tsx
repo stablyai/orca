@@ -33,7 +33,7 @@ import { useWorkspaceRevealBodyRedirect } from './worktree-list/navigation/use-w
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
-import { SidebarLoadingStatus } from './SidebarLoadingStatus'
+import { LoadingMarker, SidebarLoadingBoundary, SidebarLoadingStatus } from './SidebarLoadingStatus'
 import { SidebarActivityBody } from './sidebar-activity-body'
 import { LocalGitToolchainScanBanner } from '../repo/toolchain/LocalGitToolchainScanBanner'
 import { SeveredTerminalDaemonBanner } from '../maintenance/terminal-daemon/SeveredTerminalDaemonBanner'
@@ -224,13 +224,15 @@ function Sidebar({
         projectsCollapsed={projectsCollapsed}
         projectsFirst={projectsFirst}
       >
-        <MainSidebarBotsSection.WithFallback
-          recoveryEnabled={sidebarOpen}
-          sidebarOpen={sidebarOpen}
-          fallback={<SidebarLoadingStatus section="bots" />}
-          onOpenBot={closeWorkspaceBoard}
-          reorderable
-        />
+        <SidebarLoadingBoundary section="bots">
+          <MainSidebarBotsSection.WithFallback
+            recoveryEnabled={sidebarOpen}
+            sidebarOpen={sidebarOpen}
+            fallback={<LoadingMarker active={sidebarOpen} />}
+            onOpenBot={closeWorkspaceBoard}
+            reorderable
+          />
+        </SidebarLoadingBoundary>
       </SidebarBotsSplit>
     ) : null
   const projectsSection = (
