@@ -170,7 +170,7 @@ export function createRepoUpdateActions(
           for (const key of ['hiddenAt', 'alwaysShownAt'] as const) {
             if (
               sanitizedUpdates[key] !== undefined &&
-              (updatedRepo?.[key] ?? null) !== sanitizedUpdates[key]
+              (!updatedRepo || (updatedRepo[key] ?? null) !== sanitizedUpdates[key])
             ) {
               return false
             }
