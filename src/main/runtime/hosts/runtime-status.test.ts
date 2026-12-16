@@ -174,7 +174,7 @@ describe('OrcaRuntimeWithGetStatus capability cache', () => {
     )
   })
 
-  it('advertises browser.tab-create-group-split.v1 only where every tabCreate path honors groupSplit', () => {
+  it('advertises browser.tab-create-group-split.v1 wherever browser.tabCreate is served without flipping on engine health', () => {
     const proxy = new Proxy(
       {},
       { get: (_target, prop) => (prop === 'then' ? undefined : () => {}) }
@@ -187,18 +187,17 @@ describe('OrcaRuntimeWithGetStatus capability cache', () => {
       BROWSER_TAB_CREATE_GROUP_SPLIT_RUNTIME_CAPABILITY
     )
 
-    // orcad with a live sidecar/external engine strips groupSplit on server creates.
+    // orcad honors groupSplit on both engine and client-hosted paths and stays stable across engine health changes.
     let engineAvailable = true
     setRuntimeBrowserCommandsFactory(() => commands, {
       headless: true,
       clientHostingWithoutEngine: true,
       isAvailable: () => engineAvailable
     })
-    expect(runtime.getStatus().capabilities).not.toContain(
+    expect(runtime.getStatus().capabilities).toContain(
       BROWSER_TAB_CREATE_GROUP_SPLIT_RUNTIME_CAPABILITY
     )
 
-    // orcad without an engine only creates desktop-hosted pages through serveBrowserTabs.openThenStart.
     engineAvailable = false
     expect(runtime.getStatus().capabilities).toContain(
       BROWSER_TAB_CREATE_GROUP_SPLIT_RUNTIME_CAPABILITY

@@ -84,8 +84,8 @@ export class ServeBrowserTabs {
       return { browserPageId: pageId }
     }
     if (this.savedTabOf(saved, worktreeId, pageId)) {
-      if (page.clientHost) {
-        // Its record outlived its page: its desktop starts it again, never this host's backend.
+      if (page.clientHost || !this.deps.backend()) {
+        // Its record outlived its page: its desktop or out-of-process engine starts it again, never this host's backend.
         return this.starting.run(pageId, start)
       }
       // Another screen drew this page from the frame before it ran: it is this page, started once.
