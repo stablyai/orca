@@ -208,6 +208,8 @@ export function botTurnHomeUpdate(
 /** Waits briefly (default 2s) for an in-flight `turnEnded` before reading home files. */
 export function createBotTurnEndWait<T>(given: ReadonlyMap<string, T>, waitMs = 2_000) {
   const ending = new Map<string, Promise<unknown>>()
+  /** Every turn end not settled yet, even one a turn stopped waiting for. */
+  const running = new Map<string, Promise<unknown>>()
   const drop = (sessionId: string, done: Promise<unknown>): void => {
     if (ending.get(sessionId) === done) {
       ending.delete(sessionId)
@@ -216,10 +218,16 @@ export function createBotTurnEndWait<T>(given: ReadonlyMap<string, T>, waitMs = 
   return {
     track: (sessionId: string, done: Promise<unknown>): void => {
       ending.set(sessionId, done)
-      void done.finally(() => drop(sessionId, done))
+      running.set(sessionId, done)
+      void done.finally(() => {
+        drop(sessionId, done)
+        if (running.get(sessionId) === done) {
+          running.delete(sessionId)
+        }
+      })
     },
     clear: (sessionId: string): boolean => ending.delete(sessionId),
-    pending: (sessionId: string): boolean => ending.has(sessionId),
+    pending: (sessionId: string): boolean => running.has(sessionId),
     stored: async (sessionId: string): Promise<T | undefined> => {
       const pending = given.has(sessionId) ? ending.get(sessionId) : undefined
       if (pending) {

@@ -59,7 +59,15 @@ export function endBotTurnMemory(
       async (recorded) => {
         const soul = await fs.readText(join(entry.folder, 'SOUL.md'))
         const since = given.get(sessionId)?.scannedThrough ?? entry.scannedThrough
-        const journal = await readItems(since)
+        // A read that fails can't tell whether the turn compacted: the copies turn unknown, so the
+        // next turn sends them; the scan position stays for the retry.
+        const journal = await readItems(since).catch((error: unknown) => {
+          const now = given.get(sessionId)
+          if (now) {
+            update(sessionId, compactedBotTurnFiles(now))
+          }
+          throw error
+        })
         const { items } = journal
         const turn = since === null ? items : items.filter((item) => item.sequence > since)
         // A compaction may have dropped the files its history carried. Each compaction row counts

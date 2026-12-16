@@ -122,8 +122,8 @@ function bot(
         body
       })
       context.turnEnded?.('s1', `t${journal.length}`, async (since) => {
-        await gate
         readSince.push(since)
+        await gate
         return { items: [...journal], openerIds: new Map() }
       })
       // The next turn waits for the turn end before it reads.
@@ -442,4 +442,47 @@ it('an unchanged resume with no turn end pending still sends nothing', async () 
   await chat.ended(false)
   await chat.resumed()
   expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
+})
+
+it('a resume after a turn end whose journal read failed sends the files', async () => {
+  const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays', 'person', { turnEndWaitMs: 5 })
+  await chat.started()
+  await chat.turn()
+  await chat.ended(false)
+  // The turn compacted, but its turn end could not read the journal to see it.
+  const failed = Promise.reject(new Error('journal unavailable'))
+  failed.catch(() => {})
+  await chat.ended(true, failed)
+  await chat.resumed()
+  const first = await chat.send()
+  expect(first?.text).toContain('Be brief.')
+  expect(first?.text).toContain('- 2026-11-01 ships on Fridays')
+  // The next turn end's read still covers the failed one's window (a relaunch reads from the start).
+  await chat.ended(false)
+  const [failedSince, retrySince] = chat.readSince.slice(-2)
+  expect(retrySince === null || (failedSince !== null && retrySince <= failedSince)).toBe(true)
+})
+
+it("a resume while a turn end runs past an earlier turn's wait sends the files", async () => {
+  let n = 0
+  const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays', 'person', {
+    recentChats: async () => ({ key: `recent-${++n}`, text: `Recent chats ${n}` }),
+    turnEndWaitMs: 5
+  })
+  await chat.started()
+  await chat.turn()
+  await chat.ended(false)
+  let release = (): void => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await chat.ended(true, gate)
+  // A turn gives up waiting for it; the turn end itself keeps running.
+  await chat.send(false)
+  await chat.resumed()
+  const first = await chat.send()
+  expect(first?.text).toContain('Be brief.')
+  expect(first?.text).toContain('- 2026-11-01 ships on Fridays')
+  release()
+  await new Promise((resolve) => setTimeout(resolve, 0))
 })
