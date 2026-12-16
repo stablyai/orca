@@ -199,7 +199,8 @@ export class SshConnectionStore {
     const snapshot = this.latestRouteSnapshot
     return snapshot &&
       Date.now() - snapshot.builtAt < ROUTE_SNAPSHOT_TTL_MS &&
-      snapshot.fingerprint === this.routeSnapshotFingerprint(loadUserSshConfigWithText().text)
+      snapshot.fingerprint ===
+        this.routeSnapshotFingerprint(loadUserSshConfigWithText({ parseHosts: false }).text)
       ? snapshot
       : null
   }

@@ -2,154 +2,211 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
-import { expandSshConfigIncludes } from './ssh-config-include-expander'
+import { expandSshConfigIncludes, type ExpandedSshConfig } from './ssh-config-include-expander'
 import { resolveSshConfigHomePath } from './ssh-config-path-expansion'
-import { parseSshConfigDirective, splitOpenSshArguments } from './ssh-config-arguments'
-import { sshHostGlobRegExp } from './ssh-host-glob'
+import {
+  parseSshConfigDirective,
+  splitOpenSshArguments,
+  type SshConfigDirective
+} from './ssh-config-arguments'
+import {
+  createHostBlockMatcher,
+  parseSshConfigHostBlock,
+  type SshConfigHostBlock
+} from './ssh-config-host-block'
+import {
+  activeSshConfigProxy,
+  applySshConfigValue,
+  SSH_CONFIG_HOST_KEYS,
+  type SshConfigHost
+} from './ssh-config-host-values'
 
-export type SshConfigHost = {
-  host: string
-  hostname?: string
-  port?: number
-  user?: string
-  identityFile?: string
-  identityFileNone?: boolean
-  identityAgent?: string
-  identitiesOnly?: boolean
-  gssapiAuthentication?: boolean
-  proxyCommand?: string
-  proxyUseFdpass?: boolean
-  proxyJump?: string
+export { activeSshConfigProxy, type SshConfigHost } from './ssh-config-host-values'
+
+type HostBlockDirective = {
+  /** Null for a Match line. */
+  block: SshConfigHostBlock | null
+  /** Entries for the aliases the block names, resolved once while registering aliases. */
+  named: SshConfigHost[]
+  scopeLines: readonly string[] | undefined
+}
+
+const NO_HOSTS: readonly SshConfigHost[] = []
+
+// Why: ssh keeps only the first of ProxyJump/ProxyCommand, and `none` means no key only when no line
+// names one, so an unknown value for the first key leaves the second unknown too.
+const LINKED_UNKNOWN_KEYS: Readonly<Record<string, readonly string[]>> = {
+  proxycommand: ['proxycommand', 'proxyjump'],
+  proxyjump: ['proxyjump', 'proxycommand'],
+  identityfile: ['identityfile', 'none']
 }
 
 /** Parse concrete OpenSSH Host aliases, including multi-pattern blocks; exclude wildcard-only targets. */
 export function parseSshConfig(content: string): SshConfigHost[] {
+  return parseSshConfigLines(content.split('\n'))
+}
+
+function parseSshConfigLines(
+  lines: readonly string[],
+  includeScopes?: ExpandedSshConfig['includeScopes']
+): SshConfigHost[] {
   // Why: OpenSSH applies every matching Host block, so a repeated alias keeps filling its first entry.
   const hostsByAlias = new Map<string, SshConfigHost>()
-  let current: SshConfigHost[] = []
+  const directives: (SshConfigDirective | HostBlockDirective)[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const directive = parseSshConfigDirective(lines[i])
+    if (directive?.key === 'match') {
+      directives.push({ block: null, named: [], scopeLines: includeScopes?.[i] })
+      continue
+    }
+    if (directive?.key !== 'host') {
+      if (directive && SSH_CONFIG_HOST_KEYS.has(directive.key)) {
+        directives.push(directive)
+      }
+      continue
+    }
+    const block = parseSshConfigHostBlock(directive.rawValue)
+    const named = block.aliases.map((alias) => {
+      const entry = hostsByAlias.get(alias) ?? { host: alias }
+      hostsByAlias.set(alias, entry)
+      return entry
+    })
+    directives.push({ block, named, scopeLines: includeScopes?.[i] })
+  }
 
-  for (const rawLine of content.split('\n')) {
-    const directive = parseSshConfigDirective(rawLine)
-    if (!directive) {
+  // Every alias is registered before any values apply, since Host * can precede the aliases it covers.
+  const hosts = [...hostsByAlias.values()]
+  const matcher = createHostBlockMatcher(hostsByAlias, hosts)
+  // Hosts a block names take its values as their own; hosts it matches by glob take them as defaults.
+  let named: readonly SshConfigHost[] = NO_HOSTS
+  let inherited: { targets: readonly SshConfigHost[]; unknown: boolean } = {
+    targets: hosts,
+    unknown: false
+  }
+  // A literal key wins. Null reserves a tokenized fallback that only ssh -G can expand.
+  const wildcardIdentityFiles = new Map<SshConfigHost, string | null>()
+  const wildcardNoKey = new Set<SshConfigHost>()
+  // An earlier Match or skipped block may have claimed a key. Keep literal imports and omit guesses.
+  const keysUnknownOnEveryHost = new Set<string>()
+  const unknownKeysByHost = new Map<SshConfigHost, Set<string>>()
+  const unknownFor = (host: SshConfigHost, key: string): boolean =>
+    keysUnknownOnEveryHost.has(key) || unknownKeysByHost.get(host)?.has(key) === true
+  const markUnknown = (targets: readonly SshConfigHost[], key: string): void => {
+    for (const unknownKey of LINKED_UNKNOWN_KEYS[key] ?? [key]) {
+      if (targets === hosts) {
+        keysUnknownOnEveryHost.add(unknownKey)
+        continue
+      }
+      for (const host of targets) {
+        let keys = unknownKeysByHost.get(host)
+        if (!keys) {
+          keys = new Set()
+          unknownKeysByHost.set(host, keys)
+        }
+        keys.add(unknownKey)
+      }
+    }
+  }
+  const knownTargets = (
+    targets: readonly SshConfigHost[],
+    key: string
+  ): readonly SshConfigHost[] => {
+    if (keysUnknownOnEveryHost.has(key)) {
+      return NO_HOSTS
+    }
+    return unknownKeysByHost.size === 0
+      ? targets
+      : targets.filter((host) => !unknownKeysByHost.get(host)?.has(key))
+  }
+  // A catch-all can recur thousands of times in a generated config. Apply each key once per scope.
+  const inheritedKeys = new WeakMap<readonly SshConfigHost[], Set<string>>()
+  const keysSetInBlock = new Set<string>()
+
+  for (const directive of directives) {
+    if ('block' in directive) {
+      named = directive.named
+      inherited = matcher.match(directive.block, directive.scopeLines)
+      keysSetInBlock.clear()
+      continue
+    }
+
+    if (named.length === 0 && inherited.targets.length === 0) {
       continue
     }
 
     const { key, rawValue } = directive
-
-    if (key === 'host') {
-      const patterns = splitHostPatterns(rawValue)
-      const negatedMatchers = patterns
-        .filter((pattern) => pattern.startsWith('!'))
-        .map((pattern) => sshHostGlobRegExp(pattern.slice(1)))
-      // Why: OpenSSH skips the whole block for an alias that matches any negated pattern, case-sensitively.
-      const concretePatterns = patterns.filter(
-        (pattern) =>
-          !pattern.startsWith('!') &&
-          !pattern.includes('*') &&
-          !pattern.includes('?') &&
-          !negatedMatchers.some((negated) => negated.test(pattern))
-      )
-      if (concretePatterns.length === 0) {
-        current = []
-        continue
-      }
-
-      current = concretePatterns.map((pattern) => {
-        let entry = hostsByAlias.get(pattern)
-        if (!entry) {
-          entry = { host: pattern }
-          hostsByAlias.set(pattern, entry)
-        }
-        return entry
-      })
-      continue
-    }
-
-    if (key === 'match') {
-      current = []
-      continue
-    }
-
-    if (current.length === 0) {
-      continue
-    }
-
     const value = parseScalarConfigValue(rawValue)
+    // Why: an empty IdentityFile names no key.
+    if (key === 'identityfile' && !value) {
+      continue
+    }
+    // `IdentityFile none` and a key path fill different fields.
+    const filledKey = key === 'identityfile' && value.toLowerCase() === 'none' ? 'none' : key
+    if (keysSetInBlock.has(filledKey)) {
+      continue
+    }
+    keysSetInBlock.add(filledKey)
 
-    // Why: OpenSSH uses the first obtained value for single-valued parameters.
-    switch (key) {
-      case 'hostname':
-        for (const host of current) {
-          host.hostname ??= expandHostNameTokens(value, host.host)
-        }
-        break
-      case 'port':
-        for (const host of current) {
-          host.port ??= Number.parseInt(value, 10) || 22
-        }
-        break
-      case 'user':
-        for (const host of current) {
-          host.user ??= value
-        }
-        break
-      case 'identityfile':
-        if (value) {
-          if (value.toLowerCase() === 'none') {
-            for (const host of current) {
-              if (!host.identityFile) {
-                host.identityFileNone = true
-              }
-            }
-          } else {
-            const resolvedPath = resolveSshConfigHomePath(value)
-            for (const host of current) {
-              host.identityFile ??= resolvedPath
-              delete host.identityFileNone
-            }
-          }
-        }
-        break
-      case 'identityagent':
-        for (const host of current) {
-          host.identityAgent ??= resolveSshConfigHomePath(value)
-        }
-        break
-      case 'identitiesonly':
-        for (const host of current) {
-          host.identitiesOnly ??= isSshConfigFlagOn(value)
-        }
-        break
-      case 'gssapiauthentication':
-        for (const host of current) {
-          host.gssapiAuthentication ??= isSshConfigFlagOn(value)
-        }
-        break
-      // Why: ssh keeps only the first of ProxyJump/ProxyCommand across matching blocks; a ProxyJump host sets proxy_command to none.
-      case 'proxycommand':
-        for (const host of current) {
-          if (!activeSshConfigProxy(host.proxyJump)) {
-            // ProxyCommand is a shell snippet; preserve its quotes and # characters.
-            host.proxyCommand ??= rawValue.trim()
-          }
-        }
-        break
-      case 'proxyusefdpass':
-        for (const host of current) {
-          host.proxyUseFdpass ??= isSshConfigFlagOn(value)
-        }
-        break
-      case 'proxyjump':
-        for (const host of current) {
-          if (host.proxyCommand === undefined) {
-            host.proxyJump ??= value
-          }
-        }
-        break
+    applySshConfigValue(key, value, rawValue, named)
+    const { targets, unknown } = inherited
+    // Saved targets have no FD-passing flag. Only ssh -G knows the effective proxy transport.
+    if (targets.length === 0 || key === 'proxyusefdpass') {
+      continue
+    }
+    let seen = inheritedKeys.get(targets)
+    if (!seen) {
+      seen = new Set()
+      inheritedKeys.set(targets, seen)
+    }
+    if (seen.has(filledKey)) {
+      continue
+    }
+    seen.add(filledKey)
+    if (unknown) {
+      markUnknown(targets, filledKey)
+      continue
+    }
+    const wildcardTargets = knownTargets(targets, filledKey)
+    if (wildcardTargets.length === 0) {
+      continue
+    }
+    if (filledKey === 'none') {
+      for (const host of wildcardTargets) {
+        wildcardNoKey.add(host)
+      }
+      continue
+    }
+    if (filledKey !== 'identityfile') {
+      applySshConfigValue(key, value, rawValue, wildcardTargets)
+      continue
+    }
+    const resolvedPath = /%|\$\{/.test(value) ? null : resolveSshConfigHomePath(value)
+    for (const host of wildcardTargets) {
+      if (!wildcardIdentityFiles.has(host)) {
+        wildcardIdentityFiles.set(host, resolvedPath)
+      }
     }
   }
 
-  return [...hostsByAlias.values()]
+  for (const host of hosts) {
+    const wildcardIdentityFile = wildcardIdentityFiles.get(host)
+    if (wildcardIdentityFile) {
+      host.identityFile ??= wildcardIdentityFile
+    }
+    // `IdentityFile none` only means no key when no line names a real one.
+    if (host.identityFile || wildcardIdentityFile === null) {
+      delete host.identityFileNone
+    } else if (wildcardNoKey.has(host) && !unknownFor(host, 'identityfile')) {
+      host.identityFileNone = true
+    }
+  }
+  const skippedGlobBlocks = matcher.skippedGlobBlocks()
+  if (skippedGlobBlocks > 0) {
+    console.warn(
+      `[ssh] SSH config too large: ${skippedGlobBlocks} wildcard Host blocks were not applied to imported hosts`
+    )
+  }
+  return hosts
 }
 
 /** Keep raw patterns and Match presence for alias claims; import parsing intentionally drops routes that cannot become concrete targets. */
@@ -168,7 +225,7 @@ export function parseSshConfigAliasClaims(content: string): SshConfigAliasClaims
       continue
     }
     if (directive.key === 'host') {
-      const patterns = splitHostPatterns(directive.rawValue)
+      const patterns = splitOpenSshArguments(directive.rawValue)
       if (patterns.length > 0) {
         hostPatternGroups.push(patterns)
       }
@@ -182,23 +239,9 @@ export function parseSshConfigAliasClaims(content: string): SshConfigAliasClaims
   return { hostPatternGroups, hasMatchBlock }
 }
 
-// ssh_config(5): HostName accepts only %% and %h (the alias given to ssh, which ssh lowercases); ssh rejects any other token.
-function expandHostNameTokens(value: string, alias: string): string {
-  const lowercaseAlias = alias.toLowerCase()
-  return value.replace(/%([%h])/g, (_, token: string) => (token === '%' ? '%' : lowercaseAlias))
-}
-
-function isSshConfigFlagOn(value: string): boolean {
-  return /^(?:yes|true)$/i.test(value)
-}
-
 function parseScalarConfigValue(input: string): string {
   // OpenSSH scalar values discard wrapping quotes and inline comments.
   return splitOpenSshArguments(input)[0] ?? ''
-}
-
-function splitHostPatterns(input: string): string[] {
-  return splitOpenSshArguments(input)
 }
 
 /** Read and parse the user's ~/.ssh/config file. Returns empty array if not found. */
@@ -207,15 +250,20 @@ export function loadUserSshConfig(): SshConfigHost[] {
 }
 
 /** The parsed hosts plus the Include-expanded text, which fingerprints the config for `ssh -G` caching. */
-export function loadUserSshConfigWithText(): { hosts: SshConfigHost[]; text: string } {
+export function loadUserSshConfigWithText(options?: { parseHosts?: boolean }): {
+  hosts: SshConfigHost[]
+  text: string
+} {
   const configPath = join(homedir(), '.ssh', 'config')
   if (!existsSync(configPath)) {
     return { hosts: [], text: '' }
   }
-
   try {
-    const text = expandSshConfigIncludes(configPath)
-    return { hosts: parseSshConfig(text), text }
+    const { lines, includeScopes } = expandSshConfigIncludes(configPath)
+    return {
+      hosts: options?.parseHosts === false ? [] : parseSshConfigLines(lines, includeScopes),
+      text: lines.join('\n')
+    }
   } catch {
     console.warn(`[ssh] Failed to read SSH config at ${configPath}`)
     return { hosts: [], text: '' }
@@ -257,10 +305,4 @@ export function sshConfigHostsToTargets(
   }
 
   return targets
-}
-
-// OpenSSH treats `none` (any case) as no proxy. Filtered at conversion, not parse, so a stored `none` still
-// blocks later values (first value wins).
-export function activeSshConfigProxy(value: string | undefined): string | undefined {
-  return value && /^none$/i.test(value) ? undefined : value
 }

@@ -115,7 +115,7 @@ export async function resolveUserSshConfigHost(
     ...(resolved.identityAgent ? { identityAgent: resolved.identityAgent } : {}),
     identitiesOnly: resolved.identitiesOnly,
     forwardAgent: resolved.forwardAgent,
-    // Honor explicit Host GSSAPI only; inherited distro defaults must not force an unrequested GSSAPI-first handshake.
+    // Honor GSSAPI the user's own config requests, Host * included; /etc/ssh distro defaults must not force an unrequested GSSAPI-first handshake.
     gssapiAuthentication: configHostRequestsGssapi(configHosts, alias),
     ...(resolved.proxyCommand ? { proxyCommand: resolved.proxyCommand } : {}),
     proxyUseFdpass: resolved.proxyUseFdpass,

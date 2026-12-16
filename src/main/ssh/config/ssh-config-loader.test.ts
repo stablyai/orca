@@ -457,6 +457,159 @@ describe('ssh config repeated Host aliases', () => {
   })
 })
 
+describe('ssh config defaults from top-level lines and wildcard Host blocks', () => {
+  it('applies defaults to matching aliases in file order, including mixed catch-alls', () => {
+    const hosts = parseSshConfig(
+      [
+        'IdentityAgent /tmp/agent.sock',
+        'Host * !bastion',
+        '  User deploy',
+        '  Port 2200',
+        '  ProxyJump bastion',
+        'Host web',
+        '  HostName 10.0.0.1',
+        '  User ops',
+        'Host bastion',
+        '  HostName 10.0.0.9',
+        'Host *.corp',
+        '  HostName %h.example.com',
+        'Host * db.corp',
+        '  Port 2222'
+      ].join('\n')
+    )
+    expect(hosts).toEqual([
+      {
+        host: 'web',
+        hostname: '10.0.0.1',
+        user: 'deploy',
+        port: 2200,
+        proxyJump: 'bastion',
+        identityAgent: '/tmp/agent.sock'
+      },
+      { host: 'bastion', hostname: '10.0.0.9', port: 2222, identityAgent: '/tmp/agent.sock' },
+      {
+        host: 'db.corp',
+        hostname: 'db.corp.example.com',
+        user: 'deploy',
+        port: 2200,
+        proxyJump: 'bastion',
+        identityAgent: '/tmp/agent.sock'
+      }
+    ])
+  })
+
+  it("stores a host's own IdentityFile over an earlier wildcard one, which only fills hosts without a key", () => {
+    const hosts = parseSshConfig(
+      [
+        'IdentityFile none',
+        'Host web1 *.corp',
+        '  IdentityFile /keys/corp',
+        'Host own own.corp',
+        '  IdentityFile /keys/own',
+        'Host web2 tok*',
+        '  IdentityFile /keys/%n.key',
+        'Host web1 web2',
+        '  IdentityFile /keys/later',
+        'Host plain a.corp tok1',
+        'Host *',
+        '  IdentityFile /keys/late'
+      ].join('\n')
+    )
+
+    expect(hosts).toEqual([
+      // A mixed Host line treats the aliases it names as its own, like a literal block.
+      { host: 'web1', identityFile: '/keys/corp' },
+      { host: 'own', identityFile: '/keys/own' },
+      { host: 'own.corp', identityFile: '/keys/own' },
+      { host: 'web2', identityFile: '/keys/%n.key' },
+      { host: 'plain', identityFile: '/keys/late' },
+      { host: 'a.corp', identityFile: '/keys/corp' },
+      // A wildcard key with tokens makes the first key unknown, so later wildcard keys stay out.
+      { host: 'tok1' }
+    ])
+  })
+
+  it('leaves a key a Match block may set unknown, so later wildcard blocks do not fill it', () => {
+    const hosts = parseSshConfig(
+      [
+        'Host *.corp',
+        '  User corpuser',
+        'Host *',
+        '  IdentityFile none',
+        'Match host web1',
+        '  IdentityFile /keys/maybe',
+        '  IdentitiesOnly yes',
+        '  User matched',
+        'Host *b*',
+        '  IdentitiesOnly no',
+        '  GSSAPIAuthentication yes',
+        'Host web1',
+        '  HostName 10.0.0.1',
+        'Host *',
+        '  User fallback',
+        '  Port 2200',
+        'Host db.corp'
+      ].join('\n')
+    )
+
+    expect(hosts).toEqual([
+      { host: 'web1', hostname: '10.0.0.1', port: 2200, gssapiAuthentication: true },
+      { host: 'db.corp', user: 'corpuser', port: 2200, gssapiAuthentication: true }
+    ])
+  })
+
+  it('scopes Includes under literal, glob and Match blocks, and keeps top-level lines after an Include global', () => {
+    const home = makeHome()
+    writeFile(
+      home,
+      '.ssh/config',
+      [
+        'Include top.conf',
+        'Port 2300',
+        'Host web1 db.corp',
+        '  Include named.conf',
+        'Host *.corp',
+        '  Include corp.conf',
+        'Match host nothing',
+        '  Include match.conf',
+        'Host web3 app'
+      ].join('\n')
+    )
+    writeFile(home, '.ssh/top.conf', 'Host web*\n  User webuser\n')
+    // Unlike ssh -G, an alias a nested Include names keeps that block's values (web2 here).
+    writeFile(home, '.ssh/named.conf', 'Host web2 web*\n  IdentityAgent /tmp/named.sock\n')
+    writeFile(home, '.ssh/corp.conf', 'Host *\n  HostName %h.example.com\n')
+    writeFile(home, '.ssh/match.conf', 'Host *\n  User matched\n')
+
+    expect(loadUserSshConfig()).toEqual([
+      { host: 'web1', user: 'webuser', port: 2300, identityAgent: '/tmp/named.sock' },
+      { host: 'db.corp', port: 2300, hostname: 'db.corp.example.com' },
+      { host: 'web2', user: 'webuser', port: 2300, identityAgent: '/tmp/named.sock' },
+      { host: 'web3', user: 'webuser', port: 2300 },
+      { host: 'app', port: 2300 }
+    ])
+  })
+})
+
+it('matches ? by UTF-8 byte and folds only ASCII letters when expanding %h', () => {
+  expect(
+    parseSshConfig(
+      [
+        'Host ?',
+        ' User one',
+        'Host ??',
+        ' User two',
+        'Host *',
+        ' HostName %h.test',
+        'Host ü Üabc'
+      ].join('\n')
+    )
+  ).toEqual([
+    { host: 'ü', user: 'two', hostname: 'ü.test' },
+    { host: 'Üabc', hostname: 'Üabc.test' }
+  ])
+})
+
 describe('ssh config HostName tokens', () => {
   it('expands %h to each lowercased alias and %% to %, leaving plain HostNames unchanged', () => {
     const hosts = parseSshConfig(

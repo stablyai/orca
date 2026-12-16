@@ -20,7 +20,10 @@ const MAX_INCLUDE_GLOB_MATCHES = 256
 const MAX_INCLUDE_FILE_BYTES = 1024 * 1024
 const TARGET_DEPENDENT_INCLUDE_TOKENS = new Set(['h', 'n', 'p', 'r', 'j', 'k', 'C'])
 
-export function expandSshConfigIncludes(configPath: string): string {
+/** Include-expanded config lines; `includeScopes[i]` lists the Host/Match lines enclosing each Include on line i's path. */
+export type ExpandedSshConfig = { lines: string[]; includeScopes: (readonly string[])[] }
+
+export function expandSshConfigIncludes(configPath: string): ExpandedSshConfig {
   const home = homedir()
   const pathApi = getPathApi(configPath)
   const currentUser = getCurrentUser()
@@ -36,28 +39,30 @@ export function expandSshConfigIncludes(configPath: string): string {
     username: currentUser
   }
 
-  return expandSshConfigFile(configPath, context, []).join('\n')
+  const expanded: ExpandedSshConfig = { lines: [], includeScopes: [] }
+  expandSshConfigFile(configPath, context, [], [], expanded)
+  return expanded
 }
 
 function expandSshConfigFile(
   filePath: string,
   context: IncludeExpansionContext,
   activeStack: string[],
-  enclosingBlock = 'Host *'
-): string[] {
+  includeScope: readonly string[],
+  output: ExpandedSshConfig
+): void {
   const canonicalPath = getCanonicalPath(filePath)
   if (!canonicalPath || activeStack.includes(canonicalPath)) {
-    return []
+    return
   }
 
   const rawContent = readCachedFile(canonicalPath, context)
   if (rawContent === null) {
-    return []
+    return
   }
 
-  const expandedLines: string[] = []
   const nextStack = [...activeStack, canonicalPath]
-  let currentBlock = enclosingBlock
+  let currentBlock = includeScope.at(-1) ?? 'Host *'
 
   for (const line of rawContent.split(/\r?\n/)) {
     const directive = parseSshConfigDirective(line)
@@ -65,31 +70,26 @@ function expandSshConfigFile(
       if (directive?.key === 'host' || directive?.key === 'match') {
         currentBlock = line
       }
-      expandedLines.push(line)
+      output.lines.push(line)
+      output.includeScopes.push(includeScope)
       continue
     }
 
     // Why: OpenSSH reads every included file, and the lines after the Include, in the enclosing
     // Host/Match block (readconf.c restores activep), so no file's options may attach to the
-    // last Host of the file before it.
+    // last Host of the file before it. Host blocks inside the file apply only where that
+    // enclosing block does (SSHCONF_NEVERMATCH), so the file carries it as its scope.
+    const nestedScope = [...includeScope, currentBlock]
     for (const includeArg of splitOpenSshArguments(directive.rawValue)) {
       for (const matchedPath of resolveIncludePaths(includeArg, context)) {
-        const includedLines = expandSshConfigFile(matchedPath, context, nextStack, currentBlock)
-        if (includedLines.length > 0) {
-          appendExpandedLines(expandedLines, includedLines)
-          expandedLines.push(currentBlock)
+        const lineCount = output.lines.length
+        expandSshConfigFile(matchedPath, context, nextStack, nestedScope, output)
+        if (output.lines.length > lineCount) {
+          output.lines.push(currentBlock)
+          output.includeScopes.push(includeScope)
         }
       }
     }
-  }
-
-  return expandedLines
-}
-
-function appendExpandedLines(target: string[], lines: readonly string[]): void {
-  // Avoid spreading user-controlled Include lines; large files can exceed JavaScript argument limits.
-  for (const line of lines) {
-    target.push(line)
   }
 }
 
