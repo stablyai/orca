@@ -95,6 +95,7 @@ export async function catchUpClaudeTranscript(input: {
   if (input.leafUuid === '' && input.fromFirstPrompt && (await firstTurnSettled(input.sessionId))) {
     return false
   }
+  let blockedByRunningTurn = false
   let complete = false
   let runningTurnEnd: ClaudeTranscriptTurnEnd | null = null
   let settle: (() => void) | undefined
@@ -146,7 +147,7 @@ export async function catchUpClaudeTranscript(input: {
         throw error
       })
   })
-  if (outcome === 'nothing') {
+  if (outcome === 'nothing' && !blockedByRunningTurn) {
     input.onDeterministicDecline?.()
   }
   const caughtUp = complete && (outcome === 'committed' || outcome === 'checked')
@@ -171,6 +172,7 @@ export async function catchUpClaudeTranscript(input: {
     const planned = await view()
     check()
     if (planned.hasRunningTurn) {
+      blockedByRunningTurn = true
       return null
     }
     // Only a chat on its first turn: an older one without a saved leaf is left as it is.

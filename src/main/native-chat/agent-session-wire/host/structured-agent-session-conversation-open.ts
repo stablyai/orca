@@ -11,6 +11,7 @@ import type { AgentSessionJournal } from '../../agent-session-journal/journal-st
 import { openAgentSessionJournal } from '../../agent-session-journal/journal-store-factory'
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
 import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { UsageLimitContinueIdentity } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import {
@@ -56,6 +57,27 @@ export type StructuredAgentSessionGoneRun = {
   assertCurrent?: () => void
   /** Aborted when the chat closes or the host stops. */
   signal?: AbortSignal
+}
+
+/** Memory-only boundary of the latest terminal provider turn commit on an open handle. */
+export type StructuredAgentSessionTurnCommit = {
+  readonly epoch: string
+  readonly turns: readonly { itemId: string; turnId: string; userItemId?: string }[]
+  dispatchBlocked?: () => boolean
+  journalIdle?: () => boolean | undefined
+  readonly committedAt: number
+  readonly fence: number
+  readonly generation: string | null
+}
+
+export type DispatchWorkCheck = (
+  record: Pick<AgentSessionRecord, 'sessionId' | 'location' | 'conversationCommand'>,
+  settlement?: StructuredAgentSessionTurnCommit
+) => boolean
+
+/** Read-only check for whether an idle child's external transcript provably advanced. */
+export type StructuredAgentSessionExternalHistoryAdvanceInput = StructuredAgentSessionGoneRun & {
+  settlement: StructuredAgentSessionTurnCommit
 }
 
 /** Acquisition retains prior death evidence because reservation clears it. */
