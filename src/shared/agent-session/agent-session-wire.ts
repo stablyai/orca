@@ -233,11 +233,11 @@ export type AgentSessionStatusSummary = {
   /** Display only: the held usage-limit turn another saved account may take over. Never saved; older hosts omit it. */
   usageLimitSwitch?: { turnItemId: string }
   latestPrompt: string
-  /** Provider model in force for the next turn; absent until the host has read the options. */
+  /** Saved model pick; older clients use changes here to refresh their option state. */
   model?: string
-  /** Model the running child reports when no saved selection exists; display-only, never a saved pick. */
+  /** Model the running child reports; display this ahead of the saved pick in `model`. */
   reportedModel?: string
-  /** The chat's saved model pick, independent of the display `model`; moves clients' option stamps. Absent from older hosts. */
+  /** The chat's saved model pick for clients that distinguish it from display; absent from older hosts. */
   savedModel?: string
   /** The current child's provider fallback model; moving it makes clients re-read options. */
   fallbackModel?: string

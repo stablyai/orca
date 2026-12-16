@@ -134,8 +134,8 @@ export abstract class AgentHookServerIngestStructured extends AgentHookServerIng
       interrupted: mainAgentTurnInterrupted(mainAgent),
       prompt: summary.latestPrompt,
       agentType: summary.agent,
-      ...((summary.model ?? summary.reportedModel)
-        ? { model: summary.model ?? summary.reportedModel }
+      ...((summary.reportedModel ?? summary.model)
+        ? { model: summary.reportedModel ?? summary.model }
         : {}),
       ...(summary.toolName ? { toolName: summary.toolName } : {}),
       ...(summary.toolInput ? { toolInput: summary.toolInput } : {}),

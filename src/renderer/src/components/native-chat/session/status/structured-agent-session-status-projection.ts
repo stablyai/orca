@@ -141,6 +141,7 @@ export function projectStructuredSessionSummaryFields(
     summary.updatedAt
   )
   const effectiveAgent = summary.agent || fallbackAgent
+  const displayModel = summary.reportedModel ?? summary.model
   return {
     state: agentStatus.state,
     ...(agentStatus.workingMode ? { workingMode: agentStatus.workingMode } : {}),
@@ -150,7 +151,7 @@ export function projectStructuredSessionSummaryFields(
     prompt: summary.latestPrompt,
     agentType: effectiveAgent,
     // Project host journal model, live tool and settled reply fields as hook rows do.
-    ...(summary.model ? { model: summary.model } : {}),
+    ...(displayModel ? { model: displayModel } : {}),
     ...(summary.toolName ? { toolName: summary.toolName } : {}),
     ...(summary.toolInput ? { toolInput: summary.toolInput } : {}),
     ...(summary.lastAssistantMessage ? { lastAssistantMessage: summary.lastAssistantMessage } : {}),
@@ -188,14 +189,15 @@ export function projectStatus(
     current?.mainAgent
   )
   const { subagents, children, agentType: effectiveAgent } = desired
+  const displayModel = summary.reportedModel ?? summary.model
   if (
     current?.state === desired.state &&
     current.workingMode === desired.workingMode &&
     mainAgentStatusEqual(current.mainAgent, desired.mainAgent) &&
     current.prompt === desired.prompt &&
     current.agentType === desired.agentType &&
-    // A row keeps the last model it was told about, so only a reported one can differ.
-    (summary.model === undefined || current.model === summary.model) &&
+    // A row keeps the last model it was told about when the host omits a value.
+    (displayModel === undefined || current.model === displayModel) &&
     current.toolName === summary.toolName &&
     current.toolInput === summary.toolInput &&
     current.lastAssistantMessage === summary.lastAssistantMessage &&

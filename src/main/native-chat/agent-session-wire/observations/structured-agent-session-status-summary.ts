@@ -66,7 +66,7 @@ export function structuredAgentSessionStatusSummary({
   const { openAsyncQuestion, ...projected } = state.summary
   const skippedThrough = record?.asyncQuestionsSkippedThrough
   const providerSession = structuredAgentSessionProviderSessionMetadata(record)
-  // Display-only: the model the session reports wins; sends still read the saved selection.
+  // Keep `model` as the saved pick for older clients; newer clients display `reportedModel` first.
   const reportedModel = session.child
     ? normalizeOptionalField(
         structuredAgentSessionRuntimeReportedModel(session.child),
@@ -74,7 +74,7 @@ export function structuredAgentSessionStatusSummary({
       )
     : undefined
   const savedModel = normalizeOptionalField(record?.options?.model, AGENT_MODEL_MAX_LENGTH)
-  const model = reportedModel ?? savedModel
+  const model = savedModel
   const permissionMode = record?.permissionMode
   // Published so another device's pick moves the client's option stamp.
   const effort = record?.options?.effort
@@ -219,8 +219,8 @@ export function renamedStructuredStatusSummary(
   const savedModel = record
     ? normalizeOptionalField(record.options?.model, AGENT_MODEL_MAX_LENGTH)
     : prevSavedModel
-  // The reported model stays in `rest`; it outranks the saved selection, as in the full builder.
-  const model = record ? (rest.reportedModel ?? savedModel) : prevModel
+  // Keep the legacy field tied to the saved pick so older clients still refresh their options.
+  const model = record ? savedModel : prevModel
   const effort = record ? record.options?.effort : prevEffort
   const fastMode = record ? record.options?.fastMode : prevFastMode
   const serviceTier = record ? record.options?.serviceTier : prevServiceTier
