@@ -214,10 +214,10 @@ async function attach(store: AgyLoginStore, home: string): Promise<void> {
 }
 
 /** Watches again from the nearest folder that exists, and reads once in case agy wrote its login
- *  meanwhile; nothing when `watcher` no longer watches the store. */
+ *  meanwhile; nothing when `watcher` no longer watches the store, and a lingering watch just stops. */
 function rewatch(store: AgyLoginStore, home: string, watcher: DirectoryEntryWatch): void {
-  if (watchers.get(store.dir) !== watcher) {
-    return
+  if (watchers.get(store.dir) !== watcher || linger) {
+    return linger ? stopWatching() : undefined
   }
   watcher.close()
   watchers.delete(store.dir)
@@ -242,10 +242,11 @@ function watchFolder(store: AgyLoginStore, home: string, target: string): Direct
         rewatch(store, home, watcher)
       }
     },
-    // The watched folder was removed or can't be watched: watch again shortly from what exists.
+    // The watched folder was removed or can't be watched: watch again shortly from what exists, or
+    // stop, if lingering, rather than register for nobody.
     () => {
-      if (watchers.get(dir) !== watcher) {
-        return
+      if (watchers.get(dir) !== watcher || linger) {
+        return linger ? stopWatching() : undefined
       }
       watchers.delete(dir)
       const failures = (failedWatches.get(dir) ?? 0) + 1
@@ -267,8 +268,11 @@ function watchFolder(store: AgyLoginStore, home: string, target: string): Direct
 // Settles once the current watches are set up and each store's contents read, after which any
 // change to agy's login is seen.
 let watching: Promise<void> = Promise.resolve()
+// The setup that settled last: a release before the current one settles stops rather than lingers.
+let settled = watching
 
 function stopWatching(): void {
+  ;[settle, linger].forEach((timer) => clearTimeout(timer ?? undefined))
   linger = null
   generation += 1
   generationAbort?.abort()
@@ -276,9 +280,13 @@ function stopWatching(): void {
   watchers.forEach((watcher) => watcher.close())
   unifiedFlag.releaseAgyUnifiedFlagWatch()
   ;[watchers, failedWatches, seen, pendingSwitchRetries, pending].forEach((map) => map.clear())
-  clearTimeout(settle ?? undefined)
   ;[activeStores, keychainReadAt, settle, watching] = [[], null, null, Promise.resolve()]
 }
+
+// Lingers only once setup and checks are done and every store is watched, so a lingering watch
+// never reads or registers.
+const quiet = (): boolean =>
+  !checking && !pending.size && settled === watching && watchers.size === activeStores.length
 
 /** Calls `follower` with a new revision each time agy's stored login changes, watching every store
  *  not watched yet. `ready` settles once a change would be seen; `release` stops watching once the
@@ -292,10 +300,6 @@ export function followAgyLoginChanges(
 } {
   followers.add(follower)
   clearTimeout(linger ?? undefined)
-  // A store with no live watch may have changed unseen while lingering.
-  if (linger && activeStores.some((store) => !watchers.has(store.dir))) {
-    stopWatching()
-  }
   linger = null
   const { home, stores } = safeLoginTarget()
   generationAbort ??= new AbortController()
@@ -320,7 +324,7 @@ export function followAgyLoginChanges(
       )
     }
   }
-  watching = Promise.all(setups).then(async () => {
+  const setUp = (watching = Promise.all(setups).then(async () => {
     if (at !== generation) {
       return
     }
@@ -337,7 +341,9 @@ export function followAgyLoginChanges(
       seen.get(store.dir)?.pending &&
       (pendingSwitchRetries.get(store.dir) ?? 0) < MAX_PENDING_SWITCH_RETRIES
     activeStores.filter(retryable).forEach(changed)
-  })
+  }))
+  // Registered before any caller awaits `ready`, so it has run by the time a release follows it.
+  void setUp.finally(() => (settled = setUp)).catch(() => {})
   let released = false
   return {
     ready: watching,
@@ -350,8 +356,7 @@ export function followAgyLoginChanges(
       if (followers.size > 0) {
         return
       }
-      // Lingers only once nothing is left to read, so a lingering watch never reads.
-      if (lingerMs === 0 || checking || pending.size > 0) {
+      if (lingerMs === 0 || !quiet()) {
         return stopWatching()
       }
       linger = setTimeout(stopWatching, lingerMs)

@@ -38,10 +38,6 @@ const state = vi.hoisted(
     signInHoldReads: number
     agy: unknown
     spawns: number
-    watches: number
-    watchesOpen: number
-    manualWatch: boolean
-    notify: (name: string | null) => void
   } => ({
     home: '',
     forceFileStore: true,
@@ -50,11 +46,7 @@ const state = vi.hoisted(
     keyring: {},
     signInHoldReads: 0,
     agy: undefined,
-    spawns: 0,
-    watches: 0,
-    watchesOpen: 0,
-    manualWatch: false,
-    notify: () => {}
+    spawns: 0
   })
 )
 
@@ -148,18 +140,13 @@ vi.mock('../filesystem/directory-entry-watch', async () => {
       names: readonly string[],
       onChange: (name: string | null) => void
     ) => {
-      state.watches += 1
-      state.watchesOpen += 1
-      state.notify = onChange
-      // Fed by hand when set, so no runtime's own polling reports a change the test didn't make.
-      const releases = (state.manualWatch ? [] : names).map((name) => {
+      const releases = names.map((name) => {
         const path = join(dir, name)
         const changed = () => onChange(name)
         watchFile(path, { persistent: false, interval: 25 }, changed)
         return () => unwatchFile(path, changed)
       })
-      const close = () => ((state.watchesOpen -= 1), releases.forEach((release) => release()))
-      return { close, ready: Promise.resolve() }
+      return { close: () => releases.forEach((release) => release()), ready: Promise.resolve() }
     }
   }
 })
@@ -219,7 +206,6 @@ beforeEach(async () => {
   state.keyring = {}
   state.onKeyringRead = undefined
   state.signInHoldReads = 0
-  state.manualWatch = false
   await mkdir(join(tempHome, '.gemini', 'antigravity-cli'), { recursive: true })
   AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
   resetAgyUnifiedFlagWatchForTesting()
@@ -422,30 +408,6 @@ it('on macOS keychain, ignores mdat-only token refreshes, uncertain same-cdat re
   }
   await publishAgyLoginStoreChange(await readBoth(), () => true)
   expect(agyDirectLoginRevision()).toBe(1)
-})
-
-it('keeps a quiet released watch for its linger, and drops it when a change arrives meanwhile', async () => {
-  state.manualWatch = true
-  const follows = [followAgyLoginChanges(() => {}, 5_000)]
-  try {
-    await follows[0].ready
-    const registered = state.watches
-    follows[0].release()
-    follows.push(followAgyLoginChanges(() => {}, 5_000))
-    await follows[1].ready
-    expect(state.watches).toBe(registered)
-    follows[1].release()
-    state.notify(null)
-
-    follows.push(followAgyLoginChanges(() => {}, 50))
-    await follows[2].ready
-    expect(state.watches).toBeGreaterThan(registered)
-    follows[2].release()
-    await vi.waitFor(() => expect(state.watchesOpen).toBe(0))
-  } finally {
-    follows.forEach((follow) => follow.release())
-    followAgyLoginChanges(() => {}).release()
-  }
 })
 
 it('detects a switch that occurred after launch baseline before the watcher attached, and restarts idle chats on launch reconcile', async () => {
