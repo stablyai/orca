@@ -8,6 +8,8 @@ import {
 
 /** The launch choice that names a Codex config profile (`codex --profile <name>`). */
 export const CODEX_PROFILE_SESSION_OPTION_ID = 'profile'
+export const CODEX_PROFILE_HOME_BINDING_OPTION_ID = 'codexProfileHomeBinding'
+export const CODEX_PROFILE_HOME_BINDING_ENV = 'ORCA_CODEX_PROFILE_HOME_BINDING'
 
 const CODEX_PROFILE_FILE_SUFFIX = '.config.toml'
 const CODEX_PROFILE_FLAGS = ['-p', '--profile']
@@ -101,7 +103,17 @@ export function codexCommandArgs(
     const isolated = previous === '|' || next === '|' || next === '&'
     previous = next
     const exporting = shell === 'posix' && words[0]?.text === 'export'
-    let head = exporting ? 1 : 0
+    const unsetting = shell === 'posix' && words[0].text === 'unset'
+    let head = exporting || unsetting ? 1 : 0
+    let options = ''
+    while ((exporting || unsetting) && words[head]?.text.startsWith('-')) {
+      const option = words[head++].text
+      if (option === '--') {
+        break
+      }
+      options += option.slice(1)
+    }
+    const operand = head
     let home = exportedHome
     let codexHome = exportedCodexHome
     while (head < words.length && /^[A-Za-z_]\w*=/.test(words[head].text)) {
@@ -115,15 +127,14 @@ export function codexCommandArgs(
       }
       head += 1
     }
-    const unsetting = words[0].text === 'unset'
-    const functionOnly = unsetting && words[1]?.text === '-f'
+    const functionOnly = options.includes('f')
     if (shell === 'posix' && (exporting || unsetting || head === words.length)) {
       // Only a foreground command changes the parent. A conditional may never run.
       if (!isolated && !functionOnly) {
-        for (const { text } of words.slice(exporting || unsetting ? 1 : 0)) {
+        for (const { text } of words.slice(operand)) {
           const key = text.split('=', 1)[0]
           if (key === 'HOME') {
-            exportedHome = conditional || unsetting ? null : home
+            exportedHome = conditional || unsetting || options.includes('n') ? null : home
           } else if (key === 'CODEX_HOME') {
             if (conditional) {
               exportedCodexHome = localCodexHome = null
@@ -136,7 +147,10 @@ export function codexCommandArgs(
                 localCodexHome = codexHome
               }
               if (exporting) {
-                codexHomeExported = true
+                codexHomeExported = !options.includes('n')
+                if (!codexHomeExported) {
+                  exportedCodexHome = ''
+                }
               }
               if (codexHomeExported) {
                 exportedCodexHome = localCodexHome === undefined ? '' : localCodexHome
@@ -185,6 +199,19 @@ export function codexCommandArgs(
   }
   endCommand()
   return commands
+}
+
+/** Carry a picker binding only on the fresh launch, where terminal preflight consumes it. */
+export function codexProfileHomeBindingEnv(args: {
+  agent: TuiAgent
+  sessionOptions?: Record<string, SessionOptionValue>
+}): Record<string, string> | undefined {
+  const binding = args.sessionOptions?.[CODEX_PROFILE_HOME_BINDING_OPTION_ID]
+  return args.agent === 'codex' &&
+    args.sessionOptions?.[CODEX_PROFILE_SESSION_OPTION_ID] &&
+    typeof binding === 'string'
+    ? { [CODEX_PROFILE_HOME_BINDING_ENV]: binding }
+    : undefined
 }
 
 // Why on the head: a Codex thread keeps its provider, and resume, fork and restart replay the head.

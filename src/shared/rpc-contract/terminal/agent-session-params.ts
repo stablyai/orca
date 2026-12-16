@@ -1,3 +1,4 @@
+import { CODEX_PROFILE_HOME_BINDING_OPTION_ID } from '../../agent-launch/startup/codex-profile'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isValidTerminalTabId } from '../../workspace-layout/terminal-surfaces/terminal-tab-id'
@@ -75,7 +76,11 @@ export const LaunchPreferences = lazyZodSchema(() =>
       profile: StrictNonEmptyString(
         MAX_LAUNCH_PREFERENCE_LENGTH,
         'Invalid profile preference'
-      ).optional()
+      ).optional(),
+      profileHomeBinding: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional()
     })
     .strict()
 )
@@ -143,10 +148,21 @@ export const TerminalColorQueryReplyColorsParam = lazyZodSchema(() =>
  *  launchPreferences next to sessionOptions would start Codex without it. */
 export function assertLaunchProfileInSessionOptions(
   sessionOptions: Record<string, string> | undefined,
-  launchPreferences: { profile?: string } | undefined,
+  launchPreferences: { profile?: string; profileHomeBinding?: string } | undefined,
   context: z.RefinementCtx,
   field: 'sessionOptions' | 'startupSessionOptions' = 'sessionOptions'
 ): void {
+  if (
+    launchPreferences?.profileHomeBinding !== undefined &&
+    sessionOptions !== undefined &&
+    sessionOptions[CODEX_PROFILE_HOME_BINDING_OPTION_ID] !== launchPreferences.profileHomeBinding
+  ) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: [field],
+      message: `With ${field}, the Codex profile binding goes in ${field}.codexProfileHomeBinding.`
+    })
+  }
   if (
     launchPreferences?.profile !== undefined &&
     sessionOptions !== undefined &&

@@ -26,7 +26,7 @@ import {
   type AgentStartupShell
 } from './tui-agent-startup-shell'
 import type { TuiAgent } from '../catalog/tui-agent'
-import { isCodexExecutable, withCodexProfile } from './codex-profile'
+import { codexProfileHomeBindingEnv, isCodexExecutable, withCodexProfile } from './codex-profile'
 import {
   STARTUP_UPDATE_PROMPT_SUPPRESSION_ARGS,
   STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV
@@ -184,6 +184,10 @@ export function resolveAgentLaunchCommand(args: {
     ...(resolvedOptions.permissionArgs ?? [])
   ]
   const resumeArgs = render(insertBeforeTerminator(args.agent, keptTokens, resumeOptionArgs))
+  const startupEnv = {
+    ...(args.suppressStartupUpdatePrompt ? STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent] : {}),
+    ...codexProfileHomeBindingEnv(args)
+  }
   return {
     ok: true,
     command: withArgs(render(launchTokens), launchHead),
@@ -197,9 +201,7 @@ export function resolveAgentLaunchCommand(args: {
         : {})
     },
     appliedSessionOptions: resolvedOptions.appliedValues,
-    ...(args.suppressStartupUpdatePrompt && STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent]
-      ? { startupEnv: STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent] }
-      : {})
+    ...(Object.keys(startupEnv).length ? { startupEnv } : {})
   }
 }
 

@@ -1,7 +1,9 @@
 import { isAbsolute, join, resolve } from 'node:path'
+import { msysDrivePathToWindows } from '../../../../shared/file-access/cross-platform-path'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import {
+  CODEX_PROFILE_HOME_BINDING_ENV,
   codexCommandArgs,
   codexProfileFileName,
   codexProfileInvalidMessage,
@@ -21,6 +23,8 @@ import {
   SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV,
   SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV
 } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
+import { codexProfileHomeBinding } from '../../../codex/configuration/homes/codex-profile-home-binding'
+import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import {
   assertCodexProfileFile,
@@ -34,6 +38,7 @@ export async function assertCodexProfileFileForLaunch(args: {
   launchCommand: string | undefined
   /** The CODEX_HOME this launch gets; null keeps the user's own CODEX_HOME or ~/.codex. */
   selectedCodexHomePath: string | null
+  accountId?: string | null
   env: Record<string, string> | undefined
   /** The shell the launch line was quoted for; Git Bash on Windows splits words as POSIX. */
   shell: AgentStartupShell
@@ -47,6 +52,7 @@ export async function assertCodexProfileFileForLaunch(args: {
     (getLocalOrcaCodexHomeEnvKeysToDelete(args.env ?? {}).includes('CODEX_HOME')
       ? undefined
       : (args.env?.CODEX_HOME ?? process.env.CODEX_HOME))
+  const binding = args.env?.[CODEX_PROFILE_HOME_BINDING_ENV]
   const checks = new Map<string, string>()
   for (const codex of command ? codexCommandArgs(command, args.shell, launchHome) : []) {
     const profiles = codexProfilesInArgs(codex.args)
@@ -59,6 +65,7 @@ export async function assertCodexProfileFileForLaunch(args: {
     }
     const home = inlineCodexHome(
       codex.codexHome === undefined ? '' : codex.codexHome,
+      args.shell,
       codex.cwdChanged ? undefined : args.cwd,
       codex.home === undefined ? args.env?.HOME : codex.home
     )
@@ -67,9 +74,15 @@ export async function assertCodexProfileFileForLaunch(args: {
         'Orca cannot verify the Codex profile because the shell determines its home. Set CODEX_HOME to an absolute path or run Codex directly.'
       )
     }
+    if (binding !== undefined && binding !== codexProfileHomeBinding(home, args.accountId)) {
+      throw new Error('The Codex account changed. Choose the profile again before launching.')
+    }
     for (const profile of profiles) {
       checks.set(join(home, codexProfileFileName(profile)), profile)
     }
+  }
+  if (binding !== undefined && !checks.size) {
+    throw new Error('Orca could not verify the selected Codex profile. Choose the profile again.')
   }
   const sequenced =
     args.env?.[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]?.trim() &&
@@ -94,6 +107,7 @@ export async function assertCodexProfileFileForLaunch(args: {
 /** The home an inline `CODEX_HOME=` gives Codex, or null when this host cannot know it. */
 function inlineCodexHome(
   value: string | null,
+  shell: AgentStartupShell,
   cwd: string | undefined,
   userHome: string | null | undefined
 ): string | null {
@@ -103,6 +117,9 @@ function inlineCodexHome(
       return getSystemCodexHomePath()
     }
     value = userHome ? join(userHome, '.codex') : null
+  }
+  if (value && process.platform === 'win32' && shell === 'posix') {
+    value = msysDrivePathToWindows(value)
   }
   if (value === null || (process.platform === 'win32' && /^[\\/](?![\\/])/.test(value))) {
     return null
@@ -141,8 +158,11 @@ export async function codexProfileLaunchEnv(
   if (!args.agentRunsOnThisHost || args.codexSelectionTarget.runtime === 'wsl') {
     const command = resolveSetupAgentSequenceLaunchCommand(env ?? {}, launchCommand)
     if (
-      command &&
-      codexCommandArgs(command, 'posix').some((codex) => codexProfilesInArgs(codex.args).length > 0)
+      env?.[CODEX_PROFILE_HOME_BINDING_ENV] !== undefined ||
+      (command &&
+        codexCommandArgs(command, 'posix').some(
+          (codex) => codexProfilesInArgs(codex.args).length > 0
+        ))
     ) {
       const host = args.agentRunsOnThisHost ? 'WSL' : 'SSH'
       throw new Error(
@@ -169,9 +189,14 @@ export async function codexProfileLaunchEnv(
   const recheck = await assertCodexProfileFileForLaunch({
     launchCommand,
     selectedCodexHomePath,
+    accountId: normalizeCodexRuntimeSelection(args.deps.getSettings?.() ?? {}).host,
     env,
     shell,
     cwd: args.cwd
   })
+  if (env?.[CODEX_PROFILE_HOME_BINDING_ENV] !== undefined) {
+    const { [CODEX_PROFILE_HOME_BINDING_ENV]: _binding, ...clean } = env
+    return { ...clean, ...recheck }
+  }
   return recheck ? { ...env, ...recheck } : env
 }
