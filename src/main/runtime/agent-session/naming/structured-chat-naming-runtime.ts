@@ -9,6 +9,7 @@ import {
   renderConversationNamePrompt,
   sanitizeGeneratedConversationName
 } from '../../../../shared/source-control/ai/generation/conversation-name-generation'
+import { chatAgentNamingPath } from '../../../../shared/source-control/ai/generation/chat-agent-naming-path'
 import { chatNamingAgentTarget } from './structured-chat-naming-agent-launch'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
@@ -86,29 +87,8 @@ export function structuredChatNamingDeps(
       })
       const useChatAgent = !recipe.agentId && !recipe.agentArgs?.trim()
       const log = { scope: 'conversation-name', sessionId: record.sessionId }
-      // These save every CLI run, so a naming run would sit in the user's own history.
-      if (
-        useChatAgent &&
-        [
-          'copilot',
-          'kimi',
-          'cursor',
-          'hermes',
-          'kiro',
-          'goose',
-          'aug',
-          'kilo',
-          'mimo-code',
-          'gemini',
-          'droid',
-          'qwen-code',
-          'cline',
-          'devin',
-          'codebuddy',
-          'dsh',
-          'qoder-cn'
-        ].includes(record.provider)
-      ) {
+      const chatAgentPath = useChatAgent ? chatAgentNamingPath(record.provider) : 'cli'
+      if (chatAgentPath === 'skipped') {
         return null
       }
       // agy names a chat by sending Orca's prompt on the chat's sign-in, so only once opted in.
@@ -117,7 +97,7 @@ export function structuredChatNamingDeps(
       if (useChatAgent && record.provider === 'antigravity' && !agyNamingAllowed()) {
         return null
       }
-      if (useChatAgent && (record.provider === 'grok' || record.provider === 'antigravity')) {
+      if (chatAgentPath === 'native') {
         const generateText = getStructuredAgentSessionHost()?.deps.adapter.generateText
         try {
           if (!generateText) {
