@@ -29,7 +29,11 @@ function rowModel(
   reported: string | undefined,
   saved: string | undefined,
   withFallback = false
-): string | undefined {
+): {
+  displayModel: string | undefined
+  legacyModel: string | undefined
+  reportedModel: string | undefined
+} {
   const lease = agentSessionLeaseFixture({ sessionId: SESSION })
   const base = agentSessionRecordFixture(lease)
   const record = agentSessionConversationView({
@@ -66,41 +70,58 @@ function rowModel(
     sessionId: SESSION,
     ...base.location
   })
-  return server.getPublicStatusSnapshotForPane(chatPaneKey(SESSION))[0]?.model
+  return {
+    displayModel: server.getPublicStatusSnapshotForPane(chatPaneKey(SESSION))[0]?.model,
+    legacyModel: summary.model,
+    reportedModel: summary.reportedModel
+  }
 }
 
 describe('a chat status row model', () => {
   it('shows the model the session reports when nothing is saved', () => {
-    expect(rowModel('claude-opus-4', undefined)).toBe('claude-opus-4')
+    expect(rowModel('claude-opus-4', undefined)).toEqual({
+      displayModel: 'claude-opus-4',
+      legacyModel: undefined,
+      reportedModel: 'claude-opus-4'
+    })
   })
 
   it('keeps the reported model when the report also carries fallbackModel', () => {
-    expect(rowModel('claude-opus-4', undefined, true)).toBe('claude-opus-4')
+    expect(rowModel('claude-opus-4', undefined, true).displayModel).toBe('claude-opus-4')
   })
 
   it('shows the reported model when it differs from the saved selection', () => {
-    expect(rowModel('claude-opus-4', 'claude-sonnet-4')).toBe('claude-opus-4')
+    expect(rowModel('claude-opus-4', 'claude-sonnet-4')).toEqual({
+      displayModel: 'claude-opus-4',
+      legacyModel: 'claude-sonnet-4',
+      reportedModel: 'claude-opus-4'
+    })
   })
 
   it('falls back to the saved selection when nothing is reported', () => {
-    expect(rowModel(undefined, 'claude-sonnet-4')).toBe('claude-sonnet-4')
+    expect(rowModel(undefined, 'claude-sonnet-4').displayModel).toBe('claude-sonnet-4')
   })
 
   it('falls back to the saved selection when the report is default', () => {
-    expect(rowModel('default', 'claude-sonnet-4')).toBe('claude-sonnet-4')
+    expect(rowModel('default', 'claude-sonnet-4').displayModel).toBe('claude-sonnet-4')
   })
 
   it('falls back to the saved selection when the report is blank', () => {
-    expect(rowModel('  ', 'claude-sonnet-4')).toBe('claude-sonnet-4')
+    expect(rowModel('  ', 'claude-sonnet-4').displayModel).toBe('claude-sonnet-4')
   })
 
   it('stays absent when neither exists', () => {
-    expect(rowModel(undefined, undefined)).toBeUndefined()
+    expect(rowModel(undefined, undefined).displayModel).toBeUndefined()
+  })
+
+  it('moves the legacy model field when another device changes the saved pick', () => {
+    expect(rowModel('claude-opus-4', 'claude-sonnet-4').legacyModel).toBe('claude-sonnet-4')
+    expect(rowModel('claude-opus-4', 'claude-haiku-4').legacyModel).toBe('claude-haiku-4')
   })
 })
 
 describe('a renamed chat status row model', () => {
-  it('keeps the reported model over a changed saved selection', () => {
+  it('keeps the reported display model and moves the legacy saved model field', () => {
     const base = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: SESSION }))
     const record = agentSessionConversationView({ ...base, options: { model: 'claude-sonnet-4' } })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double; the rename reads only the model fields and carries the rest
@@ -116,7 +137,7 @@ describe('a renamed chat status row model', () => {
       SESSION
     )
     expect(renamed).toMatchObject({
-      model: 'claude-opus-4',
+      model: 'claude-sonnet-4',
       reportedModel: 'claude-opus-4',
       savedModel: 'claude-sonnet-4'
     })
