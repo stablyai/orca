@@ -134,7 +134,7 @@ index 7b53aad..10f51c3 100644
    });
  
 diff --git a/src/addon.cc b/src/addon.cc
-index 5253960..da7acb8 100644
+index 5253960..99619bb 100644
 --- a/src/addon.cc
 +++ b/src/addon.cc
 @@ -6,6 +6,8 @@
@@ -146,7 +146,7 @@ index 5253960..da7acb8 100644
  
  void GetProcessList(const Napi::CallbackInfo& args) {
    Napi::Env env(args.Env());
-@@ -50,9 +52,53 @@
+@@ -50,9 +52,54 @@
    worker->Queue();
  }
  
@@ -191,6 +191,7 @@ index 5253960..da7acb8 100644
 +  exports.Set("terminateJob", Napi::Function::New(env, TerminateJob));
 +  exports.Set("releaseJob", Napi::Function::New(env, ReleaseJob));
 +  exports.Set("spawnSuspendedInJob", Napi::Function::New(env, SpawnSuspendedInJob));
++  exports.Set("supportsDuplexStdin", Napi::Boolean::New(env, true));
 +  exports.Set("resumeSpawned", Napi::Function::New(env, ResumeSpawned));
 +  exports.Set("terminateSpawned", Napi::Function::New(env, TerminateSpawned));
 +  // Lets a caller prove THIS BINARY understands CREATIONTIME. The JS enum is

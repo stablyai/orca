@@ -133,6 +133,8 @@ export const KILL_ON_CLOSE_JOB_EXPORT = 'createKillOnCloseJob'
 export const RELEASE_JOB_EXPORT = 'releaseJob'
 /** Only an addon built with the suspended-spawn patch registers this (Windows chat relays need it). */
 export const SPAWN_IN_JOB_EXPORT = 'spawnSuspendedInJob'
+/** Older addons export the same spawn function but Bun cannot connect to their stdin pipe. */
+export const DUPLEX_STDIN_EXPORT = 'supportsDuplexStdin'
 
 /**
  * Why this binary cannot ship as the `arch` relay addon, or null when it can.
@@ -173,6 +175,9 @@ export function windowsProcessTreeAddonDefect(addonPath, arch) {
   }
   if (!binary.includes(SNAPSHOT_CREATION_TIME_EXPORT)) {
     return `it does not export ${SNAPSHOT_CREATION_TIME_EXPORT}, so it predates the snapshot getter patch`
+  }
+  if (!binary.includes(DUPLEX_STDIN_EXPORT)) {
+    return `it does not export ${DUPLEX_STDIN_EXPORT}, so it predates the duplex stdin patch`
   }
   return null
 }

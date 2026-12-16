@@ -15,6 +15,7 @@ afterEach(() => {
 const WALK_COMPLETION = 'windows process walk stopped before the end of the list'
 const SNAPSHOT_CREATION_TIMES = 'NtQuerySystemInformation'
 const SNAPSHOT_GETTER = 'getSnapshotProcessCreationTime'
+const DUPLEX_STDIN = 'supportsDuplexStdin'
 
 /** An x64 PE image carrying the strings the patched addon's checks look for, minus `omit`. */
 function fakeAddon(path, omit) {
@@ -30,7 +31,8 @@ function fakeAddon(path, omit) {
     'spawnSuspendedInJob',
     WALK_COMPLETION,
     SNAPSHOT_CREATION_TIMES,
-    SNAPSHOT_GETTER
+    SNAPSHOT_GETTER,
+    DUPLEX_STDIN
   ].filter((text) => text !== omit)
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, Buffer.concat([header, Buffer.from(strings.join('\0'), 'latin1')]))
@@ -94,7 +96,13 @@ it.each(branches)('refuses to stage a $name built before the snapshot getter', (
   expect(existsSync(staged)).toBe(false)
 })
 
-it.each(branches)('stages a $name built with every reader patch', (branch) => {
+it.each(branches)('refuses to stage a $name with write-only client stdin', (branch) => {
+  const { stage, staged } = stageFrom(branch, DUPLEX_STDIN)
+  expect(stage).toThrow(/duplex stdin/)
+  expect(existsSync(staged)).toBe(false)
+})
+
+it.each(branches)('stages a $name built with every required patch', (branch) => {
   const { stage, staged, source } = stageFrom(branch, null)
   stage()
   expect(readFileSync(staged)).toEqual(readFileSync(source))

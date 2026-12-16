@@ -24,6 +24,7 @@ import {
   nodeGypRebuildInvocation,
   stageWindowsProcessTreeNodeAddonApiHeaders,
   windowsProcessTreeAddonDefect,
+  DUPLEX_STDIN_EXPORT,
   KILL_ON_CLOSE_JOB_EXPORT,
   RELEASE_JOB_EXPORT,
   SNAPSHOT_CREATION_TIME_EXPORT,
@@ -144,6 +145,8 @@ function assertPatchApplied() {
     ['src/addon.cc', `exports.Set("${RELEASE_JOB_EXPORT}"`],
     // They start each agent suspended, outside the daemon's own job, in its own job.
     ['src/addon.cc', `exports.Set("${SPAWN_IN_JOB_EXPORT}"`],
+    ['src/addon.cc', `exports.Set("${DUPLEX_STDIN_EXPORT}"`],
+    ['src/process_job.cc', 'CreateChildPipe(pipe_prefix + L"-0", PIPE_ACCESS_DUPLEX)'],
     ['src/process_job.cc', 'CREATE_BREAKAWAY_FROM_JOB']
   ]
   for (const [relativePath, expected] of requiredLauncherSources) {
