@@ -245,11 +245,11 @@ export async function readWorktreeCatalog(
         const verification = hygiene
           ? await recertify(success, requirement.verifier, plan, now, stillCurrent)
           : await verify(success, requirement.verifier, now)
-        if (verification.reuse && stillCurrent()) {
-          success.confirmedAt = Math.max(success.confirmedAt, Date.now())
+        if (verification.renew && stillCurrent()) {
+          success[verification.renew] = Math.max(success[verification.renew] ?? 0, Date.now())
           return { observation: success, superseded: false }
         }
-        pendingProbe = verification.reuse ? null : verification.probe
+        pendingProbe = verification.renew ? null : verification.probe
       }
     }
     // The route can be replaced across any await; obsolete readers never start Git.
