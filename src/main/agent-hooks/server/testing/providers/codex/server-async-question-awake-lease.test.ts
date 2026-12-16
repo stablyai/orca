@@ -30,6 +30,7 @@ beforeEach(async () => {
     blocker: { start: () => 1, stop: () => {}, isStarted: () => true },
     linuxAssertion: assertion,
     macosAssertion: assertion,
+    windowsAssertion: assertion,
     now: () => Date.now(),
     powerMonitor: null
   })

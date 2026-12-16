@@ -20,6 +20,14 @@ import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/c
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { agyCooldownKey, type AgyQuotaGroup } from '../../antigravity/agy-quota-group'
+import {
+  applyManagedCooldownUpdates,
+  createProviderRecoveryCheck,
+  DEFAULT_ACCOUNT_COOLDOWN_MS
+} from '../../../shared/settings/account-fallback-cooldowns'
+import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
+import { isEligibleSwitchChain } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+export { isEligibleSwitchChain }
 import type { AccountSwitchStatePatch } from './automatic-account-switch'
 import { isProvenChargeCut, type AutomaticAccountSwitchCut } from './automatic-switch-adapter'
 import type { AccountSwitchSettings } from './automatic-switch-reason'
@@ -82,16 +90,18 @@ export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwi
   deps: {
     settings: () => T
     saveState: (patch: AccountSwitchStatePatch) => void
+    rateLimits?: Pick<RateLimitService, 'cachedAccountUsage'> | null
     skipHome?: (homePath: string) => Promise<boolean>
+    hasRecoveredAfter?: (key: string, since: number) => boolean
   }
 ): Promise<T> {
-  const existing = deps.settings().accountCooldowns?.[provider]
-  const updates: Record<string, number> = {}
+  const explicitUpdates: Record<string, number> = {}
+  const guessedUpdates: Record<string, number> = {}
   const skippedHomes = new Map<string, boolean>()
   for (const entry of cuts) {
     if (
       entry.onward ||
-      entry.cut.chain !== 0 ||
+      !isEligibleSwitchChain(entry.cut.chain) ||
       entry.cut.turnEndedAt <= after ||
       entry.cut.turnEndedAt > now ||
       !isCurrent(entry)
@@ -111,21 +121,34 @@ export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwi
       continue
     }
     const until = cutCooldownResetAt(entry.cut, now)
-    if (Number.isFinite(until) && until > Math.max(now, existing?.[key] ?? 0, updates[key] ?? 0)) {
-      updates[key] = until
+    if (!Number.isFinite(until) || until <= now) {
+      continue
+    }
+    const target = entry.cut.resetsAt !== undefined ? explicitUpdates : guessedUpdates
+    if (until > (target[key] ?? 0)) {
+      target[key] = until
     }
   }
-  if (Object.keys(updates).length > 0) {
-    const { accountCooldowns } = nextAutomaticAccountSwitchState(
-      deps.settings(),
-      provider,
-      undefined,
-      0,
-      [],
-      now,
-      updates
-    )
-    deps.saveState({ accountCooldowns })
+  // Recheck synchronously after awaits so a concurrent turn completion cannot be overwritten.
+  const guessedEntries = Object.entries(guessedUpdates)
+  if (guessedEntries.length > 0) {
+    const obs = deps.rateLimits?.cachedAccountUsage(provider, true)
+    const recovered = createProviderRecoveryCheck(provider, obs, deps.hasRecoveredAfter)
+    for (const [k, u] of guessedEntries) {
+      if (recovered(k, u - DEFAULT_ACCOUNT_COOLDOWN_MS)) {
+        delete guessedUpdates[k]
+      }
+    }
+  }
+  const patch = applyManagedCooldownUpdates(
+    deps.settings(),
+    provider,
+    explicitUpdates,
+    guessedUpdates,
+    now
+  )
+  if (patch) {
+    deps.saveState(patch)
   }
   return deps.settings()
 }
@@ -235,5 +258,21 @@ export function pruneRemovedAgyCooldownsOnStore(
     store.updateSettings?.({
       accountCooldowns: { ...existing, antigravity: pruned }
     })
+  }
+}
+
+export function nextManagedSwitchState(
+  before: AccountSwitchSettings,
+  p: OrderedAccountProvider,
+  cd: { sourceKey: string | undefined; resetAt: number; guessed: boolean },
+  handledIds: readonly string[],
+  at: number
+) {
+  const h = nextAutomaticAccountSwitchState(before, p, undefined, 0, handledIds, at)
+  const u = cd.sourceKey !== undefined ? { [cd.sourceKey]: cd.resetAt } : {}
+  const [ex, gu] = cd.guessed ? [{}, u] : [u, {}]
+  return {
+    automaticAccountSwitchHandledCuts: h.automaticAccountSwitchHandledCuts,
+    ...applyManagedCooldownUpdates(before, p, ex, gu, at, true)!
   }
 }

@@ -5,6 +5,7 @@ import { withSupportedCodexCli } from '../../../codex/structured/launch/codex-cl
 import { codexStructuredLaunchPart } from '../../../codex/structured/launch/codex-structured-launch-resolution'
 import { claudeStructuredLaunchPart } from '../../../claude/structured/launch/claude-structured-launch-resolution'
 import { withClaudeWorkspaceTrust } from '../../../claude/structured/launch/claude-structured-workspace-trust'
+import { withCursorAcpWorkspaceTrust } from '../../../cursor/cursor-acp-workspace-trust'
 import { claudeNamingInvocation } from '../../../claude/conversation-naming/claude-naming-invocation'
 import { createClaudeCommandCatalogProbe } from '../../../claude/command-catalog/claude-command-catalog-probe'
 import { CodexStructuredSessionAdapter } from '../../../codex/structured/session-lifecycle/codex-structured-session-adapter'
@@ -193,13 +194,15 @@ function createAcpAdapter(
     const savedSession = savedProviderTurns(context)
     const definition = acpStructuredAgentDefinition(spec)
     const sources = structuredAgentLaunchSources(context)
-    const part = acpStructuredLaunchPart(spec, {
+    const rawPart = acpStructuredLaunchPart(spec, {
       savedSession,
       ...deps.acpLaunchCommand,
       resolveLaunchArgs: () => deps.resolveLaunchArgs(spec.agent),
       dataDirectory: deps.stateDirectory,
       logger: deps.logger
     })
+    const part =
+      spec.agent === 'cursor' ? withCursorAcpWorkspaceTrust(rawPart, deps.workspaceTrust) : rawPart
     return new AcpStructuredSessionAdapter({
       spec,
       textTaskLaunch: {
@@ -307,8 +310,6 @@ export function customAcpRuntimeRegistration(
 export function structuredAgentRuntimeRegistration(
   agent: string
 ): StructuredAgentRuntimeRegistration | null {
-  return (
-    STRUCTURED_AGENT_RUNTIME_REGISTRATIONS.find(({ definition }) => definition.agent === agent) ??
-    customAcpRuntimeRegistration(agent)
-  )
+  const builtIn = STRUCTURED_AGENT_RUNTIME_REGISTRATIONS.find((r) => r.definition.agent === agent)
+  return builtIn ?? customAcpRuntimeRegistration(agent)
 }

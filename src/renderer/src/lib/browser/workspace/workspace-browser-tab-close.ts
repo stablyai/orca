@@ -1,4 +1,5 @@
 import { isFrameDrawnServerWorkspace } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import { useAppStore } from '@/store/index'
 import { findWorkspace } from '@/store/slices/browser/pages/browser-page-records'
 import { destroyWorkspaceWebviews } from '@/store/slices/browser/cleanup/browser-webview-cleanup'
@@ -23,13 +24,25 @@ export function closeWorkspaceBrowserTab(worktreeId: string, workspaceId: string
     return REFUSED_CLOSE_PLAN
   }
   const environmentId = owner.kind === 'resolved' ? owner.environmentId : null
-  let focusedEnvironmentId = pageless ? environmentId : null
-  if (!pageless && environmentId && isFrameDrawnServerWorkspace(environmentId, worktreeId)) {
-    const workspace = findWorkspace(state.browserTabsByWorktree, workspaceId)
-    if (workspace?.worktreeId === worktreeId && !workspace.clientHost?.desktopOnly) {
-      focusedEnvironmentId = environmentId
-    }
-  }
+  const workspace =
+    environmentId && isFrameDrawnServerWorkspace(environmentId, worktreeId)
+      ? findWorkspace(state.browserTabsByWorktree, workspaceId)
+      : null
+  const isDesktopOnly =
+    (workspace?.worktreeId === worktreeId && workspace.clientHost?.desktopOnly === true) ||
+    (environmentId !== null &&
+      isFrameDrawnServerWorkspace(environmentId, worktreeId) &&
+      (serverLayoutApplyRoute(environmentId, worktreeId)
+        ?.serverLayout?.()
+        ?.browserTabs.some(
+          (entry) => entry.id === workspaceId && entry.clientHost?.desktopOnly === true
+        ) ??
+        false))
+  const focusedEnvironmentId = isDesktopOnly
+    ? null
+    : pageless || workspace?.worktreeId === worktreeId
+      ? environmentId
+      : null
   const plan = closeBrowserWorkspaceTabOnHosts({
     state,
     worktreeId,

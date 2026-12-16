@@ -161,7 +161,7 @@ export class PiRpcSession {
       deps,
       resolvesConfig,
       (state) => {
-        this.lane.apply(this.turns.context.setModel(state.model ?? undefined, Date.now()))
+        this.turns.usage.modelInForce(state.model ?? undefined)
         this.optionObservations.seed(state)
       },
       () => this.failure,
