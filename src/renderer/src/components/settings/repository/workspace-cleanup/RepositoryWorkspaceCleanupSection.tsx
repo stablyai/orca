@@ -85,7 +85,11 @@ export function RepositoryWorkspaceCleanupSection({
       ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: older 5-rule hosts omit botWorkspaces.
         ({
           mode: 'custom',
-          rules: serializeWorkspaceCleanupRulesForHost(next.rules, supportsBotWorkspaces)
+          rules: serializeWorkspaceCleanupRulesForHost(
+            next.rules,
+            supportsBotWorkspaces,
+            hostRules.state === 'ready' && hostRules.supportsDiscardLocalChanges
+          )
         } as RepoWorkspaceCleanupPolicy)
       : next
 

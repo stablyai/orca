@@ -16,9 +16,18 @@ import { WorkspaceCleanupRuleChangeList } from './workspace-cleanup-rule-change-
 
 export type WorkspaceCleanupRuleChangeRequest = {
   /** `change`: a setting other than a rule switch, such as the inactive days, widened what is deleted. */
-  kind: 'enable' | 'change' | 'disable-ignored-files'
+  kind:
+    | 'enable'
+    | 'change'
+    | 'disable-ignored-files'
+    | 'discard-local-changes'
+    | 'apply'
+    | 'include-hidden-worktrees'
+
   ruleTitle: string
   rows: WorkspaceCleanupPreviewRow[]
+  discardAfterDays?: number
+  disableIgnoredFiles?: boolean
 }
 
 /** Reviews newly eligible workspaces or removing ignored-file protection before saving. */
@@ -44,7 +53,9 @@ export function WorkspaceCleanupRuleChangeDialog({
     setKept(new Set())
   }
   const rows = shownRequest?.rows ?? []
-  const disablingProtection = shownRequest?.kind === 'disable-ignored-files'
+  const discarding = shownRequest?.kind === 'discard-local-changes'
+  const applying = shownRequest?.kind === 'apply'
+  const disablingProtection = shownRequest?.kind === 'disable-ignored-files' || discarding
   const enabling = shownRequest?.kind === 'enable'
   const heldFolders = new Set(
     rows
@@ -94,39 +105,68 @@ export function WorkspaceCleanupRuleChangeDialog({
         <div className="px-5 pt-5 pb-3">
           <DialogHeader className="text-left">
             <DialogTitle>
-              {disablingProtection
+              {discarding
                 ? t(
-                    'components.settings.workspaceCleanup.disableIgnoredFiles.title',
-                    'Turn off ignored-file protection?'
+                    'components.settings.workspaceCleanup.discard.title',
+                    'Allow discarding abandoned local changes?'
                   )
-                : enabling
-                  ? t('components.settings.workspaceCleanup.enable.title', 'Turn on {{rule}}?', {
-                      rule: shownRequest?.ruleTitle ?? ''
-                    })
-                  : t('components.settings.workspaceCleanup.change.title', 'Change {{rule}}?', {
-                      rule: shownRequest?.ruleTitle ?? ''
-                    })}
+                : applying
+                  ? t(
+                      'components.settings.workspaceCleanup.draft.reviewTitle',
+                      'Apply cleanup rules?'
+                    )
+                  : disablingProtection
+                    ? t(
+                        'components.settings.workspaceCleanup.disableIgnoredFiles.title',
+                        'Turn off ignored-file protection?'
+                      )
+                    : enabling
+                      ? t(
+                          'components.settings.workspaceCleanup.enable.title',
+                          'Turn on {{rule}}?',
+                          {
+                            rule: shownRequest?.ruleTitle ?? ''
+                          }
+                        )
+                      : t('components.settings.workspaceCleanup.change.title', 'Change {{rule}}?', {
+                          rule: shownRequest?.ruleTitle ?? ''
+                        })}
             </DialogTitle>
             {disablingProtection ? (
               <p id="cleanup-protection-risk" className="text-sm text-muted-foreground">
-                {t(
-                  'components.settings.workspaceCleanup.disableIgnoredFiles.description',
-                  'For projects using these cleanup rules, ignored files will no longer prevent automatic cleanup. Files such as .env and local config may be deleted and cannot be recovered.'
-                )}
+                {discarding
+                  ? t(
+                      'components.settings.workspaceCleanup.discard.description',
+                      'After {{days}} days of inactivity, cleanup may permanently discard uncommitted and untracked files. Local branches are retained, but these files cannot be recovered. This also applies to future cleanup runs.',
+                      { days: shownRequest?.discardAfterDays ?? '' }
+                    )
+                  : t(
+                      'components.settings.workspaceCleanup.disableIgnoredFiles.description',
+                      'For projects using these cleanup rules, ignored files will no longer prevent automatic cleanup. Files such as .env and local config may be deleted and cannot be recovered.'
+                    )}
+                {discarding && shownRequest?.disableIgnoredFiles ? (
+                  <>
+                    {' '}
+                    {t(
+                      'components.settings.workspaceCleanup.disableIgnoredFiles.description',
+                      'For projects using these cleanup rules, ignored files will no longer prevent automatic cleanup. Files such as .env and local config may be deleted and cannot be recovered.'
+                    )}
+                  </>
+                ) : null}
               </p>
             ) : null}
             {!disablingProtection || rows.length > 0 ? (
               <DialogDescription
                 {...(disablingProtection ? { id: 'cleanup-protection-consequences' } : {})}
               >
-                {disablingProtection
+                {applying || disablingProtection
                   ? t(
-                      'components.settings.workspaceCleanup.disableIgnoredFiles.matches',
-                      'Without pinning, {{count}} additional workspaces will be deleted a few seconds after you turn off protection.',
+                      'components.settings.workspaceCleanup.draft.reviewDescription',
+                      '{{count}} workspaces match these rules right now. The host will recheck protections before removing eligible workspaces on its next cleanup run.',
                       {
                         count: rows.length,
                         defaultValue_one:
-                          'Without pinning, {{count}} additional workspace will be deleted a few seconds after you turn off protection.'
+                          '1 workspace matches these rules right now. The host will recheck protections before removing it on its next cleanup run.'
                       }
                     )
                   : enabling
@@ -198,14 +238,19 @@ export function WorkspaceCleanupRuleChangeDialog({
               onClick={confirm}
               disabled={confirming}
             >
-              {disablingProtection
+              {discarding
                 ? t(
-                    'components.settings.workspaceCleanup.disableIgnoredFiles.turnOff',
-                    'Turn off protection'
+                    'components.settings.workspaceCleanup.discard.confirm',
+                    'Allow discarding local changes'
                   )
-                : enabling
-                  ? t('components.settings.workspaceCleanup.enable.turnOn', 'Turn on')
-                  : t('components.settings.workspaceCleanup.change.apply', 'Apply')}
+                : disablingProtection
+                  ? t(
+                      'components.settings.workspaceCleanup.disableIgnoredFiles.turnOff',
+                      'Turn off protection'
+                    )
+                  : enabling
+                    ? t('components.settings.workspaceCleanup.enable.turnOn', 'Turn on')
+                    : t('components.settings.workspaceCleanup.change.apply', 'Apply')}
             </Button>
           </DialogFooter>
         </div>

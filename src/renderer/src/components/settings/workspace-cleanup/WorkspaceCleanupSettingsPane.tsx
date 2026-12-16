@@ -2,10 +2,7 @@ import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import {
-  hasEnabledWorkspaceCleanupRule,
-  type WorkspaceCleanupRules
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { hasEnabledWorkspaceCleanupRule } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
@@ -18,14 +15,11 @@ import { WorkspaceCleanupActivitySection } from './workspace-cleanup-activity-se
 import { WorkspaceCleanupProtectionSection } from './workspace-cleanup-protection-section'
 import { summarizeMatches } from './workspace-cleanup-preview-matches'
 import { WorkspaceCleanupRuleRows } from './workspace-cleanup-rule-rows'
-import {
-  setWorkspaceCleanupRuleEnabled,
-  type WorkspaceCleanupRuleKey
-} from './workspace-cleanup-rule-keys'
+import { setWorkspaceCleanupRuleEnabled } from './workspace-cleanup-rule-keys'
 import { WorkspaceCleanupRuleChangeDialog } from './workspace-cleanup-rule-change-dialog'
 import { getWorkspaceCleanupSettingsSearchParts } from './workspace-cleanup-settings-search'
-import { useWorkspaceCleanupChangeFlow } from './use-workspace-cleanup-change-flow'
-import { useWorkspaceCleanupRulePreviews } from './use-workspace-cleanup-rule-previews'
+import { useWorkspaceCleanupRulesDraft } from './use-workspace-cleanup-rules-draft'
+import { WorkspaceCleanupApplyChanges } from './workspace-cleanup-apply-changes'
 
 export function WorkspaceCleanupSettingsPane({
   hostScope,
@@ -48,32 +42,37 @@ export function WorkspaceCleanupSettingsPane({
   )
   const rules = hostRules.state === 'ready' ? hostRules.rules : null
   const supportsBotWorkspaces = hostRules.state === 'ready' ? hostRules.supportsBotWorkspaces : true
-  const { hostReport, preview, cleaningUp, cleanUpNow, previewRules, adoptPreview } =
-    useWorkspaceCleanupHostActivity(owner, botRuleOnly ? null : rules, supportsBotWorkspaces)
-  const matches = useMemo(() => summarizeMatches(preview), [preview])
-  const flow = useWorkspaceCleanupChangeFlow<WorkspaceCleanupRules, WorkspaceCleanupRules>({
+  const supportsDiscardLocalChanges =
+    hostRules.state === 'ready' && hostRules.supportsDiscardLocalChanges
+  const activity = useWorkspaceCleanupHostActivity(
     owner,
-    readBaseline: readLatest,
-    shouldPreview: (_latest, nextRules) => hasEnabledWorkspaceCleanupRule(nextRules),
-    previewPair: (latest, nextRules) =>
-      Promise.all([previewRules(nextRules), previewRules(latest)]),
-    save: async (nextRules, nextPreview) => {
-      const saved = await update(nextRules)
-      if (saved && nextPreview) {
-        adoptPreview(nextRules, nextPreview)
+    botRuleOnly ? null : rules,
+    supportsBotWorkspaces,
+    supportsDiscardLocalChanges
+  )
+  const { hostReport, preview, cleaningUp, cleanUpNow, previewRules, adoptPreview } = activity
+  const matches = useMemo(() => summarizeMatches(preview), [preview])
+  const draft = useWorkspaceCleanupRulesDraft({
+    ownerKey: owner.kind === 'environment' ? owner.environmentId : 'local',
+    rules,
+    readLatest,
+    previewRules,
+    save: async (next, checked, expected, kept) => {
+      const saved = await update(next, expected, {
+        keepWorktreeIds: kept.map((row) => row.worktreeId),
+        requiresGuard:
+          Boolean(checked?.rows.some((row) => row.evaluation.action !== 'keep')) ||
+          next.inactive.discardLocalChanges === true ||
+          (expected.keepWhen === 'any-local-files' && next.keepWhen !== 'any-local-files')
+      })
+      if (saved && checked) {
+        adoptPreview(next, checked)
       }
       return saved
     }
   })
-  const rulePreviews = useWorkspaceCleanupRulePreviews({
-    scopeKey: owner.kind === 'environment' ? owner.environmentId : 'local',
-    rules,
-    busy: flow.busy,
-    runPreview: previewRules
-  })
   const search = getWorkspaceCleanupSettingsSearchParts()
   const report = hostReport.state === 'ready' ? hostReport.report : null
-  // A project's own rules can keep the runner scheduled while every global rule is off.
   const anyRuleOn = rules
     ? hasEnabledWorkspaceCleanupRule(rules) || Boolean(report?.nextRunAt)
     : false
@@ -109,23 +108,10 @@ export function WorkspaceCleanupSettingsPane({
       </p>
     )
   }
-  if (!rules || (botRuleOnly && !supportsBotWorkspaces)) {
+  const currentRules = draft.rules
+  if (!currentRules || (botRuleOnly && !supportsBotWorkspaces)) {
     return null
   }
-  const currentRules = rules
-
-  const toggleRule = (key: WorkspaceCleanupRuleKey): void => {
-    const enabled = !currentRules[key].enabled
-    void flow
-      .applyChange({
-        buildNext: (latest) => setWorkspaceCleanupRuleEnabled(latest, key, enabled),
-        request: () => (enabled ? { kind: 'enable', ruleTitle: search[key].title } : null),
-        pendingKey: key,
-        initialPhase: enabled ? 'checking' : 'saving'
-      })
-      .then((outcome) => flow.settleFocus(key, outcome))
-  }
-
   const showManual = matchesSettingsSearch(query, [search.review])
   const showRuleRows = matchesSettingsSearch(query, [
     search.merged,
@@ -134,34 +120,44 @@ export function WorkspaceCleanupSettingsPane({
     search.automationRuns,
     search.orchestrationWorkers
   ])
-  const showProtection = matchesSettingsSearch(query, [search.keepIgnoredFiles])
+  const showProtection = matchesSettingsSearch(query, [
+    search.keepIgnoredFiles,
+    ...(supportsDiscardLocalChanges ? [search.discardLocalChanges] : [])
+  ])
   const showActivity = matchesSettingsSearch(query, [search.activity])
-
   const ruleRows = (
     <WorkspaceCleanupRuleRows
       rules={currentRules}
       botRule={botRuleOnly ? 'only' : 'hidden'}
-      matches={matches}
-      previewRule={rulePreviews}
-      flushAdvanced
-      operation={flow.operation}
-      inactiveDraftKey={flow.unsavedChanges}
-      onToggle={toggleRule}
-      onChange={(change) =>
-        void flow.applyChange({
-          buildNext: change,
-          request: () => ({ kind: 'change', ruleTitle: search.inactive.title }),
-          pendingKey: 'inactive'
-        })
+      matches={draft.dirty ? undefined : matches}
+      disabled={draft.saving}
+      onToggle={(key) =>
+        draft.edit((current) => setWorkspaceCleanupRuleEnabled(current, key, !current[key].enabled))
       }
+      onChange={draft.edit}
     />
   )
-  const changeDialog = <WorkspaceCleanupRuleChangeDialog {...flow.dialogProps} />
-
+  const applyChanges = (
+    <WorkspaceCleanupApplyChanges
+      dirty={draft.dirty}
+      checking={draft.checking}
+      saving={draft.saving}
+      onApply={() => void draft.apply()}
+      onReset={draft.reset}
+    />
+  )
+  const changeDialog = (
+    <WorkspaceCleanupRuleChangeDialog
+      request={draft.request}
+      onCancel={draft.cancelReview}
+      onConfirm={draft.confirm}
+    />
+  )
   if (botRuleOnly) {
     return (
       <>
         <SettingsGroup>{ruleRows}</SettingsGroup>
+        {applyChanges}
         {changeDialog}
       </>
     )
@@ -182,23 +178,27 @@ export function WorkspaceCleanupSettingsPane({
       {showProtection ? (
         <WorkspaceCleanupProtectionSection
           keepIgnoredFiles={currentRules.keepWhen === 'any-local-files'}
-          disabled={flow.busy}
-          onToggleKeepIgnoredFiles={() => {
-            const keepIgnored = currentRules.keepWhen !== 'any-local-files'
-            void flow.applyChange({
-              buildNext: (latest) => ({
-                ...latest,
-                keepWhen: keepIgnored ? 'any-local-files' : 'uncommitted'
-              }),
-              // Keeping more can only delete less; letting ignored files go asks first.
-              request: () =>
-                keepIgnored
-                  ? null
-                  : { kind: 'disable-ignored-files', ruleTitle: search.keepIgnoredFiles.title }
-            })
-          }}
+          disabled={draft.saving}
+          onToggleKeepIgnoredFiles={() =>
+            draft.edit((current) => ({
+              ...current,
+              keepWhen: current.keepWhen === 'any-local-files' ? 'uncommitted' : 'any-local-files'
+            }))
+          }
+          discardLocalChanges={currentRules.inactive.discardLocalChanges === true}
+          supportsDiscardLocalChanges={supportsDiscardLocalChanges}
+          onToggleDiscardLocalChanges={() =>
+            draft.edit((current) => ({
+              ...current,
+              inactive: {
+                ...current.inactive,
+                discardLocalChanges: current.inactive.discardLocalChanges !== true
+              }
+            }))
+          }
         />
       ) : null}
+      {applyChanges}
       {showActivity ? <WorkspaceCleanupActivitySection hostReport={hostReport} /> : null}
       {changeDialog}
     </>

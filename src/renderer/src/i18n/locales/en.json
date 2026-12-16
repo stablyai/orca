@@ -396,7 +396,8 @@
       "botRemoved": "Bot deleted",
       "botUnavailable": "Unable to load bot",
       "workspaceRemoved": "Source workspace removed"
-    }
+    },
+    "projectOrder": {}
   },
   "app": {
     "saving": {
@@ -1375,6 +1376,9 @@
         "selectedSource": "Selected Warp themes",
         "singleTheme": "Warp theme",
         "themesLabel": "Warp themes"
+      },
+      "holdQuit": {
+        "keyword": {}
       }
     },
     "browser": {
@@ -1719,7 +1723,8 @@
       "reasoningEffort": "Reasoning effort",
       "search": {
         "duration": "duration"
-      }
+      },
+      "claudeFlaggedRequest": {}
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "symlink",
@@ -3354,6 +3359,11 @@
         "readConfigFallback": "Could not read config",
         "readFailed": "Could not read config: {{message}}",
         "readFileFallback": "Could not read config file"
+      }
+    },
+    "orchestration": {
+      "roles": {
+        "keyword": {}
       }
     }
   },
@@ -12861,7 +12871,8 @@
                 "github": "github",
                 "aic": "ai credits"
               }
-            }
+            },
+            "sidebarView": {}
           }
         },
         "auto": {
@@ -25290,6 +25301,9 @@
         "seconds": "{{seconds}}s",
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
+      },
+      "children": {
+        "metadata": {}
       }
     },
     "tab": {
@@ -26027,7 +26041,10 @@
           "keepIgnoredFiles": "Keep workspaces with ignored files",
           "keepIgnoredFilesDescription": "Doesn't apply to the Delete finished bot workspaces rule. Files like .env and local config can't be recovered. node_modules and build output don't count.",
           "alwaysKeptLabel": "Always kept",
-          "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, and unpushed commits (bot workspaces on a named branch keep their branch)."
+          "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, and unpushed commits (bot workspaces on a named branch keep their branch).",
+          "discardLocalChangesDescription": "After the inactive period, permanently delete uncommitted and untracked files when removing the checkout. Local branches are retained.",
+          "alwaysKeptCore": "Pinned workspaces, running agents or terminals, and unsaved editor changes are always protected. Uncommitted files and unpushed commits also protect a workspace unless discarding abandoned local changes is enabled.",
+          "discardLocalChanges": "Discard local changes in abandoned workspaces"
         },
         "activity": {
           "loadFailed": "Couldn't load activity: {{error}}",
@@ -26142,7 +26159,10 @@
           "justNow": "just now",
           "inUnderAMinute": "in under a minute",
           "lastRunChats_one": "Last run {{when}} deleted 1 chat from a deleted workspace.",
-          "lastRunChats_other": "Last run {{when}} deleted {{count}} chats from deleted workspaces."
+          "lastRunChats_other": "Last run {{when}} deleted {{count}} chats from deleted workspaces.",
+          "lastRunRemovedData": "Last run {{when}} removed {{count}} workspaces containing approximately {{size}} of data.",
+          "lastRunRemovedData_one": "Last run {{when}} removed 1 workspace containing approximately {{size}} of data.",
+          "lastRunRemovedData_other": "Last run {{when}} removed {{count}} workspaces containing approximately {{size}} of data."
         },
         "change": {
           "title": "Change {{rule}}?",
@@ -26200,6 +26220,28 @@
           "label": "Folder workspace",
           "wholeFolderKept": "Whole folder kept",
           "deleteTogether": "All members delete together"
+        },
+        "reviewUpdateHost": "Update Orca on this host to apply reviewed cleanup changes safely.",
+        "discard": {
+          "title": "Allow discarding abandoned local changes?",
+          "description": "After {{days}} days of inactivity, cleanup may permanently discard uncommitted and untracked files. Local branches are retained, but these files cannot be recovered. This also applies to future cleanup runs.",
+          "confirm": "Allow discarding local changes"
+        },
+        "storage": {
+          "reclaim": {}
+        },
+        "schedule": {},
+        "draft": {
+          "unsaved": "Changes have not been applied. Rules keep their saved values until you apply them.",
+          "reset": "Reset changes",
+          "saving": "Saving…",
+          "checking": "Checking matches…",
+          "apply": "Apply changes",
+          "applyFailed": "Couldn't apply the cleanup changes.",
+          "reviewTitle": "Apply cleanup rules?",
+          "reviewDescription": "{{count}} workspaces match these rules right now. The host will recheck protections before removing eligible workspaces on its next cleanup run.",
+          "reviewDescription_one": "1 workspace matches these rules right now. The host will recheck protections before removing it on its next cleanup run.",
+          "reviewDescription_other": "{{count}} workspaces match these rules right now. The host will recheck protections before removing eligible workspaces on its next cleanup run."
         }
       },
       "repository": {
@@ -26755,7 +26797,9 @@
       "web": {
         "pairFromTerminal": "To pair a phone with this server, open a terminal and run `orca pair --mobile`."
       }
-    }
+    },
+    "tab-bar": {},
+    "sessionLink": {}
   },
   "dashboardPopout": {
     "recoverableError": {
@@ -30014,6 +30058,25 @@
       "events_other": "{{count}} events",
       "sessions_other": "{{count}} sessions",
       "turns_other": "{{count}} turns"
+    },
+    "usage": {
+      "account": {},
+      "estimate": {},
+      "history": {},
+      "activity": {},
+      "daily": {},
+      "projects": {},
+      "coverage": {},
+      "models": {},
+      "quota": {},
+      "format": {},
+      "period": {},
+      "source": {},
+      "cache": {},
+      "session": {},
+      "accounts": {},
+      "filter": {},
+      "breakdown": {}
     }
   },
   "github": {
@@ -35517,5 +35580,7 @@
       "hostAsleep": "{{host}} is asleep. These forwards work again once it's woken: open a terminal on it to wake it.",
       "hostNeedsUpdate": "{{host}} needs an update on {{machine}} before these forwards work."
     }
-  }
+  },
+  "holdQuit": {},
+  "projectConversations": {}
 }

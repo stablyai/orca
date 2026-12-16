@@ -26,6 +26,8 @@ export type WorkspaceCleanupKeepCause =
   | 'no-rule-matched'
   | 'waiting'
   | 'recently-active'
+  | 'activity-unknown'
+  | 'local-activity-unknown'
   | 'active-workspace'
   | 'agent-running'
   | 'bot-work-active'
@@ -47,7 +49,11 @@ export type WorkspaceCleanupKeepCause =
 export type WorkspaceCleanupWaiting = { elapsedDays: number; afterDays: number }
 
 export type WorkspaceCleanupEvaluation =
-  | { action: 'delete' | 'archive'; reason: WorkspaceCleanupRuleReason }
+  | {
+      action: 'delete' | 'archive'
+      reason: WorkspaceCleanupRuleReason
+      discardLocalChanges?: boolean
+    }
   | {
       action: 'keep'
       cause: WorkspaceCleanupKeepCause
@@ -153,15 +159,19 @@ function closestWaiting(matches: RuleMatch[]): WorkspaceCleanupWaiting | undefin
 function protectionCause(
   input: WorkspaceCleanupEvaluationInput,
   policy: ResolvedWorkspaceCleanupPolicy,
-  reason: WorkspaceCleanupRuleReason
+  reason: WorkspaceCleanupRuleReason,
+  discardLocalChanges: boolean
 ): WorkspaceCleanupKeepCause | null {
   for (const [blocker, cause] of PROTECTIONS) {
-    if (reason === 'bot-workspace') {
-      // Bot qualification already decided branch-backed commit safety and allows ignored files.
-      if (blocker === 'ignored-files' || blocker === 'unpushed-commits') {
-        continue
-      }
-    } else if (blocker === 'ignored-files' && policy.rules.keepWhen !== 'any-local-files') {
+    if (discardLocalChanges && (blocker === 'dirty-files' || blocker === 'unpushed-commits')) {
+      continue
+    }
+    // Dedicated bot auto-cleanup is strictly lossless even when human rules relax ignored-file protection.
+    if (
+      blocker === 'ignored-files' &&
+      reason !== 'bot-workspace' &&
+      policy.rules.keepWhen !== 'any-local-files'
+    ) {
       continue
     }
     if (input.blockers.includes(blocker)) {
@@ -172,7 +182,7 @@ function protectionCause(
   if (input.git.checkedAt === null || input.git.clean === null) {
     return 'git-unknown'
   }
-  return input.git.clean ? null : 'uncommitted-changes'
+  return input.git.clean || discardLocalChanges ? null : 'uncommitted-changes'
 }
 
 /** The one decision every cleanup entry point shares: what the runner does with a workspace now. */
@@ -193,7 +203,11 @@ export function evaluateWorkspaceCleanup(
   if (input.blockers.includes('pinned')) {
     return { action: 'keep', cause: 'pinned' }
   }
-  const elapsedMs = now - input.lastActivityAt
+  const hasKnownActivity = Number.isFinite(input.lastActivityAt) && input.lastActivityAt > 0
+  if (!hasKnownActivity) {
+    return { action: 'keep', cause: 'activity-unknown' }
+  }
+  const elapsedMs = hasKnownActivity ? now - input.lastActivityAt : 0
   const matches = matchRules(input, policy, elapsedMs)
   const matched = matches.find(
     (match): match is { reason: WorkspaceCleanupRuleReason } => 'reason' in match
@@ -216,12 +230,39 @@ export function evaluateWorkspaceCleanup(
   if (elapsedMs < WORKSPACE_CLEANUP_RULE_GRACE_MS) {
     return { action: 'keep', cause: 'recently-active', reason }
   }
-  const protection = protectionCause(input, policy, reason)
+  const discardOptIn =
+    reason !== 'bot-workspace' &&
+    hasKnownActivity &&
+    policy.rules.inactive.enabled &&
+    policy.rules.inactive.action === 'delete' &&
+    policy.rules.inactive.discardLocalChanges === true &&
+    elapsedMs >= policy.rules.inactive.afterDays * DAY_MS &&
+    ((input.git.localBranch?.ref.startsWith('refs/heads/') === true &&
+      /^[0-9a-f]{40}$/.test(input.git.localBranch.head)) ||
+      (typeof input.git.detachedHead === 'string' && /^[0-9a-f]{40}$/.test(input.git.detachedHead)))
+  const localActivity = input.git.localChangesLastActivityAt
+  const localActivityKnown = typeof localActivity === 'number' && Number.isFinite(localActivity)
+  const discardLocalChanges =
+    discardOptIn &&
+    localActivityKnown &&
+    now - localActivity >= policy.rules.inactive.afterDays * DAY_MS
+  const protection = protectionCause(input, policy, reason, discardLocalChanges)
   if (protection) {
+    if (
+      discardOptIn &&
+      !localActivityKnown &&
+      (protection === 'uncommitted-changes' || protection === 'unpushed-commits')
+    ) {
+      return { action: 'keep', cause: 'local-activity-unknown', reason }
+    }
     return { action: 'keep', cause: protection, reason }
   }
   if (reason !== 'inactive' || policy.rules.inactive.action === 'delete') {
-    return { action: 'delete', reason }
+    return {
+      action: 'delete',
+      reason,
+      ...(discardLocalChanges ? { discardLocalChanges: true } : {})
+    }
   }
   return policy.inactiveActionSupported && input.git.missingCheckout !== true
     ? { action: 'archive', reason }

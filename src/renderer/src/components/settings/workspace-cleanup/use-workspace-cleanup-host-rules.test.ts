@@ -15,7 +15,11 @@ describe('readWorkspaceCleanupHostRules', () => {
     const read = readWorkspaceCleanupHostRules({ workspaceCleanupPolicy: legacyHostPolicy })
     expect(read).toEqual({
       state: 'ready',
-      rules: legacyHostPolicy,
+      rules: {
+        ...legacyHostPolicy,
+        inactive: { ...legacyHostPolicy.inactive, discardLocalChanges: false }
+      },
+      supportsDiscardLocalChanges: false,
       supportsBotWorkspaces: true
     })
     if (read.state !== 'ready') {
@@ -33,7 +37,8 @@ describe('readWorkspaceCleanupHostRules', () => {
     expect(afterReenablingInactive.inactive).toEqual({
       enabled: true,
       afterDays: 14,
-      action: 'delete'
+      action: 'delete',
+      discardLocalChanges: false
     })
   })
 })

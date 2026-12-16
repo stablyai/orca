@@ -1,8 +1,10 @@
+import { dirtyEditorWorktreeIds } from './workspace-cleanup-host-evidence'
+import { worktreeIdentityKey } from '../../../shared/worktree/id'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import { getEffectiveHooksAsync } from '../../workspace-hooks/hooks'
+
 import {
-  evaluateWorkspaceCleanup,
   keepFolderWorkspaceSiblings,
   type WorkspaceCleanupEvaluation,
   type WorkspaceCleanupFolderVerdict
@@ -22,12 +24,9 @@ import {
   readPairedFolderChildren,
   type PairedFolderChildren
 } from './workspace-cleanup-paired-folder-children'
-import {
-  readWorkspaceCleanupTerminalActivity,
-  TERMINAL_ACTIVITY_BLOCKER
-} from './workspace-cleanup-terminal-activity'
-import { evaluateWithCleanupBlocker } from './workspace-cleanup-host-evidence'
+import { decideWorkspaceCleanup } from './workspace-cleanup-host-verdict'
 import { keptRunOutcome } from './workspace-cleanup-run-summary'
+import { createWorkspaceCleanupDiscardGuard } from './workspace-cleanup-discard-guard'
 import {
   createBotUsageLimitHoldChecker,
   type BotUsageLimitHoldChecker
@@ -36,58 +35,6 @@ import {
   createPassBotAutomationIndex,
   type BotAutomationIndex
 } from './workspace-cleanup-bot-holds'
-
-/** The evaluator's verdict plus the checks only a live host can make; any doubt keeps the workspace. */
-async function decideWorkspaceCleanup(
-  runtime: OrcaRuntimeService,
-  workspace: WorkspaceCleanupWorkspace,
-  now: number,
-  usageLimitChecker: BotUsageLimitHoldChecker | null
-): Promise<WorkspaceCleanupEvaluation> {
-  if (workspace.removing) {
-    return { action: 'keep', cause: 'removing' }
-  }
-  const evaluation = evaluateWorkspaceCleanup(workspace.input, workspace.policy, now)
-  if (evaluation.action === 'keep') {
-    return evaluation
-  }
-  const { reason } = evaluation
-  // An unattended run never runs repo scripts nobody approved, and never skips the teardown they do.
-  // The checkout's own orca.yaml can add one the repo root lacks.
-  if (
-    (await getEffectiveHooksAsync(workspace.repo))?.scripts.archive ||
-    (await getEffectiveHooksAsync(workspace.repo, workspace.ref.path))?.scripts.archive
-  ) {
-    return { action: 'keep', cause: 'archive-script', reason }
-  }
-  const terminals = await readWorkspaceCleanupTerminalActivity(
-    runtime,
-    workspace.ref.worktreeId,
-    workspace.paneAgentStates
-  )
-  const terminalBlocker = TERMINAL_ACTIVITY_BLOCKER[terminals]
-  if (terminalBlocker) {
-    // Probed only for a would-remove verdict; the evaluator still owns the cause and its priority.
-    return evaluateWithCleanupBlocker(workspace.input, terminalBlocker, workspace.policy, now)
-  }
-  // Cold usage-limit reads run ONLY after every cheaper blocker and live terminal check passed.
-  if (usageLimitChecker) {
-    const waitOutcome = await usageLimitChecker.checkWorkspace({
-      worktreeId: workspace.ref.worktreeId,
-      path: workspace.ref.path,
-      repo: workspace.repo
-    })
-    if (waitOutcome !== 'none') {
-      return evaluateWithCleanupBlocker(
-        workspace.input,
-        waitOutcome === 'waiting' ? 'bot-work-active' : 'bot-storage-unverified',
-        workspace.policy,
-        now
-      )
-    }
-  }
-  return evaluation
-}
 
 /** Every workspace's verdict, in order; a folder workspace's worktrees go together or not at all. */
 export async function decideWorkspaceCleanups(
@@ -298,7 +245,38 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
         recheck: entry.evaluation,
         readAutomationIndex,
         now: args.now,
-        signal
+        signal,
+        verifyDiscard: createWorkspaceCleanupDiscardGuard({
+          heldNow: () =>
+            !store.getWorktreeMetaForHost ||
+            store.getWorktreeMetaForHost(workspace.ref.worktreeId, LOCAL_EXECUTION_HOST_ID)
+              ?.isPinned === true ||
+            dirtyEditorWorktreeIds(store, runtime).has(
+              worktreeIdentityKey(workspace.ref.worktreeId)
+            ),
+          workspace: entry.workspace,
+          now: args.now,
+          signal,
+          readCurrent: () =>
+            collectWorkspaceCleanupWorkspaces({
+              store,
+              runtime,
+              globalRules: args.globalRules(),
+              now: args.now(),
+              reviewNow: args.now,
+              worktreeId: workspace.ref.worktreeId,
+              withFolderSiblings: true,
+              readPairedFolderChildren: () => readPairedFolderChildren(runtime),
+              readAutomationIndex,
+              signal
+            }),
+          decide: (current) =>
+            decideWorkspaceCleanups(runtime, current, args.now(), {
+              store,
+              signal,
+              usageLimitChecker
+            })
+        })
       })
       if (folderKey && outcome.outcome !== 'removed' && outcome.outcome !== 'archived') {
         folderRechecks.delete(folderKey)

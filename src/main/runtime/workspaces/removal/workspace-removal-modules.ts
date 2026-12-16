@@ -1,4 +1,3 @@
-export { readCheckoutRootState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 export { tryRemoveRuntimeStaleWorktreeRegistration } from '../catalog/stale-worktree-registration-preflight'
 export {
   resolveWorktreeRemovalMetadata,
@@ -24,6 +23,7 @@ export {
 export { cleanupUnusedWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
 export { archiveMarkStep } from '../archive/workspace-archive-checkout'
 export {
+  missingCheckoutReappeared,
   assertRuntimeWorktreeRemovalRepoUnchanged,
   assertRuntimeWorktreeRemovalTargetUnchanged
 } from './runtime-worktree-removal-target'

@@ -49,6 +49,11 @@ export type RemoveManagedWorktreeOptions = {
   resolvedTarget?: RuntimeWorktreeRemovalTarget
   /** Reply with the finished delete's result; otherwise a background delete replies on acceptance. */
   waitForBackgroundRemoval?: boolean
+  /** Internal unattended-discard guard; never accepted from an RPC client. */
+  cleanupDiscardGuard?: {
+    key: string
+    check: (worktree: GitWorktreeInfo) => Promise<void>
+  }
   /** Archive marks the row after every refusal, before Git deletes the checkout; purge then keeps it. */
   archive?: { markArchived: (worktree: GitWorktreeInfo) => Promise<void> }
   /** Only unregister a freshly verified absent prunable checkout; keep if a directory reappeared. */
@@ -91,6 +96,7 @@ export function getRuntimeWorktreeRemovalOptionsKey(
     | 'verifiedMergedBranch'
     | 'beforePtyStop'
     | 'beforeCallerStop'
+    | 'cleanupDiscardGuard'
   >
 ): string {
   // Forced retries must not coalesce onto an attempt refusing unverified PTY stop.
@@ -114,7 +120,10 @@ export function getRuntimeWorktreeRemovalOptionsKey(
   const callerKey = options.beforeCallerStop ? ':reply-before-caller-stop' : ''
   const removalKey = `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${branchKey}${missingKey}${mergedKey}${vetoKey}${callerKey}`
   // An archive keeps the metadata a plain delete purges; they must never share one reply.
-  return options.archive ? `archive:${removalKey}` : removalKey
+  const guardedKey = options.cleanupDiscardGuard
+    ? `cleanup-discard:${options.cleanupDiscardGuard.key}:${removalKey}`
+    : removalKey
+  return options.archive ? `archive:${guardedKey}` : guardedKey
 }
 
 // Null host is host-unaware; unstamped legacy rows are adoptable, but either explicit host spelling must match exactly.
