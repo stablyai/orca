@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -91,6 +91,29 @@ describe('terminal pane account registry and replay dedupe (D5)', () => {
     resetTerminalPaneAccountRegistryForTests()
     await warmTerminalPaneAccounts()
     expect(peekTerminalPaneAccount('pty-1')).toBeNull()
+  })
+
+  it('recovers legacy bindings and later changes across an interrupted append', async () => {
+    tempDir = mkdtempSync(join(tmpdir(), 'orca-pane-upgrade-'))
+    const path = join(tempDir, 'terminal-pane-accounts.json')
+    const old = { provider: 'codex', paneKey: 'a', incarnationId: 'one', accountId: null }
+    writeFileSync(path, JSON.stringify({ version: 1, panes: { old, exited: old } }))
+    forgetTerminalPaneAccount('exited')
+    await flushTerminalPaneAccounts()
+    resetTerminalPaneAccountRegistryForTests()
+    appendFileSync(path, '\n[["old",nu')
+    recordTerminalPaneAccount('new', {
+      provider: 'codex',
+      paneKey: 'b',
+      incarnationId: 'two',
+      accountId: 'managed'
+    })
+    await flushTerminalPaneAccounts()
+    resetTerminalPaneAccountRegistryForTests()
+    await warmTerminalPaneAccounts()
+    expect(peekTerminalPaneAccount('old')).toEqual(old)
+    expect(peekTerminalPaneAccount('exited')).toBeNull()
+    expect(peekTerminalPaneAccount('new')?.accountId).toBe('managed')
   })
 
   it('dedupes replay/live overlap by original turnEndedAt and allows retry when pane was unhydrated', () => {
