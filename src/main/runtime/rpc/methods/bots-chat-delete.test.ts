@@ -1,9 +1,11 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it, onTestFinished, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { z } from 'zod'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
 import { BotUpdate } from '../../../../shared/rpc-contract/bots-params'
+import { PeerMailItem } from '../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import { BotController, type BotControllerDependencies } from '../../../bots/bot-controller'
 import {
   addOpenItem,
@@ -35,12 +37,14 @@ import { fixture as delayedProfile } from '../../../persistence/loading-store/pr
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { clientEnvironmentId } from '../../orchestration/federation/client-asks/client-ask-environment'
 import { queueClientItem } from '../../orchestration/federation/client-asks/client-ask-queue'
+import { importPairedServerItem } from '../../orchestration/federation/paired-server-asks/paired-server-ask-import'
 import {
   recordPeerQuestionOut,
   settlePeerQuestionsOut
 } from '../../orchestration/federation/peer-mail/peer-questions-out'
 import type { RpcContext } from '../core'
 import { updateBot } from './bots-update'
+import { usePairedServerRig } from './orchestration/federation/paired-server-rig.test-fixture'
 
 const bot = makeBot()
 let profile: ReturnType<typeof createStore>
@@ -233,12 +237,12 @@ async function setupPairedAsk(type: 'question' | 'handoff') {
   await setPermission(true)
   await host.setSessionTabVisibility(TASK_CHAT, false, undefined, { background: true })
   await host.releaseIdleSession(TASK_CHAT)
-  const pairing = { environmentId: clientEnvironmentId('device', 'desktop'), peerFingerprint: 'fp' }
+  const pairing = { environmentId: clientEnvironmentId('device_a', 'pc'), peerFingerprint: 'fp' }
   const conversation = (localParty: string) =>
     db.openHomePeerMailConversation({ ...pairing, localParty, localPaneKey: null }).conversation_id
   const payload = (senderLabel: string, kind: 'question' | 'handoff') => ({
     type: kind,
-    to: 'bot:peer',
+    to: 'bot:docs',
     subject: 'Check this',
     senderLabel,
     rootSession: senderLabel
@@ -277,15 +281,43 @@ async function setupPairedAsk(type: 'question' | 'handoff') {
   return { store, db, hooks, remove, conversationId, messageId, pending, acknowledge }
 }
 
-it('keeps a handoff queued during deletion until the paired computer takes it', async () => {
-  const { store, hooks, remove, acknowledge } = await setupPairedAsk('handoff')
-  await expect(remove()).rejects.toThrow(/inactive/)
-  hooks.duringRead = async () => acknowledge()
-  await expect(remove()).rejects.toThrow(/inactive/)
-  delete hooks.duringRead
-  expect(store.deletedChats.hasSession(TASK_CHAT)).toBe(false)
-  acknowledge()
-  expect(await remove()).toEqual({ chatId: TASK_CHAT })
+describe('handoffs to a paired computer', () => {
+  const rig = usePairedServerRig()
+
+  it('protects a queued handoff and leaves it awaiting approval after acknowledgment', async () => {
+    const { store, db, hooks, remove, acknowledge, messageId } = await setupPairedAsk('handoff')
+    await expect(remove()).rejects.toThrow(/inactive/)
+    hooks.duringRead = async () => acknowledge()
+    await expect(remove()).rejects.toThrow(/inactive/)
+    delete hooks.duringRead
+    expect(store.deletedChats.hasSession(TASK_CHAT)).toBe(false)
+
+    vi.spyOn(rig.server.runtime, 'getOrchestrationDb').mockReturnValue(db)
+    rig.state.pairing = 'fp'
+    const asks = {
+      environmentId: 'env_s',
+      serverName: 'Build Box',
+      serverKey: 'fingerprint_s',
+      pairing: rig.state.pairing,
+      wire: { session: 'session', installationId: 'pc', name: 'Desktop' }
+    }
+    const pulled = z.object({ items: z.array(PeerMailItem) })
+    const pull = async () => {
+      const response = await rig.transport.call(asks.environmentId, 'orchestration.peerMailPull', {
+        waitMs: 0,
+        clientAsks: asks.wire
+      })
+      const { items } = pulled.parse(response.ok && response.result)
+      for (const item of items) {
+        await importPairedServerItem(rig.computer.runtime, rig.computer.db, asks, item)
+      }
+      return (await rig.cards())[0]?.waitingMessageIds
+    }
+    expect(await pull()).toContain(messageId)
+    acknowledge()
+    expect(await remove()).toEqual({ chatId: TASK_CHAT })
+    expect(await pull()).toContain(messageId)
+  })
 })
 
 it('keeps a delivered question until the paired computer answers', async () => {

@@ -276,11 +276,13 @@ export async function deleteOrcaChat(
   if (committed !== 'forgotten') {
     return { outcome: 'refused', reason: committed === 'worker' ? 'workers' : 'unavailable' }
   }
-  // What it asked agents on paired computers is withdrawn: no one is left to read the answers.
-  withdrawClientAsksOf(
-    runtime,
-    chat.records.map((record) => `${ORCA_SESSION_ADDRESS_PREFIX}${record.sessionId}`)
-  )
+  // Only the owner can withdraw a handoff still awaiting approval on a paired computer.
+  if (!request) {
+    withdrawClientAsksOf(
+      runtime,
+      chat.records.map((record) => `${ORCA_SESSION_ADDRESS_PREFIX}${record.sessionId}`)
+    )
+  }
   if (bot) {
     await forgetDeletedHome(runtime, bot, chat.records)
     const currentBot = runtime.bots.list().find((entry) => entry.id === bot.id) ?? bot
