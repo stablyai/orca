@@ -25966,7 +25966,7 @@
           "merged": "Gemergte Arbeitsbereiche löschen",
           "mergedDescription": "Alle Änderungen sind in einem gemergten Pull Request oder per Squash oder Rebase im Basis-Branch.",
           "unchanged": "Unveränderte Arbeitsbereiche löschen",
-          "unchangedDescription": "Keine Änderungen oder zusätzlichen Commits gegenüber dem Basis-Branch. Gilt auch für Fast-Forwards ohne PR.",
+          "unchangedDescription": "Keine lokalen Änderungen. Alle Commits sind im Basis-Branch enthalten. Auch Fast-Forwards ohne PR zählen.",
           "inactiveCleanUp": "Inaktive Arbeitsbereiche bereinigen",
           "inactive": "Inaktive Arbeitsbereiche löschen",
           "automationRuns": "Abgeschlossene Automatisierungs-Arbeitsbereiche löschen",
