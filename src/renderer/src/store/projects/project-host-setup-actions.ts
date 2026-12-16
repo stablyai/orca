@@ -26,7 +26,7 @@ import {
   prepareProjectHostSetupMutation,
   upsertProjectHostSetup
 } from './project-host-routing'
-import { pinFolderProjectSource } from './folder-project-link'
+import { prepareFolderProjectPin } from './folder-project-link'
 import { toastProjectAddFailure } from './project-add-failure-toast'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { applyInheritedProjectGroups } from '../../../../shared/project/groups/project-group-inheritance'
@@ -59,9 +59,7 @@ export function createProjectHostSetupActions(
         const target = getProjectSetupRuntimeTarget(args.hostId)
         const folderLink = args.kind === 'folder' && isRepoKeyedProjectId(args.projectId)
         await assertProjectHostSetupMutationRuntimeCapabilities(target, folderLink)
-        if (folderLink) {
-          await pinFolderProjectSource(get(), args)
-        }
+        const pinSource = folderLink ? await prepareFolderProjectPin(get(), args) : undefined
         const projectProviderIdentity =
           args.projectProviderIdentity ??
           get().projects.find((project) => project.id === args.projectId)?.providerIdentity
@@ -78,6 +76,7 @@ export function createProjectHostSetupActions(
                   { timeoutMs: 15_000 }
                 )
               ).result
+        await pinSource?.(result)
         const adoptedRepo = adoptFromEndpoint(target, {
           kind: 'repo',
           row: result.repo

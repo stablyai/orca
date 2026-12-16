@@ -145,7 +145,6 @@ export const FolderWorkspacePathStatus = lazyZodSchema(() =>
     }),
     z.object({
       scope: z.literal('path'),
-      onSelectedHost: z.boolean().optional(),
       path: requiredString('Missing folder path'),
       connectionId: OptionalString.nullable().optional()
     })

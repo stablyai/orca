@@ -65,24 +65,29 @@ export function resolveProjectHostSetupProjection(
   }
 
   const normalized = repaired ?? setups
-  const liveIds = new Set(normalized.map((setup) => setup.projectId))
+  const sources = new Map<string, Set<string>>()
+  for (const setup of normalized) {
+    let ids = sources.get(setup.projectId)
+    if (!ids) {
+      ids = new Set()
+      sources.set(setup.projectId, ids)
+    }
+    ids.add(setup.repoId)
+  }
   const hydrated = new Map(projects.map((project) => [project.id, project]))
   const merged: Project[] = []
   for (const project of derived.projects) {
     const existing = hydrated.get(project.id)
     hydrated.delete(project.id)
-    if (!existing) {
-      merged.push(project)
-      continue
-    }
-    const ids = project.sourceRepoIds
+    const row = existing ?? project
+    const kept = sources.get(project.id)
+    const ids = kept ? [...new Set([...project.sourceRepoIds, ...kept])] : project.sourceRepoIds
     const sameSources =
-      existing.sourceRepoIds.length === ids.length &&
-      ids.every((id, i) => id === existing.sourceRepoIds[i])
-    merged.push(sameSources ? existing : { ...existing, sourceRepoIds: ids })
+      row.sourceRepoIds.length === ids.length && ids.every((id, i) => id === row.sourceRepoIds[i])
+    merged.push(sameSources ? row : { ...row, sourceRepoIds: ids })
   }
   for (const project of hydrated.values()) {
-    if (!replaced.has(project.id) || liveIds.has(project.id) || project.isStandalone) {
+    if (!replaced.has(project.id) || sources.has(project.id) || project.isStandalone) {
       merged.push(project)
     }
   }

@@ -111,7 +111,6 @@ export const FolderWorkspacePathStatusArgs = lazyZodSchema(() =>
     }),
     z.object({
       scope: z.literal('path'),
-      onSelectedHost: z.boolean().optional(),
       path: z.string().min(1),
       connectionId: z.string().min(1).nullable().optional()
     })

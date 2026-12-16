@@ -13,11 +13,7 @@ import { getProjectGroupSubtreeIds } from '../../shared/project/groups/project-g
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
 import type { Repo } from '../../shared/repository/repo-types'
-import {
-  blockedWslDistroForPath,
-  runAsWslUserAct,
-  wslDistroForPath
-} from '../wsl/filesystem/wsl-unc-access-gate'
+import { blockedWslDistroForPath } from '../wsl/filesystem/wsl-unc-access-gate'
 
 type FolderWorkspacePathStatusStore = {
   getRepos: () => Repo[]
@@ -208,11 +204,6 @@ export async function getFolderWorkspacePathStatus(
   store: FolderWorkspacePathStatusStore,
   request: FolderWorkspacePathStatusRequest
 ): Promise<FolderWorkspacePathStatus> {
-  if (request.scope === 'path' && request.onSelectedHost) {
-    return runAsWslUserAct(wslDistroForPath(request.path), () =>
-      statFolderPath(request.path, { kind: 'local' })
-    )
-  }
   if (request.scope === 'folder-workspace') {
     const result = resolveQualifiedFolderWorkspaceResult(
       {
