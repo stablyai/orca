@@ -241,7 +241,7 @@ describe('buildAgentList with no desktop window', () => {
   // Headless orcad publishes no verdicts; its rows carry the host's own read and Clear state.
   function bare(
     paneKey: string,
-    extra: { unread?: true; clearable?: true; cleared?: true } = {}
+    extra: { unread?: boolean; clearable?: true; cleared?: true } = { unread: false }
   ): HomeAgentEntry {
     const base = entry(paneKey, 'done')
     const { activity: _activity, ...agent } = base.agent
@@ -270,6 +270,12 @@ describe('buildAgentList with no desktop window', () => {
     })
   })
 
+  it('claims nothing for a row with neither verdict (an old host, or a pane newer than the window)', () => {
+    expect(byPane(list([bare('new', {})]))).toEqual({
+      new: { unread: undefined, clearable: false }
+    })
+  })
+
   it('shows a pending read until the host reports it', () => {
     const rows = list([bare('fresh', { unread: true })], { 'host:fresh': { unread: false } })
     expect(rows[0].unread).toBe(false)
@@ -277,8 +283,8 @@ describe('buildAgentList with no desktop window', () => {
 
   it('hides a turn the host cleared', () => {
     const rows = list([
-      bare('open', { clearable: true }),
-      bare('gone', { clearable: true, cleared: true })
+      bare('open', { unread: false, clearable: true }),
+      bare('gone', { unread: false, clearable: true, cleared: true })
     ])
     expect(rows.map((row) => row.entry.agent.paneKey)).toEqual(['open'])
   })

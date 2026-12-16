@@ -178,13 +178,15 @@ export function attachRuntimeWorktreeAgentRows(args: {
         args.agentListFallbacks?.get(source.paneKey)
       )
     }
-    if (args.readMarks && isAgentTurnUnread(row, args.readMarks[row.paneKey])) {
-      row.unread = true
+    // A session-boundary idle keeps the turn it displaced, so a fresh session reads as nothing new.
+    const turn = { state: row.state, stateStartedAt: source.attentionTurnAt ?? row.stateStartedAt }
+    if (args.readMarks) {
+      row.unread = isAgentTurnUnread(turn, args.readMarks[row.paneKey])
     }
     // As the window clears: only a settled turn, hidden until a newer turn passes the cutoff.
     if (args.clearMarks && row.state === 'done') {
       row.clearable = true
-      if (!isAgentTurnUnread(row, args.clearMarks[row.paneKey])) {
+      if (!isAgentTurnUnread(turn, args.clearMarks[row.paneKey])) {
         row.cleared = true
       }
     }

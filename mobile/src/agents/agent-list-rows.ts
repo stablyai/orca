@@ -137,8 +137,9 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
     const verdict = listedAgentVerdict(agent)
     // The desktop reads and clears only its own agents, so a WSL host's rows offer neither.
     const liveVerdict = live && !server ? verdict : undefined
-    // With no desktop window (headless orcad), the host's own read marks decide, as the web client reads them.
-    const windowless = live && !server && !agent.activity
+    // With no desktop window (headless orcad), the host sends its own verdict from the marks the web client
+    // reads. A pane newer than the window's last verdicts carries neither, so it claims nothing.
+    const windowless = live && !server && !agent.activity && agent.unread !== undefined
     const change = pending(key)
     const title = verdict?.title.trim() || agentListTitle(agent)
     return {
@@ -159,7 +160,7 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
             ? change.unread
             : liveVerdict
               ? liveVerdict.unread
-              : agent.unread === true
+              : agent.unread
           : undefined,
       ...(live && server && verdict ? { hostUnread: verdict.unread } : {}),
       clearable: liveVerdict ? liveVerdict.clearable : windowless && agent.clearable === true,

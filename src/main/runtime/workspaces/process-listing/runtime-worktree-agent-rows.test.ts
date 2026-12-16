@@ -133,7 +133,8 @@ describe('worktree.ps rows after a fallback read or clear', () => {
 describe('worktree.ps rows with no desktop window', () => {
   function windowlessRow(
     state: RuntimeWorktreeAgentSource['state'],
-    marks: { read?: number; cleared?: number }
+    marks: { read?: number; cleared?: number } | null,
+    extra: Partial<RuntimeWorktreeAgentSource> = {}
   ) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields row attachment reads.
     const summary = { worktreeId: 'repo::/w', agents: [] } as unknown as RuntimeWorktreePsSummary
@@ -149,7 +150,8 @@ describe('worktree.ps rows with no desktop window', () => {
       toolInput: null,
       interrupted: false,
       stateStartedAt: 900,
-      updatedAt: 1_000
+      updatedAt: 1_000,
+      ...extra
     }
     attachRuntimeWorktreeAgentRows({
       summaries: new Map([['repo::/w', summary]]),
@@ -158,16 +160,30 @@ describe('worktree.ps rows with no desktop window', () => {
       orchestrationByPaneKey: null,
       getSummary: () => summary,
       agentList: null,
-      readMarks: marks.read === undefined ? {} : { [PANE]: marks.read },
-      clearMarks: marks.cleared === undefined ? {} : { [PANE]: marks.cleared }
+      readMarks: marks && (marks.read === undefined ? {} : { [PANE]: marks.read }),
+      clearMarks: marks && (marks.cleared === undefined ? {} : { [PANE]: marks.cleared })
     })
     const row = summary.agents?.[0]
     return { unread: row?.unread, clearable: row?.clearable, cleared: row?.cleared }
   }
 
   it('reads unread from the read cutoff, so dropping it marks the turn unread again', () => {
-    expect(windowlessRow('done', { read: 900 }).unread).toBeUndefined()
+    expect(windowlessRow('done', { read: 900 }).unread).toBe(false)
     expect(windowlessRow('done', {}).unread).toBe(true)
+  })
+
+  it('claims nothing without the host marks (a window, or a teammate)', () => {
+    expect(windowlessRow('done', null)).toEqual({
+      unread: undefined,
+      clearable: undefined,
+      cleared: undefined
+    })
+  })
+
+  it('keeps a session-boundary idle at the turn it displaced, so a fresh session is not unread', () => {
+    expect(windowlessRow('done', {}, { attentionTurnAt: 0 }).unread).toBe(false)
+    expect(windowlessRow('done', { read: 500 }, { attentionTurnAt: 700 }).unread).toBe(true)
+    expect(windowlessRow('done', { cleared: 800 }, { attentionTurnAt: 700 }).cleared).toBe(true)
   })
 
   it('offers Clear on a settled turn and hides it until a newer turn', () => {

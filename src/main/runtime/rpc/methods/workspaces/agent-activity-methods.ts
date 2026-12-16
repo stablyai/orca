@@ -149,7 +149,10 @@ export const AGENT_ACTIVITY_METHODS = [
               Math.min(params.upToTimestamp ?? requestedAt, requestedAt),
               marks
             )
-          : windowlessUnreadPatch(params.paneKeys)
+          : // Only while worktree.ps reads the host's marks: a published verdict would keep the pane read.
+            context.runtime.readWindowlessReadMarks() !== null
+            ? windowlessUnreadPatch(params.paneKeys)
+            : null
       )
       return { applied: true }
     }
