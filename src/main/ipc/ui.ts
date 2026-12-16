@@ -113,7 +113,7 @@ export function registerUIHandlers(
     return sharedUI
   })
 
-  ipcMain.handle('ui:set', (event, args: Partial<PersistedUIState>) => {
+  ipcMain.handle('ui:set', async (event, args: Partial<PersistedUIState>) => {
     // A window a WSL move rewrote under is stale until main reloads it.
     if (!isWslMoveWindowWriteHeld()) {
       const senderWindow = windowOfSender(event.sender)
@@ -143,7 +143,7 @@ export function registerUIHandlers(
       }
       store.updateUI(args)
       if (args.appRailIntroSeen === true) {
-        return store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+        await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
       }
     } else if (args.appRailIntroSeen === true) {
       throw new Error('Cannot record App rail intro while moving workspaces')

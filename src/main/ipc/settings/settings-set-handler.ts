@@ -166,7 +166,10 @@ export async function handleSettingsSet(
         shouldUpdate: (current) => {
           superseded = Object.entries(sanitizedArgs).some(([key, requested]) => {
             const value = Reflect.get(current, key)
-            return !Object.is(value, requested) && (edited.has(key) || !Object.is(value, Reflect.get(before, key)))
+            return (
+              !Object.is(value, requested) &&
+              (edited.has(key) || !Object.is(value, Reflect.get(before, key)))
+            )
           })
           return !superseded
         }
