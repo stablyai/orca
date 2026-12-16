@@ -66,7 +66,11 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
   const [jiraJqlRejection, setJiraJqlRejection] = useState<JiraJqlRejection | null>(null)
   const [jiraSearchInput, setRawJiraSearchInput] = useState('')
   const [appliedJiraSearch, setAppliedJiraSearch] = useState('')
-  const [jiraHasWorkspace, setJiraLinkedView] = useState(loadJiraLinkedView)
+  const [jiraStartMode, setJiraStartModeState] = useState<JiraStartMode>(loadJiraStartMode)
+  // Why: the two keys save separately, so another tab still in Workspace mode can leave the hidden flag on.
+  const [jiraHasWorkspace, setJiraLinkedView] = useState(
+    () => jiraStartMode !== 'chat' && loadJiraLinkedView()
+  )
   const setJiraHasWorkspace = useCallback((enabled: boolean) => {
     setJiraLinkedView(enabled)
     saveJiraLinkedView(enabled)
@@ -109,7 +113,6 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
     setJiraViewModeState(mode)
     saveJiraViewMode(mode)
   }, [])
-  const [jiraStartMode, setJiraStartModeState] = useState<JiraStartMode>(loadJiraStartMode)
   const setJiraStartMode = useCallback(
     (mode: JiraStartMode) => {
       setJiraStartModeState(mode)

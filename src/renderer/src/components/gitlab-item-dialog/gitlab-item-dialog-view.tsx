@@ -250,7 +250,7 @@ export function GitLabItemDialogView({
                 <div className="flex items-center gap-2">
                   {onCreateWorkspace ? (
                     <TaskStartSplitButton
-                      source={{ provider: 'gitlab', ...item }}
+                      source={{ provider: 'gitlab', ...item, title: visibleTitle }}
                       variant="outline"
                       label={t('auto.components.GitLabItemDialog.131865e231', 'Create workspace')}
                       ariaLabel={t(

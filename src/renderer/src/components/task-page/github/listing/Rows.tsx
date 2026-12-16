@@ -139,6 +139,10 @@ export function TaskPageGitHubRows({
               tabIndex={0}
               onClick={() => openGitHubDetailPage(item)}
               onKeyDown={(event) => {
+                // Why: keys from the row's buttons and its portaled menu bubble here; only the row itself opens the detail.
+                if (event.target !== event.currentTarget) {
+                  return
+                }
                 if (event.key === 'Enter' || event.key === ' ') {
                   event.preventDefault()
                   openGitHubDetailPage(item)

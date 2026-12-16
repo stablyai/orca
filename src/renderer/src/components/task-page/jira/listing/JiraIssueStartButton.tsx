@@ -26,8 +26,8 @@ export function JiraIssueStartButton({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        {/* A disabled button gets no pointer events, so the span carries the tooltip. */}
-        <span className="inline-flex">
+        {/* A disabled button gets no pointer events, so the span carries the tooltip and keeps the click off the card. */}
+        <span className="inline-flex" onClick={(event) => event.stopPropagation()}>
           <Button
             variant="ghost"
             size="icon-xs"

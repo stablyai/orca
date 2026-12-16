@@ -5,6 +5,7 @@ import { resolveTerminalAgentTabShortcut } from '@/components/terminal/keyboard-
 import { getDetectionTargetIdentityForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { activateAndRevealWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { reportAgentWorkspaceActivation } from '@/lib/workspace/activation/worktree-activation-outcome'
+import { agentPromptRidesLaunchCommand } from '../../../../shared/agent-launch/startup/tui-agent-startup'
 import { buildTaskStartPrompt, type TaskStartSource } from './task-start-prompt'
 
 /** Starting in chat needs a selected workspace to open the chat in; there is no fallback target. */
@@ -37,8 +38,12 @@ export function startTaskInChat(source: TaskStartSource): void {
         getDetectionTargetIdentityForWorktree(latest, worktreeId) === detectionTarget
       )
     },
-    {
+    (agent) => ({
       prompt: buildTaskStartPrompt(source),
+      // Why: an agent that reads its prompt after start would otherwise get the task as an unsent draft.
+      ...(agentPromptRidesLaunchCommand(agent)
+        ? {}
+        : { promptDelivery: 'submit-after-ready' as const }),
       launchSource: 'task_page',
       // Why: the Tasks page covers the workspace, so the view moves there before the chat tab opens.
       beforeSurfaceOpen: () =>
@@ -50,6 +55,6 @@ export function startTaskInChat(source: TaskStartSource): void {
           }),
           null
         )
-    }
+    })
   )
 }

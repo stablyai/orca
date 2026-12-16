@@ -17,14 +17,19 @@ import type { TerminalAgentTabShortcut } from './terminal-agent-tab-shortcut'
 /** Lets a caller that is not the shortcut hand the new tab a first message and its own telemetry source. */
 export type AgentTabLaunchOptions = Pick<
   LaunchAgentInNewTabArgs,
-  'prompt' | 'launchSource' | 'beforeSurfaceOpen'
+  'prompt' | 'promptDelivery' | 'launchSource' | 'beforeSurfaceOpen'
 >
+
+/** A function reads the agent, which a pending detection settles only after the shortcut resolves. */
+type AgentTabLaunchOptionsInput =
+  | AgentTabLaunchOptions
+  | ((agent: TuiAgent) => AgentTabLaunchOptions)
 
 function launchAgentTab(
   worktreeId: string,
   agent: TuiAgent,
   { groupId, focusIntent }: AgentTabLaunchContext,
-  options?: AgentTabLaunchOptions
+  options?: AgentTabLaunchOptionsInput
 ): void {
   launchAgentInNewTabWithOutcome({
     requestId: createNonSecureContextUuid(),
@@ -33,7 +38,7 @@ function launchAgentTab(
     worktreeId,
     groupId,
     launchSource: 'shortcut',
-    ...options
+    ...(typeof options === 'function' ? options(agent) : options)
   })
 }
 
@@ -42,7 +47,7 @@ export function launchAgentTabShortcut(
   worktreeId: string,
   { agent, pendingAgent }: Pick<TerminalAgentTabShortcut, 'agent' | 'pendingAgent'>,
   isTargetCurrent: () => boolean,
-  options?: AgentTabLaunchOptions
+  options?: AgentTabLaunchOptionsInput
 ): void {
   const context = captureAgentTabLaunchContext(worktreeId)
   if (agent) {
