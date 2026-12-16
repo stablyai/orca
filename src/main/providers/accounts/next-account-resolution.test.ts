@@ -219,24 +219,22 @@ it('selects later accounts in order wrapping around, honors cooldowns and fresh 
 
       // A guessed cooldown ends once a reading after its start shows room, unlike a provider reset.
       const until = NOW + 4 * HOUR
-      const readingObs = (readingAt: number, usedPercent: number) =>
+      const obs = (at: number, pct: number) =>
         indexAccountUsageObservations(null, [
-          { accountId: 'c', rateLimits: sessionReading('c', usedPercent, 2, readingAt) }
+          { accountId: 'c', rateLimits: sessionReading('c', pct, 2, at) }
         ])
-      const pickWithGuess = (readingAt: number, usedPercent: number, guessed: boolean) => {
+      const pick = (at: number, pct: number, guessed: boolean) => {
         settings.accountFallbackCooldowns = guessed ? { claude: { c: until } } : undefined
-        return pickFromB(readingObs(readingAt, usedPercent), { c: until })
+        return pickFromB(obs(at, pct), { c: until })
       }
-      await expect(pickWithGuess(NOW, 0, true)).resolves.toMatchObject({ id: 'c' })
-      await expect(pickWithGuess(NOW, 0, false)).resolves.toMatchObject({ id: 'a' })
-      await expect(pickWithGuess(NOW - 2 * HOUR, 0, true)).resolves.toMatchObject({ id: 'a' })
-      await expect(pickWithGuess(NOW, 100, true)).resolves.toMatchObject({ id: 'a' })
-      const roomObs = readingObs(NOW, 0)
-      settings.accountCooldowns = { claude: { c: until } }
-      settings.accountFallbackCooldowns = { claude: { c: until } }
-      expect(activeCooldownKeys(settings, 'claude', roomObs, NOW)).toEqual([])
+      await expect(pick(NOW, 0, true)).resolves.toMatchObject({ id: 'c' })
+      await expect(pick(NOW, 0, false)).resolves.toMatchObject({ id: 'a' })
+      await expect(pick(NOW - 2 * HOUR, 0, true)).resolves.toMatchObject({ id: 'a' })
+      await expect(pick(NOW, 100, true)).resolves.toMatchObject({ id: 'a' })
+      settings.accountCooldowns = settings.accountFallbackCooldowns = { claude: { c: until } }
+      expect(activeCooldownKeys(settings, 'claude', obs(NOW, 0), NOW)).toEqual([])
       expect(
-        clearFallbackCooldownsAfterReadings(settings, 'claude', roomObs)?.accountCooldowns
+        clearFallbackCooldownsAfterReadings(settings, 'claude', obs(NOW, 0))?.accountCooldowns
       ).toEqual({ claude: {} })
     }
   )

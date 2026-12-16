@@ -15,7 +15,7 @@ type RecoverySettings = Partial<
   Pick<GlobalSettings, 'accountCooldowns' | 'accountFallbackCooldowns'>
 >
 type UsageReader = Pick<RateLimitService, 'cachedAccountUsage'> &
-  Partial<Pick<RateLimitService, 'onStateChange'>>
+  Partial<Pick<RateLimitService, 'onUsageRevision'>>
 type RateLimitsSource = {
   usageRateLimits(): RateLimitService | null
   onRateLimits: Set<(service: RateLimitService) => void>
@@ -97,33 +97,27 @@ export function createAccountRecoveryDeps(
       }
     },
     subscribeFallbackCooldownUsageRecovery: () => {
+      if (!updateSettings) {
+        return () => {}
+      }
       const source = options?.rateLimitsSource
       let stop: (() => void) | undefined
       const bind = (s: UsageReader | null) => {
         stop?.()
-        stop =
-          s?.onStateChange && updateSettings
-            ? s.onStateChange(() => {
-                const now = Date.now()
-                for (const p of ['claude', 'codex'] as const) {
-                  const patch = hasActiveFallbackCooldown(settings(), p, now)
-                    ? clearFallbackCooldownsAfterReadings(
-                        settings(),
-                        p,
-                        s.cachedAccountUsage(p, true)
-                      )
-                    : null
-                  if (patch) {
-                    updateSettings(patch)
-                  }
-                }
-              })
-            : undefined
+        stop = s?.onUsageRevision?.(() => {
+          const now = Date.now()
+          for (const p of ['claude', 'codex'] as const) {
+            const patch = hasActiveFallbackCooldown(settings(), p, now)
+              ? clearFallbackCooldownsAfterReadings(settings(), p, s.cachedAccountUsage(p, true))
+              : null
+            if (patch) {
+              updateSettings(patch)
+            }
+          }
+        })
       }
-      if (updateSettings) {
-        bind(source ? source.usageRateLimits() : rateLimits())
-        source?.onRateLimits.add(bind)
-      }
+      bind(source ? source.usageRateLimits() : rateLimits())
+      source?.onRateLimits.add(bind)
       return () => {
         source?.onRateLimits.delete(bind)
         stop?.()
@@ -142,24 +136,17 @@ export function subscribeAccountRecoveryFeed(
     string,
     { run: number | null; idle: number; start: number | null; turn?: string }
   >()
-  const put = (
-    id: string,
-    v: { run: number | null; idle: number; start: number | null; turn?: string }
-  ) => setBounded(seen, id, v, 256)
+  const put = (id: string, run: number | null, idle: number, start: number | null, turn?: string) =>
+    setBounded(seen, id, { run, idle, start, turn }, 256)
   const stopTurns = noteTurnSucceeded
     ? host.subscribeTurnCompletions({
         id: 'host-account-recovery',
         onObserved: (id, isRunning) => {
           const cur = seen.get(id)
           if (isRunning && (!cur || cur.run === null)) {
-            put(id, {
-              ...cur,
-              run: cur ? Date.now() : 0,
-              idle: cur?.idle ?? 0,
-              start: cur?.start ?? null
-            })
+            put(id, cur ? Date.now() : 0, cur?.idle ?? 0, cur?.start ?? null, cur?.turn)
           } else if (!isRunning && (!cur || cur.run !== null)) {
-            put(id, { ...cur, run: null, idle: Date.now(), start: cur?.run ?? null })
+            put(id, null, Date.now(), cur?.run ?? null, cur?.turn)
           }
         },
         onClosed: (id) => seen.delete(id),
@@ -173,8 +160,7 @@ export function subscribeAccountRecoveryFeed(
             return
           }
           const observed = cur?.start ?? cur?.idle ?? 0
-          const idle = cur && cur.run !== null ? cur.idle : Date.now()
-          put(id, { run: cur?.run ?? null, idle, start: null, turn: turnId })
+          put(id, cur?.run ?? null, cur && cur.run !== null ? cur.idle : Date.now(), null, turnId)
           const record = store.getRecord(id)
           const at =
             record?.location.executionHostId === store.hostId

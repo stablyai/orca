@@ -20,10 +20,7 @@ type UsageObs = AccountUsageObservations<ProviderRateLimits> | undefined
 type Reading = ProviderRateLimits | null | undefined
 type MP = 'claude' | 'codex'
 
-export const cutCooldownResetAt = (
-  cut: { resetsAt?: number; turnEndedAt: number },
-  now: number
-): number =>
+export const cutCooldownResetAt = (cut: { resetsAt?: number; turnEndedAt: number }, now: number) =>
   cut.resetsAt !== undefined
     ? cut.resetsAt
     : Math.min(cut.turnEndedAt, now) + DEFAULT_ACCOUNT_COOLDOWN_MS
@@ -40,12 +37,12 @@ const hostReading = (obs: UsageObs, p: MP, key: string) =>
         wslDistro: null
       })
     : null
-const showsRoomAfter = (r: Reading, since: number): boolean =>
+const showsRoomAfter = (r: Reading, since: number) =>
   r?.status === 'ok' && r.updatedAt > since && rateLimitShowsRoom(r)
 
 export const createProviderRecoveryCheck =
   (p: MP, obs: UsageObs, tracker?: (key: string, since: number) => boolean) =>
-  (key: string, since: number): boolean =>
+  (key: string, since: number) =>
     Boolean(tracker?.(key, since)) || showsRoomAfter(hostReading(obs, p, key), since)
 
 export const accountCooldownStands = (
@@ -53,7 +50,7 @@ export const accountCooldownStands = (
   fb: number | undefined,
   r: Reading,
   now: number
-): boolean => {
+) => {
   const start = isActive(until, now) ? fallbackStart(until, fb) : null
   return start !== null && (start === undefined || !showsRoomAfter(r, start))
 }
@@ -90,11 +87,11 @@ export const activeCooldownKeys = (
 const pack = (
   s: CooldownSettings,
   p: P,
-  cooldowns: Record<string, number>,
-  marks: Record<string, number>
+  cd: Record<string, number>,
+  fb: Record<string, number>
 ): Required<CooldownSettings> => ({
-  accountCooldowns: { ...s.accountCooldowns, [p]: cooldowns },
-  accountFallbackCooldowns: { ...s.accountFallbackCooldowns, [p]: marks }
+  accountCooldowns: { ...s.accountCooldowns, [p]: cd },
+  accountFallbackCooldowns: { ...s.accountFallbackCooldowns, [p]: fb }
 })
 
 /** Provider resets replace guesses even when shorter; guesses never overwrite or mark a provider reset. */
@@ -107,8 +104,7 @@ export function applyManagedCooldownUpdates(
   alwaysReturn = false
 ): Required<CooldownSettings> | null {
   const marks = s.accountFallbackCooldowns?.[p] ?? {}
-  const nextC: Record<string, number> = {}
-  const nextM: Record<string, number> = {}
+  const [nextC, nextM]: [Record<string, number>, Record<string, number>] = [{}, {}]
   for (const [k, u] of Object.entries(s.accountCooldowns?.[p] ?? {})) {
     if (isActive(u, now)) {
       nextC[k] = u
@@ -149,23 +145,20 @@ function clearFallbackCooldownKeys(
   p: P,
   shouldClear: (key: string, start: number) => boolean
 ): Required<CooldownSettings> | null {
-  const fb = s.accountFallbackCooldowns?.[p]
-  const cd = s.accountCooldowns?.[p]
+  const [fb, cd] = [s.accountFallbackCooldowns?.[p], s.accountCooldowns?.[p]]
   if (!fb || !cd) {
     return null
   }
-  let nextC: Record<string, number> | undefined
-  let nextM: Record<string, number> | undefined
+  let next: [Record<string, number>, Record<string, number>] | undefined
   for (const [k, u] of Object.entries(fb)) {
     const start = fallbackStart(cd[k], u)
     if (start !== undefined && shouldClear(k, start)) {
-      nextC ??= { ...cd }
-      nextM ??= { ...fb }
-      delete nextC[k]
-      delete nextM[k]
+      next ??= [{ ...cd }, { ...fb }]
+      delete next[0][k]
+      delete next[1][k]
     }
   }
-  return nextC && nextM ? pack(s, p, nextC, nextM) : null
+  return next ? pack(s, p, next[0], next[1]) : null
 }
 
 export const clearFallbackCooldownAfterSuccess = (

@@ -83,7 +83,7 @@ function journal() {
       now++
     )
   }
-  const openTurn = (turnId: string, opener: string) =>
+  const openTurn = (turnId: string, opener: string, failedAt?: number) =>
     applyJournalDomainItem(
       db,
       target,
@@ -93,7 +93,8 @@ function journal() {
         body: {
           kind: 'turn',
           turnId,
-          state: 'running',
+          state: failedAt === undefined ? 'running' : 'completed',
+          ...(failedAt === undefined ? {} : { outcome: 'failure' as const, completedAt: failedAt }),
           userItemId: agentJournalSubmissionKey(opener)
         },
         options: { turnScope: { kind: 'thread' }, fence: 1 }
@@ -165,28 +166,19 @@ describe('a steer answered in a turn', () => {
     chat.acceptSteer('m2', 't1')
     const id = codexTurnLifecycleIdentity('chat', 't1')
     const resetsAt = 1_800_003_600_000
+    chat.openTurn('t1', 'm1', 50)
     const fact = agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt } })
-    const fail: Parameters<typeof applyJournalDomainItem>[2] = {
-      kind: 'item',
-      identity: id,
-      body: {
-        kind: 'turn',
-        turnId: 't1',
-        state: 'completed',
-        outcome: 'failure',
-        completedAt: 50,
-        userItemId: agentJournalSubmissionKey('m1')
+    applyJournalDomainItem(
+      chat.db,
+      chat.target,
+      {
+        kind: 'item',
+        identity: { provider: 'orca', clientMessageId: 't1-limit' },
+        body: { kind: 'status', ...agentSessionFailureWords(fact, { surface: 'row' }) },
+        options: { turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(id) }, fence: 1 }
       },
-      options: { turnScope: { kind: 'thread' }, fence: 1 }
-    }
-    const status: Parameters<typeof applyJournalDomainItem>[2] = {
-      kind: 'item',
-      identity: { provider: 'orca', clientMessageId: 't1-limit' },
-      body: { kind: 'status', ...agentSessionFailureWords(fact, { surface: 'row' }) },
-      options: { turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(id) }, fence: 1 }
-    }
-    applyJournalDomainItem(chat.db, chat.target, fail, 50)
-    applyJournalDomainItem(chat.db, chat.target, status, 51)
+      51
+    )
     const scope = new JournalSqlScope(chat.db, chat.target.sessionId, chat.target.epoch)
     expect(readJournalSqlUsageLimitCut(new JournalSqlStatusContext(scope))).toMatchObject({
       turnItemId: agentJournalItemKey(id),

@@ -268,7 +268,7 @@ type UsageRateLimits = Pick<
   RateLimitService,
   'cachedAccountUsage' | 'cachedAntigravityAccounts' | 'cachedUsageRevision'
 > &
-  Partial<Pick<RateLimitService, 'onStateChange'>>
+  Partial<Pick<RateLimitService, 'onUsageRevision'>>
 
 export function usageLimitAutoContinueSwitchDeps(
   settings: () => Partial<AccountSwitchSettings>,
