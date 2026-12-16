@@ -49,7 +49,13 @@ export function describeNativeChatTurnStatus({
   duration: string
 } {
   return workedSeconds != null
-    ? { key: settledTurnStatusKey(verdict), duration: formatNativeChatDuration(workedSeconds) }
+    ? {
+        key: settledTurnStatusKey(verdict),
+        duration:
+          workedSeconds >= 0 && workedSeconds < 1
+            ? `<${formatNativeChatDuration(1)}`
+            : formatNativeChatDuration(workedSeconds)
+      }
     : { key: 'workingFor', duration: formatNativeChatDuration(elapsedSeconds) }
 }
 

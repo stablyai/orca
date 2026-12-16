@@ -5,6 +5,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { NativeChatVisualOwnerContext } from './media/visuals/native-chat-visual-owner'
+import { NativeChatJumpProvider } from './viewport/scroll/NativeChatJumpTarget'
 import { NativeChatPaneHeader } from './pane/actions/NativeChatPaneHeader'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { NativeChatMessageList } from './NativeChatMessageList'
@@ -164,25 +165,29 @@ function Chat({
   return (
     <NativeChatVisualOwnerContext.Provider value={side ? SIDE_OWNER : OWNER}>
       <div className="native-chat-appearance relative flex h-[460px] flex-col bg-background">
-        <NativeChatPaneHeader
-          tabId={chatTab.id}
-          worktreeId={OWNER.worktreeId}
-          groupId={chatTab.groupId}
-          nativeChat={{ sessionId: chatTab.entityId, agent: 'claude' }}
-          focused
-          colorScheme={undefined}
-        />
-        <NativeChatMessageList
-          session={session}
-          isWorking={false}
-          expandSignal={false}
-          settledTurns={
-            new Map([
-              ['k1', { startedAt: 0, workedSeconds: 3 }],
-              ['u2', { startedAt: 0, workedSeconds: 41 }]
-            ])
-          }
-        />
+        <NativeChatJumpProvider>
+          <div className="contents">
+            <NativeChatPaneHeader
+              tabId={chatTab.id}
+              worktreeId={OWNER.worktreeId}
+              groupId={chatTab.groupId}
+              nativeChat={{ sessionId: chatTab.entityId, agent: 'claude' }}
+              focused
+              colorScheme={undefined}
+            />
+            <NativeChatMessageList
+              session={session}
+              isWorking={false}
+              expandSignal={false}
+              settledTurns={
+                new Map([
+                  ['k1', { startedAt: 0, workedSeconds: 3 }],
+                  ['u2', { startedAt: 0, workedSeconds: 41 }]
+                ])
+              }
+            />
+          </div>
+        </NativeChatJumpProvider>
         {lastPage ? (
           <div
             data-last-page-measurement=""
@@ -212,7 +217,7 @@ function introScene(width: number, bot: Bot, greeting = GREETING) {
   })
 }
 
-/** The older-history row sits below the floating pill, never under it. */
+/** The older-history row has its own space below the header. */
 function olderHistoryScene(width: number, olderHistory: OlderHistory, side = false) {
   return defineFixture({
     width,

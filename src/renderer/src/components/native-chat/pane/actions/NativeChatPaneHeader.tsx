@@ -20,6 +20,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host
 import { isHostedBotChatTab } from '../../../../../../shared/bots/bot-home-tab'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
+import { NativeChatJumpTarget } from '../../viewport/scroll/NativeChatJumpTarget'
 import { NativeChatSettingsButton } from '../../appearance/NativeChatSettingsButton'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
 import type { NativeChatHandOff } from './use-native-chat-hand-off'
@@ -37,7 +38,8 @@ export function NativeChatPaneHeader({
   nativeChat,
   focused,
   colorScheme,
-  handOff
+  handOff,
+  findBar
 }: {
   tabId: string
   worktreeId: string
@@ -46,6 +48,7 @@ export function NativeChatPaneHeader({
   focused: boolean
   colorScheme: React.CSSProperties['colorScheme']
   handOff?: NativeChatHeaderHandOff
+  findBar?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const actions = useStructuredChatPaneActions(tabId, worktreeId, groupId)
@@ -96,13 +99,16 @@ export function NativeChatPaneHeader({
     <div
       className="pane-title-bar z-20"
       data-chromeless=""
+      data-bot-chat={onBotPage ? '' : undefined}
       data-active-pane={focused ? '' : undefined}
       data-pane-title-surface={light ? 'light' : 'dark'}
       style={HEADER_STYLE}
     >
-      {homeOf !== null && bot ? (
-        <BotHomeBanner bot={bot} note={homeNote} opensPage={sharedHost === null} />
-      ) : null}
+      {onBotPage ? <NativeChatJumpTarget searching={Boolean(findBar)} /> : null}
+      {findBar ??
+        (homeOf !== null && bot ? (
+          <BotHomeBanner bot={bot} note={homeNote} opensPage={sharedHost === null} />
+        ) : null)}
       <div className="pane-title-actions ml-auto flex shrink-0 items-center gap-0">
         {handOff && focused ? (
           <Tooltip>
@@ -192,7 +198,8 @@ export function nativeChatPaneHeader(
   >,
   worktreeId: string | null,
   colorScheme: React.CSSProperties['colorScheme'],
-  handOff?: NativeChatHandOff
+  handOff?: NativeChatHandOff,
+  findBar?: React.ReactNode
 ): React.JSX.Element | null {
   return view.isVisible && worktreeId && view.groupId && !view.contextMenuActions ? (
     <NativeChatPaneHeader
@@ -202,6 +209,7 @@ export function nativeChatPaneHeader(
       nativeChat={{ sessionId: view.sessionId, agent: view.agent }}
       focused={view.isFocusedGroup}
       colorScheme={colorScheme}
+      findBar={findBar}
       handOff={
         handOff?.available
           ? { open: handOff.open, disabled: handOff.preparing || handOff.dialog !== null }

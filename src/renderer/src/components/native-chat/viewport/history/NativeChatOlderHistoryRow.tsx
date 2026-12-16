@@ -40,7 +40,10 @@ export function NativeChatOlderHistoryRow({
     >
       {loadFailed && !loadingEarlier ? (
         <span className="flex max-w-full min-w-0 items-center gap-2 px-3 text-xs">
-          <span role="alert" className="min-w-0 truncate text-destructive">
+          <span
+            role="alert"
+            className="line-clamp-2 min-w-0 text-destructive [overflow-wrap:anywhere]"
+          >
             {t('components.native-chat.loadEarlierFailed', "Couldn't load earlier messages.")}
           </span>
           <Button variant="outline" size="xs" className="shrink-0" onClick={loadEarlierManually}>

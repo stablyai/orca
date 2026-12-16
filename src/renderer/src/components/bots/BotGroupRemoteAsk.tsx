@@ -1,4 +1,4 @@
-import { LoaderCircle } from 'lucide-react'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { BotGroupRemoteAsk as RemoteAsk } from '../../../../shared/bots/bot-group'
@@ -42,31 +42,20 @@ export function BotGroupRemoteAsk({ ask }: { ask: RemoteAsk }): React.JSX.Elemen
           }}
           className="size-6 shrink-0 rounded-md text-xs"
         />
-        {/* The name gives way first: the status is short and says where the question stands. */}
-        <span
-          title={ask.name}
-          className="min-w-12 shrink truncate text-sm font-medium text-chat-foreground"
-        >
-          {ask.name}
-        </span>
-        {ask.state === 'sending' && answer === null && !ask.reply && !ask.stopped ? (
-          <LoaderCircle
-            aria-hidden
-            className="size-3 shrink-0 animate-spin text-chat-foreground-faint"
-          />
-        ) : null}
-        <span
-          // Present in every state, so a live change to a problem is announced.
-          role="status"
-          title={status}
-          className={
-            problem
-              ? 'max-w-[70%] shrink-0 truncate text-xs text-chat-warning'
-              : 'max-w-[70%] shrink-0 truncate text-xs text-chat-foreground-faint'
-          }
-        >
-          {status}
-        </span>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+          <span title={ask.name} className="truncate text-sm font-medium text-chat-foreground">
+            {ask.name}
+          </span>
+          <span
+            role="status"
+            className={`flex min-w-0 items-center gap-1.5 text-xs [overflow-wrap:anywhere] ${problem ? 'text-chat-warning' : 'text-chat-foreground-faint'}`}
+          >
+            {ask.state === 'sending' && answer === null && !ask.reply && !ask.stopped ? (
+              <LoadingSpinner className="size-3" />
+            ) : null}
+            {status}
+          </span>
+        </div>
       </div>
       {detail ? (
         <p className="text-xs text-chat-foreground-faint [overflow-wrap:anywhere]">{detail}</p>

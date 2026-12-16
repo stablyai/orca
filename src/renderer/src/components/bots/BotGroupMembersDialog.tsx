@@ -4,11 +4,12 @@ import { botRefKey } from '@/lib/bot-hosts'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import { useTranslate } from '@/i18n/use-translate'
 import { useMemo, useState } from 'react'
+import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle
@@ -104,10 +105,10 @@ export function BotGroupMembersDialog({
     group !== undefined && botGroupUnchanged({ name: group.name, botIds: savedKeys }, name, order)
   const shownBots = filterByName(allBots, query, (bot) => bot.name)
   // Keep the controls from moving mid-click after the user has interacted with search.
-  const showFilter = allBots.length > FILTER_FROM || (!group && (query !== '' || filterUsed))
+  const showFilter = allBots.length > FILTER_FROM || query !== '' || filterUsed
   const noMatches = shownBots.length === 0 && query.trim() !== ''
   // Keep each row under the same parent when a computer appears or goes offline.
-  const shownByHost = group ? null : Map.groupBy(shownBots, (bot) => bot.hostId)
+  const shownByHost = Map.groupBy(shownBots, (bot) => bot.hostId)
   // The host a pick is held to: anywhere a mixed room can reach, else the first pick's computer.
   const pickHost = group?.hostId ?? picked[0]?.hostId ?? null
   const elsewhere = (bot: Bot) =>
@@ -131,9 +132,7 @@ export function BotGroupMembersDialog({
         pop={!unavailable && popped === key}
         disabled={saving || unavailable}
         describedBy={unavailable ? 'bot-group-same-computer' : undefined}
-        showHost={group !== undefined && manyHosts}
         hostLabel={hostLabel}
-        compact={!group}
         onToggle={() => toggle(bot)}
       />
     )
@@ -142,6 +141,7 @@ export function BotGroupMembersDialog({
     if (saving || missing || unchanged) {
       return
     }
+    setError(null)
     setSaving(true)
     try {
       // A group whose bots share a computer lives there; one spanning computers lives here.
@@ -173,24 +173,7 @@ export function BotGroupMembersDialog({
       setSaving(false)
     }
   }
-  const actions = (
-    <>
-      <Button variant="ghost" size="sm" onClick={onClose} disabled={saving}>
-        {t('bots.groups.cancel', 'Cancel')}
-      </Button>
-      <Button
-        size="sm"
-        onClick={() => void save()}
-        disabled={saving || missing !== null || unchanged}
-      >
-        {saving
-          ? t('bots.groups.saving', 'Saving…')
-          : group
-            ? t('bots.groups.save', 'Save')
-            : t('bots.groups.create', 'Create')}
-      </Button>
-    </>
-  )
+  const submitLabel = group ? t('bots.groups.save', 'Save') : t('bots.groups.create', 'Create')
   return (
     <Dialog
       open
@@ -201,46 +184,33 @@ export function BotGroupMembersDialog({
       }}
     >
       <DialogContent
+        size="form"
+        showCloseButton
+        busy={saving}
         scrollable
-        density={group ? 'default' : 'compact'}
-        className={
-          group
-            ? 'sm:max-w-md'
-            : 'w-[calc(100%-2rem)] max-w-md grid-rows-[auto_auto_auto_minmax(3.5rem,1fr)] sm:max-w-md'
-        }
-        {...(!group && { 'aria-describedby': undefined })}
+        aria-describedby={undefined}
+        className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[480px] grid-rows-[auto_auto_auto_minmax(3.5rem,1fr)]"
       >
-        <DialogHeader className={group ? undefined : 'shrink-0 text-left'}>
-          <DialogTitle size={group ? 'default' : 'compact'} className={group ? undefined : 'mr-6'}>
+        <DialogHeader>
+          <DialogTitle>
             {group
               ? t('bots.groups.manageMembers', 'Manage members')
               : t('bots.groups.newGroup', 'New group')}
           </DialogTitle>
-          {group ? (
-            <DialogDescription>
-              {t('bots.groups.dialogDescription', 'Bots in a group share one room.')}
-            </DialogDescription>
-          ) : null}
         </DialogHeader>
-        {group ? (
-          <div className="flex h-32 items-center justify-center">
-            <BotGroupFaceCluster members={picked} />
-          </div>
-        ) : null}
-        <div className={group ? undefined : '-mb-2.5 shrink-0'}>
-          <div className={group ? undefined : 'flex items-center gap-2'}>
-            {!group ? (
-              <div className="grid size-9.5 shrink-0 place-items-center rounded-md border border-input bg-input/30">
-                <BotGroupFaceCluster members={picked} compact />
-              </div>
-            ) : null}
+        <div>
+          <div className="flex items-center gap-2">
+            <div className="grid size-9.5 shrink-0 place-items-center rounded-md border border-input bg-input/30">
+              <BotGroupFaceCluster members={picked} />
+            </div>
             <Label htmlFor="bot-group-name" className="sr-only">
               {t('bots.groups.name', 'Name')}
             </Label>
             <Input
               id="bot-group-name"
-              variant={group ? 'heading' : 'name'}
-              autoFocus={!group}
+              variant="name"
+              autoFocus
+              readOnly={saving}
               autoComplete="off"
               spellCheck={false}
               value={name}
@@ -254,68 +224,59 @@ export function BotGroupMembersDialog({
               }}
             />
           </div>
-          <BotNameSuggestion suggestion={suggestion} onTake={setName} compact={!group} />
-        </div>
-        {/* Size the picker in the dialog grid so a wrapped error still leaves room to scroll it. */}
-        <div className={group ? undefined : 'contents'}>
-          <div className={group ? undefined : '-mb-2 grid gap-1.5'}>
-            <div
-              className={
-                group
-                  ? 'mb-2 flex items-center justify-between'
-                  : 'flex items-center justify-between gap-2'
-              }
-            >
-              <Label id="bot-group-members">{t('bots.groups.members', 'Members')}</Label>
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {selected.length > 0
-                  ? t('bots.groups.picked', '{{count}} picked', { count: selected.length })
-                  : null}
-              </span>
-            </div>
-            {showFilter ? (
-              <BotPickFilter
-                value={query}
-                onChange={setQuery}
-                onFocus={group ? undefined : () => setFilterUsed(true)}
-                compact={!group}
-              />
-            ) : null}
-          </div>
-          <BotPickRows role="group" labelledBy="bot-group-members" compact={!group}>
-            {!group && showFilter ? (
-              <p
-                role="status"
-                aria-atomic="true"
-                className={noMatches ? 'px-2 py-1.5 text-xs text-muted-foreground' : 'sr-only'}
-              >
-                {noMatches ? t('bots.search.noMatches', 'No matches') : null}
-              </p>
-            ) : null}
-            {shownByHost
-              ? [...shownByHost].map(([hostId, bots]) => (
-                  <BotGroupMemberHostGroup
-                    key={hostId}
-                    hostId={hostId}
-                    showLabel={manyHosts}
-                    renderMembers={(hostLabel) => bots.map((bot) => renderMember(bot, hostLabel))}
-                  />
-                ))
-              : shownBots.map((bot) => renderMember(bot))}
-          </BotPickRows>
-          {someElsewhere ? (
-            <p id="bot-group-same-computer" className="mt-2 text-xs text-muted-foreground">
-              {canMix
-                ? t(
-                    'bots.groups.pairedComputersOnly',
-                    'Groups can add bots only from paired computers.'
-                  )
-                : t('bots.groups.sameComputer', 'Bots in a group must be on the same computer.')}
-            </p>
+          {!group || !name ? (
+            <BotNameSuggestion suggestion={suggestion} onTake={setName} compact />
           ) : null}
         </div>
+        <div className="grid gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <Label id="bot-group-members">{t('bots.groups.members', 'Members')}</Label>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {selected.length > 0
+                ? t('bots.groups.picked', '{{count}} picked', { count: selected.length })
+                : null}
+            </span>
+          </div>
+          {showFilter ? (
+            <BotPickFilter
+              value={query}
+              onChange={setQuery}
+              onFocus={() => setFilterUsed(true)}
+              compact
+            />
+          ) : null}
+        </div>
+        <BotPickRows role="group" labelledBy="bot-group-members" compact stableHeight={showFilter}>
+          {showFilter ? (
+            <p
+              role="status"
+              aria-atomic="true"
+              className={noMatches ? 'm-auto px-2 py-1.5 text-xs text-muted-foreground' : 'sr-only'}
+            >
+              {noMatches ? t('bots.search.noMatches', 'No matches') : null}
+            </p>
+          ) : null}
+          {[...shownByHost].map(([hostId, bots]) => (
+            <BotGroupMemberHostGroup
+              key={hostId}
+              hostId={hostId}
+              showLabel={manyHosts}
+              renderMembers={(hostLabel) => bots.map((bot) => renderMember(bot, hostLabel))}
+            />
+          ))}
+        </BotPickRows>
+        {someElsewhere ? (
+          <p id="bot-group-same-computer" className="text-xs text-muted-foreground">
+            {canMix
+              ? t(
+                  'bots.groups.pairedComputersOnly',
+                  'Groups can add bots only from paired computers.'
+                )
+              : t('bots.groups.sameComputer', 'Bots in a group must be on the same computer.')}
+          </p>
+        ) : null}
         {removedDefault ? (
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
             {t(
               'bots.groups.removingDefault',
               'Removing {{name}} changes Replies to Only when mentioned.',
@@ -324,40 +285,59 @@ export function BotGroupMembersDialog({
           </p>
         ) : null}
         {error ? (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">
             {error}
           </p>
         ) : null}
+        {group && missing ? (
+          <p role="status" className="text-xs text-muted-foreground">
+            {missing}
+          </p>
+        ) : null}
         <DialogFooter
-          className={
-            group ? 'items-center' : 'shrink-0 flex-row flex-wrap items-center justify-end'
+          start={
+            group ? (
+              <Button
+                variant="ghost-destructive"
+                size="sm"
+                disabled={saving}
+                onClick={() =>
+                  void deleteGroup(group).then((deleted) => {
+                    if (deleted) {
+                      onClose()
+                    }
+                  })
+                }
+              >
+                {t('bots.groups.deleteGroup', 'Delete group')}
+              </Button>
+            ) : missing ? (
+              <span role="status" className="text-xs text-muted-foreground">
+                {missing}
+              </span>
+            ) : null
           }
         >
-          {group ? (
-            <Button
-              variant="ghost-destructive"
-              size="sm"
-              className="mr-auto"
-              disabled={saving}
-              onClick={() =>
-                void deleteGroup(group).then((deleted) => {
-                  if (deleted) {
-                    onClose()
-                  }
-                })
-              }
-            >
-              {t('bots.groups.deleteGroup', 'Delete group')}
-            </Button>
-          ) : null}
-          {missing ? (
-            <span className="mr-auto text-xs text-muted-foreground">{missing}</span>
-          ) : null}
-          {group ? (
-            actions
-          ) : (
-            <div className="ml-auto flex max-w-full items-center gap-2">{actions}</div>
-          )}
+          <Button variant="ghost" size="sm" onClick={onClose} disabled={saving}>
+            {t('bots.groups.cancel', 'Cancel')}
+          </Button>
+          <Button
+            size="sm"
+            className="relative min-w-18"
+            onClick={() => void save()}
+            aria-busy={saving}
+            aria-label={saving ? t('bots.groups.saving', 'Saving…') : undefined}
+            disabled={saving || missing !== null || unchanged}
+          >
+            <span className={cn(saving && 'opacity-0 transition-opacity delay-200 duration-0')}>
+              {submitLabel}
+            </span>
+            {saving ? (
+              <span className="absolute inline-flex transition-opacity delay-200 duration-0 starting:opacity-0">
+                <LoadingSpinner className="size-3.5" />
+              </span>
+            ) : null}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

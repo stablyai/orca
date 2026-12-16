@@ -1,13 +1,30 @@
-/* A bot chat’s identity pill: avatar + name, always both. Header containers at most 260 CSS px wide hide it. */
+.pane-title-bar[data-bot-chat] {
+  --orca-pane-title-height: var(--pane-card-header-height);
+  position: relative;
+  container-name: bot-chat-header;
+  flex: none;
+  height: auto;
+  min-height: max(40px, calc(var(--spacing) * 10));
+}
+
+.pane-title-bar[data-bot-chat] .pane-title-actions .pane-title-split-trigger {
+  width: var(--pane-card-header-height);
+  min-width: var(--pane-card-header-height);
+}
+
+/* Reserve the Jump slot even at the bottom so the name stays still while scrolling. */
+.pane-title-bar[data-bot-chat]:has(> [data-bot-home-banner]) {
+  display: grid;
+  grid-template-columns: minmax(calc(var(--spacing) * 9), 1fr) auto minmax(max-content, 1fr);
+  column-gap: 6px;
+}
+
 [data-bot-home-banner] {
-  position: absolute;
-  top: 8px;
-  left: 50%;
-  translate: -50% 0;
-  display: none;
+  grid-column: 2;
+  display: flex;
+  min-width: 0;
   align-items: center;
   gap: 8px;
-  max-width: calc(100% - 10rem);
   height: 32px;
   padding: 0 12px 0 4px;
   border: 0;
@@ -16,15 +33,19 @@
   color: var(--popover-foreground);
   box-shadow: var(--bot-home-banner-shadow);
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: min(var(--text-sm), var(--chat-ui-size));
   font-weight: 500;
-  line-height: 20px;
-  cursor: pointer;
+  line-height: 1.2;
   pointer-events: auto;
 }
 
-div[data-bot-home-banner] {
-  cursor: default;
+[data-bot-home-banner] > [aria-hidden] {
+  max-height: 24px;
+  max-width: 24px;
+}
+
+button[data-bot-home-banner] {
+  cursor: pointer;
 }
 
 [data-bot-home-banner]:focus-visible {
@@ -32,7 +53,8 @@ div[data-bot-home-banner] {
   outline-offset: 2px;
 }
 
-[data-bot-home-banner-name] {
+[data-bot-home-banner-name],
+[data-bot-home-banner-note] {
   min-width: 0;
   max-width: 200px;
   overflow: hidden;
@@ -40,32 +62,75 @@ div[data-bot-home-banner] {
   text-overflow: ellipsis;
 }
 
-.native-chat-appearance:has(> .pane-title-bar > [data-bot-home-banner]) {
-  container: bot-chat-pane / inline-size;
+[data-bot-home-banner-note] {
+  max-width: 50%;
 }
 
-/* The title bar has 2px padding on either side of its 260px content cutoff. */
-@container bot-chat-pane (width > 264px) {
+@container bot-chat-header (width < 200px) {
   [data-bot-home-banner] {
-    display: flex;
+    display: none;
   }
 
-  .native-chat-transcript-inset {
-    padding-top: max(48px, calc(10 * var(--spacing)));
+  [data-bot-home-banner] + .pane-title-actions {
+    grid-column: 1 / -1;
+  }
+}
+
+.pane-title-bar [data-native-chat-find-bar] {
+  position: static;
+  pointer-events: auto;
+  max-width: calc(100% - max(48px, var(--spacing) * 12));
+  margin: 3px 6px 3px auto;
+  box-shadow: none;
+}
+
+.pane-title-bar [data-native-chat-find-bar] ~ .pane-title-actions {
+  display: none;
+}
+
+@container bot-chat-header (200px <= width < 26em) {
+  [data-bot-home-banner] {
+    gap: 4px;
+    padding-right: 8px;
+    font-size: var(--text-xs);
   }
 
-  /* While older history can load, its row (10 spacing tall) gets its own band and sits centered
-     between the pill's bottom (40px) and the first message, touching neither. */
-  [data-native-chat-older-history] {
-    top: calc(20px + max(24px, calc(5 * var(--spacing))));
+  [data-bot-home-banner]:has([data-bot-home-banner-note]) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 0;
+    height: auto;
+    margin-block: 4px;
+    padding-block: 3px;
+    border-radius: var(--radius-xl);
+    text-align: start;
   }
 
-  [data-native-chat-older-history] + .native-chat-transcript-inset {
-    padding-top: calc(max(48px, calc(10 * var(--spacing))) + 10 * var(--spacing));
+  [data-bot-home-banner] > [aria-hidden] {
+    grid-row: span 2;
   }
 
-  /* Open Find below the pill (8px + 32px) instead of over its lower edge. */
-  [data-native-chat-find-bar] {
-    --native-chat-find-top-inset: 40px;
+  [data-bot-home-banner-note] {
+    max-width: 100%;
+    font-size: var(--text-2xs);
   }
+}
+
+@container bot-chat-header (width < 20rem) {
+  .pane-title-bar [data-native-chat-find-bar] {
+    max-width: calc(100% - 12px);
+  }
+
+  [data-bot-group-header] > [data-native-chat-find-bar] {
+    max-width: 100%;
+  }
+}
+
+.native-chat-appearance:has(.pane-title-bar[data-bot-chat]) {
+  --orca-pane-title-height: 0px;
+}
+
+.native-chat-appearance:has(.pane-title-bar[data-bot-chat])
+  .native-chat-transcript-inset:first-child {
+  padding-top: calc(var(--spacing) * 3);
 }

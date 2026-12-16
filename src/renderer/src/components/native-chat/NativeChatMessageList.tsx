@@ -34,7 +34,6 @@ import { useNativeChatTranscriptWindow } from './viewport/virtualization/use-nat
 import { useNativeChatHistoryRetention } from './viewport/history/use-native-chat-history-retention'
 import { useNativeChatSubagentScope } from './subagents/use-native-chat-subagent-scope'
 import { useNativeChatExpandedTurns } from './messages/disclosure/use-native-chat-expanded-turns'
-import type { NativeChatTranscriptSlot } from './conversation/slots/native-chat-transcript-slots'
 import {
   useNativeChatSideChatForkOffer,
   useNativeChatSideChatForkPointReport
@@ -59,7 +58,7 @@ import { useNativeChatTranscriptTail } from './conversation/slots/native-chat-tr
 import { useRereadWorkersOnNewRows } from './native-chat-workers-context'
 import { NativeChatBotHomeScope } from './NativeChatBotHomeScope'
 
-const NO_SLOTS: readonly NativeChatTranscriptSlot[] = []
+const NO_SLOTS = [] as const
 
 export function NativeChatMessageList({
   ref,
@@ -226,6 +225,7 @@ export function NativeChatMessageList({
   const transcriptWindow = useNativeChatTranscriptWindow({
     scrollRef,
     slots,
+    showOlderHistory,
     unfoldedForFind,
     isVisible,
     // Rail jumps, diff reveals and subagent reveals share one mutually exclusive pin.
