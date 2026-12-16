@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { interruptedCodexItemBody } from './codex-unfinished-item-body'
 import { projectCodexHistoryItem } from '../../history/journal-views/codex-history-projection'
-import { AgentJournalItemBodySchema } from '../../../../shared/agent-session/journal/agent-session-journal-schemas'
+import { isAdmissibleAgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-schemas'
 import { structuredAgentSessionToolCallBlock } from '../../../../shared/agent-session/view/messages/structured-agent-session-tool-call-block'
 
 it('keeps a cancelled app out of legacy row-only dispatch after journal replay', () => {
@@ -45,13 +45,12 @@ it('keeps a cancelled app out of legacy row-only dispatch after journal replay',
     body
   })
   for (const row of [body, saved]) {
-    const stored = JSON.parse(JSON.stringify(row))
+    const stored: unknown = JSON.parse(JSON.stringify(row))
     expect(stored).not.toHaveProperty('mcpApp')
-    const parsed = AgentJournalItemBodySchema.parse(stored)
-    if (parsed.kind !== 'tool-call') {
+    if (!isAdmissibleAgentJournalItemBody(stored) || stored.kind !== 'tool-call') {
       throw new Error('Missing stored tool row')
     }
-    expect(structuredAgentSessionToolCallBlock(parsed, 'row').mcpApp).toEqual({
+    expect(structuredAgentSessionToolCallBlock(stored, 'row').mcpApp).toEqual({
       server: 's',
       tool: 'tool',
       resourceUri: 'ui://app',
