@@ -9,7 +9,8 @@ export type BrowserClientPageRenderer = {
   isCurrent(): boolean
   mountPage(
     page: Readonly<BrowserClientPageRendererIdentity>,
-    signal: AbortSignal
+    signal: AbortSignal,
+    metadataRevision?: number
   ): Promise<{ webContentsId: number }>
   rekeyPage?(
     previous: Readonly<BrowserClientPageRendererIdentity>,

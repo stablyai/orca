@@ -7,7 +7,7 @@ export type BrowserClientPageMemoryOwner = {
     guest: Electron.WebContents,
     admitted: () => boolean
   ): Promise<boolean>
-  wake(browserPageId: string): Promise<boolean> | null
+  wake(browserPageId: string, targetRendererWebContentsId?: number): Promise<boolean> | null
 }
 
 const owners = new Set<BrowserClientPageMemoryOwner>()
@@ -45,10 +45,13 @@ export async function freeBrowserClientPageGuest(
   return false
 }
 
-/** Remakes a freed This-device page; false when no executor had it freed or the remake failed. */
-export async function wakeBrowserClientPage(browserPageId: string): Promise<boolean> {
+/** Remakes a freed This-device page or relocates a live one into the requesting window. */
+export async function wakeBrowserClientPage(
+  browserPageId: string,
+  targetRendererWebContentsId?: number
+): Promise<boolean> {
   for (const owner of owners) {
-    const woken = owner.wake(browserPageId)
+    const woken = owner.wake(browserPageId, targetRendererWebContentsId)
     if (woken) {
       return woken
     }

@@ -161,7 +161,14 @@ export function prepareBrowserClientPageInventoryForAttach(
 
 /** Include user navigation so restored pages reopen where the guest was left. */
 export function recordBrowserClientPagePublishedUrl(
-  pages: ReadonlyMap<string, { generation: number; inventory: BrowserClientHostedPageInventory }>,
+  pages: ReadonlyMap<
+    string,
+    {
+      generation: number
+      inventory: BrowserClientHostedPageInventory
+      metadataRevision?: number
+    }
+  >,
   params: unknown
 ): void {
   const metadata = BrowserClientPageMetadataParams.safeParse(params)
@@ -172,6 +179,7 @@ export function recordBrowserClientPagePublishedUrl(
   if (!page || page.generation !== metadata.data.pageHostGeneration) {
     return
   }
+  page.metadataRevision = Math.max(page.metadataRevision ?? 0, metadata.data.revision)
   page.inventory = updateBrowserClientPageInventoryCurrentUrl(page.inventory, metadata.data.url)
 }
 

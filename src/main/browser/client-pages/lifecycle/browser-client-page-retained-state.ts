@@ -44,6 +44,7 @@ export type BrowserClientRetainedPage = {
   cleanup?: (() => Promise<void>) & { nativeNetworkRetired?(): boolean }
   retiring: Promise<void> | null
   reconciling: boolean
+  metadataRevision?: number
   releaseAvailabilityWatch?: () => void
 }
 

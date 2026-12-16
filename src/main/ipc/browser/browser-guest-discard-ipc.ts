@@ -19,6 +19,7 @@ import {
 } from '../../browser/guest-lifecycle/browser-page-memory'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
+import { ensureBrowserClientPageRendererAttached } from '../../browser/client-pages/renderer/browser-client-page-renderer-runtime'
 import {
   getWorkspaceDocPageGuest,
   isWorkspaceDocPageId
@@ -271,11 +272,13 @@ export function registerBrowserGuestDiscardHandlers(): void {
     }
   )
   ipcMain.removeHandler('browser:wakeClientPage')
-  ipcMain.handle('browser:wakeClientPage', (event, args: { browserPageId?: unknown }) =>
-    isTrustedBrowserRenderer(event.sender) && typeof args?.browserPageId === 'string'
-      ? wakeBrowserClientPage(args.browserPageId)
-      : false
-  )
+  ipcMain.handle('browser:wakeClientPage', (event, args: { browserPageId?: unknown }) => {
+    if (!isTrustedBrowserRenderer(event.sender) || typeof args?.browserPageId !== 'string') {
+      return false
+    }
+    ensureBrowserClientPageRendererAttached(event.sender)
+    return wakeBrowserClientPage(args.browserPageId, event.sender.id)
+  })
   ipcMain.removeHandler('browser:getGuestDiscardProtection')
   ipcMain.handle(
     'browser:getGuestDiscardProtection',
