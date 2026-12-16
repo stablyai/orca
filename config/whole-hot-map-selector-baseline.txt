@@ -102,7 +102,7 @@
 1 src/renderer/src/components/cmd-j/palette-live-status.tsx:tabsByWorktree
 1 src/renderer/src/components/cmd-j/palette-live-status.tsx:terminalLayoutsByTabId
 1 src/renderer/src/components/cmd-j/palette-live-status.tsx:wildcard
-2 src/renderer/src/components/dashboard/AgentDashboardDrawer.tsx:wildcard
+2 src/renderer/src/components/dashboard/DashboardCompanionSheet.tsx:wildcard
 1 src/renderer/src/components/dashboard/popout-bridge/useDashboardPopoutBridge.ts:wildcard
 5 src/renderer/src/components/dashboard/rows/use-agent-row-conversation-name.ts:wildcard
 1 src/renderer/src/components/dashboard/rows/use-claude-agent-row-view.ts:wildcard

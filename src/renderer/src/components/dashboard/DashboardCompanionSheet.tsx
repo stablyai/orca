@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { isXtermHelperTextarea } from '../terminal-pane/input/focus/regular-terminal-focus-ownership'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -57,7 +58,7 @@ export function DashboardCompanionSheet({
   Body
 }: DashboardCompanionSheetProps): React.JSX.Element {
   const sidebarOpen = useAppStore(selectWorkspaceListOpen)
-  const sidebarWidth = useAppStore((s) => s.sidebarWidth)
+  const sidebarWidth = useAppStoreKey('sidebarWidth')
   const [menuOpen, setMenuOpen] = useState(false)
   const boardRef = useRef<HTMLDivElement | null>(null)
   const focusReturnRef = useRef<{ opener: HTMLElement | null; handoff: boolean }>({

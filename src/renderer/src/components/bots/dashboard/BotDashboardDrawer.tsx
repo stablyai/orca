@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { useBots } from '@/lib/bot-catalog'
 import { useTranslate } from '@/i18n/use-translate'
@@ -91,7 +92,7 @@ export default function BotDashboardSidebarHost({
   statusBarVisible
 }: BotDashboardSidebarHostProps): React.JSX.Element | null {
   const t = useTranslate()
-  const open = useAppStore((s) => s.botDashboardDrawerOpen)
+  const open = useAppStoreKey('botDashboardDrawerOpen')
   const setOpen = appStoreActions.setBotDashboardDrawerOpen
   // Turning bots off unmounts this host: the sheet and the pop-out go with it.
   useEffect(
@@ -157,22 +158,21 @@ function useBotDashboardPopoutOpen(): boolean {
   return open
 }
 
+function openSheetDockedFromPopout(): void {
+  const store = { getState: useAppStore.getState, setState: useAppStore.setState }
+  const { setSidebarOpen, setSidebarBody, setBotDashboardDrawerOpen } = store.getState()
+  // The sheet opens beside the Bots section, which Activity replaces.
+  setSidebarBody('workspaces')
+  // A rail page has no list to dock the sheet beside: go to Workspaces with the list showing.
+  if (!showWorkspaceListThen(store, () => setBotDashboardDrawerOpen(true))) {
+    setSidebarOpen(true)
+    setBotDashboardDrawerOpen(true)
+  }
+}
+
 /** Return to main window: the pop-out closed and docked the board, so the sheet opens here. */
 function useOpenSheetFromPopout(): void {
-  useEffect(
-    () =>
-      window.api.dashboard.onOpenBotDashboard?.(() => {
-        const { setSidebarOpen, setSidebarBody, setBotDashboardDrawerOpen } = useAppStore.getState()
-        // The sheet opens beside the Bots section, which Activity replaces.
-        setSidebarBody('workspaces')
-        // A rail page has no list to dock the sheet beside: go to Workspaces with the list showing.
-        if (!showWorkspaceListThen(useAppStore, () => setBotDashboardDrawerOpen(true))) {
-          setSidebarOpen(true)
-          setBotDashboardDrawerOpen(true)
-        }
-      }),
-    []
-  )
+  useEffect(() => window.api.dashboard.onOpenBotDashboard?.(openSheetDockedFromPopout), [])
 }
 
 /** A card clicked in the pop-out opens its bot here, as a click on its sidebar row does. */
