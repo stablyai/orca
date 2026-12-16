@@ -19,10 +19,6 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { HostedReviewActionModel } from './HostedReviewActions'
 import type { HostedReviewActionInfo } from './use-hosted-review-actions'
 import {
-  ResolveConflictsAction,
-  type PullRequestConflictActions
-} from './pull-request-resolve-conflicts'
-import {
   ActionTooltip,
   AiBlockerActionButton,
   MergedReviewActions,
@@ -80,15 +76,12 @@ export function usePullRequestHeaderActions(props: {
   aiBlocker: PullRequestPrimaryAiAction | null
   hasPendingChecks: boolean
   hideDeleteWorkspace?: boolean
-  /** Set while conflicts block the merge: the one action becomes Resolve conflicts. */
-  conflict?: PullRequestConflictActions | null
 }): {
   inlineActions: React.ReactNode
   overflowAction: PullRequestHeaderOverflowAction | null
   actionError: string | null
 } {
-  const { review, worktree, actions, aiBlocker, hasPendingChecks, hideDeleteWorkspace, conflict } =
-    props
+  const { review, worktree, actions, aiBlocker, hasPendingChecks, hideDeleteWorkspace } = props
   const t = useTranslate()
   const { mergePresentation, mergeMethods, selectedMergeMethod, setSelectedMergeMethod } = actions
   const menuDisabled =
@@ -98,14 +91,6 @@ export function usePullRequestHeaderActions(props: {
     actions.statusPending !== null
   const aiButton = aiBlocker ? <AiBlockerActionButton action={aiBlocker} /> : null
   const { isGitLab, readying, stateUpdating, actionError } = actions
-  // Conflicts block a draft too; its Ready for review stays in the Status row.
-  if (conflict && (review.state === 'open' || review.state === 'draft')) {
-    return {
-      inlineActions: <ResolveConflictsAction actions={conflict} />,
-      overflowAction: null,
-      actionError
-    }
-  }
   if (review.state !== 'open') {
     if (review.state === 'merged') {
       return {
@@ -310,15 +295,17 @@ export function usePullRequestHeaderActions(props: {
   )
   return {
     inlineActions: aiButton ?? mergeSplit,
-    overflowAction: aiButton
-      ? {
-          label: mergeLabel,
-          disabled: mergeDisabled,
-          icon: <MergeIcon className={cn(spin)} />,
-          onSelect: onPrimaryMerge,
-          extraItems: overflowExtraItems ?? undefined
-        }
-      : null,
+    // With an AI action in front, Merge moves to the menu only while it can run.
+    overflowAction:
+      aiButton && !mergeDisabled
+        ? {
+            label: mergeLabel,
+            disabled: mergeDisabled,
+            icon: <MergeIcon className={cn(spin)} />,
+            onSelect: onPrimaryMerge,
+            extraItems: overflowExtraItems ?? undefined
+          }
+        : null,
     actionError
   }
 }

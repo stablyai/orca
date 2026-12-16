@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import Database from '../../../sqlite/sync-database'
 import { migrateJournalDomainSchema } from '../../agent-session-journal/journal-domain-schema'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from '../../agent-session-journal/database/journal-domain-schema-001'
@@ -7,6 +7,8 @@ import { JournalSqlScope } from '../../agent-session-journal/journal-sql-scope'
 import { JournalSqlStatusContext } from '../../agent-session-journal/journal-sql-status-context'
 import { readJournalSqlUsageLimitCut } from '../../agent-session-journal/journal-sql-status-cuts'
 import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
+import { StructuredAgentSessionUsageLimitContinue } from './structured-agent-session-usage-limit-continue'
+import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 
 const noopLogger: StructuredAgentSessionLogger = {
@@ -125,11 +127,9 @@ it('skips point-reads for migrated chats without usage-limit rows while finding 
   const upgradedDb = openUpgradedDbWithoutUsageLimitIndex()
   const all = ['chat-clean', 'chat-limited', 'chat-pending', 'chat-unmigrated']
 
-  // Upgraded DB without journal_items_usage_limit_status returns null so callers fall back to budgeted reads.
-  expect(readCandidates(upgradedDb, all)).toBeNull()
+  expect(readCandidates(upgradedDb, all)).toEqual(all.slice(1))
   expect(readCandidates(freshDb, all)).toEqual(['chat-limited', 'chat-pending', 'chat-unmigrated'])
 
-  // When unindexed (null), UsageLimitColdCuts caches fallback IDs once and drains 3 per pass without re-querying.
   let unindexedQueries = 0
   const unindexedReads: string[] = []
   const unindexedCold = new UsageLimitColdCuts({
@@ -149,7 +149,7 @@ it('skips point-reads for migrated chats without usage-limit rows while finding 
   await unindexedCold.readUnread(all)
   await unindexedCold.readUnread(all)
   expect(unindexedQueries).toBe(1)
-  expect(unindexedReads).toEqual(all)
+  expect(unindexedReads).toEqual(all.slice(1))
   expect(await unindexedCold.read('chat-limited')).toMatchObject({
     turnItemId: 'turn-1',
     resetsAt: RESET_AT
@@ -329,3 +329,85 @@ it('classifies positive candidates once across multi-pass draining instead of re
   expect(candidateQueries).toBe(1)
   expect(pointReads).toHaveLength(10)
 })
+
+it('admits only current visible status overflow on upgraded journals', () => {
+  const db = openUpgradedDbWithoutUsageLimitIndex()
+  db.exec(`WITH RECURSIVE rows(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM rows WHERE n<66)
+    INSERT INTO journal_items(session_id, epoch, item_id, ordinal, revision, sequence, sequence_index,
+      owner_fence, hidden, root, kind, payload_json)
+    SELECT 'chat-clean', CASE WHEN n=66 THEN 'old' ELSE 'ep-clean' END, 'status-'||n,
+      n+1,1,n+1,0,1,n=65,1,'status','invalid JSON' FROM rows`)
+  expect(readCandidates(db, ['chat-clean'])).toEqual([])
+  db.exec("UPDATE journal_items SET hidden=0 WHERE item_id='status-65'")
+  expect(readCandidates(db, ['chat-clean'])).toEqual(['chat-clean'])
+})
+
+it.each([false, true])(
+  'drains recovered cuts while preserving attribution retries (full pass first: %s)',
+  async (fullFirst) => {
+    const ids = Array.from({ length: 7 }, (_, index) => `recovered-${index}`)
+    const holdId = 'ordinary-hold'
+    const readSavedCut = vi.fn(async (_id: string) => null)
+    const list = vi.fn(() => [...ids, holdId])
+    const passes: (string[] | undefined)[] = []
+    let hold: ((id: string) => void) | undefined
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: cold sweep test supplies its store and switch port
+    const deps = {
+      host: {
+        logger: noopLogger,
+        store: {
+          listVisibleSessionIds: list,
+          listBackgroundSessionIds: () => [],
+          isSessionTabVisible: () => true,
+          isSessionInBackground: () => false,
+          getRecord: () => null
+        }
+      },
+      sessions: new Map(),
+      now: () => 0,
+      readSavedCut,
+      readUsageLimitCandidates: async () => [],
+      accountSwitch: {
+        bind: ({ onHold }: { onHold: typeof hold }) => (hold = onHold),
+        releaseSwitchedExcept: async () => {},
+        retain: () => {},
+        begin: (
+          _moved: unknown,
+          attribution: (id: string) => boolean,
+          scope?: ReadonlySet<string>
+        ) => {
+          passes.push(scope && [...scope])
+          return {
+            apply: async () => {
+              const id = scope?.values().next().value
+              if (id) {
+                attribution(id)
+              }
+              return false
+            }
+          }
+        },
+        clear: () => {}
+      }
+    } as unknown as UsageLimitSweepDeps
+    const controller = new StructuredAgentSessionUsageLimitContinue(deps)
+    try {
+      ids.forEach(controller.recovered)
+      if (fullFirst) {
+        await controller.tick()
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        expect(passes).toEqual([undefined])
+        expect(readSavedCut).not.toHaveBeenCalled()
+      } else {
+        hold?.(holdId)
+        await vi.waitFor(() => expect(passes).toHaveLength(6))
+        const batches = [[holdId, ...ids.slice(0, 3)], ids.slice(3, 6), ids.slice(6)]
+        expect(passes).toEqual(batches.flatMap((batch) => [batch, batch]))
+        expect(readSavedCut.mock.calls.map(([id]) => id)).toEqual(ids)
+        expect(list).not.toHaveBeenCalled()
+      }
+    } finally {
+      controller.dispose()
+    }
+  }
+)

@@ -147,7 +147,7 @@ export function getWorkerTerminalResourceByProcessIncarnation(
   const row = this.db
     .prepare(
       `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
-        WHERE process_incarnation = ? ORDER BY updated_at DESC LIMIT 1`
+        WHERE process_incarnation = +? ORDER BY updated_at DESC LIMIT 1`
     )
     .get(processIncarnation)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list is checked against WorkerTerminalResourceRow, and projected-row-getters.test.ts verifies the returned row.

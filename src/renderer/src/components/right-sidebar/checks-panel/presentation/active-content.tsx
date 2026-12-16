@@ -20,23 +20,15 @@ import {
   isResolvedPRCommentGroup
 } from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
 import { PullRequestActivitySection } from './pull-request-activity-section'
-import { appStoreActions } from '@/store/actions'
-import { buildConflictResolutionCommands } from './conflict-summary'
 import { openAnnotationLocation } from '@/components/editor/check-details/actions/check-annotation-open'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 import { PullRequestSidebarHeader } from './pull-request-sidebar-header'
 import { PullRequestProperties } from './pull-request-properties'
 import { PullRequestDescriptionSection } from './pull-request-description-section'
-import {
-  copyText,
-  usePullRequestSidebarDetails
-} from '../review-data/use-pull-request-sidebar-details'
+import { usePullRequestSidebarDetails } from '../review-data/use-pull-request-sidebar-details'
 import { derivePullRequestSidebarDetailsState } from '../review-data/pull-request-sidebar-detail-state'
-import {
-  canRunAi,
-  selectPullRequestAiActions
-} from '../../hosted-review/provider-actions/HostedReviewStateActions'
+import { selectPullRequestAiActions } from '../../hosted-review/provider-actions/HostedReviewStateActions'
 import type { HostedReviewActionModel } from '../../hosted-review/provider-actions/HostedReviewActions'
 import { useHostedReviewAccess } from '../review-data/use-hosted-review-access'
 import { PullRequestStatusRow } from './pull-request-status-row'
@@ -155,46 +147,25 @@ export function ChecksPanelActiveContent({
     !hasBrokenChecks &&
     (checks.some((c) => classifyCheckOutcome(c) === 'pending') ||
       (checks.length === 0 && activeReview.status === 'pending'))
-  const resolveWithAi = activeConflictReview
-    ? {
-        label: t('pullRequestSidebar.resolveWithAi', 'Resolve with AI'),
-        busy: isResolvingConflictsWithAI,
-        disabled: isResolvingConflictsWithAI || Boolean(aiActionDisabledReason),
-        disabledReason: aiActionDisabledReason,
-        onClick: () => void handleResolveConflictsWithAI()
-      }
-    : null
-  const conflict = activeConflictReview
-    ? {
-        resolveWithAi: sourceControlAiActionsVisible ? resolveWithAi : null,
-        syncing: model.isSyncingBranch,
-        canSync: Boolean(activeWorktree?.path),
-        onSyncBranch: () => void model.handleSyncBranch(),
-        onCopyCommands: () =>
-          copyText(
-            buildConflictResolutionCommands(
-              pr?.baseRefName ?? activeReview.baseRefName ?? 'main',
-              activeConflictReview.conflictSummary?.localMergeState === 'clean'
-            ),
-            t('pullRequestSidebar.commandsCopied', 'Commands copied')
-          ),
-        onOpenSourceControl: () => appStoreActions.setRightSidebarTab('source-control')
-      }
-    : null
-  const fixWithAi = hasBrokenChecks && {
-    label: t('pullRequestSidebar.fixWithAi', 'Fix with AI'),
-    busy: isFixingChecksWithAI,
-    disabled:
-      isFixingChecksWithAI ||
-      Boolean(fixChecksDisabledReason) ||
-      (brokenCheckCount === 0 && !pipelineFailed),
-    disabledReason: fixChecksDisabledReason,
-    onClick: () => void handleFixChecksWithAI()
-  }
   const { primary: aiBlocker, secondaryFix } = sourceControlAiActionsVisible
     ? selectPullRequestAiActions(
-        resolveWithAi,
-        fixWithAi,
+        activeConflictReview && {
+          label: t('pullRequestSidebar.resolveConflictsWithAi', 'Resolve conflicts with AI'),
+          busy: isResolvingConflictsWithAI,
+          disabled: isResolvingConflictsWithAI || Boolean(aiActionDisabledReason),
+          disabledReason: aiActionDisabledReason,
+          onClick: () => void handleResolveConflictsWithAI()
+        },
+        hasBrokenChecks && {
+          label: t('pullRequestSidebar.fixChecksWithAi', 'Fix checks with AI'),
+          busy: isFixingChecksWithAI,
+          disabled:
+            isFixingChecksWithAI ||
+            Boolean(fixChecksDisabledReason) ||
+            (brokenCheckCount === 0 && !pipelineFailed),
+          disabledReason: fixChecksDisabledReason,
+          onClick: () => void handleFixChecksWithAI()
+        },
         activeReview.reviewDecision === 'CHANGES_REQUESTED' &&
           unresolvedCommentGroups.length > 0 && {
             label: t('pullRequestSidebar.addressWithAgent', 'Address with AI'),
@@ -209,7 +180,7 @@ export function ChecksPanelActiveContent({
     <>
       {actions ? (
         <PullRequestHeaderWithActions
-          {...{ model, actions, aiBlocker, hasPendingChecks, onBack, hideLinkActions, conflict }}
+          {...{ model, actions, aiBlocker, hasPendingChecks, onBack, hideLinkActions }}
           hideDeleteWorkspace={hideDeleteWorkspace}
           titleInputRef={model.titleInputRef}
         />
@@ -242,10 +213,10 @@ export function ChecksPanelActiveContent({
         coldChecks={coldChecks}
         onReloadDetails={reloadDetails}
         fixChecksAction={
-          // Conflicts own the header, so a runnable Fix with AI stays on the Checks row.
-          conflict && sourceControlAiActionsVisible && canRunAi(fixWithAi)
-            ? fixWithAi
-            : secondaryFix
+          secondaryFix && {
+            ...secondaryFix,
+            label: t('pullRequestSidebar.fixWithAi', 'Fix with AI')
+          }
         }
         access={access.access}
         accessError={access.error}

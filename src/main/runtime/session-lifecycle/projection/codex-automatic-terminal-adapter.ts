@@ -1,3 +1,7 @@
+import {
+  offHostLimitRecorder,
+  type CooldownStore
+} from '../../terminal/recovery/terminal-usage-limit-cooldown'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   normalizeAgentProviderSession,
@@ -7,6 +11,7 @@ import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-r
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import type { CodexPaneAccountRecord } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
 import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
+import { warmTerminalPaneAccounts } from '../../terminal/identity/terminal-pane-account-registry'
 import { detectCodexTerminalUsageLimit } from '../../terminal/recovery/terminal-usage-limit-detect'
 import { readCodexThreadGoalStatusFromWorker } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import type {
@@ -21,7 +26,7 @@ import { readAgentPaneForeground } from './agent-pane-foreground-read'
 type CodexSettings = Parameters<typeof isCodexHistorySharedAcrossAccounts>[0] &
   Parameters<typeof hostSelectionId>[1]
 export type CodexAutomaticTerminalRuntime = Omit<AutomaticTerminalRuntime, 'store'> & {
-  readonly store: () => { getSettings(): CodexSettings } | undefined
+  readonly store: () => CooldownStore<CodexSettings> | undefined
   codexPaneAccount(ptyId: string): CodexPaneAccountRecord | null
   /** The home a host-account Codex launches in; null is ~/.codex, undefined unknown. */
   codexLaunchHome?(): string | null | undefined
@@ -72,6 +77,7 @@ export function createCodexAutomaticTerminalAdapter(
       return isCodexHistorySharedAcrossAccounts(settings())
     },
     limit: detectCodexTerminalUsageLimit,
+    noteOffHostLimit: offHostLimitRecorder(rt.store, 'codex'),
     hostAccount: () => hostSelectionId('codex', settings()),
     get paneForKey() {
       return rt.isCodexPaneAccountsWarm && !rt.isCodexPaneAccountsWarm()
@@ -82,7 +88,10 @@ export function createCodexAutomaticTerminalAdapter(
           }
     },
     panes: async () => {
-      await rt.warmCodexPaneAccounts?.()
+      await Promise.all([
+        rt.warmCodexPaneAccounts?.(),
+        ...(rt.persistedPaneAccounts ? [warmTerminalPaneAccounts()] : [])
+      ])
       return rt.snapshotAgyHostPtys().flatMap((pty) => codexPaneOf(pty) ?? [])
     },
     continueBeforePaste: async (pane, ptyId) => {
@@ -114,6 +123,13 @@ export function createCodexAutomaticTerminalAdapter(
       return isCodexResumePausedGoalPickerVisible(lines) ? '\x1b' : undefined
     },
     paneAccount: (pane) => {
+      const persisted = rt.persistedPaneAccounts?.match('codex', pane)
+      if (persisted?.matched) {
+        return persisted.accountId
+      }
+      if (persisted?.hasRecord) {
+        return undefined
+      }
       const record = rt.codexPaneAccount(pane.pty.ptyId)
       return record?.selectionKey === 'host' ? record.accountId : undefined
     },

@@ -6,6 +6,9 @@ import {
   followAgyLoginChanges
 } from '../../../../antigravity/agy-login-change-watch'
 
+// A menu reopened within this reuses the host's login watch instead of registering it again.
+const LOGIN_WATCH_LINGER_MS = 30_000
+
 /** Ends with its connection, an aborted request, or `accounts.antigravityLoginUnsubscribe` naming
  *  its request id, which a remote client sharing its control connection sends. */
 function bindLoginStream(
@@ -53,7 +56,10 @@ export const ANTIGRAVITY_LOGIN_METHODS = [
       // Names this follow, so a client whose connection replays the subscription, or that reaches a
       // restarted host, sees a new follow rather than an old count.
       const followId = randomUUID()
-      const following = followAgyLoginChanges((loginRevision) => emit({ loginRevision, followId }))
+      const following = followAgyLoginChanges(
+        (loginRevision) => emit({ loginRevision, followId }),
+        LOGIN_WATCH_LINGER_MS
+      )
       dispose = following.release
       // The first frame comes once a change would be seen, so a read after it misses none.
       await following.ready

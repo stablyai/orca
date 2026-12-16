@@ -16,6 +16,8 @@ import { useConfirmationDialog } from '../../../dismiss/confirmation/confirmatio
 import { describeUnsupportedBrowserExtensionFeatures } from '../../../browser-pane/assemble-chrome/extensions/browser-extension-permission-messages'
 import { browserExtensionRemovalDescription } from '../../../browser-pane/assemble-chrome/extensions/browser-extension-removal-description'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGroup'
+import { cn } from '@/lib/class-names'
 import { Switch } from '@/components/ui/switch'
 import { getBrowserExtensionsSearchEntry } from './browser-extensions-search'
 import { BrowserExtensionsWebStoreInstall } from './BrowserExtensionsWebStoreInstall'
@@ -277,7 +279,14 @@ export function BrowserExtensionsSection({
         </p>
       ) : null}
       {enabled && active && result.extensions.length > 0 ? (
-        <div className="space-y-2">
+        <div
+          className={cn(
+            'space-y-2',
+            // Past five extensions they scroll under the header, at about five and a half rows.
+            result.extensions.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
+              'max-h-[22rem] scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain'
+          )}
+        >
           {result.extensions.map((extension) => (
             <ExtensionRow
               key={extension.id}
