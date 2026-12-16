@@ -9,12 +9,16 @@ export type NativeChatAppearanceSettings = {
   codeFontSize?: number
   /** Body prose line-height multiplier, 1.2–2.2; absent = 1.5 (20px at 13px). */
   lineHeight?: number
-  /** Transcript and composer width; absent = comfortable (46rem). */
+  /** Chat content and Settings page width; absent = comfortable (46rem). */
   width?: 'comfortable' | 'wide' | 'full'
   /** Chat contrast, 50–150; absent = 100. */
   contrast?: number
   /** Follow the terminal interface font and theme; absent = false. */
   matchTerminalInterface?: boolean
+}
+
+export function nativeChatContentMaxWidth(width: NativeChatAppearanceSettings['width']): string {
+  return width === 'full' ? '100%' : width === 'wide' ? '60rem' : '46rem'
 }
 
 export type AgentDefaultSurface = 'chat' | 'terminal'

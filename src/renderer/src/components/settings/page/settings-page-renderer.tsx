@@ -3,6 +3,7 @@ import { useAppStore } from '@/store'
 import { Sheet, SheetContent, SheetTitle } from '../../ui/sheet'
 import { Button } from '../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
+import { nativeChatContentMaxWidth } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { SettingsHeader } from '../navigation/SettingsHeader'
 import { PROJECT_SETTINGS_SECTION_ID } from '../navigation/settings-navigation-types'
 import { getSettingsCheckoutHostId } from '../navigation/settings-checkout-list'
@@ -219,6 +220,7 @@ export function renderSettingsPage(
   const { model, interactions, navigation, actions, view } = context
   const { compact, navigationOpen, setNavigationOpen, browseButtonRef } = interactions
   const browseLabel = t('settings.navigation.browse', 'Browse settings')
+  const contentMaxWidth = nativeChatContentMaxWidth(model.settings.nativeChatAppearance?.width)
   return (
     <div
       ref={interactions.setSettingsRootNode}
@@ -306,9 +308,11 @@ export function renderSettingsPage(
           <div
             className={cn(
               'mx-auto flex w-full flex-col gap-6 px-3 pt-6 sm:px-8',
-              view.isFocusedShortcutsPane ? 'h-full pb-6' : 'pb-24',
-              view.isFocusedSetupGuidePane || view.isWidePluginsPane ? 'max-w-6xl' : 'max-w-[784px]'
+              view.isFocusedShortcutsPane ? 'h-full pb-6' : 'pb-24'
             )}
+            style={{
+              maxWidth: contentMaxWidth === 'none' ? 'none' : `calc(${contentMaxWidth} + 4rem)`
+            }}
           >
             {navigation.visibleNavSections.length === 0 ? (
               <div className="flex min-h-[24rem] items-center justify-center rounded-2xl border border-dashed border-border/60 bg-card/30 text-sm text-muted-foreground">
