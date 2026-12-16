@@ -13,7 +13,6 @@ import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramCredentialStore } from './telegram-credential-store'
 import { buildTelegramDiagnosticsBundle } from './telegram-diagnostics'
 import { TelegramHostService } from './telegram-host-service'
-import { TELEGRAM_MEDIA_ERROR_NOTICE, TELEGRAM_OVERSIZED_FILE_NOTICE } from './telegram-media'
 import { createTelegramPairingClient } from './telegram-pairing-client'
 import {
   cancelTelegramPairing,
@@ -382,7 +381,8 @@ describe('Telegram connector offline E2E', () => {
     expect(
       fake.recordedCalls.some(
         (c) =>
-          c.method === 'sendMessage' && String(c.body.text).includes(TELEGRAM_OVERSIZED_FILE_NOTICE)
+          c.method === 'sendMessage' &&
+          String(c.body.text).includes('Skipped dump.bin (over the 20 MB limit).')
       )
     ).toBe(true)
 
@@ -404,7 +404,10 @@ describe('Telegram connector offline E2E', () => {
     expect(
       fake.recordedCalls.some(
         (c) =>
-          c.method === 'sendMessage' && String(c.body.text).includes(TELEGRAM_MEDIA_ERROR_NOTICE)
+          c.method === 'sendMessage' &&
+          String(c.body.text).includes(
+            'Could not download missing.txt; please resend it or paste its text.'
+          )
       )
     ).toBe(true)
 

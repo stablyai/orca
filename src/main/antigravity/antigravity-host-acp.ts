@@ -23,6 +23,10 @@ import {
 import { parseJsonWithoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from './antigravity-cli-settings'
 import { initializeAntigravityAcp } from './antigravity-acp-runtime-probe'
+import {
+  AntigravityOAuthNetworkError,
+  readAntigravityOAuthNetworkError
+} from './antigravity-oauth-network-error'
 import { agyAuthProbeConfigFingerprint } from './agy-non-google-auth'
 import { antigravityTakesSystemPrompt } from '../acp/launch/acp-instructions'
 
@@ -37,6 +41,7 @@ export const AGY_SKIP_PERMISSIONS_FLAG = '--dangerously-skip-permissions'
 // agy.exe took 6-7s to list sessions while Orca started, and Windows has no managed fallback.
 const PROBE_TIMEOUT_MS = process.platform === 'win32' ? 15_000 : 5_000
 const RECHECK_MS = 5 * 60_000
+const NETWORK_ERROR_RECHECK_MS = 30_000
 const MAX_LOGIN_CHECKS = 32
 // ACP's "authentication required" error.
 const ACP_AUTH_REQUIRED_CODE = -32000
@@ -187,7 +192,7 @@ export async function checkAntigravityHostAcp(
         sourceHome: sessions ? join(homePath, AGY_HOME_FOLDER) : undefined,
         includeUserGatewayConfig
       },
-      async (connection, initialized, folder) => {
+      async (connection, initialized, folder, launchContext) => {
         answered = true
         if (!isCompatibleAntigravityHostAcp(initialized)) {
           throw new IncompatibleHostAcp()
@@ -196,7 +201,27 @@ export async function checkAntigravityHostAcp(
         // answer "Authentication required" until it has. Unlike session/new, listing writes no
         // conversation into agy's history.
         if (sessions) {
-          await connection.listSessions({ cwd: folder })
+          try {
+            await connection.listSessions({ cwd: folder })
+          } catch (error) {
+            if (
+              launchContext &&
+              error instanceof AcpAgentError &&
+              error.code === ACP_AUTH_REQUIRED_CODE
+            ) {
+              const network = await readAntigravityOAuthNetworkError({
+                args: launchContext.args,
+                cwd: folder,
+                env: resolveProviderChildEnv({ env, envToDelete }, process.env),
+                pid: connection.pid,
+                launchedAtMs: launchContext.launchedAtMs
+              })
+              if (network) {
+                throw new AntigravityOAuthNetworkError(network.detail)
+              }
+            }
+            throw error
+          }
         }
       }
     ).then(
@@ -210,6 +235,10 @@ export async function checkAntigravityHostAcp(
         return 'ready'
       },
       (error: unknown): AntigravityHostAcpAnswer => {
+        if (error instanceof AntigravityOAuthNetworkError) {
+          check.retryAt = Date.now() + NETWORK_ERROR_RECHECK_MS
+          return 'unanswered'
+        }
         if (error instanceof AcpAgentError && error.code === ACP_AUTH_REQUIRED_CODE) {
           return 'signedOut'
         }

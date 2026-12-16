@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
@@ -51,7 +52,9 @@ export function WslDriveProjectGitRow({
   const [step, setStep] = useState<Step>({ kind: 'idle' })
   const [alignLineEndings, setAlignLineEndings] = useState(true)
   // Pre-rollout project: Git on Windows except worktree commands, until a route is picked here.
-  const legacy = useAppStore((s) => repoIds.some((id) => isWslDriveLegacyGitRepo(s.settings, id)))
+  const legacy = useAppStoreKey('settings', (settings) =>
+    repoIds.some((id) => isWslDriveLegacyGitRepo(settings, id))
+  )
   const updateSettings = appStoreActions.updateSettings
   // The pick is the project's, so every repo of it leaves the set.
   const leaveLegacy = (): void => {

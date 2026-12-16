@@ -4,6 +4,7 @@ import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   applyAgentPermissionOverrides,
   PERMISSION_CHOICE_AGENTS
@@ -19,7 +20,7 @@ export function YoloPermissionsControl({
 }): React.JSX.Element {
   const t = useTranslate()
   const switchId = useId()
-  const overrides = useAppStore((s) => s.settings?.agentPermissionOverrides)
+  const overrides = useAppStoreKey('settings', (settings) => settings?.agentPermissionOverrides)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
   const fullAccessAgents = PERMISSION_CHOICE_AGENTS.filter(
@@ -109,10 +110,15 @@ export function YoloPermissionsControl({
         </p>
       )}
       <p className="text-xs text-muted-foreground">
-        {t(
-          'components.onboarding.yoloPermissions.ownSettingsDescription',
-          'Off uses each agent’s own settings. Individual agent permissions can override this switch.'
-        )}
+        {yoloPermissions
+          ? t(
+              'components.onboarding.yoloPermissions.overridePrecedence',
+              'Individual agent permissions can override this switch.'
+            )
+          : t(
+              'components.onboarding.yoloPermissions.ownSettingsDescription',
+              'Off uses each agent’s own settings. Individual agent permissions can override this switch.'
+            )}
       </p>
     </div>
   )

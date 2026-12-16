@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ActiveRightSidebarTab } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import type { PluginPanelsFetchStatus } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { normalizeRightSidebarRoute } from '@/store/slices/right-sidebar/right-sidebar-route'
@@ -12,8 +13,8 @@ import { appStoreActions } from '@/store/actions'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 
 // The last route request the panel saw, kept across unmounts: Settings unmounts it, and a request
-// made there (open a bot's Connectors) is still new when the panel mounts again.
-let seenRouteRequestId: number | null = null
+// made while closed or in Settings (open a bot's Connectors) is still new when the panel mounts.
+let seenRouteRequestId = 0
 
 export type RightSidebarTabRouting = {
   effectiveTab: ActiveRightSidebarTab
@@ -35,14 +36,14 @@ export function useRightSidebarTabRouting({
   pluginFetchStatus: PluginPanelsFetchStatus
   installedPluginTabKeys: Set<string>
 }): RightSidebarTabRouting {
-  const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
-  const rightSidebarRouteRequestId = useAppStore((s) => s.rightSidebarRouteRequestId)
+  const rightSidebarTab = useAppStoreKey('rightSidebarTab')
+  const rightSidebarRouteRequestId = useAppStoreKey('rightSidebarRouteRequestId')
   const setRightSidebarTab = appStoreActions.setRightSidebarTab
   const showRightSidebarFiles = appStoreActions.showRightSidebarFiles
   const setRightSidebarEffectiveTab = appStoreActions.setRightSidebarEffectiveTab
 
   const rememberedFolderTabByWorkspaceKeyRef = useRef<Record<string, ActiveRightSidebarTab>>({})
-  const lastRightSidebarRouteRequestIdRef = useRef(seenRouteRequestId ?? rightSidebarRouteRequestId)
+  const lastRightSidebarRouteRequestIdRef = useRef(seenRouteRequestId)
 
   // Preserve stored routes when hidden; folder effective-tab memory keeps parent overviews, while authoritative installed-panel keys discard uninstalled plugin routes.
   const normalizedActiveTab = normalizeRightSidebarRoute(rightSidebarTab, {

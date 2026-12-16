@@ -12,10 +12,7 @@ import type {
   CodexAppServerConnection,
   CodexLaunchAccountBinding
 } from '../../app-server/codex-app-server-connection-types'
-import {
-  getSystemCodexHomePath,
-  resolveOrcaManagedCodexHomePath
-} from '../../configuration/homes/codex-home-paths'
+import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { CODEX_STRUCTURED_AGENT } from './codex-structured-agent-definition'
 
 export type CodexPreparedLaunchAccount = {
@@ -45,12 +42,7 @@ export function classifyPreparedCodexLaunchAccount(
   )
   const owners = hostAccounts.filter((a) => same(a.managedHomePath))
   if (hostId !== null && hostId === hostIdBefore) {
-    if (
-      (owners.length === 1 && owners[0].id === hostId) ||
-      (owners.length === 0 &&
-        same(resolveOrcaManagedCodexHomePath()) &&
-        hostAccounts.some((a) => a.id === hostId))
-    ) {
+    if (owners.length === 1 && owners[0].id === hostId) {
       return { home, route: 'managed', accountId: hostId }
     }
   } else if (
