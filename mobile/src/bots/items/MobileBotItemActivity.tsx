@@ -154,6 +154,7 @@ export function MobileBotItemActivity({
       initialScrollPosition !== 'last-reply' ||
       !onInitialScroll ||
       events.length === 0 ||
+      waitingLoading ||
       initialScrolledScope.current === scrollScope
     ) {
       return
@@ -182,6 +183,7 @@ export function MobileBotItemActivity({
     initialScrollPosition,
     onInitialScroll,
     events.length,
+    waitingLoading,
     scrollScope,
     initialTarget.kind,
     initialTargetKey

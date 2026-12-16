@@ -100,6 +100,7 @@ export function useScrollToInitialBotItemQuestion(
   activityMounted: boolean,
   scrollMessageToTop: (element: HTMLElement, edge?: 'start' | 'end', inset?: number) => void,
   scrollToTop?: () => void,
+  jumpToLatest?: () => void,
   initialScrollPositionOverride?: BotItemInitialScrollPosition
 ): RefObject<HTMLDivElement | null> {
   const storedScrollPosition = useAppStoreKey(
@@ -173,7 +174,10 @@ export function useScrollToInitialBotItemQuestion(
         return
       }
       if (initialTarget.kind === 'bottom') {
-        if (refreshed) {
+        if (done) {
+          settled.current = { targetKey, final: refreshed }
+          jumpToLatest?.()
+        } else if (refreshed) {
           settled.current = { targetKey, final: true }
         }
         return
@@ -240,7 +244,8 @@ export function useScrollToInitialBotItemQuestion(
     hasEarlier,
     scrollRef,
     scrollMessageToTop,
-    scrollToTop
+    scrollToTop,
+    jumpToLatest
   ])
   return headerRef
 }

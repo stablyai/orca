@@ -15,6 +15,11 @@ export type BotItemActivityScrollView = {
 /** A centring scroll on its way: the item it belongs to, where it is headed, and the last place it reached. */
 type CentringScroll = { scope: string; target: number; at: number }
 
+/** A tail-follow scroll (`scrollToEnd` / `scrollToOffset`) on its way so web does not treat its scroll event as user input. */
+type ProgrammaticTailScroll =
+  | { scope: string; kind: 'end' }
+  | { scope: string; kind: 'offset'; y: number }
+
 /** Orca's centring scroll lands, moves on toward its target, or was overtaken by the reader. */
 function centringStep(centring: CentringScroll, y: number, max: number) {
   const target = Math.min(centring.target, max)
@@ -39,8 +44,11 @@ export function useBotItemActivityFollow(args: {
   const viewHeight = useRef(0)
   const contentHeight = useRef(0)
   const userScrolledScope = useRef<string | null>(null)
+  const scopeKeyRef = useRef(scopeKey)
+  scopeKeyRef.current = scopeKey
   // Where a centring or initial alignment scroll is headed: until it lands there, its scroll events are Orca's.
   const centring = useRef<CentringScroll | null>(null)
+  const programmaticTailScroll = useRef<ProgrammaticTailScroll | null>(null)
   const release = tail.releaseFollow
   useLayoutEffect(() => {
     if (!followOnOpen) {
@@ -54,8 +62,14 @@ export function useBotItemActivityFollow(args: {
       attach(
         view
           ? {
-              scrollToEnd: (options) => view.scrollToEnd(options),
-              scrollToOffset: ({ offset: y, animated }) => view.scrollTo({ y, animated })
+              scrollToEnd: (options) => {
+                programmaticTailScroll.current = { scope: scopeKeyRef.current, kind: 'end' }
+                view.scrollToEnd(options)
+              },
+              scrollToOffset: ({ offset: y, animated }) => {
+                programmaticTailScroll.current = { scope: scopeKeyRef.current, kind: 'offset', y }
+                view.scrollTo({ y, animated })
+              }
             }
           : null
       )
@@ -79,21 +93,43 @@ export function useBotItemActivityFollow(args: {
   const onScroll = useCallback(
     (event: { nativeEvent: MobileScrollTailMetrics }) => {
       const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent
+      const prevOffset = offset.current
+      const prevContentHeight = contentHeight.current
+      const prevViewHeight = viewHeight.current
       offset.current = contentOffset.y
       viewHeight.current = layoutMeasurement.height
       contentHeight.current = contentSize.height
+      const max = Math.max(0, contentSize.height - layoutMeasurement.height)
       const own = centring.current?.scope === scopeKey ? centring.current : null
-      const step = own
-        ? centringStep(
-            own,
-            contentOffset.y,
-            Math.max(0, contentSize.height - layoutMeasurement.height)
-          )
-        : 'reader'
+      const step = own ? centringStep(own, contentOffset.y, max) : 'reader'
       if (own && step === 'moving') {
         own.at = contentOffset.y
       } else {
         centring.current = null
+      }
+      const tailTarget =
+        programmaticTailScroll.current?.scope === scopeKey ? programmaticTailScroll.current : null
+      programmaticTailScroll.current = null
+      const matchedProgrammaticTail =
+        tailTarget !== null &&
+        (tailTarget.kind === 'end'
+          ? Math.abs(max - contentOffset.y) <= 1
+          : Math.abs(Math.min(tailTarget.y, max) - contentOffset.y) <= 1)
+      const prevMax = Math.max(0, prevContentHeight - prevViewHeight)
+      const clampedByShrink =
+        prevContentHeight > 0 &&
+        prevViewHeight > 0 &&
+        max < prevMax &&
+        prevOffset > max &&
+        Math.abs(contentOffset.y - max) <= 1
+      if (
+        Platform.OS === 'web' &&
+        step === 'reader' &&
+        !matchedProgrammaticTail &&
+        !clampedByShrink &&
+        Math.abs(contentOffset.y - prevOffset) > 1
+      ) {
+        userScrolledScope.current = scopeKey
       }
       report(event.nativeEvent, step === 'reader')
     },
@@ -135,6 +171,7 @@ export function useBotItemActivityFollow(args: {
   const center = useCallback(
     (y: number, height: number, animated: boolean) => {
       release()
+      programmaticTailScroll.current = null
       scroll.current?.measureInWindow((_x, top, _width, view) => {
         const at = Math.max(0, offset.current + y - top - (view - height) / 2)
         const max = Math.max(0, contentHeight.current - viewHeight.current)
@@ -148,11 +185,14 @@ export function useBotItemActivityFollow(args: {
     },
     [release, scopeKey]
   )
-  /** Aligns a span measured in the window to the top of the view (with a small inset). */
-  const alignToTop = useCallback(
-    (y: number, animated: boolean) => {
+  const alignToTopInternal = useCallback(
+    (y: number, animated: boolean, abortOnUserScroll: boolean) => {
       release()
+      programmaticTailScroll.current = null
       scroll.current?.measureInWindow((_x, top) => {
+        if (abortOnUserScroll && userScrolledScope.current === scopeKey) {
+          return
+        }
         const at = Math.max(0, offset.current + y - top - 8)
         const max = Math.max(0, contentHeight.current - viewHeight.current)
         centring.current =
@@ -164,9 +204,17 @@ export function useBotItemActivityFollow(args: {
     },
     [release, scopeKey]
   )
+  /** Aligns a span measured in the window to the top of the view (with a small inset). */
+  const alignToTop = useCallback(
+    (y: number, animated: boolean) => {
+      alignToTopInternal(y, animated, false)
+    },
+    [alignToTopInternal]
+  )
   const scrollToTop = useCallback(
     (animated: boolean) => {
       release()
+      programmaticTailScroll.current = null
       centring.current =
         offset.current > 1 ? { scope: scopeKey, target: 0, at: offset.current } : null
       scroll.current?.scrollTo({ y: 0, animated })
@@ -193,10 +241,10 @@ export function useBotItemActivityFollow(args: {
       } else if (instruction.kind === 'top') {
         scrollToTop(false)
       } else {
-        alignToTop(instruction.y, false)
+        alignToTopInternal(instruction.y, false, true)
       }
     },
-    [scopeKey, jumpToTail, scrollToTop, alignToTop]
+    [scopeKey, jumpToTail, scrollToTop, alignToTopInternal]
   )
   return {
     tail,

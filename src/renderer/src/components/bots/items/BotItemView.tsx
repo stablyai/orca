@@ -283,7 +283,8 @@ export function BotItemBody({
     view,
     activityMounted,
     follow.scrollMessageToTop,
-    follow.scrollToTop
+    follow.scrollToTop,
+    jumpToLatest
   )
   const waitingOn = waitingLine ? { ...waitingLine, asker: item.owner.name ?? bot.name } : null
   const links = useBotItemLinkHost(fileContext?.fileLinkContext ?? null, pane, resolveWebLinkSource)
