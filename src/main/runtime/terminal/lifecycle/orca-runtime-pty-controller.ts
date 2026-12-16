@@ -3,7 +3,7 @@ import type { RuntimePtyController } from './runtime-pty-controller-contract'
 import type {
   AutomaticWorkResumeOutcome,
   AutomaticWorkResumePreview,
-  AutomaticWorkStatus
+  AutomaticWorkStatusOutcome
 } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type {
   TerminalLimitStatus,
@@ -26,7 +26,7 @@ export abstract class OrcaRuntimeWithPtyController extends OrcaRuntimeWithGetRun
     return (await this.ptyController?.terminalLimit?.(update)) ?? null
   }
 
-  async getAutomaticWorkStatus(): Promise<AutomaticWorkStatus | null> {
+  async getAutomaticWorkStatus(): Promise<AutomaticWorkStatusOutcome> {
     return (await this.ptyController?.getAutomaticWorkStatus?.()) ?? null
   }
 

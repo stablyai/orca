@@ -7,12 +7,14 @@ import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
 import { runtimeTargetForOwnerEnvironment } from '../../rpc/targets/runtime-client-target'
 
-const previews = new Map<string | null, Promise<AutomaticWorkResumePreview | null>>()
+type HostResumePreview = AutomaticWorkResumePreview | 'legacy'
+
+const previews = new Map<string | null, Promise<HostResumePreview | null>>()
 
 // Sleeping panes on the same host share one in-flight status read.
 export function canResumeHostAutomaticRestores(
   environmentId: string | null
-): Promise<AutomaticWorkResumePreview | null> {
+): Promise<HostResumePreview | null> {
   const existing = previews.get(environmentId)
   if (existing) {
     return existing
@@ -22,9 +24,7 @@ export function canResumeHostAutomaticRestores(
   return pending
 }
 
-async function readPausedHost(
-  environmentId: string | null
-): Promise<AutomaticWorkResumePreview | null> {
+async function readPausedHost(environmentId: string | null): Promise<HostResumePreview | null> {
   try {
     if (
       environmentId &&
@@ -39,12 +39,17 @@ async function readPausedHost(
       runtimeTargetForOwnerEnvironment(environmentId),
       'runtime.automaticWork.status'
     )
-    return automaticWork?.daemonNonce && automaticWork.mode.kind === 'paused'
-      ? {
-          daemonNonce: automaticWork.daemonNonce,
-          legacyDaemonNonces: automaticWork.legacyDaemonNonces
-        }
-      : null
+    if (automaticWork?.mode.kind !== 'paused') {
+      return null
+    }
+    if (automaticWork.daemonNonce === undefined) {
+      // Early remote v1 hosts accept only a parameterless resume.
+      return environmentId ? 'legacy' : null
+    }
+    return {
+      daemonNonce: automaticWork.daemonNonce,
+      legacyDaemonNonces: automaticWork.legacyDaemonNonces
+    }
   } catch {
     return null
   }
@@ -53,11 +58,11 @@ async function readPausedHost(
 /** Clears the host's automatic-restore pause; sleeping panes still resume one by one. */
 export async function resumeHostAutomaticRestores(
   environmentId: string | null,
-  preview: AutomaticWorkResumePreview
+  preview: HostResumePreview
 ): Promise<void> {
   await callRuntimeRpc(
     runtimeTargetForOwnerEnvironment(environmentId),
     'runtime.automaticWork.resume',
-    preview
+    preview === 'legacy' ? undefined : preview
   )
 }

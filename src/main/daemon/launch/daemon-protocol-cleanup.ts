@@ -117,10 +117,14 @@ export async function cleanupDaemonForProtocol(
     } else {
       const probe = await probeSocketConnect(socketPath)
       if (probe !== 'connected') {
+        if (!endpointIsProvenDead(probe)) {
+          throw new DaemonEndpointOwnershipError(
+            'Daemon cleanup aborted: could not verify the terminal daemon endpoint'
+          )
+        }
         if (
           preProbeLegacyPid &&
-          (expectedOwnerPid === undefined || preProbeLegacyPid.pid === expectedOwnerPid) &&
-          endpointIsProvenDead(probe)
+          (expectedOwnerPid === undefined || preProbeLegacyPid.pid === expectedOwnerPid)
         ) {
           await claimAndUnlinkDaemonPidFile(
             pidPath,

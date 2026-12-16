@@ -1,3 +1,4 @@
+import { isDaemonRestartInFlight } from '../lifecycle/daemon-restart-state'
 import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
 import { emitPtyListeners } from './daemon-pty-listener-emission'
 import { existsSync } from 'node:fs'
@@ -85,12 +86,11 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
   }
 
   protected reconnectAfterWriteFailure(): void {
-    if (
-      this.writeRecoveryPromise ||
-      this.writeRecoveryAttempted ||
-      this.respawnAdoptionClosed ||
-      !this.respawnFn
-    ) {
+    if (this.writeRecoveryPromise || this.writeRecoveryAttempted) {
+      return
+    }
+    // Restart owns replacement while it waits for the old endpoint to retire.
+    if (this.respawnAdoptionClosed || !this.respawnFn || isDaemonRestartInFlight()) {
       return
     }
     this.writeRecoveryAttempted = true

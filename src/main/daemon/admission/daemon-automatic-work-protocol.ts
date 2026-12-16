@@ -33,10 +33,11 @@ export function answerAutomaticWorkRequest(
     const { payload } = request
     if (
       endpoint.hasLostOwnership() ||
-      typeof payload !== 'object' ||
-      !payload ||
-      !('daemonNonce' in payload) ||
-      payload.daemonNonce !== daemonNonce
+      // Earlier v74 clients sent resume without a payload.
+      (payload !== undefined &&
+        (typeof payload !== 'object' ||
+          payload === null ||
+          ('daemonNonce' in payload && payload.daemonNonce !== daemonNonce)))
     ) {
       throw new Error(DAEMON_ENDPOINT_LOST_MESSAGE)
     }

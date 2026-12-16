@@ -12,7 +12,7 @@ import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup
 import type {
   AutomaticWorkResumeOutcome,
   AutomaticWorkResumePreview,
-  AutomaticWorkStatus,
+  AutomaticWorkStatusOutcome,
   SpawnIntent
 } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type {
@@ -162,7 +162,7 @@ export type RuntimePtyController = {
   >
   /** The local terminal owner's automatic-restore state; null when it has no fork gate. */
   terminalLimit?(update?: TerminalLimitUpdate): Promise<TerminalLimitStatus | null>
-  getAutomaticWorkStatus?(): Promise<AutomaticWorkStatus | null>
+  getAutomaticWorkStatus?(): Promise<AutomaticWorkStatusOutcome>
   resumeAutomaticWork?(preview: AutomaticWorkResumePreview): Promise<AutomaticWorkResumeOutcome>
   write(ptyId: string, data: string, inputKind: TerminalInputKind): boolean
   /** Three-valued settlement; local providers settle synchronously. */

@@ -94,7 +94,9 @@ export async function runBackgroundService(
         )
       }
     }
-    if (units.map((unit) => unit.name).join(', ') !== entry.location) {
+    // Retry may find only the confirmed units that survived a partial removal.
+    const approvedNames = new Set(entry.location.split(', '))
+    if (units.some((unit) => !approvedNames.has(unit.name))) {
       throw new Error('Service units changed since confirmation. Review the uninstall plan again.')
     }
     for (const unit of units) {

@@ -20,11 +20,11 @@ import type { DaemonEvent } from '../../protocol/daemon-stream-events'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { DeveloperPermissionStatus } from '../../../../shared/app-lifecycle/permissions/developer-permissions-types'
-import {
-  AUTOMATIC_WORK_RESUME_UNSUPPORTED,
-  type AutomaticWorkResumeOutcome,
-  type AutomaticWorkResumeResult,
-  type AutomaticWorkStatus
+import type {
+  AutomaticWorkResumeOutcome,
+  AutomaticWorkResumeResult,
+  AutomaticWorkStatus,
+  AutomaticWorkStatusOutcome
 } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { isUnknownRequestTypeError } from '../../endpoint/identity/daemon-endpoint-errors'
 import { requestAutomaticWork } from '../../admission/daemon-automatic-work-protocol'
@@ -298,13 +298,9 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
     })
   }
 
-  async getAutomaticWorkStatus(): Promise<AutomaticWorkStatus | null> {
+  async getAutomaticWorkStatus(): Promise<AutomaticWorkStatusOutcome> {
     await this.ensureConnected()
-    const status = await requestAutomaticWork<AutomaticWorkStatus>(
-      this.client,
-      'automaticWorkStatus'
-    )
-    return status === AUTOMATIC_WORK_RESUME_UNSUPPORTED ? null : status
+    return requestAutomaticWork<AutomaticWorkStatus>(this.client, 'automaticWorkStatus')
   }
 
   async resumeAutomaticWork(daemonNonce: string): Promise<AutomaticWorkResumeOutcome> {

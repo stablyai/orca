@@ -47,6 +47,11 @@ export type AutomaticWorkResumeResult = AutomaticWorkStatus & { cleared: Automat
 /** A gate-bearing terminal host from before resume existed: its pause is real but unreachable. */
 export const AUTOMATIC_WORK_RESUME_UNSUPPORTED = 'terminal-host-predates-resume'
 
+export type AutomaticWorkStatusOutcome =
+  | AutomaticWorkStatus
+  | typeof AUTOMATIC_WORK_RESUME_UNSUPPORTED
+  | null
+
 export type AutomaticWorkResumeOutcome =
   | AutomaticWorkResumeResult
   | typeof AUTOMATIC_WORK_RESUME_UNSUPPORTED

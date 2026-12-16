@@ -1,3 +1,7 @@
+import {
+  clearElevatedTerminalRestart,
+  hasPendingElevatedTerminalRestart
+} from '../../../windows/windows-terminal-restart-request'
 import { daemonDiedRespawnMessage } from '../../launch/daemon-exit-record'
 import { HOST_LOST_EXIT_CAUSE } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import {
@@ -73,9 +77,16 @@ export async function restartDaemon(
     endpointMayBeGone?: boolean
   } = {}
 ): Promise<RestartDaemonResult> {
-  return runCoalescedDaemonRestart(() =>
-    runRestartDaemon(options.expectedDaemonPid, options.endpointMayBeGone === true)
-  )
+  return runCoalescedDaemonRestart(async () => {
+    const result = await runRestartDaemon(
+      options.expectedDaemonPid,
+      options.endpointMayBeGone === true
+    )
+    if (options.expectedDaemonPid === undefined) {
+      clearElevatedTerminalRestart()
+    }
+    return result
+  })
 }
 
 async function runRestartDaemon(
@@ -94,12 +105,22 @@ async function runRestartDaemon(
   if (isRestartCanceled()) {
     throw new Error('Daemon restart canceled during shutdown')
   }
+  let deferredKills = 0
+  if (
+    !getDaemonProvider() &&
+    expectedDaemonPid === undefined &&
+    canStartDeferredDaemonForManualRestart()
+  ) {
+    const result = await restartDeferredOrRetryableDaemon(isRestartCanceled)
+    // Only a fresh launch inherits the elevated token. Restart any adopted host here.
+    if (!hasPendingElevatedTerminalRestart() || !getDaemonSpawner()?.getHandle()?.adopted) {
+      return result
+    }
+    deferredKills = result.killedCount
+  }
   const currentSpawner = getDaemonSpawner()
   const currentAdapter = getDaemonProvider()
   if (!currentSpawner || !currentAdapter) {
-    if (expectedDaemonPid === undefined && canStartDeferredDaemonForManualRestart()) {
-      return restartDeferredOrRetryableDaemon(isRestartCanceled)
-    }
     throw new Error('restartDaemon called before initDaemonPtyProvider')
   }
 
@@ -135,7 +156,8 @@ async function runRestartDaemon(
       : []
   const killedCount =
     new Set([...currentOnly.getActiveSessionIds(), ...currentDaemonSessionIds]).size +
-    fallbackKilledCount
+    fallbackKilledCount +
+    deferredKills
   let notified = false
   const endCurrentSessions = (): void => {
     if (notified) {
@@ -165,11 +187,11 @@ async function runRestartDaemon(
       runtimeDir,
       PROTOCOL_VERSION,
       expectedDaemonPid,
-      { isCanceled: isRestartCanceled, onShutdownConfirmed: endCurrentSessions }
+      { isCanceled: isRestartCanceled }
     )
     let killedRelayCount = primaryCleanup.killedRelayCount ?? 0
     if (primaryCleanup.cleaned) {
-      // A verified stale-process kill bypasses the shutdown RPC.
+      // A shutdown reply alone does not prove the endpoint retired.
       endCurrentSessions()
       endProviderRelaysOfStoppedHost(primaryRelayHost)
     }

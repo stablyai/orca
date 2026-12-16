@@ -9,9 +9,10 @@ export const AUTOMATIC_WORK_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: null,
-    handler: async (_params, { runtime }) => ({
-      automaticWork: await runtime.getAutomaticWorkStatus()
-    })
+    handler: async (_params, { runtime }) => {
+      const status = await runtime.getAutomaticWorkStatus()
+      return { automaticWork: status === AUTOMATIC_WORK_RESUME_UNSUPPORTED ? null : status }
+    }
   }),
   defineMethod({
     name: 'runtime.automaticWork.resume',
@@ -21,6 +22,9 @@ export const AUTOMATIC_WORK_METHODS = [
     handler: async (params, { runtime }) => {
       // The CLI requests an immediate resume without a displayed preview. Pin it before startup too.
       const status = params.daemonNonce ? params : await runtime.getAutomaticWorkStatus()
+      if (status === AUTOMATIC_WORK_RESUME_UNSUPPORTED) {
+        return { automaticWork: null, terminalHostPredatesResume: true }
+      }
       const outcome = status?.daemonNonce
         ? await runtime.resumeAutomaticWork({
             daemonNonce: status.daemonNonce,

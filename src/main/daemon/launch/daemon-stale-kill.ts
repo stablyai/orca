@@ -162,8 +162,8 @@ export async function killStaleDaemon(
 
   // Only publishers replace dead endpoints; this probe is advisory and never removes another daemon's name.
   const endpointOutcome = await probeEndpoint(socketPath)
-  // A replacement cannot publish over a retained malformed record, so an inconclusive probe declines it.
-  if (endpointOutcome === 'connected' || (malformedRecord && endpointOutcome === 'unknown')) {
+  // Without a confirmed process exit an inconclusive probe still leaves a possible live owner.
+  if (endpointOutcome === 'connected' || (!killedDaemon && endpointOutcome === 'unknown')) {
     return { killed: killedDaemon, liveOwnerSurvived: true }
   }
   if (malformedRecord && endpointIsProvenDead(endpointOutcome)) {

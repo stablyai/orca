@@ -5,8 +5,11 @@ import { quoteWindowsArgument } from '@orca/process-host/windows-command-line'
 import { getBundledLauncherPath } from '../cli/packaged-assets/bundled-cli-launcher-path'
 import { getWindowsAdministratorStatus } from './windows-administrator-status'
 import { BACKGROUND_OPEN_ARG } from '../../shared/app-lifecycle/launch/background-open-argv'
-
-const RESTART_LOCAL_TERMINALS_ARG = '--orca-restart-local-terminals-as-administrator'
+import { isDaemonRestartInFlight } from '../daemon/providers/lifecycle/daemon-restart-state'
+import {
+  hasPendingElevatedTerminalRestart,
+  RESTART_LOCAL_TERMINALS_ARG
+} from './windows-terminal-restart-request'
 
 export function getWindowsAdministratorRelaunchOptions(): Electron.RelaunchOptions | undefined {
   if (
@@ -45,14 +48,16 @@ export function prepareWindowsAdministratorRestart(): Electron.RelaunchOptions {
 }
 
 export async function restartLocalTerminalsAfterElevation(signal: AbortSignal): Promise<void> {
-  if (process.platform !== 'win32' || !process.argv.includes(RESTART_LOCAL_TERMINALS_ARG)) {
-    return
-  }
-  // Consume the request so an unrelated later app restart cannot end terminal work again.
-  process.argv = process.argv.filter((arg) => arg !== RESTART_LOCAL_TERMINALS_ARG)
-  if (signal.aborted || (await getWindowsAdministratorStatus()) !== true || signal.aborted) {
+  if (
+    !hasPendingElevatedTerminalRestart() ||
+    signal.aborted ||
+    (await getWindowsAdministratorStatus()) !== true
+  ) {
     return
   }
   const { restartDaemon } = await import('../daemon/providers/lifecycle/daemon-provider-restart')
-  await restartDaemon()
+  // Manual Restart may itself be waiting for this provider to commit after a quit veto.
+  if (!signal.aborted && hasPendingElevatedTerminalRestart() && !isDaemonRestartInFlight()) {
+    await restartDaemon()
+  }
 }

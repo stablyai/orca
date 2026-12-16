@@ -18,10 +18,11 @@ import type {
   TerminalLimitStatus,
   TerminalLimitUpdate
 } from '../../../../shared/terminal/runtime-policy/terminal-limit-policy'
-import type {
-  AutomaticWorkResumeOutcome,
-  AutomaticWorkResumePreview,
-  AutomaticWorkStatus
+import {
+  AUTOMATIC_WORK_RESUME_UNSUPPORTED,
+  type AutomaticWorkResumeOutcome,
+  type AutomaticWorkResumePreview,
+  type AutomaticWorkStatusOutcome
 } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { HostTerminalPolicy } from '../../admission/host-terminal-policy'
@@ -46,14 +47,16 @@ export function localDaemons(provider: IPtyProvider): LocalDaemons | null {
 
 export async function getLocalAutomaticWorkStatus(
   provider: IPtyProvider
-): Promise<AutomaticWorkStatus | null> {
+): Promise<AutomaticWorkStatusOutcome> {
   const daemons = localDaemons(provider)
   if (daemons) {
     const legacyDaemonNonces = daemons.legacy.flatMap(
       (adapter) => adapter.getLastAuthenticatedDaemonIdentity()?.launchNonce ?? []
     )
     const status = await daemons.current.getAutomaticWorkStatus()
-    return status && { ...status, legacyDaemonNonces }
+    return status && status !== AUTOMATIC_WORK_RESUME_UNSUPPORTED
+      ? { ...status, legacyDaemonNonces }
+      : status
   }
   if (!isDeferredDaemonInitPending()) {
     return null

@@ -52,11 +52,16 @@ async function readLocalTerminalDaemons(userDataPath: string) {
   const live = await liveDaemonProtocols(userDataPath)
   return Promise.all(
     live.map(async ({ dir, protocol, relay }) => {
-      const record = parseDaemonPidFile(await readFile(getDaemonPidPath(dir, protocol), 'utf8'))
-      if (!record || !Number.isSafeInteger(record.pid) || record.pid <= 0) {
-        throw new Error('Could not verify the running terminal daemon.')
-      }
-      if (record.startedAtMs === null || !record.launchNonce) {
+      const record = await readFile(getDaemonPidPath(dir, protocol), 'utf8')
+        .then(parseDaemonPidFile)
+        .catch(() => null)
+      if (
+        !record ||
+        !Number.isSafeInteger(record.pid) ||
+        record.pid <= 0 ||
+        record.startedAtMs === null ||
+        !record.launchNonce
+      ) {
         throw new UnverifiedTerminalDaemonError('Missing terminal daemon identity.')
       }
       const { pid, startedAtMs, launchNonce } = record

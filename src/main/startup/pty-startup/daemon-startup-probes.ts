@@ -8,11 +8,10 @@ import {
 import { hasLiveOrUnprovenDaemonInDir } from '../../daemon/endpoint/publication/daemon-live-endpoint-scan'
 import { getDaemonRuntimeDirPath } from '../../daemon/launch/daemon-launch-paths'
 import { relayRuntimeDirFor } from '../../daemon/provider-relay/lazy-relay-daemon-host'
+import { hasPendingElevatedTerminalRestart } from '../../windows/windows-terminal-restart-request'
 import type { Store } from '../../persistence/loading-store/store'
 
 export { hasLiveOrUnprovenDaemonInDir }
-
-const WINDOWS_ADMIN_RESTART_ARG = '--orca-restart-local-terminals-as-administrator'
 
 function isLazyRelayPlatform(): boolean {
   return process.platform === 'darwin' || process.platform === 'linux'
@@ -66,7 +65,7 @@ export async function shouldDeferDesktopDaemonStartup(args: {
   if (args.isServeMode || !args.store || args.hasRetainedCodexPane) {
     return false
   }
-  if (process.platform === 'win32' && process.argv.includes(WINDOWS_ADMIN_RESTART_ARG)) {
+  if (hasPendingElevatedTerminalRestart()) {
     return false
   }
   const e2eInitDelayMs = Number(process.env.ORCA_E2E_DAEMON_INIT_DELAY_MS)
