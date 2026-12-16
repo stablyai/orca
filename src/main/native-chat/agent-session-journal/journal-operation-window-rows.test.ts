@@ -64,16 +64,7 @@ it('restores no compressed output for a window read without tool output', () => 
 
 const PATCH = `apply_patch <<'EOF'\n*** Begin Patch\n*** Update File: MEMORY.md\n@@\n+- fact\n*** End Patch\nEOF`
 
-// Without its output, only apply_patch's own success line still proves a command's patch landed.
-it.each([
-  [
-    'a landed patch',
-    'Wall time: 0 seconds\nOutput:\nSuccess. Updated the following files:\nM MEMORY.md\n',
-    ['MEMORY.md']
-  ],
-  ['a failed patch', 'Exit code: 1\nOutput:\napply_patch verification failed\n', []],
-  ['a quoted success line', 'log: Success. Updated the following files:\n', []]
-])('keeps the proof of %s through a read without tool output', (_, head, paths) => {
+function patchToolDb(head: string): Database.Database {
   const db = new Database(':memory:')
   databases.push(db)
   migrateJournalDomainSchema(db)
@@ -90,19 +81,52 @@ it.each([
       callId: 'tool',
       input: { cmd: PATCH },
       state: 'completed',
-      output: { head, byteLength: head.length, digest: 'd', truncated: false }
+      output: { head, byteLength: Buffer.byteLength(head, 'utf8'), digest: 'd', truncated: false }
     }
   }
   runJournalTransaction(db, () =>
     writeJournalDomainCurrentItem(db, target, { item, hidden: false, ownerFence: 1 })
   )
-  const [read] = readOperationWindowItems(
-    new JournalSqlScope(db, target.sessionId, target.epoch),
-    0,
-    {
-      withoutToolOutput: true
-    }
-  )
+  return db
+}
+
+// Without its output, only apply_patch's own success line still proves a command's patch landed,
+// whether inline or stored in output_blob (>= 512 bytes) without inflating the blob.
+it.each([
+  [
+    'an inline landed patch',
+    'Wall time: 0 seconds\nOutput:\nSuccess. Updated the following files:\nM MEMORY.md\n',
+    ['MEMORY.md'],
+    false
+  ],
+  ['an inline failed patch', 'Exit code: 1\nOutput:\napply_patch verification failed\n', [], false],
+  ['an inline quoted success line', 'log: Success. Updated the following files:\n', [], false],
+  [
+    'a stored landed patch',
+    `Wall time: 0 seconds\nOutput:\nSuccess. Updated the following files:\n${'M notes.md\n'.repeat(80)}M MEMORY.md\n`,
+    ['MEMORY.md'],
+    true
+  ],
+  [
+    'a stored failed patch',
+    `Exit code: 1\nOutput:\n${'apply_patch verification failed\n'.repeat(40)}`,
+    [],
+    true
+  ],
+  [
+    'a stored quoted success line',
+    `${'log: Success. Updated the following files:\n'.repeat(30)}`,
+    [],
+    true
+  ]
+])('keeps the proof of %s through a read without tool output', (_, head, paths, stored) => {
+  const db = patchToolDb(head)
+  expect(
+    db.prepare('SELECT octet_length(output_blob) IS NOT NULL AS stored FROM journal_items').get()!
+      .stored
+  ).toBe(stored ? 1 : 0)
+  const scope = new JournalSqlScope(db, target.sessionId, target.epoch)
+  const [read] = readOperationWindowItems(scope, 0, { withoutToolOutput: true })
   const body = read?.body
   const files =
     body?.kind === 'tool-call'
@@ -114,68 +138,8 @@ it.each([
         })
       : null
   expect((files ?? []).map((file) => file.path)).toEqual(paths)
-})
-
-it.each([
-  [
-    'a stored landed patch',
-    `Wall time: 0 seconds\nOutput:\nSuccess. Updated the following files:\n${'M notes.md\n'.repeat(80)}M MEMORY.md\n`,
-    ['MEMORY.md']
-  ],
-  [
-    'a stored failed patch',
-    `Exit code: 1\nOutput:\n${'apply_patch verification failed\n'.repeat(40)}`,
-    []
-  ],
-  [
-    'a stored quoted success line',
-    `${'log: Success. Updated the following files:\n'.repeat(30)}`,
-    []
-  ]
-])(
-  'keeps the proof of %s (>= 512 bytes in output_blob) without decompressing the blob',
-  (_, head, paths) => {
-    const db = new Database(':memory:')
-    databases.push(db)
-    migrateJournalDomainSchema(db)
-    db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
-    VALUES('chat','workspace','epoch',10,1)`).run()
-    const item: AgentJournalRenderItem = {
-      itemId: 'tool-stored',
-      revision: 1,
-      sequence: 10,
-      observedAt: 1,
-      body: {
-        kind: 'tool-call',
-        name: 'exec_command',
-        callId: 'tool-stored',
-        input: { cmd: PATCH },
-        state: 'completed',
-        output: { head, byteLength: Buffer.byteLength(head, 'utf8'), digest: 'd', truncated: false }
-      }
-    }
-    runJournalTransaction(db, () =>
-      writeJournalDomainCurrentItem(db, target, { item, hidden: false, ownerFence: 1 })
-    )
-    expect(
-      db.prepare('SELECT octet_length(output_blob) IS NOT NULL AS stored FROM journal_items').get()!
-        .stored
-    ).toBe(1)
-    const scope = new JournalSqlScope(db, target.sessionId, target.epoch)
-    const [read] = readOperationWindowItems(scope, 0, { withoutToolOutput: true })
+  if (stored) {
     expect(scope.work.decodedBytes).toBeLessThan(head.length / 2)
-    const body = read?.body
-    const files =
-      body?.kind === 'tool-call'
-        ? editFilesFromToolPair({
-            name: body.name,
-            input: body.input,
-            state: body.state,
-            result: { output: body.output?.head }
-          })
-        : null
-    expect((files ?? []).map((file) => file.path)).toEqual(paths)
-    const [full] = readOperationWindowItems(scope, 0, {})
-    expect(full?.body.kind === 'tool-call' && full.body.output?.head).toBe(head)
+    expect(output(readOperationWindowItems(scope, 0, {}))?.head).toBe(head)
   }
-)
+})

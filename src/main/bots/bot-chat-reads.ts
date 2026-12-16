@@ -50,6 +50,7 @@ export function botChatJournal(
         latestTurns: 1,
         anchorsOnly: true,
         indexedOnly: true,
+        withoutSends: true,
         withoutTurnAhead: true,
         withoutToolOutput: true,
         withoutReasoning: true
