@@ -79,7 +79,6 @@ export function registerGitRemoteBranchMutationHandlers(
         worktreeId?: string
         connectionId?: string
         pushTarget?: GitPushTarget
-        afterFetch?: boolean
       }
     ): Promise<GitPullResult> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
@@ -105,15 +104,10 @@ export function registerGitRemoteBranchMutationHandlers(
           admissionTier: 'interactive'
         })
       }
-      return gitPull(
-        worktreePath,
-        materializedPushTarget,
-        {
-          ...gitOptions,
-          admissionTier: 'interactive'
-        },
-        args.afterFetch
-      )
+      return gitPull(worktreePath, materializedPushTarget, {
+        ...gitOptions,
+        admissionTier: 'interactive'
+      })
     }
   )
 
