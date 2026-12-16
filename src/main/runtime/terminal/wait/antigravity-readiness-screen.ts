@@ -310,7 +310,7 @@ export function isAntigravityProgramSigningIn(args: {
   }
   const caughtUp = args.readCaughtUp()
   if (caughtUp !== null) {
-    if (caughtUp.alternateScreen || isAntigravitySigningInScreen(caughtUp.lines)) {
+    if (isAntigravitySigningInScreen(caughtUp.lines)) {
       return true
     }
     return (

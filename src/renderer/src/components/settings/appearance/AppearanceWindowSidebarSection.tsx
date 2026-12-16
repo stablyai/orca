@@ -5,7 +5,7 @@ import { TilingModeRestartBanner } from './TilingModeRestartBanner'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
 import { SettingsGroupNestedRows, SettingsGroupSubsection } from '../section-layout/SettingsGroup'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   SettingsRow,
   SettingsSegmentedControl,
@@ -58,18 +58,18 @@ export function AppearanceWindowSidebarSection({
   forceVisiblePrimary = false
 }: AppearanceWindowSidebarSectionProps): React.JSX.Element {
   const t = useTranslate()
-  const searchQuery = useAppStore((state) => state.settingsSearchQuery)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
-  const statusBarItems = useAppStore((state) => state.statusBarItems)
+  const statusBarItems = useAppStoreKey('statusBarItems')
   const toggleStatusBarItem = appStoreActions.toggleStatusBarItem
-  const usagePercentageDisplay = useAppStore((state) => state.usagePercentageDisplay)
+  const usagePercentageDisplay = useAppStoreKey('usagePercentageDisplay')
   const setUsagePercentageDisplay = appStoreActions.setUsagePercentageDisplay
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const setWorktreeCardMode = appStoreActions.setWorktreeCardMode
   const visibleStatusBarToggles = useAvailableStatusBarToggles(getStatusBarToggles())
   const usagePercentageDisplayEntry = getUsagePercentageDisplayEntry()
   const statusBarUsageFormatEntry = getStatusBarUsageFormatEntry()
-  const statusBarUsageFormat = useAppStore((state) => state.statusBarUsageFormat)
+  const statusBarUsageFormat = useAppStoreKey('statusBarUsageFormat')
   const setStatusBarUsageFormat = appStoreActions.setStatusBarUsageFormat
   const leftSidebarAppearanceEntry = getLeftSidebarAppearanceEntry()
   const sidebarEntries = getSidebarEntries()
@@ -78,7 +78,7 @@ export function AppearanceWindowSidebarSection({
   const statusBarTitle = t('auto.components.settings.AppearancePane.3a5d06686d', 'Status bar')
   const statusBarDescription = t(
     'auto.components.settings.AppearancePane.statusBarDescription',
-    'Choose which indicators appear in the status bar.'
+    'Choose which indicators to show.'
   )
   const statusBarKeywords = ['status bar', 'indicators']
   const statusBarSectionMatches = matchesSettingsSearch(searchQuery, {
@@ -258,14 +258,14 @@ export function AppearanceWindowSidebarSection({
               ) : null}
 
               <SearchableSetting
-                title={t('auto.components.settings.AppearancePane.e0f9902e18', 'Show tasks button')}
+                title={t('auto.components.settings.AppearancePane.e0f9902e18', 'Show Tasks button')}
                 description={sidebarEntries[0]?.description}
-                keywords={sidebarEntries[0]?.keywords ?? ['tasks', 'sidebar', 'button']}
+                keywords={sidebarEntries[0]?.keywords}
               >
                 <SettingsSwitchRow
                   label={t(
                     'auto.components.settings.AppearancePane.e0f9902e18',
-                    'Show tasks button'
+                    'Show Tasks button'
                   )}
                   checked={settings.showTasksButton !== false}
                   onChange={() =>
@@ -277,15 +277,15 @@ export function AppearanceWindowSidebarSection({
               <SearchableSetting
                 title={t(
                   'auto.components.settings.AppearancePane.7be0027489',
-                  'Show automations button'
+                  'Show Automations button'
                 )}
                 description={sidebarEntries[1]?.description}
-                keywords={sidebarEntries[1]?.keywords ?? ['automations', 'automation', 'schedule']}
+                keywords={sidebarEntries[1]?.keywords}
               >
                 <SettingsSwitchRow
                   label={t(
                     'auto.components.settings.AppearancePane.7be0027489',
-                    'Show automations button'
+                    'Show Automations button'
                   )}
                   checked={settings.showAutomationsButton !== false}
                   onChange={() =>
@@ -302,7 +302,7 @@ export function AppearanceWindowSidebarSection({
                   'Show Orca Mobile button'
                 )}
                 description={sidebarEntries[2]?.description}
-                keywords={sidebarEntries[2]?.keywords ?? ['mobile', 'phone', 'sidebar']}
+                keywords={sidebarEntries[2]?.keywords}
               >
                 <SettingsSwitchRow
                   label={t(
@@ -312,7 +312,7 @@ export function AppearanceWindowSidebarSection({
                   // Explain the remaining Toolbox route so hiding the shortcut cannot imply feature removal.
                   description={t(
                     'auto.components.settings.AppearancePane.61d842eca0',
-                    'Show the Orca Mobile shortcut in the sidebar. It remains available from Toolbox.'
+                    'Orca Mobile stays in Toolbox when hidden from the sidebar.'
                   )}
                   checked={settings.showMobileButton === true}
                   onChange={() =>
@@ -329,12 +329,12 @@ export function AppearanceWindowSidebarSection({
                 <SettingsSwitchRow
                   label={t(
                     'auto.components.settings.AppearancePane.showPinnedWorktreesInGroups.title',
-                    'Also show pinned worktrees in their original lists'
+                    'Keep pinned worktrees in their lists'
                   )}
                   // This opt-in duplicates pinned worktrees into natural groups while preserving Pinned.
                   description={t(
                     'auto.components.settings.AppearancePane.showPinnedWorktreesInGroups.description',
-                    'Pinned worktrees stay in Pinned and also appear in All, Project, Status, and PR.'
+                    'Show pinned worktrees in All, Project, Status and PR as well as Pinned.'
                   )}
                   checked={settings.showPinnedWorktreesInGroups === true}
                   onChange={() =>
@@ -357,7 +357,7 @@ export function AppearanceWindowSidebarSection({
                   t('auto.components.settings.AppearancePane.7e958ee950', 'Show Git-ignored files')
                 }
                 description={layoutEntries[0]?.description}
-                keywords={layoutEntries[0]?.keywords ?? ['git', 'gitignore', 'ignored']}
+                keywords={layoutEntries[0]?.keywords}
               >
                 <SettingsSwitchRow
                   label={t(

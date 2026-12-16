@@ -15,6 +15,7 @@ import {
 import { BROWSER_TAB_SCROLLBARS_ARGUMENT } from '../../../shared/browser/guest-lifecycle/browser-guest-native-theme'
 import { normalizeBrowserNavigationUrl } from '../../../shared/browser/navigation/browser-url'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
+import { guestLoads } from '../../browser/guest-lifecycle/browser-page-attach'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 import {
   enforceLocalSshWebRtcPolicyForGuest,
@@ -39,16 +40,21 @@ import {
   getDocPreviewGrant,
   revokeAllDocPreviewGrants
 } from '../../browser/document-preview/doc-preview-grant-registry'
-import { isDocPreviewSession } from '../../browser/document-preview/doc-preview-protocol'
+import { revokeDocPreviewGrantsForWebContents } from '../../browser/document-preview/doc-preview-grant-owners'
+import {
+  installDocPreviewProtocolHandler,
+  isDocPreviewSession
+} from '../../browser/document-preview/doc-preview-protocol'
 import { registerHostFrameNavigationGuard } from './host-frame-navigation-guard'
 import { installPrivilegedWindowNavigationPolicy } from './privileged-window-navigation'
+import { gateWebviewAttachForSessionInit } from './webview-first-load-hold'
+import { hardenPluginFrameGuestPreferences } from './plugin-frame-guest-preferences'
 import { parseChromeExtensionUrl } from '../../../shared/browser/extensions/browser-extension-url'
 import { isBrowserExtensionSupportEnabled } from '../../browser/extensions/browser-extension-support'
 import {
   admitBrowserExtensionSidePanelAttachIfLoaded,
   associateBrowserExtensionSidePanelGuestIfLoaded,
   getBrowserExtensionSessionForProfileIfLoaded,
-  holdWebviewFirstLoadForExtensionsIfLoaded,
   isBrowserExtensionEnabledInProfileIfLoaded,
   isBrowserExtensionSidePanelAttachMarkerIfLoaded,
   linkBrowserExtensionsToRouteSessionIfLoaded,
@@ -62,7 +68,7 @@ import {
   attachPluginFrameGuest,
   isPluginFramePartition
 } from '../../plugins/panels/guest-isolation/plugin-frame-guest-registry'
-import { WEB_CONTENTS_MAX_LISTENERS_PER_EVENT } from '../web-contents-listener-budget'
+import { ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT } from '../electron-emitter-listener-budget'
 
 /** orca-preview is outside normal browser URL admission; require the doc partition and a main-minted user-preview grant. */
 function isAdmissibleDocPreviewAttach(partition: string, src: string): boolean {
@@ -91,37 +97,43 @@ function isAdmissibleExtensionPageAttach(profileId: string | null, src: string):
   )
 }
 
+let activeWebviewHostCount = 0
+
+function associateCreatedGuest(_event: Electron.Event, guest: Electron.WebContents): void {
+  // Each browser subsystem watches a page's lifetime, so a restore alone passes Node's default 10.
+  if (guest.getType() === 'webview') {
+    guest.setMaxListeners(ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT)
+  }
+  associateBrowserPageAttach(guest)
+  associateBrowserExtensionSidePanelGuestIfLoaded(guest)
+}
+
 export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): void {
   installNativeChatVisualGuestTheme(mainWindow)
   installPrivilegedWindowNavigationPolicy(mainWindow.webContents)
   // Why: plugin panels are frames of this renderer; same IP-handling fence as doc preview guests.
   mainWindow.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
   ensureLocalBrowserWebRtcGuard()
-  // Why here and on every fresh shell document: the renderer holds the only record of which
-  // preview owns which grant, and a reload throws that record away. Grants it can no longer
-  // release would stay live read authorities for the rest of the process.
-  revokeAllDocPreviewGrants()
+  if (activeWebviewHostCount === 0) {
+    revokeAllDocPreviewGrants()
+    app.on('web-contents-created', associateCreatedGuest)
+  }
+  activeWebviewHostCount += 1
+  const mainWebContentsId = mainWindow.webContents.id
   mainWindow.webContents.on('did-start-navigation', (details) => {
     if (details.isMainFrame && !details.isSameDocument) {
-      revokeAllDocPreviewGrants()
+      revokeDocPreviewGrantsForWebContents(mainWebContentsId)
     }
   })
-  // These WebContents own every preview and its failure sink; destruction leaves no readers.
-  const mainWebContentsId = mainWindow.webContents.id
-  const associateCreatedGuest = (_event: Electron.Event, guest: Electron.WebContents): void => {
-    // Each browser subsystem watches a page's lifetime, so a restore alone passes Node's default 10.
-    if (guest.getType() === 'webview') {
-      guest.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
-    }
-    associateBrowserPageAttach(guest)
-    associateBrowserExtensionSidePanelGuestIfLoaded(guest)
-  }
-  app.on('web-contents-created', associateCreatedGuest)
   mainWindow.webContents.on('destroyed', () => {
-    app.off('web-contents-created', associateCreatedGuest)
     closeBrowserMemoryRenderer(mainWebContentsId)
-    setDocPreviewFailureSink(null)
-    revokeAllDocPreviewGrants()
+    revokeDocPreviewGrantsForWebContents(mainWebContentsId)
+    activeWebviewHostCount = Math.max(0, activeWebviewHostCount - 1)
+    if (activeWebviewHostCount === 0) {
+      app.off('web-contents-created', associateCreatedGuest)
+      setDocPreviewFailureSink(null)
+      revokeAllDocPreviewGrants()
+    }
   })
   // Install containment before any plugin/chat srcdoc frame is created.
   registerHostFrameNavigationGuard(mainWindow.webContents)
@@ -150,7 +162,6 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     const profileId = browserSessionRegistry.profileIdForPartition(partition)
     const isProfilePartition = profileId !== null
     const isRoutePartition = browserRouteSessionRegistry.isAllowedPartition(partition)
-    // Direct-SSH partitions exist only after proxy verification; renderer URLs need no main-side grants, like profile partitions.
     const isLocalSshPartition = isLocalSshBrowserPartition(partition)
     if (isBrowserPageAttachMarker(src)) {
       try {
@@ -161,7 +172,6 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
       }
     }
     const isDocPreviewAttach = isAdmissibleDocPreviewAttach(partition, src)
-    // SSH and This-device pages run their local profile's extensions in their own session.
     const extensionProfileId =
       profileId ??
       (isRoutePartition || isLocalSshPartition
@@ -171,7 +181,6 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
       isRoutePartition ? null : extensionProfileId,
       src
     )
-    // Why a main-minted marker: main must know a panel guest before it loads, and picks its page.
     let isSidePanelAttach = false
     if (isBrowserExtensionSidePanelAttachMarkerIfLoaded(src)) {
       if (
@@ -196,6 +205,16 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     ) {
       event.preventDefault()
       return
+    }
+
+    if (isDocPreviewAttach && app.isReady()) {
+      // Defense-in-depth if a grant was minted outside IPC: keep fail-closed if network block fails.
+      try {
+        installDocPreviewProtocolHandler()
+      } catch {
+        event.preventDefault()
+        return
+      }
     }
 
     delete params.preload
@@ -226,10 +245,18 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     }
     // Preserve only the registry-validated partition so isolated profiles keep their storage.
     webPreferences.partition = partition
-    // A profile starts its extensions with its first tab, not at launch.
-    if (extensionProfileId) {
-      browserSessionRegistry.attachExtensions(extensionProfileId)
-      holdWebviewFirstLoadForExtensionsIfLoaded(mainWindow.webContents, extensionProfileId, params)
+    // Materialize deferred profile policies synchronously and gate profile loads on cookie/proxy readiness.
+    if (
+      !gateWebviewAttachForSessionInit({
+        embedder: mainWindow.webContents,
+        params,
+        partition,
+        attachArgument,
+        extensionProfileId,
+        isProfilePartition
+      })
+    ) {
+      event.preventDefault()
     }
   })
 
@@ -288,48 +315,8 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
       .catch((error) => {
         console.warn('[browser-sign-in-import] Failed to load sign-in import offers:', error)
       })
-    if (!routeGuest) {
+    if (!routeGuest && !guestLoads.has(guest)) {
       startBrowserPageAttach(guest)
     }
   })
-}
-
-// Derived by Electron from the embedder (zoom follows the host window); everything else is pinned.
-const PLUGIN_FRAME_GUEST_INHERITED_PREFERENCES: ReadonlySet<string> = new Set(['zoomFactor'])
-
-/** Renderer markup is a request: main drops every preference it did not pin, then pins its set. */
-function hardenPluginFrameGuestPreferences(
-  webPreferences: Electron.WebPreferences,
-  preload: string,
-  partition: string
-): void {
-  // Allowlist, not denylist: a preference Electron adds later cannot reach a plugin guest unreviewed.
-  for (const key of Object.keys(webPreferences)) {
-    if (!PLUGIN_FRAME_GUEST_INHERITED_PREFERENCES.has(key)) {
-      Reflect.deleteProperty(webPreferences, key)
-    }
-  }
-  // Why not a typed field: Electron derives it from `allowpopups` before this event.
-  Object.assign(webPreferences, { disablePopups: true })
-  Object.assign(webPreferences, ORCA_BROWSER_GUEST_WEB_PREFERENCES, {
-    partition,
-    preload,
-    additionalArguments: [DNS_PREFETCH_DISABLED_ARGUMENT],
-    sandbox: true,
-    contextIsolation: true,
-    nodeIntegration: false,
-    nodeIntegrationInSubFrames: false,
-    nodeIntegrationInWorker: false,
-    webSecurity: true,
-    allowRunningInsecureContent: false,
-    webviewTag: false,
-    javascript: true,
-    plugins: false,
-    navigateOnDragDrop: false,
-    spellcheck: false,
-    // Plugins have Orca's own UI for prompts; alert/confirm would block the guest silently.
-    disableDialogs: true,
-    enableBlinkFeatures: '',
-    disableBlinkFeatures: ''
-  } satisfies Electron.WebPreferences)
 }

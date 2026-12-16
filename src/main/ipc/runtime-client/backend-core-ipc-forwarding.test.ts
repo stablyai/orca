@@ -1,3 +1,4 @@
+import type * as AppWindowRouting from '../../window/app-window-routing'
 import { execFileSync } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -11,7 +12,7 @@ const {
   webContentsById,
   trashItem,
   broadcastWhenWslDistroRunning,
-  sendToTrustedUIRenderer,
+  sendToAllFullWindows,
   ipcRendererListeners,
   ipcRendererInvoke
 } = vi.hoisted(() => {
@@ -28,7 +29,7 @@ const {
     >(),
     trashItem: vi.fn(async (_path: string) => {}),
     broadcastWhenWslDistroRunning: vi.fn(),
-    sendToTrustedUIRenderer: vi.fn(),
+    sendToAllFullWindows: vi.fn(),
     ipcRendererListeners: new Map<string, (...args: unknown[]) => void>(),
     ipcRendererInvoke: vi.fn<(channel: string, args: unknown) => Promise<unknown>>()
   }
@@ -38,8 +39,9 @@ vi.mock('../preflight/preflight-wsl-refusal-retry', () => ({
   broadcastWhenWslDistroRunning
 }))
 
-vi.mock('../ui', () => ({
-  sendToTrustedUIRenderer
+vi.mock('../../window/app-window-routing', async (importOriginal) => ({
+  ...(await importOriginal<typeof AppWindowRouting>()),
+  sendToAllFullWindows
 }))
 
 vi.mock('electron', () => ({
@@ -60,11 +62,13 @@ vi.mock('electron', () => ({
     removeAllListeners: vi.fn()
   },
   BrowserWindow: {
+    fromWebContents: () => null,
     getAllWindows: () => browserWindows
   },
   webContents: {
     fromId: (id: number) => webContentsById.get(id) ?? null
   },
+  dialog: { showOpenDialog: vi.fn(async () => ({ canceled: true, filePaths: [] })) },
   shell: {
     trashItem
   }
@@ -90,6 +94,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { StatsCollector } from '../../stats/collector'
 import { registerGitHubPRRefreshHandlers } from '../source-control/github-pr-refresh-handlers'
 import { createBackendCoreIpcForwarder } from './backend-core-ipc-forwarding'
+import { registerBackendRepoPickers } from '../repos/repo-folder-picker-handlers'
 import { createBackendRuntimeForwarder } from './backend-runtime-forwarding'
 
 function createFakeSender(id: number, options?: { destroyed?: boolean; mainFrame?: object }) {
@@ -126,12 +131,78 @@ describe('backend core IPC forwarding and host', () => {
     vi.restoreAllMocks()
   })
 
+  it('refreshes full windows on catalog changes while progress stays with its sender', async () => {
+    sendToAllFullWindows.mockClear()
+    const forwarder = createBackendRuntimeForwarder({ callRuntimeControl: vi.fn() })
+    const sender = createFakeSender(71)
+    webContentsById.set(sender.id, sender)
+    const send = (channel: string, senderId: number | null, ...args: unknown[]) =>
+      forwarder.handleRuntimeControl(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, {
+        op: 'send',
+        senderId,
+        channel,
+        args
+      })
+    const connected = forwarder.onCatalogConnectionChanged
+    connected(false)
+    connected(true)
+    expect(sendToAllFullWindows).not.toHaveBeenCalled()
+    await send('repos:changed', null)
+    await send('sparsePresets:changed', null, { repoId: 'r' })
+    await send('repos:clone-progress', 71, { percent: 20 })
+    await send('projectGroups:scanNestedProgress', 71, { scanId: 'scan' })
+    await send('worktrees:changed', null, { repoId: 'r' })
+    connected(false)
+    connected(false)
+    connected(true)
+    connected(true)
+    expect(sendToAllFullWindows.mock.calls).toEqual([
+      ['repos:changed'],
+      ['sparsePresets:changed', { repoId: 'r' }],
+      ['worktrees:changed', { repoId: 'r' }],
+      ['repos:changed']
+    ])
+    expect(sender.send.mock.calls).toEqual([
+      ['repos:clone-progress', { percent: 20 }],
+      ['projectGroups:scanNestedProgress', { scanId: 'scan' }]
+    ])
+    forwarder.dispose()
+  })
+
+  it('looks up the newest local parent anew for each native picker and tolerates backend loss', async () => {
+    const { dialog } = await import('electron')
+    const sender = createFakeSender(72)
+    const callRuntimeControl = vi
+      .fn()
+      .mockResolvedValueOnce([
+        { path: join(tmpdir(), 'first', 'a'), addedAt: 1 },
+        { path: join(tmpdir(), 'remote', 'b'), addedAt: 2, connectionId: 'remote' }
+      ])
+      .mockResolvedValueOnce([{ path: join(tmpdir(), 'second', 'c'), addedAt: 3 }])
+      .mockRejectedValueOnce(new Error('offline'))
+    const core = createBackendCoreIpcForwarder(
+      { callRuntimeControl },
+      { trackSender: () => {}, getBackendIncarnation: () => null }
+    )
+    registerBackendRepoPickers(() => null, core)
+    for (const channel of ['repos:pickFolder', 'repos:pickFolders', 'repos:pickDirectory']) {
+      await ipcHandles.get(channel)!({ sender, senderFrame: sender.mainFrame })
+    }
+    expect(callRuntimeControl.mock.calls.map(([, params]) => params)).toEqual(
+      Array.from({ length: 3 }, () => ({ channel: 'repos:list', args: [], senderId: 72 }))
+    )
+    expect(
+      vi.mocked(dialog.showOpenDialog).mock.calls.map(([options]) => options.defaultPath)
+    ).toEqual([join(tmpdir(), 'first'), join(tmpdir(), 'second'), undefined])
+    core.dispose()
+  })
+
   it('rejects channels outside the Row 7a allow-list on both schema and backend host', async () => {
     for (const forbidden of [
       'skills:list',
       'plugins:list',
       'sharedBotHosts:list',
-      'agentStatus:getSnapshot'
+      'agentStatus:unknownChannel'
     ]) {
       expect(
         BackendRuntimeCoreIpcInvokeParamsSchema.safeParse({
@@ -340,6 +411,15 @@ describe('backend core IPC forwarding and host', () => {
     ).resolves.toEqual({ status: 'ok', refusedWslDistro: 'Ubuntu' })
     expect(broadcastWhenWslDistroRunning).toHaveBeenCalledWith('Ubuntu', 'issue-command:repo-123')
 
+    await ipcHandles.get('repos:getBaseRefDefault')!(
+      { sender, senderFrame: sender.mainFrame },
+      { repoId: 'repo-123' }
+    )
+    expect(broadcastWhenWslDistroRunning).toHaveBeenCalledWith(
+      'Ubuntu',
+      'base-ref-default:repo-123'
+    )
+
     // Query-loaded progress (without a prior push) is also cleared on backend disconnect.
     callRuntimeControl.mockResolvedValueOnce({ phase: 'scanning' })
     const queryProgress = ipcHandles.get('aiVault:getScanProgress')!
@@ -390,7 +470,7 @@ describe('backend core IPC forwarding and host', () => {
   })
 
   it('keeps gh:prRefreshEvent sequences monotonic across backend restarts and preserves in-epoch order', async () => {
-    sendToTrustedUIRenderer.mockReset()
+    sendToAllFullWindows.mockReset()
     const runtimeForwarder = createBackendRuntimeForwarder({
       callRuntimeControl: vi.fn(async () => null)
     })
@@ -417,7 +497,7 @@ describe('backend core IPC forwarding and host', () => {
       args: [{ kind: 'result', sequence: 1 }]
     })
 
-    expect(sendToTrustedUIRenderer.mock.calls).toEqual([
+    expect(sendToAllFullWindows.mock.calls).toEqual([
       ['gh:prRefreshEvent', { kind: 'result', sequence: 100 }],
       ['gh:prRefreshEvent', { kind: 'result', sequence: 99 }],
       ['gh:prRefreshEvent', { kind: 'result', sequence: 101 }]

@@ -1,17 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import { parseClaudeModelList } from './claude-model-list-probe'
+import { claudeModelListing } from './claude-model-list.test-fixture'
 
-function listing(models: unknown[]): string {
-  return `${JSON.stringify({
-    type: 'control_response',
-    response: { subtype: 'success', response: { models } }
-  })}\n`
-}
+describe('parseClaudeModelList escape prefix', () => {
+  it('reads a listing glued behind the terminal escapes a Command prints before Claude starts', () => {
+    const stdout = `\u001b]6;1;bg;red;brightness;13\u0007\u001b]0;claude\u0007${claudeModelListing([
+      { value: 'opus', displayName: 'Opus', resolvedModel: 'claude-opus-5-5' }
+    ])}`
+    expect(parseClaudeModelList(stdout).map((row) => [row.id, row.label])).toEqual([
+      ['claude-opus-5-5', 'Opus 5.5'],
+      ['opus', 'Opus']
+    ])
+  })
+})
 
 describe('parseClaudeModelList labels', () => {
   it('names aliases and full model ids alike, without the Claude vendor', () => {
     const rows = parseClaudeModelList(
-      listing([
+      claudeModelListing([
         {
           value: 'default',
           displayName: 'Default (recommended)',
@@ -38,7 +44,7 @@ describe('parseClaudeModelList labels', () => {
 
   it('keeps version-first legacy names and labels without a vendor as the CLI wrote them', () => {
     const rows = parseClaudeModelList(
-      listing([
+      claudeModelListing([
         { value: 'claude-3-5-sonnet-20241022', displayName: 'Claude 3.5 Sonnet' },
         { value: 'my-gateway-model', displayName: 'Team Gateway' },
         { value: 'custom-route', displayName: 'Claude via Gateway' }
@@ -53,7 +59,7 @@ describe('parseClaudeModelList labels', () => {
 
   it("names an alias from its own id when the CLI gives it a listed row's name", () => {
     const rows = parseClaudeModelList(
-      listing([
+      claudeModelListing([
         { value: 'claude-opus-5-5', displayName: 'Claude Opus 5.5' },
         { value: 'opus', displayName: 'Opus 5.5', resolvedModel: 'claude-opus-5' }
       ])
@@ -67,7 +73,7 @@ describe('parseClaudeModelList labels', () => {
 
   it('disambiguates further when the alias fallback label is also taken by another listed row', () => {
     const rows = parseClaudeModelList(
-      listing([
+      claudeModelListing([
         { value: 'custom-opus', displayName: 'Opus' },
         { value: 'claude-opus-5-5', displayName: 'Claude Opus 5.5' },
         { value: 'opus', displayName: 'Opus 5.5', resolvedModel: 'claude-opus-5' }

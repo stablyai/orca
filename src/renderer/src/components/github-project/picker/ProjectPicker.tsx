@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
@@ -22,7 +22,7 @@ import {
   githubProjectHost,
   githubProjectIdentityKey
 } from '../../../../../shared/github/projects/project-identity'
-import { filterGitHubProjectPickerProjects } from './github-project-picker-filter'
+import { filterGitHubProjectPickerProjects } from '../../../../../shared/github/projects/project-picker-filter'
 import { ProjectPickerBrowse } from './ProjectPickerBrowse'
 import { ProjectViewPickStep } from './ProjectPickerPanels'
 import { parseProjectInput } from './project-picker-input'
@@ -60,7 +60,7 @@ export default function ProjectPicker({
   onSelect,
   sourceTarget
 }: Props): React.JSX.Element {
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   const updateSettings = appStoreActions.updateSettings
   const t = useTranslate()
   const mountedRef = useMountedRef()
