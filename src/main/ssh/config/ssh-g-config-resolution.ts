@@ -11,6 +11,8 @@ export type SshResolvedConfig = {
   user?: string
   port: number
   identityFile: string[]
+  /** An explicit `none` suppresses OpenSSH's automatic <identity>-cert.pub lookup. */
+  certificateFile?: string[]
   identityAgent?: string
   identitiesOnly: boolean
   forwardAgent: boolean
@@ -31,6 +33,7 @@ export type SshResolvedConfig = {
   hostKeyAlias?: string
   hashKnownHosts: boolean
   updateHostKeys: string
+  ignoreUnknown?: string
 }
 
 const SSH_G_TIMEOUT_MS = 5000
@@ -226,6 +229,7 @@ export async function runSshG(args: string[]): Promise<SshResolvedConfig | null>
 export function parseSshGOutput(stdout: string): SshResolvedConfig {
   const map = new Map<string, string>()
   const rawIdentityFiles: string[] = []
+  const rawCertificateFiles: string[] = []
 
   for (const line of stdout.split('\n')) {
     const spaceIdx = line.indexOf(' ')
@@ -239,6 +243,8 @@ export function parseSshGOutput(stdout: string): SshResolvedConfig {
       if (value.toLowerCase() !== 'none') {
         rawIdentityFiles.push(value)
       }
+    } else if (key === 'certificatefile') {
+      rawCertificateFiles.push(value)
     } else {
       map.set(key, value)
     }
@@ -248,7 +254,12 @@ export function parseSshGOutput(stdout: string): SshResolvedConfig {
   const identityFiles = rawIdentityFiles.map((value) =>
     resolveSshConfigHomePath(expandIdentityFileTokens(value, map))
   )
-  return buildSshResolvedConfig(map, identityFiles)
+  const certificateFiles = rawCertificateFiles.map((value) =>
+    value.toLowerCase() === 'none'
+      ? 'none'
+      : resolveSshConfigHomePath(expandIdentityFileTokens(value, map))
+  )
+  return buildSshResolvedConfig(map, identityFiles, certificateFiles)
 }
 
 /**
@@ -288,7 +299,8 @@ function parseKnownHostsFileList(value: string | undefined): string[] {
 
 function buildSshResolvedConfig(
   map: Map<string, string>,
-  identityFiles: string[]
+  identityFiles: string[],
+  certificateFiles: string[]
 ): SshResolvedConfig {
   // OpenSSH prints none for absent proxies; never spawn it as a command.
   const rawProxy = map.get('proxycommand')
@@ -316,6 +328,7 @@ function buildSshResolvedConfig(
     user: map.get('user') || undefined,
     port: Number.parseInt(map.get('port') ?? '22', 10),
     identityFile: identityFiles,
+    ...(certificateFiles.length > 0 ? { certificateFile: certificateFiles } : {}),
     identityAgent,
     identitiesOnly: map.get('identitiesonly') === 'yes',
     forwardAgent,
@@ -333,6 +346,7 @@ function buildSshResolvedConfig(
     strictHostKeyChecking: map.get('stricthostkeychecking') ?? 'ask',
     hostKeyAlias: map.get('hostkeyalias') || undefined,
     hashKnownHosts: map.get('hashknownhosts') === 'yes',
-    updateHostKeys: map.get('updatehostkeys') ?? 'no'
+    updateHostKeys: map.get('updatehostkeys') ?? 'no',
+    ...(map.has('ignoreunknown') ? { ignoreUnknown: map.get('ignoreunknown') } : {})
   }
 }

@@ -91,11 +91,20 @@ export function isOpenSshSecurityKeyPrivateKey(contents: Buffer): boolean {
 }
 
 export function isOpenSshSecurityKeyPublicKey(contents: Buffer): boolean {
+  return isOpenSshPublicKeyType(contents, (type) => SECURITY_KEY_TYPES.has(type))
+}
+
+/** Classify the public wire type only; OpenSSH still validates and authenticates the certificate. */
+export function isOpenSshCertificatePublicKey(contents: Buffer): boolean {
+  return isOpenSshPublicKeyType(contents, (type) => type.endsWith('-cert-v01@openssh.com'))
+}
+
+function isOpenSshPublicKeyType(contents: Buffer, acceptsType: (type: string) => boolean): boolean {
   if (contents.length > MAX_SSH_IDENTITY_FILE_BYTES) {
     return false
   }
   const [declaredType, encoded] = contents.toString('ascii').trim().split(/\s+/, 3)
-  if (!declaredType || !encoded || !SECURITY_KEY_TYPES.has(declaredType)) {
+  if (!declaredType || !encoded || !acceptsType(declaredType)) {
     return false
   }
   const decoded = decodeBase64(encoded)

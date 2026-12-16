@@ -1,5 +1,9 @@
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { getControlSocketPath, type SystemSshResolvedConfig } from './ssh-control-socket'
+import {
+  verifiedHostKeySshArgs,
+  type SystemSshVerifiedHostKeyOptions
+} from '../host-keys/system-ssh-verified-host-key'
 
 export type SystemSshBuildArgsOptions = {
   configFile?: string
@@ -16,6 +20,7 @@ export type SystemSshBuildArgsOptions = {
   loopbackRoute?: SystemSshLoopbackRouteArgs
   /** Server-alive probes for a long-lived unmultiplexed process, which no ControlMaster watches. */
   keepAlive?: boolean
+  verifiedHostKey?: SystemSshVerifiedHostKeyOptions
 }
 
 export type SystemSshLoopbackRouteArgs = {
@@ -28,6 +33,9 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
 
   if (options?.configFile) {
     args.push('-F', options.configFile)
+  }
+  if (options?.verifiedHostKey) {
+    args.push(...verifiedHostKeySshArgs(options.verifiedHostKey))
   }
   args.push('-o', options?.gssapiOnly || options?.nonInteractive ? 'BatchMode=yes' : 'BatchMode=no')
   if (options?.logChannelFailures) {
@@ -47,9 +55,10 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
   const forceDisableControlMaster =
     options?.disableControlMaster === true ||
     target.systemSshConnectionReuse === false ||
-    (options?.gssapiOnly === true && controlPath === null)
+    (controlPath === null &&
+      (options?.gssapiOnly === true || options?.verifiedHostKey !== undefined))
   if (forceDisableControlMaster) {
-    // Mux forwards outlive their client; also honor the target opt-out over broad Host * multiplexing.
+    // Mux forwards outlive their client; an external master also cannot prove this attempt's host-key pin.
     args.push('-S', 'none')
   } else if (controlPath) {
     args.push('-o', 'ControlMaster=auto')
@@ -150,7 +159,12 @@ export function getOrcaControlSocketPath(
   if (shouldDisableOrcaControlMaster(target, options)) {
     return null
   }
-  return getControlSocketPath(target, options?.resolvedConfig, options?.gssapiOnly === true)
+  return getControlSocketPath(
+    target,
+    options?.resolvedConfig,
+    options?.gssapiOnly === true,
+    options?.verifiedHostKey
+  )
 }
 
 export function getSystemSshBuildArgsFromOperationOptions(
@@ -180,6 +194,9 @@ export function getSystemSshBuildArgsFromOperationOptions(
   }
   if (options?.loopbackRoute !== undefined) {
     buildArgsOptions.loopbackRoute = options.loopbackRoute
+  }
+  if (options?.verifiedHostKey !== undefined) {
+    buildArgsOptions.verifiedHostKey = options.verifiedHostKey
   }
   return Object.keys(buildArgsOptions).length === 0 ? undefined : buildArgsOptions
 }

@@ -37,6 +37,8 @@ export type HostKeyVerifierDeps = {
     fingerprint: string
   }) => void
   onDecision?: (decision: HostKeyDecision & { fingerprint: string; keyType: string }) => void
+  /** Only a key accepted by this verifier may be carried into another transport. */
+  onAcceptedKey?: (key: Buffer) => void
   /** Superseded attempts must deny without recording trust for a connection nobody awaits. */
   isCurrentAttempt?: () => boolean
 }
@@ -189,6 +191,9 @@ export function createHostKeyVerifier(
           key,
           fingerprint
         })
+      }
+      if (decision.action === 'accept' || decision.action === 'accept-and-remember') {
+        deps.onAcceptedKey?.(key)
       }
       // Deny future prompt actions until their UI is implemented.
       verify(decision.action === 'accept' || decision.action === 'accept-and-remember')

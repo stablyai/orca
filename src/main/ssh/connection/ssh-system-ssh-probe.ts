@@ -14,6 +14,7 @@ export function cloneResolvedConfig(config: SshResolvedConfig | null): SshResolv
   return {
     ...config,
     identityFile: [...config.identityFile],
+    ...(config.certificateFile ? { certificateFile: [...config.certificateFile] } : {}),
     userKnownHostsFiles: [...config.userKnownHostsFiles],
     globalKnownHostsFiles: [...config.globalKnownHostsFiles]
   }

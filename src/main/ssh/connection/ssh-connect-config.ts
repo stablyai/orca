@@ -17,21 +17,15 @@ import { CONNECT_TIMEOUT_MS } from './ssh-connection-timing'
 export type BuildConnectConfigOptions = {
   includeAgent?: boolean
   includePrivateKey?: boolean
-  /** No agent and no key: only the host's keyboard-interactive challenge (and a cached password). */
-  keyboardInteractiveOnly?: boolean
   /** Collects identity files this config could not use, for the attempt's final error. */
   skippedIdentityFiles?: SkippedIdentityFiles
+  /** OpenSSH certificate identities should precede an alternative first-factor challenge. */
+  deferKeyboardInteractiveForCertificate?: () => Promise<boolean>
 }
 
-// ssh2 parses privateKey before agent auth; defer encrypted keys until the post-agent passphrase path.
-export function buildConnectConfig(
-  target: SshTarget,
-  resolved: SshResolvedConfig | null,
-  options: BuildConnectConfigOptions = {}
-): ConnectConfig {
+function buildEndpointConfig(target: SshTarget, resolved: SshResolvedConfig | null): ConnectConfig {
   const endpoint = resolveEffectiveSshEndpoint(target, resolved)
-
-  const config: Record<string, unknown> = {
+  return {
     host: endpoint.host,
     port: endpoint.port,
     username: endpoint.username,
@@ -40,8 +34,27 @@ export function buildConnectConfig(
     // Allow RFC4256 keyboard-interactive challenges, including MFA after partial password success.
     tryKeyboard: true
   }
+}
 
-  const shouldIncludeAgent = !options.keyboardInteractiveOnly && (options.includeAgent ?? true)
+/** No agent, key files, or filesystem probing: recover only the host's challenge. */
+export function buildKeyboardInteractiveConnectConfig(
+  target: SshTarget,
+  resolved: SshResolvedConfig | null
+): ConnectConfig {
+  const config = buildEndpointConfig(target, resolved)
+  configurePrivateKeyAuthentication(config, [])
+  return config
+}
+
+// ssh2 parses privateKey before agent auth; defer encrypted keys until the post-agent passphrase path.
+export function buildConnectConfig(
+  target: SshTarget,
+  resolved: SshResolvedConfig | null,
+  options: BuildConnectConfigOptions = {}
+): ConnectConfig {
+  const config = buildEndpointConfig(target, resolved)
+
+  const shouldIncludeAgent = options.includeAgent ?? true
   const agentSocket = shouldIncludeAgent ? resolveAgentSocket(target, resolved) : undefined
   const agent = agentSocket ? resolveAgentConfigValue(agentSocket, target, resolved) : undefined
 
@@ -53,33 +66,27 @@ export function buildConnectConfig(
     config.agentForward = true
   }
 
-  const keys = options.keyboardInteractiveOnly
-    ? []
-    : (options.includePrivateKey ?? !agent)
+  const keys =
+    (options.includePrivateKey ?? !agent)
       ? resolvePrivateKeys(target, resolved, options.skippedIdentityFiles)
       : resolveUnencryptedExplicitPrivateKeys(target, resolved, options.skippedIdentityFiles)
   let deferralDecision: boolean | undefined
-  configurePrivateKeyAuthentication(
-    config as ConnectConfig,
-    keys,
-    findEncryptedPrivateKeyPath(keys),
-    {
-      // Defer the host challenge only for one usable unencrypted post-agent key; multiple attempts risk MaxAuthTries. Read deferred files lazily only after agent failure.
-      deferKeyboardInteractive:
-        keys.length === 0 && !options.keyboardInteractiveOnly
-          ? () => {
-              if (deferralDecision === undefined) {
-                const deferredKeys = resolvePrivateKeys(target, resolved)
-                deferralDecision =
-                  deferredKeys.length === 1 && isUnencryptedPrivateKey(deferredKeys[0].contents)
-              }
-              return deferralDecision
+  configurePrivateKeyAuthentication(config, keys, findEncryptedPrivateKeyPath(keys), {
+    // Read deferred keys/certificates only when the server still offers both first factors.
+    deferKeyboardInteractive:
+      keys.length === 0 || options.deferKeyboardInteractiveForCertificate
+        ? () => {
+            if (keys.length === 0 && deferralDecision === undefined) {
+              const deferredKeys = resolvePrivateKeys(target, resolved)
+              deferralDecision =
+                deferredKeys.length === 1 && isUnencryptedPrivateKey(deferredKeys[0].contents)
             }
-          : undefined
-    }
-  )
+            return deferralDecision || options.deferKeyboardInteractiveForCertificate?.() || false
+          }
+        : undefined
+  })
 
-  return config as ConnectConfig
+  return config
 }
 
 /** Where a target connects once its stored fields are merged with `ssh -G`. */

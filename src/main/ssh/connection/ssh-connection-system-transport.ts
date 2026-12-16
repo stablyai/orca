@@ -1,3 +1,4 @@
+import type { ConnectConfig } from 'ssh2'
 import { getOrcaControlSocketPath } from '../system-transport/system-ssh-args'
 import {
   shouldUseSystemSshLoopbackRoute,
@@ -6,6 +7,7 @@ import {
 import { removeControlSocketPath } from '../system-transport/ssh-control-socket'
 import {
   isAuthError,
+  isAgentFallbackError,
   isPassphraseError,
   isDefiniteSystemSshHostFailure
 } from './reconnect/ssh-reconnect-error-classification'
@@ -14,8 +16,92 @@ import { createCancelledConnectAttemptError } from './reconnect/ssh-connect-atte
 import { spawnTrackedSystemSshChannel } from './channels/ssh-connection-session-channels'
 import { cloneResolvedConfig, waitForSystemSshProbe } from './ssh-system-ssh-probe'
 import { SshConnectionTeardown } from './ssh-connection-teardown'
+import { requiresSystemSshForCertificate } from '../system-transport/ssh-certificate-transport'
+import { serverOffersPublicKeyAuthentication } from '../authentication/ssh-private-key-authentication'
+import { isHostKeyVerificationError } from '../host-keys/ssh-host-key-decision'
+import { createSystemSshVerifiedHostKey } from '../host-keys/system-ssh-verified-host-key'
 
 export abstract class SshConnectionSystemTransport extends SshConnectionTeardown {
+  protected certificateAuthenticationFailure: Error | null = null
+
+  protected withCertificateAuthenticationDetail(error: unknown): unknown {
+    if (
+      error instanceof Error &&
+      isAuthError(error) &&
+      !this.keyboardInteractiveCancelled &&
+      this.certificateAuthenticationFailure
+    ) {
+      error.message +=
+        ` ${this.certificateAuthenticationFailure.message}` +
+        ' The certificate fallback is non-interactive: encrypted certificate keys must already' +
+        ' be unlocked in ssh-agent. Certificate authentication requiring an additional' +
+        ' interactive factor is not supported.'
+    }
+    return error
+  }
+
+  /** Certificates are a public-key fallback, never a reason to skip the existing trust or password path. */
+  protected async tryCertificateTransport(
+    error: unknown,
+    config: ConnectConfig,
+    resolved: SshResolvedConfig | null,
+    connectGeneration: number
+  ): Promise<boolean> {
+    const verified = this.verifiedHostKey
+    if (
+      !(error instanceof Error) ||
+      isHostKeyVerificationError(error) ||
+      !isAgentFallbackError(error) ||
+      !serverOffersPublicKeyAuthentication(config) ||
+      this.keyboardInteractiveCancelled ||
+      !this.isCurrentConnectAttempt(connectGeneration) ||
+      verified?.generation !== connectGeneration ||
+      !(await requiresSystemSshForCertificate(this.target, resolved))
+    ) {
+      return false
+    }
+    if (!this.isCurrentConnectAttempt(connectGeneration)) {
+      throw createCancelledConnectAttemptError()
+    }
+    const pin = await createSystemSshVerifiedHostKey({
+      host: config.host || this.target.host,
+      port: config.port ?? this.target.port,
+      hostKeyAlias: resolved?.hostKeyAlias,
+      key: verified.key,
+      ignoreUnknown: resolved?.ignoreUnknown
+    })
+    if (!this.isCurrentConnectAttempt(connectGeneration)) {
+      await pin.dispose()
+      throw createCancelledConnectAttemptError()
+    }
+    this.systemSshVerifiedHostKey = pin
+    try {
+      await this.doSystemSshProbeWithControlMasterRetry(connectGeneration, resolved)
+      return true
+    } catch (probeError) {
+      if (this.isCurrentConnectAttempt(connectGeneration)) {
+        this.resetSystemTransport()
+        await this.systemSshVerifiedHostKeyCleanup
+      } else {
+        await pin.dispose()
+        throw createCancelledConnectAttemptError()
+      }
+      // Only authentication failures may return to Orca's guarded credential ladder.
+      if (
+        probeError instanceof Error &&
+        !/host key verification failed|remote host identification has changed/i.test(
+          probeError.message
+        ) &&
+        !isDefiniteSystemSshHostFailure(probeError) &&
+        (isAuthError(probeError) || isPassphraseError(probeError))
+      ) {
+        this.certificateAuthenticationFailure = probeError
+        return false
+      }
+      throw probeError
+    }
+  }
+
   private async doSystemSshProbe(connectGeneration: number): Promise<void> {
     if (!this.isCurrentConnectAttempt(connectGeneration)) {
       throw createCancelledConnectAttemptError()
@@ -67,7 +153,8 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
     this.systemSshGssapiOnlyForSession = gssapiOnly
     const controlPath = getOrcaControlSocketPath(this.target, {
       resolvedConfig: this.systemSshResolvedConfig,
-      gssapiOnly: this.systemSshGssapiOnlyForSession
+      gssapiOnly: this.systemSshGssapiOnlyForSession,
+      verifiedHostKey: this.systemSshVerifiedHostKey?.options
     })
     try {
       await this.doSystemSshProbe(connectGeneration)

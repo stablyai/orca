@@ -5,6 +5,7 @@ import { observeAgentSigning } from './ssh-agent-sign-observer'
 const passphraseKeyPaths = new WeakMap<ConnectConfig, string>()
 const deferredKeyboardInteractive = new WeakSet<ConnectConfig>()
 const offeredKeyboardInteractive = new WeakSet<ConnectConfig>()
+const offeredPublicKey = new WeakSet<ConnectConfig>()
 
 // Bounds an `AuthenticationMethods a,b,c` ladder so a host that keeps replying
 // "partial success" cannot keep the client prompting forever.
@@ -48,7 +49,7 @@ export function configurePrivateKeyAuthentication(
   config: ConnectConfig,
   keys: PrivateKeyFile[],
   passphraseKeyPath?: string,
-  options: { deferKeyboardInteractive?: () => boolean } = {}
+  options: { deferKeyboardInteractive?: () => boolean | Promise<boolean> } = {}
 ): void {
   const firstKey = keys[0]
   if (firstKey) {
@@ -72,6 +73,11 @@ export function configurePrivateKeyAuthentication(
       }
     : undefined
   config.authHandler = (authsLeft, partialSuccess, next) => {
+    if (Array.isArray(authsLeft) && authsLeft.includes('publickey')) {
+      offeredPublicKey.add(config)
+    } else {
+      offeredPublicKey.delete(config)
+    }
     if (authsLeft == null) {
       agentSigned = false
       queue = buildAuthQueue(config, keys, onAgentSign)
@@ -87,7 +93,7 @@ export function configurePrivateKeyAuthentication(
         return method !== 'none' && offered.includes(method)
       })
     }
-    let attempt = queue.shift()
+    const attempt = queue.shift()
     // Why: a deferring attempt must not show the host's password challenge before its deferred keys
     // are tried. A host that lists keyboard-interactive offers it as a first factor, so skip it while
     // publickey is listed too (otherwise the deferred key cannot help). After an agent sign the host
@@ -99,10 +105,25 @@ export function configurePrivateKeyAuthentication(
       Array.isArray(authsLeft) &&
       authsLeft.includes('keyboard-interactive') &&
       authsLeft.includes('publickey') &&
-      options.deferKeyboardInteractive?.()
+      options.deferKeyboardInteractive
     ) {
-      deferredKeyboardInteractive.add(config)
-      attempt = queue.shift()
+      const decision = options.deferKeyboardInteractive()
+      const continueAuthentication = (defer: boolean): void => {
+        if (defer) {
+          deferredKeyboardInteractive.add(config)
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ssh2 accepts false to end authentication, but its NextAuthHandler declaration omits that sentinel.
+          next((queue.shift() ?? false) as Parameters<NextAuthHandler>[0])
+        } else {
+          offeredKeyboardInteractive.add(config)
+          next('keyboard-interactive')
+        }
+      }
+      if (typeof decision === 'boolean') {
+        continueAuthentication(decision)
+      } else {
+        void decision.then(continueAuthentication, () => continueAuthentication(false))
+      }
+      return
     }
     if (attempt === 'keyboard-interactive') {
       offeredKeyboardInteractive.add(config)
@@ -119,6 +140,11 @@ export function didDeferKeyboardInteractive(config: ConnectConfig): boolean {
 /** True once this config's handler sent keyboard-interactive to the host. */
 export function didOfferKeyboardInteractive(config: ConnectConfig): boolean {
   return offeredKeyboardInteractive.has(config)
+}
+
+/** The last server method list still permits a public-key authentication attempt. */
+export function serverOffersPublicKeyAuthentication(config: ConnectConfig): boolean {
+  return offeredPublicKey.has(config)
 }
 
 export function getPassphrasePrivateKeyPath(config: ConnectConfig): string | undefined {

@@ -73,6 +73,7 @@ type Ssh2HostKeyVerificationHost = {
   isCurrentAttempt: () => boolean
   /** An accepted, readable key from the current attempt. */
   onAcceptedFingerprint: (fingerprint: string) => void
+  onAcceptedKey?: (key: Buffer) => void
 }
 
 /** The denial this attempt's verifier recorded; local to one attempt so a stale one cannot leak. */
@@ -152,6 +153,7 @@ export async function installSsh2HostKeyVerification(
       })
     },
     isCurrentAttempt: host.isCurrentAttempt,
+    onAcceptedKey: host.onAcceptedKey,
     onDecision: (decision) => {
       // Only readable accepted keys from the current attempt may scope relay locks; rejected or malformed keys must not replace the prior fingerprint.
       if (decision.fingerprint && decision.action !== 'reject' && host.isCurrentAttempt()) {

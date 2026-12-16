@@ -186,5 +186,6 @@ export class SshConnection extends SshConnectionAttempt {
     if (!options?.quiet) {
       this.setState('disconnected')
     }
+    await this.systemSshVerifiedHostKeyCleanup
   }
 }

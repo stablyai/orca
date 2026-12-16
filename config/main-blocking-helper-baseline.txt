@@ -1221,7 +1221,7 @@
 1 src/main/ssh/authentication/ssh-agent-identity-filter.ts
 2 src/main/ssh/authentication/ssh-auth-resolution.ts
 1 src/main/ssh/authentication/ssh-identity-file-read.ts
-2 src/main/ssh/authentication/ssh2-credential-fallback.ts
+1 src/main/ssh/authentication/ssh2-credential-fallback.ts
 2 src/main/ssh/config/ssh-config-alias-claim.ts
 3 src/main/ssh/config/ssh-config-host-picker.ts
 6 src/main/ssh/config/ssh-config-include-expander.ts
