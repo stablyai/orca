@@ -3,7 +3,8 @@ import type { PromptCacheBreakdown } from '../../../../../shared/agent-usage/pro
 import {
   automationPromptCacheBreakdownRows,
   automationPromptCacheItems,
-  automationPromptCacheSummaries
+  automationPromptCacheSummaries,
+  automationUsagePending
 } from '../../../../../shared/automations/history/automation-prompt-cache-breakdown'
 
 /** This host's prompt cache hit rates per source and agent, and per automation, bot and worker
@@ -15,15 +16,14 @@ export const AUTOMATION_PROMPT_CACHE_STATS_METHOD = defineMethod({
   callers: { phone: 'refused', teammate: 'refused' },
   params: null,
   handler: async (_params, { runtime }): Promise<PromptCacheBreakdown> => {
-    const automations = automationPromptCacheSummaries(
-      runtime.listAutomations(),
-      runtime.listAutomationRuns()
-    )
+    const runs = runtime.listAutomationRuns()
+    const automations = automationPromptCacheSummaries(runtime.listAutomations(), runs)
     const bots = new Map(runtime.bots.list().map((bot) => [bot.id, bot.name]))
     return {
       rows: automationPromptCacheBreakdownRows(automations),
       items: automationPromptCacheItems(automations, (botId) => bots.get(botId) ?? null),
-      pending: false
+      // A run's usage is collected after it is stored: the client asks again meanwhile.
+      pending: automationUsagePending(runs, Date.now())
     }
   }
 })
