@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { useGoogleCookieClear } from './use-google-cookie-clear'
 import { useProfileCookieClear } from './use-profile-cookie-clear'
 import type { BrowserSessionHostOption } from './browser-session-host-selection'
@@ -26,11 +26,10 @@ type BrowserSessionCookiesSectionProps = {
   importState: BrowserProfileRowProps['importState']
   hostOptions: readonly BrowserSessionHostOption[]
   selectedHostId: ExecutionHostId
-  activeProfileId: string
+  defaultProfileId: string
   onAddProfile: () => void
   onSelectHost: (hostId: ExecutionHostId) => void
-  onSelectDefaultProfile: () => void
-  onSelectProfile: (profileId: string) => void
+  onChangeDefaultProfile: (profileId: string) => void
   suggestSignInImport: boolean
   onToggleSuggestSignInImport: () => void
 }
@@ -42,19 +41,27 @@ export function BrowserSessionCookiesSection({
   importState,
   hostOptions,
   selectedHostId,
-  activeProfileId,
+  defaultProfileId,
   onAddProfile,
   onSelectHost,
-  onSelectDefaultProfile,
-  onSelectProfile,
+  onChangeDefaultProfile,
   suggestSignInImport,
   onToggleSuggestSignInImport
 }: BrowserSessionCookiesSectionProps): React.JSX.Element {
   const t = useTranslate()
   const hostId = useId()
-  const activeProfile = [defaultProfile, ...nonDefaultProfiles].find(
-    (profile) => profile?.id === activeProfileId
-  )
+  const defaultSelectId = useId()
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const builtIn: BrowserSessionProfile = defaultProfile ?? {
+    id: 'default',
+    scope: 'default',
+    partition: '',
+    label: t('auto.components.settings.BrowserPane.4399c77caa', 'Default'),
+    source: null
+  }
+  const profiles = [builtIn, ...nonDefaultProfiles]
+  const activeProfileId = selectedId ?? defaultProfileId
+  const activeProfile = profiles.find((profile) => profile.id === activeProfileId)
   const googleCookieClear = useGoogleCookieClear(
     selectedHostId,
     activeProfileId,
@@ -109,11 +116,9 @@ export function BrowserSessionCookiesSection({
           <Label>{t('auto.components.settings.BrowserPane.ddd634b250', 'Session & cookies')}</Label>
           <p className="text-xs text-muted-foreground">
             {t(
-              'auto.components.settings.BrowserPane.cd47bc9622',
-              'Select a default profile for new browser tabs. Import cookies and switch profiles per-tab via the'
-            )}{' '}
-            <strong>···</strong>{' '}
-            {t('auto.components.settings.BrowserPane.e4aaf8051b', 'toolbar menu.')}
+              'browser.profileCookieClear.chooseProfile',
+              'Select a profile to manage its cookies. This keeps your default for new tabs unchanged.'
+            )}
           </p>
         </div>
         <Button variant="outline" size="xs" onClick={onAddProfile} className="shrink-0 gap-1.5">
@@ -161,33 +166,32 @@ export function BrowserSessionCookiesSection({
         </div>
       ) : null}
 
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Label htmlFor={defaultSelectId}>
+          {t('browser.profileCookieClear.defaultForTabs', 'Default profile for new tabs')}
+        </Label>
+        <Select value={defaultProfileId} onValueChange={onChangeDefaultProfile}>
+          <SelectTrigger id={defaultSelectId} size="sm" className="max-w-[min(100%,12rem)]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent align="end">
+            {profiles.map((profile) => (
+              <SelectItem key={profile.id} value={profile.id}>
+                {translateBrowserSessionProfileLabel(profile.label, profile.id, t)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       <div className="space-y-2">
-        <BrowserProfileRow
-          profile={
-            defaultProfile ?? {
-              id: 'default',
-              scope: 'default',
-              partition: '',
-              label: t('auto.components.settings.BrowserPane.4399c77caa', 'Default'),
-              source: null
-            }
-          }
-          detectedBrowsers={detectedBrowsers}
-          importState={importState}
-          isActive={activeProfileId === 'default'}
-          onSelect={onSelectDefaultProfile}
-          sshRoute={sshRoute}
-          destinationRoute={importDestinationRoute}
-          clearingCookies={activeProfileId === 'default' && profileCookieClear.busy}
-        />
-        {nonDefaultProfiles.map((profile) => (
+        {profiles.map((profile) => (
           <BrowserProfileRow
             key={profile.id}
             profile={profile}
             detectedBrowsers={detectedBrowsers}
             importState={importState}
             isActive={activeProfileId === profile.id}
-            onSelect={() => onSelectProfile(profile.id)}
+            onSelect={() => setSelectedId(profile.id)}
             sshRoute={sshRoute}
             destinationRoute={importDestinationRoute}
             clearingCookies={activeProfileId === profile.id && profileCookieClear.busy}
@@ -230,7 +234,10 @@ export function BrowserSessionCookiesSection({
           size="xs"
           className="shrink-0"
           disabled={
-            !profileCookieClear.available || profileCookieClear.busy || activeProfileRefreshing
+            !activeProfile ||
+            !profileCookieClear.available ||
+            profileCookieClear.busy ||
+            activeProfileRefreshing
           }
           onClick={() => void profileCookieClear.onClick()}
         >
@@ -243,7 +250,7 @@ export function BrowserSessionCookiesSection({
           <p className="text-xs text-muted-foreground">
             {t(
               'browser.googleCookieClear.explanationUpdated',
-              'Orca imports Google session cookies and skips device-bound integrity cookies. If Google is stuck on the wrong account or keeps signing you out, clear Google cookies from the active profile, then sign in again. Other sites stay signed in.'
+              'Orca imports Google session cookies and skips device-bound integrity cookies. If Google is stuck on the wrong account or keeps signing you out, clear Google cookies from the selected profile, then sign in again. Other sites stay signed in.'
             )}
           </p>
           {googleCookieClear.available === false ? (
@@ -259,7 +266,7 @@ export function BrowserSessionCookiesSection({
           variant="destructive"
           size="xs"
           className="shrink-0"
-          disabled={!googleCookieClear.available || googleCookieClear.busy}
+          disabled={!activeProfile || !googleCookieClear.available || googleCookieClear.busy}
           onClick={() => void googleCookieClear.onClick()}
         >
           {t('browser.googleCookieClear.action', 'Clear Google cookies…')}

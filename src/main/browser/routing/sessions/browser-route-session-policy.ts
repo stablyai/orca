@@ -1,7 +1,6 @@
 import { withTimeout } from '../../cdp/commands/cdp-command-timeout'
 import type { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
 const POLICY_ADMISSION_MS = 5_000
-const POLICY_CLEANUP_MS = 1_000
 const PROXY_PROBE_URL = 'http://browser-route-probe.invalid/'
 const LOOPBACK_PROBE_URL = 'http://127.0.0.1/'
 
@@ -44,11 +43,12 @@ export type BrowserRouteSessionPolicyDependencies = {
 }
 
 type PolicyState = {
-  tail: Promise<void>
   pending: number
   installed: boolean
 }
 
+// Ownership may be revoked while Electron still holds a native mutation for the same session.
+const mutations = new WeakMap<BrowserRouteElectronSession, Promise<void>>()
 const policies = new Map<string, PolicyState>()
 
 export function releaseBrowserRouteSessionPolicyOwnership(partition: string): void {
@@ -69,14 +69,10 @@ export async function prepareBrowserRouteSessionPolicy(input: {
   const viewer = input.viewer ?? 'own-computer'
   let state = policies.get(input.partition)
   if (!state) {
-    state = { tail: Promise.resolve(), pending: 0, installed: false }
+    state = { pending: 0, installed: false }
     policies.set(input.partition, state)
   }
   state.pending += 1
-  const previous = state.tail
-  const done = Promise.withResolvers<void>()
-  // An expired waiter must never let a later caller bypass the active attempt.
-  state.tail = previous.then(() => done.promise)
   const owns = (): boolean => policies.get(input.partition) === state
   let revoked = false
   const assertCurrent = (): void => {
@@ -112,39 +108,43 @@ export async function prepareBrowserRouteSessionPolicy(input: {
       throw new Error('browser_route_partition_proxy_verification_failed')
     }
   }
-  try {
-    await withTimeout(
-      previous,
-      POLICY_ADMISSION_MS + POLICY_CLEANUP_MS,
-      'browser_session_proxy_timeout'
-    )
-    await withTimeout(admit(), POLICY_ADMISSION_MS, 'browser_session_proxy_timeout')
-    assertCurrent()
-    state.installed = true
-    return session
-  } finally {
-    revoked = true
-    if (owns() && !state.installed && state.pending === 1) {
-      try {
-        await withTimeout(
-          session.closeAllConnections(),
-          POLICY_CLEANUP_MS,
-          'browser_session_proxy_timeout'
-        )
-      } catch {
-        // A failed connection cleanup still leaves the partition outside admission.
-      }
-      if (owns() && state.pending === 1) {
-        policies.delete(input.partition)
+  const previous = mutations.get(session) ?? Promise.resolve()
+  const attempt = previous.then(async () => {
+    try {
+      await admit()
+      assertCurrent()
+      state.installed = true
+      return session
+    } finally {
+      state.pending -= 1
+      if (owns() && !state.installed && state.pending === 0) {
         try {
-          input.dependencies.clearPolicies({ partition: input.partition, session })
+          await session.closeAllConnections()
         } catch {
-          // Failed attempts never enter the allowlist.
+          // A failed connection cleanup still leaves the partition outside admission.
+        }
+        if (owns() && state.pending === 0) {
+          policies.delete(input.partition)
+          try {
+            input.dependencies.clearPolicies({ partition: input.partition, session })
+          } catch {
+            // Failed attempts never enter the allowlist.
+          }
         }
       }
     }
-    state.pending -= 1
-    done.resolve()
+  })
+  mutations.set(
+    session,
+    attempt.then(
+      () => {},
+      () => {}
+    )
+  )
+  try {
+    return await withTimeout(attempt, POLICY_ADMISSION_MS, 'browser_session_proxy_timeout')
+  } finally {
+    revoked = true
   }
 }
 

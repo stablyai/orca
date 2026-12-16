@@ -273,6 +273,11 @@ export function wslMoveBrowserLoginsNotCopied(reason: string, t: Translate = tra
         'wslMove.result.browserLoginsHostUnknown',
         'Browser logins were not copied, because Orca could not identify the host’s browser profile. Sign in again in the host’s browser tabs.'
       )
+    case 'destination-partition-capacity':
+      return t(
+        'wslMove.result.browserLoginsCapacity',
+        'Orca could not reserve space for all browser profiles. Sign in again in the host’s browser tabs.'
+      )
     case 'destination-partition-conflict':
       return t(
         'wslMove.result.browserLoginsConflict',

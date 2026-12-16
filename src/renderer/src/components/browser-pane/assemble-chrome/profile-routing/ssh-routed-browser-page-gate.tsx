@@ -29,10 +29,8 @@ export function SshRoutedBrowserPageGate({
   children: (routedPartition: string | null) => React.JSX.Element
 }): React.JSX.Element {
   const t = useTranslate()
-  const { state, retry, tryWithoutProbe, browseFromThisDevice } = useSshWorkspaceBrowserRoute(
-    worktreeId,
-    sessionProfileId
-  )
+  const { state, targetId, retry, tryWithoutProbe, browseFromThisDevice } =
+    useSshWorkspaceBrowserRoute(worktreeId, sessionProfileId)
   const unrouted = state.kind === 'unrouted'
   const routedPartition = state.kind === 'ready' ? state.partition : null
   useEffect(() => {
@@ -93,7 +91,12 @@ export function SshRoutedBrowserPageGate({
               </details>
             ) : null}
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-              {state.errorKind === 'invalid_rows' ? <BrowserCookieRecoveryButton /> : null}
+              {state.errorKind === 'invalid_rows' && targetId ? (
+                <BrowserCookieRecoveryButton
+                  profileId={sessionProfileId ?? 'default'}
+                  sshTargetId={targetId}
+                />
+              ) : null}
               <Button type="button" variant="outline" size="sm" onClick={retry}>
                 {t('browser.sshRoute.retry', 'Retry')}
               </Button>

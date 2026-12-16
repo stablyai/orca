@@ -41,11 +41,17 @@ export type WslMoveBrowserCookieCopyDependencies = {
     orcaProfileId: string,
     environment: KnownRuntimeEnvironment
   ) => WslHostBrowserRouteStorageResult
-  bindHostPartition: (storage: WslHostBrowserRouteStorage, browserProfileId: string) => string
+  reserveHostPartitions: (
+    storage: WslHostBrowserRouteStorage,
+    profileIds: readonly string[]
+  ) => {
+    partitions: string[]
+    release: () => void
+  }
   captureHostEpoch: (environmentId: string) => () => boolean
   readProfileEpoch: (environmentId: string, profileId: string) => number
   snapshotPartitionGenerations: () => (partition: string) => number
-  readPartitionGeneration: (partition: string) => number
+  wasPartitionCleared: (partition: string, generation: number) => boolean
   copyCookies: (
     sourcePartition: string,
     destinationPartition: string,
@@ -104,12 +110,12 @@ export async function ensureWslMoveDestinationBrowserLogins(dependencies: {
 /**
  * The store's `run`. Idempotent: a crash after the copy but before the ledger entry re-runs it,
  * and the merge then finds every cookie already present. The source partition is only read.
- * Returns the partitions written, which the store's `flush` makes durable.
+ * The reservation spans binding, copying and flushing, including a late run after a store timeout.
  */
 export async function runWslMoveBrowserCookieCopy(
   dependencies: WslMoveBrowserCookieCopyDependencies,
   context: Pick<WslMoveDesktopRewriteContext, 'cutover'>
-): Promise<string[]> {
+): Promise<void> {
   if (!dependencies.sessionsReady()) {
     // No ledger entry: the pass after the first window shows retries it.
     throw new Error('wsl_move_browser_sessions_not_ready')
@@ -130,7 +136,7 @@ export async function runWslMoveBrowserCookieCopy(
       outcome: 'fresh-partition',
       reason: 'destination-environment-missing'
     })
-    return []
+    return
   }
   if (!isHostCurrent()) {
     throw new Error('browser_partition_cookie_copy_canceled')
@@ -141,18 +147,35 @@ export async function runWslMoveBrowserCookieCopy(
       outcome: 'fresh-partition',
       reason: storage.reason
     })
-    return []
+    return
   }
   const profiles = dependencies.listBrowserProfiles()
-  let copies: {
-    profile: (typeof profiles)[number]
-    destinationPartition: string
-    generations: CookieCopyGenerations
-  }[]
+  let batch: ReturnType<WslMoveBrowserCookieCopyDependencies['reserveHostPartitions']>
   try {
-    // Every binding before any copy, so a conflict copies nothing; bindings match what a page makes.
-    copies = profiles.map((profile) => {
-      const destinationPartition = dependencies.bindHostPartition(storage.storage, profile.id)
+    batch = dependencies.reserveHostPartitions(
+      storage.storage,
+      profiles.map((profile) => profile.id)
+    )
+  } catch (error) {
+    if (
+      !(error instanceof Error) ||
+      (error.message !== 'browser_route_partition_binding_conflict' &&
+        error.message !== 'browser_route_partition_binding_capacity')
+    ) {
+      throw error
+    }
+    recordOutcome(dependencies.userDataPath, cutover.migrationId, {
+      outcome: 'fresh-partition',
+      reason:
+        error.message === 'browser_route_partition_binding_capacity'
+          ? 'destination-partition-capacity'
+          : 'destination-partition-conflict'
+    })
+    return
+  }
+  try {
+    const copies = profiles.map((profile, index) => {
+      const destinationPartition = batch.partitions[index]
       return {
         profile,
         destinationPartition,
@@ -162,75 +185,77 @@ export async function runWslMoveBrowserCookieCopy(
         }
       }
     })
-  } catch (error) {
-    if (error instanceof Error && error.message === 'browser_route_partition_binding_conflict') {
-      recordOutcome(dependencies.userDataPath, cutover.migrationId, {
-        outcome: 'fresh-partition',
-        reason: 'destination-partition-conflict'
-      })
-      return []
+    const { alreadyCopied, skippedProfileIds } = readCopyLedger(dependencies.userDataPath, cutover)
+    const written: string[] = []
+    const results: Extract<WslMoveBrowserCookieCopy, { outcome: 'copied' }>['profiles'] = []
+    const readProfileEpoch = (id: string) =>
+      dependencies.readProfileEpoch(cutover.destinationEnvironmentId, id)
+    const copyState = ({ profile, destinationPartition, generations }: (typeof copies)[number]) => {
+      const epoch = readProfileEpoch(profile.id)
+      // Only a clear advances the profile epoch, even before the route has a partition.
+      const cleared =
+        epoch !== 0 ||
+        dependencies.wasPartitionCleared(profile.partition, generations.source) ||
+        dependencies.wasPartitionCleared(destinationPartition, generations.destination)
+      return { epoch, cleared }
     }
-    throw error
-  }
-  const { alreadyCopied, skippedProfileIds } = readCopyLedger(dependencies.userDataPath, cutover)
-  const written: string[] = []
-  const results: Extract<WslMoveBrowserCookieCopy, { outcome: 'copied' }>['profiles'] = []
-  const readProfileEpoch = (id: string) =>
-    dependencies.readProfileEpoch(cutover.destinationEnvironmentId, id)
-  const copyState = ({ profile, destinationPartition, generations }: (typeof copies)[number]) => {
-    const epoch = readProfileEpoch(profile.id)
-    // Only a clear advances the profile epoch, even before the route has a partition.
-    const cleared =
-      epoch !== 0 ||
-      dependencies.readPartitionGeneration(profile.partition) !== generations.source ||
-      dependencies.readPartitionGeneration(destinationPartition) !== generations.destination
-    return { epoch, cleared }
-  }
-  try {
-    for (const copy of copies) {
-      const { profile, destinationPartition, generations } = copy
-      const { epoch, cleared } = copyState(copy)
-      const copiedBefore = alreadyCopied.has(destinationPartition)
-      let counts: WslMoveBrowserCookieCopyCounts
-      if (copiedBefore || skippedProfileIds.has(profile.id) || cleared) {
-        skippedProfileIds.add(profile.id)
-        counts = emptyWslMoveBrowserCookieCopyCounts()
-      } else {
-        counts = await dependencies.copyCookies(
-          profile.partition,
+    try {
+      for (const copy of copies) {
+        const { profile, destinationPartition, generations } = copy
+        const { epoch, cleared } = copyState(copy)
+        const copiedBefore = alreadyCopied.has(destinationPartition)
+        let counts: WslMoveBrowserCookieCopyCounts
+        if (copiedBefore || skippedProfileIds.has(profile.id) || cleared) {
+          skippedProfileIds.add(profile.id)
+          counts = emptyWslMoveBrowserCookieCopyCounts()
+        } else {
+          counts = await dependencies.copyCookies(
+            profile.partition,
+            destinationPartition,
+            () => isHostCurrent() && readProfileEpoch(profile.id) === epoch,
+            generations
+          )
+          written.push(destinationPartition)
+        }
+        results.push({
+          browserProfileId: profile.id,
           destinationPartition,
-          () => isHostCurrent() && readProfileEpoch(profile.id) === epoch,
-          generations
-        )
-        written.push(destinationPartition)
+          alreadyCopied: copiedBefore,
+          counts
+        })
       }
-      results.push({
-        browserProfileId: profile.id,
-        destinationPartition,
-        alreadyCopied: copiedBefore,
-        counts
-      })
+      const flushes = await Promise.allSettled(
+        written.map(async (partition) => dependencies.flushCookies(partition))
+      )
+      const failed = flushes.find((result) => result.status === 'rejected')
+      if (failed) {
+        throw failed.reason
+      }
+      if (!isHostCurrent()) {
+        throw new Error('browser_partition_cookie_copy_canceled')
+      }
+    } finally {
+      // A retry takes a fresh snapshot, so journal clears even if a copy threw or another jar was busy.
+      for (const copy of copies) {
+        if (copyState(copy).cleared) {
+          skippedProfileIds.add(copy.profile.id)
+        }
+      }
+      if (results.length === copies.length || skippedProfileIds.size > 0) {
+        recordOutcome(dependencies.userDataPath, cutover.migrationId, {
+          outcome: 'copied',
+          ...(skippedProfileIds.size > 0 ? { skippedProfileIds: [...skippedProfileIds] } : {}),
+          settledPartitions: results.map((result) => result.destinationPartition),
+          profiles: results.slice(0, WSL_MOVE_BROWSER_COOKIE_COPY_MAX_PROFILES)
+        })
+      }
     }
-    return written
   } finally {
-    // A retry takes a fresh snapshot, so journal clears even if a copy threw or another jar was busy.
-    for (const copy of copies) {
-      if (copyState(copy).cleared) {
-        skippedProfileIds.add(copy.profile.id)
-      }
-    }
-    if (results.length === copies.length || skippedProfileIds.size > 0) {
-      recordOutcome(dependencies.userDataPath, cutover.migrationId, {
-        outcome: 'copied',
-        ...(skippedProfileIds.size > 0 ? { skippedProfileIds: [...skippedProfileIds] } : {}),
-        settledPartitions: results.map((result) => result.destinationPartition),
-        profiles: results.slice(0, WSL_MOVE_BROWSER_COOKIE_COPY_MAX_PROFILES)
-      })
-    }
+    batch.release()
   }
 }
 
-/** A failed flush retries writes, but a clear or retirement has already settled the skipped profiles. */
+/** A failed flush retries writes, but a clear has already settled the skipped profiles. */
 function readCopyLedger(userDataPath: string, cutover: Readonly<WslMoveCutover>) {
   const alreadyCopied = new Set<string>()
   const skippedProfileIds = new Set<string>()

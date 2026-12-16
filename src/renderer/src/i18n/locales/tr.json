@@ -10678,8 +10678,6 @@
           "86b7c83fee": "Bu bilgisayar",
           "6480776a03": "Seçili sunucu için tarayıcı profilleri.",
           "5e19a692f7": "Sunucu",
-          "e4aaf8051b": "araç çubuğu menüsü.",
-          "cd47bc9622": "Yeni tarayıcı sekmeleri için varsayılan bir profil seçin. Çerezleri içe aktarın ve sekme başına profil değiştirmek için şunu kullanın:",
           "aa1074bfe9": "Tarayıcı profillerini yönetin ve Chrome, Edge, Comet veya diğer tarayıcılardan çerezleri içe aktarın.",
           "3e46903ad4": "Adres çubuğuna URL olmayan metin yazıldığında kullanılır.",
           "7b225c78f5": "Adres çubuğuna URL olmayan metin yazıldığında kullanılan arama motoru.",
@@ -10696,7 +10694,6 @@
         "BrowserProfileRow": {
           "8e636cae25": "\"{{value0}}\" profili kaldırıldı.",
           "796d846483": "Çerez içe aktarılmadı",
-          "c29648fe5b": "Etkin",
           "removeProfile": "Profili kaldır",
           "removeFailed": "\"{{value0}}\" profili kaldırılamadı."
         },

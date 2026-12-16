@@ -10672,8 +10672,6 @@
           "86b7c83fee": "Dieser Computer",
           "6480776a03": "Browser-Profile für den ausgewählten Host.",
           "5e19a692f7": "Host",
-          "e4aaf8051b": "Menü der Symbolleiste.",
-          "cd47bc9622": "Standardprofil für neue Browser-Tabs auswählen. Cookies importieren und Profile je Tab wechseln über das",
           "aa1074bfe9": "Browserprofile verwalten und Cookies aus Chrome, Edge, Comet oder anderen Browsern importieren.",
           "3e46903ad4": "Wird verwendet, wenn der Text in der Adressleiste keine URL ist.",
           "7b225c78f5": "Suchmaschine für Eingaben in der Adressleiste, die keine URL sind.",
@@ -10690,7 +10688,6 @@
         "BrowserProfileRow": {
           "8e636cae25": "Profil „{{value0}}“ entfernt.",
           "796d846483": "Keine Cookies importiert",
-          "c29648fe5b": "Aktiv",
           "removeProfile": "Profil entfernen",
           "removeFailed": "Profil „{{value0}}“ konnte nicht entfernt werden."
         },

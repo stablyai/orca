@@ -18,6 +18,7 @@ let loaded: Promise<StoredRecords | null> | null = null
 let changes: Promise<unknown> = Promise.resolve()
 const partitionGeneration = new Map<string, number>()
 const targetEpochs = new Map<string, number>()
+const lastClearGeneration = new Map<string, number>()
 const activePartitionClears = new Map<string, number>()
 
 export const sshHostCookieTargetKey = (sshTargetId: string): string => `ssh-host:${sshTargetId}`
@@ -44,6 +45,7 @@ export function isCookiePartitionClearing(partition: string): boolean {
 export function beginCookiePartitionClear(partition: string): () => void {
   activePartitionClears.set(partition, (activePartitionClears.get(partition) ?? 0) + 1)
   invalidateCookieImportPartitionGeneration(partition)
+  lastClearGeneration.set(partition, readCookieImportPartitionGeneration(partition))
   let released = false
   return () => {
     if (released) {
@@ -54,10 +56,17 @@ export function beginCookiePartitionClear(partition: string): () => void {
     if (remaining <= 0) {
       activePartitionClears.delete(partition)
       invalidateCookieImportPartitionGeneration(partition)
+      lastClearGeneration.set(partition, readCookieImportPartitionGeneration(partition))
     } else {
       activePartitionClears.set(partition, remaining)
     }
   }
+}
+
+export function wasCookiePartitionClearedSince(partition: string, generation: number): boolean {
+  return (
+    isCookiePartitionClearing(partition) || (lastClearGeneration.get(partition) ?? 0) > generation
+  )
 }
 
 function storePath(): string | null {

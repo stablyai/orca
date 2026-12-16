@@ -10446,8 +10446,6 @@
           "86b7c83fee": "Cet ordinateur",
           "6480776a03": "Profils de navigateur pour l'hôte sélectionné.",
           "5e19a692f7": "Hôte",
-          "e4aaf8051b": "menu de la barre d'outils.",
-          "cd47bc9622": "Sélectionnez un profil par défaut pour les nouveaux onglets du navigateur. Importez des cookies et changez de profil par onglet via le ",
           "aa1074bfe9": "Gérez les profils de navigateur et importez les cookies depuis Chrome, Edge, Comet ou d'autres navigateurs.",
           "3e46903ad4": "Utilisé quand on saisit du texte autre qu'une URL dans la barre d'adresse.",
           "7b225c78f5": "Moteur de recherche utilisé quand on saisit du texte autre qu'une URL dans la barre d'adresse.",
@@ -10464,7 +10462,6 @@
         "BrowserProfileRow": {
           "8e636cae25": "Profil « {{value0}} » supprimé.",
           "796d846483": "Aucun cookie importé",
-          "c29648fe5b": "Actif",
           "removeProfile": "Supprimer le profil",
           "removeFailed": "Impossible de supprimer le profil « {{value0}} »."
         },

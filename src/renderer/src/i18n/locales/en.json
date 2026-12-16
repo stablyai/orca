@@ -424,7 +424,7 @@
       "remaining": "Some Google cookies couldn't be removed from {{profile}}. Try again.",
       "unverified": "Couldn't check {{profile}}'s Google cookies. Try again.",
       "fe3f6e1721": "Google cookies",
-      "explanationUpdated": "Orca imports Google session cookies and skips device-bound integrity cookies. If Google is stuck on the wrong account or keeps signing you out, clear Google cookies from the active profile, then sign in again. Other sites stay signed in."
+      "explanationUpdated": "Orca imports Google session cookies and skips device-bound integrity cookies. If Google is stuck on the wrong account or keeps signing you out, clear Google cookies from the selected profile, then sign in again. Other sites stay signed in."
     },
     "loadFailure": {
       "connectionNotSecure": "Connection isn't secure",
@@ -476,8 +476,10 @@
       "sessionRestoreFailedTitle": "Could not restore saved session",
       "proxyFailedTitle": "Proxy settings failed",
       "timeoutTitle": "Browser session timed out",
-      "invalidRowsDescription": "Invalid saved cookies prevent this profile from opening. In cookie settings, select the affected host and profile, then choose Clear cookies. This signs you out of all sites in that profile on that host. Then select Retry.",
-      "openCookieSettings": "Open cookie settings",
+      "invalidRowsDescription": "Invalid saved cookies prevent this profile from opening. You can clear its cookies and try again. This signs you out of every site in this profile on this host.",
+      "routeFailure": "{{profile}} on {{host}} — {{reason}}",
+      "confirmRouteClear": "This signs you out of every site in this profile on this route on this computer. Streamed pages and other routes keep their cookies.",
+      "routeCleared": "Cookies cleared. Try opening the page again.",
       "invalidRowsTitle": "Saved cookies are invalid"
     },
     "claimedDownload": {
@@ -796,6 +798,9 @@
       "grabHintNoNav": "Click or hover · Shift+click for multiple · C copy · S screenshot"
     },
     "profileCookieClear": {
+      "chooseProfile": "Select a profile to manage its cookies. This keeps your default for new tabs unchanged.",
+      "defaultForTabs": "Default profile for new tabs",
+      "selected": "Selected",
       "label": "Cookies",
       "action": "Clear cookies…",
       "rowLocal": "Signs you out of every site in {{profile}} on this computer.",
@@ -10706,8 +10711,6 @@
           "86b7c83fee": "This computer",
           "6480776a03": "Browser profiles for the selected host.",
           "5e19a692f7": "Host",
-          "e4aaf8051b": "toolbar menu.",
-          "cd47bc9622": "Select a default profile for new browser tabs. Import cookies and switch profiles per-tab via the",
           "aa1074bfe9": "Manage browser profiles and import cookies from Chrome, Edge, Comet, or other browsers.",
           "3e46903ad4": "Used when typing non-URL text in the address bar.",
           "7b225c78f5": "Search engine used when typing non-URL text in the address bar.",
@@ -10724,7 +10727,6 @@
         "BrowserProfileRow": {
           "8e636cae25": "Profile \"{{value0}}\" removed.",
           "796d846483": "No cookies imported",
-          "c29648fe5b": "Active",
           "removeProfile": "Remove profile",
           "removeFailed": "Could not remove profile \"{{value0}}\"."
         },
@@ -29080,6 +29082,7 @@
       "close": "Close",
       "review": "Back to projects",
       "browserLoginsHostUnknown": "Browser logins were not copied, because Orca could not identify the host’s browser profile. Sign in again in the host’s browser tabs.",
+      "browserLoginsCapacity": "Orca could not reserve space for all browser profiles. Sign in again in the host’s browser tabs.",
       "browserLoginsConflict": "Browser logins were not copied, because the host’s browser profile is already in use. Sign in again in the host’s browser tabs.",
       "browserLoginsNotCopied": "Browser logins were not copied to the host. Sign in again in the host’s browser tabs.",
       "droppedForMappedDrives": "Not moved, because their drive letter no longer points into {{distro}}: {{names}}. Check the drive, then move them again."

@@ -12,9 +12,13 @@ import {
   deriveBrowserRoutePartitionStorageScope,
   type BrowserRoutePartitionIdentity
 } from '../partitions/browser-route-identity'
+import { isBrowserRoutePartitionRetiring } from '../partitions/browser-route-partition-retirement-gate'
 import { currentBrowserRoutePartitionBindingStore } from '../partitions/browser-route-partition-binding-runtime'
 import { resolveBrowserRoutePartitionBinding } from '../partitions/browser-route-partition-migration'
-import { isBrowserRoutePartitionRetainedByAnyOwner } from '../partitions/browser-route-partition-retention'
+import {
+  isBrowserRoutePartitionRetainedByAnyOwner,
+  retainCookieCopyPartition
+} from '../partitions/browser-route-partition-retention'
 import { releaseEvictedBrowserRoutePartitionStorage } from '../partitions/browser-route-partition-storage-dependencies'
 import { derivePairedRuntimeBrowserAuthorityIdentity } from '../../client-hosts/leases/paired-runtime-browser-authority-identity'
 
@@ -71,52 +75,77 @@ export function wslHostBrowserRouteStorage(
   }
 }
 
-/**
- * Binds (or adopts, as the first page would) the host's partition for one browser profile.
- * Throws `browser_route_partition_binding_conflict` when another identity owns the name.
- */
-export function bindWslHostBrowserRoutePartition(
+/** Pin existing (including adopted) and new names before any binding can evict another profile. */
+export function reserveWslHostBrowserRoutePartitions(
   storage: WslHostBrowserRouteStorage,
-  browserProfileId: string
-): string {
-  // Why: the host's own pages run natively inside the distro, so they name the authority itself.
-  const executionHostIdentity = browserAuthorityExecutionHostStorageIdentity(storage.storageScope)
-  const identity = (authorityConnectionIdentity: string): BrowserRoutePartitionIdentity => ({
-    orcaProfileId: storage.orcaProfileId,
-    browserProfileId,
-    authorityConnectionIdentity,
-    executionHostIdentity
-  })
+  profileIds: readonly string[]
+): { partitions: string[]; release: () => void } {
   const bindings = currentBrowserRoutePartitionBindingStore({
     isPartitionRetained: isBrowserRoutePartitionRetainedByAnyOwner
   })
-  // Why no legacy identity: it hashes the live orcad's runtime id, so a jar bound to it is only
-  // adoptable by a page of that same orcad process.
-  const derived = resolveBrowserRoutePartitionBinding({
-    bindings,
-    identity: identity(storage.authorityConnectionIdentity),
-    compatibleIdentity: identity(storage.pairingAuthorityConnectionIdentity),
-    legacyIdentity: null,
-    storageScope: storage.storageScope
-  })
-  const persisted = bindings.get(derived.partition)
-  if (persisted === null) {
-    const evicted = bindings.set(
-      derived.partition,
-      derived.bindingFingerprint,
-      storage.storageScope,
-      derived.aliasFingerprint
-    )
-    if (evicted.length > 0) {
+  const executionHostIdentity = browserAuthorityExecutionHostStorageIdentity(storage.storageScope)
+  const resolve = (browserProfileId: string, readOnly: boolean) => {
+    const identity = (authorityConnectionIdentity: string): BrowserRoutePartitionIdentity => ({
+      orcaProfileId: storage.orcaProfileId,
+      browserProfileId,
+      authorityConnectionIdentity,
+      executionHostIdentity
+    })
+    return resolveBrowserRoutePartitionBinding({
+      bindings,
+      readOnly,
+      identity: identity(storage.authorityConnectionIdentity),
+      compatibleIdentity: identity(storage.pairingAuthorityConnectionIdentity),
+      legacyIdentity: null,
+      storageScope: storage.storageScope
+    })
+  }
+  const partitions: string[] = []
+  const releases: (() => void)[] = []
+  const release = (): void => releases.forEach((done) => done())
+  const evicted: string[] = []
+  try {
+    bindings.updateBatch(() => {
+      for (const id of profileIds) {
+        const { partition } = resolve(id, true)
+        if (isBrowserRoutePartitionRetiring(partition)) {
+          throw new Error('browser_partition_cookie_copy_unavailable')
+        }
+        partitions.push(partition)
+        releases.push(retainCookieCopyPartition(partition))
+      }
+      for (const [index, id] of profileIds.entries()) {
+        const derived = resolve(id, false)
+        const persisted = bindings.get(derived.partition)
+        if (
+          derived.partition !== partitions[index] ||
+          (persisted !== null && persisted !== derived.bindingFingerprint)
+        ) {
+          throw new Error('browser_route_partition_binding_conflict')
+        }
+        if (persisted === null) {
+          evicted.push(
+            ...bindings.set(
+              derived.partition,
+              derived.bindingFingerprint,
+              storage.storageScope,
+              derived.aliasFingerprint
+            )
+          )
+        } else {
+          bindings.touch(derived.partition)
+        }
+      }
+    })
+    if (evicted.length) {
       void releaseEvictedBrowserRoutePartitionStorage(
         evicted,
         isBrowserRoutePartitionRetainedByAnyOwner
       )
     }
-  } else if (persisted !== derived.bindingFingerprint) {
-    throw new Error('browser_route_partition_binding_conflict')
-  } else {
-    bindings.touch(derived.partition)
+    return { partitions, release }
+  } catch (error) {
+    release()
+    throw error
   }
-  return derived.partition
 }

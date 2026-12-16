@@ -110,3 +110,36 @@ it('retires the older stage before a batch can land and be canceled before verif
     rmSync(directory, { recursive: true, force: true })
   }
 })
+
+it('does not publish refresh metadata for a persistent write that failed to flush', async () => {
+  const state = { live: '', recorded: false }
+  const result = await importValidatedCookies(
+    [{ ...cookie('sid', 'fresh'), expirationDate: 4_102_444_800 }],
+    1,
+    {
+      partition: 'persist:test',
+      mutationLockOwner: {},
+      openWriteStore: () => ({
+        writeCookieIdentity: async ({ value }) => {
+          state.live = value
+        },
+        get: async () => [],
+        remove: async () => {},
+        snapshotClearIdentities: async () => [],
+        restoreClearIdentities: async () => {},
+        dispose: () => {}
+      }),
+      flushStore: async () => {
+        throw new Error('disk full')
+      }
+    },
+    {
+      finishWrite: async (imported) => {
+        state.recorded = true
+        return imported
+      }
+    }
+  )
+  expect(result.ok).toBe(false)
+  expect(state).toEqual({ live: 'fresh', recorded: false })
+})

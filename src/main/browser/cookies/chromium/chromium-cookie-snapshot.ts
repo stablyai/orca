@@ -22,6 +22,7 @@ type ChromiumCookieSnapshotOptions = {
   tempRoot?: string
   /** Copy's basename; SQLite finds the copied WAL only beside a DB of the same name. */
   fileName?: string
+  deferOnRollbackJournal?: boolean
 }
 
 function removeSnapshotDirectory(path: string): void {
@@ -76,10 +77,26 @@ function removeAttemptFiles(databasePath: string): void {
   }
 }
 
-function copyStableAttempt(sourcePath: string, databasePath: string): boolean {
+function readImageState(path: string, deferOnRollbackJournal = false) {
+  const database = readFileState(path)
+  const wal = readFileState(`${path}-wal`)
+  // A rollback journal may be the only record of the last committed database.
+  if (deferOnRollbackJournal && readFileState(`${path}-journal`)) {
+    throw new Error('Chromium cookies database has a pending rollback journal')
+  }
+  return { database, wal }
+}
+
+function copyStableAttempt(
+  sourcePath: string,
+  databasePath: string,
+  options: ChromiumCookieSnapshotOptions
+): boolean {
   const sourceWalPath = `${sourcePath}-wal`
-  const databaseBefore = readFileState(sourcePath)
-  const walBefore = readFileState(sourceWalPath)
+  const { database: databaseBefore, wal: walBefore } = readImageState(
+    sourcePath,
+    options.deferOnRollbackJournal
+  )
   if (!databaseBefore) {
     throw new Error('Chromium cookies database does not exist')
   }
@@ -101,14 +118,15 @@ function copyStableAttempt(sourcePath: string, databasePath: string): boolean {
   }
   // Skip the mutable SHM index; SQLite rebuilds it beside the copied WAL.
 
-  const databaseAfter = readFileState(sourcePath)
-  const walAfter = readFileState(sourceWalPath)
+  const { database: databaseAfter, wal: walAfter } = readImageState(
+    sourcePath,
+    options.deferOnRollbackJournal
+  )
   if (!sameFileState(databaseBefore, databaseAfter) || !sameFileState(walBefore, walAfter)) {
     return false
   }
 
-  const copiedDatabase = readFileState(databasePath)
-  const copiedWal = readFileState(`${databasePath}-wal`)
+  const { database: copiedDatabase, wal: copiedWal } = readImageState(databasePath)
   return (
     copiedDatabase?.size === databaseBefore.size &&
     (walBefore ? copiedWal?.size === walBefore.size : copiedWal === null)
@@ -125,7 +143,7 @@ export function createChromiumCookieSnapshot(
 
   try {
     for (let attempt = 0; attempt < SNAPSHOT_ATTEMPTS; attempt += 1) {
-      if (copyStableAttempt(sourcePath, databasePath)) {
+      if (copyStableAttempt(sourcePath, databasePath, options)) {
         keepSnapshot = true
         return {
           databasePath,

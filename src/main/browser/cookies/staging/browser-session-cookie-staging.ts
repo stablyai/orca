@@ -24,7 +24,7 @@ function isMissingFileError(error: unknown): boolean {
 
 function unlinkStagedCookieDb(stagedPath: string): void {
   let failure: unknown
-  for (const suffix of ['', '.consumed', '-wal', '-shm']) {
+  for (const suffix of ['', '.consumed', '-wal', '-shm', '-journal']) {
     try {
       unlinkSync(stagedPath + suffix)
     } catch (error) {
@@ -136,7 +136,7 @@ export function applyPendingBrowserCookieImports({
         !knownPartitions.has(partition) ||
         (typeof pendingEntry !== 'string' && pendingEntry.format === CONSUMED_FORMAT)
       ) {
-        // Dropping metadata must not orphan a plaintext cookie DB or sidecar; retain until all four files are absent.
+        // Dropping metadata must not orphan a plaintext cookie DB or sidecar; retain until every file is absent.
         discardEntry(partition, typeof pendingEntry === 'string' ? pendingEntry : pendingEntry.path)
         continue
       }
@@ -168,7 +168,7 @@ export function applyPendingBrowserCookieImports({
         const liveCookiesPath = existing ?? join(partitionDir, 'Cookies')
         mkdirSync(dirname(liveCookiesPath), { recursive: true })
         // Never let SQLite read a partial stage, or pair a new DB with a live sidecar.
-        const image = createChromiumCookieSnapshot(stagedPath)
+        const image = createChromiumCookieSnapshot(stagedPath, { deferOnRollbackJournal: true })
         try {
           if (!isScopedStagedCookieImport(image.databasePath)) {
             if (!scopedPath && !expired) {
@@ -219,8 +219,13 @@ export function clearPendingBrowserCookieImport({
   resolveMetadataPath,
   defaultPartition,
   partition,
-  requireCleanup
-}: PendingCookieImportTarget & { partition: string; requireCleanup?: boolean }): void {
+  requireCleanup,
+  consumeOnly
+}: PendingCookieImportTarget & {
+  partition: string
+  requireCleanup?: boolean
+  consumeOnly?: boolean
+}): void {
   const { pendingCookieImports, invalidate, remove, persist } = openPendingImports({
     resolveMetadataPath,
     defaultPartition
@@ -230,8 +235,14 @@ export function clearPendingBrowserCookieImport({
     return
   }
   const stagedPath = typeof pendingEntry === 'string' ? pendingEntry : pendingEntry.path
-  try {
+  if (consumeOnly) {
     invalidate(partition, stagedPath)
+    return
+  }
+  try {
+    if (typeof pendingEntry === 'string' || pendingEntry.format !== CONSUMED_FORMAT) {
+      invalidate(partition, stagedPath)
+    }
   } finally {
     // A metadata lock must not prevent us from deleting a superseded stage.
     remove(partition, stagedPath, !requireCleanup)

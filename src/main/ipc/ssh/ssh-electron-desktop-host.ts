@@ -40,12 +40,26 @@ export function createElectronSshDesktopHost(
         import('../../browser/routing/local-host-partitions/local-ssh-browser-partitions'),
         import('../../browser/routing/partitions/browser-route-partition-storage-runtime')
       ])
-      await partitions.releaseLocalSshBrowserPartitionsForTarget(targetId)
-      await storage.clearBrowserRoutePartitionStorageForLocalSshTarget(targetId)
+      const failures: unknown[] = []
+      const sweep = async (): Promise<void> => {
+        try {
+          await partitions.releaseLocalSshBrowserPartitionsForTarget(targetId)
+        } catch (error) {
+          failures.push(error)
+        }
+        try {
+          await storage.clearBrowserRoutePartitionStorageForLocalSshTarget(targetId)
+        } catch (error) {
+          failures.push(error)
+        }
+      }
+      await sweep()
       // A prepare can re-register during removal; sweep again after the release/clear race.
       await new Promise((resolve) => setTimeout(resolve, 500))
-      await partitions.releaseLocalSshBrowserPartitionsForTarget(targetId)
-      await storage.clearBrowserRoutePartitionStorageForLocalSshTarget(targetId)
+      await sweep()
+      if (failures.length) {
+        throw new AggregateError(failures, 'SSH browser cleanup failed', { cause: failures[0] })
+      }
     }
   }
 }

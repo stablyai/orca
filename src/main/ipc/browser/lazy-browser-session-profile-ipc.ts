@@ -19,6 +19,7 @@ const BROWSER_SESSION_PROFILE_IPC_CHANNELS = [
   'browser:session:clientRouteImportSources',
   'browser:session:clearCookies',
   'browser:session:clearCookiesForClientHost',
+  'browser:session:recoverRouteCookies',
   'browser:session:clearCookiesForSshHost',
   'browser:session:detectBrowsers',
   'browser:session:detectBrowsersForClientHost',

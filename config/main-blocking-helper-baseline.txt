@@ -121,11 +121,11 @@
 3 src/main/browser/cookies/browser-cookie-import.ts
 12 src/main/browser/cookies/chromium/chromium-cookie-snapshot.ts
 2 src/main/browser/cookies/chromium/finalize-import.ts
-8 src/main/browser/cookies/chromium/import-cookies.ts
+7 src/main/browser/cookies/chromium/import-cookies.ts
 5 src/main/browser/cookies/chromium/prepare-import.ts
 1 src/main/browser/cookies/chromium/scan-source-rows.ts
 1 src/main/browser/cookies/imports/import-cookie-file.ts
-4 src/main/browser/cookies/imports/import-validated-cookies.ts
+3 src/main/browser/cookies/imports/import-validated-cookies.ts
 1 src/main/browser/cookies/route-partition/browser-route-partition-cookie-import.ts # browser cookie source detection moved here from the import IPC and client-route import
 1 src/main/browser/cookies/session-restore/browser-session-cookie-restore.ts
 1 src/main/browser/cookies/session-restore/browser-session-cookie-snapshot-file.ts

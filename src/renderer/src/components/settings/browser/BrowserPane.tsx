@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { getCachedBrowserPaneSearchEntries } from './browser-pane-search'
@@ -178,8 +177,9 @@ export function BrowserPane({
     settingsFocusedHostId
   )
   const activeBrowserSessionProfileId =
-    useAppStore((s) => getDefaultBrowserProfileForHost(s, selectedBrowserSessionHostId)) ??
-    'default'
+    useAppStoreKey('settings', (settings) =>
+      getDefaultBrowserProfileForHost({ settings }, selectedBrowserSessionHostId)
+    ) ?? 'default'
   const activeBrowserSessionProfileLabel = translateBrowserSessionProfileLabel(
     browserSessionProfiles.find((profile) => profile.id === activeBrowserSessionProfileId)?.label,
     activeBrowserSessionProfileId,
@@ -222,7 +222,7 @@ export function BrowserPane({
 
   const scrollToSessionCookies = (): void => {
     cancelBrowserSessionCookieScrollFrames(sessionCookieScrollFrameIdsRef)
-    useAppStore.getState().setSettingsSearchQuery('')
+    appStoreActions.setSettingsSearchQuery('')
     requestSessionCookieScrollFrame(() => {
       requestSessionCookieScrollFrame(() => {
         const el = document.getElementById('browser-session-cookies')
@@ -378,17 +378,19 @@ export function BrowserPane({
         <SettingsGroup>
           {showCookies ? (
             <BrowserSessionCookiesSection
+              key={selectedBrowserSessionHostId}
               defaultProfile={defaultProfile}
               nonDefaultProfiles={nonDefaultProfiles}
               detectedBrowsers={detectedBrowsers}
               importState={browserSessionImportState}
               hostOptions={browserSessionHostOptions}
               selectedHostId={selectedBrowserSessionHostId}
-              activeProfileId={activeBrowserSessionProfileId}
+              defaultProfileId={activeBrowserSessionProfileId}
               onAddProfile={() => setNewProfileDialogOpen(true)}
               onSelectHost={selectBrowserSessionHost}
-              onSelectDefaultProfile={() => setDefaultBrowserSessionProfileId(null)}
-              onSelectProfile={setDefaultBrowserSessionProfileId}
+              onChangeDefaultProfile={(id) =>
+                setDefaultBrowserSessionProfileId(id === 'default' ? null : id)
+              }
               suggestSignInImport={settings.browserSuggestSignInImport !== false}
               onToggleSuggestSignInImport={() =>
                 updateSettings({

@@ -23,6 +23,7 @@ export type BrowserSessionProfileLifecycleContext = {
   lazyInit: BrowserSessionLazyInitializer
   hydrateProfiles: () => void
   persistMeta: (updates: BrowserSessionMetaUpdate) => void
+  consumePendingCookieImport: (partition: string) => Promise<void>
   clearPendingCookieImport: (partition: string) => Promise<void>
   onProfilesChanged: () => void
   activeOrcaProfileId: string
@@ -165,12 +166,15 @@ export async function clearBrowserProfileCookies(
     }
     const { clearBrowserProfileCookieJar } =
       await import('../../cookies/session-restore/browser-session-cookie-clear')
-    await clearBrowserProfileCookieJar(session.fromPartition(profile.partition), profile)
-    ctx.lazyInit.markCookiesCleared(profile.partition)
-    await deleteCookieImportRecord(profile.partition)
-
-    // Remove staged DB/WAL/SHM files before discarding metadata; surface failure if cleanup throws.
-    await ctx.clearPendingCookieImport(profile.partition)
+    await ctx.consumePendingCookieImport(profile.partition)
+    try {
+      await clearBrowserProfileCookieJar(session.fromPartition(profile.partition), profile)
+      ctx.lazyInit.markCookiesCleared(profile.partition)
+      await deleteCookieImportRecord(profile.partition)
+    } finally {
+      // A failed unlink leaves only a consumed entry for startup cleanup.
+      await ctx.clearPendingCookieImport(profile.partition)
+    }
 
     const current = ctx.profiles.get(profileId)
     if (current && current.partition === profile.partition) {

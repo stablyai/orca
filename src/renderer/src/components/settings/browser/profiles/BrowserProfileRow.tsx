@@ -122,7 +122,7 @@ export function BrowserProfileRow({
             </span>
             {isActive ? (
               <span className="shrink-0 rounded border border-border/50 px-1.5 text-3xs font-medium leading-4 text-foreground/80">
-                {t('auto.components.settings.BrowserProfileRow.c29648fe5b', 'Active')}
+                {t('browser.profileCookieClear.selected', 'Selected')}
               </span>
             ) : null}
           </div>

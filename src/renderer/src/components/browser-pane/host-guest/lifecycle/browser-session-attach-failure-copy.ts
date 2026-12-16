@@ -50,7 +50,7 @@ export function describeAttachFailure(cause: BrowserSessionAttachFailureCause | 
   if (cause === 'invalid_rows') {
     return translate(
       'browser.guestRecovery.invalidRowsDescription',
-      'Invalid saved cookies prevent this profile from opening. In cookie settings, select the affected host and profile, then choose Clear cookies. This signs you out of all sites in that profile on that host. Then select Retry.'
+      'Invalid saved cookies prevent this profile from opening. You can clear its cookies and try again. This signs you out of every site in this profile on this host.'
     )
   }
   if (cause === 'snapshot_io' || cause === 'cookies_incomplete') {

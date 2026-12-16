@@ -10071,8 +10071,6 @@
           "86b7c83fee": "Este computador",
           "6480776a03": "Perfis de navegador para o host selecionado.",
           "5e19a692f7": "Host",
-          "e4aaf8051b": "menu da barra de ferramentas.",
-          "cd47bc9622": "Selecione um perfil padrão para novas abas do navegador. Importe cookies e alterne perfis por aba através do",
           "aa1074bfe9": "Gerencie perfis de navegador e importe cookies do Chrome, Edge, Comet ou outros navegadores.",
           "3e46903ad4": "Usado ao digitar texto que não é uma URL na barra de endereço.",
           "7b225c78f5": "Mecanismo de busca usado ao digitar texto que não é uma URL na barra de endereço.",
@@ -11001,7 +10999,6 @@
         "BrowserProfileRow": {
           "8e636cae25": "Perfil \"{{value0}}\" removido.",
           "796d846483": "Nenhum cookie importado",
-          "c29648fe5b": "Ativo",
           "removeProfile": "Remover perfil",
           "removeFailed": "Não foi possível remover o perfil \"{{value0}}\"."
         },

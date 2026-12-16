@@ -1,3 +1,4 @@
+import type { BrowserRouteCookieFailure } from '../../../shared/browser/cookies/browser-route-cookie-recovery'
 import type { GoogleCookieClearLocalTarget } from '../../../shared/browser/cookies/browser-google-cookie-clear'
 import type {
   BrowserCaptureCleanPageArgs,
@@ -258,6 +259,13 @@ export const browserPageInteractionAndSessionsApi = {
     ipcRenderer.invoke('browser:session:clearGoogleCookies', target),
   sessionClearCookies: (args: { profileId: string }): Promise<boolean> =>
     ipcRenderer.invoke('browser:session:clearCookies', args),
+  onRouteCookieFailure: (callback: (failure: BrowserRouteCookieFailure) => void) =>
+    subscribeToIpc(
+      'browser:session:routeCookieFailure',
+      (_event, failure: BrowserRouteCookieFailure) => callback(failure)
+    ),
+  sessionRecoverRouteCookies: (args: { recoveryId: string }): Promise<boolean> =>
+    ipcRenderer.invoke('browser:session:recoverRouteCookies', args),
   sessionClearCookiesForClientHost: (args: { environmentId: string; profileId: string }) =>
     ipcRenderer.invoke('browser:session:clearCookiesForClientHost', args),
   sessionClearCookiesForSshHost: (args: { sshTargetId: string; profileId: string }) =>

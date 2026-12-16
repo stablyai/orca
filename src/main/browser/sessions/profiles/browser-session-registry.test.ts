@@ -49,3 +49,34 @@ it('merges a new profile with recovered metadata and preserves concurrent additi
     rmSync(profileDirectory, { recursive: true, force: true })
   }
 })
+
+it('requires a complete validated profile list for a copy after failed startup hydration', () => {
+  const profileDirectory = mkdtempSync(join(tmpdir(), 'orca-copy-profiles-'))
+  const path = join(profileDirectory, BROWSER_SESSION_META_FILE_NAME)
+  const orcaProfileId = DEFAULT_LOCAL_ORCA_PROFILE_ID
+  const id = '11111111-1111-1111-1111-111111111111'
+  const profile = {
+    id,
+    partition: getOrcaProfileBrowserSessionPartition(orcaProfileId, id),
+    label: 'Work',
+    scope: 'isolated',
+    source: null
+  }
+  try {
+    writeFileSync(path, '{')
+    browserSessionRegistry.configureForOrcaProfile({ orcaProfileId, profileDirectory })
+    expect(() => browserSessionRegistry.reloadProfilesForCookieCopy()).toThrow()
+    writeFileSync(path, JSON.stringify({ profiles: [profile, { id: 'unknown' }] }))
+    expect(() => browserSessionRegistry.reloadProfilesForCookieCopy()).toThrow(
+      'browser_session_profiles_invalid'
+    )
+    writeFileSync(path, JSON.stringify({ profiles: [profile] }))
+    expect(browserSessionRegistry.reloadProfilesForCookieCopy().map((entry) => entry.id)).toEqual([
+      'default',
+      id
+    ])
+    expect(browserSessionRegistry.profileIdForPartition(profile.partition)).toBe(id)
+  } finally {
+    rmSync(profileDirectory, { recursive: true, force: true })
+  }
+})

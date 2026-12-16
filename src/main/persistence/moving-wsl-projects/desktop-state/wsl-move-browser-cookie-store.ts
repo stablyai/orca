@@ -13,16 +13,11 @@ import { registerWslMoveDesktopRewriteStore } from './wsl-move-desktop-rewrite-s
 export function registerWslMoveBrowserCookieStore(
   dependencies: WslMoveBrowserCookieCopyDependencies
 ): void {
-  let unflushed: string[] = []
   registerWslMoveDesktopRewriteStore({
     id: WSL_MOVE_BROWSER_COOKIES_STORE_ID,
     side: 'main',
-    run: async (context) => {
-      unflushed = await runWslMoveBrowserCookieCopy(dependencies, context)
-    },
-    flush: async () => {
-      await Promise.all(unflushed.map((partition) => dependencies.flushCookies(partition)))
-      unflushed = []
-    }
+    run: (context) => runWslMoveBrowserCookieCopy(dependencies, context),
+    // Flushed inside the run so a timed-out pass cannot hand its reservations to a retry.
+    flush: () => {}
   })
 }

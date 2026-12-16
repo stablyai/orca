@@ -1,3 +1,4 @@
+import { finishCookieImport } from './finish-cookie-import'
 import { summarizePartitionSkips } from '../browser-cookie-partition-summary'
 import type {
   BrowserCookieImportResult,
@@ -99,7 +100,7 @@ export async function importValidatedCookies(
     !options.signal?.aborted &&
     !isCookieSessionRetired(target.mutationLockOwner) &&
     (!options.shouldWrite || options.shouldWrite())
-  const result = await withCookieMutationLock(
+  return withCookieMutationLock(
     target.mutationLockOwner,
     async (): Promise<BrowserCookieImportResult> => {
       if (canWrite() && options.canRefresh && !(await options.canRefresh())) {
@@ -148,17 +149,7 @@ export async function importValidatedCookies(
       }
 
       const imported = { ok: true as const, profileId: '', summary }
-      return phase.importedCount > 0 && options.finishWrite
-        ? options.finishWrite(imported)
-        : imported
+      return finishCookieImport(imported, target.flushStore, canWrite, options.finishWrite)
     }
   )
-  if (result.ok && result.summary.importedCookies > 0) {
-    try {
-      await target.flushStore?.()
-    } catch (error) {
-      diag(`  cookie flush failed: ${String(error)}`)
-    }
-  }
-  return result
 }

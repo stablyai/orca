@@ -186,3 +186,41 @@ it('leaves live sidecars and a concurrently created database untouched', () => {
     rmSync(userData, { recursive: true, force: true })
   }
 })
+
+it('defers rollback journals and consumes the stage before a clear can be interrupted', () => {
+  userData = mkdtempSync(join(tmpdir(), 'orca-cookie-journal-'))
+  try {
+    const target = {
+      resolveMetadataPath: () => join(userData, 'meta.json'),
+      defaultPartition: 'persist:test',
+      activeOrcaProfileId: 'local'
+    }
+    const staged = join(userData, 'staged')
+    const db = createChromiumCookieTestDatabase(staged, [{ name: 'sid', value: 'login' }])
+    db.exec(`CREATE TABLE orca_cookie_import_scope (domain TEXT, format_version INTEGER);
+      INSERT INTO orca_cookie_import_scope VALUES ('example.com', 1)`)
+    db.close()
+    writeFileSync(`${staged}-journal`, 'pending rollback')
+    writeFileSync(target.resolveMetadataPath(), JSON.stringify({ pendingCookieDbPath: staged }))
+    applyPendingBrowserCookieImports(target)
+    expect(existsSync(staged)).toBe(true)
+    expect(existsSync(join(userData, 'Partitions', 'test', 'Cookies'))).toBe(false)
+
+    clearPendingBrowserCookieImport({
+      ...target,
+      partition: target.defaultPartition,
+      consumeOnly: true
+    })
+    expect(JSON.parse(readFileSync(target.resolveMetadataPath(), 'utf8'))).toMatchObject({
+      pendingCookieDbPath: null,
+      pendingCookieImports: { 'persist:test': { format: 'consumed', path: staged } }
+    })
+    expect(existsSync(staged)).toBe(true)
+    applyPendingBrowserCookieImports(target)
+    expect(existsSync(staged)).toBe(false)
+    expect(existsSync(`${staged}-journal`)).toBe(false)
+    expect(existsSync(join(userData, 'Partitions', 'test', 'Cookies'))).toBe(false)
+  } finally {
+    rmSync(userData, { recursive: true, force: true })
+  }
+})

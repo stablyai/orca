@@ -149,8 +149,16 @@ export async function clearBrowserRoutePartitionStorageForLocalSshTarget(
   if (partitions.length === 0) {
     return { clearedPartitions: [], livePartitions: [] }
   }
+  // Only a completed wipe removes its marker. Live or failed jars stay fenced across restarts.
+  const markers = await Promise.allSettled(partitions.map(deferRoutePartitionCleanup))
   const released = await releaseBrowserRoutePartitionStorage(dependencies, partitions)
-  reportStorageFailures('ssh target removal', released.failures)
+  const failures = markers.flatMap((result) =>
+    result.status === 'rejected' ? [result.reason] : []
+  )
+  reportStorageFailures('ssh target removal', [...failures, ...released.failures])
+  if (failures.length) {
+    throw new AggregateError(failures, 'Could not queue SSH browser storage cleanup')
+  }
   return { clearedPartitions: released.clearedPartitions, livePartitions: released.livePartitions }
 }
 

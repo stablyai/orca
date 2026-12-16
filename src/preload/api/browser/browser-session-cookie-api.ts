@@ -1,3 +1,4 @@
+import type { BrowserRouteCookieFailure } from '../../../shared/browser/cookies/browser-route-cookie-recovery'
 import type {
   BrowserCookieRefreshSource,
   BrowserCookieRefreshTarget
@@ -26,7 +27,10 @@ export type BrowserSessionCookieApi = {
   ) => Promise<GoogleCookieClearResult>
   /** One profile's jar on this computer. */
   sessionClearCookies: (args: { profileId: string }) => Promise<boolean>
-  /** Null when the environment's pages are not client-hosted on this desktop. */
+  /** A paired page may fail before its first guest is mounted on this desktop. */
+  onRouteCookieFailure?: (callback: (failure: BrowserRouteCookieFailure) => void) => () => void
+  sessionRecoverRouteCookies?: (args: { recoveryId: string }) => Promise<boolean>
+  /** Older clients can return null when the binding is unknown. */
   sessionClearCookiesForClientHost: (args: {
     environmentId: string
     profileId: string

@@ -299,6 +299,7 @@ export function useSshWorkspaceProbeSkipRecheck(worktreeId: string): (() => void
 
 export function useSshWorkspaceBrowserLoadFailureRoute(worktreeId: string): {
   route: BrowserLoadFailureRoute | null
+  targetId: string | null
   recheck: (() => void) | null
 } {
   const recheck = useSshWorkspaceProbeSkipRecheck(worktreeId)
@@ -306,5 +307,5 @@ export function useSshWorkspaceBrowserLoadFailureRoute(worktreeId: string): {
   const routeConnected =
     useWorktreeHostConnection(worktreeId, { browserRouteTargetId: targetId }).phase === 'connected'
   // Why: after "Try anyway" nothing proved the host forwards ports, so a SOCKS failure can't mean "nothing is running".
-  return { route: recheck ? null : { routed: true, routeConnected }, recheck }
+  return { targetId, route: recheck ? null : { routed: true, routeConnected }, recheck }
 }

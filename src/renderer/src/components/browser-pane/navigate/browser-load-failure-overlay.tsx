@@ -33,6 +33,7 @@ import {
 } from './browser-load-failure-auto-retry'
 
 type BrowserLoadFailureOverlayProps = {
+  cookieTarget?: { profileId: string; sshTargetId?: string }
   loadError: BrowserLoadError
   externalUrl?: string | null
   onRetry: BrowserLoadFailureRetry
@@ -87,6 +88,7 @@ function formatCertificateProceedFailure(
 }
 
 export function BrowserLoadFailureOverlay({
+  cookieTarget,
   loadError,
   externalUrl,
   onRetry,
@@ -246,7 +248,9 @@ export function BrowserLoadFailureOverlay({
                 certificateActions
               ) : (
                 <>
-                  {invalidCookies ? <BrowserCookieRecoveryButton /> : null}
+                  {invalidCookies && cookieTarget ? (
+                    <BrowserCookieRecoveryButton {...cookieTarget} />
+                  ) : null}
                   {retryButton}
                   {onRecheckSshRoute ? (
                     <Button

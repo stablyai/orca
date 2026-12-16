@@ -174,6 +174,24 @@ class BrowserSessionRegistry {
     }))
   }
 
+  reloadProfilesForCookieCopy(): BrowserSessionProfile[] {
+    const meta = this.loadPersistedMeta(true)
+    const ids = new Set(meta.profiles.map((profile) => profile?.id))
+    if (
+      !meta.profiles.every(
+        (profile) =>
+          isValidPersistedBrowserSessionProfile(profile, this.activeOrcaProfileId) &&
+          (profile.scope === 'isolated' || profile.scope === 'imported')
+      ) ||
+      ids.size !== meta.profiles.length ||
+      this.listProfiles().some((profile) => profile.id !== 'default' && !ids.has(profile.id))
+    ) {
+      throw new Error('browser_session_profiles_invalid')
+    }
+    this.hydrateFromPersisted(meta.profiles)
+    return [this.getDefaultProfile(), ...meta.profiles]
+  }
+
   private lifecycleContext(): BrowserSessionProfileLifecycleContext {
     return {
       profiles: this.profiles,
@@ -184,6 +202,8 @@ class BrowserSessionRegistry {
         this.hydrateFromPersisted(meta.profiles)
       },
       persistMeta: (updates) => this.persistMeta(updates, true),
+      consumePendingCookieImport: (partition) =>
+        this.clearPendingCookieImport(partition, { consumeOnly: true }),
       clearPendingCookieImport: (partition) =>
         this.clearPendingCookieImport(partition, { requireCleanup: true }),
       onProfilesChanged: () => this.onProfilesChanged?.(),
@@ -209,14 +229,14 @@ class BrowserSessionRegistry {
 
   async clearPendingCookieImport(
     partition: string,
-    options?: { requireCleanup?: boolean }
+    options?: { requireCleanup?: boolean; consumeOnly?: boolean }
   ): Promise<void> {
     const staging = await import('../../cookies/staging/browser-session-cookie-staging')
     staging.clearPendingBrowserCookieImport({
       resolveMetadataPath: () => this.metadataPath,
       defaultPartition: this.defaultPartition,
       partition,
-      requireCleanup: options?.requireCleanup
+      ...options
     })
   }
 

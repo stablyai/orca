@@ -19,8 +19,8 @@ const COOKIE_COMMAND_DEADLINE_MS = 10_000
 
 /** Thrown when the underlying CDP helper session dies or times out, invalidating further writes. */
 export class CookieSessionFatalError extends Error {
-  constructor(message: string) {
-    super(message)
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
     this.name = 'CookieSessionFatalError'
   }
 }
@@ -141,8 +141,8 @@ export function openCookieDebuggerSession(
     if (pendingAttach) {
       return pendingAttach
     }
-    const pending = bounded(() => attachCookieClearSession(targetSession, retirement.signal)).then(
-      (session) => {
+    const pending = bounded(() => attachCookieClearSession(targetSession, retirement.signal))
+      .then((session) => {
         if (disposed || isBrowserCookieShuttingDown()) {
           session.dispose()
           throw new CookieSessionFatalError(
@@ -157,8 +157,13 @@ export function openCookieDebuggerSession(
           }
         }
         return attached
-      }
-    )
+      })
+      .catch((cause: unknown) => {
+        if (cause instanceof CookieSessionFatalError) {
+          throw cause
+        }
+        throw new CookieSessionFatalError('Could not start the cookie debugger session', { cause })
+      })
     pendingAttach = pending
     try {
       return await pending

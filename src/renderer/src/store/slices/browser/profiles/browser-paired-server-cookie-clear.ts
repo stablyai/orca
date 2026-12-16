@@ -60,6 +60,5 @@ export async function clearPairedServerProfileCookies(
       .catch(() => false),
     clearServer().catch(() => false)
   ])
-  // Null: this desktop doesn't host the server's pages, so it has no jar of theirs in use.
-  return clientCleared !== false && serverCleared
+  return clientCleared === true && serverCleared
 }

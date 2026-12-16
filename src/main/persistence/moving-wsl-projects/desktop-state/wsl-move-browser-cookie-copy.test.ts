@@ -7,7 +7,7 @@ import {
   beginCookiePartitionClear,
   bumpCookieTargetEpoch,
   clientCookieTargetKey,
-  readCookieImportPartitionGeneration,
+  wasCookiePartitionClearedSince,
   readCookieTargetEpoch,
   snapshotCookieImportPartitionGenerations
 } from '../../../browser/cookies/refresh/browser-cookie-import-record'
@@ -68,12 +68,15 @@ it('keeps cleared profiles skipped across interrupted copies and failed flushes'
           pairingAuthorityConnectionIdentity: 'pairing'
         }
       }),
-      bindHostPartition: (_, id) => `dest-${id}`,
+      reserveHostPartitions: (_, ids) => ({
+        partitions: ids.map((id) => `dest-${id}`),
+        release: () => {}
+      }),
       captureHostEpoch: () => () => true,
       readProfileEpoch: (environmentId, id) =>
         readCookieTargetEpoch(clientCookieTargetKey(environmentId, id)),
       snapshotPartitionGenerations: snapshotCookieImportPartitionGenerations,
-      readPartitionGeneration: readCookieImportPartitionGeneration,
+      wasPartitionCleared: wasCookiePartitionClearedSince,
       copyCookies: async (source, destination, isCurrent) => {
         if (failure === 'partition' && source === 'source-f') {
           beginCookiePartitionClear(destination)()

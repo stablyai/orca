@@ -2,7 +2,7 @@
 import {
   clientCookieTargetKey,
   clientHostCookieTargetKey,
-  readCookieImportPartitionGeneration,
+  wasCookiePartitionClearedSince,
   readCookieTargetEpoch,
   snapshotCookieImportPartitionGenerations
 } from '../../../browser/cookies/refresh/browser-cookie-import-record'
@@ -12,7 +12,7 @@ import { activeBrowserRoutePartitionOrcaProfileId } from '../../../browser/routi
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
 import { browserSessionsInitialized } from '../../../browser/sessions/browser-session-startup'
 import {
-  bindWslHostBrowserRoutePartition,
+  reserveWslHostBrowserRoutePartitions,
   wslHostBrowserRouteStorage
 } from '../../../browser/routing/local-host-partitions/wsl-host-browser-route-partition'
 import type { WslMoveBrowserCookieCopyDependencies } from '../desktop-state/wsl-move-browser-cookie-copy'
@@ -30,9 +30,9 @@ export function productionWslMoveBrowserCookieCopyDependencies(
       BrowserWindow.getAllWindows().some((window) => !window.isDestroyed()),
     orcaProfileId: activeBrowserRoutePartitionOrcaProfileId,
     listEnvironments: async () => await listEnvironments(userDataPath),
-    listBrowserProfiles: () => browserSessionRegistry.listProfiles(),
+    listBrowserProfiles: () => browserSessionRegistry.reloadProfilesForCookieCopy(),
     resolveHostStorage: wslHostBrowserRouteStorage,
-    bindHostPartition: bindWslHostBrowserRoutePartition,
+    reserveHostPartitions: reserveWslHostBrowserRoutePartitions,
     captureHostEpoch: (environmentId) => {
       const key = clientHostCookieTargetKey(environmentId)
       const epoch = readCookieTargetEpoch(key)
@@ -41,7 +41,7 @@ export function productionWslMoveBrowserCookieCopyDependencies(
     readProfileEpoch: (environmentId, profileId) =>
       readCookieTargetEpoch(clientCookieTargetKey(environmentId, profileId)),
     snapshotPartitionGenerations: snapshotCookieImportPartitionGenerations,
-    readPartitionGeneration: readCookieImportPartitionGeneration,
+    wasPartitionCleared: wasCookiePartitionClearedSince,
     copyCookies: async (...args) =>
       (
         await import('../../../browser/cookies/browser-partition-cookie-copy')

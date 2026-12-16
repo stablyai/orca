@@ -176,7 +176,9 @@ export function persistBrowserSessionMeta(
     const nextMeta: BrowserSessionMeta = { ...existing, ...patch }
     const tmpPath = `${path}.tmp`
     mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(tmpPath, JSON.stringify(nextMeta))
+    writeFileSync(tmpPath, JSON.stringify(nextMeta), {
+      flush: patch.pendingCookieImports !== undefined
+    })
     renameSync(tmpPath, path)
     // Keep the in-memory cache warm after the atomic rename so batch updates avoid re-reading disk.
     enabledExtensionIdsByPath.set(path, copyIdLists(nextMeta.enabledExtensionIdsByProfileId))

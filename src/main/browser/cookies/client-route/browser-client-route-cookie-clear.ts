@@ -9,17 +9,17 @@ import {
 } from '../refresh/browser-cookie-import-record'
 import { clearRoutePartitionCookies } from '../route-partition/browser-route-partition-cookie-clear'
 
-/** Clears the jar a server profile's This-device pages use on this desktop; null when this desktop doesn't host them. */
+/** An offline desktop cannot prove that no route jar is bound. */
 export async function clearClientRouteProfileCookies(
   environmentId: string,
   profileId: string
-): Promise<boolean | null> {
-  const routeIdentity = getPairedRuntimeBrowserClientRouteIdentity(environmentId)
-  if (!routeIdentity) {
-    return null
-  }
+): Promise<boolean> {
   bumpCookieTargetEpoch(clientCookieTargetKey(environmentId, profileId))
   skipPendingWslMoveBrowserCookieCopies(app.getPath('userData'), environmentId, profileId)
+  const routeIdentity = getPairedRuntimeBrowserClientRouteIdentity(environmentId)
+  if (!routeIdentity) {
+    return false
+  }
   const partition = boundRoutePartition(routeIdentity, profileId)
   const clearBadge = () => forgetClientRouteCookieImportSource({ route: environmentId, profileId })
   await (partition !== null

@@ -1,3 +1,4 @@
+import { recoverClientRouteCookies } from '../../browser/cookies/client-route/browser-client-route-cookie-recovery'
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
@@ -20,6 +21,7 @@ export function registerCookieClearHandlers(ipc: IpcHandleRegistrar = ipcMain): 
     for (const channel of [
       'browser:session:clearCookies',
       'browser:session:clearCookiesForClientHost',
+      'browser:session:recoverRouteCookies',
       'browser:session:clearCookiesForSshHost'
     ]) {
       ipcMain.removeHandler(channel)
@@ -37,13 +39,21 @@ export function registerCookieClearHandlers(ipc: IpcHandleRegistrar = ipcMain): 
     }
   )
 
-  // The jar a server profile's This-device pages use; null when this desktop doesn't host them.
+  ipc.handle(
+    'browser:session:recoverRouteCookies',
+    async (event, args: { recoveryId?: unknown }) => {
+      const recoveryId = targetId(args?.recoveryId)
+      if (!isTrustedBrowserRenderer(event.sender) || !recoveryId) {
+        return false
+      }
+      return recoverClientRouteCookies(recoveryId, event.sender.id).catch(() => false)
+    }
+  )
+
+  // The jar a server profile's This-device pages use.
   ipc.handle(
     'browser:session:clearCookiesForClientHost',
-    async (
-      event,
-      args: { environmentId?: unknown; profileId?: unknown }
-    ): Promise<boolean | null> => {
+    async (event, args: { environmentId?: unknown; profileId?: unknown }): Promise<boolean> => {
       const environmentId = targetId(args?.environmentId)
       const profileId = targetId(args?.profileId)
       if (!isTrustedBrowserRenderer(event.sender) || !environmentId || !profileId) {

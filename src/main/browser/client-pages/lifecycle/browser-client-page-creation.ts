@@ -1,3 +1,4 @@
+import { BrowserRouteCookieRestoreError } from '../../routing/sessions/browser-route-cookie-restore-error'
 import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import { createBrowserClientPageCleanup } from './browser-client-page-cleanup'
 import type { BrowserClientPageNetworkRoute as RetainedNetworkRoute } from '../../network/client-routes/browser-client-page-network-route'
@@ -7,7 +8,10 @@ import {
   assertCurrentBrowserClientPageRenderer
 } from '../execution/browser-client-page-command-admission'
 import { browserClientPageIdentity } from '../renderer/browser-client-page-renderer-contract'
-import type { BrowserClientPageAuthorityIdentity } from '../execution/browser-client-page-command-executor-dependencies'
+import type {
+  BrowserClientPageAuthorityIdentity,
+  BrowserClientPageCommandExecutorDependencies
+} from '../execution/browser-client-page-command-executor-dependencies'
 import { BrowserClientPageCommandError } from '../execution/browser-client-page-command-failure'
 import type { BrowserClientPageGuestBinding } from './browser-client-page-guest-binding'
 import { createBrowserClientPageInventory } from './browser-client-page-inventory'
@@ -28,6 +32,7 @@ type BrowserClientPageCreationDependencies = BrowserClientPageAuthorityIdentity 
   retainNetworkRoute(executionHostKey: string, signal: AbortSignal): Promise<RetainedNetworkRoute>
   retireSupersededExecutionHostPages(route: RetainedNetworkRoute): Promise<void>
   selectRenderer(): BrowserClientPageRenderer
+  onCookieRestoreFailure?: BrowserClientPageCommandExecutorDependencies['onCookieRestoreFailure']
   routeSessions: Pick<BrowserRouteSessionRegistry, 'preparePage'>
   routeWebContents: BrowserClientPageLifecycleRegistry
   guestBinding: BrowserClientPageGuestBinding
@@ -141,6 +146,24 @@ export async function createReservedBrowserClientPage(
     commit(retainedPage)
     return retainedPage
   } catch (error) {
+    if (
+      error instanceof BrowserRouteCookieRestoreError &&
+      !signal.aborted &&
+      renderer?.isCurrent()
+    ) {
+      try {
+        dependencies.onCookieRestoreFailure?.({
+          error,
+          rendererWebContentsId: renderer.rendererWebContentsId,
+          profileId: event.command.browserProfileId,
+          profileLabel: event.command.profile?.label,
+          executionHostKey: event.command.executionHostKey,
+          authorityConnectionIdentity: dependencies.authorityConnectionIdentity
+        })
+      } catch {
+        // A disappearing renderer must not prevent route cleanup.
+      }
+    }
     if (guestBound && registration) {
       dependencies.guestBinding.release(registration)
     }

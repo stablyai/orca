@@ -158,7 +158,7 @@ export class LocalSshBrowserRoute {
   }
 }
 
-const routesByTargetId = new Map<string, LocalSshBrowserRoute>()
+const routesByTargetId = new Map<string, Promise<LocalSshBrowserRoute>>()
 
 async function defaultDependencies(): Promise<LocalSshBrowserRouteDependencies> {
   const [{ resolveBrowserNetworkExecutionRoute }, authority] = await Promise.all([
@@ -175,23 +175,35 @@ export async function retainLocalSshBrowserRoute(
   targetId: string,
   dependencies?: LocalSshBrowserRouteDependencies
 ): Promise<{ host: '127.0.0.1'; port: number }> {
-  let route = routesByTargetId.get(targetId)
-  if (!route) {
-    route = new LocalSshBrowserRoute(targetId, dependencies ?? (await defaultDependencies()))
-    routesByTargetId.set(targetId, route)
+  let creation = routesByTargetId.get(targetId)
+  if (!creation) {
+    creation = Promise.resolve(dependencies ?? defaultDependencies()).then((resolved) => {
+      if (routesByTargetId.get(targetId) !== creation) {
+        throw new Error('browser_local_route_closed')
+      }
+      return new LocalSshBrowserRoute(targetId, resolved)
+    })
+    routesByTargetId.set(targetId, creation)
   }
   try {
+    const route = await creation
+    if (routesByTargetId.get(targetId) !== creation) {
+      throw new Error('browser_local_route_closed')
+    }
     const address = await withTimeout(
       route.listen(),
       SSH_LISTEN_BOUND_MS,
       'browser_session_proxy_timeout'
     )
+    if (routesByTargetId.get(targetId) !== creation) {
+      throw new Error('browser_local_route_closed')
+    }
     return { host: '127.0.0.1', port: address.port }
   } catch (error) {
-    if (routesByTargetId.get(targetId) === route) {
+    if (routesByTargetId.get(targetId) === creation) {
       routesByTargetId.delete(targetId)
+      void creation.then((route) => route.close()).catch(() => {})
     }
-    void route.close().catch(() => {})
     throw error
   }
 }
@@ -199,24 +211,26 @@ export async function retainLocalSshBrowserRoute(
 export async function probeLocalSshBrowserRouteForwarding(
   targetId: string
 ): Promise<'ok' | 'forwarding-blocked' | 'ssh-unavailable'> {
-  const route = routesByTargetId.get(targetId)
-  if (!route) {
-    return 'ssh-unavailable'
-  }
-  return route.probeForwarding()
+  const route = await routesByTargetId.get(targetId)?.catch(() => null)
+  return route ? route.probeForwarding() : 'ssh-unavailable'
+}
+
+async function closeRoute(creation: Promise<LocalSshBrowserRoute>): Promise<void> {
+  const route = await creation.catch(() => null)
+  await route?.close()
 }
 
 export async function closeLocalSshBrowserRouteForTarget(targetId: string): Promise<void> {
-  const route = routesByTargetId.get(targetId)
-  if (!route) {
+  const creation = routesByTargetId.get(targetId)
+  if (!creation) {
     return
   }
   routesByTargetId.delete(targetId)
-  await withTimeout(route.close(), 1_000, 'browser_session_proxy_timeout')
+  await withTimeout(closeRoute(creation), 1_000, 'browser_session_proxy_timeout')
 }
 
 export async function closeAllLocalSshBrowserRoutes(): Promise<void> {
   const routes = [...routesByTargetId.values()]
   routesByTargetId.clear()
-  await Promise.all(routes.map((route) => route.close().catch(() => {})))
+  await Promise.all(routes.map((creation) => closeRoute(creation).catch(() => {})))
 }

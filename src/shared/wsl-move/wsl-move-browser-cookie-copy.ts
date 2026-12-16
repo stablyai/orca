@@ -14,7 +14,8 @@ export const WSL_MOVE_BROWSER_COOKIE_FRESH_PARTITION_REASONS = [
   'destination-not-wsl-host',
   'destination-environment-missing',
   // Another identity already owns the partition name this host derives.
-  'destination-partition-conflict'
+  'destination-partition-conflict',
+  'destination-partition-capacity'
 ] as const
 
 export type WslMoveBrowserCookieFreshPartitionReason =

@@ -1,3 +1,4 @@
+import { finishCookieImport } from '../imports/finish-cookie-import'
 import { session } from 'electron'
 import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { existsSync } from 'node:fs'
@@ -28,73 +29,65 @@ export async function importChromiumCookies(
 
   const targetSession = session.fromPartition(targetPartition)
   // Admit preparation with its writes so queued imports retain no decoded source or snapshot.
-  const result = await withCookieMutationLock(
-    targetSession,
-    async (): Promise<BrowserCookieImportResult> => {
-      let context: ChromiumImportContext | null = null
-      const canWrite = (): boolean =>
-        !isCookieSessionRetired(targetSession) &&
-        !options.signal?.aborted &&
-        (!options.shouldWrite || options.shouldWrite())
-      try {
-        if (!canWrite()) {
-          return options.signal?.aborted
-            ? { ok: false, reason: 'Import was canceled.' }
-            : browserCookieImportFailure('noRefreshSource')
-        }
-        const preparation = await prepareChromiumCookieImport(browser, options, targetSession)
-        if ('result' in preparation) {
-          return preparation.result
-        }
-        context = preparation.context
-        if (options.signal?.aborted) {
-          return { ok: false, reason: 'Import was canceled.' }
-        }
-        const scanResult = scanChromiumCookieRows(context)
-        if (scanResult) {
-          return scanResult
-        }
-        if (!canWrite()) {
-          return options.signal?.aborted
-            ? { ok: false, reason: 'Import was canceled.' }
-            : browserCookieImportFailure('noRefreshSource')
-        }
-        if (options.canRefresh && !(await options.canRefresh())) {
-          return browserCookieImportFailure('noRefreshSource')
-        }
-        const imported = await finalizeChromiumCookieImport(
-          context,
-          targetPartition,
-          canWrite,
-          options.signal
-        )
-        return imported.ok && imported.summary.importedCookies > 0 && options.finishWrite
-          ? await options.finishWrite(imported)
-          : imported
-      } catch (err) {
-        diag(`  SQLite import failed: ${String(err)}`)
-        return browserCookieImportFailure(
-          'importFailedWithLog',
-          { browser: browser.label, logPath: getDiagLogPath() },
-          summarizeCookieImportError(err)
-        )
-      } finally {
-        if (context) {
-          try {
-            context.sourceSnapshot.cleanup()
-          } catch (err) {
-            diag(`  Chromium snapshot cleanup failed: ${String(err)}`)
-          }
+  return withCookieMutationLock(targetSession, async (): Promise<BrowserCookieImportResult> => {
+    let context: ChromiumImportContext | null = null
+    const canWrite = (): boolean =>
+      !isCookieSessionRetired(targetSession) &&
+      !options.signal?.aborted &&
+      (!options.shouldWrite || options.shouldWrite())
+    try {
+      if (!canWrite()) {
+        return options.signal?.aborted
+          ? { ok: false, reason: 'Import was canceled.' }
+          : browserCookieImportFailure('noRefreshSource')
+      }
+      const preparation = await prepareChromiumCookieImport(browser, options, targetSession)
+      if ('result' in preparation) {
+        return preparation.result
+      }
+      context = preparation.context
+      if (options.signal?.aborted) {
+        return { ok: false, reason: 'Import was canceled.' }
+      }
+      const scanResult = scanChromiumCookieRows(context)
+      if (scanResult) {
+        return scanResult
+      }
+      if (!canWrite()) {
+        return options.signal?.aborted
+          ? { ok: false, reason: 'Import was canceled.' }
+          : browserCookieImportFailure('noRefreshSource')
+      }
+      if (options.canRefresh && !(await options.canRefresh())) {
+        return browserCookieImportFailure('noRefreshSource')
+      }
+      const imported = await finalizeChromiumCookieImport(
+        context,
+        targetPartition,
+        canWrite,
+        options.signal
+      )
+      return await finishCookieImport(
+        imported,
+        () => targetSession.cookies.flushStore(),
+        canWrite,
+        options.finishWrite
+      )
+    } catch (err) {
+      diag(`  SQLite import failed: ${String(err)}`)
+      return browserCookieImportFailure(
+        'importFailedWithLog',
+        { browser: browser.label, logPath: getDiagLogPath() },
+        summarizeCookieImportError(err)
+      )
+    } finally {
+      if (context) {
+        try {
+          context.sourceSnapshot.cleanup()
+        } catch (err) {
+          diag(`  Chromium snapshot cleanup failed: ${String(err)}`)
         }
       }
     }
-  )
-  if (result.ok && result.summary.importedCookies > 0) {
-    try {
-      await targetSession.cookies.flushStore()
-    } catch (error) {
-      diag(`  cookie flush failed: ${String(error)}`)
-    }
-  }
-  return result
+  })
 }

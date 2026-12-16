@@ -1,3 +1,4 @@
+import { withRouteCookieBinding } from './browser-route-cookie-restore-error'
 import { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
 import {
   deriveBrowserRoutePartition,
@@ -259,7 +260,7 @@ export class BrowserRouteSessionRegistry {
       proxyEndpoint,
       ...(viewer ? { viewer } : {}),
       dependencies: this.dependencies
-    })
+    }).catch(withRouteCookieBinding(derived))
     return {
       partition: derived.partition,
       bindingFingerprint: derived.bindingFingerprint,

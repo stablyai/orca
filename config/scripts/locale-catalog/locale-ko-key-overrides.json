@@ -1613,9 +1613,6 @@
   "auto.components.settings.BrowserPane.c0f85056d9": {
     "ko": "이 Orca 서버의 브라우저 프로필입니다."
   },
-  "auto.components.settings.BrowserPane.cd47bc9622": {
-    "ko": "새 브라우저 탭의 기본 프로필을 선택합니다. 쿠키를 가져오고 탭별로 프로필을 전환하려면 다음을 이용하세요:"
-  },
   "auto.components.settings.BrowserUseComputerUseNotice.15b5e680ba": {
     "ko": "컴퓨터 사용 열기"
   },

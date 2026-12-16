@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   prepareBrowserRouteSessionPolicy,
+  releaseBrowserRouteSessionPolicyOwnership,
   type BrowserRouteElectronSession,
   type BrowserRouteViewer
 } from './browser-route-session-policy'
@@ -47,38 +48,42 @@ describe('what a client-hosted page sends through its host', () => {
   })
 })
 
-it('revokes a stalled admission before retry even when disconnect also stalls', async () => {
+it('serializes a late native proxy change with retries even after ownership is released', async () => {
   vi.useFakeTimers()
   try {
     const late = Promise.withResolvers<void>()
     const routed = session()
-    let stalled = true
-    routed.setProxy = () => (stalled ? late.promise : Promise.resolve())
-    routed.closeAllConnections = () => (stalled ? late.promise : Promise.resolve())
-    let owner = ''
-    const prepareOwner = (browserProfileId: string) =>
+    const applied: number[] = []
+    routed.setProxy = async ({ proxyRules }) => {
+      const port = Number(new URL(proxyRules).port)
+      if (port === 4100) {
+        await late.promise
+      }
+      applied.push(port)
+    }
+    routed.resolveProxy = async () => `SOCKS5 127.0.0.1:${applied.at(-1)}`
+    const preparePort = (port: number) =>
       prepareBrowserRouteSessionPolicy({
         partition: 'persist:stalled',
-        browserProfileId,
-        proxyEndpoint: { host: '127.0.0.1', port: 4100 },
+        browserProfileId: 'default',
+        proxyEndpoint: { host: '127.0.0.1', port },
         dependencies: {
           getSession: () => routed,
-          setupPolicies: (input) => {
-            owner = input.browserProfileId
-          },
-          clearPolicies: () => {
-            owner = ''
-          }
+          setupPolicies: () => {},
+          clearPolicies: () => {}
         }
       })
-    const first = expect(prepareOwner('old')).rejects.toThrow('browser_session_proxy_timeout')
+    const first = expect(preparePort(4100)).rejects.toThrow('browser_session_proxy_timeout')
     await vi.runAllTimersAsync()
     await first
-    stalled = false
-    await prepareOwner('new')
-    late.resolve()
+    releaseBrowserRouteSessionPolicyOwnership('persist:stalled')
+    const expired = expect(preparePort(4150)).rejects.toThrow('browser_session_proxy_timeout')
     await vi.runAllTimersAsync()
-    expect(owner).toBe('new')
+    await expired
+    const retry = preparePort(4200)
+    late.resolve()
+    await retry
+    expect(applied).toEqual([4100, 4200])
   } finally {
     vi.useRealTimers()
   }

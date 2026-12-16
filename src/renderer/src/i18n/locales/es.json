@@ -9819,8 +9819,6 @@
           "7d4c0a2aa4": "Nombre del perfil",
           "612f7f6861": "No se pudo crear el perfil.",
           "8f22b7580d": "Perfil \"{{value0}}\" creado.",
-          "e4aaf8051b": "menú de la barra de herramientas.",
-          "cd47bc9622": "Selecciona un perfil predeterminado para nuevas pestañas del navegador. Importa cookies y cambia perfiles por pestaña desde el",
           "aa1074bfe9": "Administra perfiles del navegador e importa cookies desde Chrome, Edge, Comet u otros navegadores.",
           "3e46903ad4": "Se usa al escribir texto que no es una URL en la barra de direcciones.",
           "7b225c78f5": "Motor de búsqueda usado al escribir texto que no es una URL en la barra de direcciones.",
@@ -9841,7 +9839,6 @@
         "BrowserProfileRow": {
           "8e636cae25": "Perfil \"{{value0}}\" eliminado.",
           "796d846483": "No se han importado cookies",
-          "c29648fe5b": "Activo",
           "removeProfile": "Eliminar perfil",
           "removeFailed": "No se pudo eliminar el perfil \"{{value0}}\"."
         },

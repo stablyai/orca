@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import {
   parseExecutionHostId,
@@ -146,8 +146,7 @@ async function confirmAndClearProfileCookies({
   const repaired =
     environmentId !== null && getRuntimeEnvironmentRevision(environmentId) !== pairingRevision
   const ok =
-    !repaired &&
-    (await useAppStore.getState().clearBrowserProfileCookies({ ...target, pairingRevision }))
+    !repaired && (await appStoreActions.clearBrowserProfileCookies({ ...target, pairingRevision }))
   if (ok) {
     toast.success(
       local

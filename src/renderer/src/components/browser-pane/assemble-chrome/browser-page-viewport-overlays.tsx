@@ -138,6 +138,7 @@ export function BrowserPageViewportOverlays({
       <BrowserLinkStatusBubble browserPageId={browserTab.id} />
       {showFailureOverlay && browserTab.loadError ? (
         <BrowserPageLoadFailure
+          profileId={importProfileId ?? 'default'}
           browserTab={browserTab}
           loadError={browserTab.loadError}
           failureExternalUrl={failureExternalUrl}
@@ -172,6 +173,7 @@ export function BrowserPageViewportOverlays({
 
 /** Mounted only while the page shows a failure, so its SSH-route reads cost nothing otherwise. */
 function BrowserPageLoadFailure({
+  profileId,
   browserTab,
   loadError,
   failureExternalUrl,
@@ -181,6 +183,7 @@ function BrowserPageLoadFailure({
   autoRetry,
   onRetry
 }: {
+  profileId: string
   browserTab: BrowserPageState
   loadError: BrowserLoadError
   failureExternalUrl: string | null
@@ -194,6 +197,13 @@ function BrowserPageLoadFailure({
   const sshPortForwards = useSshRoutedPagePortForwards(worktreeId, sshRouted)
   return (
     <BrowserLoadFailureOverlay
+      cookieTarget={
+        sshRouted
+          ? ssh.targetId
+            ? { profileId, sshTargetId: ssh.targetId }
+            : undefined
+          : { profileId }
+      }
       loadError={loadError}
       externalUrl={failureExternalUrl}
       onRetry={onRetry}

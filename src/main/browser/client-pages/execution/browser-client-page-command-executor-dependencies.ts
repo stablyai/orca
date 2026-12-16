@@ -1,3 +1,4 @@
+import type { BrowserRouteCookieRestoreError } from '../../routing/sessions/browser-route-cookie-restore-error'
 import type { BrowserClientAutomationMethod } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
 import type { BrowserClientFileChannelTransport } from '../../client-hosts/file-transfers/browser-client-file-channel-transport'
 import type { BrowserClientPageGuestBinding } from '../lifecycle/browser-client-page-guest-binding'
@@ -38,6 +39,14 @@ export type BrowserClientPageCommandExecutorDependencies = BrowserClientPageAuth
     signal: AbortSignal
   ): Promise<BrowserClientPageNetworkRoute>
   selectRenderer(): BrowserClientPageRenderer
+  onCookieRestoreFailure?(input: {
+    error: BrowserRouteCookieRestoreError
+    rendererWebContentsId: number
+    profileId: string
+    profileLabel?: string
+    executionHostKey: string
+    authorityConnectionIdentity: string
+  }): void
   routeSessions: Pick<BrowserRouteSessionRegistry, 'preparePage'>
   routeWebContents: BrowserClientPageLifecycleRegistry
   guestBinding: BrowserClientPageGuestBinding
