@@ -1,3 +1,4 @@
+import { notifyBrowserAgentPageRevealed } from '../../agent-cursor/browser-agent-activity-state'
 import { hideRetainedHostWhileGuestIsBlank } from './browser-client-page-retained-elements'
 import { isWebviewDragPassthroughActive } from '../drag/webview-drag-passthrough'
 import {
@@ -68,6 +69,7 @@ export function syncBrowserClientPagePaintRetention(page: BrowserClientRetainedR
       page.host.style.setProperty(property, value)
     }
   }
+  const revealed = interactive && page.host.inert
   if (page.host.inert !== !interactive) {
     page.host.inert = !interactive
   }
@@ -77,6 +79,10 @@ export function syncBrowserClientPagePaintRetention(page: BrowserClientRetainedR
     }
   } else if (page.host.getAttribute('aria-hidden') !== 'true') {
     page.host.setAttribute('aria-hidden', 'true')
+  }
+  if (revealed) {
+    // Attachment assigns the webview ref just after the initial paint sync returns.
+    queueMicrotask(() => notifyBrowserAgentPageRevealed(page.identity.browserPageId))
   }
 }
 

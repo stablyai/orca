@@ -1,14 +1,10 @@
 import React from 'react'
-import { ArrowRight, CircleDot, FileText, GitBranch, RotateCw, Tag } from 'lucide-react'
+import { ArrowRight, FileText, GitBranch, RotateCw, Tag } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SkeletonBar } from '@/components/ui/skeleton-bar'
 import { ProjectLabelChip } from '@/components/github-project/cells/ProjectCellValueEditors'
 import { useTranslate } from '@/i18n/use-translate'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { issueCacheKey } from '@/store/github/cache/cache-identity'
-import { getWorktreeGitHubIssueRepository } from '../../../../../../shared/worktree/github-issue-repository'
 import type { GitHubWorkItemDetails } from '../../../../../../shared/github/work-items/work-item-types'
 import { ChecksPropertyRow } from './pull-request-checks-property-row'
 import { ConflictsPropertyRow } from './pull-request-conflicts-row'
@@ -30,7 +26,8 @@ type Props = {
   fixChecksAction?: PullRequestPrimaryAiAction | null
   statusRow?: React.ReactNode
 }
-const MONO = 'font-mono text-xs text-foreground'
+// Branch, arrow and base share one face, size and color.
+const BRANCH_TEXT = 'text-xs text-foreground'
 
 function BranchRow({ model, details, detailsLoading }: Props) {
   const t = useTranslate()
@@ -52,7 +49,7 @@ function BranchRow({ model, details, detailsLoading }: Props) {
               type="button"
               aria-label={t('pullRequestSidebar.copyBranch', 'Click to copy branch name')}
               onClick={onCopy}
-              className={`min-w-0 cursor-pointer truncate rounded text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${MONO}`}
+              className={`min-w-0 cursor-pointer truncate rounded text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${BRANCH_TEXT}`}
             >
               {head}
             </button>
@@ -65,7 +62,7 @@ function BranchRow({ model, details, detailsLoading }: Props) {
           <Tooltip>
             <TooltipTrigger asChild>
               <span
-                className={`inline-flex max-w-[45%] shrink-0 items-center gap-1 whitespace-nowrap ${MONO}`}
+                className={`inline-flex max-w-[45%] shrink-0 items-center gap-1 whitespace-nowrap ${BRANCH_TEXT}`}
               >
                 <ArrowRight className="size-3 shrink-0" />
                 <span className="truncate">{base}</span>
@@ -149,62 +146,6 @@ function LabelsRow({ details, detailsLoading, detailsError, onReloadDetails }: P
   )
 }
 
-function IssueRow({ model }: { model: Model }) {
-  const t = useTranslate()
-  const wt = model.activeWorktree
-  const repo = model.repo
-  const cacheKey =
-    repo && wt?.linkedIssue
-      ? issueCacheKey(
-          repo.path,
-          repo.id,
-          wt.linkedIssue,
-          model.settings,
-          repo.connectionId,
-          repo.executionHostId,
-          true,
-          getWorktreeGitHubIssueRepository(wt)
-        )
-      : ''
-  const cached = useAppStoreKey('issueCache', (cache) => (cacheKey ? cache[cacheKey]?.data : null))
-  const linear = wt?.linkedLinearIssue
-  const id = wt?.linkedIssue
-    ? `#${wt.linkedIssue}`
-    : wt?.linkedGitLabIssue
-      ? `#${wt.linkedGitLabIssue}`
-      : linear
-  if (!id) {
-    return null
-  }
-  const orgKey = wt?.linkedLinearIssueOrganizationUrlKey
-  const url = wt?.linkedIssue
-    ? cached?.url
-    : !wt?.linkedGitLabIssue && linear && orgKey
-      ? `https://linear.app/${orgKey}/issue/${linear}`
-      : undefined
-  const text = (
-    <>
-      <span className="whitespace-nowrap text-muted-foreground">{id}</span>
-      {cached?.title && <span className="text-foreground"> {cached.title}</span>}
-    </>
-  )
-  return (
-    <PropertyRow icon={<CircleDot />} label={t('pullRequestSidebar.issueLabel', 'Issue')}>
-      {url ? (
-        <button
-          type="button"
-          className="min-w-0 cursor-pointer rounded text-left leading-6 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          onClick={(e) => openAppHttpLink(url, { event: e })}
-        >
-          {text}
-        </button>
-      ) : (
-        <span className="min-w-0 leading-6">{text}</span>
-      )}
-    </PropertyRow>
-  )
-}
-
 export function PullRequestProperties(p: Props): React.JSX.Element {
   const { model, coldChecks, fixChecksAction } = p
   const showChecks =
@@ -231,7 +172,6 @@ export function PullRequestProperties(p: Props): React.JSX.Element {
         />
       )}
       <LabelsRow {...p} />
-      <IssueRow model={model} />
     </PropertyGrid>
   )
 }

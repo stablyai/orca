@@ -65,7 +65,7 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
         ),
         description: translate(
           'auto.components.settings.experimental.search.agentDashboard.description',
-          'Kanban board for monitoring agents across worktrees, in-window or as a pop-out.'
+          'Track agents across worktrees on a board or in a separate window.'
         ),
         keywords: [
           ...translateSearchKeyword(
@@ -109,7 +109,7 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
         ),
         description: translate(
           'auto.components.settings.experimental.search.sharedCodexServers.description',
-          'Codex chats with the same setup share one background process instead of starting one per chat.'
+          'Run Codex chats with matching settings in one process.'
         ),
         keywords: [
           ...translateSearchKeyword(
@@ -129,11 +129,11 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
       agentHibernation: {
         title: translate(
           'auto.components.settings.experimental.search.agentHibernation.title',
-          'Agent sleep'
+          'Put idle agents to sleep'
         ),
         description: translate(
           'auto.components.settings.experimental.search.agentHibernation.description',
-          'Stops idle background agent terminals after the configured idle window and resumes supported sessions when opened again. Agent sleep preserves launch options for agents started by Orca; manually started agents may resume with current Orca defaults.'
+          'Stop idle background agent terminals. Supported sessions resume when reopened. Manually started agents may use current defaults.'
         ),
         keywords: [
           ...translateSearchKeyword(
@@ -169,7 +169,7 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
         title: translate('settings.experimental.bunAotRuntime.title', 'Bun AOT runtime'),
         description: translate(
           'settings.experimental.bunAotRuntime.description',
-          'Downloads a native ahead-of-time compiled runtime on demand for background helpers (daemon, scanner, backend) to cut memory and startup time.'
+          'Download a native runtime for faster startup and lower memory use.'
         ),
         keywords: [
           ...translateSearchKeyword(

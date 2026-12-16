@@ -14,7 +14,7 @@ import {
   AutomaticAccountSwitchingSetting,
   type useAutomaticAccountSwitching
 } from './providers/AutomaticAccountSwitchingSetting'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SettingsGroup, SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { ClaudeOAuthUsageSetting } from './claude/claude-oauth-usage-setting'
 import { RunningSessionSwitchSetting } from './running-session-switch-setting'
 import {
@@ -91,6 +91,7 @@ export function ProviderSettings({
               }))
             : []
         ).filter(({ account }) => getProviderAccountRuntime(account).runtime === 'host')
+  const includeTitle = t('accounts.directory.include', 'Include in automatic switching')
   const label = t('accounts.directory.settings', '{{provider}} settings', {
     provider: getAgentLabel(provider)
   })
@@ -146,7 +147,7 @@ export function ProviderSettings({
             <p className="py-3 text-sm">
               {t(
                 'accounts.directory.codexSessions',
-                'New Codex sessions use the selected account. Running sessions keep their original login.'
+                'Only new Codex sessions use the selected account.'
               )}
             </p>
           )}
@@ -174,36 +175,37 @@ export function ProviderSettings({
             />
           )}
           {rows.length > 0 && pausedAccounts && provider !== 'antigravity' && (
-            <div className="space-y-3 py-3">
-              <h3 className="text-sm font-medium">
-                {t('accounts.directory.include', 'Include in automatic switching')}
-              </h3>
-              {rows.map(({ account, detail }) => {
-                const primary = getManagedAccountPrimaryLabel(account)
-                const secondary = joinAccountDetails([
-                  account.email !== primary ? account.email : null,
-                  detail
-                ])
-                return (
-                  <label
-                    className="flex items-center justify-between gap-3 text-sm"
-                    key={account.id}
-                  >
-                    <span className="min-w-0 [overflow-wrap:anywhere]">
-                      {primary}
-                      {secondary && (
-                        <span className="block text-settings-detail text-muted-foreground">
-                          {secondary}
-                        </span>
-                      )}
-                    </span>
-                    <Switch
-                      checked={!pausedAccounts.isPaused(provider, account.id)}
-                      onCheckedChange={() => pausedAccounts.toggle(provider, account.id)}
-                    />
-                  </label>
-                )
-              })}
+            <div className="pt-3 pb-1.5">
+              <h3 className="pb-1.5 text-sm font-medium">{includeTitle}</h3>
+              <SettingsGroupScrollRows preserveRowState rowCount={rows.length} label={includeTitle}>
+                {rows.map(({ account, detail }) => {
+                  const primary = getManagedAccountPrimaryLabel(account)
+                  const secondary = joinAccountDetails([
+                    account.email !== primary ? account.email : null,
+                    detail
+                  ])
+                  return (
+                    <label
+                      data-settings-row=""
+                      className="flex items-center justify-between gap-3 py-1.5 text-sm"
+                      key={account.id}
+                    >
+                      <span className="min-w-0 [overflow-wrap:anywhere]">
+                        {primary}
+                        {secondary && (
+                          <span className="block text-settings-detail text-muted-foreground">
+                            {secondary}
+                          </span>
+                        )}
+                      </span>
+                      <Switch
+                        checked={!pausedAccounts.isPaused(provider, account.id)}
+                        onCheckedChange={() => pausedAccounts.toggle(provider, account.id)}
+                      />
+                    </label>
+                  )
+                })}
+              </SettingsGroupScrollRows>
             </div>
           )}
         </div>
