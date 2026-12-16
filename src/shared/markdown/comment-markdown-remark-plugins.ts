@@ -2,12 +2,14 @@ import remarkGfm from 'remark-gfm'
 import type { Pluggable } from 'unified'
 import { remarkGitHubCallouts } from './remark-github-callouts'
 import { remarkLineBreaks } from './remark-line-breaks'
+import { remarkSkipImpossibleGfm } from './remark-gfm-probes'
 import { remarkGfmTagFilter } from './remark-gfm-tag-filter'
 import { commentMarkdownParsePlugins } from '../comment-markdown-parse-plugins'
 
 // Keep image-source discovery on the same grammar as the rendered prose.
 export const commentMarkdownRemarkPlugins = [
   ...commentMarkdownParsePlugins,
+  remarkSkipImpossibleGfm,
   remarkGitHubCallouts,
   remarkLineBreaks,
   remarkGfmTagFilter

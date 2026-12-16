@@ -58,7 +58,6 @@ import {
   hydrateReadAndBotState,
   sanitizeTaskResumeState
 } from './ui-slice-bot-sidebar-hydration'
-import { botSidebarFoldersAfterHydration } from './bot-sidebar-folders-hydration'
 import { hydrateWslMovedSection } from './ui-slice-wsl-moved-section-actions'
 import { hydrateBrowserPaneLayout } from './browser-pane-layout-hydration'
 import { hydrateStatusBarItems } from './ui-slice-hydration-status-bar-items'
@@ -238,7 +237,7 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           localBaseRefSuggestionFirstSkipped: ui.localBaseRefSuggestionFirstSkipped !== false,
           ...hydrateOneShotNoticesSeen(ui),
           ...hydrateWslMovedSection(ui),
-          ...hydrateReadAndBotState(ui, s.botItemActivityMarks, s.activityMarkSeeds),
+          ...hydrateReadAndBotState(ui, s, source),
           workspaceCleanupDismissals: sanitizeWorkspaceCleanupDismissals(
             ui.workspaceCleanup?.dismissals
           ),
@@ -246,11 +245,6 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           activeView: source === 'sync' ? s.activeView : sanitizeHydratedActiveView(ui.activeView),
           persistedUIReady: true
         }
-        hydrated.botSidebarFolders = botSidebarFoldersAfterHydration(
-          source,
-          hydrated.botSidebarFolders,
-          s.botSidebarFolders
-        )
         keepUnchangedHydratedFields(s, hydrated as Partial<UISlice>)
         // Capture authoritative baseline before overlaying dirty/in-flight local fields or their diff vanishes (STA-5781). Nonnumeric width fallback may differ from main until the next drag.
         const authoritative = capturePersistedUIWriteBaseline(hydrated)
@@ -272,6 +266,15 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           if (s.persistedUIWriteInFlightCounts[field]) {
             Object.assign(hydrated, { [field]: local[field] })
           }
+        }
+        if (s.appRailPreview) {
+          // Keep the preview visible while a synced sidebar preference updates its return point.
+          if (s.appRailPreview.sidebarOpen !== hydrated.sidebarOpen) {
+            Object.assign(hydrated, {
+              appRailPreview: { ...s.appRailPreview, sidebarOpen: hydrated.sidebarOpen }
+            })
+          }
+          hydrated.sidebarOpen = s.sidebarOpen
         }
         if (s.rightSidebarOpenBeforeBots !== null) {
           // A bot page keeps its own panel and tab; the workspace choices wait until bots are left.

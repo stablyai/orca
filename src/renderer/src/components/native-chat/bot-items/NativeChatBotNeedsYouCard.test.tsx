@@ -514,7 +514,7 @@ it('does not resolve a newer ask from an older cached read, keeps it open on fai
   }
 })
 
-it('unfolds a folded legacy ask when its item returns to needs_you on named or unnamed notices, without reading untouched historical asks', async () => {
+it('unfolds a folded legacy ask when its item returns to needs_you on a named notice, without reading untouched historical asks', async () => {
   const uid = newItemUid()
   const untouchedUid = newItemUid()
   host.byUid[uid] = { status: 'working', waitingAsk: undefined, lastEventId: 'e10' }
@@ -556,24 +556,9 @@ it('unfolds a folded legacy ask when its item returns to needs_you on named or u
   expect(host.reads.map((read) => read.uid)).toEqual([uid])
   expect(resolvedIds?.has('legacy-1') ?? false).toBe(false)
   expect(queryByText('Needs you')).not.toBeNull()
-
-  // Fold again, then verify an unnamed notice also recovers it without reading untouched historical asks.
-  host.reads = []
-  host.byUid[uid] = { status: 'working', waitingAsk: undefined, lastEventId: 'e13' }
-  itemsNotice([uid])
-  await settle()
-  expect(resolvedIds?.has('legacy-1')).toBe(true)
-
-  host.reads = []
-  host.byUid[uid] = { status: 'needs_you', waitingAsk: undefined, lastEventId: 'e14' }
-  act(() => emitBotsChangedWindowEvent('local', { kinds: ['items'] }))
-  await settle()
-  expect(host.reads.map((read) => read.uid)).toEqual([uid])
-  expect(resolvedIds?.has('legacy-1') ?? false).toBe(false)
-  expect(queryByText('Needs you')).not.toBeNull()
 })
 
-it('re-folds an offscreen legacy ask when answered after an offscreen unfold without reading untouched asks', async () => {
+it('re-folds an offscreen legacy ask when answered after an offscreen unfold on named notices without reading untouched asks', async () => {
   const uid = newItemUid()
   const untouchedUid = newItemUid()
   host.byUid[uid] = { status: 'working', waitingAsk: undefined, lastEventId: 'e10' }
@@ -613,18 +598,61 @@ it('re-folds an offscreen legacy ask when answered after an offscreen unfold wit
   await settle()
   expect(host.reads.map((read) => read.uid)).toEqual([uid])
   expect(resolvedIds?.has('legacy-1')).toBe(true)
+})
 
-  // Repeat via unnamed notice as well.
+it('reads only shown legacy items on an unscoped notice, marks unshown ones stale until shown again, and still reads scoped notices', async () => {
+  const uids = Array.from({ length: 20 }, () => newItemUid())
+  const shownUids = uids.slice(0, 3)
+  const unshownUids = uids.slice(3)
+  const remountUid = unshownUids[0]!
+  const scopedUid = unshownUids[1]!
+
+  for (const uid of shownUids) {
+    host.byUid[uid] = { status: 'needs_you', waitingAsk: undefined, lastEventId: 'e10' }
+  }
+  for (const uid of unshownUids) {
+    host.byUid[uid] = { status: 'working', waitingAsk: undefined, lastEventId: 'e10' }
+  }
+
+  const rows = uids.map((uid, index) => makeAskMessage(`legacy-burst-${index}`, uid))
+  let resolvedIds: ReadonlySet<string> | undefined
+  function Harness({ visibleUids }: { visibleUids: readonly string[] }) {
+    resolvedIds = useResolvedAskMessageIds(true, BOT, rows)
+    return (
+      <NativeChatBotNeedsYouCards
+        items={visibleUids.map((uid) => ({ uid, question: `Question ${uid}?` }))}
+        ownerBotId={BOT.id}
+      />
+    )
+  }
+
+  // All 20 legacy items are read this session, then only 3 stay shown while 17 remain watched but unshown.
+  const { rerender } = render(<Harness visibleUids={uids} />, { wrapper: TooltipProvider })
+  await settle()
+  expect(host.reads).toHaveLength(20)
+  rerender(<Harness visibleUids={shownUids} />)
+  expect(resolvedIds?.has('legacy-burst-3')).toBe(true)
+  expect(resolvedIds?.has('legacy-burst-4')).toBe(true)
+
+  // Unscoped notice reads only the 3 currently shown items and marks the 17 unshown ones stale.
   host.reads = []
-  host.byUid[uid] = { status: 'needs_you', waitingAsk: undefined, lastEventId: 'e13' }
+  host.byUid[remountUid] = { status: 'needs_you', waitingAsk: undefined, lastEventId: 'e11' }
+  host.byUid[scopedUid] = { status: 'needs_you', waitingAsk: undefined, lastEventId: 'e11' }
   act(() => emitBotsChangedWindowEvent('local', { kinds: ['items'] }))
   await settle()
-  expect(resolvedIds?.has('legacy-1') ?? false).toBe(false)
+  expect(host.reads.map((read) => read.uid)).toEqual(shownUids)
 
+  // Showing a stale unshown legacy item again reads it and picks up its updated status.
   host.reads = []
-  host.byUid[uid] = { status: 'working', waitingAsk: undefined, lastEventId: 'e14' }
-  act(() => emitBotsChangedWindowEvent('local', { kinds: ['items'] }))
+  rerender(<Harness visibleUids={[...shownUids, remountUid]} />)
   await settle()
-  expect(host.reads.map((read) => read.uid)).toEqual([uid])
-  expect(resolvedIds?.has('legacy-1')).toBe(true)
+  expect(host.reads).toEqual([{ uid: remountUid, page: { after: 'e10' } }])
+  expect(resolvedIds?.has('legacy-burst-3') ?? false).toBe(false)
+
+  // A scoped notice for another unshown legacy item still reads it immediately.
+  host.reads = []
+  itemsNotice([scopedUid])
+  await settle()
+  expect(host.reads).toEqual([{ uid: scopedUid, page: { after: 'e10' } }])
+  expect(resolvedIds?.has('legacy-burst-4') ?? false).toBe(false)
 })

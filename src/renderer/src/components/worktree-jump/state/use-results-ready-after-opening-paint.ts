@@ -8,14 +8,11 @@ const HIDDEN_WINDOW_FALLBACK_MS = 100
  * False on the render that opens the palette, then true once that frame has painted, so
  * the input shows within a frame and the result index builds right after.
  */
-export function useResultsReadyAfterOpeningPaint(
-  visible: boolean,
-  initialReady = false
-): {
+export function useResultsReadyAfterOpeningPaint(visible: boolean): {
   resultsReady: boolean
   revealResultsNow: () => void
 } {
-  const [ready, setReady] = useState(initialReady)
+  const [ready, setReady] = useState(false)
   // A reopen during the close linger keeps ready: its results are still cached, so nothing rebuilds.
   useEffect(() => {
     if (!visible || ready) {
