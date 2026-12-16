@@ -42,6 +42,7 @@ import {
   remarkNativeChatFileDestinations
 } from './native-chat-markdown-file-destinations'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
+import { withCallerExtension } from './native-chat-markdown-caller-extension'
 import { createNativeChatItemLinkExtension } from './native-chat-markdown-item-links'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
 import {
@@ -328,6 +329,7 @@ export function NativeChatMarkdown({
   slackMentions = false,
   fadeAnimates = true,
   renderImages = true,
+  extension: callerExtension,
   ...props
 }: NativeChatMarkdownProps): React.JSX.Element {
   const onLinkClick = useNativeChatLinkClick()
@@ -340,17 +342,21 @@ export function NativeChatMarkdown({
   const slackPeople = slackMentions ? null : chatSlackPeople
   const extension = useMemo(
     () =>
-      createNativeChatImageExtension(
-        visualExtension,
-        onLinkClick,
-        mentionNames,
-        everyone,
-        slackMentions,
-        slackPeople,
-        renderImages,
-        variant === 'document'
+      withCallerExtension(
+        createNativeChatImageExtension(
+          visualExtension,
+          onLinkClick,
+          mentionNames,
+          everyone,
+          slackMentions,
+          slackPeople,
+          renderImages,
+          variant === 'document'
+        ),
+        callerExtension
       ),
     [
+      callerExtension,
       everyone,
       mentionNames,
       onLinkClick,
