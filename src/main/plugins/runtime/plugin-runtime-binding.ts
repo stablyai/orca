@@ -36,8 +36,8 @@ type PluginEvents = {
   wantsEvent(event: PluginEventName): boolean
   /** The secondary windows drawing an open panel that listens; absent where none are drawn. */
   listeningWindows?(event: PluginEventName): ReadonlySet<string>
-  /** Counts panel subscriptions to `event`; it changes when a panel subscribes and gets a replay. */
-  subscriptionCount?(event: PluginEventName): number
+  /** Counts replays of `event` delivered to panels in `window` (null is main's). */
+  replayCount?(event: PluginEventName, window: string | null): number
 }
 
 type RuntimeDelegateSource = Omit<
@@ -287,6 +287,10 @@ export function watchPluginWorkspaceContext(input: {
   const emitFor = async (window: string | null): Promise<void> => {
     const read = (reads.get(window) ?? 0) + 1
     reads.set(window, read)
+    // Why: a panel that subscribed since the last emit got its context from the bridge's replay,
+    // which this cache never saw; counting this window's replays makes the next change reach it.
+    // Captured before the read so a replay landing during it is never folded into this signature.
+    const replays = input.events.replayCount?.('workspace.changed', window) ?? 0
     const { change, worktreeId } = await readPluginWorkspaceChange(
       input.delegate,
       window ?? undefined
@@ -294,10 +298,12 @@ export function watchPluginWorkspaceContext(input: {
     if (reads.get(window) !== read) {
       return
     }
-    // Why: a panel that subscribed since the last emit got its context from the bridge's replay,
-    // which this cache never saw; counting subscriptions makes the next change reach it too.
-    const subscriptions = input.events.subscriptionCount?.('workspace.changed') ?? 0
-    const signature = JSON.stringify({ worktreeId, change, subscriptions })
+    if ((input.events.replayCount?.('workspace.changed', window) ?? 0) !== replays) {
+      // Why: a replay reached this window's panels while the read waited; either may be stale.
+      schedule()
+      return
+    }
+    const signature = JSON.stringify({ worktreeId, change, replays })
     if (signature !== last.get(window)) {
       last.set(window, signature)
       input.events.emitEvent('workspace.changed', change, window)
@@ -308,10 +314,12 @@ export function watchPluginWorkspaceContext(input: {
     const windows: (string | null)[] = input.events.wantsEvent('workspace.changed')
       ? [null, ...(input.events.listeningWindows?.('workspace.changed') ?? [])]
       : []
-    // Why: a window that stops listening re-subscribes through the bridge's replay, not this cache.
-    for (const window of last.keys()) {
+    // Why: a window that stops listening re-subscribes through the bridge's replay, not this cache,
+    // and a read still pending for it must not publish over that replay.
+    for (const window of reads.keys()) {
       if (!windows.includes(window)) {
         last.delete(window)
+        reads.set(window, (reads.get(window) ?? 0) + 1)
       }
     }
     await Promise.all(windows.map(emitFor))

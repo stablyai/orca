@@ -101,6 +101,8 @@ describe('PluginPanelBridge per-window workspace events', () => {
     ).toBe(1)
     await expect.poll(() => names(heard.main)).toEqual(['A'])
     expect(names(heard.b)).toEqual(['C'])
-    expect(bridge.subscriptionCount('workspace.changed')).toBe(2)
+    // Only the replay that reached its panel counts, and only for the window it was drawn in.
+    expect(bridge.replayCount('workspace.changed', null)).toBe(1)
+    expect(bridge.replayCount('workspace.changed', 'window-b')).toBe(0)
   })
 })

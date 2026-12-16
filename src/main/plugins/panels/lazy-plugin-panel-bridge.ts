@@ -100,8 +100,8 @@ export class LazyPluginPanelBridge {
     return this.bridge?.listeningWindows(event) ?? new Set()
   }
 
-  subscriptionCount(event: PluginEventName): number {
-    return this.bridge?.subscriptionCount(event) ?? 0
+  replayCount(event: PluginEventName, window: string | null): number {
+    return this.bridge?.replayCount(event, window) ?? 0
   }
 
   dataChanged(pluginKey: string, area: PluginDataArea, key: string): void {

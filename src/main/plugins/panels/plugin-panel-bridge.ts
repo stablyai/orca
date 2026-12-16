@@ -82,7 +82,8 @@ export class PluginPanelBridge {
   private readonly replays = new Map<string, Set<PluginEventName>>()
   // Workspace events delivered to each panel, so a replay that a newer event overtook is dropped.
   private readonly workspaceDeliveries = new Map<string, number>()
-  private workspaceSubscriptions = 0
+  // Workspace replays delivered by window (null is main's), so the watcher re-sends only there.
+  private readonly workspaceReplays = new Map<string | null, number>()
 
   constructor(private readonly deps: PluginPanelBridgeDependencies) {}
 
@@ -131,7 +132,6 @@ export class PluginPanelBridge {
     // Why: a panel that subscribes after the last change (or before Orca focused a workspace)
     // would otherwise show nothing until the next one.
     if (event === 'workspace.changed') {
-      this.workspaceSubscriptions += 1
       const owed = this.replays.get(panelId) ?? new Set<PluginEventName>()
       owed.add(event)
       this.replays.set(panelId, owed)
@@ -149,9 +149,9 @@ export class PluginPanelBridge {
     }
     this.replays.delete(panelId)
     for (const event of owed) {
-      const window = this.windowOf(channel) ?? undefined
+      const window = this.windowOf(channel)
       const delivered = this.workspaceDeliveries.get(panelId) ?? 0
-      const { context } = (await readPluginWorkspaceChange(delegate, window)).change
+      const { context } = (await readPluginWorkspaceChange(delegate, window ?? undefined)).change
       const payload = { context: pluginFrameWorkspaceContext(context) }
       if (
         // Why: a newer workspace event that reached the panel while this read waited is fresher.
@@ -161,6 +161,7 @@ export class PluginPanelBridge {
         pluginEventCapabilityGranted(event, this.deps.grantedCapabilities(channel.pluginKey))
       ) {
         channel.deliver({ kind: 'event', event, payload })
+        this.workspaceReplays.set(window, (this.workspaceReplays.get(window) ?? 0) + 1)
       }
     }
   }
@@ -282,9 +283,10 @@ export class PluginPanelBridge {
     return delivered
   }
 
-  /** How many times a panel subscribed to `event`; only `workspace.changed` is counted. */
-  subscriptionCount(event: PluginEventName): number {
-    return event === 'workspace.changed' ? this.workspaceSubscriptions : 0
+  /** How many replays of `event` reached panels in `window` (null is main's); only
+   *  `workspace.changed` is replayed. */
+  replayCount(event: PluginEventName, window: string | null): number {
+    return event === 'workspace.changed' ? (this.workspaceReplays.get(window) ?? 0) : 0
   }
 
   /** Storage or settings changed: open panels and a running worker re-read the key. */

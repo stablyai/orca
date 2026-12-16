@@ -115,7 +115,7 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
         emitEvent: (event, payload, window) => pluginService.emitEvent(event, payload, window),
         wantsEvent: (event) => pluginService.wantsEvent(event),
         listeningWindows: (event) => pluginService.panelBridge.listeningWindows(event),
-        subscriptionCount: (event) => pluginService.panelBridge.subscriptionCount(event)
+        replayCount: (event, window) => pluginService.panelBridge.replayCount(event, window)
       },
       onSessionWritten: (listener) => store.onWorkspaceSessionWritten(listener),
       onStateWritten: (listener) => store.onStateWritten(listener),
