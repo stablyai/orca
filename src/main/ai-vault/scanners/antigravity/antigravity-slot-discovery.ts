@@ -94,8 +94,8 @@ export async function discoverAntigravitySessionSlotRoot(args: {
     agent: 'antigravity',
     rootDir: slotsRoot,
     files: [],
-    antigravityArtifactPaths,
-    antigravityConversationIds
+    antigravityArtifactPaths: new Map(),
+    antigravityConversationIds: new Set()
   })
 
   const recordObservedConversation = (

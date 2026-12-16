@@ -146,13 +146,16 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
 
   afterAll(disposeRealOrcaJournalWorker)
 
-  it('bounds slot readdirs and summary SQLite queries across cold, warm, scoped, and non-journal scans while reflecting mutations', async () => {
+  async function createWorkspaces(): Promise<string[]> {
     const cwds = Array.from({ length: 6 }, (_, i) => join(root, `repo-${i}`))
-    for (const c of cwds) {
-      await mkdir(c, { recursive: true })
-    }
+    await Promise.all(cwds.map((c) => mkdir(c, { recursive: true })))
+    return cwds
+  }
 
-    // 1. Journal-backed profile: 24 slots (21 single-conversation active in journal + 3 cleared with 2 convs each).
+  it('bounds slot readdirs and summary SQLite queries for journal-backed slots across cold, warm, scoped, and live-mutation scans', async () => {
+    const cwds = await createWorkspaces()
+
+    // 24 slots: 21 single-conversation active in journal + 3 cleared with 2 convs each.
     const journalUserData = join(root, 'ud-journal')
     const journalScanDir = join(root, 'scan-journal')
     await mkdir(journalScanDir, { recursive: true })
@@ -162,39 +165,41 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
       antigravitySessionSlotsDirs: antigravitySessionSlotRoots(journalUserData, { userHome: root })
     }
     const journalSeeds: Parameters<typeof seedJournalDb>[1][number][] = []
-    for (let i = 0; i < 24; i++) {
-      const chatId = `832199e5-dead-4eef-b001-${String(i).padStart(12, '0')}`
-      const cwd = cwds[i % cwds.length]!
-      const slotDir = antigravitySessionSlotDir(journalUserData, chatId)
-      const mtimeMs = BASE_TIME + i * 1_000
-      const activeId = `conv-active-${i}`
-      const convs =
-        i < 3
-          ? [
-              {
-                id: `conv-cleared-${i}`,
-                text: `Cleared ${i}`,
-                title: `Cleared Title ${i}`,
-                mtimeMs: mtimeMs - 500
-              },
-              { id: activeId, text: `Active ${i}`, title: `Active Title ${i}`, mtimeMs }
-            ]
-          : [{ id: activeId, text: `Active ${i}`, title: `Active Title ${i}`, mtimeMs }]
-      await seedSlot({ slotDir, cwd, conversations: convs, mtimeMs })
-      journalSeeds.push({
-        record: makeRecord({
-          sessionId: chatId,
-          provider: 'antigravity',
-          workspaceId: `repo::${cwd}`,
-          launchDirectory: cwd,
-          conversationName: `Active Title ${i}`,
-          handle: acpHandle('antigravity', activeId)
-        }),
-        lastActivityAt: mtimeMs,
-        lastSequence: 4,
-        messages: [{ itemId: `m-${i}`, ordinal: 1, role: 'user' as const, text: `Active ${i}` }]
+    await Promise.all(
+      Array.from({ length: 24 }, async (_, i) => {
+        const chatId = `832199e5-dead-4eef-b001-${String(i).padStart(12, '0')}`
+        const cwd = cwds[i % cwds.length]!
+        const slotDir = antigravitySessionSlotDir(journalUserData, chatId)
+        const mtimeMs = BASE_TIME + i * 1_000
+        const activeId = `conv-active-${i}`
+        const convs =
+          i < 3
+            ? [
+                {
+                  id: `conv-cleared-${i}`,
+                  text: `Cleared ${i}`,
+                  title: `Cleared Title ${i}`,
+                  mtimeMs: mtimeMs - 500
+                },
+                { id: activeId, text: `Active ${i}`, title: `Active Title ${i}`, mtimeMs }
+              ]
+            : [{ id: activeId, text: `Active ${i}`, title: `Active Title ${i}`, mtimeMs }]
+        await seedSlot({ slotDir, cwd, conversations: convs, mtimeMs })
+        journalSeeds.push({
+          record: makeRecord({
+            sessionId: chatId,
+            provider: 'antigravity',
+            workspaceId: `repo::${cwd}`,
+            launchDirectory: cwd,
+            conversationName: `Active Title ${i}`,
+            handle: acpHandle('antigravity', activeId)
+          }),
+          lastActivityAt: mtimeMs,
+          lastSequence: 4,
+          messages: [{ itemId: `m-${i}`, ordinal: 1, role: 'user' as const, text: `Active ${i}` }]
+        })
       })
-    }
+    )
     seedJournalDb(journalRoots.orcaJournalDbPath, journalSeeds)
 
     // Cold uncached scan: skips `<slot>/` and `.system_generated/` listings and avoids workspace SQLite queries for active journal slots.
@@ -276,8 +281,10 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
       limitPerAgent: 50
     })
     expect(afterNewConv.sessions.some((s) => s.sessionId === 'conv-newly-cleared-10')).toBe(true)
+  })
 
-    // 2. Non-journal profile: 12 isolated slots with no journal DB at all.
+  it('bounds slot readdirs and summary SQLite queries for non-journal isolated slots across cold and warm scans', async () => {
+    const cwds = await createWorkspaces()
     const rawUserData = join(root, 'ud-raw')
     const rawScanDir = join(root, 'scan-raw')
     await mkdir(rawScanDir, { recursive: true })
@@ -286,20 +293,22 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
       ...isolatedScanRoots(rawScanDir),
       antigravitySessionSlotsDirs: antigravitySessionSlotRoots(rawUserData, { userHome: root })
     }
-    for (let i = 0; i < 12; i++) {
-      const chatId = `832199e5-dead-4eef-b002-${String(i).padStart(12, '0')}`
-      const cwd = cwds[i % cwds.length]!
-      const slotDir = antigravitySessionSlotDir(rawUserData, chatId)
-      const mtimeMs = BASE_TIME + i * 1_000
-      await seedSlot({
-        slotDir,
-        cwd,
-        conversations: [
-          { id: `raw-conv-${i}`, text: `Raw ${i}`, title: `Raw Title ${i}`, mtimeMs }
-        ],
-        mtimeMs
+    await Promise.all(
+      Array.from({ length: 12 }, (_, i) => {
+        const chatId = `832199e5-dead-4eef-b002-${String(i).padStart(12, '0')}`
+        const cwd = cwds[i % cwds.length]!
+        const slotDir = antigravitySessionSlotDir(rawUserData, chatId)
+        const mtimeMs = BASE_TIME + i * 1_000
+        return seedSlot({
+          slotDir,
+          cwd,
+          conversations: [
+            { id: `raw-conv-${i}`, text: `Raw ${i}`, title: `Raw Title ${i}`, mtimeMs }
+          ],
+          mtimeMs
+        })
       })
-    }
+    )
 
     // Cold non-journal scan: skips intermediate `<slot>/` and `.system_generated/` dirs (1 + 3*12 = 37, before: 61).
     resetCounts(rawSlotsRoot)
@@ -316,8 +325,10 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
     expect(counts.slotReaddirs).toBe(1)
     expect(counts.summaryWorkspaceQueries).toBe(0)
     expect(counts.summaryTitleQueries).toBe(0)
+  })
 
-    // Cold scoped scan on fresh profile skips title lookups for out-of-scope slots.
+  it('skips summary title lookups for out-of-scope slots on cold scoped scans', async () => {
+    const cwds = await createWorkspaces()
     const scopedOnlyUserData = join(root, 'ud-scoped-cold')
     const scopedOnlyScanDir = join(root, 'scan-scoped-cold')
     await mkdir(scopedOnlyScanDir, { recursive: true })
@@ -328,20 +339,22 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
         userHome: root
       })
     }
-    for (let i = 0; i < 12; i++) {
-      const chatId = `832199e5-dead-4eef-b003-${String(i).padStart(12, '0')}`
-      const cwd = cwds[i % cwds.length]!
-      const slotDir = antigravitySessionSlotDir(scopedOnlyUserData, chatId)
-      const mtimeMs = BASE_TIME + i * 1_000
-      await seedSlot({
-        slotDir,
-        cwd,
-        conversations: [
-          { id: `scoped-conv-${i}`, text: `Scoped ${i}`, title: `Scoped Title ${i}`, mtimeMs }
-        ],
-        mtimeMs
+    await Promise.all(
+      Array.from({ length: 12 }, (_, i) => {
+        const chatId = `832199e5-dead-4eef-b003-${String(i).padStart(12, '0')}`
+        const cwd = cwds[i % cwds.length]!
+        const slotDir = antigravitySessionSlotDir(scopedOnlyUserData, chatId)
+        const mtimeMs = BASE_TIME + i * 1_000
+        return seedSlot({
+          slotDir,
+          cwd,
+          conversations: [
+            { id: `scoped-conv-${i}`, text: `Scoped ${i}`, title: `Scoped Title ${i}`, mtimeMs }
+          ],
+          mtimeMs
+        })
       })
-    }
+    )
     resetCounts(scopedOnlySlotsRoot)
     const coldScoped = await scanAiVaultSessions({
       ...scopedOnlyRoots,
