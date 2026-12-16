@@ -27,12 +27,12 @@ import {
 } from './bot-group-membership'
 import {
   assertGroupQueuedMessageAllowed,
-  readBotGroup,
   resumePendingGroupDeliveries,
   sendBotGroupMessage,
   type SendBotGroupMessageOptions
 } from './bot-group-delivery'
 import { readBotGroupTurnRows } from './bot-group-turn-rows'
+import { readBotGroup } from './bot-group-read'
 import { stopBotGroup } from './bot-group-stop'
 import type { BotGroupTranscript } from '../../shared/bots/bot-group-transcript'
 import { readBotGroupReplies } from './bot-group-transcript-read'
@@ -305,10 +305,7 @@ export class BotGroupRuntime {
     if (includeReplies && replyRange) {
       return readBotGroupReplies(this, groupId, threadId, replyRange)
     }
-    const page = readBotGroup(this, groupId, params.beforeSequence, threadId)
-    return includeReplies
-      ? { ...page, replyCursor: this.store.roomReplies.latestBotGroupReplyId(groupId, threadId) }
-      : page
+    return readBotGroup(this, groupId, params.beforeSequence, threadId, includeReplies)
   }
   turnRows = (params: z.infer<typeof BotGroupTurnRows>, signal?: AbortSignal) =>
     readBotGroupTurnRows(this, params.groupId, params.operationId, params.threadId, signal)
@@ -331,7 +328,8 @@ export class BotGroupRuntime {
     messages: T[]
   ) => narrowGroupMailBatch(this, sessionId, messages)
   captureLiveOperation = (sessionId: string) => liveGroupOperation(this, sessionId)
-  answerTurn = (sessionId: string, text: string) => groupAnswerTurn(this, sessionId, text)
+  answerTurn = (sessionId: string, text: string, rootRequestId: string) =>
+    groupAnswerTurn(this, sessionId, text, rootRequestId)
   noteMailed = (operationId: string | undefined, botId: string) =>
     noteGroupTurnMailed(this, operationId, botId)
   saveAnswer = (operationId: string, text: string) => saveGroupPeerAnswer(this, operationId, text)

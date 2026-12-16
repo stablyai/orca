@@ -86,7 +86,13 @@ export async function handOffGroupMentions(
       .message(message.id)
       ?.turns.find((candidate) => candidate.operationId === turn.operationId)
     const root = groups.store.message(rootRequestId)
-    if (!speaking || speaking.handedOff || !root || !startsBotGroupRequest(root)) {
+    if (
+      !speaking ||
+      speaking.handedOff ||
+      !root ||
+      root.responsibilityRouted ||
+      !startsBotGroupRequest(root)
+    ) {
       return []
     }
     const room = groups.store.room(groupId, threadId)

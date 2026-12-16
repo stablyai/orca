@@ -63,7 +63,7 @@ export async function completedGroupReplies(
       reply ? stripQuietBotMarker(reply) : reply,
       answers.get(turn.operationId) ?? turn.answer
     )
-    if (text) {
+    if (text && !turn.internal) {
       completed.set(turn.operationId, text)
     }
   }
