@@ -1,95 +1,89 @@
 import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
-import { BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import { BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH as MAX_URL } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import {
-  normalizeBrowserNavigationUrl,
-  redactKagiSessionToken
+  normalizeBrowserNavigationUrl as normUrl,
+  redactKagiSessionToken as redact
 } from '../../../../shared/browser/navigation/browser-url'
 import { getBrowserPageIdleDiscard } from '../../guest-lifecycle/browser-page-idle-discard'
 import {
-  abortClientPageUnloadProbe,
+  abortClientPageUnloadProbe as abortProbe,
   type ClientPageUnloadProbe
 } from './browser-client-page-free-probe'
 import type {
-  BrowserClientPageMemorySaverHost,
+  BrowserClientPageMemorySaverHost as SaverHost,
   WakeEntry
 } from './browser-client-page-freed-operations'
 import {
   awaitWithSignal,
-  trackRetiringFreedPage,
+  trackRetiringFreedPage as trackFreed,
   type FreedPage
 } from './browser-client-page-freed-record'
-import type { BrowserClientRetainedPage } from './browser-client-page-retained-state'
+import { detachPage, type BrowserClientRetainedPage } from './browser-client-page-retained-state'
 
-const MAX_URL = BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH
-
-export class BrowserClientPageExecutionTracker {
+export class ExecutionTracker {
   private readonly active = new Map<string, { count: number; waiters: Set<() => void> }>()
-  isActive = (pageId: string): boolean => this.active.has(pageId)
-  enter(pageId: string): void {
-    const e = this.active.get(pageId) ?? { count: 0, waiters: new Set<() => void>() }
-    e.count += 1
-    this.active.set(pageId, e)
+  isActive = (id: string): boolean => this.active.has(id)
+  enter(id: string): void {
+    const e = this.active.get(id) ?? { count: 0, waiters: new Set<() => void>() }
+    this.active.set(id, ((e.count += 1), e))
   }
-  leave(pageId: string): void {
-    const e = this.active.get(pageId)
+  leave(id: string): void {
+    const e = this.active.get(id)
     if (e && --e.count === 0) {
-      this.active.delete(pageId)
+      this.active.delete(id)
       e.waiters.forEach((n) => n())
     }
   }
-  wait(pageId: string, signal: AbortSignal): Promise<void> {
-    const e = this.active.get(pageId)
-    if (!e) {
-      return Promise.resolve()
-    }
-    if (signal.aborted) {
-      return awaitWithSignal(new Promise<void>(() => {}), signal)
+  wait(id: string, signal: AbortSignal): Promise<void> {
+    const e = this.active.get(id)
+    if (!e || signal.aborted) {
+      return e ? awaitWithSignal(new Promise<void>(() => {}), signal) : Promise.resolve()
     }
     let notify: (() => void) | undefined
-    const done = new Promise<void>((r) => e.waiters.add((notify = r)))
-    return awaitWithSignal(done, signal).finally(() => notify && e.waiters.delete(notify))
+    return awaitWithSignal(new Promise<void>((r) => e.waiters.add((notify = r))), signal).finally(
+      () => notify && e.waiters.delete(notify)
+    )
   }
-  clear(): void {
-    this.active.forEach((e) => {
-      const ws = [...e.waiters]
-      e.waiters.clear()
-      ws.forEach((n) => n())
-    })
-  }
+  clear = (): void => this.active.forEach((e) => (e.waiters.forEach((n) => n()), e.waiters.clear()))
 }
-export type WakePlanContext = {
-  browserPageId: string
-  targetRendererWebContentsId: number | undefined
-  retriedAfterWake: boolean
+
+export type WakePlanDeps = {
   waking: Map<string, WakeEntry>
   freed: Map<string, FreedPage>
   probing: ReadonlyMap<string, ClientPageUnloadProbe>
-  execution: BrowserClientPageExecutionTracker
-  host: BrowserClientPageMemorySaverHost
+  execution: ExecutionTracker
+  host: SaverHost
   reopening: Map<string, Promise<void>>
-  aborted: boolean
+  aborted: () => boolean
   signal: () => AbortSignal
-  remake: (targetId: number | undefined) => Promise<void>
-  recreate: (freed: FreedPage, entry: WakeEntry, targetId: number) => Promise<void>
-  retryAfterWake: () => Promise<boolean> | null
+  remake: (id: string, targetId: number | undefined) => Promise<void>
+  recreate: (id: string, freed: FreedPage, entry: WakeEntry, targetId: number) => Promise<void>
 }
-const settleOk = (p: Promise<void>): Promise<boolean> =>
-  p.then(
-    () => true,
-    () => false
-  )
+
+const settleOk = (p: Promise<void>) => p.then(() => true).catch(() => false)
 const safeUrl = (raw?: string): string | undefined => {
-  const norm = raw ? normalizeBrowserNavigationUrl(raw) : null
-  return !norm || norm.startsWith('file:') ? undefined : redactKagiSessionToken(norm)
+  const norm = raw ? normUrl(raw) : null
+  return !norm || norm.startsWith('file:') ? undefined : redact(norm)
 }
-export function resolveRelocationUrl(liveRaw?: string, recordedRaw?: string) {
-  const live = safeUrl(liveRaw)
-  const recorded = safeUrl(recordedRaw)
+const onTarget = (page: BrowserClientRetainedPage | undefined, targetId: number): boolean =>
+  Boolean(page && page.renderer.rendererWebContentsId === targetId && page.renderer.isCurrent())
+const matchesGen = (gen: number | undefined, expected: number | undefined): boolean =>
+  expected === undefined || gen === expected
+const canSelect = (host: SaverHost, id: number): boolean => {
+  try {
+    return Boolean(host.dependencies.selectRenderer(id))
+  } catch {
+    return false
+  }
+}
+export function resolveRelocationUrl(liveRaw?: string, recordedRaw?: string, pendingRaw?: string) {
+  const [live, recorded, pending] = [safeUrl(liveRaw), safeUrl(recordedRaw), safeUrl(pendingRaw)]
+  const fallback = pending ?? recorded
   // A guest moved before its navigation commits can still report about:blank.
   const chosen =
-    (!live || live === ORCA_BROWSER_BLANK_URL) && recorded && recorded !== ORCA_BROWSER_BLANK_URL
-      ? recorded
-      : (live ?? recorded)
+    (!live || live === ORCA_BROWSER_BLANK_URL) && fallback && fallback !== ORCA_BROWSER_BLANK_URL
+      ? fallback
+      : (live ?? fallback)
   return !chosen
     ? {}
     : chosen.length <= MAX_URL
@@ -100,7 +94,7 @@ export function resolveRelocationUrl(liveRaw?: string, recordedRaw?: string) {
 }
 export function startTrackedWakeEntry(
   waking: Map<string, WakeEntry>,
-  browserPageId: string,
+  id: string,
   needsReopen: boolean,
   targetRendererWebContentsId: number | undefined,
   run: (entry: WakeEntry) => Promise<void>
@@ -111,146 +105,120 @@ export function startTrackedWakeEntry(
     reopened: false,
     ...(targetRendererWebContentsId !== undefined ? { targetRendererWebContentsId } : {})
   }
-  entry.promise = run(entry).finally(() => {
-    if (waking.get(browserPageId) === entry) {
-      waking.delete(browserPageId)
-    }
-  })
-  waking.set(browserPageId, entry)
-  return entry
+  entry.promise = run(entry).finally(() => waking.get(id) === entry && waking.delete(id))
+  return (waking.set(id, entry), entry)
 }
-const isLiveOnTarget = (page: BrowserClientRetainedPage | undefined, targetId: number): boolean =>
-  Boolean(page && page.renderer.rendererWebContentsId === targetId && page.renderer.isCurrent())
-const canSelect = (host: BrowserClientPageMemorySaverHost, targetId: number): boolean => {
+export function resolveWakePlan(
+  deps: WakePlanDeps,
+  id: string,
+  targetId?: number,
+  expectedGen?: number,
+  retried = false
+): Promise<boolean> | null {
+  const { host } = deps
   try {
-    host.dependencies.selectRenderer(targetId)
-    return true
-  } catch {
-    return false
-  }
-}
-
-function commitRelocationFreedPage(
-  ctx: WakePlanContext,
-  targetId: number
-): FreedPage | null | false {
-  const { browserPageId: id, host } = ctx
-  const page = host.pages.get(id)
-  if (isLiveOnTarget(page, targetId)) {
-    return null
-  }
-  if (
-    !page ||
-    page.retiring ||
-    page.reconciling ||
-    page.inventory.state !== 'active' ||
-    !host.isSettled(id)
-  ) {
-    return false
-  }
-  ctx.reopening.delete(id)
-  const guestId = page.registration.webContentsId
-  const { inventoryUrl, restoreUrl } = resolveRelocationUrl(
-    host.dependencies.readGuestUrl?.(guestId),
-    page.inventory.currentUrl
-  )
-  page.releaseAvailabilityWatch?.()
-  page.releaseAvailabilityWatch = undefined
-  host.pages.delete(id)
-  host.dependencies.guestBinding.release(page.registration, 'guest-destroyed')
-  const scheduler = getBrowserPageIdleDiscard()
-  scheduler.retired(id, guestId)
-  void page.lifecycleClaim.whenDestroyed.then(() => scheduler.destroyed(id, guestId))
-  // Explicit window transfer replaces the guest directly without Memory Saver's idle-unload guard.
-  const freed: FreedPage = {
-    inventory: Object.freeze(
-      inventoryUrl ? { ...page.inventory, currentUrl: inventoryUrl } : { ...page.inventory }
-    ),
-    createEvent: page.createEvent,
-    ...(restoreUrl ? { restoreUrl } : {}),
-    ...(page.metadataRevision ? { metadataRevision: page.metadataRevision } : {}),
-    rendererWebContentsId: targetId,
-    retiring: host.cleanupPage(page)
-  }
-  trackRetiringFreedPage(id, freed, ctx.freed, host.failedPages)
-  return freed
-}
-function startRelocation(ctx: WakePlanContext, targetId: number): Promise<boolean> | null {
-  const { browserPageId: id, host } = ctx
-  if (!canSelect(host, targetId)) {
-    return null
-  }
-  const startNow = (): Promise<boolean> | null => {
-    if (ctx.waking.has(id)) {
-      return resolveWakePlan(ctx)
-    }
-    if (ctx.freed.has(id)) {
-      return settleOk(ctx.remake(targetId))
-    }
-    const freed = commitRelocationFreedPage(ctx, targetId)
-    return freed
-      ? settleOk(
-          startTrackedWakeEntry(ctx.waking, id, true, targetId, (e) =>
-            ctx.recreate(freed, e, targetId)
-          ).promise
-        )
-      : freed === null
-        ? Promise.resolve(true)
-        : null
-  }
-  const busy = () => ctx.probing.has(id) || ctx.execution.isActive(id)
-  if (!busy()) {
-    return startNow()
-  }
-  // Drain active commands before inserting into waking so closePage/retirePage cannot deadlock.
-  return (async () => {
-    const signal = ctx.signal()
-    while (!signal.aborted && busy()) {
-      await abortClientPageUnloadProbe(ctx.probing, id)
-      await ctx.execution.wait(id, signal)
-    }
-    if (signal.aborted) {
-      return false
-    }
-    host.assertAvailable()
-    host.dependencies.selectRenderer(targetId)
-    return (await startNow()) ?? false
-  })().catch(() => false)
-}
-export function resolveWakePlan(ctx: WakePlanContext): Promise<boolean> | null {
-  const { browserPageId: id, targetRendererWebContentsId: targetId, host } = ctx
-  try {
-    if (ctx.aborted) {
+    if (deps.aborted()) {
       return null
     }
     host.assertAvailable()
   } catch {
     return null
   }
-  const existingWake = ctx.waking.get(id)
-  if (existingWake) {
-    if (targetId === undefined || existingWake.targetRendererWebContentsId === targetId) {
-      existingWake.needsReopen = true
-      return settleOk(existingWake.promise)
+  const existing = deps.waking.get(id)
+  if (existing) {
+    const gen = host.pages.get(id)?.generation ?? deps.freed.get(id)?.inventory.pageHostGeneration
+    if (gen !== undefined && !matchesGen(gen, expectedGen)) {
+      return null
     }
-    const onTarget = () => isLiveOnTarget(host.pages.get(id), targetId)
-    return ctx.retriedAfterWake
-      ? existingWake.promise.then(onTarget, () => false)
-      : existingWake.promise
+    if (targetId === undefined || existing.targetRendererWebContentsId === targetId) {
+      existing.needsReopen = true
+      return settleOk(existing.promise)
+    }
+    const done = () =>
+      onTarget(host.pages.get(id), targetId) &&
+      matchesGen(host.pages.get(id)?.generation, expectedGen)
+    return retried
+      ? existing.promise.then(done, () => false)
+      : existing.promise
           .catch(() => {})
-          .then(() => (onTarget() ? true : (ctx.retryAfterWake() ?? false)))
+          .then(() =>
+            done() ? true : (resolveWakePlan(deps, id, targetId, expectedGen, true) ?? false)
+          )
   }
-  if (ctx.freed.has(id)) {
-    return targetId !== undefined && !canSelect(host, targetId)
+  const freed = deps.freed.get(id)
+  if (freed) {
+    return !matchesGen(freed.inventory.pageHostGeneration, expectedGen) ||
+      (targetId !== undefined && !canSelect(host, targetId))
       ? null
-      : settleOk(ctx.remake(targetId))
+      : settleOk(deps.remake(id, targetId))
   }
   const live = host.pages.get(id)
+  const creating = host.creatingPages.get(id)
   if (
-    targetId !== undefined &&
-    ((live && !isLiveOnTarget(live, targetId)) || (!live && host.creatingPages.has(id)))
+    targetId === undefined ||
+    !(
+      (live && matchesGen(live.generation, expectedGen) && !onTarget(live, targetId)) ||
+      (!live && creating && matchesGen(creating.pageHostGeneration, expectedGen))
+    )
   ) {
-    return startRelocation(ctx, targetId)
+    return deps.reopening.has(id) && matchesGen(live?.generation, expectedGen)
+      ? Promise.resolve(true)
+      : null
   }
-  return ctx.reopening.has(id) ? Promise.resolve(true) : null
+  if (!canSelect(host, targetId)) {
+    return null
+  }
+  const busy = () => deps.probing.has(id) || deps.execution.isActive(id)
+  if (!busy()) {
+    const settled = live && !live.retiring && !live.reconciling && live.inventory.state === 'active'
+    if (!settled || !host.isSettled(id)) {
+      return null
+    }
+    const pendingUrl = deps.reopening.has(id) ? live.pendingRestoreUrl : undefined
+    deps.reopening.delete(id)
+    const guestId = live.registration.webContentsId
+    const { inventoryUrl, restoreUrl } = resolveRelocationUrl(
+      host.dependencies.readGuestUrl?.(guestId),
+      live.inventory.currentUrl,
+      pendingUrl
+    )
+    detachPage(host.pages, id, live, host.dependencies.guestBinding)
+    const scheduler = getBrowserPageIdleDiscard()
+    scheduler.retired(id, guestId)
+    void live.lifecycleClaim.whenDestroyed.then(() => scheduler.destroyed(id, guestId))
+    // Explicit window transfer replaces the guest directly without Memory Saver's idle-unload guard.
+    const next: FreedPage = {
+      inventory: Object.freeze(
+        inventoryUrl ? { ...live.inventory, currentUrl: inventoryUrl } : { ...live.inventory }
+      ),
+      createEvent: live.createEvent,
+      restoreUrl,
+      metadataRevision: live.metadataRevision,
+      rendererWebContentsId: targetId,
+      retiring: host.cleanupPage(live)
+    }
+    trackFreed(id, next, deps.freed, host.failedPages)
+    return settleOk(
+      startTrackedWakeEntry(deps.waking, id, true, targetId, (e) =>
+        deps.recreate(id, next, e, targetId)
+      ).promise
+    )
+  }
+  // Drain active commands before inserting into waking so closePage/retirePage cannot deadlock.
+  return (async () => {
+    const signal = deps.signal()
+    while (!signal.aborted && busy()) {
+      await abortProbe(deps.probing, id)
+      await deps.execution.wait(id, signal)
+    }
+    if (signal.aborted) {
+      return false
+    }
+    host.assertAvailable()
+    host.dependencies.selectRenderer(targetId)
+    const cur = host.pages.get(id)
+    return onTarget(cur, targetId) && matchesGen(cur?.generation, expectedGen)
+      ? true
+      : ((await resolveWakePlan(deps, id, targetId, expectedGen, retried)) ?? false)
+  })().catch(() => false)
 }

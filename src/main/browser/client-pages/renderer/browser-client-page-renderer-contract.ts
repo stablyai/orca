@@ -22,22 +22,22 @@ export type BrowserClientPageRenderer = {
   ): void | BrowserClientPageRetiredGuest | Promise<void | BrowserClientPageRetiredGuest>
 }
 
-export function selectPreferredBrowserClientPageRenderer(
-  selectRenderer: (rendererWebContentsId?: number) => BrowserClientPageRenderer,
+export function pickPageRenderer(
+  select: (id?: number) => BrowserClientPageRenderer,
   preferredId: number | undefined,
   targetId?: number
 ): BrowserClientPageRenderer {
   if (targetId !== undefined) {
-    return selectRenderer(targetId)
+    return select(targetId)
   }
-  if (preferredId !== undefined) {
-    try {
-      return selectRenderer(preferredId)
-    } catch {
-      // Previous window closed; fall back to an active window.
+  try {
+    if (preferredId !== undefined) {
+      return select(preferredId)
     }
+  } catch {
+    // Previous window closed; fall back to an active window.
   }
-  return selectRenderer()
+  return select()
 }
 
 export function browserClientPageIdentity(

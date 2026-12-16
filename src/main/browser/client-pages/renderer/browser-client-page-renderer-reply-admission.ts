@@ -80,22 +80,14 @@ export function clearPendingEntry<
   }
 }
 
-export function hasLiveRendererBridge<State>(
+export const hasLiveRendererBridge = <State>(
   renderers: ReadonlyMap<number, State>,
   isCurrent: (state: State) => boolean,
-  rendererWebContentsId?: number
-): boolean {
-  if (rendererWebContentsId !== undefined) {
-    const state = renderers.get(rendererWebContentsId)
-    return state !== undefined && isCurrent(state)
-  }
-  for (const state of renderers.values()) {
-    if (isCurrent(state)) {
-      return true
-    }
-  }
-  return false
-}
+  id?: number
+): boolean =>
+  id !== undefined
+    ? renderers.has(id) && isCurrent(renderers.get(id)!)
+    : [...renderers.values()].some(isCurrent)
 
 export const findRendererStateByEndpoint = <
   State extends { endpoint: BrowserClientPageRendererEndpoint }
@@ -106,25 +98,18 @@ export const findRendererStateByEndpoint = <
 
 export function selectLiveRendererBridge<State extends { bridge: Bridge | null }, Bridge>(
   renderers: ReadonlyMap<number, State>,
-  primaryRendererId: number | null,
+  primaryId: number | null,
   isCurrent: (state: State) => boolean,
-  rendererWebContentsId?: number
+  id?: number
 ): Bridge {
-  if (rendererWebContentsId !== undefined) {
-    const state = renderers.get(rendererWebContentsId)
-    if (!state?.bridge || !isCurrent(state)) {
-      throw new Error('browser_client_page_renderer_unavailable')
-    }
-    return state.bridge
+  const live = (s: State | undefined) => (s?.bridge && isCurrent(s) ? s.bridge : undefined)
+  const chosen =
+    id !== undefined
+      ? live(renderers.get(id))
+      : ((primaryId !== null ? live(renderers.get(primaryId)) : undefined) ??
+        [...renderers.values()].map(live).find(Boolean))
+  if (!chosen) {
+    throw new Error('browser_client_page_renderer_unavailable')
   }
-  const primary = primaryRendererId !== null ? renderers.get(primaryRendererId) : undefined
-  if (primary?.bridge && isCurrent(primary)) {
-    return primary.bridge
-  }
-  for (const state of renderers.values()) {
-    if (state.bridge && isCurrent(state)) {
-      return state.bridge
-    }
-  }
-  throw new Error('browser_client_page_renderer_unavailable')
+  return chosen
 }

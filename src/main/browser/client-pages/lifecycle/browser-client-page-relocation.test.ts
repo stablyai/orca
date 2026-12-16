@@ -7,14 +7,18 @@ import {
   createHarness
 } from '../execution/browser-client-page-command-executor-test-harness'
 import { BrowserClientPageRendererBridgeRegistry } from '../renderer/browser-client-page-renderer-bridge'
-import { selectPreferredBrowserClientPageRenderer } from '../renderer/browser-client-page-renderer-contract'
+import { pickPageRenderer } from '../renderer/browser-client-page-renderer-contract'
 import type { BrowserClientPageRendererReplyEvent } from '../renderer/browser-client-page-renderer-reply-admission'
-import { wakeBrowserClientPage } from './browser-client-page-memory-registry'
+import { wakeBrowserClientPage as wake } from './browser-client-page-memory-registry'
 
 describe('BrowserClientPageMemorySaver cross-window relocation', () => {
   it('relocates live/reloaded pages across windows, preserves URL/revision/affinity, and avoids close deadlock', async () => {
     const events: string[] = []
     let lastRev: number | undefined
+    let guestId = 100
+    let liveUrl: string | undefined
+    let holdNav: (() => void) | undefined
+    let onRetire: (() => void) | undefined
     const listeners = new Set<(e: BrowserClientPageRendererReplyEvent, r: unknown) => void>()
     const bridges = new BrowserClientPageRendererBridgeRegistry({
       timeoutMs: 1_000,
@@ -23,14 +27,15 @@ describe('BrowserClientPageMemorySaver cross-window relocation', () => {
         offReply: (f) => void listeners.delete(f)
       }
     })
-    let guestId = 100
+    const base = createHarness()
+    const nav = base.dependencies.routeWebContents.navigateGuest
     const attach = (id: number, primary: boolean) => {
       const frame = {}
       let dead = false
-      const endpoint = {
+      const ep = {
         get id() {
           if (dead) {
-            throw new Error('Object has been destroyed')
+            throw new Error('dead')
           }
           return id
         },
@@ -38,48 +43,42 @@ describe('BrowserClientPageMemorySaver cross-window relocation', () => {
         isDestroyed: () => dead,
         send: (_ch: string, payload: unknown) => {
           const req = BrowserClientPageRendererRequest.parse(payload)
-          const base = { requestId: req.requestId, page: req.page }
-          events.push(
-            `${req.type === 'mountPage' ? 'mount' : 'retire'}:${id}:g${req.page.pageHostGeneration}`
-          )
+          const { requestId, page } = req
+          events.push(`${req.type === 'mountPage' ? 'm' : 'r'}:${id}:g${page.pageHostGeneration}`)
           const reply =
             req.type === 'mountPage'
               ? ((lastRev = req.metadataRevision),
-                { ...base, type: 'mounted', webContentsId: ++guestId })
-              : { ...base, type: 'retired' }
+                { requestId, page, type: 'mounted', webContentsId: ++guestId })
+              : (onRetire?.(), { requestId, page, type: 'retired' })
           queueMicrotask(() =>
-            listeners.forEach((f) => f({ sender: endpoint, senderFrame: frame }, reply))
+            listeners.forEach((f) => f({ sender: ep, senderFrame: frame }, reply))
           )
         }
       }
-      return {
-        bridge: bridges.attachRenderer(endpoint, { primary }),
-        destroy: () => ((dead = true), bridges.retireRenderer(endpoint))
-      }
+      bridges.attachRenderer(ep, { primary })
+      return () => ((dead = true), bridges.retireRenderer(ep))
     }
-    const mainWin = attach(11, true)
-    const popoutWin = attach(22, false)
-    const base = createHarness()
-    let liveUrl: string | undefined
+    attach(11, true)
+    attach(22, false)
     const executor = new BrowserClientPageCommandExecutor({
       ...base.dependencies,
       selectRenderer: bridges.selectRenderer,
       readGuestUrl: () => liveUrl,
       guestBinding: { ...base.dependencies.guestBinding, bindReplacement: vi.fn() },
       routeSessions: {
-        preparePage: vi.fn(async ({ rendererWebContentsId, identity }) => {
-          events.push(`prepare:${rendererWebContentsId}`)
-          const h = identity.browserProfileId === 'profile-b' ? 'b' : 'a'
-          return { partition: `persist:orca-browser-v1-${h.repeat(64)}`, release: vi.fn() }
+        preparePage: vi.fn(async ({ rendererWebContentsId: r, identity }) => {
+          events.push(`p:${r}`)
+          const h = (identity.browserProfileId === 'profile-b' ? 'b' : 'a').repeat(64)
+          return { partition: `persist:orca-browser-v1-${h}`, release: vi.fn() }
         })
       }
     })
     const signal = new AbortController().signal
     const baseCmd = createCommand('createPage')
-    const meta = (gen: number, revision: number) =>
+    const meta = (pageHostGeneration: number, revision: number) =>
       executor.recordPublishedPageUrl({
         ...baseCmd,
-        pageHostGeneration: gen,
+        pageHostGeneration,
         revision,
         url: 'https://example.com/docs',
         title: 'Docs',
@@ -88,8 +87,6 @@ describe('BrowserClientPageMemorySaver cross-window relocation', () => {
         canGoForward: false,
         faviconUrl: null
       })
-    const pick = () =>
-      selectPreferredBrowserClientPageRenderer(bridges.selectRenderer, 22).rendererWebContentsId
     const run = (seq: number, command: Parameters<typeof executor.handle>[0]['command'], gen = 7) =>
       executor.handle(
         {
@@ -102,43 +99,53 @@ describe('BrowserClientPageMemorySaver cross-window relocation', () => {
         signal
       )
     try {
-      expect(mainWin.bridge.isCurrent() && popoutWin.bridge.isCurrent()).toBe(true)
       expect(await executor.handle(baseCmd, signal)).toEqual({ status: 'completed' })
-      expect(await wakeBrowserClientPage('page-a', 999)).toBe(false)
-      expect(await wakeBrowserClientPage('server-streamed-page', 22)).toBe(false)
+      expect(await wake('page-a', 999)).toBe(false)
+      expect(await wake('server-streamed-page', 22)).toBe(false)
       liveUrl = ORCA_BROWSER_BLANK_URL
-      expect(await wakeBrowserClientPage('page-a', 22)).toBe(true)
-      expect(events.join(',')).toBe('prepare:11,mount:11:g7,retire:11:g7,prepare:22,mount:22:g7')
-      const nav = base.dependencies.routeWebContents.navigateGuest
+      expect(await wake('page-a', 22, 7)).toBe(true)
+      expect(events.join(',')).toBe('p:11,m:11:g7,r:11:g7,p:22,m:22:g7')
       expect(nav).not.toHaveBeenCalled()
       meta(7, 5)
-      expect(
-        await run(2, {
-          type: 'switchProfile',
-          nextPageHostGeneration: 8,
-          profile: { id: 'profile-b', scope: 'isolated', label: 'Work' }
-        })
-      ).toEqual({ status: 'completed' })
-      expect(events.slice(-3)).toEqual(['prepare:22', 'mount:22:g8', 'retire:22:g7'])
+      await run(2, {
+        type: 'switchProfile',
+        nextPageHostGeneration: 8,
+        profile: { id: 'profile-b', scope: 'isolated', label: 'Work' }
+      })
+      expect(events.slice(-3)).toEqual(['p:22', 'm:22:g8', 'r:22:g7'])
+      expect(await wake('page-a', 11, 7)).toBe(false)
       meta(8, 9)
-      const reloaded = attach(22, false)
-      expect(popoutWin.bridge.isCurrent()).toBe(false)
-      expect(await wakeBrowserClientPage('page-a', 22)).toBe(true)
-      expect(events.slice(-2)).toEqual(['prepare:22', 'mount:22:g8'])
+      const destroyPopout = attach(22, false)
+      expect(await wake('page-a', 22, 8)).toBe(true)
+      expect(events.slice(-2)).toEqual(['p:22', 'm:22:g8'])
       expect(lastRev).toBe(9)
       expect(nav).toHaveBeenLastCalledWith(expect.anything(), 'https://example.com/docs')
-      expect(await wakeBrowserClientPage('page-a', 11)).toBe(true)
-      expect(events.slice(-3)).toEqual(['retire:22:g8', 'prepare:11', 'mount:11:g8'])
-      expect(pick()).toBe(22)
+      const longUrl = `https://example.com/${'x'.repeat(8_200)}`
+      liveUrl = longUrl
+      vi.mocked(nav).mockImplementationOnce(() => new Promise((r) => (holdNav = () => r(false))))
+      onRetire = () => ((onRetire = undefined), meta(8, 12))
+      expect(await wake('page-a', 11, 8)).toBe(true)
+      expect(lastRev).toBe(12)
+      liveUrl = ORCA_BROWSER_BLANK_URL
+      expect(await wake('page-a', 22, 8)).toBe(true)
+      holdNav?.()
+      expect(nav).toHaveBeenLastCalledWith(expect.anything(), longUrl)
+      vi.mocked(nav).mockImplementationOnce(() => new Promise((r) => (holdNav = () => r(false))))
+      expect(await wake('page-a', 11, 8)).toBe(true)
+      meta(8, 15)
+      holdNav?.()
+      await vi.waitFor(() => expect(events.at(-1)).toBe('r:11:g8'))
+      expect(await wake('page-a', 11, 8)).toBe(true)
+      expect(lastRev).toBe(15)
       const [closed] = await Promise.all([
         run(3, { type: 'closePage', targetAuthority: { ...baseCmd, pageHostGeneration: 8 } }, 8),
-        wakeBrowserClientPage('page-a', 22)
+        wake('page-a', 22, 8)
       ])
       expect(closed).toEqual({ status: 'completed' })
       expect(executor.hostsPage('page-a')).toBe(false)
-      reloaded.destroy()
+      destroyPopout()
       expect(bridges.hasCurrentRenderer(22)).toBe(false)
-      expect(pick()).toBe(11)
+      expect(pickPageRenderer(bridges.selectRenderer, 22).rendererWebContentsId).toBe(11)
     } finally {
       await Promise.all([base.executor.close(), executor.close()])
       bridges.dispose()

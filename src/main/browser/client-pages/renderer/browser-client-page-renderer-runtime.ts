@@ -17,12 +17,16 @@ export function attachBrowserClientPageRenderer(
   getRendererBridges().attachRenderer(renderer, options)
   const waiters = [...rendererWaiters]
   rendererWaiters.clear()
-  waiters.forEach((waiter) => waiter())
+  for (const waiter of waiters) {
+    waiter()
+  }
 }
+
 /** Attaches a registered window early when its React bundle wakes a page before did-finish-load. */
-export function ensureBrowserClientPageRendererAttached(rendererWebContents: WebContents): void {
-  earlyAttachHooks.get(rendererWebContents)?.()
+export function ensureBrowserClientPageRendererAttached(wc: WebContents): void {
+  earlyAttachHooks.get(wc)?.()
 }
+
 /** Runs `listener` once a renderer can mount pages: now, or when the next one attaches. */
 export function whenBrowserClientPageRendererAvailable(listener: () => void): void {
   if (getRendererBridges().hasCurrentRenderer()) {
@@ -31,38 +35,40 @@ export function whenBrowserClientPageRendererAvailable(listener: () => void): vo
     rendererWaiters.add(listener)
   }
 }
+
 export function retireBrowserClientPageRenderer(
   renderer: BrowserClientPageRendererEndpoint
 ): boolean {
   return rendererBridges?.retireRenderer(renderer) ?? false
 }
-export function selectBrowserClientPageRenderer(
-  rendererWebContentsId?: number
-): BrowserClientPageRenderer {
-  return getRendererBridges().selectRenderer(rendererWebContentsId)
+
+export function selectBrowserClientPageRenderer(id?: number): BrowserClientPageRenderer {
+  return getRendererBridges().selectRenderer(id)
 }
+
 export function readBrowserClientGuestUrl(webContentsId: number): string | undefined {
   const guest = webContents.fromId(webContentsId)
   return guest && !guest.isDestroyed() ? guest.getURL() : undefined
 }
+
 /** Registers a full window (main or secondary) so client-hosted browser pages can mount there. */
 export function installBrowserClientPageRendererLifecycle(
   wc: WebContents,
-  options: { primary: boolean }
+  { primary }: { primary: boolean }
 ): void {
   const rendererId = wc.id
-  const { primary } = options
   let gone = false
   let navigating = false
   let attached = false
   const attach = (ifUnattached: boolean): void => {
-    if (!gone && !navigating && !wc.isDestroyed() && !(ifUnattached && attached)) {
-      try {
-        attachBrowserClientPageRenderer(wc, { primary, ifUnattached })
-        attached = true
-      } catch {
-        // Ignore teardown or disposed-registry races during window close.
-      }
+    if (gone || navigating || wc.isDestroyed() || (ifUnattached && attached)) {
+      return
+    }
+    try {
+      attachBrowserClientPageRenderer(wc, { primary, ifUnattached })
+      attached = true
+    } catch {
+      // Ignore teardown or disposed-registry races during window close.
     }
   }
   const retire = (markGone: boolean): void => {
@@ -89,12 +95,7 @@ export function installBrowserClientPageRendererLifecycle(
       gone = navigating = attached = false
     }
   })
-  wc.on('did-finish-load', () => {
-    gone = navigating = false
-    if (!attached) {
-      attach(false)
-    }
-  })
+  wc.on('did-finish-load', () => ((gone = navigating = false), attach(true)))
   wc.on('render-process-gone', () => retire(true))
   wc.on('destroyed', () => (earlyAttachHooks.delete(wc), retire(false)))
 }

@@ -128,8 +128,10 @@ export function wakeBrowserClientPage(
   }
   mountedListeners.add(listener)
   void (
-    window.api?.browser.wakeClientPage?.({ browserPageId: page.browserPageId }) ??
-    Promise.resolve(false)
+    window.api?.browser.wakeClientPage?.({
+      browserPageId: page.browserPageId,
+      pageHostGeneration: page.pageHostGeneration
+    }) ?? Promise.resolve(false)
   )
     .catch(() => false)
     .then((woken) => {

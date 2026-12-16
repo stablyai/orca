@@ -237,6 +237,17 @@ export function awaitWithSignal<T>(work: Promise<T>, signal: AbortSignal): Promi
   })
 }
 
+export const requeueFreedPage = (
+  freed: FreedPage,
+  page: { metadataRevision?: number; renderer: { rendererWebContentsId: number } },
+  retiring: Promise<void>
+): FreedPage => ({
+  ...freed,
+  metadataRevision: Math.max(freed.metadataRevision ?? 0, page.metadataRevision ?? 0) || undefined,
+  rendererWebContentsId: page.renderer.rendererWebContentsId,
+  retiring
+})
+
 export function trackRetiringFreedPage(
   browserPageId: string,
   freed: FreedPage,

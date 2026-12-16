@@ -272,13 +272,21 @@ export function registerBrowserGuestDiscardHandlers(): void {
     }
   )
   ipcMain.removeHandler('browser:wakeClientPage')
-  ipcMain.handle('browser:wakeClientPage', (event, args: { browserPageId?: unknown }) => {
-    if (!isTrustedBrowserRenderer(event.sender) || typeof args?.browserPageId !== 'string') {
-      return false
+  ipcMain.handle(
+    'browser:wakeClientPage',
+    (event, args: { browserPageId?: unknown; pageHostGeneration?: unknown }) => {
+      const gen = args?.pageHostGeneration
+      if (
+        !isTrustedBrowserRenderer(event.sender) ||
+        typeof args?.browserPageId !== 'string' ||
+        (gen !== undefined && (typeof gen !== 'number' || !Number.isSafeInteger(gen) || gen < 1))
+      ) {
+        return false
+      }
+      ensureBrowserClientPageRendererAttached(event.sender)
+      return wakeBrowserClientPage(args.browserPageId, event.sender.id, gen)
     }
-    ensureBrowserClientPageRendererAttached(event.sender)
-    return wakeBrowserClientPage(args.browserPageId, event.sender.id)
-  })
+  )
   ipcMain.removeHandler('browser:getGuestDiscardProtection')
   ipcMain.handle(
     'browser:getGuestDiscardProtection',
