@@ -26,6 +26,10 @@ import {
 type StoreLaunchBase = AcpSessionMigrationLaunch & {
   args?: string[]
   env: Record<string, string>
+  command?: string
+  prefixArgs?: readonly string[]
+  configuredProgram?: string
+  envToDelete?: readonly string[]
   spec: {
     prepareSessionStore?: AcpLaunchSpec['prepareSessionStore']
     conversationBackend?: AcpLaunchSpec['conversationBackend']
@@ -51,11 +55,21 @@ export function prepareAcpStructuredLaunch(
   return prepareAcpLaunch(resolveLaunch, closedBeforeSpawn, restartPreparationGuard(acquire))
 }
 
+const prepareAccount = (
+  prepare: NonNullable<AcpLaunchSpec['account']['prepare']>,
+  launch: StoreLaunchBase,
+  closedBeforeSpawn: () => void
+) =>
+  prepare(launch.env, launch.antigravityChatAuth, closedBeforeSpawn, 'chat', launch.envToDelete, {
+    command: launch.command,
+    prefixArgs: launch.prefixArgs,
+    explicitCommand: Boolean(launch.configuredProgram)
+  })
+
 /** Prepares the backend the launch resolved to, which the chat's account home pins. */
 export async function prepareAcpLaunch<
   Launch extends StoreLaunchBase & {
     command: string
-    envToDelete?: readonly string[]
     spec: {
       command: string
       managedRuntime?: Pick<NonNullable<AcpLaunchSpec['managedRuntime']>, 'label'>
@@ -94,13 +108,9 @@ export async function prepareAcpLaunch<
     }
     const { prepare } = spec.account
     if (prepare && next.kept !== 'only') {
-      const preparedAccount = await prepare(
-        next.env,
-        next.antigravityChatAuth,
-        closedBeforeSpawn,
-        'chat',
-        next.envToDelete
-      ).catch((error: unknown) => (next.kept ? ('keptOnly' as const) : preparationFailure(error)))
+      const preparedAccount = await prepareAccount(prepare, next, closedBeforeSpawn).catch(
+        (error: unknown) => (next.kept ? ('keptOnly' as const) : preparationFailure(error))
+      )
       closedBeforeSpawn()
       if (preparedAccount === 'keptOnly') {
         return { ...next, kept: 'only' }
@@ -179,10 +189,7 @@ function preparationFailureFor(closedBeforeSpawn: () => void) {
 /** Right before the spawn, with nothing awaited after it: a login prepared for a selection that
  *  was replaced meanwhile is prepared once more, so the chat starts on the new one. */
 export async function currentAcpLaunchAccount<
-  Launch extends StoreLaunchBase &
-    Pick<AcpStructuredLaunch, 'spec' | 'preparedAccount' | 'release'> & {
-      envToDelete?: readonly string[]
-    }
+  Launch extends StoreLaunchBase & Pick<AcpStructuredLaunch, 'spec' | 'preparedAccount' | 'release'>
 >(
   launch: Launch,
   closedBeforeSpawn: () => void,
@@ -228,13 +235,7 @@ export async function currentAcpLaunchAccount<
         ? { ...launch, preparedDirectLoginRevision: directRevision }
         : launch
     if (needsPrepare && prepare) {
-      const again = await prepare(
-        next.env,
-        next.antigravityChatAuth,
-        closedBeforeSpawn,
-        'chat',
-        next.envToDelete
-      ).catch(failBeforeSpawn)
+      const again = await prepareAccount(prepare, next, closedBeforeSpawn).catch(failBeforeSpawn)
       closedBeforeSpawn()
       if (again) {
         options?.assertRestart?.(again)

@@ -14,6 +14,7 @@ import { createDetachedNativeSettingsProjection } from '../core-desktop/native-s
 import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang-watchdog'
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
+import { installBackendWorktreeVisibility } from '../ipc/runtime-client/backend-worktree-visibility'
 import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-core-ipc-forwarding'
 import { registerBackendRepoPickers } from '../ipc/repos/repo-folder-picker-handlers'
 import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'
@@ -26,6 +27,7 @@ import { installElectronProxyRequestGuard } from '../network/electron-proxy-requ
 import { applyElectronProxySettings } from '../network/proxy-settings'
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import { registerSystemResumeBroadcast } from '../power/system-resume-broadcast'
 import * as activation from '../window/activation/foreground-activation-policy'
 import { mainWindow } from '../window/app-window-registry'
 import { logStartupMilestone } from './diagnostics/startup-diagnostics'
@@ -141,8 +143,13 @@ export async function initializeBackendOwnedMainProcessReady(
       window.webContents.send('aiVault:windowFocused')
     }
   }
+  const visibility = installBackendWorktreeVisibility(backend)
+  const publishConnection = (connected: boolean) => {
+    visibility.connectionChanged(connected, forwarder.onCatalogConnectionChanged(connected))
+  }
+  publishConnection(backend.getConnectionState().connected)
   const unsubscribeBackendState = backend.onConnectionStateChanged((next) => {
-    forwarder.onCatalogConnectionChanged(next.connected)
+    publishConnection(next.connected)
     if (!next.connected) {
       forwarder.clearActiveAiVaultScanProgress()
       forwarder.advancePRRefreshSequenceEpoch()
@@ -154,10 +161,12 @@ export async function initializeBackendOwnedMainProcessReady(
       sendToAllFullWindows(AGENT_STATUS_BACKEND_READY, next.incarnation)
     }
   })
+  state.unsubscribeSystemResumeBroadcast = registerSystemResumeBroadcast()
   app.on('browser-window-focus', onAiVaultWindowFocus)
   app.once('will-quit', () => {
     jiraImages.clear()
     unsubscribeBackendState()
+    visibility.dispose()
     app.off('browser-window-focus', onAiVaultWindowFocus)
     terminalForwarder.dispose()
     coreIpcForwarder.dispose()
