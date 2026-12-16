@@ -4,7 +4,7 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import {
   botChangeConcerns,
-  readBotChangeScope,
+  readBotChangeScopeWithItems,
   type BotChangeInterest,
   type BotChangeScope
 } from '../../../shared/bots/bot-change-scope'
@@ -23,6 +23,55 @@ export function emitBotsChangedWindowEvent(hostId: ExecutionHostId, scope?: BotC
   )
 }
 
+// One read per notice, shared by every listener the window event reaches.
+type ReceivedDetail = { readonly scope?: unknown }
+const readScopes = new WeakMap<ReceivedDetail, BotChangeScope | undefined>()
+
+function readDetailScope(detail: ReceivedDetail): BotChangeScope | undefined {
+  if (!readScopes.has(detail)) {
+    readScopes.set(
+      detail,
+      'scope' in detail ? readBotChangeScopeWithItems(detail.scope) : undefined
+    )
+  }
+  return readScopes.get(detail)
+}
+
+type BotsChangedSubscription = {
+  listener: (hostId: ExecutionHostId, scope: BotChangeScope | undefined) => void
+  hostId: ExecutionHostId | undefined
+  interest: BotChangeInterest | undefined
+}
+
+const subscriptions = new Set<BotsChangedSubscription>()
+
+function dispatchBotsChanged(event: Event): void {
+  const detail: unknown = event instanceof CustomEvent ? event.detail : undefined
+  const changed =
+    detail && typeof detail === 'object' && 'hostId' in detail && typeof detail.hostId === 'string'
+      ? normalizeExecutionHostId(detail.hostId)
+      : null
+  if (!changed) {
+    return
+  }
+  const scope = detail && typeof detail === 'object' ? readDetailScope(detail) : undefined
+  for (const sub of Array.from(subscriptions)) {
+    if (!subscriptions.has(sub)) {
+      continue
+    }
+    if (sub.hostId !== undefined && changed !== sub.hostId) {
+      continue
+    }
+    if (!sub.interest || botChangeConcerns(scope, sub.interest)) {
+      try {
+        sub.listener(changed, scope)
+      } catch (error) {
+        console.error('[bots] bots-changed listener failed:', error)
+      }
+    }
+  }
+}
+
 /**
  * Hears each host's bots change. With `hostId`, only that host's changes call `listener`, so a
  * view of one bot or one host never re-reads on another host's change; with `interest`, only a
@@ -34,26 +83,14 @@ export function onBotsChanged(
   hostId?: ExecutionHostId,
   interest?: BotChangeInterest
 ): () => void {
-  const handle = (event: Event): void => {
-    const detail: unknown = event instanceof CustomEvent ? event.detail : undefined
-    const changed =
-      detail &&
-      typeof detail === 'object' &&
-      'hostId' in detail &&
-      typeof detail.hostId === 'string'
-        ? normalizeExecutionHostId(detail.hostId)
-        : null
-    if (!changed || (hostId !== undefined && changed !== hostId)) {
-      return
-    }
-    const scope =
-      detail && typeof detail === 'object' && 'scope' in detail
-        ? readBotChangeScope(detail.scope)
-        : undefined
-    if (!interest || botChangeConcerns(scope, interest)) {
-      listener(changed, scope)
+  const sub: BotsChangedSubscription = { listener, hostId, interest }
+  if (subscriptions.size === 0) {
+    window.addEventListener(BOTS_CHANGED_EVENT, dispatchBotsChanged)
+  }
+  subscriptions.add(sub)
+  return () => {
+    if (subscriptions.delete(sub) && subscriptions.size === 0) {
+      window.removeEventListener(BOTS_CHANGED_EVENT, dispatchBotsChanged)
     }
   }
-  window.addEventListener(BOTS_CHANGED_EVENT, handle)
-  return () => window.removeEventListener(BOTS_CHANGED_EVENT, handle)
 }

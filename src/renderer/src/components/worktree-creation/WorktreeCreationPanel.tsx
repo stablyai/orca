@@ -1,6 +1,7 @@
 import React from 'react'
-import { Loader2, RotateCcw } from 'lucide-react'
+import { Link2, Loader2, RotateCcw } from 'lucide-react'
 import { useAppStore } from '@/store'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { retryBackgroundWorktreeCreation } from '@/lib/workspace/creation/worktree-creation-flow'
 import {
   getCreationProgressLabel,
@@ -11,6 +12,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import WorktreeCreationTabStrip from './WorktreeCreationTabStrip'
 import { formatElapsedTime, useWorktreeCreationClock } from './worktree-creation-clock'
 import { VmBuildSheet } from './VmBuildSheet'
+import { PaneCard } from '@/components/tab-group/panel/PaneCard'
+import { useFailedSetupRepair } from '../runtime-access/rejected-host-repair'
 
 /** Debounced in-frame creation placeholder: tab strip names the workspace while body shows status, enabling same-frame handoff without duplicating labels. */
 export default function WorktreeCreationPanel({
@@ -21,10 +24,16 @@ export default function WorktreeCreationPanel({
   reserveCollapsedSidebarHeaderSpace?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const entry = useAppStore((s) => s.pendingWorktreeCreations[creationId])
+  const entry = useAppStoreEntry('pendingWorktreeCreations', creationId)
   const progressLabelId = React.useId()
   // Depend on primitive status so stderr’s fresh entry objects cannot continuously reset the interval.
   const now = useWorktreeCreationClock(entry?.status === 'creating')
+  const repair = useFailedSetupRepair(
+    creationId,
+    entry?.request.workspaceRunContext?.hostId ?? entry?.request.executionHostId,
+    entry?.status === 'error',
+    t
+  )
   if (!entry) {
     return null
   }
@@ -38,7 +47,8 @@ export default function WorktreeCreationPanel({
   const checkoutProgress = getVisibleCheckoutProgress(entry)
 
   return (
-    <div className="absolute inset-0 flex flex-col bg-background">
+    // data-creation-surface: the app-rail shell paints this with the frame, like a real tab group's canvas (main.css).
+    <div data-creation-surface="" className="absolute inset-0 flex flex-col bg-background">
       <WorktreeCreationTabStrip
         title={title}
         isError={isError}
@@ -46,7 +56,7 @@ export default function WorktreeCreationPanel({
         onCancel={dismiss}
       />
 
-      <div className="min-h-0 flex-1 p-3">
+      <PaneCard surfaceClassName="bg-background p-3">
         {isVmCreation ? (
           // Keep the log fixed across provisioning/failure; swap only header and actions.
           <VmBuildSheet
@@ -83,21 +93,36 @@ export default function WorktreeCreationPanel({
                 'Couldn’t create worktree'
               )}
             </span>
-            <span className="text-muted-foreground">
-              {entry.error ??
+            <span aria-live="polite" className="wrap-anywhere text-muted-foreground">
+              {repair.message ??
+                entry.error ??
                 t(
                   'auto.components.worktree.creation.WorktreeCreationPanel.767951265d',
                   'Something went wrong while creating the worktree.'
                 )}
             </span>
-            <button
-              type="button"
-              onClick={() => retryBackgroundWorktreeCreation(creationId)}
-              className="inline-flex items-center gap-1 text-foreground hover:underline"
-            >
-              <RotateCcw className="size-3" />
-              {t('auto.components.worktree.creation.WorktreeCreationPanel.34dd5ee38b', 'Retry')}
-            </button>
+            {entry.errorHelp && !repair.state ? (
+              <span className="basis-full text-muted-foreground">{entry.errorHelp}</span>
+            ) : null}
+            {repair.state === 'rejected' ? (
+              <button
+                type="button"
+                onClick={repair.openRepair}
+                className="inline-flex items-center gap-1 text-foreground hover:underline"
+              >
+                <Link2 className="size-3" />
+                {t('auto.components.sidebar.HostSectionHeaderMenu.repair', 'Re-pair…')}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => retryBackgroundWorktreeCreation(creationId)}
+                className="inline-flex items-center gap-1 text-foreground hover:underline"
+              >
+                <RotateCcw className="size-3" />
+                {t('auto.components.worktree.creation.WorktreeCreationPanel.34dd5ee38b', 'Retry')}
+              </button>
+            )}
             <button
               type="button"
               onClick={dismiss}
@@ -124,7 +149,8 @@ export default function WorktreeCreationPanel({
             ) : null}
           </div>
         )}
-      </div>
+      </PaneCard>
+      {repair.dialog}
     </div>
   )
 }

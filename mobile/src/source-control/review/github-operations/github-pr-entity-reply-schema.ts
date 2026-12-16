@@ -26,7 +26,7 @@ export const CHECK_STATUS = ['pending', 'success', 'failure', 'neutral'] as cons
 export const MERGEABLE_STATE = ['MERGEABLE', 'CONFLICTING', 'UNKNOWN'] as const
 export const REVIEW_DECISION = ['APPROVED', 'CHANGES_REQUESTED', 'REVIEW_REQUIRED'] as const
 const CHECK_RUN_STATUS = ['queued', 'in_progress', 'completed'] as const
-// Keep action_required: the shared classifier treats approval gates as failure, not pending.
+// Keep action_required: dropping it would turn a pending approval gate into a neutral check.
 const CHECK_RUN_CONCLUSION = [
   'success',
   'failure',
@@ -208,6 +208,7 @@ const prCommentSchema = z
     threadId: prText('threadId'),
     isResolved: prFlag('isResolved'),
     isOutdated: prFlag('isOutdated'),
+    side: salvagedOptional('side', z.enum(['LEFT', 'RIGHT'])),
     line: prCount('line'),
     startLine: prCount('startLine'),
     diffHunk: prText('diffHunk'),
@@ -229,6 +230,7 @@ const prCommentSchema = z
     startLine: comment.startLine,
     // Newer hosts only; absent keeps the comment's shape unchanged for older ones.
     ...(comment.diffHunk ? { diffHunk: comment.diffHunk } : {}),
+    ...(comment.side ? { side: comment.side } : {}),
     isBot: comment.isBot
   }))
 

@@ -1,19 +1,7 @@
-import { useEffect } from 'react'
-import { scheduleAfterInputQuiet } from '@/lib/window-activity/input-quiet-scheduler'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
+import { useAppStore } from '@/store/index'
 
-export const WorktreeJumpPalette = lazyWithPreload(() => import('./WorktreeJumpPalette'))
-
-/** Loads the Cmd+J palette after startup settles so its first open renders without suspending. */
-export function usePreloadWorktreeJumpPalette(): void {
-  useEffect(
-    () =>
-      scheduleAfterInputQuiet(WorktreeJumpPalette.preload, {
-        delayMs: 500,
-        quietMs: 300,
-        idleTimeoutMs: 1_000,
-        maxWaitMs: 2_000
-      }),
-    []
-  )
-}
+export const WorktreeJumpPalette = lazyWithPreload(() => import('./WorktreeJumpPalette'), {
+  reloadKey: 'modal.worktree-palette',
+  canRecover: () => useAppStore.getState().activeModal === 'worktree-palette'
+})

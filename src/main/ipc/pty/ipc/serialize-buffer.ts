@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { getPtyIpc } from '../pty-host-bindings'
 import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
-import { isMainWindowPtyIpcEvent } from './write-input'
 import type { PtyIpcSession, SerializeResult } from '../session'
+import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
 export function settleSerializeRequest(
   session: PtyIpcSession,
@@ -37,10 +37,15 @@ export function installPtySerializeBufferIpc(session: PtyIpcSession): void {
         } | null
       }
     ) => {
-      // Only the main window may provide state used to seed terminal restore.
+      // Only the holding window that received this serialize request may answer it.
+      if (typeof args?.requestId !== 'string') {
+        return
+      }
+      const pending = session.pendingSerializeRequests.get(args.requestId)
       if (
-        !isMainWindowPtyIpcEvent(event, session.mainWindow) ||
-        typeof args?.requestId !== 'string'
+        !pending ||
+        event.sender !== pending.expectedWebContents ||
+        (typeof event.sender.isDestroyed === 'function' && event.sender.isDestroyed())
       ) {
         return
       }
@@ -87,8 +92,8 @@ export function requestSerializedBuffer(
   ptyId: string,
   opts?: { scrollbackRows?: number }
 ): Promise<SerializeResult> {
-  const { mainWindow } = session
-  if (!mainWindow || mainWindow.isDestroyed()) {
+  const slot = session.ptyWindowHolders.resolveLiveSlot(ptyId)
+  if (!slot || !windowHearsPty(ptyId)) {
     return Promise.resolve(null)
   }
 
@@ -97,7 +102,11 @@ export function requestSerializedBuffer(
     const timeout = setTimeout(() => {
       settleSerializeRequest(session, requestId, null)
     }, 750)
-    session.pendingSerializeRequests.set(requestId, { resolve, timeout })
+    session.pendingSerializeRequests.set(requestId, {
+      resolve,
+      timeout,
+      expectedWebContents: slot.webContents
+    })
     const payload: {
       requestId: string
       ptyId: string
@@ -106,6 +115,6 @@ export function requestSerializedBuffer(
     if (opts) {
       payload.opts = opts
     }
-    mainWindow.webContents.send('pty:serializeBuffer:request', payload)
+    slot.webContents.send('pty:serializeBuffer:request', payload)
   })
 }

@@ -60,6 +60,8 @@ export type DaemonTransientFact =
   | { kind: 'pr-link'; link: TerminalGitHubPRLink }
   | { kind: '2031-subscribe' }
   | { kind: '2031-unsubscribe' }
+  /** The foreground process exited or a late lookup found an agent; older mains ignore unknown kinds. */
+  | { kind: 'foreground-changed' }
 
 export type TransientFactEvent = {
   type: 'event'
@@ -76,6 +78,14 @@ export type InputClosedEvent = {
   payload: { incarnationId: PtyIncarnationId }
 }
 
+/** Terminals moved to a newer daemon; this daemon stays up only for live chats. Older mains ignore this. */
+export type RetainedForChatsEvent = {
+  type: 'event'
+  event: 'retainedForChats'
+  sessionId: ''
+  payload: Record<string, never>
+}
+
 export type DaemonEvent =
   | DataEvent
   | ExitEvent
@@ -84,3 +94,4 @@ export type DaemonEvent =
   | DataGapEvent
   | TransientFactEvent
   | InputClosedEvent
+  | RetainedForChatsEvent

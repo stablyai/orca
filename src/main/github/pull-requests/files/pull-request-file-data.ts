@@ -21,7 +21,6 @@ type RESTPRFile = {
   status: string
   additions: number
   deletions: number
-  changes: number
   patch?: string
 }
 
@@ -46,8 +45,11 @@ function mapFileStatus(raw: string): GitHubPRFile['status'] {
   }
 }
 
-function isBinaryHint(file: RESTPRFile): boolean {
-  return file.patch === undefined && file.changes > 0
+export type PRDetailMetadata = {
+  body: string
+  bodyImageUrls?: Record<string, string>
+  headSha?: string
+  baseSha?: string
 }
 
 export async function getPRMetadata(
@@ -56,12 +58,7 @@ export async function getPRMetadata(
   repository: GitHubApiRepository | null,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
-): Promise<{
-  body: string
-  bodyImageUrls?: Record<string, string>
-  headSha?: string
-  baseSha?: string
-}> {
+): Promise<PRDetailMetadata> {
   if (!repository) {
     return { body: '' }
   }
@@ -91,7 +88,7 @@ export async function getPRMetadata(
     } = JSON.parse(stdout)
     const metadata = {
       body: data.body ?? '',
-      bodyImageUrls: githubBodyImageUrls(data.body, data.body_html),
+      bodyImageUrls: await githubBodyImageUrls(data.body, data.body_html),
       ...(data.head?.sha ? { headSha: data.head.sha } : {}),
       ...(data.base?.sha ? { baseSha: data.base.sha } : {})
     }
@@ -107,7 +104,8 @@ export async function getPRFiles(
   prNumber: number,
   repository: GitHubApiRepository | null,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  options: { noCache?: boolean } = {}
 ): Promise<GitHubPRFile[] | null> {
   if (!repository) {
     return null
@@ -127,8 +125,7 @@ export async function getPRFiles(
       const { stdout } = await ghExecFileAsync(
         [
           'api',
-          '--cache',
-          '60s',
+          ...(options.noCache ? [] : ['--cache', '60s']),
           `repos/${repository.owner}/${repository.repo}/pulls/${prNumber}/files?per_page=100${pageSuffix}`
         ],
         ghOptions
@@ -145,7 +142,8 @@ export async function getPRFiles(
       status: mapFileStatus(file.status),
       additions: file.additions,
       deletions: file.deletions,
-      isBinary: isBinaryHint(file),
+      // GitHub also omits the patch of large text files; reading the contents detects real binaries.
+      isBinary: false,
       reviewCommentLineNumbers: getPRReviewCommentLineNumbersFromPatch(file.patch)
     }))
   } catch {

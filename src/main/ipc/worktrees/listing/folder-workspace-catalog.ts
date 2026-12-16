@@ -21,11 +21,15 @@ import {
   applyMetadataFallbackVisibility
 } from '../../../../shared/worktree/visibility/ownership'
 import { projectWorktreeLineageWithHostPeers } from '../../../workspaces/catalog/worktree-lineage-host-peers'
-import { getProjectHostSetupMetaUpdates } from './worktree-discovery-metadata'
+import {
+  getProjectHostSetupWorktreeMeta,
+  getWorkspaceOwnershipUpdates
+} from '../../../../shared/project/host-setup/project-host-setup-lookup'
+import { getRepoOwnedWorktreeMeta } from '../../../workspaces/catalog/worktree-metadata-ownership'
+import { readFolderWorkspaceListing } from '../../../workspaces/catalog/folder-workspace-listing'
 import {
   getFolderWorkspaceInstanceIdentity,
   getFolderWorkspaceRootId,
-  isFolderWorkspaceIdForRepo,
   mergeFolderWorkspace
 } from '../folder-workspace-model'
 
@@ -39,7 +43,7 @@ function folderMetaWriter(
       store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), updates)
   }
   return (worktreeId, updates) => {
-    const existing = store.getWorktreeMeta(worktreeId)
+    const existing = readWorktreeMetaForHost(store, worktreeId, getRepoExecutionHostId(repo))
     // Without persistence, derive root identity so repeated listings cannot mint new instances.
     const instanceId =
       existing?.instanceId ??
@@ -52,19 +56,13 @@ function folderMetaWriter(
 
 export function listFolderWorkspaces(store: Store, repo: Repo): Worktree[] {
   const writeMeta = folderMetaWriter(store, repo)
-  const rootId = getFolderWorkspaceRootId(repo)
-  const allMeta = store.getAllWorktreeMeta()
-  const ids = Object.keys(allMeta).filter((worktreeId) =>
-    isFolderWorkspaceIdForRepo(repo, worktreeId)
-  )
-  if (!ids.includes(rootId)) {
-    ids.unshift(rootId)
-  }
-
+  const ownerCount = store.getRepoRegistrations?.(repo.id).length ?? 1
+  const { ids, metadata } = readFolderWorkspaceListing(store, repo, ownerCount)
+  const ownership = getProjectHostSetupWorktreeMeta(store.getProjectHostSetups(), repo)
   return ids
     .map((worktreeId) => {
-      const existing = allMeta[worktreeId]
-      const ownershipUpdates = getProjectHostSetupMetaUpdates(store, repo, existing)
+      const existing = getRepoOwnedWorktreeMeta(repo, worktreeId, metadata, ownerCount)
+      const ownershipUpdates = getWorkspaceOwnershipUpdates(ownership, existing)
       const meta =
         existing?.instanceId && Object.keys(ownershipUpdates).length === 0
           ? existing
@@ -77,10 +75,10 @@ export function listFolderWorkspaces(store: Store, repo: Repo): Worktree[] {
       return mergeFolderWorkspace(repo, worktreeId, meta)
     })
     .sort((a, b) => {
-      if (a.id === rootId) {
+      if (a.isMainWorktree) {
         return -1
       }
-      if (b.id === rootId) {
+      if (b.isMainWorktree) {
         return 1
       }
       return (b.createdAt ?? b.lastActivityAt) - (a.createdAt ?? a.lastActivityAt)
@@ -99,7 +97,7 @@ export function buildFolderDetectedWorktrees(store: Store, repo: Repo): Detected
     toDetectedWorktree({
       repo,
       worktree,
-      meta: store.getWorktreeMeta(worktree.id),
+      meta: readWorktreeMetaForHost(store, worktree.id, getRepoExecutionHostId(repo)),
       settings,
       knownOrcaLayouts: [],
       isLegacyRepoForVisibility: true,

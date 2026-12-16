@@ -1,7 +1,8 @@
 // Probe from a fresh child of the current app: its TCC access may differ from the existing daemon.
 
-import { isAbsolute } from 'node:path'
+import { dirname, isAbsolute } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { nodeModeEnv } from '../../../shared/runtime/install-sibling-require'
 import type { DirectoryEnumerationOutcome } from './directory-enumeration-probe'
 
 export type FreshDaemonFolderAccess = DirectoryEnumerationOutcome | 'unknown'
@@ -15,8 +16,8 @@ const INHERITED_ENV_NAMES = ['PATH', 'HOME', 'TMPDIR'] as const
 const PROBE_SCRIPT = `const fs=require('node:fs');let d;let o;try{d=fs.opendirSync(process.argv[1]);d.readSync();o='ok'}catch(e){const c=e&&e.code;o=c==='EPERM'||c==='EACCES'?'denied':c==='ENOENT'||c==='ENOTDIR'?'missing':'other'}finally{try{if(d)d.closeSync()}catch(_){}}process.stdout.write(JSON.stringify({outcome:o})+'\\n')`
 
 function probeEnvironment(): NodeJS.ProcessEnv {
-  // Match the daemon's Node mode when process.execPath is Electron.
-  const env: NodeJS.ProcessEnv = { ELECTRON_RUN_AS_NODE: '1' }
+  // Match the daemon's Node mode when process.execPath is Electron or a compiled Bun binary.
+  const env: NodeJS.ProcessEnv = nodeModeEnv()
   for (const name of INHERITED_ENV_NAMES) {
     const value = process.env[name]
     if (value !== undefined) {
@@ -64,6 +65,7 @@ export async function probeFolderAccessForFreshDaemon(
     const result = await runProcess({
       program: process.execPath,
       args: ['-e', PROBE_SCRIPT, path],
+      cwd: dirname(process.execPath),
       env: probeEnvironment(),
       timeoutMs: PROBE_DEADLINE_MS,
       maxOutputBytes: PROBE_MAX_OUTPUT_BYTES

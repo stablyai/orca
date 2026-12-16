@@ -19,7 +19,7 @@ import {
   type CodexJournalTranslationAdmission
 } from './codex-structured-journal-contracts'
 import { MAX_CODEX_GENERIC_TURN_BUCKETS } from './codex-structured-journal-limits'
-import type { AgentJournalStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { CodexFrameRow } from './codex-frame-row-write'
 
 type ErrorInfo = { error: string; status?: number }
 type TerminalSignature = { code?: string; message?: string; status?: number }
@@ -61,26 +61,32 @@ function terminalSignature(payload: unknown): TerminalSignature {
 }
 
 export class CodexTurnFailures {
-  private readonly usageLimits = new CodexUsageLimits()
+  private readonly usageLimits: CodexUsageLimits
   private readonly evidence = new Map<string, FailureEvidence>()
 
   constructor(
     private readonly deps: {
       account?: () => AgentSessionAccountKind | undefined
+      localClock?: boolean
       activeTurn: (threadId: string) => string | null
+      /** When the frame being handled was received. */
+      receivedAt?: () => number
       append: (
         threadId: string,
         payload: unknown,
-        frame: Omit<UnhandledProviderFrameJournalItem, 'body'> & { body: AgentJournalStatusItem }
+        frame: Omit<UnhandledProviderFrameJournalItem, 'body'> & CodexFrameRow
       ) => CodexJournalTranslationAdmission
     }
-  ) {}
+  ) {
+    this.usageLimits = new CodexUsageLimits(Date.now, deps.localClock === true)
+  }
 
   appendTerminal(
     kind: string,
     payload: unknown,
     errorPayload: unknown,
-    threadId: string
+    threadId: string,
+    ifAbsent?: true
   ): CodexJournalTranslationAdmission {
     const translated = unhandledProviderFrameJournalItem('codex', kind, payload, undefined, {
       reportsFailure: true
@@ -88,7 +94,8 @@ export class CodexTurnFailures {
     if (!translated) {
       return CODEX_JOURNAL_ADMITTED
     }
-    const failure = this.failure(errorPayload, threadId, this.deps.account?.())
+    const receipt = this.receipt()
+    const failure = this.failure(errorPayload, threadId, receipt.observedAt)
     const admission = this.deps.append(threadId, payload, {
       ...translated,
       body: {
@@ -99,7 +106,9 @@ export class CodexTurnFailures {
           agentName: 'Codex',
           surface: 'row'
         })
-      }
+      },
+      ...receipt,
+      ...(ifAbsent ? { ifAbsent } : {})
     })
     if (admission.accepted) {
       this.admittedTerminal(
@@ -123,9 +132,15 @@ export class CodexTurnFailures {
       return CODEX_JOURNAL_ADMITTED
     }
     const errorPayload = { turnId, error: turn.error, willRetry: false }
-    const admission = this.repeatsTerminal(errorPayload, threadId, turnId)
-      ? CODEX_JOURNAL_ADMITTED
-      : this.appendTerminal('notification:turn/completed', payload, errorPayload, threadId)
+    // A repeat of the error an earlier row of this turn reported adds no row, except where a
+    // person's Stop dropped that row: the writer decides, at this end's own receipt time.
+    const admission = this.appendTerminal(
+      'notification:turn/completed',
+      payload,
+      errorPayload,
+      threadId,
+      this.repeatsTerminal(errorPayload, threadId, turnId) ? true : undefined
+    )
     if (admission.accepted) {
       onShown(turnId)
     }
@@ -153,7 +168,7 @@ export class CodexTurnFailures {
     })
   }
 
-  private failure(payload: unknown, threadId: string, account?: AgentSessionAccountKind) {
+  private failure(payload: unknown, threadId: string, failureAt: number | undefined) {
     let info = readCodexErrorInfo(payload)
     const key = scopeKey(threadId, readCodexTurnId(payload))
     const previous = key ? this.evidence.get(key) : undefined
@@ -174,7 +189,8 @@ export class CodexTurnFailures {
       }
     }
     const existing =
-      this.usageLimits.failure(effective) ?? codexAuthenticationFailure(effective, account)
+      this.usageLimits.failure(effective, failureAt) ??
+      codexAuthenticationFailure(effective, this.deps.account?.())
     if (existing) {
       // Sign-in advice must not quote provider text; the bounded frame retains diagnostics.
       return existing.kind === 'notSignedIn' ? { ...existing, detail: undefined } : existing
@@ -185,7 +201,12 @@ export class CodexTurnFailures {
       case 'serverOverloaded':
       case 'flexUnavailable':
       case 'policyCapacityUnavailable':
+      case 'rateLimitExceeded':
         return agentSessionFailureFact('providerUnavailable')
+      case 'responseTooManyFailedAttempts':
+        return agentSessionFailureFact(
+          info?.status === 429 ? 'providerUnavailable' : 'providerResponseFailed'
+        )
       case 'cyberPolicy':
       case 'misalignmentPolicyViolation':
       case 'tooManyDenials':
@@ -193,6 +214,11 @@ export class CodexTurnFailures {
       default:
         return agentSessionFailureFact('providerResponseFailed')
     }
+  }
+
+  private receipt(): { observedAt?: number } {
+    const observedAt = this.deps.receivedAt?.()
+    return observedAt === undefined ? {} : { observedAt }
   }
 
   private repeatsTerminal(payload: unknown, threadId: string, turnId: string): boolean {

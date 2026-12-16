@@ -1,5 +1,8 @@
 // Whether a bot's Orca Cloud features wait on this window's Orca sign-in.
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useBotHostConnectorStatus } from '@/lib/bot-catalog'
+import { orcaCloudNeedsSignIn } from '../../../../shared/bots/host-orca-sign-in'
 import type { OrcaProfileAuthStatus } from '../../../../shared/orca-profiles/orca-profiles'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -22,7 +25,19 @@ export function readOrcaCloudSignedOut(hostId: ExecutionHostId = LOCAL_EXECUTION
  * Sign in here signs in this desktop, never a paired server.
  */
 export function useOrcaCloudSignedOut(hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID): boolean {
-  return useAppStore(
-    (state) => hostId === LOCAL_EXECUTION_HOST_ID && signedOut(state.orcaProfileAuthStatus)
+  return useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) =>
+      hostId === LOCAL_EXECUTION_HOST_ID && signedOut(orcaProfileAuthStatus)
   )
+}
+
+/**
+ * Whether this computer's bots wait on its Orca sign-in: signed out, or signed in with a sign-in Orca
+ * Cloud refuses (its bots.list connector status), which only signing in again fixes.
+ */
+export function useOrcaCloudNeedsSignIn(): boolean {
+  const signedOut = useOrcaCloudSignedOut(LOCAL_EXECUTION_HOST_ID)
+  const connector = useBotHostConnectorStatus(LOCAL_EXECUTION_HOST_ID)
+  return signedOut || orcaCloudNeedsSignIn(connector)
 }

@@ -1,6 +1,7 @@
 import { getOmpModelCommandSourceLines } from './omp-model-command-source'
 import { getPiPrefillHandlerSourceLines } from '../prefill-extension-source'
 import { getAgentStatusInputRedactionSourceLines } from './agent-status-input-redaction-source'
+import { getPiAgentStatusToolHandlersSourceLines } from './agent-status-tool-handlers-source'
 import type { PiAgentKind } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
 import { getOmpSessionOwnerHandlerSourceLines } from './omp-session-status-owner-source'
 import { getOmpPlanReviewHandlerSourceLines } from './omp-plan-review-source'
@@ -16,15 +17,21 @@ import {
 } from './agent-status-session-boundary-source'
 
 export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] {
+  // OMP's session_start has no reason and replays to late-loaded extensions, so only a pane with no run yet is at rest.
+  const ompRunStarted = 'lifecycleState.runGeneration > 0 || lifecycleState.waiting'
   const sessionStartHandler =
     kind !== 'omp'
       ? [
           "  onStatus('session_start', (event, ctx) => {",
           '    updateSessionMetadata(ctx)',
+          '    updateRuntimeOmpSessionMetadata(ctx)',
           ...(kind === 'pi' ? ['    piUiPromptDepth = 0', '    captureNativeChatUi(ctx)'] : []),
+          '    syncHeldTurnRepostCheck()',
           '    // Reload replaces registration without ending the turn; preserve status and unread state.',
           "    if (event.reason === 'reload') return",
-          "    post('session_start')",
+          `    if (isOmpRuntime() && (${ompRunStarted})) return`,
+          '    clearToolCallInputState()',
+          "    post('session_start', isOmpRuntime() ? ompUnwrittenSessionFields(lifecycleState) : {})",
           ...(kind === 'pi'
             ? [
                 '    replyFinishedAt = undefined',
@@ -36,12 +43,36 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
           '  })',
           ''
         ]
-      : []
+      : [
+          // Publish identity and the model switch command before the first prompt (#26191).
+          "  onStatus('session_start', (_event, ctx) => {",
+          '    updateRuntimeOmpSessionMetadata(ctx)',
+          `    if (${ompRunStarted}) return`,
+          "    post('session_start', ompUnwrittenSessionFields(lifecycleState))",
+          '  })',
+          ''
+        ]
+
+  // OMP writes its session file with the first reply; before a run starts, the path cannot be resumed.
+  const ompUnwrittenSessionFieldsSourceLines = [
+    'function ompUnwrittenSessionFields(run: { runGeneration?: number; waiting: boolean }): Record<string, unknown> {',
+    '  // A started run already published this session; dropping it mid-turn would lose its resume link.',
+    '  if ((run.runGeneration ?? 0) > 0 || run.waiting) return {}',
+    '  const file = getPostSessionMetadata(true).session_file',
+    '  try {',
+    "    if (typeof file === 'string' && require('fs').existsSync(file)) return {}",
+    '  } catch {}',
+    '  return { session_id: undefined, session_file: undefined }',
+    '}',
+    ''
+  ]
 
   // OMP switches in-process, so every post needs current session identity.
   const ctxParam = ', ctx'
   const bareCtxParams = '_event, ctx'
   const captureSessionMetadata = ['    updateRuntimeOmpSessionMetadata(ctx)']
+  // OMP auto-learn runs capture tools after agent_end with no agent_start; they must not reopen a done pane.
+  const skipOmpToolOutsideTurn = ['    if (isOmpRuntime() && !isTurnInFlight()) return']
   const primeDaemonWorkerGuard =
     kind === 'prime-agent'
       ? [
@@ -69,9 +100,11 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
           `  onStatus('tool_approval_resolved', (event${ctxParam}) => {`,
           ...captureSessionMetadata,
           '    if (!isOmpRuntime()) return',
+          // Auto-learn capture approvals resolve after agent_end, and no later end returns the pane to done.
           "    post('tool_approval_resolved', {",
           '      tool_name: event.toolName,',
           '      approved: event.approved,',
+          '      is_idle: !isTurnInFlight() && !isHeldByChildren(),',
           '    })',
           '  })',
           ''
@@ -86,7 +119,7 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
           ...captureSessionMetadata,
           '    if (!isOmpRuntime()) return',
           '    updateModelMetadata(event)',
-          "    post('model_select')",
+          "    post('model_select', ompUnwrittenSessionFields(lifecycleState))",
           '  })',
           ''
         ]
@@ -122,6 +155,7 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
     '  }',
     '}',
     '',
+    ...ompUnwrittenSessionFieldsSourceLines,
     '// Inherited pane identity permits only the lead process; PID equality retains in-process reloads.',
     'export default function (pi): void {',
     ...primeDaemonWorkerGuard,
@@ -153,29 +187,11 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
     "    post('agent_start')",
     '  })',
     '',
-    `  onStatus('tool_execution_start', (event${ctxParam}) => {`,
-    ...captureSessionMetadata,
-    "    post('tool_execution_start', {",
-    '      tool_name: event.toolName,',
-    '      tool_input: sanitizeStatusToolInput(event.args),',
-    '    })',
-    '  })',
-    '',
-    `  onStatus('tool_call', (event${ctxParam}) => {`,
-    ...captureSessionMetadata,
-    "    post('tool_call', {",
-    '      tool_name: event.toolName,',
-    '      tool_input: sanitizeStatusToolInput(event.input),',
-    '    })',
-    '  })',
-    '',
-    `  onStatus('tool_execution_end', (event${ctxParam}) => {`,
-    ...captureSessionMetadata,
-    "    post('tool_execution_end', {",
-    '      tool_name: event.toolName,',
-    '    })',
-    '  })',
-    '',
+    ...getPiAgentStatusToolHandlersSourceLines(
+      ctxParam,
+      captureSessionMetadata,
+      skipOmpToolOutsideTurn
+    ),
     ...approvalHandlers,
     ...(kind === 'prime-agent' ? [] : getOmpPlanReviewHandlerSourceLines()),
     ...getPiAgentStatusUiPromptHandlerSourceLines(kind),
@@ -222,6 +238,7 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
     '    lifecycleState.waiting = false',
     '    if (lifecycleState.completionPostedGeneration === lifecycleState.endedRunGeneration) return false',
     '    lifecycleState.completionPostedGeneration = lifecycleState.endedRunGeneration',
+    '    clearToolCallInputState()',
     // Separate from completion generation: a fresh pane without a turn is idle.
     ...(kind === 'pi' ? ['    piTurnInFlight = false'] : []),
     // Session boundary is not successful completion; record it quietly.

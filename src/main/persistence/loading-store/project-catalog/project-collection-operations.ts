@@ -2,6 +2,7 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type {
   Project,
+  ProjectCreateArgs,
   ProjectHostSetup,
   ProjectHostSetupCreateArgs,
   ProjectHostSetupCreateResult,
@@ -39,6 +40,11 @@ import {
   applyWslMoveRetainedMarks,
   type WslMoveRetainedMark
 } from '../../moving-wsl-projects/cutover-recovery/wsl-move-retained-marks'
+import {
+  FOLDER_SCAN_UPGRADE_SAVE_DOMAINS,
+  upgradeFolderScanGroupToMultiRepoProject,
+  type FolderScanGroupUpgradeResult
+} from '../profile-loading/folder-scan-group-project-migration'
 
 type ProjectCollectionOperationsRuntime = Pick<
   StoreRuntimeState,
@@ -84,8 +90,27 @@ export class ProjectCollectionOperations {
     return getProjectHostOperations(this).getProjects()
   }
 
+  createProject(args: ProjectCreateArgs): Project {
+    return getProjectHostOperations(this).createProject(args)
+  }
+
+  deleteStandaloneProject(target: { projectId: string }): Project | null {
+    return getProjectHostOperations(this).deleteStandaloneProject(target)
+  }
+
   updateProject(id: string, updates: ProjectUpdateArgs['updates']): Project | null {
     return getProjectHostOperations(this).updateProject(id, updates)
+  }
+
+  upgradeProjectGroupToMultiRepoProject(target: { groupId: string }): FolderScanGroupUpgradeResult {
+    const context = this[projectCollectionOperationsContext]
+    const result = upgradeFolderScanGroupToMultiRepoProject(context.runtime.state, target.groupId, {
+      allowCustomHooks: true
+    })
+    if (result.upgraded) {
+      scheduleSave(context.scheduling, FOLDER_SCAN_UPGRADE_SAVE_DOMAINS)
+    }
+    return result
   }
 
   getProjectHostSetups(): ProjectHostSetup[] {
@@ -116,11 +141,19 @@ export class ProjectCollectionOperations {
     return getProjectHostOperations(this).getRepoForHost(id, hostId)
   }
 
+  getRepoRegistrations(id: string): readonly RepoHostTarget[] {
+    return getProjectHostOperations(this).getRepoRegistrations(id)
+  }
+
   setResolvedRepoGitUsername(
     target: Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>,
     username: string
   ): boolean {
     return getProjectHostOperations(this).setResolvedRepoGitUsername(target, username)
+  }
+
+  getProjectGroup(id: string): ProjectGroup | undefined {
+    return getProjectGroupOperations(this).getProjectGroup(id)
   }
 
   getProjectGroups(): ProjectGroup[] {
@@ -138,6 +171,12 @@ export class ProjectCollectionOperations {
     updates: Parameters<ProjectGroupPersistenceOperations['updateProjectGroup']>[1]
   ): ProjectGroup | null {
     return getProjectGroupOperations(this).updateProjectGroup(groupId, updates)
+  }
+
+  setProjectGroupParents(
+    moves: Parameters<ProjectGroupPersistenceOperations['setProjectGroupParents']>[0]
+  ): ProjectGroup[] {
+    return getProjectGroupOperations(this).setProjectGroupParents(moves)
   }
 
   deleteProjectGroup(groupId: string): boolean {
@@ -271,8 +310,14 @@ export function getFolderWorkspaceOperations(
   owner[projectCollectionOperationsContext].runtime.folderWorkspaceOperations ??=
     new FolderWorkspacePersistenceOperations({
       state: owner[projectCollectionOperationsContext].runtime.state,
-      scheduleSave: (domains) =>
-        scheduleSave(owner[projectCollectionOperationsContext].scheduling, domains),
+      scheduleSave: (domains, options) =>
+        scheduleSave(
+          owner[projectCollectionOperationsContext].scheduling,
+          domains,
+          undefined,
+          undefined,
+          options
+        ),
       removeWorkspaceLineageForRemovedFolder: (folderWorkspaceId) =>
         removeWorkspaceLineageForRemovedFolder(
           owner[projectCollectionOperationsContext].metadata,

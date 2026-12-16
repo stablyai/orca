@@ -11,6 +11,7 @@ import {
   type PdfScalePreference
 } from './pdf-scale-preference'
 import {
+  type EditorTabViewStateOwner,
   pdfViewPositionCache,
   setWithLRU
 } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
@@ -21,6 +22,10 @@ import {
 } from './pdf-view-position'
 
 const PAGE_WIDTH_REFIT_SETTLE_MS = 150
+
+// Push buttons stay live: they are links, and a reset only changes this view's copy.
+const FORM_FIELD_SELECTOR =
+  '.textWidgetAnnotation, .choiceWidgetAnnotation, .checkBox, .radioButton'
 
 const USER_SCROLL_INPUT_EVENTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const
 
@@ -40,6 +45,8 @@ export function createPdfViewerSession({
   viewerDiv,
   doc,
   scrollCacheKey,
+  viewStateOwner,
+  formsEditable,
   getScalePreference,
   scaleBounds,
   onScaleChanging,
@@ -49,6 +56,8 @@ export function createPdfViewerSession({
   viewerDiv: HTMLDivElement
   doc: pdfjsLib.PDFDocumentProxy
   scrollCacheKey: string | null
+  viewStateOwner?: EditorTabViewStateOwner
+  formsEditable: boolean
   getScalePreference: () => PdfScalePreference
   scaleBounds: { min: number; max: number }
   onScaleChanging: (scale: number) => void
@@ -62,7 +71,11 @@ export function createPdfViewerSession({
   let cancelled = false
   const eventBus = new EventBus()
 
-  const linkService = new PDFLinkService({ eventBus })
+  const linkService = new PDFLinkService({
+    eventBus,
+    externalLinkTarget: 2,
+    externalLinkRel: 'noopener noreferrer nofollow'
+  })
 
   const findController = new PDFFindController({ linkService, eventBus })
 
@@ -108,7 +121,8 @@ export function createPdfViewerSession({
   const recorder = scrollCacheKey
     ? createPdfViewPositionRecorder({
         key: scrollCacheKey,
-        write: (key, position) => setWithLRU(pdfViewPositionCache, key, position)
+        write: (key, position) =>
+          setWithLRU(pdfViewPositionCache, key, position, undefined, viewStateOwner)
       })
     : null
 
@@ -162,16 +176,9 @@ export function createPdfViewerSession({
     visibilityObserver.observe(container)
   }
 
-  // Why: restore again with real page heights unless the reader already moved.
-  const handlePagesLoaded = (): void => {
-    // Why: a hidden viewer cannot restore; keep its recorder disarmed until visible.
-    if (container.clientHeight === 0) {
-      observeVisibility()
-      return
-    }
-    disconnectVisibilityObserver()
-    const destination = restored
-    restored = null
+  const finishRestore = (
+    destination: ReturnType<typeof buildPdfScrollDestination> | null
+  ): void => {
     detachInputWatcher?.()
     if (cancelled) {
       return
@@ -182,6 +189,47 @@ export function createPdfViewerSession({
       viewer.update()
     }
     recorder?.arm()
+  }
+
+  // Why: restore again with real page heights unless the reader already moved.
+  const handlePagesLoaded = (): void => {
+    // Why: a hidden viewer cannot restore; keep its recorder disarmed until visible.
+    if (container.clientHeight === 0) {
+      observeVisibility()
+      return
+    }
+    disconnectVisibilityObserver()
+    const destination = restored
+    restored = null
+    if (cancelled || !destination || userMoved) {
+      finishRestore(null)
+      return
+    }
+    const targetPageView = viewer.getPageView(destination.pageNumber - 1)
+    // Why: with disableAutoFetch, pagesloaded fires before pages > 1 have real dimensions; load the target page first.
+    if (targetPageView && !targetPageView.pdfPage) {
+      void doc
+        .getPage(destination.pageNumber)
+        .then((pdfPage) => {
+          if (cancelled || userMoved) {
+            return
+          }
+          if (!targetPageView.pdfPage) {
+            targetPageView.setPdfPage(pdfPage)
+          }
+          if (container.clientHeight === 0) {
+            restored = destination
+            observeVisibility()
+            return
+          }
+          finishRestore(destination)
+        })
+        .catch(() => {
+          finishRestore(destination)
+        })
+      return
+    }
+    finishRestore(destination)
   }
 
   // Why: pdf.js computes 'page-width' once; split resizes and maximize must refit it.
@@ -207,6 +255,18 @@ export function createPdfViewerSession({
   // Why: border-box ignores the scrollbar a refit can toggle, which would refit again in a loop.
   fitWidthObserver.observe(container, { box: 'border-box' })
 
+  // Why inert, not AnnotationMode.ENABLE: that mode prints a password field's value as plain text.
+  const handleAnnotationLayerRendered = (evt: {
+    source: { annotationLayer?: { div?: HTMLElement | null } | null }
+  }): void => {
+    for (const field of evt.source.annotationLayer?.div?.querySelectorAll(FORM_FIELD_SELECTOR) ??
+      []) {
+      field.setAttribute('inert', '')
+    }
+  }
+  if (!formsEditable) {
+    eventBus.on('annotationlayerrendered', handleAnnotationLayerRendered)
+  }
   eventBus.on('pagesinit', handlePagesInit)
   eventBus.on('pagesloaded', handlePagesLoaded)
   eventBus.on('updateviewarea', handleUpdateViewArea)
@@ -226,6 +286,7 @@ export function createPdfViewerSession({
       clearTimeout(refitTimer)
     }
     recorder?.dispose()
+    eventBus.off('annotationlayerrendered', handleAnnotationLayerRendered)
     eventBus.off('pagesinit', handlePagesInit)
     eventBus.off('pagesloaded', handlePagesLoaded)
     eventBus.off('updateviewarea', handleUpdateViewArea)

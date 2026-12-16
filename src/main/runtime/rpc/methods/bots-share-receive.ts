@@ -8,10 +8,11 @@ export const BOT_SHARE_RECEIVE_METHODS = [
   defineMethod({
     name: 'bots.share.review',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotShareReviewParams,
     handler: async ({ shareId, versionId }, context) => {
       assertTrustedCaller(context)
-      return { review: await context.runtime.botShares().review(shareId, versionId) }
+      return { review: await (await context.runtime.botShares()).review(shareId, versionId) }
     }
   })
 ]

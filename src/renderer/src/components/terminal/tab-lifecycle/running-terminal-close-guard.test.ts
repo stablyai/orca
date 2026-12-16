@@ -1,119 +1,125 @@
-import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
-const { getStateMock, inspectRuntimeTerminalProcessMock } = vi.hoisted(() => ({
-  getStateMock: vi.fn(),
-  inspectRuntimeTerminalProcessMock: vi.fn()
-}))
-
-vi.mock('@/store', () => ({
-  useAppStore: { getState: getStateMock }
-}))
-
-vi.mock('@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection', () => ({
-  inspectRuntimeTerminalProcess: inspectRuntimeTerminalProcessMock
-}))
-
+import { useAppStore } from '@/store'
+import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
+import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { guardRunningTerminalClose } from './running-terminal-close-guard'
 
-const LEAF_A = '11111111-1111-4111-8111-111111111111'
+const WORKSPACE = 'wt-1'
 
-function setState(overrides: Record<string, unknown> = {}): void {
-  getStateMock.mockReturnValue({
-    settings: { activeRuntimeEnvironmentId: null },
-    ptyIdsByTabId: { 'tab-1': ['pty-a'] },
-    terminalLayoutsByTabId: { 'tab-1': { ptyIdsByLeafId: { [LEAF_A]: 'pty-a' } } },
-    agentStatusByPaneKey: acceptedAgentStatuses(Object.entries({})),
-    ...overrides
-  })
-}
+/** Which PTYs run work; every other PTY has exited. */
+const running = vi.hoisted(() => {
+  const ptyIds = new Set<string>()
+  /** When set, probes wait for it, as with a slow remote host. */
+  const hold: { probe: Promise<void> | null } = { probe: null }
+  return { ptyIds, hold }
+})
 
-function guard(onClose = vi.fn(), onCancel?: () => void): void {
-  guardRunningTerminalClose({
-    terminalTabId: 'tab-1',
-    onClose,
-    ...(onCancel ? { onCancel } : {})
-  })
-}
+vi.mock('./pty-running-work-probe', () => ({
+  probePtyRunningWork: async (ptyIds: readonly string[]) => {
+    await running.hold.probe
+    return ptyIds.map((ptyId) => ({
+      ptyId,
+      verdict: running.ptyIds.has(ptyId) ? 'live' : 'exited',
+      timedOut: false,
+      remote: false
+    }))
+  }
+}))
 
-function visibleRequest() {
-  return useRunningTerminalCloseConfirmStore.getState().runningTerminalCloseConfirm
-}
+vi.mock('./terminal-close-copy-kind', () => ({
+  resolveBusyPtyCloseCopyKind: () => 'agent'
+}))
 
-// Flush generously: inspect, batch join, and deadline racing each add await boundaries.
-async function settleProbe(): Promise<void> {
-  for (let tick = 0; tick < 12; tick += 1) {
-    await Promise.resolve()
+function terminalTab(id: string): TerminalTab {
+  return {
+    id,
+    worktreeId: WORKSPACE,
+    ptyId: null,
+    title: id,
+    customTitle: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 0
   }
 }
 
+function seedWorkspace(): void {
+  useAppStore.setState({
+    tabsByWorktree: { [WORKSPACE]: [terminalTab('tab-agent'), terminalTab('tab-dev')] },
+    ptyIdsByTabId: { 'tab-agent': ['pty-agent'], 'tab-dev': ['pty-dev'] }
+  })
+}
+
+function shownPrompt() {
+  return useRunningTerminalCloseConfirmStore.getState().runningTerminalCloseConfirm
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  running.hold.probe = null
+  running.ptyIds.clear()
+  useRunningTerminalCloseConfirmStore.getState().dismissRunningTerminalClose()
+  useAppStore.setState(useAppStore.getInitialState(), true)
+})
+
 describe('guardRunningTerminalClose', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    setState()
-    inspectRuntimeTerminalProcessMock.mockResolvedValue({
-      foregroundProcess: 'sleep',
-      hasChildProcesses: true
+  it('honors opt-out chosen during the probe', async () => {
+    seedWorkspace()
+    running.ptyIds.add('pty-dev')
+    let closed = false
+    guardRunningTerminalClose({
+      terminalTabId: 'tab-dev',
+      worktreeId: WORKSPACE,
+      onClose: () => {
+        closed = true
+      }
     })
+    useAppStore.setState({
+      settings: {
+        ...getDefaultSettings('/synthetic'),
+        skipCloseTerminalWithRunningProcessConfirm: true
+      }
+    })
+    await vi.runAllTimersAsync()
+    expect(shownPrompt()).toBeNull()
+    expect(closed).toBe(true)
   })
 
-  afterEach(() => {
-    const store = useRunningTerminalCloseConfirmStore.getState()
-    while (visibleRequest()) {
-      store.dismissRunningTerminalClose()
-    }
-  })
+  it('answers both closes of a tab closed twice with the one prompt', async () => {
+    seedWorkspace()
+    running.ptyIds.add('pty-agent')
+    const probe = Promise.withResolvers<void>()
+    running.hold.probe = probe.promise
+    const settled: string[] = []
+    const close = (name: string): void =>
+      guardRunningTerminalClose({
+        terminalTabId: 'tab-agent',
+        worktreeId: WORKSPACE,
+        onClose: () => settled.push(`${name} closed`),
+        onCancel: () => settled.push(`${name} cancelled`)
+      })
 
-  // Layout bindings precede ptyIdsByTabId during mount; probe both to avoid unprompted closes.
-  it('prompts for a pane the layout has bound but the liveness map has not', async () => {
-    setState({ ptyIdsByTabId: { 'tab-1': [] } })
-    const onClose = vi.fn()
+    close('first')
+    close('second')
+    probe.resolve()
+    await vi.runAllTimersAsync()
+    expect(shownPrompt()).not.toBeNull()
+    useRunningTerminalCloseConfirmStore.getState().dismissRunningTerminalClose()
+    await vi.runAllTimersAsync()
 
-    guard(onClose)
-    await settleProbe()
+    expect(shownPrompt()).toBeNull()
+    expect(settled).toEqual(['first cancelled', 'second cancelled'])
 
-    expect(inspectRuntimeTerminalProcessMock).toHaveBeenCalledWith('pty-a', {
-      scanChildProcesses: true
-    })
-    expect(onClose).not.toHaveBeenCalled()
-    expect(visibleRequest()).toMatchObject({ terminalTabId: 'tab-1' })
-  })
-
-  it('defers a busy terminal behind a confirmation until approved', async () => {
-    const onClose = vi.fn()
-
-    guard(onClose)
-    expect(onClose).not.toHaveBeenCalled()
-    await settleProbe()
-
-    expect(onClose).not.toHaveBeenCalled()
-    expect(visibleRequest()).toMatchObject({
-      terminalTabId: 'tab-1',
-      copyKind: 'command'
-    })
-
+    settled.length = 0
+    running.hold.probe = null
+    close('third')
+    await vi.runAllTimersAsync()
     useRunningTerminalCloseConfirmStore.getState().confirmRunningTerminalClose()
-    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(settled).toEqual(['third closed'])
   })
-
-  // #33265: a host that cannot read its child processes must not let a close kill a running agent.
-  it('prompts when the host cannot observe child processes', async () => {
-    inspectRuntimeTerminalProcessMock.mockResolvedValue({
-      foregroundProcess: null,
-      hasChildProcesses: false,
-      childProcessEvidence: 'unverifiable'
-    })
-    const onClose = vi.fn()
-
-    guard(onClose)
-    await settleProbe()
-
-    expect(onClose).not.toHaveBeenCalled()
-    expect(visibleRequest()).toMatchObject({ terminalTabId: 'tab-1' })
-  })
-
-  // A remote probe may take 15 seconds; the 4-second deadline must ask instead of killing uninspected work.
-
-  // After SSH drops liveness IDs, probe stale layout bindings and fail open on rejection so reconnecting tabs remain closable.
 })

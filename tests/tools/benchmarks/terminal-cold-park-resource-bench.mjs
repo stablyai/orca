@@ -18,6 +18,7 @@ import {
   stopDevApp,
   waitForStoreReady
 } from '../../../config/scripts/windows-apphang-repro/electron-dev-session.mjs'
+import { stopCopyDaemons } from '../../../config/scripts/performance/fleet-gate/fleet-gate-copies.mjs'
 import {
   createCompletedOnboardingProfile,
   safeRemoveLocalDirectory
@@ -420,6 +421,14 @@ async function main() {
         report.cleanupErrors.push(error instanceof Error ? error.message : String(error))
       }
       report.appLogsTail = launched.logs.slice(-40)
+    }
+    // The terminal daemon runs detached in its own process group, so stopping the app never reaches it.
+    if (userDataDir && process.platform !== 'win32') {
+      try {
+        await stopCopyDaemons(userDataDir)
+      } catch (error) {
+        report.cleanupErrors.push(error instanceof Error ? error.message : String(error))
+      }
     }
     if (!args.keep) {
       if (fixture) {

@@ -26,6 +26,8 @@ export type ProjectGroupUpdate = Partial<
 
 export type ProjectGroupMutation = { groupId: string; updates: ProjectGroupUpdate }
 
+export type ProjectGroupParentMove = { groupId: string; parentGroupId: string }
+
 export type NestedRepoScanOptions = {
   maxDepth?: number
   maxRepos?: number
@@ -51,7 +53,7 @@ export type NestedRepoScanResult = {
   timeoutMs: number | null
 }
 
-export type ProjectGroupImportMode = 'group' | 'separate'
+export type ProjectGroupImportMode = 'project' | 'group' | 'separate'
 
 export type ProjectGroupImportErrorCode = 'not_in_scan' | 'not_git_repository' | 'import_failed'
 

@@ -1,6 +1,10 @@
-import { useSyncExternalStore } from 'react'
-import { Quote } from 'lucide-react'
-import { useAppStore } from '@/store/index'
+import { useMemo } from 'react'
+import { EyeOff, Quote } from 'lucide-react'
+import {
+  hiddenCharacterRemovalNotice,
+  stripHiddenPromptCharacters
+} from '../../../../../shared/text/prompt-hidden-characters'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   DropdownMenu,
@@ -12,28 +16,35 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { ReviewNotesSendMenuContent } from '@/components/editor/review-note-delivery/ReviewNotesSendMenuContent'
 import { preventAgentSendTargetOutsideDismiss } from '@/components/browser-pane/annotate/delivery/prevent-agent-send-target-outside-dismiss'
-import {
-  readPointMenu,
-  setPointMenu,
-  subscribePointMenu,
-  type AddToChatSource
-} from './add-to-chat-point-menu'
+import { setPointMenu, type OpenPointMenu, type AddToChatSource } from './add-to-chat-point-menu'
 
 /** The notes target list, adding the quote unsent to the chat or new agent the user picks. */
 function AddToChatTargets({ worktreeId, quote, launchSource }: AddToChatSource): React.JSX.Element {
   // A new agent opens where a new tab from this workspace would.
-  const groupId = useAppStore(
+  const groupId = useAppStoreFields(
+    ['activeGroupIdByWorktree', 'groupsByWorktree'],
     (state) =>
       state.activeGroupIdByWorktree[worktreeId] ?? state.groupsByWorktree[worktreeId]?.[0]?.id ?? ''
   )
+  const t = useTranslate()
+  // Stripped once here, for every target the menu offers; the menu says what went.
+  const { text, removed } = useMemo(() => stripHiddenPromptCharacters(quote), [quote])
   return (
-    <ReviewNotesSendMenuContent
-      worktreeId={worktreeId}
-      groupId={groupId}
-      prompt={quote}
-      mode="add-to-chat"
-      launchSource={launchSource}
-    />
+    <>
+      {removed ? (
+        <p className="flex max-w-[320px] items-start gap-2 px-2 py-1.5 text-xs text-muted-foreground">
+          <EyeOff aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          {hiddenCharacterRemovalNotice(removed, t)}
+        </p>
+      ) : null}
+      <ReviewNotesSendMenuContent
+        worktreeId={worktreeId}
+        groupId={groupId}
+        prompt={text}
+        mode="add-to-chat"
+        launchSource={launchSource}
+      />
+    </>
   )
 }
 
@@ -52,11 +63,7 @@ export function AddToChatSubmenu(props: AddToChatSource): React.JSX.Element {
   )
 }
 
-export function AddToChatPointMenuHost(): React.JSX.Element | null {
-  const menu = useSyncExternalStore(subscribePointMenu, readPointMenu)
-  if (!menu) {
-    return null
-  }
+export function AddToChatPointMenu({ menu }: { menu: OpenPointMenu }): React.JSX.Element {
   return (
     <DropdownMenu
       // A new open replaces the old one in place rather than animating between points.

@@ -8,6 +8,7 @@ import type {
   StructuredAgentTranscriptImport,
   StructuredAgentTranscriptImportSettings
 } from '../../../native-chat/conversation-adoption/structured-agent-cli-conversations'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 export type StructuredAgentSessionAdoptionInput = {
   settings: StructuredAgentTranscriptImportSettings
@@ -29,7 +30,10 @@ export async function findStructuredAgentSessionAdoptionTranscript(
 ) {
   const source = input.resolveTranscriptSource?.()
   const transcriptPath = source?.kind === 'matched' ? source.transcriptPath : undefined
-  const candidates = await input.transcriptImport.accountHomeCandidates(input)
+  const candidates = await input.transcriptImport.accountHomeCandidates({
+    ...input,
+    transcriptPath
+  })
   // Resolve each account store once so lookup, hook path and re-admission agree despite environment changes.
   const stores = new Map<AgentSessionAccountHome, string | null>()
   const storeOf = (accountHome: AgentSessionAccountHome): string | null => {
@@ -65,6 +69,15 @@ export async function findStructuredAgentSessionAdoptionTranscript(
     ...(source?.kind === 'absent' ? { exhaustionReason: 'transcriptUnreadable' as const } : {}),
     candidateAccountHomes: admitted ? [admitted.accountHome] : candidates,
     resolveTranscript: async (args) => {
+      // A deleted chat's conversation is never adopted again.
+      if (
+        getStructuredAgentSessionHost()?.deps.store.deletedChats.hasConversation({
+          provider: input.agent,
+          providerSessionId: input.providerSessionId
+        })
+      ) {
+        return null
+      }
       const exact = admitted?.path
       if (exact) {
         try {
@@ -72,13 +85,11 @@ export async function findStructuredAgentSessionAdoptionTranscript(
             return exact
           }
         } catch (error) {
-          if (
-            !(
-              error instanceof Error &&
-              'code' in error &&
-              (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-            )
-          ) {
+          if (!(
+            error instanceof Error &&
+            'code' in error &&
+            (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+          )) {
             throw error
           }
         }

@@ -1,6 +1,7 @@
 import { isAgentSettingsRowId } from '../agents/agent-settings-navigation'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
+import { useIsNarrowerThan } from '../../rail-page/use-is-narrower-than'
 import { useAppStore } from '../../../store/index'
 import { translate } from '@/i18n/i18n'
 import { mergeFontSuggestions } from '../appearance/fonts/font-suggestions'
@@ -25,6 +26,9 @@ import {
   scrollSubsectionIntoView,
   SETTINGS_TARGET_HIGHLIGHT_MS
 } from '../navigation/settings-navigation-foundations'
+import { cancelPendingSettingsTargetFocus } from '../navigation/settings-target-focus'
+
+const RESOLVED_WRITE_QUEUE = Promise.resolve()
 
 export type SettingsInteractionModel = Pick<
   SettingsStoreModel,
@@ -71,6 +75,13 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
     settings,
     updateSettingsOrThrow
   } = model
+  const rootRef = useRef<HTMLDivElement>(null)
+  const compact = useIsNarrowerThan(rootRef, 816)
+  const [navigationOpen, setNavigationOpen] = useState(false)
+  const browseButtonRef = useRef<HTMLButtonElement>(null)
+  if (navigationOpen && !compact) {
+    setNavigationOpen(false)
+  }
   const contentScrollRef = useRef<HTMLDivElement | null>(null)
   // Windowed lists need a render when the scroller attaches.
   const [contentScrollElement, setContentScrollElement] = useState<HTMLDivElement | null>(null)
@@ -82,10 +93,12 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
   const pendingScrollTargetRef = useRef<string | null>(null)
   const pendingSubsectionScrollFrameRef = useRef<number | null>(null)
   const pendingScrollTargetWatchRef = useRef<SettingsDeepLinkTargetWatch | null>(null)
+  // A deep link that asked for focus: the subsection id, until its reveal starts the focus watch.
+  const pendingFocusTargetRef = useRef<string | null>(null)
+  const pendingFocusWatchRef = useRef<SettingsDeepLinkTargetWatch | null>(null)
   const repoHooksRequestSeqRef = useRef(0)
   const shortcutsEscapeConfirmUntilRef = useRef(0)
-  const sourceControlAiWriteQueueRef = useRef<Promise<void>>(undefined!)
-  sourceControlAiWriteQueueRef.current ??= Promise.resolve()
+  const sourceControlAiWriteQueueRef = useRef<Promise<void>>(RESOLVED_WRITE_QUEUE)
 
   const hasUnsavedSourceControlAiPromptChanges =
     hasUnsavedCommitPromptChanges || hasUnsavedBranchPromptChanges || hasUnsavedChatPromptChanges
@@ -123,6 +136,7 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
 
   const setSettingsRootNode = useCallback(
     (node: HTMLDivElement | null): void => {
+      rootRef.current = node
       if (node) {
         return
       }
@@ -141,6 +155,7 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
     // Cancel pending subsection jumps so stale frames cannot run after close.
     cancelPendingSettingsSubsectionScrollFrame(pendingSubsectionScrollFrameRef)
     cancelPendingSettingsDeepLinkTargetWatch(pendingScrollTargetWatchRef)
+    cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
   }, [])
 
   useEffect(() => {
@@ -280,6 +295,10 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
   }, [closeSettingsPage, confirmDiscardSourceControlAiPromptChanges])
 
   return {
+    compact,
+    navigationOpen,
+    setNavigationOpen,
+    browseButtonRef,
     contentScrollRef,
     contentScrollElement,
     searchInputRef,
@@ -287,6 +306,8 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
     pendingScrollTargetRef,
     pendingSubsectionScrollFrameRef,
     pendingScrollTargetWatchRef,
+    pendingFocusTargetRef,
+    pendingFocusWatchRef,
     repoHooksRequestSeqRef,
     shortcutsEscapeConfirmUntilRef,
     hasUnsavedSourceControlAiPromptChanges,

@@ -1,46 +1,65 @@
-import { expect, it, vi } from 'vitest'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createOrchestrationRpcHarness } from '../rpc-test-harness'
+import type * as RecipientRouting from './recipient-routing'
+import { RANGER_THREAD, setupBotMail } from './bot-recipient.test-fixture'
 
-vi.mock('./bot-request-send', () => ({ mayReachBot: () => true, sendToBot: async () => null }))
-vi.mock(import('./bot-item-mail-files'), async (importOriginal) => ({
-  ...(await importOriginal()),
-  // The files as admitted into the item's chat: a log in the body, an image apart.
-  withItemMailFiles: async <T extends { params: { body?: string } }>(
-    _runtime: unknown,
-    mail: T
-  ) => ({
-    ...mail,
-    params: { ...mail.params, body: 'Done.\n\n@/srv/orca/agent-session-attachments/u1/run.log' },
-    images: ['/srv/orca/agent-session-attachments/u2/after.png']
+vi.mock(
+  '../../../../../bots/bot-session-tabs',
+  async () => (await import('./bot-recipient.test-fixture')).botSessionTabsMock
+)
+vi.mock(
+  '../../../../../bots/bot-chat-session',
+  async () => (await import('./bot-recipient.test-fixture')).botChatSessionMock
+)
+vi.mock(
+  '../../../../../bots/bot-chat-mail-hold',
+  async () => (await import('./bot-recipient.test-fixture')).botChatMailHoldMock
+)
+vi.mock(
+  '../../../../../bots/bot-chat-status-line',
+  async () => (await import('./bot-recipient.test-fixture')).botChatStatusLineMock
+)
+vi.mock('./recipient-routing', async (original) =>
+  (await import('./bot-recipient.test-fixture')).recipientRoutingMock(
+    await original<typeof RecipientRouting>()
+  )
+)
+
+describe('orchestration.send --item to a terminal handle or session id', () => {
+  const harness = createOrchestrationRpcHarness()
+  let mail: ReturnType<typeof setupBotMail>
+
+  beforeEach(() => {
+    mail = setupBotMail(harness)
   })
-}))
+  afterEach(() => {
+    vi.restoreAllMocks()
+    harness.cleanup()
+  })
 
-import { routeBotMail } from './bot-chat-address'
+  it('refuses with the worker-start --terminal --item pointer and sends or starts nothing', async () => {
+    const sessionRef = 'orca_session_id:550e8400-e29b-41d4-a716-446655440000'
 
-it("carries a send's admitted files in the body when no bot takes it and it goes as ordinary mail", async () => {
-  const context = {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: with no --chat or --item to resolve, routing reads nothing from the runtime.
-    runtime: {} as OrcaRuntimeService,
-    orchestrationCaller: undefined,
-    recordMutationReceipt: undefined
-  }
-  const sender = {
-    address: 'term_worker',
-    terminalHandle: 'term_worker',
-    paneKey: null,
-    orcaSessionId: null
-  }
+    await expect(
+      mail.send(RANGER_THREAD, { to: 'term_9f3c', item: '2', type: 'dispatch', body: 'Fix login' })
+    ).rejects.toThrow(/orca orchestration worker-start --terminal term_9f3c --item 2 --spec/)
+    await expect(
+      mail.send(RANGER_THREAD, {
+        to: 'terminal:term_9f3c',
+        item: '2',
+        type: 'dispatch',
+        body: 'Fix login'
+      })
+    ).rejects.toThrow(/orca orchestration worker-start --terminal term_9f3c --item 2 --spec/)
+    await expect(
+      mail.send(RANGER_THREAD, { to: sessionRef, item: '2', type: 'dispatch', body: 'Fix login' })
+    ).rejects.toThrow(
+      new RegExp(`orca orchestration worker-start --terminal ${sessionRef} --item 2 --spec`)
+    )
 
-  await expect(
-    routeBotMail(context, {
-      params: { subject: 'Results', body: 'Done.', files: ['/work/run.log', '/work/after.png'] },
-      from: 'term_worker',
-      to: 'orca_session_id:chat-1',
-      sender,
-      routing: { run: undefined }
+    expect(mail.db.db.prepare('SELECT COUNT(*) AS n FROM messages').get()).toEqual({ n: 0 })
+    expect(mail.db.db.prepare('SELECT COUNT(*) AS n FROM dispatch_contexts').get()).toEqual({
+      n: 0
     })
-  ).resolves.toEqual({
-    to: 'orca_session_id:chat-1',
-    body: 'Done.\n\n@/srv/orca/agent-session-attachments/u1/run.log\n\n@/srv/orca/agent-session-attachments/u2/after.png'
   })
 })

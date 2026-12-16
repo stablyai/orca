@@ -1,4 +1,5 @@
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
+import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 // Include the zone to distinguish repeated times when clocks fall back.
 const GIT_HISTORY_TIMESTAMP_OPTIONS: Intl.DateTimeFormatOptions = {
   dateStyle: 'medium',
@@ -25,4 +26,12 @@ export function formatGitHistoryTimestamp(
   const options =
     length === 'compact' ? GIT_HISTORY_COMPACT_TIMESTAMP_OPTIONS : GIT_HISTORY_TIMESTAMP_OPTIONS
   return uiDateTimeFormat(options, intlLocale).format(date)
+}
+
+/** Relative commit age ("2 hours ago") for compact commit rows. */
+export function formatGitHistoryAge(timestamp: number | undefined, intlLocale?: string): string {
+  if (timestamp == null || !Number.isFinite(timestamp)) {
+    return ''
+  }
+  return formatUiRelativeTime(timestamp - Date.now(), intlLocale)
 }

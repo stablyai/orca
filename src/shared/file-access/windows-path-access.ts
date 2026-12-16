@@ -41,7 +41,8 @@ export function wslDistroWindowsPathAccess(distro: string): WindowsPathAccess {
       return normalized === null ? null : toWindowsWslUncPath(normalized, distro)
     },
     fromWindows: (windowsPath) => {
-      const parsed = parseWslUncPath(stripWin32LongPathPrefix(windowsPath.trim()))
+      // No trim: a Linux name may end in a space, and the share lists `report ` apart from `report`.
+      const parsed = parseWslUncPath(stripWin32LongPathPrefix(windowsPath))
       // Why case-insensitive: Windows folds the distro in UNC paths (`\\wsl.localhost\ubuntu`).
       if (!parsed || !sameWslDistroName(parsed.distro, distro)) {
         return null
@@ -77,9 +78,9 @@ export function stripWin32LongPathPrefix(path: string): string {
   return /^\\\\\?\\[A-Za-z]:/.test(path) ? path.slice('\\\\?\\'.length) : path
 }
 
-/** Absolute, no `..`/backslash/NUL (Windows would read those differently); trailing slash dropped. */
+/** Absolute, no `..`/NUL; trailing slash dropped. A `\` is a name char that toWindowsWslUncPath encodes. */
 function normalizeLinuxPath(linuxPath: string): string | null {
-  if (!linuxPath.startsWith('/') || linuxPath.startsWith('//') || /[\\\0]/.test(linuxPath)) {
+  if (!linuxPath.startsWith('/') || linuxPath.startsWith('//') || linuxPath.includes('\0')) {
     return null
   }
   const segments = linuxPath.split('/').filter((segment) => segment !== '' && segment !== '.')

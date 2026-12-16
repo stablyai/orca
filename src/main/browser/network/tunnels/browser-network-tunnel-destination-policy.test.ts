@@ -34,6 +34,11 @@ describe('browser tunnel destination policy', () => {
     ['64:ff9b::a9fe:a9fe', 80],
     ['fd00:ec2::254', 80],
     ['fe80::1', 80],
+    ['fe80::1%eth0', 80],
+    ['fe80::1%25en0', 80],
+    ['[fe80::1%25eth0]', 80],
+    ['[::ffff:169.254.169.254]', 80],
+    ['[169.254.169.254]', 80],
     ['100.100.100.200', 80],
     ['metadata.google.internal', 80],
     ['METADATA.google.internal.', 80],
@@ -51,7 +56,20 @@ describe('browser tunnel destination policy', () => {
     const release = reserveBrowserTunnelOrcaListenerPort(6768)
     cleanups.push(release)
 
-    for (const host of ['localhost', 'app.localhost', '127.0.0.1', '127.1.2.3', '::1', '0.0.0.0']) {
+    for (const host of [
+      'localhost',
+      'app.localhost',
+      '127.0.0.1',
+      '127.1.2.3',
+      '::1',
+      '0.0.0.0',
+      '0.0.0.1',
+      '0x00000001',
+      '::ffff:0.0.0.1',
+      '::ffff:0:1',
+      '[::1]',
+      '[::ffff:127.0.0.1]'
+    ]) {
       expect(browserTunnelTargetBlockReason(host, 6768)).toBe('orca_listener')
     }
     expect(browserTunnelTargetBlockReason('127.0.0.1', 6769)).toBeNull()
@@ -109,7 +127,11 @@ describe('remote (SSH/WSL) browser tunnel routes', () => {
       'metadata.google.internal',
       'instance-data',
       '2852039166',
-      '0xa9.0xfe.0xa9fe'
+      '0xa9.0xfe.0xa9fe',
+      'fe80::1%eth0',
+      'fe80::1%25en0',
+      '[fe80::1%25eth0]',
+      '[::ffff:169.254.169.254]'
     ]) {
       expect(() => connect({ host, port: 80 })).toThrow(BrowserTunnelDestinationBlockedError)
     }
@@ -125,7 +147,7 @@ describe('native browser tunnel dial', () => {
     const sockets = new Set<Socket>()
     const server = createServer((socket) => {
       sockets.add(socket)
-      socket.end('ok')
+      socket.end()
     })
     const port = await new Promise<number>((resolve) =>
       server.listen(0, '127.0.0.1', () => {

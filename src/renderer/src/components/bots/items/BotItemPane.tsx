@@ -11,15 +11,16 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { BotItemView } from './BotItemView'
-import type { BotItemCommentBoxHandle } from './BotItemCommentBox'
-import { typeIntoBotItemComment } from './bot-item-comment-typing'
+import type { BotItemCommentBoxHandle } from './use-bot-item-comment-box-handle'
+import { canBotItemPaneTakeFocus, handleBotItemPaneKeyDown } from './bot-item-comment-typing'
 import { registerDictationInputOwner } from '../../dictation/dictation-insertion-target'
-import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
 import { BotAvatar } from '../BotAvatar'
 import type { BotItemWalkState } from './use-bot-item-walk'
 import { BotItemStepper, botItemStepArrow } from './BotItemStepper'
 import { useBotItemChords, type BotItemStepOrigin } from './use-bot-item-chords'
+
+const PENDING_NOTICE_DELAY_MS = 400
 
 /** What the pane hands the item: the ref its comment box fills, the arrows for its tool row, and the
  *  call it makes once per mount when the item first shows. */
@@ -27,6 +28,7 @@ export type BotItemPaneSlots = {
   comment: React.RefObject<BotItemCommentBoxHandle | null>
   nav: React.ReactNode
   onShown: (item: BotItem) => void
+  onLoading: () => (() => void) | undefined
 }
 
 export function BotItemPane({
@@ -56,10 +58,11 @@ export function BotItemPane({
           bot={bot}
           uid={uid}
           listed={listed}
-          takeFocus={takeFocus}
+          takeFocus={canBotItemPaneTakeFocus}
           commentRef={slots.comment}
           nav={slots.nav}
           onShown={slots.onShown}
+          onLoading={slots.onLoading}
           onGone={walk.markGone}
         />
       )}
@@ -86,6 +89,7 @@ export function BotItemPaneFrame({
   const root = useRef<HTMLDivElement | null>(null)
   const comment = useRef<BotItemCommentBoxHandle | null>(null)
   const announcer = useRef<BotItemAnnouncerHandle | null>(null)
+  const onLoading = useLatestHandler(() => announcer.current?.loading())
   // The committed item and place, read after a step's flush and by the item's first-show call.
   const shown = useRef({ uid: walk.uid, place: walk.place, opening: true })
   useLayoutEffect(() => {
@@ -165,24 +169,9 @@ export function BotItemPaneFrame({
       data-bot-item-pane=""
       tabIndex={-1}
       className="@container/item-pane flex min-h-0 flex-1 flex-col pt-2 outline-none"
-      onKeyDown={(event) => {
-        // Menus and dialogs are portaled out of this DOM and take their own Escape first.
-        if (event.key !== 'Escape') {
-          typeIntoBotItemComment(event, root.current, comment.current)
-          return
-        }
-        if (
-          event.defaultPrevented ||
-          isImeOwnedKeyboardEvent(event) ||
-          !(event.target instanceof Node && event.currentTarget.contains(event.target))
-        ) {
-          return
-        }
-        event.preventDefault()
-        onBack()
-      }}
+      onKeyDown={(event) => handleBotItemPaneKeyDown(event, root.current, comment.current, onBack)}
     >
-      <div className="flex items-center gap-1 px-1.5 pb-1 text-xs text-muted-foreground">
+      <div className="flex items-center gap-1 px-3.5 pb-1 text-xs text-muted-foreground">
         <Button variant="ghost" size="xs" onClick={onBack}>
           <ArrowLeft />
           {t('bots.items.tab', 'Home')}
@@ -197,17 +186,11 @@ export function BotItemPaneFrame({
       {walk.failed ? <BotItemsReadFailed onRetry={walk.retry} closedPage /> : null}
       {/* min-w-0: a fieldset is never narrower than its content, so one long unwrapped line widened the item. */}
       <fieldset disabled={offline} className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {children({ comment, nav, onShown })}
+        {children({ comment, nav, onShown, onLoading })}
       </fieldset>
       <BotItemAnnouncer ref={announcer} />
     </div>
   )
-}
-
-/** Nothing in the pane holds focus but the pane itself: the item takes it as it shows. */
-function takeFocus(): boolean {
-  const active = document.activeElement
-  return active === null || active === document.body || active.hasAttribute('data-bot-item-pane')
 }
 
 /** After a step that changed the item: focus the arrow or comment box it came from, else the pane. */
@@ -239,7 +222,7 @@ function useSlowPending(pending: boolean): boolean {
     if (!pending) {
       return
     }
-    const timer = window.setTimeout(() => setSlow(true), 400)
+    const timer = window.setTimeout(() => setSlow(true), PENDING_NOTICE_DELAY_MS)
     return () => {
       window.clearTimeout(timer)
       setSlow(false)
@@ -248,17 +231,45 @@ function useSlowPending(pending: boolean): boolean {
   return pending && slow
 }
 
-type BotItemAnnouncerHandle = { say: (text: string) => void }
+type BotItemAnnouncerHandle = { say: (text: string) => void; loading: () => () => void }
 
 /** The pane's screen-reader line. A leaf, so speaking re-renders only it. */
 function BotItemAnnouncer({ ref }: { ref: React.Ref<BotItemAnnouncerHandle> }): React.JSX.Element {
+  const t = useTranslate()
   const [said, setSaid] = useState('')
+  const cancelLoading = useRef<(() => void) | null>(null)
+  useEffect(() => () => cancelLoading.current?.(), [])
   useImperativeHandle(ref, () => ({
     // The same words again still change the text, so they're read again.
-    say: (text) => setSaid((previous) => (previous === text ? `${text} ` : text))
+    say: (text) => {
+      cancelLoading.current?.()
+      setSaid((previous) => (previous === text ? `${text} ` : text))
+    },
+    loading: () => {
+      cancelLoading.current?.()
+      setSaid('')
+      let announced = false
+      const stop = (): void => {
+        window.clearTimeout(timer)
+        if (cancelLoading.current === stop) {
+          cancelLoading.current = null
+          if (announced) {
+            setSaid('')
+          }
+        }
+      }
+      const timer = window.setTimeout(() => {
+        if (cancelLoading.current === stop) {
+          announced = true
+          setSaid(t('bots.items.view.loading', 'Loading item…'))
+        }
+      }, PENDING_NOTICE_DELAY_MS)
+      cancelLoading.current = stop
+      return stop
+    }
   }))
   return (
-    <span role="status" className="sr-only">
+    <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">
       {said}
     </span>
   )

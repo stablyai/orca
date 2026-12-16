@@ -9,6 +9,7 @@ import type { RuntimeMobileSessionTabGroup } from '../../../../shared/remote-run
 import type { TerminalLayoutSnapshot } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { buildHeadlessTerminalSplitLayout } from '../layout/headless-terminal-split-layout'
+import { ensureLayoutLeaf } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 
 export function collectPersistedTerminalLeafIds(
   layout: TerminalLayoutSnapshot | undefined
@@ -87,9 +88,10 @@ export function isPersistedTerminalLeafActive(
   worktreeId: string,
   tabId: string,
   leafId: string,
-  layout: TerminalLayoutSnapshot | undefined
+  layout: TerminalLayoutSnapshot | undefined,
+  fallbackActiveTabId: string | null = session.activeTabId
 ): boolean {
-  const activeTabId = session.activeTabIdByWorktree?.[worktreeId] ?? session.activeTabId
+  const activeTabId = session.activeTabIdByWorktree?.[worktreeId] ?? fallbackActiveTabId
   return activeTabId === tabId && (!layout?.activeLeafId || layout.activeLeafId === leafId)
 }
 
@@ -258,6 +260,19 @@ export function pickRestoredActiveGroupId(
   )
 }
 
+/** The layout a tab's published panes share, read from any of them. */
+export function findTerminalParentLayout(
+  tabs: readonly RuntimeMobileSessionSnapshotTab[] | undefined,
+  parentTabId: string
+): TerminalLayoutSnapshot | undefined {
+  for (const tab of tabs ?? []) {
+    if (tab.type === 'terminal' && tab.parentTabId === parentTabId && tab.parentLayout) {
+      return tab.parentLayout
+    }
+  }
+  return undefined
+}
+
 export function buildMaterializedHeadlessParentLayout(
   leafId: string,
   ptyId: string,
@@ -281,8 +296,12 @@ export function buildMaterializedHeadlessParentLayout(
       direction: split.direction
     })
   }
+  const root = ensureLayoutLeaf(existingLayout.root, leafId)
   return {
     ...cloneTerminalLayoutSnapshot(existingLayout),
+    root,
+    // A pane just placed is the one being opened, as a split's is.
+    ...(root === existingLayout.root ? {} : { activeLeafId: leafId }),
     ptyIdsByLeafId: {
       ...existingLayout.ptyIdsByLeafId,
       [leafId]: ptyId

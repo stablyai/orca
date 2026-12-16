@@ -1,6 +1,7 @@
 import { Notification, nativeImage } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
   getChromeExtensionOrigin,
   parseChromeExtensionUrl
@@ -19,21 +20,24 @@ import {
   type BrowserExtensionCaller
 } from '../api-runtime/browser-extension-namespace-registry'
 import { noteBrowserExtensionUserGesture } from '../permissions/browser-extension-user-gesture'
+import { noteBrowserExtensionNeedsCleanStart } from '../profile-sessions/browser-extension-idle-kept-state'
 
-const optionsSchema = z
-  .object({
-    type: z.enum(['basic', 'image', 'list', 'progress']),
-    iconUrl: z.string(),
-    title: z.string(),
-    message: z.string(),
-    contextMessage: z.string(),
-    buttons: z.array(z.object({ title: z.string() }).loose()).max(2),
-    requireInteraction: z.boolean(),
-    silent: z.boolean(),
-    priority: z.number().int()
-  })
-  .partial()
-  .loose()
+const optionsSchema = lazyZodSchema(() =>
+  z
+    .object({
+      type: z.enum(['basic', 'image', 'list', 'progress']),
+      iconUrl: z.string(),
+      title: z.string(),
+      message: z.string(),
+      contextMessage: z.string(),
+      buttons: z.array(z.object({ title: z.string() }).loose()),
+      requireInteraction: z.boolean(),
+      silent: z.boolean(),
+      priority: z.number().int()
+    })
+    .partial()
+    .loose()
+)
 
 type NotificationOptions = z.infer<typeof optionsSchema>
 
@@ -51,9 +55,14 @@ function shownFor(caller: BrowserExtensionCaller): Map<string, Shown> {
     byExtension = new Map()
     shownBySession.set(caller.session, byExtension)
     const owned = byExtension
+    const profileId = caller.browserProfileId
     caller.session.extensions.on('extension-unloaded', (_event, extension) => {
       const shown = owned.get(extension.id)
       owned.delete(extension.id)
+      // Why: the notifications close with no event, so only a clean start shows them again.
+      if (shown && shown.size > 0) {
+        noteBrowserExtensionNeedsCleanStart(profileId, extension.id)
+      }
       for (const entry of shown?.values() ?? []) {
         detach(entry)
       }
@@ -123,9 +132,10 @@ function show(caller: BrowserExtensionCaller, id: string, entry: Shown): void {
     timeoutType: options.requireInteraction ? 'never' : 'default',
     ...(icon && !icon.isEmpty() ? { icon } : {}),
     // Notification buttons exist only on macOS; elsewhere the body click still reaches the extension.
+    // Chrome shows the first two buttons and ignores the rest.
     ...(process.platform === 'darwin' && options.buttons?.length
       ? {
-          actions: options.buttons.map((button) => ({
+          actions: options.buttons.slice(0, 2).map((button) => ({
             type: 'button' as const,
             text: button.title
           }))
@@ -178,9 +188,12 @@ export function registerNotificationsNamespace(): void {
     permission: 'notifications',
     methods: {
       create: defineBrowserExtensionMethod(
-        z.union([z.tuple([optionsSchema]), z.tuple([z.string(), optionsSchema])]),
+        z.union([
+          z.tuple([optionsSchema]),
+          z.tuple([z.string().nullable().optional(), optionsSchema])
+        ]),
         (caller, ...args) =>
-          args.length === 2 ? create(caller, args[0], args[1]) : create(caller, '', args[0])
+          args.length === 2 ? create(caller, args[0] ?? '', args[1]) : create(caller, '', args[0])
       ),
       update: defineBrowserExtensionMethod(
         z.tuple([z.string(), optionsSchema]),

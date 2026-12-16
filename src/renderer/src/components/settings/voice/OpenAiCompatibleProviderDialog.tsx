@@ -15,6 +15,7 @@ import { Label } from '../../ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { OpenAiCompatibleSpeechProviderSummary } from '../../../../../shared/speech/speech-types'
+import { isSameOpenAiCompatibleEndpoint } from '../../../../../shared/speech/openai-compatible-endpoint'
 
 type OpenAiCompatibleProviderDialogProps = {
   open: boolean
@@ -57,7 +58,8 @@ export function OpenAiCompatibleProviderDialog({
   }, [open])
 
   const canSave = !pending && baseUrl.trim() !== '' && model.trim() !== ''
-  const keepsSavedKey = saved?.hasApiKey === true && saved.baseUrl === baseUrl.trim()
+  const keepsSavedKey =
+    saved?.hasApiKey === true && isSameOpenAiCompatibleEndpoint(saved.baseUrl, baseUrl)
 
   const save = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault()
@@ -91,7 +93,7 @@ export function OpenAiCompatibleProviderDialog({
           <DialogDescription>
             {t(
               'components.settings.voice.openAiCompatible.description',
-              'Audio goes to this service only while the OpenAI-compatible model is selected. It works with Groq, Mistral, OpenAI and local servers.'
+              'Audio goes here only when you select the OpenAI-compatible model. Supports Groq, Mistral, OpenAI and local servers.'
             )}
           </DialogDescription>
         </DialogHeader>
