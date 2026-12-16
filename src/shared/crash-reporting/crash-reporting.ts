@@ -2,7 +2,7 @@ import {
   appendDiagnosticBundleLines,
   type CrashReportDiagnosticBundle
 } from './crash-reporting-diagnostic-bundle'
-import { appendMinidumpSignatureLines } from './crash-report-signature-lines'
+import { appendCrashReportSignatureLines } from './crash-report-signature-lines'
 import { formatCrashReportExitCode } from './crash-report-exit-code'
 import { appendBoundaryAttributionLines } from './crash-report-attribution-lines'
 import type { CrashReportAttribution } from './react-update-depth-attribution'
@@ -206,7 +206,7 @@ export function formatCrashReportText(
   ]
 
   appendUserNotesLines(lines, notes)
-  appendMinidumpSignatureLines(lines, report.details)
+  appendCrashReportSignatureLines(lines, report)
   appendBoundaryAttributionLines(lines, report.details)
   appendDiagnosticBundleLines(lines, diagnosticBundle, sanitizeCrashReportString)
 
