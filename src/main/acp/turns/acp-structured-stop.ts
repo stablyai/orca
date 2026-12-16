@@ -53,7 +53,7 @@ export function acpCancelTurn(
   return async (input) => {
     const session = live(input.sessionId)
     // Refuse a stale named turn; a handover with no journal turn can stop the in-flight prompt.
-    const liveTurnId = (await input.resolveLiveTurnId?.()) ?? session.lane.openTurnId
+    const liveTurnId = (await input.resolveLiveTurnId?.()) ?? session.turns.liveTurnId
     if (input.turnId !== undefined && liveTurnId !== null && input.turnId !== liveTurnId) {
       return { cancelled: false, refusal: { turnNotRunning: true } }
     }
@@ -71,13 +71,17 @@ export function acpCancelTurn(
   }
 }
 
-/** A turn-only interrupt is the UI's Interrupt: one cancel path, one set of refusals. */
+/** Cancel the named turn without Stop's withdrawal of queued prompts and pending steers. */
 export function acpTurnInterrupt(
-  cancelTurn: NonNullable<StructuredAgentSessionAdapter['cancelTurn']>
+  live: (sessionId: string) => AcpStructuredSession
 ): NonNullable<StructuredAgentSessionAdapter['interruptTurn']> {
   return async (input) => {
-    const outcome = await cancelTurn(input)
-    return outcome.cancelled ? { ...outcome, turnId: input.turnId } : outcome
+    const session = live(input.sessionId)
+    if (session.fence !== input.fence || session.turns.liveTurnId !== input.turnId) {
+      return { cancelled: false, refusal: { turnNotRunning: true } }
+    }
+    session.turns.interruptActiveTurn()
+    return { cancelled: true, turnId: input.turnId }
   }
 }
 

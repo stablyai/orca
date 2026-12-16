@@ -184,7 +184,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     compactAcpSession(this.live(input.sessionId), input, this.setOption, this.children.sessions)
 
   cancelTurn = stop.acpCancelTurn((id) => this.live(id))
-  interruptTurn = stop.acpTurnInterrupt(this.cancelTurn)
+  interruptTurn = stop.acpTurnInterrupt((id) => this.live(id))
 
   private readonly graceMs = (): number => this.deps.stopGraceMs ?? adapterDeps.ACP_STOP_GRACE_MS
 
