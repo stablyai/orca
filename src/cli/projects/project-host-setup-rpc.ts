@@ -65,14 +65,15 @@ export async function assertCliCanSetUpFolder(
   )
   const host = parseExecutionHostId(hostId)
   const pathKey = normalizeRuntimePathForComparison(path)
-  const ownSetup = result.setups.some(
-    (setup) =>
-      setup.projectId === projectId &&
-      host !== null &&
-      hostFilterMatchesHostId(host, setup.hostId) &&
-      setup.setupState === 'ready' &&
-      normalizeRuntimePathForComparison(setup.path) === pathKey
-  )
+  const ownSetup =
+    host !== null &&
+    result.setups.some(
+      (setup) =>
+        setup.projectId === projectId &&
+        hostFilterMatchesHostId(host, setup.hostId) &&
+        setup.setupState === 'ready' &&
+        normalizeRuntimePathForComparison(setup.path) === pathKey
+    )
   if (!ownSetup) {
     throw new RuntimeClientError(
       'invalid_argument',

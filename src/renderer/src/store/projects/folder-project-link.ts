@@ -15,8 +15,7 @@ import type { ProjectHostSetupExistingFolderArgs } from '../../../../shared/proj
 import type { AppState } from '../types'
 import { assertNotSshProjectHost } from './project-host-routing'
 
-/** Both hosts must keep the same identity even if a checkout later gains a Git remote.
- * Runs before the destination write, so an interrupted link leaves that host retryable from the picker. */
+/** Pinned before the destination write so both hosts keep one identity and an interrupted link stays retryable. */
 export async function pinFolderProjectSource(
   state: AppState,
   args: ProjectHostSetupExistingFolderArgs
