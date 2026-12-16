@@ -21,8 +21,15 @@ import * as cleanupScan from '../ipc/workspace-cleanup/workspace-cleanup-scan'
 import { WorkspaceCleanupScanCancelledError } from '../ipc/workspace-cleanup/workspace-cleanup-scan-primitives'
 import * as spaceAnalysis from '../workspaces/space-analysis/workspace-space-analysis'
 import { WorkspaceSpaceScanCancelledError } from '../workspaces/space-analysis/workspace-space-scan-control'
+import { sidecarSnapshotFile, withSidecarSnapshotQueue } from '../filesystem/sidecar-snapshot-file'
 import { registerBackendCatalogIpcHandlers } from './backend-catalog-ipc-registration'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
+
+const SIDECAR_SNAPSHOT_FILES = [
+  'orca-workspace-cleanup-scan.json',
+  'orca-workspace-space-analysis.json',
+  'orca-workspace-space-analysis-host.json'
+] as const
 
 vi.mock('../window/app-window-routing', () => {
   throw new Error('Backend cleanup/space loaded desktop window routing')
@@ -32,7 +39,8 @@ vi.mock('electron', () => {
 })
 
 async function createBackendFixture(prefix: string) {
-  testState.dir = await mkdtemp(join(tmpdir(), prefix))
+  const dir = await mkdtemp(join(tmpdir(), prefix))
+  testState.dir = dir
   const store = createStore()
   const runtime = new OrcaRuntimeService(store)
   const senderEvents: unknown[] = []
@@ -44,14 +52,14 @@ async function createBackendFixture(prefix: string) {
     registrar: host.registrar,
     runtime,
     store,
-    userDataPath: testState.dir,
+    userDataPath: dir,
     rewatchMountedPaths: () => {},
     hostSend: async (senderId, channel, args) => {
       broadcastEvents.push([senderId, channel, ...args])
     }
   })
   return {
-    dir: testState.dir,
+    dir,
     store,
     runtime,
     host,
@@ -62,7 +70,15 @@ async function createBackendFixture(prefix: string) {
       await dispose()
       host.dispose()
       await closeTestStores()
-      await rm(testState.dir, { recursive: true, force: true })
+      // Drain fire-and-forget sidecar snapshot writes before deleting the temp directory.
+      await import('../workspaces/cleanup/workspace-cleanup-scan-snapshot')
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      await Promise.all(
+        SIDECAR_SNAPSHOT_FILES.map((name) =>
+          withSidecarSnapshotQueue(sidecarSnapshotFile(dir, name), async () => {})
+        )
+      )
+      await rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 })
     }
   }
 }
