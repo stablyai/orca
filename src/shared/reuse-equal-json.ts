@@ -28,15 +28,25 @@ export function reuseEqualJson<T>(previous: unknown, next: T): T {
   if (isPlainObject(previous) && isPlainObject(next)) {
     const keys = Object.keys(next)
     let same = keys.length === Object.keys(previous).length
-    const merged: Record<string, unknown> = {}
-    for (const key of keys) {
-      const owned = Object.hasOwn(previous,key)
-      const kept = owned
-        ? reuseEqualJson(previous[key], next[key])
-        : next[key]
-      same &&= owned && kept === previous[key]
-      merged[key] = kept
+    let merged: Record<string,unknown> | undefined
+    for (let i=0;i<keys.length;i++) {
+      const key=keys[i]!
+      const owned=Object.hasOwn(previous,key)
+      const kept=owned ? reuseEqualJson(previous[key],next[key]) : next[key]
+      same &&= owned && kept===previous[key]
+      if(!same){
+        if(!merged) {
+          merged={}
+          // Replay the verified prefix in next's enumeration order.
+          for(let j=0;j<i;j++){
+            const prior=keys[j]!
+            merged[prior]=previous[prior]
+          }
+        }
+        merged[key]=kept
+      }
     }
+    if(!same && !merged) merged={}
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `merged` holds `next`'s keys with equal values, so it is a T; so is an equal `previous`.
     return (same ? previous : merged) as T
   }
