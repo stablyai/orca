@@ -52,6 +52,7 @@ export default function ColumnResizeHandle(props: Props): React.JSX.Element {
   const [dragging, setDragging] = useState(false)
   const [split, setSplit] = useState<number>()
   const handleRef = useRef<HTMLDivElement | null>(null)
+  const keyboardRef = useRef<(ColumnPair & Pick<Props, 'nextFieldId' | 'onResize'>) | null>(null)
   const dragRef = useRef<(ColumnPair & { startX: number }) | null>(null)
   const header = fieldName !== undefined
 
@@ -141,8 +142,23 @@ export default function ColumnResizeHandle(props: Props): React.JSX.Element {
         if (pair) {
           e.preventDefault()
           e.stopPropagation()
-          resizePair(pair, (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 40 : 8), props)
+          // Like a drag, reversing the keys must recover even a weight hidden by CSS's minimum.
+          let start = keyboardRef.current
+          if (
+            !start ||
+            start.nextFieldId !== nextFieldId ||
+            start.onResize !== onResize ||
+            Math.abs(start.pxA + start.pxB - pair.pxA - pair.pxB) >= 0.5
+          ) {
+            start = { ...pair, nextFieldId, onResize }
+            keyboardRef.current = start
+          }
+          const step = (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 40 : 8)
+          resizePair(start, pair.pxA - start.pxA + step, props)
         }
+      }}
+      onBlur={() => {
+        keyboardRef.current = null
       }}
       onMouseDown={(e) => {
         if (e.button !== 0) {
@@ -152,6 +168,7 @@ export default function ColumnResizeHandle(props: Props): React.JSX.Element {
         if (pair) {
           e.preventDefault()
           e.stopPropagation()
+          keyboardRef.current = null
           dragRef.current = { ...pair, startX: e.clientX }
           setDragging(true)
         }
