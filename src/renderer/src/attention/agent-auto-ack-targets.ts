@@ -57,7 +57,7 @@ function resolveWorkspaceAutoAckTargets(
       targets.push({ tabId: tab.entityId, worktreeId, surfaceKind: 'terminal' })
     } else if (tab?.contentType === 'room') {
       // A room shows only its own members' chats, never its sibling threads'.
-      for (const session of botGroupRoomSessions(tab.entityId)) {
+      for (const session of botGroupRoomSessions(tab.entityId, tab.executionHostId)) {
         targets.push({
           tabId: session.id,
           worktreeId,

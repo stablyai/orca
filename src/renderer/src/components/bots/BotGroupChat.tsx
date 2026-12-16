@@ -43,8 +43,11 @@ import { botErrorText } from './bot-presentation'
 import { BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { nativeChatFindQuery } from '../native-chat/viewport/find/native-chat-find-query'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
+import { BotGroupRoomStatus } from './BotGroupRoomStatus'
+import { BotGroupDraftRecovery } from './BotGroupDraftRecovery'
 import { BotGroupApprovalDock } from './BotGroupApprovalDock'
-import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '../native-chat/drafts/native-chat-draft-scope'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { botGroupDraftScopeKey } from '../native-chat/drafts/native-chat-draft-scope'
 import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
@@ -56,6 +59,7 @@ const GroupComposer = memo(NativeChatComposer)
 const EMPTY_MESSAGES: BotGroupMessage[] = []
 
 export function BotGroupChat({
+  hostId,
   roomId,
   tabId,
   isVisible,
@@ -63,13 +67,14 @@ export function BotGroupChat({
 }: {
   /** The room tab's entity: the group's id, or one of its threads'. */
   roomId: string
+  hostId?: ExecutionHostId | null
   tabId: string
   isVisible: boolean
   isFocusedGroup: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const groups = useBotGroups()
-  const place = findBotGroupRoom(groups, roomId)
+  const groups = useBotGroups(hostId !== null)
+  const place = findBotGroupRoom(groups, roomId, hostId)
   const placeGroup = place?.group
   const threadId = place?.threadId
   // Thread rooms derive a `{ ...group, members }` view; memoize so `readers` stays stable while transcript data is loading.
@@ -83,7 +88,9 @@ export function BotGroupChat({
       appStoreActions.setTabLabel(tabId, roomName)
     }
   }, [tabId, roomName])
-  const bots = useBots()
+  const allBots = useBots()
+  const owner = hostId ?? placeGroup?.hostId
+  const bots = useMemo(() => allBots.filter((bot) => bot.hostId === owner), [allBots, owner])
 
   const { notices, setError } = useBotGroupRoomNotices(placeGroup)
   const { sessions, report } = useBotGroupSessions()
@@ -96,14 +103,14 @@ export function BotGroupChat({
   const group = data?.group ?? found
   const fileContexts = useBotGroupFileContexts(bots, group, tabId)
   const roomContext = (group && fileContexts.get(group.id)) ?? null
-  useBotGroupRoomRead(group?.folderWorkspaceId, isVisible)
+  useBotGroupRoomRead(data?.group, isVisible)
   const loaded = data?.messages ?? EMPTY_MESSAGES
   const messages = useMemo(
     () => botGroupRoomTimeline(loaded, data?.replies),
     [loaded, data?.replies]
   )
   const readers = useBotGroupReaders(group, bots, messages)
-  const roomScope = `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`
+  const roomScope = botGroupDraftScopeKey(roomId, owner)
   const { room, mentionNames, recipientId, localBots } = useBotGroupComposerRoom(
     roomScope,
     group,
@@ -228,6 +235,9 @@ export function BotGroupChat({
   const { transport, pendingPost, retryPendingPost, discardPendingPost } =
     useBotGroupComposerTransport({
       roomId,
+      readBlockedReason: data
+        ? undefined
+        : (readError ?? t('bots.groups.loadingGroup', 'Loading group…')),
       threadId,
       group,
       bots: localBots,
@@ -236,6 +246,9 @@ export function BotGroupChat({
       onError: setError,
       onSubmitted: jumpToLatest
     })
+  if (!place && hostId !== undefined) {
+    return <BotGroupRoomStatus hostId={hostId} isVisible={isVisible} />
+  }
   const pendingRow = pendingPost && !ownerRows.has(pendingPost.id) ? pendingPost : null
   return (
     <NativeChatPaneFileDropSurface className="relative flex h-full min-h-0 min-w-0 w-full">
@@ -270,7 +283,7 @@ export function BotGroupChat({
               forwardedGesture={follow.forwardedGesture}
               showJump={follow.showJump}
               onJump={follow.jumpToLatest}
-              memoryKey={`bot-group:${roomId}`}
+              memoryKey={roomScope}
             >
               {data?.hasEarlier ? <BotGroupEarlierMessages load={loadEarlier} /> : null}
               <BotGroupTranscriptOwner
@@ -339,7 +352,7 @@ export function BotGroupChat({
                       scrollMessageToTop={scrollMessageToTop}
                     />
                   )}
-                  {data && pendingRow ? (
+                  {pendingRow ? (
                     <MessageRow
                       message={botGroupPendingPostMessage(pendingRow)}
                       expandSignal={false}
@@ -363,6 +376,9 @@ export function BotGroupChat({
         </NativeChatDockTranscript>
         <NativeChatDock active={isVisible}>
           {group ? <BotGroupApprovalDock group={group} sessions={sessions} /> : null}
+          {data ? (
+            <BotGroupDraftRecovery group={data.group} roomId={roomId} title={roomName} />
+          ) : null}
           <GroupComposer
             ref={composerRef}
             terminalTabId={tabId}

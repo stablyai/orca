@@ -2,7 +2,11 @@ import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import type React from 'react'
 import { useListMultiSelection } from '@/lib/list-interaction/use-list-multi-selection'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotGroup } from '../../../../shared/bots/bot-group'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
+import { useBotGroupRoomOwner } from '@/lib/use-bot-group-room-owner'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
+import { findBotGroupRoom, type BotGroup } from '../../../../shared/bots/bot-group'
 import type { BotSidebarEntry as BotSidebarListEntry } from '../../../../shared/bots/bot-sidebar-entries'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -23,21 +27,43 @@ const getBotEntryKey = (entry: BotSidebarSelectionEntry): string => entry.id
 
 const getBotSidebarScope = (): Element | null => document.querySelector('[data-bot-sidebar-list]')
 
+export function useActiveBotGroupKey(groups: readonly BotGroup[]): string | null {
+  const activeRoom = useAppStoreFields(
+    [
+      'activeView',
+      'activeWorkspaceKey',
+      'activeWorktreeId',
+      'activeGroupIdByWorktree',
+      'groupsByWorktree',
+      'unifiedTabsByWorktree'
+    ],
+    (state) => {
+      const tab = selectFrontTab(state)
+      return tab?.contentType === 'room' ? tab : null
+    }
+  )
+  const activeRoomHost = useBotGroupRoomOwner(activeRoom)
+  const activeGroup = activeRoom
+    ? findBotGroupRoom(groups, activeRoom.entityId, activeRoomHost)?.group
+    : null
+  return activeGroup ? botSidebarEntryKey(activeGroup) : null
+}
+
 /** Multi-selection state for the Bots sidebar, scoped independently from Projects. */
 export function useBotSidebarSelection(args: {
   readonly entries: readonly BotSidebarSelectionEntry[]
   readonly activeWorkspaceId: string | null
-  readonly activeGroupId: string | null | undefined
+  readonly activeGroupKey: string | null
 }): (entry: BotSidebarSelectionEntry) => BotSidebarRowSelection {
-  const { entries, activeWorkspaceId, activeGroupId } = args
+  const { entries, activeWorkspaceId, activeGroupKey } = args
   const activeEntryId = useMemo(
     () =>
       entries.find((entry) =>
         entry.kind === 'group'
-          ? activeGroupId === entry.group.id
+          ? activeGroupKey === entry.id
           : activeWorkspaceId === folderWorkspaceKey(entry.home.id)
       )?.id ?? null,
-    [entries, activeGroupId, activeWorkspaceId]
+    [entries, activeGroupKey, activeWorkspaceId]
   )
 
   const selection = useListMultiSelection({

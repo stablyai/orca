@@ -3,6 +3,8 @@ import { useShallow } from '@/store/shallow'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useAppStore } from '@/store'
+import { useBotGroupRoomOwner } from '@/lib/use-bot-group-room-owner'
+import { botGroupDraftScopeKey } from '../../drafts/native-chat-draft-scope'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   structuredAgentSessionOwnerForTab,
@@ -120,9 +122,14 @@ const RoomOverlaySlot = memo(function RoomOverlaySlot({
   hasSplitGroups: boolean
   onFocusOwningGroup: (groupId: string) => void
 }): React.JSX.Element {
+  const owner = useBotGroupRoomOwner(tab)
   const viewTab = useMemo(
-    () => ({ tabId: tab.id, worktreeId: tab.worktreeId, conversation: `room:${tab.entityId}` }),
-    [tab.id, tab.worktreeId, tab.entityId]
+    () => ({
+      tabId: tab.id,
+      worktreeId: tab.worktreeId,
+      conversation: owner ? botGroupDraftScopeKey(tab.entityId, owner) : undefined
+    }),
+    [tab.id, tab.worktreeId, owner, tab.entityId]
   )
   return (
     <RetainedPaneHost
@@ -137,6 +144,8 @@ const RoomOverlaySlot = memo(function RoomOverlaySlot({
         <NativeChatViewTabContext value={viewTab}>
           <Suspense fallback={null}>
             <BotGroupChat
+              key={viewTab.conversation}
+              hostId={owner}
               roomId={tab.entityId}
               tabId={tab.id}
               isVisible={isActive}

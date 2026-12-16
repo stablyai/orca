@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { AgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurnOutcome } from '../agent-session/lifecycle/records/agent-session-turn-record'
 import { structuredAgentSessionTurnReply } from '../agent-session/requests/structured-agent-session-turn-reply'
@@ -63,17 +64,24 @@ export type {
 /** The group and thread behind a room tab, whose entity is the group's id or a thread's. */
 export function findBotGroupRoom(
   groups: readonly BotGroup[],
-  roomId: string
+  roomId: string,
+  hostId?: ExecutionHostId | null
 ): { group: BotGroup; threadId: string | undefined } | null {
+  let match: BotGroup | undefined
   for (const group of groups) {
-    if (group.id === roomId) {
-      return { group, threadId: undefined }
+    if (hostId !== undefined && group.hostId !== hostId) {
+      continue
     }
-    if (group.threads?.some((thread) => thread.id === roomId)) {
-      return { group, threadId: roomId }
+    if (group.id !== roomId && !group.threads?.some((thread) => thread.id === roomId)) {
+      continue
     }
+    // A legacy tab without a host can only identify a unique room.
+    if (match) {
+      return null
+    }
+    match = group
   }
-  return null
+  return match ? { group: match, threadId: match.id === roomId ? undefined : roomId } : null
 }
 
 /** The group as one room sees it: that room's member sessions in `members`. */

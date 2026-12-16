@@ -10,6 +10,7 @@ import { measureNativeChatRowElement } from '../native-chat/viewport/virtualizat
 import { useNativeChatRowMeasure } from '../native-chat/viewport/virtualization/use-native-chat-row-measure'
 import { useNativeChatScrollMargin } from '../native-chat/viewport/virtualization/use-native-chat-scroll-margin'
 import {
+  KEPT_TRANSCRIPTS_PER_TAB,
   useNativeChatViewMemory,
   useNativeChatViewState
 } from '../native-chat/pane/ownership/native-chat-view-memory'
@@ -103,8 +104,9 @@ export function BotGroupMessageList({
   // The reply strip jumps to a DOM row. Keep just its containing post mounted beyond overscan.
   const target = useNativeChatReplyTarget(draftScope)
   const [pinned, setPinned] = useNativeChatViewState<{ targetId: string; postId: string } | null>(
-    'bot-group-quoted-post',
-    null
+    `bot-group-quoted-post:${draftScope}`,
+    null,
+    KEPT_TRANSCRIPTS_PER_TAB
   )
   useLayoutEffect(() => {
     if (!target?.messageId) {
@@ -191,7 +193,8 @@ export function BotGroupMessageList({
 
   // Anchor reading position by message id + row offset so remounting with estimated row heights lands on the exact row.
   const { saved, write } = useNativeChatViewMemory<BotGroupReadingAnchor>(
-    'bot-group-reading-anchor'
+    `bot-group-reading-anchor:${draftScope}`,
+    KEPT_TRANSCRIPTS_PER_TAB
   )
   const restoredAnchorRef = useRef(false)
   const latestAnchorRef = useRef<BotGroupReadingAnchor>({ atEnd: true })

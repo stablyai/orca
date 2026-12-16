@@ -26,7 +26,7 @@ import { BotGroupRow } from './BotGroupRow'
 import { SharedBotRequestRows } from './sharing/SharedBotRequestRows'
 import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotGroupDelete } from './use-bot-group-delete'
-import { findBotGroupRoom, type BotGroup } from '../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { BotSidebarSectionHeader } from './BotSidebarSectionHeader'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { useBotHomeWorkers, useBotSidebarArrangement } from './use-bot-sidebar-arrangement'
@@ -50,7 +50,7 @@ import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
 import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
 import { useBotSidebarReorder } from './use-bot-sidebar-reorder'
-import { useBotSidebarSelection } from './use-bot-sidebar-selection'
+import { useActiveBotGroupKey, useBotSidebarSelection } from './use-bot-sidebar-selection'
 import { BotWindowOfflineStrip, BotWindowUnresolvedBotRow } from './BotWindowOfflineRows'
 import {
   collectUnresolvedBotWindowClaims,
@@ -95,8 +95,7 @@ export function SidebarBotsSection({
   const { windowClaims, allBots, bots, groups, primaryBotId, primaryHostId, offlineStripDown } =
     useBotWindowScopedLists(windowScoped, scopedClaims)
   const folderWorkspaces = useBotHomeWorkspaces(bots, groups)
-  const activeRoomId = useAppStore(selectActiveBotGroupRoomId)
-  const activeGroupId = activeRoomId ? findBotGroupRoom(groups, activeRoomId)?.group.id : null
+  const activeGroupKey = useActiveBotGroupKey(groups)
   const deleteGroup = useBotGroupDelete()
   const [newBotOpen, setNewBotOpen] = useState(false)
   const [newMenuOpen, setNewMenuOpen] = useState(false)
@@ -185,7 +184,7 @@ export function SidebarBotsSection({
   const selectionForEntry = useBotSidebarSelection({
     entries,
     activeWorkspaceId: activeBotMatchWorkspaceId,
-    activeGroupId
+    activeGroupKey
   })
   const listRef = useRef<HTMLDivElement>(null)
   const hasEntries = savedEntries.length > 0
@@ -359,7 +358,7 @@ export function SidebarBotsSection({
                             group={entry.group}
                             home={entry.home}
                             members={botGroupMemberBots(entry.group, tabScoped ? allBots : bots)}
-                            isActive={!keyboardPreview && activeGroupId === entry.group.id}
+                            isActive={!keyboardPreview && activeGroupKey === entry.id}
                             onOpen={onOpenBot}
                             onManageMembers={() => setEditingGroup(entry.group)}
                             onDelete={() => void deleteGroup(entry.group)}

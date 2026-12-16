@@ -21,7 +21,7 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../sha
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { NativeChatStructuredComposerTransport } from '../native-chat/composer/submit/native-chat-structured-composer-transport'
 import { useNativeChatHostOutageTexts } from '../native-chat/host-access/use-native-chat-host-send-gate'
-import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '../native-chat/drafts/native-chat-draft-scope'
+import { botGroupDraftScopeKey } from '../native-chat/drafts/native-chat-draft-scope'
 import { botErrorText } from './bot-presentation'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import { useBotHostLabel } from './use-bot-host-label'
@@ -40,6 +40,7 @@ const NO_OPTIONS: NativeChatStructuredComposerTransport['optionsSurface'] = {
 
 export function useBotGroupComposerTransport(props: {
   roomId: string
+  readBlockedReason?: string
   threadId: string | undefined
   group: BotGroup | undefined
   /** The room's members on its host, whom a quoted reply addresses. */
@@ -49,7 +50,9 @@ export function useBotGroupComposerTransport(props: {
   onError: (error: string | null) => void
   onSubmitted?: () => void
 }) {
-  const { roomId, threadId, group, bots, chosen, onSent, onError, onSubmitted } = props
+  const { roomId, threadId, group, bots, chosen, onSent, onError, onSubmitted, readBlockedReason } =
+    props
+  const roomScope = botGroupDraftScopeKey(roomId, group?.hostId)
   const t = useTranslate()
   const followUps = useAppStoreKey('settings', (settings) =>
     settings ? (settings.botFollowUps ?? 'steer') : undefined
@@ -68,7 +71,7 @@ export function useBotGroupComposerTransport(props: {
         settlePendingDecision(active, 'discard')
       }
     }
-  }, [roomId, threadId])
+  }, [roomScope, threadId])
 
   const retryPendingPost = useCallback(() => {
     settlePendingDecision(activeRef.current, 'retry')
@@ -162,6 +165,7 @@ export function useBotGroupComposerTransport(props: {
   const acceptsImages = Boolean(group && hostTakesAttachments && uploadSessionId)
   const sendOut = pendingPost !== null
   const sendBlockedReason =
+    readBlockedReason ??
     outageReason ??
     (sendOut
       ? t(
@@ -172,7 +176,7 @@ export function useBotGroupComposerTransport(props: {
 
   const transport: NativeChatStructuredComposerTransport = {
     runtime: runtimeEnvironmentId ? 'remote' : 'local',
-    sessionId: uploadSessionId ?? `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`,
+    sessionId: uploadSessionId ?? roomScope,
     runtimeEnvironmentId,
     ...(runtimeEnvironmentId !== null && !hostTakesAttachments
       ? { sessionPending: true, sessionPendingNotice: attachmentBlockedNotice }
@@ -191,7 +195,7 @@ export function useBotGroupComposerTransport(props: {
     sendOut,
     ...(sendBlockedReason !== null ? { sendBlockedReason } : {}),
     send: async (text, attachments, request) => {
-      if (!group || activeRef.current !== null) {
+      if (!group || readBlockedReason !== undefined || activeRef.current !== null) {
         suppressNextSyntheticErrorRef.current = false
         return false
       }
@@ -305,7 +309,9 @@ export function useBotGroupComposerTransport(props: {
         return
       }
       suppressNextSyntheticErrorRef.current = false
-      onError(error)
+      if (error !== readBlockedReason) {
+        onError(error)
+      }
     }
   }
 

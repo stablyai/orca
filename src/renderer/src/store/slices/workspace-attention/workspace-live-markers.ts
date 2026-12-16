@@ -15,7 +15,10 @@ export type LiveMarkerSources = {
   tabsByWorktree?: Readonly<Record<string, readonly Pick<TerminalTab, 'id'>[]>>
   /** `entityId` names a chat's current session; without it a chat's completions match by tab id. */
   unifiedTabsByWorktree?: Readonly<
-    Record<string, readonly (Pick<Tab, 'id' | 'contentType'> & { entityId?: string })[]>
+    Record<
+      string,
+      readonly (Pick<Tab, 'id' | 'contentType' | 'executionHostId'> & { entityId?: string })[]
+    >
   >
   unreadTerminalTabs?: MarkerRecord
 }
@@ -97,7 +100,7 @@ export function workspaceMarkerTabs(
       tabs.push({ id: tab.id, sessionId: tab.entityId ?? null })
     } else if (includeRoomSessions && tab.contentType === 'room' && tab.entityId) {
       // An open room owns its members' markers, so a hidden thread's reply holds the group's dot.
-      tabs.push(...botGroupRoomSessions(tab.entityId))
+      tabs.push(...botGroupRoomSessions(tab.entityId, tab.executionHostId))
     }
   }
   return tabs

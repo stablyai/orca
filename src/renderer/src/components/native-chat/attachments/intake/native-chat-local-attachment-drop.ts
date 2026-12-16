@@ -20,7 +20,7 @@ import {
   startNativeChatStagedUploads
 } from '../../drafts/native-chat-draft-attachment-staging'
 import {
-  BOT_GROUP_DRAFT_SCOPE_PREFIX,
+  isBotGroupDraftScope,
   BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX,
   structuredAgentSessionDraftScopeKey
 } from '../../drafts/native-chat-draft-scope'
@@ -68,7 +68,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
   if (
     owner.kind === 'runtime-session' &&
     (draftScopeKey?.startsWith(BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX) ||
-      draftScopeKey?.startsWith(BOT_GROUP_DRAFT_SCOPE_PREFIX))
+      isBotGroupDraftScope(draftScopeKey))
   ) {
     const fileReserved = reserved.filter(({ path }) => !isAgentInlineImagePath(path))
     if (fileReserved.length > 0) {
