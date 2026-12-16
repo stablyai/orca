@@ -16,6 +16,19 @@ const DISPATCHES_PER_PASS = 20
 /** How long a Dispatch whose usage read failed stays eligible before it is recorded as unknown. */
 const RETRY_FOR_MS = 24 * 60 * 60_000
 
+/** Claude's and Codex's usage stores total a whole provider session, so a session shared with
+ *  another Dispatch would count that Dispatch's turns too. */
+function sharedSessionUsage(
+  provider: 'claude' | 'codex'
+): ReturnType<typeof unavailableAgentUsage> {
+  return unavailableAgentUsage(
+    Date.now(),
+    provider,
+    'ambiguous_session',
+    "Another Dispatch shared this worker's session, and its usage is only known per session."
+  )
+}
+
 function collect(
   dispatch: WorkerDispatchAwaitingUsage,
   clients: AgentUsageClients
@@ -33,21 +46,12 @@ function collect(
       )
     )
   }
-  // Claude's and Codex's usage stores total a whole provider session, so a session shared with
-  // another Dispatch would count that Dispatch's turns too.
   const continuedSoon =
     dispatch.nextStartedAt !== null &&
     dispatch.completedAt !== null &&
     dispatch.nextStartedAt <= dispatch.completedAt + SESSION_METER_TAIL_MS
   if ((provider === 'claude' || provider === 'codex') && (dispatch.resumed || continuedSoon)) {
-    return Promise.resolve(
-      unavailableAgentUsage(
-        Date.now(),
-        provider,
-        'ambiguous_session',
-        "Another Dispatch shared this worker's session, and its usage is only known per session."
-      )
-    )
+    return Promise.resolve(sharedSessionUsage(provider))
   }
   return collectAgentWindowUsage(
     agent,
@@ -65,7 +69,7 @@ function collect(
 let pass: Promise<boolean> | null = null
 
 /** Records usage on settled worker Dispatches that have none; one pass at a time per process.
- *  Resolves true when more may be waiting for a later pass. */
+ *  Resolves true when more are waiting for a later pass, or still settling. */
 export function recordSettledWorkerUsage(
   connection: OrchestrationDbConnection,
   clients: AgentUsageClients | null,
@@ -77,7 +81,7 @@ export function recordSettledWorkerUsage(
   }
   pass ??= (async () => {
     try {
-      const awaiting = await orchestrationReader().read(
+      const { dispatches: awaiting, settling } = await orchestrationReader().read(
         connection,
         'workerDispatchesAwaitingUsage',
         { now, limit: DISPATCHES_PER_PASS }
@@ -91,13 +95,22 @@ export function recordSettledWorkerUsage(
         ) {
           continue
         }
-        writeWorkerDispatchUsage(connection, dispatch.id, {
+        const record = {
           agent: dispatch.agent ?? chatProvider(dispatch.orcaSessionId),
-          resumed: dispatch.resumed,
-          usage
-        })
+          resumed: dispatch.resumed
+        }
+        // A follow-up admitted while this one was read would share its session: checked in the write.
+        const provider = usage.provider
+        writeWorkerDispatchUsage(
+          connection,
+          dispatch.id,
+          { ...record, usage },
+          usage.status === 'known' && (provider === 'claude' || provider === 'codex')
+            ? { ...record, usage: sharedSessionUsage(provider) }
+            : null
+        )
       }
-      return awaiting.length === DISPATCHES_PER_PASS
+      return settling || awaiting.length === DISPATCHES_PER_PASS
     } finally {
       pass = null
     }
