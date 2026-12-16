@@ -21,7 +21,7 @@ type AgentCliUpdateDefinition = {
   parseVersion?: typeof parseCliVersion
   /** Its launcher runs a newer copy from elsewhere, so an unchanged file doesn't mean an unchanged version. */
   updatesOutsideLauncher?: true
-  /** Its npm loader runs the copy its updater writes to a user-owned cache, so a read-only install doesn't block it. */
+  /** It runs the newest copy its updater writes to a user-owned cache, so a read-only install doesn't block it. */
   updatesPackageCache?: true
   /** Its own updater downloads without printing progress, so going quiet doesn't mean it waits on a prompt. */
   silentDownload?: true
@@ -102,7 +102,7 @@ function voltaInstallCommand(pkg: string, realPath: string): string | null {
 const opencodePackage = (installed: string): string =>
   compareAppVersions(installed, '2.0.0') >= 0 ? '@opencode/cli' : 'opencode-ai'
 
-export function isNpmInstall(realPath: string): boolean {
+function isNpmInstall(realPath: string): boolean {
   return /[/\\]node_modules[/\\]/.test(realPath)
 }
 

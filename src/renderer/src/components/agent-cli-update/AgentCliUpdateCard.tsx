@@ -44,7 +44,11 @@ export function AgentCliUpdateCard({
 }): React.JSX.Element | null {
   const groups = useAgentCliUpdateGroups()
   const prefersReducedMotion = usePrefersReducedMotion()
-  const rows = useMemo(() => groups.flatMap((group) => group.rows), [groups])
+  // A row Orca can only explain stays in the status bar list; a popup would offer nothing to do.
+  const rows = useMemo(
+    () => groups.flatMap((group) => group.rows).filter((row) => !row.update?.message),
+    [groups]
+  )
   const offerKeys = useMemo(() => rows.flatMap((row) => agentCliUpdateOfferKey(row) ?? []), [rows])
   const [memory, setMemory] = useState<AgentCliUpdateCardMemory>(readAgentCliUpdateCardMemory)
   const [clock, setClock] = useState(() => Date.now())

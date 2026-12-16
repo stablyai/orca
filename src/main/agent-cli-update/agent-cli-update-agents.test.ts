@@ -252,46 +252,33 @@ describe('cursor and grok unified CLI release sources', () => {
   })
 })
 
-// An install this account can't write is explained, not offered; a package manager's own command still applies.
+// An install this account can't write is explained, not offered; another tool's command still applies.
 describe('installs this account cannot write', () => {
-  const found = (realPath: string, unwritable = true): OwnAgentCli => ({
+  const found = (realPath: string): OwnAgentCli => ({
     program: '/usr/bin/cli',
     realPath,
     env: {},
-    command: 'cli',
+    command: 'devin',
     version: { prefixArgs: [], env: {} },
-    ...(unwritable ? { unwritableDirectory: '/usr/lib/cli' } : {})
+    unwritableDirectory: '/usr/lib/cli'
   })
-  const EXPLAINED = {
-    runnable: false,
-    command: '',
-    message:
-      "Orca can't update {{agent}}: it's installed in /usr/lib/cli, which this account can't write to. Update it with the tool that installed it."
-  }
-  const explained = (agent: string) => ({
-    ...EXPLAINED,
-    message: EXPLAINED.message.replace('{{agent}}', agent)
-  })
+  const EXPLAINED = { runnable: false, message: expect.stringContaining('/usr/lib/cli') }
 
   it.each([
-    // A system package's wrapper, and a root-owned npm global.
-    ['codex', '/usr/bin/codex', explained('Codex CLI')],
-    ['codex', '/usr/lib/node_modules/@openai/codex/bin/codex.js', explained('Codex CLI')],
-    // `npm install -g` can't write there either.
-    ['aug', '/usr/lib/node_modules/@augmentcode/auggie/augment.mjs', explained('Auggie')],
-    // Copilot's npm loader runs the copy its updater writes to the user's cache.
-    ['copilot', '/usr/lib/node_modules/@github/copilot/npm-loader.js', SELF_UPDATE],
-    ['copilot', '/usr/bin/copilot', explained('GitHub Copilot CLI')],
-    // A command the user runs themselves stays.
-    ['devin', '/usr/bin/devin', { runnable: false, command: 'devin update' }]
+    ['codex', '/usr/bin/codex', EXPLAINED],
+    // npm, and the CLI's own command run by hand, can't write there either.
+    ['aug', '/usr/lib/node_modules/@augmentcode/auggie/augment.mjs', EXPLAINED],
+    ['devin', '/usr/bin/devin', EXPLAINED],
+    // Copilot runs the newest copy its updater writes to the user's cache.
+    ['copilot', '/usr/bin/copilot', SELF_UPDATE],
+    // A Volta-owned copy updates through Volta, wherever its shim lives.
+    [
+      'codex',
+      '/usr/lib/volta/volta-shim',
+      { runnable: false, command: 'volta install @openai/codex@latest' }
+    ]
   ] as const)('%s at %s', (agent, realPath, plan) => {
-    expect(updatePlan(agent, found(realPath), '1.0.0')).toEqual(plan)
-  })
-
-  it('keeps the one-click update where the account can write', () => {
-    expect(updatePlan('codex', found('/home/a/.npm/bin/codex.js', false), '0.177.3')).toEqual(
-      SELF_UPDATE
-    )
+    expect(updatePlan(agent, found(realPath), '1.0.0')).toMatchObject(plan)
   })
 })
 

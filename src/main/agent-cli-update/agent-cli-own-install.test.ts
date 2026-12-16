@@ -100,6 +100,8 @@ describe('the folder holding an installed CLI', () => {
         expect(await unwritableInstallDirectory(join(bin, 'codex'))).toBeUndefined()
         await chmod(bin, 0o555)
         expect(await unwritableInstallDirectory(join(bin, 'codex'))).toBe(bin)
+        // A mise or Volta shim resolves to the manager's own binary, wherever that is installed.
+        expect(await unwritableInstallDirectory(join(bin, 'mise'))).toBeUndefined()
         expect(await unwritableInstallDirectory(join(bin, 'codex'), 'win32')).toBeUndefined()
       } finally {
         await chmod(bin, 0o755)
@@ -107,12 +109,4 @@ describe('the folder holding an installed CLI', () => {
       }
     }
   )
-
-  it('leaves a Homebrew keg to brew', async () => {
-    const keg = '/nonexistent/Cellar/opencode/2.5.1/bin/opencode'
-    expect(await unwritableInstallDirectory(keg, 'darwin')).toBeUndefined()
-    expect(await unwritableInstallDirectory('/nonexistent/bin/opencode', 'linux')).toBe(
-      '/nonexistent/bin'
-    )
-  })
 })

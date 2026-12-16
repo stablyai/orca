@@ -92,7 +92,7 @@ function Status({ item }: { item: AgentCliUpdateToastItem }): React.JSX.Element 
   const t = useTranslate()
   if (item.manual) {
     if ('message' in item.manual) {
-      return <span className="text-xs text-muted-foreground">{item.manual.message}</span>
+      return null
     }
     return 'url' in item.manual ? (
       <OpenButton url={item.manual.url} />

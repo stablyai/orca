@@ -109,18 +109,28 @@ export async function findOwnAgentCli(
   }
 }
 
+// A mise or Volta shim on PATH resolves to that manager's own binary; the CLI it runs lives elsewhere.
+const SHIM_LAUNCHER = /\/(?:mise|volta-shim)$/
+
 // A self-updater replaces the installed file, which takes write access to its folder. Homebrew
 // keeps its own kegs writable only to itself, and Windows ACLs aren't what access() reads.
 export async function unwritableInstallDirectory(
   realPath: string,
   platform: NodeJS.Platform = process.platform
 ): Promise<string | undefined> {
-  if (platform === 'win32' || /\/(?:Cellar|Caskroom)\//.test(realPath)) {
+  if (
+    platform === 'win32' ||
+    /\/(?:Cellar|Caskroom)\//.test(realPath) ||
+    SHIM_LAUNCHER.test(realPath)
+  ) {
     return undefined
   }
   const directory = dirname(realPath)
   return access(directory, constants.W_OK).then(
     () => undefined,
-    () => directory
+    (error: NodeJS.ErrnoException) =>
+      error.code === 'EACCES' || error.code === 'EPERM' || error.code === 'EROFS'
+        ? directory
+        : undefined
   )
 }

@@ -165,7 +165,7 @@ function AgentCliUpdateListRow({
         <button
           type="button"
           aria-expanded={expanded}
-          aria-controls={`${drawerId}-command`}
+          aria-controls={drawerId}
           aria-label={named(disclosureLabel)}
           title={disclosureLabel}
           className={cn(ICON_BTN, 'size-[22px] rounded-[5px]')}
@@ -210,7 +210,7 @@ function AgentCliUpdateListRow({
               >
                 {failedLabel}
               </button>
-              {update?.runnable ? (
+              {message ? null : (
                 <Button
                   type="button"
                   variant="outline"
@@ -224,8 +224,6 @@ function AgentCliUpdateListRow({
                 >
                   {retryLabel}
                 </Button>
-              ) : (
-                manualControl
               )}
             </>
           ) : (
@@ -267,9 +265,8 @@ function AgentCliUpdateListRow({
             {run.output.trim() || t('agentCliUpdate.updateFailedFallback', 'Update failed.')}
           </pre>
         </div>
-      ) : null}
-      {expanded && manual && !('message' in manual) ? (
-        <div id={`${drawerId}-command`} className="ps-8 pe-2 pb-2">
+      ) : expanded && manual && !('message' in manual) && !run ? (
+        <div id={drawerId} className="ps-8 pe-2 pb-2">
           <div className="mb-1 text-[10.5px] text-muted-foreground">
             {'url' in manual
               ? t('agentCliUpdate.updateInstructions', 'Update instructions:')
@@ -317,9 +314,7 @@ export function AgentCliUpdateList({
           })
         : (nonEmptyGroups[0]?.label ?? thisComputer)
 
-  const retryable = rows.filter(
-    (row) => row.run?.phase === 'failed' && row.update?.runnable === true
-  )
+  const retryable = rows.filter((row) => row.run?.phase === 'failed' && !row.update?.message)
   const startable = rows.filter(
     (row) => agentCliUpdateStartable(row) && row.run?.phase !== 'failed'
   )

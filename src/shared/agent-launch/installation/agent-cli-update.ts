@@ -47,7 +47,7 @@ export type AgentCliUpdate = {
   agent: AgentCliUpdateAgent
   installedVersion: string
   latestVersion: string
-  /** What Update runs; for manual rows, the command or update page URL. Empty when `message` applies. */
+  /** What Update runs; for manual rows, the command or update page URL, or `message` again for a client that predates it. */
   command: string
   /** Why no update command applies. */
   message?: string

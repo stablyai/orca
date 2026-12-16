@@ -2,11 +2,7 @@
 
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
 import type { OwnAgentCli } from './agent-cli-own-install'
-import {
-  agentCliUpdateDefinition,
-  isNpmInstall,
-  type AgentCliUpdatePlan
-} from './agent-cli-update-agents'
+import { agentCliUpdateDefinition, type AgentCliUpdatePlan } from './agent-cli-update-agents'
 import { agentCliUnwritableInstallNote } from './agent-cli-version-read-note'
 
 export function updatePlan(
@@ -17,18 +13,20 @@ export function updatePlan(
   const definition = agentCliUpdateDefinition(agent)
   const plan = definition.plan(version, cli.realPath)
   const directory = cli.unwritableDirectory
-  if (!directory || (definition.updatesPackageCache && isNpmInstall(cli.realPath))) {
+  if (!directory || definition.updatesPackageCache) {
     return plan
   }
-  // A package manager's own command stays; npm's can't write there either.
-  if (!plan.runnable && !plan.command.startsWith('npm install -g ')) {
+  // Another tool's command or page stays; npm and the CLI's own command can't write there either.
+  const writesInstall =
+    plan.runnable ||
+    plan.command.startsWith('npm install -g ') ||
+    (plan.command.startsWith(`${cli.command} `) && !definition.updatesOutsideLauncher)
+  if (!writesInstall) {
     return plan
   }
-  return {
-    runnable: false,
-    command: '',
-    message: agentCliUnwritableInstallNote(agent, directory)
-  }
+  const message = agentCliUnwritableInstallNote(agent, directory)
+  // A client that predates `message` shows `command`.
+  return { runnable: false, command: message, message }
 }
 
 export function planCommand(cli: OwnAgentCli, plan: AgentCliUpdatePlan): string {
