@@ -10,6 +10,7 @@ import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sent
 import { capAnswer } from '../connector-cloud/connector-snapshot'
 import type { ConversationEvent } from './external-conversation-events'
 import { connectorFailureSentence } from '../../shared/connectors/connector-failure-copy'
+import { unwrapLocalLinks } from '../../shared/markdown/unwrap-local-links'
 import { connectorPostAttempts } from './connector-post-attempts'
 import { parseTelegramConversationExternalId } from '../telegram/telegram-addressing'
 import { telegramReplyAccount } from '../telegram/telegram-bridge-delivery'
@@ -150,13 +151,21 @@ type LocalReply = {
   turnId: number
 }
 
+function rawOwnedTurnReplyProse(
+  event: Extract<ConversationEvent, { kind: 'turn-ended' }>
+): string | undefined {
+  if (event.stateOnly || event.origin !== 'delivery') {
+    return undefined
+  }
+  return event.lastAssistantMessage?.trim() || undefined
+}
+
 /** Extracts the prose from a non-outbox conversation-owned turn-ended event, if any. */
 export function localOwnedTurnReplyProse(
   event: Extract<ConversationEvent, { kind: 'turn-ended' }>
 ): string | undefined {
-  return !event.stateOnly && event.origin === 'delivery'
-    ? event.lastAssistantMessage?.trim() || undefined
-    : undefined
+  const prose = rawOwnedTurnReplyProse(event)
+  return prose ? unwrapLocalLinks(prose) : undefined
 }
 
 /** Builds the filled outbox row for a desktop owned turn-ended event, or null if not applicable. */
@@ -164,7 +173,7 @@ export function localTurnReplyEntry(
   event: Extract<ConversationEvent, { kind: 'turn-ended' }>
 ): JournalConnectorFilledReply | null {
   const account = localReplyAccount(event.conversation)
-  const prose = localOwnedTurnReplyProse(event)
+  const prose = rawOwnedTurnReplyProse(event)
   if (!account || !prose) {
     return null
   }
@@ -201,7 +210,7 @@ export function localReplyText(fill: Filled['fill'], botName?: string): string |
     return null
   }
   if (outcome === 'answered' && prose) {
-    return prose
+    return unwrapLocalLinks(prose)
   }
   return localFailureText(fill, botName) ?? outcomeSentence(outcome, 'Orca', toolsRan)
 }
