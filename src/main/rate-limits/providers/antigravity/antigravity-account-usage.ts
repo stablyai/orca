@@ -151,11 +151,13 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
         throw vault.error
       }
       const { serviceTarget } = resolved
-      // Without saved accounts, sample the login only after the CLI and credentials pass preflight.
+      // Without a verified login, sample it only after the CLI and credentials pass preflight.
       const deferred = (
-        emptyVaultService?: AntigravityAccountService
+        existingService?: AntigravityAccountService,
+        accounts: AntigravityAccountUsage[] = [],
+        skipVaultRead = false
       ): AntigravityRecorderSnapshot => ({
-        accounts: [],
+        accounts,
         login: null,
         async readDirect(usageTarget) {
           if (
@@ -166,12 +168,12 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
           ) {
             return null
           }
-          const service = emptyVaultService ?? (await getAntigravityAccountService(serviceTarget))
+          const service = existingService ?? (await getAntigravityAccountService(serviceTarget))
           if (signal?.aborted) {
             return null
           }
           const recorder = createAntigravityAccountUsageRecorderForService(service)
-          const direct = emptyVaultService
+          const direct = skipVaultRead
             ? await service.runPromptFreeUsageOp(
                 (deps, persistVerified) =>
                   resolvePromptFreeLogin(
@@ -203,9 +205,13 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
         'parallel',
         signal
       )
-      return saved === null
-        ? deferred(serviceTarget.runtime === 'wsl' ? service : undefined)
-        : (saved ?? { accounts: [], login: null })
+      if (saved === null) {
+        return serviceTarget.runtime === 'wsl' ? deferred(service, [], true) : deferred()
+      }
+      if (saved && serviceTarget.runtime === 'wsl' && saved.login === null) {
+        return deferred(service, saved.accounts)
+      }
+      return saved ?? { accounts: [], login: null }
     },
     async finish(target, before, limits, signal) {
       if (signal?.aborted) {

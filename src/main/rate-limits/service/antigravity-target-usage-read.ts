@@ -139,7 +139,7 @@ export async function executeAntigravityTargetUsageRead(
   const read =
     ctx.recorder && beforeSnapshot
       ? {
-          login: beforeSnapshot.login,
+          ...beforeSnapshot,
           readDirect: ctx.target.runtime === 'wsl' ? beforeSnapshot.readDirect : undefined,
           recorder: ctx.recorder,
           isStillValid

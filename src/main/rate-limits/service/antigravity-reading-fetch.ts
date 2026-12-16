@@ -64,6 +64,7 @@ export type AntigravityAccountRead = {
   target: RateLimitRuntimeTarget
   signal: AbortSignal
   isStillValid: () => boolean
+  accounts?: AntigravityAccountUsage[]
   login: AntigravityRecorderSnapshot['login']
   readDirect?: AntigravityRecorderSnapshot['readDirect']
   recorder: AntigravityAccountUsageRecorder
@@ -98,12 +99,12 @@ export function beforeUsage(
 }
 
 export async function finishAccountRead(
-  read: Pick<AntigravityAccountRead, 'readDirect' | 'login' | 'recorder'>,
+  read: Pick<AntigravityAccountRead, 'accounts' | 'readDirect' | 'login' | 'recorder'>,
   target: RateLimitRuntimeTarget,
   limits: ProviderRateLimits,
   signal: AbortSignal
 ) {
-  const { login, readDirect, recorder } = read
+  const { accounts, login, readDirect, recorder } = read
   const mustVerify =
     target.runtime === 'wsl' &&
     readDirect !== undefined &&
@@ -116,7 +117,7 @@ export async function finishAccountRead(
       throw error
     }
   }
-  return finish ?? (mustVerify ? { switched: true, account: null, accounts: [] } : null)
+  return finish ?? (mustVerify ? { switched: true, account: null, accounts: accounts ?? [] } : null)
 }
 
 /** Best-effort outgoing cache seed followed by a quiet snapshot read during an account switch. */

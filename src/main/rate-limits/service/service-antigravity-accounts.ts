@@ -264,12 +264,12 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     const nameGeneration = this.displayNames.capture()
     const snapshotGen = this.antigravitySnapshotGeneration
     try {
-      const { accounts, login, readDirect } = await recorder.readSnapshot(target, signal)
+      const snap = await recorder.readSnapshot(target, signal)
       if (!isStillValid()) {
         return null
       }
-      this.publishReconciledAccounts(accounts, targetKey, nameGeneration, snapshotGen)
-      return { target, targetKey, signal, isStillValid, login, readDirect, recorder, snapshotGen }
+      this.publishReconciledAccounts(snap.accounts, targetKey, nameGeneration, snapshotGen)
+      return { ...snap, target, targetKey, signal, isStillValid, recorder, snapshotGen }
     } catch {
       return null
     }

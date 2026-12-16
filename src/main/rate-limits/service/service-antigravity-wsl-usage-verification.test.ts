@@ -220,3 +220,78 @@ it.each(vaultStates)(
     expect(events.filter((event) => event === email('alice'))).toEqual([])
   }
 )
+
+it.each(['switch', 'recover', 'unverifiable'] as const)(
+  'verifies nonempty WSL vault usage after an initial preferred-env failure (%s)',
+  async (mode) => {
+    const live = mode === 'unverifiable' ? host : ubuntu
+    const { service, account, path, controls, usage, vaultWrite, published } = await setupWslUsage(
+      'empty',
+      live
+    )
+    vaultWrite.mockImplementation(async (value) => {
+      writeFileSync(path, JSON.stringify(value))
+    })
+    await account.addCurrentAccount()
+    await service.syncAntigravityAccountsSnapshot()
+    vaultWrite.mockClear()
+
+    let probes = 0
+    controls.identityEnvironmentResolved = false
+    controls.onIdentity = () => {
+      probes += 1
+      if (mode !== 'unverifiable' && probes >= 2) {
+        controls.identityEnvironmentResolved = true
+      }
+    }
+    if (mode === 'switch') {
+      controls.onUsage = () => {
+        controls.login = 'bob'
+      }
+    }
+
+    if (mode === 'unverifiable') {
+      const secondary = await service.readAntigravityUsageForTarget(ubuntu)
+      expect.soft(secondary).toEqual({
+        reading: null,
+        accounts: [expect.objectContaining({ email: email('alice'), active: false })],
+        switched: true
+      })
+      service.setAntigravityFetchTarget(ubuntu)
+      const liveResult = await service.refreshAntigravity()
+      expect.soft(published).toEqual([])
+      expect.soft(liveResult.antigravity?.weekly).toBeNull()
+      expect(liveResult.antigravityAccounts).toEqual([
+        expect.objectContaining({ email: email('alice'), active: false })
+      ])
+      expect(vaultWrite).not.toHaveBeenCalled()
+      return
+    }
+
+    const result = await service.refreshAntigravity()
+    if (mode === 'switch') {
+      expect.soft(published).toEqual([70])
+      expect.soft(usage).toHaveBeenCalledTimes(2)
+      expect.soft(result.antigravity).toMatchObject({
+        weekly: { usedPercent: 70 },
+        usageMetadata: { account: { id: null, email: email('bob') } }
+      })
+      expect(result.antigravityAccounts).toEqual([
+        expect.objectContaining({ email: email('alice'), active: false })
+      ])
+      expect(vaultWrite).not.toHaveBeenCalled()
+      return
+    }
+
+    expect.soft(published).toEqual([20])
+    expect.soft(usage).toHaveBeenCalledTimes(1)
+    expect.soft(result.antigravity?.usageMetadata?.account).toEqual({
+      id: expect.any(String),
+      email: email('alice')
+    })
+    expect
+      .soft(result.antigravityAccounts)
+      .toEqual([expect.objectContaining({ email: email('alice'), active: true })])
+    expect(vaultWrite).toHaveBeenCalledTimes(1)
+  }
+)
