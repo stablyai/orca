@@ -3,7 +3,7 @@ import { Label } from '../../ui/label'
 import { Switch } from '../../ui/switch'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SettingsGroup, SettingsGroupNestedRows } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
 import {
   getExperimentalSearchEntry,
@@ -146,7 +146,7 @@ export function ExperimentalPane({
               />
             </div>
             {agentHibernationEnabled ? (
-              <div className="ml-4 space-y-3 border-l border-border pl-4">
+              <SettingsGroupNestedRows className="space-y-3">
                 <NumberField
                   className="py-0"
                   label={t(
@@ -171,7 +171,7 @@ export function ExperimentalPane({
                     })
                   }
                 />
-              </div>
+              </SettingsGroupNestedRows>
             ) : null}
           </SearchableSetting>
         ) : null}
