@@ -17,7 +17,7 @@ import type { TerminalAgentTabShortcut } from './terminal-agent-tab-shortcut'
 /** Lets a caller that is not the shortcut hand the new tab a first message and its own telemetry source. */
 export type AgentTabLaunchOptions = Pick<
   LaunchAgentInNewTabArgs,
-  'prompt' | 'promptDelivery' | 'launchSource' | 'beforeSurfaceOpen'
+  'prompt' | 'promptDelivery' | 'launchSource' | 'beforeSurfaceOpen' | 'workspaceExecutionHostId'
 >
 
 /** A function reads the agent, which a pending detection settles only after the shortcut resolves. */
