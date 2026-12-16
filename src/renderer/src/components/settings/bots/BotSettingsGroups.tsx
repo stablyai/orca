@@ -92,12 +92,12 @@ function BotHostGroup({
   return (
     <Collapsible defaultOpen>
       <h3>
-        <CollapsibleTrigger variant="row" className="min-h-11 py-0">
+        <CollapsibleTrigger variant="row">
           {heading}
           <ChevronRight className="size-4 shrink-0 text-muted-foreground motion-safe:transition-transform group-data-[state=open]:rotate-90" />
         </CollapsibleTrigger>
       </h3>
-      <CollapsibleContent className="mt-3">
+      <CollapsibleContent className="mt-1">
         <SettingsGroup>{children}</SettingsGroup>
       </CollapsibleContent>
     </Collapsible>
