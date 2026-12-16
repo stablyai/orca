@@ -88,14 +88,20 @@ function quietlyCancelledShells(
   )
 }
 
-export function opencodeToolReceiptRunning(update: ToolCallUpdate): string | false {
+export function opencodeToolReceiptRunning(
+  update: ToolCallUpdate
+): { taskId: string; pid?: number } | false {
   if (update.status !== 'completed') {
     return false
   }
   const metadata = parseShellMetadata(update.rawOutput)
-  return metadata?.status?.toLowerCase() === 'running' && metadata.shellID
-    ? metadata.shellID
-    : false
+  if (metadata?.status?.toLowerCase() !== 'running' || !metadata.shellID) {
+    return false
+  }
+  return {
+    taskId: metadata.shellID,
+    ...(metadata.pid === undefined ? {} : { pid: metadata.pid })
+  }
 }
 
 export function opencodeToolBackgroundTasks(

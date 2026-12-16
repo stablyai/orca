@@ -16,12 +16,21 @@ import { acpBackgroundTaskRemovedEvidence } from './acp-background-task-child-wo
 import { UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS } from './acp-tool-background-handoff'
 import type { AcpToolTimeline } from './acp-tool-timeline'
 
-function defaultIsPidAlive(pid: number): boolean {
+export type AcpLocalPidProbeResult = 'alive' | 'exited' | 'unknown'
+export type AcpLocalPidProbe = (pid: number) => AcpLocalPidProbeResult
+
+/** Probe a process in this OS PID namespace: only ESRCH proves exit, and only a clean signal 0 proves a live same-user PID. */
+export function probeLocalPid(pid: number): AcpLocalPidProbeResult {
+  if (!Number.isSafeInteger(pid) || pid <= 0) {
+    return 'unknown'
+  }
   try {
     process.kill(pid, 0)
-    return true
-  } catch (err) {
-    return (err as NodeJS.ErrnoException)?.code !== 'ESRCH'
+    return 'alive'
+  } catch (error) {
+    return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ESRCH'
+      ? 'exited'
+      : 'unknown'
   }
 }
 
@@ -42,7 +51,7 @@ export class AcpBackgroundTaskTimeline {
 
   constructor(
     private readonly tools: Pick<AcpToolTimeline, 'join' | 'backgrounded'>,
-    private readonly isPidAlive: (pid: number) => boolean = defaultIsPidAlive
+    private readonly probeLocalPid?: AcpLocalPidProbe
   ) {}
 
   hasTask(taskId: string): boolean {
@@ -66,16 +75,22 @@ export class AcpBackgroundTaskTimeline {
       .map(([id]) => id)
   }
 
-  /** Wake-pinned tasks confirmed in `turn` whose tracked OS process has already exited. */
-  wakePinnedExited(turn: string): string[] {
-    return [...this.wakePinned.entries()]
-      .filter(([id, entry]) => {
-        if (!this.running.has(id) || entry.turn !== turn) {
-          return false
-        }
-        return entry.pid !== undefined && !this.isPidAlive(entry.pid)
-      })
-      .map(([id]) => id)
+  /** Wake-pinned tasks whose observed-local OS process has since exited. */
+  wakePinnedExited(): string[] {
+    if (!this.probeLocalPid || this.wakePinned.size === 0) {
+      return []
+    }
+    const exited: string[] = []
+    for (const [id, entry] of this.wakePinned) {
+      if (
+        this.running.has(id) &&
+        entry.pid !== undefined &&
+        this.probeLocalPid(entry.pid) === 'exited'
+      ) {
+        exited.push(id)
+      }
+    }
+    return exited
   }
 
   /** Renew bounded holds while the chat itself stays active so quiet time counts from last turn. */
@@ -228,16 +243,35 @@ export class AcpBackgroundTaskTimeline {
       } else {
         this.settled.delete(block.taskId)
         if (wakePinned) {
+          const existingPid = this.wakePinned.get(block.taskId)?.pid
+          const trackedPid = this.resolveTrackedLocalPid(pid, existingPid)
           this.wakePinned.set(block.taskId, {
             turn: join.turn,
             holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS,
-            ...(pid === undefined ? {} : { pid })
+            ...(trackedPid === undefined ? {} : { pid: trackedPid })
           })
         }
         this.running.set(block.taskId, block)
       }
       return [this.event(block, join)]
     })
+  }
+
+  private resolveTrackedLocalPid(
+    pid: number | undefined,
+    existingPid: number | undefined
+  ): number | undefined {
+    if (!this.probeLocalPid) {
+      return undefined
+    }
+    if (pid === undefined) {
+      return existingPid
+    }
+    if (pid === existingPid) {
+      return pid
+    }
+    // Only track PIDs observed alive locally so remote/sandbox PIDs cannot trigger false ESRCH exits.
+    return this.probeLocalPid(pid) === 'alive' ? pid : undefined
   }
 
   private event(
