@@ -1,3 +1,5 @@
+import { POWERSHELL_STARTUP_INPUT_END } from '../../../shared/terminal/output/shell-ready-marker-timing'
+import { buildStartupCommandSubmission } from '../../../shared/shell/launch/startup-command-submission'
 import { encodePowerShellCommand } from '../../../shared/shell/launch/powershell-command-encoding'
 import { getPowerShellOmpShellWrapper } from './omp-shell-wrapper'
 import { MANAGED_DATA_ACCOUNT_POWERSHELL_RESTORE } from '../../../shared/shell/launch/agents/managed-data-account-shell'
@@ -5,7 +7,17 @@ import { getPowerShellAgentWrappers } from '../../../shared/shell/launch/agents/
 
 // Inline scripts work under Restricted/AllSigned policies that block dot-sourced files.
 // EncodedCommand preserves quoting for appended cwd/startup commands; AMSI and script logging still decode it.
-function buildPowerShellOsc133Bootstrap(publishReady: boolean): string {
+function buildPowerShellOsc133Bootstrap(publishReady: boolean, inputLines = 1): string {
+  // PSReadLine can return a whole continuation block as a single command.
+  const countInput =
+    inputLines > 1
+      ? `
+$end = ''
+if ($Global:__OrcaOsc133State.InputLines -gt 0) {
+    $Global:__OrcaOsc133State.InputLines -= ([string]$commandLine).Split([char]10).Length
+    if ($Global:__OrcaOsc133State.InputLines -le 0) { $end = ';${POWERSHELL_STARTUP_INPUT_END}' }
+}`
+      : ''
   const firstPrompt = publishReady
     ? '\nif (-not $Global:__OrcaOsc133State.HasSeenPrompt) { $result += "$($Global:__OrcaOsc133State.Esc)]777;orca-shell-ready$($Global:__OrcaOsc133State.Bel)" }'
     : ''
@@ -36,7 +48,7 @@ ${getPowerShellAgentWrappers()}
     $Global:__OrcaOsc133State = @{
         OriginalPrompt = $function:prompt
         OriginalReadLine = $function:PSConsoleHostReadLine
-        HasSeenPrompt = $false
+        HasSeenPrompt = $false${inputLines > 1 ? `\nInputLines = ${inputLines}` : ''}
         HasPSReadLine = $null -ne (Get-Module -Name PSReadLine)
         Esc = [char]27
         Bel = [char]7
@@ -90,8 +102,8 @@ ${getPowerShellAgentWrappers()}
     if ($Global:__OrcaOsc133State.HasPSReadLine -and
         $null -ne $Global:__OrcaOsc133State.OriginalReadLine) {
         function Global:PSConsoleHostReadLine {
-            $commandLine = $Global:__OrcaOsc133State.OriginalReadLine.Invoke()
-            [Console]::Write("$($Global:__OrcaOsc133State.Esc)]133;C$($Global:__OrcaOsc133State.Bel)")
+            $commandLine = $Global:__OrcaOsc133State.OriginalReadLine.Invoke()${countInput}
+            [Console]::Write("$($Global:__OrcaOsc133State.Esc)]133;C${countInput ? '$end' : ''}$($Global:__OrcaOsc133State.Bel)")
             return $commandLine
         }
     }
@@ -104,10 +116,19 @@ ${getPowerShellAgentWrappers()}
 const POWERSHELL_OSC133_BOOTSTRAP_PAYLOAD = buildPowerShellOsc133Bootstrap(false)
 let readyBootstrap: string | undefined
 
-export function getPowerShellUnixLaunchConfig(publishReady: boolean) {
-  const bootstrap = publishReady
-    ? (readyBootstrap ??= buildPowerShellOsc133Bootstrap(true))
-    : POWERSHELL_OSC133_BOOTSTRAP_PAYLOAD
+export function getPowerShellUnixLaunchConfig(publishReady: boolean, startupCommand?: string) {
+  let bootstrap = POWERSHELL_OSC133_BOOTSTRAP_PAYLOAD
+  if (publishReady) {
+    const lines =
+      startupCommand && /[\r\n]/.test(startupCommand)
+        ? (buildStartupCommandSubmission(startupCommand, { bracketedPasteSafe: false }).match(/\r/g)
+            ?.length ?? 1)
+        : 1
+    bootstrap =
+      lines > 1
+        ? buildPowerShellOsc133Bootstrap(true, lines)
+        : (readyBootstrap ??= buildPowerShellOsc133Bootstrap(true))
+  }
   return {
     args: ['-NoLogo', '-NoExit', '-EncodedCommand', encodePowerShellCommand(bootstrap)],
     env: {},

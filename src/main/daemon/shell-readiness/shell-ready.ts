@@ -158,6 +158,7 @@ export function getShellLaunchConfig(
   features: readonly ShellStartupFeature[],
   options?: {
     hasStartupCommand?: boolean
+    startupCommand?: string
     inheritedXdgDataDirs: string | undefined
     inheritedZdotdir?: string | undefined
     shellArgs?: readonly string[]
@@ -202,7 +203,10 @@ export function getShellLaunchConfig(
   }
 
   if (isPowerShellExecutableName(shellName)) {
-    return getPowerShellUnixLaunchConfig(shellName === 'pwsh' && features.includes('ready'))
+    return getPowerShellUnixLaunchConfig(
+      shellName === 'pwsh' && features.includes('ready'),
+      options?.startupCommand
+    )
   }
 
   // Startup fish embeds feature selection in -C; plain panes use the environment handoff below.

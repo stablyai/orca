@@ -73,7 +73,7 @@ export type Osc133CommandFinishedScanner = {
 export function createOsc133CommandFinishedScanner(
   onCommandFinished: (bestEffortExitCode: number | null) => void,
   /** OSC 133;C marks command start; endInChunk points just past the sequence, where command output begins. */
-  onCommandStarted?: (endInChunk: number) => void
+  onCommandStarted?: (endInChunk: number, option?: string) => void
 ): Osc133CommandFinishedScanner {
   let carry = ''
   // OSC 133 markers seen back to back since the last other output, e.g. 'BC'.
@@ -85,7 +85,7 @@ export function createOsc133CommandFinishedScanner(
   }
 
   const handleOsc133 = (payload: string, endInChunk: number): void => {
-    const [sequence, exitCode] = payload.split(';')
+    const [sequence, option] = payload.split(';')
     // Why: read as the command's exit, that `D` retired a live agent's status.
     const closesAppZone = closesAppOsc133Zone(adjacentMarkers, payload)
     adjacentMarkers = (adjacentMarkers + sequence.slice(0, 1)).slice(-2)
@@ -93,12 +93,12 @@ export function createOsc133CommandFinishedScanner(
       return
     }
     if (sequence === 'C') {
-      onCommandStarted?.(endInChunk)
+      onCommandStarted?.(endInChunk, option)
       return
     }
     if (sequence === 'D') {
       lastFinishEnd = endInChunk
-      onCommandFinished(parseBestEffortExitCode(exitCode))
+      onCommandFinished(parseBestEffortExitCode(option))
     }
   }
 

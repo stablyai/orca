@@ -1,5 +1,6 @@
 import { createOsc133CommandFinishedScanner } from '../../../shared/terminal/output/terminal-osc133-command-finished'
 import {
+  POWERSHELL_STARTUP_INPUT_END,
   SHELL_READY_TIMEOUT_MS,
   shellReadyMarkerComesFromLineEditor
 } from '../../../shared/terminal/output/shell-ready-marker-timing'
@@ -310,8 +311,8 @@ function trackPowerShellStartupInput() {
     () => {
       finished++
     },
-    (end) => {
-      if (++started === lines) {
+    (end, option) => {
+      if (boundary < 0 && (++started === lines || option === POWERSHELL_STARTUP_INPUT_END)) {
         boundary = end
       }
     }
