@@ -251,27 +251,18 @@ export function journalClaudeResult(
 }
 
 export function settleClaudeIdle(
-  { turn, sink, usageLimits }: Pick<ClaudeResultJournalContext, 'turn' | 'sink' | 'usageLimits'>,
+  { turn, sink }: Pick<ClaudeResultJournalContext, 'turn' | 'sink'>,
   at: number
 ): void {
-  const evidence = turn.usageLimitEvidence
+  const { admitted, refusal } = turn.usageLimitEvidence ?? {}
   const identity = turn.identity
-  if (!turn.command && identity && evidence?.cause === 'quota') {
-    const row = usageLimits.result(
-      {},
-      evidence.observedAt ?? at,
-      true,
-      evidence,
-      undefined,
-      turn.usageLimitAttempt
-    )
-    if (
-      row &&
-      (!evidence.admitted ||
-        !structuralValuesEqualIgnoringUndefined(evidence.admitted, row.failure.usageLimit ?? {}))
-    ) {
-      writeClaudeTerminalFailure(sink, identity, row)
-    }
+  if (
+    !turn.command &&
+    identity &&
+    refusal &&
+    !structuralValuesEqualIgnoringUndefined(admitted, refusal.failure.usageLimit ?? {})
+  ) {
+    writeClaudeTerminalFailure(sink, identity, refusal)
   }
   turn.settle({ state: 'completed', completedAt: at })
 }

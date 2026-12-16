@@ -176,18 +176,30 @@ it('keeps an empty-parent child rejection out of a root 500 failure cut', () => 
 
 // PR #71046: quota idle added a redundant resolved job and two SELECTs to an already-saved turn.
 it.each([
-  [false, 1],
-  [true, 1],
-  [false, 2000],
-  [true, 2000]
-])('keeps quota evidence on idle (backpressure=%s, delay=%i)', (reject, delay) => {
+  [false, 1, false],
+  [true, 1, false],
+  [false, 2000, false],
+  [true, 2000, false],
+  [false, 2, true],
+  [true, 2, true]
+])('preserves idle quota (%s, %i, %s)', (reject, delay, allowed) => {
   const failureJobs = vi.spyOn(journal.sink, 'tryReviseResolvedItem')
   const { send } = claudeTurn()
   journal.reject(reject)
-  const rate_limit_info = { ...fableReport, resetsAt: NOW / 1000 + 1 }
+  const rate_limit_info = {
+    status: 'rejected',
+    rateLimitType: 'five_hour',
+    resetsAt: NOW / 1000 + 1
+  }
   send({ ...fableQuota, api_error_params: { rate_limit_info } }, NOW)
   journal.reject(false)
   expect(journal.items().some((item) => nativeChatUsageLimitOfRow(item) !== null)).toBe(!reject)
+  if (allowed) {
+    send(
+      { type: 'rate_limit_event', rate_limit_info: { ...rate_limit_info, status: 'allowed' } },
+      NOW + 1
+    )
+  }
   failureJobs.mockClear()
   const prepare = vi.spyOn(journal.db, 'prepare')
   send(idle, NOW + delay)
@@ -200,6 +212,8 @@ it.each([
     expect(selects).toBe(18)
   }
   for (const cut of quotaCuts()) {
-    expect(cut).toMatchObject({ blockers: [{ ...fableBlocker, resetsAt: NOW + 1000 }] })
+    expect(cut).toMatchObject({
+      blockers: [{ provider: 'claude', scope: '5h', resetsAt: NOW + 1000 }]
+    })
   }
 })

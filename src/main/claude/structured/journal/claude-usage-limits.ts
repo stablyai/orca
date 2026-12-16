@@ -95,7 +95,7 @@ function messageText(message: Record<string, unknown>): string {
 
 export type ClaudeUsageLimitEvidence = {
   cause: 'quota' | 'other' | 'untyped'
-  observedAt?: number
+  refusal?: ClaudeUsageLimitRow
   general?: AgentSessionUsageLimit
   admitted?: AgentSessionUsageLimit
 }
@@ -202,7 +202,7 @@ export class ClaudeUsageLimits {
     if (root && turn?.isOpen && (cause !== 'untyped' || refused)) {
       turn.usageLimitEvidence = {
         cause: row ? 'quota' : decision,
-        observedAt: at,
+        ...(row ? { refusal: row } : {}),
         ...(evidence?.admitted ? { admitted: evidence.admitted } : {}),
         ...(row && general ? { general } : {})
       }
