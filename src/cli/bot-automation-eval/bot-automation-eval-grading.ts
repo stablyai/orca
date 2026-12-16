@@ -3,6 +3,7 @@ import { isGoogleTrigger } from '../../shared/automation-google-triggers'
 import { parseAutomationEventTrigger } from '../automations/automation-event-trigger-spec'
 import {
   EVENT_ONLY_SCHEDULE,
+  isWechatTrigger,
   type AutomationEventTrigger
 } from '../../shared/automation-event-triggers'
 import { nextAutomationOccurrenceAfter } from '../../shared/automations/scheduling/automation-schedule-occurrences'
@@ -69,7 +70,7 @@ function placeOf(subject: string): string {
 }
 
 function triggerMatches(actual: AutomationEventTrigger, expected: ExpectedTrigger): boolean {
-  if (isGoogleTrigger(actual)) {
+  if (isGoogleTrigger(actual) || isWechatTrigger(actual)) {
     return false
   }
   const listensIn = actual.source === 'webhook' ? [] : (actual.in ?? [])

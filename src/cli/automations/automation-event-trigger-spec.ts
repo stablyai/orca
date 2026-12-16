@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import {
   AUTOMATION_EVENT_KINDS,
   isWebhookTrigger,
+  isWechatTrigger,
   type AutomationConnectorEventTrigger,
   type AutomationEventTrigger
 } from '../../shared/automation-event-triggers'
@@ -120,6 +121,12 @@ export function formatAutomationEventTrigger(trigger: AutomationEventTrigger): s
   }
   if (isGoogleTrigger(trigger)) {
     return formatGoogleTrigger(trigger)
+  }
+  if (isWechatTrigger(trigger)) {
+    return [
+      `${trigger.source}.${trigger.event}`,
+      ...(trigger.from ?? []).map((who) => `from=${quoteValue(who)}`)
+    ].join(' ')
   }
   return [
     `${trigger.source}.${trigger.event}`,
@@ -245,6 +252,12 @@ export function describeAutomationEventTrigger(trigger: AutomationEventTrigger):
   }
   if (isGoogleTrigger(trigger)) {
     return describeGoogleTrigger(trigger)
+  }
+  if (isWechatTrigger(trigger)) {
+    return [
+      EVENT_WORDS.wechat.message,
+      ...(trigger.from?.length ? [`from ${trigger.from.join(', ')}`] : [])
+    ].join(', ')
   }
   const words: Record<string, string> = EVENT_WORDS[trigger.source]
   return [
