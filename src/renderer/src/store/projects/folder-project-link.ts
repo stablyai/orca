@@ -79,22 +79,16 @@ export async function pinFolderProjectSource(
   }
   const sourceHost = getRepoExecutionHostId(source)
   assertNotSshProjectHost(state, sourceHost)
-  try {
-    const pinned = await state.updateProjectHostSetup({
-      setupId: source.id,
-      hostId: sourceHost,
-      updates: { path: source.path, pinFolderProjectId: projectId }
-    })
-    if (
-      pinned?.repo?.linkedFolderProjectId !== projectId ||
-      pinned.repo.id !== source.id ||
-      getRepoExecutionHostId(pinned.repo) !== sourceHost
-    ) {
-      throw new Error('Could not confirm the project identity on the source host.')
-    }
-  } catch (cause) {
-    throw new Error('Could not link the source folder. Reconnect its host and try again.', {
-      cause
-    })
+  const pinned = await state.updateProjectHostSetup({
+    setupId: source.id,
+    hostId: sourceHost,
+    updates: { path: source.path, pinFolderProjectId: projectId }
+  })
+  if (
+    pinned?.repo?.linkedFolderProjectId !== projectId ||
+    pinned.repo.id !== source.id ||
+    getRepoExecutionHostId(pinned.repo) !== sourceHost
+  ) {
+    throw new Error('Could not confirm the project identity on the source host.')
   }
 }

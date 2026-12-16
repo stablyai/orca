@@ -1,4 +1,7 @@
-import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../shared/execution-host/execution-host'
 import { findProjectHostSetup } from '../../shared/project/host-setup/project-host-setup-target'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { isRepoKeyedProjectId } from '../../shared/project/host-setup/project-host-setup-projection'
@@ -9,6 +12,7 @@ import type {
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { hostFilterMatchesHostId } from '../hosts/execution-host-flag'
 
 export async function callProjectHostSetup<TResult>(
   client: HandlerContext['client'],
@@ -59,11 +63,13 @@ export async function assertCliCanSetUpFolder(
     client,
     'projectHostSetup.list'
   )
+  const host = parseExecutionHostId(hostId)
   const pathKey = normalizeRuntimePathForComparison(path)
   const ownSetup = result.setups.some(
     (setup) =>
       setup.projectId === projectId &&
-      setup.hostId === hostId &&
+      host !== null &&
+      hostFilterMatchesHostId(host, setup.hostId) &&
       setup.setupState === 'ready' &&
       normalizeRuntimePathForComparison(setup.path) === pathKey
   )

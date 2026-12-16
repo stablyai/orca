@@ -201,12 +201,12 @@ describe('project setup-existing-folder --kind folder for a repo-keyed project',
             ? { projects: [] }
             : {}
     }))
-    const run = (path: string) =>
+    const run = (path: string, host = 'local') =>
       PROJECT_HANDLERS['project setup-existing-folder']!({
         flags: new Map([
           ['path', path],
           ['kind', 'folder'],
-          ['host', 'local'],
+          ['host', host],
           ['project', 'repo:docs']
         ]),
         client,
@@ -215,6 +215,10 @@ describe('project setup-existing-folder --kind folder for a repo-keyed project',
       })
 
     await run(docs)
+    expect(sentPath('project setup-existing-folder', client)).toBe(docs)
+    // A paired server lists its own setups as local.
+    vi.mocked(client.call).mockClear()
+    await run(docs, 'runtime:env-1')
     expect(sentPath('project setup-existing-folder', client)).toBe(docs)
     vi.mocked(client.call).mockClear()
     await expect(run(resolve(CWD, 'other'))).rejects.toThrow(
